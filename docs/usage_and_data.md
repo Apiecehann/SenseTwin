@@ -1,0 +1,116 @@
+# Usage, Python API & Dataset Schema
+
+## 1. Python Environment API
+
+```python
+import torch
+from sensetwin.envs.registry import load_cfg, load_env, register_all
+from sensetwin.envs.sensed import read_sensed, sensed_specs
+from sensetwin.sensors.presets import lab_real2sim_entries
+
+register_all()
+
+task_id = "SenseTwin-PegInsert-v0"
+cfg = load_cfg(task_id)()
+cfg.scene.num_envs = 4
+cfg.sim.render_interval = cfg.decimation
+cfg.robot = "franka_robotiq_gelsight"       # or "franka_robotiq_xense", "aloha_vx300s_gelsight"
+cfg.scenery = ""                            # use "lab-real2sim" when renderer="ovrtx"
+cfg.sensors.renderer = "newton_warp"
+cfg.sensors.entries = lab_real2sim_entries(
+    robot=cfg.robot,
+    renderer="newton_warp",
+    width=160,
+    height=120,
+    include_second_scene=False,
+)
+
+env = load_env(task_id)(cfg=cfg)
+obs, info = env.reset()
+
+actions = torch.zeros((cfg.scene.num_envs, env.action_manager.total_action_dim), device=env.device)
+obs, reward, terminated, truncated, info = env.step(actions)
+specs = sensed_specs(env, modalities=("rgb", "depth"))
+streams = read_sensed(env, specs)
+env.close()
+```
+
+---
+
+## 2. CLI Collection Recipes & Flags (`scripts/collect.py`)
+
+```bash
+# High-res raytraced showcase + .ply 3D point clouds/voxels + 3D video + 48 kHz neural audio dubbing
+PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/collect.py \
+  --task SenseTwin-CubePlate-v0 \
+  --robot franka_robotiq_gelsight \
+  --renderer ovrtx --width 480 --height 360 \
+  --tactile-width 320 --tactile-height 240 \
+  --depth-profile realsense_completed \
+  --episodes 1 --max-steps 280 \
+  --save-3d-video --dub-audio \
+  --out outputs/cubeplate_full_showcase
+```
+
+| Flag | Default | Description |
+| :--- | :--- | :--- |
+| `--task` | `SenseTwin-PegInsert-v0` | Registered task ID (`--list-tasks` to inspect all 18 tasks). |
+| `--robot` | `franka_robotiq_gelsight` | `franka_robotiq_gelsight`, `franka_robotiq_xense`, `aloha_vx300s_gelsight`, `aloha_vx300s`, `franka_robotiq`, `franka_panda`. |
+| `--renderer {ovrtx,newton_warp}` | `ovrtx` | `newton_warp` for fast batched collection; `ovrtx` for path-traced PBR lighting. |
+| `--num-envs` / `--episodes` | `1` / `1` | Parallel GPU environments per wave and total episodes to export. |
+| `--only-success` | `False` | Retry waves until `--episodes` successful trajectories are collected. |
+| `--width`, `--height` | `400`, `300` | Scene & wrist RGB-D camera resolution `[px]`. |
+| `--tactile-width`, `--tactile-height` | `160`, `120` | Tactile resolution (auto-adapts to `120x210` for XenseWS at default). |
+| `--depth-profile` | `clean` | `clean` (metric GT), `realsense` (raw D435i/D405 stereo noise), or `realsense_completed`. |
+| `--no-tactile` / `--no-audio` | `False` | Disable optical tactile pads or causal audio stream for ablations. |
+| `--fps-points` | `1024` | Fixed point count `N` per frame in exported `(T, N, 6)` point clouds. |
+| `--export-dense-voxel-h5` | `False` | Also embed dense `(T, Vx, Vy, Vz, 4)` occupancy+RGB voxel grids in HDF5. |
+| `--save-3d-video` / `--dub-audio` | `False` | Render 3D PointCloud+Voxel MP4 and/or 48 kHz WorldSonus audio on episode 0. |
+
+---
+
+## 3. HDF5 Dataset Schema (`<out>/dataset/<robot>.h5`)
+
+```text
+<robot>.h5
+├── attrs["manifest"]                                    # JSON: task_id, robot, spec_hash, 30 Hz rate
+└── episode_0000/                                        # One group per demonstration
+    ├── attrs["meta"]                                    # JSON: seed, length T, success flag
+    ├── observation.state                                # (T, D_state) float32 — joint pos/vel, gripper
+    ├── action                                           # (T, D_act)   float32 — resolved joint/gripper target
+    ├── timestamp                                        # (T,)         float64 — simulation time [s]
+    ├── observation.images.scene                         # (T, H, W, 3) uint8   — RealSense D435i RGB
+    ├── observation.images.wrist                         # (T, H, W, 3) uint8   — RealSense D405 wrist RGB
+    └── observation.sensors/
+        ├── pointcloud_fused:workspace/values            # (T, N, 6)      float32 — metric XYZ [m] + RGB [0, 1]
+        ├── tactile:pad_left/values                      # (T, Ht, Wt, 3) uint8   — Left GelSight / XenseWS RGB
+        ├── tactile:pad_right/values                     # (T, Ht, Wt, 3) uint8   — Right GelSight / XenseWS RGB
+        ├── force:jaw_6d/values                          # (T, 6)         float32 — 6D jaw contact wrench [N]
+        └── audio:mic/values                             # (T, 64, F)     float32 — Causal 64-bin Log-Mel
+```
+
+```python
+import json, h5py
+
+with h5py.File("outputs/peginsert_gelsight/dataset/franka_robotiq_gelsight.h5", "r") as f:
+    manifest = json.loads(f.attrs["manifest"])
+    ep = f["episode_0000"]
+    state = ep["observation.state"][:]
+    action = ep["action"][:]
+    scene_rgb = ep["observation.images.scene"][:]
+    pc_xyzrgb = ep["observation.sensors/pointcloud_fused:workspace/values"][:]
+    tac_left = ep["observation.sensors/tactile:pad_left/values"][:]
+```
+
+---
+
+## 4. Multimodal Policy YAML Configs (`configs/policies/`)
+
+| Config File | Modalities & Head |
+| :--- | :--- |
+| `configs/policies/state_act.yaml` | Proprioceptive state MLP + ACT |
+| `configs/policies/vision_act.yaml` | Multi-view RGB (`scene` + `wrist`) + ACT |
+| `configs/policies/vision_3d_act.yaml` | Multi-view RGB + `pointnet` (`(N, 6)` XYZRGB) + ACT |
+| `configs/policies/visuo_tactile_act.yaml` | Multi-view RGB + dual `tactile_cnn` (`pad_left`, `pad_right`) + ACT |
+| `configs/policies/full_multisensory_act.yaml` | RGB + `pointnet` + `tactile_cnn` + `audio_mel` + ACT |
+| `configs/policies/diffusion_unet.yaml` | 1D U-Net / Transformer Diffusion Policy |

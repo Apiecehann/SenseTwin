@@ -1,10 +1,35 @@
 # Real-World Deployment & Sim-to-Real Alignment (`real_world/`)
 
-This package provides the hardware interface protocols and observation alignment layer for deploying policies trained in **SenseTwin** directly onto physical robot rigs (e.g., **Franka Research 3 + Robotiq 2F-85 + RealSense D435i/D405 + Dual GelSight Mini / OpenViTac XenseWS** or **ALOHA 2**).
+This package bridges physical robot hardware (e.g., **Franka Research 3 + Robotiq 2F-85 + RealSense D435i/D405 + Dual GelSight Mini / OpenViTac XenseWS** or **ALOHA 2**) with trained **SenseTwin** policies.
 
 ## Module Overview
 
-- [`specs.py`](specs.py) 鈥?Canonical `RealObservationFrame`, `CameraCalibration`, and `RealActionCommand` dataclasses.
-- [`interfaces.py`](interfaces.py) 鈥?Lightweight `Protocol` definitions (`RealRobotArm`, `RealRGBDCamera`, `RealTactileSensor`) for wrapping ROS 2, `franky`, `pyrealsense2`, or GelSight/Xense camera streams.
-- [`aligner.py`](aligner.py) 鈥?`SenseTwinObservationAligner`: reuses `sensetwin.sensors.geometry` and tracked `assets/franka_fr3/handeye/` extrinsics so real multi-view RGB-D point clouds (`(1024, 6)` XYZRGB), workspace bounds, and tactile image resolutions match `scripts/collect.py` identically.
-- [`deploy.py`](deploy.py) 鈥?`RealWorldPolicyRunner`: 30 Hz temporal action-chunking execution loop loading checkpoints produced by `scripts/train.py`.
+- [`specs.py`](specs.py) — Canonical `RealObservationFrame`, `CameraCalibration`, and `RealActionCommand` dataclasses.
+- [`interfaces.py`](interfaces.py) — Lightweight `Protocol` definitions (`RealRobotArm`, `RealRGBDCamera`, `RealTactileSensor`) for wrapping ROS 2, `franky`, `pyrealsense2`, or GelSight/Xense camera streams.
+- [`aligner.py`](aligner.py) — `SenseTwinObservationAligner`: unprojects OpenCV pinhole RGB-D frames using tracked `assets/franka_fr3/handeye/` extrinsics into identical workspace-cropped `(1024, 6)` FPS point clouds and resizes tactile RGB frames.
+- [`deploy.py`](deploy.py) — `RealWorldPolicyRunner`: 30 Hz temporal action-chunking closed-loop execution harness.
+
+## 30 Hz Deployment Example
+
+```python
+from real_world import RealWorldPolicyRunner, SenseTwinObservationAligner
+
+aligner = SenseTwinObservationAligner(
+    image_size_wh=(160, 120),
+    tactile_size_wh=(160, 120),
+    fps_points=1024,
+)
+handeye = aligner.load_franka_handeye_defaults()
+
+runner = RealWorldPolicyRunner(
+    checkpoint_path="outputs/policies/<run-dir>/checkpoint.pt",
+    arm=my_franka_arm,                                           # implements RealRobotArm
+    cameras={"scene": d435i_cam, "wrist": d405_cam},             # implements RealRGBDCamera
+    tactile_pads={"pad_left": gs_left, "pad_right": gs_right},   # implements RealTactileSensor
+    aligner=aligner,
+    hz=30.0,
+)
+
+for _ in range(300):
+    action = runner.step_once(calibrations=my_camera_calibrations)
+```
