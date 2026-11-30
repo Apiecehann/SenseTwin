@@ -3,11 +3,11 @@
 # SenseTwin: Learning Real-World Manipulation from Multisensory Simulation
 
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Simulation](https://img.shields.io/badge/Isaac%20Lab-Newton%201.6%20%2B%20Warp-76B900)](https://github.com/newton-physics/newton)
+[![Simulation](https://img.shields.io/badge/Simulation-Isaac%20Lab%20%2B%20Warp-76B900)](https://isaac-sim.github.io/IsaacLab/)
 [![Docs](https://img.shields.io/badge/Docs-Guide%20%26%20API-00B4D8)](docs/README.md)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-[**Installation**](#installation) · [**Quickstart**](#quickstart) · [**Benchmarks & Demos**](#benchmarks--embodiments) · [**Codebase & Docs**](#codebase--documentation) · [**Citation**](#citation)
+[**Highlights**](#highlights) · [**Installation**](#installation) · [**Quickstart**](#quickstart) · [**Benchmarks & Embodiments**](#benchmarks--embodiments) · [**Codebase & Docs**](#codebase--documentation) · [**Citation**](#citation)
 
 <br>
 
@@ -15,8 +15,7 @@
 
 </div>
 
-**SenseTwin** is a multisensory simulation and imitation-learning framework for contact-rich robotic manipulation. Built on **Isaac Lab**, **Newton 1.6**, and **NVIDIA Warp**, it couples finite-element soft-body contact mechanics with hardware-calibrated visual, 3D geometric, optical tactile, force, and acoustic rendering—enabling policies trained in simulation to align directly with physical robot hardware.
-
+**SenseTwin** is a unified multisensory simulation and imitation-learning framework designed to bridge the sim-to-real gap in contact-rich robotic manipulation. Within a single GPU-accelerated environment, SenseTwin synchronizes hardware-calibrated **2D multi-view vision**, **3D spatial geometry** (point clouds & voxels), **visuotactile touch**, and **contact-driven audio**—enabling systematic multisensory policy training, modality scaling analysis, and direct transfer to physical robot hardware.
 ---
 
 ## Highlights
