@@ -15,7 +15,7 @@
 
 </div>
 
-**SenseTwin** is a unified multisensory simulation and imitation-learning framework designed to bridge the sim-to-real gap in contact-rich robotic manipulation. Within a single GPU-accelerated environment, SenseTwin synchronizes hardware-calibrated **2D multi-view vision**, **3D spatial geometry** (point clouds & voxels), **visuotactile touch**, and **contact-driven audio**—enabling systematic multisensory policy training, modality scaling analysis, and direct transfer to physical robot hardware.
+**SenseTwin** is a multisensory simulation platform for robotic manipulation supporting **vision**, **3D geometry**, **touch**, and **audio**. It provides hardware-aligned visual, 3D, visuotactile, and real-time physics-driven audio simulation, together with **SenseTwin-Bench** across geometric, tactile, acoustic, and omni-modal tasks. On top of this platform, SenseTwin supports training, evaluating, and transferring multisensory manipulation policies to real-world robots.
 ---
 
 ## Highlights
