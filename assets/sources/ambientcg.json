@@ -1,0 +1,25 @@
+{
+  "repository": "https://ambientcg.com",
+  "commit": "published-asset-release",
+  "asset_revision": "Wood050/Wood051 1K-JPG, SHA-256 pinned",
+  "license": "CC0-1.0",
+  "license_url": "https://docs.ambientcg.com/license/",
+  "sets": {
+    "workbench_materials": {
+      "files": [
+        {
+          "relative_path": "Wood050_1K-JPG.zip",
+          "size": 7150602,
+          "sha256": "22ccc4c3602b1d2965b622ab01d8258adcf180c253702842ce66728d235f3bcc",
+          "source_url": "https://ambientcg.com/get?file=Wood050_1K-JPG.zip"
+        },
+        {
+          "relative_path": "Wood051_1K-JPG.zip",
+          "size": 6712631,
+          "sha256": "debf3d60f69a09c30613dc95a94da49c8116160ab8a29f77ac8e32cc33f1a1c3",
+          "source_url": "https://ambientcg.com/get?file=Wood051_1K-JPG.zip"
+        }
+      ]
+    }
+  }
+}

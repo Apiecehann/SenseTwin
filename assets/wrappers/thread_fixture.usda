@@ -1,0 +1,14 @@
+#usda 1.0
+(
+    defaultPrim = "TableTop"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+def Xform "TableTop" (
+    prepend references = @../embodied_table/robobench/suites/assembly/assets/ikea_table/table.usd@
+)
+{
+    over "stud_0" (active = false) {}
+    over "stud_2" (active = false) {}
+    over "stud_3" (active = false) {}
+}

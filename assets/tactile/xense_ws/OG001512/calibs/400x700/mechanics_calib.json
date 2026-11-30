@@ -1,0 +1,21 @@
+{
+  "serial": "OG001512",
+  "elapsed_s": 34.4,
+  "train_frames_exported": 1600,
+  "heldout_frames_exported": 180,
+  "winkler_modulus_N_per_mm3": 0.5423,
+  "winkler_heldout_r2": 0.9961,
+  "winkler_heldout_mae_N": 0.145,
+  "hertz_dmax_a_mm": 0.0678,
+  "hertz_dmax_b_exp": 0.4768,
+  "hertz_heldout_mae_mm": 0.1088,
+  "hertz_heldout_corr": 0.9298,
+  "shear_mean_mm_per_N": 0.01139,
+  "shear_mean_heldout_r2": 0.9998,
+  "decoupled_k_normal_mm_per_slope": 1.0966,
+  "decoupled_k_shear_local_mm_per_N": 0.01003,
+  "marker_field_heldout_r2_joint": 0.6532,
+  "marker_field_heldout_r2_normal_only": 0.0844,
+  "marker_field_heldout_rmse_mm": 0.1262,
+  "physical_grid_20x11_median_radius_px": 3.95
+}

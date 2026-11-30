@@ -1,0 +1,4 @@
+# Project USD compatibility profile: docs/01-dependencies/converters.md section 13.
+# IsaacLab 6.1.18 requests both pxr providers on x86. Exchange belongs only
+# in the converter worker; main checks retain the upstream missing-requirement warning.
+usd-exchange

@@ -1,0 +1,59 @@
+#usda 1.0
+(defaultPrim="Hinge"
+ metersPerUnit=1
+ upAxis="Z")
+def Xform "Hinge" (prepend apiSchemas=["PhysicsArticulationRootAPI"]) {
+    def Xform "base" (prepend apiSchemas=["PhysicsRigidBodyAPI","PhysicsMassAPI"]) {
+        float physics:mass=2
+        def Cube "post" (prepend apiSchemas=["PhysicsCollisionAPI"]) {
+            double size=1
+            double3 xformOp:translate=(0,0,.06)
+            double3 xformOp:scale=(.008,.008,.12)
+            uniform token[] xformOpOrder=["xformOp:translate","xformOp:scale"]
+            color3f[] primvars:displayColor=[(.2,.3,.35)]
+        }
+    }
+    def Xform "panel" (prepend apiSchemas=["PhysicsRigidBodyAPI","PhysicsMassAPI"]) {
+        float physics:mass=.2
+        def Cube "door" (prepend apiSchemas=["PhysicsCollisionAPI"]) {
+            double size=1
+            double3 xformOp:translate=(.1,0,.06)
+            double3 xformOp:scale=(.18,.008,.11)
+            uniform token[] xformOpOrder=["xformOp:translate","xformOp:scale"]
+            color3f[] primvars:displayColor=[(.7,.48,.25)]
+        }
+        def Cube "handle" (prepend apiSchemas=["PhysicsCollisionAPI"]) {
+            double size=1
+            double3 xformOp:translate=(.16,-.075,.07)
+            double3 xformOp:scale=(.06,.016,.016)
+            uniform token[] xformOpOrder=["xformOp:translate","xformOp:scale"]
+            color3f[] primvars:displayColor=[(.6,.65,.7)]
+        }
+        def Cube "mount_left" (prepend apiSchemas=["PhysicsCollisionAPI"]) {
+            double size=1
+            double3 xformOp:translate=(.135,-.0385,.07)
+            double3 xformOp:scale=(.006,.071,.01)
+            uniform token[] xformOpOrder=["xformOp:translate","xformOp:scale"]
+        }
+        def Cube "mount_right" (prepend apiSchemas=["PhysicsCollisionAPI"]) {
+            double size=1
+            double3 xformOp:translate=(.185,-.0385,.07)
+            double3 xformOp:scale=(.006,.071,.01)
+            uniform token[] xformOpOrder=["xformOp:translate","xformOp:scale"]
+        }
+    }
+    def PhysicsFixedJoint "anchor" {
+        rel physics:body1=</Hinge/base>
+        point3f physics:localPos0=(.40,.06,.012)
+    }
+    def PhysicsRevoluteJoint "hinge" (prepend apiSchemas=["PhysicsDriveAPI:angular"]) {
+        rel physics:body0=</Hinge/base>
+        rel physics:body1=</Hinge/panel>
+        uniform token physics:axis="Z"
+        float physics:lowerLimit=-85
+        float physics:upperLimit=0
+        float drive:angular:physics:stiffness=0
+        float drive:angular:physics:damping=.03
+        float drive:angular:physics:maxForce=100
+    }
+}

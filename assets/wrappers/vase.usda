@@ -1,0 +1,30 @@
+#usda 1.0
+(
+    defaultPrim = "vase"
+    metersPerUnit = 1
+    upAxis = "Z"
+    doc = """Rigid-body wrapper around the cached reference vase.
+
+See cup_yellow.usda for why this layer exists: the reference layer carries a material but no rigid-body API, and the
+USD-file spawner only modifies rigid-body properties rather than applying them. It also carries no collision API, which
+the cup layers do, so the one is added here as an override on the referenced mesh — without it the body has no collider
+and the mass-properties API has nothing to measure, leaving a body of zero mass that falls through the table.
+"""
+)
+
+def Xform "vase" (
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    def Xform "geometry" (
+        prepend references = @../vase/objects/task_assets/vase_wiping/vase.usda@
+    )
+    {
+        over "body" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
+        )
+        {
+            uniform token physics:approximation = "convexHull"
+        }
+    }
+}

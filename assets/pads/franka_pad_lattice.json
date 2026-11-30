@@ -1,0 +1,13 @@
+{
+ "format": "osl-pad-lattice/1",
+ "name": "franka_pad_lattice",
+ "source": "a regular lattice over Taccel's Franka pad: the same 40 x 40 mm contact face, 5.9253 mm thickness, 2.9713 mm shoulder and 33.9134 mm mounting face, cut into cubic cells",
+ "cells": 14,
+ "side_m": 0.04,
+ "thickness_m": 0.0059253,
+ "shoulder_m": 0.0029713,
+ "mount_half_extent_m": 0.0169567,
+ "layers": [1, 1],
+ "marker_side": 8,
+ "marker_half_extent_m": 0.0133
+}

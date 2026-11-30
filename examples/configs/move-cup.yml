@@ -1,0 +1,180 @@
+# A task config file: what `tools/run_task.py --task-config` and `tools/bench_scale.py --task-config` read. It lives
+# here rather than beside the task because it is a sheet several tools read, not a file one of them owns.
+#
+# **This sheet is what the task provides.** The task it is, what goes on the table, how long an episode is, what the
+# scene looks like, and what its cameras *are*: the environment, stated once, for every run of it. What a study *wants*
+# of those cameras - which of them a run carries and which enter the MDP as an observation - is
+# `examples/configs/sensors.yml`, and the two compose: a run is handed both, and a field stated in both is refused
+# rather than ordered.
+#
+# It names the task it configures, and the settings to change. Everything it does not name keeps the value
+# `tasks/move_cup/cfg.py` declares. A setting that a run's own flags own (the resolution, the width, the device) is
+# refused rather than ignored, and so is one the task derives from another - a file that silently loses half its
+# settings is worse than one that fails.
+#
+#   python tools/run_task.py --task-config examples/configs/move-cup.yml --episodes 4
+#
+# **The sensors this task carries are stated here, and this is the only place a camera is defined**
+# (`docs/02-tasks` section 13). The tier carries no camera of its own: a camera is an entry naming its `kind` and stating
+# its whole mount, so the two mounts this project *measured* are data below rather than constants in
+# `hardware/sensors/camera.py` — the same numbers, with the comments that say what measured them
+# (`docs/04-hardware` section 13.1). What a study *wants* of these sensors — which of them a run carries and which enter
+# the MDP as an observation — is `examples/configs/sensors.yml`, and the two compose: a run is handed both, and a field
+# stated in both is refused rather than ordered.
+#
+#   sensors:
+#     entries:
+#       - {name: wrist, kind: camera, ...}   # a camera: one entry, one whole mount
+#       - {name: contact, kind: contact, bodies: panda_.*finger}
+#
+# **No entry here states a role.** A role is what a *study* does with a sensor — built and recorded, or also an
+# observation a model reads — and this sheet is what the task provides, so a camera declared here is data generation
+# until `examples/configs/sensors.yml` (or a `--camera-observe` flag) says otherwise. An entry that states no role keeps
+# its kind's own, which for a camera is `record`: built and recorded, and not an observation.
+#
+# A sensor is an entry in this list, and its `kind` is a registered name (`hardware/sensors/kinds.py`): `camera` and
+# `contact` today, and a further kind is a registry row rather than a new file. An entry states only its own kind's
+# fields, and every field of a camera's mount is stated — the frame it is bolted to, where it stands in that frame, what
+# it aims at, which way is up, its lens and the grid it is sampled on — because nothing is inherited: a camera that
+# inherited a resolution from nowhere would be a camera two runs could disagree about without either stating it.
+#
+# The cost of an empty block is the honest one: a task config with no `sensors:` entry carries no camera, and its scene
+# is read by its controller alone. `tools/run_task.py --no-camera` (docs/02-tasks section 12) reaches the same state from
+# a sheet that does state them.
+sensors:
+  entries:
+    # The eye-in-hand view: bolted to the hand body, on the hand's own approach axis, 50 mm behind the finger midpoint
+    # (which sits at 0.0584 m, so the lens is at 0.0084 m), looking down it. The hand's own `+x` is the up hint rather
+    # than the world's `+z`, because this task's approach axis stays within 5.3 degrees of straight down through the
+    # cycle: a world up hint is all but parallel to the view direction, so the image's orientation would come from the
+    # renderer's degenerate-up fallback instead of from the mount. The lens is stated as an angle and solved for the
+    # focal length, so the two cannot disagree: 73.7398 degrees is the reference task's own camera -- its focal 1.6 over
+    # aperture 2.4 -- which is 320 px at this grid. Only the ratio is ever read, which is why the angle is the statement.
+    # The near plane is 57.4 mm because the lens sits *inside* the palm's collision hull and 57.4 mm is where that
+    # shell's far side is (measured in 0.05 mm steps on the RTX backend, docs/04-hardware section 13.1).
+    - name: wrist
+      kind: camera
+      bind: Robot/panda_hand
+      eye: [0.0, 0.0, 0.0084]
+      lookat: [0.0, 0.0, 0.1084]
+      up: [1.0, 0.0, 0.0]
+      projection: perspective
+      fov_deg: 73.7398
+      width: 480
+      height: 270
+      clipping_range: [0.0574, 1000.0]
+
+    # The fixed view of the table, 1.96 m from the workspace centre and 29.59 degrees below the horizon -- which is why
+    # a world up hint is usable here and not on the wrist. Its lens is the field of view every state-drawn recording has
+    # been made at: 0.9 of the sensor width, 432 px at this grid and 58.11 degrees across. No near plane is stated, so it
+    # takes the tier's own 5 mm: a camera in the open air has nothing to see past.
+    - name: scene
+      kind: camera
+      bind: world
+      eye: [1.62, -1.34, 1.02]
+      lookat: [0.56, 0.0, 0.05]
+      up: [0.0, 0.0, 1.0]
+      projection: perspective
+      fov_deg: 58.109208
+      width: 480
+      height: 270
+
+    # The jaws and the palm, as two entries rather than one refinement: a jaw-only sensor is blind to the palm by
+    # construction, so a palm collision appears as *both jaws reading zero while the cup is driven through the table*,
+    # which has no signature in any other signal the controller has. A body expression and not a prim path, because a
+    # filter partner would make the signal selective and tie it to a path the asset cache owns. No filter expression, so
+    # `net_forces_w` is the net force on each sensing body from everything it touches.
+    - name: contact
+      kind: contact
+      bodies: panda_.*finger
+      history_length: 0
+      update_period: 0.0
+    - name: hand_contact
+      kind: contact
+      bodies: panda_hand
+      history_length: 0
+      update_period: 0.0
+task: OSL-MoveCup-Franka-Warp-v0
+
+# What goes on the table: the cube (the default), the proxy cylinder, or the reference USD cup, which needs the cache.
+cup_spawn_mode: cube
+
+# What the scene *looks like*, and what an episode may vary about it (docs/02-tasks section 10). Both halves are inert
+# until a range is set: the rig is off, so the renderer keeps its own single light, and every paint range is zero. The
+# keys are the ones the task declares - the kit's table and this family's three cups - and a key the class does not
+# declare is refused rather than ignored.
+#
+# `key` is the renderer's own light (pointing from (-1, 1, -1)) with its direction free to wander 25 degrees; `lamp` is
+# a spot 1.6 m over the middle of each table that moves and keeps pointing at the workspace. The lamp ships dark because
+# the tracer has no intensity: a second light adds to the first and clips, so the lamp-only scene is the key turned off.
+# appearance:
+#   lighting:
+#     enabled: true
+#     mode: wave            # wave: one rig per flight of trials | run: one rig for the whole run
+#     lights:
+#       key:
+#         draw:
+#           direction_deg: 25.0
+#           chance: 1.0     # the probability the light is on in an episode; named `chance` because YAML reads `on` as a bool
+#       lamp:
+#         position: [0.5, 0.0, 1.6]
+#         draw:
+#           position: [0.15, 0.15, 0.15]
+#           aim: centre     # moved, and still pointed at `lighting.aim_point`
+#           chance: 0.0
+#   paint:
+#     Cup_:
+#       hue_deg: 25.0       # a hue offset [deg]; saturation and value are multiplicative half-ranges
+#       value: 0.2
+#
+# `texture` needs a surface: a map lands on a mesh with per-vertex UVs and on nothing else, so the key it can be set on
+# is `Vase` - the scene's painted object, which is only in the scene if this config puts it there. A map *multiplies* the
+# colour above rather than replacing it, so paint is the hue and texture is the pattern.
+#   texture:
+#     Vase:
+#       pattern: checker      # asset | checker | stripes | gradient
+#       chance: 0.5           # the probability it wears the drawn map rather than the one its asset binds
+#       repeat: [4.0, 2.0]    # UV tiling; the tracer reads no offset and no rotation, so tiling is the placement
+#       repeat_jitter: 0.5    # per-axis multiplicative half-range on the tiling
+#       squares: 8            # squares across a generated pattern
+#
+# `sky` is the environment behind everything. The tracer has no background of its own — a ray that hits nothing writes
+# one flat colour baked into its kernel — so a sky is a *ball the camera stands inside*: an equirectangular map on a
+# mesh, which is why `image` wants a panorama rather than a picture (its first row at the zenith, its left edge at +x).
+# `radius` is how far out the ball stands and is refused if it does not enclose the scene; `segments` is the mesh's
+# resolution over the map. The ball's brightness is not a setting: the level that makes the map draw as itself is
+# measured from the light the tracer holds, so the same map is the same background under any rig. Unlike the rig, one
+# ball is one shape of the *scene*, so it belongs to a collection rather than to an episode.
+#   sky:
+#     image: path/to/equirect.jpg   # any equirectangular image this machine can read; leave it out for a flat sky
+#     radius: 50.0
+#     segments: 32
+#
+# The object itself is a **scene** field and not an appearance one, and it is the one setting a file turns on with a
+# flag: `vase: true` is the default object, `vase: false` (or leaving it out) is no object, and a full block is an
+# object of your own. The flag becomes the asset when the scene is built, so no cache path is written here.
+#
+#   scene:
+#     vase: true
+#
+# `appearance.texture` above is written out because the key it can be set on is declared even when no scene carries the
+# object: a *held* entry asks for the map that is already there, matches nothing and refuses nothing.
+
+# The expert's phase budgets sum to 619 control steps (20.6 s at 30 Hz), so a horizon below 22 s truncates the only
+# solution this task has: measured, 0 of 64 sampled layouts succeed at 8 s against 63 of 64 at 22 s.
+episode:
+  length_s: 22.0
+
+# The cup pair is random by default; a fixed pair is what makes two runs comparable, and `placement_side` is which
+# side of the reference cup the target goes to.
+# target_cup: blue
+# reference_cup: green
+# placement_side: right
+
+# Any leaf of the config can be named, a block's own settings and an MDP term's parameters included. These are the
+# shipped values written out, so they change nothing until they are edited:
+# rewards:
+#   grasp:
+#     weight: 1.0
+#     params:
+#       max_distance: 0.06

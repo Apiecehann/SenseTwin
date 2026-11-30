@@ -1,0 +1,22 @@
+{
+  "format": "osl-pad-lattice/1",
+  "name": "gelsight_mini_pad_lattice",
+  "source": "GelSight Mini 24.0x20.0x4.0mm silicone elastomer pad (12x10x2 cubic cells, 7x9=63 markers)",
+  "cells": 12,
+  "side_m": 0.024,
+  "thickness_m": 0.004,
+  "shoulder_m": 0.002,
+  "mount_half_extent_m": 0.011,
+  "layers": [
+    1,
+    1
+  ],
+  "marker_side": 9,
+  "marker_half_extent_m": 0.00774,
+  "cells_y": 10,
+  "side_y_m": 0.02,
+  "mount_half_extent_y_m": 0.009,
+  "marker_rows": 7,
+  "marker_half_extent_y_m": 0.00559,
+  "split": "6tet"
+}

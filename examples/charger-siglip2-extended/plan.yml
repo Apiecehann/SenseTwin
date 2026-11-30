@@ -1,0 +1,7 @@
+output: runs/charger-siglip2-umi-extended-pipeline
+phases:
+- examples/charger-siglip2-extended/perturb-50.yml
+- examples/charger-siglip2-extended/clean-200.yml
+test_episodes: 5
+test_seed: 20362114
+test_max_steps: 3000

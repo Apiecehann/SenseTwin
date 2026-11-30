@@ -1,0 +1,22 @@
+{
+  "format": "osl-pad-lattice/1",
+  "name": "xense_ws_pad_lattice",
+  "source": "OpenViTac XenseWS real 20.75x34.312x4.0mm silicone elastomer pad (10x17x2 cubic cells, 20x11=220 physical markers)",
+  "cells": 10,
+  "side_m": 0.02075,
+  "thickness_m": 0.004,
+  "shoulder_m": 0.002,
+  "mount_half_extent_m": 0.0096,
+  "layers": [
+    1,
+    1
+  ],
+  "marker_side": 11,
+  "marker_half_extent_m": 0.00687,
+  "cells_y": 17,
+  "side_y_m": 0.034312,
+  "mount_half_extent_y_m": 0.0162,
+  "marker_rows": 20,
+  "marker_half_extent_y_m": 0.01273,
+  "split": "6tet"
+}

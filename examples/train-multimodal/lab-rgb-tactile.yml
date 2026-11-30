@@ -1,0 +1,25 @@
+# Lab-Real2Sim Visuo-Tactile: Multi-View RGB + Dual GelSight Mini Optical Tactile
+model: act
+chunk_size: 20
+hidden_dim: 128
+dim_feedforward: 512
+encoder_layers: 2
+decoder_layers: 4
+nheads: 4
+latent_dim: 32
+dropout: 0.1
+sensors:
+  cameras: [scene, wrist]
+  backbone: resnet18
+  pretrained: false
+  encoders:
+    - source: pad_left
+      group: tactile
+      name: tactile_cnn
+      in_chans: 3
+      resize: true
+    - source: pad_right
+      group: tactile
+      name: tactile_cnn
+      in_chans: 3
+      resize: true

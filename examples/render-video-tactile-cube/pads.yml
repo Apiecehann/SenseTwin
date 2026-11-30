@@ -1,0 +1,135 @@
+# A task config file for a run that carries **gel pads** on the benchmark cube: `tools/render_video.py` and
+# `tools/run_task.py` both read it.
+#
+# It is `examples/configs/tactile-pads.yml` on the other object: the same task, the same sensors, the same solver, with
+# `cup_spawn_mode: cube` instead of `bar` (`tasks.move_cup.cfg`, section 13 of `docs/02-tasks` for the sensor block).
+# The two sheets exist because the object is the *task's* statement and not a flag: what the panels carry, what the close
+# meets and what the pads do with it are all functions of it.
+#
+#   python tools/render_video.py --task-config examples/render-video-tactile-cube/pads.yml \
+#       --views wrist,scene --pads pad_left,pad_right --frames 240
+#
+# **The object is the benchmark's 60 mm cube, and the sensor's own resolution is why this sheet is the *other* one.** A
+# pad's picture spans the central 31.67 mm of a 40 mm gel, so a 60 mm face covers the gel completely: what the panels
+# show is the gel's own squeeze across its whole face and no edge of the object at all. `tasks.kit` sizes two narrower
+# objects for the sheet that wants the object's edge in the picture — `DIE_SIDE` 25 mm and `BAR_SIZE` 25 x 25 x 60 mm —
+# and this sheet states the benchmark object instead, because it is the one whose *close* can be read: a 25 mm object's
+# contact ends the cycle four to twelve steps after the pads meet it (`tests/integration/test_tactile_pad.py`).
+#
+# **The sheet states the coupling, because the numbers below are the coupled route's.** A padded run that says nothing is
+# proxied (`tasks.cfg.SensorsCfg.pad_coupling`), and on this object at the gel's own viscosity that route's grip *shears*:
+# measured, the proxy route lifts the cube **+6.880 .. +31.843 mm** of the tool's **150 mm** and lets it slide back through
+# the jaws, where the coupled route carries it **+133.269 .. +141.568 mm** at the same press
+# (`tests/integration/test_tactile_pad.py`, `docs/04-hardware` section 14.7). A video of a dropped cube is a video of the
+# route this sheet is not about, so `pad_coupling: coupled` is written out below rather than left to the default.
+#
+# **The close ends on the pads, and the pads are what say so.** A jaw carrying a gel is not a jaw: the object never
+# reaches the finger, so the close's own force criterion never comes true and the phase ran for as long as the horizon
+# allowed (`docs/06-control` section 5b). The pads meet the cube's face at control step **107** and **1.19 mrad** off it,
+# both read over `control.scripted.PAD_GRASP_PRESS` — **0.05 mm** — the grip verifies at **110**, and the close hands over
+# on its own ramp at **162**, **64** steps after it entered at **98**, with the pair **0.7501 / 0.7591 mm** into the gel.
+# All of it is the committed measurement (`tests/integration/test_tactile_pad.py`), and the press is what the panel's
+# scale is stated against: the deepest pixel these two panels *cast* over the close and the lift's first second is
+# **0.573 / 0.596 mm**, so the **0.75 mm** a working grip presses is **146 / 151 of 255** on the shipped millimetre and
+# **29 / 30** on the **5 mm** this example used to state, which is a panel a reader takes for a dead sensor. The vertex
+# read of the same carry is 0.778 / 0.781 mm, so the scale is stated against the plane the panel paints and not the press.
+#
+# **And the padded jaw carries what it meets**, which is the rest of what these frames show: at the deepest press the gel
+# meets the cube on **270** particles at a **0.3061 mm** overlap, and the force the model's own particle-against-shape law
+# puts there is **1.64 N** against the cube's own **2.12 N** weight. The carry is the *coat's* and not a friction margin:
+# the pair's `mu` is **1.2247**, and the tangent the law spends is **3-4 %** of that cone where a coat built at the
+# material's own viscosity slides *at* it (**1.20-1.36** of it) — which is what the `gel_viscosity` below is stated for.
+# Over the first 60 steps of the lift the cube rises **141.5 mm** of the **150 mm** the tool climbs while sliding
+# **0.71-0.75 mm** inside the jaws over two runs of the case, with each pad still reading **0.78 mm** of press. It did not before the gel's rigid motion
+# was written as a **velocity per sub-step** — a teleported pad has no step over the sub-step its contact law reads, so the
+# friction force was zero and the object moved **0.009-0.155 mm**
+# (`docs/04-hardware` section 14.7). The reaction a gel puts on what it touches still reaches its finger through a
+# position write and not a constraint, so the jaw never feels the object it presses either (**0.0014 N** on the finger's
+# spring at that press).
+#
+# **A pad is not a camera and is not drawn by one.** Its panel in a video is the sensor's own depth plane, cast at the
+# deformed coat by the tier's ray cast. The network that would colour it needs two files this repository does not track,
+# so a run that states no `mlp`/`reference` reads the plane (`docs/04-hardware` section 14.4).
+sensors:
+  # The route the numbers above are measured on, written out because a sheet that says nothing is proxied, and the proxy
+  # route drops this cube (`tasks.cfg.SensorsCfg.pad_coupling`, `docs/04-hardware` section 14.7).
+  pad_coupling: coupled
+  entries:
+    # The two measured camera mounts, unchanged from `examples/configs/move-cup.yml`.
+    - name: wrist
+      kind: camera
+      bind: Robot/panda_hand
+      eye: [0.0, 0.0, 0.0084]
+      lookat: [0.0, 0.0, 0.1084]
+      up: [1.0, 0.0, 0.0]
+      projection: perspective
+      fov_deg: 73.7398
+      width: 480
+      height: 270
+      clipping_range: [0.0574, 1000.0]
+    - name: scene
+      kind: camera
+      bind: world
+      eye: [1.62, -1.34, 1.02]
+      lookat: [0.56, 0.0, 0.05]
+      up: [0.0, 0.0, 1.0]
+      projection: perspective
+      fov_deg: 58.109208
+      width: 480
+      height: 270
+
+    # The pads: one per jaw, at 64 x 64. The grid is the sensor's own and not the asset's (section 14.1), and a grid is
+    # a field of view: 64 px at 0.625 mm/px spans 39.375 mm across the pad's 40 mm face, so the whole gel is in the
+    # picture. Neither pad states `camera_level`, and that is the tier's own 27.5 mm lens (section 14.4). `depth_clip` is
+    # this tier's own **3 mm** — the deep end of this close is a **0.76 mm** particle press over its own window, inside
+    # it, so nothing a run does saturates and the clip never decides a picture. What decides one is `--pad-scale-mm`,
+    # which the panel is painted on rather than on this clip (`examples/render-video-tactile-cube/run.sh`).
+    #
+    # **`gel_viscosity` is stated because this sheet *carries* an object, and a coat that cannot follow its frame cannot
+    # hold one.** VBD writes the tet damping into the Hessian as a penalty of stiffness `k_damp / dt` on one sub-step's
+    # change of metric, and on this run's own sub-step — `sim.dt` 1/600 s over `num_substeps` 10 — the material's own
+    # **1.7857e4 Pa s** (`hardware.sensors.gel_material.GEL_VISCOSITY`) is **600x** the gel's own shear modulus, the
+    # ratio that refuses a *free* mounting face (`docs/04-hardware` section 14.2). Measured over the first 60 steps of
+    # this lift, at it the cube slides **6.359 mm** inside the hand and turns **4.49 deg**; at the bound below it slides
+    # **0.773 mm** and turns **0.36 deg**, and the plateau the bound sits inside is wide — **0.817 mm** at 1e3 Pa s and
+    # **0.740 mm** at 1 Pa s, against **4.361 mm** at 1e4, one decade under the material's own
+    # (`tests/integration/_tactile_pad_scene.py::GRASP_VISCOSITY`, the same number on the same scene).
+    - name: pad_left
+      kind: tactile
+      bind: panda_leftfinger
+      pad: franka_pad_lattice
+      pos: [0.0, -0.0069253, 0.027]
+      rot: [-0.7071067811865476, 0.0, 0.0, 0.7071067811865476]
+      width: 64
+      height: 64
+      pixel_size: 0.000625
+      depth_clip: 0.003
+      gel_viscosity: 29.76
+    - name: pad_right
+      kind: tactile
+      bind: panda_rightfinger
+      pad: franka_pad_lattice
+      pos: [0.0, 0.0069253, 0.027]
+      rot: [0.7071067811865476, 0.0, 0.0, 0.7071067811865476]
+      width: 64
+      height: 64
+      pixel_size: 0.000625
+      depth_clip: 0.003
+      gel_viscosity: 29.76
+
+    # The jaws and the palm, as in the shipped sheet: the controller's grip check.
+    - name: contact
+      kind: contact
+      bodies: panda_.*finger
+      history_length: 0
+      update_period: 0.0
+    - name: hand_contact
+      kind: contact
+      bodies: panda_hand
+      history_length: 0
+      update_period: 0.0
+
+task: OSL-MoveCup-Franka-Warp-Tactile-v0
+cup_spawn_mode: cube
+episode:
+  length_s: 22.0

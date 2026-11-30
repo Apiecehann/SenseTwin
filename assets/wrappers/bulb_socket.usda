@@ -1,0 +1,13 @@
+#usda 1.0
+(
+    defaultPrim = "Socket"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+def Xform "Socket" (
+    prepend references = @../embodied_bulb/robobench/suites/assembly/assets/bulb/bulb_socket.usd@
+)
+{
+    bool physics:kinematicEnabled = true
+    over "root_joint" (active = false) {}
+}

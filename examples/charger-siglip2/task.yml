@@ -1,0 +1,12 @@
+task: OSL-ChargerSocket-Warp-v0
+robot: franka_panda
+scenery: indoor-office
+approved_products: true
+physics_substeps: 2
+sensors:
+  renderer: ovrtx
+  entries:
+  - {name: scene, kind: camera, role: observe, bind: world, eye: [1.08, -1.02, 0.86], lookat: [0.48, 0.0, 0.18], up: [0, 0, 1], projection: perspective, fov_deg: 64.0, width: 320, height: 240, clipping_range: [0.005, 1000], update_period: 0.0}
+  - {name: wrist, kind: camera, role: observe, bind: Robot/panda_hand, frame: relative, eye: [0.055, 0, 0.05], lookat: [0, 0, 0.115], up: [-1, 0, 0], projection: perspective, fov_deg: 86.0, width: 320, height: 240, clipping_range: [0.003, 1000], update_period: 0.0}
+  - {name: contact, kind: contact, bodies: panda_.*finger, history_length: 0, update_period: 0.0}
+  - {name: hand_contact, kind: contact, bodies: panda_hand, history_length: 0, update_period: 0.0}

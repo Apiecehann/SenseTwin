@@ -1,0 +1,29 @@
+#usda 1.0
+(
+    defaultPrim = "cup"
+    metersPerUnit = 1
+    upAxis = "Z"
+    doc = """Rigid-body wrapper around the cached reference cup (yellow).
+
+The reference layer (cup_yellow.usd) declares PhysicsCollisionAPI and PhysicsMeshCollisionAPI on its mesh but no
+PhysicsRigidBodyAPI anywhere, and isaaclab's USD-file spawner only *modifies* rigid-body properties -- it never
+applies the schema. So spawning the cached layer directly cannot produce a rigid body:
+
+    RuntimeError: Expected exactly one RigidBodyAPI prim under '.../Cup_yellow', found 0: [].
+
+This layer adds what the reference layer lacks, and keeps the structure isaaclab expects: the root prim carries the
+rigid-body and mass APIs, a child 'geometry' carries the collision, and the reference is referenced underneath. No
+geometry is duplicated -- the mesh, its collision approximation and its materials all still come from the cached file.
+"""
+)
+
+def Xform "cup" (
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    def Xform "geometry" (
+        prepend references = @../cups/objects/task_assets/move_cup/cup_yellow.usd@
+    )
+    {
+    }
+}

@@ -1,0 +1,27 @@
+# The model `examples/train-act/run.sh` trains, as a file rather than as flags: the architecture is the sheet a reader
+# edits, and the run is one command that reads it.
+#
+# `model:` is reserved. It names the configuration class every other key is a field of -- `act` is
+# `policy.act.ACTConfig` -- so the keys below are that class's own names (`chunk_size`, not `--chunk`), and a field no
+# flag reaches would be stated here too (`pre_norm`, `dropout`). `observation_dim` and `action_dim` are not here: the
+# dataset supplies them, and a file that states one is refused rather than shadowed.
+model: act
+chunk_size: 32          # actions per answer, and the horizon a run replays them over [control steps]
+hidden_dim: 256         # transformer width [-]
+dim_feedforward: 1024   # feed-forward width inside a transformer layer [-]
+encoder_layers: 4       # layers in each of the two encoders [-]
+decoder_layers: 7       # layers in the decoder; every one of them predicts the chunk [-]
+nheads: 8               # attention heads [-]; hidden_dim must divide by it, and by 4 for the sine tables
+latent_dim: 32          # width of the CVAE's latent [-]
+
+# A model that reads cameras states which ones and how each is read, as one block: `cameras` is the model's own input
+# axis, and there is no flag for any of it - a run with no model file trains a state-only model. Uncommenting this also
+# needs a dataset whose videos carry the views (`docs/09-policy` section 10b).
+#
+# sensors:
+#   cameras: [wrist, scene]
+#   backbone: resnet18    # the torchvision ResNet behind a camera that names no encoder of its own
+#   pretrained: false     # random initialisation: the reproducible default, and the one that needs no network
+#   encoders:
+#     - {source: wrist, name: timm, model: vit_tiny_patch16_224, pretrained: true}
+#     - {source: scene, name: resnet, model: resnet34, pretrained: true}

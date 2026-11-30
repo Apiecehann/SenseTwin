@@ -1,0 +1,14 @@
+model: act
+chunk_size: 16
+hidden_dim: 64
+dim_feedforward: 256
+encoder_layers: 1
+decoder_layers: 2
+nheads: 4
+latent_dim: 16
+dropout: 0.0
+sensors:
+  cameras:
+  - scene
+  backbone: resnet18
+  pretrained: false

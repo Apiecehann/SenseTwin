@@ -1,0 +1,44 @@
+mdl 1.8;
+import ::tex::*;
+import ::state::*;
+import ::math::*;
+import ::UsdPreviewSurface::*;
+
+int2 repeat_pixel(int2 p, uniform int2 size) = int2((p.x+size.x)%size.x,(p.y+size.y)%size.y);
+
+float3 original_texels(uniform texture_2d image, float2 uv) = let {
+    int2 size = int2(tex::width(image),tex::height(image));
+    float2 pixel = (uv-math::floor(uv))*float2(size)-0.5;
+    int2 base = int2(math::floor(pixel));
+    float2 weight = pixel-math::floor(pixel);
+    float3 a = tex::texel_float3(image,repeat_pixel(base,size));
+    float3 b = tex::texel_float3(image,repeat_pixel(base+int2(1,0),size));
+    float3 c = tex::texel_float3(image,repeat_pixel(base+int2(0,1),size));
+    float3 d = tex::texel_float3(image,repeat_pixel(base+int2(1,1),size));
+} in math::lerp(math::lerp(a,b,weight.x),math::lerp(c,d,weight.x),weight.y);
+
+export material DetailSurface(uniform texture_2d colour = texture_2d(),
+    uniform texture_2d roughness_image = texture_2d(), uniform texture_2d normal_image = texture_2d(),
+    uniform bool pbr = false, uniform float roughness = 0.23, uniform float clearcoat = 0.0) = let {
+    float3 coord = state::texture_coordinate(0);
+    float2 uv = float2(coord.x,coord.y);
+    float3 value = original_texels(colour,uv);
+    float rough = pbr ? 0.19+0.7*tex::lookup_float(roughness_image,uv,tex::wrap_repeat,tex::wrap_repeat) : roughness;
+    float3 normal = pbr ? tex::lookup_float3(normal_image,uv,tex::wrap_repeat,tex::wrap_repeat)*float3(0.44,0.44,2.0)-float3(0.22,0.22,1.0) : float3(0,0,1);
+} in UsdPreviewSurface::UsdPreviewSurface(diffuseColor:value,roughness:rough,normal:normal,
+                                        clearcoat:clearcoat,clearcoatRoughness:0.12);
+
+export material BarrierSurface() = let {
+    float3 coord = state::texture_coordinate(0);
+    float row = math::floor(coord.y/0.02);
+    float u = coord.x/0.04 + 0.5*(row-2.0*math::floor(row/2.0));
+    float v = coord.y/0.02;
+    float fu = u-math::floor(u);
+    float fv = v-math::floor(v);
+    float edge = math::min(math::min(fu,1.0-fu)*0.04,math::min(fv,1.0-fv)*0.02);
+    float joint = 1.0-math::smoothstep(0.0002,0.0005,edge);
+    float grain = math::sin(coord.x*2000.0+math::sin(coord.y*1200.0))*math::sin(coord.y*2300.0+math::sin(coord.x*800.0));
+    float stone = 0.005*math::sin(math::floor(u)*27.1+row*13.7);
+    float3 colour = float3(0.36,0.34,0.30) + 0.025*grain + stone;
+    float3 result = math::lerp(colour,float3(0.25,0.24,0.22),joint);
+} in UsdPreviewSurface::UsdPreviewSurface(diffuseColor:result,roughness:0.72);

@@ -1,0 +1,73 @@
+#usda 1.0
+(
+    defaultPrim = "Button"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+def Xform "Button" (
+    prepend apiSchemas = ["PhysicsArticulationRootAPI"]
+)
+{
+    def Xform "base" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 1
+        def Cube "housing" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            double size = 1
+            double3 xformOp:scale = (0.11, 0.11, 0.04)
+            double3 xformOp:translate = (0, 0, 0.02)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.10, 0.14, 0.20)]
+        }
+    }
+    def Xform "plunger" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 0.02
+        double3 xformOp:translate = (0, 0, 0.08)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        def Cube "cap" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            double size = 1
+            double3 xformOp:scale = (0.055, 0.055, 0.02)
+            uniform token[] xformOpOrder = ["xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.8, 0.04, 0.03)]
+        }
+        def Cylinder "stem"
+        {
+            double radius = 0.009
+            double height = 0.055
+            uniform token axis = "Z"
+            double3 xformOp:translate = (0, 0, -0.033)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            color3f[] primvars:displayColor = [(0.65, 0.69, 0.72)]
+        }
+    }
+    def PhysicsFixedJoint "anchor"
+    {
+        rel physics:body1 = </Button/base>
+        point3f physics:localPos0 = (0.50, 0, 0)
+    }
+    def PhysicsPrismaticJoint "spring" (
+        prepend apiSchemas = ["PhysicsDriveAPI:linear"]
+    )
+    {
+        rel physics:body0 = </Button/base>
+        rel physics:body1 = </Button/plunger>
+        uniform token physics:axis = "Z"
+        point3f physics:localPos0 = (0, 0, 0.08)
+        float physics:lowerLimit = -0.020
+        float physics:upperLimit = 0
+        float drive:linear:physics:stiffness = 180
+        float drive:linear:physics:damping = 2
+        float drive:linear:physics:targetPosition = 0
+        float drive:linear:physics:maxForce = 100
+    }
+}

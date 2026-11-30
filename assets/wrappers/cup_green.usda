@@ -1,0 +1,22 @@
+#usda 1.0
+(
+    defaultPrim = "cup"
+    metersPerUnit = 1
+    upAxis = "Z"
+    doc = """Rigid-body wrapper around the cached reference cup (green).
+
+See cup_yellow.usda for why this layer exists: the reference layer carries collision APIs but no rigid-body API, and
+the USD-file spawner only modifies rigid-body properties rather than applying them.
+"""
+)
+
+def Xform "cup" (
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    def Xform "geometry" (
+        prepend references = @../cups/objects/task_assets/move_cup/cup_green.usd@
+    )
+    {
+    }
+}

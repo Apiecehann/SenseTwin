@@ -1,0 +1,35 @@
+# Lab-Real2Sim Full Multimodal: RGB (D455+D405) + 3D PointCloud (PointNet) + Dual GelSight Tactile + Causal Audio Mel
+model: act
+chunk_size: 20
+hidden_dim: 128
+dim_feedforward: 512
+encoder_layers: 2
+decoder_layers: 4
+nheads: 4
+latent_dim: 32
+dropout: 0.1
+sensors:
+  cameras: [scene, wrist]
+  backbone: resnet18
+  pretrained: false
+  encoders:
+    - source: workspace
+      group: pointcloud_fused
+      name: pointnet
+      in_chans: 6
+      resize: false
+    - source: pad_left
+      group: tactile
+      name: tactile_cnn
+      in_chans: 3
+      resize: true
+    - source: pad_right
+      group: tactile
+      name: tactile_cnn
+      in_chans: 3
+      resize: true
+    - source: mic
+      group: audio
+      name: audio_mel
+      in_chans: 1
+      resize: false

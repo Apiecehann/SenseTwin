@@ -1,0 +1,23 @@
+mdl 1.8;
+import ::math::*;
+import ::state::*;
+import ::UsdPreviewSurface::*;
+
+export material InkGlaze() = let {
+    float3 uv = state::texture_coordinate(0);
+    float height_mm = uv.y * 62.0;
+    float taper = math::clamp((height_mm - 13.0) / 48.0, 0.0, 1.0);
+    float phase = uv.x / 0.749 * 18.0 - 0.07743 * (1.0 - taper);
+    float wrapped = phase + 0.5 - math::floor(phase + 0.5) - 0.5;
+    float outside = uv.x < 0.75 ? 1.0 : 0.0;
+    float ink_shape = (1.0 - math::smoothstep(0.35*taper-0.003, 0.35*taper+0.003,
+                                      math::abs(wrapped))) * outside;
+    float ink = height_mm > 13.0 && height_mm < 61.0 ? ink_shape : 0.0;
+    float gold_distance = math::min(math::abs(height_mm-2.2), math::abs(height_mm-61.0));
+    float gold = (1.0 - math::smoothstep(0.30, 0.36, gold_distance)) * outside;
+    float3 ivory = float3(0.896269, 0.838799, 0.701102);
+    float3 dark = float3(0.015996, 0.025187, 0.025187);
+    float3 pigment = (1.0-ink)*ivory + ink*dark;
+    float3 result = (1.0-gold)*pigment + gold*float3(0.381326,0.230740,0.063010);
+} in UsdPreviewSurface::UsdPreviewSurface(diffuseColor: result,
+    roughness: 0.20, clearcoat: 0.30, clearcoatRoughness: 0.12);

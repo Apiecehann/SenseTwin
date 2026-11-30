@@ -1,0 +1,26 @@
+# The role of each camera this study carries, as one file: `tools/run_task.py --sensor-config` reads it, so a collection
+# and an evaluation that name the same file build the same cameras, observe the same views and record the same frames.
+# It is read before anything is built, so a typo here costs a message rather than a scene.
+#
+# **The task declares a sensor; this file gives it a role.** A sensor's *name*, its *kind* and the fields that kind
+# declares are the task config's (`docs/02-tasks` section 13): the frame a camera is bolted to, where it stands, and its
+# lens are one entry in `sensors.entries`, and `examples/configs/move-cup.yml` states them. What a *study* decides is
+# which of those sensors it carries and what each is for, which is a role, stated by the sensor's own name:
+#
+#   observe   built, its frames are recorded AND enter the MDP as one observation group (the input a model reads)
+#   record    built and recorded, and not an observation: a video, an analysis, a reprojection
+#
+# A sensor whose role this file does not name is one this run does not build, so a wrist-only study is one line. The order
+# of the entries is the panel order of a recording, and the order of the `observe` ones is the observation group's axis
+# order. A *kind* that offers no role — the contact sensors do not — is not this file's business: it is built because the
+# task declared it, and a role stated for one is refused by name rather than dropped.
+roles:
+  - {name: wrist, role: observe}
+  - {name: scene, role: observe}
+
+# A lens, a resolution, a frame or a camera position is NOT stated here: it is what a sensor *is*, so it belongs to the
+# task sheet, with the rest of the scene (`docs/04-hardware` section 4 for the lens and section 13 for what carries a
+# camera and where it stands). The run's `--camera-projection`/`--camera-fov` flags state one for a single run.
+#
+# A field this file does not state keeps the task's own: a task that declares two cameras and observes neither keeps both
+# and observes neither, which is exactly what a run with no role file at all gets.

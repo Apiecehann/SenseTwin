@@ -1,0 +1,40 @@
+task: OSL-ChargerSocket-Warp-v0
+robot: franka_panda
+scenery: laboratory
+sensors:
+  renderer: ovrtx
+  entries:
+  - name: scene
+    kind: camera
+    role: record
+    bind: world
+    eye:
+    - 1.08
+    - -1.02
+    - 0.86
+    lookat:
+    - 0.48
+    - 0.0
+    - 0.18
+    up:
+    - 0.0
+    - 0.0
+    - 1.0
+    projection: perspective
+    fov_deg: 64.0
+    width: 960
+    height: 720
+    clipping_range:
+    - 0.005
+    - 1000.0
+    update_period: 0.0
+  - name: contact
+    kind: contact
+    bodies: panda_.*finger
+    history_length: 0
+    update_period: 0.0
+  - name: hand_contact
+    kind: contact
+    bodies: panda_hand
+    history_length: 0
+    update_period: 0.0

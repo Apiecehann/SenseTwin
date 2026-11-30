@@ -1,0 +1,24 @@
+{
+  "archive": "E:\\微信聊天记录\\xwechat_files\\wxid_ahhq1nwvayz922_79b9\\msg\\file\\2026-11\\umi_base-evaluate_master.zip",
+  "sha256": "a0c74318926674803c6ffd999fef39761be2f73a6e1b28c9c18cca7cba200667",
+  "files": {
+    "LICENSE": "e57b9bbd752179943c64d2c507f743c0475dd2158f5b6d7c5583c0345ff0a06e",
+    "train_scripts/unplug_charger.sh": "8406c640de7b76958ee757ea5669693dc243fb1f23b3c743c398554d5e59e916",
+    "train_scripts/arrange_mouse.sh": "fa02a675aeaeeff133d64484a08b09db894548372dba6d48fe2b05a095687810",
+    "diffusion_policy/config/train_diffusion_unet_timm_umi_workspace.yaml": "1e0520295cc57074373c724878c7371cb48f500f55f51424bf6bbb69f05f7e31",
+    "diffusion_policy/config/task/umi.yaml": "d1ef10d54665bc663cf302d4177877810d7d35fa84488c0b007a08bd314e8650",
+    "diffusion_policy/workspace/train_diffusion_unet_image_workspace.py": "3e8e9af13a797499cf0654320a0d42fc680e1a5fa7474a67637344ac9e195a30",
+    "diffusion_policy/policy/diffusion_unet_timm_policy.py": "59a82f629dbd8990fa68ae06dae0f4d8f011cc528ac379e5a5623aa3845fc694",
+    "diffusion_policy/dataset/umi_dataset.py": "a5f3057be93b64e25802eaa21a37a63f67e2400cbc29ba0466c92b68d4864a6f",
+    "diffusion_policy/common/sampler.py": "6030da78806bd5efe42f03cea5fe38790cf96ce69e7787d3b1a4cfb4c7d230d9",
+    "diffusion_policy/common/normalize_util.py": "312a2e111c9477775abb339b84d59107b439b3af1209a327d2908f9e547921bb",
+    "diffusion_policy/model/common/normalizer.py": "92322852fc04d956d0dd43a2e41fb461dee246bbf97ddc7940186a9307525ed3",
+    "diffusion_policy/model/common/lr_scheduler.py": "feb9453856bfd1ee10b1faba6c64814e071c5e70174398daf3bfcd8d430c80db",
+    "diffusion_policy/model/diffusion/conditional_unet1d.py": "475ab40ce41756834b959c38a4e7e860d49f421eb5cc5ba0c446c5b1344de19a",
+    "diffusion_policy/model/diffusion/conv1d_components.py": "ea2aa10e297cf253bc1a1919ba47fe6ae32049b5eaaab292ed9cc145d8d2adc0",
+    "diffusion_policy/model/diffusion/positional_embedding.py": "2266c75ecc9c9ac8ca126839d39a7bafbdd7af8800d6de903f66815e64cc366c",
+    "diffusion_policy/model/diffusion/ema_model.py": "f683be124722abe0703e2cf003566ab2d446783383cdcd5202063e20148ae467",
+    "diffusion_policy/model/vision/timm_obs_encoder.py": "fd946572ca443e6758b7db22842168a93a40d5bafd111a4202613e786b768339",
+    "scripts_real/eval_real_umi.py": "38c72ad3ced4b2bfcab950947bd82cb029f0dab8e7d429b31d1c0518bc7659d2"
+  }
+}

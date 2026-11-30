@@ -1,0 +1,14 @@
+# Lab-Real2Sim Baseline: Multi-View RGB Only (Third-Person D455 + Wrist RealSense D405)
+model: act
+chunk_size: 20
+hidden_dim: 128
+dim_feedforward: 512
+encoder_layers: 2
+decoder_layers: 4
+nheads: 4
+latent_dim: 32
+dropout: 0.1
+sensors:
+  cameras: [scene, wrist]
+  backbone: resnet18
+  pretrained: false

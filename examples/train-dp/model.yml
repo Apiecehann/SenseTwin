@@ -1,0 +1,21 @@
+# The model `examples/train-dp/run.sh` trains: Diffusion Policy with the published convolutional U-Net.
+#
+# `model:` is reserved and names the class every other key is a field of -- `dp` is `policy.diffusion.DiffusionConfig`
+# -- so the keys are that class's own names. `denoiser:` is one nested block, and the sensor side is one block like
+# ACT's, because a file speaks one vocabulary for both models (`policy.config_file`).
+model: dp
+chunk_size: 16              # the horizon the network predicts and a run replays [control steps]
+denoiser: {name: unet, width: 256, depth: 3}   # the published U-Net: levels of 256, 512 and 1024
+embed_dim: 128              # width of the timestep embedding and of the observation's own [-]
+diffusion_steps: 100        # training timesteps of the noise schedule [-]
+inference_steps: 100        # steps one answered chunk denoises, at most diffusion_steps [-]
+beta_schedule: squaredcos   # 'squaredcos' reaches pure noise at its last step; 'linear' over 100 does not
+
+# A model that reads cameras states which ones and how each is read, in this same file and nowhere else: `cameras` is
+# the model's own input axis, and a run with no model file trains a state-only model.
+#
+# sensors:
+#   cameras: [wrist]
+#   backbone: resnet18
+#   encoders:
+#     - {source: wrist, name: timm, model: vit_tiny_patch16_224, pretrained: true}

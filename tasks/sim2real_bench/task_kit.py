@@ -1,0 +1,277 @@
+"""Shared waypoint controllers, pose helpers, and rigid object factories for the 25 Sim2Real tasks."""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Any, Callable
+
+import numpy as np
+import torch
+
+from deps import RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg
+from tasks.kit import contact_material
+
+
+def yaw_quat(yaw_rad: float) -> tuple[float, float, float, float]:
+    """Return IsaacLab-Newton (x, y, z, w) quaternion for pure Z rotation."""
+    return (0.0, 0.0, math.sin(yaw_rad * 0.5), math.cos(yaw_rad * 0.5))
+
+
+def euler_quat(rx: float = 0.0, ry: float = 0.0, rz: float = 0.0) -> tuple[float, float, float, float]:
+    """Return IsaacLab-Newton (x, y, z, w) quaternion for intrinsic ZYX Euler angles [rad]."""
+    cx, sx = math.cos(rx * 0.5), math.sin(rx * 0.5)
+    cy, sy = math.cos(ry * 0.5), math.sin(ry * 0.5)
+    cz, sz = math.cos(rz * 0.5), math.sin(rz * 0.5)
+    x = sx * cy * cz - cx * sy * sz
+    y = cx * sy * cz + sx * cy * sz
+    z = cx * cy * sz - sx * sy * cz
+    w = cx * cy * cz + sx * sy * sz
+    return (x, y, z, w)
+
+
+def rigid_cfg(
+    prim_name: str,
+    usd_path: str,
+    pos: tuple[float, float, float],
+    rot: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 1.0),
+    *,
+    kinematic: bool = False,
+    linear_damping: float = 0.2,
+    angular_damping: float = 0.3,
+) -> RigidObjectCfg:
+    return RigidObjectCfg(
+        prim_path=f"{{ENV_REGEX_NS}}/{prim_name}",
+        spawn=UsdFileCfg(
+            usd_path=usd_path,
+            rigid_props=RigidBodyPropertiesCfg(
+                kinematic_enabled=kinematic,
+                linear_damping=linear_damping,
+                angular_damping=angular_damping,
+            ),
+            physics_material=contact_material(),
+        ),
+        init_state=RigidObjectCfg.InitialStateCfg(pos=pos, rot=rot),
+    )
+
+
+def obj_pos(ctx, name: str) -> np.ndarray:
+    return ctx.scene[name].data.root_link_pose_w.torch[0, :3].detach().cpu().numpy().astype(np.float64)
+
+
+def obj_quat_xyzw(ctx, name: str) -> np.ndarray:
+    return ctx.scene[name].data.root_link_pose_w.torch[0, 3:7].detach().cpu().numpy().astype(np.float64)
+
+
+def quat_yaw(q_xyzw: np.ndarray) -> float:
+    x, y, z, w = [float(v) for v in q_xyzw]
+    return math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+
+
+def quat_up_z(q_xyzw: np.ndarray) -> float:
+    """World Z component of body's local +Z axis (1.0 = upright, 0.0 = lying flat)."""
+    x, y, z, w = [float(v) for v in q_xyzw]
+    return 1.0 - 2.0 * (x * x + y * y)
+
+
+def quat_rotate_vec(q_xyzw: np.ndarray, v: tuple[float, float, float] | np.ndarray) -> np.ndarray:
+    """Rotate 3D vector v by quaternion (x, y, z, w)."""
+    x, y, z, w = [float(val) for val in q_xyzw]
+    vx, vy, vz = float(v[0]), float(v[1]), float(v[2])
+    tx = 2.0 * (y * vz - z * vy)
+    ty = 2.0 * (z * vx - x * vz)
+    tz = 2.0 * (x * vy - y * vx)
+    return np.array(
+        [
+            vx + w * tx + (y * tz - z * ty),
+            vy + w * ty + (z * tx - x * tz),
+            vz + w * tz + (x * ty - y * tx),
+        ],
+        dtype=np.float64,
+    )
+
+
+def _eval_vec(v, ctx) -> torch.Tensor:
+    val = v(ctx) if callable(v) else v
+    if isinstance(val, torch.Tensor):
+        return val.to(device=ctx.device, dtype=torch.float32)
+    return torch.tensor([float(x) for x in val], device=ctx.device, dtype=torch.float32)
+
+
+def _eval_rot(r, ctx) -> torch.Tensor | None:
+    if r is None:
+        return None
+    val = r(ctx) if callable(r) else r
+    if isinstance(val, torch.Tensor):
+        return val.to(device=ctx.device, dtype=torch.float32)
+    return torch.tensor(val, device=ctx.device, dtype=torch.float32)
+
+
+def _eval_float(v, ctx) -> float:
+    return float(v(ctx) if callable(v) else v)
+
+
+@dataclass
+class FrankaWaypoint:
+    name: str
+    pos: Any                  # (x,y,z) or callable(ctx)->(x,y,z)
+    rot: Any                  # (3,3) tensor or callable(ctx)->(3,3)
+    width: Any                # half-width [m] or callable(ctx)->float
+    tol: float = 0.015
+    ori_tol: float | None = None
+    dwell: int = 0            # steps to hold after reaching tol
+    max_steps: int = 55
+    speed: float = 0.018      # max_tool_step [m/control_step]
+    ori_weight: float = 0.35
+    symmetric_jaws: bool = True
+    closing_weight: float = 0.65
+    on_enter: Callable[[Any], None] | None = None
+    on_step: Callable[[Any, int], None] | None = None
+    on_exit: Callable[[Any], None] | None = None
+
+
+class FrankaWaypointController:
+    """Event-driven Cartesian waypoint state machine for Franka+Robotiq."""
+
+    def __init__(self, waypoints: list[FrankaWaypoint]):
+        self.wps = waypoints
+        self.idx = 0
+        self.phase_steps = 0
+        self.dwell_count = 0
+        self.entered = False
+        self.history: list[str] = []
+
+    def step(self, ctx):
+        wp = self.wps[min(self.idx, len(self.wps) - 1)]
+        ctx.phase = wp.name
+        if not self.entered:
+            self.entered = True
+            self.phase_steps = 0
+            self.dwell_count = 0
+            self.history.append(wp.name)
+            if wp.on_enter is not None:
+                wp.on_enter(ctx)
+
+        tgt = _eval_vec(wp.pos, ctx)
+        rot = _eval_rot(wp.rot, ctx)
+        w = _eval_float(wp.width, ctx)
+        ctx.servo.command(
+            tgt, rot, w,
+            max_tool_step=wp.speed,
+            orientation_weight=wp.ori_weight,
+            symmetric_jaws=wp.symmetric_jaws,
+            closing_weight=wp.closing_weight,
+        )
+        if wp.on_step is not None:
+            wp.on_step(ctx, self.phase_steps)
+
+        err = float((ctx.servo.tool_pos()[0] - tgt).norm().item())
+        ori_ok = True
+        if wp.ori_tol is not None and rot is not None:
+            ori_err = ctx.servo.ori_err_rad(
+                rot, symmetric_jaws=wp.symmetric_jaws, closing_weight=wp.closing_weight
+            )
+            ori_ok = ori_err <= wp.ori_tol
+        reached = (err <= wp.tol) and ori_ok
+        self.phase_steps += 1
+        if reached:
+            self.dwell_count += 1
+        elif wp.dwell > 0 and self.phase_steps >= wp.max_steps - wp.dwell:
+            self.dwell_count += 1
+
+        if self.idx < len(self.wps) - 1:
+            done_by_reach = reached and (self.dwell_count >= max(1, wp.dwell))
+            done_by_timeout = self.phase_steps >= wp.max_steps
+            if done_by_reach or done_by_timeout:
+                if wp.on_exit is not None:
+                    wp.on_exit(ctx)
+                self.idx += 1
+                self.entered = False
+
+
+@dataclass
+class BimanualWaypoint:
+    name: str
+    left_pos: Any
+    left_rot: Any
+    left_grip: Any
+    right_pos: Any
+    right_rot: Any
+    right_grip: Any
+    tol: float = 0.018
+    ori_tol: float | None = None
+    dwell: int = 0
+    max_steps: int = 60
+    speed: float = 0.016
+    ori_weight: float = 0.28
+    symmetric_jaws: bool = True
+    on_enter: Callable[[Any], None] | None = None
+    on_step: Callable[[Any, int], None] | None = None
+    on_exit: Callable[[Any], None] | None = None
+
+
+class BimanualWaypointController:
+    """Synchronized dual-arm Cartesian waypoint state machine for opposing ALOHA ViperX 300S."""
+
+    def __init__(self, waypoints: list[BimanualWaypoint]):
+        self.wps = waypoints
+        self.idx = 0
+        self.phase_steps = 0
+        self.dwell_count = 0
+        self.entered = False
+        self.history: list[str] = []
+
+    def step(self, ctx):
+        wp = self.wps[min(self.idx, len(self.wps) - 1)]
+        ctx.phase = wp.name
+        if not self.entered:
+            self.entered = True
+            self.phase_steps = 0
+            self.dwell_count = 0
+            self.history.append(wp.name)
+            if wp.on_enter is not None:
+                wp.on_enter(ctx)
+
+        lp = _eval_vec(wp.left_pos, ctx)
+        lr = _eval_rot(wp.left_rot, ctx)
+        lg = _eval_float(wp.left_grip, ctx)
+        rp = _eval_vec(wp.right_pos, ctx)
+        rr = _eval_rot(wp.right_rot, ctx)
+        rg = _eval_float(wp.right_grip, ctx)
+
+        ctx.servo.left.command(
+            lp, lr, lg,
+            max_tool_step=wp.speed,
+            orientation_weight=wp.ori_weight,
+            symmetric_jaws=wp.symmetric_jaws,
+        )
+        ctx.servo.right.command(
+            rp, rr, rg,
+            max_tool_step=wp.speed,
+            orientation_weight=wp.ori_weight,
+            symmetric_jaws=wp.symmetric_jaws,
+        )
+        if wp.on_step is not None:
+            wp.on_step(ctx, self.phase_steps)
+
+        err_l = float((ctx.servo.left.tool_pos()[0] - lp).norm().item())
+        err_r = float((ctx.servo.right.tool_pos()[0] - rp).norm().item())
+        ori_ok = True
+        if wp.ori_tol is not None:
+            ol = ctx.servo.left.ori_err_rad(lr, symmetric_jaws=wp.symmetric_jaws)
+            orr = ctx.servo.right.ori_err_rad(rr, symmetric_jaws=wp.symmetric_jaws)
+            ori_ok = (ol <= wp.ori_tol) and (orr <= wp.ori_tol)
+        reached = (err_l <= wp.tol) and (err_r <= wp.tol) and ori_ok
+        self.phase_steps += 1
+        if reached:
+            self.dwell_count += 1
+        elif wp.dwell > 0 and self.phase_steps >= wp.max_steps - wp.dwell:
+            self.dwell_count += 1
+
+        if self.idx < len(self.wps) - 1:
+            done_by_reach = reached and (self.dwell_count >= max(1, wp.dwell))
+            done_by_timeout = self.phase_steps >= wp.max_steps
+            if done_by_reach or done_by_timeout:
+                if wp.on_exit is not None:
+                    wp.on_exit(ctx)
+                self.idx += 1
+                self.entered = False

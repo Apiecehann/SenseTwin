@@ -1,0 +1,49 @@
+# Third-party checkouts (provisioned by tools/deps.py)
+third-party/
+thrid-party/
+
+# Python bytecode & tool caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local virtual environments
+/.venv/
+/.venv
+
+# Asset cache payloads: rebuilt via `python -m assets fetch` (declared in assets/sources/*.json)
+# Tracked source assets: assets/*.py, assets/sources/, assets/pads/, assets/wrappers/,
+# assets/tactile/, assets/franka_fr3/, and assets/indoor-backgrounds/ remain in Git.
+assets/franka_panda/
+assets/cups/
+assets/vase/
+assets/embodied_*/
+assets/menagerie_robotiq/
+/assets/workbench_materials/
+/assets/tabletop_*/
+/assets/tools/
+
+# Derived/converted USD & MJCF caches (rebuilt automatically on first run or `python -m assets convert`)
+assets/models/
+/assets/aloha_mjcf*/
+
+# Compiled native helper binaries
+/tools/clatter/bin/
+/tools/clatter/obj/
+
+# Local experiment outputs, run logs, rendered videos, datasets, and downloaded foundation weights
+runs/
+/outputs/
+/videos/
+/models/
+/data/
+temp/
+
+# Scratch archives & editor/OS backups
+/source.tar.gz
+*.orig
+*.bak*
+.DS_Store

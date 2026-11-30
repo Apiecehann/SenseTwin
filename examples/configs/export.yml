@@ -1,0 +1,24 @@
+# The export half of a study, as one file: `tools/run_task.py --export-config` and `tools/convert_run.py
+# --export-config` both read it, so a collection and a conversion that name the same file write the same shapes.
+#
+# The three layers are INDEPENDENT and the combination is the artefact (`docs/10-export` section 1), which is why they
+# are stated together here rather than one flag at a time. One dataset is written per (space, representation, format)
+# combination, under `<run>/datasets/`.
+#
+# A field this file does not state keeps the tool's own default -- hdf5, joint, absolute and a chunk of 1 -- and a field
+# it states may NOT also be given as a flag: a run handed both refuses the pair, so every setting has one home. A run that
+# wants one of these changed for a single collection changes it here or states the whole export with flags.
+formats: [hdf5]
+spaces: [joint]
+representations: [absolute]
+chunk_size: 1
+
+# What is recorded beside the robot state is NOT stated here, and neither are the cameras: the task config declares its
+# observation groups and the sensor file declares the views, so a recording holds the surface its task was written as and
+# a dataset is that recording's projection (`docs/10-export` section 6b, `docs/04-hardware` section 4).
+
+# What this file deliberately does NOT state, because it is not a property of the export's shape:
+#
+#   `--export-successful-only` and `--export-limit` select episodes out of a recording, and the dataset's own manifest
+#   records the selection that was made -- two datasets built from one recording stay distinguishable a year later.
+#   `--out` (convert_run) chooses where a conversion writes.

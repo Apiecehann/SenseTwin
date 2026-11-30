@@ -1,0 +1,55 @@
+{
+  "simulator": {
+    "initial_frame_sigma_rel": [
+      0.004,
+      0.0023
+    ],
+    "diff_threshold": 5,
+    "frame_mixing_percentage": 0.0,
+    "shadow_step_rel": [
+      0.002,
+      0.0012
+    ],
+    "discretize_precision": 0.1,
+    "height_precision": 0.1,
+    "fan_angle": 0.1,
+    "fan_precision": 0.05,
+    "contact_scale": 0.4,
+    "deform_pyramid_sigma_rel": [
+      [
+        0.048,
+        0.025,
+        0.013,
+        0.006,
+        0.0032,
+        0.0018
+      ],
+      [
+        0.027,
+        0.014,
+        0.0074,
+        0.0034,
+        0.0018,
+        0.001
+      ]
+    ],
+    "deform_final_sigma_rel": [
+      0.003,
+      0.0017
+    ],
+    "shadow_blur_sigma_rel": [
+      0.0017,
+      0.001
+    ],
+    "shadow_attachment_kernel_size_rel": [
+      0.008,
+      0.0046
+    ]
+  },
+  "sensor": {
+    "pixmm": 0.040411,
+    "num_bins": 125,
+    "w": 400,
+    "h": 700
+  }
+}

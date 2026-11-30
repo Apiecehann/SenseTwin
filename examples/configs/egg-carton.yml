@@ -1,0 +1,27 @@
+task: OSL-EggCarton-Warp-v0
+robot: franka_panda
+scenery: factory
+sensors:
+  renderer: ovrtx
+  entries:
+    - name: scene
+      kind: camera
+      bind: world
+      eye: [1.25, -1.05, 0.80]
+      lookat: [0.40, 0.02, 0.08]
+      up: [0.0, 0.0, 1.0]
+      projection: perspective
+      fov_deg: 52.0
+      width: 960
+      height: 720
+      clipping_range: [0.01, 100.0]
+    - name: contact
+      kind: contact
+      bodies: panda_.*finger
+      history_length: 0
+      update_period: 0.0
+    - name: hand_contact
+      kind: contact
+      bodies: panda_hand
+      history_length: 0
+      update_period: 0.0

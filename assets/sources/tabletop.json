@@ -1,0 +1,326 @@
+{
+  "repository": "https://polyhaven.com; https://ambientcg.com",
+  "commit": "2026-10-01-content-pinned",
+  "asset_revision": "USD and PBR 2K",
+  "license": "CC0-1.0",
+  "license_urls": [
+    "https://polyhaven.com/license",
+    "https://docs.ambientcg.com/license/"
+  ],
+  "sets": {
+    "tabletop_wooden_bowl_01": {
+      "source_page": "https://polyhaven.com/a/wooden_bowl_01",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "relative_path": "wooden_bowl_01_2k.usdc",
+          "size": 995890,
+          "sha256": "87f93772a609fe281c730c31a4591c51c4870afff23dc385f6e7214d8f357177",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/usd/2k/wooden_bowl_01/wooden_bowl_01_2k.usdc"
+        },
+        {
+          "relative_path": "textures/wooden_bowl_01_rough_2k.exr",
+          "size": 1790286,
+          "sha256": "d015d1ad5f36823d3533e239d4d135d546d96a421131dd1770fed5fd556baf66",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/wooden_bowl_01/wooden_bowl_01_rough_2k.exr"
+        },
+        {
+          "relative_path": "textures/wooden_bowl_01_nor_gl_2k.exr",
+          "size": 5294737,
+          "sha256": "2e1d17a516c7d2e31dcf3b5edb69c26708557f31554b19030ef163b5fd9d80a4",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/wooden_bowl_01/wooden_bowl_01_nor_gl_2k.exr"
+        },
+        {
+          "relative_path": "textures/wooden_bowl_01_diff_2k.jpg",
+          "size": 1750787,
+          "sha256": "2c9405291f6e23e5e376d2ceed2051f63f3a6e0c731de5add5ca6c6ec2a7dc7d",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/wooden_bowl_01/wooden_bowl_01_diff_2k.jpg"
+        }
+      ],
+      "root_layers": [
+        "wooden_bowl_01_2k.usdc"
+      ]
+    },
+    "tabletop_multi_cleaner_bottle": {
+      "source_page": "https://polyhaven.com/a/multi_cleaner_bottle",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "relative_path": "multi_cleaner_bottle_2k.usdc",
+          "size": 335890,
+          "sha256": "ae0ab92a2a65328ecb575254d65ba08f500de51e1865000f9eca1ce7a573fd36",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/usd/2k/multi_cleaner_bottle/multi_cleaner_bottle_2k.usdc"
+        },
+        {
+          "relative_path": "textures/multi_cleaner_bottle_diff_2k.jpg",
+          "size": 1267775,
+          "sha256": "f7a76ec94a4af7090301be1a58325c01c2964ddf37119b0147bd82635e4265a7",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/multi_cleaner_bottle/multi_cleaner_bottle_diff_2k.jpg"
+        },
+        {
+          "relative_path": "textures/multi_cleaner_bottle_rough_2k.exr",
+          "size": 3381435,
+          "sha256": "12c18f89003592a6d171cf6a37b77b9d7f642e991351b24ddd5599a9efc10f8e",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/multi_cleaner_bottle/multi_cleaner_bottle_rough_2k.exr"
+        },
+        {
+          "relative_path": "textures/multi_cleaner_bottle_nor_gl_2k.exr",
+          "size": 1672498,
+          "sha256": "f22a62a88e0dfe9d1319d27e4ae53dda8d3464c4b20317e0bb9f780ab86cc4f1",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/multi_cleaner_bottle/multi_cleaner_bottle_nor_gl_2k.exr"
+        }
+      ],
+      "root_layers": [
+        "multi_cleaner_bottle_2k.usdc"
+      ]
+    },
+    "tabletop_plastic_bottle_gallon": {
+      "source_page": "https://polyhaven.com/a/plastic_bottle_gallon",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "relative_path": "plastic_bottle_gallon_2k.usdc",
+          "size": 688107,
+          "sha256": "ccc443a144e538ebf4c9049e19b4d313c07eccceaadea508795c82e8180d0693",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/usd/2k/plastic_bottle_gallon/plastic_bottle_gallon_2k.usdc"
+        },
+        {
+          "relative_path": "textures/plastic_bottle_gallon_nor_gl_2k.exr",
+          "size": 4823870,
+          "sha256": "77f7de7f88c05134c0162c3f58e468bbdfcfe9ecf8f92523f9933c24a83e717a",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/plastic_bottle_gallon/plastic_bottle_gallon_nor_gl_2k.exr"
+        },
+        {
+          "relative_path": "textures/plastic_bottle_gallon_rough_2k.exr",
+          "size": 2513508,
+          "sha256": "fe907df806996841fab03c30fbfa6cfa6af8b57c757dbbfa5144914c0d7a5b39",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/plastic_bottle_gallon/plastic_bottle_gallon_rough_2k.exr"
+        },
+        {
+          "relative_path": "textures/plastic_bottle_gallon_diff_2k.jpg",
+          "size": 1041743,
+          "sha256": "396c3f59b8715a1c5a306c6961c8237cb21f2a745eae741ec5f1c034daf62813",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/plastic_bottle_gallon/plastic_bottle_gallon_diff_2k.jpg"
+        }
+      ],
+      "root_layers": [
+        "plastic_bottle_gallon_2k.usdc"
+      ]
+    },
+    "tabletop_seeding_tray_01": {
+      "source_page": "https://polyhaven.com/a/seeding_tray_01",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "relative_path": "seeding_tray_01_2k.usdc",
+          "size": 209733,
+          "sha256": "32406f991b2317f51658e9573071ab79b0aac58d95044e68f87bbd4888943f8a",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/usd/2k/seeding_tray_01/seeding_tray_01_2k.usdc"
+        },
+        {
+          "relative_path": "textures/seeding_tray_01_diff_2k.jpg",
+          "size": 1771536,
+          "sha256": "bdaded0cb4c46486abacef629e46a7d6f306675e26cf75a9e70908c53e1a4d48",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/seeding_tray_01/seeding_tray_01_diff_2k.jpg"
+        },
+        {
+          "relative_path": "textures/seeding_tray_01_rough_2k.exr",
+          "size": 4679823,
+          "sha256": "5c84d846cb14d203ec84ecff579ba73f066612a081a1c5b77e915b4f54b701aa",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/seeding_tray_01/seeding_tray_01_rough_2k.exr"
+        },
+        {
+          "relative_path": "textures/seeding_tray_01_metal_2k.exr",
+          "size": 13296,
+          "sha256": "73f826610c31795a855cba12419d54c3c82b8e700f2293c8c94ca3ca2e91ed36",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/seeding_tray_01/seeding_tray_01_metal_2k.exr"
+        },
+        {
+          "relative_path": "textures/seeding_tray_01_nor_gl_2k.exr",
+          "size": 3313147,
+          "sha256": "9f50bc7009483648d632a69a57bffd8cf2dba959f4a96061f433c2bb09b0fcf1",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/seeding_tray_01/seeding_tray_01_nor_gl_2k.exr"
+        }
+      ],
+      "root_layers": [
+        "seeding_tray_01_2k.usdc"
+      ]
+    },
+    "tabletop_plastic_thermos": {
+      "source_page": "https://polyhaven.com/a/plastic_thermos",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "relative_path": "plastic_thermos_2k.usdc",
+          "size": 237824,
+          "sha256": "5d9bf8b1667864f96093e4cdd87cef8203c7e873d524a36a620567f31a5fae89",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/usd/2k/plastic_thermos/plastic_thermos_2k.usdc"
+        },
+        {
+          "relative_path": "textures/plastic_thermos_diff_2k.jpg",
+          "size": 1126790,
+          "sha256": "d81d3ebf4287d699970bfbfccb8eb933b3fccf90035b3a52155b707197b8f712",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/plastic_thermos/plastic_thermos_diff_2k.jpg"
+        },
+        {
+          "relative_path": "textures/plastic_thermos_nor_gl_2k.exr",
+          "size": 2637178,
+          "sha256": "d80dce8ea644b1cb8abad842eef8d9a3f4d329d939a5f0e0cd9037019a0e7c33",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/plastic_thermos/plastic_thermos_nor_gl_2k.exr"
+        },
+        {
+          "relative_path": "textures/plastic_thermos_rough_2k.exr",
+          "size": 2748996,
+          "sha256": "bacd9dd6e51bc899848efb1bbc1792471a260c5add59ace2c2b4451937d1b0e9",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/plastic_thermos/plastic_thermos_rough_2k.exr"
+        }
+      ],
+      "root_layers": [
+        "plastic_thermos_2k.usdc"
+      ]
+    },
+    "tabletop_dustpan": {
+      "source_page": "https://polyhaven.com/a/dustpan",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "relative_path": "dustpan_2k.usdc",
+          "size": 187934,
+          "sha256": "7c504f1a5361436cdd352de5fb45b775161bd41666798430bff8148fdc7a5f22",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/usd/2k/dustpan/dustpan_2k.usdc"
+        },
+        {
+          "relative_path": "textures/dustpan_diff_2k.jpg",
+          "size": 2521936,
+          "sha256": "8918a21745d7c763c8d50cc323081875fba606d5dc5ecc997ca8d43ba797993e",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/dustpan/dustpan_diff_2k.jpg"
+        },
+        {
+          "relative_path": "textures/dustpan_metal_2k.exr",
+          "size": 2725401,
+          "sha256": "3df745c85247727452deecfeacb1ce44249358949e64d6b64ad918cd3fe134f6",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/dustpan/dustpan_metal_2k.exr"
+        },
+        {
+          "relative_path": "textures/dustpan_nor_gl_2k.exr",
+          "size": 6784635,
+          "sha256": "44ad44eed723f293bc7fd5caebc015dba53f30965316ebdccca993fa9cede9ef",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/dustpan/dustpan_nor_gl_2k.exr"
+        },
+        {
+          "relative_path": "textures/dustpan_rough_2k.exr",
+          "size": 2261288,
+          "sha256": "12a7cae61fc8037d42b82ebf34356d31cdaf327311274ea244f3b70b7c7f4581",
+          "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/dustpan/dustpan_rough_2k.exr"
+        }
+      ],
+      "root_layers": [
+        "dustpan_2k.usdc"
+      ]
+    },
+    "tabletop_Wood050": {
+      "source_page": "https://ambientcg.com/view?id=Wood050",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "relative_path": "Wood050_2K-JPG.zip",
+          "size": 25161135,
+          "sha256": "9f4a1ac87f85e1d9392d9b9440a3dd29b831f2109c5ff447ffe7e37a2282866f",
+          "source_url": "https://ambientcg.com/get?file=Wood050_2K-JPG.zip"
+        }
+      ],
+      "root_layers": []
+    },
+    "tabletop_Wood051": {
+      "source_page": "https://ambientcg.com/view?id=Wood051",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "relative_path": "Wood051_2K-JPG.zip",
+          "size": 23152632,
+          "sha256": "ef50cd051a1d998bf2a03e243e991474415d948af6d4b76d291c937654c97d4b",
+          "source_url": "https://ambientcg.com/get?file=Wood051_2K-JPG.zip"
+        }
+      ],
+      "root_layers": []
+    },
+    "tabletop_Metal034": {
+      "source_page": "https://ambientcg.com/view?id=Metal034",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "relative_path": "Metal034_2K-JPG.zip",
+          "size": 8750881,
+          "sha256": "baede071b0300f0e2d698fa8e122a3e76909389b48d61e34d1a5c8ae7cf2b2c9",
+          "source_url": "https://ambientcg.com/get?file=Metal034_2K-JPG.zip"
+        }
+      ],
+      "root_layers": []
+    },
+    "tabletop_Metal012": {
+      "source_page": "https://ambientcg.com/view?id=Metal012",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "relative_path": "Metal012_2K-JPG.zip",
+          "size": 12867425,
+          "sha256": "68eba86af3ab65a1394cacc84bb35b92cd1006e9459ec5a6a4c9467d51a73d59",
+          "source_url": "https://ambientcg.com/get?file=Metal012_2K-JPG.zip"
+        }
+      ],
+      "root_layers": []
+    },
+    "tabletop_Plastic010": {
+      "source_page": "https://ambientcg.com/view?id=Plastic010",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "relative_path": "Plastic010_2K-JPG.zip",
+          "size": 12649692,
+          "sha256": "81aebd803039a36f0c7b9c25d15f1a39a50758214d540df281eac0e13e3cd1a7",
+          "source_url": "https://ambientcg.com/get?file=Plastic010_2K-JPG.zip"
+        }
+      ],
+      "root_layers": []
+    },
+    "tabletop_Plastic013A": {
+      "source_page": "https://ambientcg.com/view?id=Plastic013A",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "relative_path": "Plastic013A_2K-JPG.zip",
+          "size": 26490010,
+          "sha256": "df2bd7a76a4f8269249f7dfeb5105fbc60ce4d462095fe0e81abe95824947c67",
+          "source_url": "https://ambientcg.com/get?file=Plastic013A_2K-JPG.zip"
+        }
+      ],
+      "root_layers": []
+    },
+    "tabletop_Tiles074": {
+      "source_page": "https://ambientcg.com/view?id=Tiles074",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "relative_path": "Tiles074_2K-JPG.zip",
+          "size": 11108251,
+          "sha256": "8c9439bd30113c9ab4e223cf4e1fb08265d0a34978d02b5b61d7754c68cfc74f",
+          "source_url": "https://ambientcg.com/get?file=Tiles074_2K-JPG.zip"
+        }
+      ],
+      "root_layers": []
+    },
+    "tabletop_Tiles051": {
+      "source_page": "https://ambientcg.com/view?id=Tiles051",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "relative_path": "Tiles051_2K-JPG.zip",
+          "size": 20789392,
+          "sha256": "35ff14a6956cbd54b129cbf2bf63f2e579b47c2ee3f17705f933d543f7e9d826",
+          "source_url": "https://ambientcg.com/get?file=Tiles051_2K-JPG.zip"
+        }
+      ],
+      "root_layers": []
+    }
+  }
+}

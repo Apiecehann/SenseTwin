@@ -1,0 +1,31 @@
+model: siglip2_umi_dp
+dataset: runs/charger-experts-50/dataset/franka_panda.h5
+output: runs/charger-siglip2-umi
+task_config: examples/charger-siglip2/task.yml
+expected_episodes: 50
+validation_fraction: 0.0
+vision_model: vit_base_patch16_siglip_224.v2_webli
+cameras: [scene, wrist]
+projection_dim: 128
+history_frames: 3
+history_offsets_frames: [-2, -1, 0]
+horizon: 16
+execute_steps: 8
+diffusion_steps: 50
+inference_steps: 16
+diffusion_step_embed_dim: 128
+down_dims: [256, 512, 1024]
+kernel_size: 5
+n_groups: 8
+input_perturbation: 0.1
+learning_rate: 0.0003
+warmup_steps: 2000
+batch_size: 32
+epochs: 150
+seed: 42
+device: cuda:0
+cache_batch_size: 32
+num_workers: 2
+log_every_updates: 50
+checkpoint_every_epochs: 10
+action_diagnostic_every_epochs: 10

@@ -1,0 +1,6 @@
+# The framework's existing Newton migration (docs/01-dependencies section 9).
+# IsaacLab's reviewed source still requests Newton 1.2.1 and Warp 1.13.0.
+# deps/_compat.py and deps/newton_reaction.py implement the runtime bridge.
+# These overrides make that declared migration resolvable; smoke testing is still required.
+newton==1.6.0
+warp-lang>=1.17.0

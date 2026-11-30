@@ -1,0 +1,86 @@
+upstream_commit: 992bf3be9af744eaa36c5c2bac6cba4450d1586a
+upstream_archive_sha256: 015804b88ea68ded525cac524c6ed7fc9916731dc608abbc245aa7028e23ecc1
+vision_model: vit_base_patch16_dinov3.lvd1689m
+cameras:
+- scene
+- wrist
+history_frames: 3
+execute_steps: 8
+projection_dim: 192
+image_transport:
+  encoding: jpeg
+  quality: 90
+  subsampling: 0
+warmup_updates: 2000
+min_lr_ratio: 0.02
+ema:
+  power: 0.75
+tensorboard: true
+minimum_epochs: 500
+plateau_updates: 10000
+plateau_window: 500
+plateau_relative_improvement: 0.01
+batch_size: 64
+learning_rate: 0.0001
+gradient_clip: 1.0
+checkpoint_every_epochs: 5
+task_config: examples/charger-action-heads/task-seating.yml
+dataset_root: runs/charger-experts-diverse-100
+validation_episodes: 0
+test_seed: 20363114
+test_episodes: 5
+heads:
+  ode:
+    seed: 62041
+    options:
+      field_arch: mlp
+      field_use_s: true
+      cond_use_s: true
+      hidden_dim: 512
+      num_layers: 4
+      cond_dim: 512
+      side_head: 0
+      solver: rk2
+      substeps: 1
+      vel_scale: 0.05
+      joint_rate_limit: 0.75
+      perturb_prob: 0.5
+      perturb_pos: 0.01
+      perturb_decay: 0.7
+      gripper_loss_weight: 0.1
+      grip_ode: false
+      grip_continuous: true
+  fm:
+    seed: 62042
+    options:
+      num_inference_steps: 10
+      init_noise_std: 1.0
+      diffusion_step_embed_dim: 256
+      hidden_dim: 512
+      num_layers: 4
+      num_heads: 8
+      mlp_ratio: 4
+      dropout: 0.1
+pool_grid: null
+feature_shape:
+- 768
+- 16
+- 16
+feature_dim: 196608
+spatial_neck: lite_hybrid_spatial
+feature_cache: runs/charger-experts-diverse-100/cache-dinov3-base-16x16
+cache_dtype: float16
+cache_batch_size: 32
+expected_episodes: 100
+betas:
+- 0.95
+- 0.999
+weight_decay: 1.0e-06
+max_joint_lag: 0.08
+state_dim: 25
+action_mask: true
+expected_frames: 109989
+total_updates: 595000
+grip_history_frames: 16
+align_ode_start: true
+expert_prefix: true
