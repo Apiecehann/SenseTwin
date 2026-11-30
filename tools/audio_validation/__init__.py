@@ -1,1 +1,0 @@
-"""Platform audio validation scenarios."""

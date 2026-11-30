@@ -1,6 +1,0 @@
-# Same physical task and success conditions, a new 180 s evaluation horizon.
-task: OSL-IkeaTable-Warp-v0
-robot: franka_panda
-episode:
-  length_s: 180.0
-  success_hold_s: 0.75

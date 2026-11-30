@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sensetwin"
+version = "0.1.0"
+description = "SenseTwin: Learning Real-World Manipulation from Multisensory Simulation"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { file = "LICENSE" }
+
+[project.scripts]
+sensetwin-setup = "scripts.setup_env:main"
+sensetwin-collect = "scripts.collect:main"
+sensetwin-train = "scripts.train:main"
+sensetwin-eval = "scripts.eval:main"
+sensetwin-run = "scripts.run_task:main"
+sensetwin-assets = "sensetwin.assets.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["sensetwin*", "scripts*", "real_world*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
