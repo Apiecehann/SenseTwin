@@ -20,11 +20,11 @@
 
 ## Highlights
 
-- **Two-Way Soft-Body Tactile Physics** — Tetrahedral finite-element elastomer pads in Newton 1.6 VBD coupled bidirectionally with articulated rigid-body dynamics for compliant, penetration-free grasping and shear.
-- **Hardware-Calibrated Multisensory Suite** — Synchronized RealSense RGB-D (`D435i` / `D405`), fused workspace 3D point clouds & voxels, GPU-Taxim optical tactile (**GelSight Mini** & **OpenViTac XenseWS**), 6D jaw wrenches, and causal contact audio.
-- **Contact-Rich Manipulation Suite** — 18 tasks spanning precision insertion, articulated mechanisms, deformable objects, and tabletop manipulation across **Franka FR3 (Robotiq 2F-85)** and **ALOHA 2 (ViperX-300S)**.
-- **Unified Policy Learning & Sim-to-Real** — Out-of-the-box **ACT** and **Diffusion Policy** training across arbitrary modality combinations, paired with a matched `real_world/` observation aligner and 30 Hz deployment runner.
-
+- **Multi-Sensor Visuo-Tactile Simulation** — Soft-body visuo-tactile simulation supporting multiple tactile sensors, including **GelSight Mini** and our calibrated **XenseWS**.
+- **Real-Time Physics-Driven Audio** — Streaming contact audio generated in real time from physical interactions across rigid bodies, deformable objects, fluids, and cloth.
+- **SenseTwin-Bench** — A full manipulation benchmark organized by modality into **Geometric**, **Tactile**, **Acoustic**, and **Omni-Modal** tracks.
+- **Multimodal Policy Learning** — Covers multimodal policy learning (**ACT**, **DP**, **DP3**, **ODE-Policy**) along with practical code for **VLA** and **WAM** models.
+- **Real-World Sim-to-Real Deployment** — Ready-to-use deployment code supporting Sim-to-Real transfer on **Franka**, **Flexiv**, and **bimanual ALOHA 2** robots.
 ---
 
 ## Installation
