@@ -2,6 +2,9 @@
 
 # SenseTwin: Learning Real-World Manipulation from Multisensory Simulation
 
+[![Paper](https://img.shields.io/badge/Paper-Coming%20Soon-B31B1B?logo=arxiv&logoColor=white)](#citation)
+[![Project Page](https://img.shields.io/badge/Project-Website-0F172A?logo=googlechrome&logoColor=white)](https://github.com/Apiecehann/SenseTwin)
+[![Dataset](https://img.shields.io/badge/Dataset-SenseTwin--Bench-FFD21E?logo=huggingface&logoColor=black)](#benchmarks--embodiments)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Simulation](https://img.shields.io/badge/Simulation-Isaac%20Lab%20%2B%20Warp-76B900)](https://isaac-sim.github.io/IsaacLab/)
 [![Docs](https://img.shields.io/badge/Docs-Guide%20%26%20API-00B4D8)](docs/README.md)
@@ -132,6 +135,8 @@ Hardware-calibrated pure optical **Visuo-Tactile RGB** simulation for both **Gel
 Streaming `48 kHz` contact audio and causal `64-bin` Log-Mel spectrograms synthesized in real time from physical forces, impulses, friction, granular impacts, and fluid cavity resonance (`aud_01_blind_pouring` & `omni_04_bimanual_air_shake_sort`):
 
 ![Real-Time Physics-Driven Audio Streaming](docs/media/demos/capability_audio_streaming.gif)
+
+> **Audible `48 kHz` Demo Reel** (`18 s`, `1.5 MB` — Blind Fluid Pouring · Ratchet Click Dial · Bimanual Zipper · Granular Rattle): **[`sensetwin_audio_highlights.mp4`](docs/media/videos/sensetwin_audio_highlights.mp4)**
 
 ---
 
