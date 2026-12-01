@@ -19,6 +19,7 @@ from isaaclab.sim.utils import get_current_stage
 from isaaclab_experimental.envs.interactive_scene_warp import InteractiveSceneWarp
 
 from sensetwin.assets.cache import cache_root
+from sensetwin.paths import REPO_ROOT
 from sensetwin.envs.cfg_manipulation import ManipulationTaskCfg
 from sensetwin.envs.kit import table_cfg
 from sensetwin.envs.sim2real_bench.aloha_workcell import (
@@ -59,7 +60,7 @@ from sensetwin.sim.deps import (
 )
 from sensetwin.sim.deps.newton_pair_force import PairNormalForce
 
-OUT_ROOT = Path("/root/gpufree-data/dzh/outputs/sim2real_bench")
+OUT_ROOT = REPO_ROOT / "outputs" / "sim2real_bench"
 
 
 def make_aloha_cfg(

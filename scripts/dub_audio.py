@@ -17,6 +17,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from sensetwin.paths import REPO_ROOT
 from typing import Any
 
 import numpy as np
@@ -29,9 +30,9 @@ if _REPO_ROOT not in sys.path:
 
 import os
 
-WS_ROOT = Path(os.environ.get("WORLDSONUS_ROOT", "/root/gpufree-data/audio-research/worldsonus-physics"))
+WS_ROOT = Path(os.environ.get("WORLDSONUS_ROOT", str(REPO_ROOT / "third-party" / "worldsonus-physics")))
 WS_PYTHON = WS_ROOT / ".venv/bin/python"
-MAPPER_ROOT = Path(os.environ.get("PHYSICAL_MAPPER_ROOT", "/root/gpufree-data/audio-research/physical-mapper"))
+MAPPER_ROOT = Path(os.environ.get("PHYSICAL_MAPPER_ROOT", str(REPO_ROOT / "third-party" / "physical-mapper")))
 WS_CKPT = Path(os.environ.get("WORLDSONUS_CKPT", str(WS_ROOT / "outputs/clean-object-training/peaks/final.pt")))
 
 # Inline worker executed inside WorldSonus's own `.venv` (which carries transformers, soundfile, worldsonus)
@@ -52,8 +53,8 @@ import torch
 from scipy.signal import butter, sosfilt
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
-WS_ROOT = Path("/root/gpufree-data/audio-research/worldsonus-physics")
-MAPPER_ROOT = Path("/root/gpufree-data/audio-research/physical-mapper")
+WS_ROOT = Path(os.environ.get("WORLDSONUS_ROOT", str(REPO_ROOT / "third-party" / "worldsonus-physics")))
+MAPPER_ROOT = Path(os.environ.get("PHYSICAL_MAPPER_ROOT", str(REPO_ROOT / "third-party" / "physical-mapper")))
 WS_ASSETS = WS_ROOT / "assets"
 WS_CKPT = WS_ROOT / "outputs/clean-object-training/peaks/final.pt"
 sys.path.insert(0, str(WS_ROOT))

@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import math
+import os
 from pathlib import Path
+from sensetwin.paths import REPO_ROOT
 from typing import Sequence
 
 import numpy as np
@@ -10,9 +12,9 @@ from PIL import Image
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade
 from scipy.spatial import ConvexHull
 
-ASSET_OUT_DIR = Path("/root/gpufree-data/dzh/assets/models/sim2real_bench")
+ASSET_OUT_DIR = REPO_ROOT / "assets" / "models" / "sim2real_bench"
 STUDIO_TEX_DIR = ASSET_OUT_DIR / "_studio_textures"
-AMBIENTCG = Path("/root/gpufree-data/assets/ambientcg")
+AMBIENTCG = Path(os.environ.get("SENSETWIN_AMBIENTCG_DIR", str(REPO_ROOT / "assets" / "workbench_materials")))
 
 # Verified 2K/p1-render AmbientCG PBR texture folders on gpufree
 PBR_PRESETS: dict[str, Path] = {
@@ -83,7 +85,11 @@ def bind_pbr_material(
         shader.CreateInput("clearcoatRoughness", Sdf.ValueTypeNames.Float).Set(float(clearcoat_roughness))
 
     tex_dir = PBR_PRESETS.get(preset) if preset else None
-    if tex_dir is not None and tex_dir.is_dir():
+    try:
+        _has_tex = tex_dir is not None and tex_dir.is_dir()
+    except OSError:
+        _has_tex = False
+    if _has_tex:
         st_reader = UsdShade.Shader.Define(stage, f"{mat_path}/UV")
         st_reader.CreateIdAttr("UsdPrimvarReader_float2")
         st_reader.CreateInput("varname", Sdf.ValueTypeNames.Token).Set("st")

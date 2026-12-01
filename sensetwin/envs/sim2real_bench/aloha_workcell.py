@@ -15,6 +15,7 @@ import math
 import struct
 from functools import lru_cache
 from pathlib import Path
+from sensetwin.paths import REPO_ROOT
 from typing import Sequence
 
 import numpy as np
@@ -22,7 +23,7 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade
 
 from sensetwin.envs.sim2real_bench.mesh_kit import bind_pbr_material, ensure_studio_textures
 
-WORKCELL_MESH_DIR = Path("/root/gpufree-data/dzh/assets/models/aloha2_workcell")
+WORKCELL_MESH_DIR = REPO_ROOT / "assets" / "aloha2" / "workcell_meshes"
 
 # Rear side-by-side forward-facing ViperX 300S mounts (54.0 cm shoulder span = +/-0.270 m, z = +0.020 m 2040 rail, yaw = 0.0)
 ALOHA2_LEFT_BASE_POS: tuple[float, float, float] = (0.155, 0.270, 0.020)

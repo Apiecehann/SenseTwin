@@ -12,11 +12,13 @@ Key features:
 from __future__ import annotations
 
 import json
+import os
 import math
 import sys
 import time
 from collections import defaultdict
 from pathlib import Path
+from sensetwin.paths import REPO_ROOT
 from types import SimpleNamespace
 from typing import Any
 
@@ -50,10 +52,13 @@ from sensetwin.sensors.vision.camera import camera_cfg, camera_mounts, pre_rende
 from sensetwin.sim.deps import AssetBaseCfg, DomeLightCfg, InteractiveSceneCfg, configclass
 from sensetwin.sim.deps.newton_pair_force import PairNormalForce
 
-WS_ROOT = Path("/root/gpufree-data/audio-research/worldsonus-physics")
-MAPPER_ROOT = Path("/root/gpufree-data/audio-research/physical-mapper")
-if str(WS_ROOT) not in sys.path:
-    sys.path.insert(0, str(WS_ROOT))
+WS_ROOT = Path(os.environ.get("WORLDSONUS_ROOT", str(REPO_ROOT / "third-party" / "worldsonus-physics")))
+MAPPER_ROOT = Path(os.environ.get("PHYSICAL_MAPPER_ROOT", str(REPO_ROOT / "third-party" / "physical-mapper")))
+try:
+    if WS_ROOT.is_dir() and str(WS_ROOT) not in sys.path:
+        sys.path.insert(0, str(WS_ROOT))
+except OSError:
+    pass
 
 
 def _build_mel_filterbank(sr: int = 48000, n_fft: int = 1024, n_mels: int = 64, fmin: float = 60.0, fmax: float = 20000.0) -> np.ndarray:
@@ -323,8 +328,31 @@ def _synthesize_fast_audio_mel(
     """Fast (<0.2s/ep) 48 kHz Clatter physical synthesis -> (T, 64, 16, 1) causal Log-Mel."""
     try:
         from worldsonus.physical_synthesis import SR, PhysicalSynthesizer, SynthesisConfig, causal_hold, impulse_train
+        _has_ws = MAPPER_ROOT.is_dir()
     except Exception:
-        return np.full((total_steps, 64, 16, 1), -8.0, dtype=np.float32)
+        _has_ws = False
+    if not _has_ws:
+        sr = 48000
+        n_s = max(4800, int(round(duration_s * sr)))
+        t_s = np.arange(n_s, dtype=np.float64) / float(sr)
+        rng = np.random.default_rng(int(seed) & 0xFFFFFFFF)
+        f_i = np.interp(t_s, times_a, forces_a) if len(times_a) else np.zeros_like(t_s)
+        v_i = np.interp(t_s, times_a, speeds_a) if len(times_a) else np.zeros_like(t_s)
+        a_i = np.interp(t_s, times_a, act_a) if len(times_a) else np.zeros_like(t_s)
+        env = np.clip(f_i / 25.0, 0.0, 1.5) * np.clip(v_i / 0.2, 0.05, 1.5) * (a_i > 0.02)
+        wav = rng.standard_normal(n_s) * 0.03 * env
+        f0 = 780.0 / max(0.25, float(getattr(audio_meta, "mass_kg", 0.15)) ** 0.33)
+        decay = 18.0 * float(getattr(audio_meta, "damping_scale", 1.0))
+        for ti, ei, _ in impulses:
+            i0 = int(round(float(ti) * sr))
+            if 0 <= i0 < n_s and ei > 0.0:
+                ln = min(int(0.18 * sr), n_s - i0)
+                dt = np.arange(ln, dtype=np.float64) / float(sr)
+                amp = min(0.65, math.sqrt(float(ei)) * 1.8)
+                wav[i0 : i0 + ln] += amp * np.exp(-decay * dt) * (
+                    0.65 * np.sin(2.0 * math.pi * f0 * dt) + 0.35 * np.sin(2.0 * math.pi * 2.41 * f0 * dt)
+                )
+        return waveform_to_causal_logmel(wav.astype(np.float32), total_steps, sr=sr)
 
     n_chunks = (int(round(duration_s * SR)) + 4799) // 4800
     n_samples = n_chunks * 4800

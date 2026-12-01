@@ -1,3 +1,4 @@
+import os
 """Official Video+Text+Physics WorldSonus 48 kHz neural audio dubbing (matching OmniSense P1 recipe)."""
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from sensetwin.paths import REPO_ROOT
 
 import numpy as np
 import soundfile as sf
@@ -17,7 +19,7 @@ import torch
 from scipy.signal import butter, sosfilt
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
-WS_ROOT = Path("/root/gpufree-data/audio-research/worldsonus-physics")
+WS_ROOT = Path(os.environ.get("WORLDSONUS_ROOT", str(REPO_ROOT / "third-party" / "worldsonus-physics")))
 sys.path.insert(0, str(WS_ROOT))
 
 from worldsonus.checkpoint import load_model
@@ -35,11 +37,11 @@ from worldsonus.physical_synthesis import (
 )
 from worldsonus.streaming import StreamingGenerator, StreamingGuidance
 
-MAPPER_ROOT = Path("/root/gpufree-data/audio-research/physical-mapper")
+MAPPER_ROOT = Path(os.environ.get("PHYSICAL_MAPPER_ROOT", str(REPO_ROOT / "third-party" / "physical-mapper")))
 WS_ASSETS = WS_ROOT / "assets"
 # Official verified step-256000 Video+Text+Physics checkpoint (238,940 clean object interaction clips)!
 WS_CKPT = WS_ROOT / "outputs/clean-object-training/peaks/final.pt"
-BENCH_OUT = Path("/root/gpufree-data/dzh/outputs/sim2real_bench")
+BENCH_OUT = (REPO_ROOT / "outputs" / "sim2real_bench")
 
 
 def file_hash(path: Path) -> str:

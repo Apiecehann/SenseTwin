@@ -6,12 +6,13 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from sensetwin.assets.cache import cache_root
+from sensetwin.paths import REPO_ROOT
 from sensetwin.assets.models import converted_usd_path
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
 
 # Official Google DeepMind mujoco_menagerie/aloha XML + cleanly decimated 12-STL CAD set
-SRC_DIR = Path("/root/gpufree-data/OpenTacBench/.cache/aloha_menagerie")
-OPT_ASSETS_DIR = Path("/root/gpufree-data/dzh/assets/models/aloha2_cad_opt")
+SRC_DIR = REPO_ROOT / "assets" / "aloha2"
+OPT_ASSETS_DIR = REPO_ROOT / "assets" / "aloha2" / "arm_meshes"
 
 ARM_JOINTS = (
     "aloha_waist",

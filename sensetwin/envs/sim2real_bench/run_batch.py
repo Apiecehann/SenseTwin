@@ -7,8 +7,9 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from sensetwin.paths import REPO_ROOT
 
-ROOT = Path("/root/gpufree-data/dzh")
+ROOT = REPO_ROOT
 OUT_ROOT = ROOT / "outputs" / "sim2real_bench"
 PY = str(ROOT / ".venv" / "bin" / "python")
 
