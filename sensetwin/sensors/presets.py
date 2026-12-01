@@ -316,8 +316,14 @@ def lab_real2sim_entries(
                     # col0=+Z_body (landscape along finger), col1=+X_body, col2=+Y_body (into finger)
                     rot = (0.5, 0.5, 0.5, -0.5)
             elif "aloha" in r:
+                sgn = -1.0 if is_left else 1.0
                 pos = (0.0180, -0.0765 if is_left else 0.0765, 0.0270)
-                rot = (1.0, 0.0, 0.0, 0.0)
+                if is_xense:
+                    # Portrait 120x210 XenseWS: col0=-sgn*X_body, col1=sgn*Y_body (base->tip), col2=-Z_body (into finger)
+                    rot = (1.0, 0.0, 0.0, 0.0) if is_left else (0.0, 1.0, 0.0, 0.0)
+                else:
+                    # Landscape 160x120 GelSight Mini: col0=sgn*Y_body (along finger), col1=sgn*X_body, col2=-Z_body (into finger)
+                    rot = (s45, s45 * sgn, 0.0, 0.0)
             else:
                 # Franka Panda Hand
                 pos = (0.0, 0.0, 0.046)

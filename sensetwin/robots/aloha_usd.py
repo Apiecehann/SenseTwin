@@ -23,13 +23,14 @@ ARM_JOINTS = (
 )
 GRIPPER_JOINTS = ("aloha_left_finger", "aloha_right_finger")
 
-# Folded tabletop-ready pose: keeps each ALOHA 2 arm cleanly on its OWN side (~20 cm from base, z~0.25 m, zero crossing!)
+# Official Google DeepMind mujoco_menagerie/aloha neutral_pose (`keyframe_ctrl.xml`):
+# keeps each ALOHA 2 arm poised cleanly forward at z~0.33 m with near-level wrist (-0.30 rad) and 38 cm center gap!
 ALOHA_READY_QPOS = {
     "aloha_waist": 0.0,
-    "aloha_shoulder": -0.75,
-    "aloha_elbow": 0.78,
+    "aloha_shoulder": -0.96,
+    "aloha_elbow": 1.16,
     "aloha_forearm_roll": 0.0,
-    "aloha_wrist_angle": 1.05,
+    "aloha_wrist_angle": -0.30,
     "aloha_wrist_rotate": 0.0,
     "aloha_left_finger": 0.036,
     "aloha_right_finger": 0.036,
@@ -278,6 +279,9 @@ def build_aloha_arm_usd(force: bool = False) -> str:
     _apply_aloha2_pbr_materials(stage)
     stage.Flatten().Export(str(out_usd))
     return str(out_usd)
+
+
+ensure_aloha_vx300s_usd = build_aloha_arm_usd
 
 
 if __name__ == "__main__":

@@ -1,0 +1,22 @@
+# Continuous-Time Multimodal ODE-Policy: Conditional Flow-Matching + deterministic midpoint ODE solver
+model: ode
+chunk_size: 16
+denoiser: {name: unet, width: 256, depth: 3}
+embed_dim: 128
+ode_steps: 10
+solver: midpoint
+sensors:
+  cameras: [scene, wrist]
+  backbone: resnet18
+  pretrained: false
+  encoders:
+    - source: pad_left
+      group: tactile
+      name: tactile_cnn
+      in_chans: 3
+      resize: true
+    - source: pad_right
+      group: tactile
+      name: tactile_cnn
+      in_chans: 3
+      resize: true

@@ -60,7 +60,7 @@ def robotiq_robot_usd(arm: str) -> str:
 
 
 def gelsight_robot_usd(arm: str = "franka") -> str:
-    """Return USD path for FR3 + Robotiq 2F-85 + dual GelSight Mini optical tactile sensors."""
+    """Return USD path for FR3+Robotiq or ALOHA 2 + dual GelSight Mini optical tactile sensors."""
     root = cache_root()
     if arm in ("franka", "fr3"):
         p = root / "models" / "robot-composites" / "fr3-robotiq-gelsight-v1.usdc"
@@ -68,11 +68,13 @@ def gelsight_robot_usd(arm: str = "franka") -> str:
             from sensetwin.robots.tactile_grippers import ensure_franka_gelsight_usd
             return ensure_franka_gelsight_usd()
         return str(p)
+    if arm == "aloha":
+        return aloha_robot_usd(gelsight=True)
     raise ValueError(f"GelSight composite not yet built for arm {arm!r}")
 
 
 def xense_robot_usd(arm: str = "franka") -> str:
-    """Return USD path for FR3 + Robotiq 2F-85 + dual OpenViTac XenseWS optical tactile sensors."""
+    """Return USD path for FR3+Robotiq or ALOHA 2 + dual OpenViTac XenseWS optical tactile sensors."""
     root = cache_root()
     if arm in ("franka", "fr3"):
         p = root / "models" / "robot-composites" / "fr3-robotiq-xense-v1.usdc"
@@ -80,13 +82,22 @@ def xense_robot_usd(arm: str = "franka") -> str:
             from sensetwin.robots.tactile_grippers import ensure_franka_xense_usd
             return ensure_franka_xense_usd()
         return str(p)
+    if arm == "aloha":
+        return aloha_robot_usd(xense=True)
     raise ValueError(f"XenseWS composite not yet built for arm {arm!r}")
 
 
-def aloha_robot_usd(*, gelsight: bool = False) -> str:
-    """Return USD path for official ALOHA 2 (vx300s) arm (optionally with dual GelSight Mini)."""
+def aloha_robot_usd(*, gelsight: bool = False, xense: bool = False, tactile: str | None = None) -> str:
+    """Return USD path for official ALOHA 2 (vx300s) arm (stock, dual GelSight Mini, or dual OpenViTac XenseWS)."""
     root = cache_root()
-    if gelsight:
+    tac = (tactile or ("xense" if xense else ("gelsight" if gelsight else "none"))).lower()
+    if tac == "xense":
+        p = root / "models" / "robot-composites" / "aloha-vx300s-xense-v1.usdc"
+        if not p.is_file():
+            from sensetwin.robots.tactile_grippers import ensure_aloha_xense_usd
+            return ensure_aloha_xense_usd()
+        return str(p)
+    if tac == "gelsight":
         p = root / "models" / "robot-composites" / "aloha-vx300s-gelsight-v1.usdc"
         if not p.is_file():
             from sensetwin.robots.tactile_grippers import ensure_aloha_gelsight_usd

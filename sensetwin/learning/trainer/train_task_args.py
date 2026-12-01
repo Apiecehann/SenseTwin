@@ -22,7 +22,7 @@ DEFAULT_EPOCHS = 100
 """``--epochs``'s default: what a run trains for when neither budget is stated [-]. A step budget is stated with
 ``--steps`` instead, and is the budget that makes two datasets comparable (see :func:`budget_epochs`)."""
 
-MODEL_WIDTHS: dict[str, int] = {"act": 512, "dp": 256}
+MODEL_WIDTHS: dict[str, int] = {"act": 512, "dp": 256, "dp3": 256, "ode": 256, "vla_wam": 256}
 """``--hidden-dim``'s default per model [-]: ACT's transformer width and Diffusion Policy's denoiser width.
 
 The two published configurations do not share a width, so the flag's default is the model's own rather than one number
@@ -135,12 +135,18 @@ def resolve_model(argv: list[str] | None, args: argparse.Namespace) -> tuple[str
             return 3
         print(f"[train] model file {model_file.path} -> {model_file.model}")
     model = model_file.model if model_file is not None else str(args.model)
-    owners = set(DP_FLAGS if model == "act" else ACT_FLAGS)
-    if model != "act" and str(args.denoiser) != "unet":
-        # `--nheads` is the one flag two networks read: ACT's transformer and a transformer denoiser. A run that builds the
-        # second is stating them for itself, so they are not a stray setting here - and for the U-Net they stay in the list
-        # above, because a convolution has no heads to configure.
-        owners -= set(ATTENTION_FLAGS)
+    if model == "act":
+        owners = set(DP_FLAGS)
+    elif model in ("dp", "dp3"):
+        owners = set(ACT_FLAGS)
+        if str(args.denoiser) != "unet":
+            owners -= set(ATTENTION_FLAGS)
+    elif model == "ode":
+        owners = set(ACT_FLAGS) | {"--diffusion-steps", "--diffusion-inference-steps", "--diffusion-schedule"}
+        if str(args.denoiser) != "unet":
+            owners -= set(ATTENTION_FLAGS)
+    else:  # vla_wam
+        owners = set(DP_FLAGS) | {"--dim-feedforward", "--enc-layers", "--dec-layers", "--latent-dim", "--kl-weight"}
     stray = sorted(given & owners)
     if stray:
         owner = "ACT" if model != "act" else "Diffusion Policy"

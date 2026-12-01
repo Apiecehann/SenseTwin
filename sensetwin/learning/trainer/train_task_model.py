@@ -14,7 +14,7 @@ from typing import Any
 
 from sensetwin.sim.deps.settings import ConfigFileError
 from sensetwin.learning.export import Dataset
-from sensetwin.learning.policies import ACTConfig, CheckpointIdentity, DenoiserCfg, DiffusionConfig, ModelConfigFile, Normalizer, Samples, build_model
+from sensetwin.learning.policies import ACTConfig, CheckpointIdentity, DenoiserCfg, DiffusionConfig, DP3Config, ModelConfigFile, Normalizer, ODEConfig, Samples, VLAWAMConfig, build_model
 from sensetwin.learning.trainer.train_task_args import MODEL_WIDTHS
 from sensetwin.learning.trainer.train_task_data import groups_of
 
@@ -56,6 +56,36 @@ def build_config(args: argparse.Namespace, samples, *, model: str, file: ModelCo
         )
     chunk_size = int(args.chunk or samples.chunk_size)
     width = int(args.hidden_dim if args.hidden_dim is not None else MODEL_WIDTHS[model])
+    if model == "dp3":
+        return DP3Config(
+            observation_dim=samples.observation_dim,
+            action_dim=samples.action_dim,
+            chunk_size=chunk_size,
+            denoiser=DenoiserCfg(name=str(args.denoiser), width=width, heads=int(args.nheads)),
+            point_dim=width,
+            diffusion_steps=int(args.diffusion_steps),
+            inference_steps=min(int(args.diffusion_inference_steps), int(args.diffusion_steps)),
+            beta_schedule=str(args.diffusion_schedule),
+            sample_seed=int(args.seed),
+        )
+    if model == "ode":
+        return ODEConfig(
+            observation_dim=samples.observation_dim,
+            action_dim=samples.action_dim,
+            chunk_size=chunk_size,
+            denoiser=DenoiserCfg(name=str(args.denoiser), width=width, heads=int(args.nheads)),
+            sample_seed=int(args.seed),
+        )
+    if model == "vla_wam":
+        return VLAWAMConfig(
+            observation_dim=samples.observation_dim,
+            action_dim=samples.action_dim,
+            chunk_size=chunk_size,
+            hidden_dim=width,
+            nheads=int(args.nheads),
+            dropout=float(args.dropout),
+            sample_seed=int(args.seed),
+        )
     if model == "dp":
         return DiffusionConfig(
             observation_dim=samples.observation_dim,

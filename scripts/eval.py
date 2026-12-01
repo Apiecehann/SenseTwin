@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Closed-loop GPU Multimodal Policy Evaluator on Lab-Real2Sim for Observation-Scaling-Law.
+"""Closed-loop GPU Multimodal Policy Evaluator on Lab-Real2Sim for SenseTwin.
 
 Loads ANY checkpoint trained by `scripts/train.py` (RGB-only, RGB+PointCloud, RGB+Tactile,
 Full Multimodal ACT or Diffusion Policy), wraps it in OSL's native `ModelController`, runs
@@ -13,6 +13,11 @@ Example (run from repository root):
       --episodes 8 --num-envs 4 --seed 1000 --out outputs/eval_rgb_pc
 """
 from __future__ import annotations
+
+import sys as _sys; from pathlib import Path as _Path
+_ROOT = str(_Path(__file__).resolve().parents[1])
+if _ROOT not in _sys.path: _sys.path.insert(0, _ROOT)
+from scripts._cuda_env import ensure_venv_cuda_ld_path as _ensure_cuda; _ensure_cuda()
 
 import argparse
 import json
@@ -35,7 +40,7 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Evaluate a trained multimodal OSL checkpoint closed-loop on Lab-Real2Sim."
     )
     p.add_argument("--checkpoint", type=Path, required=True, help="Trained policy checkpoint (.pt) from scripts/train.py.")
-    p.add_argument("--task", type=str, default="SenseTwin-PegInsert-v0", help="Registered OSL task ID.")
+    p.add_argument("--task", type=str, default="SenseTwin-PegInsert-v0", help="Registered SenseTwin task ID.")
     p.add_argument("--robot", type=str, default="franka_robotiq_gelsight", help="Robot profile.")
     p.add_argument("--scenery", type=str, default="lab-real2sim", help="Scenery name.")
     from sensetwin.sensors.presets import add_lab_sensor_args

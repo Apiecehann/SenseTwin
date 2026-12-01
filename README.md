@@ -43,7 +43,7 @@ uv venv --python 3.12 .venv
 uv run python scripts/setup_env.py --renderers ovrtx
 uv pip install --python .venv/bin/python --no-deps -e .
 
-# 3. Download SHA-256-verified robot and scene assets (FR3 & tactile calibration LUTs are included in Git)
+# 3. Download robot and scene assets (FR3 & tactile optical LUTs are included in Git)
 .venv/bin/python -m sensetwin.assets fetch franka_panda menagerie_robotiq embodied_room workbench_materials
 ```
 
@@ -51,10 +51,19 @@ uv pip install --python .venv/bin/python --no-deps -e .
 
 ## Quickstart
 
-### 1. Collect Multisensory Demonstrations
-Collect parallel GPU demonstrations (RGB-D, fused 3D point clouds, calibrated optical tactile, 6D force, and audio) into HDF5:
+### 1. Run `SenseTwin-Bench` & Collect Multisensory Demonstrations
+
+List or collect episodes on **SenseTwin-Bench** (26 tasks across 4 tracks), or run parallel GPU collection on core skill environments:
 
 ```bash
+# Inspect all 26 SenseTwin-Bench tasks across Geometric, Tactile, Acoustic, and Omni-Modal tracks
+.venv/bin/python scripts/bench.py --list
+
+# Collect multisensory demonstrations on a SenseTwin-Bench task (XenseWS or GelSight Mini)
+PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/bench.py collect omni_01_scarlett_xlr \
+  --tactile-type xense --episodes 20 --out-dir outputs/scarlett_xlr
+
+# Or run batched GPU collection on core manipulation tasks
 PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/collect.py \
   --task SenseTwin-PegInsert-v0 --robot franka_robotiq_gelsight \
   --renderer newton_warp --width 160 --height 120 --no-second-scene \
@@ -62,26 +71,34 @@ PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/collect.py \
   --out outputs/peginsert_gelsight
 ```
 
-### 2. Train a Multisensory Policy
-Train an **ACT** or **Diffusion Policy** checkpoint using any modality configuration under [`configs/policies/`](configs/policies/):
+### 2. Train Multimodal Policies (`ACT` · `DP` · `DP3` · `ODE-Policy` · `VLA / WAM`)
+
+Train any policy family using YAML presets under [`configs/policies/`](configs/policies/) (`visuo_tactile_act.yaml`, `diffusion_unet.yaml`, `dp3_pointcloud.yaml`, `multimodal_ode.yaml`, `vla_wam_multirate.yaml`):
 
 ```bash
 .venv/bin/python scripts/train.py \
   --dataset outputs/peginsert_gelsight/dataset/franka_robotiq_gelsight.h5 \
-  --model-config configs/policies/visuo_tactile_act.yaml \
+  --model-config configs/policies/multimodal_ode.yaml \
   --steps 10000 --batch-size 32 --device cuda:0 \
-  --run-root outputs/policies --tag peginsert_visuo_tactile
+  --run-root outputs/policies --tag peginsert_multimodal_ode
 ```
 
-### 3. Evaluate Closed-Loop in Simulation
-Run batched held-out rollouts and export synchronized evaluation metrics and video:
+### 3. Evaluate in Simulation & Deploy to Real Robots
+
+Run closed-loop simulation rollouts or launch the 30 Hz Sim-to-Real deployment runner for **Franka**, **Flexiv**, or **bimanual ALOHA 2**:
 
 ```bash
+# Closed-loop GPU simulation evaluation
 PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/eval.py \
-  --checkpoint outputs/policies/<run-dir>/checkpoint.pt \
+  --checkpoint outputs/policies/<run-dir>/policy.pt \
   --task SenseTwin-PegInsert-v0 --robot franka_robotiq_gelsight \
   --renderer newton_warp --width 160 --height 120 --no-second-scene \
   --episodes 16 --num-envs 4 --seed 1000 --out outputs/eval_peginsert
+
+# 30 Hz Sim-to-Real deployment (supports --embodiment franka | flexiv | aloha2)
+.venv/bin/python scripts/deploy_real.py \
+  --checkpoint outputs/policies/<run-dir>/policy.pt \
+  --embodiment franka --tactile xense --hz 30 --dry-run
 ```
 
 > For the Python `env.reset() / env.step()` API, full CLI flags, and HDF5 dataset schema, see **[Usage & Dataset Guide (`docs/usage_and_data.md`)](docs/usage_and_data.md)**.
@@ -90,13 +107,28 @@ PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/eval.py \
 
 ## Benchmarks & Embodiments
 
-| Sensor Embodiment | `SenseTwin-PegInsert-v0` | `SenseTwin-DrawerCycle-v0` | `SenseTwin-HingeDoor-v0` |
+### `SenseTwin-Bench`: 26 Tasks Across Four Modality Tracks
+
+| **Geometric Track** (`3d_*`) | **Tactile Track** (`tac_*`) | **Acoustic Track** (`aud_*`) | **Omni-Modal Track** (`omni_*`) |
+| :---: | :---: | :---: | :---: |
+| ![Geometric Track](docs/media/demos/bench_geometric.gif)<br>`3d_01_buzz_wire` *(Franka)* | ![Tactile Track](docs/media/demos/bench_tactile.gif)<br>`tac_04_bimanual_cucumber_peel` *(ALOHA 2)* | ![Acoustic Track](docs/media/demos/bench_acoustic.gif)<br>`aud_01_blind_pouring` *(Franka)* | ![Omni-Modal Track](docs/media/demos/bench_omni.gif)<br>`omni_02_bimanual_clear_pour` *(ALOHA 2)* |
+
+| Track | Tasks | Representative Manipulation Tasks |
+| :--- | :---: | :--- |
+| **Geometric** | 7 | `3d_01_buzz_wire`, `3d_02_hang_mug`, `3d_03_tulip_vase`, `3d_04_transparent_cup_carrier`, `3d_05_elevated_stack_blocks`, `3d_06_book_bookshelf`, `3d_07_bimanual_wrench_handover` |
+| **Tactile** | 7 | `tac_01_bimanual_cable_sliding`, `tac_02_hdmi_insertion`, `tac_03_paper_cup_lift`, `tac_04_bimanual_cucumber_peel`, `tac_05_pencil_sharpener`, `tac_06_credit_card_pos`, `tac_07_bimanual_bottle_cap` |
+| **Acoustic** | 7 | `aud_01_blind_pouring`, `aud_02_weight_matched_shake`, `aud_03_active_tap_crack`, `aud_04_ratchet_click_dial`, `aud_05_velcro_scrape`, `aud_06_bimanual_zipper`, `aud_07_bimanual_snap_latch` |
+| **Omni-Modal** | 5 | `omni_01_scarlett_xlr`, `omni_02_bimanual_clear_pour`, `omni_03_elevated_console_dock`, `omni_04_bimanual_air_shake_sort`, `omni_05_power_drill_screw` |
+
+### Multi-Sensor Visuo-Tactile & Robot Embodiments
+
+| Tactile Sensor | `SenseTwin-PegInsert-v0` | `SenseTwin-DrawerCycle-v0` | `SenseTwin-HingeDoor-v0` |
 | :---: | :---: | :---: | :---: |
 | **Franka FR3 +<br>GelSight Mini** | ![Peg GelSight](docs/media/demos/peg_gelsight.gif) | ![Drawer GelSight](docs/media/demos/drawer_gelsight.gif) | ![Hinge GelSight](docs/media/demos/hinge_gelsight.gif) |
-| **Franka FR3 +<br>OpenViTac XenseWS** | ![Peg XenseWS](docs/media/demos/peg_xense.gif) | ![Drawer XenseWS](docs/media/demos/drawer_xense.gif) | ![Hinge XenseWS](docs/media/demos/hinge_xense.gif) |
+| **Franka FR3 +<br>XenseWS** | ![Peg XenseWS](docs/media/demos/peg_xense.gif) | ![Drawer XenseWS](docs/media/demos/drawer_xense.gif) | ![Hinge XenseWS](docs/media/demos/hinge_xense.gif) |
 
-- **Supported Robots (`--robot`)**: `franka_robotiq_gelsight`, `franka_robotiq_xense`, `aloha_vx300s_gelsight`, `aloha_vx300s`, `franka_robotiq`, `franka_panda`.
-- **Task Suite (`--task`)**: Run `.venv/bin/python scripts/collect.py --list-tasks` to inspect all 18 tasks across precision assembly (`PegInsert`, `ThreadCycle`, `Bulb`, `IkeaTable`), articulated mechanisms (`DrawerCycle`, `HingeDoor`, `SpringButton`), tabletop skills (`CubePlate`, `MoveCup`, `HangMug`, `ObstaclePickPlace`, `PushBlock`), and deformable/delicate manipulation (`SliceFruit`, `EggCarton`, `ClothFold`).
+- **Robot Embodiments**: **Franka** (`franka_robotiq_gelsight`, `franka_robotiq_xense`, `franka_panda`), **Flexiv** (`flexiv_rizon4_gelsight`, `flexiv_rizon4_xense`), and **Bimanual ALOHA 2** (`aloha_vx300s_gelsight`, `aloha_vx300s_xense`, `aloha_vx300s`).
+- **Core Skill Suite**: Run `.venv/bin/python scripts/collect.py --list-tasks` for parallel-batched skill environments alongside the 26-task `SenseTwin-Bench` (`scripts/bench.py --list`).
 
 ---
 
@@ -104,26 +136,25 @@ PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/eval.py \
 
 ```text
 SenseTwin/
-├── sensetwin/          # Core library: sim/ | robots/ | sensors/ | envs/ | learning/ | assets/
-├── scripts/            # CLI entry points: setup_env.py, collect.py, train.py, eval.py, dub_audio.py
-├── configs/            # Policy (ACT / DP), sensor, and task YAML configurations
-├── assets/             # Calibrated FR3 hand-eye/meshes & GelSight Mini / XenseWS optical LUTs
-├── real_world/         # Physical robot protocols, observation aligner & 30 Hz deployment runner
-├── docs/               # Detailed guides & showcase media
-└── tests/              # Unit, CLI & soft-body tactile regression suite (`.venv/bin/pytest tests/ -q`)
+├── sensetwin/          # Core library: sim/ | robots/ | sensors/ | envs/ (incl. sim2real_bench/) | learning/
+├── scripts/            # CLI entry points: setup_env.py, bench.py, collect.py, train.py, eval.py, deploy_real.py
+├── configs/            # Policy (ACT / DP / DP3 / ODE / VLA-WAM), sensor, and task YAML presets
+├── assets/             # Hand-eye extrinsics, robot meshes & GelSight Mini / XenseWS optical LUTs
+├── real_world/         # Sim-to-Real aligner, 30 Hz runner & Franka / Flexiv / ALOHA 2 adapters
+├── docs/               # Guides, architecture notes & media
+└── tests/              # Unit & integration tests (physics, tactile, policies, CLI & Sim-to-Real)
 ```
 
-- **[Installation & Environment Guide](docs/installation.md)** — Driver requirements, headless setup (`--renderers none`), and asset verification.
-- **[Usage, Python API & Dataset Format](docs/usage_and_data.md)** — Python environment API, CLI options, HDF5/Zarr layout, and multimodal policy configs.
-- **[Sensors & Real-to-Sim Calibration](docs/sensors_and_calibration.md)** — 2-Way VBD soft-body coupling, GelSight Mini & XenseWS calibration, 3D point clouds/voxels, and contact audio.
-- **[Real-World Deployment Guide](real_world/README.md)** — Wrapping physical robot hardware and deploying trained checkpoints at 30 Hz.
-- **[Contributing Guide](CONTRIBUTING.md)** — Repository conventions, asset hygiene, and pull-request workflow.
+- **[Installation Guide](docs/installation.md)** — Driver prerequisites, `uv` environment setup, and asset fetching.
+- **[System Architecture & Calibration](docs/architecture_and_calibration.md)** — Soft-body tactile physics, GelSight Mini & XenseWS optical LUTs, 3D geometry, and streaming contact audio.
+- **[Usage & Dataset Schema](docs/usage_and_data.md)** — Python `env` API, CLI reference, HDF5 / Zarr / LeRobot export, and Sim-to-Real deployment.
+- **[Adding Custom Tasks & Robots](docs/extending.md)** — Registering new tasks, robot profiles, and policy encoders.
 
 ---
 
 ## Acknowledgements
 
-SenseTwin builds upon [NVIDIA Isaac Lab](https://github.com/isaac-sim/IsaacLab), [Newton](https://github.com/newton-physics/newton), [NVIDIA Warp](https://github.com/NVIDIA/warp), [cuRobo](https://github.com/NVlabs/curobo), [Taxim](https://github.com/RoboTouch/Taxim), [ACT](https://github.com/tonyzhaozh/act), and [Diffusion Policy](https://github.com/real-stanford/diffusion_policy). We thank the authors for open-sourcing their work.
+SenseTwin builds upon open-source foundations from [Isaac Lab](https://github.com/isaac-sim/IsaacLab), [Newton](https://github.com/newton-physics/newton), [NVIDIA Warp](https://github.com/NVIDIA/warp), [cuRobo](https://github.com/NVlabs/curobo), [Taxim](https://github.com/RoboTouch/Taxim), [ACT](https://github.com/tonyzhaozh/act), [Diffusion Policy](https://github.com/real-stanford/diffusion_policy), and [3D Diffusion Policy](https://github.com/YanjieZe/3D-Diffusion-Policy). We thank the authors for open-sourcing their work.
 
 ## Citation
 

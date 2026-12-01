@@ -111,6 +111,11 @@ the split still is: it is re-exported below.
 
 from __future__ import annotations
 
+import sys as _sys; from pathlib import Path as _Path
+_ROOT = str(_Path(__file__).resolve().parents[1])
+if _ROOT not in _sys.path: _sys.path.insert(0, _ROOT)
+from scripts._cuda_env import ensure_venv_cuda_ld_path as _ensure_cuda; _ensure_cuda()
+
 import argparse
 import random
 import sys

@@ -1,0 +1,34 @@
+# Multi-Rate Dual-Path VLA / WAM Policy: Slow 5 Hz semantic trunk + Fast 30 Hz Gated Cross-Attn action head
+model: vla_wam
+chunk_size: 16
+hidden_dim: 256
+nheads: 4
+fast_layers: 2
+slow_stride: 6
+ode_steps: 8
+dropout: 0.1
+sensors:
+  cameras: [scene, wrist]
+  backbone: resnet18
+  pretrained: false
+  encoders:
+    - source: workspace
+      group: pointcloud_fused
+      name: pointnet
+      in_chans: 6
+      resize: false
+    - source: pad_left
+      group: tactile
+      name: tactile_cnn
+      in_chans: 3
+      resize: true
+    - source: pad_right
+      group: tactile
+      name: tactile_cnn
+      in_chans: 3
+      resize: true
+    - source: mic
+      group: audio
+      name: audio_mel
+      in_chans: 1
+      resize: false

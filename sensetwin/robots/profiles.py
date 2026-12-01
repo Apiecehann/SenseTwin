@@ -59,6 +59,13 @@ class RobotProfile:
                     if "finger" not in k
                 }
             return {**arm, **joint_pose()}
+        if self.gripper_kind == "aloha":
+            from sensetwin.robots.aloha_usd import ARM_JOINTS, ALOHA_READY_QPOS
+            if self.home:
+                arm = {j: float(q) for j, q in zip(ARM_JOINTS, self.home)}
+            else:
+                arm = {j: float(ALOHA_READY_QPOS[j]) for j in ARM_JOINTS}
+            return {**arm, "aloha_left_finger": 0.036, "aloha_right_finger": 0.036}
         if self.home:
             return {
                 **{f"joint{i}": q for i, q in enumerate(self.home, 1)},
@@ -113,7 +120,10 @@ class RobotProfile:
                 layer = robotiq_robot_usd(arm_key)
         elif self.gripper_kind == "aloha":
             from sensetwin.assets.robot_composites import aloha_robot_usd
-            layer = aloha_robot_usd(gelsight=("gelsight" in self.name))
+            layer = aloha_robot_usd(
+                gelsight=("gelsight" in self.name),
+                xense=("xense" in self.name),
+            )
         else:
             require(self.asset_set, what=self.name)
             layer = str(cache_root() / self.asset_set / self.asset_layer)
@@ -243,7 +253,7 @@ ROBOTS["aloha_vx300s"] = RobotProfile(
     "aloha_(left|right)_finger",
     "aloha_gripper_base",
     ("aloha_left_finger_link", "aloha_right_finger_link"),
-    home=(0.0, -0.75, 0.78, 0.0, 1.05, 0.0),
+    home=(0.0, -0.96, 1.16, 0.0, -0.30, 0.0),
     gripper_kind="aloha",
     arm_model="aloha",
 )
@@ -253,7 +263,17 @@ ROBOTS["aloha_vx300s_gelsight"] = RobotProfile(
     "aloha_(left|right)_finger",
     "aloha_gripper_base",
     ("aloha_left_finger_link", "aloha_right_finger_link"),
-    home=(0.0, -0.75, 0.78, 0.0, 1.05, 0.0),
+    home=(0.0, -0.96, 1.16, 0.0, -0.30, 0.0),
+    gripper_kind="aloha",
+    arm_model="aloha",
+)
+ROBOTS["aloha_vx300s_xense"] = RobotProfile(
+    "aloha_vx300s_xense",
+    "aloha_(waist|shoulder|elbow|forearm_roll|wrist_angle|wrist_rotate)",
+    "aloha_(left|right)_finger",
+    "aloha_gripper_base",
+    ("aloha_left_finger_link", "aloha_right_finger_link"),
+    home=(0.0, -0.96, 1.16, 0.0, -0.30, 0.0),
     gripper_kind="aloha",
     arm_model="aloha",
 )
@@ -266,3 +286,36 @@ def robot_profile(name: str = "franka_panda") -> RobotProfile:
         raise ValueError(
             f"unknown robot {name!r}; available: {', '.join(ROBOTS)}"
         ) from None
+
+
+# Flexiv Rizon 4 (7-DoF adaptive robot) + Robotiq 2F-85 / GelSight Mini / XenseWS profiles
+ROBOTS["flexiv_rizon4"] = RobotProfile(
+    "flexiv_rizon4",
+    "joint[1-7]",
+    "finger_joint",
+    "robotiq_base_link",
+    ("left_inner_finger_pad", "right_inner_finger_pad"),
+    home=(0.0, -0.698, 0.0, 1.571, 0.0, 0.698, 0.0),
+    gripper_kind="robotiq",
+    arm_model="franka",
+)
+ROBOTS["flexiv_rizon4_gelsight"] = RobotProfile(
+    "flexiv_rizon4_gelsight",
+    "joint[1-7]",
+    "finger_joint",
+    "robotiq_base_link",
+    ("left_inner_finger_pad", "right_inner_finger_pad"),
+    home=(0.0, -0.698, 0.0, 1.571, 0.0, 0.698, 0.0),
+    gripper_kind="robotiq",
+    arm_model="franka",
+)
+ROBOTS["flexiv_rizon4_xense"] = RobotProfile(
+    "flexiv_rizon4_xense",
+    "joint[1-7]",
+    "finger_joint",
+    "robotiq_base_link",
+    ("left_inner_finger_pad", "right_inner_finger_pad"),
+    home=(0.0, -0.698, 0.0, 1.571, 0.0, 0.698, 0.0),
+    gripper_kind="robotiq",
+    arm_model="franka",
+)

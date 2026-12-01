@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-command Lab-Real2Sim Full-Multimodal Collector & Exporter for Observation-Scaling-Law.
+"""One-command Lab-Real2Sim Full-Multimodal Collector & Exporter for SenseTwin.
 
 Runs ANY registered OSL manipulation task on the unified `Lab-Real2Sim` scene with:
   - Parallel GPU batching (`--num-envs 8` collects 8 episodes simultaneously!)
@@ -49,10 +49,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        description="Run any Observation-Scaling-Law task on Lab-Real2Sim with full multimodal sensing & export."
+        description="Run any SenseTwin task on Lab-Real2Sim with full multimodal sensing & export."
     )
-    p.add_argument("--list-tasks", action="store_true", help="List all registered OSL task IDs and exit.")
-    p.add_argument("--task", type=str, default="SenseTwin-PegInsert-v0", help="Registered OSL task ID.")
+    p.add_argument("--list-tasks", action="store_true", help="List all registered SenseTwin task IDs and exit.")
+    p.add_argument("--task", type=str, default="SenseTwin-PegInsert-v0", help="Registered SenseTwin task ID.")
     p.add_argument(
         "--robot",
         type=str,

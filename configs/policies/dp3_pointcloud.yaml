@@ -1,0 +1,17 @@
+# 3D Diffusion Policy (DP3): fused 3D workspace point cloud + fast 10-step DDIM denoising
+model: dp3
+chunk_size: 16
+denoiser: {name: unet, width: 256, depth: 3}
+embed_dim: 128
+point_dim: 256
+diffusion_steps: 100
+inference_steps: 10
+beta_schedule: squaredcos
+sensors:
+  cameras: []
+  encoders:
+    - source: workspace
+      group: pointcloud_fused
+      name: pointnet
+      in_chans: 6
+      resize: false

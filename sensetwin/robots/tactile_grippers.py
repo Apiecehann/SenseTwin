@@ -404,9 +404,10 @@ def build_aloha_gelsight_usd(force: bool = False) -> str:
 
         gs = f"{fp}/GelSightMiniAssembly"
         UsdGeom.Xform.Define(stage, gs)
-        _add_vis_box(stage, f"{gs}/rail_carriage", (0.0160, sgn * 0.0020, 0.0095), (0.036, 0.022, 0.0185), m_alum)
-        _add_vis_box(stage, f"{gs}/finger_arm_base", (0.0180, sgn * 0.0260, 0.0105), (0.026, 0.030, 0.0110), m_nylon)
-        _add_vis_box(stage, f"{gs}/finger_arm_neck", (0.0180, sgn * 0.0500, 0.0115), (0.023, 0.024, 0.0095), m_nylon)
+        # Sleek low-profile TacEx-style CNC rail carriage & tapered SLS nylon L-arm (eliminates boxy hammerhead look)
+        _add_vis_box(stage, f"{gs}/rail_carriage", (0.0165, sgn * 0.0020, 0.0105), (0.028, 0.018, 0.0150), m_alum)
+        _add_vis_box(stage, f"{gs}/finger_arm_base", (0.0180, sgn * 0.0245, 0.0085), (0.019, 0.029, 0.0080), m_nylon)
+        _add_vis_box(stage, f"{gs}/finger_arm_neck", (0.0180, sgn * 0.0495, 0.0075), (0.017, 0.024, 0.0068), m_nylon)
 
         # Map GelSight local -> ALOHA finger local:
         #   +X_gs (32.0 mm length) -> sgn * Y_aloha (along finger forward reach)
@@ -433,6 +434,101 @@ def build_aloha_gelsight_usd(force: bool = False) -> str:
             m_plate=m_plate,
             m_gel=m_gel,
         )
+        # `aloha_{side}_finger_grip_pad_col` in `aloha_usd.py` already provides the MJCF-compliant (`solref/solimp`)
+        # high-friction collider at the exact `z_local = +0.0271 m` inner elastomer pinch plane.
+
+    stage.Flatten().Export(str(out_usd))
+    return str(out_usd)
+
+
+def build_aloha_xense_usd(force: bool = False) -> str:
+    """Mount dual authentic OpenViTac XenseWS wedge tactile modules (`XSense_2.usd` + 4 mm gelpad)
+    onto official ALOHA 2 ViperX 300S `aloha_left_finger_link` & `aloha_right_finger_link` with the flat
+    silicone gelpad face aligned to the exact inner pinch plane `z_local = +0.0270 m`.
+    """
+    out_usd = cache_root() / "models" / "robot-composites" / "aloha-vx300s-xense-v1.usdc"
+    out_usd.parent.mkdir(parents=True, exist_ok=True)
+    if out_usd.is_file() and not force:
+        return str(out_usd)
+
+    mesh_dir = _xense_mesh_dir()
+    body_pts, body_fvc, body_fvi, body_nrm = _load_mesh_arrays(mesh_dir / "XSense_2.usd", "/XSense_2/body_mesh")
+    pad_pts, pad_fvc, pad_fvi, pad_nrm = _load_mesh_arrays(
+        mesh_dir / "xensews_pad_tensor_34p312x20p75x4mm_meshonly.usd",
+        "/xensews_pad_tensor_34p312x20p75x4mm/xensews_pad_tensor_34p312x20p75x4mm_m",
+    )
+
+    # Center XSense_2 (cm -> m) at outer flat gelpad face (0, 0, 0):
+    #   X_xs' in [-0.0349, +0.0179] m (base -> tapered wedge fingertip)
+    #   Y_xs' in [-0.02375, 0.0000] m (+Y_xs' = flat front gelpad normal; Y_xs'=0 is exact pinch surface!)
+    #   Z_xs' in [-0.0135, +0.0135] m (27.0 mm width across jaw)
+    pivot_m = np.array([0.0320, 0.0242, 0.02828], dtype=np.float32)
+    body_m = body_pts * 0.01 - pivot_m[None, :]
+    pad_m = np.stack([pad_pts[:, 0], -pad_pts[:, 2] - 0.0020, pad_pts[:, 1]], axis=-1).astype(np.float32)
+    pad_nrm_r = (
+        np.stack([pad_nrm[:, 0], -pad_nrm[:, 2], pad_nrm[:, 1]], axis=-1).astype(np.float32)
+        if pad_nrm is not None
+        else None
+    )
+
+    base_usd = build_aloha_arm_usd(force=force)
+    stage = Usd.Stage.Open(base_usd)
+
+    mat_root = "/aloha_vx300s_aloha2_cad/XenseWSMaterials"
+    UsdGeom.Scope.Define(stage, mat_root)
+    m_alum = _define_pbr(stage, f"{mat_root}/cnc_carriage", (0.20, 0.22, 0.26), roughness=0.34, metallic=0.72)
+    m_nylon = _define_pbr(stage, f"{mat_root}/sls_finger_arm", (0.11, 0.12, 0.14), roughness=0.56, metallic=0.12)
+    m_body = _define_pbr(stage, f"{mat_root}/xense_body", (0.075, 0.080, 0.088), roughness=0.32, metallic=0.35)
+    m_gel = _define_pbr(stage, f"{mat_root}/xense_gel_elastomer", (0.028, 0.030, 0.034), roughness=0.62, metallic=0.04)
+
+    base_path = (
+        "/aloha_vx300s_aloha2_cad/Geometry/aloha_base_link/aloha_shoulder_link/aloha_upper_arm_link/"
+        "aloha_upper_forearm_link/aloha_lower_forearm_link/aloha_wrist_link/aloha_gripper_link/aloha_gripper_base"
+    )
+    for side, sgn in (("left", -1.0), ("right", 1.0)):
+        fp = f"{base_path}/aloha_{side}_finger_link"
+        prim = stage.GetPrimAtPath(fp)
+        if not prim.IsValid():
+            raise RuntimeError(f"Missing {fp} in {base_usd}")
+
+        for hide_name in (f"vx300s_8_custom_finger_{side}", f"aloha_{side}_finger_grip_tape_vis"):
+            hp = stage.GetPrimAtPath(f"{fp}/{hide_name}")
+            if hp.IsValid() and hp.IsA(UsdGeom.Imageable):
+                UsdGeom.Imageable(hp).MakeInvisible()
+
+        xs_asm = f"{fp}/XenseWSAssembly"
+        UsdGeom.Xform.Define(stage, xs_asm)
+        # Sleek low-profile CNC rail carriage + slim SLS neck seamlessly meeting the XenseWS wedge root at y=sgn*0.042
+        _add_vis_box(stage, f"{xs_asm}/rail_carriage", (0.0165, sgn * 0.0020, 0.0115), (0.027, 0.018, 0.0155), m_alum)
+        _add_vis_box(stage, f"{xs_asm}/finger_arm_stem", (0.0180, sgn * 0.0255, 0.0145), (0.021, 0.034, 0.0115), m_nylon)
+
+        # Right-handed rotation mapping XenseWS centered frame -> ALOHA finger local frame (det = sgn^2 = +1.0):
+        #   +X_xs' (base -> wedge tip)   -> sgn * Y_aloha (forward along finger)
+        #   +Y_xs' (front gelpad normal) -> +Z_aloha (inward toward pinch plane z=+0.0270)
+        #   +Z_xs' (27 mm jaw width)     -> sgn * X_aloha (vertical across jaw)
+        R_xs_to_aloha = np.array(
+            [
+                [0.0, 0.0, sgn],
+                [sgn, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+            ],
+            dtype=np.float64,
+        )
+        assert abs(np.linalg.det(R_xs_to_aloha) - 1.0) < 1e-6
+
+        xs_root = f"{xs_asm}/XenseWS"
+        xf_prim = UsdGeom.Xform.Define(stage, xs_root)
+        xf = UsdGeom.Xformable(xf_prim)
+        xf.ClearXformOpOrder()
+        # Y_xs'=0 -> z_aloha = +0.0270 m EXACT!
+        xf.AddTranslateOp().Set(Gf.Vec3d(0.0180, sgn * 0.0765, 0.0270))
+        xf.AddOrientOp().Set(_rot_mat_to_quatf(R_xs_to_aloha))
+
+        _define_mesh_prim(stage, f"{xs_root}/body_mesh", body_m, body_fvc, body_fvi, body_nrm, mat=m_body)
+        _define_mesh_prim(stage, f"{xs_root}/gelpad_mesh", pad_m, pad_fvc, pad_fvi, pad_nrm_r, mat=m_gel)
+
+        # `aloha_{side}_finger_grip_pad_col` in `aloha_usd.py` already provides the MJCF-compliant (`solref/solimp`)
+        # high-friction collider at the exact `z_local = +0.0271 m` inner elastomer pinch plane.
 
     stage.Flatten().Export(str(out_usd))
     return str(out_usd)
@@ -563,12 +659,15 @@ def build_franka_robotiq_xense_usd(force: bool = False) -> str:
 ensure_franka_gelsight_usd = build_franka_robotiq_gelsight_usd
 ensure_franka_xense_usd = build_franka_robotiq_xense_usd
 ensure_aloha_gelsight_usd = build_aloha_gelsight_usd
+ensure_aloha_xense_usd = build_aloha_xense_usd
 
 
 if __name__ == "__main__":
     f_usd = build_franka_robotiq_gelsight_usd(force=True)
     x_usd = build_franka_robotiq_xense_usd(force=True)
-    a_usd = build_aloha_gelsight_usd(force=True)
+    ag_usd = build_aloha_gelsight_usd(force=True)
+    ax_usd = build_aloha_xense_usd(force=True)
     print("BUILT_FRANKA_GELSIGHT:", f_usd, round(Path(f_usd).stat().st_size / 1024.0, 1), "KB")
     print("BUILT_FRANKA_XENSE   :", x_usd, round(Path(x_usd).stat().st_size / 1024.0, 1), "KB")
-    print("BUILT_ALOHA_GELSIGHT :", a_usd, round(Path(a_usd).stat().st_size / 1024.0, 1), "KB")
+    print("BUILT_ALOHA_GELSIGHT :", ag_usd, round(Path(ag_usd).stat().st_size / 1024.0, 1), "KB")
+    print("BUILT_ALOHA_XENSE    :", ax_usd, round(Path(ax_usd).stat().st_size / 1024.0, 1), "KB")

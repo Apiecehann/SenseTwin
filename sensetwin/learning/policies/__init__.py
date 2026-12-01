@@ -51,6 +51,9 @@ from sensetwin.learning.policies.config_file import MODEL_KEY, SENSORS_KEY, Mode
 from sensetwin.learning.policies.data import Batch, Frames, Samples, frames_from, samples_from, select_columns
 from sensetwin.learning.policies.denoisers import DENOISERS, Denoiser, DenoiserCfg, UNetDenoiser, ViTDenoiser, build_denoiser, denoiser_names, register_denoiser, resolve_denoiser
 from sensetwin.learning.policies.diffusion import DIFFUSION_SCHEDULES, DiffusionConfig, DiffusionNet, DiffusionPolicy, GaussianDiffusion, diffusion_betas
+from sensetwin.learning.policies.dp3 import DP3Config, DP3Net, DP3Policy
+from sensetwin.learning.policies.ode_policy import ODE_SOLVERS, ODEConfig, ODENet, ODEPolicy
+from sensetwin.learning.policies.vla_wam import GatedCrossAttentionBlock, VLAWAMConfig, VLAWAMNet, VLAWAMPolicy
 from sensetwin.learning.policies.encoders import CAMERA_GROUP, ENCODERS, EncoderBlock, EncoderCfg, EncoderOutput, ResNetEncoder, SensorsCfg, TimmEncoder, build_encoder, encoder_names, register_encoder, resolve_encoder, sensed_arrays
 from sensetwin.learning.policies.images import IMAGENET_MEAN, IMAGENET_STD, image_tensor
 from sensetwin.learning.policies.interfaces import ModelPolicy, PolicyConfig, TrainablePolicy, as_action_chunk, observation_vector
@@ -84,6 +87,17 @@ __all__ = [
     "DiffusionConfig",
     "DiffusionNet",
     "DiffusionPolicy",
+    "DP3Config",
+    "DP3Net",
+    "DP3Policy",
+    "ODE_SOLVERS",
+    "ODEConfig",
+    "ODENet",
+    "ODEPolicy",
+    "GatedCrossAttentionBlock",
+    "VLAWAMConfig",
+    "VLAWAMNet",
+    "VLAWAMPolicy",
     "EncoderBlock",
     "EncoderCfg",
     "EncoderOutput",

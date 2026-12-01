@@ -39,6 +39,21 @@ def model_line(config: Any, model: str, parameters: int, trainable: int) -> str:
             f"dp: denoiser={config.denoiser.describe()} chunk={config.chunk_size} steps={config.diffusion_steps} "
             f"inference={config.inference_steps} schedule={config.beta_schedule} embed={config.embed_dim}"
         )
+    elif model == "dp3":
+        head = (
+            f"dp3: denoiser={config.denoiser.describe()} point_dim={config.point_dim} chunk={config.chunk_size} "
+            f"steps={config.diffusion_steps} inference={config.inference_steps} schedule={config.beta_schedule}"
+        )
+    elif model == "ode":
+        head = (
+            f"ode: denoiser={config.denoiser.describe()} chunk={config.chunk_size} "
+            f"ode_steps={config.ode_steps} solver={config.solver} embed={config.embed_dim}"
+        )
+    elif model == "vla_wam":
+        head = (
+            f"vla_wam: hidden={config.hidden_dim} heads={config.nheads} fast_layers={config.fast_layers} "
+            f"slow_stride={config.slow_stride} ode_steps={config.ode_steps} chunk={config.chunk_size}"
+        )
     else:
         head = (
             f"act: hidden={config.hidden_dim} layers={config.encoder_layers}+{config.decoder_layers} "
