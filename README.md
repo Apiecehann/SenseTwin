@@ -107,25 +107,31 @@ PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/eval.py \
 
 ## Sensor Capabilities & Modality Exports
 
-### 2D Multi-Lens Camera Optics (Pinhole & Wide-Angle Fisheye)
+### 1. Vision: 2D Multi-Lens & Wide-Angle Fisheye Optics
 
 Native support for rectilinear `perspective`, wide-angle `fisheye_equidistant` (UMI / GoPro-style eye-in-hand wrist optics), circular `fisheye_equisolid` / `fisheye_stereographic`, Kannala-Brandt radial distortion, and `panoramic` camera projections:
 
 ![2D Multi-Lens Camera Optics](docs/media/demos/capability_2d_lenses.gif)
 
-### 3D Multi-Representation Geometry Exports
+### 2. 3D Geometry: Stereo Depth, Point Clouds & Voxel Grids
 
 Synchronized 3D geometry simulation and export across physics-grounded **Intel RealSense Stereo IR Depth** (`D435i` / `D405` stereo baseline shadows & `z16` quantization), multi-view **Fused 3D Point Clouds** (`XYZ+RGB` in `.ply` / `.npz` / HDF5), and **3D Volumetric Voxel Grids** (`10 mm` RGB & height occupancy):
 
 ![3D Multi-Representation Geometry Exports](docs/media/demos/capability_3d_exports.gif)
 
-### Multi-Sensor Visuo-Tactile RGB (`GelSight Mini` & `XenseWS`)
+### 3. Touch: Pure-RGB Multi-Sensor Visuo-Tactile (`GelSight Mini` & `XenseWS`)
 
 Hardware-calibrated pure optical **Visuo-Tactile RGB** simulation for both **GelSight Mini** (`7×9` marker array) and **XenseWS** (`20×11` FOTS wedge marker array) across single-arm **Franka FR3** (`omni_01_scarlett_xlr`) and **bimanual ALOHA 2** (`tac_07_bimanual_bottle_cap`):
 
 ![Franka Scarlett XLR Visuo-Tactile RGB](docs/media/demos/tactile_franka_scarlett.gif)
 
 ![Bimanual ALOHA 2 Bottle Cap Visuo-Tactile RGB](docs/media/demos/tactile_aloha2_bottle_cap.gif)
+
+### 4. Audio: Real-Time Physics-Driven Contact Waveforms & Log-Mel Spectrograms
+
+Streaming `48 kHz` contact audio and causal `64-bin` Log-Mel spectrograms synthesized in real time from physical forces, impulses, friction, granular impacts, and fluid cavity resonance (`aud_01_blind_pouring` & `omni_04_bimanual_air_shake_sort`):
+
+![Real-Time Physics-Driven Audio Streaming](docs/media/demos/capability_audio_streaming.gif)
 
 ---
 
@@ -176,9 +182,10 @@ SenseTwin/
 ```
 
 - **[Installation Guide](docs/installation.md)** — Driver prerequisites, `uv` environment setup, and asset fetching.
-- **[System Architecture & Calibration](docs/architecture_and_calibration.md)** — Soft-body tactile physics, GelSight Mini & XenseWS optical LUTs, 3D geometry, and streaming contact audio.
-- **[Usage & Dataset Schema](docs/usage_and_data.md)** — Python `env` API, CLI reference, HDF5 / Zarr / LeRobot export, and Sim-to-Real deployment.
-- **[Adding Custom Tasks & Robots](docs/extending.md)** — Registering new tasks, robot profiles, and policy encoders.
+- **[Multisensory Physics & Calibration](docs/sensors_and_calibration.md)** — 2D multi-lens optics, RealSense 3D point clouds & voxels, GelSight Mini & XenseWS optical LUTs, and streaming contact audio.
+- **[System Architecture](docs/architecture.md)** — Five-layer package structure (`sim`, `robots`, `sensors`, `envs`, `learning`).
+- **[Usage & Dataset Schema](docs/usage_and_data.md)** — Python `env` API, CLI reference, HDF5 / Zarr / LeRobot export, and multimodal policy configs.
+- **[Adding Custom Tasks & Robots](docs/extending.md)** — Registering new tasks, robot profiles, and policy encoders, plus **[Sim-to-Real Deployment](real_world/README.md)**.
 
 ---
 

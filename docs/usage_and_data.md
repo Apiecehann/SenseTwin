@@ -114,3 +114,6 @@ with h5py.File("outputs/peginsert_gelsight/dataset/franka_robotiq_gelsight.h5", 
 | `configs/policies/visuo_tactile_act.yaml` | Multi-view RGB + dual `tactile_cnn` (`pad_left`, `pad_right`) + ACT |
 | `configs/policies/full_multisensory_act.yaml` | RGB + `pointnet` + `tactile_cnn` + `audio_mel` + ACT |
 | `configs/policies/diffusion_unet.yaml` | 1D U-Net / Transformer Diffusion Policy |
+| `configs/policies/dp3_pointcloud.yaml` | Fused 3D Point Cloud (`(N, 6)` XYZRGB) + 3D Diffusion Policy (`DP3`) |
+| `configs/policies/multimodal_ode.yaml` | Continuous-time Multimodal Flow / `ODE-Policy` across vision, 3D, touch & audio |
+| `configs/policies/vla_wam_multirate.yaml` | Multi-rate Vision-Language-Action / World-Action Model (`VLA / WAM`) |

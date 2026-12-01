@@ -1,24 +1,40 @@
 # Multisensory Physics & Real-to-Sim Calibration
 
-## 1. Two-Way Coupled Soft-Body Tactile Mechanics (`sensetwin.sim.deps.newton_reaction`)
+## 1. 2D Multi-Lens Camera Optics (`sensetwin.sensors.vision`)
 
-Each tactile finger pad is modeled as an `85 kPa` Neo-Hookean tetrahedral finite-element mesh in **Newton 1.6 VBD** (`pad_grid=(6, 6, 2)`, `mu=1.0`, `substeps=8`). Rigid-soft contact penalty forces are accumulated bidirectionally (`two_way=True`) onto articulated finger links and rigid workpieces, yielding realistic millimeter-scale silicone indentation and tangential shear without rigid interpenetration.
+SenseTwin models both camera extrinsics (world-fixed studio mounts and eye-in-hand wrist brackets) and full closed-form lens projections (`perspective`, `fisheye_equidistant`, `fisheye_equisolid`, `fisheye_stereographic`, `fisheye_orthographic`, `panoramic`, `cylindrical`, and `orthographic`) with Brown-Conrady and Kannala-Brandt radial distortion coefficients:
 
-## 2. Optical Tactile Calibration: GelSight Mini & OpenViTac XenseWS
+![2D Multi-Lens Camera Optics](media/demos/capability_2d_lenses.gif)
 
-Real-hardware calibration LUTs live in `assets/tactile/`:
+---
 
-- **GelSight Mini (`assets/tactile/gelsight_mini/calibs/640x480/`)**: Aligned against physical Franka recordings (`insert_usb_real`), matching Left (`0_clean.png`) and Right (`0_clean_right.png`) zero-load illumination, tricolor LED directional azimuths, and `7x9` black ink dot geometry.
-- **OpenViTac XenseWS (`assets/tactile/xense_ws/{OG000846,OG001512}/calibs/400x700/`)**: Dual-sensor polynomial LUTs (`OG000846` Left, `OG001512` Right) with dome thickness maps (`gelmap.npy`) and coupled FOTS marker displacement.
+## 2. Calibrated 3D Geometry: RealSense Stereo Depth, Point Clouds & Voxels (`sensetwin.sensors.geometry`)
 
-| GelSight Mini Calibration (`640x480`) | OpenViTac XenseWS RGB + Shear (`400x700`) |
+Tracked hand-eye extrinsics (`assets/franka_fr3/handeye/`) fuse third-person **RealSense D435i** (`50 mm` stereo baseline) and wrist **RealSense D405** (`18 mm` stereo baseline) depth streams into workspace-cropped colored **3D Point Clouds** (`XYZ+RGB`, `.ply` / `.npz` / HDF5) and **`10 mm` / `8 mm` 3D Volumetric Voxel Grids**:
+
+![3D Multi-Representation Geometry Exports](media/demos/capability_3d_exports.gif)
+
+---
+
+## 3. Optical Visuo-Tactile Calibration: `GelSight Mini` & `XenseWS` (`sensetwin.sensors.tactile`)
+
+Each tactile finger pad is coupled to physical contact mechanics (`85 kPa` silicone elastomer) and rendered into pure hardware-aligned optical **Visuo-Tactile RGB** streams using physical calibration LUTs under `assets/tactile/`:
+
+- **GelSight Mini (`assets/tactile/gelsight_mini/calibs/640x480/`)**: Calibrated against physical Franka recordings, matching Left (`0_clean.png`) and Right (`0_clean_right.png`) zero-load illumination, tricolor LED azimuths, and `7×9` black marker displacement.
+- **XenseWS (`assets/tactile/xense_ws/{OG000846,OG001512}/calibs/400x700/`)**: Dual-sensor polynomial LUTs (`OG000846` Left, `OG001512` Right) with dome thickness maps (`gelmap.npy`) and `20×11` FOTS wedge marker shear.
+
+![Franka Visuo-Tactile RGB](media/demos/tactile_franka_scarlett.gif)
+
+![ALOHA 2 Visuo-Tactile RGB](media/demos/tactile_aloha2_bottle_cap.gif)
+
+| GelSight Mini Real-vs-Sim Calibration (`640×480`) | XenseWS Optical RGB & Marker Shear (`400×700`) |
 | :---: | :---: |
 | ![GelSight Calibration](media/figures/calib_gelsight_real_vs_sim.png) | ![XenseWS Calibration](media/figures/calib_xense_rgb_and_shear.png) |
 
-## 3. Hand-Eye Vision, 3D Geometry & Contact Audio
+---
 
-Tracked hand-eye extrinsics (`assets/franka_fr3/handeye/`) fuse third-person **RealSense D435i** and wrist **RealSense D405** depth into workspace-cropped 3D point clouds and `10 mm` / `8 mm` voxel grids alongside 6D jaw wrenches and 64-bin Log-Mel contact spectrograms:
+## 4. Real-Time Physics-Driven Contact Audio (`sensetwin.sensors.audio`)
 
-| Multi-View RGB-D + Fused 3D PointCloud & Voxel Rollout | 6D Contact Wrench & 64-Bin Log-Mel Audio |
-| :---: | :---: |
-| ![3D Rollout](media/demos/multimodal_3d_rollout.gif) | ![Contact Audio](media/figures/contact_force_audio_mel.png) |
+Normal forces, tangential slip velocities, discrete contact impulses, granular collisions, and fluid fill levels stream directly from the physics step into causal `48 kHz` acoustic synthesis and `64-bin` Log-Mel spectrograms:
+
+![Real-Time Physics-Driven Audio Streaming](media/demos/capability_audio_streaming.gif)
