@@ -7,7 +7,7 @@
 [![Docs](https://img.shields.io/badge/Docs-Guide%20%26%20API-00B4D8)](docs/README.md)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-[**Highlights**](#highlights) · [**Installation**](#installation) · [**Quickstart**](#quickstart) · [**Benchmarks & Embodiments**](#benchmarks--embodiments) · [**Codebase & Docs**](#codebase--documentation) · [**Citation**](#citation)
+[**Highlights**](#highlights) · [**Installation**](#installation) · [**Quickstart**](#quickstart) · [**Sensor Capabilities**](#sensor-capabilities--modality-exports) · [**Benchmarks & Embodiments**](#benchmarks--embodiments) · [**Codebase & Docs**](#codebase--documentation) · [**Citation**](#citation)
 
 <br>
 
@@ -105,6 +105,30 @@ PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/eval.py \
 
 ---
 
+## Sensor Capabilities & Modality Exports
+
+### 2D Multi-Lens Camera Optics (Pinhole & Wide-Angle Fisheye)
+
+Native support for rectilinear `perspective`, wide-angle `fisheye_equidistant` (UMI / GoPro-style eye-in-hand wrist optics), circular `fisheye_equisolid` / `fisheye_stereographic`, Kannala-Brandt radial distortion, and `panoramic` camera projections:
+
+![2D Multi-Lens Camera Optics](docs/media/demos/capability_2d_lenses.gif)
+
+### 3D Multi-Representation Geometry Exports
+
+Synchronized 3D geometry simulation and export across physics-grounded **Intel RealSense Stereo IR Depth** (`D435i` / `D405` stereo baseline shadows & `z16` quantization), multi-view **Fused 3D Point Clouds** (`XYZ+RGB` in `.ply` / `.npz` / HDF5), and **3D Volumetric Voxel Grids** (`10 mm` RGB & height occupancy):
+
+![3D Multi-Representation Geometry Exports](docs/media/demos/capability_3d_exports.gif)
+
+### Multi-Sensor Visuo-Tactile RGB (`GelSight Mini` & `XenseWS`)
+
+Hardware-calibrated pure optical **Visuo-Tactile RGB** simulation for both **GelSight Mini** (`7×9` marker array) and **XenseWS** (`20×11` FOTS wedge marker array) across single-arm **Franka FR3** (`omni_01_scarlett_xlr`) and **bimanual ALOHA 2** (`tac_07_bimanual_bottle_cap`):
+
+![Franka Scarlett XLR Visuo-Tactile RGB](docs/media/demos/tactile_franka_scarlett.gif)
+
+![Bimanual ALOHA 2 Bottle Cap Visuo-Tactile RGB](docs/media/demos/tactile_aloha2_bottle_cap.gif)
+
+---
+
 ## Benchmarks & Embodiments
 
 ### Multi-Physics Manipulation Scenes
@@ -131,13 +155,7 @@ Physical interactions across rigid plugs, cloth folding, porcelain dish racks, a
 
 ![Omni-Modal Track — 5 Tasks](docs/media/demos/bench_track4_omni.gif)
 
-### Multi-Sensor Visuo-Tactile & Robot Embodiments
-
-Synchronized **GelSight Mini** (`7×9` markers) and **XenseWS** (`20×11` FOTS wedge markers) across single-arm **Franka FR3** (`omni_01_scarlett_xlr`) and **bimanual ALOHA 2** (`tac_07_bimanual_bottle_cap`):
-
-![Franka Scarlett XLR Visuo-Tactile](docs/media/demos/tactile_franka_scarlett.gif)
-
-![Bimanual ALOHA 2 Bottle Cap Visuo-Tactile](docs/media/demos/tactile_aloha2_bottle_cap.gif)
+### Supported Robot Embodiments
 
 - **Robot Embodiments**: **Franka** (`franka_robotiq_gelsight`, `franka_robotiq_xense`, `franka_panda`), **Flexiv** (`flexiv_rizon4_gelsight`, `flexiv_rizon4_xense`), and **Bimanual ALOHA 2** (`aloha_vx300s_gelsight`, `aloha_vx300s_xense`, `aloha_vx300s`).
 - **Task Inspection**: Run `.venv/bin/python scripts/bench.py --list` for all 26 `SenseTwin-Bench` tasks, or `.venv/bin/python scripts/collect.py --list-tasks` for parallel-batched skill environments.
