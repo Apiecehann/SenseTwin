@@ -107,28 +107,40 @@ PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/eval.py \
 
 ## Benchmarks & Embodiments
 
-### `SenseTwin-Bench`: 26 Tasks Across Four Modality Tracks
+### Multi-Physics Manipulation Scenes
 
-| **Geometric Track** (`3d_*`) | **Tactile Track** (`tac_*`) | **Acoustic Track** (`aud_*`) | **Omni-Modal Track** (`omni_*`) |
-| :---: | :---: | :---: | :---: |
-| ![Geometric Track](docs/media/demos/bench_geometric.gif)<br>`3d_01_buzz_wire` *(Franka)* | ![Tactile Track](docs/media/demos/bench_tactile.gif)<br>`tac_04_bimanual_cucumber_peel` *(ALOHA 2)* | ![Acoustic Track](docs/media/demos/bench_acoustic.gif)<br>`aud_01_blind_pouring` *(Franka)* | ![Omni-Modal Track](docs/media/demos/bench_omni.gif)<br>`omni_02_bimanual_clear_pour` *(ALOHA 2)* |
+Physical interactions across rigid plugs, cloth folding, porcelain dish racks, articulated drawers, soft sponges, fruit slicing, fluid pouring, and granular scooping:
 
-| Track | Tasks | Representative Manipulation Tasks |
-| :--- | :---: | :--- |
-| **Geometric** | 7 | `3d_01_buzz_wire`, `3d_02_hang_mug`, `3d_03_tulip_vase`, `3d_04_transparent_cup_carrier`, `3d_05_elevated_stack_blocks`, `3d_06_book_bookshelf`, `3d_07_bimanual_wrench_handover` |
-| **Tactile** | 7 | `tac_01_bimanual_cable_sliding`, `tac_02_hdmi_insertion`, `tac_03_paper_cup_lift`, `tac_04_bimanual_cucumber_peel`, `tac_05_pencil_sharpener`, `tac_06_credit_card_pos`, `tac_07_bimanual_bottle_cap` |
-| **Acoustic** | 7 | `aud_01_blind_pouring`, `aud_02_weight_matched_shake`, `aud_03_active_tap_crack`, `aud_04_ratchet_click_dial`, `aud_05_velcro_scrape`, `aud_06_bimanual_zipper`, `aud_07_bimanual_snap_latch` |
-| **Omni-Modal** | 5 | `omni_01_scarlett_xlr`, `omni_02_bimanual_clear_pour`, `omni_03_elevated_console_dock`, `omni_04_bimanual_air_shake_sort`, `omni_05_power_drill_screw` |
+![Multi-Physics Manipulation Demos](docs/media/demos/multi_physics_demos.gif)
+
+### `SenseTwin-Bench`: All 26 Tasks Across Four Modality Tracks
+
+#### Geometric Track (7 Tasks)
+
+![Geometric Track — 7 Tasks](docs/media/demos/bench_track1_geometric.gif)
+
+#### Tactile Track (7 Tasks)
+
+![Tactile Track — 7 Tasks](docs/media/demos/bench_track2_tactile.gif)
+
+#### Acoustic Track (7 Tasks)
+
+![Acoustic Track — 7 Tasks](docs/media/demos/bench_track3_acoustic.gif)
+
+#### Omni-Modal Track (5 Tasks)
+
+![Omni-Modal Track — 5 Tasks](docs/media/demos/bench_track4_omni.gif)
 
 ### Multi-Sensor Visuo-Tactile & Robot Embodiments
 
-| Tactile Sensor | `SenseTwin-PegInsert-v0` | `SenseTwin-DrawerCycle-v0` | `SenseTwin-HingeDoor-v0` |
-| :---: | :---: | :---: | :---: |
-| **Franka FR3 +<br>GelSight Mini** | ![Peg GelSight](docs/media/demos/peg_gelsight.gif) | ![Drawer GelSight](docs/media/demos/drawer_gelsight.gif) | ![Hinge GelSight](docs/media/demos/hinge_gelsight.gif) |
-| **Franka FR3 +<br>XenseWS** | ![Peg XenseWS](docs/media/demos/peg_xense.gif) | ![Drawer XenseWS](docs/media/demos/drawer_xense.gif) | ![Hinge XenseWS](docs/media/demos/hinge_xense.gif) |
+Synchronized **GelSight Mini** (`7×9` markers) and **XenseWS** (`20×11` FOTS wedge markers) across single-arm **Franka FR3** (`omni_01_scarlett_xlr`) and **bimanual ALOHA 2** (`tac_07_bimanual_bottle_cap`):
+
+![Franka Scarlett XLR Visuo-Tactile](docs/media/demos/tactile_franka_scarlett.gif)
+
+![Bimanual ALOHA 2 Bottle Cap Visuo-Tactile](docs/media/demos/tactile_aloha2_bottle_cap.gif)
 
 - **Robot Embodiments**: **Franka** (`franka_robotiq_gelsight`, `franka_robotiq_xense`, `franka_panda`), **Flexiv** (`flexiv_rizon4_gelsight`, `flexiv_rizon4_xense`), and **Bimanual ALOHA 2** (`aloha_vx300s_gelsight`, `aloha_vx300s_xense`, `aloha_vx300s`).
-- **Core Skill Suite**: Run `.venv/bin/python scripts/collect.py --list-tasks` for parallel-batched skill environments alongside the 26-task `SenseTwin-Bench` (`scripts/bench.py --list`).
+- **Task Inspection**: Run `.venv/bin/python scripts/bench.py --list` for all 26 `SenseTwin-Bench` tasks, or `.venv/bin/python scripts/collect.py --list-tasks` for parallel-batched skill environments.
 
 ---
 
