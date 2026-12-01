@@ -51,6 +51,10 @@ PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/bench.py run omni_01_scarlett_x
 
 # 3. Observation Scaling Law & Multimodal Encoder Probing (CKA, Mutual k-NN, AJIVE, Ridge R²)
 .venv/bin/python scripts/eval_scaling.py --dataset outputs/peginsert_gelsight/dataset/franka_robotiq_gelsight.h5 --out outputs/scaling_report
+
+# 4. Download pre-collected HDF5 demonstrations, 26-task rollouts & 348 SonicBench videos from Hugging Face
+hf download Apiecehann/SenseTwin --repo-type dataset --include "demonstrations_h5/*" --local-dir outputs/hf_demos
+hf download Apiecehann/SenseTwin --repo-type dataset --include "sonic_bench_91/*" --local-dir outputs/sonic_bench_91
 ```
 
 ---

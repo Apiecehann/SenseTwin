@@ -4,7 +4,7 @@
 
 [![Paper](https://img.shields.io/badge/Paper-Coming%20Soon-B31B1B?logo=arxiv&logoColor=white)](#citation)
 [![Project Page](https://img.shields.io/badge/Project-Website-0F172A?logo=googlechrome&logoColor=white)](https://github.com/Apiecehann/SenseTwin)
-[![Dataset](https://img.shields.io/badge/Dataset-SenseTwin--Bench-FFD21E?logo=huggingface&logoColor=black)](#benchmarks--embodiments)
+[![Dataset](https://img.shields.io/badge/Dataset-SenseTwin--Bench-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/datasets/Apiecehann/SenseTwin)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Simulation](https://img.shields.io/badge/Simulation-Isaac%20Lab%20%2B%20Warp-76B900)](https://isaac-sim.github.io/IsaacLab/)
 [![Docs](https://img.shields.io/badge/Docs-Guide%20%26%20API-00B4D8)](docs/README.md)
@@ -108,7 +108,7 @@ PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/eval.py \
   --embodiment franka --tactile xense --hz 30 --dry-run
 ```
 
-> For the Python `env.reset() / env.step()` API, full CLI flags, and HDF5 dataset schema, see **[Usage & Dataset Guide (`docs/usage_and_data.md`)](docs/usage_and_data.md)**.
+> For the Python `env.reset() / env.step()` API, full CLI flags, HDF5 dataset schema, and pre-rendered benchmark rollouts / `.h5` datasets on **[Hugging Face (`Apiecehann/SenseTwin`)](https://huggingface.co/datasets/Apiecehann/SenseTwin)**, see **[Usage & Dataset Guide (`docs/usage_and_data.md`)](docs/usage_and_data.md)**.
 
 ---
 
