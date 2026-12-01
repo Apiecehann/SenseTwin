@@ -1,11 +1,15 @@
-"""SenseTwin manipulation task registry with backward-compatible legacy alias resolution."""
+"""SenseTwin manipulation & SonicBench task registry with backward-compatible legacy alias resolution."""
 from __future__ import annotations
 
 import importlib
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from sensetwin.envs.audio_contents import AUDIO_CONTENTS_TASKS
 from sensetwin.envs.audio_hinge import AUDIO_HINGE_TASKS
+from sensetwin.envs.audio_motion import AUDIO_MOTION_TASKS
+from sensetwin.envs.audio_physical import AUDIO_PHYSICAL_TASKS
+from sensetwin.envs.audio_soft import AUDIO_SOFT_TASKS
 from sensetwin.envs.bulb import BULB_TASKS
 from sensetwin.envs.button import BUTTON_TASKS
 from sensetwin.envs.cube_plate import CUBE_PLATE_TASKS
@@ -47,7 +51,40 @@ FAMILIES: dict[str, Mapping[str, tuple[str, str]]] = {
     "ikea": IKEA_TASKS,
     "fruit": FRUIT_TASKS,
     "eggs": EGGS_TASKS,
+    "audio_physical": AUDIO_PHYSICAL_TASKS,
+    "audio_motion": AUDIO_MOTION_TASKS,
+    "audio_soft": AUDIO_SOFT_TASKS,
+    "audio_contents": AUDIO_CONTENTS_TASKS,
 }
+
+_SONIC_ENV_NAMES = (
+    "Tap",
+    "Place",
+    "Slide",
+    "Scrape",
+    "Collide",
+    "Roll",
+    "RollRamp",
+    "Bounce",
+    "Spin",
+    "Wipe",
+    "SheetRub",
+    "SheetFold",
+    "SheetCrumple",
+    "SheetDrag",
+    "SoftCompress",
+    "SoftStretch",
+    "SoftTwist",
+    "Latch",
+    "Peel",
+    "Tear",
+    "Pour",
+    "Fill",
+    "Stir",
+    "Slosh",
+    "Shake",
+    "GranularPour",
+)
 
 LEGACY_TASK_ALIASES: dict[str, str] = {
     "OSL-PegInsert-Warp-v0": "SenseTwin-PegInsert-v0",
@@ -68,6 +105,7 @@ LEGACY_TASK_ALIASES: dict[str, str] = {
     "OSL-IkeaTable-Warp-v0": "SenseTwin-IkeaTable-v0",
     "OSL-SliceFruit-Warp-v0": "SenseTwin-SliceFruit-v0",
     "OSL-EggCarton-Warp-v0": "SenseTwin-EggCarton-v0",
+    **{f"OSL-Audio{name}-Warp-v0": f"SenseTwin-Sonic-{name}-v0" for name in _SONIC_ENV_NAMES},
 }
 
 
@@ -138,5 +176,10 @@ def register_all() -> tuple[str, ...]:
     for old_id, new_id in LEGACY_TASK_ALIASES.items():
         if old_id not in gym.registry and new_id in TASKS:
             reg = TASKS[new_id]
-            gym.register(id=old_id, entry_point=reg.env_entry, disable_env_checker=True, kwargs={"env_cfg_entry_point": reg.cfg_entry})
+            gym.register(
+                id=old_id,
+                entry_point=reg.env_entry,
+                disable_env_checker=True,
+                kwargs={"env_cfg_entry_point": reg.cfg_entry},
+            )
     return tuple(sorted(set(registered)))

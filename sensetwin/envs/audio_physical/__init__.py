@@ -1,17 +1,20 @@
-"""Robot audio interactions (docs/02-tasks §17), enumerable without the stack."""
+"""Robot physical-acoustic contact interactions (Tap, Place, Slide, Scrape)."""
+from __future__ import annotations
 
 AUDIO_PHYSICAL_TASKS = {
-    f"OSL-Audio{name}-Warp-v0": (
-        f"tasks.audio_physical.cfg:{name}Cfg",
+    f"SenseTwin-Sonic-{name}-v0": (
+        f"sensetwin.envs.audio_physical.cfg:{name}Cfg",
         "sensetwin.envs.audio_physical.env:AudioPhysicalEnv",
     )
     for name in ("Tap", "Place", "Slide", "Scrape")
 }
-AUDIO_PHYSICAL_TASKS["OSL-AudioTap-Warp-v0"] = (
-    "sensetwin.envs.audio_physical.tap:TapCfg", "sensetwin.envs.audio_physical.tap:TapEnv"
+AUDIO_PHYSICAL_TASKS["SenseTwin-Sonic-Tap-v0"] = (
+    "sensetwin.envs.audio_physical.tap:TapCfg",
+    "sensetwin.envs.audio_physical.tap:TapEnv",
 )
-AUDIO_PHYSICAL_TASKS["OSL-AudioPlace-Warp-v0"] = (
-    "sensetwin.envs.audio_physical.place:PlaceCfg", "sensetwin.envs.audio_physical.place:PlaceEnv"
+AUDIO_PHYSICAL_TASKS["SenseTwin-Sonic-Place-v0"] = (
+    "sensetwin.envs.audio_physical.place:PlaceCfg",
+    "sensetwin.envs.audio_physical.place:PlaceEnv",
 )
 
 

@@ -1,4 +1,5 @@
-"""Robot deformable tasks; declarations do not import the simulator."""
+"""Deformable cloth, elastomer, snap, peel, and tear physical-acoustic tasks."""
+from __future__ import annotations
 
 NAMES = (
     "Wipe",
@@ -14,8 +15,8 @@ NAMES = (
     "Tear",
 )
 AUDIO_SOFT_TASKS = {
-    f"OSL-Audio{name}-Warp-v0": (
-        f"tasks.audio_soft.cfg:{name}Cfg",
+    f"SenseTwin-Sonic-{name}-v0": (
+        f"sensetwin.envs.audio_soft.cfg:{name}Cfg",
         "sensetwin.envs.audio_soft.env:SoftEnv",
     )
     for name in NAMES

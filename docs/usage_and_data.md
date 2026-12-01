@@ -37,7 +37,25 @@ env.close()
 
 ---
 
-## 2. CLI Collection Recipes & Flags (`scripts/collect.py`)
+## 2. `SenseTwin-Bench`, `SenseTwin-SonicBench` & Scaling Law CLI
+
+```bash
+# 1. SenseTwin-Bench (26 manipulation tasks across Geometric, Tactile, Acoustic, Omni-Modal tracks)
+.venv/bin/python scripts/bench.py --list
+PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/bench.py run omni_01_scarlett_xlr --tactile-type xense
+
+# 2. SenseTwin-SonicBench (91 physical-acoustic scenes / 348 variants across P1-P7)
+.venv/bin/python scripts/bench.py --suite sonic --list
+.venv/bin/python scripts/bench.py --suite sonic synth P1/01_tap --out-dir outputs/sonic_tap
+.venv/bin/python scripts/bench.py --suite sonic eval --out-dir outputs/sonic_bench
+
+# 3. Observation Scaling Law & Multimodal Encoder Probing (CKA, Mutual k-NN, AJIVE, Ridge R²)
+.venv/bin/python scripts/eval_scaling.py --dataset outputs/peginsert_gelsight/dataset/franka_robotiq_gelsight.h5 --out outputs/scaling_report
+```
+
+---
+
+## 3. CLI Collection Recipes & Flags (`scripts/collect.py`)
 
 ```bash
 # High-res raytraced showcase + .ply 3D point clouds/voxels + 3D video + 48 kHz neural audio dubbing
@@ -54,8 +72,8 @@ PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/collect.py \
 
 | Flag | Default | Description |
 | :--- | :--- | :--- |
-| `--task` | `SenseTwin-PegInsert-v0` | Registered task ID (`--list-tasks` to inspect all 18 tasks). |
-| `--robot` | `franka_robotiq_gelsight` | `franka_robotiq_gelsight`, `franka_robotiq_xense`, `aloha_vx300s_gelsight`, `aloha_vx300s`, `franka_robotiq`, `franka_panda`. |
+| `--task` | `SenseTwin-PegInsert-v0` | Registered task ID (`--list-tasks` to inspect all 44 environments: 18 manipulation + 26 `SenseTwin-Sonic-*-v0`). |
+| `--robot` | `franka_robotiq_gelsight` | `franka_robotiq_gelsight`, `franka_robotiq_xense`, `aloha_vx300s_gelsight`, `aloha_vx300s_xense`, `aloha_vx300s`, `franka_panda`. |
 | `--renderer {ovrtx,newton_warp}` | `ovrtx` | `newton_warp` for fast batched collection; `ovrtx` for path-traced PBR lighting. |
 | `--num-envs` / `--episodes` | `1` / `1` | Parallel GPU environments per wave and total episodes to export. |
 | `--only-success` | `False` | Retry waves until `--episodes` successful trajectories are collected. |
@@ -69,7 +87,7 @@ PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/collect.py \
 
 ---
 
-## 3. HDF5 Dataset Schema (`<out>/dataset/<robot>.h5`)
+## 4. HDF5 Dataset Schema (`<out>/dataset/<robot>.h5`)
 
 ```text
 <robot>.h5
@@ -104,7 +122,7 @@ with h5py.File("outputs/peginsert_gelsight/dataset/franka_robotiq_gelsight.h5", 
 
 ---
 
-## 4. Multimodal Policy YAML Configs (`configs/policies/`)
+## 5. Multimodal Policy YAML Configs (`configs/policies/`)
 
 | Config File | Modalities & Head |
 | :--- | :--- |

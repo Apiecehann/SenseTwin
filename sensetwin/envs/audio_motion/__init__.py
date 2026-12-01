@@ -1,24 +1,26 @@
-"""Rigid audio motion variants, enumerable without loading the simulator."""
+"""Rigid physical-acoustic motion interactions (Collide, Roll, RollRamp, Bounce, Spin)."""
+from __future__ import annotations
 
 AUDIO_MOTION_TASKS = {
-    f"OSL-Audio{name}-Warp-v0": (
-        f"tasks.audio_motion.cfg:{name}Cfg",
+    f"SenseTwin-Sonic-{name}-v0": (
+        f"sensetwin.envs.audio_motion.cfg:{name}Cfg",
         "sensetwin.envs.audio_motion.env:MotionEnv",
     )
     for name in ("Collide", "Roll", "RollRamp", "Bounce", "Spin")
 }
-AUDIO_MOTION_TASKS["OSL-AudioCollide-Warp-v0"] = (
-    "sensetwin.envs.audio_motion.collide:CollideCfg", "sensetwin.envs.audio_motion.collide:CollideEnv"
+AUDIO_MOTION_TASKS["SenseTwin-Sonic-Collide-v0"] = (
+    "sensetwin.envs.audio_motion.collide:CollideCfg",
+    "sensetwin.envs.audio_motion.collide:CollideEnv",
 )
 
 
 def register():
     import gymnasium as gym
 
-    for name, (cfg, env) in AUDIO_MOTION_TASKS.items():
-        if name not in gym.registry:
+    for task_id, (cfg, env) in AUDIO_MOTION_TASKS.items():
+        if task_id not in gym.registry:
             gym.register(
-                id=name,
+                id=task_id,
                 entry_point=env,
                 disable_env_checker=True,
                 kwargs={"env_cfg_entry_point": cfg},

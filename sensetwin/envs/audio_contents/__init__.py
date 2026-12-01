@@ -1,9 +1,10 @@
-"""Robot-operated vessels and their physical contents."""
+"""Vessel fluid and granular contents physical-acoustic tasks."""
+from __future__ import annotations
 
 NAMES = ("Pour", "Fill", "Stir", "Slosh", "Shake", "GranularPour")
 AUDIO_CONTENTS_TASKS = {
-    f"OSL-Audio{name}-Warp-v0": (
-        f"tasks.audio_contents.cfg:{name}Cfg",
+    f"SenseTwin-Sonic-{name}-v0": (
+        f"sensetwin.envs.audio_contents.cfg:{name}Cfg",
         "sensetwin.envs.audio_contents.env:ContentsEnv",
     )
     for name in NAMES

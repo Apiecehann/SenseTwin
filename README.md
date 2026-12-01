@@ -46,7 +46,7 @@ uv venv --python 3.12 .venv
 uv run python scripts/setup_env.py --renderers ovrtx
 uv pip install --python .venv/bin/python --no-deps -e .
 
-# 3. Download robot and scene assets (FR3 & tactile optical LUTs are included in Git)
+# 3. Download optional scene packages (FR3, ALOHA 2, tactile LUTs & SonicBench drivers are included in Git)
 .venv/bin/python -m sensetwin.assets fetch franka_panda menagerie_robotiq embodied_room workbench_materials
 ```
 
@@ -54,19 +54,23 @@ uv pip install --python .venv/bin/python --no-deps -e .
 
 ## Quickstart
 
-### 1. Run `SenseTwin-Bench` & Collect Multisensory Demonstrations
+### 1. Run `SenseTwin-Bench`, `SenseTwin-SonicBench` & Collect Demonstrations
 
-List or collect episodes on **SenseTwin-Bench** (26 tasks across 4 tracks), or run parallel GPU collection on core skill environments:
+List or run **SenseTwin-Bench** (`--suite manip`, 26 manipulation tasks) and **SenseTwin-SonicBench** (`--suite sonic`, 91 physical-acoustic scenes / 348 variants), or launch batched GPU collection:
 
 ```bash
-# Inspect all 26 SenseTwin-Bench tasks across Geometric, Tactile, Acoustic, and Omni-Modal tracks
+# Inspect all 26 SenseTwin-Bench manipulation tasks or all 91 SenseTwin-SonicBench scenes
 .venv/bin/python scripts/bench.py --list
+.venv/bin/python scripts/bench.py --suite sonic --list
+
+# Evaluate physical-acoustic causality & variant contrast across all 91 SonicBench scenes (348 variants)
+.venv/bin/python scripts/bench.py --suite sonic eval --out-dir outputs/sonic_bench
 
 # Collect multisensory demonstrations on a SenseTwin-Bench task (XenseWS or GelSight Mini)
 PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/bench.py collect omni_01_scarlett_xlr \
   --tactile-type xense --episodes 20 --out-dir outputs/scarlett_xlr
 
-# Or run batched GPU collection on core manipulation tasks
+# Or run batched GPU collection on core manipulation or SenseTwin-Sonic-*-v0 environments
 PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/collect.py \
   --task SenseTwin-PegInsert-v0 --robot franka_robotiq_gelsight \
   --renderer newton_warp --width 160 --height 120 --no-second-scene \
@@ -154,7 +158,12 @@ Spatiotemporal representation responses `||x(t) - x(0)||` and cross-frame tracki
 
 ### 3D, Acoustic & Cross-Modal Subspace Scaling
 
-Subspace SVD probing, cross-sensor (`GelSight Mini ↔ XenseWS`) Linear CKA & Mutual $k$-NN alignment, and AJIVE cumulative modality scaling (`1. RGB → 2. +3D PC → 3. +Tactile → 4. +Audio`):
+Subspace SVD probing, cross-sensor (`GelSight Mini ↔ XenseWS`) Linear CKA & Mutual $k$-NN alignment, and AJIVE cumulative modality scaling (`1. RGB → 2. +3D PC → 3. +Tactile → 4. +Audio`), reproducible via `sensetwin.learning.scaling` and `scripts/eval_scaling.py`:
+
+```bash
+.venv/bin/python scripts/eval_scaling.py \
+  --dataset outputs/peginsert_gelsight/dataset/franka_robotiq_gelsight.h5 --out outputs/scaling_report
+```
 
 ![Multimodal Encoder Subspace & Scaling Law](docs/media/figures/encoder_multimodal_subspace.png)
 
@@ -162,13 +171,13 @@ Subspace SVD probing, cross-sensor (`GelSight Mini ↔ XenseWS`) Linear CKA & Mu
 
 ## Benchmarks & Embodiments
 
-### 91-Task Multi-Physics Interaction Suite (`P1–P7` Selected Highlights)
+### `SenseTwin-SonicBench`: 91 Physical-Acoustic Scenes (`348` Variants Across `P1–P7`)
 
-Selected highlights from SenseTwin's **91-task (`364`-variant) multi-physics interaction library** spanning **P1** impacts & cascades, **P2** surface sliding & articulated furniture, **P3** compliant mechanisms, **P4** cloth, origami & elastomers, **P5** adhesive peeling, brittle fracture & cutting, **P6** free-surface fluids, and **P7** DEM granular & multiphase coupling:
+**SenseTwin-SonicBench** (`sensetwin.envs.sonic_bench`, `assets/sonic_bench/`, plus 26 batched GPU `SenseTwin-Sonic-*-v0` simulation environments) benchmarks physical-acoustic causality and controlled `A / B / C / D` material, force, geometry, and fill-state contrast across **91 scenes (`348` verified solver drivers)**: **P1** impacts & cascades (`15`), **P2** sliding, rolling & articulated furniture (`22`), **P3** compliant mechanisms & snaps (`8`), **P4** cloth, origami & elastomers (`17`), **P5** adhesive peeling, fracture & cutting (`8`), **P6** free-surface fluids & cavities (`11`), and **P7** DEM granular & multiphase media (`10`):
 
-![91-Task Suite P1-P3: Rigid, Articulated & Mechanisms](docs/media/demos/omnisense_91_rigid_mechanisms.gif)
+![SenseTwin-SonicBench P1-P3: Rigid, Articulated & Mechanisms](docs/media/demos/omnisense_91_rigid_mechanisms.gif)
 
-![91-Task Suite P4-P7: Cloth, Fracture, Fluids & Granular](docs/media/demos/omnisense_91_continuum_multiphase.gif)
+![SenseTwin-SonicBench P4-P7: Cloth, Fracture, Fluids & Granular](docs/media/demos/omnisense_91_continuum_multiphase.gif)
 
 ### `SenseTwin-Bench`: All 26 Tasks Across Four Modality Tracks
 
@@ -191,7 +200,7 @@ Selected highlights from SenseTwin's **91-task (`364`-variant) multi-physics int
 ### Supported Robot Embodiments
 
 - **Robot Embodiments**: **Franka** (`franka_robotiq_gelsight`, `franka_robotiq_xense`, `franka_panda`), **Flexiv** (`flexiv_rizon4_gelsight`, `flexiv_rizon4_xense`), and **Bimanual ALOHA 2** (`aloha_vx300s_gelsight`, `aloha_vx300s_xense`, `aloha_vx300s`).
-- **Task Inspection**: Run `.venv/bin/python scripts/bench.py --list` for all 26 `SenseTwin-Bench` tasks, or `.venv/bin/python scripts/collect.py --list-tasks` for parallel-batched skill environments.
+- **Task Inspection**: Run `.venv/bin/python scripts/bench.py --list` for all 26 `SenseTwin-Bench` manipulation tasks, `.venv/bin/python scripts/bench.py --suite sonic --list` for all 91 `SenseTwin-SonicBench` scenes (`348` variants), or `.venv/bin/python scripts/collect.py --list-tasks` for all 44 batched GPU environments (`18` manipulation + `26` `SenseTwin-Sonic-*-v0`).
 
 ---
 
@@ -199,13 +208,13 @@ Selected highlights from SenseTwin's **91-task (`364`-variant) multi-physics int
 
 ```text
 SenseTwin/
-├── sensetwin/          # Core library: sim/ | robots/ | sensors/ | envs/ (incl. sim2real_bench/) | learning/
-├── scripts/            # CLI entry points: setup_env.py, bench.py, collect.py, train.py, eval.py, deploy_real.py
+├── sensetwin/          # Core library: sim/ | robots/ | sensors/ | envs/ (sim2real_bench, sonic_bench) | learning/ (policies, scaling)
+├── scripts/            # CLI: setup_env.py, bench.py, collect.py, train.py, eval.py, eval_scaling.py, deploy_real.py
 ├── configs/            # Policy (ACT / DP / DP3 / ODE / VLA-WAM), sensor, and task YAML presets
-├── assets/             # Hand-eye extrinsics, robot meshes & GelSight Mini / XenseWS optical LUTs
+├── assets/             # FR3 & ALOHA 2 meshes, tactile optical LUTs, and SonicBench 91-scene solver drivers
 ├── real_world/         # Sim-to-Real aligner, 30 Hz runner & Franka / Flexiv / ALOHA 2 adapters
 ├── docs/               # Guides, architecture notes & media
-└── tests/              # Unit & integration tests (physics, tactile, policies, CLI & Sim-to-Real)
+└── tests/              # Unit & integration tests (physics, tactile, SonicBench, scaling laws, policies & CLI)
 ```
 
 - **[Installation Guide](docs/installation.md)** — Driver prerequisites, `uv` environment setup, and asset fetching.
