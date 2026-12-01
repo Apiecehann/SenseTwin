@@ -7,7 +7,7 @@
 [![Docs](https://img.shields.io/badge/Docs-Guide%20%26%20API-00B4D8)](docs/README.md)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-[**Highlights**](#highlights) · [**Installation**](#installation) · [**Quickstart**](#quickstart) · [**Sensor Capabilities**](#sensor-capabilities--modality-exports) · [**Benchmarks & Embodiments**](#benchmarks--embodiments) · [**Codebase & Docs**](#codebase--documentation) · [**Citation**](#citation)
+[**Highlights**](#highlights) · [**Installation**](#installation) · [**Quickstart**](#quickstart) · [**Sensor Capabilities**](#sensor-capabilities--modality-exports) · [**Encoder Analysis**](#multimodal-encoder--representation-analysis) · [**Benchmarks & Embodiments**](#benchmarks--embodiments) · [**Codebase & Docs**](#codebase--documentation) · [**Citation**](#citation)
 
 <br>
 
@@ -135,13 +135,35 @@ Streaming `48 kHz` contact audio and causal `64-bin` Log-Mel spectrograms synthe
 
 ---
 
+## Multimodal Encoder & Representation Analysis
+
+SenseTwin provides clean ground-truth physical states alongside aligned multisensory streams to benchmark foundation encoders across **2D Vision** (`DINOv3`, `SigLIP2`), **3D Geometry** (`Point-MAE`, `Uni3D-S`), **Visuo-Tactile** (`Sparsh-DINO`, `Sparsh-MAE`, `AnyTouch`), and **Contact Audio** (`AST`, `Whisper`):
+
+### Dynamic 2D Vision & Visuo-Tactile Encoder Responses
+
+Spatiotemporal representation responses `||x(t) - x(0)||` and cross-frame tracking during contact-rich manipulation (`omni_01_scarlett_xlr`), contrasting spatially grounded self-supervised encoders (`DINOv3`, `Sparsh-DINO`) against semantic VLM encoders (`SigLIP2`) across scene RGB, **GelSight Mini**, and **XenseWS**:
+
+![2D Vision Encoder Dynamics](docs/media/demos/encoder_vision_dynamics.gif)
+
+![Visuo-Tactile Encoder Dynamics](docs/media/demos/encoder_tactile_dynamics.gif)
+
+### 3D, Acoustic & Cross-Modal Subspace Scaling
+
+Subspace SVD probing, cross-sensor (`GelSight Mini ↔ XenseWS`) Linear CKA & Mutual $k$-NN alignment, and AJIVE cumulative modality scaling (`1. RGB → 2. +3D PC → 3. +Tactile → 4. +Audio`):
+
+![Multimodal Encoder Subspace & Scaling Law](docs/media/figures/encoder_multimodal_subspace.png)
+
+---
+
 ## Benchmarks & Embodiments
 
-### Multi-Physics Manipulation Scenes
+### 91-Task Multi-Physics Interaction Suite (`P1–P7` Selected Highlights)
 
-Physical interactions across rigid plugs, cloth folding, porcelain dish racks, articulated drawers, soft sponges, fruit slicing, fluid pouring, and granular scooping:
+Selected highlights from SenseTwin's **91-task (`364`-variant) multi-physics interaction library** spanning **P1** impacts & cascades, **P2** surface sliding & articulated furniture, **P3** compliant mechanisms, **P4** cloth, origami & elastomers, **P5** adhesive peeling, brittle fracture & cutting, **P6** free-surface fluids, and **P7** DEM granular & multiphase coupling:
 
-![Multi-Physics Manipulation Demos](docs/media/demos/multi_physics_demos.gif)
+![91-Task Suite P1-P3: Rigid, Articulated & Mechanisms](docs/media/demos/omnisense_91_rigid_mechanisms.gif)
+
+![91-Task Suite P4-P7: Cloth, Fracture, Fluids & Granular](docs/media/demos/omnisense_91_continuum_multiphase.gif)
 
 ### `SenseTwin-Bench`: All 26 Tasks Across Four Modality Tracks
 
@@ -183,6 +205,7 @@ SenseTwin/
 
 - **[Installation Guide](docs/installation.md)** — Driver prerequisites, `uv` environment setup, and asset fetching.
 - **[Multisensory Physics & Calibration](docs/sensors_and_calibration.md)** — 2D multi-lens optics, RealSense 3D point clouds & voxels, GelSight Mini & XenseWS optical LUTs, and streaming contact audio.
+- **[Multimodal Encoder Analysis](docs/encoder_analysis.md)** — Representation probing, CKA / Mutual $k$-NN alignment, and AJIVE modality scaling across vision, 3D, tactile, and audio encoders.
 - **[System Architecture](docs/architecture.md)** — Five-layer package structure (`sim`, `robots`, `sensors`, `envs`, `learning`).
 - **[Usage & Dataset Schema](docs/usage_and_data.md)** — Python `env` API, CLI reference, HDF5 / Zarr / LeRobot export, and multimodal policy configs.
 - **[Adding Custom Tasks & Robots](docs/extending.md)** — Registering new tasks, robot profiles, and policy encoders, plus **[Sim-to-Real Deployment](real_world/README.md)**.
