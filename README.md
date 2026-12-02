@@ -42,11 +42,10 @@ git clone https://github.com/Apiecehann/SenseTwin.git
 cd SenseTwin
 uv venv --python 3.12 .venv
 
-# 2. Provision Isaac Lab, cuRobo, Newton 1.6 & Warp, then install sensetwin
+# 2. Provision Isaac Lab, cuRobo, Newton 1.6 & Warp (`uv run` also installs `sensetwin` editable)
 uv run python scripts/setup_env.py --renderers ovrtx
-uv pip install --python .venv/bin/python --no-deps -e .
 
-# 3. Download optional scene & robot USD sets (FR3, ALOHA 2, tactile LUTs & SonicBench drivers are included in Git)
+# 3. Download external robot & scene USD sets (FR3, ALOHA 2, tactile LUTs & SonicBench drivers are included in Git)
 .venv/bin/python -m sensetwin.assets fetch franka_panda menagerie_robotiq embodied_robots embodied_room workbench_materials
 ```
 
@@ -56,7 +55,7 @@ uv pip install --python .venv/bin/python --no-deps -e .
 
 ### 1. Run `SenseTwin-Bench`, `SenseTwin-SonicBench` & Collect Demonstrations
 
-List or run **SenseTwin-Bench** (`--suite manip`, 26 manipulation tasks) and **SenseTwin-SonicBench** (`--suite sonic`, 91 physical-acoustic scenes / 348 variants), or launch batched GPU collection:
+List or run **SenseTwin-Bench** (`--suite manip`, 26 manipulation tasks) and **SenseTwin-SonicBench** (`--suite sonic`, 91 physical-acoustic scenes / 348 variants), or launch GPU collection:
 
 ```bash
 # Inspect all 26 SenseTwin-Bench manipulation tasks or all 91 SenseTwin-SonicBench scenes
@@ -70,12 +69,12 @@ List or run **SenseTwin-Bench** (`--suite manip`, 26 manipulation tasks) and **S
 PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/bench.py collect omni_01_scarlett_xlr \
   --tactile-type xense --episodes 20 --out-dir outputs/scarlett_xlr
 
-# Or run batched GPU collection on core manipulation or SenseTwin-Sonic-*-v0 environments
+# Or run batched GPU collection on core manipulation tasks (pass --num-envs 1 for single-instance Sonic tasks)
 PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/collect.py \
-  --task SenseTwin-PegInsert-v0 --robot franka_robotiq_gelsight \
+  --task SenseTwin-CubePlate-v0 --robot franka_robotiq_gelsight \
   --renderer newton_warp --width 160 --height 120 --no-second-scene \
-  --num-envs 8 --episodes 32 --only-success --no-zarr \
-  --out outputs/peginsert_gelsight
+  --num-envs 8 --episodes 16 --only-success --no-zarr \
+  --out outputs/cubeplate_gelsight
 ```
 
 ### 2. Train Multimodal Policies (`ACT` · `DP` · `DP3` · `ODE-Policy` · `VLA / WAM`)
@@ -84,10 +83,10 @@ Train any policy family using YAML presets under [`configs/policies/`](configs/p
 
 ```bash
 .venv/bin/python scripts/train.py \
-  --dataset outputs/peginsert_gelsight/dataset/franka_robotiq_gelsight.h5 \
+  --dataset outputs/cubeplate_gelsight/dataset/franka_robotiq_gelsight.h5 \
   --model-config configs/policies/multimodal_ode.yaml \
   --steps 10000 --batch-size 32 --device cuda:0 \
-  --run-root outputs/policies --tag peginsert_multimodal_ode
+  --run-root outputs/policies --tag cubeplate_multimodal_ode
 ```
 
 ### 3. Evaluate in Simulation & Deploy to Real Robots
@@ -95,17 +94,19 @@ Train any policy family using YAML presets under [`configs/policies/`](configs/p
 Run closed-loop simulation rollouts or launch the 30 Hz Sim-to-Real deployment runner for **Franka**, **Flexiv**, or **bimanual ALOHA 2**:
 
 ```bash
+CKPT=$(ls -t outputs/policies/*/*/policy.pt | head -n 1)
+
 # Closed-loop GPU simulation evaluation
 PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/eval.py \
-  --checkpoint outputs/policies/<run-dir>/policy.pt \
-  --task SenseTwin-PegInsert-v0 --robot franka_robotiq_gelsight \
+  --checkpoint "$CKPT" \
+  --task SenseTwin-CubePlate-v0 --robot franka_robotiq_gelsight \
   --renderer newton_warp --width 160 --height 120 --no-second-scene \
-  --episodes 16 --num-envs 4 --seed 1000 --out outputs/eval_peginsert
+  --episodes 16 --num-envs 4 --seed 1000 --out outputs/eval_cubeplate
 
 # 30 Hz Sim-to-Real deployment (supports --embodiment franka | flexiv | aloha2)
 .venv/bin/python scripts/deploy_real.py \
-  --checkpoint outputs/policies/<run-dir>/policy.pt \
-  --embodiment franka --tactile xense --hz 30 --dry-run
+  --checkpoint "$CKPT" \
+  --embodiment franka --tactile gelsight --hz 30 --dry-run
 ```
 
 > For the Python `env.reset() / env.step()` API, full CLI flags, HDF5 dataset schema, and pre-rendered benchmark rollouts / `.h5` datasets on **[Hugging Face (`Apiecehann/SenseTwin`)](https://huggingface.co/datasets/Apiecehann/SenseTwin)**, see **[Usage & Dataset Guide (`docs/usage_and_data.md`)](docs/usage_and_data.md)**.
@@ -161,8 +162,9 @@ Spatiotemporal representation responses `||x(t) - x(0)||` and cross-frame tracki
 Subspace SVD probing, cross-sensor (`GelSight Mini ↔ XenseWS`) Linear CKA & Mutual $k$-NN alignment, and AJIVE cumulative modality scaling (`1. RGB → 2. +3D PC → 3. +Tactile → 4. +Audio`), reproducible via `sensetwin.learning.scaling` and `scripts/eval_scaling.py`:
 
 ```bash
+# Run on pre-extracted foundation-encoder embeddings (.npz) or episode-split HDF5 statistical baseline
 .venv/bin/python scripts/eval_scaling.py \
-  --dataset outputs/peginsert_gelsight/dataset/franka_robotiq_gelsight.h5 --out outputs/scaling_report
+  --dataset outputs/cubeplate_gelsight/dataset/franka_robotiq_gelsight.h5 --out outputs/scaling_report
 ```
 
 ![Multimodal Encoder Subspace & Scaling Law](docs/media/figures/encoder_multimodal_subspace.png)

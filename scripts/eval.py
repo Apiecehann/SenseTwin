@@ -77,7 +77,8 @@ def _write_mp4(frames: list[np.ndarray], out_mp4: Path, fps: float = 30.0) -> No
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen(
         [
-            "ffmpeg", "-nostdin", "-y", "-loglevel", "error",
+            (__import__("shutil").which("ffmpeg") or __import__("imageio_ffmpeg").get_ffmpeg_exe()),
+            "-nostdin", "-y", "-loglevel", "error",
             "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", f"{fps:.3f}",
             "-i", "pipe:0",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart",

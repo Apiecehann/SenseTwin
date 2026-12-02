@@ -165,7 +165,8 @@ def main(argv: list[str] | None = None) -> int:
             variant_ids=v_list,
             tactile_type=args.tactile_type,
         )
-        return 0 if summary["saved_episodes"] >= args.episodes else 1
+        cnt_key = "passed_episodes" if args.headless else "saved_episodes"
+        return 0 if summary.get(cnt_key, 0) >= args.episodes else 1
 
     from sensetwin.envs.sim2real_bench.harness import run_benchmark_task
 

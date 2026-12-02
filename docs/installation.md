@@ -15,33 +15,33 @@ cd SenseTwin
 # Create virtual environment
 uv venv --python 3.12 .venv
 
-# Install Isaac Lab, cuRobo, PyTorch, Warp, Newton 1.6.0 & isolated USD converter helper
+# Install Isaac Lab, cuRobo, PyTorch, Warp, Newton 1.6.0 & isolated USD converter (`uv run` syncs sensetwin editable)
 uv run python scripts/setup_env.py --renderers ovrtx
 
 # Run independent post-install health check (must exit 0)
 uv run python scripts/setup_env.py --check --renderers ovrtx
-
-# Install sensetwin in editable mode
-uv pip install --python .venv/bin/python --no-deps -e .
 ```
 
 > **Note on USD Conversion**: `scripts/setup_env.py` automatically creates an isolated converter environment inside `.venv/model-converters` so `usd-exchange` never conflicts with `usd-core` in the main simulation environment.
 
 ## 3. Asset Setup
 
-Calibrated tactile LUTs (`assets/tactile/`), Franka FR3 & bimanual ALOHA 2 meshes (`assets/franka_fr3/`, `assets/aloha2/`), `SenseTwin-SonicBench` 91-scene solver drivers (`assets/sonic_bench/`), daily-manipulation reference meshes, and studio HDRIs (`assets/indoor-backgrounds/`, `assets/models/indoor-office/`) ship directly in Git.
+Calibrated tactile LUTs (`assets/tactile/`), Franka FR3 & bimanual ALOHA 2 meshes (`assets/franka_fr3/`, `assets/aloha2/`), `SenseTwin-SonicBench` 91-scene solver drivers (`assets/sonic_bench/`), daily-manipulation & audio surface maps (`assets/models/`), and studio HDRIs (`assets/indoor-backgrounds/`) ship directly in Git.
 
-Fetch optional external robot & scene sets once:
+Fetch external robot & scene sets once:
 
 ```bash
 .venv/bin/python -m sensetwin.assets fetch franka_panda menagerie_robotiq embodied_robots embodied_room workbench_materials
 .venv/bin/python -m sensetwin.assets verify franka_panda menagerie_robotiq embodied_robots embodied_room workbench_materials --digest
 ```
 
-> **Offline / Firewall Mirror (Hugging Face)**: If NVIDIA S3 or PolyHaven is unreachable from your network, you can pull the pre-verified external USD bundle directly from [`Apiecehann/SenseTwin`](https://huggingface.co/datasets/Apiecehann/SenseTwin):
+Task-specific object sets (`cups`, `vase`, `embodied_bulb`, `embodied_eggs`, `embodied_fruit`, `embodied_table`, `tabletop_*`) can also be fetched on demand via `.venv/bin/python -m sensetwin.assets fetch <name>`.
+
+> **Offline / Firewall Mirror (Hugging Face)**: If NVIDIA S3 or AmbientCG is unreachable from your network, pull the digest-verified external USD bundle directly from [`Apiecehann/SenseTwin`](https://huggingface.co/datasets/Apiecehann/SenseTwin):
 > ```bash
-> hf download Apiecehann/SenseTwin --repo-type dataset --include "sim_assets/*" --local-dir /tmp/sensetwin_hf
+> uvx --from huggingface_hub hf download Apiecehann/SenseTwin --repo-type dataset --include "sim_assets/*" --local-dir /tmp/sensetwin_hf
 > tar -xzf /tmp/sensetwin_hf/sim_assets/external_usd_assets.tar.gz -C assets/
+> .venv/bin/python -m sensetwin.assets verify franka_panda menagerie_robotiq embodied_robots embodied_room workbench_materials --digest
 > ```
 
 Composite `.usdc` robot and benchmark object assemblies under `assets/models/` are built automatically on first launch.

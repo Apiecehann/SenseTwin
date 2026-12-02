@@ -138,10 +138,10 @@ def analyze_embedding_archive(npz_path: str | Path, device: str | torch.device =
     dev = torch.device(device)
     with np.load(Path(npz_path), allow_pickle=False) as d:
         split_idx = int(d["split_sync"]) if "split_sync" in d.files else max(8, int(0.75 * len(d[d.files[0]])))
-        rgb = top_pcs(torch.as_tensor(d["z_rgb"], dtype=torch.float32, device=dev), k=24)
-        pc = top_pcs(torch.as_tensor(d["z_3d"], dtype=torch.float32, device=dev), k=24)
-        tac = top_pcs(torch.as_tensor(d["z_tactile"], dtype=torch.float32, device=dev), k=24)
-        aud = top_pcs(torch.as_tensor(d["z_audio"], dtype=torch.float32, device=dev), k=24)
+        rgb = top_pcs(torch.as_tensor(d["z_rgb"], dtype=torch.float32, device=dev), k=24, fit_idx=split_idx)
+        pc = top_pcs(torch.as_tensor(d["z_3d"], dtype=torch.float32, device=dev), k=24, fit_idx=split_idx)
+        tac = top_pcs(torch.as_tensor(d["z_tactile"], dtype=torch.float32, device=dev), k=24, fit_idx=split_idx)
+        aud = top_pcs(torch.as_tensor(d["z_audio"], dtype=torch.float32, device=dev), k=24, fit_idx=split_idx)
 
         gt_targets = [
             ("3D Geometry", torch.as_tensor(d["gt_3d"], dtype=torch.float32, device=dev)),

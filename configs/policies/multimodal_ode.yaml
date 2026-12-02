@@ -1,4 +1,4 @@
-# Continuous-Time Multimodal ODE-Policy: Conditional Flow-Matching + deterministic midpoint ODE solver
+# Continuous-Time Multimodal ODE-Policy: Vision + 3D PointCloud + Dual Tactile + Causal Audio Mel
 model: ode
 chunk_size: 16
 denoiser: {name: unet, width: 256, depth: 3}
@@ -10,6 +10,11 @@ sensors:
   backbone: resnet18
   pretrained: false
   encoders:
+    - source: workspace
+      group: pointcloud_fused
+      name: pointnet
+      in_chans: 6
+      resize: false
     - source: pad_left
       group: tactile
       name: tactile_cnn
@@ -20,3 +25,8 @@ sensors:
       name: tactile_cnn
       in_chans: 3
       resize: true
+    - source: mic
+      group: audio
+      name: audio_mel
+      in_chans: 1
+      resize: false

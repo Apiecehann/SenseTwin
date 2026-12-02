@@ -159,4 +159,4 @@ def require_maps():
                 for c in ("Color", "NormalGL", "Roughness")]
     required.append(directory / "Metal027_Metalness.png")
     if any(not p.is_file() for p in required):
-        raise FileNotFoundError("Tap surface maps missing: run tools/import_audio_materials.py --help")
+        raise FileNotFoundError(f"Tap surface maps missing in {directory}")

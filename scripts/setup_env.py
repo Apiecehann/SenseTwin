@@ -392,6 +392,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def _source_failure(args, blockers, phase, status):
     """Report one failed source stage consistently to the terminal and JSON."""
+    from sensetwin.sim.install.constraints import check_constraints
     for blocker in blockers:
         print(f"[deps] {blocker}", file=sys.stderr)
     print("[deps] No packages were changed.", file=sys.stderr)

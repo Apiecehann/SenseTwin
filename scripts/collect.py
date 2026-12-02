@@ -63,10 +63,11 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", type=Path, default=Path("outputs/lab_real2sim_run"), help="Output directory.")
     p.add_argument("--num-envs", type=int, default=1, help="Parallel GPU environments per wave (e.g. 4 or 8).")
     p.add_argument("--episodes", type=int, default=1, help="Target number of recorded episodes to export.")
-    p.add_argument("--max-steps", type=int, default=290, help="Maximum control steps per episode wave (at 30 Hz).")
-    p.add_argument("--only-success", action="store_true", help="Keep only succeeded episodes (retry waves if needed).")
+    p.add_argument("--max-steps", type=int, default=None, help="Maximum control steps per episode wave (auto-selected per task when omitted).")
+    p.add_argument("--only-success", action="store_true", help="Keep only succeeded episodes (exits non-zero if target count is unmet).")
     p.add_argument("--seed", type=int, default=42, help="Base random seed.")
-    p.add_argument("--controller", type=str, default="scripted", choices=["scripted", "zero"], help="Action controller.")
+    from sensetwin.envs.controllers import CONTROLLERS
+    p.add_argument("--controller", type=str, default="auto", choices=("auto", *CONTROLLERS), help="Action controller ('auto' selects each task's dedicated expert).")
     from sensetwin.sensors.presets import add_lab_sensor_args
 
     add_lab_sensor_args(p, default_width=400, default_height=300, include_toggles=True)
@@ -98,6 +99,62 @@ def _build_parser() -> argparse.ArgumentParser:
     return p
 
 
+
+_SINGLE_ENV_SONIC_TASKS: frozenset[str] = frozenset({
+    "SenseTwin-Sonic-Tap-v0",
+    "SenseTwin-Sonic-Collide-v0",
+    "SenseTwin-Sonic-Wipe-v0",
+    "SenseTwin-Sonic-SheetRub-v0",
+    "SenseTwin-Sonic-SheetFold-v0",
+    "SenseTwin-Sonic-SheetCrumple-v0",
+    "SenseTwin-Sonic-SheetDrag-v0",
+    "SenseTwin-Sonic-SoftCompress-v0",
+    "SenseTwin-Sonic-SoftStretch-v0",
+    "SenseTwin-Sonic-SoftTwist-v0",
+    "SenseTwin-Sonic-Latch-v0",
+    "SenseTwin-Sonic-Peel-v0",
+    "SenseTwin-Sonic-Tear-v0",
+    "SenseTwin-Sonic-Pour-v0",
+    "SenseTwin-Sonic-Fill-v0",
+    "SenseTwin-Sonic-Stir-v0",
+    "SenseTwin-Sonic-Slosh-v0",
+    "SenseTwin-Sonic-Shake-v0",
+    "SenseTwin-Sonic-GranularPour-v0",
+})
+
+_TASK_EXPERT_DEFAULTS: dict[str, tuple[str, int]] = {
+    "SenseTwin-PegInsert-v0": ("peg_scripted", 1350),
+    "SenseTwin-DrawerCycle-v0": ("drawer_scripted", 450),
+    "SenseTwin-HingeDoor-v0": ("audio_hinge", 450),
+    "SenseTwin-PushBlock-v0": ("push_scripted", 360),
+    "SenseTwin-SpringButton-v0": ("button_scripted", 360),
+    "SenseTwin-ThreadCycle-v0": ("thread_scripted", 600),
+    "SenseTwin-Bulb-v0": ("bulb_scripted", 600),
+    "SenseTwin-EggCarton-v0": ("eggs_scripted", 600),
+    "SenseTwin-SliceFruit-v0": ("fruit_scripted", 450),
+    "SenseTwin-IkeaTable-v0": ("ikea_scripted", 600),
+    "SenseTwin-HangMug-v0": ("daily_manipulation", 600),
+    "SenseTwin-ObstaclePickPlace-v0": ("daily_manipulation", 600),
+    "SenseTwin-ClothFold-v0": ("daily_cloth", 600),
+    "SenseTwin-Sonic-Collide-v0": ("audio_collide", 300),
+}
+
+
+def _resolve_controller_and_horizon(task_id: str, requested_ctrl: str, requested_steps: int | None) -> tuple[str, int]:
+    from sensetwin.envs.registry import family_of, resolve_task_id
+    canon = resolve_task_id(task_id)
+    fam = family_of(canon)
+    if canon in _TASK_EXPERT_DEFAULTS:
+        def_ctrl, def_steps = _TASK_EXPERT_DEFAULTS[canon]
+    elif fam in ("audio_physical", "audio_motion", "audio_soft", "audio_contents"):
+        def_ctrl, def_steps = fam, 360
+    else:
+        def_ctrl, def_steps = "scripted", 360
+    ctrl = def_ctrl if requested_ctrl == "auto" else requested_ctrl
+    steps = def_steps if requested_steps is None else int(requested_steps)
+    return ctrl, steps
+
+
 def _write_mp4_from_frames(frames: list[np.ndarray], out_mp4: Path, fps: float = 30.0) -> None:
     if not frames:
         return
@@ -105,7 +162,8 @@ def _write_mp4_from_frames(frames: list[np.ndarray], out_mp4: Path, fps: float =
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen(
         [
-            "ffmpeg", "-nostdin", "-y", "-loglevel", "error",
+            (__import__("shutil").which("ffmpeg") or __import__("imageio_ffmpeg").get_ffmpeg_exe()),
+            "-nostdin", "-y", "-loglevel", "error",
             "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", f"{fps:.3f}",
             "-i", "pipe:0",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart",
@@ -152,8 +210,19 @@ def run_multimodal_lab(args: argparse.Namespace) -> dict[str, Any]:
     num_envs = max(1, int(args.num_envs))
     target_eps = max(1, int(args.episodes))
 
+    from sensetwin.envs.registry import resolve_task_id
+    canon_task = resolve_task_id(str(args.task))
+    if canon_task in _SINGLE_ENV_SONIC_TASKS and num_envs != 1:
+        raise ValueError(
+            f"{canon_task} uses a single-instance deformable/fluid/acoustic stage and requires `--num-envs 1` (got {num_envs}). "
+            f"Pass `--num-envs 1 --episodes {target_eps}`."
+        )
+    resolved_ctrl, resolved_max_steps = _resolve_controller_and_horizon(canon_task, str(args.controller), args.max_steps)
+    args.controller = resolved_ctrl
+    args.max_steps = resolved_max_steps
+
     # 1. Build unified Lab-Real2Sim multimodal task config
-    cfg = load_cfg(args.task)()
+    cfg = load_cfg(canon_task)()
     cfg.scene.num_envs = num_envs
     cfg.sim.render_interval = cfg.decimation
     cfg.scenery = "" if (str(args.renderer) == "newton_warp" and str(args.scenery) == "lab-real2sim") else str(args.scenery)
@@ -759,9 +828,16 @@ def main(argv: list[str] | None = None) -> int:
         from sensetwin.envs.registry import task_ids
 
         for tid in task_ids():
-            print(tid)
+            suffix = "  [max_num_envs=1]" if tid in _SINGLE_ENV_SONIC_TASKS else ""
+            print(f"{tid}{suffix}")
         return 0
-    run_multimodal_lab(args)
+    try:
+        summary = run_multimodal_lab(args)
+    except ValueError as exc:
+        print(f"[sensetwin.collect] ERROR: {exc}", file=sys.stderr)
+        return 2
+    if args.only_success and summary.get("episodes_collected", 0) < int(args.episodes):
+        return 1
     return 0
 
 

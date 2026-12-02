@@ -151,3 +151,30 @@ def test_sonic_and_scaling_cli_entrypoints() -> None:
     )
     assert p_scale.returncode == 0
     assert "usage:" in p_scale.stdout.lower()
+
+
+def test_fresh_machine_installer_and_audio_materials() -> None:
+    import py_compile
+    from sensetwin.content.audio_tap_assets import require_maps
+    from sensetwin.sim.install.session import RuntimeDepsCfg
+    from sensetwin.sim.install.session_process import check_fresh
+
+    # 1. Bare interpreter (-S) setup_env.py --plan --shallow must succeed without site-packages
+    p_plan = subprocess.run(
+        [sys.executable, "-S", str(REPO_ROOT / "scripts" / "setup_env.py"), "--plan", "--shallow", "--renderers", "ovrtx"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert p_plan.returncode == 0, f"setup_env.py -S failed:\n{p_plan.stderr}"
+
+    # 2. Post-install child verifier subprocess must resolve sensetwin.sim.install.session
+    sess = check_fresh(RuntimeDepsCfg(deep=False, renderers=("ovrtx",)))
+    assert sess.ok
+
+    # 3. All 7 Metal027/Wood001 surface maps for Sonic-Tap & Sonic-Collide exist in Git
+    require_maps()
+
+    # 4. Optional dubbing modules compile cleanly
+    py_compile.compile(str(REPO_ROOT / "sensetwin/envs/sim2real_bench/dub_worldsonus.py"), doraise=True)
+    py_compile.compile(str(REPO_ROOT / "scripts/dub_audio.py"), doraise=True)

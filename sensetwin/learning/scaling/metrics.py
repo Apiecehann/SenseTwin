@@ -61,13 +61,16 @@ def subspace_svd(X: torch.Tensor | np.ndarray, k: int = 5) -> dict[str, Any]:
     }
 
 
-def top_pcs(X: torch.Tensor | np.ndarray, k: int = 32) -> torch.Tensor:
+def top_pcs(X: torch.Tensor | np.ndarray, k: int = 32, *, fit_idx: int | None = None) -> torch.Tensor:
+    """Project `X` onto top-k principal components; when `fit_idx` is set, fit mean & basis strictly on `X[:fit_idx]`."""
     Xt = _as_2d_float(X)
-    Xc = Xt - Xt.mean(dim=0, keepdim=True)
-    cov = (Xc.T @ Xc) / max(1, Xc.shape[0] - 1)
+    X_fit = Xt[:fit_idx] if (fit_idx is not None and 2 <= fit_idx < Xt.shape[0]) else Xt
+    mean = X_fit.mean(dim=0, keepdim=True)
+    Xf_c = X_fit - mean
+    cov = (Xf_c.T @ Xf_c) / max(1, Xf_c.shape[0] - 1)
     _, eigvecs = torch.linalg.eigh(cov.to(torch.float64))
-    V = eigvecs.flip(1)[:, : min(int(k), Xc.shape[1])].to(torch.float32)
-    return Xc @ V
+    V = eigvecs.flip(1)[:, : min(int(k), Xt.shape[1])].to(torch.float32)
+    return (Xt - mean) @ V
 
 
 def linear_cka(X: torch.Tensor | np.ndarray, Y: torch.Tensor | np.ndarray) -> float:
@@ -135,8 +138,8 @@ def cross_modal_probe_r2(
     k_tgt: int = 12,
     lam: float = 15.0,
 ) -> float:
-    Xs = top_pcs(X_src, k=k_src)
-    Yt = top_pcs(Y_tgt, k=k_tgt).to(Xs.device)
+    Xs = top_pcs(X_src, k=k_src, fit_idx=split_idx)
+    Yt = top_pcs(Y_tgt, k=k_tgt, fit_idx=split_idx).to(Xs.device)
     return ridge_probe_r2(Xs, Yt, split_idx=split_idx, lam=lam)
 
 

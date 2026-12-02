@@ -88,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
         else {"pad_left": MockTactileSensor(args.tactile), "pad_right": MockTactileSensor(args.tactile)}
     )
     cals = default_camera_calibrations(("scene", "wrist"))
-    audio_mel = np.full((64, 16), -3.5, dtype=np.float32)
+    audio_mel = np.full((64, 16, 1), -3.5, dtype=np.float32)
 
     runner = RealWorldPolicyRunner(
         args.checkpoint,
@@ -99,13 +99,12 @@ def main(argv: list[str] | None = None) -> int:
         device=args.device,
         execute_steps=args.chunk_execute_steps,
     )
-    last_act = None
-    for _ in range(int(args.steps)):
-        last_act = runner.step_once(calibrations=cals, audio_mel=audio_mel)
+    loop_rep = runner.run_loop(int(args.steps), calibrations=cals, audio_mel=audio_mel)
+    last_act = loop_rep["last_action"]
 
     print(
         f"[deploy_real] OK | model={payload.get('model')} | embodiment={args.embodiment} | "
-        f"steps={args.steps} | M={runner.prediction_steps} | "
+        f"steps={args.steps} | measured_hz={loop_rep['measured_hz']}/{args.hz} | M={runner.prediction_steps} | "
         f"N={runner.execution_steps} | plans={runner.plans} | "
         f"action_shape={None if last_act is None else last_act.shape}"
     )
