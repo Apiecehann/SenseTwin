@@ -46,6 +46,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path[:] = [p for p in sys.path if p != _TOOLS_DIR]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from scripts.collect_wave import CollectionSession
+
 
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
@@ -301,31 +303,31 @@ def run_multimodal_lab(args: argparse.Namespace) -> dict[str, Any]:
 
     controller = build_controller(args.controller, int(args.seed))
 
-    collected_episodes = []
-    ep_video_records: list[dict[str, np.ndarray]] = []
-    ep_sensed_records: list[dict[str, SensorSeries]] = []
-    episode_outcomes: list[dict[str, Any]] = []
-    attempted_episodes = 0
-
-    best_tactile_snap: dict[str, Any] | None = None
-    best_3d_snap: tuple[Any, Any, Any, int] | None = None
-    ep0_scene_frames: list[np.ndarray] = []
-    ep0_3d_frames: list[np.ndarray] = []
-    ep0_force_trace: list[float] = []
-    ep0_time_trace: list[float] = []
-    ep0_mel_cols: list[np.ndarray] = []
-    ep0_driver_saved = False
-    ep0_success = False
-
-    max_waves = max(3, (target_eps + num_envs - 1) // num_envs + 2)
-    trial_plan = TrialPlan(
-        int(args.seed),
-        trials=max_waves * num_envs,
-        successes=target_eps if args.only_success else None,
+    session = CollectionSession(
+        args=args,
+        env=env,
+        cfg=cfg,
+        specs=specs,
+        ep_recorder=ep_recorder,
+        controller=controller,
+        trial_plan=TrialPlan(
+            int(args.seed),
+            trials=max(3, (target_eps + num_envs - 1) // num_envs + 2)
+            * num_envs,
+            successes=target_eps if args.only_success else None,
+        ),
+        num_envs=num_envs,
+        target_eps=target_eps,
+        started_at=t_start,
+    )
+    trial_plan = session.trial_plan
+    max_waves = max(
+        3,
+        (target_eps + num_envs - 1) // num_envs + 2,
     )
     wave_idx = 0
     while (
-        len(collected_episodes) < target_eps
+        len(session.collected_episodes) < target_eps
         and not trial_plan.done
         and wave_idx < max_waves
     ):
@@ -347,374 +349,36 @@ def run_multimodal_lab(args: argparse.Namespace) -> dict[str, Any]:
         controller.reset()
         if not args.no_audio and "mic" in cfg.sensors.audio_observe:
             env.scene[audio_entity_name("mic")].reset_traces()
-
-        # Per-env buffers for this wave
-        trial_by_env = dict(pairs)
-        active = [env_id in trial_by_env for env_id in range(num_envs)]
-        cam_buf = [{v: [] for v in cfg.sensors.observe} for _ in range(num_envs)]
-        sensed_buf = [
-            {k: {"values": [], "timing": [], "pose": []} for k in specs} for _ in range(num_envs)
-        ]
-        fps_pc_buf = [[] for _ in range(num_envs)]
-        fps_pc_t = [[] for _ in range(num_envs)]
-        fps_pc_p = [[] for _ in range(num_envs)]
-        force_buf = [[] for _ in range(num_envs)]
-        force_t = [[] for _ in range(num_envs)]
-        force_p = [[] for _ in range(num_envs)]
-        vox_buf = [[] for _ in range(num_envs)]
-        dense_vox_shape: tuple[int, int, int] | None = None
-
-        for step in range(int(args.max_steps)):
-            if not any(active):
-                break
-            now = simulation_time(env)
-            actions = controller.act(env)
-            ep_recorder.before_step(env)
-            sensed = read_sensed(env, specs)
-
-            # Read unified name-aware per-env 6D jaw forces [left_xyz, right_xyz]
-            f_vecs = jaw_forces_6d(env)
-            f_mags = (np.linalg.norm(f_vecs[:, 0:3], axis=-1) + np.linalg.norm(f_vecs[:, 3:6], axis=-1)).astype(np.float32)
-
-            t_row = np.array([now, now, now, 1.0], dtype=np.float64)
-            p_row = np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], dtype=np.float32)
-
-            active_envs = [
-                env_id for env_id in range(num_envs) if active[env_id]
-            ]
-            for e in active_envs:
-                for k, sample in sensed.items():
-                    sensed_buf[e][k]["values"].append(sample["values"][e].copy())
-                    sensed_buf[e][k]["timing"].append(sample["timing"][e].copy())
-                    sensed_buf[e][k]["pose"].append(sample["pose"][e].copy())
-                for v in cfg.sensors.observe:
-                    cam_buf[e][v].append(sensed[f"camera:{v}"]["values"][e].copy())
-
-                force_buf[e].append(f_vecs[e].copy())
-                force_t[e].append(t_row.copy())
-                force_p[e].append(p_row.copy())
-
-            voxel_size = (
-                float(args.voxel_size_mm) * 1e-3
-                if args.export_dense_voxel_h5
-                else None
-            )
-            captures = capture_pointclouds(
-                env,
-                active_envs,
-                sensed=sensed,
-                num_points=int(args.fps_points),
-                voxel_size_m=voxel_size,
-                bounds=DEFAULT_WORKSPACE_BOUNDS,
-                retain_dense=(0,) if 0 in active_envs else (),
-            )
-            for capture in captures:
-                e = capture.env_index
-                if capture.points is None:
-                    raise RuntimeError(
-                        "point-cloud capture returned no samples"
-                    )
-                fps_pc_buf[e].append(capture.points)
-                fps_pc_t[e].append(t_row.copy())
-                env_orig_e = env.scene.env_origins[e].detach().cpu().numpy().astype(np.float32) if hasattr(env.scene, "env_origins") else np.zeros(3, dtype=np.float32)
-                p_env_row = np.array([env_orig_e[0], env_orig_e[1], env_orig_e[2], 0.0, 0.0, 0.0, 1.0], dtype=np.float32)
-                fps_pc_p[e].append(p_env_row)
-                if capture.voxel_volume is not None:
-                    vox_buf[e].append(capture.voxel_volume)
-                    dense_vox_shape = capture.voxel_volume.shape
-
-                # Record showcase diagnostics from wave 0, env 0
-                if wave_idx == 0 and e == 0:
-                    if capture.dense is None:
-                        raise RuntimeError(
-                            "env 0 dense point cloud was not retained"
-                        )
-                    views_3d = list(capture.views)
-                    pc_dense = capture.dense
-                    vg_step = capture.voxel
-                    ep0_scene_frames.append(sensed["camera:scene"]["values"][0].copy())
-                    ep0_time_trace.append(now)
-                    ep0_force_trace.append(float(f_mags[0]))
-                    if not args.no_audio and "audio:mic" in sensed:
-                        ep0_mel_cols.append(sensed["audio:mic"]["values"][0, :, -1, 0].copy())
-
-                    l_pk_cur, r_pk_cur = 0.0, 0.0
-                    if not args.no_tactile and "pad_left" in cfg.sensors.tactile_observe and "pad_right" in cfg.sensors.tactile_observe:
-                        sl = env.scene[tactile_entity_name("pad_left")]
-                        sr = env.scene[tactile_entity_name("pad_right")]
-                        ml = sl.metrics(0)
-                        mr = sr.metrics(0)
-                        l_pk_cur, r_pk_cur = float(ml["peak_mm"]), float(mr["peak_mm"])
-                        score = l_pk_cur + r_pk_cur + 0.05 * float(f_mags[0])
-                        if best_tactile_snap is None or score > best_tactile_snap["score"]:
-                            best_tactile_snap = {
-                                "step": step,
-                                "score": score,
-                                "force_n": float(f_mags[0]),
-                                "left_rgb": sl.rgb(0),
-                                "left_depth_mm": sl.depth_mm(0),
-                                "left_metrics": ml,
-                                "right_rgb": sr.rgb(0),
-                                "right_depth_mm": sr.depth_mm(0),
-                                "right_metrics": mr,
-                            }
-                    target_step = min(max(120, int(args.max_steps) // 2), int(args.max_steps) - 1)
-                    if best_3d_snap is None or (best_tactile_snap is not None and best_tactile_snap["step"] == step) or step == target_step:
-                        vg_kf = vg_step if vg_step is not None else voxelize_pointcloud(pc_dense, voxel_size_m=float(args.voxel_size_mm) * 1e-3)
-                        best_3d_snap = (views_3d, pc_dense, vg_kf, step)
-                    if args.save_3d_video and (step % max(1, int(args.video_3d_stride)) == 0):
-                        vg_v = vg_step if vg_step is not None else voxelize_pointcloud(pc_dense, voxel_size_m=float(args.voxel_size_mm) * 1e-3)
-                        ep0_3d_frames.append(
-                            render_realsense_3d_showcase(
-                                views_3d, pc_dense, vg_v, tile_w=360, tile_h=270, step_label=f"step {step:03d}"
-                            )
-                        )
-
-            env.step(actions)
-            ep_recorder.after_step(env, actions)
-
-            if step % 30 == 0 or step == int(args.max_steps) - 1:
-                print(
-                    f"[sensetwin.collect] wave {wave_idx} step {step+1}/{args.max_steps} | "
-                    f"active={sum(active)}/{num_envs} | collected={len(collected_episodes)}/{target_eps} | "
-                    f"F0={f_mags[0]:.2f}N | phase={getattr(controller, 'last_phase', '?')} | t={time.monotonic()-t_start:.1f}s",
-                    flush=True,
-                )
-
-            for fin in env.drain_episodes():
-                e_id = int(fin["env_id"])
-                if not active[e_id]:
-                    ep_recorder.discard(e_id)
-                    continue
-                active[e_id] = False
-                trial = trial_by_env[e_id]
-                trial_seed = trial_plan.seed_of(trial)
-                is_succ = bool(fin.get("success", False))
-                trial_plan.report(trial, is_succ)
-                attempted_episodes += 1
-                term_flag = bool(fin.get("terminated", is_succ))
-                trunc_flag = bool(fin.get("truncated", not term_flag))
-                reason = str(fin.get("reason", "success" if is_succ else ("truncated" if trunc_flag else "terminated")))
-                if wave_idx == 0 and e_id == 0:
-                    ep0_success = is_succ
-                if args.only_success and not is_succ:
-                    episode_outcomes.append(
-                        {
-                            "trial": trial,
-                            "seed": trial_seed,
-                            "wave": wave_idx,
-                            "env_id": e_id,
-                            "steps": int(fin.get("steps", step + 1)),
-                            "success": False,
-                            "terminated": term_flag,
-                            "truncated": trunc_flag,
-                            "kept": False,
-                            "reason": reason,
-                        }
-                    )
-                    ep_recorder.discard(e_id)
-                    print(f"[sensetwin.collect] wave {wave_idx} env {e_id}: skipped (success=False, reason={reason})", flush=True)
-                    continue
-                if len(collected_episodes) >= target_eps:
-                    ep_recorder.discard(e_id)
-                    continue
-
-                ep = ep_recorder.close(e_id, success=is_succ)
-                L = ep.length
-                collected_episodes.append(dc_replace(ep, index=len(collected_episodes)))
-                ep_video_records.append({v: np.stack(cam_buf[e_id][v][:L], axis=0) for v in cfg.sensors.observe})
-
-                series_map: dict[str, SensorSeries] = {}
-                for k, spec in specs.items():
-                    if spec["modality"] == "rgb":
-                        continue
-                    if args.skip_depth_h5 and spec["modality"] == "depth":
-                        continue
-                    series_map[k] = SensorSeries(
-                        values=np.stack(sensed_buf[e_id][k]["values"][:L], axis=0),
-                        timing=np.stack(sensed_buf[e_id][k]["timing"][:L], axis=0),
-                        pose=np.stack(sensed_buf[e_id][k]["pose"][:L], axis=0),
-                        spec=spec,
-                    )
-                env_orig_rec = fps_pc_p[e_id][0][:3].tolist() if fps_pc_p[e_id] else [0.0, 0.0, 0.0]
-                series_map["pointcloud_fused:workspace"] = SensorSeries(
-                    values=np.stack(fps_pc_buf[e_id][:L], axis=0),
-                    timing=np.stack(fps_pc_t[e_id][:L], axis=0),
-                    pose=np.stack(fps_pc_p[e_id][:L], axis=0),
-                    spec={
-                        "group": "pointcloud_fused",
-                        "source": "workspace",
-                        "modality": "pointcloud_xyzrgb",
-                        "shape": [int(args.fps_points), 6],
-                        "dtype": "float32",
-                        "units": "m,m,m,r01,g01,b01",
-                        "coordinate_frame": "env_local",
-                        "env_origin": env_orig_rec,
-                        "bounds": [list(DEFAULT_WORKSPACE_BOUNDS[0]), list(DEFAULT_WORKSPACE_BOUNDS[1])],
-                        "voxel_leaf_m": 0.005,
-                        "num_points": int(args.fps_points),
-                        "fps_seed": 0,
-                        "depth_profile": str(args.depth_profile),
-                        "views": list(cfg.sensors.observe),
-                    },
-                )
-                series_map["force:jaw_6d"] = SensorSeries(
-                    values=np.stack(force_buf[e_id][:L], axis=0),
-                    timing=np.stack(force_t[e_id][:L], axis=0),
-                    pose=np.stack(force_p[e_id][:L], axis=0),
-                    spec={
-                        "group": "force",
-                        "source": "jaw_6d",
-                        "modality": "contact_force",
-                        "shape": [6],
-                        "dtype": "float32",
-                        "units": "N",
-                        "coordinate_frame": "world",
-                    },
-                )
-                if args.export_dense_voxel_h5 and vox_buf[e_id] and dense_vox_shape is not None:
-                    series_map["voxels:workspace"] = SensorSeries(
-                        values=np.stack(vox_buf[e_id][:L], axis=0),
-                        timing=np.stack(fps_pc_t[e_id][:L], axis=0),
-                        pose=np.stack(fps_pc_p[e_id][:L], axis=0),
-                        spec={
-                            "group": "voxels",
-                            "source": "workspace",
-                            "modality": "voxel_occ_rgb",
-                            "shape": [*dense_vox_shape, 4],
-                            "dtype": "float32",
-                            "voxel_size_m": float(args.voxel_size_mm) * 1e-3,
-                            "coordinate_frame": "env_local",
-                            "env_origin": env_orig_rec,
-                            "bounds": [list(DEFAULT_WORKSPACE_BOUNDS[0]), list(DEFAULT_WORKSPACE_BOUNDS[1])],
-                            "depth_profile": str(args.depth_profile),
-                            "views": list(cfg.sensors.observe),
-                        },
-                    )
-                ep_sensed_records.append(series_map)
-                episode_outcomes.append(
-                    {
-                        "episode_index": len(collected_episodes) - 1,
-                        "trial": trial,
-                        "seed": trial_seed,
-                        "wave": wave_idx,
-                        "env_id": e_id,
-                        "steps": L,
-                        "success": is_succ,
-                        "terminated": term_flag,
-                        "truncated": trunc_flag,
-                        "kept": True,
-                        "reason": reason,
-                    }
-                )
-                print(
-                    f"[sensetwin.collect] recorded episode {len(collected_episodes)}/{target_eps} "
-                    f"(wave={wave_idx} env={e_id} steps={L} success={is_succ})",
-                    flush=True,
-                )
-
-        # Handle still-active envs at max_steps if not --only-success
-        for e_id in range(num_envs):
-            if active[e_id]:
-                trial = trial_by_env[e_id]
-                trial_seed = trial_plan.seed_of(trial)
-                trial_plan.report(trial, False)
-                attempted_episodes += 1
-                if not args.only_success and len(collected_episodes) < target_eps:
-                    ep = ep_recorder.close(e_id, success=False)
-                    L = ep.length
-                    collected_episodes.append(dc_replace(ep, index=len(collected_episodes)))
-                    ep_video_records.append({v: np.stack(cam_buf[e_id][v][:L], axis=0) for v in cfg.sensors.observe})
-                    series_map = {}
-                    for k, spec in specs.items():
-                        if spec["modality"] == "rgb" or (args.skip_depth_h5 and spec["modality"] == "depth"):
-                            continue
-                        series_map[k] = SensorSeries(
-                            values=np.stack(sensed_buf[e_id][k]["values"][:L], axis=0),
-                            timing=np.stack(sensed_buf[e_id][k]["timing"][:L], axis=0),
-                            pose=np.stack(sensed_buf[e_id][k]["pose"][:L], axis=0),
-                            spec=spec,
-                        )
-                    env_orig_rec = fps_pc_p[e_id][0][:3].tolist() if fps_pc_p[e_id] else [0.0, 0.0, 0.0]
-                    series_map["pointcloud_fused:workspace"] = SensorSeries(
-                        values=np.stack(fps_pc_buf[e_id][:L], axis=0),
-                        timing=np.stack(fps_pc_t[e_id][:L], axis=0),
-                        pose=np.stack(fps_pc_p[e_id][:L], axis=0),
-                        spec={
-                            "group": "pointcloud_fused", "source": "workspace", "modality": "pointcloud_xyzrgb",
-                            "shape": [int(args.fps_points), 6], "dtype": "float32",
-                            "units": "m,m,m,r01,g01,b01", "coordinate_frame": "env_local",
-                            "env_origin": env_orig_rec,
-                            "bounds": [list(DEFAULT_WORKSPACE_BOUNDS[0]), list(DEFAULT_WORKSPACE_BOUNDS[1])],
-                            "voxel_leaf_m": 0.005, "num_points": int(args.fps_points), "fps_seed": 0,
-                            "depth_profile": str(args.depth_profile), "views": list(cfg.sensors.observe),
-                        },
-                    )
-                    series_map["force:jaw_6d"] = SensorSeries(
-                        values=np.stack(force_buf[e_id][:L], axis=0),
-                        timing=np.stack(force_t[e_id][:L], axis=0),
-                        pose=np.stack(force_p[e_id][:L], axis=0),
-                        spec={"group": "force", "source": "jaw_6d", "modality": "contact_force", "shape": [6], "dtype": "float32", "units": "N", "coordinate_frame": "world"},
-                    )
-                    if args.export_dense_voxel_h5 and vox_buf[e_id] and dense_vox_shape is not None:
-                        series_map["voxels:workspace"] = SensorSeries(
-                            values=np.stack(vox_buf[e_id][:L], axis=0),
-                            timing=np.stack(fps_pc_t[e_id][:L], axis=0),
-                            pose=np.stack(fps_pc_p[e_id][:L], axis=0),
-                            spec={
-                                "group": "voxels", "source": "workspace", "modality": "voxel_occ_rgb",
-                                "shape": [*dense_vox_shape, 4], "dtype": "float32",
-                                "voxel_size_m": float(args.voxel_size_mm) * 1e-3,
-                                "coordinate_frame": "env_local", "env_origin": env_orig_rec,
-                                "bounds": [list(DEFAULT_WORKSPACE_BOUNDS[0]), list(DEFAULT_WORKSPACE_BOUNDS[1])],
-                                "depth_profile": str(args.depth_profile), "views": list(cfg.sensors.observe),
-                            },
-                        )
-                    ep_sensed_records.append(series_map)
-                    episode_outcomes.append(
-                        {
-                            "episode_index": len(collected_episodes) - 1,
-                            "trial": trial,
-                            "seed": trial_seed,
-                            "wave": wave_idx,
-                            "env_id": e_id,
-                            "steps": L,
-                            "success": False,
-                            "terminated": False,
-                            "truncated": True,
-                            "kept": True,
-                            "reason": "max_steps_truncated",
-                        }
-                    )
-                else:
-                    episode_outcomes.append(
-                        {
-                            "trial": trial,
-                            "seed": trial_seed,
-                            "wave": wave_idx,
-                            "env_id": e_id,
-                            "steps": int(args.max_steps),
-                            "success": False,
-                            "terminated": False,
-                            "truncated": True,
-                            "kept": False,
-                            "reason": "max_steps_truncated",
-                        }
-                    )
-                    ep_recorder.discard(e_id)
-
-        if wave_idx == 0 and not ep0_driver_saved and not args.no_audio and "mic" in cfg.sensors.audio_observe:
+        session.wave(pairs, wave_idx).run()
+        if (
+            wave_idx == 0
+            and not session.ep0_driver_saved
+            and not args.no_audio
+            and "mic" in cfg.sensors.audio_observe
+        ):
             aud_sensor = env.scene[audio_entity_name("mic")]
             aud_sensor.save_contact_driver(
                 aud_dir / "contact_driver.npz",
                 env=0,
                 task_id=str(args.task),
-                duration_s=max(len(ep0_scene_frames) / fps, 0.2),
+                duration_s=max(len(session.ep0_scene_frames) / fps, 0.2),
             )
-            ep0_driver_saved = True
-
+            session.ep0_driver_saved = True
         wave_idx += 1
 
+    collected_episodes = session.collected_episodes
+    ep_video_records = session.ep_video_records
+    ep_sensed_records = session.ep_sensed_records
+    episode_outcomes = session.episode_outcomes
+    attempted_episodes = session.attempted_episodes
+    best_tactile_snap = session.best_tactile_snap
+    best_3d_snap = session.best_3d_snap
+    ep0_scene_frames = session.ep0_scene_frames
+    ep0_3d_frames = session.ep0_3d_frames
+    ep0_force_trace = session.ep0_force_trace
+    ep0_time_trace = session.ep0_time_trace
+    ep0_mel_cols = session.ep0_mel_cols
+    ep0_success = session.ep0_success
     if not collected_episodes:
         env.close()
         raise RuntimeError("No episodes were collected! Increase --max-steps or drop --only-success.")

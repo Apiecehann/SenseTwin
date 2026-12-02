@@ -12,6 +12,7 @@ from sensetwin.envs.controllers import resets_per_environment
 from sensetwin.envs.sensed import read_sensed
 from sensetwin.learning.recording import RunRecorder
 from sensetwin.runtime.diagnostics import Diagnostics
+from sensetwin.runtime.execution import WaveExecution, WaveHooks
 from sensetwin.runtime.profiling import LoopProfile
 from sensetwin.runs import EpisodeRecord, MetricsRecorder, RunDir
 from sensetwin.runtime.runner.run_task_trials import open_trials, trial_line
@@ -96,11 +97,25 @@ class _WaveState:
 
     def run_loop(self) -> None:
         """Step until the plan completes or the hard step limit is reached."""
-        while self.steps < self.args.max_steps and not self.trials.done:
-            self._open_trials()
-            self.profile.interval("loop_and_reset")
-            finished = self._step_once()
-            self._finish_episodes(finished)
+        execution = WaveExecution(
+            self.env,
+            max_steps=self.args.max_steps,
+            hooks=WaveHooks(
+                action=self.controller.act,
+                open_step=self._open_step,
+                before_step=self._capture_step,
+                after_step=self._commit_step,
+                episode=self._finish_episode,
+                done=lambda: self.trials.done,
+            ),
+        )
+        result = execution.run()
+        self.steps = result.steps
+
+    def _open_step(self) -> bool:
+        self._open_trials()
+        self.profile.interval("loop_and_reset")
+        return True
 
     def _open_trials(self) -> None:
         pairs = self.trials.assign(
@@ -124,8 +139,7 @@ class _WaveState:
         self.running.update(pairs)
         self.waves += 1
 
-    def _step_once(self) -> list[dict[str, Any]]:
-        actions = self.controller.act(self.env)
+    def _capture_step(self, _step: int) -> tuple[dict | None, dict | None]:
         self.profile.interval("controller")
         phase = getattr(
             self.controller,
@@ -143,7 +157,16 @@ class _WaveState:
         self.profile.interval("sensed_acquisition")
         if self.video_sensors:
             frames = {**(frames or {}), **self.pending_pads}
-        self.env.step(actions)
+        return frames, sensed
+
+    def _commit_step(
+        self,
+        actions: Any,
+        capture: tuple[dict | None, dict | None],
+        _step_result: Any,
+        _step: int,
+    ) -> None:
+        frames, sensed = capture
         self.profile.interval("environment_step")
         self.exporter.after_step(self.env, actions)
         if sensed is not None:
@@ -163,8 +186,13 @@ class _WaveState:
             # source chunk.
             self.recording.log_diagnostics(self.analysis.read())
         self.profile.interval("archive_and_diagnostics")
-        self.steps += 1
-        return self.env.drain_episodes()
+
+    def _finish_episode(
+        self,
+        finished: dict[str, Any],
+        _step: int,
+    ) -> None:
+        self._finish_episodes([finished])
 
     def _read_cameras(self) -> dict[str, Any] | None:
         if not self.video_sensors:

@@ -105,6 +105,7 @@ def evaluate_checkpoint(args: argparse.Namespace) -> dict[str, Any]:
         default_execute_steps,
         load_policy,
     )
+    from sensetwin.runtime.execution import WaveExecution, WaveHooks
     from sensetwin.runtime.trial_reset import reset_trials
     from sensetwin.runtime.trials import TrialPlan
     from sensetwin.envs.registry import load_cfg, load_env, register_all
@@ -202,10 +203,7 @@ def evaluate_checkpoint(args: argparse.Namespace) -> dict[str, Any]:
         }
         active = [env_id in assignments for env_id in range(num_envs)]
         ep_ret = [0.0] * num_envs
-        for step in range(int(args.max_steps)):
-            if not any(active):
-                break
-            actions = controller.act(env)
+        def capture(step: int) -> None:
             if wave == 0 and active[0]:
                 rgb_one, _ = frames_from_sensor(
                     env.scene[camera_entity_name("scene")],
@@ -216,32 +214,53 @@ def evaluate_checkpoint(args: argparse.Namespace) -> dict[str, Any]:
                     arr = np.clip(arr * 255.0, 0, 255).astype(np.uint8)
                 rollout_frames.append(arr[..., :3].copy())
 
-            _, rewards, _, _, _ = env.step(actions)
+        def update_reward(
+            _action: Any,
+            _capture: Any,
+            step_result: Any,
+            _step: int,
+        ) -> None:
+            _, rewards, _, _, _ = step_result
             r_np = rewards.detach().cpu().numpy() if hasattr(rewards, "detach") else np.asarray(rewards)
             for e in range(num_envs):
                 if active[e]:
                     ep_ret[e] += float(r_np[e])
 
-            for fin in env.drain_episodes():
-                e_id = int(fin["env_id"])
-                if not active[e_id]:
-                    continue
-                active[e_id] = False
-                trial, trial_seed = assignments[e_id]
-                success = bool(fin.get("success", False))
-                trial_plan.report(trial, success)
-                if len(trials) < int(args.episodes):
-                    trials.append(
-                        {
-                            "trial": trial,
-                            "wave": wave,
-                            "env_id": e_id,
-                            "seed": trial_seed,
-                            "success": success,
-                            "steps": int(fin.get("steps", step + 1)),
-                            "return": round(float(fin.get("total_return", ep_ret[e_id])), 3),
-                        }
-                    )
+        def finish_episode(fin: dict[str, Any], step: int) -> None:
+            e_id = int(fin["env_id"])
+            if not active[e_id]:
+                return
+            active[e_id] = False
+            trial, trial_seed = assignments[e_id]
+            success = bool(fin.get("success", False))
+            trial_plan.report(trial, success)
+            if len(trials) < int(args.episodes):
+                trials.append(
+                    {
+                        "trial": trial,
+                        "wave": wave,
+                        "env_id": e_id,
+                        "seed": trial_seed,
+                        "success": success,
+                        "steps": int(fin.get("steps", step + 1)),
+                        "return": round(
+                            float(fin.get("total_return", ep_ret[e_id])),
+                            3,
+                        ),
+                    }
+                )
+
+        WaveExecution(
+            env,
+            max_steps=int(args.max_steps),
+            hooks=WaveHooks(
+                action=lambda: controller.act(env),
+                before_step=capture,
+                after_step=update_reward,
+                episode=finish_episode,
+                done=lambda: not any(active),
+            ),
+        ).run()
 
         for e_id in range(num_envs):
             if active[e_id]:
