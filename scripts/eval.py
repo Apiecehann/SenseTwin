@@ -105,6 +105,8 @@ def evaluate_checkpoint(args: argparse.Namespace) -> dict[str, Any]:
         default_execute_steps,
         load_policy,
     )
+    from sensetwin.runtime.trial_reset import reset_trials
+    from sensetwin.runtime.trials import TrialPlan
     from sensetwin.envs.registry import load_cfg, load_env, register_all
 
     register_all()
@@ -175,16 +177,30 @@ def evaluate_checkpoint(args: argparse.Namespace) -> dict[str, Any]:
 
     trials: list[dict[str, Any]] = []
     rollout_frames: list[np.ndarray] = []
+    trial_plan = TrialPlan(int(args.seed), trials=int(args.episodes))
     wave = 0
-    while len(trials) < int(args.episodes):
-        wave_seed = int(args.seed) + wave * 100
-        env.reset(seed=wave_seed)
+    while not trial_plan.done:
+        pairs = trial_plan.assign(
+            num_envs=num_envs,
+            running={},
+            barrier=True,
+        )
+        if not pairs:
+            break
+        reset_trials(env, pairs, seed_of=trial_plan.seed_of)
         env.drain_episodes()
         controller.reset()
         if "mic" in cfg.sensors.audio_observe:
             env.scene[audio_entity_name("mic")].reset_traces()
 
-        active = [True] * num_envs
+        assignments = {
+            env_id: (
+                trial,
+                trial_plan.seed_of(trial),
+            )
+            for env_id, trial in pairs
+        }
+        active = [env_id in assignments for env_id in range(num_envs)]
         ep_ret = [0.0] * num_envs
         for step in range(int(args.max_steps)):
             if not any(active):
@@ -208,27 +224,32 @@ def evaluate_checkpoint(args: argparse.Namespace) -> dict[str, Any]:
                 if not active[e_id]:
                     continue
                 active[e_id] = False
+                trial, trial_seed = assignments[e_id]
+                success = bool(fin.get("success", False))
+                trial_plan.report(trial, success)
                 if len(trials) < int(args.episodes):
                     trials.append(
                         {
-                            "trial": len(trials),
+                            "trial": trial,
                             "wave": wave,
                             "env_id": e_id,
-                            "seed": wave_seed + e_id,
-                            "success": bool(fin.get("success", False)),
+                            "seed": trial_seed,
+                            "success": success,
                             "steps": int(fin.get("steps", step + 1)),
                             "return": round(float(fin.get("total_return", ep_ret[e_id])), 3),
                         }
                     )
 
         for e_id in range(num_envs):
-            if active[e_id] and len(trials) < int(args.episodes):
+            if active[e_id]:
+                trial, trial_seed = assignments[e_id]
+                trial_plan.report(trial, False)
                 trials.append(
                     {
-                        "trial": len(trials),
+                        "trial": trial,
                         "wave": wave,
                         "env_id": e_id,
-                        "seed": wave_seed + e_id,
+                        "seed": trial_seed,
                         "success": False,
                         "steps": int(args.max_steps),
                         "return": round(float(ep_ret[e_id]), 3),
@@ -262,6 +283,7 @@ def evaluate_checkpoint(args: argparse.Namespace) -> dict[str, Any]:
         "episodes": len(trials),
         "successes": n_succ,
         "success_rate": round(n_succ / max(len(trials), 1), 4),
+        "seed_policy": "start_seed + trial_index",
         "mean_return": round(float(np.mean([t["return"] for t in trials])), 3),
         "mean_steps": round(float(np.mean([t["steps"] for t in trials])), 1),
         "trials": trials,
