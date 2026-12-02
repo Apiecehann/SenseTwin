@@ -40,6 +40,7 @@ import numpy as np
 from sensetwin.sensors.vision.camera import frames_from_sensor
 from sensetwin.learning.visualization.gallery import PANEL_PART
 from sensetwin.learning.visualization.software import BACKGROUND
+from sensetwin.runtime.runner.video_defaults import DEFAULT_VIDEO_ENV
 
 __all__ = [
     "DEFAULT_VIDEO_ENV",
@@ -50,9 +51,6 @@ __all__ = [
     "mp4_writer",
     "panel_frame",
 ]
-
-DEFAULT_VIDEO_ENV: int = 0
-"""Which environment's frames a recording keeps [-]. See the module docstring."""
 
 VIDEO_SUBDIR: str = "video"
 """The directory a run's videos are written into, beside its other artefacts [-].

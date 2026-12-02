@@ -29,14 +29,17 @@ class SoftEnv(AudioPhysicalEnv):
         self.soft_visual = None
         if cfg.sensors.views:
             from sensetwin.content.audio_particle_visual import ParticleMeshVisual
-            from sensetwin.learning.visualization.replay_render_scene import _sensors, _draw_frames
+            from sensetwin.sensors.vision.camera_frames import (
+                camera_sensors,
+                draw_frames,
+            )
 
             self.soft_visual = ParticleMeshVisual(
                 self, self.soft.rest, self.soft.triangles,
                 style=cfg.interaction if cfg.scenery == 'factory-audio' else None,
             )
-            sensors = _sensors(self, cfg.sensors.views)
-            _draw_frames(self, sensors, {v: ("rgb",) for v in sensors})
+            sensors = camera_sensors(self, cfg.sensors.views)
+            draw_frames(self, sensors, {v: ("rgb",) for v in sensors})
             self.soft_visual.bind()
 
     def _allocate_task_state(self):

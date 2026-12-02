@@ -30,15 +30,18 @@ class ContentsEnv(AudioPhysicalEnv):
         super().__init__(cfg, **kwargs)
         if not self.granular and cfg.sensors.views:
             from sensetwin.content.audio_particle_visual import ParticleMeshVisual
-            from sensetwin.learning.visualization.replay_render_scene import _sensors, _draw_frames
+            from sensetwin.sensors.vision.camera_frames import (
+                camera_sensors,
+                draw_frames,
+            )
 
             vertices, triangles = particle_mesh(self.content_positions.cpu().numpy())
             self.content_visual = ParticleMeshVisual(
                 self, vertices, triangles, color=(0.08, 0.42, 0.8),
                 style='liquid' if cfg.scenery == 'factory-audio' else None,
             )
-            sensors = _sensors(self, cfg.sensors.views)
-            _draw_frames(self, sensors, {v: ("rgb",) for v in sensors})
+            sensors = camera_sensors(self, cfg.sensors.views)
+            draw_frames(self, sensors, {v: ("rgb",) for v in sensors})
             self.content_visual.bind()
 
     def _allocate_task_state(self):

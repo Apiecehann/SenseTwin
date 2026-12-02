@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from sensetwin.envs.registry import load_cfg
-from sensetwin.learning.visualization import viewer_cfg
+from sensetwin.sim.visualizers import viewer_cfg
 from sensetwin.runtime.plan import RunPlan, Wave
 from sensetwin.runtime.results import WaveResult
 from sensetwin.runtime.wave_runtime import (
