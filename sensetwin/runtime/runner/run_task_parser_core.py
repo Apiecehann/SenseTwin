@@ -24,8 +24,8 @@ from sensetwin.runtime.trials import TrialError, TrialPlan
 from sensetwin.envs.config_file import ConfigFileError, read_task_config
 from sensetwin.envs.registry import load_cfg, task_ids
 from sensetwin.runtime.runner.run_task_trials import trial_plan_for
-from sensetwin.learning.visualization import VIEWER_TYPES
-from sensetwin.learning.visualization.video import DEFAULT_VIDEO_ENV
+from sensetwin.sim.visualizers import VIEWER_TYPES
+from sensetwin.runtime.runner.video_defaults import DEFAULT_VIDEO_ENV
 
 PRIMARY_TASK = "SenseTwin-MoveCup-v0"
 from sensetwin.paths import CONFIGS_DIR

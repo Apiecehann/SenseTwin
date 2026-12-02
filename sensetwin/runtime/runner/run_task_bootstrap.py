@@ -10,7 +10,7 @@ from typing import Any
 
 import sensetwin.assets as assets
 from sensetwin.envs.env import TaskEnv
-from sensetwin.learning.visualization import viewer_cfg, viewer_url
+from sensetwin.sim.visualizers import viewer_cfg, viewer_url
 from sensetwin.runtime.instance import SimInstance
 from sensetwin.runtime.plan import RunPlan, TaskSlot
 from sensetwin.runtime.runlog import RunDir
