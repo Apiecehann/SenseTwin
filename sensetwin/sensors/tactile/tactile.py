@@ -427,48 +427,104 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
 
     def _taxim_render_env(self, env: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Return cached `(rgb_u8 (H,W,3), depth_m (H,W), flow_mm (R,C,2))` for one environment."""
-        e = int(env)
+        return self._taxim_render_envs((int(env),))[0]
+
+    def _taxim_render_envs(
+        self,
+        env_ids: Any,
+    ) -> tuple[tuple[np.ndarray, np.ndarray, np.ndarray], ...]:
+        """Renders uncached Taxim environments in marker-compatible batches."""
+        from sensetwin.sensors.tactile.taxim_batch import uncached_envs
+
+        ids = tuple(dict.fromkeys(int(env) for env in env_ids))
         step_key = self._current_step_key()
-        if step_key >= 0 and self._taxim_cache_step.get(e) == step_key and e in self._taxim_cache:
-            return self._taxim_cache[e]
+        missing = uncached_envs(
+            ids,
+            step_key,
+            self._taxim_cache_step,
+            self._taxim_cache,
+        )
+        rendered = {}
+        if missing:
+            rendered = self._render_missing_taxim(missing, step_key)
+        return tuple(
+            rendered.get(env, self._taxim_cache.get(env))
+            for env in ids
+        )
 
-        state, pad = self.pad_state(e)
-        depth_m = np.asarray(self.renderer().depth(state, world=e), dtype=np.float32)
-        depth_mm = (depth_m * 1000.0).astype(np.float32)
+    def _render_missing_taxim(
+        self,
+        env_ids: Sequence[int],
+        step_key: int,
+    ) -> dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]]:
+        """Builds inputs, renders compatible groups, and updates caches."""
+        from sensetwin.sensors.tactile.taxim_batch import render_batches
+
         taxim = self._ensure_taxim()
-        grid_rc = taxim.default_marker_grid if taxim is not None else None
-        flow_mm = self._fem_marker_flow_mm(state, pad, grid_rc=grid_rc)
-
-        if taxim is not None:
-            pre_deformed = str(getattr(self.cfg, "cast_at", "") or "") != PAD_CAST_SHAPES
-            explicit = flow_mm[None] if tuple(flow_mm.shape[:2]) == tuple(taxim.default_marker_grid) else None
-            rgb_b, _, flow_b = taxim.render_batch(
-                depth_mm[None],
-                draw_markers=True,
-                pre_deformed=pre_deformed,
-                explicit_marker_flow_mm=explicit,
+        grid_rc = (
+            taxim.default_marker_grid
+            if taxim is not None
+            else None
+        )
+        depths = []
+        flows = []
+        for env in env_ids:
+            state, pad = self.pad_state(env)
+            depths.append(
+                np.asarray(
+                    self.renderer().depth(state, world=env),
+                    dtype=np.float32,
+                )
             )
-            rgb_u8 = rgb_b[0]
-            flow_out = flow_b[0]
-        else:
-            # Fallback analytical photometric RGB if calibration pack is unavailable
-            gy, gx = np.gradient(depth_mm)
-            nx = -gx * 1.4
-            ny = -gy * 1.4
-            nz = np.ones_like(depth_mm)
-            inv = 1.0 / np.sqrt(nx * nx + ny * ny + nz * nz + 1e-6)
-            nx, ny, nz = nx * inv, ny * inv, nz * inv
-            l_r = np.clip(0.50 + 0.55 * (0.85 * nx + 0.20 * ny + 0.45 * nz) - 0.10 * depth_mm, 0.0, 1.0)
-            l_g = np.clip(0.49 + 0.55 * (-0.42 * nx + 0.78 * ny + 0.45 * nz) - 0.08 * depth_mm, 0.0, 1.0)
-            l_b = np.clip(0.55 + 0.55 * (-0.42 * nx - 0.78 * ny + 0.45 * nz) - 0.06 * depth_mm, 0.0, 1.0)
-            rgb_u8 = np.clip(np.stack([l_r, l_g, l_b], axis=-1) * 255.0, 0, 255).astype(np.uint8)
-            flow_out = flow_mm
+            flows.append(
+                self._fem_marker_flow_mm(
+                    state,
+                    pad,
+                    grid_rc=grid_rc,
+                )
+            )
+        rgb_batch, flow_batch = render_batches(
+            taxim,
+            depths,
+            flows,
+            pre_deformed=(
+                str(getattr(self.cfg, "cast_at", "") or "")
+                != PAD_CAST_SHAPES
+            ),
+        )
+        rendered = {}
+        for env, depth, rgb, flow in zip(
+            env_ids,
+            depths,
+            rgb_batch,
+            flow_batch,
+            strict=True,
+        ):
+            result = (rgb, depth, flow)
+            rendered[env] = result
+            if step_key >= 0:
+                self._taxim_cache_step[env] = step_key
+                self._taxim_cache[env] = result
+        return rendered
 
-        result = (rgb_u8, depth_m, flow_out)
-        if step_key >= 0:
-            self._taxim_cache_step[e] = step_key
-            self._taxim_cache[e] = result
-        return result
+    def frames(self) -> np.ndarray:
+        """Returns all environments' pad pictures in one batch."""
+        environments = range(self.num_instances)
+        if (
+            str(
+                getattr(self.cfg, "optical_backend", "")
+                or ""
+            )
+            .strip()
+            .lower()
+            == "taxim"
+        ):
+            rendered = self._taxim_render_envs(environments)
+            return np.stack([result[0] for result in rendered], axis=0)
+        return np.stack(
+            [self.read(env).frame.rgb for env in environments],
+            axis=0,
+        )
 
     def reset(self, env_ids: Any | None = None) -> None:
         super().reset(env_ids)
@@ -740,13 +796,7 @@ class TactileKind(SensorKind):
         own shape rather than the read's: a pad is photographed one environment at a time (its plane is a cast per
         world), and a view a recording stores is ``(environments, height, width, 3)``.
         """
-        return np.stack(
-            [
-                sensor.read(env).frame.rgb
-                for env in range(int(sensor.num_instances))
-            ],
-            axis=0,
-        )
+        return sensor.frames()
 
     def field(self, name: str) -> str:
         """Returns the scene entity one tactile entry becomes: ``tactile_<name>``."""
