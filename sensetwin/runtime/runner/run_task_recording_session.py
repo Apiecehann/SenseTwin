@@ -158,7 +158,7 @@ def _open_run_recorder(
         identity=info.to_json_dict(),
         frame_encoding=args.video_encoding,
         diagnostics=analysis.channels,
-        sensors=sensed_specs(env),
+        sensors=sensed_specs(env, storage="scalar"),
     )
 
 

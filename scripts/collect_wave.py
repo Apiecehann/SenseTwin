@@ -63,6 +63,10 @@ class CollectWave(CaptureMixin, ShowcaseMixin, EpisodeMixin):
     trial_by_env: dict[int, int] = field(init=False)
     active: list[bool] = field(init=False)
     cam_buf: list[dict[str, list[np.ndarray]]] = field(init=False)
+    frame_timing_buf: list[dict[str, list[np.ndarray]]] = field(
+        init=False
+    )
+    frame_pose_buf: list[dict[str, list[np.ndarray]]] = field(init=False)
     sensed_buf: list[dict[str, dict[str, list[np.ndarray]]]] = field(
         init=False
     )
@@ -79,12 +83,31 @@ class CollectWave(CaptureMixin, ShowcaseMixin, EpisodeMixin):
         size = self.session.num_envs
         self.trial_by_env = dict(self.pairs)
         self.active = [env in self.trial_by_env for env in range(size)]
-        views = self.session.cfg.sensors.observe
-        self.cam_buf = [{view: [] for view in views} for _ in range(size)]
+        frame_sources = {
+            spec["source"]
+            for spec in self.session.specs.values()
+            if spec["storage"] == "frame"
+        }
+        self.cam_buf = [
+            {source: [] for source in frame_sources}
+            for _ in range(size)
+        ]
+        frame_keys = [
+            key
+            for key, spec in self.session.specs.items()
+            if spec["storage"] == "frame"
+        ]
+        self.frame_timing_buf = [
+            {key: [] for key in frame_keys} for _ in range(size)
+        ]
+        self.frame_pose_buf = [
+            {key: [] for key in frame_keys} for _ in range(size)
+        ]
         self.sensed_buf = [
             {
                 key: {"values": [], "timing": [], "pose": []}
                 for key in self.session.specs
+                if self.session.specs[key]["storage"] == "scalar"
             }
             for _ in range(size)
         ]

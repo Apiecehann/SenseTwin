@@ -157,7 +157,7 @@ class EpisodeMixin:
 
         series: dict[str, Any] = {}
         for key, spec in self.session.specs.items():
-            if spec["modality"] == "rgb":
+            if spec["storage"] != "scalar":
                 continue
             if (
                 self.session.args.skip_depth_h5
@@ -175,6 +175,24 @@ class EpisodeMixin:
                 ),
                 pose=np.stack(
                     self.sensed_buf[env][key]["pose"][:length],
+                    axis=0,
+                ),
+                spec=spec,
+            )
+        for key, spec in self.session.specs.items():
+            if spec["modality"] != "tactile_rgb":
+                continue
+            series[key] = SensorSeries(
+                values=np.stack(
+                    self.cam_buf[env][spec["source"]][:length],
+                    axis=0,
+                ),
+                timing=np.stack(
+                    self.frame_timing_buf[env][key][:length],
+                    axis=0,
+                ),
+                pose=np.stack(
+                    self.frame_pose_buf[env][key][:length],
                     axis=0,
                 ),
                 spec=spec,

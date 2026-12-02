@@ -50,12 +50,22 @@ class CaptureMixin:
         for env in self._active_envs():
             for key, sample in capture.sensed.items():
                 for field_name in ("values", "timing", "pose"):
-                    self.sensed_buf[env][key][field_name].append(
-                        sample[field_name][env].copy()
-                    )
-            for view in self.session.cfg.sensors.observe:
-                value = capture.sensed[f"camera:{view}"]["values"][env]
-                self.cam_buf[env][view].append(value.copy())
+                    value = sample[field_name][env].copy()
+                    if self.session.specs[key]["storage"] == "scalar":
+                        self.sensed_buf[env][key][field_name].append(value)
+            for key, spec in self.session.specs.items():
+                if spec["storage"] != "frame":
+                    continue
+                sample = capture.sensed[key]
+                self.cam_buf[env][spec["source"]].append(
+                    sample["values"][env].copy()
+                )
+                self.frame_timing_buf[env][key].append(
+                    sample["timing"][env].copy()
+                )
+                self.frame_pose_buf[env][key].append(
+                    sample["pose"][env].copy()
+                )
             self.force_buf[env].append(capture.forces[env].copy())
             self.force_t[env].append(time_row.copy())
             self.force_p[env].append(pose_row.copy())
