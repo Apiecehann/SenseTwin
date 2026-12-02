@@ -9,6 +9,8 @@ This package bridges physical robot hardware (e.g., **Franka Research 3 + Roboti
 - [`aligner.py`](aligner.py) — `SenseTwinObservationAligner`: unprojects OpenCV pinhole RGB-D frames using tracked `assets/franka_fr3/handeye/` extrinsics into identical workspace-cropped `(1024, 6)` FPS point clouds and resizes tactile RGB frames.
 - [`deploy.py`](deploy.py) — `RealWorldPolicyRunner`: 30 Hz temporal action-chunking closed-loop execution harness.
 
+Real GelSight Mini and XenseWS drivers expose one optical RGB image per pad. Deployment wraps that image in `TactileFrame` exactly once per control cycle; the aligner consumes `frame.rgb` and does not create simulated depth, marker, or metric fields.
+
 ## 30 Hz Deployment Example
 
 ```python

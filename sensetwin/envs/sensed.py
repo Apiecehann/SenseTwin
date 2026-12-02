@@ -242,6 +242,7 @@ def read_sensed(env, specs: dict[str, dict] | None = None) -> dict[str, dict]:
     num_envs = int(env.num_envs)
     cam_samples = {}
     tac_sensors = {}
+    tac_reads = {}
     aud_sensors = {}
     force_n = None
     ee_speed = None
@@ -285,17 +286,25 @@ def read_sensed(env, specs: dict[str, dict] | None = None) -> dict[str, dict]:
                 if hasattr(sensor, "set_contact_force"):
                     sensor.set_contact_force(_contact_force_for_pad(env, src))
                 tac_sensors[src] = sensor
+                tac_reads[src] = [
+                    sensor.read(env_index)
+                    for env_index in range(num_envs)
+                ]
             sensor = tac_sensors[src]
             pose = sensor.pose_w() if hasattr(sensor, "pose_w") else default_pose.copy()
             if mod == "tactile_rgb":
-                vals = sensor.frames_rgb() if hasattr(sensor, "frames_rgb") else np.stack(
-                    [sensor.rgb(e) for e in range(num_envs)]
+                vals = np.stack(
+                    [item.frame.rgb for item in tac_reads[src]],
+                    axis=0,
                 )
             else:
-                d = sensor.frames_depth() if hasattr(sensor, "frames_depth") else np.stack(
-                    [sensor.depth(e) for e in range(num_envs)]
+                vals = np.stack(
+                    [
+                        item.diagnostics.depth_m[..., None]
+                        for item in tac_reads[src]
+                    ],
+                    axis=0,
                 )
-                vals = d[..., None].astype(np.float32)
             output[key] = {"values": vals, "timing": default_timing.copy(), "pose": pose.astype(np.float32)}
         elif mod == "audio_mel":
             if src not in aud_sensors:

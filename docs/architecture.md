@@ -12,3 +12,20 @@
    Owns **SenseTwin-Bench** (26 manipulation tasks across **Geometric**, **Tactile**, **Acoustic**, and **Omni-Modal** tracks), **SenseTwin-SonicBench** (91 physical-acoustic scenes / 348 controlled variants across `P1–P7` plus 26 `SenseTwin-Sonic-*-v0` GPU environments), and core `SenseTwin-*-v0` skill environments.
 5. **`sensetwin.learning`** (`policies/`, `scaling/`, `recording/`, `export/`, `visualization/`):
    Owns step-aligned `EpisodeRecorder`, HDF5 / Zarr / LeRobot dataset writers, multimodal encoders, the **Observation Scaling Law** probing suite (`sensetwin.learning.scaling`), all five policy families (**ACT**, **DP**, **DP3**, **ODE-Policy**, **VLA / WAM**), and `real_world/` Sim-to-Real deployment runners.
+
+## Tactile frame boundary
+
+`TactileFrame` is the image contract shared by simulation and the real robot. It contains only the final `(H, W, 3)` RGB image, because GelSight Mini and XenseWS expose an optical image to the host.
+
+```mermaid
+flowchart LR
+  S[simulation pad and object state] --> R[one SimTactileRead]
+  R --> F[TactileFrame RGB]
+  R --> D[depth, marker flow, metrics]
+  I[real tactile image] --> F
+  F --> O[tactile:pad observations]
+  D --> X[tactile_depth and diagnostics]
+  O --> T[dataset and policy]
+```
+
+Simulation diagnostics are derived from the same captured state as their `TactileFrame`; they are never reconstructed by a second read. The real path has no simulated depth, marker geometry, or metrics. Dataset storage keeps the existing RGB and depth keys unchanged.

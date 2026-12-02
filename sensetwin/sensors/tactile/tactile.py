@@ -32,13 +32,10 @@ sensor's either way; what changes is the surface the plane and the colour frame 
 *resolution*, because the coat is an asset with 43 cast vertices across a 400 px picture while a shape is at the
 object's own mesh. So the same pad at two casts is two sensors, on the same footing as two grids.
 
-**Three reads, and the third is optional.** :meth:`TactileSensor.depth` is the sensor's own output — a ray per pixel at
-the deformed coat, in metres — and it is what a study reads: the deformation signal, at the cost of one cast.
-:meth:`TactileSensor.rgb` adds the network on top, and it needs the two files that are **not in this repository**: the
-trained weights and the rest-state photograph they are a residual against. A sensor without them is not a broken sensor —
-the depth plane is what Taccel returns beside the colour and what §14.4's numbers are about — so :func:`pad_rgb` refuses
-by naming the two fields rather than drawing a picture nothing fitted, and :func:`pad_colour` answers the same question
-with a ``None``, because a *panel* has to choose between the two pictures rather than fail over one (§14.6).
+**One read yields one frame.** :meth:`TactileSensor.read` captures a pad state once and returns a ``TactileFrame`` with
+the final RGB image plus simulation-only diagnostics from that same capture. RGB, depth, marker and metric accessors
+reuse the cached read within a physics step, so a recording does not repeat the optical model or combine values from
+different snapshots. Real hardware uses the same ``TactileFrame`` image contract but has no diagnostic layers.
 
 **The tier is one subject per file.** :mod:`hardware.sensors.tactile_constants` holds the numbers it states about
 itself, :mod:`hardware.sensors.tactile_config` what one entry resolves to and the config it becomes, and
@@ -60,6 +57,11 @@ from sensetwin.robots.kinematics import quat_to_matrix
 from sensetwin.sensors.tactile.gel import PAD_ATTACHMENTS, GelMaterial, GelPad, PadSpec
 from sensetwin.sensors.kinds import ROLE_OBSERVE, ROLE_RECORD, TACTILE_FIELDS, SensorCfg, SensorKind
 from sensetwin.sensors.tactile.pad import PadGrid, PadRig, read_pad
+from sensetwin.sensors.tactile.tactile_frame import (
+    SimTactileRead,
+    TactileDiagnostics,
+    TactileFrame,
+)
 from sensetwin.sensors.tactile.vbts import PadState, VbtsRenderer, load_mlp, read_reference
 from sensetwin.sensors.tactile.vbts_scene import ShapesSight
 
@@ -70,6 +72,9 @@ __all__ = [
     "TACTILE_KIND",
     "TACTILE_RENDERER_VBTS",
     "TACTILE_RENDERERS",
+    "SimTactileRead",
+    "TactileDiagnostics",
+    "TactileFrame",
     "TactileKind",
     "TactileSensor",
     "TactileSensorCfg",
@@ -90,7 +95,7 @@ __all__ = [
     "tactile_renderer",
 ]
 
-from sensetwin.sensors.tactile.tactile_constants import PAD_CAST_SHAPES, PAD_UPDATE_PERIOD, TACTILE_ENTITY_PREFIX, TACTILE_RENDERER_VBTS, TACTILE_RENDERERS
+from sensetwin.sensors.tactile.tactile_constants import PAD_CAST_SHAPES, PAD_PICTURE_SCALE_M, PAD_UPDATE_PERIOD, TACTILE_ENTITY_PREFIX, TACTILE_RENDERER_VBTS, TACTILE_RENDERERS
 
 from sensetwin.sensors.tactile.tactile_config import TactileSensorCfg, TactileSensorData, pad_grid, pad_spec, tactile_cast, tactile_entity_name, tactile_renderer
 
@@ -132,6 +137,8 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
         self._taxim_checked: bool = False
         self._taxim_cache_step: dict[int, int] = {}
         self._taxim_cache: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
+        self._read_cache_step: dict[int, int] = {}
+        self._read_cache: dict[int, SimTactileRead] = {}
         self._external_force_n: np.ndarray | None = None
         super().__init__(cfg)
 
@@ -181,6 +188,119 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
             )
         return self._renderer
 
+    def read(self, env: int = 0) -> SimTactileRead:
+        """Returns one image and its diagnostics from one captured pad state."""
+        environment = int(env)
+        step = self._current_step_key()
+        if step >= 0 and self._read_cache_step.get(environment) == step:
+            return self._read_cache[environment]
+
+        if str(getattr(self.cfg, "optical_backend", "") or "").strip().lower() == "taxim":
+            rgb, depth_m, marker_flow_mm = self._taxim_render_env(environment)
+            read = self._simulation_read(
+                environment,
+                rgb,
+                depth_m,
+                marker_flow_mm,
+                native_depth_m=depth_m,
+                native_rgb=rgb,
+            )
+        else:
+            read = self._latent_read(environment)
+
+        if step >= 0:
+            self._read_cache_step[environment] = step
+            self._read_cache[environment] = read
+        return read
+
+    def _latent_read(self, env: int) -> SimTactileRead:
+        state, pad = self.pad_state(env)
+        renderer = self.renderer()
+        depth_m = np.asarray(
+            renderer.depth(state, world=int(env)),
+            dtype=np.float32,
+        )
+        marker_flow_mm = self._fem_marker_flow_mm(state, pad)
+        if self.cfg.mlp and self.cfg.reference:
+            rgb = np.asarray(
+                renderer.render(state, world=int(env)),
+                dtype=np.uint8,
+            )
+        else:
+            marker_pixels = self.cfg.grid().pixel_of(renderer.markers(state))
+            rgb = pad_paint(
+                depth_m,
+                PAD_PICTURE_SCALE_M,
+                marker_pixels,
+            )
+        return self._simulation_read(
+            env,
+            rgb,
+            depth_m,
+            marker_flow_mm,
+            native_depth_m=depth_m,
+            native_rgb=rgb,
+        )
+
+    def _simulation_read(
+        self,
+        env: int,
+        rgb: np.ndarray,
+        depth_m: np.ndarray,
+        marker_flow_mm: np.ndarray,
+        *,
+        native_depth_m: np.ndarray,
+        native_rgb: np.ndarray,
+    ) -> SimTactileRead:
+        return SimTactileRead(
+            frame=TactileFrame(rgb=np.asarray(rgb, dtype=np.uint8)),
+            diagnostics=TactileDiagnostics(
+                depth_m=np.asarray(depth_m, dtype=np.float32),
+                marker_flow_mm=np.asarray(marker_flow_mm, dtype=np.float32),
+                metrics=self._metrics_from_arrays(env, depth_m, marker_flow_mm),
+                native_depth_m=np.asarray(native_depth_m, dtype=np.float32),
+                native_rgb=np.asarray(native_rgb, dtype=np.uint8),
+            ),
+        )
+
+    def _metrics_from_arrays(
+        self,
+        env: int,
+        depth_m: np.ndarray,
+        marker_flow_mm: np.ndarray,
+    ) -> dict[str, float]:
+        depth_mm = np.asarray(depth_m, dtype=np.float64) * 1000.0
+        pixel_mm = float(self.cfg.grid().pixel_size) * 1000.0
+        contact_area_mm2 = (
+            float((depth_mm > 0.03).sum()) * pixel_mm * pixel_mm
+        )
+        flow_magnitude = np.linalg.norm(marker_flow_mm, axis=-1)
+        press_mm = float(
+            self.press()[int(env)].detach().cpu().item()
+        ) * 1000.0
+        force_n = (
+            float(self._external_force_n[int(env)])
+            if self._external_force_n is not None
+            and int(env) < len(self._external_force_n)
+            else 0.0
+        )
+        return {
+            "peak_mm": float(depth_mm.max()),
+            "press_mm": press_mm,
+            "area_mm2": contact_area_mm2,
+            "force_n": force_n,
+            "max_flow_mm": (
+                float(flow_magnitude.max())
+                if flow_magnitude.size
+                else 0.0
+            ),
+            "mean_flow_mm": (
+                float(flow_magnitude.mean())
+                if flow_magnitude.size
+                else 0.0
+            ),
+        }
+
     def depth(self, env: int = 0) -> np.ndarray:
         """Returns one environment's **depth plane** [m], ``(height, width)`` float32.
 
@@ -189,8 +309,7 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
         entry's ``cast_at``: the gel's deformation where the rays are cast at the coat, and the object's own intrusion
         where they are cast at the model's shapes (§14.9).
         """
-        state, _ = self.pad_state(env)
-        return np.asarray(self.renderer().depth(state, world=int(env)), dtype=np.float32)
+        return self.read(env).diagnostics.depth_m.copy()
 
     def press(self) -> torch.Tensor:
         """Returns the deepest indentation each environment's pad is carrying [m], ``(num_instances,)``.
@@ -356,11 +475,15 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
         if env_ids is None:
             self._taxim_cache_step.clear()
             self._taxim_cache.clear()
+            self._read_cache_step.clear()
+            self._read_cache.clear()
         else:
             ids = env_ids.tolist() if hasattr(env_ids, "tolist") else list(env_ids)
             for e in ids:
                 self._taxim_cache_step.pop(int(e), None)
                 self._taxim_cache.pop(int(e), None)
+                self._read_cache_step.pop(int(e), None)
+                self._read_cache.pop(int(e), None)
 
     def contact_force_w(self) -> np.ndarray:
         """Return exact per-environment 3D world contact force `(num_envs, 3)` [N] on this VBD soft pad."""
@@ -390,45 +513,24 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
 
     def depth_mm(self, env: int = 0) -> np.ndarray:
         """Returns one environment's depth plane [mm], ``(height, width)`` float32."""
-        if str(getattr(self.cfg, "optical_backend", "") or "").strip().lower() == "taxim":
-            _, depth_m, _ = self._taxim_render_env(env)
-            return (depth_m * 1000.0).astype(np.float32)
         return (self.depth(env) * 1000.0).astype(np.float32)
 
     def markers(self, env: int = 0) -> np.ndarray:
         """Returns one environment's true 3D VBD FEM marker flow [mm], ``(rows, cols, 2)`` float32."""
-        if str(getattr(self.cfg, "optical_backend", "") or "").strip().lower() == "taxim":
-            _, _, flow_mm = self._taxim_render_env(env)
-            return flow_mm.copy()
-        state, pad = self.pad_state(env)
-        return self._fem_marker_flow_mm(state, pad)
+        return self.read(env).diagnostics.marker_flow_mm.copy()
 
     def rgb(self, env: int = 0) -> np.ndarray:
         """Returns one environment's colour frame [-], ``(height, width, 3)`` uint8."""
-        if str(getattr(self.cfg, "optical_backend", "") or "").strip().lower() == "taxim":
-            rgb_u8, _, _ = self._taxim_render_env(env)
-            return rgb_u8.copy()
-        if not self.cfg.mlp or not self.cfg.reference:
-            raise ValueError(
-                f"tactile sensor {self.cfg.name!r} states no `mlp`/`reference`, so it reads the depth plane alone; a "
-                f"colour frame needs the trained weights and the rest-state picture they are a residual against, and "
-                f"neither is in this repository (`docs/04-hardware` §14.3). Read `depth()` instead"
-            )
-        state, _ = self.pad_state(env)
-        return np.asarray(self.renderer().render(state, world=int(env)), dtype=np.uint8)
+        return self.read(env).frame.rgb.copy()
 
     def rgb_batch(self) -> np.ndarray:
         return np.stack([self.rgb(e) for e in range(int(self.num_instances))], axis=0)
 
     def depth_batch(self) -> np.ndarray:
-        if str(getattr(self.cfg, "optical_backend", "") or "").strip().lower() == "taxim":
-            return np.stack([self._taxim_render_env(e)[1] for e in range(int(self.num_instances))], axis=0)
         return np.stack([self.depth(e) for e in range(int(self.num_instances))], axis=0)
 
     def frames_rgb(self) -> np.ndarray:
-        if str(getattr(self.cfg, "optical_backend", "") or "").strip().lower() == "taxim":
-            return self.rgb_batch()
-        return np.stack([pad_picture(self, e) for e in range(int(self.num_instances))], axis=0)
+        return self.rgb_batch()
 
     def frames_depth(self) -> np.ndarray:
         return self.depth_batch()
@@ -470,26 +572,7 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
         return out
 
     def metrics(self, env: int = 0) -> dict[str, float]:
-        e = int(env)
-        if str(getattr(self.cfg, "optical_backend", "") or "").strip().lower() == "taxim":
-            _, depth_m, flow_mm = self._taxim_render_env(e)
-        else:
-            depth_m = self.depth(e)
-            flow_mm = self.markers(e)
-        depth_mm = depth_m * 1000.0
-        px_mm = float(self.cfg.grid().pixel_size) * 1000.0
-        area_mm2 = float((depth_mm > 0.03).sum()) * (px_mm * px_mm)
-        flow_mag = np.linalg.norm(flow_mm, axis=-1)
-        press_mm = float(self.press()[e].detach().cpu().item()) * 1000.0
-        force_n = float(self._external_force_n[e]) if self._external_force_n is not None and e < len(self._external_force_n) else 0.0
-        return {
-            "peak_mm": float(depth_mm.max()),
-            "press_mm": press_mm,
-            "area_mm2": area_mm2,
-            "force_n": force_n,
-            "max_flow_mm": float(flow_mag.max()) if flow_mag.size else 0.0,
-            "mean_flow_mm": float(flow_mag.mean()) if flow_mag.size else 0.0,
-        }
+        return dict(self.read(env).diagnostics.metrics)
 
     def stats(self, env: int = 0) -> dict[str, float]:
         return self.metrics(env)
@@ -537,10 +620,6 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
         assert values is not None, "a read fills the vertices before it returns"
         pose = self._pose_values(int(env))
         return pad.state_of(values[int(env)].detach().cpu().numpy(), pad.world_frame(pose)), pad
-
-    def read(self) -> Any:
-        """Returns this environment-0 pad's state [-], for a caller that has one pad and wants one answer."""
-        return self.pad_state(0)[0]
 
     def _initialize_impl(self) -> None:
         """Binds this sensor to the pads the built model carries.
@@ -661,9 +740,13 @@ class TactileKind(SensorKind):
         own shape rather than the read's: a pad is photographed one environment at a time (its plane is a cast per
         world), and a view a recording stores is ``(environments, height, width, 3)``.
         """
-        if hasattr(sensor, "frames_rgb"):
-            return sensor.frames_rgb()
-        return np.stack([pad_picture(sensor, env) for env in range(int(sensor.num_instances))])
+        return np.stack(
+            [
+                sensor.read(env).frame.rgb
+                for env in range(int(sensor.num_instances))
+            ],
+            axis=0,
+        )
 
     def field(self, name: str) -> str:
         """Returns the scene entity one tactile entry becomes: ``tactile_<name>``."""

@@ -90,8 +90,11 @@ class SenseTwinObservationAligner:
         for view, rgb in frame.rgb.items():
             aligned["images"][view] = self._resize_rgb(rgb, self.image_size_wh)
 
-        for pad_name, tac_rgb in frame.tactile_rgb.items():
-            aligned["sensors"][f"tactile:{pad_name}"] = self._resize_rgb(tac_rgb, self.tactile_size_wh)
+        for pad_name, tactile_frame in frame.tactile.items():
+            aligned["sensors"][f"tactile:{pad_name}"] = self._resize_rgb(
+                tactile_frame.rgb,
+                self.tactile_size_wh,
+            )
 
         if calibrations and frame.depth_m:
             xyz_list, rgb_list = [], []
