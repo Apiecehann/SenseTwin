@@ -20,8 +20,12 @@ from sensetwin.sensors.geometry.geometry_3d import (
     farthest_point_sample,
     voxelize_pointcloud,
 )
+from sensetwin.sensors.geometry.fps_batch import (
+    farthest_point_sample_batch,
+)
 
 DEFAULT_WORKERS = 4
+DEFAULT_BATCH = 64
 
 
 @dataclass(frozen=True)
@@ -68,7 +72,19 @@ def capture_pointclouds(
             retain_dense=env_index in retained,
         )
 
-    return tuple(_ordered_map(indices, work, workers))
+    captures: list[PointCloudCapture] = []
+    for start in range(0, len(indices), DEFAULT_BATCH):
+        batch = indices[start : start + DEFAULT_BATCH]
+        fused = _ordered_map(batch, work, workers)
+        captures.extend(
+            _finish_batch(
+                fused,
+                num_points=num_points,
+                voxel_size_m=voxel_size_m,
+                bounds=bounds,
+            )
+        )
+    return tuple(captures)
 
 
 def _capture_one(
@@ -93,37 +109,97 @@ def _capture_one(
         voxel_leaf_m=voxel_leaf_m,
         compute_voxels=False,
     )
-    points = _sample_points(dense, num_points)
-    voxel, volume = _voxel_volume(dense, voxel_size_m, bounds)
     return PointCloudCapture(
         env_index=env_index,
-        points=points,
-        voxel=voxel if retain_dense else None,
-        voxel_volume=volume,
+        points=None,
         views=tuple(views) if retain_dense else (),
-        dense=dense if retain_dense else None,
+        dense=dense,
     )
+
+
+def _finish_batch(
+    captures: Sequence[PointCloudCapture],
+    num_points: int | None,
+    voxel_size_m: float | None,
+    bounds: tuple[
+        tuple[float, float, float],
+        tuple[float, float, float],
+    ],
+) -> list[PointCloudCapture]:
+    dense_clouds = [_dense_of(item) for item in captures]
+    samples = _sample_points(
+        dense_clouds,
+        num_points,
+    )
+    output = []
+    for item, dense, points in zip(
+        captures,
+        dense_clouds,
+        samples,
+        strict=True,
+    ):
+        voxel, volume = _voxel_volume(
+            dense,
+            voxel_size_m,
+            bounds,
+        )
+        output.append(
+            PointCloudCapture(
+                env_index=item.env_index,
+                points=points,
+                voxel=voxel if item.views else None,
+                voxel_volume=volume,
+                views=item.views,
+                dense=item.dense if item.views else None,
+            )
+        )
+    return output
+
+
+def _dense_of(capture: PointCloudCapture) -> FusedPointCloud:
+    if capture.dense is None:
+        raise RuntimeError("fusion did not retain its dense cloud")
+    return capture.dense
 
 
 def _sample_points(
-    dense: FusedPointCloud,
+    dense_clouds: Sequence[FusedPointCloud],
     num_points: int | None,
-) -> np.ndarray | None:
+) -> tuple[np.ndarray | None, ...]:
     if num_points is None:
-        return None
+        return tuple(None for _ in dense_clouds)
     count = int(num_points)
     if count < 1:
         raise ValueError("num_points must be positive or None")
-    if dense.num_points == 0:
-        return np.zeros((count, 6), dtype=np.float32)
-    selected = farthest_point_sample(dense.xyz, count, seed=0)
-    return np.concatenate(
-        [
-            dense.xyz[selected].astype(np.float32),
-            dense.rgb[selected].astype(np.float32) / 255.0,
-        ],
-        axis=-1,
+    nonempty = [
+        index
+        for index, dense in enumerate(dense_clouds)
+        if dense.num_points > 0
+    ]
+    sampled = farthest_point_sample_batch(
+        [dense_clouds[index].xyz for index in nonempty],
+        count,
+        seed=0,
     )
+    by_index = dict(zip(nonempty, sampled, strict=True))
+    output: list[np.ndarray] = []
+    for index, dense in enumerate(dense_clouds):
+        if dense.num_points == 0:
+            output.append(
+                np.zeros((count, 6), dtype=np.float32)
+            )
+            continue
+        selected = by_index[index]
+        output.append(
+            np.concatenate(
+                [
+                    dense.xyz[selected].astype(np.float32),
+                    dense.rgb[selected].astype(np.float32) / 255.0,
+                ],
+                axis=-1,
+            )
+        )
+    return tuple(output)
 
 
 def _voxel_volume(

@@ -14,7 +14,7 @@ Tracked hand-eye extrinsics (`assets/franka_fr3/handeye/`) fuse third-person **R
 
 ![3D Multi-Representation Geometry Exports](media/demos/capability_3d_exports.gif)
 
-Collection and live policy observation build independent environment point clouds through a bounded worker pool, then restore environment order before returning the batch. The camera snapshot, fusion parameters, FPS seed and output coordinate frame remain unchanged.
+Collection and live policy observation build environment point clouds through a bounded worker pool, then restore environment order before returning the batch. FPS groups up to 64 padded clouds into one GPU pass and returns all selected indices together. The camera snapshot, fusion parameters, FPS seed and output coordinate frame remain unchanged.
 
 ---
 
