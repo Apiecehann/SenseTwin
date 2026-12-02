@@ -30,8 +30,11 @@ runner = RealWorldPolicyRunner(
     tactile_pads={"pad_left": gs_left, "pad_right": gs_right},   # implements RealTactileSensor
     aligner=aligner,
     hz=30.0,
+    execute_steps=8,                                             # first 8 of M predicted steps
 )
 
 for _ in range(300):
     action = runner.step_once(calibrations=my_camera_calibrations)
 ```
+
+The runner predicts `M` actions and executes the first `N`. When `execute_steps` is omitted, `N = ceil(M / 2)`; `N = M` is complete open-loop replay and `N = 1` replans every control step. The command line exposes the same policy as `scripts/deploy_real.py --chunk-execute-steps N`.

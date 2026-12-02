@@ -29,3 +29,5 @@ Policy families live in `sensetwin/learning/policies/` and are registered in `se
 1. Implement a `torch.nn.Module` exposing `compute_loss(batch)` during training and `predict_action(obs)` during closed-loop rollout.
 2. Register the builder under a new `arch` key in `POLICY_REGISTRY` (`sensetwin/learning/policies/registry.py`).
 3. Create a YAML preset in `configs/policies/` selecting any subset of visual (`scene`, `wrist`), 3D (`pointcloud_fused`), tactile (`pad_left`, `pad_right`), force (`jaw_6d`), and acoustic (`audio:mic`) encoders.
+
+The model still answers one `(batch, M, action_dim)` chunk in environment units. `ModelController` owns observation preparation and inference, while `ActionPrefixExecutor` executes the first `N` steps of that chunk. A new policy does not implement execution logic; it only declares its prediction horizon through the existing `chunk_size` configuration.

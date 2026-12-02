@@ -1,7 +1,6 @@
 """30 Hz action-chunking real-world deployment loop for trained SenseTwin checkpoints."""
 from __future__ import annotations
 
-from collections import deque
 from pathlib import Path
 from typing import Any
 import time
@@ -11,8 +10,14 @@ import torch
 from real_world.aligner import SenseTwinObservationAligner
 from real_world.interfaces import RealRGBDCamera, RealRobotArm, RealTactileSensor
 from real_world.specs import CameraCalibration, RealObservationFrame
-from sensetwin.learning.policies.checkpoint import identity_of, load_checkpoint, load_policy
+from sensetwin.learning.policies.checkpoint import (
+    identity_of,
+    load_checkpoint,
+    load_policy,
+)
+from sensetwin.learning.policies.chunk_execution import ActionPrefixExecutor
 from sensetwin.learning.policies.encoders import CAMERA_GROUP
+from sensetwin.learning.policies.interfaces import as_action_chunk
 from sensetwin.sensors.tactile.tactile_frame import TactileFrame
 
 
@@ -29,6 +34,7 @@ class RealWorldPolicyRunner:
         aligner: SenseTwinObservationAligner | None = None,
         hz: float = 30.0,
         device: str = "cpu",
+        execute_steps: int | None = None,
     ) -> None:
         ckpt_path = Path(checkpoint_path)
         self.payload = load_checkpoint(ckpt_path)
@@ -40,7 +46,8 @@ class RealWorldPolicyRunner:
         self.tactile_pads = tactile_pads or {}
         self.aligner = aligner or SenseTwinObservationAligner()
         self.hz = float(hz)
-        self._chunk_queue: deque[np.ndarray] = deque()
+        self.executor = ActionPrefixExecutor(execute_steps=execute_steps)
+        self.plans = 0
 
     def capture_observation(
         self,
@@ -129,14 +136,31 @@ class RealWorldPolicyRunner:
         *,
         audio_mel: np.ndarray | None = None,
     ) -> np.ndarray:
-        """Capture one frame, query the policy when the chunk buffer empties, and command the arm."""
+        """Capture one frame and command the first ``N`` steps of each chunk."""
         obs = self.capture_observation(audio_mel=audio_mel)
         aligned = self.aligner.align_frame(obs, calibrations=calibrations)
-        if not self._chunk_queue:
+        stale = self.executor.stale_rows(1, self.device)
+        if bool(stale.any()):
             obs_dict, sensed_dict = self.build_policy_inputs(aligned)
-            chunk = self.policy.act(obs_dict, sensed=sensed_dict)[0].detach().cpu().numpy()
-            for act in chunk:
-                self._chunk_queue.append(np.asarray(act, dtype=np.float32))
-        action = self._chunk_queue.popleft()
+            answer = self.policy.act(obs_dict, sensed=sensed_dict)
+            chunk = as_action_chunk(
+                answer,
+                num_envs=1,
+                action_dim=int(self.policy.config.action_dim),
+            ).to(device=self.device, dtype=torch.float32)
+            self.executor.install(chunk, stale)
+            self.plans += 1
+        action = self.executor.action(1)[0].detach().cpu().numpy()
+        action = np.asarray(action, dtype=np.float32)
         self.arm.send_action(action)
         return action
+
+    @property
+    def prediction_steps(self) -> int | None:
+        """Actions predicted per model call, or ``None`` before inference."""
+        return self.executor.chunk_size
+
+    @property
+    def execution_steps(self) -> int | None:
+        """Actions executed per prediction, or ``None`` before inference."""
+        return self.executor.execute_steps

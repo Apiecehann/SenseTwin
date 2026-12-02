@@ -100,3 +100,15 @@ def test_cli_script_help_exits_zero(script_name: str) -> None:
     )
     assert proc.returncode == 0, f"{script_name} --help failed:\n{proc.stderr}"
     assert "usage:" in proc.stdout.lower()
+    if script_name in ("eval.py", "deploy_real.py", "run_task.py"):
+        assert "--chunk-execute-steps" in proc.stdout
+
+
+def test_chunk_execute_steps_requires_run_task_checkpoint() -> None:
+    from sensetwin.envs.runner.run_task_args import parser, resolve_arguments
+
+    args = parser("test").parse_args(
+        ["--controller", "zero", "--chunk-execute-steps", "2"]
+    )
+
+    assert resolve_arguments(args) == 3

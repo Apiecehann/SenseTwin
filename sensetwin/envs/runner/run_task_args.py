@@ -32,6 +32,13 @@ from sensetwin.paths import CONFIGS_DIR
 DEFAULT_TASK_CONFIG = CONFIGS_DIR / "tasks/move_cup_factory.yaml"
 
 
+def _positive_int(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return value
+
+
 def parser(description: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python tools/run_task.py", description=description)
     # A task is named one way or the other: an id, or a file that names its own id. Mutually exclusive rather than
@@ -71,6 +78,15 @@ def parser(description: str) -> argparse.ArgumentParser:
         metavar="GROUP",
         help="observation groups to hand the checkpoint; repeat for more than one, in the model's own column order. "
         "Default: the list the checkpoint records, which is what it was trained on",
+    )
+    parser.add_argument(
+        "--chunk-execute-steps",
+        type=_positive_int,
+        default=None,
+        metavar="N",
+        help="execute N actions from each M-step checkpoint prediction before "
+        "replanning (default: ceil(M / 2); N=M is complete open-loop); valid "
+        "only with --checkpoint",
     )
     parser.add_argument("--num-envs", type=int, default=4, help="vectorised environments, i.e. trials in flight at once")
     parser.add_argument(
@@ -332,6 +348,13 @@ def resolve_arguments(args: argparse.Namespace) -> tuple[str, str, TrialPlan] | 
         return 0
     if args.episodes <= 0:
         print("--episodes must be positive", file=sys.stderr)
+        return 3
+    if args.chunk_execute_steps is not None and not args.checkpoint:
+        print(
+            "--chunk-execute-steps configures checkpoint inference and needs "
+            "--checkpoint",
+            file=sys.stderr,
+        )
         return 3
     if args.sensor_config is not None and any(
         value is not None for value in (args.camera_projection, args.camera_fov, args.camera_observe)

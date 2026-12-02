@@ -13,10 +13,13 @@ control step. This is the only place the two vocabularies meet, and it is delibe
   ordinary case —
   while a view the run does not render is refused rather than filled in. A model that reads pictures reads them from the
   observation surface rather than from a second read of the sensors, so nothing can render twice or drift apart;
-* the **chunk** is replayed open loop. The model is asked again when its own chunk runs out, so the replanning rate is
-  the model's horizon rather than a scheduler that lives here, and the row emitted on a control step is the row the
-  model asked for on that step of its plan — **converted into the environment's action channel** first, because a model
-  answers in the dataset's units and a channel is the action term's own coding of them (:mod:`policy.actions`);
+* the **chunk** has two horizons. The model predicts ``M`` actions, while
+  :class:`policy.chunk_execution.ActionPrefixExecutor` executes the first ``N``
+  before asking again. ``N`` defaults to ``ceil(M / 2)``; ``N = M`` is complete
+  open-loop replay and ``N = 1`` replans every step. The row emitted on a
+  control step is still converted into the environment's action channel first,
+  because a model answers in the dataset's units and the channel is the action
+  term's own coding of them (:mod:`policy.actions`);
 * a **reset marks only the environments it names**. An episode ends on a different step per environment, so the runtime
   resets a slice of the batch; a chunk computed before that reset describes a layout that no longer exists, while the
   other environments' chunks are still valid. Replanning the whole batch would be correct and wasteful, and replanning
@@ -26,11 +29,11 @@ The model is always asked for the **whole batch** and only the stale rows are ke
 :mod:`runtime.instance` makes: the runtime calls a controller for the whole batch and slices, because a vectorised
 function with per-environment state cannot influence environments it does not own.
 
-The class is assembled from one mixin: the observation side — which groups a model is handed and how a run's row is
-narrowed to the channels the model was trained on — is
-:class:`policy.adapter_observations._ObservationsMixin`, while this module keeps the controller's identity, the chunk
-queue and everything a run steps it with. The mixin reads the attributes ``__init__`` here sets and imports this module
-not at all.
+The class is assembled from two mixins. The observation side is
+:class:`policy.adapter_observations._ObservationsMixin`; the execution-facing
+horizons and plan diagnostics are
+:class:`policy.adapter_chunks._ChunkExecutionMixin`. This module keeps the
+controller's identity, inference and everything a run steps it with.
 """
 
 from __future__ import annotations
@@ -40,16 +43,16 @@ from typing import Any, Sequence
 import torch
 
 from sensetwin.learning.policies.actions import in_channel
-from sensetwin.learning.policies.encoders import CAMERA_GROUP
+from sensetwin.learning.policies.adapter_chunks import _ChunkExecutionMixin
+from sensetwin.learning.policies.chunk_execution import ActionPrefixExecutor
 from sensetwin.learning.policies.interfaces import ModelPolicy, as_action_chunk
-from sensetwin.envs.spec import ObservationKind, observation_channel_names
 
 __all__ = ["ModelController"]
 
 from sensetwin.learning.policies.adapter_observations import _ObservationsMixin
 
 
-class ModelController(_ObservationsMixin):
+class ModelController(_ObservationsMixin, _ChunkExecutionMixin):
     """Drives an environment with a model policy.
 
     Satisfies :class:`control.base.Controller`, which is what lets a model be a run's ``controller`` without the runtime
@@ -59,15 +62,22 @@ class ModelController(_ObservationsMixin):
     Args:
         model: The model; anything with ``act`` and ``reset`` satisfies :class:`policy.interfaces.ModelPolicy`.
         groups: Observation groups to hand the model, in order. Must not be empty.
+        execute_steps: Actions to execute before replanning. ``None`` uses
+            ``ceil(chunk_size / 2)``.
 
     Attributes:
         plans: How many times the model has been asked for a chunk, i.e. the forward passes this run cost.
-        chunk_size: Control steps the model speaks for, or ``None`` before its first prediction.
+        chunk_size: Control steps the model predicts, or ``None`` before an
+            answer.
+        prediction_steps: Alias for :attr:`chunk_size`.
+        execution_steps: Actions executed before replanning, or ``None``.
+        execution_policy: Name of the runtime execution policy.
         groups: The observation groups, in the order they are passed to the model.
         resets_per_environment: Always true. A chunk is per environment, so the runtime may tell this controller about a
-            *slice* of resets and only that slice's queue is dropped. A controller that can only restart wholesale -
-            the scripted expert's phase plan is one - leaves this unset, and the runtime then only resets it when the
-            whole batch turns over. See :mod:`control.base`.
+            *slice* of resets and only that slice's plan is invalidated. A
+            controller that can only restart wholesale - the scripted expert's
+            phase plan is one - leaves this unset, and the runtime only resets
+            it when the whole batch turns over. See :mod:`control.base`.
     """
 
     def __init__(
@@ -76,6 +86,7 @@ class ModelController(_ObservationsMixin):
         *,
         groups: Sequence[str] = ("policy",),
         cameras: Sequence[str] | None = None,
+        execute_steps: int | None = None,
     ) -> None:
         self.model = model
         self.groups: tuple[str, ...] = tuple(str(name) for name in groups)
@@ -101,9 +112,7 @@ class ModelController(_ObservationsMixin):
         """
         self.resets_per_environment = True
         self.plans = 0
-        self.chunk_size: int | None = None
-        self._queue: torch.Tensor | None = None
-        self._cursor: torch.Tensor | None = None
+        self.executor = ActionPrefixExecutor(execute_steps=execute_steps)
         self._layout: tuple[Any, dict[str, int]] | None = None
         """The environment whose observation layout was read, and that layout: channel name to column.
 
@@ -114,13 +123,14 @@ class ModelController(_ObservationsMixin):
     # ------------------------------------------------------------------ acting
 
     def act(self, env: Any) -> torch.Tensor:
-        """Emits the next control step's action, asking the model again when its chunk has run out.
+        """Emits the next control step's action, replanning when ``N`` is spent.
 
         The row the model answered is in the **dataset's** units and the row the environment reads is its action
         term's own channel, which for a joint-space dataset is the term's *coding* of the target
         (``target = offset + scale * a``) and not the target. The conversion happens here, on the row being emitted,
-        and not on the chunk being recorded: what the queue holds - and what ``plan`` reports - is what the model
-        answered, because that is the thing an evaluation of a *model* is about (`policy.actions`).
+        and not on the chunk being recorded: what the executor holds - and
+        what ``plan`` reports - is what the model answered, because that is
+        what an evaluation of a *model* is about (`policy.actions`).
 
         Args:
             env: The environment.
@@ -129,15 +139,13 @@ class ModelController(_ObservationsMixin):
             A ``(num_envs, action_dim)`` tensor on the environment's device, in the action vector's units.
         """
         self._drop_buffers_if_rebuilt(env)
-        if self._queue is None:
-            self._predict(env, None)
-        assert self._queue is not None and self._cursor is not None and self.chunk_size is not None
-        stale = self._cursor >= self.chunk_size
+        stale = self.executor.stale_rows(
+            int(env.num_envs),
+            torch.device(env.device),
+        )
         if bool(stale.any()):
             self._predict(env, stale)
-        rows = torch.arange(env.num_envs, device=self._cursor.device)
-        action = self._queue[rows, self._cursor]
-        self._cursor = self._cursor + 1
+        action = self.executor.action(int(env.num_envs))
         return in_channel(
             action,
             env,
@@ -152,14 +160,7 @@ class ModelController(_ObservationsMixin):
             env_ids: Indices of the reset environments, or ``None`` for all of them.
         """
         self.model.reset(env_ids)
-        if self._cursor is None or self.chunk_size is None:
-            return
-        if env_ids is None:
-            self._cursor.fill_(self.chunk_size)
-            return
-        if not isinstance(env_ids, torch.Tensor):
-            env_ids = torch.as_tensor(env_ids, dtype=torch.int64)
-        self._cursor[env_ids.to(device=self._cursor.device)] = self.chunk_size
+        self.executor.reset(env_ids)
 
     # ------------------------------------------------------------------ the plan, and where it looked
 
@@ -198,44 +199,10 @@ class ModelController(_ObservationsMixin):
         shares = getattr(self.model, "attention_shares", None)
         return shares() if callable(shares) else None
 
-    def plan(self, env_index: int = 0) -> torch.Tensor | None:
-        """Returns the chunk one environment is replaying, as ``(chunk_size, action_dim)``.
-
-        What the model *intended* at the step it was last asked, which is not the same as what the run did: one action
-        per control step is taken from this and the rest is discarded when the chunk is refreshed. Nothing in the loop
-        reads it — it is what `runtime.diagnostics` records so that an evaluation can be taken apart
-        (``docs/11-recording`` §8).
-
-        Args:
-            env_index: Environment index [-].
-
-        Returns:
-            The chunk, or ``None`` before the first prediction.
-        """
-        if self._queue is None:
-            return None
-        return self._queue[int(env_index)]
-
-    def plan_cursor(self, env_index: int = 0) -> int | None:
-        """Returns how far into its chunk one environment is [control steps].
-
-        ``0`` is the first action of a fresh chunk and ``chunk_size`` means the chunk is spent — which is what makes a
-        recorded plan readable: the step the cursor drops back to zero is the step the model was asked again.
-
-        Args:
-            env_index: Environment index [-].
-
-        Returns:
-            The cursor, or ``None`` before the first prediction.
-        """
-        if self._cursor is None:
-            return None
-        return int(self._cursor[int(env_index)])
-
     # ------------------------------------------------------------------ internals
 
     def _predict(self, env: Any, rows: torch.Tensor | None) -> None:
-        """Asks the model for a chunk and installs it for ``rows``, or for every environment when ``None``.
+        """Asks the model for a chunk and installs it for ``rows``.
 
         A model that reads sensed groups is handed them as a ``sensed`` keyword and one that reads none is not handed the
         keyword at all (:meth:`sensed` returns ``None`` only for a model with no sensed group, whose ``act`` is the bare
@@ -247,8 +214,8 @@ class ModelController(_ObservationsMixin):
             rows: ``(num_envs,)`` bool marking the environments whose chunk is being refreshed.
 
         Raises:
-            ValueError: If the model answers a chunk of a different length than it answered before. A chunk length is a
-                property of the model, and a queue that changed shape between plans would silently mis-index.
+            ValueError: If the model answers a chunk of a different length, or
+                the configured execution horizon is longer than it.
         """
         sensed = self.sensed(env)
         answer = (
@@ -261,32 +228,21 @@ class ModelController(_ObservationsMixin):
             num_envs=int(env.num_envs),
             action_dim=int(env.action_manager.total_action_dim),
         ).to(device=env.device, dtype=torch.float32)
-        if self._queue is None:
-            self.chunk_size = int(chunk.shape[1])
-            self._queue = torch.zeros_like(chunk)
-            self._cursor = torch.zeros((int(env.num_envs),), dtype=torch.int64, device=env.device)
-        elif int(chunk.shape[1]) != self.chunk_size:
-            raise ValueError(
-                f"the model answered a chunk of {int(chunk.shape[1])} steps after one of {self.chunk_size}; "
-                f"a chunk length is a property of the model, not of a call"
-            )
-        if rows is None:
-            self._queue.copy_(chunk)
-            self._cursor.zero_()
-        else:
-            self._queue[rows] = chunk[rows]
-            self._cursor[rows] = 0
+        self.executor.install(chunk, rows)
         self.plans += 1
 
     def _drop_buffers_if_rebuilt(self, env: Any) -> None:
-        """Drops the queue when the environment is a different width than the one the queue was sized for.
+        """Drops the plan when the environment width differs from the plan.
 
-        A controller is built per wave (see :mod:`runtime.instance`), so this is a guard rather than a path: it is what
-        stops a controller reused across two widths from emitting rows that belong to the first one.
+        A controller is built per wave (see :mod:`runtime.instance`), so this
+        guard stops a controller reused across two widths from emitting rows
+        that belong to the first one.
 
         Args:
             env: The environment.
         """
-        if self._cursor is not None and int(self._cursor.shape[0]) != int(env.num_envs):
-            self._queue = None
-            self._cursor = None
+        if (
+            self.executor.batch_size is not None
+            and self.executor.batch_size != int(env.num_envs)
+        ):
+            self.executor.clear()

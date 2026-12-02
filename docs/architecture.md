@@ -11,7 +11,7 @@
 4. **`sensetwin.envs`** (`sim2real_bench/`, `sonic_bench/`, `audio_*`, `controllers/`):
    Owns **SenseTwin-Bench** (26 manipulation tasks across **Geometric**, **Tactile**, **Acoustic**, and **Omni-Modal** tracks), **SenseTwin-SonicBench** (91 physical-acoustic scenes / 348 controlled variants across `P1–P7` plus 26 `SenseTwin-Sonic-*-v0` GPU environments), and core `SenseTwin-*-v0` skill environments.
 5. **`sensetwin.learning`** (`policies/`, `scaling/`, `recording/`, `export/`, `visualization/`):
-   Owns step-aligned `EpisodeRecorder`, HDF5 / Zarr / LeRobot dataset writers, multimodal encoders, the **Observation Scaling Law** probing suite (`sensetwin.learning.scaling`), all five policy families (**ACT**, **DP**, **DP3**, **ODE-Policy**, **VLA / WAM**), and `real_world/` Sim-to-Real deployment runners.
+   Owns step-aligned `EpisodeRecorder`, HDF5 / Zarr / LeRobot dataset writers, multimodal encoders, the **Observation Scaling Law** probing suite (`sensetwin.learning.scaling`), and all five policy families (**ACT**, **DP**, **DP3**, **ODE-Policy**, **VLA / WAM**). Model inference and action-chunk execution are separate: a policy predicts `M` steps, while `ActionPrefixExecutor` executes the first `N` steps before the next prediction. The same executor drives simulation and `real_world/` deployment.
 
 ## Tactile frame boundary
 

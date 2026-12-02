@@ -181,3 +181,6 @@ def test_real_world_runner_executes_across_franka_flexiv_and_aloha2(tmp_path: Pa
         cmd = runner.step_once(calibrations=cals, audio_mel=mel)
         assert cmd.shape == (act_dim,)
         assert np.all(np.isfinite(cmd))
+    assert runner.prediction_steps == 8
+    assert runner.execution_steps == 4
+    assert runner.plans == 3

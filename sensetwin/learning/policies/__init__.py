@@ -2,8 +2,10 @@
 
 A policy here is a **model** — ACT, Diffusion Policy, pi0.5, a VLA: weights, an observation contract and an action
 chunk. It is not what a run steps an environment with; that is a controller (:mod:`control`), and a model reaches the
-runtime by being wrapped in :class:`~policy.adapter.ModelController`, which reads the observation groups the model was
-built for and replays its chunk.
+runtime by being wrapped in :class:`~policy.adapter.ModelController`, which
+reads the observation groups the model was built for and predicts a chunk;
+:class:`~policy.chunk_execution.ActionPrefixExecutor` executes its first ``N``
+steps before the next prediction.
 
 **Two models are built.** :class:`~policy.act.ACTPolicy` is a conditional VAE over the demonstrated action chunk, with a
 transformer that answers one observation with ``chunk_size`` actions in one forward pass;
@@ -46,6 +48,11 @@ from sensetwin.learning.policies.act import BACKBONES
 from sensetwin.learning.policies.actions import in_channel
 from sensetwin.learning.policies.adapter import ModelController
 from sensetwin.learning.policies.base import ModelPolicyBase
+from sensetwin.learning.policies.chunk_execution import (
+    ACTION_PREFIX,
+    ActionPrefixExecutor,
+    default_execute_steps,
+)
 from sensetwin.learning.policies.checkpoint import FORMAT, CheckpointIdentity, CheckpointMismatch, load_checkpoint, load_policy, save_checkpoint
 from sensetwin.learning.policies.config_file import MODEL_KEY, SENSORS_KEY, ModelConfigFile, read_model_config
 from sensetwin.learning.policies.data import Batch, Frames, Samples, frames_from, samples_from, select_columns
@@ -63,6 +70,7 @@ from sensetwin.learning.policies.train import EpochReport, TrainingReport, evalu
 
 __all__ = [
     "ACT",
+    "ACTION_PREFIX",
     "BACKBONES",
     "CAMERA_GROUP",
     "DENOISERS",
@@ -79,6 +87,7 @@ __all__ = [
     "SENSORS_KEY",
     "ACTConfig",
     "ACTPolicy",
+    "ActionPrefixExecutor",
     "Batch",
     "CheckpointIdentity",
     "CheckpointMismatch",
@@ -124,6 +133,7 @@ __all__ = [
     "build_denoiser",
     "build_encoder",
     "build_model",
+    "default_execute_steps",
     "denoiser_names",
     "diffusion_betas",
     "encoder_names",
