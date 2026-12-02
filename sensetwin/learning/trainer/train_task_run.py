@@ -13,7 +13,7 @@ import sys
 from typing import Any
 
 from sensetwin.learning.export import Dataset
-from sensetwin.sim.logger import RunDir
+from sensetwin.runtime.runlog import RunDir
 from sensetwin.learning.policies import CheckpointIdentity, Samples, evaluate, fit, save_checkpoint
 from sensetwin.learning.trainer.train_task_data import steps_per_epoch
 from sensetwin.learning.trainer.train_task_report import epoch_printer

@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sensetwin.sim.deps import ContactSensorCfg
+from sensetwin.sim.backends import ContactSensorCfg
 
 from sensetwin.sensors.kinds import CONTACT_FIELDS, SensorCfg, SensorKind
 

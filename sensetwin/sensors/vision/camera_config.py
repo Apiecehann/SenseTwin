@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from sensetwin.sim.deps import CameraCfg, PinholeCameraCfg
+from sensetwin.sim.backends import CameraCfg, PinholeCameraCfg
 
 from sensetwin.sensors.vision.camera_mount import CameraMount, camera_entity_name, camera_orientation, camera_prim_path
 from sensetwin.sensors.vision.camera_resolve import camera_mounts

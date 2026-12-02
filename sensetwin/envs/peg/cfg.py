@@ -2,7 +2,7 @@ from sensetwin.paths import REPO_ROOT
 """Round peg and actual hollow socket geometry (docs/02-tasks §15)."""
 
 from pathlib import Path
-from sensetwin.sim.deps import ColouredCylinderCfg, CollisionPropertiesCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
+from sensetwin.sim.backends import ColouredCylinderCfg, CollisionPropertiesCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
 from sensetwin.envs.bulb.cfg import RobotObsCfg, RewardsCfg
 from sensetwin.envs.cfg import CameraObsCfg, EpisodeCfg, ManipulationTaskCfg, TaskMetaCfg
 from sensetwin.envs.kit import TaskSceneCfg, contact_material

@@ -27,7 +27,7 @@ def fr3_arm_usd() -> str:
             raw_urdf.read_text(encoding="utf-8").replace("package://franka_emika_panda/", ""),
             encoding="utf-8",
         )
-    from sensetwin.sim.deps.models import convert_model
+    from sensetwin.sim.backends.models import convert_model
 
     return convert_model(
         local_urdf,
@@ -41,7 +41,7 @@ def robotiq_robot_usd(arm: str) -> str:
     root = cache_root()
     source = root / "menagerie_robotiq/robotiq_2f85/2f85.xml"
     hand = converted_usd_path(source)
-    from sensetwin.sim.deps.robot_composite import compose_robotiq
+    from sensetwin.robots.assembly.robotiq import compose_robotiq
 
     if arm in ("franka", "fr3"):
         body = Path(fr3_arm_usd())

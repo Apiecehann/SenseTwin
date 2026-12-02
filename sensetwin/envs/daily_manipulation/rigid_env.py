@@ -1,6 +1,6 @@
 """Reset and contact instruments for daily manipulation (tasks §52)."""
 import torch
-from sensetwin.sim.deps.newton_pair_force import PairNormalForce
+from sensetwin.sim.backends.newton_pair_force import PairNormalForce
 from sensetwin.envs.audio_physical.env import AudioPhysicalEnv
 from sensetwin.envs.interfaces import Task
 from sensetwin.envs.workbench_common import Conditions, workbench_spec
@@ -53,17 +53,17 @@ class DailyEnv(AudioPhysicalEnv):
 
     def step(self, action):
         if self.cfg.approved_products:
-            from sensetwin.sim.runtime.daily_capture import prepare_step
+            from sensetwin.envs.daily_manipulation.capture import prepare_step
             prepare_step(self)
         return super().step(action)
 
     def _reset_idx(self, env_ids=None, *, env_mask=None):
-        from sensetwin.sim.runtime.daily_capture import terminal
+        from sensetwin.envs.daily_manipulation.capture import terminal
         terminal(self)
         return super()._reset_idx(env_ids,env_mask=env_mask)
 
     def close(self):
-        from sensetwin.sim.runtime.daily_capture import save_terminal
+        from sensetwin.envs.daily_manipulation.capture import save_terminal
         try:
             save_terminal(self)
         finally:

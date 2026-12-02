@@ -5,7 +5,7 @@ from scipy.spatial.transform import Rotation
 from sensetwin.envs.controllers.cartesian import held_pose_target
 from sensetwin.envs.controllers.daily_trajectory import DailyServo as PoseServo, reference, rotation as disturbed_rotation
 from sensetwin.envs.controllers.charger_insertion import ChargerPickup, straight_reference
-from sensetwin.sim.deps.daily_product_assets import mug_geometry
+from sensetwin.content.daily_product_assets import mug_geometry
 from sensetwin.robots.kinematics import quat_to_matrix
 from sensetwin.envs.daily_manipulation.product_scene import mug_target
 

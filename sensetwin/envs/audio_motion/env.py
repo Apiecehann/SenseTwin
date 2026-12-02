@@ -3,7 +3,7 @@
 import torch
 from sensetwin.envs.audio_physical.env import AudioPhysicalEnv
 from sensetwin.envs.audio_motion.task import MotionTask
-from sensetwin.sim.deps.newton_pair_force import PairNormalForce
+from sensetwin.sim.backends.newton_pair_force import PairNormalForce
 
 
 class MotionEnv(AudioPhysicalEnv):

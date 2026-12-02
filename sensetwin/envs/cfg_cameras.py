@@ -7,7 +7,7 @@ its own because it is the MDP's shape rather than a statement about a sensor.
 
 from __future__ import annotations
 
-from sensetwin.sim.deps import ObservationGroupCfg as ObsGroup, ObservationTermCfg as ObsTerm, configclass
+from sensetwin.sim.backends import ObservationGroupCfg as ObsGroup, ObservationTermCfg as ObsTerm, configclass
 from sensetwin.envs.mdp.cameras import camera_frames
 from sensetwin.envs.spec import CAMERA_GROUP as _CAMERA_GROUP
 

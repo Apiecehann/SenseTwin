@@ -5,7 +5,7 @@ import torch
 import warp as wp
 from sensetwin.envs.audio_physical.env import AudioPhysicalEnv
 from sensetwin.envs.audio_contents.task import ContentsTask
-from sensetwin.sim.deps.audio_liquid import LiquidContents, MAX_CONTENT_PARTICLES, particle_mesh
+from sensetwin.envs.audio_contents.liquid import LiquidContents, MAX_CONTENT_PARTICLES, particle_mesh
 from sensetwin.envs.audio_contents.mdp import FIELDS, PARTICLE_OFFSET
 from sensetwin.envs.audio_contents.acceptance import ReversalCounter
 
@@ -29,7 +29,7 @@ class ContentsEnv(AudioPhysicalEnv):
         self.content_visual = None
         super().__init__(cfg, **kwargs)
         if not self.granular and cfg.sensors.views:
-            from sensetwin.sim.deps.audio_particle_visual import ParticleMeshVisual
+            from sensetwin.content.audio_particle_visual import ParticleMeshVisual
             from sensetwin.learning.visualization.replay_render_scene import _sensors, _draw_frames
 
             vertices, triangles = particle_mesh(self.content_positions.cpu().numpy())

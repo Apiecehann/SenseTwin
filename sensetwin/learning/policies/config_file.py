@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
-from sensetwin.sim.deps.settings import ConfigFileError, build, read_settings
+from sensetwin.config.settings import ConfigFileError, build, read_settings
 from sensetwin.learning.policies.encoders import SensorsCfg
 from sensetwin.learning.policies.registry import MODEL_CONFIGS, MODEL_POLICIES
 

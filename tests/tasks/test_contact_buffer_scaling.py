@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from sensetwin.envs.env_scene import _size_contact_buffer
+from sensetwin.envs.scenes.construction import _size_contact_buffer
 
 
 def _config(

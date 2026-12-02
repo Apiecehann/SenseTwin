@@ -3,14 +3,14 @@
 import math
 import torch
 import warp as wp
-from sensetwin.sim.deps import configclass, generic_io_descriptor_warp, warp_capturable
-from sensetwin.sim.deps import ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, UsdFileCfg
+from sensetwin.sim.backends import configclass, generic_io_descriptor_warp, warp_capturable
+from sensetwin.sim.backends import ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, UsdFileCfg
 from sensetwin.robots.kinematics import finger_tool_point
 from sensetwin.envs.cfg import SensorCfg, SensorsCfg, TaskMetaCfg
 from sensetwin.envs.push.cfg import PushCfg, ObservationsCfg
 from sensetwin.envs.push.env import PushEnv
 from sensetwin.envs.push.mdp import measurements
-from sensetwin.envs.push.audio_geometry import SIZE, DENSITY, BEVEL, block_geometry
+from sensetwin.content.audio_geometry.push import SIZE, DENSITY, BEVEL, block_geometry
 from sensetwin.envs.interfaces import Task
 from sensetwin.envs.workbench_common import Conditions, finish_when_held, workbench_spec
 
@@ -104,13 +104,13 @@ class AudioPushCfg(PushCfg):
 
     def __post_init__(self):
         super().__post_init__()
-        from sensetwin.sim.deps.audio_push_assets import build_assets
+        from sensetwin.content.audio_push_assets import build_assets
         block, goal = build_assets()
         self.block_mass = block_geometry()[1][0]
         self.scene.block.spawn = UsdFileCfg(usd_path=block)
         self.scene.goal.spawn = UsdFileCfg(usd_path=goal)
         self.terminations.success = TerminationTermCfg(func=audio_push_success)
-        from sensetwin.sim.deps.newton_audio_tap import configure
+        from sensetwin.sim.backends.newton_audio_tap import configure
         self.sim.physics = configure(self.sim.physics)
 
 
@@ -140,9 +140,9 @@ class AudioPushEnv(PushEnv):
         if cfg.scene.num_envs != 1:
             raise ValueError("audio pushing contact integration supports one environment")
         if cfg.sensors.views:
-            from sensetwin.sim.deps.audio_tap_assets import require_maps
+            from sensetwin.content.audio_tap_assets import require_maps
             require_maps()
-        from sensetwin.sim.deps.newton_audio_push import PushContactMeter
+        from sensetwin.sim.backends.newton_audio_push import PushContactMeter
         self.push_meter = PushContactMeter()
         super().__init__(cfg, **kwargs)
 
@@ -154,7 +154,7 @@ class AudioPushEnv(PushEnv):
         self.previous_loaded = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
         self.pushed_distance = torch.zeros(self.num_envs, device=self.device)
         if self.cfg.sensors.views:
-            from sensetwin.sim.deps.stage_tap import light_workpiece
+            from sensetwin.envs.scenes.lighting import light_workpiece
             light_workpiece(self)
 
     def _resample_task(self, env_ids):
@@ -168,5 +168,5 @@ class AudioPushEnv(PushEnv):
 
     def close(self):
         super().close()
-        from sensetwin.sim.deps.newton_audio_tap import manager_class
+        from sensetwin.sim.backends.newton_audio_tap import manager_class
         manager_class().meter = None

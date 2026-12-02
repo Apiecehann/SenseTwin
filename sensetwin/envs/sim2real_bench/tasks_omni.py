@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import numpy as np
 
-from sensetwin.sim.deps import RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg
+from sensetwin.sim.backends import RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg
 from sensetwin.envs.kit import contact_material
 from sensetwin.envs.sim2real_bench.harness import BenchTaskDef, TaskAudioMeta
 from sensetwin.envs.sim2real_bench.mesh_kit import MeshAsset

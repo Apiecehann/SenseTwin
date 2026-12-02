@@ -1,7 +1,7 @@
 """Presentation-only camera and lighting choices (docs/11-recording §14)."""
 from dataclasses import dataclass, field, replace
 
-from sensetwin.sim.deps.settings import build, read_settings
+from sensetwin.config.settings import build, read_settings
 from sensetwin.sensors.kinds import SensorCfg
 from sensetwin.envs.appearance import LightingCfg
 

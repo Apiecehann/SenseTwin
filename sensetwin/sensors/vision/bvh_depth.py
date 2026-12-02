@@ -21,7 +21,7 @@ from typing import Any
 import numpy as np
 import warp as wp
 
-from sensetwin.sim.deps import resolve_symbol
+from sensetwin.sim.backends import resolve_symbol
 from sensetwin.sensors.vision.lens import LensModel
 from sensetwin.sensors.vision.rays import ray_grid
 

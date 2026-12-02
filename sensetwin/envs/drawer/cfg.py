@@ -2,7 +2,7 @@ from sensetwin.paths import REPO_ROOT
 """Fixed cabinet, passive slider and graspable handle (docs/02-tasks §15)."""
 
 from pathlib import Path
-from sensetwin.sim.deps import ArticulationCfg, ImplicitActuatorCfg, UsdFileCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
+from sensetwin.sim.backends import ArticulationCfg, ImplicitActuatorCfg, UsdFileCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
 from sensetwin.envs.button.cfg import ButtonCfg, ButtonSceneCfg
 from sensetwin.envs.bulb.cfg import RobotObsCfg
 from sensetwin.envs.cfg import CameraObsCfg, EpisodeCfg, TaskMetaCfg

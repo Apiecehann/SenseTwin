@@ -1,7 +1,7 @@
 """Find a two-ply corner pinch without lowering either finger through cloth."""
 import numpy as np
 from scipy.spatial import ConvexHull
-from sensetwin.sim.deps.daily_cloth import NX
+from sensetwin.envs.daily_manipulation.cloth_physics import NX
 
 
 def ply_labels(grid_size=NX):

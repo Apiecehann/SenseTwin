@@ -60,7 +60,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sensetwin.sensors.vision.lens import LensModel
 from sensetwin.learning.recording import RECORDING_SUFFIX, RecordingError, read_recording as read_recording
-from sensetwin.envs.runner.lens_options import add_lens_arguments, lens_from_options
+from sensetwin.runtime.runner.lens_options import add_lens_arguments, lens_from_options
 from sensetwin.learning.visualization.gallery import GALLERY_FILE, GALLERY_INDEX, PANEL_PART, outcome_of, trial_stem, write_gallery
 from sensetwin.learning.visualization.reproject import ReprojectionError, reproject
 from sensetwin.learning.visualization.video import VIDEO_SUBDIR, CameraRecorder

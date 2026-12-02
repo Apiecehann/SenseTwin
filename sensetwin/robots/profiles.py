@@ -96,8 +96,8 @@ class RobotProfile:
     ) -> Any:
         from sensetwin.assets.cache import cache_root
         from sensetwin.assets.registry import require, franka_usd_path
-        from sensetwin.sim.deps import ArticulationCfg, ImplicitActuatorCfg, UsdFileCfg
-        from sensetwin.sim.deps import RigidBodyPropertiesCfg, MujocoRigidBodyPropertiesCfg
+        from sensetwin.sim.backends import ArticulationCfg, ImplicitActuatorCfg, UsdFileCfg
+        from sensetwin.sim.backends import RigidBodyPropertiesCfg, MujocoRigidBodyPropertiesCfg
 
         if not self.asset_set and self.gripper_kind == "panda":
             factory = franka_panda_scripted_cfg if scripted else franka_panda_cfg

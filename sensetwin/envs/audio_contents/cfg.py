@@ -2,12 +2,12 @@ from sensetwin.paths import REPO_ROOT
 """Shared robot scene, open containers, free beads or implicit MPM liquid."""
 
 from pathlib import Path
-from sensetwin.sim.deps import configclass, RigidObjectCfg, UsdFileCfg, RigidBodyPropertiesCfg, MassPropertiesCfg, SphereCfg, CollisionPropertiesCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, warp_mdp, AssetBaseCfg, ColouredCuboidCfg
+from sensetwin.sim.backends import configclass, RigidObjectCfg, UsdFileCfg, RigidBodyPropertiesCfg, MassPropertiesCfg, SphereCfg, CollisionPropertiesCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, warp_mdp, AssetBaseCfg, ColouredCuboidCfg
 from sensetwin.envs.audio_physical.cfg import AudioPhysicalCfg, AudioSceneCfg, ObservationsCfg, box
 from sensetwin.envs.cfg import TaskMetaCfg, EpisodeCfg
 from sensetwin.envs.kit import contact_material
 from sensetwin.envs.audio_contents.mdp import contents_state, contents_success
-from sensetwin.envs.audio_contents.geometry import funnel_panels
+from sensetwin.content.audio_geometry.contents import funnel_panels
 
 ROOT = REPO_ROOT / "assets/wrappers"
 

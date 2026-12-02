@@ -26,10 +26,10 @@ from typing import Any, ClassVar, Mapping, Sequence
 import torch
 import warp as wp
 
-from sensetwin.sim.deps import ManagerBasedRLEnvWarp
-from sensetwin.sim.deps.newton_contact import CONTACT_KE, CONTACT_KD, bind_contact_dimensions, bind_contact_stiffness, bind_hydroelastic, contact_dimensions, hydroelastic_shape_indices
-from sensetwin.sim.deps.newton_sky import SKY_LABEL, bind_sky, sky_shape_indices
-from sensetwin.sim.deps.newton_pad import bind_pads, pads, place_pads
+from sensetwin.sim.backends import ManagerBasedRLEnvWarp
+from sensetwin.sim.backends.newton_contact import CONTACT_KE, CONTACT_KD, bind_contact_dimensions, bind_contact_stiffness, bind_hydroelastic, contact_dimensions, hydroelastic_shape_indices
+from sensetwin.sim.backends.newton_sky import SKY_LABEL, bind_sky, sky_shape_indices
+from sensetwin.sensors.tactile.backends.newton_pad import bind_pads, pads, place_pads
 from sensetwin.robots.franka import FRANKA_EE_BODY
 from sensetwin.robots.hold import settle_pose
 from sensetwin.sensors.vision.appearance import ShapeRow, map_rows, shape_rows, tracer_appearance, write_light_rig, write_paint, write_sky, write_texture
@@ -43,7 +43,7 @@ from sensetwin.envs.env_appearance import _AppearanceDraw
 from sensetwin.envs.env_channels import _Channels
 from sensetwin.envs.env_record import _EpisodeRecord
 from sensetwin.envs.env_reset import _ResetChain
-from sensetwin.envs.env_scene import _SceneBuild
+from sensetwin.envs.scenes.construction import _SceneBuild
 from sensetwin.envs.env_state import EE_BODY_EXPR, _DeviceState
 
 from sensetwin.envs.kit import TABLE_BODY, bind_asset_paths, bind_sensors, frame_position, identity_quat_xyzw

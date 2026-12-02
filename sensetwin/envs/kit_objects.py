@@ -8,7 +8,7 @@ belongs in one place; the geometry derived from these numbers is :mod:`tasks.kit
 
 from __future__ import annotations
 
-from sensetwin.sim.deps import ColouredCuboidCfg, CollisionPropertiesCfg, MassPropertiesCfg, RigidBodyMaterialCfg, RigidBodyPropertiesCfg, RigidObjectCfg
+from sensetwin.sim.backends import ColouredCuboidCfg, CollisionPropertiesCfg, MassPropertiesCfg, RigidBodyMaterialCfg, RigidBodyPropertiesCfg, RigidObjectCfg
 
 
 OBJECT_DENSITY: float = 1000.0

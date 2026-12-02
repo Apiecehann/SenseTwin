@@ -9,7 +9,7 @@ heights and modes it reads come from the siblings beside it.
 from __future__ import annotations
 
 from sensetwin.assets.registry import cup_rigid_usd_path
-from sensetwin.sim.deps import CollisionPropertiesCfg, CylinderCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg, configclass
+from sensetwin.sim.backends import CollisionPropertiesCfg, CylinderCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg, configclass
 from sensetwin.envs.kit import TaskSceneCfg, contact_material, cube_spawn_cfg
 from sensetwin.envs.move_cup.assets_geometry import cup_spawn_z
 from sensetwin.envs.move_cup.assets_modes import BOX_MODES, CUP_BASE_XY, CUP_COLORS, CUP_DENSITY, CUP_HEIGHT, CUP_RADIUS, CupSpawnMode, as_spawn_mode, cup_box_size, cup_rod_size

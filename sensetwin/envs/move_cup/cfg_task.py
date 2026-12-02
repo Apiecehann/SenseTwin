@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from sensetwin.robots.profiles import robot_profile
 
-from sensetwin.sim.deps import configclass
+from sensetwin.sim.backends import configclass
 from sensetwin.robots.franka import FRANKA_GRASP_READY_JOINT_POS, FRANKA_SIDE_READY_JOINT_POS
 from sensetwin.envs.appearance import AppearanceCfg, paint_entries, texture_entries
 from sensetwin.envs.cfg import EpisodeCfg, GRIPPER_JOINTS, TaskMetaCfg
@@ -180,7 +180,7 @@ class MoveCupCfg(ManipulationTaskCfg):
     # ---- scene + physics --------------------------------------------------------------------------------
     scene: MoveCupSceneCfg = MoveCupSceneCfg(
         # One environment, because that is what a *task* config describes. How many run at once is the instance's
-        # decision (`runtime.cfg.InstanceCfg.num_envs`, applied over this) and not a task's: the width is a property of
+        # decision (`sim.config.InstanceCfg.num_envs`, applied over this) and not a task's: the width is a property of
         # the GPU, and two tasks in one run cannot each own it.
         num_envs=1,
         env_spacing=2.5,

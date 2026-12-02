@@ -613,7 +613,7 @@ def _apply_mug_and_rack_finish(stage: Usd.Stage):
 
 
 def task_3d_02_hang_mug() -> BenchTaskDef:
-    from sensetwin.sim.deps.daily_product_assets import build_product, mug_geometry
+    from sensetwin.content.daily_product_assets import build_product, mug_geometry
     rack_usd = build_product("rack", "", 1.0)
     mug_usd = build_product("mug", "white", 0.55)
     mg = mug_geometry("white")

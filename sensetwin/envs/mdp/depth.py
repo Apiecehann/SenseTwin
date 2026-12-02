@@ -2,7 +2,7 @@
 import numpy as np
 import warp as wp
 
-from sensetwin.sim.deps import warp_capturable
+from sensetwin.sim.backends import warp_capturable
 from sensetwin.sensors.vision.camera import camera_entity_name
 from sensetwin.sensors.vision.camera_sample import sample_camera
 from sensetwin.envs.sensed import simulation_time

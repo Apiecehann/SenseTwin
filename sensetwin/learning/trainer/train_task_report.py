@@ -12,7 +12,7 @@ import argparse
 from typing import Any
 
 from sensetwin.learning.export import Dataset
-from sensetwin.sim.logger import RunDir, RunInfo
+from sensetwin.runtime.runlog import RunDir, RunInfo
 from sensetwin.learning.policies import CAMERA_GROUP, CheckpointIdentity, EpochReport, ModelConfigFile, Samples
 from sensetwin.learning.trainer.train_task_data import steps_per_epoch
 

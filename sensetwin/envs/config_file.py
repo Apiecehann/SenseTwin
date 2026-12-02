@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sensetwin.sim.deps.settings import ConfigFileError, build, read_settings
+from sensetwin.config.settings import ConfigFileError, build, read_settings
 from sensetwin.envs.registry import load_cfg, registration
 
 __all__ = ["TASK_KEY", "ConfigFileError", "TaskConfigFile", "load_task_config", "read_task_config"]

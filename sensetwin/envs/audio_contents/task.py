@@ -4,7 +4,7 @@ from sensetwin.envs.interfaces import Task
 from sensetwin.envs.workbench_common import workbench_spec, Conditions
 from sensetwin.envs.audio_contents.mdp import STATE_DIM, FIELDS, PARTICLE_OFFSET
 from sensetwin.envs.audio_contents.acceptance import contents_conditions
-from sensetwin.sim.deps.audio_liquid import MAX_CONTENT_PARTICLES
+from sensetwin.envs.audio_contents.liquid import MAX_CONTENT_PARTICLES
 
 
 class ContentsTask(Task):

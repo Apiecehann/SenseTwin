@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from sensetwin.assets.cache import cache_root, sha256_of
-from sensetwin.sim.deps.models import ModelConversionError, convert_model, model_format
+from sensetwin.sim.backends.models import ModelConversionError, convert_model, model_format
 
 __all__ = [
     "MARKER",

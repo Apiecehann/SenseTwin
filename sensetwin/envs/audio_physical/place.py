@@ -5,8 +5,8 @@ from dataclasses import replace
 import torch
 import warp as wp
 
-from sensetwin.sim.deps import configclass, generic_io_descriptor_warp, warp_capturable
-from sensetwin.sim.deps import ObservationTermCfg, TerminationTermCfg, UsdFileCfg
+from sensetwin.sim.backends import configclass, generic_io_descriptor_warp, warp_capturable
+from sensetwin.sim.backends import ObservationTermCfg, TerminationTermCfg, UsdFileCfg
 from sensetwin.robots.kinematics import finger_tool_point, quat_to_matrix
 from sensetwin.envs.appearance import AppearanceCfg
 from sensetwin.envs.cfg import SensorCfg, SensorsCfg, TaskMetaCfg
@@ -15,8 +15,8 @@ from sensetwin.envs.cube_plate.env import CubePlateEnv
 from sensetwin.envs.cube_plate.task import CubePlateTask
 from sensetwin.envs.cube_plate.success import place_on_plate_success
 from sensetwin.envs.cube_plate.assets import plate_usable_radius, plate_origin_to_top, CUBE_HALF_HEIGHT
-from sensetwin.envs.audio_physical.place_geometry import DISC_BEVEL, CUBE_DENSITY, DISC_DENSITY, cube_mesh, disc_mesh
-from sensetwin.envs.audio_physical.tap_geometry import mass_properties
+from sensetwin.content.audio_geometry.place import DISC_BEVEL, CUBE_DENSITY, DISC_DENSITY, cube_mesh, disc_mesh
+from sensetwin.content.audio_geometry.tap import mass_properties
 from sensetwin.envs.mdp.terminations import place_on_plate
 from sensetwin.envs.workbench_common import Conditions
 
@@ -111,7 +111,7 @@ class PlaceCfg(CubePlateCfg):
 
     def __post_init__(self):
         super().__post_init__()
-        from sensetwin.sim.deps.audio_place_assets import build_assets
+        from sensetwin.content.audio_place_assets import build_assets
         cube, plate = build_assets()
         self.scene.cube.spawn = UsdFileCfg(usd_path=cube)
         self.scene.plate.spawn = UsdFileCfg(usd_path=plate)
@@ -164,13 +164,13 @@ class PlaceEnv(CubePlateEnv):
 
     def _allocate_task_state(self):
         super()._allocate_task_state()
-        from sensetwin.sim.deps.newton_pair_force import PairNormalForce
+        from sensetwin.sim.backends.newton_pair_force import PairNormalForce
         self.place_pair = PairNormalForce(self.sim.physics_manager, ("Cube",), ("Plate",), self.num_envs, self.device)
         self.place_tool = finger_tool_point(self.scene["robot"], self.robot_profile.finger_bodies)
         self.place_lifted = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
         self.place_evidence = torch.zeros((self.num_envs, 9), device=self.device)
         if self.cfg.sensors.views:
-            from sensetwin.sim.deps.stage_tap import light_workpiece
+            from sensetwin.envs.scenes.lighting import light_workpiece
             light_workpiece(self)
 
     def _resample_task(self, env_ids):

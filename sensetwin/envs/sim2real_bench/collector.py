@@ -49,8 +49,8 @@ from sensetwin.envs.sim2real_bench.randomization import EpisodeSpec
 from sensetwin.envs.sim2real_bench.servos import AlohaBimanualServo, FrankaRobotiqServo
 from sensetwin.sensors.kinds import SensorCfg
 from sensetwin.sensors.vision.camera import camera_cfg, camera_mounts, pre_render_ovrtx_cameras
-from sensetwin.sim.deps import AssetBaseCfg, DomeLightCfg, InteractiveSceneCfg, configclass
-from sensetwin.sim.deps.newton_pair_force import PairNormalForce
+from sensetwin.sim.backends import AssetBaseCfg, DomeLightCfg, InteractiveSceneCfg, configclass
+from sensetwin.sim.backends.newton_pair_force import PairNormalForce
 
 WS_ROOT = Path(os.environ.get("WORLDSONUS_ROOT", str(REPO_ROOT / "third-party" / "worldsonus-physics")))
 MAPPER_ROOT = Path(os.environ.get("PHYSICAL_MAPPER_ROOT", str(REPO_ROOT / "third-party" / "physical-mapper")))

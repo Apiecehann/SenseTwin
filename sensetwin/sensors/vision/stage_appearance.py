@@ -51,8 +51,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sensetwin.sim.deps import AssetBaseCfg, DistantLightCfg, configclass
-from sensetwin.sim.deps.visual import author_display_color, linear_to_srgb, srgb_to_linear
+from sensetwin.sim.backends import AssetBaseCfg, DistantLightCfg, configclass
+from sensetwin.sim.backends.visual import author_display_color, linear_to_srgb, srgb_to_linear
 from sensetwin.sensors.vision.appearance import LIGHT_KINDS, LightState, MapState, PaintState, ShapeRow
 
 from sensetwin.sensors.vision.stage_appearance_draws import _TEXTURE_DIRECTORY, map_file, set_attributes, write_light_rig, write_paint, write_sky, write_texture

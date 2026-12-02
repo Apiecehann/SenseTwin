@@ -1,7 +1,7 @@
 """Four threaded legs and a dynamic furniture top (docs/02-tasks §14)."""
 
 from sensetwin.assets.cache import cache_root
-from sensetwin.sim.deps import ObservationGroupCfg, ObservationTermCfg, RewardTermCfg, RigidObjectCfg, TerminationTermCfg, UsdFileCfg, configclass, warp_mdp
+from sensetwin.sim.backends import ObservationGroupCfg, ObservationTermCfg, RewardTermCfg, RigidObjectCfg, TerminationTermCfg, UsdFileCfg, configclass, warp_mdp
 from sensetwin.robots.profiles import robot_profile
 from sensetwin.envs.appearance import AppearanceCfg
 from sensetwin.envs.bulb.cfg import RobotObsCfg

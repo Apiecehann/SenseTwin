@@ -27,7 +27,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from sensetwin.sim.deps import CollisionPropertiesCfg, ColouredCylinderCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, configclass
+from sensetwin.sim.backends import CollisionPropertiesCfg, ColouredCylinderCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, configclass
 from sensetwin.sensors.tactile.contact import FINGER_BODIES
 from sensetwin.envs.kit import CUBE_SIDE, TABLE_HEIGHT, TaskSceneCfg, contact_material, cube_object_cfg
 

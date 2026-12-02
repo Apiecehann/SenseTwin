@@ -12,7 +12,7 @@ import argparse
 import sys
 from typing import Any
 
-from sensetwin.sim.deps.settings import ConfigFileError
+from sensetwin.config.settings import ConfigFileError
 from sensetwin.learning.export import Dataset
 from sensetwin.learning.policies import ACTConfig, CheckpointIdentity, DenoiserCfg, DiffusionConfig, DP3Config, ModelConfigFile, Normalizer, ODEConfig, Samples, VLAWAMConfig, build_model
 from sensetwin.learning.trainer.train_task_args import MODEL_WIDTHS

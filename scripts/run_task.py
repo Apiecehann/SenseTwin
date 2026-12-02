@@ -97,7 +97,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sensetwin.sim.deps.app import ensure, host_run
+from sensetwin.sim.install.app import ensure, host_run
 
 # **The app half of the seam, and it runs before the stack is imported.** A run whose backend is Isaac Sim's has to be
 # *inside* that application before ``isaaclab`` (and through it ``pxr``) is imported, which is Kit's own rule rather
@@ -109,18 +109,18 @@ host_run(__file__, sys.argv[1:])
 
 import sensetwin.assets as assets
 
-from sensetwin.sim.deps.session import capability_scope
+from sensetwin.sim.install.session import capability_scope
 
 from sensetwin.sensors.vision.renderers import APP_BACKED_RENDERERS
-from sensetwin.sim.logger import MetricsRecorder
+from sensetwin.runtime.runlog import MetricsRecorder
 from sensetwin.learning.recording import RunRecorder
-from sensetwin.envs.runner.run_task_args import PRIMARY_TASK, parser, read_checkpoint, read_task_sheet, resolve_arguments
-from sensetwin.envs.runner.run_task_cameras import apply_camera_lens_flags, declared_cameras, parse_angle, parse_camera_flag, read_sensor_sheet, refuse_camera_video, report_lens_limits, resolve_cameras, resolve_run_cameras, state_observed, state_only
-from sensetwin.envs.runner.run_task_export import export_datasets, export_settings, read_export_file, write_datasets
-from sensetwin.envs.runner.run_task_loop import build_scene, open_controller, report_run, run_waves, scene_sensors
-from sensetwin.envs.runner.run_task_recording import DIAGNOSTIC_MODES, FRAME_MODES, NONE_WORD, control_rate, diagnostics_for, finish_recording, frame_scope, frame_worlds, open_recording, recording_line, records_frames, refuse_frames, start_recording, state_groups
-from sensetwin.envs.runner.run_task_setup import apply_instance, assets_report, boot_run_deps, open_run_dir, run_identity, scene_warnings, viewer_address, write_run_record
-from sensetwin.envs.runner.run_task_trials import incomplete_line, open_trials, run_exit_code, trial_budget, trial_line, trial_plan_for
+from sensetwin.runtime.runner.run_task_args import PRIMARY_TASK, parser, read_checkpoint, read_task_sheet, resolve_arguments
+from sensetwin.runtime.runner.run_task_cameras import apply_camera_lens_flags, declared_cameras, parse_angle, parse_camera_flag, read_sensor_sheet, refuse_camera_video, report_lens_limits, resolve_cameras, resolve_run_cameras, state_observed, state_only
+from sensetwin.runtime.runner.run_task_export import export_datasets, export_settings, read_export_file, write_datasets
+from sensetwin.runtime.runner.run_task_loop import build_scene, open_controller, report_run, run_waves, scene_sensors
+from sensetwin.runtime.runner.run_task_recording import DIAGNOSTIC_MODES, FRAME_MODES, NONE_WORD, control_rate, diagnostics_for, finish_recording, frame_scope, frame_worlds, open_recording, recording_line, records_frames, refuse_frames, start_recording, state_groups
+from sensetwin.runtime.runner.run_task_setup import apply_instance, assets_report, boot_run_deps, open_run_dir, run_identity, scene_warnings, viewer_address, write_run_record
+from sensetwin.runtime.runner.run_task_trials import incomplete_line, open_trials, run_exit_code, trial_budget, trial_line, trial_plan_for
 
 PLAY_TASK = "SenseTwin-MoveCup-Play-v0"
 

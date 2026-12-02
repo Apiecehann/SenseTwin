@@ -2,7 +2,7 @@
 
 import torch
 import warp as wp
-from sensetwin.sim.deps import generic_io_descriptor_warp, warp_capturable
+from sensetwin.sim.backends import generic_io_descriptor_warp, warp_capturable
 from sensetwin.envs.workbench_common import finish_when_held
 from sensetwin.envs.audio_motion.acceptance import motion_conditions
 from sensetwin.robots.kinematics import quat_to_matrix

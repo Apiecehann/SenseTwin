@@ -38,7 +38,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from sensetwin.sim.deps.settings import ConfigFileError, build, read_settings
+from sensetwin.config.settings import ConfigFileError, build, read_settings
 from sensetwin.learning.export.representations import ActionRepresentation
 from sensetwin.learning.export.spaces import ActionSpace
 from sensetwin.learning.export.writers import WRITERS

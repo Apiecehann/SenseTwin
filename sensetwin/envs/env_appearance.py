@@ -49,7 +49,7 @@ class _AppearanceDraw:
             ValueError: If a world is not one of the environment's.
         """
         if generator is not None and getattr(self,"_scenery_installed",False):
-            from sensetwin.envs.scenery import draw_scenery
+            from sensetwin.envs.scenes.scenery import draw_scenery
             draw_scenery(self,generator,list(range(self.num_envs)) if worlds is None else self._checked_worlds(worlds))
         cfg = self._appearance_cfg
         if cfg is None:

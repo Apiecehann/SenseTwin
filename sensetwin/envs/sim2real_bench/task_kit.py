@@ -8,7 +8,7 @@ from typing import Any, Callable
 import numpy as np
 import torch
 
-from sensetwin.sim.deps import RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg
+from sensetwin.sim.backends import RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg
 from sensetwin.envs.kit import contact_material
 
 

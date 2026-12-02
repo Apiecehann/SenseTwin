@@ -14,7 +14,7 @@ import math
 from collections.abc import Sequence
 from typing import Any
 
-from sensetwin.sim.deps import AssetBaseCfg, DistantLightCfg, configclass
+from sensetwin.sim.backends import AssetBaseCfg, DistantLightCfg, configclass
 from sensetwin.sensors.vision.appearance import LIGHT_KINDS
 from sensetwin.sensors.vision.stage_appearance_names import SPOT_CONE_HALF_ANGLE_DEG, STAGE_RIG_FIELD_PREFIX, STAGE_RIG_ROOT
 

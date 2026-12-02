@@ -31,11 +31,11 @@ import warp as wp
 if TYPE_CHECKING:
     from isaaclab.assets.articulation import Articulation
 
-from sensetwin.sim.deps import ActionTerm, ActionTermCfg, configclass, resolve_matching_names_values
+from sensetwin.sim.backends import ActionTerm, ActionTermCfg, configclass, resolve_matching_names_values
 import sensetwin.envs.mdp.state as st
 
 if TYPE_CHECKING:
-    from sensetwin.sim.deps import ManagerBasedEnvWarp
+    from sensetwin.sim.backends import ManagerBasedEnvWarp
 
 __all__ = ["GripperWidthAction", "GripperWidthActionCfg"]
 

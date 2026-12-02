@@ -21,7 +21,7 @@ from typing import Any
 import numpy as np
 import torch
 
-from sensetwin.sim.deps import SensorBaseCfg, configclass, resolve_symbol
+from sensetwin.sim.backends import SensorBaseCfg, configclass, resolve_symbol
 from sensetwin.sensors.kinds import AUDIO_FIELDS, ROLE_OBSERVE, ROLE_RECORD, SensorCfg, SensorKind
 
 __all__ = [

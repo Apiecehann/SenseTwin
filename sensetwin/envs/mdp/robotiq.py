@@ -2,7 +2,7 @@
 
 import math
 import warp as wp
-from sensetwin.sim.deps import configclass
+from sensetwin.sim.backends import configclass
 from sensetwin.envs.mdp.actions import GripperWidthAction, GripperWidthActionCfg
 
 

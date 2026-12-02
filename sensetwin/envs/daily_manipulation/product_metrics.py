@@ -1,6 +1,6 @@
 """Containment in approved handle apertures and plate wells (tasks §52)."""
 import torch
-from sensetwin.sim.deps.daily_product_assets import mug_geometry, peg_geometry
+from sensetwin.content.daily_product_assets import mug_geometry, peg_geometry
 
 EXTRA_FIELDS = ('actual_peg_id', 'plate_margin', 'table_force', 'peg_0_force', 'peg_1_force',
                 'peg_2_force', 'peg_3_force', 'peg_4_force', 'peg_5_force', 'actual_route_side')
@@ -85,7 +85,7 @@ def _collection_state(env, out):
     wp.to_torch(out).copy_(torch.cat(values, dim=1))
 
 
-from sensetwin.sim.deps import generic_io_descriptor_warp, warp_capturable
+from sensetwin.sim.backends import generic_io_descriptor_warp, warp_capturable
 from sensetwin.envs.daily_manipulation.rigid_mdp import STATE_DIM
 
 

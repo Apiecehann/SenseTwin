@@ -3,13 +3,13 @@
 import torch
 import warp as wp
 
-from sensetwin.sim.deps import configclass, generic_io_descriptor_warp, warp_capturable
-from sensetwin.sim.deps import ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, UsdFileCfg
+from sensetwin.sim.backends import configclass, generic_io_descriptor_warp, warp_capturable
+from sensetwin.sim.backends import ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, UsdFileCfg
 from sensetwin.robots.kinematics import quat_to_matrix
 from sensetwin.envs.audio_motion.cfg import CollideCfg as BaseCollideCfg
 from sensetwin.envs.audio_physical.cfg import ObservationsCfg
 from sensetwin.envs.audio_physical.env import AudioPhysicalEnv
-from sensetwin.envs.audio_motion.collide_geometry import BLOCKS, block_geometry
+from sensetwin.content.audio_geometry.collide import BLOCKS, block_geometry
 from sensetwin.envs.cfg import EpisodeCfg, SensorCfg, SensorsCfg
 from sensetwin.envs.interfaces import Task
 from sensetwin.envs.workbench_common import Conditions, finish_when_held, workbench_spec
@@ -103,8 +103,8 @@ class CollideCfg(BaseCollideCfg):
 
     def __post_init__(self):
         super().__post_init__()
-        from sensetwin.sim.deps.audio_collide_assets import build_assets
-        from sensetwin.sim.deps.newton_audio_tap import configure
+        from sensetwin.content.audio_collide_assets import build_assets
+        from sensetwin.sim.backends.newton_audio_tap import configure
         for name, path in build_assets().items():
             getattr(self.scene, name).spawn = UsdFileCfg(usd_path=path)
         self.meta.version = "0.2.0"
@@ -138,22 +138,22 @@ class CollideEnv(AudioPhysicalEnv):
     def __init__(self, cfg, **kwargs):
         if cfg.scene.num_envs != 1:
             raise ValueError("released collision currently requires num_envs=1")
-        from sensetwin.sim.deps.newton_audio_collide import CollisionContactMeter
+        from sensetwin.sim.backends.newton_audio_collide import CollisionContactMeter
         if cfg.sensors.views:
-            from sensetwin.sim.deps.audio_tap_assets import require_maps
+            from sensetwin.content.audio_tap_assets import require_maps
             require_maps()
         self.collision_meter = CollisionContactMeter()
         super().__init__(cfg, **kwargs)
 
     def _allocate_task_state(self):
         super()._allocate_task_state()
-        from sensetwin.sim.deps.newton_pair_force import PairNormalForce
+        from sensetwin.sim.backends.newton_pair_force import PairNormalForce
         self.robot_contact = PairNormalForce(self.sim.physics_manager,
             ("AudioSpecimen", "AudioSupport"), ("/Robot/",), self.num_envs, self.device)
         self.collision_evidence = torch.zeros((self.num_envs, len(EVIDENCE_FIELDS)), device=self.device)
         self.initial_receiver = torch.zeros((self.num_envs, 3), device=self.device)
         if self.cfg.sensors.views:
-            from sensetwin.sim.deps.stage_tap import light_workpiece
+            from sensetwin.envs.scenes.lighting import light_workpiece
             light_workpiece(self)
 
     def _resample_task(self, env_ids):
@@ -165,5 +165,5 @@ class CollideEnv(AudioPhysicalEnv):
 
     def close(self):
         super().close()
-        from sensetwin.sim.deps.newton_audio_tap import manager_class
+        from sensetwin.sim.backends.newton_audio_tap import manager_class
         manager_class().meter = None

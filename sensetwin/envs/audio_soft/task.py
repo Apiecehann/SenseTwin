@@ -4,7 +4,7 @@ from sensetwin.envs.interfaces import Task
 from sensetwin.envs.workbench_common import workbench_spec, Conditions
 from sensetwin.envs.audio_soft.mdp import STATE_DIM, FIELDS, PARTICLE_OFFSET
 from sensetwin.envs.audio_soft.acceptance import soft_conditions
-from sensetwin.sim.deps.newton_audio_soft import MAX_PARTICLES
+from sensetwin.sensors.tactile.backends.newton_audio_soft import MAX_PARTICLES
 
 
 class SoftTask(Task):

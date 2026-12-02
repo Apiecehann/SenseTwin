@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import warp as wp
 
-from sensetwin.sim.deps import SceneEntityCfg, generic_io_descriptor_warp
+from sensetwin.sim.backends import SceneEntityCfg, generic_io_descriptor_warp
 import sensetwin.envs.mdp.state as st
 from sensetwin.envs.mdp.robotiq import gripper_position_warp
 

@@ -1,31 +1,93 @@
-# SenseTwin Five-Layer Architecture
+# SenseTwin Architecture
 
-`sensetwin/` is organized into five clean domain layers with unidirectional dependencies:
+SenseTwin is organized by ownership. `runtime` owns the shared execution path. The canonical simulation, content, and environment boundaries are enforced by AST tests; CLI-oriented learning tooling that still imports runtime or environments is shown as transitional.
 
-1. **`sensetwin.sim`** (`deps/`, `runtime/`, `logger/`):
-   Owns Isaac Lab & cuRobo provisioning, **Newton 1.6** Featherstone rigid-body + **VBD tetrahedral soft-body** coupling (`newton_reaction.py`), multi-physics solvers (cloth, MPM/PBD deformables, fluids, granular media), USD conversion, and batched GPU rollout execution.
-2. **`sensetwin.robots`**:
-   Owns calibrated digital-twin manipulators across **Franka** (`franka_robotiq_gelsight`, `franka_robotiq_xense`, `franka_panda`), **Flexiv** (`flexiv_rizon4_gelsight`, `flexiv_rizon4_xense`), and **Bimanual ALOHA 2** (`aloha_vx300s_gelsight`, `aloha_vx300s_xense`, `aloha_vx300s`), forward/inverse kinematics, cuRobo motion planning, and `.usdc` assembly builders.
-3. **`sensetwin.sensors`** (`vision/`, `geometry/`, `tactile/`, `audio/`):
-   Owns multi-lens 2D camera optics (`perspective`, `fisheye_equidistant`, `fisheye_equisolid`, `fisheye_stereographic`, `panoramic`, `orthographic`), simulated Intel RealSense stereo IR depth (`D435i` / `D405`), workspace-cropped fused 3D point clouds & `10 mm` / `8 mm` voxel grids, VBD elastomer pads + GPU-Taxim optical tactile rendering (`GelSight Mini` & `XenseWS`), and real-time physics-driven contact audio.
-4. **`sensetwin.envs`** (`sim2real_bench/`, `sonic_bench/`, `audio_*`, `controllers/`):
-   Owns **SenseTwin-Bench** (26 manipulation tasks across **Geometric**, **Tactile**, **Acoustic**, and **Omni-Modal** tracks), **SenseTwin-SonicBench** (91 physical-acoustic scenes / 348 controlled variants across `P1–P7` plus 26 `SenseTwin-Sonic-*-v0` GPU environments), and core `SenseTwin-*-v0` skill environments.
-5. **`sensetwin.learning`** (`policies/`, `scaling/`, `recording/`, `export/`, `visualization/`):
-   Owns step-aligned `EpisodeRecorder`, HDF5 / Zarr / LeRobot dataset writers, multimodal encoders, the **Observation Scaling Law** probing suite (`sensetwin.learning.scaling`), and all five policy families (**ACT**, **DP**, **DP3**, **ODE-Policy**, **VLA / WAM**). Model inference and action-chunk execution are separate: a policy predicts `M` steps, while `ActionPrefixExecutor` executes the first `N` steps before the next prediction. The same executor drives simulation and `real_world/` deployment.
+```mermaid
+flowchart TD
+  CLI[scripts and console entry points] --> RUNTIME[runtime]
+  CLI --> TOOLING[learning trainer, video and visualization]
+  RUNTIME --> ENVS[envs]
+  RUNTIME --> POLICY[learning policies and export]
+  RUNTIME --> REC[learning.recording]
+  RUNTIME --> ASSETS[assets]
+  RUNTIME --> CONFIG[config]
+  ENVS --> CONTENT[content]
+  ENVS --> ROBOTS[robots]
+  ENVS --> SENSORS[sensors]
+  ENVS --> ASSETS
+  ENVS --> CONFIG
+  CONTENT --> ASSETS
+  CONTENT --> SIM[sim]
+  ROBOTS --> ASSETS
+  ROBOTS --> SIM
+  SENSORS --> CONFIG
+  SENSORS --> SIM
+  SIM --> STACK[IsaacLab, Newton, Warp, OVRTX]
+  TOOLING -.transitional imports.-> RUNTIME
+  TOOLING -.transitional imports.-> ENVS
+  LEGACY[legacy import shims] -.forward.-> SIM
+  LEGACY -.forward.-> RUNTIME
+  LEGACY -.forward.-> REC
+```
 
-## Tactile frame boundary
+## Ownership
 
-`TactileFrame` is the image contract shared by simulation and the real robot. It contains only the final `(H, W, 3)` RGB image, because GelSight Mini and XenseWS expose an optical image to the host.
+| Module | Owns |
+|---|---|
+| `sensetwin.config` | Typed loading of YAML settings without importing tasks, policies, or simulation. |
+| `sensetwin.assets` | Asset manifests, cache state, and path resolution. |
+| `sensetwin.sim` | Dependency installation, runtime probing, process-level simulation configuration, physics and rendering backends, and Stage lifecycle. |
+| `sensetwin.content` | Reusable procedural USD, scene decoration, object appearance, and geometry generation. |
+| `sensetwin.robots` | Robot profiles, USD assembly, kinematics, and motion-planning adapters. |
+| `sensetwin.sensors` | Camera, depth, tactile, and audio sensor contracts and implementation backends. |
+| `sensetwin.envs` | Task contracts, task-specific physics, scene selection, and scene assembly from content. |
+| `sensetwin.runtime` | CLI adaptation, run plans, trial assignment, environment lifecycle, diagnostics, recording adapters, and run logs. |
+| `sensetwin.learning.recording` | Archive schema, writers, readers, and persistent data formats, without live environment access. |
+
+The architecture tests currently enforce three hard rules: canonical simulation code does not import higher layers, content does not select tasks or execute runs, and environments do not import runtime. Learning trainer, video, and visualization packages remain top-level CLI consumers and are not yet part of the canonical downward-only graph.
+
+## Control Flow
+
+```mermaid
+sequenceDiagram
+  participant CLI as scripts
+  participant RT as runtime
+  participant SIM as sim
+  participant ENV as envs
+  participant STORE as learning.recording
+  CLI->>RT: parse arguments and build a run plan
+  RT->>SIM: boot dependencies and apply InstanceCfg
+  RT->>ENV: build the selected task and scene
+  loop control step
+    RT->>ENV: controller action and environment step
+    ENV-->>RT: observations, sensors, outcomes
+    RT->>STORE: adapted recording rows and frames
+  end
+```
+
+The live-environment boundary is explicit: runtime adapters read environment, sensor, controller, and diagnostic state; `learning.recording` only receives already-converted values.
+
+## Policy Execution
+
+Model inference and action-chunk execution are separate contracts. A policy predicts `M` steps, while `ActionPrefixExecutor` executes the configured prefix before the next prediction. The simulator and `real_world/` deployment share that executor and its default `ceil(M / 2)` execution steps; both values are invariants of the current public contract.
+
+## Tactile Frame Boundary
+
+`TactileFrame` remains the image contract shared by simulation and the real robot. It contains one final `(H, W, 3)` RGB image because GelSight Mini and XenseWS expose an optical image to the host.
 
 ```mermaid
 flowchart LR
   S[simulation pad and object state] --> R[one SimTactileRead]
   R --> F[TactileFrame RGB]
-  R --> D[depth, marker flow, metrics]
+  R --> D[depth, marker flow and metrics]
   I[real tactile image] --> F
-  F --> O[tactile:pad observations]
-  D --> X[tactile_depth and diagnostics]
-  O --> T[dataset and policy]
+  F --> O[tactile pad observations]
+  D --> X[tactile depth and diagnostics]
+  O --> T[datasets and policies]
 ```
 
-Simulation diagnostics are derived from the same captured state as their `TactileFrame`; they are never reconstructed by a second read. The real path has no simulated depth, marker geometry, or metrics. Dataset storage keeps the existing RGB and depth keys unchanged.
+Simulation diagnostics are derived from the same captured state as their `TactileFrame`; they are never reconstructed by a second simulation read. The real path has no simulated depth, marker geometry, or metrics. Existing RGB and depth dataset keys remain unchanged.
+
+## Compatibility
+
+The first boundary-isolation release keeps explicit forwarding modules for `sensetwin.sim.deps`, `sensetwin.sim.runtime`, `sensetwin.sim.logger`, `sensetwin.envs.runner`, `sensetwin.envs.env_scene`, and `sensetwin.envs.scenery`. See [the compatibility contract](sim/compatibility.md).

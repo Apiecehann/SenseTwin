@@ -27,7 +27,7 @@ from typing import Any, Sequence
 import numpy as np
 import torch
 
-from sensetwin.sim.deps.torch_runtime import solve_linear_system
+from sensetwin.sim.backends.torch_runtime import solve_linear_system
 
 __all__ = [
     "ToolPoint",

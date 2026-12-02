@@ -20,7 +20,7 @@ from __future__ import annotations
 import sys
 from typing import Any
 
-from sensetwin.sim.deps import NewtonVisualizerCfg, RerunVisualizerCfg, ViserVisualizerCfg
+from sensetwin.sim.backends import NewtonVisualizerCfg, RerunVisualizerCfg, ViserVisualizerCfg
 
 __all__ = [
     "FRAMING",

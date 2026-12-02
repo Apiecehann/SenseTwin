@@ -1,8 +1,8 @@
 """Bind approved products after configuration overrides are resolved (tasks §52)."""
 import math
 import numpy as np
-from sensetwin.sim.deps import RigidObjectCfg, RigidBodyPropertiesCfg, UsdFileCfg, MassPropertiesCfg
-from sensetwin.sim.deps.daily_product_assets import build_product, mug_geometry, peg_geometry
+from sensetwin.sim.backends import RigidObjectCfg, RigidBodyPropertiesCfg, UsdFileCfg, MassPropertiesCfg
+from sensetwin.content.daily_product_assets import build_product, mug_geometry, peg_geometry
 
 
 def product(name, kind, variant, position, fixed, mass_multiplier):
@@ -47,7 +47,7 @@ def bind_products(cfg):
         if getattr(cfg, 'interaction', None) == 'charger' and (cfg.support_xy or cfg.support_yaw):
             bind_charger_socket(cfg)
         return
-    from sensetwin.sim.deps import ObservationTermCfg
+    from sensetwin.sim.backends import ObservationTermCfg
     from sensetwin.envs.daily_manipulation.product_metrics import collection_state, pick_collection_state
     cfg.observations.privileged.scene_state = ObservationTermCfg(
         func=pick_collection_state if cfg.interaction=='pick_place' else collection_state)

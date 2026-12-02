@@ -2,7 +2,7 @@ from sensetwin.paths import REPO_ROOT
 """A passive revolute joint operated by the shared Franka."""
 
 from pathlib import Path
-from sensetwin.sim.deps import configclass, ArticulationCfg, ImplicitActuatorCfg, UsdFileCfg, ObservationTermCfg, TerminationTermCfg
+from sensetwin.sim.backends import configclass, ArticulationCfg, ImplicitActuatorCfg, UsdFileCfg, ObservationTermCfg, TerminationTermCfg
 from sensetwin.envs.drawer.cfg import DrawerCfg, DrawerSceneCfg, ObservationsCfg, StateCfg, TerminationsCfg
 from sensetwin.envs.cfg import TaskMetaCfg, EpisodeCfg
 from sensetwin.envs.audio_hinge.mdp import hinge_state, hinge_success
