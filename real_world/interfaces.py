@@ -27,7 +27,8 @@ class RealRGBDCamera(Protocol):
 
 @runtime_checkable
 class RealTactileSensor(Protocol):
-    """Protocol implemented by GelSight Mini (`640x480`) or OpenViTac XenseWS (`400x700`) readers."""
+    """Protocol implemented by GelSight Mini or XenseWS image readers."""
+
     def read_tactile_rgb(self) -> np.ndarray:
-        """Return `(H, W, 3)` `uint8` RGB tactile frame."""
+        """Return one `(H, W, 3)` `uint8` image; deployment wraps it once."""
         ...

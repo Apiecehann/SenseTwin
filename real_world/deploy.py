@@ -13,6 +13,7 @@ from real_world.interfaces import RealRGBDCamera, RealRobotArm, RealTactileSenso
 from real_world.specs import CameraCalibration, RealObservationFrame
 from sensetwin.learning.policies.checkpoint import identity_of, load_checkpoint, load_policy
 from sensetwin.learning.policies.encoders import CAMERA_GROUP
+from sensetwin.sensors.tactile.tactile_frame import TactileFrame
 
 
 class RealWorldPolicyRunner:
@@ -53,14 +54,17 @@ class RealWorldPolicyRunner:
             c_rgb, c_dep = cam.read_rgbd()
             rgb[name] = c_rgb
             depth[name] = c_dep
-        tac = {name: sensor.read_tactile_rgb() for name, sensor in self.tactile_pads.items()}
+        tactile = {
+            name: TactileFrame(rgb=sensor.read_tactile_rgb())
+            for name, sensor in self.tactile_pads.items()
+        }
         return RealObservationFrame(
             timestamp_s=time.monotonic(),
             joint_pos=q,
             gripper_width=grip,
             rgb=rgb,
             depth_m=depth,
-            tactile_rgb=tac,
+            tactile=tactile,
             jaw_wrench_6d=jaw_wrench_6d,
             audio_mel=audio_mel,
         )

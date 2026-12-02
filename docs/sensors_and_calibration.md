@@ -33,6 +33,10 @@ Each tactile finger pad is coupled to physical contact mechanics (`85 kPa` silic
 
 ---
 
+`TactileFrame` is the common image boundary: real sensors return one RGB image per pad because the hardware exposes no independent depth or marker channel. Simulation additionally returns `TactileDiagnostics` from the same captured pad state and optical evaluation. Those diagnostics may contain depth, marker flow, and measured metrics, but they are not real-sensor observations and are not synthesized on hardware.
+
+One cached `SimTactileRead` serves all RGB, depth, marker, and metric consumers in a physics step. This keeps the final image and every diagnostic value attributable to one state snapshot and avoids repeating the calibrated optical render.
+
 ## 4. Real-Time Physics-Driven Contact Audio (`sensetwin.sensors.audio`)
 
 Normal forces, tangential slip velocities, discrete contact impulses, granular collisions, and fluid fill levels stream directly from the physics step into causal `48 kHz` acoustic synthesis and `64-bin` Log-Mel spectrograms:

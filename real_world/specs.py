@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import numpy as np
 
+from sensetwin.sensors.tactile.tactile_frame import TactileFrame
+
 
 @dataclass(frozen=True, slots=True)
 class CameraCalibration:
@@ -21,7 +23,7 @@ class RealObservationFrame:
     gripper_width: float                                 # scalar [m] or normalized [0, 1]
     rgb: dict[str, np.ndarray] = field(default_factory=dict)       # view -> (H, W, 3) uint8 RGB
     depth_m: dict[str, np.ndarray] = field(default_factory=dict)   # view -> (H, W) float32 meters
-    tactile_rgb: dict[str, np.ndarray] = field(default_factory=dict)  # pad_left/pad_right -> (Ht, Wt, 3) uint8
+    tactile: dict[str, TactileFrame] = field(default_factory=dict)
     jaw_wrench_6d: np.ndarray | None = None              # (6,) float32 [N, N*m]
     audio_mel: np.ndarray | None = None                  # (64, F) float32 causal Log-Mel
 
