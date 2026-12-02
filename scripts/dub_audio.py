@@ -208,7 +208,8 @@ def run(cfg_path: Path):
     out_mp4 = Path(req.get("out_mp4") or (out_dir / "video_dubbed.mp4"))
     subprocess.run(
         [
-            "ffmpeg", "-nostdin", "-y", "-loglevel", "error",
+            (__import__("shutil").which("ffmpeg") or __import__("imageio_ffmpeg").get_ffmpeg_exe()),
+            "-nostdin", "-y", "-loglevel", "error",
             "-i", str(video_path), "-i", str(wav_out),
             "-map", "0:v:0", "-map", "1:a:0",
             "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", "-ar", "48000",

@@ -277,8 +277,9 @@ class Mp4PipeWriter:
     def __init__(self, path: Path, width: int, height: int, fps: int = 30):
         self.path = path
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        ffmpeg_bin = __import__("shutil").which("ffmpeg") or __import__("imageio_ffmpeg").get_ffmpeg_exe()
         cmd = [
-            "ffmpeg", "-y", "-loglevel", "error",
+            ffmpeg_bin, "-y", "-loglevel", "error",
             "-f", "rawvideo", "-vcodec", "rawvideo",
             "-pix_fmt", "rgb24", "-s", f"{width}x{height}", "-r", str(fps),
             "-i", "-",

@@ -203,7 +203,8 @@ def build_physical_reference(task_dir: Path, gains: dict[str, float], bank: dict
 def mux_mp4(video_silent: Path, wav_path: Path, out_mp4: Path, duration_s: float):
     subprocess.run(
         [
-            "ffmpeg", "-nostdin", "-y", "-loglevel", "error",
+            (__import__("shutil").which("ffmpeg") or __import__("imageio_ffmpeg").get_ffmpeg_exe()),
+            "-nostdin", "-y", "-loglevel", "error",
             "-i", str(video_silent),
             "-i", str(wav_path),
             "-map", "0:v:0", "-map", "1:a:0",

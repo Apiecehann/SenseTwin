@@ -40,6 +40,6 @@ All single-modality subspace probes, cross-modal alignment metrics, and cumulati
 
 ```bash
 # Run on a collected SenseTwin HDF5 dataset or run deterministic 4-modality scaling self-test
-.venv/bin/python scripts/eval_scaling.py --dataset outputs/peginsert_gelsight/dataset/franka_robotiq_gelsight.h5 --out outputs/scaling_report
+.venv/bin/python scripts/eval_scaling.py --dataset outputs/cubeplate_gelsight/dataset/franka_robotiq_gelsight.h5 --out outputs/scaling_report
 .venv/bin/python scripts/eval_scaling.py --self-test --out outputs/scaling_selftest
 ```
