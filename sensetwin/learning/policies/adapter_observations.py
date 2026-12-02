@@ -212,8 +212,11 @@ class _ObservationsMixin:
                 raise ValueError(f"required sensed group {name!r} is absent; environment observes no {name} group")
 
             import numpy as np
-            from sensetwin.envs.sensed import capture_multiview_3d, jaw_forces_6d, read_sensed, sensed_specs
-            from sensetwin.sensors.geometry.geometry_3d import DEFAULT_WORKSPACE_BOUNDS, farthest_point_sample, voxelize_pointcloud
+            from sensetwin.envs.sensed import (
+                jaw_forces_6d,
+                read_sensed,
+                sensed_specs,
+            )
 
             entries = self.model.sensors.inputs(name)
             selected = tuple(entry.source for entry in entries)
@@ -237,48 +240,71 @@ class _ObservationsMixin:
                 stacked = np.stack(per_src, axis=1)  # (E, K, H, W, C)
                 arrays[name] = torch.from_numpy(np.ascontiguousarray(stacked)).to(target_device)
             elif name in ("pointcloud_fused", "voxels"):
-                # Deduplicate multi-view 3D fusion across `pointcloud_fused` and `voxels` on the same step
-                fused_cache = live_sensed_cache.setdefault("_fused_pc_cache", {})
+                captures = live_sensed_cache.get("_pointcloud_captures")
+                if captures is None:
+                    captures = self._capture_live_3d(
+                        env,
+                        live_sensed_cache,
+                    )
+                    live_sensed_cache["_pointcloud_captures"] = captures
                 if name == "pointcloud_fused":
-                    n_pts = int(entries[0].option_map().get("num_points", 512)) if entries else 512
-                    batch_pcs = []
-                    for e in range(num_envs):
-                        pc_dense = fused_cache.get(e)
-                        if pc_dense is None:
-                            _, pc_dense, _ = capture_multiview_3d(
-                                env, env_index=e, sensed=live_sensed_cache,
-                                bounds=DEFAULT_WORKSPACE_BOUNDS, voxel_leaf_m=0.005, compute_voxels=False,
-                            )
-                            fused_cache[e] = pc_dense
-                        if pc_dense.num_points > 0:
-                            sel = farthest_point_sample(pc_dense.xyz, n_pts, seed=0)
-                            arr_e = np.concatenate(
-                                [pc_dense.xyz[sel].astype(np.float32), pc_dense.rgb[sel].astype(np.float32) / 255.0],
-                                axis=-1,
-                            )
-                        else:
-                            arr_e = np.zeros((n_pts, 6), dtype=np.float32)
-                        batch_pcs.append(arr_e)
-                    stacked = np.stack(batch_pcs, axis=0)[:, None, :, :]  # (E, 1, N, 6)
+                    points = [item.points for item in captures]
+                    if any(item is None for item in points):
+                        raise ValueError(
+                            "point-cloud capture returned no points"
+                        )
+                    stacked = np.stack(points, axis=0)[:, None, :, :]
                     arrays[name] = torch.from_numpy(np.ascontiguousarray(stacked)).to(target_device)
                 else:
-                    vs = float(entries[0].option_map().get("voxel_size_m", 0.010)) if entries else 0.010
-                    batch_vox = []
-                    for e in range(num_envs):
-                        pc_dense = fused_cache.get(e)
-                        if pc_dense is None:
-                            _, pc_dense, vg = capture_multiview_3d(
-                                env, env_index=e, sensed=live_sensed_cache,
-                                bounds=DEFAULT_WORKSPACE_BOUNDS, voxel_leaf_m=0.005, voxel_size_m=vs, compute_voxels=True,
-                            )
-                            fused_cache[e] = pc_dense
-                        else:
-                            vg = voxelize_pointcloud(pc_dense, voxel_size_m=vs, bounds=DEFAULT_WORKSPACE_BOUNDS)
-                        assert vg is not None
-                        batch_vox.append(vg.to_dense(include_rgb=True))
+                    batch_vox = [item.voxel_volume for item in captures]
+                    if any(item is None for item in batch_vox):
+                        raise ValueError("voxel capture returned no grids")
                     stacked = np.stack(batch_vox, axis=0)[:, None, ...]  # (E, 1, Vx, Vy, Vz, 4)
                     arrays[name] = torch.from_numpy(np.ascontiguousarray(stacked)).to(target_device)
             elif name == "force":
                 f_arr = jaw_forces_6d(env)[:, None, :]  # (E, 1, 6) unified [left_xyz, right_xyz]
                 arrays[name] = torch.from_numpy(np.ascontiguousarray(f_arr)).to(target_device)
         return arrays
+
+    def _capture_live_3d(
+        self,
+        env: Any,
+        sensed: dict[str, dict],
+    ) -> tuple[Any, ...]:
+        from sensetwin.envs.pointcloud_capture import (
+            capture_pointclouds,
+        )
+        from sensetwin.sensors.geometry.geometry_3d import (
+            DEFAULT_WORKSPACE_BOUNDS,
+        )
+
+        groups = set(self.sensor_groups)
+        point_count = None
+        if "pointcloud_fused" in groups:
+            entries = self.model.sensors.inputs("pointcloud_fused")
+            point_count = (
+                int(entries[0].option_map().get("num_points", 512))
+                if entries
+                else 512
+            )
+        voxel_size = None
+        if "voxels" in groups:
+            entries = self.model.sensors.inputs("voxels")
+            voxel_size = (
+                float(
+                    entries[0].option_map().get(
+                        "voxel_size_m",
+                        0.010,
+                    )
+                )
+                if entries
+                else 0.010
+            )
+        return capture_pointclouds(
+            env,
+            tuple(range(int(env.num_envs))),
+            sensed=sensed,
+            num_points=point_count,
+            voxel_size_m=voxel_size,
+            bounds=DEFAULT_WORKSPACE_BOUNDS,
+        )

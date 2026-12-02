@@ -195,8 +195,14 @@ def run_multimodal_lab(args: argparse.Namespace) -> dict[str, Any]:
     from sensetwin.runtime.record import EpisodeRecorder
     from sensetwin.runtime.trial_reset import reset_trials
     from sensetwin.runtime.trials import TrialPlan
+    from sensetwin.envs.pointcloud_capture import capture_pointclouds
     from sensetwin.envs.registry import load_cfg, load_env, register_all
-    from sensetwin.envs.sensed import capture_multiview_3d, jaw_forces_6d, read_sensed, sensed_specs, simulation_time
+    from sensetwin.envs.sensed import (
+        jaw_forces_6d,
+        read_sensed,
+        sensed_specs,
+        simulation_time,
+    )
 
     register_all()
     t_start = time.monotonic()
@@ -373,9 +379,10 @@ def run_multimodal_lab(args: argparse.Namespace) -> dict[str, Any]:
             t_row = np.array([now, now, now, 1.0], dtype=np.float64)
             p_row = np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], dtype=np.float32)
 
-            for e in range(num_envs):
-                if not active[e]:
-                    continue
+            active_envs = [
+                env_id for env_id in range(num_envs) if active[env_id]
+            ]
+            for e in active_envs:
                 for k, sample in sensed.items():
                     sensed_buf[e][k]["values"].append(sample["values"][e].copy())
                     sensed_buf[e][k]["timing"].append(sample["timing"][e].copy())
@@ -387,34 +394,44 @@ def run_multimodal_lab(args: argparse.Namespace) -> dict[str, Any]:
                 force_t[e].append(t_row.copy())
                 force_p[e].append(p_row.copy())
 
-                views_3d, pc_dense, vg_step = capture_multiview_3d(
-                    env,
-                    env_index=e,
-                    sensed=sensed,
-                    bounds=DEFAULT_WORKSPACE_BOUNDS,
-                    voxel_leaf_m=0.005,
-                    voxel_size_m=float(args.voxel_size_mm) * 1e-3,
-                    compute_voxels=bool(args.export_dense_voxel_h5),
-                )
-                if pc_dense.num_points > 0:
-                    sel = farthest_point_sample(pc_dense.xyz, int(args.fps_points), seed=0)
-                    pc_fps_arr = np.concatenate(
-                        [pc_dense.xyz[sel].astype(np.float32), pc_dense.rgb[sel].astype(np.float32) / 255.0],
-                        axis=-1,
+            voxel_size = (
+                float(args.voxel_size_mm) * 1e-3
+                if args.export_dense_voxel_h5
+                else None
+            )
+            captures = capture_pointclouds(
+                env,
+                active_envs,
+                sensed=sensed,
+                num_points=int(args.fps_points),
+                voxel_size_m=voxel_size,
+                bounds=DEFAULT_WORKSPACE_BOUNDS,
+                retain_dense=(0,) if 0 in active_envs else (),
+            )
+            for capture in captures:
+                e = capture.env_index
+                if capture.points is None:
+                    raise RuntimeError(
+                        "point-cloud capture returned no samples"
                     )
-                else:
-                    pc_fps_arr = np.zeros((int(args.fps_points), 6), dtype=np.float32)
-                fps_pc_buf[e].append(pc_fps_arr)
+                fps_pc_buf[e].append(capture.points)
                 fps_pc_t[e].append(t_row.copy())
                 env_orig_e = env.scene.env_origins[e].detach().cpu().numpy().astype(np.float32) if hasattr(env.scene, "env_origins") else np.zeros(3, dtype=np.float32)
                 p_env_row = np.array([env_orig_e[0], env_orig_e[1], env_orig_e[2], 0.0, 0.0, 0.0, 1.0], dtype=np.float32)
                 fps_pc_p[e].append(p_env_row)
-                if args.export_dense_voxel_h5 and vg_step is not None:
-                    vox_buf[e].append(vg_step.to_dense(include_rgb=True))
-                    dense_vox_shape = vg_step.grid_shape
+                if capture.voxel_volume is not None:
+                    vox_buf[e].append(capture.voxel_volume)
+                    dense_vox_shape = capture.voxel_volume.shape
 
                 # Record showcase diagnostics from wave 0, env 0
                 if wave_idx == 0 and e == 0:
+                    if capture.dense is None:
+                        raise RuntimeError(
+                            "env 0 dense point cloud was not retained"
+                        )
+                    views_3d = list(capture.views)
+                    pc_dense = capture.dense
+                    vg_step = capture.voxel
                     ep0_scene_frames.append(sensed["camera:scene"]["values"][0].copy())
                     ep0_time_trace.append(now)
                     ep0_force_trace.append(float(f_mags[0]))
