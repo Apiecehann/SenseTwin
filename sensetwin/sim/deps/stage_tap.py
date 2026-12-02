@@ -1,11 +1,9 @@
-"""Explicit compatibility shim split across content and task scene modules."""
+"""Compatibility shim split across content and task scene modules."""
 
-from sensetwin.compat import forward
+from sensetwin.compat import forward_split
 
-forward(globals(), "sensetwin.content.stage_tap")
-
-
-def light_workpiece(*args, **kwargs):
-    from sensetwin.envs.scenes.lighting import light_workpiece as target
-
-    return target(*args, **kwargs)
+forward_split(
+    globals(),
+    "sensetwin.content.stage_tap",
+    {"light_workpiece": "sensetwin.envs.scenes.lighting"},
+)

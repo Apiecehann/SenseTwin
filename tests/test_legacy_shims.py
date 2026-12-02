@@ -78,6 +78,16 @@ def test_named_legacy_aliases_keep_identity() -> None:
             "_SceneBuild",
             "sensetwin.envs.env_scene",
         ),
+        (
+            "sensetwin.envs.scenes.refinement",
+            "refine_workpiece",
+            "sensetwin.sim.deps.stage_audio",
+        ),
+        (
+            "sensetwin.envs.scenes.lighting",
+            "light_workpiece",
+            "sensetwin.sim.deps.stage_tap",
+        ),
     )
     for canonical, name, legacy in pairs:
         expected = getattr(importlib.import_module(canonical), name)
