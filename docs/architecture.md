@@ -1,33 +1,50 @@
 # SenseTwin Architecture
 
-SenseTwin is organized by ownership rather than by the historical OSL file layout. Dependencies point downward; `runtime` is the only execution orchestration layer.
+SenseTwin is organized by ownership rather than by the historical OSL file layout. `runtime` owns the shared execution path. The canonical simulation, content, and environment boundaries are enforced by AST tests; CLI-oriented learning tooling that still imports runtime or environments is shown as transitional.
 
 ```mermaid
 flowchart TD
   CLI[scripts and console entry points] --> RUNTIME[runtime]
+  CLI --> TOOLING[learning trainer, video and visualization]
   RUNTIME --> ENVS[envs]
-  RUNTIME --> LEARNING[learning]
+  RUNTIME --> POLICY[learning policies and export]
+  RUNTIME --> REC[learning.recording]
+  RUNTIME --> ASSETS[assets]
+  RUNTIME --> CONFIG[config]
   ENVS --> CONTENT[content]
   ENVS --> ROBOTS[robots]
   ENVS --> SENSORS[sensors]
-  CONTENT --> ASSETS[assets]
+  ENVS --> ASSETS
+  ENVS --> CONFIG
+  CONTENT --> ASSETS
   CONTENT --> SIM[sim]
+  ROBOTS --> ASSETS
   ROBOTS --> SIM
+  SENSORS --> CONFIG
   SENSORS --> SIM
   SIM --> STACK[IsaacLab, Newton, Warp, OVRTX]
+  TOOLING -.transitional imports.-> RUNTIME
+  TOOLING -.transitional imports.-> ENVS
   LEGACY[legacy import shims] -.forward.-> SIM
   LEGACY -.forward.-> RUNTIME
+  LEGACY -.forward.-> REC
 ```
 
 ## Ownership
 
 | Module | Owns |
 |---|---|
+| `sensetwin.config` | Typed loading of YAML settings without importing tasks, policies, or simulation. |
+| `sensetwin.assets` | Asset manifests, cache state, and path resolution. |
 | `sensetwin.sim` | Dependency installation, runtime probing, process-level simulation configuration, physics and rendering backends, and Stage lifecycle. |
 | `sensetwin.content` | Reusable procedural USD, scene decoration, object appearance, and geometry generation. |
+| `sensetwin.robots` | Robot profiles, USD assembly, kinematics, and motion-planning adapters. |
+| `sensetwin.sensors` | Camera, depth, tactile, and audio sensor contracts and implementation backends. |
 | `sensetwin.envs` | Task contracts, task-specific physics, scene selection, and scene assembly from content. |
 | `sensetwin.runtime` | CLI adaptation, run plans, trial assignment, environment lifecycle, diagnostics, recording adapters, and run logs. |
 | `sensetwin.learning.recording` | Archive schema, writers, readers, and persistent data formats, without live environment access. |
+
+The architecture tests currently enforce three hard rules: canonical simulation code does not import higher layers, content does not select tasks or execute runs, and environments do not import runtime. Learning trainer, video, and visualization packages remain top-level CLI consumers and are not yet part of the canonical downward-only graph.
 
 ## Control Flow
 
@@ -50,6 +67,27 @@ sequenceDiagram
 
 The live-environment boundary is explicit: runtime adapters read environment, sensor, controller, and diagnostic state; `learning.recording` only receives already-converted values.
 
+## Policy Execution
+
+Model inference and action-chunk execution are separate contracts. A policy predicts `M` steps, while `ActionPrefixExecutor` executes the configured prefix before the next prediction. The simulator and `real_world/` deployment share that executor and its default `ceil(M / 2)` execution steps; both values are invariants of the current public contract.
+
+## Tactile Frame Boundary
+
+`TactileFrame` remains the image contract shared by simulation and the real robot. It contains one final `(H, W, 3)` RGB image because GelSight Mini and XenseWS expose an optical image to the host.
+
+```mermaid
+flowchart LR
+  S[simulation pad and object state] --> R[one SimTactileRead]
+  R --> F[TactileFrame RGB]
+  R --> D[depth, marker flow and metrics]
+  I[real tactile image] --> F
+  F --> O[tactile pad observations]
+  D --> X[tactile depth and diagnostics]
+  O --> T[datasets and policies]
+```
+
+Simulation diagnostics are derived from the same captured state as their `TactileFrame`; they are never reconstructed by a second simulation read. The real path has no simulated depth, marker geometry, or metrics. Existing RGB and depth dataset keys remain unchanged.
+
 ## Compatibility
 
-The first boundary-isolation release keeps explicit forwarding modules for the former `sensetwin.sim.deps`, `sensetwin.sim.runtime`, `sensetwin.sim.logger`, and `sensetwin.envs.runner` import paths. See [the compatibility contract](sim/compatibility.md).
+The first boundary-isolation release keeps explicit forwarding modules for `sensetwin.sim.deps`, `sensetwin.sim.runtime`, `sensetwin.sim.logger`, `sensetwin.envs.runner`, `sensetwin.envs.env_scene`, and `sensetwin.envs.scenery`. See [the compatibility contract](sim/compatibility.md).
