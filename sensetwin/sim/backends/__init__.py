@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sensetwin.sim.backends._upstream import (
+from sensetwin.sim.upstream import (
     UpstreamSymbol,
     available_symbols,
     resolve_symbol,
@@ -55,7 +55,7 @@ def __getattr__(name: str) -> Any:
         from sensetwin.sim.backends import ovrtx_renderer
 
         return _cache(name, ovrtx_renderer)
-    from sensetwin.sim.backends import _upstream
+    from sensetwin.sim import upstream as _upstream
 
     try:
         return _cache(name, _upstream)
