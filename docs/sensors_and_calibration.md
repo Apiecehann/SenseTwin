@@ -39,6 +39,8 @@ Each tactile finger pad is coupled to physical contact mechanics (`85 kPa` silic
 
 One cached `SimTactileRead` serves all RGB, depth, marker, and metric consumers in a physics step. This keeps the final image and every diagnostic value attributable to one state snapshot and avoids repeating the calibrated optical render.
 
+Taxim frame recording groups environments by marker-flow shape and submits each compatible group to one `render_batch` call. Results are restored to environment order before the existing `TactileFrame` adapter runs, so RGB, depth, marker flow, and metrics keep their single-environment contracts.
+
 ## 4. Real-Time Physics-Driven Contact Audio (`sensetwin.sensors.audio`)
 
 Normal forces, tangential slip velocities, discrete contact impulses, granular collisions, and fluid fill levels stream directly from the physics step into causal `48 kHz` acoustic synthesis and `64-bin` Log-Mel spectrograms:

@@ -15,7 +15,12 @@ import torch
 
 from sensetwin.learning.export.episode import ObservationBlock
 from sensetwin.learning.export.record import BatchStep
-from sensetwin.sensors.vision.camera import CAMERA_ENTITY_PREFIX, camera_entity_name, frames_from_sensor
+from sensetwin.sensors.vision.camera import CAMERA_ENTITY_PREFIX
+from sensetwin.sensors.vision.camera_frames import (
+    CameraFrameError,
+    camera_sensors,
+    draw_frames,
+)
 from sensetwin.runtime.runlog import EpisodeRecord, RunDir
 from sensetwin.learning.recording.reader import Recording
 from sensetwin.learning.recording.recorder import RunRecorder
@@ -42,16 +47,10 @@ def _sensors(env: Any, views: Sequence[str]) -> dict[str, Any]:
     Raises:
         RecordingError: If the scene carries no camera for a view, naming the ones it does.
     """
-    found: dict[str, Any] = {}
-    for view in views:
-        name = camera_entity_name(view)
-        if name not in env.scene.keys():
-            raise RecordingError(
-                f"camera {view!r} is not built in this scene, so its frames cannot be drawn again; the scene carries "
-                f"{sorted(key for key in env.scene.keys() if key.startswith('camera_'))}"
-            )
-        found[view] = env.scene[name]
-    return found
+    try:
+        return camera_sensors(env, views)
+    except CameraFrameError as exc:
+        raise RecordingError(str(exc)) from exc
 
 
 def _draw_frames(env: Any, sensors: dict[str, Any], data_types: dict[str, tuple[str, ...]]) -> dict[str, Any]:
@@ -67,13 +66,7 @@ def _draw_frames(env: Any, sensors: dict[str, Any], data_types: dict[str, tuple[
     before any camera reads it. The Warp tracer reads the current state directly; invalidating
     the shared cadence is harmless for that backend too (``docs/11-recording`` §9).
     """
-    env.scene.sim.render_context.reset_transform_cadence()
-    drawn: dict[str, Any] = {}
-    for view, sensor in sensors.items():
-        sensor.update(float(sensor.cfg.update_period))
-        rgb, depth = frames_from_sensor(sensor)
-        drawn[view] = (rgb, depth) if "depth" in tuple(data_types[view]) else rgb
-    return drawn
+    return draw_frames(env, sensors, data_types)
 
 
 def _write_poses(env: Any, recording: Recording, row: int, bodies: Sequence[str]) -> None:

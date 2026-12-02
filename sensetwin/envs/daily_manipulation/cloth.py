@@ -222,15 +222,18 @@ class ClothEnv(ManipulationTaskEnv):
         super().__init__(cfg,**kwargs)
         if cfg.sensors.views:
             from sensetwin.content.daily_towel_visual import DailyTowelVisual
-            from sensetwin.learning.visualization.replay_render_scene import _sensors, _draw_frames
+            from sensetwin.sensors.vision.camera_frames import (
+                camera_sensors,
+                draw_frames,
+            )
             self.soft_visual=DailyTowelVisual(self,self.soft.rest,self.soft.triangles)
-            sensors=_sensors(self,cfg.sensors.views)
-            _draw_frames(self,sensors,{name:('rgb',) for name in sensors})
+            sensors=camera_sensors(self,cfg.sensors.views)
+            draw_frames(self,sensors,{name:('rgb',) for name in sensors})
             # Cloth textures and scene assets stream after the first RTX step.
             # Wait for usable frames before the recorder can observe the scene.
             stable=0
             for warmup in range(48):
-                frames=_draw_frames(self,sensors,{name:('rgb',) for name in sensors})
+                frames=draw_frames(self,sensors,{name:('rgb',) for name in sensors})
                 ready=all(np.asarray(frame).std()>5 for frame in frames.values())
                 stable=stable+1 if ready else 0
                 if warmup>=11 and stable>=4:break

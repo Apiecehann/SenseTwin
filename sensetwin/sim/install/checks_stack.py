@@ -37,7 +37,7 @@ def _check_physics(facts: RuntimeFacts, physics: Any | None) -> CheckResult:
             evidence={"physics_module": module, "physics_class": name},
         )
 
-    from sensetwin.sim.backends._upstream import resolve_upstream
+    from sensetwin.sim.upstream import resolve_upstream
 
     resolved = resolve_upstream("NewtonCfg", "MJWarpSolverCfg", "NewtonManager")
     unresolved = [symbol for symbol, where in resolved.items() if where.startswith("UNRESOLVED")]
@@ -73,7 +73,7 @@ def _check_physics(facts: RuntimeFacts, physics: Any | None) -> CheckResult:
 
 def _check_frontend() -> CheckResult:
     """OSL-VER-004: the environment path resolves to the warp-first package, not the stable one."""
-    from sensetwin.sim.backends._upstream import resolve_upstream
+    from sensetwin.sim.upstream import resolve_upstream
 
     names = ("ManagerBasedEnvWarp", "ManagerBasedRLEnvWarp", "DirectRLEnvWarp", "ObservationTermCfg")
     resolved = resolve_upstream(*names)
