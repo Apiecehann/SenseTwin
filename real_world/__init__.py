@@ -11,6 +11,7 @@ from real_world.robots import (
     make_dry_run_arm,
 )
 from real_world.specs import CameraCalibration, RealActionCommand, RealObservationFrame
+from sensetwin.sensors.tactile.tactile_frame import TactileFrame
 
 __all__ = [
     "BimanualAloha2RealArm",
@@ -26,5 +27,6 @@ __all__ = [
     "RealTactileSensor",
     "RealWorldPolicyRunner",
     "SenseTwinObservationAligner",
+    "TactileFrame",
     "make_dry_run_arm",
 ]

@@ -124,6 +124,8 @@ with h5py.File("outputs/peginsert_gelsight/dataset/franka_robotiq_gelsight.h5", 
     tac_left = ep["observation.sensors/tactile:pad_left/values"][:]
 ```
 
+`tactile:<pad>` is the formal visuo-tactile observation on both simulation and real hardware. `tactile_depth:<pad>` remains part of the simulation dataset for compatibility and diagnostics, but real hardware does not produce it. Simulation derives RGB and depth from one `SimTactileRead`, so enabling both streams never runs the tactile render twice for a control step.
+
 ---
 
 ## 5. Multimodal Policy YAML Configs (`configs/policies/`)

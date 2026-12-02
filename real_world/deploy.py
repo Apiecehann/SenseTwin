@@ -18,6 +18,7 @@ from sensetwin.learning.policies.checkpoint import (
 from sensetwin.learning.policies.chunk_execution import ActionPrefixExecutor
 from sensetwin.learning.policies.encoders import CAMERA_GROUP
 from sensetwin.learning.policies.interfaces import as_action_chunk
+from sensetwin.sensors.tactile.tactile_frame import TactileFrame
 
 
 class RealWorldPolicyRunner:
@@ -60,14 +61,17 @@ class RealWorldPolicyRunner:
             c_rgb, c_dep = cam.read_rgbd()
             rgb[name] = c_rgb
             depth[name] = c_dep
-        tac = {name: sensor.read_tactile_rgb() for name, sensor in self.tactile_pads.items()}
+        tactile = {
+            name: TactileFrame(rgb=sensor.read_tactile_rgb())
+            for name, sensor in self.tactile_pads.items()
+        }
         return RealObservationFrame(
             timestamp_s=time.monotonic(),
             joint_pos=q,
             gripper_width=grip,
             rgb=rgb,
             depth_m=depth,
-            tactile_rgb=tac,
+            tactile=tactile,
             jaw_wrench_6d=jaw_wrench_6d,
             audio_mel=audio_mel,
         )

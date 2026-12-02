@@ -130,6 +130,25 @@ def _wood_variation(stage, root, seed, material="Oak"):
     uv.GetAttribute("inputs:rotation").Set(float(rng.choice((0.0, 90.0))))
 
 
+def _find_environment_table(stage, world):
+    """Returns the Table prim for one environment, including wrapped scenes."""
+    direct = stage.GetPrimAtPath(f"/World/envs/env_{world}/Table")
+    if direct and direct.IsValid():
+        return direct
+
+    env_root = stage.GetPrimAtPath(f"/World/envs/env_{world}")
+    if not env_root or not env_root.IsValid():
+        return None
+    return next(
+        (
+            prim
+            for prim in Usd.PrimRange(env_root)
+            if prim.GetName() == "Table"
+        ),
+        None,
+    )
+
+
 def factory_workbench(env, room: Path, *, seed: int, texture_dir: Path):
     source = Usd.Stage.Open(str(room.resolve()))
     if any(
@@ -188,10 +207,11 @@ def factory_workbench(env, room: Path, *, seed: int, texture_dir: Path):
         )
         # Original tabletop remains the physical collider; this surface occupies
         # exactly its visible volume and adds UVs without changing dynamics.
-        table_root = stage.GetPrimAtPath(f"/World/envs/env_{world}/Table")
+        table_root = _find_environment_table(stage, world)
         # The geometry scope may be untyped; hide the imageable table root so
         # every descendant is hidden while its already-built collider remains.
-        UsdGeom.Imageable(table_root).MakeInvisible()
+        if table_root is not None and table_root.IsValid():
+            UsdGeom.Imageable(table_root).MakeInvisible()
         centre = tuple(env.cfg.scene.table.init_state.pos)
         size = tuple(env.cfg.scene.table.spawn.size)
         _box(stage, root + "/Bench/Top", centre, size, wood)

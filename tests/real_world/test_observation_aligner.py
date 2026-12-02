@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 from real_world import CameraCalibration, RealObservationFrame, SenseTwinObservationAligner
+from sensetwin.sensors.tactile.tactile_frame import TactileFrame
 
 
 def test_aligner_fuses_rgbd_pointcloud_and_resizes_tactile() -> None:
@@ -19,7 +20,10 @@ def test_aligner_fuses_rgbd_pointcloud_and_resizes_tactile() -> None:
         gripper_width=0.04,
         rgb={"scene": rgb},
         depth_m={"scene": depth},
-        tactile_rgb={"pad_left": tac_l, "pad_right": tac_r},
+        tactile={
+            "pad_left": TactileFrame(tac_l),
+            "pad_right": TactileFrame(tac_r),
+        },
         jaw_wrench_6d=np.array([0.0, 0.0, 5.0, 0.0, 0.0, 0.0], dtype=np.float32),
     )
     k = np.array([[300.0, 0.0, 160.0], [0.0, 300.0, 120.0], [0.0, 0.0, 1.0]], dtype=np.float32)
@@ -32,5 +36,6 @@ def test_aligner_fuses_rgbd_pointcloud_and_resizes_tactile() -> None:
     assert out["images"]["scene"].shape == (120, 160, 3)
     assert out["sensors"]["tactile:pad_left"].shape == (120, 160, 3)
     assert out["sensors"]["tactile:pad_right"].shape == (120, 160, 3)
+    assert "tactile_depth:pad_left" not in out["sensors"]
     assert out["sensors"]["pointcloud_fused:workspace"].shape == (256, 6)
     assert out["sensors"]["force:jaw_6d"].shape == (6,)

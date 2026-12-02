@@ -46,6 +46,24 @@ def _apply_robot_actuator_overrides(cfg, robot_name):
     cfg.scene.robot = robot
 
 
+def _size_contact_buffer(cfg: Any) -> None:
+    """Sizes the shared rigid-contact buffer for the environment count."""
+    solver = cfg.sim.physics.solver_cfg
+    rigid_solver = getattr(solver, "rigid_solver_cfg", solver)
+    contact_capacity = getattr(rigid_solver, "nconmax", 0)
+    if contact_capacity is None or int(contact_capacity) <= 0:
+        return
+
+    num_envs = int(cfg.scene.num_envs)
+    required_capacity = int(contact_capacity) * num_envs
+    collision_cfg = cfg.sim.physics.collision_cfg
+    configured_capacity = getattr(collision_cfg, "rigid_contact_max", None)
+    should_scale = int(contact_capacity) >= 2048 or num_envs > 1
+    too_small = configured_capacity is None or int(configured_capacity) < required_capacity
+    if should_scale and too_small:
+        collision_cfg.rigid_contact_max = required_capacity
+
+
 class _SceneBuild:
     def __init__(self, cfg: Any, render_mode: str | None = None, **kwargs: Any):
         from sensetwin.sim.deps.newton_meshes import preserve_collision_meshes
@@ -78,11 +96,7 @@ class _SceneBuild:
             self.contact_dimension_bodies = tuple(
                 mapping.get(n, n) for n in self.contact_dimension_bodies
             )
-        solver = cfg.sim.physics.solver_cfg
-        rigid_solver = getattr(solver, "rigid_solver_cfg", solver)
-        contact_capacity = getattr(rigid_solver, "nconmax", 0)
-        if contact_capacity is not None and contact_capacity >= 2048:
-            cfg.sim.physics.collision_cfg.rigid_contact_max = contact_capacity * cfg.scene.num_envs
+        _size_contact_buffer(cfg)
         cfg.sensors.bind_observations(cfg.observations)
         self.task = self.task_class(cfg)
         self.episode_log: list[dict[str, Any]] = []

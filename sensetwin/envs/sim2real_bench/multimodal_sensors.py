@@ -27,6 +27,11 @@ from sensetwin.sensors.tactile.taxim_optical import (
     default_xense_calib_dir,
     get_cached_taxim_model,
 )
+from sensetwin.sensors.tactile.tactile_frame import (
+    SimTactileRead,
+    TactileDiagnostics,
+    TactileFrame,
+)
 from sensetwin.sim.deps import resolve_symbol
 
 
@@ -331,7 +336,7 @@ class VisuoTactileSensor:
         tan_axes: tuple[np.ndarray, np.ndarray],
         taxim_model: Any,
         force_n: float,
-    ) -> dict[str, Any]:
+    ) -> SimTactileRead:
         pos = pose_w[:3].astype(np.float64)
         R = _quat_xyzw_to_mat3(pose_w[3:7])
         o_w = (loc_o @ R.T + pos[None, :]).astype(np.float32)
@@ -362,13 +367,12 @@ class VisuoTactileSensor:
             indent_native = np.zeros((self.ray_h, self.ray_w), dtype=np.float32)
 
         if taxim_model is not None:
-            rgb_b, def_b, flow_b = taxim_model.render_batch(
+            rgb_b, _, flow_b = taxim_model.render_batch(
                 indent_native[None, ...],
                 draw_markers=True,
                 shear_xy_mm=shear_xy if active_contact else None,
             )
             rgb_native = rgb_b[0]
-            indent_deformed = (-def_b[0]).clip(min=0.0).astype(np.float32)
             marker_flow = flow_b[0]
         else:
             # Fallback analytic photometric stereo only if calibration directory is missing
@@ -380,7 +384,6 @@ class VisuoTactileSensor:
             l_g = np.clip(0.51 + 0.68 * (-0.42 * nx + 0.78 * ny + 0.45 * nz) - 0.10 * indent_native, 0.0, 1.0)
             l_b = np.clip(0.58 + 0.68 * (-0.42 * nx - 0.78 * ny + 0.45 * nz) - 0.08 * indent_native, 0.0, 1.0)
             rgb_native = np.clip(np.stack([l_r, l_g, l_b], axis=-1) * 255.0, 0, 255).astype(np.uint8)
-            indent_deformed = indent_native
             marker_flow = np.zeros((1, 1, 2), dtype=np.float32)
 
         if self.out_res is not None:
@@ -398,17 +401,32 @@ class VisuoTactileSensor:
 
         contact_frac = float((indent_native > 0.06).mean())
         area_mm2 = contact_frac * (self.pad_w * 1000.0) * (self.pad_h * 1000.0)
-        return {
-            "indent_mm": ind_out,
-            "indent_native_mm": indent_native,
-            "deformed_mm": indent_deformed,
-            "rgb": rgb_out,
-            "rgb_native": rgb_native,
-            "marker_flow_mm": marker_flow,
-            "peak_mm": float(indent_native.max()),
-            "area_mm2": float(area_mm2),
-            "force_n": float(force_n),
-        }
+        peak_mm = float(indent_native.max())
+        flow_magnitude = np.linalg.norm(marker_flow, axis=-1)
+        return SimTactileRead(
+            frame=TactileFrame(rgb=rgb_out),
+            diagnostics=TactileDiagnostics(
+                depth_m=(ind_out * 1e-3).astype(np.float32),
+                marker_flow_mm=np.asarray(
+                    marker_flow,
+                    dtype=np.float32,
+                ),
+                metrics={
+                    "peak_mm": peak_mm,
+                    "area_mm2": float(area_mm2),
+                    "force_n": float(force_n),
+                    "max_flow_mm": (
+                        float(flow_magnitude.max())
+                        if flow_magnitude.size
+                        else 0.0
+                    ),
+                },
+                native_depth_m=(
+                    indent_native * 1e-3
+                ).astype(np.float32),
+                native_rgb=np.asarray(rgb_native, dtype=np.uint8),
+            ),
+        )
 
     def read(
         self,
@@ -463,8 +481,14 @@ class VisuoTactileSensor:
 
         screen_left = arms_out["robot_right"]
         screen_right = arms_out["robot_left"]
-        s_sl = screen_left["left"]["peak_mm"] + screen_left["right"]["peak_mm"]
-        s_sr = screen_right["left"]["peak_mm"] + screen_right["right"]["peak_mm"]
+        s_sl = (
+            screen_left["left"].diagnostics.metrics["peak_mm"]
+            + screen_left["right"].diagnostics.metrics["peak_mm"]
+        )
+        s_sr = (
+            screen_right["left"].diagnostics.metrics["peak_mm"]
+            + screen_right["right"].diagnostics.metrics["peak_mm"]
+        )
         dom = screen_left if s_sl >= s_sr else screen_right
         dom_name = "robot_right" if s_sl >= s_sr else "robot_left"
         return {
@@ -514,17 +538,29 @@ class VisuoTactileSensor:
             )
             for idx, (lbl, pad) in enumerate(cols):
                 x0 = 12 + idx * (tile_w + gap) + (mid_sep - gap if idx >= 2 else 0)
-                rgb_im = Image.fromarray(pad["rgb_native"]).resize((tile_w, tile_h), Image.Resampling.BILINEAR)
-                dep_arr = _turbo_colormap(pad["indent_native_mm"] / self.max_indent_mm)
+                rgb_im = Image.fromarray(
+                    pad.diagnostics.native_rgb
+                ).resize((tile_w, tile_h), Image.Resampling.BILINEAR)
+                native_depth_mm = (
+                    pad.diagnostics.native_depth_m * 1000.0
+                )
+                dep_arr = _turbo_colormap(
+                    native_depth_mm / self.max_indent_mm
+                )
                 dep_im = Image.fromarray(dep_arr).resize((tile_w, tile_h), Image.Resampling.BILINEAR)
                 y_rgb = hdr_h + sub_h
                 y_dep = y_rgb + tile_h + sub_h
                 canvas.paste(rgb_im, (x0, y_rgb))
                 canvas.paste(dep_im, (x0, y_dep))
-                draw.text((x0 + 2, hdr_h + 4), f"{lbl} ({pad['peak_mm']:.2f}mm)", fill=(244, 114, 182))
+                draw.text(
+                    (x0 + 2, hdr_h + 4),
+                    f"{lbl} ({pad.diagnostics.metrics['peak_mm']:.2f}mm)",
+                    fill=(244, 114, 182),
+                )
                 draw.text(
                     (x0 + 2, y_rgb + tile_h + 4),
-                    f"Depth | {pad['area_mm2']:.0f}mm2 | {pad['force_n']:.1f}N",
+                    f"Depth | {pad.diagnostics.metrics['area_mm2']:.0f}mm2 | "
+                    f"{pad.diagnostics.metrics['force_n']:.1f}N",
                     fill=(56, 189, 248),
                 )
             x_div = 12 + 2 * tile_w + gap + mid_sep // 2
@@ -533,17 +569,35 @@ class VisuoTactileSensor:
             return
 
         # Single-arm (Franka+Robotiq) 4-column card
+        left = snap["left"]
+        right = snap["right"]
         items = [
-            (snap["left"]["rgb_native"], f"Left {hw} ({snap['left']['peak_mm']:.2f}mm)", (244, 114, 182)),
             (
-                _turbo_colormap(snap["left"]["indent_native_mm"] / self.max_indent_mm),
-                f"Left Depth ({snap['left']['area_mm2']:.0f}mm2)",
+                left.diagnostics.native_rgb,
+                f"Left {hw} ({left.diagnostics.metrics['peak_mm']:.2f}mm)",
+                (244, 114, 182),
+            ),
+            (
+                _turbo_colormap(
+                    left.diagnostics.native_depth_m
+                    * 1000.0
+                    / self.max_indent_mm
+                ),
+                f"Left Depth ({left.diagnostics.metrics['area_mm2']:.0f}mm2)",
                 (56, 189, 248),
             ),
-            (snap["right"]["rgb_native"], f"Right {hw} ({snap['right']['peak_mm']:.2f}mm)", (244, 114, 182)),
             (
-                _turbo_colormap(snap["right"]["indent_native_mm"] / self.max_indent_mm),
-                f"Right Depth ({snap['right']['area_mm2']:.0f}mm2)",
+                right.diagnostics.native_rgb,
+                f"Right {hw} ({right.diagnostics.metrics['peak_mm']:.2f}mm)",
+                (244, 114, 182),
+            ),
+            (
+                _turbo_colormap(
+                    right.diagnostics.native_depth_m
+                    * 1000.0
+                    / self.max_indent_mm
+                ),
+                f"Right Depth ({right.diagnostics.metrics['area_mm2']:.0f}mm2)",
                 (56, 189, 248),
             ),
         ]

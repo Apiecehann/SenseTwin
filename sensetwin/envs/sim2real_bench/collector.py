@@ -721,14 +721,24 @@ def collect_benchmark_dataset(
                                 )
                         buf_pc.append(last_pc)
                         if last_tac is not None:
-                            buf_tl.append(last_tac["left"]["rgb"])
-                            buf_tr.append(last_tac["right"]["rgb"])
-                            buf_tdl.append((last_tac["left"]["indent_mm"] * 1e-3)[..., None].astype(np.float32))
-                            buf_tdr.append((last_tac["right"]["indent_mm"] * 1e-3)[..., None].astype(np.float32))
+                            buf_tl.append(last_tac["left"].frame.rgb)
+                            buf_tr.append(last_tac["right"].frame.rgb)
+                            buf_tdl.append(
+                                last_tac["left"].diagnostics.depth_m[
+                                    ..., None
+                                ]
+                            )
+                            buf_tdr.append(
+                                last_tac["right"].diagnostics.depth_m[
+                                    ..., None
+                                ]
+                            )
                             if task.robot_mode == "aloha_bimanual":
                                 for pk, pv in last_tac["pads"].items():
-                                    buf_quad_rgb[pk].append(pv["rgb"])
-                                    buf_quad_dep[pk].append((pv["indent_mm"] * 1e-3)[..., None].astype(np.float32))
+                                    buf_quad_rgb[pk].append(pv.frame.rgb)
+                                    buf_quad_dep[pk].append(
+                                        pv.diagnostics.depth_m[..., None]
+                                    )
                         buf_jf.append(np.array([max_fin, max_force, max_sp * 10.0, act_val * 10.0, ctx.fill_fraction, 0.0], dtype=np.float32))
 
                 if mp4_w is not None:

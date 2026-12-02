@@ -611,13 +611,23 @@ def run_benchmark_task(
                         pad_forces=pad_force_peaks if pad_force_peaks else None,
                     )
                     all_pads = list(snap["pads"].values())
-                    pk_ind = max(p["peak_mm"] for p in all_pads)
-                    tot_area = sum(p["area_mm2"] for p in all_pads)
+                    pk_ind = max(
+                        pad.diagnostics.metrics["peak_mm"]
+                        for pad in all_pads
+                    )
+                    tot_area = sum(
+                        pad.diagnostics.metrics["area_mm2"]
+                        for pad in all_pads
+                    )
                     tactile_forces.append(max(max_finger_force, max_force))
                     tactile_indents.append(pk_ind)
                     tactile_areas.append(tot_area)
                     # Prefer frames where multiple pads / both arms are actively gripping
-                    active_pads = sum(1 for p in all_pads if p["peak_mm"] > 0.08)
+                    active_pads = sum(
+                        1
+                        for pad in all_pads
+                        if pad.diagnostics.metrics["peak_mm"] > 0.08
+                    )
                     score = pk_ind * 10.0 + 3.5 * active_pads + 0.02 * tot_area + 0.08 * max_finger_force
                     if score > best_tactile_score:
                         best_tactile_score = score
@@ -672,14 +682,24 @@ def run_benchmark_task(
             force_n=np.asarray(tactile_forces, dtype=np.float32),
             peak_indent_mm=np.asarray(tactile_indents, dtype=np.float32),
             contact_area_mm2=np.asarray(tactile_areas, dtype=np.float32),
-            left_rgb=best_tactile_snap["left"]["rgb_native"],
-            left_indent_mm=best_tactile_snap["left"]["indent_native_mm"],
-            right_rgb=best_tactile_snap["right"]["rgb_native"],
-            right_indent_mm=best_tactile_snap["right"]["indent_native_mm"],
+            left_rgb=best_tactile_snap["left"].diagnostics.native_rgb,
+            left_indent_mm=(
+                best_tactile_snap["left"].diagnostics.native_depth_m
+                * 1000.0
+            ),
+            right_rgb=best_tactile_snap["right"].diagnostics.native_rgb,
+            right_indent_mm=(
+                best_tactile_snap["right"].diagnostics.native_depth_m
+                * 1000.0
+            ),
         )
-        for p_k, p_v in best_tactile_snap["pads"].items():
-            npz_payload[f"{p_k}_rgb"] = p_v["rgb_native"]
-            npz_payload[f"{p_k}_indent_mm"] = p_v["indent_native_mm"]
+        for pad_name, pad in best_tactile_snap["pads"].items():
+            npz_payload[f"{pad_name}_rgb"] = (
+                pad.diagnostics.native_rgb
+            )
+            npz_payload[f"{pad_name}_indent_mm"] = (
+                pad.diagnostics.native_depth_m * 1000.0
+            )
         np.savez_compressed(out_dir / "tactile_stream.npz", **npz_payload)
         vt_sensor.render_tactile_panel(best_tactile_snap, out_dir / "keyframe_tactile.png", title=task.task_id)
 
