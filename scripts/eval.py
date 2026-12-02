@@ -35,6 +35,13 @@ sys.path[:] = [p for p in sys.path if p != _TOOLS_DIR]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
+def _positive_int(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return value
+
+
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         description="Evaluate a trained multimodal OSL checkpoint closed-loop on Lab-Real2Sim."
@@ -50,6 +57,14 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--episodes", type=int, default=8, help="Total held-out evaluation trials.")
     p.add_argument("--max-steps", type=int, default=320, help="Maximum control steps per rollout.")
     p.add_argument("--seed", type=int, default=1000, help="Base held-out evaluation seed.")
+    p.add_argument(
+        "--chunk-execute-steps",
+        type=_positive_int,
+        default=None,
+        metavar="N",
+        help="Execute N actions from each M-step prediction before replanning "
+        "(default: ceil(M / 2); N=M is complete open-loop)",
+    )
     p.add_argument("--device", type=str, default="cuda", help="Inference device (cuda/cpu).")
     p.add_argument("--out", type=Path, default=Path("outputs/osl_eval"), help="Output directory for metrics & rollout MP4.")
     return p
@@ -84,7 +99,11 @@ def evaluate_checkpoint(args: argparse.Namespace) -> dict[str, Any]:
     from sensetwin.sensors.vision.camera import camera_entity_name
     from sensetwin.sensors.vision.camera_sample import frames_from_sensor
     from sensetwin.sensors.presets import lab_real2sim_entries
-    from sensetwin.learning.policies import ModelController, load_policy
+    from sensetwin.learning.policies import (
+        ModelController,
+        default_execute_steps,
+        load_policy,
+    )
     from sensetwin.envs.registry import load_cfg, load_env, register_all
 
     register_all()
@@ -127,7 +146,26 @@ def evaluate_checkpoint(args: argparse.Namespace) -> dict[str, Any]:
         spec_hash=env.spec.spec_hash(),
         cameras=() if observed_cam is None else tuple(observed_cam.terms),
     )
-    controller = ModelController(model, groups=model.groups)
+    if (
+        args.chunk_execute_steps is not None
+        and args.chunk_execute_steps > int(model.chunk_size)
+    ):
+        env.close()
+        raise ValueError(
+            f"--chunk-execute-steps {args.chunk_execute_steps} exceeds the "
+            f"model chunk {model.chunk_size}"
+        )
+    controller = ModelController(
+        model,
+        groups=model.groups,
+        execute_steps=args.chunk_execute_steps,
+    )
+    prediction_steps = int(model.chunk_size)
+    execution_steps = int(
+        args.chunk_execute_steps
+        if args.chunk_execute_steps is not None
+        else default_execute_steps(prediction_steps)
+    )
     print(
         f"[sensetwin.eval] Loaded {args.checkpoint.name} | groups={list(model.groups)} | "
         f"sensors={list(model.sensors.encoder_summary())} | num_envs={num_envs} trials={args.episodes}",
@@ -214,6 +252,12 @@ def evaluate_checkpoint(args: argparse.Namespace) -> dict[str, Any]:
         "task": str(args.task),
         "robot": str(args.robot),
         "sensors": list(model.sensors.encoder_summary()),
+        "chunk_execution": {
+            "policy": controller.execution_policy,
+            "prediction_steps": prediction_steps,
+            "execution_steps": execution_steps,
+            "uses_default_execute_steps": args.chunk_execute_steps is None,
+        },
         "episodes": len(trials),
         "successes": n_succ,
         "success_rate": round(n_succ / max(len(trials), 1), 4),
@@ -235,7 +279,10 @@ def evaluate_checkpoint(args: argparse.Namespace) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
-    evaluate_checkpoint(args)
+    try:
+        evaluate_checkpoint(args)
+    except ValueError as exc:
+        parser.error(str(exc))
     return 0
 
 

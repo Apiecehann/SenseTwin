@@ -139,3 +139,9 @@ with h5py.File("outputs/peginsert_gelsight/dataset/franka_robotiq_gelsight.h5", 
 | `configs/policies/dp3_pointcloud.yaml` | Fused 3D Point Cloud (`(N, 6)` XYZRGB) + 3D Diffusion Policy (`DP3`) |
 | `configs/policies/multimodal_ode.yaml` | Continuous-time Multimodal Flow / `ODE-Policy` across vision, 3D, touch & audio |
 | `configs/policies/vla_wam_multirate.yaml` | Multi-rate Vision-Language-Action / World-Action Model (`VLA / WAM`) |
+
+### Action-Chunk Execution
+
+A policy predicts `M = chunk_size` actions from one observation. Execution is a separate runtime policy: `ActionPrefixExecutor` executes the first `N` actions and then asks the model for a new chunk. The default is `N = ceil(M / 2)`, so a 16-step prediction executes 8 steps and a 20-step prediction executes 10. Passing `N = M` recovers complete open-loop replay; `N = 1` replans at every control step.
+
+`--chunk-execute-steps N` sets the execution horizon in `scripts/eval.py`, `scripts/run_task.py`, and `scripts/deploy_real.py`. It must be positive and no larger than the checkpoint's prediction horizon. Each run records both horizons and `action_prefix` in its policy or evaluation summary. `M` remains a model and training property, while `N` is a runtime choice.

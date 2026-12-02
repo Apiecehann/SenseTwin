@@ -16,7 +16,12 @@ from typing import Any
 from sensetwin.envs.controllers import build_controller, resets_per_environment
 from sensetwin.sensors.kinds import sensor_kind
 from sensetwin.sim.logger import EpisodeRecord, MetricsRecorder, RunDir
-from sensetwin.learning.policies import CheckpointMismatch, ModelController, load_policy
+from sensetwin.learning.policies import (
+    CheckpointMismatch,
+    ModelController,
+    default_execute_steps,
+    load_policy,
+)
 from sensetwin.learning.recording import RunRecorder
 from sensetwin.sim.runtime.diagnostics import Diagnostics
 from sensetwin.sim.runtime.trials import TrialPlan
@@ -114,7 +119,28 @@ def open_controller(
             run.close({"error": str(exc)})
             print(f"[run] refusing the checkpoint: {exc}", file=sys.stderr)
             return 3
-        controller = ModelController(model, groups=model.groups)
+        if (
+            args.chunk_execute_steps is not None
+            and args.chunk_execute_steps > int(model.chunk_size)
+        ):
+            message = (
+                f"--chunk-execute-steps {args.chunk_execute_steps} exceeds "
+                f"the model chunk {model.chunk_size}"
+            )
+            run.close({"error": message})
+            print(f"[run] refusing the checkpoint: {message}", file=sys.stderr)
+            return 3
+        controller = ModelController(
+            model,
+            groups=model.groups,
+            execute_steps=args.chunk_execute_steps,
+        )
+        prediction_steps = int(model.chunk_size)
+        execution_steps = int(
+            args.chunk_execute_steps
+            if args.chunk_execute_steps is not None
+            else default_execute_steps(prediction_steps)
+        )
         payload = checkpoint_payload or {}
         run.write_json(
             "policy.json",
@@ -126,6 +152,14 @@ def open_controller(
                 "groups": list(model.groups),
                 "observation_names": list(model.observation_names),
                 "action_names": list(model.action_names),
+                "chunk_execution": {
+                    "policy": controller.execution_policy,
+                    "prediction_steps": prediction_steps,
+                    "execution_steps": execution_steps,
+                    "uses_default_execute_steps": (
+                        args.chunk_execute_steps is None
+                    ),
+                },
                 "dataset": payload.get("dataset"),
                 "training": payload.get("training"),
             },
@@ -133,7 +167,8 @@ def open_controller(
         training = payload.get("training") or {}
         print(
             f"[run] policy {args.checkpoint}: {model.config.observation_dim} observation channels from "
-            f"{list(model.groups)}, chunk {model.chunk_size}, {payload.get('model')} "
+            f"{list(model.groups)}, chunk {prediction_steps}, "
+            f"execute {execution_steps}, {payload.get('model')} "
             f"trained to epoch {training.get('best_epoch', '?')} "
             f"(best validation loss {training.get('best_validation_loss', '?')})"
             + (

@@ -15,9 +15,11 @@ Two shapes are load-bearing:
   what makes that true instead of a convention: it promotes ``(num_envs, action_dim)`` to a one-row chunk and refuses
   anything else by name.
 
-A chunk is **open loop** over its length: the runtime steps the environment with one row per control step and asks the
-model again when the chunk runs out, so replanning rate is a property of the model's horizon and not of the loop.
-:class:`policy.adapter.ModelController` implements exactly that.
+A chunk has two horizons. The model predicts ``M`` steps; the runtime executes
+the first ``N`` and then asks again. ``N`` defaults to ``ceil(M / 2)``;
+``N = M`` is complete open-loop replay, and ``N = 1`` replans every step.
+:class:`policy.adapter.ModelController` performs inference and delegate chunk
+consumption to :class:`policy.chunk_execution.ActionPrefixExecutor`.
 """
 
 from __future__ import annotations

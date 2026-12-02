@@ -22,6 +22,13 @@ from real_world.robots import (
 from sensetwin.learning.policies.checkpoint import load_checkpoint
 
 
+def _positive_int(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="scripts/deploy_real.py",
@@ -37,6 +44,14 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--tactile", choices=("gelsight", "xense", "none"), default="gelsight", help="Physical tactile sensor family")
     ap.add_argument("--hz", type=float, default=30.0, help="Closed-loop control frequency [Hz]")
     ap.add_argument("--steps", type=int, default=16, help="Number of closed-loop control steps to execute")
+    ap.add_argument(
+        "--chunk-execute-steps",
+        type=_positive_int,
+        default=None,
+        metavar="N",
+        help="Execute N actions from each M-step prediction before replanning "
+        "(default: ceil(M / 2); N=M is complete open-loop)",
+    )
     ap.add_argument("--device", type=str, default="cpu", help="Torch inference device (`cuda:0` or `cpu`)")
     ap.add_argument("--dry-run", action="store_true", help="Run full observation alignment & policy chunking against hardware loopback")
     return ap
@@ -53,6 +68,17 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     payload = load_checkpoint(args.checkpoint)
+    chunk_size = int(payload["config"]["chunk_size"])
+    if (
+        args.chunk_execute_steps is not None
+        and args.chunk_execute_steps > chunk_size
+    ):
+        print(
+            f"[deploy_real] --chunk-execute-steps "
+            f"{args.chunk_execute_steps} exceeds the model chunk {chunk_size}",
+            file=sys.stderr,
+        )
+        return 2
     obs_dim = int(payload["config"]["observation_dim"])
     arm = make_dry_run_arm(args.embodiment, state_dim=obs_dim)
     cams = {"scene": MockRGBDCamera(), "wrist": MockRGBDCamera()}
@@ -71,6 +97,7 @@ def main(argv: list[str] | None = None) -> int:
         tactile_pads=tac,
         hz=args.hz,
         device=args.device,
+        execute_steps=args.chunk_execute_steps,
     )
     last_act = None
     for _ in range(int(args.steps)):
@@ -78,7 +105,9 @@ def main(argv: list[str] | None = None) -> int:
 
     print(
         f"[deploy_real] OK | model={payload.get('model')} | embodiment={args.embodiment} | "
-        f"steps={args.steps} | action_shape={None if last_act is None else last_act.shape}"
+        f"steps={args.steps} | M={runner.prediction_steps} | "
+        f"N={runner.execution_steps} | plans={runner.plans} | "
+        f"action_shape={None if last_act is None else last_act.shape}"
     )
     return 0
 
