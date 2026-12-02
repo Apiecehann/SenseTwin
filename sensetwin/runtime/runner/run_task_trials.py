@@ -13,8 +13,7 @@ import sys
 from collections.abc import Callable, Sequence
 from typing import Any
 
-import torch
-
+from sensetwin.runtime.trial_reset import reset_trial
 from sensetwin.runtime.trials import TrialError, TrialPlan
 
 
@@ -85,9 +84,13 @@ def open_trials(
     """
     dropped = 0
     for env_id, trial in pairs:
-        exporter.discard(env_id)
-        torch.manual_seed(seed_of(trial))
-        env.reset(seed=seed_of(trial), env_ids=[env_id])
+        reset_trial(
+            env,
+            env_id,
+            trial,
+            seed_of=seed_of,
+            exporter=exporter,
+        )
         for stale in env.drain_episodes():
             exporter.discard(int(stale["env_id"]))
             dropped += 1

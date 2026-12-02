@@ -193,8 +193,16 @@ def run_multimodal_lab(args: argparse.Namespace) -> dict[str, Any]:
     from sensetwin.sensors.presets import lab_real2sim_entries
     from sensetwin.sensors.tactile.tactile import tactile_entity_name
     from sensetwin.runtime.record import EpisodeRecorder
+    from sensetwin.runtime.trial_reset import reset_trials
+    from sensetwin.runtime.trials import TrialPlan
+    from sensetwin.envs.pointcloud_capture import capture_pointclouds
     from sensetwin.envs.registry import load_cfg, load_env, register_all
-    from sensetwin.envs.sensed import capture_multiview_3d, jaw_forces_6d, read_sensed, sensed_specs, simulation_time
+    from sensetwin.envs.sensed import (
+        jaw_forces_6d,
+        read_sensed,
+        sensed_specs,
+        simulation_time,
+    )
 
     register_all()
     t_start = time.monotonic()
@@ -310,19 +318,39 @@ def run_multimodal_lab(args: argparse.Namespace) -> dict[str, Any]:
     ep0_success = False
 
     max_waves = max(3, (target_eps + num_envs - 1) // num_envs + 2)
+    trial_plan = TrialPlan(
+        int(args.seed),
+        trials=max_waves * num_envs,
+        successes=target_eps if args.only_success else None,
+    )
     wave_idx = 0
-    while len(collected_episodes) < target_eps and wave_idx < max_waves:
-        wave_seed = int(args.seed) + wave_idx * 100
-        env.reset(seed=wave_seed)
-        env.drain_episodes()
+    while (
+        len(collected_episodes) < target_eps
+        and not trial_plan.done
+        and wave_idx < max_waves
+    ):
+        pairs = trial_plan.assign(
+            num_envs=num_envs,
+            running={},
+            barrier=True,
+        )
+        if not pairs:
+            break
+        reset_trials(
+            env,
+            pairs,
+            seed_of=trial_plan.seed_of,
+            exporter=ep_recorder,
+        )
+        for stale in env.drain_episodes():
+            ep_recorder.discard(int(stale["env_id"]))
         controller.reset()
-        for e in range(num_envs):
-            ep_recorder.discard(e)
         if not args.no_audio and "mic" in cfg.sensors.audio_observe:
             env.scene[audio_entity_name("mic")].reset_traces()
 
         # Per-env buffers for this wave
-        active = [True] * num_envs
+        trial_by_env = dict(pairs)
+        active = [env_id in trial_by_env for env_id in range(num_envs)]
         cam_buf = [{v: [] for v in cfg.sensors.observe} for _ in range(num_envs)]
         sensed_buf = [
             {k: {"values": [], "timing": [], "pose": []} for k in specs} for _ in range(num_envs)
@@ -351,9 +379,10 @@ def run_multimodal_lab(args: argparse.Namespace) -> dict[str, Any]:
             t_row = np.array([now, now, now, 1.0], dtype=np.float64)
             p_row = np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], dtype=np.float32)
 
-            for e in range(num_envs):
-                if not active[e]:
-                    continue
+            active_envs = [
+                env_id for env_id in range(num_envs) if active[env_id]
+            ]
+            for e in active_envs:
                 for k, sample in sensed.items():
                     sensed_buf[e][k]["values"].append(sample["values"][e].copy())
                     sensed_buf[e][k]["timing"].append(sample["timing"][e].copy())
@@ -365,34 +394,44 @@ def run_multimodal_lab(args: argparse.Namespace) -> dict[str, Any]:
                 force_t[e].append(t_row.copy())
                 force_p[e].append(p_row.copy())
 
-                views_3d, pc_dense, vg_step = capture_multiview_3d(
-                    env,
-                    env_index=e,
-                    sensed=sensed,
-                    bounds=DEFAULT_WORKSPACE_BOUNDS,
-                    voxel_leaf_m=0.005,
-                    voxel_size_m=float(args.voxel_size_mm) * 1e-3,
-                    compute_voxels=bool(args.export_dense_voxel_h5),
-                )
-                if pc_dense.num_points > 0:
-                    sel = farthest_point_sample(pc_dense.xyz, int(args.fps_points), seed=0)
-                    pc_fps_arr = np.concatenate(
-                        [pc_dense.xyz[sel].astype(np.float32), pc_dense.rgb[sel].astype(np.float32) / 255.0],
-                        axis=-1,
+            voxel_size = (
+                float(args.voxel_size_mm) * 1e-3
+                if args.export_dense_voxel_h5
+                else None
+            )
+            captures = capture_pointclouds(
+                env,
+                active_envs,
+                sensed=sensed,
+                num_points=int(args.fps_points),
+                voxel_size_m=voxel_size,
+                bounds=DEFAULT_WORKSPACE_BOUNDS,
+                retain_dense=(0,) if 0 in active_envs else (),
+            )
+            for capture in captures:
+                e = capture.env_index
+                if capture.points is None:
+                    raise RuntimeError(
+                        "point-cloud capture returned no samples"
                     )
-                else:
-                    pc_fps_arr = np.zeros((int(args.fps_points), 6), dtype=np.float32)
-                fps_pc_buf[e].append(pc_fps_arr)
+                fps_pc_buf[e].append(capture.points)
                 fps_pc_t[e].append(t_row.copy())
                 env_orig_e = env.scene.env_origins[e].detach().cpu().numpy().astype(np.float32) if hasattr(env.scene, "env_origins") else np.zeros(3, dtype=np.float32)
                 p_env_row = np.array([env_orig_e[0], env_orig_e[1], env_orig_e[2], 0.0, 0.0, 0.0, 1.0], dtype=np.float32)
                 fps_pc_p[e].append(p_env_row)
-                if args.export_dense_voxel_h5 and vg_step is not None:
-                    vox_buf[e].append(vg_step.to_dense(include_rgb=True))
-                    dense_vox_shape = vg_step.grid_shape
+                if capture.voxel_volume is not None:
+                    vox_buf[e].append(capture.voxel_volume)
+                    dense_vox_shape = capture.voxel_volume.shape
 
                 # Record showcase diagnostics from wave 0, env 0
                 if wave_idx == 0 and e == 0:
+                    if capture.dense is None:
+                        raise RuntimeError(
+                            "env 0 dense point cloud was not retained"
+                        )
+                    views_3d = list(capture.views)
+                    pc_dense = capture.dense
+                    vg_step = capture.voxel
                     ep0_scene_frames.append(sensed["camera:scene"]["values"][0].copy())
                     ep0_time_trace.append(now)
                     ep0_force_trace.append(float(f_mags[0]))
@@ -448,7 +487,10 @@ def run_multimodal_lab(args: argparse.Namespace) -> dict[str, Any]:
                     ep_recorder.discard(e_id)
                     continue
                 active[e_id] = False
+                trial = trial_by_env[e_id]
+                trial_seed = trial_plan.seed_of(trial)
                 is_succ = bool(fin.get("success", False))
+                trial_plan.report(trial, is_succ)
                 attempted_episodes += 1
                 term_flag = bool(fin.get("terminated", is_succ))
                 trunc_flag = bool(fin.get("truncated", not term_flag))
@@ -457,9 +499,18 @@ def run_multimodal_lab(args: argparse.Namespace) -> dict[str, Any]:
                     ep0_success = is_succ
                 if args.only_success and not is_succ:
                     episode_outcomes.append(
-                        {"wave": wave_idx, "env_id": e_id, "steps": int(fin.get("steps", step + 1)),
-                         "success": False, "terminated": term_flag, "truncated": trunc_flag,
-                         "kept": False, "reason": reason}
+                        {
+                            "trial": trial,
+                            "seed": trial_seed,
+                            "wave": wave_idx,
+                            "env_id": e_id,
+                            "steps": int(fin.get("steps", step + 1)),
+                            "success": False,
+                            "terminated": term_flag,
+                            "truncated": trunc_flag,
+                            "kept": False,
+                            "reason": reason,
+                        }
                     )
                     ep_recorder.discard(e_id)
                     print(f"[sensetwin.collect] wave {wave_idx} env {e_id}: skipped (success=False, reason={reason})", flush=True)
@@ -542,9 +593,19 @@ def run_multimodal_lab(args: argparse.Namespace) -> dict[str, Any]:
                     )
                 ep_sensed_records.append(series_map)
                 episode_outcomes.append(
-                    {"episode_index": len(collected_episodes) - 1, "wave": wave_idx, "env_id": e_id,
-                     "steps": L, "success": is_succ, "terminated": term_flag, "truncated": trunc_flag,
-                     "kept": True, "reason": reason}
+                    {
+                        "episode_index": len(collected_episodes) - 1,
+                        "trial": trial,
+                        "seed": trial_seed,
+                        "wave": wave_idx,
+                        "env_id": e_id,
+                        "steps": L,
+                        "success": is_succ,
+                        "terminated": term_flag,
+                        "truncated": trunc_flag,
+                        "kept": True,
+                        "reason": reason,
+                    }
                 )
                 print(
                     f"[sensetwin.collect] recorded episode {len(collected_episodes)}/{target_eps} "
@@ -555,6 +616,9 @@ def run_multimodal_lab(args: argparse.Namespace) -> dict[str, Any]:
         # Handle still-active envs at max_steps if not --only-success
         for e_id in range(num_envs):
             if active[e_id]:
+                trial = trial_by_env[e_id]
+                trial_seed = trial_plan.seed_of(trial)
+                trial_plan.report(trial, False)
                 attempted_episodes += 1
                 if not args.only_success and len(collected_episodes) < target_eps:
                     ep = ep_recorder.close(e_id, success=False)
@@ -608,15 +672,34 @@ def run_multimodal_lab(args: argparse.Namespace) -> dict[str, Any]:
                         )
                     ep_sensed_records.append(series_map)
                     episode_outcomes.append(
-                        {"episode_index": len(collected_episodes) - 1, "wave": wave_idx, "env_id": e_id,
-                         "steps": L, "success": False, "terminated": False, "truncated": True,
-                         "kept": True, "reason": "max_steps_truncated"}
+                        {
+                            "episode_index": len(collected_episodes) - 1,
+                            "trial": trial,
+                            "seed": trial_seed,
+                            "wave": wave_idx,
+                            "env_id": e_id,
+                            "steps": L,
+                            "success": False,
+                            "terminated": False,
+                            "truncated": True,
+                            "kept": True,
+                            "reason": "max_steps_truncated",
+                        }
                     )
                 else:
                     episode_outcomes.append(
-                        {"wave": wave_idx, "env_id": e_id, "steps": int(args.max_steps),
-                         "success": False, "terminated": False, "truncated": True,
-                         "kept": False, "reason": "max_steps_truncated"}
+                        {
+                            "trial": trial,
+                            "seed": trial_seed,
+                            "wave": wave_idx,
+                            "env_id": e_id,
+                            "steps": int(args.max_steps),
+                            "success": False,
+                            "terminated": False,
+                            "truncated": True,
+                            "kept": False,
+                            "reason": "max_steps_truncated",
+                        }
                     )
                     ep_recorder.discard(e_id)
 
@@ -797,6 +880,8 @@ def run_multimodal_lab(args: argparse.Namespace) -> dict[str, Any]:
         "episodes_attempted": int(attempted_episodes),
         "episodes_collected": len(collected_episodes),
         "episodes_succeeded": n_succ,
+        "seed_policy": "start_seed + trial_index",
+        "trials": trial_plan.summary(),
         "episode_outcomes": episode_outcomes,
         "total_frames": int(sum(ep.length for ep in collected_episodes)),
         "episode_0_steps": len(ep0_scene_frames),

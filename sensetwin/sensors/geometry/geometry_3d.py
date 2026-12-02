@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 from typing import Sequence
 
 import numpy as np
@@ -156,26 +157,46 @@ def _voxel_downsample(
 
 
 _FPS_CUDA_FN = None
+_FPS_CUDA_LOCK = Lock()
 
 def _get_fps_cuda_fn():
     global _FPS_CUDA_FN
-    if _FPS_CUDA_FN is None:
-        import torch
-        @torch.jit.script
-        def _fps_cuda_script(pts: torch.Tensor, k: int) -> torch.Tensor:
-            n = pts.shape[0]
-            selected = torch.empty((k,), dtype=torch.int64, device=pts.device)
-            dists = torch.full((n,), 1e30, dtype=torch.float32, device=pts.device)
-            centroid = pts.mean(dim=0, keepdim=True)
-            cur = torch.argmax(((pts - centroid) ** 2).sum(dim=-1))
-            for i in range(k):
-                selected[i] = cur
-                diff = pts - pts[cur]
-                d2 = (diff * diff).sum(dim=-1)
-                dists = torch.minimum(dists, d2)
-                cur = torch.argmax(dists)
-            return selected
-        _FPS_CUDA_FN = _fps_cuda_script
+    if _FPS_CUDA_FN is not None:
+        return _FPS_CUDA_FN
+    with _FPS_CUDA_LOCK:
+        if _FPS_CUDA_FN is None:
+            import torch
+
+            @torch.jit.script
+            def _fps_cuda_script(
+                pts: torch.Tensor,
+                k: int,
+            ) -> torch.Tensor:
+                n = pts.shape[0]
+                selected = torch.empty(
+                    (k,),
+                    dtype=torch.int64,
+                    device=pts.device,
+                )
+                dists = torch.full(
+                    (n,),
+                    1e30,
+                    dtype=torch.float32,
+                    device=pts.device,
+                )
+                centroid = pts.mean(dim=0, keepdim=True)
+                cur = torch.argmax(
+                    ((pts - centroid) ** 2).sum(dim=-1)
+                )
+                for i in range(k):
+                    selected[i] = cur
+                    diff = pts - pts[cur]
+                    d2 = (diff * diff).sum(dim=-1)
+                    dists = torch.minimum(dists, d2)
+                    cur = torch.argmax(dists)
+                return selected
+
+            _FPS_CUDA_FN = _fps_cuda_script
     return _FPS_CUDA_FN
 
 
