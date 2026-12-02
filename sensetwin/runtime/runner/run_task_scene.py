@@ -15,7 +15,7 @@ from typing import Any
 
 from sensetwin.envs.controllers import build_controller, resets_per_environment
 from sensetwin.sensors.kinds import sensor_kind
-from sensetwin.runtime.runlog import EpisodeRecord, MetricsRecorder, RunDir
+from sensetwin.runs import EpisodeRecord, MetricsRecorder, RunDir
 from sensetwin.learning.policies import (
     CheckpointMismatch,
     ModelController,

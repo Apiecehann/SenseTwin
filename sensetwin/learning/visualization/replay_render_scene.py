@@ -21,7 +21,7 @@ from sensetwin.sensors.vision.camera_frames import (
     camera_sensors,
     draw_frames,
 )
-from sensetwin.runtime.runlog import EpisodeRecord, RunDir
+from sensetwin.runs import EpisodeRecord, RunDir
 from sensetwin.learning.recording.reader import Recording
 from sensetwin.learning.recording.recorder import RunRecorder
 from sensetwin.learning.recording.schema import ACTION_GRIPPER, ACTION_JOINT, ACTION_POSE, STATE_GRIPPER, STATE_JOINT, STATE_POSE, RecordingError, observation_path, scene_path, scene_joint_path, ROLE_SCENE_JOINT

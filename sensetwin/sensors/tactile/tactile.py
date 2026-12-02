@@ -53,7 +53,7 @@ import numpy as np
 import torch
 
 from sensetwin.sim.backends import SensorBaseCfg, configclass, resolve_symbol
-from sensetwin.robots.kinematics import quat_to_matrix
+from sensetwin.math.rotation import quat_to_matrix
 from sensetwin.sensors.tactile.gel import PAD_ATTACHMENTS, GelMaterial, GelPad, PadSpec
 from sensetwin.sensors.kinds import ROLE_OBSERVE, ROLE_RECORD, TACTILE_FIELDS, SensorCfg, SensorKind
 from sensetwin.sensors.tactile.pad import PadGrid, PadRig, read_pad

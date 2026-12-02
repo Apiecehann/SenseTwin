@@ -129,7 +129,7 @@ import torch  # noqa: E402
 
 from sensetwin.config.settings import ConfigFileError
 from sensetwin.learning.export import Dataset, ExportError, READERS, read_dataset
-from sensetwin.runtime.runlog import RunDir, RunInfo
+from sensetwin.runs import RunDir, RunInfo
 from sensetwin.learning.policies import ACTConfig, CAMERA_GROUP, CheckpointIdentity, DenoiserCfg, DiffusionConfig, DIFFUSION_SCHEDULES, EpochReport, MODEL_BUILDERS, MODEL_CONFIGS, ModelConfigFile, Normalizer, Samples, build_model, denoiser_names, evaluate, fit, read_model_config, samples_from, save_checkpoint
 
 from sensetwin.learning.trainer.train_task_args import ACT_FLAGS, ATTENTION_FLAGS, DEFAULT_CHUNK, DEFAULT_EPOCHS, DP_FLAGS, MODEL_FLAGS, MODEL_WIDTHS, _flags_given, refuse_budget, resolve_model

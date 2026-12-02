@@ -13,7 +13,7 @@ from sensetwin.envs.registry import task_ids
 from sensetwin.runtime import wave as wave_runtime
 from sensetwin.runtime.plan import RunPlan, Wave
 from sensetwin.runtime.results import InstanceRun, SlotResult, WaveResult
-from sensetwin.runtime.runlog import RunDir, RunInfo
+from sensetwin.runs import RunDir, RunInfo
 from sensetwin.sim.config import InstanceCfg
 
 __all__ = [

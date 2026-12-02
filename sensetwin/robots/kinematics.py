@@ -28,6 +28,7 @@ import numpy as np
 import torch
 
 from sensetwin.sim.backends.torch_runtime import solve_linear_system
+from sensetwin.math.rotation import quat_to_matrix
 
 __all__ = [
     "ToolPoint",
@@ -206,26 +207,6 @@ def servo_lead_factor(
     positive = stiffness > 0.0
     lead = torch.where(positive, tau_over_dt / stiffness.clamp(min=1e-9), torch.ones_like(stiffness))
     return lead.clamp(min=min_lead, max=max_lead)
-
-
-def quat_to_matrix(quat: torch.Tensor) -> torch.Tensor:
-    """Converts ``(x, y, z, w)`` unit quaternions to rotation matrices.
-
-    Deliberately matrix-based. An orientation error can be built from quaternions directly, but then the double cover
-    bites: ``q`` and ``-q`` are the same orientation, so a quaternion difference reports a 2π-sized error for a pose
-    that is already correct. Matrices have no such ambiguity.
-
-    Args:
-        quat: ``(num_envs, 4)`` unit quaternions in ``(x, y, z, w)`` order.
-
-    Returns:
-        ``(num_envs, 3, 3)`` rotation matrices, ``R = [x_axis | y_axis | z_axis]`` in columns.
-    """
-    x, y, z, w = quat[:, 0], quat[:, 1], quat[:, 2], quat[:, 3]
-    row0 = torch.stack([1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], dim=-1)
-    row1 = torch.stack([2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], dim=-1)
-    row2 = torch.stack([2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)], dim=-1)
-    return torch.stack([row0, row1, row2], dim=-2)
 
 
 def rotation_vector(rotation: np.ndarray) -> np.ndarray:

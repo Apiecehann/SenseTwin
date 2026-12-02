@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sensetwin.learning.export import ActionRepresentation, ActionSpace
-from sensetwin.runtime.runlog import RunDir, RunInfo
+from sensetwin.runs import RunDir, RunInfo
 from sensetwin.learning.policies import model_diagnostics
 from sensetwin.learning.recording import RecordingError, RunRecorder
 from sensetwin.runtime.diagnostics import DIAGNOSTIC_NAMES, MODEL_DIAGNOSTICS, Diagnostics

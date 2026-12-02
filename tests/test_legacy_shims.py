@@ -67,7 +67,7 @@ if issues:
 def test_named_legacy_aliases_keep_identity() -> None:
     pairs = (
         ("sensetwin.sim.config", "InstanceCfg", "sensetwin.sim.runtime.cfg"),
-        ("sensetwin.runtime.runlog", "RunDir", "sensetwin.sim.logger"),
+        ("sensetwin.runs", "RunDir", "sensetwin.sim.logger"),
         (
             "sensetwin.runtime.runner.run_task_args",
             "parser",

@@ -13,7 +13,7 @@ from sensetwin.envs.controllers import build_controller
 from sensetwin.envs.registry import load_env
 from sensetwin.runtime.plan import Wave
 from sensetwin.runtime.results import SlotResult
-from sensetwin.runtime.runlog import EpisodeRecord, MetricsRecorder
+from sensetwin.runs import EpisodeRecord, MetricsRecorder
 from sensetwin.runtime.wave_actions import actions
 from sensetwin.runtime.wave_warnings import (
     horizon_warnings,

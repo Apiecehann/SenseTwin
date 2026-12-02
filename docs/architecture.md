@@ -16,6 +16,8 @@ flowchart TD
   ENVS --> SENSORS[sensors]
   ENVS --> ASSETS
   ENVS --> CONFIG
+  SENSORS --> MATH[math]
+  ROBOTS --> MATH
   CONTENT --> ASSETS
   CONTENT --> SIM[sim]
   ROBOTS --> ASSETS
@@ -35,6 +37,8 @@ flowchart TD
 | Module | Owns |
 |---|---|
 | `sensetwin.config` | Typed loading of YAML settings without importing tasks, policies, or simulation. |
+| `sensetwin.math` | Batched numerical primitives shared by sensors and robots. |
+| `sensetwin.runs` | Run identity, run-directory artefacts, and episode metrics. |
 | `sensetwin.assets` | Asset manifests, cache state, and path resolution. |
 | `sensetwin.sim` | Dependency installation, runtime probing, process-level simulation configuration, physics and rendering backends, and Stage lifecycle. |
 | `sensetwin.content` | Reusable procedural USD, scene decoration, object appearance, and geometry generation. |

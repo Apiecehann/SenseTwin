@@ -13,7 +13,7 @@ from sensetwin.envs.sensed import read_sensed
 from sensetwin.learning.recording import RunRecorder
 from sensetwin.runtime.diagnostics import Diagnostics
 from sensetwin.runtime.profiling import LoopProfile
-from sensetwin.runtime.runlog import EpisodeRecord, MetricsRecorder, RunDir
+from sensetwin.runs import EpisodeRecord, MetricsRecorder, RunDir
 from sensetwin.runtime.runner.run_task_trials import open_trials, trial_line
 from sensetwin.runtime.trials import TrialPlan
 

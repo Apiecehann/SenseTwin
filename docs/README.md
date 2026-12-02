@@ -18,3 +18,5 @@ Welcome to the SenseTwin technical documentation:
 - [Environments](envs/README.md)
 - [Runtime](runtime/README.md)
 - [Recording](learning/recording/README.md)
+- [Runs](runs/README.md)
+- [Math](math/README.md)
