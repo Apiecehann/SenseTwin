@@ -1,6 +1,6 @@
 # SenseTwin Architecture
 
-SenseTwin is organized by ownership rather than by the historical OSL file layout. `runtime` owns the shared execution path. The canonical simulation, content, and environment boundaries are enforced by AST tests; CLI-oriented learning tooling that still imports runtime or environments is shown as transitional.
+SenseTwin is organized by ownership. `runtime` owns the shared execution path. The canonical simulation, content, and environment boundaries are enforced by AST tests; CLI-oriented learning tooling that still imports runtime or environments is shown as transitional.
 
 ```mermaid
 flowchart TD
