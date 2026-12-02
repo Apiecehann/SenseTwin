@@ -7,3 +7,5 @@ Source ownership is `sensetwin/runtime/`. Runtime may depend on all lower layers
 Within runtime, `instance.py` is the public run facade, `wave.py` validates and assembles a wave, `wave_runtime.py` owns the execution state machine, and `record*.py` adapts live state into recording rows.
 
 Read [entry.md](entry.md) for commands and plans, [exit.md](exit.md) for run outcomes, and [runner.md](runner.md) for the runner split.
+
+See [profiling.md](profiling.md) for host and CUDA stage timing.
