@@ -27,7 +27,7 @@ def fr3_arm_usd() -> str:
             raw_urdf.read_text(encoding="utf-8").replace("package://franka_emika_panda/", ""),
             encoding="utf-8",
         )
-    from sensetwin.sim.backends.models import convert_model
+    from sensetwin.sim.install.models import convert_model
 
     return convert_model(
         local_urdf,

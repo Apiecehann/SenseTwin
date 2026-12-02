@@ -17,7 +17,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-import sensetwin.sim.backends._compat as _compat
+import sensetwin.sim.stack_compat as _compat
 from sensetwin.sim.install.facts_model import Distribution
 from sensetwin.sim.install.pins import PYTHON, Feature, Pin, editable_path
 

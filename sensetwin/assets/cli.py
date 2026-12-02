@@ -22,7 +22,10 @@ from sensetwin.assets.cache import CacheStatus, cache_root, verify_asset
 from sensetwin.assets.fetch import AssetFetchError, fetch_all, freeze_source_lines
 from sensetwin.assets.manifest import AssetSpec, get_spec, spec_names
 from sensetwin.assets.models import cached_model_usd, converted_usd_path, model_cache_entry
-from sensetwin.sim.backends.models import ModelConversionError, ModelFormatError
+from sensetwin.sim.install.models import (
+    ModelConversionError,
+    ModelFormatError,
+)
 
 __all__ = ["main"]
 

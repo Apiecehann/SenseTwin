@@ -2,4 +2,4 @@
 
 from sensetwin.compat import forward
 
-forward(globals(), "sensetwin.sim.backends._upstream")
+forward(globals(), "sensetwin.sim.upstream")

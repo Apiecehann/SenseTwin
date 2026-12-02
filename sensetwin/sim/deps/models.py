@@ -2,4 +2,4 @@
 
 from sensetwin.compat import forward
 
-forward(globals(), "sensetwin.sim.backends.models")
+forward(globals(), "sensetwin.sim.install.models")
