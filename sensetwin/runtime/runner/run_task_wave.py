@@ -32,7 +32,10 @@ def run_waves(
 ) -> tuple[int, float, int, int]:
     """Run every open trial and return step, time, wave and discarded counts."""
     start = time.perf_counter()
-    profile = LoopProfile(env.cfg.sim.dt * env.cfg.decimation)
+    profile = LoopProfile(
+        env.cfg.sim.dt * env.cfg.decimation,
+        device=getattr(env, "device", None),
+    )
     state = _WaveState(
         controller=controller,
         args=args,
@@ -53,7 +56,12 @@ def run_waves(
     state.run_loop()
     profile.interval("loop_and_reset")
     run.write_json("timing.json", profile.summary())
-    return state.steps, time.perf_counter() - start, state.waves, state.off_trial
+    return (
+        state.steps,
+        time.perf_counter() - start,
+        state.waves,
+        state.off_trial,
+    )
 
 
 def _initial_pads(video_sensors: dict[str, Any]) -> dict[str, Any]:
@@ -119,16 +127,20 @@ class _WaveState:
     def _step_once(self) -> list[dict[str, Any]]:
         actions = self.controller.act(self.env)
         self.profile.interval("controller")
-        self.profile.phase(
-            getattr(self.controller, "last_phase", type(self.controller).__name__)
+        phase = getattr(
+            self.controller,
+            "last_phase",
+            type(self.controller).__name__,
         )
+        self.profile.phase(phase)
         self.exporter.before_step(self.env)
         # Camera frames are read before the step so they describe the state
         # that row records. They are written after the step, once that row
         # has been appended to the recording.
         frames = self._read_cameras()
+        self.profile.interval("camera_acquisition")
         sensed = self._read_sensed()
-        self.profile.interval("input_acquisition")
+        self.profile.interval("sensed_acquisition")
         if self.video_sensors:
             frames = {**(frames or {}), **self.pending_pads}
         self.env.step(actions)
