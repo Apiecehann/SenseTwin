@@ -354,7 +354,30 @@ def pre_render_ovrtx_cameras(env: Any, views: Sequence[str]) -> None:
             )
 
 
-def frames_from_sensor(sensor: Any) -> tuple[np.ndarray, np.ndarray | None]:
+def _resolve_env_ids(
+    env_ids: Sequence[int] | None,
+    num_envs: int,
+) -> slice | list[int]:
+    if env_ids is None:
+        return slice(None)
+    selected = tuple(int(env) for env in env_ids)
+    if not selected:
+        raise ValueError("env_ids must select at least one environment")
+    if len(set(selected)) != len(selected):
+        raise ValueError("env_ids must not contain duplicates")
+    invalid = [env for env in selected if not 0 <= env < num_envs]
+    if invalid:
+        raise ValueError(
+            f"env_ids {invalid} are outside a camera batch of {num_envs}"
+        )
+    return list(selected)
+
+
+def frames_from_sensor(
+    sensor: Any,
+    *,
+    env_ids: Sequence[int] | None = None,
+) -> tuple[np.ndarray, np.ndarray | None]:
     """Returns a camera sensor's newest frame as host arrays: colour, and depth when it was asked for.
 
     The host-side half of the contract above: :func:`frame_rgb` stays on the device and hands back a view, and this
@@ -375,6 +398,8 @@ def frames_from_sensor(sensor: Any) -> tuple[np.ndarray, np.ndarray | None]:
 
     Args:
         sensor: The camera sensor, i.e. ``env.scene["camera_wrist"]``.
+        env_ids: Environments to copy, in output order. ``None`` copies the
+            whole batch. Selection happens on the device before transfer.
 
     Returns:
         ``(rgb, depth)``: the colour frame as ``(n, h, w, 3)`` ``uint8``, and the ray-hit depth as ``(n, h, w)``
@@ -383,15 +408,23 @@ def frames_from_sensor(sensor: Any) -> tuple[np.ndarray, np.ndarray | None]:
     """
     level_camera(sensor)
     data = sensor.data
-    rgb = frame_rgb(sensor)
+    rgb_device = frame_rgb(sensor)
     depth_buffer = data.output.get("depth")
-    depth = None
+    depth_device = None
     if depth_buffer is not None:
-        depth = depth_buffer.torch
-        if depth.dim() == 4:
-            depth = depth[..., 0]
+        depth_device = depth_buffer.torch
+        if depth_device.dim() == 4:
+            depth_device = depth_device[..., 0]
+    selected = _resolve_env_ids(env_ids, int(rgb_device.shape[0]))
+    rgb = rgb_device[selected]
+    depth = None if depth_device is None else depth_device[selected]
     lens = installed_lens(sensor)
     return (
         rgb.to("cpu").numpy().astype(np.uint8),
-        None if depth is None else _blank_no_ray_plane(depth.to("cpu").numpy().astype(np.float32), lens),
+        None
+        if depth is None
+        else _blank_no_ray_plane(
+            depth.to("cpu").numpy().astype(np.float32),
+            lens,
+        ),
     )

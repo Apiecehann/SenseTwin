@@ -153,7 +153,10 @@ class _WaveState:
         # camera frames read before that row's step.
         self.pending_pads = _read_pads(self.video_sensors)
         if frames:
-            self.recording.log_cameras(frames)
+            self.recording.log_cameras(
+                frames,
+                env_ids=self.recording.frame_env_ids,
+            )
         if self.analysis:
             # Read forces and plans after both the step and controller action:
             # the force is the resolved contact, and the plan is the action's
@@ -166,8 +169,9 @@ class _WaveState:
     def _read_cameras(self) -> dict[str, Any] | None:
         if not self.video_sensors:
             return None
+        env_ids = self.recording.frame_env_ids
         return {
-            view: read(sensor)
+            view: read(sensor, env_ids=env_ids)
             for view, (read, sensor, kind) in self.video_sensors.items()
             if kind == "camera"
         }

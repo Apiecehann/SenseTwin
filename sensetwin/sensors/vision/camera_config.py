@@ -216,7 +216,12 @@ class CameraKind(SensorKind):
         """
         return True
 
-    def frames(self, sensor: Any) -> Any:
+    def frames(
+        self,
+        sensor: Any,
+        *,
+        env_ids: tuple[int, ...] | None = None,
+    ) -> Any:
         """Returns one camera's ``(rgb, depth)`` for a control step: the tier's own read of a rendered frame.
 
         Imported inside the call rather than at module scope, because the two halves of the camera tier import each
@@ -225,7 +230,7 @@ class CameraKind(SensorKind):
         """
         from sensetwin.sensors.vision.camera import frames_from_sensor
 
-        return frames_from_sensor(sensor)
+        return frames_from_sensor(sensor, env_ids=env_ids)
 
     def field(self, name: str) -> str:
         """Returns the scene entity one camera entry becomes: ``camera_<name>``.

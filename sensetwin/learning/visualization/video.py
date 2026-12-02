@@ -266,13 +266,11 @@ class CameraRecorder:
                 raise ValueError(
                     f"view {view!r} was asked for and no sensor was given for it; got {', '.join(sorted(sensors))}"
                 )
-            rgb, _depth = frames_from_sensor(sensors[view])
-            if rgb.shape[0] <= self.env_index:
-                raise ValueError(
-                    f"view {view!r} returned {rgb.shape[0]} environment(s), so there is no environment "
-                    f"{self.env_index} to record"
-                )
-            frames[view] = np.ascontiguousarray(rgb[self.env_index])
+            rgb, _depth = frames_from_sensor(
+                sensors[view],
+                env_ids=(self.env_index,),
+            )
+            frames[view] = np.ascontiguousarray(rgb[0])
         return self.capture_frames(frames)
 
     def capture_frames(self, frames: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:

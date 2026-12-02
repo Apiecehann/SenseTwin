@@ -6,6 +6,8 @@ SenseTwin models both camera extrinsics (world-fixed studio mounts and eye-in-ha
 
 ![2D Multi-Lens Camera Optics](media/demos/capability_2d_lenses.gif)
 
+Consumers that need selected environments can request them before the device-to-host copy. RGB-D pixels, acquisition timing and camera pose stay tied to the same rendered snapshot; only the number of environments crossing into host memory changes.
+
 ---
 
 ## 2. Calibrated 3D Geometry: RealSense Stereo Depth, Point Clouds & Voxels (`sensetwin.sensors.geometry`)

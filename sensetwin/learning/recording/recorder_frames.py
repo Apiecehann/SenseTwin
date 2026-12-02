@@ -15,13 +15,21 @@ from sensetwin.learning.recording.schema import CameraSpec, ENCODING_RAW, Record
 
 
 class FramesMixin:
-    def log_cameras(self, frames: Mapping[str, Any]) -> int:
+    def log_cameras(
+        self,
+        frames: Mapping[str, Any],
+        *,
+        env_ids: tuple[int, ...] | None = None,
+    ) -> int:
         """Writes the camera frames of the recorded environment, at the step most recently logged.
 
         Args:
-            frames: View name to ``(rgb, depth)``. ``rgb`` is ``(num_envs, height, width, 3)`` uint8 and ``depth`` is
-                ``(num_envs, height, width)`` float32 in metres, or ``None`` where a view's depth is not recorded.
-                Only the environments the recording keeps are written.
+            frames: View name to ``(rgb, depth)``. ``rgb`` is
+                ``(batch, height, width, 3)`` uint8 and ``depth`` is
+                ``(batch, height, width)`` float32 in metres. The batch is
+                either every run environment or the selected ``env_ids``.
+            env_ids: Environment represented at each frame batch position.
+                ``None`` means the batch is in full environment order.
 
         Returns:
             The step the frames were written at [-].
@@ -36,6 +44,7 @@ class FramesMixin:
             raise RecordingError("no row has been logged, so there is no step for a frame to belong to")
         step = self._index - 1
         self._set_time(step)
+        slots = self._frame_slots(env_ids)
         for camera in self.schema.cameras:
             if camera.view not in frames:
                 raise RecordingError(
@@ -47,8 +56,18 @@ class FramesMixin:
                 # One environment's frames go on the plain path and several go on one entity each: rerun cannot log a
                 # batch of images on one entity, and the single-world path is what every existing recording holds.
                 single = None if self.schema.frame_envs == 1 else env
+                slot = slots[env]
                 if camera.rgb_path_for(single) is not None:
-                    self._stream.log(camera.rgb_path_for(single), self._image(self._colour(rgb, camera, env)))
+                    frame = self._colour(
+                        rgb,
+                        camera,
+                        slot,
+                        len(slots),
+                    )
+                    self._stream.log(
+                        camera.rgb_path_for(single),
+                        self._image(frame),
+                    )
                     self._frames += 1
                 if camera.depth_path_for(single) is not None:
                     if depth is None:
@@ -63,17 +82,62 @@ class FramesMixin:
                             f"world's would be a second image per world, so a multi-environment recording is colour only"
                         )
                     self._stream.log(
-                        camera.depth_path_for(single), self._rr.DepthImage(self._plane(depth, camera, env), meter=1.0)
+                        camera.depth_path_for(single),
+                        self._rr.DepthImage(
+                            self._plane(
+                                depth,
+                                camera,
+                                slot,
+                                len(slots),
+                            ),
+                            meter=1.0,
+                        ),
                     )
         return step
 
-    def _colour(self, rgb: Any, camera: CameraSpec, env_index: int) -> np.ndarray:
+    def _frame_slots(
+        self,
+        env_ids: tuple[int, ...] | None,
+    ) -> dict[int, int]:
+        """Returns recorded env to frame-batch position."""
+        targets = self._frame_envs()
+        if env_ids is None:
+            return {env: env for env in targets}
+        selected = tuple(int(env) for env in env_ids)
+        if not selected:
+            raise RecordingError("camera frame selection is empty")
+        if len(set(selected)) != len(selected):
+            raise RecordingError("camera frame selection repeats an env")
+        invalid = [
+            env
+            for env in selected
+            if not 0 <= env < int(self.schema.num_envs)
+        ]
+        if invalid:
+            raise RecordingError(
+                f"camera frame selection {invalid} is outside the run"
+            )
+        missing = [env for env in targets if env not in selected]
+        if missing:
+            raise RecordingError(
+                f"camera frames omit recorded environments {missing}"
+            )
+        return {env: selected.index(env) for env in targets}
+
+    def _colour(
+        self,
+        rgb: Any,
+        camera: CameraSpec,
+        slot: int,
+        batch: int,
+    ) -> np.ndarray:
         """Returns one environment's colour frame as ``(height, width, 3)`` uint8.
 
         Args:
             rgb: ``(num_envs, height, width, 3)``.
             camera: Which view.
-            env_index: Which world.
+            slot: Position in the frame batch.
+            batch: Number of environments in the frame batch.
 
         Returns:
             The frame.
@@ -82,24 +146,32 @@ class FramesMixin:
             RecordingError: If the array cannot be a colour frame of this run.
         """
         frame = np.asarray(rgb)
-        if frame.ndim != 4 or frame.shape[0] != self.schema.num_envs or frame.shape[-1] != 3:
+        if frame.ndim != 4 or frame.shape[0] != batch or frame.shape[-1] != 3:
             raise RecordingError(
                 f"the colour frames of camera view {camera.view!r} are {tuple(frame.shape)}; a run of "
-                f"{self.schema.num_envs} environment(s) sends (environments, height, width, 3)"
+                f"{batch} frame environment(s) sends "
+                "(environments, height, width, 3)"
             )
         if frame.dtype != np.uint8:
             raise RecordingError(
                 f"the colour frames of camera view {camera.view!r} are {frame.dtype}; an image is 8-bit per channel"
             )
-        return np.ascontiguousarray(frame[env_index])
+        return np.ascontiguousarray(frame[slot])
 
-    def _plane(self, depth: Any, camera: CameraSpec, env_index: int) -> np.ndarray:
+    def _plane(
+        self,
+        depth: Any,
+        camera: CameraSpec,
+        slot: int,
+        batch: int,
+    ) -> np.ndarray:
         """Returns one environment's depth plane as ``(height, width)`` float32 in metres.
 
         Args:
             depth: ``(num_envs, height, width)``.
             camera: Which view.
-            env_index: Which world.
+            slot: Position in the depth batch.
+            batch: Number of environments in the depth batch.
 
         Returns:
             The plane.
@@ -108,12 +180,13 @@ class FramesMixin:
             RecordingError: If the array cannot be a depth plane of this run.
         """
         plane = np.asarray(depth)
-        if plane.ndim != 3 or plane.shape[0] != self.schema.num_envs:
+        if plane.ndim != 3 or plane.shape[0] != batch:
             raise RecordingError(
                 f"the depth frames of camera view {camera.view!r} are {tuple(plane.shape)}; a run of "
-                f"{self.schema.num_envs} environment(s) sends (environments, height, width)"
+                f"{batch} frame environment(s) sends "
+                "(environments, height, width)"
             )
-        return np.ascontiguousarray(plane[env_index].astype(np.float32))
+        return np.ascontiguousarray(plane[slot].astype(np.float32))
 
     def _frame_envs(self) -> tuple[int, ...]:
         """Returns which environments' frames each row holds.
@@ -128,6 +201,11 @@ class FramesMixin:
         if self.schema.frame_envs == 1:
             return (self.env_index,)
         return tuple(range(self.schema.frame_envs))
+
+    @property
+    def frame_env_ids(self) -> tuple[int, ...]:
+        """Which environment frames each row keeps, in write order."""
+        return self._frame_envs()
 
     def _image(self, frame: np.ndarray) -> Any:
         """Wraps one colour frame the way this recording stores colour frames.

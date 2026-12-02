@@ -207,8 +207,11 @@ def evaluate_checkpoint(args: argparse.Namespace) -> dict[str, Any]:
                 break
             actions = controller.act(env)
             if wave == 0 and active[0]:
-                rgb_all, _ = frames_from_sensor(env.scene[camera_entity_name("scene")])
-                arr = rgb_all[0]
+                rgb_one, _ = frames_from_sensor(
+                    env.scene[camera_entity_name("scene")],
+                    env_ids=(0,),
+                )
+                arr = rgb_one[0]
                 if arr.dtype != np.uint8:
                     arr = np.clip(arr * 255.0, 0, 255).astype(np.uint8)
                 rollout_frames.append(arr[..., :3].copy())

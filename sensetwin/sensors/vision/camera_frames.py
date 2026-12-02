@@ -42,13 +42,15 @@ def draw_frames(
     env: Any,
     sensors: Mapping[str, Any],
     data_types: Mapping[str, tuple[str, ...]],
+    *,
+    env_ids: Sequence[int] | None = None,
 ) -> dict[str, Any]:
-    """Advances each camera clock and returns its current frames."""
+    """Advances each camera clock and returns selected current frames."""
     env.scene.sim.render_context.reset_transform_cadence()
     drawn: dict[str, Any] = {}
     for view, sensor in sensors.items():
         sensor.update(float(sensor.cfg.update_period))
-        rgb, depth = frames_from_sensor(sensor)
+        rgb, depth = frames_from_sensor(sensor, env_ids=env_ids)
         drawn[view] = (
             (rgb, depth)
             if "depth" in tuple(data_types[view])
