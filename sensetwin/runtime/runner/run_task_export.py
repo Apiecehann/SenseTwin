@@ -131,6 +131,9 @@ def export_datasets(
     Returns:
         A JSON-able index: one entry per written dataset, with its path and its measured round-trip residual.
     """
+    # Read the archive once and project each combination from that snapshot.
+    # Formats without video support drop the same decoded frames at write
+    # time rather than decoding the archive again per format.
     read = read_recording(recording)
     wants_videos = (
         any(WRITERS[name].carries_videos for name in formats)
@@ -207,6 +210,8 @@ def _report_selection(tag: str, dataset: Any) -> None:
     selection = dict(dataset.source.get("selection", {}))
     if selection.get("kept") == selection.get("recorded"):
         return
+    # A smaller dataset is the intended result of success-only and limit
+    # selection. Report both counts so omitted episodes remain measurable.
     print(
         f"[run] export {tag}: kept {selection.get('kept')} of "
         f"{selection.get('recorded')} recorded episode(s) "

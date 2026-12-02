@@ -81,6 +81,8 @@ def _identity_extra(
 ) -> dict[str, Any]:
     identity = {
         "controller": controller_name,
+        # The plant is not reliably recoverable from demonstration values.
+        # Record which arm and gravity model produced this run.
         "plant": plant_name(
             scripted=bool(getattr(cfg, "robot_high_pd", False)),
             gravity_compensated=bool(
@@ -92,12 +94,17 @@ def _identity_extra(
         "physics_preset": args.physics_preset,
         "device": args.device,
         "view": args.view,
+        # Record the seed range and stopping rule so the trial set can be
+        # identified without reconstructing it from finished episodes.
         "trials": {
             "start_seed": args.seed,
             "trials": args.episodes,
             "successes_wanted": args.successes,
         },
+        # These cameras enter the MDP, rather than existing only for video.
         "observed_cameras": list(declared_observe),
+        # Recording contents determine cost and determine what an operator
+        # can inspect later without opening the archive.
         "recording": _recording_identity(
             args,
             built_views,
@@ -107,6 +114,8 @@ def _identity_extra(
             frame_envs,
             diagnostics,
         ),
+        # Declared, built, and state-only cameras are distinct. A state-only
+        # run still records the views a later render must reconstruct.
         "cameras": _camera_identity(
             args,
             declared_observe,
@@ -213,6 +222,8 @@ def _add_export(
 ) -> None:
     if not args.export:
         return
+    # Keep dataset intent in run.json; readers should not have to inspect
+    # the directory tree to discover that exports exist.
     extra["export"] = {
         "formats": sorted(set(args.export)),
         "spaces": args.export_space or [str(ActionSpace.JOINT)],

@@ -37,6 +37,8 @@ def build_task_config(
 ) -> Any:
     """Builds and verifies a wave's task configuration."""
     cfg = load_cfg(wave.task_id)()
+    # The task owns its plant. Controller choice never swaps the robot or
+    # gravity model, so mixed-controller waves remain comparable.
     _apply_overrides(cfg, wave)
     instance.cfg.apply(
         cfg,

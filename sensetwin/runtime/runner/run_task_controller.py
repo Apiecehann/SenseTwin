@@ -54,6 +54,9 @@ def _checkpoint_controller(
     run: RunDir,
     checkpoint_payload: Any,
 ) -> Any:
+    # The environment is loaded first because its spec hash and observed
+    # camera group are part of checkpoint validation. The model may select a
+    # subset of those cameras by name.
     observed = env.spec.observations.camera()
     try:
         model = load_policy(

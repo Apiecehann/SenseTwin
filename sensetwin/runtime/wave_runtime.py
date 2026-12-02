@@ -148,6 +148,9 @@ def _step_until_done(instance: Any, runtime: WaveRuntime) -> None:
     ):
         runtime.env.step(actions(runtime))
         runtime.steps += 1
+        # Evaluate trial targets after the whole drain. Several environments
+        # often finish on the same step, and checking inside the batch would
+        # discard episodes the simulation has already produced.
         _record_finished(
             instance,
             runtime,
@@ -189,6 +192,9 @@ def _reset_finished_controller(
     controller = runtime.controllers[index]
     if not getattr(controller, "resets_per_environment", False):
         return
+    # An episode reset can affect only one slice of a vectorized step.
+    # Per-environment controller state must be reset before the next action,
+    # or a cached policy chunk can replay into the new episode.
     controller.reset([int(finished["env_id"])])
 
 

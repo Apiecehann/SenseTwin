@@ -63,6 +63,9 @@ def bind_robot(
         tool_rows,
         tool_offset,
     )
+    # Arm actions precede gripper commands in the task action terms.
+    # The split is stated here rather than inferred from private manager
+    # ordering; bimanual tasks supply their own recorder layout.
     total = int(env.action_manager.total_action_dim)
     command_columns = tuple(range(len(arm_ids), total))
     command_names = _command_names(command_columns)

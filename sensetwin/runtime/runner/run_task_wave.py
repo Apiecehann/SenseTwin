@@ -46,6 +46,8 @@ def run_waves(
         run=run,
         profile=profile,
         pending_pads=_initial_pads(video_sensors),
+        # A shared controller schedule can restart only between waves.
+        # Per-environment controllers may refill environments immediately.
         barrier=not resets_per_environment(controller),
     )
     state.run_loop()
@@ -55,6 +57,8 @@ def run_waves(
 
 
 def _initial_pads(video_sensors: dict[str, Any]) -> dict[str, Any]:
+    # Pad frames describe the reset state. Read them before the first step,
+    # just like the first camera frames, then read later pads after each step.
     return {
         view: read(sensor)
         for view, (read, sensor, kind) in video_sensors.items()
@@ -99,6 +103,9 @@ class _WaveState:
         if not pairs:
             return
         if self.waves and self.barrier:
+            # The scripted expert owns one batch-wide phase schedule. Restart
+            # it at the wave boundary so a new trial cannot replay the end of
+            # the previous schedule.
             self.controller.reset()
         self.off_trial += open_trials(
             self.env,
@@ -116,6 +123,9 @@ class _WaveState:
             getattr(self.controller, "last_phase", type(self.controller).__name__)
         )
         self.exporter.before_step(self.env)
+        # Camera frames are read before the step so they describe the state
+        # that row records. They are written after the step, once that row
+        # has been appended to the recording.
         frames = self._read_cameras()
         sensed = self._read_sensed()
         self.profile.interval("input_acquisition")
@@ -126,10 +136,16 @@ class _WaveState:
         self.exporter.after_step(self.env, actions)
         if sensed is not None:
             self.recording.log_sensed(sensed)
+        # A pad read can change the next physics step, so it cannot happen
+        # before env.step. The result belongs to the next row, matching the
+        # camera frames read before that row's step.
         self.pending_pads = _read_pads(self.video_sensors)
         if frames:
             self.recording.log_cameras(frames)
         if self.analysis:
+            # Read forces and plans after both the step and controller action:
+            # the force is the resolved contact, and the plan is the action's
+            # source chunk.
             self.recording.log_diagnostics(self.analysis.read())
         self.profile.interval("archive_and_diagnostics")
         self.steps += 1
@@ -155,6 +171,9 @@ class _WaveState:
             finished_ids.append(env_id)
             trial = self.running.pop(env_id, None)
             if trial is None:
+                # This episode came from an environment recycled after its
+                # assigned trial closed. Drop the rows instead of counting a
+                # layout the run never assigned.
                 self.exporter.discard(env_id)
                 self.off_trial += 1
                 continue
@@ -164,6 +183,9 @@ class _WaveState:
             "resets_per_environment",
             False,
         ):
+            # A cached policy chunk is invalid for environments reset inside
+            # this vectorized step. Shared-schedule controllers keep their
+            # state and reset only at a wave boundary.
             self.controller.reset(finished_ids)
 
     def _record_episode(
@@ -178,6 +200,8 @@ class _WaveState:
             extra=self._episode_extra(trial, finished),
         )
         expected = int(finished["steps"])
+        # The physics counter and archive length are independent. A mismatch
+        # is a recording defect, not rounding, so surface it immediately.
         if episode is not None and episode.length != expected:
             self._warn_length(env_id, episode.length, expected)
         record = EpisodeRecord(
@@ -196,6 +220,9 @@ class _WaveState:
         trial: int,
         finished: dict[str, Any],
     ) -> dict[str, Any]:
+        # `success` is omitted because the recording counts that field itself.
+        # `terminated` distinguishes early termination from timeout, which is
+        # needed later to distinguish failed episodes from errors.
         return {
             "steps": int(finished["steps"]),
             "total_return": float(finished["total_return"]),

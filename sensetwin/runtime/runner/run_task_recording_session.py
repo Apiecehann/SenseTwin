@@ -75,6 +75,9 @@ def open_recording(
     if isinstance(exporter, int):
         return exporter
     try:
+        # Diagnostics are resolved before the recorder because their channel
+        # widths are part of the recording schema. An unreadable signal should
+        # be refused here, not discovered later as a channel of zeros.
         analysis = Diagnostics(
             env,
             controller,
@@ -96,9 +99,9 @@ def open_recording(
             info,
         )
     except (RecordingError, ValueError) as exc:
-        # A run *is* its recording, so a box that cannot write one cannot run: said by name and exit 3 rather than
-        # discovered as a traceback out of the first step (`recording.sdk` names a missing package, and a
-        # diagnostic names the sensor or the controller it needed).
+        # A run cannot complete without a writable recording.
+        # Report the missing package, sensor, or controller as a usage error
+        # before the first step instead of surfacing a traceback.
         run.close({"error": str(exc)})
         print(f"[run] {exc}", file=sys.stderr)
         return 3
@@ -107,6 +110,8 @@ def open_recording(
 
 def _open_exporter(cfg: Any, env: Any, run: RunDir) -> Any:
     try:
+        # Record every state group declared by the task. A run cannot invent
+        # an observation surface its task was not written to produce.
         return EpisodeRecorder(
             env,
             fps=control_rate(cfg),
@@ -173,6 +178,8 @@ def _lens_schema(
 ) -> dict[str, dict[str, Any]]:
     if not (keep_frames and built_views):
         return {}
+    # State the lens actually used by each recorded camera. Pad images have
+    # their own renderer grid and therefore intentionally have no lens entry.
     return {
         view: dict(camera_lenses[view].to_dict())
         for view in built_views

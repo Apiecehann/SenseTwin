@@ -182,6 +182,9 @@ class EpisodeRecorder:
         """Discards one environment's buffered rows."""
         self.recorder.discard(env_id)
         if self.sink is not None:
+            # Keep the sink's row count aligned with the episode buffer.
+            # Otherwise the next episode reports a length that includes rows
+            # already discarded here.
             self.sink.discard(env_id)
 
     def _observations(self, env: Any) -> np.ndarray | None:
@@ -250,6 +253,9 @@ class EpisodeRecorder:
 
     def _log_row(self, snapshot: BatchStep) -> None:
         if self.sink is not None:
+            # The recording receives the same snapshot already handed to
+            # export. One read of environment state prevents the two consumers
+            # from disagreeing about this step.
             self.sink.log_row(snapshot)
 
 

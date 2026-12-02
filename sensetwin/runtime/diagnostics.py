@@ -120,4 +120,6 @@ def _configure_capture(
         "capture_attention",
     ):
         return
+    # Attention weights cost memory on every forward pass, so capture only
+    # when this run explicitly selected the attention diagnostic.
     controller.capture_attention = "attention" in names
