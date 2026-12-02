@@ -1,4 +1,4 @@
-# Third-party checkouts (provisioned by tools/deps.py)
+# Third-party checkouts (provisioned by scripts/setup_env.py)
 third-party/
 thrid-party/
 
@@ -14,9 +14,9 @@ __pycache__/
 /.venv/
 /.venv
 
-# Asset cache payloads: rebuilt via `python -m assets fetch` (declared in assets/sources/*.json)
-# Tracked source assets: assets/*.py, assets/sources/, assets/pads/, assets/wrappers/,
-# assets/tactile/, assets/franka_fr3/, and assets/indoor-backgrounds/ remain in Git.
+# Asset cache payloads: rebuilt via `python -m sensetwin.assets fetch` (declared in assets/sources/*.json)
+# Tracked source assets: assets/aloha2/, assets/franka_fr3/, assets/sonic_bench/, assets/sources/,
+# assets/pads/, assets/wrappers/, assets/tactile/, and assets/indoor-backgrounds/ remain in Git.
 assets/franka_panda/
 assets/cups/
 assets/vase/
@@ -26,8 +26,15 @@ assets/menagerie_robotiq/
 /assets/tabletop_*/
 /assets/tools/
 
-# Derived/converted USD & MJCF caches (rebuilt automatically on first run or `python -m assets convert`)
-assets/models/
+# Derived/converted USD & MJCF caches (rebuilt automatically on first run),
+# while keeping static source scenes & reference product meshes tracked in Git:
+assets/models/*
+!assets/models/daily-manipulation/
+assets/models/daily-manipulation/*
+!assets/models/daily-manipulation/products/
+!assets/models/audio-backgrounds/
+!assets/models/audio-tabletops/
+!assets/models/indoor-office/
 /assets/aloha_mjcf*/
 
 # Compiled native helper binaries

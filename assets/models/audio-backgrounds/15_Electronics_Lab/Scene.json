@@ -1,0 +1,74 @@
+{
+  "id": 15,
+  "slug": "Electronics_Lab",
+  "title": "电子仪器实验室",
+  "architecture": "solid",
+  "recipe": "electronics",
+  "wall": "d3e1df",
+  "accent": "3b8282",
+  "floor": "Concrete015",
+  "hdri": "IndoorEnvironmentHDRI003",
+  "folder": "15_Electronics_Lab",
+  "night": false,
+  "seed": 2186,
+  "root": "/Interior",
+  "floor_z": -0.8,
+  "task_surface_z": 0.0,
+  "purpose": "visual environment; no physics or room-acoustic model",
+  "cameras": {
+    "Preview": {
+      "eye": [
+        3.8,
+        -4.8,
+        2.3
+      ],
+      "lookat": [
+        0,
+        1.25,
+        0.6
+      ],
+      "fov_deg": 57.0
+    },
+    "Task_Preview": {
+      "eye": [
+        0.95,
+        -0.58,
+        0.36
+      ],
+      "lookat": [
+        0.5,
+        0.08,
+        0.1
+      ],
+      "fov_deg": 42.0
+    },
+    "Alternate": {
+      "eye": [
+        -2.2,
+        -3.5,
+        1.9
+      ],
+      "lookat": [
+        0.2,
+        1.0,
+        0.45
+      ],
+      "fov_deg": 58.0
+    }
+  },
+  "validation": {
+    "geometry_prims": 155,
+    "geometry_sha256": "a08562c629fe632921e8af426eb6417f333a47125b424dd168b690af175febef",
+    "texture_references": 13,
+    "missing_assets": [],
+    "physics_apis": [],
+    "task_volume_intrusions": [],
+    "portable_relative_references": true,
+    "units": "metres",
+    "up_axis": "Z",
+    "scene_sha256": "c4d53d22c2c83fb85db2caaa6d9ea77201c67a21d4d6680aa278cac3fe9fd60d",
+    "id": 15,
+    "folder": "15_Electronics_Lab"
+  },
+  "source": "authored geometry with existing ambientCG PBR textures and environment imagery"
+}

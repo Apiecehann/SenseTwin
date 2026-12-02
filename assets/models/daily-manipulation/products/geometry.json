@@ -1,0 +1,327 @@
+{
+  "status": "Rack and plate designs approved; mug variants and requested plate resizing prepared for review.",
+  "units": "metres",
+  "rack": {
+    "base_diameter": 0.17,
+    "base_height": 0.018,
+    "height": 0.395,
+    "post_diameter": [
+      0.019,
+      0.022
+    ],
+    "peg_diameter": 0.0094,
+    "peg_tip_radius": 0.0055,
+    "pegs": 6,
+    "tiers": 3,
+    "azimuths_bottom_to_top": [
+      [
+        0,
+        180
+      ],
+      [
+        90,
+        270
+      ],
+      [
+        0,
+        180
+      ]
+    ],
+    "peg_geometry": [
+      {
+        "level": 1,
+        "side": -1,
+        "start": [
+          -0.007,
+          0.0,
+          0.115
+        ],
+        "end": [
+          -0.075,
+          0.0,
+          0.15000000000000002
+        ],
+        "azimuth_degrees": 180
+      },
+      {
+        "level": 1,
+        "side": 1,
+        "start": [
+          0.007,
+          0.0,
+          0.115
+        ],
+        "end": [
+          0.075,
+          0.0,
+          0.15000000000000002
+        ],
+        "azimuth_degrees": 0
+      },
+      {
+        "level": 2,
+        "side": -1,
+        "start": [
+          0.0,
+          -0.007,
+          0.22
+        ],
+        "end": [
+          0.0,
+          -0.075,
+          0.255
+        ],
+        "azimuth_degrees": 270
+      },
+      {
+        "level": 2,
+        "side": 1,
+        "start": [
+          0.0,
+          0.007,
+          0.22
+        ],
+        "end": [
+          0.0,
+          0.075,
+          0.255
+        ],
+        "azimuth_degrees": 90
+      },
+      {
+        "level": 3,
+        "side": -1,
+        "start": [
+          -0.007,
+          0.0,
+          0.325
+        ],
+        "end": [
+          -0.075,
+          0.0,
+          0.36
+        ],
+        "azimuth_degrees": 180
+      },
+      {
+        "level": 3,
+        "side": 1,
+        "start": [
+          0.007,
+          0.0,
+          0.325
+        ],
+        "end": [
+          0.075,
+          0.0,
+          0.36
+        ],
+        "azimuth_degrees": 0
+      }
+    ],
+    "top_ring": false,
+    "coaster_slot": false,
+    "approved": true
+  },
+  "mug": {
+    "height": 0.084,
+    "body_diameter": 0.072,
+    "handle_tube_diameter": 0.00768,
+    "variants": {
+      "teal": {
+        "label": "蓝釉高杯",
+        "height": 0.094,
+        "radius": 0.035,
+        "shape": "taper",
+        "handle": "oval",
+        "colour": "#398997",
+        "inside": "#458f99",
+        "tube": 0.0038,
+        "roughness": 0.2,
+        "file": "mug-teal.usdc",
+        "handle_aperture_center": [
+          0.04913131313131314,
+          0,
+          0.05014282828282829
+        ],
+        "handle_clear_diameter": 0.033713839183854316
+      },
+      "wheat": {
+        "label": "麦穗方把杯",
+        "height": 0.07,
+        "radius": 0.037,
+        "shape": "taper",
+        "handle": "square",
+        "colour": "#f1e6cf",
+        "inside": "#f1e6cf",
+        "tube": 0.004,
+        "roughness": 0.28,
+        "file": "mug-wheat.usdc",
+        "handle_aperture_center": [
+          0.050666666666666665,
+          0,
+          0.0379979797979798
+        ],
+        "handle_clear_diameter": 0.03294333600250364
+      },
+      "olive": {
+        "label": "橄榄绿拼色杯",
+        "height": 0.084,
+        "radius": 0.035,
+        "shape": "straight",
+        "handle": "oval",
+        "colour": "#f0e6d2",
+        "inside": "#e9dfcb",
+        "tube": 0.004,
+        "roughness": 0.25,
+        "file": "mug-olive.usdc",
+        "handle_aperture_center": [
+          0.05052525252525253,
+          0,
+          0.047964848484848485
+        ],
+        "handle_clear_diameter": 0.030967624297987335
+      },
+      "diamond": {
+        "label": "黄绿几何杯",
+        "height": 0.08,
+        "radius": 0.035,
+        "shape": "straight",
+        "handle": "square",
+        "colour": "#dfb743",
+        "inside": "#e7bd58",
+        "tube": 0.004,
+        "roughness": 0.23,
+        "file": "mug-diamond.usdc",
+        "handle_aperture_center": [
+          0.05006060606060606,
+          0,
+          0.03966868686868687
+        ],
+        "handle_clear_diameter": 0.03021952110877276
+      },
+      "flowers": {
+        "label": "碎花蓝把杯",
+        "height": 0.084,
+        "radius": 0.035,
+        "shape": "straight",
+        "handle": "square",
+        "colour": "#eee7d7",
+        "inside": "#eee7d7",
+        "tube": 0.004,
+        "roughness": 0.23,
+        "file": "mug-flowers.usdc",
+        "handle_aperture_center": [
+          0.05006060606060606,
+          0,
+          0.040600000000000004
+        ],
+        "handle_clear_diameter": 0.030228144180953504
+      },
+      "ink": {
+        "label": "黑白放射茶杯",
+        "height": 0.062,
+        "radius": 0.037,
+        "shape": "tea",
+        "handle": "oval",
+        "colour": "#f3ecda",
+        "inside": "#f3ecda",
+        "tube": 0.0035,
+        "roughness": 0.2,
+        "file": "mug-ink.usdc",
+        "handle_aperture_center": [
+          0.04904040404040404,
+          0,
+          0.03423777777777778
+        ],
+        "handle_clear_diameter": 0.03231746900295943
+      },
+      "stone": {
+        "label": "灰釉圆腹杯",
+        "height": 0.076,
+        "radius": 0.036,
+        "shape": "round",
+        "handle": "oval",
+        "colour": "#b9b9ad",
+        "inside": "#c8c7ba",
+        "tube": 0.0046,
+        "roughness": 0.34,
+        "file": "mug-stone.usdc",
+        "handle_aperture_center": [
+          0.051060606060606056,
+          0,
+          0.044824646464646456
+        ],
+        "handle_clear_diameter": 0.030403897923573852
+      }
+    },
+    "total_variants_including_white": 8
+  },
+  "plate": {
+    "diameter": 0.176,
+    "height": 0.0192,
+    "ring_variant_height": 0.0144,
+    "ring_relief": 9.6e-05,
+    "flat_well_diameter": 0.1152,
+    "patterns": [
+      "blue",
+      "yellow",
+      "leaves",
+      "dots",
+      "feather",
+      "chevron",
+      "chrysanthemum",
+      "black-petals",
+      "floral-gold",
+      "rings-blush",
+      "rings-brush",
+      "rings-brown",
+      "rings-terra",
+      "rings-teal",
+      "rings-rose",
+      "majolica"
+    ],
+    "selection": "uniform_random_per_episode",
+    "approved_designs": true
+  },
+  "tray": {
+    "size": [
+      0.224,
+      0.144,
+      0.02
+    ],
+    "pattern": "majolica",
+    "collection_use": "optional; pending approval"
+  },
+  "block": {
+    "body_edge": 0.06,
+    "question_relief": 0.00135
+  },
+  "towel": {
+    "size": [
+      0.37,
+      0.74
+    ],
+    "body": 0.0036,
+    "free_pile_height": [
+      0.0007,
+      0.0012
+    ],
+    "pile_compresses_in_contact": true
+  },
+  "collection_after_approval": {
+    "order": [
+      "charger",
+      "towel",
+      "hang_mug",
+      "pick_place"
+    ],
+    "successful_episodes_each": 50,
+    "randomization": [
+      "background_per_episode",
+      "tabletop_per_episode",
+      "plate_pattern_per_episode",
+      "mug_variant_per_episode"
+    ]
+  }
+}

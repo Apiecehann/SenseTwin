@@ -1,0 +1,2425 @@
+#usda 1.0
+(
+    defaultPrim = "Interior"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "Interior"
+{
+    def "Looks"
+    {
+        def Material "wall"
+        {
+            token outputs:surface.connect = </Interior/Looks/wall/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.659224, 0.7592996, 0.7445302)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "accent"
+        {
+            token outputs:surface.connect = </Interior/Looks/accent/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.03994717, 0.22713652, 0.22713652)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "cream"
+        {
+            token outputs:surface.connect = </Interior/Looks/cream/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.7817507, 0.7299189, 0.6120656)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "dark"
+        {
+            token outputs:surface.connect = </Interior/Looks/dark/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.028991187, 0.046148844, 0.054592278)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "clay"
+        {
+            token outputs:surface.connect = </Interior/Looks/clay/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.4259053, 0.12198571, 0.060031608)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "green"
+        {
+            token outputs:surface.connect = </Interior/Looks/green/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.061907474, 0.14799802, 0.03561437)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "leaf"
+        {
+            token outputs:surface.connect = </Interior/Looks/leaf/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.15728073, 0.2631747, 0.061907474)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "brass"
+        {
+            token outputs:surface.connect = </Interior/Looks/brass/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.46474114, 0.30663475, 0.09151835)
+                float inputs:metallic = 0.75
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "steel"
+        {
+            token outputs:surface.connect = </Interior/Looks/steel/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.3940831, 0.47044024, 0.51139784)
+                float inputs:metallic = 0.75
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "red"
+        {
+            token outputs:surface.connect = </Interior/Looks/red/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.4259053, 0.08021926, 0.061907474)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "blue"
+        {
+            token outputs:surface.connect = </Interior/Looks/blue/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.069727086, 0.183549, 0.30212548)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "yellow"
+        {
+            token outputs:surface.connect = </Interior/Looks/yellow/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.69408053, 0.47617728, 0.13035227)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "paper"
+        {
+            token outputs:surface.connect = </Interior/Looks/paper/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.7667436, 0.68002033, 0.49950528)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "white"
+        {
+            token outputs:surface.connect = </Interior/Looks/white/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.8122415, 0.8199637, 0.7817507)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "soil"
+        {
+            token outputs:surface.connect = </Interior/Looks/soil/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.061907474, 0.03561437, 0.022012996)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "water"
+        {
+            token outputs:surface.connect = </Interior/Looks/water/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.073827766, 0.22331041, 0.28881598)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "snow"
+        {
+            token outputs:surface.connect = </Interior/Looks/snow/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.79691654, 0.8591736, 0.8831797)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "glow"
+        {
+            token outputs:surface.connect = </Interior/Looks/glow/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (1, 0.68002033, 0.31576276)
+                color3f inputs:emissiveColor = (2, 1.1, 0.35)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.58
+                token outputs:surface
+            }
+        }
+
+        def Material "wood"
+        {
+            token outputs:surface.connect = </Interior/Looks/wood/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (1, 1, 1)
+                color3f inputs:diffuseColor.connect = </Interior/Looks/wood/Color.outputs:rgb>
+                float inputs:metallic = 0
+                normal3f inputs:normal.connect = </Interior/Looks/wood/NormalGL.outputs:rgb>
+                float inputs:roughness = 0.25
+                float inputs:roughness.connect = </Interior/Looks/wood/Roughness.outputs:r>
+                token outputs:surface
+            }
+
+            def Shader "UV"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                token inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Color"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @../Textures/Wood026/Wood026_Color.png@
+                float4 inputs:scale = (0.85, 0.85, 0.85, 1)
+                token inputs:sourceColorSpace = "sRGB"
+                float2 inputs:st.connect = </Interior/Looks/wood/UV.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                color3f outputs:rgb
+            }
+
+            def Shader "Roughness"
+            {
+                uniform token info:id = "UsdUVTexture"
+                float4 inputs:bias = (0.25, 0.25, 0.25, 0)
+                asset inputs:file = @../Textures/Wood026/Wood026_Roughness.png@
+                float4 inputs:scale = (0.55, 0.55, 0.55, 1)
+                token inputs:sourceColorSpace = "raw"
+                float2 inputs:st.connect = </Interior/Looks/wood/UV.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                float outputs:r
+            }
+
+            def Shader "NormalGL"
+            {
+                uniform token info:id = "UsdUVTexture"
+                float4 inputs:bias = (-0.22, -0.22, -1, 0)
+                asset inputs:file = @../Textures/Wood026/Wood026_NormalGL.png@
+                float4 inputs:scale = (0.44, 0.44, 2, 1)
+                token inputs:sourceColorSpace = "raw"
+                float2 inputs:st.connect = </Interior/Looks/wood/UV.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                normal3f outputs:rgb
+            }
+        }
+
+        def Material "floor"
+        {
+            token outputs:surface.connect = </Interior/Looks/floor/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (1, 1, 1)
+                color3f inputs:diffuseColor.connect = </Interior/Looks/floor/Color.outputs:rgb>
+                float inputs:metallic = 0
+                normal3f inputs:normal.connect = </Interior/Looks/floor/NormalGL.outputs:rgb>
+                float inputs:roughness = 0.25
+                float inputs:roughness.connect = </Interior/Looks/floor/Roughness.outputs:r>
+                token outputs:surface
+            }
+
+            def Shader "UV"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                token inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Color"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @../Textures/Concrete015/Concrete015_Color.png@
+                float4 inputs:scale = (0.85, 0.85, 0.85, 1)
+                token inputs:sourceColorSpace = "sRGB"
+                float2 inputs:st.connect = </Interior/Looks/floor/UV.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                color3f outputs:rgb
+            }
+
+            def Shader "Roughness"
+            {
+                uniform token info:id = "UsdUVTexture"
+                float4 inputs:bias = (0.25, 0.25, 0.25, 0)
+                asset inputs:file = @../Textures/Concrete015/Concrete015_Roughness.png@
+                float4 inputs:scale = (0.55, 0.55, 0.55, 1)
+                token inputs:sourceColorSpace = "raw"
+                float2 inputs:st.connect = </Interior/Looks/floor/UV.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                float outputs:r
+            }
+
+            def Shader "NormalGL"
+            {
+                uniform token info:id = "UsdUVTexture"
+                float4 inputs:bias = (-0.22, -0.22, -1, 0)
+                asset inputs:file = @../Textures/Concrete015/Concrete015_NormalGL.png@
+                float4 inputs:scale = (0.44, 0.44, 2, 1)
+                token inputs:sourceColorSpace = "raw"
+                float2 inputs:st.connect = </Interior/Looks/floor/UV.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                normal3f outputs:rgb
+            }
+        }
+
+        def Material "fabric"
+        {
+            token outputs:surface.connect = </Interior/Looks/fabric/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (1, 1, 1)
+                color3f inputs:diffuseColor.connect = </Interior/Looks/fabric/Color.outputs:rgb>
+                float inputs:metallic = 0
+                normal3f inputs:normal.connect = </Interior/Looks/fabric/NormalGL.outputs:rgb>
+                float inputs:roughness = 0.25
+                float inputs:roughness.connect = </Interior/Looks/fabric/Roughness.outputs:r>
+                token outputs:surface
+            }
+
+            def Shader "UV"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                token inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Color"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @../Textures/Fabric030/Fabric030_Color.png@
+                float4 inputs:scale = (0.85, 0.85, 0.85, 1)
+                token inputs:sourceColorSpace = "sRGB"
+                float2 inputs:st.connect = </Interior/Looks/fabric/UV.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                color3f outputs:rgb
+            }
+
+            def Shader "Roughness"
+            {
+                uniform token info:id = "UsdUVTexture"
+                float4 inputs:bias = (0.25, 0.25, 0.25, 0)
+                asset inputs:file = @../Textures/Fabric030/Fabric030_Roughness.png@
+                float4 inputs:scale = (0.55, 0.55, 0.55, 1)
+                token inputs:sourceColorSpace = "raw"
+                float2 inputs:st.connect = </Interior/Looks/fabric/UV.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                float outputs:r
+            }
+
+            def Shader "NormalGL"
+            {
+                uniform token info:id = "UsdUVTexture"
+                float4 inputs:bias = (-0.22, -0.22, -1, 0)
+                asset inputs:file = @../Textures/Fabric030/Fabric030_NormalGL.png@
+                float4 inputs:scale = (0.44, 0.44, 2, 1)
+                token inputs:sourceColorSpace = "raw"
+                float2 inputs:st.connect = </Interior/Looks/fabric/UV.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                normal3f outputs:rgb
+            }
+        }
+
+        def Material "stone"
+        {
+            token outputs:surface.connect = </Interior/Looks/stone/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (1, 1, 1)
+                color3f inputs:diffuseColor.connect = </Interior/Looks/stone/Color.outputs:rgb>
+                float inputs:metallic = 0
+                normal3f inputs:normal.connect = </Interior/Looks/stone/NormalGL.outputs:rgb>
+                float inputs:roughness = 0.25
+                float inputs:roughness.connect = </Interior/Looks/stone/Roughness.outputs:r>
+                token outputs:surface
+            }
+
+            def Shader "UV"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                token inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Color"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @../Textures/Concrete014/Concrete014_Color.png@
+                float4 inputs:scale = (0.85, 0.85, 0.85, 1)
+                token inputs:sourceColorSpace = "sRGB"
+                float2 inputs:st.connect = </Interior/Looks/stone/UV.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                color3f outputs:rgb
+            }
+
+            def Shader "Roughness"
+            {
+                uniform token info:id = "UsdUVTexture"
+                float4 inputs:bias = (0.25, 0.25, 0.25, 0)
+                asset inputs:file = @../Textures/Concrete014/Concrete014_Roughness.png@
+                float4 inputs:scale = (0.55, 0.55, 0.55, 1)
+                token inputs:sourceColorSpace = "raw"
+                float2 inputs:st.connect = </Interior/Looks/stone/UV.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                float outputs:r
+            }
+
+            def Shader "NormalGL"
+            {
+                uniform token info:id = "UsdUVTexture"
+                float4 inputs:bias = (-0.22, -0.22, -1, 0)
+                asset inputs:file = @../Textures/Concrete014/Concrete014_NormalGL.png@
+                float4 inputs:scale = (0.44, 0.44, 2, 1)
+                token inputs:sourceColorSpace = "raw"
+                float2 inputs:st.connect = </Interior/Looks/stone/UV.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                normal3f outputs:rgb
+            }
+        }
+    }
+
+    def Mesh "Floor_1" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/floor>
+        point3f[] points = [(-3.492, -3.5, -0.04), (-3.5, -3.492, -0.04), (-3.5, -3.5, -0.032), (-3.492, -3.5, 0.04), (-3.5, -3.492, 0.04), (-3.5, -3.5, 0.032), (-3.492, 3.5, -0.04), (-3.5, 3.492, -0.04), (-3.5, 3.5, -0.032), (-3.492, 3.5, 0.04), (-3.5, 3.492, 0.04), (-3.5, 3.5, 0.032), (3.492, -3.5, -0.04), (3.5, -3.492, -0.04), (3.5, -3.5, -0.032), (3.492, -3.5, 0.04), (3.5, -3.492, 0.04), (3.5, -3.5, 0.032), (3.492, 3.5, -0.04), (3.5, 3.492, -0.04), (3.5, 3.5, -0.032), (3.492, 3.5, 0.04), (3.5, 3.492, 0.04), (3.5, 3.5, 0.032)]
+        texCoord2f[] primvars:st = [(-4.5, 0.54571426), (-4.4885716, 0.55714285), (5.4885716, 0.55714285), (5.5, 0.54571426), (5.5, 0.4542857), (5.4885716, 0.44285715), (-4.4885716, 0.44285715), (-4.5, 0.4542857), (-4.5, 0.4542857), (-4.4885716, 0.44285715), (5.4885716, 0.44285715), (5.5, 0.4542857), (5.5, 0.54571426), (5.4885716, 0.55714285), (-4.4885716, 0.55714285), (-4.5, 0.54571426), (-4.5, 0.4542857), (-4.4885716, 0.44285715), (5.4885716, 0.44285715), (5.5, 0.4542857), (5.5, 0.54571426), (5.4885716, 0.55714285), (-4.4885716, 0.55714285), (-4.5, 0.54571426), (-4.5, 0.54571426), (-4.4885716, 0.55714285), (5.4885716, 0.55714285), (5.5, 0.54571426), (5.5, 0.4542857), (5.4885716, 0.44285715), (-4.4885716, 0.44285715), (-4.5, 0.4542857), (-4.5, 5.4885716), (-4.4885716, 5.5), (5.4885716, 5.5), (5.5, 5.4885716), (5.5, -4.4885716), (5.4885716, -4.5), (-4.4885716, -4.5), (-4.5, -4.4885716), (-4.5, -4.4885716), (-4.4885716, -4.5), (5.4885716, -4.5), (5.5, -4.4885716), (5.5, 5.4885716), (5.4885716, 5.5), (-4.4885716, 5.5), (-4.5, 5.4885716), (-4.5, 0.44285715), (5.5, 0.44285715), (5.5, 0.4542857), (-4.5, 0.4542857), (-4.5, 0.54571426), (5.5, 0.54571426), (5.5, 0.55714285), (-4.5, 0.55714285), (-4.5, 0.4542857), (5.5, 0.4542857), (5.5, 0.44285715), (-4.5, 0.44285715), (-4.5, 0.55714285), (5.5, 0.55714285), (5.5, 0.54571426), (-4.5, 0.54571426), (-4.5, 0.4542857), (5.5, 0.4542857), (5.5, 0.44285715), (-4.5, 0.44285715), (-4.5, 0.55714285), (5.5, 0.55714285), (5.5, 0.54571426), (-4.5, 0.54571426), (-4.5, 0.44285715), (5.5, 0.44285715), (5.5, 0.4542857), (-4.5, 0.4542857), (-4.5, 0.54571426), (5.5, 0.54571426), (5.5, 0.55714285), (-4.5, 0.55714285), (-4.5, 0.44285715), (-4.5, 0.55714285), (-4.4885716, 0.55714285), (-4.4885716, 0.44285715), (5.4885716, 0.44285715), (5.4885716, 0.55714285), (5.5, 0.55714285), (5.5, 0.44285715), (-4.4885716, 0.44285715), (-4.4885716, 0.55714285), (-4.5, 0.55714285), (-4.5, 0.44285715), (5.5, 0.44285715), (5.5, 0.55714285), (5.4885716, 0.55714285), (5.4885716, 0.44285715), (-4.5, 0.4542857), (-4.4885716, 0.44285715), (-4.5, 0.44285715), (-4.5, 0.55714285), (-4.4885716, 0.55714285), (-4.5, 0.54571426), (5.5, 0.44285715), (5.4885716, 0.44285715), (5.5, 0.4542857), (5.5, 0.54571426), (5.4885716, 0.55714285), (5.5, 0.55714285), (-4.5, 0.44285715), (-4.4885716, 0.44285715), (-4.5, 0.4542857), (-4.5, 0.54571426), (-4.4885716, 0.55714285), (-4.5, 0.55714285), (5.5, 0.4542857), (5.4885716, 0.44285715), (5.5, 0.44285715), (5.5, 0.55714285), (5.4885716, 0.55714285), (5.5, 0.54571426)] (
+            interpolation = "faceVarying"
+        )
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (0, 0.6, -0.84)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "FloorJoint_2" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.000825, -3.25, -0.0005), (-0.001, -3.249825, -0.0005), (-0.001, -3.25, -0.000325), (-0.000825, -3.25, 0.0005), (-0.001, -3.249825, 0.0005), (-0.001, -3.25, 0.000325), (-0.000825, 3.25, -0.0005), (-0.001, 3.249825, -0.0005), (-0.001, 3.25, -0.000325), (-0.000825, 3.25, 0.0005), (-0.001, 3.249825, 0.0005), (-0.001, 3.25, 0.000325), (0.000825, -3.25, -0.0005), (0.001, -3.249825, -0.0005), (0.001, -3.25, -0.000325), (0.000825, -3.25, 0.0005), (0.001, -3.249825, 0.0005), (0.001, -3.25, 0.000325), (0.000825, 3.25, -0.0005), (0.001, 3.249825, -0.0005), (0.001, 3.25, -0.000325), (0.000825, 3.25, 0.0005), (0.001, 3.249825, 0.0005), (0.001, 3.25, 0.000325)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-3, 0.6, -0.798)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "FloorJoint_3" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.000825, -3.25, -0.0005), (-0.001, -3.249825, -0.0005), (-0.001, -3.25, -0.000325), (-0.000825, -3.25, 0.0005), (-0.001, -3.249825, 0.0005), (-0.001, -3.25, 0.000325), (-0.000825, 3.25, -0.0005), (-0.001, 3.249825, -0.0005), (-0.001, 3.25, -0.000325), (-0.000825, 3.25, 0.0005), (-0.001, 3.249825, 0.0005), (-0.001, 3.25, 0.000325), (0.000825, -3.25, -0.0005), (0.001, -3.249825, -0.0005), (0.001, -3.25, -0.000325), (0.000825, -3.25, 0.0005), (0.001, -3.249825, 0.0005), (0.001, -3.25, 0.000325), (0.000825, 3.25, -0.0005), (0.001, 3.249825, -0.0005), (0.001, 3.25, -0.000325), (0.000825, 3.25, 0.0005), (0.001, 3.249825, 0.0005), (0.001, 3.25, 0.000325)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-2.5, 0.6, -0.798)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "FloorJoint_4" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.000825, -3.25, -0.0005), (-0.001, -3.249825, -0.0005), (-0.001, -3.25, -0.000325), (-0.000825, -3.25, 0.0005), (-0.001, -3.249825, 0.0005), (-0.001, -3.25, 0.000325), (-0.000825, 3.25, -0.0005), (-0.001, 3.249825, -0.0005), (-0.001, 3.25, -0.000325), (-0.000825, 3.25, 0.0005), (-0.001, 3.249825, 0.0005), (-0.001, 3.25, 0.000325), (0.000825, -3.25, -0.0005), (0.001, -3.249825, -0.0005), (0.001, -3.25, -0.000325), (0.000825, -3.25, 0.0005), (0.001, -3.249825, 0.0005), (0.001, -3.25, 0.000325), (0.000825, 3.25, -0.0005), (0.001, 3.249825, -0.0005), (0.001, 3.25, -0.000325), (0.000825, 3.25, 0.0005), (0.001, 3.249825, 0.0005), (0.001, 3.25, 0.000325)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-2, 0.6, -0.798)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "FloorJoint_5" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.000825, -3.25, -0.0005), (-0.001, -3.249825, -0.0005), (-0.001, -3.25, -0.000325), (-0.000825, -3.25, 0.0005), (-0.001, -3.249825, 0.0005), (-0.001, -3.25, 0.000325), (-0.000825, 3.25, -0.0005), (-0.001, 3.249825, -0.0005), (-0.001, 3.25, -0.000325), (-0.000825, 3.25, 0.0005), (-0.001, 3.249825, 0.0005), (-0.001, 3.25, 0.000325), (0.000825, -3.25, -0.0005), (0.001, -3.249825, -0.0005), (0.001, -3.25, -0.000325), (0.000825, -3.25, 0.0005), (0.001, -3.249825, 0.0005), (0.001, -3.25, 0.000325), (0.000825, 3.25, -0.0005), (0.001, 3.249825, -0.0005), (0.001, 3.25, -0.000325), (0.000825, 3.25, 0.0005), (0.001, 3.249825, 0.0005), (0.001, 3.25, 0.000325)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1.5, 0.6, -0.798)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "FloorJoint_6" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.000825, -3.25, -0.0005), (-0.001, -3.249825, -0.0005), (-0.001, -3.25, -0.000325), (-0.000825, -3.25, 0.0005), (-0.001, -3.249825, 0.0005), (-0.001, -3.25, 0.000325), (-0.000825, 3.25, -0.0005), (-0.001, 3.249825, -0.0005), (-0.001, 3.25, -0.000325), (-0.000825, 3.25, 0.0005), (-0.001, 3.249825, 0.0005), (-0.001, 3.25, 0.000325), (0.000825, -3.25, -0.0005), (0.001, -3.249825, -0.0005), (0.001, -3.25, -0.000325), (0.000825, -3.25, 0.0005), (0.001, -3.249825, 0.0005), (0.001, -3.25, 0.000325), (0.000825, 3.25, -0.0005), (0.001, 3.249825, -0.0005), (0.001, 3.25, -0.000325), (0.000825, 3.25, 0.0005), (0.001, 3.249825, 0.0005), (0.001, 3.25, 0.000325)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1, 0.6, -0.798)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "FloorJoint_7" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.000825, -3.25, -0.0005), (-0.001, -3.249825, -0.0005), (-0.001, -3.25, -0.000325), (-0.000825, -3.25, 0.0005), (-0.001, -3.249825, 0.0005), (-0.001, -3.25, 0.000325), (-0.000825, 3.25, -0.0005), (-0.001, 3.249825, -0.0005), (-0.001, 3.25, -0.000325), (-0.000825, 3.25, 0.0005), (-0.001, 3.249825, 0.0005), (-0.001, 3.25, 0.000325), (0.000825, -3.25, -0.0005), (0.001, -3.249825, -0.0005), (0.001, -3.25, -0.000325), (0.000825, -3.25, 0.0005), (0.001, -3.249825, 0.0005), (0.001, -3.25, 0.000325), (0.000825, 3.25, -0.0005), (0.001, 3.249825, -0.0005), (0.001, 3.25, -0.000325), (0.000825, 3.25, 0.0005), (0.001, 3.249825, 0.0005), (0.001, 3.25, 0.000325)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-0.5, 0.6, -0.798)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "FloorJoint_8" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.000825, -3.25, -0.0005), (-0.001, -3.249825, -0.0005), (-0.001, -3.25, -0.000325), (-0.000825, -3.25, 0.0005), (-0.001, -3.249825, 0.0005), (-0.001, -3.25, 0.000325), (-0.000825, 3.25, -0.0005), (-0.001, 3.249825, -0.0005), (-0.001, 3.25, -0.000325), (-0.000825, 3.25, 0.0005), (-0.001, 3.249825, 0.0005), (-0.001, 3.25, 0.000325), (0.000825, -3.25, -0.0005), (0.001, -3.249825, -0.0005), (0.001, -3.25, -0.000325), (0.000825, -3.25, 0.0005), (0.001, -3.249825, 0.0005), (0.001, -3.25, 0.000325), (0.000825, 3.25, -0.0005), (0.001, 3.249825, -0.0005), (0.001, 3.25, -0.000325), (0.000825, 3.25, 0.0005), (0.001, 3.249825, 0.0005), (0.001, 3.25, 0.000325)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (0, 0.6, -0.798)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "FloorJoint_9" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.000825, -3.25, -0.0005), (-0.001, -3.249825, -0.0005), (-0.001, -3.25, -0.000325), (-0.000825, -3.25, 0.0005), (-0.001, -3.249825, 0.0005), (-0.001, -3.25, 0.000325), (-0.000825, 3.25, -0.0005), (-0.001, 3.249825, -0.0005), (-0.001, 3.25, -0.000325), (-0.000825, 3.25, 0.0005), (-0.001, 3.249825, 0.0005), (-0.001, 3.25, 0.000325), (0.000825, -3.25, -0.0005), (0.001, -3.249825, -0.0005), (0.001, -3.25, -0.000325), (0.000825, -3.25, 0.0005), (0.001, -3.249825, 0.0005), (0.001, -3.25, 0.000325), (0.000825, 3.25, -0.0005), (0.001, 3.249825, -0.0005), (0.001, 3.25, -0.000325), (0.000825, 3.25, 0.0005), (0.001, 3.249825, 0.0005), (0.001, 3.25, 0.000325)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (0.5, 0.6, -0.798)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "FloorJoint_10" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.000825, -3.25, -0.0005), (-0.001, -3.249825, -0.0005), (-0.001, -3.25, -0.000325), (-0.000825, -3.25, 0.0005), (-0.001, -3.249825, 0.0005), (-0.001, -3.25, 0.000325), (-0.000825, 3.25, -0.0005), (-0.001, 3.249825, -0.0005), (-0.001, 3.25, -0.000325), (-0.000825, 3.25, 0.0005), (-0.001, 3.249825, 0.0005), (-0.001, 3.25, 0.000325), (0.000825, -3.25, -0.0005), (0.001, -3.249825, -0.0005), (0.001, -3.25, -0.000325), (0.000825, -3.25, 0.0005), (0.001, -3.249825, 0.0005), (0.001, -3.25, 0.000325), (0.000825, 3.25, -0.0005), (0.001, 3.249825, -0.0005), (0.001, 3.25, -0.000325), (0.000825, 3.25, 0.0005), (0.001, 3.249825, 0.0005), (0.001, 3.25, 0.000325)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (1, 0.6, -0.798)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "FloorJoint_11" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.000825, -3.25, -0.0005), (-0.001, -3.249825, -0.0005), (-0.001, -3.25, -0.000325), (-0.000825, -3.25, 0.0005), (-0.001, -3.249825, 0.0005), (-0.001, -3.25, 0.000325), (-0.000825, 3.25, -0.0005), (-0.001, 3.249825, -0.0005), (-0.001, 3.25, -0.000325), (-0.000825, 3.25, 0.0005), (-0.001, 3.249825, 0.0005), (-0.001, 3.25, 0.000325), (0.000825, -3.25, -0.0005), (0.001, -3.249825, -0.0005), (0.001, -3.25, -0.000325), (0.000825, -3.25, 0.0005), (0.001, -3.249825, 0.0005), (0.001, -3.25, 0.000325), (0.000825, 3.25, -0.0005), (0.001, 3.249825, -0.0005), (0.001, 3.25, -0.000325), (0.000825, 3.25, 0.0005), (0.001, 3.249825, 0.0005), (0.001, 3.25, 0.000325)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (1.5, 0.6, -0.798)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "FloorJoint_12" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.000825, -3.25, -0.0005), (-0.001, -3.249825, -0.0005), (-0.001, -3.25, -0.000325), (-0.000825, -3.25, 0.0005), (-0.001, -3.249825, 0.0005), (-0.001, -3.25, 0.000325), (-0.000825, 3.25, -0.0005), (-0.001, 3.249825, -0.0005), (-0.001, 3.25, -0.000325), (-0.000825, 3.25, 0.0005), (-0.001, 3.249825, 0.0005), (-0.001, 3.25, 0.000325), (0.000825, -3.25, -0.0005), (0.001, -3.249825, -0.0005), (0.001, -3.25, -0.000325), (0.000825, -3.25, 0.0005), (0.001, -3.249825, 0.0005), (0.001, -3.25, 0.000325), (0.000825, 3.25, -0.0005), (0.001, 3.249825, -0.0005), (0.001, 3.25, -0.000325), (0.000825, 3.25, 0.0005), (0.001, 3.249825, 0.0005), (0.001, 3.25, 0.000325)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (2, 0.6, -0.798)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "FloorJoint_13" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.000825, -3.25, -0.0005), (-0.001, -3.249825, -0.0005), (-0.001, -3.25, -0.000325), (-0.000825, -3.25, 0.0005), (-0.001, -3.249825, 0.0005), (-0.001, -3.25, 0.000325), (-0.000825, 3.25, -0.0005), (-0.001, 3.249825, -0.0005), (-0.001, 3.25, -0.000325), (-0.000825, 3.25, 0.0005), (-0.001, 3.249825, 0.0005), (-0.001, 3.25, 0.000325), (0.000825, -3.25, -0.0005), (0.001, -3.249825, -0.0005), (0.001, -3.25, -0.000325), (0.000825, -3.25, 0.0005), (0.001, -3.249825, 0.0005), (0.001, -3.25, 0.000325), (0.000825, 3.25, -0.0005), (0.001, 3.249825, -0.0005), (0.001, 3.25, -0.000325), (0.000825, 3.25, 0.0005), (0.001, 3.249825, 0.0005), (0.001, 3.25, 0.000325)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (2.5, 0.6, -0.798)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "FloorJoint_14" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.000825, -3.25, -0.0005), (-0.001, -3.249825, -0.0005), (-0.001, -3.25, -0.000325), (-0.000825, -3.25, 0.0005), (-0.001, -3.249825, 0.0005), (-0.001, -3.25, 0.000325), (-0.000825, 3.25, -0.0005), (-0.001, 3.249825, -0.0005), (-0.001, 3.25, -0.000325), (-0.000825, 3.25, 0.0005), (-0.001, 3.249825, 0.0005), (-0.001, 3.25, 0.000325), (0.000825, -3.25, -0.0005), (0.001, -3.249825, -0.0005), (0.001, -3.25, -0.000325), (0.000825, -3.25, 0.0005), (0.001, -3.249825, 0.0005), (0.001, -3.25, 0.000325), (0.000825, 3.25, -0.0005), (0.001, 3.249825, -0.0005), (0.001, 3.25, -0.000325), (0.000825, 3.25, 0.0005), (0.001, 3.249825, 0.0005), (0.001, 3.25, 0.000325)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (3, 0.6, -0.798)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "BackWall_15" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/wall>
+        point3f[] points = [(-2.742, -0.07, -1.55), (-2.75, -0.062, -1.55), (-2.75, -0.07, -1.542), (-2.742, -0.07, 1.55), (-2.75, -0.062, 1.55), (-2.75, -0.07, 1.542), (-2.742, 0.07, -1.55), (-2.75, 0.062, -1.55), (-2.75, 0.07, -1.542), (-2.742, 0.07, 1.55), (-2.75, 0.062, 1.55), (-2.75, 0.07, 1.542), (2.742, -0.07, -1.55), (2.75, -0.062, -1.55), (2.75, -0.07, -1.542), (2.742, -0.07, 1.55), (2.75, -0.062, 1.55), (2.75, -0.07, 1.542), (2.742, 0.07, -1.55), (2.75, 0.062, -1.55), (2.75, 0.07, -1.542), (2.742, 0.07, 1.55), (2.75, 0.062, 1.55), (2.75, 0.07, 1.542)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (0, 1.95, 0.75)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "LeftWall_16" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/wall>
+        point3f[] points = [(-0.062, -1.45, -1.55), (-0.07, -1.442, -1.55), (-0.07, -1.45, -1.542), (-0.062, -1.45, 1.55), (-0.07, -1.442, 1.55), (-0.07, -1.45, 1.542), (-0.062, 1.45, -1.55), (-0.07, 1.442, -1.55), (-0.07, 1.45, -1.542), (-0.062, 1.45, 1.55), (-0.07, 1.442, 1.55), (-0.07, 1.45, 1.542), (0.062, -1.45, -1.55), (0.07, -1.442, -1.55), (0.07, -1.45, -1.542), (0.062, -1.45, 1.55), (0.07, -1.442, 1.55), (0.07, -1.45, 1.542), (0.062, 1.45, -1.55), (0.07, 1.442, -1.55), (0.07, 1.45, -1.542), (0.062, 1.45, 1.55), (0.07, 1.442, 1.55), (0.07, 1.45, 1.542)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-2.73, 0.55, 0.75)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "Skirting_17" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/accent>
+        point3f[] points = [(-2.693875, -0.0175, -0.07), (-2.7, -0.011375, -0.07), (-2.7, -0.0175, -0.063875), (-2.693875, -0.0175, 0.07), (-2.7, -0.011375, 0.07), (-2.7, -0.0175, 0.063875), (-2.693875, 0.0175, -0.07), (-2.7, 0.011375, -0.07), (-2.7, 0.0175, -0.063875), (-2.693875, 0.0175, 0.07), (-2.7, 0.011375, 0.07), (-2.7, 0.0175, 0.063875), (2.693875, -0.0175, -0.07), (2.7, -0.011375, -0.07), (2.7, -0.0175, -0.063875), (2.693875, -0.0175, 0.07), (2.7, -0.011375, 0.07), (2.7, -0.0175, 0.063875), (2.693875, 0.0175, -0.07), (2.7, 0.011375, -0.07), (2.7, 0.0175, -0.063875), (2.693875, 0.0175, 0.07), (2.7, 0.011375, 0.07), (2.7, 0.0175, 0.063875)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (0, 1.8599999999999999, -0.72)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "CabinetBody_18" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/cream>
+        point3f[] points = [(-0.692, -0.28, -0.36), (-0.7, -0.272, -0.36), (-0.7, -0.28, -0.352), (-0.692, -0.28, 0.36), (-0.7, -0.272, 0.36), (-0.7, -0.28, 0.352), (-0.692, 0.28, -0.36), (-0.7, 0.272, -0.36), (-0.7, 0.28, -0.352), (-0.692, 0.28, 0.36), (-0.7, 0.272, 0.36), (-0.7, 0.28, 0.352), (0.692, -0.28, -0.36), (0.7, -0.272, -0.36), (0.7, -0.28, -0.352), (0.692, -0.28, 0.36), (0.7, -0.272, 0.36), (0.7, -0.28, 0.352), (0.692, 0.28, -0.36), (0.7, 0.272, -0.36), (0.7, 0.28, -0.352), (0.692, 0.28, 0.36), (0.7, 0.272, 0.36), (0.7, 0.28, 0.352)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1.5, 1.4, -0.41)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "CabinetPlinth_19" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.652, -0.24, -0.04), (-0.66, -0.232, -0.04), (-0.66, -0.24, -0.032), (-0.652, -0.24, 0.04), (-0.66, -0.232, 0.04), (-0.66, -0.24, 0.032), (-0.652, 0.24, -0.04), (-0.66, 0.232, -0.04), (-0.66, 0.24, -0.032), (-0.652, 0.24, 0.04), (-0.66, 0.232, 0.04), (-0.66, 0.24, 0.032), (0.652, -0.24, -0.04), (0.66, -0.232, -0.04), (0.66, -0.24, -0.032), (0.652, -0.24, 0.04), (0.66, -0.232, 0.04), (0.66, -0.24, 0.032), (0.652, 0.24, -0.04), (0.66, 0.232, -0.04), (0.66, 0.24, -0.032), (0.652, 0.24, 0.04), (0.66, 0.232, 0.04), (0.66, 0.24, 0.032)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1.5, 1.4, -0.75)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "Counter_20" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.717, -0.32, -0.03), (-0.725, -0.312, -0.03), (-0.725, -0.32, -0.022), (-0.717, -0.32, 0.03), (-0.725, -0.312, 0.03), (-0.725, -0.32, 0.022), (-0.717, 0.32, -0.03), (-0.725, 0.312, -0.03), (-0.725, 0.32, -0.022), (-0.717, 0.32, 0.03), (-0.725, 0.312, 0.03), (-0.725, 0.32, 0.022), (0.717, -0.32, -0.03), (0.725, -0.312, -0.03), (0.725, -0.32, -0.022), (0.717, -0.32, 0.03), (0.725, -0.312, 0.03), (0.725, -0.32, 0.022), (0.717, 0.32, -0.03), (0.725, 0.312, -0.03), (0.725, 0.32, -0.022), (0.717, 0.32, 0.03), (0.725, 0.312, 0.03), (0.725, 0.32, 0.022)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1.5, 1.4, -0.025)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "DrawerFront_21" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/cream>
+        point3f[] points = [(-0.6735, -0.0175, -0.093666665), (-0.6775, -0.0135, -0.093666665), (-0.6775, -0.0175, -0.089666665), (-0.6735, -0.0175, 0.093666665), (-0.6775, -0.0135, 0.093666665), (-0.6775, -0.0175, 0.089666665), (-0.6735, 0.0175, -0.093666665), (-0.6775, 0.0135, -0.093666665), (-0.6775, 0.0175, -0.089666665), (-0.6735, 0.0175, 0.093666665), (-0.6775, 0.0135, 0.093666665), (-0.6775, 0.0175, 0.089666665), (0.6735, -0.0175, -0.093666665), (0.6775, -0.0135, -0.093666665), (0.6775, -0.0175, -0.089666665), (0.6735, -0.0175, 0.093666665), (0.6775, -0.0135, 0.093666665), (0.6775, -0.0175, 0.089666665), (0.6735, 0.0175, -0.093666665), (0.6775, 0.0135, -0.093666665), (0.6775, 0.0175, -0.089666665), (0.6735, 0.0175, 0.093666665), (0.6775, 0.0135, 0.093666665), (0.6775, 0.0175, 0.089666665)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1.5, 1.107, -0.19166666666666665)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cylinder "DrawerHandle_22" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double height = 0.31999999999999984
+        rel material:binding = </Interior/Looks/brass>
+        double radius = 0.008
+        quatf xformOp:orient = (0.70710677, 0, 0.70710677, 0)
+        double3 xformOp:translate = (-1.5, 1.073, -0.15166666666666664)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def Mesh "DrawerFront_23" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/cream>
+        point3f[] points = [(-0.6735, -0.0175, -0.093666665), (-0.6775, -0.0135, -0.093666665), (-0.6775, -0.0175, -0.089666665), (-0.6735, -0.0175, 0.093666665), (-0.6775, -0.0135, 0.093666665), (-0.6775, -0.0175, 0.089666665), (-0.6735, 0.0175, -0.093666665), (-0.6775, 0.0135, -0.093666665), (-0.6775, 0.0175, -0.089666665), (-0.6735, 0.0175, 0.093666665), (-0.6775, 0.0135, 0.093666665), (-0.6775, 0.0175, 0.089666665), (0.6735, -0.0175, -0.093666665), (0.6775, -0.0135, -0.093666665), (0.6775, -0.0175, -0.089666665), (0.6735, -0.0175, 0.093666665), (0.6775, -0.0135, 0.093666665), (0.6775, -0.0175, 0.089666665), (0.6735, 0.0175, -0.093666665), (0.6775, 0.0135, -0.093666665), (0.6775, 0.0175, -0.089666665), (0.6735, 0.0175, 0.093666665), (0.6775, 0.0135, 0.093666665), (0.6775, 0.0175, 0.089666665)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1.5, 1.107, -0.395)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cylinder "DrawerHandle_24" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double height = 0.31999999999999984
+        rel material:binding = </Interior/Looks/brass>
+        double radius = 0.008
+        quatf xformOp:orient = (0.70710677, 0, 0.70710677, 0)
+        double3 xformOp:translate = (-1.5, 1.073, -0.35500000000000004)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def Mesh "DrawerFront_25" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/cream>
+        point3f[] points = [(-0.6735, -0.0175, -0.093666665), (-0.6775, -0.0135, -0.093666665), (-0.6775, -0.0175, -0.089666665), (-0.6735, -0.0175, 0.093666665), (-0.6775, -0.0135, 0.093666665), (-0.6775, -0.0175, 0.089666665), (-0.6735, 0.0175, -0.093666665), (-0.6775, 0.0135, -0.093666665), (-0.6775, 0.0175, -0.089666665), (-0.6735, 0.0175, 0.093666665), (-0.6775, 0.0135, 0.093666665), (-0.6775, 0.0175, 0.089666665), (0.6735, -0.0175, -0.093666665), (0.6775, -0.0135, -0.093666665), (0.6775, -0.0175, -0.089666665), (0.6735, -0.0175, 0.093666665), (0.6775, -0.0135, 0.093666665), (0.6775, -0.0175, 0.089666665), (0.6735, 0.0175, -0.093666665), (0.6775, 0.0135, -0.093666665), (0.6775, 0.0175, -0.089666665), (0.6735, 0.0175, 0.093666665), (0.6775, 0.0135, 0.093666665), (0.6775, 0.0175, 0.089666665)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1.5, 1.107, -0.5983333333333333)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cylinder "DrawerHandle_26" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double height = 0.31999999999999984
+        rel material:binding = </Interior/Looks/brass>
+        double radius = 0.008
+        quatf xformOp:orient = (0.70710677, 0, 0.70710677, 0)
+        double3 xformOp:translate = (-1.5, 1.073, -0.5583333333333332)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def Mesh "Instrument_27" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/accent>
+        point3f[] points = [(-0.257, -0.175, -0.24), (-0.265, -0.167, -0.24), (-0.265, -0.175, -0.232), (-0.257, -0.175, 0.24), (-0.265, -0.167, 0.24), (-0.265, -0.175, 0.232), (-0.257, 0.175, -0.24), (-0.265, 0.167, -0.24), (-0.265, 0.175, -0.232), (-0.257, 0.175, 0.24), (-0.265, 0.167, 0.24), (-0.265, 0.175, 0.232), (0.257, -0.175, -0.24), (0.265, -0.167, -0.24), (0.265, -0.175, -0.232), (0.257, -0.175, 0.24), (0.265, -0.167, 0.24), (0.265, -0.175, 0.232), (0.257, 0.175, -0.24), (0.265, 0.167, -0.24), (0.265, 0.175, -0.232), (0.257, 0.175, 0.24), (0.265, 0.167, 0.24), (0.265, 0.175, 0.232)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1.5, 1.5, 0.25)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "InstrumentScreen_28" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.147725, -0.0065, -0.12), (-0.15, -0.004225, -0.12), (-0.15, -0.0065, -0.117725), (-0.147725, -0.0065, 0.12), (-0.15, -0.004225, 0.12), (-0.15, -0.0065, 0.117725), (-0.147725, 0.0065, -0.12), (-0.15, 0.004225, -0.12), (-0.15, 0.0065, -0.117725), (-0.147725, 0.0065, 0.12), (-0.15, 0.004225, 0.12), (-0.15, 0.0065, 0.117725), (0.147725, -0.0065, -0.12), (0.15, -0.004225, -0.12), (0.15, -0.0065, -0.117725), (0.147725, -0.0065, 0.12), (0.15, -0.004225, 0.12), (0.15, -0.0065, 0.117725), (0.147725, 0.0065, -0.12), (0.15, 0.004225, -0.12), (0.15, 0.0065, -0.117725), (0.147725, 0.0065, 0.12), (0.15, 0.004225, 0.12), (0.15, 0.0065, 0.117725)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1.57, 1.317, 0.3)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "InstrumentKnob_29" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.022, 0.015, 0.022)
+        double3 xformOp:translate = (-1.3, 1.3, 0.12)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "InstrumentKnob_30" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.022, 0.015, 0.022)
+        double3 xformOp:translate = (-1.3, 1.3, 0.2)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "InstrumentKnob_31" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.022, 0.015, 0.022)
+        double3 xformOp:translate = (-1.3, 1.3, 0.28)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "InstrumentKnob_32" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.022, 0.015, 0.022)
+        double3 xformOp:translate = (-1.3, 1.3, 0.36)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Mesh "CabinetBody_33" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/cream>
+        point3f[] points = [(-0.692, -0.28, -0.36), (-0.7, -0.272, -0.36), (-0.7, -0.28, -0.352), (-0.692, -0.28, 0.36), (-0.7, -0.272, 0.36), (-0.7, -0.28, 0.352), (-0.692, 0.28, -0.36), (-0.7, 0.272, -0.36), (-0.7, 0.28, -0.352), (-0.692, 0.28, 0.36), (-0.7, 0.272, 0.36), (-0.7, 0.28, 0.352), (0.692, -0.28, -0.36), (0.7, -0.272, -0.36), (0.7, -0.28, -0.352), (0.692, -0.28, 0.36), (0.7, -0.272, 0.36), (0.7, -0.28, 0.352), (0.692, 0.28, -0.36), (0.7, 0.272, -0.36), (0.7, 0.28, -0.352), (0.692, 0.28, 0.36), (0.7, 0.272, 0.36), (0.7, 0.28, 0.352)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (0, 1.4, -0.41)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "CabinetPlinth_34" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.652, -0.24, -0.04), (-0.66, -0.232, -0.04), (-0.66, -0.24, -0.032), (-0.652, -0.24, 0.04), (-0.66, -0.232, 0.04), (-0.66, -0.24, 0.032), (-0.652, 0.24, -0.04), (-0.66, 0.232, -0.04), (-0.66, 0.24, -0.032), (-0.652, 0.24, 0.04), (-0.66, 0.232, 0.04), (-0.66, 0.24, 0.032), (0.652, -0.24, -0.04), (0.66, -0.232, -0.04), (0.66, -0.24, -0.032), (0.652, -0.24, 0.04), (0.66, -0.232, 0.04), (0.66, -0.24, 0.032), (0.652, 0.24, -0.04), (0.66, 0.232, -0.04), (0.66, 0.24, -0.032), (0.652, 0.24, 0.04), (0.66, 0.232, 0.04), (0.66, 0.24, 0.032)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (0, 1.4, -0.75)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "Counter_35" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.717, -0.32, -0.03), (-0.725, -0.312, -0.03), (-0.725, -0.32, -0.022), (-0.717, -0.32, 0.03), (-0.725, -0.312, 0.03), (-0.725, -0.32, 0.022), (-0.717, 0.32, -0.03), (-0.725, 0.312, -0.03), (-0.725, 0.32, -0.022), (-0.717, 0.32, 0.03), (-0.725, 0.312, 0.03), (-0.725, 0.32, 0.022), (0.717, -0.32, -0.03), (0.725, -0.312, -0.03), (0.725, -0.32, -0.022), (0.717, -0.32, 0.03), (0.725, -0.312, 0.03), (0.725, -0.32, 0.022), (0.717, 0.32, -0.03), (0.725, 0.312, -0.03), (0.725, 0.32, -0.022), (0.717, 0.32, 0.03), (0.725, 0.312, 0.03), (0.725, 0.32, 0.022)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (0, 1.4, -0.025)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "DrawerFront_36" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/cream>
+        point3f[] points = [(-0.6735, -0.0175, -0.093666665), (-0.6775, -0.0135, -0.093666665), (-0.6775, -0.0175, -0.089666665), (-0.6735, -0.0175, 0.093666665), (-0.6775, -0.0135, 0.093666665), (-0.6775, -0.0175, 0.089666665), (-0.6735, 0.0175, -0.093666665), (-0.6775, 0.0135, -0.093666665), (-0.6775, 0.0175, -0.089666665), (-0.6735, 0.0175, 0.093666665), (-0.6775, 0.0135, 0.093666665), (-0.6775, 0.0175, 0.089666665), (0.6735, -0.0175, -0.093666665), (0.6775, -0.0135, -0.093666665), (0.6775, -0.0175, -0.089666665), (0.6735, -0.0175, 0.093666665), (0.6775, -0.0135, 0.093666665), (0.6775, -0.0175, 0.089666665), (0.6735, 0.0175, -0.093666665), (0.6775, 0.0135, -0.093666665), (0.6775, 0.0175, -0.089666665), (0.6735, 0.0175, 0.093666665), (0.6775, 0.0135, 0.093666665), (0.6775, 0.0175, 0.089666665)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (0, 1.107, -0.19166666666666665)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cylinder "DrawerHandle_37" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double height = 0.32
+        rel material:binding = </Interior/Looks/brass>
+        double radius = 0.008
+        quatf xformOp:orient = (0.70710677, 0, 0.70710677, 0)
+        double3 xformOp:translate = (0, 1.073, -0.15166666666666664)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def Mesh "DrawerFront_38" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/cream>
+        point3f[] points = [(-0.6735, -0.0175, -0.093666665), (-0.6775, -0.0135, -0.093666665), (-0.6775, -0.0175, -0.089666665), (-0.6735, -0.0175, 0.093666665), (-0.6775, -0.0135, 0.093666665), (-0.6775, -0.0175, 0.089666665), (-0.6735, 0.0175, -0.093666665), (-0.6775, 0.0135, -0.093666665), (-0.6775, 0.0175, -0.089666665), (-0.6735, 0.0175, 0.093666665), (-0.6775, 0.0135, 0.093666665), (-0.6775, 0.0175, 0.089666665), (0.6735, -0.0175, -0.093666665), (0.6775, -0.0135, -0.093666665), (0.6775, -0.0175, -0.089666665), (0.6735, -0.0175, 0.093666665), (0.6775, -0.0135, 0.093666665), (0.6775, -0.0175, 0.089666665), (0.6735, 0.0175, -0.093666665), (0.6775, 0.0135, -0.093666665), (0.6775, 0.0175, -0.089666665), (0.6735, 0.0175, 0.093666665), (0.6775, 0.0135, 0.093666665), (0.6775, 0.0175, 0.089666665)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (0, 1.107, -0.395)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cylinder "DrawerHandle_39" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double height = 0.32
+        rel material:binding = </Interior/Looks/brass>
+        double radius = 0.008
+        quatf xformOp:orient = (0.70710677, 0, 0.70710677, 0)
+        double3 xformOp:translate = (0, 1.073, -0.35500000000000004)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def Mesh "DrawerFront_40" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/cream>
+        point3f[] points = [(-0.6735, -0.0175, -0.093666665), (-0.6775, -0.0135, -0.093666665), (-0.6775, -0.0175, -0.089666665), (-0.6735, -0.0175, 0.093666665), (-0.6775, -0.0135, 0.093666665), (-0.6775, -0.0175, 0.089666665), (-0.6735, 0.0175, -0.093666665), (-0.6775, 0.0135, -0.093666665), (-0.6775, 0.0175, -0.089666665), (-0.6735, 0.0175, 0.093666665), (-0.6775, 0.0135, 0.093666665), (-0.6775, 0.0175, 0.089666665), (0.6735, -0.0175, -0.093666665), (0.6775, -0.0135, -0.093666665), (0.6775, -0.0175, -0.089666665), (0.6735, -0.0175, 0.093666665), (0.6775, -0.0135, 0.093666665), (0.6775, -0.0175, 0.089666665), (0.6735, 0.0175, -0.093666665), (0.6775, 0.0135, -0.093666665), (0.6775, 0.0175, -0.089666665), (0.6735, 0.0175, 0.093666665), (0.6775, 0.0135, 0.093666665), (0.6775, 0.0175, 0.089666665)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (0, 1.107, -0.5983333333333333)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cylinder "DrawerHandle_41" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double height = 0.32
+        rel material:binding = </Interior/Looks/brass>
+        double radius = 0.008
+        quatf xformOp:orient = (0.70710677, 0, 0.70710677, 0)
+        double3 xformOp:translate = (0, 1.073, -0.5583333333333332)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def Mesh "Instrument_42" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/accent>
+        point3f[] points = [(-0.257, -0.175, -0.24), (-0.265, -0.167, -0.24), (-0.265, -0.175, -0.232), (-0.257, -0.175, 0.24), (-0.265, -0.167, 0.24), (-0.265, -0.175, 0.232), (-0.257, 0.175, -0.24), (-0.265, 0.167, -0.24), (-0.265, 0.175, -0.232), (-0.257, 0.175, 0.24), (-0.265, 0.167, 0.24), (-0.265, 0.175, 0.232), (0.257, -0.175, -0.24), (0.265, -0.167, -0.24), (0.265, -0.175, -0.232), (0.257, -0.175, 0.24), (0.265, -0.167, 0.24), (0.265, -0.175, 0.232), (0.257, 0.175, -0.24), (0.265, 0.167, -0.24), (0.265, 0.175, -0.232), (0.257, 0.175, 0.24), (0.265, 0.167, 0.24), (0.265, 0.175, 0.232)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (0, 1.5, 0.25)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "InstrumentScreen_43" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.147725, -0.0065, -0.12), (-0.15, -0.004225, -0.12), (-0.15, -0.0065, -0.117725), (-0.147725, -0.0065, 0.12), (-0.15, -0.004225, 0.12), (-0.15, -0.0065, 0.117725), (-0.147725, 0.0065, -0.12), (-0.15, 0.004225, -0.12), (-0.15, 0.0065, -0.117725), (-0.147725, 0.0065, 0.12), (-0.15, 0.004225, 0.12), (-0.15, 0.0065, 0.117725), (0.147725, -0.0065, -0.12), (0.15, -0.004225, -0.12), (0.15, -0.0065, -0.117725), (0.147725, -0.0065, 0.12), (0.15, -0.004225, 0.12), (0.15, -0.0065, 0.117725), (0.147725, 0.0065, -0.12), (0.15, 0.004225, -0.12), (0.15, 0.0065, -0.117725), (0.147725, 0.0065, 0.12), (0.15, 0.004225, 0.12), (0.15, 0.0065, 0.117725)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-0.07, 1.317, 0.3)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "InstrumentKnob_44" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.022, 0.015, 0.022)
+        double3 xformOp:translate = (0.2, 1.3, 0.12)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "InstrumentKnob_45" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.022, 0.015, 0.022)
+        double3 xformOp:translate = (0.2, 1.3, 0.2)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "InstrumentKnob_46" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.022, 0.015, 0.022)
+        double3 xformOp:translate = (0.2, 1.3, 0.28)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "InstrumentKnob_47" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.022, 0.015, 0.022)
+        double3 xformOp:translate = (0.2, 1.3, 0.36)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Mesh "CabinetBody_48" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/cream>
+        point3f[] points = [(-0.692, -0.28, -0.36), (-0.7, -0.272, -0.36), (-0.7, -0.28, -0.352), (-0.692, -0.28, 0.36), (-0.7, -0.272, 0.36), (-0.7, -0.28, 0.352), (-0.692, 0.28, -0.36), (-0.7, 0.272, -0.36), (-0.7, 0.28, -0.352), (-0.692, 0.28, 0.36), (-0.7, 0.272, 0.36), (-0.7, 0.28, 0.352), (0.692, -0.28, -0.36), (0.7, -0.272, -0.36), (0.7, -0.28, -0.352), (0.692, -0.28, 0.36), (0.7, -0.272, 0.36), (0.7, -0.28, 0.352), (0.692, 0.28, -0.36), (0.7, 0.272, -0.36), (0.7, 0.28, -0.352), (0.692, 0.28, 0.36), (0.7, 0.272, 0.36), (0.7, 0.28, 0.352)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (1.5, 1.4, -0.41)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "CabinetPlinth_49" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.652, -0.24, -0.04), (-0.66, -0.232, -0.04), (-0.66, -0.24, -0.032), (-0.652, -0.24, 0.04), (-0.66, -0.232, 0.04), (-0.66, -0.24, 0.032), (-0.652, 0.24, -0.04), (-0.66, 0.232, -0.04), (-0.66, 0.24, -0.032), (-0.652, 0.24, 0.04), (-0.66, 0.232, 0.04), (-0.66, 0.24, 0.032), (0.652, -0.24, -0.04), (0.66, -0.232, -0.04), (0.66, -0.24, -0.032), (0.652, -0.24, 0.04), (0.66, -0.232, 0.04), (0.66, -0.24, 0.032), (0.652, 0.24, -0.04), (0.66, 0.232, -0.04), (0.66, 0.24, -0.032), (0.652, 0.24, 0.04), (0.66, 0.232, 0.04), (0.66, 0.24, 0.032)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (1.5, 1.4, -0.75)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "Counter_50" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.717, -0.32, -0.03), (-0.725, -0.312, -0.03), (-0.725, -0.32, -0.022), (-0.717, -0.32, 0.03), (-0.725, -0.312, 0.03), (-0.725, -0.32, 0.022), (-0.717, 0.32, -0.03), (-0.725, 0.312, -0.03), (-0.725, 0.32, -0.022), (-0.717, 0.32, 0.03), (-0.725, 0.312, 0.03), (-0.725, 0.32, 0.022), (0.717, -0.32, -0.03), (0.725, -0.312, -0.03), (0.725, -0.32, -0.022), (0.717, -0.32, 0.03), (0.725, -0.312, 0.03), (0.725, -0.32, 0.022), (0.717, 0.32, -0.03), (0.725, 0.312, -0.03), (0.725, 0.32, -0.022), (0.717, 0.32, 0.03), (0.725, 0.312, 0.03), (0.725, 0.32, 0.022)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (1.5, 1.4, -0.025)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "DrawerFront_51" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/cream>
+        point3f[] points = [(-0.6735, -0.0175, -0.093666665), (-0.6775, -0.0135, -0.093666665), (-0.6775, -0.0175, -0.089666665), (-0.6735, -0.0175, 0.093666665), (-0.6775, -0.0135, 0.093666665), (-0.6775, -0.0175, 0.089666665), (-0.6735, 0.0175, -0.093666665), (-0.6775, 0.0135, -0.093666665), (-0.6775, 0.0175, -0.089666665), (-0.6735, 0.0175, 0.093666665), (-0.6775, 0.0135, 0.093666665), (-0.6775, 0.0175, 0.089666665), (0.6735, -0.0175, -0.093666665), (0.6775, -0.0135, -0.093666665), (0.6775, -0.0175, -0.089666665), (0.6735, -0.0175, 0.093666665), (0.6775, -0.0135, 0.093666665), (0.6775, -0.0175, 0.089666665), (0.6735, 0.0175, -0.093666665), (0.6775, 0.0135, -0.093666665), (0.6775, 0.0175, -0.089666665), (0.6735, 0.0175, 0.093666665), (0.6775, 0.0135, 0.093666665), (0.6775, 0.0175, 0.089666665)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (1.5, 1.107, -0.19166666666666665)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cylinder "DrawerHandle_52" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double height = 0.31999999999999984
+        rel material:binding = </Interior/Looks/brass>
+        double radius = 0.008
+        quatf xformOp:orient = (0.70710677, 0, 0.70710677, 0)
+        double3 xformOp:translate = (1.5, 1.073, -0.15166666666666664)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def Mesh "DrawerFront_53" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/cream>
+        point3f[] points = [(-0.6735, -0.0175, -0.093666665), (-0.6775, -0.0135, -0.093666665), (-0.6775, -0.0175, -0.089666665), (-0.6735, -0.0175, 0.093666665), (-0.6775, -0.0135, 0.093666665), (-0.6775, -0.0175, 0.089666665), (-0.6735, 0.0175, -0.093666665), (-0.6775, 0.0135, -0.093666665), (-0.6775, 0.0175, -0.089666665), (-0.6735, 0.0175, 0.093666665), (-0.6775, 0.0135, 0.093666665), (-0.6775, 0.0175, 0.089666665), (0.6735, -0.0175, -0.093666665), (0.6775, -0.0135, -0.093666665), (0.6775, -0.0175, -0.089666665), (0.6735, -0.0175, 0.093666665), (0.6775, -0.0135, 0.093666665), (0.6775, -0.0175, 0.089666665), (0.6735, 0.0175, -0.093666665), (0.6775, 0.0135, -0.093666665), (0.6775, 0.0175, -0.089666665), (0.6735, 0.0175, 0.093666665), (0.6775, 0.0135, 0.093666665), (0.6775, 0.0175, 0.089666665)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (1.5, 1.107, -0.395)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cylinder "DrawerHandle_54" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double height = 0.31999999999999984
+        rel material:binding = </Interior/Looks/brass>
+        double radius = 0.008
+        quatf xformOp:orient = (0.70710677, 0, 0.70710677, 0)
+        double3 xformOp:translate = (1.5, 1.073, -0.35500000000000004)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def Mesh "DrawerFront_55" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/cream>
+        point3f[] points = [(-0.6735, -0.0175, -0.093666665), (-0.6775, -0.0135, -0.093666665), (-0.6775, -0.0175, -0.089666665), (-0.6735, -0.0175, 0.093666665), (-0.6775, -0.0135, 0.093666665), (-0.6775, -0.0175, 0.089666665), (-0.6735, 0.0175, -0.093666665), (-0.6775, 0.0135, -0.093666665), (-0.6775, 0.0175, -0.089666665), (-0.6735, 0.0175, 0.093666665), (-0.6775, 0.0135, 0.093666665), (-0.6775, 0.0175, 0.089666665), (0.6735, -0.0175, -0.093666665), (0.6775, -0.0135, -0.093666665), (0.6775, -0.0175, -0.089666665), (0.6735, -0.0175, 0.093666665), (0.6775, -0.0135, 0.093666665), (0.6775, -0.0175, 0.089666665), (0.6735, 0.0175, -0.093666665), (0.6775, 0.0135, -0.093666665), (0.6775, 0.0175, -0.089666665), (0.6735, 0.0175, 0.093666665), (0.6775, 0.0135, 0.093666665), (0.6775, 0.0175, 0.089666665)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (1.5, 1.107, -0.5983333333333333)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cylinder "DrawerHandle_56" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double height = 0.31999999999999984
+        rel material:binding = </Interior/Looks/brass>
+        double radius = 0.008
+        quatf xformOp:orient = (0.70710677, 0, 0.70710677, 0)
+        double3 xformOp:translate = (1.5, 1.073, -0.5583333333333332)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def Mesh "Instrument_57" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/accent>
+        point3f[] points = [(-0.257, -0.175, -0.24), (-0.265, -0.167, -0.24), (-0.265, -0.175, -0.232), (-0.257, -0.175, 0.24), (-0.265, -0.167, 0.24), (-0.265, -0.175, 0.232), (-0.257, 0.175, -0.24), (-0.265, 0.167, -0.24), (-0.265, 0.175, -0.232), (-0.257, 0.175, 0.24), (-0.265, 0.167, 0.24), (-0.265, 0.175, 0.232), (0.257, -0.175, -0.24), (0.265, -0.167, -0.24), (0.265, -0.175, -0.232), (0.257, -0.175, 0.24), (0.265, -0.167, 0.24), (0.265, -0.175, 0.232), (0.257, 0.175, -0.24), (0.265, 0.167, -0.24), (0.265, 0.175, -0.232), (0.257, 0.175, 0.24), (0.265, 0.167, 0.24), (0.265, 0.175, 0.232)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (1.5, 1.5, 0.25)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "InstrumentScreen_58" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.147725, -0.0065, -0.12), (-0.15, -0.004225, -0.12), (-0.15, -0.0065, -0.117725), (-0.147725, -0.0065, 0.12), (-0.15, -0.004225, 0.12), (-0.15, -0.0065, 0.117725), (-0.147725, 0.0065, -0.12), (-0.15, 0.004225, -0.12), (-0.15, 0.0065, -0.117725), (-0.147725, 0.0065, 0.12), (-0.15, 0.004225, 0.12), (-0.15, 0.0065, 0.117725), (0.147725, -0.0065, -0.12), (0.15, -0.004225, -0.12), (0.15, -0.0065, -0.117725), (0.147725, -0.0065, 0.12), (0.15, -0.004225, 0.12), (0.15, -0.0065, 0.117725), (0.147725, 0.0065, -0.12), (0.15, 0.004225, -0.12), (0.15, 0.0065, -0.117725), (0.147725, 0.0065, 0.12), (0.15, 0.004225, 0.12), (0.15, 0.0065, 0.117725)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (1.43, 1.317, 0.3)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "InstrumentKnob_59" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.022, 0.015, 0.022)
+        double3 xformOp:translate = (1.7, 1.3, 0.12)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "InstrumentKnob_60" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.022, 0.015, 0.022)
+        double3 xformOp:translate = (1.7, 1.3, 0.2)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "InstrumentKnob_61" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.022, 0.015, 0.022)
+        double3 xformOp:translate = (1.7, 1.3, 0.28)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "InstrumentKnob_62" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.022, 0.015, 0.022)
+        double3 xformOp:translate = (1.7, 1.3, 0.36)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Mesh "CableTray_63" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/steel>
+        point3f[] points = [(-0.592, -0.11, -0.045), (-0.6, -0.102, -0.045), (-0.6, -0.11, -0.037), (-0.592, -0.11, 0.045), (-0.6, -0.102, 0.045), (-0.6, -0.11, 0.037), (-0.592, 0.11, -0.045), (-0.6, 0.102, -0.045), (-0.6, 0.11, -0.037), (-0.592, 0.11, 0.045), (-0.6, 0.102, 0.045), (-0.6, 0.11, 0.037), (0.592, -0.11, -0.045), (0.6, -0.102, -0.045), (0.6, -0.11, -0.037), (0.592, -0.11, 0.045), (0.6, -0.102, 0.045), (0.6, -0.11, 0.037), (0.592, 0.11, -0.045), (0.6, 0.102, -0.045), (0.6, 0.11, -0.037), (0.592, 0.11, 0.045), (0.6, 0.102, 0.045), (0.6, 0.11, 0.037)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1.5, 1.85, 1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "CableTray_64" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/steel>
+        point3f[] points = [(-0.592, -0.11, -0.045), (-0.6, -0.102, -0.045), (-0.6, -0.11, -0.037), (-0.592, -0.11, 0.045), (-0.6, -0.102, 0.045), (-0.6, -0.11, 0.037), (-0.592, 0.11, -0.045), (-0.6, 0.102, -0.045), (-0.6, 0.11, -0.037), (-0.592, 0.11, 0.045), (-0.6, 0.102, 0.045), (-0.6, 0.11, 0.037), (0.592, -0.11, -0.045), (0.6, -0.102, -0.045), (0.6, -0.11, -0.037), (0.592, -0.11, 0.045), (0.6, -0.102, 0.045), (0.6, -0.11, 0.037), (0.592, 0.11, -0.045), (0.6, 0.102, -0.045), (0.6, 0.11, -0.037), (0.592, 0.11, 0.045), (0.6, 0.102, 0.045), (0.6, 0.11, 0.037)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (0, 1.85, 1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "CableTray_65" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/steel>
+        point3f[] points = [(-0.592, -0.11, -0.045), (-0.6, -0.102, -0.045), (-0.6, -0.11, -0.037), (-0.592, -0.11, 0.045), (-0.6, -0.102, 0.045), (-0.6, -0.11, 0.037), (-0.592, 0.11, -0.045), (-0.6, 0.102, -0.045), (-0.6, 0.11, -0.037), (-0.592, 0.11, 0.045), (-0.6, 0.102, 0.045), (-0.6, 0.11, 0.037), (0.592, -0.11, -0.045), (0.6, -0.102, -0.045), (0.6, -0.11, -0.037), (0.592, -0.11, 0.045), (0.6, -0.102, 0.045), (0.6, -0.11, 0.037), (0.592, 0.11, -0.045), (0.6, 0.102, -0.045), (0.6, 0.11, -0.037), (0.592, 0.11, 0.045), (0.6, 0.102, 0.045), (0.6, 0.11, 0.037)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (1.5, 1.85, 1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "ToolBoard_66" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/dark>
+        point3f[] points = [(-0.492, -0.03, -0.475), (-0.5, -0.022, -0.475), (-0.5, -0.03, -0.467), (-0.492, -0.03, 0.475), (-0.5, -0.022, 0.475), (-0.5, -0.03, 0.467), (-0.492, 0.03, -0.475), (-0.5, 0.022, -0.475), (-0.5, 0.03, -0.467), (-0.492, 0.03, 0.475), (-0.5, 0.022, 0.475), (-0.5, 0.03, 0.467), (0.492, -0.03, -0.475), (0.5, -0.022, -0.475), (0.5, -0.03, -0.467), (0.492, -0.03, 0.475), (0.5, -0.022, 0.475), (0.5, -0.03, 0.467), (0.492, 0.03, -0.475), (0.5, 0.022, -0.475), (0.5, 0.03, -0.467), (0.492, 0.03, 0.475), (0.5, 0.022, 0.475), (0.5, 0.03, 0.467)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1.3, 1.82, 1.18)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "PegHole_67" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.75, 1.786, 0.8099999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_68" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.75, 1.786, 0.955)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_69" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.75, 1.786, 1.0999999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_70" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.75, 1.786, 1.2449999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_71" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.75, 1.786, 1.39)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_72" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.75, 1.786, 1.535)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_73" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.668, 1.786, 0.8099999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_74" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.668, 1.786, 0.955)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_75" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.668, 1.786, 1.0999999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_76" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.668, 1.786, 1.2449999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_77" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.668, 1.786, 1.39)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_78" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.668, 1.786, 1.535)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_79" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.586, 1.786, 0.8099999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_80" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.586, 1.786, 0.955)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_81" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.586, 1.786, 1.0999999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_82" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.586, 1.786, 1.2449999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_83" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.586, 1.786, 1.39)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_84" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.586, 1.786, 1.535)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_85" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.504, 1.786, 0.8099999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_86" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.504, 1.786, 0.955)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_87" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.504, 1.786, 1.0999999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_88" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.504, 1.786, 1.2449999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_89" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.504, 1.786, 1.39)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_90" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.504, 1.786, 1.535)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_91" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.422, 1.786, 0.8099999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_92" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.422, 1.786, 0.955)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_93" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.422, 1.786, 1.0999999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_94" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.422, 1.786, 1.2449999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_95" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.422, 1.786, 1.39)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_96" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.422, 1.786, 1.535)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_97" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.3399999999999999, 1.786, 0.8099999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_98" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.3399999999999999, 1.786, 0.955)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_99" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.3399999999999999, 1.786, 1.0999999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_100" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.3399999999999999, 1.786, 1.2449999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_101" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.3399999999999999, 1.786, 1.39)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_102" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.3399999999999999, 1.786, 1.535)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_103" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.258, 1.786, 0.8099999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_104" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.258, 1.786, 0.955)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_105" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.258, 1.786, 1.0999999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_106" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.258, 1.786, 1.2449999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_107" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.258, 1.786, 1.39)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_108" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.258, 1.786, 1.535)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_109" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.176, 1.786, 0.8099999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_110" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.176, 1.786, 0.955)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_111" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.176, 1.786, 1.0999999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_112" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.176, 1.786, 1.2449999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_113" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.176, 1.786, 1.39)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_114" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.176, 1.786, 1.535)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_115" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.0939999999999999, 1.786, 0.8099999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_116" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.0939999999999999, 1.786, 0.955)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_117" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.0939999999999999, 1.786, 1.0999999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_118" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.0939999999999999, 1.786, 1.2449999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_119" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.0939999999999999, 1.786, 1.39)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_120" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.0939999999999999, 1.786, 1.535)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_121" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.012, 1.786, 0.8099999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_122" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.012, 1.786, 0.955)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_123" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.012, 1.786, 1.0999999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_124" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.012, 1.786, 1.2449999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_125" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.012, 1.786, 1.39)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_126" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-1.012, 1.786, 1.535)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_127" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-0.9299999999999999, 1.786, 0.8099999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_128" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-0.9299999999999999, 1.786, 0.955)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_129" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-0.9299999999999999, 1.786, 1.0999999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_130" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-0.9299999999999999, 1.786, 1.2449999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_131" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-0.9299999999999999, 1.786, 1.39)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_132" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-0.9299999999999999, 1.786, 1.535)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_133" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-0.848, 1.786, 0.8099999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_134" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-0.848, 1.786, 0.955)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_135" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-0.848, 1.786, 1.0999999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_136" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-0.848, 1.786, 1.2449999999999999)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_137" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-0.848, 1.786, 1.39)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "PegHole_138" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 1
+        float3 xformOp:scale = (0.008, 0.003, 0.008)
+        double3 xformOp:translate = (-0.848, 1.786, 1.535)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cylinder "ToolShaft_139" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double height = 0.3500000000000001
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 0.012
+        quatf xformOp:orient = (1, 0, 0, 0)
+        double3 xformOp:translate = (-1.65, 1.76, 1.255)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def Mesh "ToolGrip_140" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/accent>
+        point3f[] points = [(-0.014875, -0.0175, -0.09), (-0.021, -0.011375, -0.09), (-0.021, -0.0175, -0.083875), (-0.014875, -0.0175, 0.09), (-0.021, -0.011375, 0.09), (-0.021, -0.0175, 0.083875), (-0.014875, 0.0175, -0.09), (-0.021, 0.011375, -0.09), (-0.021, 0.0175, -0.083875), (-0.014875, 0.0175, 0.09), (-0.021, 0.011375, 0.09), (-0.021, 0.0175, 0.083875), (0.014875, -0.0175, -0.09), (0.021, -0.011375, -0.09), (0.021, -0.0175, -0.083875), (0.014875, -0.0175, 0.09), (0.021, -0.011375, 0.09), (0.021, -0.0175, 0.083875), (0.014875, 0.0175, -0.09), (0.021, 0.011375, -0.09), (0.021, 0.0175, -0.083875), (0.014875, 0.0175, 0.09), (0.021, 0.011375, 0.09), (0.021, 0.0175, 0.083875)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1.65, 1.76, 0.98)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "ToolHead_141" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/steel>
+        point3f[] points = [(-0.072125, -0.0225, -0.03), (-0.08, -0.014625, -0.03), (-0.08, -0.0225, -0.022125), (-0.072125, -0.0225, 0.03), (-0.08, -0.014625, 0.03), (-0.08, -0.0225, 0.022125), (-0.072125, 0.0225, -0.03), (-0.08, 0.014625, -0.03), (-0.08, 0.0225, -0.022125), (-0.072125, 0.0225, 0.03), (-0.08, 0.014625, 0.03), (-0.08, 0.0225, 0.022125), (0.072125, -0.0225, -0.03), (0.08, -0.014625, -0.03), (0.08, -0.0225, -0.022125), (0.072125, -0.0225, 0.03), (0.08, -0.014625, 0.03), (0.08, -0.0225, 0.022125), (0.072125, 0.0225, -0.03), (0.08, 0.014625, -0.03), (0.08, 0.0225, -0.022125), (0.072125, 0.0225, 0.03), (0.08, 0.014625, 0.03), (0.08, 0.0225, 0.022125)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1.65, 1.76, 1.44)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cylinder "ToolShaft_142" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double height = 0.3500000000000001
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 0.012
+        quatf xformOp:orient = (1, 0, 0, 0)
+        double3 xformOp:translate = (-1.4749999999999999, 1.76, 1.255)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def Mesh "ToolGrip_143" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/accent>
+        point3f[] points = [(-0.014875, -0.0175, -0.09), (-0.021, -0.011375, -0.09), (-0.021, -0.0175, -0.083875), (-0.014875, -0.0175, 0.09), (-0.021, -0.011375, 0.09), (-0.021, -0.0175, 0.083875), (-0.014875, 0.0175, -0.09), (-0.021, 0.011375, -0.09), (-0.021, 0.0175, -0.083875), (-0.014875, 0.0175, 0.09), (-0.021, 0.011375, 0.09), (-0.021, 0.0175, 0.083875), (0.014875, -0.0175, -0.09), (0.021, -0.011375, -0.09), (0.021, -0.0175, -0.083875), (0.014875, -0.0175, 0.09), (0.021, -0.011375, 0.09), (0.021, -0.0175, 0.083875), (0.014875, 0.0175, -0.09), (0.021, 0.011375, -0.09), (0.021, 0.0175, -0.083875), (0.014875, 0.0175, 0.09), (0.021, 0.011375, 0.09), (0.021, 0.0175, 0.083875)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1.4749999999999999, 1.76, 0.98)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cylinder "ToolShaft_144" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double height = 0.3500000000000001
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 0.012
+        quatf xformOp:orient = (1, 0, 0, 0)
+        double3 xformOp:translate = (-1.2999999999999998, 1.76, 1.255)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def Mesh "ToolGrip_145" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/accent>
+        point3f[] points = [(-0.014875, -0.0175, -0.09), (-0.021, -0.011375, -0.09), (-0.021, -0.0175, -0.083875), (-0.014875, -0.0175, 0.09), (-0.021, -0.011375, 0.09), (-0.021, -0.0175, 0.083875), (-0.014875, 0.0175, -0.09), (-0.021, 0.011375, -0.09), (-0.021, 0.0175, -0.083875), (-0.014875, 0.0175, 0.09), (-0.021, 0.011375, 0.09), (-0.021, 0.0175, 0.083875), (0.014875, -0.0175, -0.09), (0.021, -0.011375, -0.09), (0.021, -0.0175, -0.083875), (0.014875, -0.0175, 0.09), (0.021, -0.011375, 0.09), (0.021, -0.0175, 0.083875), (0.014875, 0.0175, -0.09), (0.021, 0.011375, -0.09), (0.021, 0.0175, -0.083875), (0.014875, 0.0175, 0.09), (0.021, 0.011375, 0.09), (0.021, 0.0175, 0.083875)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1.2999999999999998, 1.76, 0.98)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "ToolHead_146" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/steel>
+        point3f[] points = [(-0.072125, -0.0225, -0.03), (-0.08, -0.014625, -0.03), (-0.08, -0.0225, -0.022125), (-0.072125, -0.0225, 0.03), (-0.08, -0.014625, 0.03), (-0.08, -0.0225, 0.022125), (-0.072125, 0.0225, -0.03), (-0.08, 0.014625, -0.03), (-0.08, 0.0225, -0.022125), (-0.072125, 0.0225, 0.03), (-0.08, 0.014625, 0.03), (-0.08, 0.0225, 0.022125), (0.072125, -0.0225, -0.03), (0.08, -0.014625, -0.03), (0.08, -0.0225, -0.022125), (0.072125, -0.0225, 0.03), (0.08, -0.014625, 0.03), (0.08, -0.0225, 0.022125), (0.072125, 0.0225, -0.03), (0.08, 0.014625, -0.03), (0.08, 0.0225, -0.022125), (0.072125, 0.0225, 0.03), (0.08, 0.014625, 0.03), (0.08, 0.0225, 0.022125)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1.2999999999999998, 1.76, 1.44)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cylinder "ToolShaft_147" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double height = 0.3500000000000001
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 0.012
+        quatf xformOp:orient = (1, 0, 0, 0)
+        double3 xformOp:translate = (-1.125, 1.76, 1.255)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def Mesh "ToolGrip_148" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/accent>
+        point3f[] points = [(-0.014875, -0.0175, -0.09), (-0.021, -0.011375, -0.09), (-0.021, -0.0175, -0.083875), (-0.014875, -0.0175, 0.09), (-0.021, -0.011375, 0.09), (-0.021, -0.0175, 0.083875), (-0.014875, 0.0175, -0.09), (-0.021, 0.011375, -0.09), (-0.021, 0.0175, -0.083875), (-0.014875, 0.0175, 0.09), (-0.021, 0.011375, 0.09), (-0.021, 0.0175, 0.083875), (0.014875, -0.0175, -0.09), (0.021, -0.011375, -0.09), (0.021, -0.0175, -0.083875), (0.014875, -0.0175, 0.09), (0.021, -0.011375, 0.09), (0.021, -0.0175, 0.083875), (0.014875, 0.0175, -0.09), (0.021, 0.011375, -0.09), (0.021, 0.0175, -0.083875), (0.014875, 0.0175, 0.09), (0.021, 0.011375, 0.09), (0.021, 0.0175, 0.083875)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-1.125, 1.76, 0.98)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cylinder "ToolShaft_149" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double height = 0.3500000000000001
+        rel material:binding = </Interior/Looks/steel>
+        double radius = 0.012
+        quatf xformOp:orient = (1, 0, 0, 0)
+        double3 xformOp:translate = (-0.95, 1.76, 1.255)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def Mesh "ToolGrip_150" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/accent>
+        point3f[] points = [(-0.014875, -0.0175, -0.09), (-0.021, -0.011375, -0.09), (-0.021, -0.0175, -0.083875), (-0.014875, -0.0175, 0.09), (-0.021, -0.011375, 0.09), (-0.021, -0.0175, 0.083875), (-0.014875, 0.0175, -0.09), (-0.021, 0.011375, -0.09), (-0.021, 0.0175, -0.083875), (-0.014875, 0.0175, 0.09), (-0.021, 0.011375, 0.09), (-0.021, 0.0175, 0.083875), (0.014875, -0.0175, -0.09), (0.021, -0.011375, -0.09), (0.021, -0.0175, -0.083875), (0.014875, -0.0175, 0.09), (0.021, -0.011375, 0.09), (0.021, -0.0175, 0.083875), (0.014875, 0.0175, -0.09), (0.021, 0.011375, -0.09), (0.021, 0.0175, -0.083875), (0.014875, 0.0175, 0.09), (0.021, 0.011375, 0.09), (0.021, 0.0175, 0.083875)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-0.95, 1.76, 0.98)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "ToolHead_151" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/steel>
+        point3f[] points = [(-0.072125, -0.0225, -0.03), (-0.08, -0.014625, -0.03), (-0.08, -0.0225, -0.022125), (-0.072125, -0.0225, 0.03), (-0.08, -0.014625, 0.03), (-0.08, -0.0225, 0.022125), (-0.072125, 0.0225, -0.03), (-0.08, 0.014625, -0.03), (-0.08, 0.0225, -0.022125), (-0.072125, 0.0225, 0.03), (-0.08, 0.014625, 0.03), (-0.08, 0.0225, 0.022125), (0.072125, -0.0225, -0.03), (0.08, -0.014625, -0.03), (0.08, -0.0225, -0.022125), (0.072125, -0.0225, 0.03), (0.08, -0.014625, 0.03), (0.08, -0.0225, 0.022125), (0.072125, 0.0225, -0.03), (0.08, 0.014625, -0.03), (0.08, 0.0225, -0.022125), (0.072125, 0.0225, 0.03), (0.08, 0.014625, 0.03), (0.08, 0.0225, 0.022125)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (-0.95, 1.76, 1.44)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "PictureFrame_152" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/wood>
+        point3f[] points = [(-0.492, -0.0275, -0.3), (-0.5, -0.0195, -0.3), (-0.5, -0.0275, -0.292), (-0.492, -0.0275, 0.3), (-0.5, -0.0195, 0.3), (-0.5, -0.0275, 0.292), (-0.492, 0.0275, -0.3), (-0.5, 0.0195, -0.3), (-0.5, 0.0275, -0.292), (-0.492, 0.0275, 0.3), (-0.5, 0.0195, 0.3), (-0.5, 0.0275, 0.292), (0.492, -0.0275, -0.3), (0.5, -0.0195, -0.3), (0.5, -0.0275, -0.292), (0.492, -0.0275, 0.3), (0.5, -0.0195, 0.3), (0.5, -0.0275, 0.292), (0.492, 0.0275, -0.3), (0.5, 0.0195, -0.3), (0.5, 0.0275, -0.292), (0.492, 0.0275, 0.3), (0.5, 0.0195, 0.3), (0.5, 0.0275, 0.292)]
+        texCoord2f[] primvars:st = [(0.46071428, 0.91714287), (0.47214285, 0.92857146), (0.5278571, 0.92857146), (0.5392857, 0.91714287), (0.5392857, 0.08285715), (0.5278571, 0.07142855), (0.47214285, 0.07142855), (0.46071428, 0.08285715), (0.46071428, 0.08285715), (0.47214285, 0.07142855), (0.5278571, 0.07142855), (0.5392857, 0.08285715), (0.5392857, 0.91714287), (0.5278571, 0.92857146), (0.47214285, 0.92857146), (0.46071428, 0.91714287), (-0.21428572, 0.08285715), (-0.20285717, 0.07142855), (1.2028571, 0.07142855), (1.2142857, 0.08285715), (1.2142857, 0.91714287), (1.2028571, 0.92857146), (-0.20285717, 0.92857146), (-0.21428572, 0.91714287), (-0.21428572, 0.91714287), (-0.20285717, 0.92857146), (1.2028571, 0.92857146), (1.2142857, 0.91714287), (1.2142857, 0.08285715), (1.2028571, 0.07142855), (-0.20285717, 0.07142855), (-0.21428572, 0.08285715), (-0.21428572, 0.5278571), (-0.20285717, 0.5392857), (1.2028571, 0.5392857), (1.2142857, 0.5278571), (1.2142857, 0.47214285), (1.2028571, 0.46071428), (-0.20285717, 0.46071428), (-0.21428572, 0.47214285), (-0.21428572, 0.47214285), (-0.20285717, 0.46071428), (1.2028571, 0.46071428), (1.2142857, 0.47214285), (1.2142857, 0.5278571), (1.2028571, 0.5392857), (-0.20285717, 0.5392857), (-0.21428572, 0.5278571), (-0.21428572, 0.07142855), (1.2142857, 0.07142855), (1.2142857, 0.08285715), (-0.21428572, 0.08285715), (-0.21428572, 0.91714287), (1.2142857, 0.91714287), (1.2142857, 0.92857146), (-0.21428572, 0.92857146), (-0.21428572, 0.08285715), (1.2142857, 0.08285715), (1.2142857, 0.07142855), (-0.21428572, 0.07142855), (-0.21428572, 0.92857146), (1.2142857, 0.92857146), (1.2142857, 0.91714287), (-0.21428572, 0.91714287), (0.46071428, 0.08285715), (0.5392857, 0.08285715), (0.5392857, 0.07142855), (0.46071428, 0.07142855), (0.46071428, 0.92857146), (0.5392857, 0.92857146), (0.5392857, 0.91714287), (0.46071428, 0.91714287), (0.46071428, 0.07142855), (0.5392857, 0.07142855), (0.5392857, 0.08285715), (0.46071428, 0.08285715), (0.46071428, 0.91714287), (0.5392857, 0.91714287), (0.5392857, 0.92857146), (0.46071428, 0.92857146), (0.46071428, 0.07142855), (0.46071428, 0.92857146), (0.47214285, 0.92857146), (0.47214285, 0.07142855), (0.5278571, 0.07142855), (0.5278571, 0.92857146), (0.5392857, 0.92857146), (0.5392857, 0.07142855), (0.47214285, 0.07142855), (0.47214285, 0.92857146), (0.46071428, 0.92857146), (0.46071428, 0.07142855), (0.5392857, 0.07142855), (0.5392857, 0.92857146), (0.5278571, 0.92857146), (0.5278571, 0.07142855), (0.46071428, 0.08285715), (0.47214285, 0.07142855), (0.46071428, 0.07142855), (0.46071428, 0.92857146), (0.47214285, 0.92857146), (0.46071428, 0.91714287), (0.5392857, 0.07142855), (0.5278571, 0.07142855), (0.5392857, 0.08285715), (0.5392857, 0.91714287), (0.5278571, 0.92857146), (0.5392857, 0.92857146), (0.46071428, 0.07142855), (0.47214285, 0.07142855), (0.46071428, 0.08285715), (0.46071428, 0.91714287), (0.47214285, 0.92857146), (0.46071428, 0.92857146), (0.5392857, 0.08285715), (0.5278571, 0.07142855), (0.5392857, 0.07142855), (0.5392857, 0.92857146), (0.5278571, 0.92857146), (0.5392857, 0.91714287)] (
+            interpolation = "faceVarying"
+        )
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (1.5, 1.82, 1.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "PictureCanvas_153" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/paper>
+        point3f[] points = [(-0.4686, -0.004, -0.27), (-0.47, -0.0026, -0.27), (-0.47, -0.004, -0.2686), (-0.4686, -0.004, 0.27), (-0.47, -0.0026, 0.27), (-0.47, -0.004, 0.2686), (-0.4686, 0.004, -0.27), (-0.47, 0.0026, -0.27), (-0.47, 0.004, -0.2686), (-0.4686, 0.004, 0.27), (-0.47, 0.0026, 0.27), (-0.47, 0.004, 0.2686), (0.4686, -0.004, -0.27), (0.47, -0.0026, -0.27), (0.47, -0.004, -0.2686), (0.4686, -0.004, 0.27), (0.47, -0.0026, 0.27), (0.47, -0.004, 0.2686), (0.4686, 0.004, -0.27), (0.47, 0.0026, -0.27), (0.47, 0.004, -0.2686), (0.4686, 0.004, 0.27), (0.47, 0.0026, 0.27), (0.47, 0.004, 0.2686)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (1.5, 1.7870000000000001, 1.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "AbstractBand_154" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3]
+        int[] faceVertexIndices = [5, 4, 10, 11, 8, 7, 1, 2, 14, 13, 19, 20, 23, 22, 16, 17, 2, 0, 12, 14, 17, 15, 3, 5, 11, 9, 21, 23, 20, 18, 6, 8, 7, 6, 18, 19, 13, 12, 0, 1, 4, 3, 15, 16, 22, 21, 9, 10, 1, 13, 14, 2, 5, 17, 16, 4, 8, 20, 19, 7, 10, 22, 23, 11, 2, 8, 6, 0, 3, 9, 11, 5, 12, 18, 20, 14, 17, 23, 21, 15, 0, 3, 4, 1, 7, 10, 9, 6, 13, 16, 15, 12, 18, 21, 22, 19, 2, 1, 0, 3, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 17, 16, 15, 20, 19, 18, 21, 22, 23]
+        rel material:binding = </Interior/Looks/blue>
+        point3f[] points = [(-0.259125, -0.0025, -0.048), (-0.26, -0.001625, -0.048), (-0.26, -0.0025, -0.047125), (-0.259125, -0.0025, 0.048), (-0.26, -0.001625, 0.048), (-0.26, -0.0025, 0.047125), (-0.259125, 0.0025, -0.048), (-0.26, 0.001625, -0.048), (-0.26, 0.0025, -0.047125), (-0.259125, 0.0025, 0.048), (-0.26, 0.001625, 0.048), (-0.26, 0.0025, 0.047125), (0.259125, -0.0025, -0.048), (0.26, -0.001625, -0.048), (0.26, -0.0025, -0.047125), (0.259125, -0.0025, 0.048), (0.26, -0.001625, 0.048), (0.26, -0.0025, 0.047125), (0.259125, 0.0025, -0.048), (0.26, 0.001625, -0.048), (0.26, 0.0025, -0.047125), (0.259125, 0.0025, 0.048), (0.26, 0.001625, 0.048), (0.26, 0.0025, 0.047125)]
+        uniform token subdivisionScheme = "none"
+        double3 xformOp:translate = (1.37, 1.7790000000000001, 1.01)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "AbstractDisc_155" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Interior/Looks/clay>
+        double radius = 1
+        float3 xformOp:scale = (0.114, 0.006, 0.114)
+        double3 xformOp:translate = (1.66, 1.7770000000000001, 1.1720000000000002)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def RectLight "ArchitecturalKey_156"
+    {
+        color3f inputs:color = (1, 0.95, 0.84)
+        float inputs:height = 1.8
+        float inputs:intensity = 900
+        float inputs:width = 2.4
+        quatf xformOp:orient = (0.93191904, 0.12910752, -0.33890724, 0)
+        double3 xformOp:translate = (-1.9, 0.4, 2.2)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def RectLight "ArchitecturalFill_157"
+    {
+        color3f inputs:color = (0.84, 0.92, 1)
+        float inputs:height = 2
+        float inputs:intensity = 220
+        float inputs:width = 2
+        quatf xformOp:orient = (0.87789243, 0.19951838, 0.43531284, 0)
+        double3 xformOp:translate = (2.4, -0.1, 1.7)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def DomeLight "Environment"
+    {
+        float inputs:diffuse = 0
+        float inputs:intensity = 2000
+        float inputs:specular = 0
+        asset inputs:texture:file = @../Textures/Environments/IndoorEnvironmentHDRI003.jpg@
+        token inputs:texture:format = "latlong"
+        custom bool visibleInPrimaryRay = 1
+        float xformOp:rotateZ = 345
+        uniform token[] xformOpOrder = ["xformOp:rotateZ"]
+    }
+
+    def DomeLight "AmbientFill"
+    {
+        color3f inputs:color = (0.85, 0.9, 1)
+        float inputs:intensity = 70
+        custom bool visibleInPrimaryRay = 0
+    }
+
+    def "Cameras"
+    {
+        def Camera "Preview"
+        {
+            float2 clippingRange = (0.01, 1000)
+            float focalLength = 19.297155
+            float horizontalAperture = 20.955
+            float verticalAperture = 11.787188
+            matrix4d xformOp:transform = ( (0.8468166840297139, 0.531884859390564, 1.387778780781446e-17, 0), (-0.12312359089648708, 0.19602571708519656, 0.9728383728071119, -0), (0.5174380011302557, -0.823815764957381, 0.2314854215582723, 0), (3.8, -4.800000000000001, 2.3, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+
+        def Camera "Task_Preview"
+        {
+            float2 clippingRange = (0.01, 1000)
+            float focalLength = 27.29482
+            float horizontalAperture = 20.955
+            float verticalAperture = 11.787188
+            matrix4d xformOp:transform = ( (0.8262273428075476, 0.5633368246415098, 2.7755575615628914e-17, 0), (-0.1743538054425834, 0.2557189146491223, 0.9508988312214737, -0), (0.5356763281356279, -0.7856586145989208, 0.30950187847836286, 0), (0.9499999999999998, -0.5799999999999998, 0.36, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+
+        def Camera "Alternate"
+        {
+            float2 clippingRange = (0.01, 1000)
+            float focalLength = 18.90191
+            float horizontalAperture = 20.955
+            float verticalAperture = 11.787188
+            matrix4d xformOp:transform = ( (0.8823529411764705, -0.4705882352941177, 1.3877787807814454e-17, 0), (0.12869430641135968, 0.24130182452129936, 0.9618789970573175, 0), (-0.4526489397916789, -0.8487167621093978, 0.2734754011241393, 0), (-2.2000000000000006, -3.5, 1.9000000000000001, 1.0000000000000002) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+    }
+}
+

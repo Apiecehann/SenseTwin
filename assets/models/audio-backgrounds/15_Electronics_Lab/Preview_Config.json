@@ -1,0 +1,76 @@
+{
+  "id": 15,
+  "width": 1920,
+  "height": 1080,
+  "cameras": {
+    "Preview": {
+      "eye": [
+        3.8,
+        -4.8,
+        2.3
+      ],
+      "lookat": [
+        0,
+        1.25,
+        0.6
+      ],
+      "fov_deg": 57.0
+    },
+    "Task_Preview": {
+      "eye": [
+        0.95,
+        -0.58,
+        0.36
+      ],
+      "lookat": [
+        0.5,
+        0.08,
+        0.1
+      ],
+      "fov_deg": 42.0
+    },
+    "Alternate": {
+      "eye": [
+        -2.2,
+        -3.5,
+        1.9
+      ],
+      "lookat": [
+        0.2,
+        1.0,
+        0.45
+      ],
+      "fov_deg": 58.0
+    }
+  },
+  "physics_stepped": false,
+  "isolated_render_process": true,
+  "max_joint_error": 0.0,
+  "max_pose_error": 0.0,
+  "recording_frame": 160,
+  "recording_sha256": "8b90a99e4e9920cb9cbb38a713d8aa3e8dbb8556ffcf109d92bd8798e27e8473",
+  "scene_sha256": "c4d53d22c2c83fb85db2caaa6d9ea77201c67a21d4d6680aa278cac3fe9fd60d",
+  "images": {
+    "Preview": {
+      "sha256": "49f170464fdb21fcc82292e64cb114a863b3dac3554600265fb5197a5492a29f",
+      "mean": 135.53481690457818,
+      "std": 65.24430160766015
+    },
+    "Task_Preview": {
+      "sha256": "75f9d1c8c5292e6155e75dcf2d81e36b45b85fc672b90ac9ce36eb297b770987",
+      "mean": 129.1664726401749,
+      "std": 57.272341590752156
+    },
+    "Alternate": {
+      "sha256": "9d0268da78dd5d64942308c568ae01a2c30958cc68b43ee4e5c6b817e1c2567d",
+      "mean": 117.88193190586419,
+      "std": 65.44481982161605
+    }
+  },
+  "geometry_fingerprints": {
+    "AudioSpecimen.usda": "888387af980fc27406760a68822c5bdbf36e5d88e94db2eee0412ec8e5724846",
+    "AudioSupport.usda": "047d53ae6d33d1f9763bb5dff9035d667729c2b0e2be3b7fb055babbffa46cee",
+    "TapFixture.usda": "986718c34c1c55086e4505dc8d96d0449538e713c8441b38d156f694175a54ea"
+  },
+  "wall_seconds": 29.596722971997224
+}

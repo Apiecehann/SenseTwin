@@ -46,8 +46,8 @@ uv venv --python 3.12 .venv
 uv run python scripts/setup_env.py --renderers ovrtx
 uv pip install --python .venv/bin/python --no-deps -e .
 
-# 3. Download optional scene packages (FR3, ALOHA 2, tactile LUTs & SonicBench drivers are included in Git)
-.venv/bin/python -m sensetwin.assets fetch franka_panda menagerie_robotiq embodied_room workbench_materials
+# 3. Download optional scene & robot USD sets (FR3, ALOHA 2, tactile LUTs & SonicBench drivers are included in Git)
+.venv/bin/python -m sensetwin.assets fetch franka_panda menagerie_robotiq embodied_robots embodied_room workbench_materials
 ```
 
 ---

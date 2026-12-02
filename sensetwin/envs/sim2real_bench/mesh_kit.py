@@ -16,7 +16,7 @@ ASSET_OUT_DIR = REPO_ROOT / "assets" / "models" / "sim2real_bench"
 STUDIO_TEX_DIR = ASSET_OUT_DIR / "_studio_textures"
 AMBIENTCG = Path(os.environ.get("SENSETWIN_AMBIENTCG_DIR", str(REPO_ROOT / "assets" / "workbench_materials")))
 
-# Verified 2K/p1-render AmbientCG PBR texture folders on gpufree
+# Optional 2K AmbientCG PBR texture folders (falls back to procedural UsdPreviewSurface)
 PBR_PRESETS: dict[str, Path] = {
     "walnut": AMBIENTCG / "p1-render/materials/Wood026",
     "birch": AMBIENTCG / "2K-PNG/Wood001",

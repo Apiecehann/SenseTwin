@@ -1,0 +1,128 @@
+{
+  "teal": {
+    "label": "蓝釉高杯",
+    "height": 0.094,
+    "radius": 0.035,
+    "shape": "taper",
+    "handle": "oval",
+    "colour": "#398997",
+    "inside": "#458f99",
+    "tube": 0.0038,
+    "roughness": 0.2,
+    "file": "mug-teal.usdc",
+    "handle_aperture_center": [
+      0.04913131313131314,
+      0,
+      0.05014282828282829
+    ],
+    "handle_clear_diameter": 0.033713839183854316
+  },
+  "wheat": {
+    "label": "麦穗方把杯",
+    "height": 0.07,
+    "radius": 0.037,
+    "shape": "taper",
+    "handle": "square",
+    "colour": "#f1e6cf",
+    "inside": "#f1e6cf",
+    "tube": 0.004,
+    "roughness": 0.28,
+    "file": "mug-wheat.usdc",
+    "handle_aperture_center": [
+      0.050666666666666665,
+      0,
+      0.0379979797979798
+    ],
+    "handle_clear_diameter": 0.03294333600250364
+  },
+  "olive": {
+    "label": "橄榄绿拼色杯",
+    "height": 0.084,
+    "radius": 0.035,
+    "shape": "straight",
+    "handle": "oval",
+    "colour": "#f0e6d2",
+    "inside": "#e9dfcb",
+    "tube": 0.004,
+    "roughness": 0.25,
+    "file": "mug-olive.usdc",
+    "handle_aperture_center": [
+      0.05052525252525253,
+      0,
+      0.047964848484848485
+    ],
+    "handle_clear_diameter": 0.030967624297987335
+  },
+  "diamond": {
+    "label": "黄绿几何杯",
+    "height": 0.08,
+    "radius": 0.035,
+    "shape": "straight",
+    "handle": "square",
+    "colour": "#dfb743",
+    "inside": "#e7bd58",
+    "tube": 0.004,
+    "roughness": 0.23,
+    "file": "mug-diamond.usdc",
+    "handle_aperture_center": [
+      0.05006060606060606,
+      0,
+      0.03966868686868687
+    ],
+    "handle_clear_diameter": 0.03021952110877276
+  },
+  "flowers": {
+    "label": "碎花蓝把杯",
+    "height": 0.084,
+    "radius": 0.035,
+    "shape": "straight",
+    "handle": "square",
+    "colour": "#eee7d7",
+    "inside": "#eee7d7",
+    "tube": 0.004,
+    "roughness": 0.23,
+    "file": "mug-flowers.usdc",
+    "handle_aperture_center": [
+      0.05006060606060606,
+      0,
+      0.040600000000000004
+    ],
+    "handle_clear_diameter": 0.030228144180953504
+  },
+  "ink": {
+    "label": "黑白放射茶杯",
+    "height": 0.062,
+    "radius": 0.037,
+    "shape": "tea",
+    "handle": "oval",
+    "colour": "#f3ecda",
+    "inside": "#f3ecda",
+    "tube": 0.0035,
+    "roughness": 0.2,
+    "file": "mug-ink.usdc",
+    "handle_aperture_center": [
+      0.04904040404040404,
+      0,
+      0.03423777777777778
+    ],
+    "handle_clear_diameter": 0.03231746900295943
+  },
+  "stone": {
+    "label": "灰釉圆腹杯",
+    "height": 0.076,
+    "radius": 0.036,
+    "shape": "round",
+    "handle": "oval",
+    "colour": "#b9b9ad",
+    "inside": "#c8c7ba",
+    "tube": 0.0046,
+    "roughness": 0.34,
+    "file": "mug-stone.usdc",
+    "handle_aperture_center": [
+      0.051060606060606056,
+      0,
+      0.044824646464646456
+    ],
+    "handle_clear_diameter": 0.030403897923573852
+  }
+}
