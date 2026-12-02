@@ -53,7 +53,13 @@ def _sensors(env: Any, views: Sequence[str]) -> dict[str, Any]:
         raise RecordingError(str(exc)) from exc
 
 
-def _draw_frames(env: Any, sensors: dict[str, Any], data_types: dict[str, tuple[str, ...]]) -> dict[str, Any]:
+def _draw_frames(
+    env: Any,
+    sensors: dict[str, Any],
+    data_types: dict[str, tuple[str, ...]],
+    *,
+    env_ids: tuple[int, ...] | None = None,
+) -> dict[str, Any]:
     """Draws every view once and returns what a recording logs.
 
     The camera's own clock is advanced before reading, which is what makes a replay's read render at all: a camera states no
@@ -66,7 +72,7 @@ def _draw_frames(env: Any, sensors: dict[str, Any], data_types: dict[str, tuple[
     before any camera reads it. The Warp tracer reads the current state directly; invalidating
     the shared cadence is harmless for that backend too (``docs/11-recording`` §9).
     """
-    return draw_frames(env, sensors, data_types)
+    return draw_frames(env, sensors, data_types, env_ids=env_ids)
 
 
 def _write_poses(env: Any, recording: Recording, row: int, bodies: Sequence[str]) -> None:
@@ -318,14 +324,32 @@ def replay(
             },
         },
     )
+    selected_envs = (
+        (int(env_index),)
+        if int(frame_envs) == 1
+        else tuple(range(int(frame_envs)))
+    )
     for row in range(int(rows)):
         _write_poses(env, recording, row, bodies)
         NewtonManager.forward()
         if row==0:
             for _ in range(warmup_frames):
-                _draw_frames(env,sensors,data_types)
+                _draw_frames(
+                    env,
+                    sensors,
+                    data_types,
+                    env_ids=selected_envs,
+                )
         recorder.log_row(_snapshot(recording, row, blocks))
-        recorder.log_cameras(_draw_frames(env, sensors, data_types))
+        recorder.log_cameras(
+            _draw_frames(
+                env,
+                sensors,
+                data_types,
+                env_ids=selected_envs,
+            ),
+            env_ids=selected_envs,
+        )
         for event in closings.get(int(recording.steps[row]), ()):
             # The recorded closing, handed on as it is: a replay draws the run again and does not re-decide it, and the
             # recorder restamps the step it is written at with its own counter.

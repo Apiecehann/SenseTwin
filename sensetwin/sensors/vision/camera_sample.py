@@ -1,13 +1,17 @@
 """Acquisition-time camera snapshots; clocks and poses belong to frames."""
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 import zlib
 
 import numpy as np
 
-from sensetwin.sensors.vision.camera import frames_from_sensor
+from sensetwin.sensors.vision.camera import (
+    _resolve_env_ids,
+    frames_from_sensor,
+)
 from sensetwin.sensors.vision.lens import LensModel
 from sensetwin.sensors.geometry.pointcloud import depth_to_pointcloud, pointcloud_input
 
@@ -22,14 +26,24 @@ class CameraSample:
     timing: np.ndarray  # acquisition, available, decision, valid; (E, 4)
     lens: LensModel
 
-    def values(self, modality: str) -> np.ndarray:
+    def values(
+        self,
+        modality: str,
+        *,
+        env_ids: Sequence[int] | None = None,
+    ) -> np.ndarray:
+        selected = _resolve_env_ids(env_ids, int(self.rgb.shape[0]))
         if modality == "rgb":
-            return self.rgb.copy()
+            return self.rgb[selected].copy()
         if self.depth is None:
             raise ValueError(f"required {modality} input has no depth measurement")
-        points, valid = depth_to_pointcloud(self.depth, self.lens)
+        depth = self.depth[selected]
+        points, valid = depth_to_pointcloud(depth, self.lens)
         if modality == "depth":
-            return np.stack((np.where(valid, self.depth, 0), valid), axis=-1).astype(np.float32)
+            return np.stack(
+                (np.where(valid, depth, 0), valid),
+                axis=-1,
+            ).astype(np.float32)
         if modality == "pointcloud":
             return pointcloud_input(points, valid)
         raise ValueError(f"unsupported camera modality {modality!r}")
