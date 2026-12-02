@@ -136,3 +136,28 @@ class RealWorldPolicyRunner:
         action = self._chunk_queue.popleft()
         self.arm.send_action(action)
         return action
+
+    def run_loop(
+        self,
+        steps: int,
+        calibrations: dict[str, CameraCalibration] | None = None,
+        *,
+        audio_mel: np.ndarray | None = None,
+    ) -> dict[str, Any]:
+        """Execute deadline-paced closed-loop control at `self.hz` and report realized timing."""
+        period = 1.0 / max(self.hz, 1e-3)
+        t_start = time.perf_counter()
+        last_act = None
+        for idx in range(int(steps)):
+            last_act = self.step_once(calibrations=calibrations, audio_mel=audio_mel)
+            target_next = t_start + (idx + 1) * period
+            rem = target_next - time.perf_counter()
+            if rem > 0.0:
+                time.sleep(rem)
+        elapsed = max(1e-6, time.perf_counter() - t_start)
+        return {
+            "steps": int(steps),
+            "target_hz": self.hz,
+            "measured_hz": round(int(steps) / elapsed, 2),
+            "last_action": last_act,
+        }

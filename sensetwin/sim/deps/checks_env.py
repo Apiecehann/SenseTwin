@@ -142,7 +142,7 @@ def _check_assets(asset_root: Path | None, facts: RuntimeFacts) -> CheckResult:
             severity=Severity.WARN,
             title=f"the asset root does not exist: {asset_root}",
             detail="the cache is fetched into it on demand, so this is a warning rather than a refusal",
-            remedy="python -m assets fetch",
+            remedy="python -m sensetwin.assets fetch",
             evidence={"asset_root": str(asset_root), "exists": False},
         )
     entries = [entry for entry in asset_root.iterdir() if not entry.name.startswith(".")]
@@ -152,7 +152,7 @@ def _check_assets(asset_root: Path | None, facts: RuntimeFacts) -> CheckResult:
             severity=Severity.WARN,
             title=f"the asset root is empty: {asset_root}",
             detail="a task that needs a USD asset refuses to build rather than falling back to a proxy silently",
-            remedy="python -m assets fetch",
+            remedy="python -m sensetwin.assets fetch",
             evidence={"asset_root": str(asset_root), "entries": 0},
         )
     return CheckResult(

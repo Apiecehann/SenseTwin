@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 # serialized, never a user-provided pickle file. Library output stays on stderr.
 _CHECK = """
 import os, pickle, sys
-from deps.session import boot
+from sensetwin.sim.deps.session import boot
 cfg = pickle.loads(sys.stdin.buffer.read())
 sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 result_fd = os.dup(sys.stdout.fileno())

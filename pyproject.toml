@@ -9,6 +9,7 @@ description = "SenseTwin: Learning Real-World Manipulation from Multisensory Sim
 readme = "README.md"
 requires-python = ">=3.12"
 license = { file = "LICENSE" }
+dependencies = ["packaging>=24.0"]
 
 [project.scripts]
 sensetwin-setup = "scripts.setup_env:main"

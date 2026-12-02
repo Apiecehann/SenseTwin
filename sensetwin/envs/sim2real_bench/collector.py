@@ -785,28 +785,55 @@ def collect_benchmark_dataset(
                             duration_s=np.asarray([task.duration_s], dtype=np.float64),
                         )
 
+                        st_arr = np.asarray(np.stack(buf_state), dtype=np.float32)
+                        ac_arr = np.asarray(np.stack(buf_act), dtype=np.float32)
+                        ts_arr = np.arange(total_steps, dtype=np.float64) / float(control_hz)
                         grp = hf.create_group(f"episode_{saved_count:04d}")
-                        grp.create_dataset("observation.state", data=np.stack(buf_state), compression="gzip", compression_opts=1)
-                        grp.create_dataset("action", data=np.stack(buf_act), compression="gzip", compression_opts=1)
+                        grp.create_dataset("observation.state", data=st_arr, compression="gzip", compression_opts=1)
+                        grp.create_dataset("action", data=ac_arr, compression="gzip", compression_opts=1)
+                        grp.create_dataset("timestamp", data=ts_arr)
                         grp.create_dataset("observation.images.scene", data=np.stack(buf_scene), compression="gzip", compression_opts=1)
                         grp.create_dataset("observation.images.wrist", data=np.stack(buf_wrist), compression="gzip", compression_opts=1)
                         if buf_wl:
                             grp.create_dataset("observation.images.wrist_left", data=np.stack(buf_wl), compression="gzip", compression_opts=1)
                             grp.create_dataset("observation.images.wrist_right", data=np.stack(buf_wr), compression="gzip", compression_opts=1)
-                        grp.create_dataset("observation.sensors/pointcloud_fused:workspace/values", data=np.stack(buf_pc), compression="gzip", compression_opts=1)
+
+                        sens_root = grp.create_group("observation.sensors")
+                        timing_arr = np.column_stack([ts_arr, ts_arr, ts_arr, np.ones_like(ts_arr)]).astype(np.float64)
+                        pose_arr = np.tile(np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], dtype=np.float32), (total_steps, 1))
+
+                        def _write_sensor_grp(s_key: str, s_arr: np.ndarray, compress: bool = True) -> None:
+                            import json as _json
+                            g_part, _, s_part = s_key.partition(":")
+                            sg = sens_root.create_group(s_key)
+                            sg.attrs["spec"] = _json.dumps({
+                                "group": g_part,
+                                "source": s_part,
+                                "dtype": str(s_arr.dtype),
+                                "shape": [int(x) for x in s_arr.shape[1:]],
+                            }, sort_keys=True)
+                            kw = {"compression": "gzip", "compression_opts": 1} if compress else {}
+                            sg.create_dataset("values", data=s_arr, **kw)
+                            sg.create_dataset("timing", data=timing_arr)
+                            sg.create_dataset("pose", data=pose_arr)
+
+                        _write_sensor_grp("pointcloud_fused:workspace", np.asarray(np.stack(buf_pc), dtype=np.float32))
                         if buf_tl:
-                            grp.create_dataset("observation.sensors/tactile:pad_left/values", data=np.stack(buf_tl), compression="gzip", compression_opts=1)
-                            grp.create_dataset("observation.sensors/tactile:pad_right/values", data=np.stack(buf_tr), compression="gzip", compression_opts=1)
-                            grp.create_dataset("observation.sensors/tactile_depth:pad_left/values", data=np.stack(buf_tdl), compression="gzip", compression_opts=1)
-                            grp.create_dataset("observation.sensors/tactile_depth:pad_right/values", data=np.stack(buf_tdr), compression="gzip", compression_opts=1)
+                            _write_sensor_grp("tactile:pad_left", np.asarray(np.stack(buf_tl), dtype=np.uint8))
+                            _write_sensor_grp("tactile:pad_right", np.asarray(np.stack(buf_tr), dtype=np.uint8))
+                            _write_sensor_grp("tactile_depth:pad_left", np.asarray(np.stack(buf_tdl), dtype=np.float32))
+                            _write_sensor_grp("tactile_depth:pad_right", np.asarray(np.stack(buf_tdr), dtype=np.float32))
                             for pk, q_rgb in buf_quad_rgb.items():
-                                grp.create_dataset(f"observation.sensors/tactile:{pk}/values", data=np.stack(q_rgb), compression="gzip", compression_opts=1)
+                                _write_sensor_grp(f"tactile:{pk}", np.asarray(np.stack(q_rgb), dtype=np.uint8))
                             for pk, q_dep in buf_quad_dep.items():
-                                grp.create_dataset(f"observation.sensors/tactile_depth:{pk}/values", data=np.stack(q_dep), compression="gzip", compression_opts=1)
-                        grp.create_dataset("observation.sensors/force:jaw_6d/values", data=np.stack(buf_jf))
-                        grp.create_dataset("observation.sensors/audio:mic/values", data=mel_arr, compression="gzip", compression_opts=1)
+                                _write_sensor_grp(f"tactile_depth:{pk}", np.asarray(np.stack(q_dep), dtype=np.float32))
+                        _write_sensor_grp("force:jaw_6d", np.asarray(np.stack(buf_jf), dtype=np.float32), compress=False)
+                        mel_4d = mel_arr[..., None] if mel_arr.ndim == 3 else mel_arr
+                        _write_sensor_grp("audio:mic", np.asarray(mel_4d, dtype=np.float32))
+
                         grp.attrs["meta"] = json.dumps({
                             "index": saved_count,
+                            "task": task.task_id,
                             "task_id": task.task_id,
                             "modality": task.modality,
                             "robot_mode": task.robot_mode,
@@ -818,6 +845,52 @@ def collect_benchmark_dataset(
                             "spec": spec.to_meta_dict(),
                             "impulses": len(impulses),
                         }, ensure_ascii=False)
+
+                        d_st = int(st_arr.shape[1])
+                        d_ac = int(ac_arr.shape[1])
+                        is_bi = task.robot_mode == "bimanual"
+                        rob_name = f"aloha_vx300s_{tactile_type}" if is_bi else f"franka_robotiq_{tactile_type}"
+                        if is_bi and d_ac == 14:
+                            arms_spec = [
+                                {"name": "left", "joint_names": [f"left_j{i}" for i in range(6)], "gripper_joint_names": ["left_finger_l", "left_finger_r"], "gripper_command_names": ["gripper"], "ee_body": ""},
+                                {"name": "right", "joint_names": [f"right_j{i}" for i in range(6)], "gripper_joint_names": ["right_finger_l", "right_finger_r"], "gripper_command_names": ["gripper"], "ee_body": ""},
+                            ]
+                            act_blocks = [
+                                {"name": "left.joints", "kind": "position", "channels": [f"left.left_j{i}" for i in range(6)], "offset": 0, "width": 6},
+                                {"name": "left.gripper", "kind": "command", "channels": ["left.gripper"], "offset": 6, "width": 1},
+                                {"name": "right.joints", "kind": "position", "channels": [f"right.right_j{i}" for i in range(6)], "offset": 7, "width": 6},
+                                {"name": "right.gripper", "kind": "command", "channels": ["right.gripper"], "offset": 13, "width": 1},
+                            ]
+                        else:
+                            n_j = max(1, d_ac - 1)
+                            arms_spec = [
+                                {"name": "arm", "joint_names": [f"joint_{i}" for i in range(n_j)], "gripper_joint_names": ["left_finger", "right_finger"], "gripper_command_names": ["gripper"] if d_ac > 1 else [], "ee_body": ""},
+                            ]
+                            act_blocks = [{"name": "arm.joints", "kind": "position", "channels": [f"arm.joint_{i}" for i in range(n_j)], "offset": 0, "width": n_j}]
+                            if d_ac > n_j:
+                                act_blocks.append({"name": "arm.gripper", "kind": "command", "channels": ["arm.gripper"], "offset": n_j, "width": 1})
+
+                        manifest_dict = {
+                            "robot": {"name": rob_name, "arms": arms_spec},
+                            "space": "joint",
+                            "representation": "absolute",
+                            "chunk_size": 20,
+                            "fps": float(control_hz),
+                            "num_episodes": saved_count + 1,
+                            "tasks": [task.task_id],
+                            "reconstruction": {},
+                            "source": {"task_id": task.task_id, "robot": rob_name, "groups": ["policy"]},
+                            "state": {
+                                "blocks": [{"name": "policy.state", "kind": "position", "channels": [f"policy.state.{i}" for i in range(d_st)], "offset": 0, "width": d_st}],
+                                "dimension": d_st,
+                            },
+                            "action": {"blocks": act_blocks, "dimension": d_ac},
+                        }
+                        manifest_json = json.dumps(manifest_dict, sort_keys=True)
+                        hf.attrs["manifest"] = manifest_json
+                        if "meta" not in hf:
+                            hf.create_group("meta")
+                        hf["meta"].attrs["manifest"] = manifest_json
                         hf.flush()
                     collected_this_var += 1
                     saved_count += 1
@@ -832,7 +905,8 @@ def collect_benchmark_dataset(
         "task_id": task.task_id,
         "mode": "headless_stress" if headless else "osl_hdf5_collect",
         "target_episodes": num_episodes,
-        "saved_episodes": saved_count,
+        "saved_episodes": 0 if headless else saved_count,
+        "passed_episodes": saved_count,
         "total_attempts": total_attempts,
         "pass_rate": round(pass_rate, 4),
         "num_variants": n_variants,

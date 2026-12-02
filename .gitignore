@@ -33,6 +33,7 @@ assets/models/*
 assets/models/daily-manipulation/*
 !assets/models/daily-manipulation/products/
 !assets/models/audio-backgrounds/
+!assets/models/audio-materials/
 !assets/models/audio-tabletops/
 !assets/models/indoor-office/
 /assets/aloha_mjcf*/

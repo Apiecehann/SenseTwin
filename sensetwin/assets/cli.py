@@ -167,7 +167,7 @@ def build_parser() -> argparse.ArgumentParser:
     Returns:
         The configured parser.
     """
-    parser = argparse.ArgumentParser(prog="python -m assets", description="Local asset cache for OSL.")
+    parser = argparse.ArgumentParser(prog="python -m sensetwin.assets", description="Local asset cache for SenseTwin.")
     parser.add_argument("--root", default=None, help="cache root override (default: $OSL_ASSETS or <repo>/assets)")
     sub = parser.add_subparsers(dest="command", required=True)
 

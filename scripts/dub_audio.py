@@ -24,6 +24,7 @@ import numpy as np
 
 _TOOLS_DIR = str(Path(__file__).resolve().parent)
 _REPO_ROOT = str(Path(__file__).resolve().parents[1])
+REPO_ROOT = Path(_REPO_ROOT)
 sys.path[:] = [p for p in sys.path if p != _TOOLS_DIR]
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
@@ -38,7 +39,7 @@ WS_CKPT = Path(os.environ.get("WORLDSONUS_CKPT", str(WS_ROOT / "outputs/clean-ob
 # Inline worker executed inside WorldSonus's own `.venv` (which carries transformers, soundfile, worldsonus)
 _WS_WORKER = r"""
 from __future__ import annotations
-import hashlib, json, subprocess, sys, time
+import hashlib, json, os, subprocess, sys, time
 from dataclasses import asdict
 from pathlib import Path
 import numpy as np
@@ -56,7 +57,7 @@ from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 WS_ROOT = Path(os.environ.get("WORLDSONUS_ROOT", str(REPO_ROOT / "third-party" / "worldsonus-physics")))
 MAPPER_ROOT = Path(os.environ.get("PHYSICAL_MAPPER_ROOT", str(REPO_ROOT / "third-party" / "physical-mapper")))
 WS_ASSETS = WS_ROOT / "assets"
-WS_CKPT = WS_ROOT / "outputs/clean-object-training/peaks/final.pt"
+WS_CKPT = Path(os.environ.get("WORLDSONUS_CKPT", str(WS_ROOT / "outputs/clean-object-training/peaks/final.pt")))
 sys.path.insert(0, str(WS_ROOT))
 
 from worldsonus.checkpoint import load_model
