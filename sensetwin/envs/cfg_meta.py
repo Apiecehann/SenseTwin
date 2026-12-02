@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 
-from sensetwin.sim.deps import ManagerBasedRLEnvCfg, configclass
+from sensetwin.sim.backends import ManagerBasedRLEnvCfg, configclass
 from sensetwin.envs.appearance import AppearanceCfg
 from sensetwin.envs.cfg_sensors import SensorsCfg
 
@@ -64,10 +64,10 @@ class EpisodeCfg:
 class PhysicsRequirementCfg:
     """What a task needs from the simulation it runs in — a *declaration*, not a setting.
 
-    The simulation's resolution is the instance's to choose (:class:`runtime.cfg.InstanceCfg`), because one process holds
+    The simulation's resolution is the instance's to choose (:class:`sim.config.InstanceCfg`), because one process holds
     one simulation and two tasks therefore cannot have different timesteps. What a task *can* say is how finely its
     contact has to be resolved and at what rate its controller is written, and
-    :meth:`runtime.cfg.InstanceCfg.verify` refuses a resolution that does not deliver it. That turns each measured
+    :meth:`sim.config.InstanceCfg.verify` refuses a resolution that does not deliver it. That turns each measured
     constraint into something a run cannot violate by accident.
 
     Attributes:

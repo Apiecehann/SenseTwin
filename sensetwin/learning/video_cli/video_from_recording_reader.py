@@ -11,7 +11,7 @@ from pathlib import Path
 
 from sensetwin.sensors.vision.lens import LensModel
 from sensetwin.learning.recording import RECORDING_SUFFIX, RecordingError
-from sensetwin.envs.runner.lens_options import lens_from_options
+from sensetwin.runtime.runner.lens_options import lens_from_options
 from sensetwin.learning.visualization.reproject import reproject
 
 

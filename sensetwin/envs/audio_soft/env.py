@@ -3,7 +3,7 @@
 import numpy as np
 import torch
 import warp as wp
-from sensetwin.sim.deps.newton_audio_soft import SoftBinding, MAX_PARTICLES
+from sensetwin.sensors.tactile.backends.newton_audio_soft import SoftBinding, MAX_PARTICLES
 from sensetwin.envs.audio_physical.env import AudioPhysicalEnv
 from sensetwin.envs.audio_soft.task import SoftTask
 from sensetwin.envs.audio_soft.mdp import FIELDS, PARTICLE_OFFSET
@@ -17,7 +17,7 @@ class SoftEnv(AudioPhysicalEnv):
             raise ValueError("audio soft tasks currently require num_envs=1")
         self.soft = SoftBinding(cfg.interaction)
         super().__init__(cfg, **kwargs)
-        from sensetwin.sim.deps.newton_audio_soft import audio_manager
+        from sensetwin.sensors.tactile.backends.newton_audio_soft import audio_manager
 
         if (
             self.sim.physics_manager._step_two_way.__func__
@@ -28,7 +28,7 @@ class SoftEnv(AudioPhysicalEnv):
             )
         self.soft_visual = None
         if cfg.sensors.views:
-            from sensetwin.sim.deps.audio_particle_visual import ParticleMeshVisual
+            from sensetwin.content.audio_particle_visual import ParticleMeshVisual
             from sensetwin.learning.visualization.replay_render_scene import _sensors, _draw_frames
 
             self.soft_visual = ParticleMeshVisual(

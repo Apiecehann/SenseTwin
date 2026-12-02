@@ -10,7 +10,7 @@ from __future__ import annotations
 import torch
 
 from sensetwin.assets.registry import vase_rigid_usd_path
-from sensetwin.sim.deps import CollisionPropertiesCfg, CuboidCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg
+from sensetwin.sim.backends import CollisionPropertiesCfg, CuboidCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg
 from sensetwin.envs.kit_objects import OBJECT_DENSITY, contact_material
 
 

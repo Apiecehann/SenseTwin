@@ -1,6 +1,6 @@
 """Franka/table scenes for physical audio interactions (docs/02-tasks §17)."""
 
-from sensetwin.sim.deps import AssetBaseCfg, ColouredCuboidCfg, CollisionPropertiesCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
+from sensetwin.sim.backends import AssetBaseCfg, ColouredCuboidCfg, CollisionPropertiesCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
 from sensetwin.robots.profiles import robot_profile
 from sensetwin.envs.bulb.cfg import RobotObsCfg, RewardsCfg
 from sensetwin.envs.cfg import CameraObsCfg, EpisodeCfg, ManipulationTaskCfg, TaskMetaCfg

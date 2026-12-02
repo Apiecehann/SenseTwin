@@ -5,7 +5,7 @@ import pytest
 pxr = pytest.importorskip("pxr")
 from pxr import Usd, UsdGeom  # noqa: E402
 
-from sensetwin.sim.deps.stage_decor import _find_environment_table  # noqa: E402
+from sensetwin.content.stage_decor import _find_environment_table  # noqa: E402
 
 
 def _stage_with_table(path: str):

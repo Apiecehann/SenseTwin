@@ -31,10 +31,10 @@ from typing import Any
 
 import numpy as np
 
-from sensetwin.sim.deps import EventTermCfg as EventTerm, HydroelasticSDFCfg, JointPositionActionCfg, MJWarpSolverCfg, NewtonCfg, NewtonCollisionPipelineCfg, NewtonShapeCfg, ObservationGroupCfg as ObsGroup, ObservationTermCfg as ObsTerm, RewardTermCfg as RewTerm, SceneEntityCfg, SimulationCfg, TerminationTermCfg as DoneTerm, configclass, warp_mdp
-from sensetwin.sim.deps.newton_contact import CONTACT_CONDIM, CONTACT_MU_ROLLING, CONTACT_MU_TORSIONAL, HYDROELASTIC_KH, HYDROELASTIC_MAX_RESOLUTION
+from sensetwin.sim.backends import EventTermCfg as EventTerm, HydroelasticSDFCfg, JointPositionActionCfg, MJWarpSolverCfg, NewtonCfg, NewtonCollisionPipelineCfg, NewtonShapeCfg, ObservationGroupCfg as ObsGroup, ObservationTermCfg as ObsTerm, RewardTermCfg as RewTerm, SceneEntityCfg, SimulationCfg, TerminationTermCfg as DoneTerm, configclass, warp_mdp
+from sensetwin.sim.backends.newton_contact import CONTACT_CONDIM, CONTACT_MU_ROLLING, CONTACT_MU_TORSIONAL, HYDROELASTIC_KH, HYDROELASTIC_MAX_RESOLUTION
 from sensetwin.robots.franka import FRANKA_ARM_JOINT_EXPR, FRANKA_GRASP_READY_JOINT_POS, FRANKA_GRIPPER_JOINT_EXPR, FRANKA_GRIPPER_OPEN_Q, FRANKA_SIDE_READY_JOINT_POS
-from sensetwin.sim.runtime.cfg import InstanceCfg
+from sensetwin.sim.config import InstanceCfg
 from sensetwin.envs.appearance import AppearanceCfg, paint_entries, texture_entries
 from sensetwin.envs.cfg import ARM_JOINTS, CONTACT_FREQUENCY, CONTROL_HZ, GRIPPER_JOINTS, GRIPPER_OPEN_Q, ActionsCfg, CameraObsCfg, EpisodeCfg, EventCfg, ManipulationTaskCfg, PhysicsRequirementCfg, TaskMetaCfg
 import sensetwin.envs.mdp.observations as obs_mdp

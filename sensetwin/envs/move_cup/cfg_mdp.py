@@ -6,7 +6,7 @@ A group is a list of terms and the manager's own config class, so it is a declar
 
 from __future__ import annotations
 
-from sensetwin.sim.deps import ObservationGroupCfg as ObsGroup, ObservationTermCfg as ObsTerm, RewardTermCfg as RewTerm, SceneEntityCfg, TerminationTermCfg as DoneTerm, configclass, warp_mdp
+from sensetwin.sim.backends import ObservationGroupCfg as ObsGroup, ObservationTermCfg as ObsTerm, RewardTermCfg as RewTerm, SceneEntityCfg, TerminationTermCfg as DoneTerm, configclass, warp_mdp
 from sensetwin.envs.cfg import ARM_JOINTS, CameraObsCfg, GRIPPER_OPEN_Q
 from sensetwin.envs.kit import TABLE_HEIGHT
 import sensetwin.envs.mdp.observations as obs_mdp

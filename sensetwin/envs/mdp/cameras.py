@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import warp as wp
 
-from sensetwin.sim.deps import warp_capturable
+from sensetwin.sim.backends import warp_capturable
 from sensetwin.sensors.vision.camera import camera_entity_name, frame_buffer, pre_render_ovrtx_cameras
 
 __all__ = ["FRAME_SCALE", "camera_frames"]

@@ -105,7 +105,7 @@ def test_cli_script_help_exits_zero(script_name: str) -> None:
 
 
 def test_chunk_execute_steps_requires_run_task_checkpoint() -> None:
-    from sensetwin.envs.runner.run_task_args import parser, resolve_arguments
+    from sensetwin.runtime.runner.run_task_args import parser, resolve_arguments
 
     args = parser("test").parse_args(
         ["--controller", "zero", "--chunk-execute-steps", "2"]

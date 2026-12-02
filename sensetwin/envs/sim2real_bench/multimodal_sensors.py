@@ -32,7 +32,7 @@ from sensetwin.sensors.tactile.tactile_frame import (
     TactileDiagnostics,
     TactileFrame,
 )
-from sensetwin.sim.deps import resolve_symbol
+from sensetwin.sim.backends import resolve_symbol
 
 
 def _turbo_colormap(x: np.ndarray) -> np.ndarray:

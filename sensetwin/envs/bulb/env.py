@@ -4,7 +4,7 @@ from contextlib import ExitStack
 
 import torch
 
-from sensetwin.sim.deps.newton_contact_substeps import refresh_contacts_per_substep
+from sensetwin.sim.backends.newton_contact_substeps import refresh_contacts_per_substep
 
 from sensetwin.envs.bulb.task import BulbTask
 from sensetwin.envs.env import ManipulationTaskEnv

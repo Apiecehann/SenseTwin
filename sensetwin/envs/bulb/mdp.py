@@ -5,7 +5,7 @@ import math
 import torch
 import warp as wp
 
-from sensetwin.sim.deps import generic_io_descriptor_warp, warp_capturable
+from sensetwin.sim.backends import generic_io_descriptor_warp, warp_capturable
 
 
 @warp_capturable(False)

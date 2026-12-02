@@ -5,7 +5,7 @@ import math
 import numpy as np
 import warp as wp
 
-from sensetwin.sim.deps import ModelBuilder, Mesh, ParticleFlags, SolverImplicitMPM
+from sensetwin.sim.backends import ModelBuilder, Mesh, ParticleFlags, SolverImplicitMPM
 
 
 def cup_pose(angle):

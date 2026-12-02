@@ -5,8 +5,8 @@ import math
 import torch
 import warp as wp
 
-from sensetwin.sim.deps import generic_io_descriptor_warp, warp_capturable
-from sensetwin.sim.deps.newton_welds import relative_pose
+from sensetwin.sim.backends import generic_io_descriptor_warp, warp_capturable
+from sensetwin.sim.backends.newton_welds import relative_pose
 from sensetwin.robots.kinematics import quat_to_matrix
 from sensetwin.envs.workbench_common import finish_when_held
 

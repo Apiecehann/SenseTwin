@@ -40,7 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sensetwin.sim.deps.settings import build, read_settings
+from sensetwin.config.settings import build, read_settings
 from sensetwin.sensors.kinds import ROLES, ROLE_OBSERVE, ROLE_RECORD
 
 __all__ = [

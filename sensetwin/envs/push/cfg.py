@@ -1,6 +1,6 @@
 """Frictional block pushing configuration (docs/02-tasks §15)."""
 
-from sensetwin.sim.deps import AssetBaseCfg, ColouredCuboidCfg, CollisionPropertiesCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
+from sensetwin.sim.backends import AssetBaseCfg, ColouredCuboidCfg, CollisionPropertiesCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
 from sensetwin.envs.bulb.cfg import RobotObsCfg, RewardsCfg
 from sensetwin.envs.cfg import CameraObsCfg, EpisodeCfg, ManipulationTaskCfg, TaskMetaCfg
 from sensetwin.envs.kit import TaskSceneCfg, contact_material

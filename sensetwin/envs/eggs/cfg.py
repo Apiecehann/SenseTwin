@@ -5,7 +5,7 @@ import math
 from pathlib import Path
 
 from sensetwin.assets.cache import cache_root
-from sensetwin.sim.deps import ArticulationCfg, AssetBaseCfg, ImplicitActuatorCfg, MassPropertiesCfg, ObservationGroupCfg, ObservationTermCfg, RigidObjectCfg, TerminationTermCfg, UsdFileCfg, configclass, warp_mdp
+from sensetwin.sim.backends import ArticulationCfg, AssetBaseCfg, ImplicitActuatorCfg, MassPropertiesCfg, ObservationGroupCfg, ObservationTermCfg, RigidObjectCfg, TerminationTermCfg, UsdFileCfg, configclass, warp_mdp
 from sensetwin.robots.profiles import robot_profile
 from sensetwin.envs.appearance import AppearanceCfg
 from sensetwin.envs.bulb.cfg import RewardsCfg, RobotObsCfg

@@ -11,7 +11,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from sensetwin.sim.deps.settings import ConfigFileError
+from sensetwin.config.settings import ConfigFileError
 from sensetwin.learning.policies import ModelConfigFile, read_model_config
 
 

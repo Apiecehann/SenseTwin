@@ -2,10 +2,10 @@
 import math
 import torch
 import warp as wp
-from sensetwin.sim.deps import generic_io_descriptor_warp, warp_capturable
+from sensetwin.sim.backends import generic_io_descriptor_warp, warp_capturable
 from sensetwin.robots.kinematics import quat_to_matrix
 from sensetwin.envs.workbench_common import finish_when_held
-from sensetwin.sim.deps.charger_assets import PIN_SIZE, PIN_X, PIN_CENTRE_Z, PIN_CORNER_RADIUS, SLOT_SIZE
+from sensetwin.content.charger_assets import PIN_SIZE, PIN_X, PIN_CENTRE_Z, PIN_CORNER_RADIUS, SLOT_SIZE
 
 FIELDS = ('position_error', 'upright', 'yaw_cosine', 'speed', 'angular_speed', 'support_force',
           'jaw_force', 'palm_force', 'open_ratio', 'tool_clearance', 'lifted', 'entry_seen',

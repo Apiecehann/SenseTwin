@@ -23,7 +23,7 @@ pytest.importorskip("isaaclab")
 
 import warp  # noqa: E402
 
-from sensetwin.sim.deps.newton_reaction import body_particle_reaction, launch  # noqa: E402
+from sensetwin.sim.backends.newton_reaction import body_particle_reaction, launch  # noqa: E402
 
 CONTACT_SLOTS = 1
 """One contact slot, with a count of zero: the body early-exits and the call below is still generated."""
@@ -125,7 +125,7 @@ def test_a_contact_buffer_with_no_slots_reacts_to_nothing() -> None:
 def test_recorded_kernel_applies_equal_and_opposite_jaw_wrench() -> None:
     """Two-way Newton 3rd law: contacted object gets -f, pad owner jaw gets +f, self-contact adds 0."""
     import numpy as np
-    from sensetwin.sim.deps.newton_reaction import body_particle_reaction_recorded
+    from sensetwin.sim.backends.newton_reaction import body_particle_reaction_recorded
 
     warp.init()
     device = "cpu"

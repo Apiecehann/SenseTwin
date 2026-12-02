@@ -16,7 +16,7 @@ import torch
 from sensetwin.learning.export.episode import ObservationBlock
 from sensetwin.learning.export.record import BatchStep
 from sensetwin.sensors.vision.camera import CAMERA_ENTITY_PREFIX, camera_entity_name, frames_from_sensor
-from sensetwin.sim.logger import EpisodeRecord, RunDir
+from sensetwin.runtime.runlog import EpisodeRecord, RunDir
 from sensetwin.learning.recording.reader import Recording
 from sensetwin.learning.recording.recorder import RunRecorder
 from sensetwin.learning.recording.schema import ACTION_GRIPPER, ACTION_JOINT, ACTION_POSE, STATE_GRIPPER, STATE_JOINT, STATE_POSE, RecordingError, observation_path, scene_path, scene_joint_path, ROLE_SCENE_JOINT

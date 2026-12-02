@@ -41,15 +41,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sensetwin.sim.deps.checks import CODES
-from sensetwin.sim.deps.facts import VISION_TIERS, probe
-from sensetwin.sim.deps.installer import UV, plan_install, uv_available, uv_executable
-from sensetwin.sim.deps.pins import declared_paths, paths_from, pins_of_path, shell_quote
-from sensetwin.sim.deps.session import RuntimeDepsCfg, boot
-from sensetwin.sim.deps.session_process import check_fresh
-from sensetwin.sim.deps.install_policy import machine_pin, source_blockers
-from sensetwin.sim.deps.pins import pins_for_paths, torch_cuda_line
-from sensetwin.sim.deps.source_install import plan_sources, acquire_sources, source_build_environment
+from sensetwin.sim.install.checks import CODES
+from sensetwin.sim.install.facts import VISION_TIERS, probe
+from sensetwin.sim.install.installer import UV, plan_install, uv_available, uv_executable
+from sensetwin.sim.install.pins import declared_paths, paths_from, pins_of_path, shell_quote
+from sensetwin.sim.install.session import RuntimeDepsCfg, boot
+from sensetwin.sim.install.session_process import check_fresh
+from sensetwin.sim.install.install_policy import machine_pin, source_blockers
+from sensetwin.sim.install.pins import pins_for_paths, torch_cuda_line
+from sensetwin.sim.install.source_install import plan_sources, acquire_sources, source_build_environment
 
 #: The viewer names, repeated here **only** for the case this tool exists for.
 #:
@@ -185,7 +185,7 @@ def _print_roots() -> int:
     what the checks and the installer use. The split it prints is a claim, not a comment: ``--check`` audits every
     carriage against the carrier's own metadata, and the suite proves the roots' closure covers every pin.
     """
-    from sensetwin.sim.deps.pins import application_note, carried_pins, index_arguments, install_argument, pin_index, roots
+    from sensetwin.sim.install.pins import application_note, carried_pins, index_arguments, install_argument, pin_index, roots
 
     named = tuple(machine_pin(pin, None) for pin in roots())
     carried = carried_pins()
@@ -221,8 +221,8 @@ def _print_roots() -> int:
           "  auto judges the paths this machine has begun, none judges neither, all judges both")
 
     print(f"\nthe roots, in one {UV} command per index set and environment:")
-    from sensetwin.sim.deps.installer_steps import InstallStep
-    from sensetwin.sim.deps.pins import pin_for
+    from sensetwin.sim.install.installer_steps import InstallStep
+    from sensetwin.sim.install.pins import pin_for
     for index, extra_index, environment in sorted(groups, key=lambda key: (bool(key[0]), key)):
         arguments = [part for parts in groups[(index, extra_index, environment)] for part in parts]
         if environment:
@@ -233,8 +233,8 @@ def _print_roots() -> int:
             arguments=tuple(arguments), dists=(), index=index, extra_index=extra_index,
             environment=environment,
             torch_backend="" if environment else torch_cuda_line(None),
-            overrides="" if environment else str(Path(__file__).resolve().parents[1] / "sensetwin/sim/deps/overrides.txt"),
-            excludes="" if environment else str(Path(__file__).resolve().parents[1] / "sensetwin/sim/deps/excludes.txt"),
+            overrides="" if environment else str(Path(__file__).resolve().parents[1] / "sensetwin/sim/install/overrides.txt"),
+            excludes="" if environment else str(Path(__file__).resolve().parents[1] / "sensetwin/sim/install/excludes.txt"),
         )
         print("  " + " ".join(shell_quote(part) for part in step.command()))
     return EXIT_OK
@@ -268,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.roots:
         return _print_roots()
 
-    from sensetwin.sim.deps.constraints import read_constraints, constrain_plan, check_constraints
+    from sensetwin.sim.install.constraints import read_constraints, constrain_plan, check_constraints
     try:
         for path in (args.constraints, args.converter_constraints):
             if path:
@@ -365,7 +365,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.constraints:
             constraint_errors += check_constraints(args.constraints, sys.executable)
         if args.converter_constraints:
-            from sensetwin.sim.deps.converter_env import environment_python
+            from sensetwin.sim.install.converter_env import environment_python
             constraint_errors += check_constraints(args.converter_constraints, environment_python())
     except (OSError, ValueError, RuntimeError) as exc:
         constraint_errors.append(str(exc))
@@ -400,7 +400,7 @@ def _source_failure(args, blockers, phase, status):
         if args.constraints:
             constraint_errors += check_constraints(args.constraints, sys.executable)
         if args.converter_constraints:
-            from sensetwin.sim.deps.converter_env import environment_python
+            from sensetwin.sim.install.converter_env import environment_python
             constraint_errors += check_constraints(args.converter_constraints, environment_python())
     except (OSError, ValueError, RuntimeError) as exc:
         constraint_errors.append(str(exc))

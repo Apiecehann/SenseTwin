@@ -4,9 +4,9 @@ import numpy as np
 import torch
 from scipy.spatial.transform import Rotation
 from sensetwin.envs.controllers.daily_trajectory import DailyServo as PoseServo
-from sensetwin.sim.deps.daily_cloth import finger_tip
+from sensetwin.envs.daily_manipulation.cloth_physics import finger_tip
 from sensetwin.envs.controllers.daily_cloth_grasp import two_ply_pickup, ply_labels
-from sensetwin.sim.deps.daily_towel_geometry import overlay_error
+from sensetwin.content.daily_towel_geometry import overlay_error
 
 
 def stalled_first_fold(samples):

@@ -11,7 +11,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from sensetwin.sim.deps.settings import ConfigFileError
+from sensetwin.config.settings import ConfigFileError
 from sensetwin.learning.export import Dataset, ExportError, read_dataset
 from sensetwin.learning.policies import ModelConfigFile, Samples, samples_from
 from sensetwin.learning.trainer.train_task_args import DEFAULT_EPOCHS

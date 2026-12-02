@@ -126,7 +126,7 @@ class CuRoboPlanner:
             use_cuda_graph: Capture the solver's rollouts into a CUDA graph. Left on because this is what makes the
                 7.6 ms steady state possible; turn it off only to debug a capture failure, at roughly 5x the cost.
         """
-        from sensetwin.sim.deps import InverseKinematics, InverseKinematicsCfg, get_robot_path
+        from sensetwin.sim.backends import InverseKinematics, InverseKinematicsCfg, get_robot_path
 
         yaml_path = get_robot_path(robot)
         if not yaml_path.exists():
@@ -219,7 +219,7 @@ class CuRoboPlanner:
         Raises:
             ValueError: If ``q`` does not have :attr:`dof` elements.
         """
-        from sensetwin.sim.deps import JointState
+        from sensetwin.sim.backends import JointState
 
         q_tensor = self._as_joint_tensor(q)
         state = self._solver.compute_kinematics(
@@ -255,7 +255,7 @@ class CuRoboPlanner:
         Returns:
             An :class:`IkSolution`. Failure is reported, never raised.
         """
-        from sensetwin.sim.deps import GoalToolPose, JointState, Pose
+        from sensetwin.sim.backends import GoalToolPose, JointState, Pose
 
         if quaternion is None:
             raise ValueError(

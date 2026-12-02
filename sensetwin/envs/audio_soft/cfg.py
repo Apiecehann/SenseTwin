@@ -1,7 +1,7 @@
 """Deformable specimens in the shared Franka scene (tasks §17.5)."""
 
-from sensetwin.sim.deps import configclass, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, warp_mdp, AssetBaseCfg, ColouredCuboidCfg, CollisionPropertiesCfg
-from sensetwin.sim.deps.newton_audio_soft import CLIP_MODES
+from sensetwin.sim.backends import configclass, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, warp_mdp, AssetBaseCfg, ColouredCuboidCfg, CollisionPropertiesCfg
+from sensetwin.sensors.tactile.backends.newton_audio_soft import CLIP_MODES
 from sensetwin.envs.audio_physical.cfg import AudioPhysicalCfg, AudioSceneCfg, ObservationsCfg, box
 from sensetwin.envs.cfg import TaskMetaCfg, EpisodeCfg
 from sensetwin.envs.audio_soft.mdp import soft_state, soft_success, soft_failure
@@ -109,7 +109,7 @@ class SoftCfg(AudioPhysicalCfg):
                         init_state=AssetBaseCfg.InitialStateCfg(pos=position),
                     ),
                 )
-        from sensetwin.sim.deps.newton_audio_soft import configure
+        from sensetwin.sensors.tactile.backends.newton_audio_soft import configure
 
         self.sim.physics = configure(
             self.sim.physics, iterations=48 if self.interaction == "latch" else 12

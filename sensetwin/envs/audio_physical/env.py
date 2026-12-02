@@ -16,7 +16,7 @@ class AudioPhysicalEnv(ManipulationTaskEnv):
 
     def _allocate_task_state(self):
         super()._allocate_task_state()
-        from sensetwin.sim.deps.newton_pair_force import PairNormalForce
+        from sensetwin.sim.backends.newton_pair_force import PairNormalForce
 
         self.pair_force = PairNormalForce(
             self.sim.physics_manager,

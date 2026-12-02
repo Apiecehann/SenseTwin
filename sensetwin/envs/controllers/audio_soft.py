@@ -5,7 +5,7 @@ import torch
 from sensetwin.envs.controllers.cartesian import PoseServo, held_pose_target
 from sensetwin.envs.controllers.scripted import PickPlaceScriptedController
 from sensetwin.robots.kinematics import quat_to_matrix
-from sensetwin.sim.deps.newton_audio_soft import CLIP_MODES, VOLUME_MODES
+from sensetwin.sensors.tactile.backends.newton_audio_soft import CLIP_MODES, VOLUME_MODES
 
 
 class AudioSoftController:

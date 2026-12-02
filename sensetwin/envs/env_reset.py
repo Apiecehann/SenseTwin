@@ -12,7 +12,7 @@ from typing import Any, Sequence
 
 import torch
 
-from sensetwin.sim.deps.newton_pad import place_pads
+from sensetwin.sensors.tactile.backends.newton_pad import place_pads
 from sensetwin.robots.hold import settle_pose
 from sensetwin.envs.kit import identity_quat_xyzw
 

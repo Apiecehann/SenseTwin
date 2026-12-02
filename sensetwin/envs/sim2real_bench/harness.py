@@ -48,7 +48,7 @@ from sensetwin.robots.tactile_grippers import (
 )
 from sensetwin.sensors.kinds import SensorCfg
 from sensetwin.sensors.vision.camera import camera_cfg, camera_mounts
-from sensetwin.sim.deps import (
+from sensetwin.sim.backends import (
     ArticulationCfg,
     AssetBaseCfg,
     DomeLightCfg,
@@ -58,7 +58,7 @@ from sensetwin.sim.deps import (
     UsdFileCfg,
     configclass,
 )
-from sensetwin.sim.deps.newton_pair_force import PairNormalForce
+from sensetwin.sim.backends.newton_pair_force import PairNormalForce
 
 OUT_ROOT = REPO_ROOT / "outputs" / "sim2real_bench"
 

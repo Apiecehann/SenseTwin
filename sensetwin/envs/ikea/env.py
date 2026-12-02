@@ -2,7 +2,7 @@
 
 import torch
 
-from sensetwin.sim.deps.newton_welds import Weld, WeldBank
+from sensetwin.sim.backends.newton_welds import Weld, WeldBank
 from sensetwin.envs.env import ManipulationTaskEnv
 from sensetwin.envs.ikea.mdp import leg_target
 from sensetwin.envs.ikea.task import IkeaTableTask

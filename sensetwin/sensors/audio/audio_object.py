@@ -8,7 +8,7 @@ import types
 import numpy as np
 import torch
 
-from sensetwin.sim.deps.pins import AUDIO_SOURCES
+from sensetwin.sim.install.pins import AUDIO_SOURCES
 from sensetwin.sensors.audio.audio_modal import ModalStream
 
 

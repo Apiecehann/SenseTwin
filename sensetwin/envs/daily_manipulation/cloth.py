@@ -2,10 +2,10 @@
 import numpy as np
 import torch
 import warp as wp
-from sensetwin.sim.deps import configclass, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, generic_io_descriptor_warp, warp_capturable, warp_mdp
-from sensetwin.sim.deps.daily_cloth import ClothBinding, cloth_physics, cloth_mesh_material, cloth_contact_material, COUNT, NX
+from sensetwin.sim.backends import configclass, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, generic_io_descriptor_warp, warp_capturable, warp_mdp
+from sensetwin.envs.daily_manipulation.cloth_physics import ClothBinding, cloth_physics, cloth_mesh_material, cloth_contact_material, COUNT, NX
 from sensetwin.envs.audio_physical.cfg import AudioPhysicalCfg, ObservationsCfg, box
-from sensetwin.envs.audio_soft.sheet_geometry import mesh_edges
+from sensetwin.content.audio_geometry.sheet import mesh_edges
 from sensetwin.envs.cfg import TaskMetaCfg, EpisodeCfg
 from sensetwin.envs.env import ManipulationTaskEnv
 from sensetwin.envs.interfaces import Task
@@ -30,7 +30,7 @@ def measure(env):
         result.update(invalid=True,overlay_error=float('inf'),shape_error=float('inf'),rms_speed=float('inf'))
         return result
     lengths=np.linalg.norm(q[env.edges[:,0]]-q[env.edges[:,1]],axis=1)
-    from sensetwin.sim.deps.daily_towel_geometry import overlay_error
+    from sensetwin.content.daily_towel_geometry import overlay_error
     overlay,shape=overlay_error(q,*env.fold_correspondences[1])
     stacks=q[env.stack_groups,2]
     gaps=np.diff(np.sort(stacks,axis=1),axis=1)
@@ -221,7 +221,7 @@ class ClothEnv(ManipulationTaskEnv):
         self.soft_visual=None
         super().__init__(cfg,**kwargs)
         if cfg.sensors.views:
-            from sensetwin.sim.deps.daily_towel_visual import DailyTowelVisual
+            from sensetwin.content.daily_towel_visual import DailyTowelVisual
             from sensetwin.learning.visualization.replay_render_scene import _sensors, _draw_frames
             self.soft_visual=DailyTowelVisual(self,self.soft.rest,self.soft.triangles)
             sensors=_sensors(self,cfg.sensors.views)
@@ -241,7 +241,7 @@ class ClothEnv(ManipulationTaskEnv):
         self.release_tool=finger_tool_point(self.scene['robot'])
         self.edges=mesh_edges(self.soft.triangles)
         self.rest_lengths=np.linalg.norm(self.soft.rest[self.edges[:,0]]-self.soft.rest[self.edges[:,1]],axis=1)
-        from sensetwin.sim.deps.daily_towel_geometry import correspondence
+        from sensetwin.content.daily_towel_geometry import correspondence
         self.fold_correspondences=[correspondence(stage,self.cfg.cloth_grid_size) for stage in (1,2)]
         inverse=self.fold_correspondences[1][1]
         self.stack_groups=np.array([np.flatnonzero(inverse==i) for i,c in enumerate(np.bincount(inverse)) if c==4])
@@ -260,10 +260,10 @@ class ClothEnv(ManipulationTaskEnv):
         self._hold_torch.zero_();self._first_success_torch.fill_(-1);self._step_count_torch.zero_()
         self._reference_pos_torch[:]=torch.tensor((.50,.09,.03),device=self.device)
     def step(self,action):
-        from sensetwin.sim.runtime.daily_capture import prepare_step
+        from sensetwin.envs.daily_manipulation.capture import prepare_step
         prepare_step(self)
         robot=self.scene['robot'].data
-        from sensetwin.sim.deps.daily_cloth import finger_tip
+        from sensetwin.envs.daily_manipulation.cloth_physics import finger_tip
         from scipy.spatial.transform import Rotation
         hand=robot.body_link_pose_w.torch[0,self.ee_body_id].detach().cpu().numpy()
         point=finger_tip(self.release_tool.position(robot.body_link_pose_w.torch)[0].detach().cpu().numpy(),
@@ -271,7 +271,7 @@ class ClothEnv(ManipulationTaskEnv):
         width=float(robot.joint_pos.torch[0,self.finger_joint_ids].max())
         # Establish no-slip anchors only after the physical jaws finish closing.
         # Capturing while they still travel makes the attachment oppose closure.
-        from sensetwin.sim.deps.daily_cloth import grasp_ready
+        from sensetwin.envs.daily_manipulation.cloth_physics import grasp_ready
         requested=self.cfg.gripper_closed_q+(float(action[0,-1])+1.)*.5*(self.cfg.gripper_open_q-self.cfg.gripper_closed_q)
         ready=grasp_ready(requested,robot.joint_pos.torch[0,self.finger_joint_ids].detach().cpu().numpy(),
                          robot.joint_vel.torch[0,self.finger_joint_ids].detach().cpu().numpy())
@@ -279,7 +279,7 @@ class ClothEnv(ManipulationTaskEnv):
         self.soft.update_grasp(hand,point,width,allow_capture=self._grasp_close_ticks>=6)
         return super().step(action)
     def _reset_idx(self,env_ids=None,*,env_mask=None):
-        from sensetwin.sim.runtime.daily_capture import terminal
+        from sensetwin.envs.daily_manipulation.capture import terminal
         terminal(self)
         return super()._reset_idx(env_ids,env_mask=env_mask)
     def update_particle_visual(self):
@@ -295,7 +295,7 @@ class ClothEnv(ManipulationTaskEnv):
             array.assign(np.asarray(values[start:start+3*count],np.float32).reshape(count,3))
         self.update_particle_visual()
     def close(self):
-        from sensetwin.sim.runtime.daily_capture import save_terminal
+        from sensetwin.envs.daily_manipulation.capture import save_terminal
         save_terminal(self)
         if self.soft_visual is not None:self.soft_visual.close()
         super().close()

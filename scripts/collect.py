@@ -134,7 +134,7 @@ def run_multimodal_lab(args: argparse.Namespace) -> dict[str, Any]:
     from sensetwin.sensors.geometry.geometry_3d import DEFAULT_WORKSPACE_BOUNDS, FusedPointCloud, farthest_point_sample, fuse_multiview_pointcloud, render_multiview_3d_panel, render_pointcloud_studio, render_realsense_3d_showcase, render_voxel_grid_studio, save_pointcloud_npz, save_pointcloud_ply, save_voxel_grid_npz, save_voxel_grid_ply, voxelize_pointcloud
     from sensetwin.sensors.presets import lab_real2sim_entries
     from sensetwin.sensors.tactile.tactile import tactile_entity_name
-    from sensetwin.sim.runtime.record import EpisodeRecorder
+    from sensetwin.runtime.record import EpisodeRecorder
     from sensetwin.envs.registry import load_cfg, load_env, register_all
     from sensetwin.envs.sensed import capture_multiview_3d, jaw_forces_6d, read_sensed, sensed_specs, simulation_time
 

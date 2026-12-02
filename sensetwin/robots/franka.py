@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sensetwin.sim.deps import FRANKA_PANDA_CFG, FRANKA_PANDA_HIGH_PD_CFG, ArticulationCfg, MujocoRigidBodyPropertiesCfg, RigidBodyPropertiesCfg
+from sensetwin.sim.backends import FRANKA_PANDA_CFG, FRANKA_PANDA_HIGH_PD_CFG, ArticulationCfg, MujocoRigidBodyPropertiesCfg, RigidBodyPropertiesCfg
 
 __all__ = [
     "FRANKA_ARM_JOINT_EXPR",

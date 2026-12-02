@@ -8,8 +8,8 @@ The vocabulary constants, the action and event blocks it declares and the ``__po
 
 from __future__ import annotations
 
-from sensetwin.sim.deps import HydroelasticSDFCfg, MJWarpSolverCfg, NewtonCfg, NewtonCollisionPipelineCfg, NewtonShapeCfg, SimulationCfg, configclass
-from sensetwin.sim.deps.newton_contact import CONTACT_CONDIM, CONTACT_KE, CONTACT_KD, CONTACT_MU_ROLLING, CONTACT_MU_TORSIONAL, HYDROELASTIC_KH, HYDROELASTIC_MAX_RESOLUTION
+from sensetwin.sim.backends import HydroelasticSDFCfg, MJWarpSolverCfg, NewtonCfg, NewtonCollisionPipelineCfg, NewtonShapeCfg, SimulationCfg, configclass
+from sensetwin.sim.backends.newton_contact import CONTACT_CONDIM, CONTACT_KE, CONTACT_KD, CONTACT_MU_ROLLING, CONTACT_MU_TORSIONAL, HYDROELASTIC_KH, HYDROELASTIC_MAX_RESOLUTION
 from sensetwin.sensors.tactile.contact import CONTACT_KIND, FINGER_BODY_EXPR, HAND_BODY_EXPR
 from sensetwin.sensors.kinds import SensorCfg
 from sensetwin.envs.appearance import AppearanceCfg, paint_entries, texture_entries
@@ -229,7 +229,7 @@ class ManipulationTaskCfg(ManipulationPostInit, ManagerTaskCfg):
     """
     # ---- scene + physics --------------------------------------------------------------------------------
     scene: TaskSceneCfg = TaskSceneCfg(        # One environment, because that is what a *task* config describes. How many run at once is the instance's
-        # decision (`runtime.cfg.InstanceCfg.num_envs`, applied over this) and not a task's: the width is a property of
+        # decision (`sim.config.InstanceCfg.num_envs`, applied over this) and not a task's: the width is a property of
         # the GPU, and two tasks in one run cannot each own it.
         num_envs=1,
         env_spacing=2.5,
@@ -300,7 +300,7 @@ class ManipulationTaskCfg(ManipulationPostInit, ManagerTaskCfg):
     """What this task needs from the simulation it is run in; the instance supplies it and checks it.
 
     Four numbers, each of which is a measurement rather than a preference, and the check that turns them into a
-    constraint is :meth:`runtime.cfg.InstanceCfg.verify`:
+    constraint is :meth:`sim.config.InstanceCfg.verify`:
 
     * :attr:`~tasks.cfg.PhysicsRequirementCfg.control_hz` is :data:`CONTROL_HZ`, because the controller is written per
       control step;
@@ -320,7 +320,7 @@ class ManipulationTaskCfg(ManipulationPostInit, ManagerTaskCfg):
     """Physics steps per control step [-]: **written by the instance**, not chosen by hand.
 
     Kept as a field because the environment's step loop reads it, but the value comes from
-    :attr:`runtime.cfg.PhysicsPreset.decimation` — ``round(physics_hz / control_hz)`` — so the control rate is held at
+    :attr:`sim.config.PhysicsPreset.decimation` — ``round(physics_hz / control_hz)`` — so the control rate is held at
     :data:`CONTROL_HZ` by construction and cannot drift with the resolution. The original reasoning is worth keeping
     even though the number now follows from the preset: four was the point-contact model's decimation and it is not
     obviously the hydroelastic one's, because the number it has to resolve changed. This task's contact is a stiff
@@ -332,7 +332,7 @@ class ManipulationTaskCfg(ManipulationPostInit, ManagerTaskCfg):
     sim: SimulationCfg = SimulationCfg(
         # The **"precise"** preset's values, i.e. what `InstanceCfg()` writes here in `__post_init__`. These literals
         # are the declaration a config carries before any instance is applied, not what it necessarily runs: the
-        # resolution is chosen once, in `runtime.cfg`, for the whole process.
+        # resolution is chosen once, in `sim.config`, for the whole process.
         dt=1.0 / 600.0,
         render_interval=4,
         physics=NewtonCfg(

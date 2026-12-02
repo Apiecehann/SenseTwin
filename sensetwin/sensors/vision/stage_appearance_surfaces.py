@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from sensetwin.sim.deps.visual import linear_to_srgb
+from sensetwin.sim.backends.visual import linear_to_srgb
 from sensetwin.sensors.vision.appearance import ShapeRow
 from sensetwin.sensors.vision.stage_appearance_names import STAGE_ENV_ROOT
 

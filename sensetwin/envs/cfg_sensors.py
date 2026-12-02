@@ -12,8 +12,8 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 
-from sensetwin.sim.deps import ObservationTermCfg as ObsTerm, configclass
-from sensetwin.sim.deps.newton_pad import PAD_COUPLING_PROXY
+from sensetwin.sim.backends import ObservationTermCfg as ObsTerm, configclass
+from sensetwin.sensors.tactile.backends.newton_pad import PAD_COUPLING_PROXY
 from sensetwin.sensors.vision.camera import CAMERA_KIND, CameraMount, camera_mounts
 from sensetwin.sensors.tactile.gel import PadSpec
 from sensetwin.sensors.kinds import ROLE_OBSERVE, ROLE_RECORD, SensorCfg

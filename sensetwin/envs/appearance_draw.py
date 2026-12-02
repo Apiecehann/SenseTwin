@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 
 import torch
 
-from sensetwin.sim.deps import linear_to_srgb, srgb_to_linear
+from sensetwin.sim.backends import linear_to_srgb, srgb_to_linear
 from sensetwin.sensors.vision.appearance import LightState, MapState, PaintState, ShapeRow, map_image
 from sensetwin.envs.appearance_cfg import _unit
 

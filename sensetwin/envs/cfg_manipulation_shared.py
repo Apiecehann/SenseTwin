@@ -8,11 +8,11 @@ than beside :class:`tasks.cfg_manipulation.ManipulationTaskCfg` because that cla
 
 from __future__ import annotations
 
-from sensetwin.sim.deps import EventTermCfg as EventTerm, JointPositionActionCfg, SceneEntityCfg, configclass, warp_mdp
-from sensetwin.sim.deps.newton_pad import pad_solver
+from sensetwin.sim.backends import EventTermCfg as EventTerm, JointPositionActionCfg, SceneEntityCfg, configclass, warp_mdp
+from sensetwin.sensors.tactile.backends.newton_pad import pad_solver
 from sensetwin.robots.franka import FRANKA_ARM_JOINT_EXPR, FRANKA_GRIPPER_JOINT_EXPR, FRANKA_GRIPPER_OPEN_Q
 from sensetwin.sensors.vision.renderers import RENDERER_NEWTON_WARP, RENDERER_OVRTX
-from sensetwin.sim.runtime.cfg import InstanceCfg
+from sensetwin.sim.config import InstanceCfg
 from sensetwin.envs.kit import bind_appearance, bind_sensors, cube_grasp_width
 from sensetwin.envs.mdp.actions import GripperWidthActionCfg
 
@@ -25,7 +25,7 @@ CONTROL_HZ: float = 30.0
 
 Not a knob: the scripted controller's pacing is expressed **per control step** (``control.scripted.REFERENCE_STEP`` is
 metres per step, ``LIFT_SPEED`` is metres per step), so a simulation that held a different rate would run a different
-controller and not a different resolution of this one. :class:`runtime.cfg.PhysicsPreset` derives ``decimation`` to hold
+controller and not a different resolution of this one. :class:`sim.config.PhysicsPreset` derives ``decimation`` to hold
 whatever control rate it carries, and the instance refuses a preset whose rate is not this one.
 """
 
@@ -125,7 +125,7 @@ class ManipulationPostInit:
 
         # The *default instance*, applied as one block. A bare task config has to be runnable — every diagnostic and
         # unit test in this repository builds one — so it gets `InstanceCfg()`'s settings rather than a second copy of
-        # them: the width, the seed, the device, the capture flag and the resolution are written from `runtime.cfg` and
+        # them: the width, the seed, the device, the capture flag and the resolution are written from `sim.config` and
         # nowhere else. A run with its own instance applies that one afterwards, over the top of this.
         InstanceCfg().apply(self)
 

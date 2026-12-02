@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from sensetwin.sim.deps import SensorBaseCfg, configclass
+from sensetwin.sim.backends import SensorBaseCfg, configclass
 from sensetwin.sensors.tactile.gel import PAD_ATTACHMENTS, GelMaterial, PadSpec
 from sensetwin.sensors.kinds import SensorCfg
 from sensetwin.sensors.tactile.pad import PadGrid

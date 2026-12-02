@@ -55,7 +55,7 @@ from pathlib import Path
 
 import torch
 
-from sensetwin.sim.deps import configclass, linear_to_srgb, srgb_to_linear
+from sensetwin.sim.backends import configclass, linear_to_srgb, srgb_to_linear
 from sensetwin.sensors.vision.appearance import MAP_PATTERNS, LIGHT_KINDS, LightState, MapState, PaintState, ShapeRow, map_image
 
 __all__ = [

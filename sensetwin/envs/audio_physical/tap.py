@@ -2,13 +2,13 @@
 
 import torch
 import warp as wp
-from sensetwin.sim.deps import configclass, generic_io_descriptor_warp, warp_capturable, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, RigidObjectCfg, UsdFileCfg, RigidBodyPropertiesCfg
+from sensetwin.sim.backends import configclass, generic_io_descriptor_warp, warp_capturable, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, RigidObjectCfg, UsdFileCfg, RigidBodyPropertiesCfg
 from sensetwin.envs.audio_physical.cfg import TapCfg as BaseTapCfg, ObservationsCfg
 from sensetwin.envs.audio_physical.env import AudioPhysicalEnv
 from sensetwin.envs.audio_physical.mdp import geometry, audio_state
 from sensetwin.envs.audio_physical.task import AudioPhysicalTask
 from sensetwin.envs.cfg import SensorCfg, SensorsCfg
-from sensetwin.envs.audio_physical.tap_geometry import striker_mesh, board_mesh, mass_properties, STRIKER_DENSITY, BOARD_DENSITY, STRIKER_POSITION, BOARD_POSITION
+from sensetwin.content.audio_geometry.tap import striker_mesh, board_mesh, mass_properties, STRIKER_DENSITY, BOARD_DENSITY, STRIKER_POSITION, BOARD_POSITION
 from sensetwin.envs.workbench_common import finish_when_held, workbench_spec, Conditions
 
 
@@ -85,8 +85,8 @@ class TapCfg(BaseTapCfg):
 
     def __post_init__(self):
         super().__post_init__()
-        from sensetwin.sim.deps.audio_tap_assets import build_assets
-        from sensetwin.sim.deps.newton_audio_tap import configure
+        from sensetwin.content.audio_tap_assets import build_assets
+        from sensetwin.sim.backends.newton_audio_tap import configure
         striker, board = striker_mesh(), board_mesh()
         paths = build_assets((striker, mass_properties(*striker, STRIKER_DENSITY)),
                              (board, mass_properties(*board, BOARD_DENSITY)))
@@ -133,9 +133,9 @@ class TapEnv(AudioPhysicalEnv):
     def __init__(self, cfg, **kwargs):
         if cfg.scene.num_envs != 1:
             raise ValueError("supported tap currently requires num_envs=1")
-        from sensetwin.sim.deps.newton_audio_tap import TapContactMeter
+        from sensetwin.sim.backends.newton_audio_tap import TapContactMeter
         if cfg.sensors.views:
-            from sensetwin.sim.deps.audio_tap_assets import require_maps
+            from sensetwin.content.audio_tap_assets import require_maps
             require_maps()
         self.tap_meter = TapContactMeter()
         super().__init__(cfg, **kwargs)
@@ -143,7 +143,7 @@ class TapEnv(AudioPhysicalEnv):
     def _allocate_task_state(self):
         super()._allocate_task_state()
         if self.cfg.sensors.views:
-            from sensetwin.sim.deps.stage_tap import light_workpiece
+            from sensetwin.envs.scenes.lighting import light_workpiece
             light_workpiece(self)
         self.tap_metrics = torch.zeros((1,6), device=self.device)
         self.tap_base_state = wp.zeros((1,28), device=self.device)
@@ -155,5 +155,5 @@ class TapEnv(AudioPhysicalEnv):
 
     def close(self):
         super().close()
-        from sensetwin.sim.deps.newton_audio_tap import manager_class
+        from sensetwin.sim.backends.newton_audio_tap import manager_class
         manager_class().meter = None

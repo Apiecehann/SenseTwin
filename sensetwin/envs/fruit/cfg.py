@@ -1,7 +1,7 @@
 """A real arm, knife, board and eight connected fruit pieces (docs/02-tasks §14)."""
 
 from sensetwin.assets.cache import cache_root
-from sensetwin.sim.deps import AssetBaseCfg, CollisionPropertiesCfg, CuboidCfg, MassPropertiesCfg, ObservationGroupCfg, ObservationTermCfg, PreviewSurfaceCfg, RigidBodyPropertiesCfg, RigidObjectCfg, TerminationTermCfg, UsdFileCfg, configclass, warp_mdp
+from sensetwin.sim.backends import AssetBaseCfg, CollisionPropertiesCfg, CuboidCfg, MassPropertiesCfg, ObservationGroupCfg, ObservationTermCfg, PreviewSurfaceCfg, RigidBodyPropertiesCfg, RigidObjectCfg, TerminationTermCfg, UsdFileCfg, configclass, warp_mdp
 from sensetwin.robots.profiles import robot_profile
 from sensetwin.envs.appearance import AppearanceCfg
 from sensetwin.envs.bulb.cfg import RewardsCfg, RobotObsCfg

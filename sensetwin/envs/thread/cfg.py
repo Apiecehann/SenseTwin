@@ -2,7 +2,7 @@ from sensetwin.paths import REPO_ROOT
 """An isolated original IKEA threaded pair, with no seating weld (docs/02-tasks §15)."""
 
 from pathlib import Path
-from sensetwin.sim.deps import RigidObjectCfg, UsdFileCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
+from sensetwin.sim.backends import RigidObjectCfg, UsdFileCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
 from sensetwin.envs.ikea.cfg import IkeaTableCfg, leg_cfg
 from sensetwin.envs.kit import TaskSceneCfg
 from sensetwin.envs.cfg import CameraObsCfg, TaskMetaCfg, EpisodeCfg

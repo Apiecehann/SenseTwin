@@ -1,7 +1,7 @@
 """Robot-operated rigid audio motion scenes (docs/02-tasks §17.4)."""
 
 import math
-from sensetwin.sim.deps import configclass, SphereCfg, RigidBodyPropertiesCfg, MassPropertiesCfg, CollisionPropertiesCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, warp_mdp
+from sensetwin.sim.backends import configclass, SphereCfg, RigidBodyPropertiesCfg, MassPropertiesCfg, CollisionPropertiesCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, warp_mdp
 from sensetwin.envs.audio_physical.cfg import AudioPhysicalCfg, AudioSceneCfg, ObservationsCfg, box
 from sensetwin.envs.cfg import TaskMetaCfg, EpisodeCfg
 from sensetwin.envs.kit import contact_material

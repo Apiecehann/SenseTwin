@@ -35,7 +35,7 @@ from typing import Any, Callable
 import numpy as np
 import warp as wp
 
-from sensetwin.sim.deps import resolve_symbol
+from sensetwin.sim.backends import resolve_symbol
 from sensetwin.sensors.tactile.pad import PadGrid
 
 __all__ = ["CAST_CLEARANCE_PIXELS", "ShapesSight", "current_state", "pad_rays_to_world_kernel", "scene_model"]

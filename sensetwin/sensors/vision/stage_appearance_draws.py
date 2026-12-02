@@ -15,7 +15,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from sensetwin.sim.deps.visual import author_display_color, srgb_to_linear
+from sensetwin.sim.backends.visual import author_display_color, srgb_to_linear
 from sensetwin.sensors.vision.appearance import LightState, MapState, PaintState
 from sensetwin.sensors.vision.stage_appearance_lights import _as_gf, light_orientation
 from sensetwin.sensors.vision.stage_appearance_names import STAGE_LIGHT_LEVEL, STAGE_RIG_FIELD_PREFIX

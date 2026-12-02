@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
-from sensetwin.sim.deps import SensorBaseCfg
+from sensetwin.sim.backends import SensorBaseCfg
 from sensetwin.sensors.vision.camera import BIND_WORLD, CAMERA_ENTITY_PREFIX, bind_segments
 from sensetwin.sensors.vision.renderers import APPEARANCE_STAGE, RENDERERS, RENDERER_NEWTON_WARP, RendererSpec
 from sensetwin.sensors.vision.stage_appearance import STAGE_RIG_FIELD_PREFIX, rig_fields

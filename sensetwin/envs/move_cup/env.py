@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import torch
 
-from sensetwin.sim.deps import ManagerBasedEnvWarp
+from sensetwin.sim.backends import ManagerBasedEnvWarp
 from sensetwin.envs.env import ManipulationTaskEnv
 from sensetwin.envs.move_cup.assets import CONTACT_DIMENSION_BODIES, CUP_ASSET_NAMES, HYDROELASTIC_BODIES, CupSpawnMode, cup_spawn_z
 from sensetwin.envs.move_cup.reset import sample_cup_layout, sample_task_assignment

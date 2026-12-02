@@ -2,8 +2,8 @@
 
 import torch
 
-from sensetwin.sim.deps.knife_geometry import knife_edge
-from sensetwin.sim.deps.newton_welds import Weld, WeldBank
+from sensetwin.content.knife_geometry import knife_edge
+from sensetwin.sim.backends.newton_welds import Weld, WeldBank
 from sensetwin.envs.env import ManipulationTaskEnv
 from sensetwin.envs.fruit.mdp import plane_aim
 from sensetwin.envs.fruit.task import SliceFruitTask

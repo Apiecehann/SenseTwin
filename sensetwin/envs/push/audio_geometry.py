@@ -1,12 +1,5 @@
-"""Matched wooden pushing block, in metres (tasks section 21)."""
+"""Explicit compatibility shim for the former import path."""
 
-from sensetwin.envs.audio_physical.tap_geometry import bevelled_box, mass_properties
+from sensetwin.compat import forward
 
-SIZE = (0.06, 0.06, 0.04)
-DENSITY = 650.0
-BEVEL = 0.001
-
-
-def block_geometry():
-    mesh = bevelled_box(SIZE, BEVEL)
-    return mesh, mass_properties(*mesh, DENSITY)
+forward(globals(), "sensetwin.content.audio_geometry.push")

@@ -59,7 +59,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sensetwin.sim.deps.pins import Pin, application_note, pins_of_path
+from sensetwin.sim.install.pins import Pin, application_note, pins_of_path
 
 __all__ = [
     "APP_BACKED_RENDERERS",
@@ -400,7 +400,7 @@ def renderer_cfg_for(name: str) -> Any:
             is not inside. The message names the rendering path and how that path is acquired, because the alternative
             is an ``ImportError`` raised inside :mod:`deps` about a module the caller never heard of.
     """
-    import sensetwin.sim.deps as deps
+    import sensetwin.sim.backends as deps
 
     spec = renderer_spec(name)
     pin = _app_pin(spec)
@@ -409,7 +409,7 @@ def renderer_cfg_for(name: str) -> Any:
         # imported it, and this is the one place that needs the application's own module. `deps.__getattr__` resolves
         # upstream *symbols* rather than submodules, so `deps.app` is an AttributeError for a caller that never imported
         # it — a config that names this backend and is *built* without a run around it (`docs/01-dependencies` §11).
-        import sensetwin.sim.deps.app as application
+        import sensetwin.sim.install.app as application
 
         if not application.app_running():
             raise ImportError(

@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from sensetwin.sim.deps import configclass
+from sensetwin.sim.backends import configclass
 from sensetwin.sensors.vision.appearance import LIGHT_KINDS, MAP_PATTERNS
 
 LIGHT_RESAMPLE_MODES: tuple[str, ...] = ("run", "wave")

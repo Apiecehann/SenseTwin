@@ -1,7 +1,7 @@
 """Signed three-axis resultant per jaw, in world newtons, with reset validity."""
 import numpy as np
 import warp as wp
-from sensetwin.sim.deps import generic_io_descriptor_warp, warp_capturable
+from sensetwin.sim.backends import generic_io_descriptor_warp, warp_capturable
 
 
 @wp.kernel

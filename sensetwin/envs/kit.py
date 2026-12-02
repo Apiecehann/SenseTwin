@@ -46,7 +46,7 @@ from typing import Any, Mapping
 import torch
 
 from sensetwin.assets.registry import franka_usd_path, vase_rigid_usd_path
-from sensetwin.sim.deps import AssetBaseCfg, ColouredCuboidCfg, CollisionPropertiesCfg, CuboidCfg, DomeLightCfg, InteractiveSceneCfg, MassPropertiesCfg, RigidBodyMaterialCfg, RigidBodyPropertiesCfg, RigidObjectCfg, SensorBaseCfg, UsdFileCfg, configclass
+from sensetwin.sim.backends import AssetBaseCfg, ColouredCuboidCfg, CollisionPropertiesCfg, CuboidCfg, DomeLightCfg, InteractiveSceneCfg, MassPropertiesCfg, RigidBodyMaterialCfg, RigidBodyPropertiesCfg, RigidObjectCfg, SensorBaseCfg, UsdFileCfg, configclass
 from sensetwin.robots.franka import franka_panda_cfg, franka_panda_scripted_cfg
 from sensetwin.sensors.vision.camera import BIND_WORLD, CAMERA_ENTITY_PREFIX, ROBOT_PRIM_NAME, bind_segments
 from sensetwin.sensors.vision.renderers import APPEARANCE_STAGE, RENDERERS, RENDERER_NEWTON_WARP, RendererSpec

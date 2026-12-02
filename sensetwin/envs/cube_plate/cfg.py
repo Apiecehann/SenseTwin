@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from sensetwin.robots.profiles import robot_profile
 
-from sensetwin.sim.deps import ObservationGroupCfg as ObsGroup, ObservationTermCfg as ObsTerm, RewardTermCfg as RewTerm, SceneEntityCfg, TerminationTermCfg as DoneTerm, configclass, warp_mdp
+from sensetwin.sim.backends import ObservationGroupCfg as ObsGroup, ObservationTermCfg as ObsTerm, RewardTermCfg as RewTerm, SceneEntityCfg, TerminationTermCfg as DoneTerm, configclass, warp_mdp
 from sensetwin.robots.franka import FRANKA_GRASP_READY_JOINT_POS, FRANKA_SIDE_READY_JOINT_POS
 from sensetwin.envs.appearance import AppearanceCfg, paint_entries, texture_entries
 from sensetwin.envs.cfg import ARM_JOINTS, GRIPPER_JOINTS, GRIPPER_OPEN_Q, CameraObsCfg, EpisodeCfg, ManipulationTaskCfg, TaskMetaCfg
@@ -212,7 +212,7 @@ class CubePlateCfg(ManipulationTaskCfg):
     7 mm to 74 m, the cube 332 mm up); at this one a failed placement has moved the plate a few millimetres and nothing
     is thrown. What is left is the task's own 17 mm tolerance, and at the shipped 166.7 us solver step it shows: **4 of
     6** attempts latch, against **14 of 16** at 55.6 us, which is measured and not shipped (budget;
-    ``runtime.cfg.PHYSICS_PRESETS``). The cup family keeps Newton's default, because every grasp measurement in
+    ``sim.config.PHYSICS_PRESETS``). The cup family keeps Newton's default, because every grasp measurement in
     ``docs/04-hardware`` was taken against it.
     """
     contact_kd: float = 320.0
@@ -290,7 +290,7 @@ class CubePlateCfg(ManipulationTaskCfg):
 
     # ---- scene ------------------------------------------------------------------------------------------
     scene: CubePlateSceneCfg = CubePlateSceneCfg(
-        # One environment, because that is what a *task* config describes; the width is the instance's (`runtime.cfg`).
+        # One environment, because that is what a *task* config describes; the width is the instance's (`sim.config`).
         num_envs=1,
         env_spacing=2.5,
         replicate_physics=True,

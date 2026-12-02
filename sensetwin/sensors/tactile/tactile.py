@@ -52,7 +52,7 @@ from typing import Any
 import numpy as np
 import torch
 
-from sensetwin.sim.deps import SensorBaseCfg, configclass, resolve_symbol
+from sensetwin.sim.backends import SensorBaseCfg, configclass, resolve_symbol
 from sensetwin.robots.kinematics import quat_to_matrix
 from sensetwin.sensors.tactile.gel import PAD_ATTACHMENTS, GelMaterial, GelPad, PadSpec
 from sensetwin.sensors.kinds import ROLE_OBSERVE, ROLE_RECORD, TACTILE_FIELDS, SensorCfg, SensorKind
@@ -631,7 +631,7 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
                 ``deps.newton_contact.hydroelastic_shape_indices`` established.
         """
         super()._initialize_impl()
-        from sensetwin.sim.deps.newton_pad import pads
+        from sensetwin.sensors.tactile.backends.newton_pad import pads
 
         group = pads().get(self.cfg.name)
         if not group:
