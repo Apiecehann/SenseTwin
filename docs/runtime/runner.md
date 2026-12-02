@@ -6,6 +6,8 @@ Runner modules are grouped by one responsibility: argument parsing, camera resol
 
 `SimInstance` remains the public plan facade. Its wave methods delegate environment execution to the shared engine while preserving their existing signatures and result types.
 
+Collection and evaluation remain top-level CLI adapters. Their argument parsing, live setup, wave hooks, and artifact writing live in separate modules so the entrypoint only orchestrates a run and owns top-level cleanup.
+
 All three entry points now assign trial `i` the seed `start_seed + i`. Environment-level resets apply that seed directly, so changing wave width does not change a trial's layout.
 
 When a run records only selected environments, the runner passes that recording scope to the camera read. The camera selects environments on its own device before copying RGB and depth to host memory, while full-batch policy and sensed paths continue to request the complete camera batch.
