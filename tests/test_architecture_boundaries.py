@@ -60,6 +60,57 @@ def test_envs_do_not_depend_on_execution_runtime() -> None:
     assert not failures, "\n".join(failures)
 
 
+def test_learning_core_does_not_depend_on_runtime() -> None:
+    failures: list[str] = []
+    for package in ("recording", "policies"):
+        failures.extend(
+            _violations(
+                PACKAGE_ROOT / "learning" / package,
+                ("sensetwin.runtime",),
+            )
+        )
+    assert not failures, "\n".join(failures)
+
+
+def test_sensors_do_not_depend_on_robots() -> None:
+    failures = _violations(
+        PACKAGE_ROOT / "sensors",
+        ("sensetwin.robots",),
+    )
+    assert not failures, "\n".join(failures)
+
+
+def test_math_does_not_depend_on_higher_modules() -> None:
+    failures = _violations(
+        PACKAGE_ROOT / "math",
+        (
+            "sensetwin.assets",
+            "sensetwin.content",
+            "sensetwin.envs",
+            "sensetwin.learning",
+            "sensetwin.robots",
+            "sensetwin.runtime",
+            "sensetwin.sensors",
+            "sensetwin.sim",
+        ),
+    )
+    assert not failures, "\n".join(failures)
+
+
+def test_runs_depend_only_on_their_own_package_and_paths() -> None:
+    allowed = ("sensetwin.paths", "sensetwin.runs")
+    failures: list[str] = []
+    for path in (PACKAGE_ROOT / "runs").rglob("*.py"):
+        for imported in _imports(path):
+            if not imported.startswith("sensetwin"):
+                continue
+            if not imported.startswith(allowed):
+                failures.append(
+                    f"{path.relative_to(REPO_ROOT)}: {imported}"
+                )
+    assert not failures, "\n".join(sorted(failures))
+
+
 def _violations_for_files(
     paths: tuple[Path, ...],
     forbidden: tuple[str, ...],

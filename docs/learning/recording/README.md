@@ -10,4 +10,10 @@ Image sensors have one storage path. Camera and tactile colour frames are declar
 
 Tactile images remain available as sensor series in collected datasets because policy inputs consume that representation. The duplicate buffer removed here is the recorded archive's second scalar copy of the same image.
 
-Read [entry.md](entry.md) for the adapter contract and [exit.md](exit.md) for archive outputs.
+## Incoming Connections
+
+Runtime adapters provide validated channel declarations, converted per-step rows, camera and tactile frames, diagnostics, and episode boundaries. The adapter owns live-state acquisition and unit conversion; recording owns schema validation, storage, indexing, and retrieval.
+
+## Outgoing Connections
+
+Recording returns archive paths, manifests, episode metadata, readers, and exported dataset inputs for visualization, training, replay, and evaluation. Consumers do not need a live simulator.

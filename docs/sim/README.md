@@ -8,4 +8,12 @@ Installation metadata has its own low-level seam: `sim.stack_compat` repairs ups
 
 Compatibility modules under `sensetwin/sim/deps/` delegate to their canonical owners and are excluded from the simulation implementation boundary. A split legacy module may delegate an individual task-facing symbol to `sensetwin.envs` while its reusable content remains in `sensetwin.content`.
 
-Read [entry.md](entry.md) for requests from higher layers, [exit.md](exit.md) for data returned to them, [physics.md](physics.md) for preset decisions, and [compatibility.md](compatibility.md) for legacy import paths.
+## Incoming Connections
+
+Higher layers ask simulation to install or verify a runtime, resolve an upstream backend symbol, apply process-wide physics settings, construct a Stage, or provide a Newton/Warp/OVRTX behavior. Installation requests are validated by the installer and capability checker. Physics requests identify a preset and required sampling margin.
+
+## Outgoing Connections
+
+Simulation returns a booted capability/session record, resolved backend symbols, process-level configuration values, and backend objects or callbacks. Runtime, sensors, robots, content, tasks, and tooling consume these outputs. Simulation does not know which task is being run.
+
+Read [physics.md](physics.md) for preset decisions and [compatibility.md](compatibility.md) for legacy import paths.

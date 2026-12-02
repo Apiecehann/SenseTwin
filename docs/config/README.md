@@ -4,4 +4,4 @@ Configuration turns YAML mappings into typed configuration objects without impor
 
 Source ownership lives in `sensetwin/config/`. The public entry point is `build`; `read_settings` is the lightweight parser and `settle` types constructor arguments.
 
-The module has no dependency connection that needs an `entry.md` or `exit.md`; callers import its Python API directly.
+Callers import the typed configuration API directly; the module has no live dependency connection.
