@@ -19,6 +19,10 @@ from sensetwin.learning.policies import model_diagnostics
 from sensetwin.learning.recording import RecordingError, RunRecorder
 from sensetwin.runtime.diagnostics import DIAGNOSTIC_NAMES, MODEL_DIAGNOSTICS, Diagnostics
 from sensetwin.runtime.record import EpisodeRecorder
+from sensetwin.runtime.runner.run_task_recording_options import (
+    control_rate,
+    state_groups,
+)
 
 NONE_WORD = "none"
 """What a list-valued flag takes to mean "none at all" [-]: ``--diagnostics none``."""

@@ -1,10 +1,4 @@
-"""The camera half of a run: which views it carries, what each is for and the lens each is drawn through.
-
-Three sources could state a run's cameras — the task config's own ``sensors`` block, a ``--sensor-config`` file and the
-``--camera-*`` flags — and each is refused beside another rather than ordered, so the resolution is one decision rather
-than a merge. This file holds that decision, the in-place edits it makes on the config, and the stages of the tool's
-``main`` that read the sensor sheet and refuse what cannot be built.
-"""
+"""Apply camera lens and observation flags before a run builds its scene."""
 
 from __future__ import annotations
 
@@ -54,6 +48,29 @@ def parse_camera_flag(values: list[str] | None, name: str) -> tuple[str | None, 
             raise ValueError(f"{name} states {view}'s value twice ({per_view[view]!r} and {value!r}); one view has one")
         per_view[view] = value
     return everything, per_view
+
+
+def parse_angle(text: str, name: str) -> float:
+    """Returns a camera field of view parsed from a command-line value.
+
+    Args:
+        text: The flag's value.
+        name: What to call it in the refusal.
+
+    Returns:
+        The angle [deg].
+
+    Raises:
+        ValueError: If the value is not a number.
+    """
+    try:
+        return float(text)
+    except ValueError:
+        raise ValueError(
+            f"{name} takes a field of view in degrees and was given "
+            f"{text!r}"
+        ) from None
+
 
 def apply_camera_lens_flags(
     cfg: Any, views: Sequence[str], *, projection: list[str] | None, fov: list[str] | None
