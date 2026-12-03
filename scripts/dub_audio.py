@@ -14,22 +14,21 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
-from sensetwin.paths import REPO_ROOT
 from typing import Any
 
 import numpy as np
 
 _TOOLS_DIR = str(Path(__file__).resolve().parent)
 _REPO_ROOT = str(Path(__file__).resolve().parents[1])
-REPO_ROOT = Path(_REPO_ROOT)
 sys.path[:] = [p for p in sys.path if p != _TOOLS_DIR]
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-import os
+from sensetwin.paths import REPO_ROOT
 
 WS_ROOT = Path(os.environ.get("WORLDSONUS_ROOT", str(REPO_ROOT / "third-party" / "worldsonus-physics")))
 WS_PYTHON = WS_ROOT / ".venv/bin/python"
