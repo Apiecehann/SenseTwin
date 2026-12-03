@@ -88,6 +88,24 @@ The live-environment boundary is explicit: runtime adapters read environment, se
 
 Model inference and action-chunk execution are separate contracts. A policy predicts `M` steps, while `ActionPrefixExecutor` executes the configured prefix before the next prediction. The simulator and `real_world/` deployment share that executor and its default `ceil(M / 2)` execution steps; both values are invariants of the current public contract.
 
+Pi0.5 is a served model rather than a local checkpoint. The policy tier maps each environment's state and two camera frames into OpenPI's msgpack websocket contract, sends requests concurrently through a bounded client pool, validates the returned absolute-joint chunks, and hands them to the same controller and executor.
+
+```mermaid
+flowchart LR
+  CLI[eval / deploy_real] --> CONFIG[pi05_vision.yaml]
+  CONFIG --> POLICY[Pi05Policy]
+  POLICY --> MAP[state8 + scene/wrist RGB + prompt]
+  MAP --> POOL[bounded OpenPI client pool]
+  POOL --> SERVER[external OpenPI pi0.5]
+  SERVER --> POOL
+  POOL --> CHECK[chunk validation and prefix]
+  CHECK --> CTRL[ModelController]
+  CTRL --> EXEC[ActionPrefixExecutor]
+  EXEC --> ROBOT[simulation or real robot]
+```
+
+Only `abs_joint` enters this flow. `relative_joint`, `delta_joint`, and `delta_eef` are rejected before a connection because their relative-action or EEF-to-IK conversion is not yet implemented.
+
 ## Tactile Frame Boundary
 
 `TactileFrame` remains the image contract shared by simulation and the real robot. It contains one final `(H, W, 3)` RGB image because GelSight Mini and XenseWS expose an optical image to the host.

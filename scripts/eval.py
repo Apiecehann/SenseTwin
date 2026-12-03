@@ -41,9 +41,18 @@ def evaluate_checkpoint(
     try:
         run = evaluate_rollouts(setup)
     finally:
-        setup.env.close()
+        _close_setup(setup)
     render_rollout(setup, run)
     return write_evaluation_summary(setup, run, started_at)
+
+
+def _close_setup(setup: Any) -> None:
+    close = getattr(setup.model, "close", None)
+    try:
+        if callable(close):
+            close()
+    finally:
+        setup.env.close()
 
 
 def main(argv: list[str] | None = None) -> int:

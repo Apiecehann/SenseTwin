@@ -38,3 +38,15 @@ for _ in range(300):
 ```
 
 The runner predicts `M` actions and executes the first `N`. When `execute_steps` is omitted, `N = ceil(M / 2)`; `N = M` is complete open-loop replay and `N = 1` replans every control step. The command line exposes the same policy as `scripts/deploy_real.py --chunk-execute-steps N`.
+
+The command also accepts a remote Pi0.5 policy file in place of a checkpoint. The dry-run path uses the same observation alignment, concurrent OpenPI request, and action-prefix logic as checkpoint policies:
+
+```bash
+.venv/bin/python scripts/deploy_real.py \
+  --policy-config configs/policies/pi05_vision.yaml \
+  --embodiment franka --dry-run
+```
+
+Pi0.5 currently executes the 8D `abs_joint` contract only. The runner closes its websocket pool when execution ends.
+
+Aligned frames are converted into policy observation groups by `policy_inputs.py`; `deploy.py` owns runner construction, chunk execution, and remote-policy shutdown.

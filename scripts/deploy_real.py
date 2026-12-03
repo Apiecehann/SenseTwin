@@ -7,6 +7,7 @@ if _ROOT not in _sys.path: _sys.path.insert(0, _ROOT)
 from scripts._cuda_env import ensure_venv_cuda_ld_path as _ensure_cuda; _ensure_cuda()
 
 import argparse
+from dataclasses import dataclass
 from pathlib import Path
 import sys
 import numpy as np
@@ -20,6 +21,19 @@ from real_world.robots import (
     make_dry_run_arm,
 )
 from sensetwin.learning.policies.checkpoint import load_checkpoint
+from sensetwin.learning.policies import (
+    PI05Config,
+    Pi05Policy,
+    read_pi05_config,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _PolicySource:
+    payload: dict
+    chunk_size: int
+    obs_dim: int
+    pi05_config: PI05Config | None = None
 
 
 def _positive_int(text: str) -> int:
@@ -32,9 +46,25 @@ def _positive_int(text: str) -> int:
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="scripts/deploy_real.py",
-        description="Deploy a trained SenseTwin checkpoint (`act`, `dp`, `dp3`, `ode`, `vla_wam`) on Franka, Flexiv, or Bimanual ALOHA 2.",
+        description=(
+            "Deploy a SenseTwin checkpoint or remote Pi0.5 policy on "
+            "Franka, Flexiv, or Bimanual ALOHA 2."
+        ),
     )
-    ap.add_argument("--checkpoint", type=Path, required=True, help="Path to trained `policy.pt`")
+    source = ap.add_mutually_exclusive_group(required=True)
+    source.add_argument(
+        "--checkpoint",
+        type=Path,
+        help="Path to trained `policy.pt`",
+    )
+    source.add_argument(
+        "--policy-config",
+        type=Path,
+        help="Remote Pi0.5 policy configuration",
+    )
+    ap.add_argument("--prompt", default=None)
+    ap.add_argument("--openpi-host", default=None)
+    ap.add_argument("--openpi-port", type=int, default=None)
     ap.add_argument(
         "--embodiment",
         choices=tuple(sorted(EMBODIMENT_SPECS)),
@@ -60,53 +90,138 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if not args.dry_run:
-        print(
-            f"[deploy_real] Physical hardware driver requested for `{args.embodiment}`. "
-            f"Pass `--dry-run` to test without live robot Ethernet/USB, or wire your hardware `send_hook` in `real_world/robots.py`.",
-            file=sys.stderr,
-        )
+        return _physical_hardware_refusal(args)
+    source = _read_source(args)
+    if _reject_chunk_size(args, source):
         return 2
+    return _run_source(args, source)
 
-    payload = load_checkpoint(args.checkpoint)
-    chunk_size = int(payload["config"]["chunk_size"])
-    if (
-        args.chunk_execute_steps is not None
-        and args.chunk_execute_steps > chunk_size
-    ):
-        print(
-            f"[deploy_real] --chunk-execute-steps "
-            f"{args.chunk_execute_steps} exceeds the model chunk {chunk_size}",
-            file=sys.stderr,
-        )
-        return 2
-    obs_dim = int(payload["config"]["observation_dim"])
-    arm = make_dry_run_arm(args.embodiment, state_dim=obs_dim)
-    cams = {"scene": MockRGBDCamera(), "wrist": MockRGBDCamera()}
-    tac = (
-        {}
-        if args.tactile == "none"
-        else {"pad_left": MockTactileSensor(args.tactile), "pad_right": MockTactileSensor(args.tactile)}
-    )
-    cals = default_camera_calibrations(("scene", "wrist"))
-    audio_mel = np.full((64, 16, 1), -3.5, dtype=np.float32)
 
-    runner = RealWorldPolicyRunner(
-        args.checkpoint,
-        arm=arm,
-        cameras=cams,
-        tactile_pads=tac,
-        hz=args.hz,
-        device=args.device,
-        execute_steps=args.chunk_execute_steps,
-    )
-    loop_rep = runner.run_loop(int(args.steps), calibrations=cals, audio_mel=audio_mel)
-    last_act = loop_rep["last_action"]
-
+def _physical_hardware_refusal(args: argparse.Namespace) -> int:
     print(
-        f"[deploy_real] OK | model={payload.get('model')} | embodiment={args.embodiment} | "
-        f"steps={args.steps} | measured_hz={loop_rep['measured_hz']}/{args.hz} | M={runner.prediction_steps} | "
-        f"N={runner.execution_steps} | plans={runner.plans} | "
-        f"action_shape={None if last_act is None else last_act.shape}"
+        f"[deploy_real] Physical hardware driver requested for "
+        f"`{args.embodiment}`. Pass `--dry-run` to test without live "
+        "robot Ethernet/USB, or wire your hardware `send_hook` in "
+        "`real_world/robots.py`.",
+        file=sys.stderr,
+    )
+    return 2
+
+
+def _read_source(args: argparse.Namespace) -> _PolicySource:
+    if args.policy_config is not None:
+        config = read_pi05_config(
+            args.policy_config,
+            prompt=args.prompt,
+            host=args.openpi_host,
+            port=args.openpi_port,
+        )
+        return _PolicySource(
+            payload={"model": "pi05", "config": config.to_dict()},
+            chunk_size=int(config.chunk_size),
+            obs_dim=int(config.state_dim),
+            pi05_config=config,
+        )
+    payload = load_checkpoint(args.checkpoint)
+    return _PolicySource(
+        payload=payload,
+        chunk_size=int(payload["config"]["chunk_size"]),
+        obs_dim=int(payload["config"]["observation_dim"]),
+    )
+
+
+def _reject_chunk_size(
+    args: argparse.Namespace,
+    source: _PolicySource,
+) -> bool:
+    requested = args.chunk_execute_steps
+    if requested is None or requested <= source.chunk_size:
+        return False
+    print(
+        f"[deploy_real] --chunk-execute-steps {requested} exceeds "
+        f"the model chunk {source.chunk_size}",
+        file=sys.stderr,
+    )
+    return True
+
+
+def _run_source(
+    args: argparse.Namespace,
+    source: _PolicySource,
+) -> int:
+    arm = make_dry_run_arm(args.embodiment, state_dim=source.obs_dim)
+    cams = {"scene": MockRGBDCamera(), "wrist": MockRGBDCamera()}
+    tactile = _tactile_pads(args.tactile)
+    calibrations = default_camera_calibrations(("scene", "wrist"))
+    audio_mel = np.full((64, 16, 1), -3.5, dtype=np.float32)
+    runner = _build_runner(args, source, arm, cams, tactile)
+    try:
+        loop_rep = runner.run_loop(
+            int(args.steps),
+            calibrations=calibrations,
+            audio_mel=audio_mel,
+        )
+    finally:
+        runner.close()
+    return _print_success(args, runner, loop_rep, source.payload)
+
+
+def _tactile_pads(kind: str) -> dict:
+    if kind == "none":
+        return {}
+    return {
+        "pad_left": MockTactileSensor(kind),
+        "pad_right": MockTactileSensor(kind),
+    }
+
+
+def _build_runner(
+    args: argparse.Namespace,
+    source: _PolicySource,
+    arm,
+    cameras: dict,
+    tactile: dict,
+) -> RealWorldPolicyRunner:
+    if source.pi05_config is None:
+        return RealWorldPolicyRunner(
+            args.checkpoint,
+            arm=arm,
+            cameras=cameras,
+            tactile_pads=tactile,
+            hz=args.hz,
+            device=args.device,
+            execute_steps=args.chunk_execute_steps,
+        )
+    model = Pi05Policy(source.pi05_config, device=args.device)
+    try:
+        return RealWorldPolicyRunner.from_policy(
+            model,
+            arm=arm,
+            cameras=cameras,
+            tactile_pads=tactile,
+            hz=args.hz,
+            device=args.device,
+            execute_steps=args.chunk_execute_steps,
+        )
+    except Exception:
+        model.close()
+        raise
+
+
+def _print_success(
+    args: argparse.Namespace,
+    runner: RealWorldPolicyRunner,
+    loop_rep: dict,
+    payload: dict,
+) -> int:
+    last_act = loop_rep["last_action"]
+    action_shape = None if last_act is None else last_act.shape
+    print(
+        f"[deploy_real] OK | model={payload.get('model')} | "
+        f"embodiment={args.embodiment} | steps={args.steps} | "
+        f"measured_hz={loop_rep['measured_hz']}/{args.hz} | "
+        f"M={runner.prediction_steps} | N={runner.execution_steps} | "
+        f"plans={runner.plans} | action_shape={action_shape}"
     )
     return 0
 

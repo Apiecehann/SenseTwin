@@ -9,6 +9,7 @@ Welcome to the SenseTwin technical documentation:
 5. **[Usage, Python API & Dataset Schema (`usage_and_data.md`)](usage_and_data.md)** — `scripts/bench.py` & `scripts/collect.py` workflows, Python `env.reset()/step()` API, HDF5 / Zarr / LeRobot dataset schema, and multimodal policy YAML configs.
 6. **[Adding Custom Tasks, Robots & Policies (`extending.md`)](extending.md)** — Registering custom manipulation tasks, robot profiles, and multimodal policy architectures.
 7. **[Sim-to-Real Deployment (`../real_world/README.md`)](../real_world/README.md)** — Hardware driver protocols, `SenseTwinObservationAligner`, and 30 Hz closed-loop execution on Franka, Flexiv, and bimanual ALOHA 2.
+8. **[Policy Models (`learning/policies/README.md`)](learning/policies/README.md)** - Local ACT/DP families and the remotely served OpenPI Pi0.5 adapter.
 
 ## Module Documents
 
@@ -18,5 +19,6 @@ Welcome to the SenseTwin technical documentation:
 - [Environments](envs/README.md)
 - [Runtime](runtime/README.md)
 - [Recording](learning/recording/README.md)
+- [Policies](learning/policies/README.md)
 - [Runs](runs/README.md)
 - [Math](math/README.md)

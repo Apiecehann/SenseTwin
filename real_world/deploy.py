@@ -9,6 +9,7 @@ import torch
 
 from real_world.aligner import SenseTwinObservationAligner
 from real_world.interfaces import RealRGBDCamera, RealRobotArm, RealTactileSensor
+from real_world.policy_inputs import prepare_policy_inputs
 from real_world.specs import CameraCalibration, RealObservationFrame
 from sensetwin.learning.policies.checkpoint import (
     identity_of,
@@ -16,13 +17,12 @@ from sensetwin.learning.policies.checkpoint import (
     load_policy,
 )
 from sensetwin.learning.policies.chunk_execution import ActionPrefixExecutor
-from sensetwin.learning.policies.encoders import CAMERA_GROUP
 from sensetwin.learning.policies.interfaces import as_action_chunk
 from sensetwin.sensors.tactile.tactile_frame import TactileFrame
 
 
 class RealWorldPolicyRunner:
-    """Executes a trained SenseTwin policy (`act`, `dp`, `dp3`, `ode`, `vla_wam`) on physical hardware at `hz`."""
+    """Executes a local checkpoint or remote policy on hardware at `hz`."""
 
     def __init__(
         self,
@@ -37,16 +37,75 @@ class RealWorldPolicyRunner:
         execute_steps: int | None = None,
     ) -> None:
         ckpt_path = Path(checkpoint_path)
-        self.payload = load_checkpoint(ckpt_path)
-        self.identity = identity_of(self.payload)
-        self.policy = load_policy(ckpt_path, device=device)
+        payload = load_checkpoint(ckpt_path)
+        policy = load_policy(ckpt_path, device=device)
+        self._configure(
+            payload,
+            identity_of(payload),
+            policy,
+            arm,
+            cameras,
+            tactile_pads,
+            aligner,
+            hz,
+            device,
+            execute_steps,
+        )
+
+    @classmethod
+    def from_policy(
+        cls,
+        policy: Any,
+        arm: RealRobotArm,
+        cameras: dict[str, RealRGBDCamera] | None = None,
+        tactile_pads: dict[str, RealTactileSensor] | None = None,
+        *,
+        aligner: SenseTwinObservationAligner | None = None,
+        hz: float = 30.0,
+        device: str = "cpu",
+        execute_steps: int | None = None,
+    ) -> "RealWorldPolicyRunner":
+        """Builds a runner around a policy that has no local checkpoint."""
+        runner = cls.__new__(cls)
+        runner._configure(
+            {},
+            None,
+            policy,
+            arm,
+            cameras,
+            tactile_pads,
+            aligner,
+            hz,
+            device,
+            execute_steps,
+        )
+        return runner
+
+    def _configure(
+        self,
+        payload: dict[str, Any],
+        identity: Any,
+        policy: Any,
+        arm: RealRobotArm,
+        cameras: dict[str, RealRGBDCamera] | None,
+        tactile_pads: dict[str, RealTactileSensor] | None,
+        aligner: SenseTwinObservationAligner | None,
+        hz: float,
+        device: str,
+        execute_steps: int | None,
+    ) -> None:
+        self.payload = payload
+        self.identity = identity
+        self.policy = policy
         self.device = torch.device(device)
         self.arm = arm
         self.cameras = cameras or {}
         self.tactile_pads = tactile_pads or {}
         self.aligner = aligner or SenseTwinObservationAligner()
         self.hz = float(hz)
-        self.executor = ActionPrefixExecutor(execute_steps=execute_steps)
+        self.executor = ActionPrefixExecutor(
+            execute_steps=execute_steps
+        )
         self.plans = 0
 
     def capture_observation(
@@ -80,55 +139,11 @@ class RealWorldPolicyRunner:
         self, aligned: dict[str, Any]
     ) -> tuple[dict[str, torch.Tensor], dict[str, torch.Tensor] | None]:
         """Pack an aligned real-world frame into `(observation_dict, sensed_dict)` matching `policy.act(...)`."""
-        raw_state = np.asarray(aligned["observation.state"], dtype=np.float32).ravel()
-        obs_dim = int(self.policy.config.observation_dim)
-        if len(raw_state) < obs_dim:
-            padded = np.zeros((obs_dim,), dtype=np.float32)
-            padded[: len(raw_state)] = raw_state
-            raw_state = padded
-        elif len(raw_state) > obs_dim:
-            raw_state = raw_state[:obs_dim]
-
-        groups = self.policy.groups or ("policy",)
-        obs_dict: dict[str, torch.Tensor] = {}
-        if len(groups) == 1:
-            obs_dict[groups[0]] = torch.from_numpy(raw_state).unsqueeze(0).to(self.device)
-        else:
-            # Split state vector evenly/deterministically when multiple flat groups were recorded
-            obs_dict[groups[0]] = torch.from_numpy(raw_state).unsqueeze(0).to(self.device)
-            for g in groups[1:]:
-                obs_dict[g] = torch.zeros((1, 0), dtype=torch.float32, device=self.device)
-
-        sensors_cfg = self.policy.sensors
-        if not sensors_cfg.has_sensors:
-            return obs_dict, None
-
-        by_group: dict[str, list[torch.Tensor]] = {}
-        for entry in sensors_cfg.effective_encoders():
-            grp = entry.group
-            src = entry.source
-            if grp == CAMERA_GROUP:
-                img = aligned["images"].get(src)
-                if img is None:
-                    raise KeyError(f"Checkpoint requires camera view {src!r}, missing from aligned['images']")
-                t = torch.from_numpy(np.array(img, dtype=np.uint8, copy=True)).to(self.device)  # (H, W, 3)
-            else:
-                key = f"{grp}:{src}"
-                arr = aligned["sensors"].get(key)
-                if arr is None:
-                    raise KeyError(f"Checkpoint requires sensor {key!r}, missing from aligned['sensors']")
-                raw = np.asarray(arr)
-                if raw.ndim == 2:
-                    # e.g. PointCloud (N, 6) -> (N, 1, 6), or Audio Mel (64, F) -> (64, F, 1)
-                    if raw.shape[-1] == int(entry.in_chans):
-                        raw = raw[:, None, :]
-                    else:
-                        raw = raw[:, :, None]
-                t = torch.from_numpy(np.array(raw, copy=True)).to(self.device)
-            by_group.setdefault(grp, []).append(t)
-
-        sensed = {grp: torch.stack(items, dim=0).unsqueeze(0) for grp, items in by_group.items()}
-        return obs_dict, sensed
+        return prepare_policy_inputs(
+            aligned,
+            self.policy,
+            self.device,
+        )
 
     def step_once(
         self,
@@ -154,6 +169,12 @@ class RealWorldPolicyRunner:
         action = np.asarray(action, dtype=np.float32)
         self.arm.send_action(action)
         return action
+
+    def close(self) -> None:
+        """Closes a remote policy owned by this runner."""
+        close = getattr(self.policy, "close", None)
+        if callable(close):
+            close()
 
     def run_loop(
         self,

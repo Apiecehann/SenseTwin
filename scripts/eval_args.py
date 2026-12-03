@@ -10,15 +10,36 @@ def build_parser() -> argparse.ArgumentParser:
     """Builds the public evaluation command-line parser."""
     parser = argparse.ArgumentParser(
         description=(
-            "Evaluate a trained multimodal checkpoint closed-loop "
-            "on Lab-Real2Sim."
+            "Evaluate a trained checkpoint or remote Pi0.5 policy "
+            "closed-loop on Lab-Real2Sim."
         )
     )
-    parser.add_argument(
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument(
         "--checkpoint",
         type=Path,
-        required=True,
         help="Policy checkpoint from scripts/train.py.",
+    )
+    source.add_argument(
+        "--policy-config",
+        type=Path,
+        help="Remote Pi0.5 policy file, such as pi05_vision.yaml.",
+    )
+    parser.add_argument(
+        "--prompt",
+        default=None,
+        help="Override the prompt in a Pi0.5 policy file.",
+    )
+    parser.add_argument(
+        "--openpi-host",
+        default=None,
+        help="Override the OpenPI host in a Pi0.5 policy file.",
+    )
+    parser.add_argument(
+        "--openpi-port",
+        type=int,
+        default=None,
+        help="Override the OpenPI port in a Pi0.5 policy file.",
     )
     _add_scene_arguments(parser)
     _add_rollout_arguments(parser)

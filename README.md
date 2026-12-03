@@ -27,7 +27,7 @@
 - **Multi-Sensor Visuo-Tactile Simulation** — Soft-body visuo-tactile simulation supporting multiple tactile sensors, including **GelSight Mini** and our calibrated **XenseWS**.
 - **Real-Time Physics-Driven Audio** — Streaming contact audio generated in real time from physical interactions across rigid bodies, deformable objects, fluids, and cloth.
 - **SenseTwin-Bench** — A full manipulation benchmark organized by modality into **Geometric**, **Tactile**, **Acoustic**, and **Omni-Modal** tracks.
-- **Multimodal Policy Learning** — Covers multimodal policy learning (**ACT**, **DP**, **DP3**, **ODE-Policy**) along with practical code for **VLA** and **WAM** models.
+- **Multimodal Policy Learning** - Covers **ACT**, **DP**, remote **Pi0.5**, **DP3**, **ODE-Policy**, and practical code for **VLA** and **WAM** models.
 - **Real-World Sim-to-Real Deployment** — Ready-to-use deployment code supporting Sim-to-Real transfer on **Franka**, **Flexiv**, and **bimanual ALOHA 2** robots.
 
 ---
@@ -107,6 +107,16 @@ PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/eval.py \
 .venv/bin/python scripts/deploy_real.py \
   --checkpoint "$CKPT" \
   --embodiment franka --tactile gelsight --hz 30 --dry-run
+
+# Remote OpenPI Pi0.5 evaluation (server must already be running)
+.venv/bin/python scripts/eval.py \
+  --policy-config configs/policies/pi05_vision.yaml \
+  --task SenseTwin-PegInsert-v0 --episodes 8
+
+# Remote Pi0.5 real-world dry run
+.venv/bin/python scripts/deploy_real.py \
+  --policy-config configs/policies/pi05_vision.yaml \
+  --embodiment franka --dry-run
 ```
 
 > For the Python `env.reset() / env.step()` API, full CLI flags, HDF5 dataset schema, and pre-rendered benchmark rollouts / `.h5` datasets on **[Hugging Face (`Apiecehann/SenseTwin`)](https://huggingface.co/datasets/Apiecehann/SenseTwin)**, see **[Usage & Dataset Guide (`docs/usage_and_data.md`)](docs/usage_and_data.md)**.
@@ -225,12 +235,13 @@ SenseTwin/
 - **[System Architecture](docs/architecture.md)** — Five-layer package structure (`sim`, `robots`, `sensors`, `envs`, `learning`).
 - **[Usage & Dataset Schema](docs/usage_and_data.md)** — Python `env` API, CLI reference, HDF5 / Zarr / LeRobot export, and multimodal policy configs.
 - **[Adding Custom Tasks & Robots](docs/extending.md)** — Registering new tasks, robot profiles, and policy encoders, plus **[Sim-to-Real Deployment](real_world/README.md)**.
+- **[Policy Models](docs/learning/policies/README.md)** - Local policy families and the remote OpenPI Pi0.5 contract.
 
 ---
 
 ## Acknowledgements
 
-SenseTwin builds upon open-source foundations from [Isaac Lab](https://github.com/isaac-sim/IsaacLab), [Newton](https://github.com/newton-physics/newton), [NVIDIA Warp](https://github.com/NVIDIA/warp), [cuRobo](https://github.com/NVlabs/curobo), [Taxim](https://github.com/RoboTouch/Taxim), [ACT](https://github.com/tonyzhaozh/act), [Diffusion Policy](https://github.com/real-stanford/diffusion_policy), and [3D Diffusion Policy](https://github.com/YanjieZe/3D-Diffusion-Policy). We thank the authors for open-sourcing their work.
+SenseTwin builds upon open-source foundations from [Isaac Lab](https://github.com/isaac-sim/IsaacLab), [Newton](https://github.com/newton-physics/newton), [NVIDIA Warp](https://github.com/NVIDIA/warp), [cuRobo](https://github.com/NVlabs/curobo), [Taxim](https://github.com/RoboTouch/Taxim), [ACT](https://github.com/tonyzhaozh/act), [Diffusion Policy](https://github.com/real-stanford/diffusion_policy), [OpenPI](https://github.com/Physical-Intelligence/openpi), and [3D Diffusion Policy](https://github.com/YanjieZe/3D-Diffusion-Policy). We thank the authors for open-sourcing their work.
 
 ## Citation
 
