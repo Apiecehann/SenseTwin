@@ -127,7 +127,7 @@ def test_pi05_concurrent_batch_preserves_order() -> None:
         ("delta_eef", 7, 10),
     ],
 )
-def test_pi05_rejects_unsupported_modes_before_connecting(
+def test_pi05_constructs_every_declared_mode(
     mode: str,
     action_dim: int,
     state_dim: int,
@@ -137,8 +137,14 @@ def test_pi05_rejects_unsupported_modes_before_connecting(
         action_dim=action_dim,
         state_dim=state_dim,
     )
-    with pytest.raises(NotImplementedError, match=mode):
-        Pi05Policy(config)
+    policy = Pi05Policy(config)
+    try:
+        assert policy.control_mode == mode
+        assert policy.action_dim == action_dim
+        expected_space = "ee" if mode == "delta_eef" else "joint"
+        assert policy.space == expected_space
+    finally:
+        policy.close()
 
 
 def test_pi05_response_validation() -> None:

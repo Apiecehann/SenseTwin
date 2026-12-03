@@ -75,6 +75,7 @@ def test_policy_yaml_configs_exist_and_parse() -> None:
         "multimodal_ode.yaml",
         "vla_wam_multirate.yaml",
         "pi05_vision.yaml",
+        "pi05_vision_delta_eef.yaml",
     ):
         p = CONFIGS_DIR / "policies" / name
         assert p.is_file()

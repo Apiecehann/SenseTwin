@@ -47,6 +47,6 @@ The command also accepts a remote Pi0.5 policy file in place of a checkpoint. Th
   --embodiment franka --dry-run
 ```
 
-Pi0.5 currently executes the 8D `abs_joint` contract only. The runner closes its websocket pool when execution ends.
+Pi0.5 dry-run executes the 8D `abs_joint`, `relative_joint`, and `delta_joint` contracts. It refuses `delta_eef` before opening the websocket pool because `RealRobotArm` currently exposes joint targets rather than a Cartesian-delta command. The runner closes its websocket pool when execution ends.
 
 Aligned frames are converted into policy observation groups by `policy_inputs.py`; `deploy.py` owns runner construction, chunk execution, and remote-policy shutdown.

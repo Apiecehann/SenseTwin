@@ -79,6 +79,14 @@ def _configure_task(
     cfg = load_cfg(args.task)()
     if "sim2real_bench" in tuple(cfg.meta.tags):
         return _configure_benchmark(args, cfg, num_envs)
+    return _configure_regular_task(args, cfg, num_envs)
+
+
+def _configure_regular_task(
+    args: argparse.Namespace,
+    cfg: Any,
+    num_envs: int,
+) -> Any:
     from sensetwin.sensors.presets import lab_real2sim_entries
 
     cfg.scene.num_envs = num_envs
@@ -225,26 +233,10 @@ def _load_remote_policy(
         host=args.openpi_host,
         port=args.openpi_port,
     )
-    _validate_remote(env, config, cameras)
+    from scripts.eval_policy_contract import validate_remote_policy
+
+    validate_remote_policy(env, config, cameras)
     return policy_type(config, device=str(args.device))
-
-
-def _validate_remote(
-    env: Any,
-    config: Any,
-    cameras: tuple[str, ...],
-) -> None:
-    missing = [name for name in config.cameras if name not in cameras]
-    if missing:
-        raise ValueError(
-            f"Pi0.5 reads cameras {list(config.cameras)} and this "
-            f"run observes {list(cameras)}; missing {missing}"
-        )
-    if int(config.action_dim) != int(env.action_manager.total_action_dim):
-        raise ValueError(
-            f"Pi0.5 action_dim={config.action_dim} and the task "
-            f"has {env.action_manager.total_action_dim} channels"
-        )
 
 
 def _build_controller(

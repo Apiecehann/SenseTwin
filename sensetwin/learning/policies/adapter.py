@@ -89,22 +89,15 @@ class ModelController(_ObservationsMixin, _ChunkExecutionMixin):
         execute_steps: int | None = None,
     ) -> None:
         self.model = model
-        self.groups: tuple[str, ...] = tuple(str(name) for name in groups)
-        if not self.groups:
-            raise ValueError(
-                "a model policy has to be handed at least one observation group: the group list is the study's "
-                "independent variable and cannot be left to the environment"
-            )
-        self.cameras: tuple[str, ...] = tuple(
-            str(name) for name in (getattr(model, "cameras", ()) if cameras is None else cameras)
-        )
+        self.groups = _model_groups(groups)
+        self.cameras = _model_cameras(model, cameras)
         """Camera views the model reads frames of, in its camera axis' order [-]; empty for a model that reads none.
 
         Read off the model unless the caller says otherwise, for the same reason the groups are declared rather than
         discovered: which pictures a model is handed is half of what it was trained on, and a controller that guessed
         would be a controller that can hand a model the wrong camera with a tensor of the right shape.
         """
-        self.sensor_groups: tuple[str, ...] = tuple(str(name) for name in getattr(model, "sensor_groups", ()))
+        self.sensor_groups = _model_sensor_groups(model)
         """Observation groups whose arrays the model reads [-]; empty for a model that reads none.
 
         The general form of :attr:`cameras`: the camera group is one of these and another sensed group would be another
@@ -151,6 +144,9 @@ class ModelController(_ObservationsMixin, _ChunkExecutionMixin):
             env,
             space=str(getattr(self.model, "space", "")),
             representation=str(getattr(self.model, "representation", "")),
+            gripper_qpos=bool(
+                getattr(self.model, "gripper_qpos", False)
+            ),
         )
 
     def reset(self, env_ids: Any = None) -> None:
@@ -223,10 +219,17 @@ class ModelController(_ObservationsMixin, _ChunkExecutionMixin):
             if sensed is not None
             else self.model.act(self.observation(env))
         )
+        action_width = int(
+            getattr(
+                self.model,
+                "action_dim",
+                env.action_manager.total_action_dim,
+            )
+        )
         chunk = as_action_chunk(
             answer,
             num_envs=int(env.num_envs),
-            action_dim=int(env.action_manager.total_action_dim),
+            action_dim=action_width,
         ).to(device=env.device, dtype=torch.float32)
         self.executor.install(chunk, rows)
         self.plans += 1
@@ -246,3 +249,28 @@ class ModelController(_ObservationsMixin, _ChunkExecutionMixin):
             and self.executor.batch_size != int(env.num_envs)
         ):
             self.executor.clear()
+
+
+def _model_groups(groups: Sequence[str]) -> tuple[str, ...]:
+    values = tuple(str(name) for name in groups)
+    if not values:
+        raise ValueError(
+            "a model policy has to be handed at least one observation "
+            "group: the group list is the study's independent variable "
+            "and cannot be left to the environment"
+        )
+    return values
+
+
+def _model_cameras(
+    model: ModelPolicy,
+    cameras: Sequence[str] | None,
+) -> tuple[str, ...]:
+    selected = getattr(model, "cameras", ()) if cameras is None else cameras
+    return tuple(str(name) for name in selected)
+
+
+def _model_sensor_groups(model: ModelPolicy) -> tuple[str, ...]:
+    return tuple(
+        str(name) for name in getattr(model, "sensor_groups", ())
+    )

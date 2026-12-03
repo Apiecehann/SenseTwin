@@ -75,6 +75,15 @@ class PI05Config:
         """Returns the base and wrist cameras in request order."""
         return tuple(self.sensors.cameras)
 
+    @property
+    def eef_state_mode(self) -> str:
+        """Returns the state encoding for an end-effector policy."""
+        if self.control_mode != "delta_eef":
+            return ""
+        if int(self.state_dim) == 10:
+            return "rot6d_10"
+        return "quat_xyzw_8"
+
     def to_dict(self) -> dict[str, Any]:
         """Returns a JSON-able representation."""
         return {

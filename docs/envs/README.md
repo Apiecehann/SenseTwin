@@ -18,7 +18,7 @@ Runtime supplies a task identifier, a typed task configuration, process-level si
 
 ## Outgoing Connections
 
-Environments return observations, rewards, termination information, sensor entities and readings, and task success outcomes. Runtime adapts these live values into metrics, diagnostics, and recording rows. Environments do not write run archives.
+Environments return observations, rewards, termination information, sensor entities and readings, and task success outcomes. They also expose the live base-frame tool pose and physical gripper opening used by an end-effector policy, convert that opening between metres and the task's normalized gripper command at its configured endpoints, and turn a single end-effector delta into the task's joint/gripper action channel with the existing damped pose servo. Runtime adapts these live values into metrics, diagnostics, and recording rows. Environments do not write run archives and do not import policy or runtime.
 
 Read [scenes.md](scenes.md) for the scene boundary.
 

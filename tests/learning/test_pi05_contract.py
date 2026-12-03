@@ -78,15 +78,22 @@ def test_pi05_rejects_invalid_absolute_joint_contract(
         PI05Config(**payload)
 
 
-def test_pi05_declares_non_absolute_modes_without_executing_them() -> None:
+def test_pi05_declares_each_non_absolute_mode() -> None:
     relative = PI05Config(control_mode="relative_joint")
+    quaternion_eef = PI05Config(
+        control_mode="delta_eef",
+        state_dim=8,
+        action_dim=7,
+    )
     eef = PI05Config(
         control_mode="delta_eef",
         state_dim=10,
         action_dim=7,
     )
     assert relative.control_mode == "relative_joint"
+    assert quaternion_eef.eef_state_mode == "quat_xyzw_8"
     assert eef.action_dim == 7
+    assert eef.eef_state_mode == "rot6d_10"
 
 
 @pytest.mark.parametrize(
