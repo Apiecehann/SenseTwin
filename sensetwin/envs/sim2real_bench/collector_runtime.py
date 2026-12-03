@@ -1,0 +1,275 @@
+"""Scripted collection over the native Bench environment."""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from sensetwin.envs.sensed import read_sensed, sensed_specs
+from sensetwin.envs.sim2real_bench.collector_capture import capture_step
+from sensetwin.envs.sim2real_bench.collector_entities import (
+    activity,
+    entity_positions,
+    force_peaks,
+    is_divergence,
+    object_speed,
+)
+from sensetwin.envs.sim2real_bench.collector_hdf5 import EpisodeCapture
+from sensetwin.envs.sim2real_bench.collector_record import record_success
+from sensetwin.envs.sim2real_bench.collector_runtime_report import (
+    attempt_summary,
+    print_attempt,
+)
+
+CONTROL_HZ = 30
+
+
+def run_collection_variant(
+    env: Any,
+    task: Any,
+    *,
+    need: int,
+    variant_id: int,
+    base_seed: int,
+    max_attempts_per_ep: int,
+    out_dir: Path,
+    driver_dir: Path,
+    writer: Any | None,
+    headless: bool,
+    pc_points: int,
+    tactile_type: str,
+    record_tactile: bool,
+) -> tuple[int, int, list[dict[str, Any]]]:
+    """Collects successful episodes for one built geometry variant."""
+    collected = 0
+    attempts = 0
+    summaries: list[dict[str, Any]] = []
+    limit = need * int(max_attempts_per_ep)
+    while collected < need and attempts < limit:
+        seed = base_seed + variant_id * 10000 + attempts
+        attempts += 1
+        result = _run_attempt(
+            env,
+            task,
+            seed=seed,
+            headless=headless,
+            pc_points=pc_points,
+            record_tactile=record_tactile,
+        )
+        summaries.append(
+            attempt_summary(
+                env,
+                result,
+                attempts=attempts,
+                collected=collected,
+                variant_id=variant_id,
+                seed=seed,
+            )
+        )
+        print_attempt(
+            task,
+            result,
+            variant_id=variant_id,
+            seed=seed,
+            collected=collected,
+            need=need,
+        )
+        if result["success"]:
+            _record_result(
+                writer,
+                task,
+                result,
+                index=collected,
+                driver_dir=driver_dir,
+                out_dir=out_dir,
+                tactile_type=tactile_type,
+            )
+            collected += 1
+    return collected, attempts, summaries
+
+
+def _record_result(
+    writer: Any | None,
+    task: Any,
+    result: dict[str, Any],
+    *,
+    index: int,
+    driver_dir: Path,
+    out_dir: Path,
+    tactile_type: str,
+) -> None:
+    if writer is None:
+        return
+    record_success(
+        writer,
+        task,
+        result,
+        index=index,
+        control_hz=CONTROL_HZ,
+        driver_dir=driver_dir,
+        out_dir=out_dir,
+        tactile_type=tactile_type,
+    )
+
+
+def _run_attempt(
+    env: Any,
+    task: Any,
+    *,
+    seed: int,
+    headless: bool,
+    pc_points: int,
+    record_tactile: bool,
+) -> dict[str, Any]:
+    started = time.monotonic()
+    env.reset(seed=seed, env_ids=[0])
+    env.settle(8)
+    ctx = env.context(0)
+    controller = task.controller_factory(ctx)
+    capture = EpisodeCapture()
+    times: list[float] = []
+    forces: list[float] = []
+    speeds: list[float] = []
+    activities: list[float] = []
+    previous = entity_positions(env)
+    specs = sensed_specs(env, modalities=("rgb", "depth"))
+    diverged = False
+    total_steps = int(round(task.duration_s * CONTROL_HZ))
+    for step in range(total_steps):
+        ctx.step_idx = step
+        ctx.time_s = step / float(CONTROL_HZ)
+        ctx.custom_activity = 0.0
+        ctx.custom_speed = 0.0
+        diverged = _run_step(
+            env,
+            controller,
+            ctx,
+            capture,
+            times,
+            forces,
+            speeds,
+            activities,
+            previous,
+            specs,
+            headless=headless,
+            pc_points=pc_points,
+            record_tactile=record_tactile,
+            step=step,
+        )
+        if diverged:
+            break
+    success, metrics = _outcome(env, task, ctx, diverged)
+    return {
+        "success": bool(success),
+        "metrics": metrics,
+        "elapsed_s": round(time.monotonic() - started, 2),
+        "capture": capture,
+        "times": np.asarray(times, dtype=np.float64),
+        "forces": np.asarray(forces, dtype=np.float64),
+        "speeds": np.asarray(speeds, dtype=np.float64),
+        "activities": np.asarray(activities, dtype=np.float64),
+        "events": list(ctx.custom_events),
+        "seed": seed,
+        "spec": ctx.ep_spec,
+    }
+
+
+def _run_step(
+    env: Any,
+    controller: Any,
+    ctx: Any,
+    capture: EpisodeCapture,
+    times: list[float],
+    forces: list[float],
+    speeds: list[float],
+    activities: list[float],
+    previous: dict[str, Any],
+    specs: dict[str, Any],
+    *,
+    headless: bool,
+    pc_points: int,
+    record_tactile: bool,
+    step: int,
+) -> bool:
+    if _controller_step(controller, ctx):
+        return True
+    env.advance(render=not headless)
+    peak_pair, peak_pad = force_peaks(env)
+    speed = object_speed(env, previous)
+    active = activity(ctx, peak_pair, speed)
+    times.append(float(ctx.time_s))
+    forces.append(peak_pair)
+    speeds.append(speed)
+    activities.append(active)
+    _capture_after_step(
+        env,
+        capture,
+        specs,
+        headless=headless,
+        record_tactile=record_tactile,
+        peak_pair=peak_pair,
+        peak_pad=peak_pad,
+        speed=speed,
+        active=active,
+        step=step,
+        pc_points=pc_points,
+    )
+    return False
+
+
+def _controller_step(controller: Any, ctx: Any) -> bool:
+    try:
+        controller.step(ctx)
+    except (ValueError, RuntimeError) as error:
+        if is_divergence(error):
+            return True
+        raise
+    return False
+
+
+def _capture_after_step(
+    env: Any,
+    capture: EpisodeCapture,
+    specs: dict[str, Any],
+    *,
+    headless: bool,
+    record_tactile: bool,
+    peak_pair: float,
+    peak_pad: dict[str, float],
+    speed: float,
+    active: float,
+    step: int,
+    pc_points: int,
+) -> None:
+    if headless:
+        return
+    capture_step(
+        env,
+        capture,
+        read_sensed(env, specs),
+        peak_pair=peak_pair,
+        peak_pad=peak_pad,
+        speed=speed,
+        activity=active,
+        step=step,
+        pc_points=pc_points,
+        record_tactile=record_tactile,
+    )
+
+
+def _outcome(
+    env: Any,
+    task: Any,
+    ctx: Any,
+    diverged: bool,
+) -> tuple[bool, dict[str, Any]]:
+    if diverged:
+        return False, {
+            "sim_diverged": True,
+            "step": int(ctx.step_idx),
+            "phase": str(ctx.phase),
+        }
+    return task.check_success(ctx)

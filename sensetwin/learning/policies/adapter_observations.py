@@ -182,6 +182,12 @@ class _ObservationsMixin:
         target_device = getattr(self.model, "device", None) or getattr(env, "device", "cpu")
 
         for name in self.sensor_groups:
+            native = getattr(env, "sensed_group", None)
+            if callable(native):
+                value = native(name)
+                if value is not None:
+                    arrays[name] = value
+                    continue
             declared = groups.get(name)
             if declared is not None:
                 observed = tuple(str(view) for view in declared.terms)
@@ -223,10 +229,13 @@ class _ObservationsMixin:
             num_envs = int(env.num_envs)
 
             if live_sensed_cache is None:
-                mods_list = ["rgb"]
+                mods_list: list[str] = []
                 if any(g in self.sensor_groups for g in ("pointcloud_fused", "voxels", "depth")):
+                    mods_list.append("rgb")
                     mods_list.append("depth")
                 if "pointcloud" in self.sensor_groups:
+                    if "rgb" not in mods_list:
+                        mods_list.append("rgb")
                     mods_list.append("pointcloud")
                 live_sensed_cache = read_sensed(env, sensed_specs(env, modalities=tuple(mods_list)))
 

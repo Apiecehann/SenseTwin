@@ -10,6 +10,8 @@ Read [pointcloud-capture.md](pointcloud-capture.md) for the concurrency and rete
 
 Environments use `sensors.vision.camera_frames` when scene construction must read a named camera; they do not import replay or visualization tooling. Live viewer selection belongs to `sim.visualizers`, while replay rendering remains a top-level learning consumer.
 
+The 26 Sim2Real Bench tasks use one native `BenchmarkEnv` and `BenchmarkEnvCfg` contract. Its scene is one `InteractiveSceneWarp` with `num_envs` worlds; it exposes model observations, batch actions, per-environment reset and success records through the same surface as every other task. The Bench collector and evaluator consume that environment rather than constructing their own scene loop.
+
 ## Incoming Connections
 
 Runtime supplies a task identifier, a typed task configuration, process-level simulation settings, a reset seed, and controller actions. Scene assembly selects and composes content through `envs.scenes`; task packages own their MDP, success predicate, observations, and task-specific physical bindings.
@@ -19,3 +21,5 @@ Runtime supplies a task identifier, a typed task configuration, process-level si
 Environments return observations, rewards, termination information, sensor entities and readings, and task success outcomes. Runtime adapts these live values into metrics, diagnostics, and recording rows. Environments do not write run archives.
 
 Read [scenes.md](scenes.md) for the scene boundary.
+
+Read [sim2real_bench/README.md](sim2real_bench/README.md) for the batch execution contract shared by Bench collection and policy evaluation.

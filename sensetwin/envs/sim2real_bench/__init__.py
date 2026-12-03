@@ -27,4 +27,16 @@ def tasks_by_track() -> dict[str, list[object]]:
     }
 
 
-__all__ = ["TRACK_NAMES", "all_tasks", "tasks_by_track"]
+__all__ = [
+    "TRACK_NAMES",
+    "all_tasks",
+    "benchmark_env_class",
+    "tasks_by_track",
+]
+
+
+def benchmark_env_class() -> type:
+    """Imports the native batch environment lazily."""
+    from sensetwin.envs.sim2real_bench.benchmark_env import BenchmarkEnv
+
+    return BenchmarkEnv

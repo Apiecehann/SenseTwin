@@ -435,6 +435,7 @@ class VisuoTactileSensor:
         scene: Any,
         force_n: float = 0.0,
         pad_forces: dict[str, float] | None = None,
+        env_index: int = 0,
     ) -> dict[str, Any]:
         pf = pad_forces or {}
         if self.robot_mode == "franka_robotiq":
@@ -442,7 +443,12 @@ class VisuoTactileSensor:
             bnames = list(art.body_names)
             li = bnames.index("left_pad")
             ri = bnames.index("right_pad")
-            poses = art.data.body_link_pose_w.torch[0].detach().cpu().numpy()
+            poses = (
+                art.data.body_link_pose_w.torch[env_index]
+                .detach()
+                .cpu()
+                .numpy()
+            )
             fl = float(pf.get("left", force_n))
             fr = float(pf.get("right", force_n))
             left = self._read_one_pad(
@@ -468,7 +474,12 @@ class VisuoTactileSensor:
             bnames = list(art.body_names)
             li = bnames.index("aloha_left_finger_link")
             ri = bnames.index("aloha_right_finger_link")
-            poses = art.data.body_link_pose_w.torch[0].detach().cpu().numpy()
+            poses = (
+                art.data.body_link_pose_w.torch[env_index]
+                .detach()
+                .cpu()
+                .numpy()
+            )
             fl = float(pf.get(f"{aname}_left", force_n))
             fr = float(pf.get(f"{aname}_right", force_n))
             l_rd = self._read_one_pad(

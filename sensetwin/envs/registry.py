@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Mapping
 
 from sensetwin.envs.audio_contents import AUDIO_CONTENTS_TASKS
@@ -137,11 +138,18 @@ def resolve_task_id(task_id: str) -> str:
 
 def task_ids() -> tuple[str, ...]:
     """Return all canonical registered SenseTwin task IDs."""
-    return tuple(sorted(TASKS))
+    return tuple(sorted(set(TASKS) | set(_benchmark_tasks())))
 
 
 def registration(task_id: str) -> TaskRegistration:
     canonical = resolve_task_id(task_id)
+    if canonical in _benchmark_tasks():
+        return TaskRegistration(
+            task_id=canonical,
+            family="sim2real_bench",
+            cfg_entry="benchmark",
+            env_entry="benchmark",
+        )
     try:
         return TASKS[canonical]
     except KeyError:
@@ -158,10 +166,25 @@ def _import(entry_point: str) -> Any:
 
 
 def load_cfg(task_id: str) -> Any:
+    task_id = resolve_task_id(task_id)
+    if task_id in _benchmark_tasks():
+        from sensetwin.envs.sim2real_bench.benchmark_config import (
+            benchmark_cfg,
+        )
+
+        task = _benchmark_tasks()[task_id]
+        return lambda: benchmark_cfg(task)
     return _import(registration(task_id).cfg_entry)
 
 
 def load_env(task_id: str) -> Any:
+    task_id = resolve_task_id(task_id)
+    if task_id in _benchmark_tasks():
+        from sensetwin.envs.sim2real_bench.benchmark_env import (
+            BenchmarkEnv,
+        )
+
+        return BenchmarkEnv
     return _import(registration(task_id).env_entry)
 
 
@@ -182,4 +205,20 @@ def register_all() -> tuple[str, ...]:
                 disable_env_checker=True,
                 kwargs={"env_cfg_entry_point": reg.cfg_entry},
             )
+    BenchmarkEnv = load_env("tac_06_credit_card_pos")
+    for task_id in _benchmark_tasks():
+        if task_id not in gym.registry:
+            gym.register(
+                id=task_id,
+                entry_point=BenchmarkEnv,
+                disable_env_checker=True,
+            )
+        registered.append(task_id)
     return tuple(sorted(set(registered)))
+
+
+@lru_cache(maxsize=1)
+def _benchmark_tasks() -> dict[str, Any]:
+    from sensetwin.envs.sim2real_bench import all_tasks
+
+    return dict(all_tasks())

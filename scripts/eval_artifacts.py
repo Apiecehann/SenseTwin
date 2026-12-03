@@ -86,6 +86,9 @@ def _summary_payload(
                 setup.args.chunk_execute_steps is None
             ),
         },
+        "num_envs": int(setup.cfg.scene.num_envs),
+        "waves": int(run.wave_index),
+        "model_plans": int(getattr(setup.controller, "plans", 0)),
         "episodes": len(run.trials),
         "successes": successes,
         "success_rate": round(
