@@ -130,7 +130,7 @@ import torch  # noqa: E402
 from sensetwin.config.settings import ConfigFileError
 from sensetwin.learning.export import Dataset, ExportError, READERS, read_dataset
 from sensetwin.runs import RunDir, RunInfo
-from sensetwin.learning.policies import ACTConfig, CAMERA_GROUP, CheckpointIdentity, DenoiserCfg, DiffusionConfig, DIFFUSION_SCHEDULES, EpochReport, MODEL_BUILDERS, MODEL_CONFIGS, ModelConfigFile, Normalizer, Samples, build_model, denoiser_names, evaluate, fit, read_model_config, samples_from, save_checkpoint
+from sensetwin.learning.policies import ACTConfig, CAMERA_GROUP, CheckpointIdentity, DenoiserCfg, DiffusionConfig, DIFFUSION_SCHEDULES, EpochReport, MODEL_BUILDERS, MODEL_CONFIGS, MODEL_POLICIES, ModelConfigFile, Normalizer, Samples, build_model, denoiser_names, evaluate, fit, read_model_config, samples_from, save_checkpoint
 
 from sensetwin.learning.trainer.train_task_args import ACT_FLAGS, ATTENTION_FLAGS, DEFAULT_CHUNK, DEFAULT_EPOCHS, DP_FLAGS, MODEL_FLAGS, MODEL_WIDTHS, _flags_given, refuse_budget, resolve_model
 from sensetwin.learning.trainer.train_task_data import budget_epochs, groups_of, read_samples, split_and_budget, steps_per_epoch
@@ -170,11 +170,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--model",
         default="act",
-        choices=sorted(MODEL_BUILDERS),
-        help="which model to train: 'act' (a transformer over the demonstrated chunk) or 'dp' (Diffusion Policy, a "
-        "denoiser over the action horizon - the published convolutional U-Net by default, a transformer with "
-        "--denoiser vit). The checkpoint records the word, so the evaluation stage is not told it. A flag of the other "
-        "model is refused rather than ignored",
+        choices=MODEL_POLICIES,
+        help="which declared policy to select. Local models are trained; "
+        "'pi05' is remote and is refused with --policy-config guidance. "
+        "The checkpoint records the local model word, so evaluation is "
+        "not told it",
     )
     parser.add_argument(
         "--model-config",

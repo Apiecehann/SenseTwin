@@ -109,52 +109,131 @@ def refuse_budget(args: argparse.Namespace) -> int | None:
     return None
 
 
-def resolve_model(argv: list[str] | None, args: argparse.Namespace) -> tuple[str, ModelConfigFile | None] | int:
-    # A flag of the other model is refused rather than ignored: `--diffusion-steps` is a denoiser's and `--dim-feedforward`
-    # a transformer's, and a run that stated one of them under the other model would be a setting that never landed - the
-    # kind of silence a training run cannot afford, because the number it reports would be for a configuration nobody
-    # wrote down. `--hidden-dim` and everything around the data are shared and are not in either list.
+def resolve_model(
+    argv: list[str] | None,
+    args: argparse.Namespace,
+) -> tuple[str, ModelConfigFile | None] | int:
     given = _flags_given(argv)
-    # The model is named the same way a task is: by a word, or by a file that names its own. The two are refused rather
-    # than merged, so a run cannot state an architecture twice and have one of the two statements quietly win.
-    model_file = None
-    if args.model_config is not None:
-        clash = sorted(given & set(MODEL_FLAGS))
-        if clash:
-            print(
-                f"--model-config {args.model_config} states the model, and {clash} state"
-                f"{'s' if len(clash) == 1 else ''} it too; a run that cannot agree with itself about what it is "
-                f"training is refused rather than ordered",
-                file=sys.stderr,
-            )
-            return 3
-        try:
-            model_file = read_model_config(args.model_config)
-        except ConfigFileError as exc:
-            print(f"{exc}", file=sys.stderr)
-            return 3
-        print(f"[train] model file {model_file.path} -> {model_file.model}")
-    model = model_file.model if model_file is not None else str(args.model)
-    if model == "act":
-        owners = set(DP_FLAGS)
-    elif model in ("dp", "dp3"):
-        owners = set(ACT_FLAGS)
-        if str(args.denoiser) != "unet":
-            owners -= set(ATTENTION_FLAGS)
-    elif model == "ode":
-        owners = set(ACT_FLAGS) | {"--diffusion-steps", "--diffusion-inference-steps", "--diffusion-schedule"}
-        if str(args.denoiser) != "unet":
-            owners -= set(ATTENTION_FLAGS)
-    else:  # vla_wam
-        owners = set(DP_FLAGS) | {"--dim-feedforward", "--enc-layers", "--dec-layers", "--latent-dim", "--kl-weight"}
-    stray = sorted(given & owners)
-    if stray:
-        owner = "ACT" if model != "act" else "Diffusion Policy"
-        print(
-            f"--model {model}: {stray} configure{'s' if len(stray) == 1 else ''} {owner}, which this run is not "
-            f"training; a setting that would never land is refused rather than ignored, and the other model's settings "
-            f"are the ones its own flags name",
-            file=sys.stderr,
-        )
+    model_file = _read_model_file(args, given)
+    if isinstance(model_file, int):
+        return model_file
+    return _resolve_named_model(model_file, args, given)
+
+
+def _resolve_named_model(
+    model_file: ModelConfigFile | None,
+    args: argparse.Namespace,
+    given: set[str],
+) -> tuple[str, ModelConfigFile | None] | int:
+    model = _model_word(model_file, args)
+    if model == "pi05":
+        return _refuse_pi05_training()
+    if _refuse_foreign_flags(model, str(args.denoiser), given):
         return 3
     return model, model_file
+
+
+def _model_word(
+    model_file: ModelConfigFile | None,
+    args: argparse.Namespace,
+) -> str:
+    if model_file is not None:
+        return model_file.model
+    return str(args.model)
+
+
+def _read_model_file(
+    args: argparse.Namespace,
+    given: set[str],
+) -> ModelConfigFile | int | None:
+    if args.model_config is None:
+        return None
+    clash = sorted(given & set(MODEL_FLAGS))
+    if clash:
+        return _refuse_model_file_clash(args, clash)
+    return _load_model_file(args)
+
+
+def _refuse_model_file_clash(
+    args: argparse.Namespace,
+    clash: list[str],
+) -> int:
+    print(
+        f"--model-config {args.model_config} states the model, and "
+        f"{clash} state{_plural(clash)} it too; a run that cannot agree "
+        "with itself about what it is training is refused rather than "
+        "ordered",
+        file=sys.stderr,
+    )
+    return 3
+
+
+def _load_model_file(args: argparse.Namespace) -> ModelConfigFile | int:
+    try:
+        model_file = read_model_config(args.model_config)
+    except ConfigFileError as exc:
+        print(f"{exc}", file=sys.stderr)
+        return 3
+    print(f"[train] model file {model_file.path} -> {model_file.model}")
+    return model_file
+
+
+def _refuse_pi05_training() -> int:
+    print(
+        "--model pi05: Pi0.5 is served through an external OpenPI "
+        "server and is not trained locally; use "
+        "scripts/eval.py --policy-config <file> or "
+        "scripts/deploy_real.py --policy-config <file>",
+        file=sys.stderr,
+    )
+    return 3
+
+
+def _refuse_foreign_flags(
+    model: str,
+    denoiser: str,
+    given: set[str],
+) -> bool:
+    stray = sorted(given & _foreign_owners(model, denoiser))
+    if not stray:
+        return False
+    owner = "ACT" if model != "act" else "Diffusion Policy"
+    print(
+        f"--model {model}: {stray} configure{_plural(stray)} {owner}, "
+        "which this run is not training; a setting that would never "
+        "land is refused rather than ignored, and the other model's "
+        "settings are the ones its own flags name",
+        file=sys.stderr,
+    )
+    return True
+
+
+def _plural(values: list[str]) -> str:
+    if len(values) == 1:
+        return "s"
+    return ""
+
+
+def _foreign_owners(model: str, denoiser: str) -> set[str]:
+    owners = {
+        "act": set(DP_FLAGS),
+        "dp": set(ACT_FLAGS),
+        "dp3": set(ACT_FLAGS),
+        "ode": set(ACT_FLAGS)
+        | {
+            "--diffusion-steps",
+            "--diffusion-inference-steps",
+            "--diffusion-schedule",
+        },
+        "vla_wam": set(DP_FLAGS)
+        | {
+            "--dim-feedforward",
+            "--enc-layers",
+            "--dec-layers",
+            "--latent-dim",
+            "--kl-weight",
+        },
+    }[model]
+    if model in ("dp", "dp3", "ode") and denoiser != "unet":
+        owners.difference_update(ATTENTION_FLAGS)
+    return owners

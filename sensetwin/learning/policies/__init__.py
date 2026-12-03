@@ -7,7 +7,7 @@ reads the observation groups the model was built for and predicts a chunk;
 :class:`~policy.chunk_execution.ActionPrefixExecutor` executes its first ``N``
 steps before the next prediction.
 
-**Two models are built.** :class:`~policy.act.ACTPolicy` is a conditional VAE over the demonstrated action chunk, with a
+**The local models are trained here.** :class:`~policy.act.ACTPolicy` is a conditional VAE over the demonstrated action chunk, with a
 transformer that answers one observation with ``chunk_size`` actions in one forward pass;
 :class:`~policy.diffusion.DiffusionPolicy` learns the noise a demonstrated chunk was corrupted with and answers one
 observation by denoising noise back into a chunk over a ladder of steps, through a **denoiser** the configuration names —
@@ -16,9 +16,8 @@ the published convolutional U-Net, which is the default, or a transformer over t
 :mod:`export` wrote — the loop is one loop and the model is what says what its loss is made of
 (:class:`~policy.interfaces.TrainablePolicy`) — and a trained one is a single file that
 :func:`~policy.checkpoint.load_policy` will refuse to load onto a task, a group list or a camera list it was not trained
-for. :data:`MODEL_POLICIES` still names pi0.5, and :func:`build_model` still refuses it rather than inventing it, because
-a stand-in for a named model is worse than a refusal: it steps, it logs, and every number it produces is attributed to a
-model that was never run.
+for. Pi0.5 is a third strategy backed by an external OpenPI server
+(:mod:`policy.pi05`); it has a model declaration and runtime adapter here, but no local weights or trainer.
 
 Two seams carry the study's independent variable - the observation set. The **dataset** records it
 (:mod:`export.readers`, `observation.state`), :func:`~policy.data.samples_from` selects it *by name*
@@ -60,12 +59,22 @@ from sensetwin.learning.policies.denoisers import DENOISERS, Denoiser, DenoiserC
 from sensetwin.learning.policies.diffusion import DIFFUSION_SCHEDULES, DiffusionConfig, DiffusionNet, DiffusionPolicy, GaussianDiffusion, diffusion_betas
 from sensetwin.learning.policies.dp3 import DP3Config, DP3Net, DP3Policy
 from sensetwin.learning.policies.ode_policy import ODE_SOLVERS, ODEConfig, ODENet, ODEPolicy
+from sensetwin.learning.policies.pi05 import (
+    PI05Config,
+    PI05_MODES,
+    OpenPiClientPool,
+    OpenPiServerConfig,
+    OpenPiTransport,
+    Pi05Policy,
+    WebSocketOpenPiTransport,
+    read_pi05_config,
+)
 from sensetwin.learning.policies.vla_wam import GatedCrossAttentionBlock, VLAWAMConfig, VLAWAMNet, VLAWAMPolicy
 from sensetwin.learning.policies.encoders import CAMERA_GROUP, ENCODERS, EncoderBlock, EncoderCfg, EncoderOutput, ResNetEncoder, SensorsCfg, TimmEncoder, build_encoder, encoder_names, register_encoder, resolve_encoder, sensed_arrays
 from sensetwin.learning.policies.images import IMAGENET_MEAN, IMAGENET_STD, image_tensor
 from sensetwin.learning.policies.interfaces import ModelPolicy, PolicyConfig, TrainablePolicy, as_action_chunk, observation_vector
 from sensetwin.learning.policies.normalize import MIN_STD, Normalizer
-from sensetwin.learning.policies.registry import MODEL_BUILDERS, MODEL_CONFIGS, MODEL_POLICIES, Policy, build_model, model_diagnostics, model_name
+from sensetwin.learning.policies.registry import MODEL_BUILDERS, MODEL_CONFIGS, MODEL_POLICIES, REMOTE_MODEL_BUILDERS, Policy, build_model, model_diagnostics, model_name
 from sensetwin.learning.policies.train import EpochReport, TrainingReport, evaluate, fit
 
 __all__ = [
@@ -84,6 +93,7 @@ __all__ = [
     "MODEL_CONFIGS",
     "MODEL_KEY",
     "MODEL_POLICIES",
+    "REMOTE_MODEL_BUILDERS",
     "SENSORS_KEY",
     "ACTConfig",
     "ACTPolicy",
@@ -103,10 +113,17 @@ __all__ = [
     "ODEConfig",
     "ODENet",
     "ODEPolicy",
+    "PI05Config",
+    "PI05_MODES",
+    "OpenPiClientPool",
+    "OpenPiServerConfig",
+    "OpenPiTransport",
+    "Pi05Policy",
     "GatedCrossAttentionBlock",
     "VLAWAMConfig",
     "VLAWAMNet",
     "VLAWAMPolicy",
+    "WebSocketOpenPiTransport",
     "EncoderBlock",
     "EncoderCfg",
     "EncoderOutput",
@@ -149,6 +166,7 @@ __all__ = [
     "model_name",
     "observation_vector",
     "read_model_config",
+    "read_pi05_config",
     "register_denoiser",
     "register_encoder",
     "reparametrize",

@@ -198,6 +198,11 @@ def save_checkpoint(
     else:
         record = identity if identity is not None else CheckpointIdentity()
     name = model_name(policy)
+    if name not in MODEL_BUILDERS:
+        raise ValueError(
+            f"{name!r} is served remotely and has no local checkpoint; "
+            "only locally trainable policies can be saved"
+        )
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     parameters = policy.state_dict() if weights is None else weights

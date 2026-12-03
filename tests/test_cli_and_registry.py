@@ -74,11 +74,19 @@ def test_policy_yaml_configs_exist_and_parse() -> None:
         "dp3_pointcloud.yaml",
         "multimodal_ode.yaml",
         "vla_wam_multirate.yaml",
+        "pi05_vision.yaml",
     ):
         p = CONFIGS_DIR / "policies" / name
         assert p.is_file()
         parsed = read_model_config(p)
-        assert parsed.model in ("act", "dp", "dp3", "ode", "vla_wam")
+        assert parsed.model in (
+            "act",
+            "dp",
+            "pi05",
+            "dp3",
+            "ode",
+            "vla_wam",
+        )
 
 
 @pytest.mark.parametrize(

@@ -74,7 +74,19 @@ def _summary_payload(
 ) -> dict[str, Any]:
     successes = sum(1 for trial in run.trials if trial["success"])
     return {
-        "checkpoint": str(setup.args.checkpoint),
+        "checkpoint": (
+            None
+            if setup.args.checkpoint is None
+            else str(setup.args.checkpoint)
+        ),
+        "policy_config": (
+            None
+            if setup.args.policy_config is None
+            else str(setup.args.policy_config)
+        ),
+        "policy_source": setup.source,
+        "model": getattr(setup.model, "MODEL_NAME", "unknown"),
+        "server": getattr(setup.model, "server_summary", None),
         "task": str(setup.args.task),
         "robot": str(setup.args.robot),
         "sensors": list(setup.model.sensors.encoder_summary()),

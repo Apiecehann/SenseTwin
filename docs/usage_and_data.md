@@ -144,6 +144,23 @@ with h5py.File("outputs/cubeplate_gelsight/dataset/franka_robotiq_gelsight.h5", 
 | `configs/policies/dp3_pointcloud.yaml` | Fused 3D Point Cloud (`(N, 6)` XYZRGB) + 3D Diffusion Policy (`DP3`) |
 | `configs/policies/multimodal_ode.yaml` | Continuous-time Multimodal Flow / `ODE-Policy` across vision, 3D (`pointnet`), touch (`tactile_cnn`) & audio (`audio_mel`) |
 | `configs/policies/vla_wam_multirate.yaml` | Multi-rate Vision-Language-Action / World-Action Model (`VLA / WAM`) |
+| `configs/policies/pi05_vision.yaml` | Remote OpenPI Pi0.5, scene + wrist RGB, 8D absolute-joint actions |
+
+Pi0.5 is evaluated and deployed but is not trained by `scripts/train.py`. Start an OpenPI server with a matching Pi0.5 checkpoint, then pass the client preset to evaluation or deployment:
+
+```bash
+.venv/bin/python scripts/eval.py \
+  --policy-config configs/policies/pi05_vision.yaml \
+  --task SenseTwin-PegInsert-v0 --num-envs 4 --episodes 8
+
+.venv/bin/python scripts/deploy_real.py \
+  --policy-config configs/policies/pi05_vision.yaml \
+  --embodiment franka --dry-run
+```
+
+The first two camera names in `sensors.cameras` map to OpenPI's base and wrist image slots. The config defaults to `127.0.0.1:8000`, up to four concurrent websocket clients, a 20-step action horizon, and an 8D absolute-joint contract. Override the endpoint with `--openpi-host`, `--openpi-port`, and the prompt with `--prompt`; set `OPENPI_API_KEY` when the server requires authentication. `relative_joint`, `delta_joint`, and `delta_eef` parse as declarations but currently fail explicitly before connecting.
+
+The declaration is extracted from OpenTacBench's `pi05_insert_usb_sim_abs_joint_vision_lora` entry: `pi05=True`, `action_horizon=20`, `discrete_state_input=False`, `paligemma_variant="gemma_2b_lora"`, and `action_expert_variant="gemma_300m_lora"`. OpenPI must own the matching weights and normalization statistics; SenseTwin remains the websocket client. For OpenTacBench's five-step replanning cadence, pass `--chunk-execute-steps 5` instead of the default `ceil(20 / 2)`.
 
 ### Action-Chunk Execution
 

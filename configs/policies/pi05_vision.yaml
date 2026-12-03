@@ -1,0 +1,28 @@
+# OpenPI pi0.5 vision policy extracted from OpenTacBench.
+# The model weights are served by OpenPI; SenseTwin is the client.
+model: pi05
+chunk_size: 20
+state_group: policy
+state_dim: 8
+action_dim: 8
+control_mode: abs_joint
+prompt: "pick and insert the USB"
+image_size: 224
+gripper_max_m: 0.039
+
+sensors:
+  cameras: [scene, wrist]
+
+server:
+  host: 127.0.0.1
+  port: 8000
+  api_key_env: OPENPI_API_KEY
+  max_parallel_requests: 4
+  connect_timeout_s: 10
+  request_timeout_s: 30
+  close_timeout_s: 10
+
+upstream_variant: pi05
+paligemma_variant: gemma_2b_lora
+action_expert_variant: gemma_300m_lora
+discrete_state_input: false
