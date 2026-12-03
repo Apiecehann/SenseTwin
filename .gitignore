@@ -43,7 +43,7 @@ assets/models/daily-manipulation/*
 /tools/clatter/obj/
 
 # Local experiment outputs, run logs, rendered videos, datasets, and downloaded foundation weights
-runs/
+/runs/
 /outputs/
 /videos/
 /models/

@@ -6,7 +6,7 @@ The first refactor keeps old Python import paths as explicit forwarding files. A
 |---|---|
 | `sensetwin.sim.deps.*` | `sensetwin.sim.install.*`, `sensetwin.sim.backends.*`, `sensetwin.content.*`, `sensetwin.envs.*`, `sensetwin.sensors.*` |
 | `sensetwin.sim.runtime.*` | `sensetwin.runtime.*` and `sensetwin.sim.config` |
-| `sensetwin.sim.logger.*` | `sensetwin.runtime.runlog.*` |
+| `sensetwin.sim.logger.*` | `sensetwin.runs.*` |
 | `sensetwin.envs.runner.*` | `sensetwin.runtime.runner.*` |
 | `sensetwin.envs.env_scene` and `sensetwin.envs.scenery` | `sensetwin.envs.scenes.*` |
 | `sensetwin.envs.audio_contents.geometry`, `audio_motion.collide_geometry`, `audio_physical.place_geometry`, `audio_physical.tap_geometry`, `audio_soft.sheet_geometry`, `push.audio_geometry` | `sensetwin.content.audio_geometry.*` |

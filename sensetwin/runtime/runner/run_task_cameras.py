@@ -2,12 +2,12 @@
 
 from sensetwin.runtime.runner.run_task_camera_flags import (
     apply_camera_lens_flags,
+    parse_angle,
     parse_camera_flag,
     state_observed,
 )
 from sensetwin.runtime.runner.run_task_camera_resolution import (
     declared_cameras,
-    parse_angle,
     read_sensor_sheet,
     refuse_camera_video,
     report_lens_limits,

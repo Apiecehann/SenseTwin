@@ -1,0 +1,259 @@
+"""Command-line contract for the multimodal collection entry point."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+SINGLE_ENV_SONIC_TASKS: frozenset[str] = frozenset(
+    {
+        "SenseTwin-Sonic-Tap-v0",
+        "SenseTwin-Sonic-Collide-v0",
+        "SenseTwin-Sonic-Wipe-v0",
+        "SenseTwin-Sonic-SheetRub-v0",
+        "SenseTwin-Sonic-SheetFold-v0",
+        "SenseTwin-Sonic-SheetCrumple-v0",
+        "SenseTwin-Sonic-SheetDrag-v0",
+        "SenseTwin-Sonic-SoftCompress-v0",
+        "SenseTwin-Sonic-SoftStretch-v0",
+        "SenseTwin-Sonic-SoftTwist-v0",
+        "SenseTwin-Sonic-Latch-v0",
+        "SenseTwin-Sonic-Peel-v0",
+        "SenseTwin-Sonic-Tear-v0",
+        "SenseTwin-Sonic-Pour-v0",
+        "SenseTwin-Sonic-Fill-v0",
+        "SenseTwin-Sonic-Stir-v0",
+        "SenseTwin-Sonic-Slosh-v0",
+        "SenseTwin-Sonic-Shake-v0",
+        "SenseTwin-Sonic-GranularPour-v0",
+    }
+)
+
+_TASK_EXPERT_DEFAULTS: dict[str, tuple[str, int]] = {
+    "SenseTwin-PegInsert-v0": ("peg_scripted", 1350),
+    "SenseTwin-DrawerCycle-v0": ("drawer_scripted", 450),
+    "SenseTwin-HingeDoor-v0": ("audio_hinge", 450),
+    "SenseTwin-PushBlock-v0": ("push_scripted", 360),
+    "SenseTwin-SpringButton-v0": ("button_scripted", 360),
+    "SenseTwin-ThreadCycle-v0": ("thread_scripted", 600),
+    "SenseTwin-Bulb-v0": ("bulb_scripted", 600),
+    "SenseTwin-EggCarton-v0": ("eggs_scripted", 600),
+    "SenseTwin-SliceFruit-v0": ("fruit_scripted", 450),
+    "SenseTwin-IkeaTable-v0": ("ikea_scripted", 600),
+    "SenseTwin-HangMug-v0": ("daily_manipulation", 600),
+    "SenseTwin-ObstaclePickPlace-v0": (
+        "daily_manipulation",
+        600,
+    ),
+    "SenseTwin-ClothFold-v0": ("daily_cloth", 600),
+    "SenseTwin-Sonic-Collide-v0": ("audio_collide", 300),
+}
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Builds the public collector command-line parser."""
+    parser = argparse.ArgumentParser(
+        description=(
+            "Run any SenseTwin task on Lab-Real2Sim with full "
+            "multimodal sensing and export."
+        )
+    )
+    _add_task_arguments(parser)
+    _add_sensor_arguments(parser)
+    _add_export_arguments(parser)
+    _add_audio_arguments(parser)
+    return parser
+
+
+def resolve_controller_and_horizon(
+    task_id: str,
+    requested_control: str,
+    requested_steps: int | None,
+) -> tuple[str, int]:
+    """Resolves a task expert and horizon without changing CLI rules."""
+    from sensetwin.envs.registry import family_of, resolve_task_id
+
+    canonical = resolve_task_id(task_id)
+    default_control, default_steps = _task_defaults(
+        canonical,
+        family_of(canonical),
+    )
+    control = (
+        default_control
+        if requested_control == "auto"
+        else requested_control
+    )
+    steps = default_steps if requested_steps is None else requested_steps
+    return control, int(steps)
+
+
+def _task_defaults(
+    canonical: str,
+    family: str,
+) -> tuple[str, int]:
+    if canonical in _TASK_EXPERT_DEFAULTS:
+        return _TASK_EXPERT_DEFAULTS[canonical]
+    if family.startswith("audio_"):
+        return family, 360
+    return "scripted", 360
+
+
+def _add_task_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--list-tasks",
+        action="store_true",
+        help="List registered SenseTwin task IDs and exit.",
+    )
+    parser.add_argument(
+        "--task",
+        default="SenseTwin-PegInsert-v0",
+        help="Registered SenseTwin task ID.",
+    )
+    parser.add_argument(
+        "--robot",
+        default="franka_robotiq_gelsight",
+        help="Robot profile.",
+    )
+    parser.add_argument(
+        "--scenery",
+        default="lab-real2sim",
+        help="Scenery name (default: lab-real2sim).",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=Path("outputs/lab_real2sim_run"),
+        help="Output directory.",
+    )
+    parser.add_argument(
+        "--num-envs",
+        type=int,
+        default=1,
+        help="Parallel GPU environments per wave.",
+    )
+    parser.add_argument(
+        "--episodes",
+        type=int,
+        default=1,
+        help="Target number of recorded episodes.",
+    )
+    parser.add_argument(
+        "--max-steps",
+        type=int,
+        default=None,
+        help="Maximum control steps per wave.",
+    )
+    parser.add_argument(
+        "--only-success",
+        action="store_true",
+        help="Keep only succeeded episodes.",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Base random seed.",
+    )
+    from sensetwin.envs.controllers import CONTROLLERS
+
+    parser.add_argument(
+        "--controller",
+        default="auto",
+        choices=("auto", *CONTROLLERS),
+        help="Action controller ('auto' selects the task expert).",
+    )
+
+
+def _add_sensor_arguments(parser: argparse.ArgumentParser) -> None:
+    from sensetwin.sensors.presets import add_lab_sensor_args
+
+    add_lab_sensor_args(
+        parser,
+        default_width=400,
+        default_height=300,
+        include_toggles=True,
+    )
+
+
+def _add_audio_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--dub-audio",
+        action="store_true",
+        help="Run WorldSonus dubbing on episode 0.",
+    )
+    parser.add_argument(
+        "--audio-material",
+        default="plastic_hard_2",
+        help="Clatter/WorldSonus material key.",
+    )
+    parser.add_argument(
+        "--audio-mechanism",
+        default="impact",
+        help="Clatter/WorldSonus mechanism.",
+    )
+    parser.add_argument(
+        "--audio-prompt",
+        default=(
+            "A robotic arm grasps a plastic cube and places it onto "
+            "a plate on a matte laboratory workbench."
+        ),
+        help="Text prompt for WorldSonus audio.",
+    )
+
+
+def _add_export_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--fps-points",
+        type=int,
+        default=1024,
+        help="Fixed point count for FPS export.",
+    )
+    parser.add_argument(
+        "--voxel-size-mm",
+        type=float,
+        default=10.0,
+        help="Primary voxel size in millimetres.",
+    )
+    parser.add_argument(
+        "--voxel-fine-mm",
+        type=float,
+        default=8.0,
+        help="Fine voxel size in millimetres.",
+    )
+    parser.add_argument(
+        "--export-dense-voxel-h5",
+        action="store_true",
+        help="Embed dense voxels in tabular exports.",
+    )
+    parser.add_argument(
+        "--export-per-view-pc",
+        action="store_true",
+        help="Export per-view point-cloud streams.",
+    )
+    parser.add_argument(
+        "--skip-depth-h5",
+        action="store_true",
+        help="Omit raw depth maps from tabular exports.",
+    )
+    parser.add_argument(
+        "--save-3d-video",
+        action="store_true",
+        help="Render an episode-0 3D rollout video.",
+    )
+    parser.add_argument(
+        "--video-3d-stride",
+        type=int,
+        default=2,
+        help="Step stride for the 3D rollout video.",
+    )
+    parser.add_argument(
+        "--hdf5-compression",
+        default="lzf",
+        choices=("lzf", "none"),
+        help="Lossless HDF5 image compression.",
+    )
+    parser.add_argument(
+        "--no-zarr",
+        action="store_true",
+        help="Skip the duplicate Zarr export.",
+    )

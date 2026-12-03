@@ -17,8 +17,10 @@ from sensetwin.config.settings import ConfigFileError
 from sensetwin.sensors.vision.camera import camera_mounts
 from sensetwin.sensors.vision.rays import limitation
 from sensetwin.sensors.views import ViewsConfigFile, read_views_config
-
-
+from sensetwin.runtime.runner.run_task_camera_flags import (
+    apply_camera_lens_flags,
+    state_observed,
+)
 
 
 def resolve_cameras(
@@ -126,24 +128,6 @@ def state_only(cfg: Any, views: Sequence[str]) -> tuple[tuple[str, ...], tuple[s
     cfg.sensors.drop_kind("camera")
     return tuple(str(name) for name in views), declared_observe
 
-def parse_angle(text: str, name: str) -> float:
-    """Returns a field of view from a command line.
-
-    Args:
-        text: The flag's value.
-        name: What to call it in the refusal.
-
-    Returns:
-        The angle [deg].
-
-    Raises:
-        ValueError: If it is not a number. The lens' own rules — a positive angle, one the projection can represent —
-            are the lens' and not this parser's.
-    """
-    try:
-        return float(text)
-    except ValueError:
-        raise ValueError(f"{name} takes a field of view in degrees and was given {text!r}") from None
 
 def read_sensor_sheet(args: argparse.Namespace, config_file: Any) -> ViewsConfigFile | None | int:
     # The camera half is read here, before anything is built, for the same reason the task config is: a file that cannot

@@ -13,7 +13,8 @@ from sensetwin.envs.controllers import build_controller
 from sensetwin.envs.registry import load_env
 from sensetwin.runtime.plan import Wave
 from sensetwin.runtime.results import SlotResult
-from sensetwin.runtime.runlog import EpisodeRecord, MetricsRecorder
+from sensetwin.runs import EpisodeRecord, MetricsRecorder
+from sensetwin.runtime.execution import WaveExecution, WaveHooks
 from sensetwin.runtime.wave_actions import actions
 from sensetwin.runtime.wave_warnings import (
     horizon_warnings,
@@ -73,13 +74,26 @@ def prepare_wave(
 
 def run_loop(instance: Any, runtime: WaveRuntime) -> float:
     """Steps until every slot is done and closes the environment."""
-    started = time.perf_counter()
+    execution = WaveExecution(
+        runtime.env,
+        max_steps=instance.max_steps,
+        hooks=WaveHooks(
+            action=lambda: actions(runtime),
+            episode=lambda finished, _step: _record_finished(
+                instance,
+                runtime,
+                [finished],
+            ),
+            after_episodes=lambda _step: _mark_done(runtime),
+            done=lambda: all(runtime.done),
+        ),
+    )
     try:
-        _step_until_done(instance, runtime)
+        result = execution.run()
     finally:
-        wall_s = time.perf_counter() - started
         runtime.env.close()
-    return wall_s
+    runtime.steps = result.steps
+    return result.wall_s
 
 
 def slot_results(
@@ -139,24 +153,6 @@ def _wave_description(
             strict=True,
         )
     )
-
-
-def _step_until_done(instance: Any, runtime: WaveRuntime) -> None:
-    while (
-        not all(runtime.done)
-        and runtime.steps < instance.max_steps
-    ):
-        runtime.env.step(actions(runtime))
-        runtime.steps += 1
-        # Evaluate trial targets after the whole drain. Several environments
-        # often finish on the same step, and checking inside the batch would
-        # discard episodes the simulation has already produced.
-        _record_finished(
-            instance,
-            runtime,
-            runtime.env.drain_episodes(),
-        )
-        _mark_done(runtime)
 
 
 def _record_finished(

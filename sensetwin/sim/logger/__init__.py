@@ -2,4 +2,4 @@
 
 from sensetwin.compat import forward
 
-forward(globals(), "sensetwin.runtime.runlog")
+forward(globals(), "sensetwin.runs")

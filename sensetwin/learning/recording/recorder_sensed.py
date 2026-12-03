@@ -18,6 +18,10 @@ def sensed_path(key: str, field: str) -> str:
 def sensed_channels(specs) -> list[ChannelSpec]:
     result = []
     for key, spec in specs.items():
+        if spec.get("storage") == "frame":
+            raise ValueError(
+                f"{key}: frame sensors use the recording's camera path"
+            )
         shape = tuple(spec["shape"])
         if len(shape) < 1 or any(int(x) != x or x < 1 for x in shape):
             raise ValueError(f"{key}: sensed shape must have positive integer dimensions")
@@ -54,7 +58,7 @@ class SensedMixin:
                     raise RecordingError(f"{key}: expected dtype {spec['dtype']}, got {value.dtype}")
                 if value.shape != shape or not np.isfinite(value).all():
                     raise RecordingError(f"{key}.{name}: expected finite {shape}, got {value.shape}")
-                prepared[sensed_path(key, name)] = value.astype(np.float64).reshape(-1)
+                prepared[sensed_path(key, name)] = value.reshape(-1)
             times = np.asarray(sample["timing"])
             if np.any(times[:, 0] > times[:, 1] + 1e-5) or np.any(times[:, 1] > times[:, 2] + 1e-5):
                 raise RecordingError(f"{key}: acquisition/availability lies after the decision")

@@ -78,7 +78,7 @@ from sensetwin.learning.export.episode import ObservationBlock
 from sensetwin.learning.export.record import BatchStep
 from sensetwin.sensors.vision.camera import CAMERA_ENTITY_PREFIX, camera_entity_name, frames_from_sensor
 from sensetwin.sensors.views import read_views_config
-from sensetwin.runtime.runlog import EpisodeRecord, RunDir, RunInfo
+from sensetwin.runs import EpisodeRecord, RunDir, RunInfo
 from sensetwin.learning.recording.reader import Recording, read_recording, recording_path
 from sensetwin.learning.recording.recorder import RunRecorder
 from sensetwin.learning.recording.schema import ACTION_GRIPPER, ACTION_JOINT, ACTION_POSE, ENCODING_JPEG, FRAME_ENCODINGS, ROLE_OBSERVATION, ROLE_SCENE, STATE_GRIPPER, STATE_JOINT, STATE_POSE, RecordingError, observation_path, scene_path

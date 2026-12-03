@@ -10,4 +10,12 @@ Read [pointcloud-capture.md](pointcloud-capture.md) for the concurrency and rete
 
 Environments use `sensors.vision.camera_frames` when scene construction must read a named camera; they do not import replay or visualization tooling. Live viewer selection belongs to `sim.visualizers`, while replay rendering remains a top-level learning consumer.
 
-Read [entry.md](entry.md) for configuration and reset/step requests, [exit.md](exit.md) for observations and outcomes, and [scenes.md](scenes.md) for the scene boundary.
+## Incoming Connections
+
+Runtime supplies a task identifier, a typed task configuration, process-level simulation settings, a reset seed, and controller actions. Scene assembly selects and composes content through `envs.scenes`; task packages own their MDP, success predicate, observations, and task-specific physical bindings.
+
+## Outgoing Connections
+
+Environments return observations, rewards, termination information, sensor entities and readings, and task success outcomes. Runtime adapts these live values into metrics, diagnostics, and recording rows. Environments do not write run archives.
+
+Read [scenes.md](scenes.md) for the scene boundary.

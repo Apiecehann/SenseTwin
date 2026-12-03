@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from sensetwin.runtime.runlog import MetricsSummary, RunDir
+from sensetwin.runs import MetricsSummary, RunDir
 from sensetwin.runtime.plan import RunPlan
 
 __all__ = ["InstanceRun", "SlotResult", "WaveResult"]

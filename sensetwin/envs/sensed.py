@@ -1,6 +1,8 @@
 """The task's declared sensed arrays across RGB, 3D Depth/PointCloud/Voxel, GelSight Tactile, and Audio."""
 from __future__ import annotations
 
+from typing import Literal
+
 import numpy as np
 
 from sensetwin.sensors.audio.audio_sensor import audio_entity_name
@@ -14,6 +16,8 @@ CAMERA_MODALITIES = {
     "depth": ("depth", 2, "float32", "m,valid", "ray_distance"),
     "pointcloud": ("pointcloud", 4, "float32", "m,m,m,valid", "camera_opengl"),
 }
+SENSED_STORAGES = ("all", "frame", "scalar")
+FRAME_MODALITIES = ("rgb", "tactile_rgb")
 
 
 def simulation_time(env) -> float:
@@ -169,7 +173,17 @@ def _ee_speed_per_env(env) -> np.ndarray:
     return np.zeros((num_envs,), dtype=np.float32)
 
 
-def sensed_specs(env, *, modalities: tuple[str, ...] | None = None) -> dict[str, dict]:
+def sensed_specs(
+    env,
+    *,
+    modalities: tuple[str, ...] | None = None,
+    storage: Literal["all", "frame", "scalar"] = "all",
+) -> dict[str, dict]:
+    """Returns declared sensed arrays, optionally for one storage layer."""
+    if storage not in SENSED_STORAGES:
+        raise ValueError(
+            f"storage must be one of {SENSED_STORAGES}, got {storage!r}"
+        )
     sensors = env.cfg.sensors
     active_mods = tuple(sensors.modalities) if modalities is None else tuple(modalities)
     has_non_rgb = (
@@ -189,6 +203,7 @@ def sensed_specs(env, *, modalities: tuple[str, ...] | None = None) -> dict[str,
             result[f"{group}:{view}"] = {
                 "group": group, "source": view, "modality": modality,
                 "shape": [lens.height, lens.width, channels], "dtype": dtype,
+                "storage": "frame" if modality in FRAME_MODALITIES else "scalar",
                 "units": units, "coordinate_frame": frame, "privileged": False,
                 "lens": lens.to_dict(), "clock": "simulation_seconds",
                 "timing": ["acquired", "available", "decision", "valid"],
@@ -202,6 +217,7 @@ def sensed_specs(env, *, modalities: tuple[str, ...] | None = None) -> dict[str,
         result[f"tactile:{name}"] = {
             "group": "tactile", "source": name, "modality": "tactile_rgb",
             "shape": [h, w, 3], "dtype": "uint8",
+            "storage": "frame",
             "units": "sRGB", "coordinate_frame": "pad_local", "privileged": False,
             "clock": "simulation_seconds",
             "timing": ["acquired", "available", "decision", "valid"],
@@ -211,6 +227,7 @@ def sensed_specs(env, *, modalities: tuple[str, ...] | None = None) -> dict[str,
         result[f"tactile_depth:{name}"] = {
             "group": "tactile_depth", "source": name, "modality": "tactile_depth",
             "shape": [h, w, 1], "dtype": "float32",
+            "storage": "scalar",
             "units": "m", "coordinate_frame": "pad_local", "privileged": False,
             "clock": "simulation_seconds",
             "timing": ["acquired", "available", "decision", "valid"],
@@ -224,13 +241,20 @@ def sensed_specs(env, *, modalities: tuple[str, ...] | None = None) -> dict[str,
         result[f"audio:{name}"] = {
             "group": "audio", "source": name, "modality": "audio_mel",
             "shape": [n_mels, n_frames, 1], "dtype": "float32",
+            "storage": "scalar",
             "units": "log_mel", "coordinate_frame": "world_mic", "privileged": False,
             "clock": "simulation_seconds",
             "timing": ["acquired", "available", "decision", "valid"],
             "pose": "mic_to_world_position_m_quaternion_xyzw",
             "sampling": "causal_rolling_window",
         }
-    return result
+    if storage == "all":
+        return result
+    return {
+        key: spec
+        for key, spec in result.items()
+        if spec["storage"] == storage
+    }
 
 
 def read_sensed(env, specs: dict[str, dict] | None = None) -> dict[str, dict]:

@@ -12,12 +12,13 @@ import argparse
 import sys
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 from sensetwin.config.settings import ConfigFileError
 from sensetwin.learning.export import WRITERS, write_dataset
 from sensetwin.learning.export.config import DEFAULT_EXPORT, ExportConfigFile, read_export_config
 from sensetwin.learning.export.readers.recording import dataset_of
-from sensetwin.runtime.runlog import RunDir
+from sensetwin.runs import RunDir
 from sensetwin.learning.recording import RunRecorder, read_recording
 
 

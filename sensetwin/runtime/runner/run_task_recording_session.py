@@ -14,11 +14,15 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sensetwin.learning.export import ActionRepresentation, ActionSpace
-from sensetwin.runtime.runlog import RunDir, RunInfo
+from sensetwin.runs import RunDir, RunInfo
 from sensetwin.learning.policies import model_diagnostics
 from sensetwin.learning.recording import RecordingError, RunRecorder
 from sensetwin.runtime.diagnostics import DIAGNOSTIC_NAMES, MODEL_DIAGNOSTICS, Diagnostics
 from sensetwin.runtime.record import EpisodeRecorder
+from sensetwin.runtime.runner.run_task_recording_options import (
+    control_rate,
+    state_groups,
+)
 
 NONE_WORD = "none"
 """What a list-valued flag takes to mean "none at all" [-]: ``--diagnostics none``."""
@@ -158,7 +162,7 @@ def _open_run_recorder(
         identity=info.to_json_dict(),
         frame_encoding=args.video_encoding,
         diagnostics=analysis.channels,
-        sensors=sensed_specs(env),
+        sensors=sensed_specs(env, storage="scalar"),
     )
 
 

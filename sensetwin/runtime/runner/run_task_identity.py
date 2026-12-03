@@ -9,7 +9,7 @@ from typing import Any
 import sensetwin.assets as assets
 from sensetwin.envs.kit import plant_name
 from sensetwin.learning.export import ActionRepresentation, ActionSpace
-from sensetwin.runtime.runlog import RunInfo
+from sensetwin.runs import RunInfo
 
 
 def assets_report() -> dict:

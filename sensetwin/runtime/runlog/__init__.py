@@ -1,17 +1,5 @@
-"""Run directories, provenance and episode metrics."""
+"""Compatibility facade for :mod:`sensetwin.runs`."""
 
-from sensetwin.runtime.runlog.metrics import (
-    EpisodeRecord,
-    MetricsRecorder,
-    MetricsSummary,
-)
-from sensetwin.runtime.runlog.run import RunDir, RunInfo, code_revision
+from sensetwin.compat import forward
 
-__all__ = [
-    "EpisodeRecord",
-    "MetricsRecorder",
-    "MetricsSummary",
-    "RunDir",
-    "RunInfo",
-    "code_revision",
-]
+forward(globals(), "sensetwin.runs")

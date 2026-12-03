@@ -1,8 +1,12 @@
 # Runner
 
-Runner modules are grouped by one responsibility: argument parsing, camera resolution, trial planning, run setup, environment loop, recording lifecycle, and export.
+Runner modules are grouped by one responsibility: argument parsing, camera resolution, trial planning, run setup, environment lifecycle, recording, and export.
 
-The first boundary-isolation PR preserves the existing general runner, collection loop, and evaluation loop. A later behavior-convergence PR will introduce one execution loop and explicit seed policies without discarding these interfaces.
+`runtime.execution.WaveExecution` is the one control-step state machine. It owns the order from action selection through pre-step capture, environment step, post-step commit, draining, episode adaptation, and completion. Production run, collection, evaluation, and static-plan execution provide mode-specific hooks rather than parallel loops.
+
+`SimInstance` remains the public plan facade. Its wave methods delegate environment execution to the shared engine while preserving their existing signatures and result types.
+
+Collection and evaluation remain top-level CLI adapters. Their argument parsing, live setup, wave hooks, and artifact writing live in separate modules so the entrypoint only orchestrates a run and owns top-level cleanup.
 
 All three entry points now assign trial `i` the seed `start_seed + i`. Environment-level resets apply that seed directly, so changing wave width does not change a trial's layout.
 

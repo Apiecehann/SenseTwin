@@ -13,7 +13,7 @@ from sensetwin.envs.env import TaskEnv
 from sensetwin.sim.visualizers import viewer_cfg, viewer_url
 from sensetwin.runtime.instance import SimInstance
 from sensetwin.runtime.plan import RunPlan, TaskSlot
-from sensetwin.runtime.runlog import RunDir
+from sensetwin.runs import RunDir
 from sensetwin.runtime.runner.run_task_recording import control_rate
 from sensetwin.runtime.runner.run_task_trials import trial_budget
 from sensetwin.runtime.trials import TrialPlan

@@ -241,10 +241,15 @@ class EpisodeRecorder:
             scene_joint=self._state["scene_joint"],
         )
 
-    def _forward_action(self, target: torch.Tensor) -> Any:
+    def _forward_action(
+        self,
+        target: torch.Tensor,
+    ) -> np.ndarray | None:
+        """Evaluates the arm target while ignoring gripper columns."""
         if self.fk is None:
             return None
-        return self.fk.evaluate_numpy(target)
+        arm_target = target[:, list(self.arm_ids)]
+        return self.fk.evaluate_numpy(arm_target)
 
     def _observation_blocks(self) -> tuple[ObservationBlock, ...]:
         if not self.groups:

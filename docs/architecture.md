@@ -1,14 +1,21 @@
 # SenseTwin Architecture
 
-SenseTwin is organized by ownership. `runtime` owns the shared execution path. The canonical simulation, content, and environment boundaries are enforced by AST tests; CLI-oriented learning tooling that still imports runtime or environments is shown as transitional.
+SenseTwin is organized by ownership. `runtime` owns the shared execution path, and every production mode enters the same control-step state machine. The canonical dependencies are enforced by AST tests.
 
 ```mermaid
 flowchart TD
   CLI[scripts and console entry points] --> RUNTIME[runtime]
+  INSTANCE[SimInstance facade] --> ENGINE[WaveExecution]
+  RUNTIME --> ENGINE
   CLI --> TOOLING[learning trainer, video and visualization]
+  ENGINE --> ENVS
+  ENGINE --> POLICY
+  ENGINE --> REC
+  ENGINE --> RUNS
   RUNTIME --> ENVS[envs]
   RUNTIME --> POLICY[learning policies and export]
   RUNTIME --> REC[learning.recording]
+  RUNTIME --> RUNS[sensetwin.runs]
   RUNTIME --> ASSETS[assets]
   RUNTIME --> CONFIG[config]
   ENVS --> CONTENT[content]
@@ -16,6 +23,8 @@ flowchart TD
   ENVS --> SENSORS[sensors]
   ENVS --> ASSETS
   ENVS --> CONFIG
+  SENSORS --> MATH[math]
+  ROBOTS --> MATH
   CONTENT --> ASSETS
   CONTENT --> SIM[sim]
   ROBOTS --> ASSETS
@@ -23,8 +32,10 @@ flowchart TD
   SENSORS --> CONFIG
   SENSORS --> SIM
   SIM --> STACK[IsaacLab, Newton, Warp, OVRTX]
-  TOOLING -.transitional imports.-> RUNTIME
-  TOOLING -.transitional imports.-> ENVS
+  TOOLING --> RUNS
+  TOOLING -.allowed consumer imports.-> RUNTIME
+  REC -.forbidden.-> RUNTIME
+  POLICY -.forbidden.-> RUNTIME
   LEGACY[legacy import shims] -.forward.-> SIM
   LEGACY -.forward.-> RUNTIME
   LEGACY -.forward.-> REC
@@ -35,6 +46,8 @@ flowchart TD
 | Module | Owns |
 |---|---|
 | `sensetwin.config` | Typed loading of YAML settings without importing tasks, policies, or simulation. |
+| `sensetwin.math` | Batched numerical primitives shared by sensors and robots. |
+| `sensetwin.runs` | Run identity, run-directory artefacts, and episode metrics. |
 | `sensetwin.assets` | Asset manifests, cache state, and path resolution. |
 | `sensetwin.sim` | Dependency installation, runtime probing, process-level simulation configuration, physics and rendering backends, and Stage lifecycle. |
 | `sensetwin.content` | Reusable procedural USD, scene decoration, object appearance, and geometry generation. |
@@ -44,7 +57,7 @@ flowchart TD
 | `sensetwin.runtime` | CLI adaptation, run plans, trial assignment, environment lifecycle, diagnostics, recording adapters, and run logs. |
 | `sensetwin.learning.recording` | Archive schema, writers, readers, and persistent data formats, without live environment access. |
 
-The architecture tests currently enforce three hard rules: canonical simulation code does not import higher layers, content does not select tasks or execute runs, and environments do not import runtime. Learning trainer, video, and visualization packages remain top-level CLI consumers and are not yet part of the canonical downward-only graph.
+The architecture tests enforce five hard rules: canonical simulation code does not import higher layers, content does not select tasks or execute runs, environments do not import runtime, `learning.recording` and `learning.policies` do not import runtime, and sensors do not import robots. Trainer, video, and visualization remain top-level CLI consumers allowed to use runtime interfaces.
 
 ## Control Flow
 
@@ -52,16 +65,20 @@ The architecture tests currently enforce three hard rules: canonical simulation 
 sequenceDiagram
   participant CLI as scripts
   participant RT as runtime
+  participant EX as WaveExecution
   participant SIM as sim
   participant ENV as envs
   participant STORE as learning.recording
+  participant RUNS as runs
   CLI->>RT: parse arguments and build a run plan
   RT->>SIM: boot dependencies and apply InstanceCfg
   RT->>ENV: build the selected task and scene
   loop control step
-    RT->>ENV: controller action and environment step
+    EX->>ENV: controller action and pre-step capture
+    EX->>ENV: environment step and post-step commit
     ENV-->>RT: observations, sensors, outcomes
-    RT->>STORE: adapted recording rows and frames
+    EX->>STORE: adapted recording rows and frames
+    EX->>RUNS: episode metrics and run artefacts
   end
 ```
 
@@ -86,7 +103,7 @@ flowchart LR
   O --> T[datasets and policies]
 ```
 
-Simulation diagnostics are derived from the same captured state as their `TactileFrame`; they are never reconstructed by a second simulation read. The real path has no simulated depth, marker geometry, or metrics. Existing RGB and depth dataset keys remain unchanged.
+Simulation diagnostics are derived from the same captured state as their `TactileFrame`; they are never reconstructed by a second simulation read. The real path has no simulated depth, marker geometry, or metrics. Camera and tactile colour frames use the frame storage path once; only numeric channels enter the recorder's sensed schema. Existing RGB and depth dataset keys remain unchanged.
 
 ## Compatibility
 
