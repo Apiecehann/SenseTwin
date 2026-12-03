@@ -68,7 +68,10 @@ def _prepare_aloha_arm_xml(dst_dir: Path) -> Path:
     elif mesh_dst.is_dir():
         shutil.rmtree(mesh_dst)
     src_assets = OPT_ASSETS_DIR if OPT_ASSETS_DIR.is_dir() else (SRC_DIR / "assets")
-    mesh_dst.symlink_to(src_assets)
+    try:
+        mesh_dst.symlink_to(src_assets)
+    except OSError:
+        shutil.copytree(src_assets, mesh_dst)
 
     tree = ET.parse(SRC_DIR / "aloha.xml")
     root = tree.getroot()

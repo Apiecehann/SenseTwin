@@ -72,6 +72,10 @@ def _soft_pad_forces_6d(env) -> np.ndarray:
 def _contact_force_per_env(env) -> np.ndarray:
     """Read total net contact force norm [N] per environment (rigid ContactSensor + VBD soft pads)."""
     num_envs = int(env.num_envs)
+    native = getattr(env, "contact_force_per_env", None)
+    if callable(native):
+        values = _to_numpy(native())
+        return np.asarray(values, dtype=np.float32).reshape(num_envs)
     total = np.zeros((num_envs,), dtype=np.float32)
     try:
         if "contact" in env.scene.keys():

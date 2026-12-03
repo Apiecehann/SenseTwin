@@ -1,0 +1,198 @@
+"""Builds one batched Newton scene for a Sim2Real Bench task."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from isaaclab.sim import SimulationContext
+from isaaclab.sim.utils import get_current_stage
+from isaaclab_experimental.envs.interactive_scene_warp import (
+    InteractiveSceneWarp,
+)
+
+from sensetwin.envs.kit import bind_sensors, table_cfg
+from sensetwin.envs.sim2real_bench.aloha_workcell import (
+    ALOHA2_LEFT_BASE_POS,
+    ALOHA2_LEFT_BASE_YAW,
+    ALOHA2_RIGHT_BASE_POS,
+    ALOHA2_RIGHT_BASE_YAW,
+    ALOHA2_TABLE_POS,
+    ALOHA2_TABLE_SIZE,
+    install_aloha2_workcell,
+)
+from sensetwin.envs.sim2real_bench.harness import (
+    hide_sensor_guides,
+    make_aloha_cfg,
+    make_franka_robotiq_cfg,
+)
+from sensetwin.envs.sim2real_bench.mesh_kit import install_lab_studio
+from sensetwin.envs.sim2real_bench.servos import (
+    AlohaBimanualServo,
+    FrankaRobotiqServo,
+)
+from sensetwin.sim.backends import (
+    AssetBaseCfg,
+    DomeLightCfg,
+    InteractiveSceneCfg,
+    configclass,
+)
+
+
+def build_benchmark_scene(
+    task: Any,
+    cfg: Any,
+) -> tuple[Any, Any, Any]:
+    """Creates the simulation, batched scene and robot servo."""
+    variant_id = int(cfg.benchmark_variant_id)
+    entities = _entities(task, variant_id)
+    attrs = _base_attrs(task, cfg, entities)
+    annotations = {name: Any for name in attrs}
+    scene_cls = configclass(
+        type(
+            f"Scene_{task.task_id}",
+            (InteractiveSceneCfg,),
+            {"__annotations__": annotations, **attrs},
+        )
+    )
+    scene_cfg = scene_cls(
+        num_envs=int(cfg.scene.num_envs),
+        env_spacing=2.5,
+        replicate_physics=True,
+        clone_in_fabric=False,
+    )
+    bind_sensors(scene_cfg, cfg.sensors, update_period=1.0 / 30.0)
+    sim = SimulationContext(cfg.sim)
+    scene = InteractiveSceneWarp(scene_cfg)
+    scene.benchmark_entity_names = tuple(entities)
+    scene.benchmark_entity_cfgs = entities
+    scene.benchmark_variant_id = variant_id
+    _request_contact_attributes()
+    sim.reset()
+    scene.reset()
+    _initialise_contacts()
+    _reset_robot_targets(scene, task.robot_mode)
+    scene.write_data_to_sim()
+    sim.forward()
+    scene.update(0.0)
+    hide_sensor_guides(
+        sim.physics_manager.get_model(),
+        sim.physics_manager.get_state_0(),
+    )
+    _install_studio(task, scene)
+    servo = _servo(scene, task.robot_mode)
+    return sim, scene, servo
+
+
+def _entities(task: Any, variant_id: int) -> dict[str, Any]:
+    if task.build_entities_variant is not None:
+        return task.build_entities_variant(int(variant_id))
+    return task.build_entities()
+
+
+def _base_attrs(
+    task: Any,
+    cfg: Any,
+    entities: dict[str, Any],
+) -> dict[str, Any]:
+    table = table_cfg()
+    _configure_table(table, task.robot_mode)
+    attrs: dict[str, Any] = {
+        "table": table,
+        "light": AssetBaseCfg(
+            prim_path="/World/Light",
+            spawn=DomeLightCfg(
+                color=(0.92, 0.94, 0.98),
+                intensity=550.0,
+            ),
+        ),
+    }
+    if task.robot_mode == "franka_robotiq":
+        attrs["robot"] = make_franka_robotiq_cfg(
+            "{ENV_REGEX_NS}/Robot",
+            tactile=task.modality in ("tactile", "omni"),
+            tactile_type=_tactile_type(cfg),
+        )
+    else:
+        attrs["robot_left"] = make_aloha_cfg(
+            "{ENV_REGEX_NS}/RobotLeft",
+            ALOHA2_LEFT_BASE_POS,
+            ALOHA2_LEFT_BASE_YAW,
+            tactile=task.modality in ("tactile", "omni"),
+            tactile_type=_tactile_type(cfg),
+        )
+        attrs["robot_right"] = make_aloha_cfg(
+            "{ENV_REGEX_NS}/RobotRight",
+            ALOHA2_RIGHT_BASE_POS,
+            ALOHA2_RIGHT_BASE_YAW,
+            tactile=task.modality in ("tactile", "omni"),
+            tactile_type=_tactile_type(cfg),
+        )
+    attrs.update(entities)
+    return attrs
+
+
+def _configure_table(table: Any, robot_mode: str) -> None:
+    if robot_mode == "aloha_bimanual":
+        table.spawn.size = ALOHA2_TABLE_SIZE
+        table.init_state.pos = ALOHA2_TABLE_POS
+    else:
+        table.spawn.size = (0.96, 1.44, 0.05)
+        table.init_state.pos = (0.34, 0.0, -0.025)
+
+
+def _tactile_type(cfg: Any) -> str:
+    for entry in cfg.sensors.pad_entries():
+        if "xense" in str(entry.pad):
+            return "xense"
+    return "gelsight"
+
+
+def _servo(scene: Any, robot_mode: str) -> Any:
+    if robot_mode == "franka_robotiq":
+        return FrankaRobotiqServo(scene["robot"], dt=1.0 / 30.0)
+    return AlohaBimanualServo(
+        scene["robot_left"],
+        scene["robot_right"],
+        dt=1.0 / 30.0,
+    )
+
+
+def _reset_robot_targets(scene: Any, robot_mode: str) -> None:
+    names = (
+        ("robot",)
+        if robot_mode == "franka_robotiq"
+        else ("robot_left", "robot_right")
+    )
+    for name in names:
+        robot = scene[name]
+        robot.write_joint_state_to_sim(
+            robot.data.default_joint_pos,
+            robot.data.default_joint_vel,
+        )
+        robot.set_joint_position_target(robot.data.default_joint_pos)
+
+
+def _request_contact_attributes() -> None:
+    from isaaclab_newton.physics import NewtonManager
+
+    NewtonManager.request_extended_contact_attribute("force")
+    NewtonManager._report_contacts = True
+
+
+def _initialise_contacts() -> None:
+    from isaaclab_newton.physics import NewtonManager
+
+    NewtonManager._report_contacts = True
+    if NewtonManager.get_contacts().force is None:
+        NewtonManager._initialize_contacts()
+
+
+def _install_studio(task: Any, scene: Any) -> None:
+    stage = get_current_stage()
+    origin = scene.env_origins[0].tolist()
+    if task.robot_mode == "aloha_bimanual":
+        install_aloha2_workcell(stage, origin)
+    else:
+        install_lab_studio(stage, origin, robot_mode=task.robot_mode)
+    if task.post_scene_hook is not None:
+        task.post_scene_hook(stage)

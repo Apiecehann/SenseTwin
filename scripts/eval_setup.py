@@ -73,9 +73,12 @@ def _configure_task(
     num_envs: int,
 ) -> Any:
     from sensetwin.envs.registry import load_cfg
-    from sensetwin.sensors.presets import lab_real2sim_entries
 
     cfg = load_cfg(args.task)()
+    if "sim2real_bench" in tuple(cfg.meta.tags):
+        return _configure_benchmark(args, cfg, num_envs)
+    from sensetwin.sensors.presets import lab_real2sim_entries
+
     cfg.scene.num_envs = num_envs
     cfg.sim.render_interval = cfg.decimation
     use_default_scenery = (
@@ -104,6 +107,29 @@ def _configure_task(
         tactile_height=int(args.tactile_height),
     )
     return cfg
+
+
+def _configure_benchmark(
+    args: argparse.Namespace,
+    cfg: Any,
+    num_envs: int,
+) -> Any:
+    from sensetwin.envs.sim2real_bench import all_tasks
+    from sensetwin.envs.sim2real_bench.benchmark_config import (
+        benchmark_cfg,
+    )
+
+    task = all_tasks()[str(cfg.meta.task_id)]
+    return benchmark_cfg(
+        task,
+        num_envs=num_envs,
+        renderer=str(args.renderer),
+        width=int(args.width),
+        height=int(args.height),
+        tactile_type="gelsight" if "gelsight" in str(args.robot) else "xense",
+        device=str(args.device),
+        include_wrist=not args.no_wrist,
+    )
 
 
 def _load_policy(

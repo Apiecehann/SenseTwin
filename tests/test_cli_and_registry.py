@@ -15,8 +15,12 @@ from sensetwin.robots.profiles import ROBOTS
 def test_task_registry_exposes_clean_sensetwin_ids_and_excludes_charger() -> None:
     ids = task_ids()
     assert len(ids) >= 15
-    assert all(tid.startswith("SenseTwin-") for tid in ids)
+    assert all(
+        tid.startswith(("SenseTwin-", "3d_", "tac_", "aud_", "omni_"))
+        for tid in ids
+    )
     assert not any("Charger" in tid for tid in ids)
+    assert {"tac_06_credit_card_pos", "3d_01_buzz_wire"} <= set(ids)
     for expected in (
         "SenseTwin-PegInsert-v0",
         "SenseTwin-DrawerCycle-v0",
