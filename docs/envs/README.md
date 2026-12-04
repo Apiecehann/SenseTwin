@@ -10,6 +10,8 @@ Read [pointcloud-capture.md](pointcloud-capture.md) for the concurrency and rete
 
 Environments use `sensors.vision.camera_frames` when scene construction must read a named camera; they do not import replay or visualization tooling. Live viewer selection belongs to `sim.visualizers`, while replay rendering remains a top-level learning consumer.
 
+Task configurations compose SenseTwin's warp-native MDP terms. Before building a manager environment, the task layer asks `sim` to declare the `sensetwin` package root as a warp-native implementation source; this lets IsaacLab 3.0.0 adapt stable configuration structure without searching for duplicate terms in `isaaclab_experimental`.
+
 The 26 Sim2Real Bench tasks use one native `BenchmarkEnv` and `BenchmarkEnvCfg` contract. Its scene is one `InteractiveSceneWarp` with `num_envs` worlds; it exposes model observations, batch actions, per-environment reset and success records through the same surface as every other task. The Bench collector and evaluator consume that environment rather than constructing their own scene loop.
 
 ## Incoming Connections

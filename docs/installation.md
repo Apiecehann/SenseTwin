@@ -15,7 +15,7 @@ cd SenseTwin
 # Create virtual environment
 uv venv --python 3.12 .venv
 
-# Install Isaac Lab, cuRobo, PyTorch, Warp, Newton 1.6.0 & isolated USD converter (`uv run` syncs sensetwin editable)
+# Install Isaac Lab 3.0.0, cuRobo, PyTorch, Warp, Newton 1.6.1 & isolated USD converter
 uv run python scripts/setup_env.py --renderers ovrtx
 
 # Run independent post-install health check (must exit 0)
@@ -23,6 +23,8 @@ uv run python scripts/setup_env.py --check --renderers ovrtx
 ```
 
 > **Note on USD Conversion**: `scripts/setup_env.py` automatically creates an isolated converter environment inside `.venv/model-converters` so `usd-exchange` never conflicts with `usd-core` in the main simulation environment.
+
+The standard simulation path is kitless: the main environment uses `usd-core`, Newton and Warp and does not install or start Isaac Sim. OVRTX 0.5.1 and OVStage 0.2.1 are installed as the optional RTX runtime. IsaacLab 3.0.0 provides native multi-camera OVRTX support; SenseTwin's older multi-view adapter is not part of this migration and remains a known follow-up, so `newton_warp` is the supported smoke-test renderer in this release.
 
 ## 3. Asset Setup
 
