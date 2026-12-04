@@ -63,6 +63,21 @@ uvx --from huggingface_hub hf download Apiecehann/SenseTwin --repo-type dataset 
 
 ## 3. CLI Collection Recipes & Flags (`scripts/collect.py`)
 
+The resolved sensor block is part of dataset provenance, not a second training schema. Collection writes it into the dataset manifest's `source.sensor_config`; training copies that source into the checkpoint provenance; evaluation restores the block before constructing the environment. The existing `spec_hash` remains the final compatibility check.
+
+```mermaid
+flowchart LR
+    FLAGS["collect CLI + task defaults"] --> CFG["Resolved SensorsCfg"]
+    CFG --> SOURCE["Dataset source<br/>sensor_config"]
+    SOURCE --> CHECKPOINT["Checkpoint provenance"]
+    CHECKPOINT --> EVAL["eval environment"]
+    EVAL --> HASH{"spec_hash matches?"}
+    HASH -->|yes| RUN["closed-loop rollout"]
+    HASH -->|no| REFUSE["refuse mismatched task"]
+```
+
+Local checkpoint evaluation therefore does not reconstruct cameras from a second set of CLI defaults. `--width`, `--height`, modality toggles, tactile settings, and audio settings are still available, and their defaults now match collection, but recorded provenance takes precedence. Remote Pi0.5 evaluation has no collection provenance and uses the explicit evaluation scene flags.
+
 ```bash
 # High-res raytraced showcase + .ply 3D point clouds/voxels + 3D video + causal contact audio
 PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/collect.py \
@@ -91,6 +106,8 @@ PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/collect.py \
 | `--fps-points` | `1024` | Fixed point count `N` per frame in exported `(T, N, 6)` point clouds. |
 | `--export-dense-voxel-h5` | `False` | Also embed dense `(T, Vx, Vy, Vz, 4)` occupancy+RGB voxel grids in HDF5. |
 | `--save-3d-video` / `--dub-audio` | `False` | Render 3D PointCloud+Voxel MP4; `--dub-audio` invokes optional external `WORLDSONUS_ROOT` neural Foley. |
+
+The same sensor flags are accepted by local checkpoint evaluation. If a checkpoint was produced before `source.sensor_config` existed, evaluation falls back to those flags; use the values recorded by the collection run.
 
 ---
 

@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from scripts.lab_audio_args import add_lab_audio_args
+
 SINGLE_ENV_SONIC_TASKS: frozenset[str] = frozenset(
     {
         "SenseTwin-Sonic-Tap-v0",
@@ -181,24 +183,7 @@ def _add_audio_arguments(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="Run WorldSonus dubbing on episode 0.",
     )
-    parser.add_argument(
-        "--audio-material",
-        default="plastic_hard_2",
-        help="Clatter/WorldSonus material key.",
-    )
-    parser.add_argument(
-        "--audio-mechanism",
-        default="impact",
-        help="Clatter/WorldSonus mechanism.",
-    )
-    parser.add_argument(
-        "--audio-prompt",
-        default=(
-            "A robotic arm grasps a plastic cube and places it onto "
-            "a plate on a matte laboratory workbench."
-        ),
-        help="Text prompt for WorldSonus audio.",
-    )
+    add_lab_audio_args(parser)
 
 
 def _add_export_arguments(parser: argparse.ArgumentParser) -> None:
