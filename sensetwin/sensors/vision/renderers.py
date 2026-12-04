@@ -64,12 +64,14 @@ __all__ = [
     "LENS_RAYS",
     "LENS_RESAMPLE",
     "OVRTX_DATA_TYPES",
+    "OVRTX_OPTIONAL_DATA_TYPES",
     "RENDERERS",
     "RENDERER_ISAAC_SIM",
     "RENDERER_NEWTON_WARP",
     "RENDERER_OVRTX",
     "RENDERER_TYPES",
     "WARP_DATA_TYPES",
+    "WARP_OPTIONAL_DATA_TYPES",
     "RendererSpec",
     "check_data_types",
     "renderer_cfg_for",
@@ -136,6 +138,16 @@ IsaacLab 3.0.0 can author several OVRTX AOVs in one product. Depth, normals, mot
 a deliberate follow-up until their calibration and dataset contracts are tested against the native renderer.
 """
 
+OVRTX_OPTIONAL_DATA_TYPES: tuple[str, ...] = ("rgb_hdr",)
+"""Outputs OVRTX supports only when a camera explicitly asks for them [-].
+
+``rgb_hdr`` is used for the per-camera HDR recording diagnostic. It is not a
+default output because most runs train on the camera's LDR RGB signal.
+"""
+
+WARP_OPTIONAL_DATA_TYPES: tuple[str, ...] = ("rgb_hdr",)
+"""Optional Warp outputs beyond the RGB-D sensor pair [-]; currently HDR."""
+
 
 @dataclass(frozen=True, slots=True)
 class RendererSpec:
@@ -173,6 +185,7 @@ class RendererSpec:
     draws_appearance: str
     install: str | None
     data_types: tuple[str, ...]
+    optional_data_types: tuple[str, ...]
     why: str
     path: str = ""
 
@@ -241,6 +254,7 @@ RENDERERS: Mapping[str, RendererSpec] = {
         draws_appearance=APPEARANCE_TRACER,
         install=None,
         data_types=WARP_DATA_TYPES,
+        optional_data_types=WARP_OPTIONAL_DATA_TYPES,
         why="Newton's Warp ray tracer: drawn through the mount's own rays, shaded by the tracer's own light",
     ),
     RENDERER_OVRTX: RendererSpec(
@@ -250,6 +264,7 @@ RENDERERS: Mapping[str, RendererSpec] = {
         draws_appearance=APPEARANCE_STAGE,
         install="install_ovrtx_backend",
         data_types=OVRTX_DATA_TYPES,
+        optional_data_types=OVRTX_OPTIONAL_DATA_TYPES,
         why="Omniverse RTX: drawn through the camera prim's pinhole, shaded from the USD's own materials and lights",
         path="ovrtx",
     ),
@@ -260,6 +275,7 @@ RENDERERS: Mapping[str, RendererSpec] = {
         draws_appearance=APPEARANCE_STAGE,
         install=None,
         data_types=ISAAC_RTX_DATA_TYPES,
+        optional_data_types=(),
         why=(
             "Isaac Sim's RTX renderer: drawn through the camera prim inside a running app, shaded from the USD's own "
             "materials and lights, and the only RTX backend here that fills a depth plane"
@@ -441,9 +457,22 @@ def check_data_types(name: str, data_types: Sequence[str]) -> tuple[str, ...]:
     """
     spec = renderer_spec(name)
     asked = tuple(str(kind) for kind in data_types)
-    unsupported = [kind for kind in asked if kind not in spec.data_types]
+    supported = (*spec.data_types, *spec.optional_data_types)
+    unsupported = [kind for kind in asked if kind not in supported]
     if unsupported:
-        with_depth = ", ".join(f"{backend} ({', '.join(RENDERERS[backend].data_types)})" for backend in RENDERER_TYPES)
+        with_depth = ", ".join(
+            (
+                f"{backend} ("
+                + ", ".join(
+                    (
+                        *RENDERERS[backend].data_types,
+                        *RENDERERS[backend].optional_data_types,
+                    )
+                )
+                + ")"
+            )
+            for backend in RENDERER_TYPES
+        )
         raise ValueError(
             f"renderer {name!r} cannot produce {', '.join(unsupported)}: it produces {', '.join(spec.data_types)} for "
             f"one view. This tier's backends produce {with_depth} — and a frame with depth in it is what "

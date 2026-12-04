@@ -82,6 +82,8 @@ CAMERA_FIELDS: tuple[str, ...] = (
     "polynomial",
     "angular_limit_deg",
     "clipping_range",
+    "isp",
+    "record_hdr",
     "update_period",
 )
 """The fields a ``kind: camera`` entry states [-]: the backend it draws with, a whole mount (`docs/04-hardware` §13) and
@@ -234,8 +236,9 @@ class SensorKind:
     def frames(self, sensor: Any) -> Any:
         """Returns this kind's per-step read as the frame a recording stores.
 
-        What a *run* logs for a view of this kind, once per control step: a camera answers ``(rgb, depth)``, the two
-        arrays its renderer filled, and a pad answers one rgb picture of its own
+        What a *run* logs for a view of this kind, once per control step: a
+        camera answers a mapping of requested products, and a pad answers one
+        rgb picture of its own
         (:func:`hardware.sensors.tactile.pad_picture`). The read belongs to the kind because the kind is what a sensor
         *is*, so a caller resolves a view to its entity (:meth:`field`) and to its frame through the same row.
 
@@ -369,6 +372,12 @@ class SensorCfg:
         polynomial: Kannala-Brandt angular coefficients ``(k1..k4)``, for the fisheye modes only.
         angular_limit_deg: The widest angle from the optical axis this lens is modelled for [deg].
         clipping_range: The near and far planes of this camera's lens [m]; empty for the tier's own.
+        isp: How this camera applies IsaacLab PPISP: empty for disabled, a
+            USD discovery mode, an explicit
+            :class:`isaaclab_ppisp.PpispCfg`, or its file-compatible
+            mapping.
+        record_hdr: Whether to keep this camera's float32 pre-ISP HDR image
+            as an RRD diagnostic.
         bodies: Body-name expression the contact sensor senses, relative to the robot.
         history_length: Frames of contact-force history to keep [-].
         force_threshold: Force below which a contact is treated as no contact [N], or ``None`` for the raw force.
@@ -409,6 +418,8 @@ class SensorCfg:
     polynomial: tuple[float, ...] = ()
     angular_limit_deg: float | None = None
     clipping_range: tuple[float, ...] = ()
+    isp: Mapping[str, Any] | str | None = None
+    record_hdr: bool = False
     bodies: str = ""
     history_length: int = 0
     force_threshold: float | None = None

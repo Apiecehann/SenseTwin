@@ -165,7 +165,7 @@ def render_presentation(recording, cfg, env_type, *, out, rows, long_edge, crf, 
                             _draw_frames(env, sensors, types)
                     frames = _draw_frames(env, sensors, types)
                     for view, batch in frames.items():
-                        rgb = batch[int(entry["env"])]
+                        rgb = batch["rgb"][int(entry["env"])]
                         if hasattr(rgb, "cpu"):
                             rgb = rgb.cpu().numpy()
                         rgb = np.asarray(rgb, dtype=np.uint8)

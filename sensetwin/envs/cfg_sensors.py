@@ -188,6 +188,21 @@ class SensorsCfg:
         """
         return camera_mounts(self.camera_entries(), projection=self.projection, fov_deg=self.fov_deg)
 
+    def isp_requested(self) -> bool:
+        """Return whether any declared camera enables PPISP."""
+        return any(
+            entry.isp is not None and entry.isp != ""
+            for entry in self.camera_entries()
+        )
+
+    def hdr_views(self) -> tuple[str, ...]:
+        """Return camera names whose optional HDR diagnostic is enabled."""
+        return tuple(
+            entry.name
+            for entry in self.camera_entries()
+            if bool(entry.record_hdr)
+        )
+
     def observation(self, modality: str = "rgb") -> CameraObsCfg | None:
         """Returns the observation group this block declares, or ``None`` when it observes no camera.
 

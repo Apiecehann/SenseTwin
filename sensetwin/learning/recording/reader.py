@@ -44,7 +44,20 @@ from sensetwin.learning.recording.schema import ENCODING_JPEG, ENCODING_RAW, EPI
 
 __all__ = ["PAYLOAD_COLUMNS", "Recording", "read_recording", "recording_path"]
 
-from sensetwin.learning.recording.reader_align import KIND_OF_ENCODING, _aligned, _aligned_depth, _aligned_frames, _check_encoding, _events, _identity, _merge as _merge, _merge_many, _required, _timeline
+from sensetwin.learning.recording.reader_align import (
+    KIND_OF_ENCODING,
+    _aligned,
+    _aligned_depth,
+    _aligned_frames,
+    _aligned_hdr,
+    _check_encoding,
+    _events,
+    _identity,
+    _merge as _merge,
+    _merge_many,
+    _required,
+    _timeline,
+)
 from sensetwin.learning.recording.reader_handle import Recording
 from sensetwin.learning.recording.reader_sdk import PAYLOAD_COLUMNS, _Rows, _STEP_COLUMN, _bytes_of, _chunks, _decode, _kind_of, _shape_of, _steps
 
@@ -135,9 +148,11 @@ def read_recording(path: str | Path) -> Recording:
 
     images: dict[str, tuple[tuple[bytes, ...], ...]] = {}
     depth: dict[str, np.ndarray] = {}
+    hdr: dict[str, tuple[np.ndarray, ...]] = {}
     sizes: dict[str, tuple[int, int]] = {}
     for camera in schema.cameras:
         per_env: list[tuple[bytes, ...]] = []
+        hdr_per_env: list[np.ndarray] = []
         for env in range(schema.frame_envs):
             single = None if schema.frame_envs == 1 else env
             rgb_path = camera.rgb_path_for(single)
@@ -150,8 +165,16 @@ def read_recording(path: str | Path) -> Recording:
             depth_path = camera.depth_path_for(single)
             if depth_path is not None and depth_path in rows:
                 depth[camera.view] = _aligned_depth(rows, depth_path, steps, path)
+            hdr_path = camera.hdr_path_for(single)
+            if hdr_path is not None and hdr_path in rows:
+                hdr_per_env.append(_aligned_hdr(rows, hdr_path, steps, path))
+                recorded = rows[hdr_path].size
+                if recorded is not None:
+                    sizes.setdefault(camera.view, recorded)
         if per_env:
             images[camera.view] = tuple(per_env)
+        if hdr_per_env:
+            hdr[camera.view] = tuple(hdr_per_env)
     return Recording(
         path=path,
         schema=schema,
@@ -161,6 +184,7 @@ def read_recording(path: str | Path) -> Recording:
         events=_events(rows, path),
         images=images,
         depth=depth,
+        hdr=hdr,
         entities=tuple(sorted(list(rows) + list(texts))),
         sizes=sizes,
         row_index=row_index,

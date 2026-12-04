@@ -234,7 +234,10 @@ class ClothEnv(ManipulationTaskEnv):
             stable=0
             for warmup in range(48):
                 frames=draw_frames(self,sensors,{name:('rgb',) for name in sensors})
-                ready=all(np.asarray(frame).std()>5 for frame in frames.values())
+                ready=all(
+                    np.asarray(frame["rgb"]).std() > 5
+                    for frame in frames.values()
+                )
                 stable=stable+1 if ready else 0
                 if warmup>=11 and stable>=4:break
             else:raise RuntimeError('Towel cameras did not finish loading visible geometry')

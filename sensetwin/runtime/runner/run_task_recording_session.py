@@ -15,6 +15,8 @@ from typing import Any
 
 from sensetwin.learning.export import ActionRepresentation, ActionSpace
 from sensetwin.runs import RunDir, RunInfo
+from sensetwin.sensors.vision.camera import camera_entity_name
+from sensetwin.sensors.vision.isp import isp_summary
 from sensetwin.learning.policies import model_diagnostics
 from sensetwin.learning.recording import RecordingError, RunRecorder
 from sensetwin.runtime.diagnostics import DIAGNOSTIC_NAMES, MODEL_DIAGNOSTICS, Diagnostics
@@ -152,8 +154,9 @@ def _open_run_recorder(
         num_envs=args.num_envs,
         task=str(cfg.meta.description),
         observation_blocks=exporter.observation_blocks,
-        cameras=_camera_schema(built_views, keep_frames),
+        cameras=_camera_schema(env, built_views, keep_frames),
         lenses=_lens_schema(built_views, keep_frames, camera_lenses),
+        camera_isp=_camera_isp_schema(env, built_views, keep_frames),
         record_ee=exporter.fk is not None,
         scene_bodies=exporter.scene_bodies,
         scene_joints=exporter.scene_joints,
@@ -167,12 +170,37 @@ def _open_run_recorder(
 
 
 def _camera_schema(
+    env: Any,
     built_views: Sequence[str],
     keep_frames: bool,
 ) -> dict[str, tuple[str, ...]]:
     if not (keep_frames and built_views):
         return {}
-    return {view: ("rgb",) for view in built_views}
+    hdr_views = set(env.cfg.sensors.hdr_views())
+    return {
+        view: (
+            ("rgb", "rgb_hdr")
+            if view in hdr_views
+            else ("rgb",)
+        )
+        for view in built_views
+    }
+
+
+def _camera_isp_schema(
+    env: Any,
+    built_views: Sequence[str],
+    keep_frames: bool,
+) -> dict[str, dict[str, Any]]:
+    if not (keep_frames and built_views):
+        return {}
+    summaries: dict[str, dict[str, Any]] = {}
+    for view in built_views:
+        sensor = env.scene[camera_entity_name(view)]
+        summary = isp_summary(getattr(sensor.cfg, "isp_cfg", None))
+        if summary is not None:
+            summaries[view] = summary
+    return summaries
 
 
 def _lens_schema(
@@ -216,6 +244,11 @@ def start_recording(
             # this is the number the two steps can and must share.
             "geometry_hash": env.spec.geometry_hash(),
             "observation_groups": list(exporter.groups),
+            "camera_isp": {
+                camera.view: dict(camera.isp)
+                for camera in recording.schema.cameras
+                if camera.isp is not None
+            },
             # The whole task spec, which `spec.json` holds too, because a recording has to be able to say what its
             # cameras *were*: `spec.metadata.camera_mounts` is the only per-view statement of a camera's frame,
             # placement and lens in the file, and a reader that has to project a recorded pose back into a picture

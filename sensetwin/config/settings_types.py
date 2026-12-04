@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import types
+from collections.abc import Mapping as MappingABC
 from pathlib import Path
 from typing import Any, Mapping, Union, get_args, get_origin, get_type_hints
 
@@ -62,6 +63,9 @@ def _settle(cls: type, key: str, declared: Any, value: Any, source: str | Path, 
         if _is_config(declared):
             return _merge(declared, value, source, where)
         if declared is None:
+            hint_members = _members(_hint(cls, key))
+            if any(_fits(member, value) for member in hint_members):
+                return _annotated_value(cls, key, value, source, where)
             element = _annotated_block(cls, key, source, where)
             try:
                 fresh = element()
@@ -176,11 +180,14 @@ def _annotated_value(cls: type, key: str, value: Any, source: str | Path, where:
 
 
 def _typeable(member: Any) -> bool:
-    """Whether one annotation member is a type a file's value can be checked against [-]: the four scalars, a sequence
-    of values, or a block class."""
+    """Whether one annotation member is a type a file's value can be checked
+    against [-]: the four scalars, a sequence of values, a mapping whose
+    contents a later layer validates, or a block class.
+    """
     if member is bool or member is int or member is float or member is str:
         return True
-    return get_origin(member) in (tuple, list) or _is_config_class(member)
+    origin = get_origin(member)
+    return origin in (tuple, list, MappingABC) or _is_config_class(member)
 
 
 def _fits(member: Any, value: Any) -> bool:
@@ -199,6 +206,8 @@ def _fits(member: Any, value: Any) -> bool:
         return isinstance(value, (int, float)) and not isinstance(value, bool)
     if member is str:
         return isinstance(value, str)
+    if get_origin(member) is MappingABC:
+        return isinstance(value, Mapping)
     if get_origin(member) in (tuple, list):
         return isinstance(value, (list, tuple)) and not any(isinstance(item, Mapping) for item in value)
     return False

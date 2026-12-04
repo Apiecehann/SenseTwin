@@ -14,6 +14,7 @@ from sensetwin.sim.backends import CameraCfg, PinholeCameraCfg
 
 from sensetwin.sensors.vision.camera_mount import CameraMount, camera_entity_name, camera_orientation, camera_prim_path
 from sensetwin.sensors.vision.camera_resolve import camera_mounts
+from sensetwin.sensors.vision.isp import normalize_isp
 from sensetwin.sensors.kinds import CAMERA_FIELDS, ROLES, SensorCfg, SensorKind
 from sensetwin.sensors.vision.lens import LensModel, covering_pinhole, needs_resample
 from sensetwin.sensors.vision.renderers import LENS_RESAMPLE, RENDERER_NEWTON_WARP, WARP_DATA_TYPES, RendererSpec, check_data_types, renderer_cfg_for, renderer_spec
@@ -23,8 +24,9 @@ CAMERA_DATA_TYPES: tuple[str, ...] = WARP_DATA_TYPES
 """What a camera in this tier produces under its **default** renderer [-].
 
 Both, because that is the tier the task carries: an RGB-D camera pair is what a demonstration dataset is made of. The
-Newton Warp renderer also implements normals, albedo, HDR colour and instance segmentation, and none of those is asked
-for here: an output nobody reads costs a buffer and a kernel per frame.
+Newton Warp renderer also implements normals, albedo, HDR colour and instance
+segmentation; the default asks for none of them because an output nobody reads
+costs a buffer and a kernel per frame. `record_hdr` opts one camera into HDR.
 
 **A second backend produces less, and says so.** The pair is the *default* renderer's — ``newton_warp``'s — and the
 RTX backend an opt-in run may name produces colour alone, one output per render product. Which kinds a backend can
@@ -95,58 +97,59 @@ def _prim_optics(spec: RendererSpec, mount: CameraMount) -> LensModel:
         raise ValueError(f"camera {mount.name!r}: {exc}") from None
 
 
+def _camera_kinds(
+    spec: RendererSpec,
+    data_types: Sequence[str] | None,
+    record_hdr: bool,
+) -> tuple[str, ...]:
+    """Resolve default outputs and one camera's optional HDR request."""
+    kinds = spec.data_types if data_types is None else check_data_types(
+        spec.name,
+        data_types,
+    )
+    if record_hdr and "rgb_hdr" not in kinds:
+        return check_data_types(spec.name, (*kinds, "rgb_hdr"))
+    return tuple(kinds)
+
+
+def _camera_isp(kinds: Sequence[str], isp: Any) -> Any:
+    """Normalize PPISP and require the LDR RGB target it produces."""
+    isp_cfg = normalize_isp(isp)
+    if isp_cfg is not None and "rgb" not in kinds:
+        raise ValueError(
+            "PPISP produces the camera's LDR RGB signal, so rgb must be one "
+            "of the camera data types"
+        )
+    return isp_cfg
+
+
 def camera_cfg(
     mount: CameraMount,
     *,
     env_prim_path: str = "{ENV_REGEX_NS}",
     renderer: str = RENDERER_NEWTON_WARP,
     data_types: Sequence[str] | None = None,
+    isp: Any = None,
+    record_hdr: bool = False,
     update_period: float = CAMERA_UPDATE_PERIOD,
     renderer_cfg: object | None = None,
 ) -> CameraCfg:
     """Returns the upstream camera config for a mount, rendered by the named backend.
 
-    The transform becomes ``CameraCfg.offset`` and the lens becomes the ``PinholeCameraCfg`` on ``CameraCfg.spawn``.
-    **Which** lens that is depends on the backend, and it is the one thing this function decides for it: a backend that
-    is *handed* the mount's lens is authored with the mount's own two numbers — what a prim-reading backend would draw,
-    and what the tracer would fall back to if nobody installed the rays — while a backend that draws the prim and is
-    **resampled** into the mount's lens afterwards is authored with the covering pinhole
-    (:func:`~hardware.sensors.lens.covering_pinhole`), the narrowest pinhole that contains the mount's whole frame. A
-    centred, ideal pinhole *is* its own covering pinhole, so the shipped mounts are authored identically on both routes
-    and a run that names no lens is unaffected. A lens whose sensor samples past its own projection is built like any
-    other: the pixels it has no ray for are drawn black where the frame is read (the module docstring), not refused here.
-
-    **The offset is the mount's placement in the frame its bind names, and that is enough for everything but a levelled
-    mount.** The prim is a child of that frame (:func:`camera_prim_path`), so a relative placement is the whole story and
-    the sim composes the rest. An :data:`FRAME_ABSOLUTE` camera on a body is the one case where the local offset is not
-    constant — the bind's rotation enters it — so the offset authored here is the placement as if it were bolted, which
-    is the pose the prim starts at, and the pose it is *read* at is written before every read
-    (:func:`install_level`). Nothing draws the starting pose, because a frame is only produced by a read.
-
-    **Which backend, and it is a name rather than a branch.** ``renderer`` is one of
-    :data:`hardware.sensors.renderers.RENDERER_TYPES`; the spec behind that name decides the config this camera is
-    built with, the output kinds it may be asked for and the mounts it can be given, so a caller never asks "is this
-    the tracer?".
-
-    **The clipping planes are the mount's, because they are a property of where the lens sits.** A prim-reading backend
-    draws the body a mount is bolted inside unless the near plane starts past it, so the range is authored from
-    :attr:`CameraMount.clipping_range` rather than from a parameter here — a caller that could override it per *camera*
-    would be able to hand one backend the mount's own view and another the inside of its parent.
+    The mount becomes the upstream offset, spawn lens and clipping range.
+    A ray backend is given the mount lens; a prim backend is authored with
+    its covering pinhole and resampled while frames are read. The renderer
+    name selects the backend config and its supported output kinds.
 
     Args:
         mount: The mount to build a camera for.
         env_prim_path: The environment's prim path, before ``{ENV_REGEX_NS}`` expansion.
-        renderer: The backend's name [-]; see :mod:`hardware.sensors.renderers`. The default is the Warp ray tracer,
-            which is the backend this tier's numbers were measured with.
-        data_types: Output kinds to ask for [-], or ``None`` for the named backend's own
-            (:attr:`~hardware.sensors.renderers.RendererSpec.data_types`). A kind the backend cannot produce beside
-            the others is **refused**: the RTX backend resolves one output per render product, so asking it for colour
-            *and* depth is a depth plane of zeros rather than an error anywhere downstream.
-        update_period: Seconds between rendered frames [s], or ``None`` for the kind's own answer; see
-            :data:`CAMERA_UPDATE_PERIOD`.
-        renderer_cfg: An already-built renderer config [-] that wins over ``renderer``, for a caller that wants a field
-            the spec does not state (the tracer's ``max_distance``, the RTX backend's log file). ``None`` builds the
-            named backend's own.
+        renderer: The renderer backend's registered name.
+        data_types: Requested products, or ``None`` for the backend default.
+        isp: PPISP discovery mode, concrete config or file mapping.
+        record_hdr: Whether this camera also produces `rgb_hdr`.
+        update_period: Seconds between rendered frames [s].
+        renderer_cfg: An already-built camera renderer config.
 
     Returns:
         The camera config, ready to be placed in a scene.
@@ -156,7 +159,8 @@ def camera_cfg(
             that backend can produce.
     """
     spec = renderer_spec(renderer)
-    kinds = spec.data_types if data_types is None else check_data_types(renderer, data_types)
+    kinds = _camera_kinds(spec, data_types, record_hdr)
+    isp_cfg = _camera_isp(kinds, isp)
     near, far = mount.clipping_range
     optics = _prim_optics(spec, mount)
     return CameraCfg(
@@ -175,14 +179,10 @@ def camera_cfg(
         width=int(mount.width),
         height=int(mount.height),
         update_period=float(update_period),
-        # **Not the default, and the default is a camera that never moves.** Upstream reads the camera's pose once, when
-        # the sensor initializes, unless this is set — so a *body-mounted* camera without it renders the hand's pose at
-        # startup for the whole run: the view is right, the frames change (the arm moves through a fixed frame), and
-        # nothing in the image says the camera is not following. Measured on the wrist view: the pose read at
-        # initialization stands 1.25 m off the hand after the arm moves away from it. Set for both mounts rather than
-        # only the body-mounted one, because the flag is a property of the config and the read is one kernel over the
-        # camera count.
+        # A body-mounted camera must refresh its pose or it renders the
+        # startup hand position for the whole run.
         update_latest_camera_pose=True,
+        isp_cfg=isp_cfg,
         renderer_cfg=renderer_cfg_for(renderer) if renderer_cfg is None else renderer_cfg,
     )
 
@@ -222,15 +222,21 @@ class CameraKind(SensorKind):
         *,
         env_ids: tuple[int, ...] | None = None,
     ) -> Any:
-        """Returns one camera's ``(rgb, depth)`` for a control step: the tier's own read of a rendered frame.
+        """Returns one camera's requested product map for a control step.
 
         Imported inside the call rather than at module scope, because the two halves of the camera tier import each
         other: this row is what a task config's entries are typed against, and ``hardware.sensors.camera`` is what reads
         a built sensor.
         """
-        from sensetwin.sensors.vision.camera import frames_from_sensor
+        from sensetwin.sensors.vision.camera_products import (
+            camera_products_from_sensor,
+        )
 
-        return frames_from_sensor(sensor, env_ids=env_ids)
+        return camera_products_from_sensor(
+            sensor,
+            tuple(sensor.cfg.data_types),
+            env_ids=env_ids,
+        )
 
     def field(self, name: str) -> str:
         """Returns the scene entity one camera entry becomes: ``camera_<name>``.
@@ -279,6 +285,8 @@ class CameraKind(SensorKind):
         return camera_cfg(
             mount,
             renderer=str(entry.renderer or context.get("renderer", RENDERER_NEWTON_WARP)),
+            isp=entry.isp,
+            record_hdr=bool(entry.record_hdr),
             update_period=CAMERA_UPDATE_PERIOD if entry.update_period is None else float(entry.update_period),
         )
 

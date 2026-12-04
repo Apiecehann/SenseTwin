@@ -32,6 +32,8 @@ class Recording:
         images: View name to one entry per **recorded environment**, each a tuple of that environment's stored frames,
             one per row: JPEG bytes under ``jpeg``, the renderer's own ``height * width * 3`` bytes under ``raw``.
         depth: View name to ``(N, height, width)`` float32 metres, for the views that recorded depth.
+        hdr: View name to one float32 ``(N, height, width, 3)`` radiance
+            array per recorded environment, for diagnostic HDR products.
         entities: Every entity path the file holds, sorted — including any the schema does not name, which is what
             makes a recording a place to put an analysis' own channels.
         sizes: View name to ``(height, width)``, for the views whose frames come with a size — which is every view
@@ -52,6 +54,7 @@ class Recording:
         events: tuple[EpisodeEvent, ...],
         images: Mapping[str, tuple[bytes, ...]],
         depth: Mapping[str, np.ndarray],
+        hdr: Mapping[str, tuple[np.ndarray, ...]],
         entities: tuple[str, ...],
         sizes: Mapping[str, tuple[int, int]] | None = None,
         row_index: np.ndarray | None = None,
@@ -64,6 +67,7 @@ class Recording:
         self.events = events
         self.images = dict(images)
         self.depth = dict(depth)
+        self.hdr = dict(hdr)
         self.entities = entities
         self.sizes = dict(sizes or {})
         self.row_index = row_index
@@ -301,6 +305,34 @@ class Recording:
             raise RecordingError(f"decoding a recorded frame needs Pillow, which is not importable: {exc}") from exc
         with Image.open(io.BytesIO(blob)) as image:
             return np.asarray(image.convert("RGB"), dtype=np.uint8)
+
+    def hdr_frame(
+        self, view: str, index: int, env: int = 0
+    ) -> np.ndarray:
+        """Returns one row's float32 HDR radiance image."""
+        selected = self._env_hdr(view, env)
+        if not 0 <= index < len(selected):
+            raise RecordingError(
+                f"view {view!r} has {len(selected)} HDR row(s) and row "
+                f"{index} was asked for"
+            )
+        return selected[index]
+
+    def _env_hdr(
+        self, view: str, env: int
+    ) -> np.ndarray:
+        """Return one view's HDR rows for one recorded environment."""
+        images = self.hdr.get(view)
+        if images is None:
+            raise RecordingError(
+                f"this recording has no HDR images for view {view!r}; "
+                f"it has {sorted(self.hdr)}"
+            )
+        if not 0 <= int(env) < self.frame_envs:
+            raise RecordingError(
+                f"there is no recorded environment {env} in view {view!r}"
+            )
+        return images[int(env)]
 
     def frames(self, view: str, env: int = 0) -> Iterator[np.ndarray]:
         """Yields every row's frame of a view and one environment, in row order.

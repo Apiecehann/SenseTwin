@@ -26,6 +26,7 @@ from sensetwin.learning.recording.reader import Recording
 from sensetwin.learning.recording.recorder import RunRecorder
 from sensetwin.learning.recording.schema import ACTION_GRIPPER, ACTION_JOINT, ACTION_POSE, STATE_GRIPPER, STATE_JOINT, STATE_POSE, RecordingError, observation_path, scene_path, scene_joint_path, ROLE_SCENE_JOINT
 from sensetwin.learning.visualization.replay_render_reader import declared_views, observation_blocks_of, pose_bodies
+from sensetwin.sensors.vision.isp import isp_summary
 
 
 def camera_views_of(env: Any) -> tuple[str, ...]:
@@ -295,6 +296,16 @@ def replay(
         observation_blocks=blocks,
         cameras={view: data_types[view] for view in recorded},
         lenses=lenses,
+        camera_isp={
+            view: summary
+            for view, sensor in sensors.items()
+            if (
+                summary := isp_summary(
+                    getattr(sensor.cfg, "isp_cfg", None)
+                )
+            )
+            is not None
+        },
         record_ee=STATE_POSE in recording.channels,
         scene_bodies=bodies,
         scene_joints={c.name:c.names for c in recording.schema.channels if c.role==ROLE_SCENE_JOINT},
