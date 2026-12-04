@@ -1,6 +1,8 @@
 # Simulation Compatibility
 
-The first refactor keeps old Python import paths as explicit forwarding files. A single-owner shim forwards to one canonical module; a split shim maps each exported symbol to its canonical owner. Forwarded classes and functions retain object identity with their canonical definitions.
+Legacy Python import paths are deprecated explicit forwarding files. A single-owner shim forwards to one canonical module; a split shim maps each exported symbol to its canonical owner. Forwarded classes and functions retain object identity with their canonical definitions.
+
+Importing any forwarding module emits ``DeprecationWarning`` and exposes ``__deprecated__`` with the migration message and ``__replacement__`` with the canonical module. These markers apply automatically to every single-owner and split shim.
 
 | Legacy namespace | Canonical owner |
 |---|---|
@@ -13,4 +15,4 @@ The first refactor keeps old Python import paths as explicit forwarding files. A
 
 Split compatibility modules are `sensetwin.sim.deps.stage_audio` and `sensetwin.sim.deps.stage_tap`; their task-scene symbols delegate lazily to `sensetwin.envs.scenes.*`.
 
-Shims remain until a later PR proves zero in-repository callers, publishes the removal in release notes, and updates external migration guidance. Runtime behavior and forwarded object identity must not differ between a legacy path and its canonical destination.
+Deprecated shims remain until a later PR proves zero in-repository callers, publishes the removal in release notes, and updates external migration guidance. Runtime behavior and forwarded object identity must not differ between a legacy path and its canonical destination.

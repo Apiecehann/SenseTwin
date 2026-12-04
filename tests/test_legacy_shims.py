@@ -30,6 +30,10 @@ for legacy, canonical in json.loads(sys.argv[1]):
     except Exception as exc:
         issues.append(f"{legacy} -> {canonical}: import failed: {exc}")
         continue
+    if not getattr(legacy_module, "__deprecated__", False):
+        issues.append(f"{legacy} is not marked as deprecated")
+    if getattr(legacy_module, "__replacement__", None) != canonical:
+        issues.append(f"{legacy} does not name {canonical} as its replacement")
     names = canonical_module.__all__ if hasattr(
         canonical_module, "__all__"
     ) else [
@@ -127,7 +131,9 @@ def _canonical_for(path: Path) -> str | None:
             continue
         if not isinstance(call.func, ast.Name):
             continue
-        if call.func.id != "forward" or len(call.args) < 2:
+        if call.func.id not in {"forward", "forward_split"}:
+            continue
+        if len(call.args) < 2:
             continue
         target = call.args[1]
         if isinstance(target, ast.Constant):
