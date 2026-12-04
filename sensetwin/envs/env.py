@@ -227,8 +227,16 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
             render_mode: Gymnasium render mode.
             **kwargs: Forwarded to the environment base class.
         """
+        from sensetwin.sim.preflight import preflight_launch
         from sensetwin.sim.upstream import register_warp_roots
 
+        sensors = getattr(cfg, "sensors", None)
+        self.preflight = preflight_launch(
+            cfg,
+            requires_ppisp=bool(
+                getattr(sensors, "isp_requested", lambda: False)()
+            ),
+        )
         register_warp_roots("sensetwin")
         super().__init__(cfg, render_mode, **kwargs)
         self._validate_spec_against_runtime()

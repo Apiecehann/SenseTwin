@@ -44,6 +44,9 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
     """One scene containing independently seeded Bench worlds."""
 
     def __init__(self, cfg: Any) -> None:
+        from sensetwin.sim.preflight import preflight_launch
+
+        self.preflight = preflight_launch(cfg)
         self.cfg = cfg
         self.task = task_from_cfg(cfg)
         self.device = torch.device(cfg.sim.device)

@@ -24,7 +24,9 @@ uv run python scripts/setup_env.py --check --renderers ovrtx
 
 > **Note on USD Conversion**: `scripts/setup_env.py` automatically creates an isolated converter environment inside `.venv/model-converters` so `usd-exchange` never conflicts with `usd-core` in the main simulation environment.
 
-The standard simulation path is kitless: the main environment uses `usd-core`, Newton and Warp and does not install or start Isaac Sim. OVRTX 0.5.1 and OVStage 0.2.1 are installed as the optional RTX runtime. Multi-view OVRTX rendering uses IsaacLab 3.0.0's native per-camera render data and `render_batch()` submission; SenseTwin only bounds synchronous steps and serializes RTX context creation and destruction across processes.
+The standard simulation path is kitless: the main environment uses `usd-core`, Newton and Warp and does not install or start Isaac Sim. OVRTX 0.5.1 and OVStage 0.2.1 are installed as the optional RTX runtime. IsaacLab PPISP 0.3.1 is installed from the same vendored source tree; it is the optional camera ISP stage used to turn HDR scene radiance into the LDR RGB signal a calibrated camera provides. Multi-view OVRTX rendering uses IsaacLab 3.0.0's native per-camera render data and `render_batch()` submission; SenseTwin only bounds synchronous steps and serializes RTX context creation and destruction across processes.
+
+Every environment build first validates its physics, renderer, visualizer, PPISP capability and kitless module boundary without starting a GPU runtime. The preflight uses a copy of the task config, so automatic launcher placeholders are resolved for validation without changing the config the run subsequently builds.
 
 ## 3. Asset Setup
 

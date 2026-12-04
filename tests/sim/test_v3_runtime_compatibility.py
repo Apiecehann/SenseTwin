@@ -214,6 +214,10 @@ def test_relaxed_window_reads_device_from_v3_stream(
 
 
 def test_dependency_pins_follow_v3_contracts() -> None:
+    assert pin_for("isaaclab_ppisp").specifier == "==0.3.1"
+    assert pin_for("isaaclab_ppisp").editable.endswith(
+        "isaaclab_ppisp"
+    )
     assert pin_for("newton").specifier == "==1.6.1"
     assert pin_for("ovrtx").specifier == "==0.5.1.385782"
     assert pin_for("ovstage").specifier == "==0.2.1.385922"

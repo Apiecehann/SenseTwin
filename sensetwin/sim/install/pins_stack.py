@@ -181,6 +181,33 @@ _STACK_PINS: tuple[Pin, ...] = (
         ),
     ),
     Pin(
+        dist="isaaclab_ppisp",
+        imports=("isaaclab_ppisp",),
+        specifier="==0.3.1",
+        source=STACK,
+        why=(
+            "the vendored IsaacLab v3 checkout's editable PPISP source; "
+            "it turns the renderer's HDR scene-linear colour into the LDR "
+            "image a calibrated RGB camera provides"
+        ),
+        tier=Tier.STACK,
+        editable=f"{VENDOR}/isaaclab_ppisp",
+        extra_index=NVIDIA_INDEX,
+        features=(
+            _f("isaaclab_ppisp", "PpispCfg", "the per-camera ISP parameters"),
+            _f(
+                "isaaclab_ppisp",
+                "PpispPipeline",
+                "the post-render HDR-to-LDR stage",
+            ),
+            _f(
+                "isaaclab_ppisp",
+                "resolve_and_normalize",
+                "USD discovery and config normalization",
+            ),
+        ),
+    ),
+    Pin(
         dist="isaaclab_physx",
         imports=("isaaclab_physx",),
         source=ANY,
