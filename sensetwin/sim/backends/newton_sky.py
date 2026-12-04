@@ -49,6 +49,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.backends.newton_builder import current_builder
 
 if TYPE_CHECKING:
     from newton import ModelBuilder
@@ -264,7 +265,13 @@ def bind_sky(
             handle.deregister()
         registered.clear()
         del payload
-        add_sky(NewtonManager._builder, radius=radius, segments=segments, image=image, label=label)
+        add_sky(
+            current_builder(),
+            radius=radius,
+            segments=segments,
+            image=image,
+            label=label,
+        )
 
     registered.append(NewtonManager.register_callback(once, event=PhysicsEvent.MODEL_INIT))
     return registered[0]

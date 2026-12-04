@@ -108,10 +108,8 @@ import warp as wp
 # ``OVRTX_SKIP_USD_CHECK`` before it imports the runtime, and importing the runtime first would skip that.
 from isaaclab_ov.renderers.ovrtx_renderer import (
     OVRTXRenderer,
-    OVRTXRenderData,
     PrimMode,
     Semantic,
-    _resolve_rtx_minimal_mode,
 )
 from isaaclab_ov.renderers.ovrtx_usd import _tiled_resolution, get_render_var_configs
 

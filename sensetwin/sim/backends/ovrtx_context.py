@@ -21,7 +21,11 @@ import warp as wp
 from sensetwin.sim.backends.ovrtx_lifetime import destroy_renderer
 from sensetwin.sim.backends.ovrtx_stage import ENV_0_PREFIX, _CameraRenderData, _camera_key, _product_path
 from sensetwin.sim.backends.ovrtx_step import _StepStalled
-from isaaclab_ov.renderers.ovrtx_renderer import OVRTXRenderData, PrimMode, Semantic
+from isaaclab_ov.renderers.ovrtx_renderer import (
+    OVRTXCameraRenderData,
+    PrimMode,
+    Semantic,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +106,11 @@ class _MultiViewContext:
             rel_path=spec.camera_path_relative_to_env_0,
             product=_product_path(spec.camera_path_relative_to_env_0, tuple(self._camera_names)),
             spec=spec,
-            data=OVRTXRenderData(spec, spec.device),
+            data=OVRTXCameraRenderData(
+                spec,
+                spec.device,
+                render_scope_name=f"RenderCamera_{len(self._cameras)}",
+            ),
         )
         self._cameras[key] = render_data
         self._camera_names[render_data.product] = first

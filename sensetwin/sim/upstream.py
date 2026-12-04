@@ -29,7 +29,13 @@ from typing import Any, NamedTuple
 
 import sensetwin.sim.stack_compat as _compat
 
-__all__ = ["UpstreamSymbol", "available_symbols", "resolve_symbol", "resolve_upstream"]
+__all__ = [
+    "UpstreamSymbol",
+    "available_symbols",
+    "register_warp_roots",
+    "resolve_symbol",
+    "resolve_upstream",
+]
 
 WARP_ENVS = "isaaclab_experimental.envs"
 STABLE_MANAGERS = "isaaclab.managers"
@@ -140,15 +146,26 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     # is reached separately because its iteration count is the knob that decides what a pad costs
     # (``deps/newton_pad.py``).
     "CoupledMJWarpVBDSolverCfg": UpstreamSymbol(
-        ("isaaclab_contrib.deformable.newton_manager_cfg", "isaaclab_contrib.deformable")
+        (
+            "isaaclab_contrib.custom_coupling.newton_manager_cfg",
+            "isaaclab_contrib.custom_coupling",
+        )
     ),
-    "VBDSolverCfg": UpstreamSymbol(("isaaclab_contrib.deformable.newton_manager_cfg", "isaaclab_contrib.deformable")),
+    "VBDSolverCfg": UpstreamSymbol(
+        (
+            "isaaclab_contrib.custom_coupling.newton_manager_cfg",
+            "isaaclab_contrib.custom_coupling",
+        )
+    ),
     # The manager that class names. Reached separately because it has to be **subclassed**: its ``_rigid_step`` hands
     # the rigid sub-solver no contact buffer, which is a contract only a sub-solver that generates its own contacts
     # satisfies, and this framework's MJWarp block is measured with Newton's own pipeline instead
     # (``deps/newton_pad.py``).
     "NewtonCoupledMJWarpVBDManager": UpstreamSymbol(
-        ("isaaclab_contrib.deformable.coupled_mjwarp_vbd_manager", "isaaclab_contrib.deformable")
+        (
+            "isaaclab_contrib.custom_coupling.coupled_mjwarp_vbd_manager",
+            "isaaclab_contrib.custom_coupling",
+        )
     ),
     # The particle-rigid contact law the coupled law's reaction kernel calls. It has no public export — the vendored
     # ``isaaclab_contrib`` reaches it at this same private path — and this framework launches its own reaction against
@@ -263,6 +280,31 @@ _RESOLVED: dict[str, str] = {}
 def available_symbols() -> tuple[str, ...]:
     """Returns the names this seam can provide."""
     return tuple(sorted(_SYMBOLS))
+
+
+def register_warp_roots(*roots: str) -> tuple[str, ...]:
+    """Declares Warp-native package roots to IsaacLab's frontend.
+
+    Registration uses exact prefix equality, so calling this function repeatedly has
+    no effect after the first call.
+
+    Args:
+        roots: Import prefixes whose symbols are already Warp-native.
+
+    Returns:
+        The complete, ordered prefix tuple in effect.
+    """
+    frontend_module = importlib.import_module(
+        "isaaclab_experimental.envs.frontend"
+    )
+    frontend = frontend_module.WarpFrontend
+    current = tuple(frontend.WARP_ROOT_PREFIXES)
+    additions = tuple(
+        root for root in dict.fromkeys(roots) if root and root not in current
+    )
+    if additions:
+        frontend.WARP_ROOT_PREFIXES = (*current, *additions)
+    return tuple(frontend.WARP_ROOT_PREFIXES)
 
 
 def resolve_symbol(name: str) -> tuple[Any, str]:

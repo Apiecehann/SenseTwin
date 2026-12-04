@@ -58,6 +58,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.backends.newton_builder import current_builder
 from sensetwin.sensors.tactile.gel import PAD_ATTACHMENT_ANCHORED, GelMaterial, GelPad, PadSpec, add_gel_pad, apply_gel_contacts
 
 if TYPE_CHECKING:  # pragma: no cover - the symbols resolve lazily at call time
@@ -166,9 +167,7 @@ def bind_pads(specs: Sequence[PadSpec], *, joint_positions: Mapping[str, float] 
         registered.clear()
         _REGISTRY.clear()
         _PLACED.clear()
-        builder = NewtonManager._builder
-        if builder is None:
-            raise RuntimeError("pads: MODEL_INIT fired with no builder on the manager")
+        builder = current_builder()
         initial_joints(builder, joint_positions or {})
         _REGISTRY.update(add_pads_to_builder(builder, specs))
 

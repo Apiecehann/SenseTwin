@@ -138,6 +138,9 @@ def _configure_task(
 ) -> Any:
     from sensetwin.envs.registry import load_cfg
     from sensetwin.sensors.presets import lab_real2sim_entries
+    from sensetwin.sensors.tactile.backends.newton_pad import (
+        PAD_COUPLING_PROXY,
+    )
 
     cfg = load_cfg(canonical)()
     cfg.scene.num_envs = num_envs
@@ -153,7 +156,7 @@ def _configure_task(
     cfg.sensors.record_samples = True
     cfg.sensors.force_observe = True
     cfg.sensors.depth_profile = str(args.depth_profile)
-    cfg.sensors.pad_coupling = "coupled"
+    cfg.sensors.pad_coupling = PAD_COUPLING_PROXY
     cfg.sensors.entries = _sensor_entries(args, lab_real2sim_entries)
     return cfg
 

@@ -9,6 +9,7 @@ from dataclasses import replace
 import numpy as np
 import warp as wp
 from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.backends.newton_builder import current_builder
 from sensetwin.sensors.tactile.backends.newton_pad_solver import manager_class, soft_body_solver
 
 MAX_PARTICLES = 512
@@ -159,7 +160,7 @@ class SoftBinding:
     def _build(self, _=None):
         self.handles[0].deregister()
         manager = resolve_symbol("NewtonManager")[0]
-        builder = manager._builder
+        builder = current_builder()
         if builder.particle_count:
             raise ValueError(
                 "audio soft specimens cannot currently share a model with tactile gel particles"

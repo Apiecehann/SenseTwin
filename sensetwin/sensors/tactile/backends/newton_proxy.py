@@ -55,6 +55,9 @@ import inspect
 from typing import Any
 
 from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.backends.newton_tendon import (
+    create_fixed_tendon_control,
+)
 
 __all__ = [
     "ENTRY_RIGID",
@@ -320,6 +323,11 @@ def manager_class() -> Any:
                     contacts if contacts is not None else cls._contacts,
                     substep_dt,
                 )
+
+            @classmethod
+            def create_fixed_tendon_control(cls, articulation: Any) -> Any:
+                """Drive tendons through the proxy manager's MJWarp entry."""
+                return create_fixed_tendon_control(cls, articulation)
 
             @classmethod
             def _simulate_physics_only(cls) -> None:

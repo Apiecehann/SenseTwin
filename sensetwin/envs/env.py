@@ -227,6 +227,9 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
             render_mode: Gymnasium render mode.
             **kwargs: Forwarded to the environment base class.
         """
+        from sensetwin.sim.upstream import register_warp_roots
+
+        register_warp_roots("sensetwin")
         super().__init__(cfg, render_mode, **kwargs)
         self._validate_spec_against_runtime()
 

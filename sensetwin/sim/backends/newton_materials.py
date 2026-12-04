@@ -3,6 +3,7 @@
 from fnmatch import fnmatchcase
 
 from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.backends.newton_builder import current_builder
 
 
 def apply_materials(builder, overrides):
@@ -56,7 +57,7 @@ def bind_materials(overrides):
 
     def once(payload=None):
         handles[0].deregister()
-        apply_materials(manager._builder, overrides)
+        apply_materials(current_builder(), overrides)
 
     handles.append(manager.register_callback(once, event=event.MODEL_INIT))
     return handles[0]

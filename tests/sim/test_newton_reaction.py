@@ -1,16 +1,4 @@
-"""`deps/newton_reaction.py`: the coupled law's reaction kernel, restated for the contact law it calls.
-
-This is the third break a Newton move makes (`docs/04-hardware` §14.7) and the only one that is neither an import nor an
-attribute: Newton 1.5 inserted `shape_margin` into `evaluate_body_particle_contact`, the vendored
-`_kernel_body_particle_reaction` still calls it with twenty arguments, and Warp answers a mismatched call with a
-**code-generation error** rather than a warning. Nothing catches it until the kernel is first parsed — which is at the
-first launch, inside a scene that has already built.
-
-So the test that matters is the one the vendored kernel fails: **parse it**. Both kernels are launched here with a
-contact count of zero, which the body early-exits on, and code generation still walks the whole call — that is what
-makes a launch with nothing to do a proof of the signature. The rest of the file is the two early-outs, which are the
-difference between "no soft contact this sub-step" and a crash.
-"""
+"""Tests for the coupled law's upstream fallback and SenseTwin's recorded extension."""
 
 from __future__ import annotations
 
@@ -23,7 +11,7 @@ pytest.importorskip("isaaclab")
 
 import warp  # noqa: E402
 
-from sensetwin.sim.backends.newton_reaction import body_particle_reaction, launch  # noqa: E402
+from sensetwin.sim.backends.newton_reaction import launch  # noqa: E402
 
 CONTACT_SLOTS = 1
 """One contact slot, with a count of zero: the body early-exits and the call below is still generated."""
@@ -53,7 +41,7 @@ def _empty_contact_arrays(device: str) -> list[Any]:
         vecs(),  # body_com
         ints(),  # shape_body
         floats(),  # shape_material_mu
-        floats(),  # shape_margin -- the argument the vendored kernel does not pass
+        floats(),  # shape_margin
         float(0.0),  # soft_contact_ke
         float(0.0),  # soft_contact_kd
         float(0.0),  # soft_contact_mu
@@ -63,36 +51,18 @@ def _empty_contact_arrays(device: str) -> list[Any]:
     ]
 
 
-def test_the_kernel_parses_against_the_contact_law_it_calls() -> None:
-    """The regression: a mismatched call is a codegen error, and codegen runs on the first launch."""
+def test_vendored_kernel_parses_against_the_pinned_contact_law() -> None:
+    """The v3 fallback accepts Newton 1.6.1's `shape_margin` argument."""
     warp.init()
+    from isaaclab_contrib.custom_coupling.kernels import (
+        _kernel_body_particle_reaction,
+    )
+
     warp.launch(
-        body_particle_reaction,
+        _kernel_body_particle_reaction,
         dim=CONTACT_SLOTS,
         inputs=_empty_contact_arrays("cpu"),
         device="cpu",
-    )
-
-
-def test_the_vendored_kernel_is_the_one_this_replaces() -> None:
-    """The failure this module exists for, asserted rather than described.
-
-    A test that only launches the replacement would still pass if the vendored kernel had been fixed upstream — and
-    this bridge, and the launch override that chooses it, would be dead code nobody noticed. Launching the vendored one
-    is what keeps the two statements together: this is broken, and that is why there is a copy.
-    """
-    warp.init()
-    from isaaclab_contrib.deformable.kernels import _kernel_body_particle_reaction
-
-    inputs = _empty_contact_arrays("cpu")
-    # The vendored signature has no `shape_margin` and does take `body_qd`, so its inputs are the same list with the
-    # margin removed rather than with anything added.
-    del inputs[15]
-    with pytest.raises(Exception) as raised:
-        warp.launch(_kernel_body_particle_reaction, dim=CONTACT_SLOTS, inputs=inputs, device="cpu")
-    assert "WarpCodegenError" in type(raised.value).__name__, (
-        f"the vendored kernel failed with {type(raised.value).__name__} rather than a codegen error, so either it has "
-        "been fixed upstream (and this module is dead) or it failed for another reason"
     )
 
 

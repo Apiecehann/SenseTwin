@@ -1,20 +1,15 @@
-"""The soft-to-rigid reaction, re-stated against the contact signature the declared Newton has.
+"""The soft-to-rigid reaction extension used by SenseTwin's coupled pad manager.
 
 `isaaclab_contrib`'s coupled law is two-way through one hand-written kernel. `_kernel_body_particle_reaction` asks
 Newton's ``evaluate_body_particle_contact`` for the force on a particle, negates it, and adds the result to ``body_f``
 as a wrench about the body's centre of mass — and that reaction is the only thing in a coupled sub-step that can hold an
-object against gravity (``docs/04-hardware`` §14.7). Newton 1.5 inserted ``shape_margin: wp.array[float]`` between
-``contact_normal`` and ``dt``; the vendored kernel still passes twenty arguments where twenty-one are wanted, so the
-Warp code generator refuses it at its first launch. Measured: ``WarpCodegenError: Error while parsing function
-"_kernel_body_particle_reaction"`` from ``tests/integration/test_tactile_pad.py``, on a scene that builds.
+object against gravity (``docs/04-hardware`` §14.7). IsaacLab v3 passes Newton 1.6.1's ``shape_margin`` argument, so
+the ordinary reaction fallback can use the upstream kernel directly.
 
-**Why this is a second copy rather than a patch.** The kernel body has to change, and it lives in a package this
-repository does not own: ``thrid-party/`` is read-only, and a changed Newton is not this repository's to patch either.
-The alternative to a copy is to remove the kernel from the path, which would be a different repair with a different
-cost — the reaction is the measured physics of the pad (the press, §14.4), and dropping it would answer "does the cube
-move" by changing what carries it. What is copied is small and is the glue rather than the law: Newton's own
-``evaluate_body_particle_contact`` is called here, unmodified, and only the argument count and the wrench that follows
-are restated.
+**Why SenseTwin still owns a kernel.** Its measured pad contact needs one statement the upstream kernel does not make:
+the force applied to an external object also appears at the pad's owning jaw, and the per-particle force is recorded
+for the tactile read. The extension kernel applies that equal-and-opposite jaw wrench and stores the same force the
+contact law returned.
 
 **And the copy belongs to one coupling rather than to Newton.** The kernel is what a hand-rolled loop calls: a manager
 that steps a rigid solver and a particle solver itself and injects one contact's force into ``body_f`` has nowhere else to
@@ -33,6 +28,9 @@ from __future__ import annotations
 from typing import Any
 
 import warp as wp
+from isaaclab_contrib.custom_coupling.kernels import (
+    _kernel_body_particle_reaction,
+)
 
 from sensetwin.sim.backends._upstream import resolve_symbol
 
@@ -44,102 +42,6 @@ the call below resolves this name through this module's namespace, so it cannot 
 variable. This module is imported by the coupled manager and by nothing else, so the import is paid by a run that
 carries a pad.
 """
-
-
-@wp.kernel
-def body_particle_reaction(
-    contact_count: wp.array(dtype=wp.int32),
-    contact_particle: wp.array(dtype=wp.int32),
-    contact_shape: wp.array(dtype=wp.int32),
-    contact_body_pos: wp.array(dtype=wp.vec3),
-    contact_body_vel: wp.array(dtype=wp.vec3),
-    contact_normal: wp.array(dtype=wp.vec3),
-    particle_q: wp.array(dtype=wp.vec3),
-    particle_qd: wp.array(dtype=wp.vec3),
-    particle_radius: wp.array(dtype=wp.float32),
-    body_q: wp.array(dtype=wp.transform),
-    body_q_prev: wp.array(dtype=wp.transform),
-    body_qd: wp.array(dtype=wp.spatial_vector),
-    body_com: wp.array(dtype=wp.vec3),
-    shape_body: wp.array(dtype=wp.int32),
-    shape_material_mu: wp.array(dtype=wp.float32),
-    shape_margin: wp.array(dtype=wp.float32),
-    soft_contact_ke: float,
-    soft_contact_kd: float,
-    soft_contact_mu: float,
-    friction_epsilon: float,
-    dt: float,
-    body_f: wp.array(dtype=wp.spatial_vector),
-):
-    """Newton's-third-law reaction from soft particles onto rigid bodies, parameter for parameter.
-
-    The vendored kernel's body, with one argument added and handed on. ``shape_margin`` is the argument Newton 1.5
-    introduced; it is inserted next to the other per-shape arrays rather than where Newton put it, because this
-    signature's order is this module's and its only caller is :func:`launch` below.
-
-    One thread per contact slot; threads beyond the actual contact count early-exit. The "previous" particle position
-    the contact model wants is reconstructed from the current velocity rather than read from a stored previous-state
-    array, because VBD mutates ``particle_q`` in place during its iteration, so the swapped state's ``particle_q`` is
-    no longer a reliable snapshot of the prior sub-step.
-    """
-    tid = wp.tid()
-    if tid >= contact_count[0]:
-        return
-
-    p_idx = contact_particle[tid]
-    s_idx = contact_shape[tid]
-    body_idx = shape_body[s_idx]
-    if body_idx < 0:
-        return
-
-    p_pos = particle_q[p_idx]
-    p_pos_prev = p_pos - particle_qd[p_idx] * dt
-
-    f_on_particle, _ = evaluate_body_particle_contact(
-        p_idx,
-        p_pos,
-        p_pos_prev,
-        tid,
-        soft_contact_ke,
-        soft_contact_kd,
-        soft_contact_mu,
-        friction_epsilon,
-        particle_radius,
-        shape_material_mu,
-        shape_body,
-        body_q,
-        body_q_prev,
-        body_qd,
-        body_com,
-        contact_shape,
-        contact_body_pos,
-        contact_body_vel,
-        contact_normal,
-        shape_margin,
-        dt,
-    )
-
-    # Newton's third law: negate particle force -> rigid body wrench
-    x_wb = body_q[body_idx]
-    bx = wp.transform_point(x_wb, contact_body_pos[tid])
-    com_w = wp.transform_point(x_wb, body_com[body_idx])
-
-    reaction = -f_on_particle
-    torque = wp.cross(bx - com_w, reaction)
-
-    wp.atomic_add(
-        body_f,
-        body_idx,
-        wp.spatial_vector(
-            reaction[0],
-            reaction[1],
-            reaction[2],
-            torque[0],
-            torque[1],
-            torque[2],
-        ),
-    )
-
 
 @wp.kernel
 def body_particle_reaction_recorded(
@@ -319,7 +221,7 @@ def launch(manager: Any, state: Any, state_prev: Any, dt: float) -> bool:
         )
     else:
         wp.launch(
-            body_particle_reaction,
+            _kernel_body_particle_reaction,
             dim=contact_capacity,
             inputs=base_inputs,
         )

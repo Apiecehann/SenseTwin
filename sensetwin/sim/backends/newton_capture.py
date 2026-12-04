@@ -1,6 +1,7 @@
 """The window a scene build's CUDA graph is captured in, opened the way Newton's own RTX path opens it.
 
-``NewtonManager._capture_or_defer_graph`` captures the physics graph with ``wp.ScopedCapture()``, whose defaults are a
+``NewtonManager._capture_graph(capture_target)`` captures the physics graph with ``wp.ScopedCapture()``, whose defaults
+are a
 ``cudaStreamCaptureModeThreadLocal`` capture on Warp's **device stream** -- a *blocking* stream, and therefore one CUDA
 binds to the legacy stream for the life of the capture. Everything that lands in the window while it is open is then
 judged against rules written for a stream nothing else may touch, and one call that breaks them invalidates the whole
@@ -61,7 +62,10 @@ _OPEN = False
 _ORIGINAL: Any = None
 """The manager's own capture call as an unbound function, so a kept tier can have it back."""
 
-_KEEP_ITS_OWN_WINDOW = ("isaaclab_contrib.deformable.coupled_mjwarp_vbd_manager", "NewtonCoupledMJWarpVBDManager")
+_KEEP_ITS_OWN_WINDOW = (
+    "isaaclab_contrib.custom_coupling.coupled_mjwarp_vbd_manager",
+    "NewtonCoupledMJWarpVBDManager",
+)
 """The tier whose readings move in this window, and which therefore keeps the manager's own (``docs/01-dependencies``
 §12 states the measurement). Named as a module and a class so it is looked up, never imported."""
 
@@ -158,7 +162,7 @@ class _RelaxedWindow:
             self._capture = _PLAIN_CAPTURE(*self._args, **self._kwargs)
             self._capture.__enter__()
             return self
-        self._device = warp.get_device(self._kwargs.get("device"))
+        self._device = _capture_device(warp, self._kwargs)
         # Order the window with the eager work around it, both ways: everything issued before it has finished when the
         # recording starts, and anything the window executed eagerly has finished before its stream is destroyed. A
         # capture records rather than runs, but a call the driver tolerates in relaxed mode does run.
@@ -180,6 +184,12 @@ class _RelaxedWindow:
             raise
         return self
 
+    def __getattr__(self, name: str) -> Any:
+        capture = self.__dict__.get("_capture")
+        if capture is None:
+            raise AttributeError(name)
+        return getattr(capture, name)
+
     def __exit__(self, exc_type: Any, exc_value: Any, traceback: Any) -> Any:
         global _OPEN
         try:
@@ -192,11 +202,14 @@ class _RelaxedWindow:
                     self._handle = 0
             _OPEN = False
 
-    def __getattr__(self, name: str) -> Any:
-        capture = self.__dict__.get("_capture")
-        if capture is None:
-            raise AttributeError(name)
-        return getattr(capture, name)
+
+def _capture_device(warp: Any, kwargs: dict[str, Any]) -> Any:
+    """Resolves the device Warp provides to the v3 capture call."""
+    device = kwargs.get("device")
+    stream = kwargs.get("stream")
+    if device is None and stream is not None:
+        device = stream.device
+    return warp.get_device(device)
 
 
 @contextlib.contextmanager
@@ -231,26 +244,32 @@ def patch(manager: Any) -> tuple[str, ...]:
     Returns:
         One entry per patch in effect, ``"<class>.<method>"``; the same tuple on every call.
     """
-    global _APPLIED, _ORIGINAL
+    global _APPLIED
     if _APPLIED is not None:
         return _APPLIED
+    return _install_patch(manager)
+
+
+def _install_patch(manager: Any) -> tuple[str, ...]:
+    """Installs the capture wrapper once after the module-level state is known."""
+    global _APPLIED, _ORIGINAL
     if manager is None:
         _APPLIED = ()
         return _APPLIED
     if getattr(manager, "_osl_relaxed_window", False):
         _APPLIED = ()
         return _APPLIED
-    original = manager._capture_or_defer_graph
+    original = manager._capture_graph
     _ORIGINAL = original.__func__
 
-    def patched(cls: Any) -> Any:
+    def patched(cls: Any, capture_target: Callable[[], None]) -> Any:
         with _relaxed_default():
-            return original.__func__(cls)
+            return original.__func__(cls, capture_target)
 
     patched._osl_relaxed_window = True  # type: ignore[attr-defined]
-    manager._capture_or_defer_graph = classmethod(patched)
+    manager._capture_graph = classmethod(patched)
     manager._osl_relaxed_window = True  # type: ignore[attr-defined]
-    _APPLIED = (f"{manager.__name__}._capture_or_defer_graph",)
+    _APPLIED = (f"{manager.__name__}._capture_graph",)
     _repin_kept(manager)
     return _APPLIED
 
@@ -265,7 +284,7 @@ def _repin_kept(manager: Any) -> bool:
     kept = None if module is None else getattr(module, _KEEP_ITS_OWN_WINDOW[1], None)
     if kept is None or _ORIGINAL is None or not issubclass(kept, manager):
         return False
-    kept._capture_or_defer_graph = classmethod(_ORIGINAL)
+    kept._capture_graph = classmethod(_ORIGINAL)
     kept._osl_relaxed_window = False
     return True
 

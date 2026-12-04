@@ -11,6 +11,9 @@ from dataclasses import replace
 from typing import Any
 
 from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.backends.newton_tendon import (
+    create_fixed_tendon_control,
+)
 
 
 PAD_COUPLING_COUPLED: str = "coupled"
@@ -300,6 +303,11 @@ def manager_class() -> Any:
                     model.particle_count = saved
 
             @classmethod
+            def create_fixed_tendon_control(cls, articulation: Any) -> Any:
+                """Drive tendons through the coupled manager's MJWarp half."""
+                return create_fixed_tendon_control(cls, articulation)
+
+            @classmethod
             def _apply_reactions(cls, state: Any, state_prev: Any, dt: float) -> None:
                 """Injects the soft-contact reactions into ``body_f``, with the argument the declared Newton added.
 
@@ -347,7 +355,8 @@ def soft_body_solver(
     Args:
         physics: The task's :class:`~isaaclab_newton.physics.NewtonCfg`.
         iterations: VBD iterations per sub-step [-]; see :data:`VBD_ITERATIONS`.
-        coupling_mode: ``"two_way"`` or ``"one_way"``; see :class:`isaaclab_contrib.deformable.CoupledMJWarpVBDSolverCfg`.
+        coupling_mode: ``"two_way"`` or ``"one_way"``; see
+            :class:`isaaclab_contrib.custom_coupling.CoupledMJWarpVBDSolverCfg`.
 
     Returns:
         A new ``NewtonCfg`` whose ``class_type`` is the coupled manager's, so nothing else in the framework has to know

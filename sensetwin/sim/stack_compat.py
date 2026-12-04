@@ -104,7 +104,7 @@ class Restored(NamedTuple):
 #: ``isaaclab`` bind at module scope: ``newton_manager.py`` imports it at line 34 for the annotation of its own
 #: ``add_model_change``, and ``isaaclab.envs.mdp.events`` imports it again inside three event terms. Everything the repo
 #: cannot import without it is that one name — measured, ``isaaclab_newton.physics.newton_manager``,
-#: ``isaaclab_contrib.deformable.coupled_mjwarp_vbd_manager`` and ``isaaclab.envs.mdp.events`` each import cleanly once
+#: ``isaaclab_contrib.custom_coupling.coupled_mjwarp_vbd_manager`` and ``isaaclab.envs.mdp.events`` each import cleanly once
 #: this row is applied and none of them does before.
 RENAMED: tuple[Renamed, ...] = (
     Renamed(

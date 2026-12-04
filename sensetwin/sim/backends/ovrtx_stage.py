@@ -15,8 +15,11 @@ from typing import Any
 
 import pxr.Usd  # noqa: F401  # before the RTX runtime, and that is the point (deps/ovrtx_renderer.py states why)
 
-from isaaclab_ov.renderers.ovrtx_renderer import _resolve_rtx_minimal_mode
-from isaaclab_ov.renderers.ovrtx_usd import _tiled_resolution, get_render_var_configs
+from isaaclab_ov.renderers.ovrtx_usd import (
+    _RTX_MINIMAL_MODES,
+    _tiled_resolution,
+    get_render_var_configs,
+)
 
 
 ENV_0_PREFIX = "/World/envs/env_0/"
@@ -106,7 +109,7 @@ def _product(camera: _CameraRenderData) -> _Product:
 
     Every field is either the camera's own — its prims, its resolution, its data types — or the vendored module's own
     resolution of them: :func:`~isaaclab_ov.renderers.ovrtx_usd.get_render_var_configs` for the vars,
-    ``_tiled_resolution`` for the frame one environment's tile makes, and ``_resolve_rtx_minimal_mode`` for the mode.
+    ``_tiled_resolution`` for the frame one environment's tile makes, and ``_RTX_MINIMAL_MODES`` for the mode.
     This module resolves none of the three a second time.
     """
     spec = camera.spec
@@ -118,7 +121,14 @@ def _product(camera: _CameraRenderData) -> _Product:
         camera_paths=tuple(f"/World/envs/env_{index}/{camera.rel_path}" for index in range(spec.num_instances)),
         tiled_width=tiled_width,
         tiled_height=tiled_height,
-        minimal_mode=_resolve_rtx_minimal_mode(data_types),
+        minimal_mode=next(
+            (
+                _RTX_MINIMAL_MODES[data_type]
+                for data_type in data_types
+                if data_type in _RTX_MINIMAL_MODES
+            ),
+            None,
+        ),
         render_vars=render_vars,
     )
 
