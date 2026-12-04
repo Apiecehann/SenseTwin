@@ -2,4 +2,4 @@
 
 from sensetwin.compat import forward
 
-forward(globals(), "sensetwin.sim.backends.ovrtx_stage")
+forward(globals(), "sensetwin.sim.backends.ovrtx_renderer")

@@ -24,7 +24,7 @@ uv run python scripts/setup_env.py --check --renderers ovrtx
 
 > **Note on USD Conversion**: `scripts/setup_env.py` automatically creates an isolated converter environment inside `.venv/model-converters` so `usd-exchange` never conflicts with `usd-core` in the main simulation environment.
 
-The standard simulation path is kitless: the main environment uses `usd-core`, Newton and Warp and does not install or start Isaac Sim. OVRTX 0.5.1 and OVStage 0.2.1 are installed as the optional RTX runtime. IsaacLab 3.0.0 provides native multi-camera OVRTX support; SenseTwin's older multi-view adapter is not part of this migration and remains a known follow-up, so `newton_warp` is the supported smoke-test renderer in this release.
+The standard simulation path is kitless: the main environment uses `usd-core`, Newton and Warp and does not install or start Isaac Sim. OVRTX 0.5.1 and OVStage 0.2.1 are installed as the optional RTX runtime. Multi-view OVRTX rendering uses IsaacLab 3.0.0's native per-camera render data and `render_batch()` submission; SenseTwin only bounds synchronous steps and serializes RTX context creation and destruction across processes.
 
 ## 3. Asset Setup
 
@@ -38,6 +38,8 @@ Fetch external robot & scene sets once:
 ```
 
 Task-specific object sets (`cups`, `vase`, `embodied_bulb`, `embodied_eggs`, `embodied_fruit`, `embodied_table`, `tabletop_*`) can also be fetched on demand via `.venv/bin/python -m sensetwin.assets fetch <name>`.
+
+For a two-view RTX check, select `ovrtx` and the `lab-real2sim` scenery, then read both scene and wrist cameras. The process remains kitless: `omni`, `carb`, and `isaacsim` must not enter `sys.modules`.
 
 > **Offline / Firewall Mirror (Hugging Face)**: If NVIDIA S3 or AmbientCG is unreachable from your network, pull the digest-verified external USD bundle directly from [`Apiecehann/SenseTwin`](https://huggingface.co/datasets/Apiecehann/SenseTwin):
 > ```bash

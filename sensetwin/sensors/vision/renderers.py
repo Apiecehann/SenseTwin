@@ -23,25 +23,18 @@ row here plus its declaration in ``docs/01-dependencies`` — never an ``if`` in
   frame is resampled into the mount's lens before anything reads it (:data:`LENS_RESAMPLE`, ``docs/04-hardware`` §12). It
   shades from the USD's own materials and lights, so there is no tracer state to write an appearance into.
 
-**The published output kinds are the backend's own, and they are not symmetric.** ``newton_warp`` produces colour and
-depth; ``ovrtx`` produces **one AOV per render product**, so a view of it is colour. ``OVRTXRenderer`` nevertheless
-advertises ``DEPTH`` in ``supported_output_types()`` — the advertisement is not the behaviour, and a depth plane
-allocated on its word is a plane of zeros. :func:`check_data_types` is therefore the refusal, and it is deliberately
-*here* rather than in the caller: it is the fact about a backend that this module owns.
+**The published output kinds are the backend contract, and they are not symmetric.** ``newton_warp`` produces colour and
+depth. IsaacLab 3.0.0's OVRTX renderer can author several AOVs per product, including depth, normals, motion vectors,
+and segmentation, but SenseTwin still requests colour only until those paths receive the same calibration and dataset
+tests as the Warp tracer. :func:`check_data_types` states that current support boundary rather than relying on an
+advertisement from the backend class.
 
-**Every backend here carries every view it is given, and each does it its own way.** The Warp tracer is *handed* a ray
-grid per camera, so one instance of it draws them all. The RTX backend's own renderer is not built that way: it makes
-one render product for the **first** camera that initialises it, and upstream's render context hands one instance to
-every camera whose config compares equal — which is why this tier owns that backend's class
-(:attr:`RendererSpec.install`). That class is the run's **one RTX context**, loaded from one exported stage with **one
-render product per camera** in it, so a second view is a second product rather than a second context — and a product
-that named several cameras would not do instead, because a product carries one camera state and the tier's two mounts
-differ in theirs (``docs/04-hardware`` §10, §13.1). So **no set of mounts is refused here**: how many products a set of
-views costs is the backend's business and not a caller's. The other half of drawing the stage is that a body can stand
-between a mount and the scene — the tier's wrist mount is inside the palm — and that is the *mount's* subject rather
-than this module's: its near plane starts past the body it is bolted inside (the shipped ``wrist`` entry's 57.4 mm near
-plane), which leaves the body in the stage where it still occludes the light falling on everything else. Both are
-measured in ``docs/04-hardware`` §10.
+**Every backend here carries every view it is given.** The Warp tracer is handed a ray grid per camera. IsaacLab's
+OVRTX renderer owns per-camera render data, products, pose bindings, and output buffers, and its native
+``render_batch()`` submits every registered product in one step. :attr:`RendererSpec.install` only selects SenseTwin's
+lifecycle adapter, which adds the machine-wide RTX transition guard and bounded synchronous step. Camera products are
+not mirrored or routed by this tier. A body can still stand between a mount and the scene — the wrist mount is inside
+the palm — so the mount's near plane starts past the body it is bolted inside.
 
 **The third backend is hosted by an application rather than by a library.** ``isaac_rtx`` is Isaac Sim's own renderer:
 it reads the camera prim the way ``ovrtx`` does, and what makes it a different kind of backend is that it draws through
@@ -95,15 +88,14 @@ RENDERER_OVRTX: str = "ovrtx"
 """``isaaclab_ov``'s RTX backend's ``RendererCfg.renderer_type`` [-]: a second backend, opt-in.
 
 :data:`RENDERER_NEWTON_WARP` stays the default. This one is for a frame that should be shaded the way RTX shades it —
-the USD's materials, its lights, its dome — at the cost of the depth plane. A stated lens it is *not* told about: the
+the USD's materials, its lights, its dome. A stated lens it is *not* told about: the
 prim renders a covering pinhole wide enough to contain the mount's frame and the frame is resampled into the mount's
 lens, so the picture is the mount's at the cost of sampling the mount's centre from fewer rendered pixels
 (``docs/04-hardware`` §12).
-**It draws every view through one RTX context, one render product each**, which is what :attr:`RendererSpec.install` is
-for: this tier supplies the class upstream's factory returns, and that class loads one stage with a product per camera,
-so a run states how many **views** it wants and never how many render products or contexts that takes. It is also the
-backend a mount's own near plane exists for: it draws the body the mount is bolted inside, where the tracer draws past
-it.
+**It draws every view through IsaacLab's native multi-camera renderer**, one render product per camera, submitted in
+one native batch. :attr:`RendererSpec.install` selects a lifecycle adapter around that renderer rather than a second
+product implementation. It is also the backend a mount's own near plane exists for: it draws the body the mount is
+bolted inside, where the tracer draws past it.
 """
 
 RENDERER_ISAAC_SIM: str = "isaac_rtx"
@@ -111,9 +103,8 @@ RENDERER_ISAAC_SIM: str = "isaac_rtx"
 
 Upstream's ``isaaclab_physx.renderers.IsaacRtxRendererCfg`` — ``renderer_type="isaac_rtx"`` — draws through a running
 Isaac Sim app, so a process has to be started inside one before this backend can be built at all
-(``deps.app``, ``docs/01-dependencies`` §11). It is *Isaac Sim's* renderer and not a second setting of ``ovrtx``: that
-one is Omniverse RTX as a library with no app in the path, and the two disagree about what they produce — this backend
-fills a depth plane beside the colour, and ``ovrtx`` resolves a single render var and cannot (``docs/04-hardware`` §10).
+(``deps.app``). It is *Isaac Sim's* renderer and not a second setting of ``ovrtx``: OVRTX is Omniverse RTX as a
+library with no app in the path. This backend produces SenseTwin's colour-and-depth pair today.
 """
 
 RENDERER_TYPES: tuple[str, ...] = (RENDERER_NEWTON_WARP, RENDERER_OVRTX, RENDERER_ISAAC_SIM)
@@ -128,9 +119,8 @@ chooses to install, and the refusal for a machine that has not is :func:`rendere
 ISAAC_RTX_DATA_TYPES: tuple[str, ...] = ("rgb", "depth")
 """What Isaac Sim's RTX backend produces for one view [-]: colour and depth, the tracer's own pair.
 
-**The one place the two RTX backends differ in kind rather than in shading.** ``ovrtx`` resolves a single render var per
-render product, so a depth request there is a plane of zeros and is refused; this backend attaches one annotator per
-requested kind, so colour and depth are produced together and the depth plane is real (``docs/04-hardware`` §10).
+This is the pair SenseTwin publishes for the app-backed backend. OVRTX can produce the same pair upstream, but the
+SenseTwin support table keeps it colour-only until the RTX depth contract has equivalent validation.
 """
 
 WARP_DATA_TYPES: tuple[str, ...] = ("rgb", "depth")
@@ -140,10 +130,10 @@ WARP_DATA_TYPES: tuple[str, ...] = ("rgb", "depth")
 """
 
 OVRTX_DATA_TYPES: tuple[str, ...] = ("rgb",)
-"""What the RTX backend produces for one view [-]: colour alone.
+"""What SenseTwin currently asks the OVRTX backend for [-]: colour alone.
 
-Not a setting of the other backend's pair — ``isaaclab_ov`` resolves **one** render var from the requested kinds, so
-``("rgb", "depth")`` declares the colour var and no depth var. See :func:`check_data_types`.
+IsaacLab 3.0.0 can author several OVRTX AOVs in one product. Depth, normals, motion vectors, and segmentation remain
+a deliberate follow-up until their calibration and dataset contracts are tested against the native renderer.
 """
 
 
@@ -165,10 +155,8 @@ class RendererSpec:
             :data:`APPEARANCE_STAGE` (the stage's own lights and materials,
             :mod:`hardware.sensors.stage_appearance`), or :data:`APPEARANCE_NONE` for a backend that reads neither — a
             statement is then refused rather than drawn and ignored (``docs/04-hardware`` §9.1).
-        install: The ``deps`` symbol that installs this backend's own class into upstream's renderer factory, or
-            ``None`` for a backend upstream already builds the way this tier needs. Read by :func:`renderer_cfg_for`,
-            which is where this tier builds a backend's config and therefore the last moment before upstream's factory
-            would import and cache a class of its own (``deps.ovrtx_renderer``, ``docs/04-hardware`` §10).
+        install: The ``deps`` symbol that configures this backend's config, or ``None`` when the upstream config is
+            sufficient. For ``ovrtx`` it selects the SenseTwin lifecycle adapter through ``class_type``.
         data_types: The output kinds this backend produces for one view [-], in the order a frame is asked for them.
             Empty for a backend that produces no frame at all, which no backend here does: a kind is refused against
             this tuple rather than against what the backend's own class advertises (see :func:`check_data_types`).
@@ -366,12 +354,9 @@ def renderer_cfg_for(name: str) -> Any:
     A fresh object per call rather than a shared one: an upstream config is mutable, and a second camera handed the
     same object would share every field a caller then set on it.
 
-    **A backend this tier owns is installed here.** ``spec.install`` names a :mod:`deps` function — for ``ovrtx``, the
-    one that points upstream's factory at the class which is that run's one RTX context, with a render product per
-    camera in it (``deps.ovrtx_renderer``). This function is the call site because it is where a run's backend is
-    chosen, so it runs before any camera of that backend exists and before upstream's factory could import and cache a
-    class of its own; after that, a second registration under the same key is an error rather than a replacement. A
-    backend with no installer is upstream's class and nothing happens.
+    **A backend this tier configures is adapted here.** ``spec.install`` names a :mod:`deps` function that receives the
+    freshly built upstream config. For ``ovrtx`` it changes ``class_type`` to the SenseTwin lifecycle adapter around
+    IsaacLab's native multi-camera renderer. A backend with no adapter is returned unchanged.
 
     **A backend whose runtime is absent is refused here rather than resolved.** Both RTX backends are opt-in, so a
     machine that chose neither has no symbol for :mod:`deps` to hand back, and the choice is answered with the path that
@@ -394,8 +379,7 @@ def renderer_cfg_for(name: str) -> Any:
         The backend's ``RendererCfg``.
 
     Raises:
-        ValueError: If the name is not one this tier knows, or the installer finds the backend already registered to a
-            different class.
+        ValueError: If the name is not one this tier knows.
         ImportError: If the backend's runtime is absent — a wheel that is not installed, or an application this process
             is not inside. The message names the rendering path and how that path is acquired, because the alternative
             is an ``ImportError`` raised inside :mod:`deps` about a module the caller never heard of.
@@ -404,40 +388,46 @@ def renderer_cfg_for(name: str) -> Any:
 
     spec = renderer_spec(name)
     pin = _app_pin(spec)
-    if pin is not None:
-        # Imported rather than read off `deps`: a submodule is an attribute of its package only once something has
-        # imported it, and this is the one place that needs the application's own module. `deps.__getattr__` resolves
-        # upstream *symbols* rather than submodules, so `deps.app` is an AttributeError for a caller that never imported
-        # it — a config that names this backend and is *built* without a run around it (`docs/01-dependencies` §11).
-        import sensetwin.sim.install.app as application
-
-        if not application.app_running():
-            raise ImportError(
-                f"the {name!r} renderer draws through an application and this process is not inside one: "
-                f"{application_note(pin)} — a run that names this backend is started again inside the app by its own task "
-                f"config, which is where a run states its renderer (`--task-config`, docs/04-hardware §10)"
-            )
+    _refuse_missing_app(name, pin)
     try:
-        if spec.install is not None:
-            getattr(deps, spec.install)()
-        return getattr(deps, spec.symbol)()
+        return _configured_renderer_cfg(deps, spec)
     except ImportError as exc:
         raise _refuse_missing_runtime(name, spec, exc, pin) from None
+
+
+def _refuse_missing_app(name: str, pin: str | None) -> None:
+    """Refuse an app-backed backend outside its host application."""
+    if pin is None:
+        return
+    import sensetwin.sim.install.app as application
+
+    if not application.app_running():
+        raise ImportError(
+            f"the {name!r} renderer draws through an application and "
+            "this process is not inside one: "
+            f"{application_note(pin)} - a run that names this backend is "
+            "started again inside the app by its own task config, which "
+            "is where a run states its renderer (`--task-config`)"
+        )
+
+
+def _configured_renderer_cfg(deps: Any, spec: RendererSpec) -> Any:
+    """Build an upstream config and apply its optional adapter."""
+    cfg = getattr(deps, spec.symbol)()
+    if spec.install is None:
+        return cfg
+    return getattr(deps, spec.install)(cfg)
 
 
 def check_data_types(name: str, data_types: Sequence[str]) -> tuple[str, ...]:
     """Returns the output kinds a backend is asked for, refusing a kind it cannot produce.
 
-    **The refusal is the point, and it is not the tier's usual one.** Elsewhere a kind a renderer does not publish is
-    *warned and dropped*, because the renderer says so through ``supported_output_types()``. The ``ovrtx`` backend
-    advertises ``DEPTH`` and does not draw it: ``isaaclab_ov`` resolves a single render var per render product, so a
-    view that asks for colour *and* depth is given the colour var alone and a depth buffer that stays ``0.0`` m at every
-    pixel. A silently-zero plane is worse than a missing one — it is a distance that never happened, and it reaches a
-    recording and a dataset as data. So a combination the backend cannot produce is refused here.
+    **The refusal is the point, and it is not the tier's usual one.** Elsewhere an output the renderer does not publish
+    is warned and dropped. SenseTwin's camera schema treats an output kind as data that may enter a recording, so a
+    combination outside the explicit table is refused before allocation.
 
-    **The kinds are the spec's and not the backend class's advertisement**, which is the same rule one level up: a
-    backend's own ``supported_output_types()`` is what it *could* write, and what this tier may ask of it is a decision
-    this table makes (``ovrtx``'s ``DEPTH`` is the case that proves the two differ).
+    **The kinds are the spec's and not only the backend class's advertisement.** A backend can gain upstream outputs
+    before SenseTwin has validated their calibration and storage semantics; the support table remains the gate.
 
     Args:
         name: A backend name, one of :data:`RENDERER_TYPES`.

@@ -288,70 +288,44 @@ def frame_rgb(sensor: Any) -> Any:
 
 
 def pre_render_ovrtx_cameras(env: Any, views: Sequence[str]) -> None:
-    """Batch-render outdated cameras sharing a MultiViewOVRTXRenderer in one `ovrtx.step()` call."""
-    groups: dict[int, tuple[Any, list[Any]]] = {}
-    for view in views:
-        cname = camera_entity_name(view)
-        try:
-            sensor = env.scene[cname]
-        except Exception:
-            continue
-        renderer = getattr(sensor, "_renderer", None)
-        if renderer is None or not hasattr(renderer, "render_products_batch"):
-            continue
-        rd = getattr(sensor, "_render_data", None)
-        outdated = getattr(sensor, "_is_outdated", None)
-        if rd is None or outdated is None:
-            continue
-        try:
-            if not bool(sensor._env_mask_has_any(outdated)):
-                continue
-        except Exception:
-            continue
-        rid = id(renderer)
-        if rid not in groups:
-            groups[rid] = (renderer, [])
-        groups[rid][1].append(sensor)
-
-    if not groups:
+    """Render due OVRTX cameras through IsaacLab's native sensor batch."""
+    sensors = _batch_ovrtx_sensors(env, views)
+    if len(sensors) < 2:
         return
 
-    from isaaclab.sensors.sensor_base import update_outdated_envs_kernel
-    from isaaclab.sim import SimulationContext
-    import warp as wp
+    from isaaclab.sensors import SensorBase
 
-    sim_ctx = SimulationContext.instance()
-    step_count = int(sim_ctx.get_physics_step_count()) if sim_ctx is not None else 0
+    SensorBase.update_batch(sensors, dt=0.0)
 
-    for renderer, sensors in groups.values():
-        if len(sensors) < 2:
-            continue
-        for sensor in sensors:
-            level_camera(sensor)
-            mask = sensor._is_outdated
-            if getattr(sensor.cfg, "update_latest_camera_pose", False):
-                sensor._update_poses(env_mask=mask, frame_op=0)
-            else:
-                sensor._update_camera_state(env_mask=mask, frame_op=0)
-        if sim_ctx is not None:
-            sim_ctx.render_context.update_transforms(step_count)
-        else:
-            renderer.update_transforms()
-        rendered = renderer.render_products_batch([s._render_data for s in sensors])
-        if rendered is None:
-            rendered = {s._render_data.product for s in sensors}
-        for sensor in sensors:
-            if sensor._render_data.product not in rendered:
-                # Keep frame counter, pose timestamp, and _is_outdated untouched so stale RGB is never paired with new depth/pose!
-                continue
-            sensor._update_camera_state(env_mask=sensor._is_outdated, frame_op=1)
-            renderer.read_output(sensor._render_data, sensor._data)
-            wp.launch(
-                update_outdated_envs_kernel,
-                dim=sensor._num_envs,
-                inputs=[sensor._is_outdated, sensor._timestamp, sensor._timestamp_last_update],
-                device=sensor._device,
-            )
+
+def _batch_ovrtx_sensors(env: Any, views: Sequence[str]) -> list[Any]:
+    """Return unique batch-capable OVRTX sensors for the requested views."""
+    unique: dict[int, Any] = {}
+    for view in views:
+        sensor = _view_sensor(env, view)
+        if _is_native_ovrtx_sensor(sensor):
+            unique[id(sensor)] = sensor
+    return list(unique.values())
+
+
+def _view_sensor(env: Any, view: str) -> Any | None:
+    """Resolve one requested view to its scene sensor."""
+    try:
+        return env.scene[camera_entity_name(view)]
+    except Exception:
+        return None
+
+
+def _is_native_ovrtx_sensor(sensor: Any | None) -> bool:
+    """Return whether a sensor can use IsaacLab's native OVRTX batch."""
+    if sensor is None:
+        return False
+    renderer = getattr(sensor, "_renderer", None)
+    renderer_cfg = getattr(renderer, "cfg", None)
+    return (
+        getattr(renderer_cfg, "renderer_type", None) == "ovrtx"
+        and getattr(sensor, "supports_batch_update", False)
+    )
 
 
 def _resolve_env_ids(

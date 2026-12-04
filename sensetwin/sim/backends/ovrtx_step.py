@@ -69,7 +69,12 @@ class _BoundedStep:
             raise AttributeError(name)
         return getattr(self._inner, name)
 
-    def step(self, render_products: Any, delta_time: float) -> Any:
+    def step(
+        self,
+        render_products: Any,
+        delta_time: float,
+        **kwargs: Any,
+    ) -> Any:
         """Steps the renderer, waiting no longer than the budget, and answers what the vendored ``step`` answers.
 
         Both halves of the vendored ``step_async().wait().fetch()`` are bounded: the operation's own wait here, and the
@@ -77,25 +82,82 @@ class _BoundedStep:
         absent timeout to ``OVRTX_TIMEOUT_INFINITE``. A context that has already stalled is answered without enqueuing
         anything at all: measured, the enqueue after a stall is itself a call that does not return, and it is the one
         call of this chain that no budget here covers.
+
+        Keyword arguments are forwarded to ``step_async``. IsaacLab's OVStage path uses this for its write ordinal;
+        the legacy path passes none.
         """
         if self.stalled is not None:
             raise _StepStalled(self.stalled)
-        operation = self._inner.step_async(render_products, delta_time)
+        operation = self._inner.step_async(
+            render_products,
+            delta_time,
+            **kwargs,
+        )
         started = time.monotonic()
+        return self._wait_for_capture(
+            operation,
+            started,
+            render_products,
+        )
+
+    def _wait_for_capture(
+        self,
+        operation: Any,
+        started: float,
+        render_products: Any,
+    ) -> Any:
+        """Poll until this step produces a fetchable operation."""
         while True:
-            left = self._budget_s - (time.monotonic() - started)
-            if left <= 0.0:
-                self.stalled = self._report(operation, self._budget_s, render_products)
-                raise _StepStalled(self.stalled)
-            pending = operation.wait(timeout_ns=int(min(left, STEP_POLL_S) * 1e9))
+            pending = self._poll(operation, started, render_products)
             if pending is not None:
-                left = self._budget_s - (time.monotonic() - started)
-                products = pending.fetch(timeout_ns=max(0, int(left * 1e9)))
-                if products is None:
-                    self.stalled = self._report(operation, self._budget_s, render_products)
-                    raise _StepStalled(self.stalled)
-                self.stalled = None
-                return products
+                return self._fetch(
+                    operation,
+                    pending,
+                    started,
+                    render_products,
+                )
+
+    def _poll(
+        self,
+        operation: Any,
+        started: float,
+        render_products: Any,
+    ) -> Any:
+        """Wait one bounded polling interval and return a completed operation."""
+        left = self._remaining(started)
+        if left <= 0.0:
+            self._raise_stalled(operation, render_products)
+        return operation.wait(
+            timeout_ns=int(min(left, STEP_POLL_S) * 1e9),
+        )
+
+    def _fetch(
+        self,
+        operation: Any,
+        pending: Any,
+        started: float,
+        render_products: Any,
+    ) -> Any:
+        """Fetch the products of a completed operation within the budget."""
+        left = self._remaining(started)
+        products = pending.fetch(timeout_ns=max(0, int(left * 1e9)))
+        if products is None:
+            self._raise_stalled(operation, render_products)
+        self.stalled = None
+        return products
+
+    def _remaining(self, started: float) -> float:
+        """Return the remaining step budget."""
+        return self._budget_s - (time.monotonic() - started)
+
+    def _raise_stalled(self, operation: Any, render_products: Any) -> None:
+        """Record and raise a step that exhausted its budget."""
+        self.stalled = self._report(
+            operation,
+            self._budget_s,
+            render_products,
+        )
+        raise _StepStalled(self.stalled)
 
     def _report(self, operation: Any, waited_s: float, render_products: Any) -> str:
         """Returns what is known about a step that has not completed: the camera, its counters, and the last fatal."""
