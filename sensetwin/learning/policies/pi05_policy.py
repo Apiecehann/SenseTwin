@@ -9,6 +9,7 @@ from PIL import Image
 import torch
 
 from sensetwin.learning.policies.encoders import CAMERA_GROUP
+from sensetwin.learning.policies.pi05_actions import decode_chunk
 from sensetwin.learning.policies.pi05_config import (
     PI05Config,
     OpenPiServerConfig,
@@ -16,6 +17,12 @@ from sensetwin.learning.policies.pi05_config import (
 from sensetwin.learning.policies.pi05_transport import (
     OpenPiClientPool,
     TransportFactory,
+)
+from sensetwin.learning.policies.pi05_validation import (
+    action_metadata,
+    eef_observation,
+    validate_cameras,
+    validate_state,
 )
 
 __all__ = ["Pi05Policy"]
@@ -35,11 +42,6 @@ class Pi05Policy:
         transport_factory: TransportFactory | None = None,
         device: str | torch.device = "cpu",
     ) -> None:
-        if config.control_mode != "abs_joint":
-            raise NotImplementedError(
-                f"Pi0.5 control_mode {config.control_mode!r} is declared "
-                "but not implemented; only 'abs_joint' can be executed"
-            )
         self.config = config
         self.device = torch.device(device)
         self.groups = (config.state_group,)
@@ -48,8 +50,11 @@ class Pi05Policy:
         self.sensors = config.sensors
         self.cameras = tuple(config.cameras)
         self.sensor_groups = tuple(config.sensors.sensor_groups())
-        self.space = "joint"
-        self.representation = "absolute"
+        self.space, self.representation = action_metadata(
+            config.control_mode
+        )
+        self.action_dim = int(config.action_dim)
+        self.gripper_qpos = True
         self.strict_state_width = True
         kwargs: dict[str, Any] = {}
         if transport_factory is not None:
@@ -81,10 +86,35 @@ class Pi05Policy:
         ]
         responses = self._pool.infer_batch(requests)
         chunks = [
-            self._chunk(response, index)
+            self._chunk(response, index, states[index])
             for index, response in enumerate(responses)
         ]
         return torch.from_numpy(np.stack(chunks, axis=0)).to(self.device)
+
+    def environment_observation(
+        self,
+        env: Any,
+    ) -> dict[str, torch.Tensor]:
+        """Returns the EEF state sourced from a live simulation environment."""
+        if self.control_mode != "delta_eef":
+            return {}
+        provider = getattr(env, "eef_state_observation", None)
+        if not callable(provider):
+            raise ValueError(
+                "Pi0.5 delta_eef needs an environment eef_state_observation"
+            )
+        state = eef_observation(
+            provider(int(self.config.state_dim)),
+            num_envs=int(env.num_envs),
+            state_dim=int(self.config.state_dim),
+            device=env.device,
+        )
+        return {self.groups[0]: state}
+
+    @property
+    def control_mode(self) -> str:
+        """Returns the declared OpenPI control mode."""
+        return str(self.config.control_mode)
 
     def reset(self, env_ids: Any = None) -> None:
         """The remote server has no reset RPC; local chunks own that state."""
@@ -131,7 +161,7 @@ class Pi05Policy:
             np.float32,
             copy=False,
         )
-        _validate_state(states, self.config.state_dim)
+        validate_state(states, self.config.state_dim)
         return states
 
     def _camera_array(
@@ -144,7 +174,7 @@ class Pi05Policy:
                 "Pi0.5 vision requires the 'camera' sensed group"
             )
         cameras = _tensor_to_numpy(sensed[CAMERA_GROUP])
-        _validate_cameras(
+        validate_cameras(
             cameras,
             batch_size=batch_size,
             camera_count=len(self.cameras),
@@ -162,51 +192,19 @@ class Pi05Policy:
         }
 
     def _chunk(
-        self, response: Mapping[str, Any], index: int
+        self,
+        response: Mapping[str, Any],
+        index: int,
+        state: np.ndarray,
     ) -> np.ndarray:
-        actions = _response_actions(response, index)
-        _validate_actions(
-            actions,
+        return decode_chunk(
+            response,
+            index=index,
+            state=state,
+            control_mode=self.control_mode,
             chunk_size=self.config.chunk_size,
             action_dim=self.config.action_dim,
-        )
-        chunk = actions[: self.config.chunk_size].copy()
-        chunk[:, -1] = np.clip(
-            chunk[:, -1],
-            0.0,
-            float(self.config.gripper_max_m),
-        )
-        return chunk
-
-
-def _validate_state(
-    states: np.ndarray,
-    state_dim: int,
-) -> None:
-    if states.ndim != 2 or states.shape[1] != state_dim:
-        raise ValueError(
-            "Pi0.5 state must be (batch, "
-            f"{state_dim}); got {states.shape}"
-        )
-    if not np.isfinite(states).all():
-        raise ValueError("Pi0.5 state contains NaN or Inf")
-
-
-def _validate_cameras(
-    cameras: np.ndarray,
-    *,
-    batch_size: int,
-    camera_count: int,
-) -> None:
-    expected_prefix = (batch_size, camera_count)
-    if cameras.ndim != 5 or cameras.shape[:2] != expected_prefix:
-        raise ValueError(
-            "Pi0.5 cameras must be (batch, 2, H, W, 3); "
-            f"got {cameras.shape}"
-        )
-    if cameras.shape[-1] != 3:
-        raise ValueError(
-            f"Pi0.5 cameras must have 3 channels; got {cameras.shape}"
+            gripper_max_m=float(self.config.gripper_max_m),
         )
 
 
@@ -227,56 +225,6 @@ def _resize_camera_batch(
         ],
         axis=0,
     )
-
-
-def _response_actions(
-    response: Mapping[str, Any],
-    index: int,
-) -> np.ndarray:
-    if "actions" not in response:
-        raise ValueError(
-            f"OpenPI response {index} has no 'actions'; got "
-            f"{sorted(response)}"
-        )
-    return np.asarray(response["actions"], dtype=np.float32)
-
-
-def _validate_actions(
-    actions: np.ndarray,
-    *,
-    chunk_size: int,
-    action_dim: int,
-) -> None:
-    _validate_action_shape(actions, action_dim)
-    _validate_action_horizon(actions, chunk_size)
-    _validate_action_values(actions)
-
-
-def _validate_action_shape(
-    actions: np.ndarray,
-    action_dim: int,
-) -> None:
-    if actions.ndim != 2 or actions.shape[1] != action_dim:
-        raise ValueError(
-            f"OpenPI actions must be (T, {action_dim}); "
-            f"got {actions.shape}"
-        )
-
-
-def _validate_action_horizon(
-    actions: np.ndarray,
-    chunk_size: int,
-) -> None:
-    if actions.shape[0] < chunk_size:
-        raise ValueError(
-            f"OpenPI returned {actions.shape[0]} actions but "
-            f"Pi0.5 requires at least {chunk_size}"
-        )
-
-
-def _validate_action_values(actions: np.ndarray) -> None:
-    if not np.isfinite(actions).all():
-        raise ValueError("OpenPI actions contain NaN or Inf")
 
 
 def _tensor_to_numpy(value: torch.Tensor | np.ndarray) -> np.ndarray:

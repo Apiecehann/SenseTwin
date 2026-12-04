@@ -11,11 +11,12 @@ from __future__ import annotations
 import torch
 import warp as wp
 
+from sensetwin.envs.eef_actions import _EefChannels
 from sensetwin.sensors.tactile.tactile import pad_press, tactile_entity_name
 from sensetwin.envs.cfg import CONTACT_SENSOR, HAND_CONTACT_SENSOR
 
 
-class _Channels:
+class _Channels(_EefChannels):
     # ------------------------------------------------------------------ spec / task
 
     @property
@@ -58,17 +59,8 @@ class _Channels:
                 would be a second implementation of the manager's own name matching.
         """
         arm = len(self.arm_joint_ids)
-        if int(targets.shape[-1]) != arm:
-            raise ValueError(
-                f"the arm action term has {arm} channel(s) and this is {tuple(targets.shape)}; a target per joint is "
-                f"what the coding is undone for"
-            )
-        scale = getattr(self.cfg.actions.arm_action, "scale", 1.0)
-        if not isinstance(scale, (int, float)):
-            raise ValueError(
-                f"the arm action term's scale is {scale!r} and this maps one number for every arm joint; a per-joint "
-                f"scale is keyed by joint expression, which is the manager's own name matching (tasks.cfg.ActionsCfg)"
-            )
+        _validate_arm_width(targets, arm)
+        scale = _arm_scale(self.cfg.actions.arm_action)
         robot = self.scene["robot"]
         offset = robot.data.default_joint_pos.torch[:, list(self.arm_joint_ids)].to(
             device=targets.device, dtype=torch.float32
@@ -206,3 +198,24 @@ class _Channels:
         if forces is None:
             raise RuntimeError("the hand contact sensor has not produced net_forces_w yet")
         return torch.linalg.norm(wp.to_torch(forces), dim=-1)
+
+
+def _validate_arm_width(targets: torch.Tensor, arm: int) -> None:
+    if int(targets.shape[-1]) != arm:
+        raise ValueError(
+            f"the arm action term has {arm} channel(s) and this is "
+            f"{tuple(targets.shape)}; a target per joint is what the "
+            "coding is undone for"
+        )
+
+
+def _arm_scale(term: object) -> float:
+    scale = getattr(term, "scale", 1.0)
+    if not isinstance(scale, (int, float)):
+        raise ValueError(
+            f"the arm action term's scale is {scale!r} and this maps "
+            "one number for every arm joint; a per-joint scale is keyed "
+            "by joint expression, which is the manager's own name "
+            "matching (tasks.cfg.ActionsCfg)"
+        )
+    return float(scale)

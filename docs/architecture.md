@@ -88,7 +88,7 @@ The live-environment boundary is explicit: runtime adapters read environment, se
 
 Model inference and action-chunk execution are separate contracts. A policy predicts `M` steps, while `ActionPrefixExecutor` executes the configured prefix before the next prediction. The simulator and `real_world/` deployment share that executor and its default `ceil(M / 2)` execution steps; both values are invariants of the current public contract.
 
-Pi0.5 is a served model rather than a local checkpoint. The policy tier maps each environment's state and two camera frames into OpenPI's msgpack websocket contract, sends requests concurrently through a bounded client pool, validates the returned absolute-joint chunks, and hands them to the same controller and executor.
+Pi0.5 is a served model rather than a local checkpoint. The policy tier maps each environment's state and two camera frames into OpenPI's msgpack websocket contract, sends requests concurrently through a bounded client pool, and validates the returned chunk for the selected control mode. Absolute joint, relative joint, and delta joint modes reach the controller as absolute qpos8 targets. Delta EEF remains a 7D action in the executor and is converted by the environment to the task's 8D action channel on each emitted control step.
 
 ```mermaid
 flowchart LR
@@ -98,13 +98,14 @@ flowchart LR
   MAP --> POOL[bounded OpenPI client pool]
   POOL --> SERVER[external OpenPI pi0.5]
   SERVER --> POOL
-  POOL --> CHECK[chunk validation and prefix]
+  POOL --> CHECK[chunk validation and mode decoding]
   CHECK --> CTRL[ModelController]
   CTRL --> EXEC[ActionPrefixExecutor]
-  EXEC --> ROBOT[simulation or real robot]
+  EXEC --> ADAPT[joint or delta-EEF adapter]
+  ADAPT --> ROBOT[simulation or real robot]
 ```
 
-Only `abs_joint` enters this flow. `relative_joint`, `delta_joint`, and `delta_eef` are rejected before a connection because their relative-action or EEF-to-IK conversion is not yet implemented.
+All four declared modes enter this flow in simulation. Real deployment accepts the three joint modes; `delta_eef` is refused before the websocket pool is opened because the physical arm contract has no Cartesian-delta command.
 
 ## Tactile Frame Boundary
 

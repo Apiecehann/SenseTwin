@@ -92,9 +92,17 @@ def main(argv: list[str] | None = None) -> int:
     if not args.dry_run:
         return _physical_hardware_refusal(args)
     source = _read_source(args)
-    if _reject_chunk_size(args, source):
+    if _reject_source(args, source):
         return 2
     return _run_source(args, source)
+
+
+def _reject_source(
+    args: argparse.Namespace,
+    source: _PolicySource,
+) -> bool:
+    """Refuses unsupported actions and invalid horizons."""
+    return _reject_eef(source) or _reject_chunk_size(args, source)
 
 
 def _physical_hardware_refusal(args: argparse.Namespace) -> int:
@@ -140,6 +148,19 @@ def _reject_chunk_size(
     print(
         f"[deploy_real] --chunk-execute-steps {requested} exceeds "
         f"the model chunk {source.chunk_size}",
+        file=sys.stderr,
+    )
+    return True
+
+
+def _reject_eef(source: _PolicySource) -> bool:
+    """Refuses real-world delta EEF before any policy can connect."""
+    config = source.pi05_config
+    if config is None or config.control_mode != "delta_eef":
+        return False
+    print(
+        "[deploy_real] Pi0.5 delta_eef is not supported on real "
+        "hardware because RealRobotArm has no Cartesian-delta command",
         file=sys.stderr,
     )
     return True

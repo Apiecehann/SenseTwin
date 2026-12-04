@@ -97,11 +97,15 @@ class RealWorldPolicyRunner:
         self.payload = payload
         self.identity = identity
         self.policy = policy
+        _reject_remote_eef(policy)
         self.device = torch.device(device)
         self.arm = arm
-        self.cameras = cameras or {}
-        self.tactile_pads = tactile_pads or {}
-        self.aligner = aligner or SenseTwinObservationAligner()
+        self.cameras = _default(cameras, {})
+        self.tactile_pads = _default(tactile_pads, {})
+        self.aligner = _default(
+            aligner,
+            SenseTwinObservationAligner(),
+        )
         self.hz = float(hz)
         self.executor = ActionPrefixExecutor(
             execute_steps=execute_steps
@@ -166,7 +170,7 @@ class RealWorldPolicyRunner:
             self.executor.install(chunk, stale)
             self.plans += 1
         action = self.executor.action(1)[0].detach().cpu().numpy()
-        action = np.asarray(action, dtype=np.float32)
+        action = _real_action(self.policy, action)
         self.arm.send_action(action)
         return action
 
@@ -210,3 +214,27 @@ class RealWorldPolicyRunner:
     def execution_steps(self) -> int | None:
         """Actions executed per prediction, or ``None`` before inference."""
         return self.executor.execute_steps
+
+
+def _real_action(policy: Any, action: np.ndarray) -> np.ndarray:
+    """Converts a remote action row to the real arm's command units."""
+    command = np.asarray(action, dtype=np.float32).copy()
+    if not bool(getattr(policy, "gripper_qpos", False)):
+        return command
+    maximum = float(policy.config.gripper_max_m)
+    if maximum <= 0.0:
+        raise ValueError("Pi0.5 gripper_max_m must be positive")
+    opening = np.clip(command[-1], 0.0, maximum)
+    command[-1] = 2.0 * opening / maximum - 1.0
+    return command
+
+
+def _reject_remote_eef(policy: Any) -> None:
+    if str(getattr(policy, "space", "")) == "ee":
+        raise NotImplementedError(
+            "real-world Pi0.5 delta_eef execution is not supported"
+        )
+
+
+def _default(value: Any, default: Any) -> Any:
+    return default if value is None else value
