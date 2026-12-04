@@ -1,6 +1,6 @@
 # OVRTX Rendering
 
-SenseTwin uses IsaacLab 3.0.0's native OVRTX renderer for independent scene and wrist views. Camera products, pose bindings, output buffers, and batched submission belong to the upstream renderer. The SenseTwin backend is a lifecycle adapter around it.
+SenseTwin uses IsaacLab 3.0.0's native camera and OVRTX renderers for independent scene and wrist views. Camera products, pose bindings, output buffers, and batched submission belong to the upstream renderer. The SenseTwin backend is a lifecycle adapter around it.
 
 ```mermaid
 flowchart LR
@@ -11,6 +11,10 @@ flowchart LR
     ADAPTER["SenseTwin lifecycle adapter<br/>docs/sim/rendering.md"] -. device guard + bounded step .-> NATIVE
     ADAPTER -. guards native backend close .-> BACKEND["OVRTXBackend"]
     NATIVE --> BACKEND
+    CFG["Per-camera ISP config"] --> PPISP["Optional PPISP"]
+    NATIVE --> PPISP
+    PPISP --> LDR["LDR RGB sensor signal"]
+    PPISP -. record_hdr=True .-> HDR["float32 HDR RRD diagnostic"]
 ```
 
 ## Native Multi-View Contract
@@ -28,6 +32,14 @@ SenseTwin does not create a mirror render-product scope, swap private camera fie
 
 The native backend owns products, transforms, output mapping, async state, and cleanup. No scalar or depth output is synthesized by this adapter.
 
+## PPISP And HDR
+
+An RGB camera's sensor-facing output is the LDR image after the camera response, not the scene-linear HDR radiance from which that image was formed. IsaacLab PPISP applies exposure, responsivity, vignetting and the camera response curve to an HDR AOV produced by the renderer. PPISP is disabled unless a camera explicitly asks for USD discovery or supplies a concrete configuration.
+
+`rgb_hdr` is an optional diagnostic product. It uses the same camera pose and lens grid as `rgb`, remains float32, and is written only to RRD when that camera sets `record_hdr`. It is not a training observation and does not enter `Episode`, HDF5, Zarr or LeRobot. The normalization of `rgb` stays with the renderer and PPISP; SenseTwin does not inline an identity ISP into the default path.
+
 ## Support Boundary
 
-Synchronous colour rendering is the supported multi-view path. IsaacLab's OVRTX renderer can also author depth, normals, motion vectors, and segmentation; enabling those in SenseTwin remains a follow-up until their calibration and dataset contracts are tested. `async_rendering` remains upstream functionality and is not enabled by SenseTwin configuration. The OVStage ownership mode remains opt-in through IsaacLab's own environment switch; it is installed and importable but is not SenseTwin's default path.
+Synchronous colour rendering with optional PPISP is the supported multi-view path. IsaacLab's OVRTX renderer can also author depth, normals, motion vectors, and segmentation. This release does not collect those AOVs. Semantic and instance images are simulator labels rather than default camera signals; albedo, normals and motion vectors are renderer intermediates. A future recording feature may expose them explicitly as diagnostics or labels, but they are not sensor observations and do not belong in the current training dataset.
+
+`async_rendering` remains upstream functionality and is not enabled by SenseTwin configuration. The OVStage ownership mode remains opt-in through IsaacLab's own environment switch; it is installed and importable but is not SenseTwin's default path.

@@ -10,13 +10,15 @@ Read [pointcloud-capture.md](pointcloud-capture.md) for the concurrency and rete
 
 Environments use `sensors.vision.camera_frames` when scene construction must read a named camera; they do not import replay or visualization tooling. Live viewer selection belongs to `sim.visualizers`, while replay rendering remains a top-level learning consumer.
 
+Camera entries own two opt-in imaging statements. `isp` selects USD PPISP discovery, an explicit `PpispCfg`, or its file-compatible mapping; its default leaves the existing LDR RGB path unchanged. `record_hdr` asks the recording to retain that camera's float32 HDR as an RRD diagnostic. Neither field changes an observation group, action space or training dataset schema.
+
 Task configurations compose SenseTwin's warp-native MDP terms. Before building a manager environment, the task layer asks `sim` to declare the `sensetwin` package root as a warp-native implementation source; this lets IsaacLab 3.0.0 adapt stable configuration structure without searching for duplicate terms in `isaaclab_experimental`.
 
 The 26 Sim2Real Bench tasks use one native `BenchmarkEnv` and `BenchmarkEnvCfg` contract. Its scene is one `InteractiveSceneWarp` with `num_envs` worlds; it exposes model observations, batch actions, per-environment reset and success records through the same surface as every other task. The Bench collector and evaluator consume that environment rather than constructing their own scene loop.
 
 ## Incoming Connections
 
-Runtime supplies a task identifier, a typed task configuration, process-level simulation settings, a reset seed, and controller actions. Scene assembly selects and composes content through `envs.scenes`; task packages own their MDP, success predicate, observations, and task-specific physical bindings.
+Runtime supplies a task identifier, a typed task configuration, process-level simulation settings, a reset seed, and controller actions. Before constructing the upstream manager environment, environments ask `sim.preflight` to validate a copy of that configuration and its kitless boundary. Scene assembly selects and composes content through `envs.scenes`; task packages own their MDP, success predicate, observations, and task-specific physical bindings.
 
 ## Outgoing Connections
 

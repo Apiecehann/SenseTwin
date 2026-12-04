@@ -183,7 +183,7 @@ def _summary_payload(
             else []
         ),
         "hdf5_path": str(paths[0]),
-        "zarr_path": paths[1],
+        "zarr_path": str(paths[1]),
         "video_silent": str(silent_video),
         "geometry_3d": geometry,
         "tactile": tactile,
