@@ -56,7 +56,6 @@ _CORE_PINS: tuple[Pin, ...] = (
         specifier=">=2",
         source=STACK,
         why="isaaclab declares numpy>=2; every array that crosses a module boundary is one",
-        carried="isaaclab",
         tier=Tier.CORE,
         features=(
             _f("numpy", "random.default_rng", "the seeded generator the reset samplers use"),

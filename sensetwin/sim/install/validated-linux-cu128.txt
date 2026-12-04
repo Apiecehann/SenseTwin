@@ -84,7 +84,7 @@ msgspec==0.22.0
 mujoco==3.12.0
 mujoco-warp==3.12.0
 networkx==3.7
-newton==1.6.0
+newton==1.6.1
 newton-usd-schemas==0.5.0
 numcodecs==0.17.0
 numpy==2.5.3
@@ -124,7 +124,8 @@ nvidia-nvtx-cu12==12.8.90
 nvidia-nvvm==13.0.88
 omniverseclient==2.71.1.7015
 onnx==1.23.1
-ovrtx==0.3.0.312915
+ovrtx==0.5.1.385782
+ovstage==0.2.1.385922
 packaging==26.3
 pillow==12.3.0
 pin==4.1.0

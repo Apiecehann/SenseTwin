@@ -22,7 +22,6 @@ _TOOL_PINS: tuple[Pin, ...] = (
             "isaaclab declares packaging, and this checker is built on it: version comparison, requirement parsing and "
             "marker evaluation are exactly what it is for, so the checker checks itself"
         ),
-        carried="isaaclab",
         tier=Tier.TOOL,
         features=(
             _f("packaging.version", "Version", "comparing two versions, including local ones like 2.14.0+cu132"),
@@ -36,7 +35,6 @@ _TOOL_PINS: tuple[Pin, ...] = (
         imports=("pytest",),
         source=ANY,
         why="the suite is this framework's gate; declared so that a missing runner is a message and not a stack trace",
-        carried="isaaclab",
         tier=Tier.TOOL,
         features=(
             _f("pytest", "importorskip", "a closed-loop test skips itself where there is no CUDA device"),

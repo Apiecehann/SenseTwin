@@ -11,14 +11,13 @@ Four things are declared here that nothing else in the repository states, all of
   as a sentence naming the file, because a number copied by hand is a number that rots silently. ``ANY`` says we can
   defend no floor at all, and then only the feature probe gates the package.
 * **the ceiling, when there is one** — deliberately only where the stack imposes it. ``mujoco-warp~=3.12.0`` is
-  ``newton[sim]``'s own, ``newton==1.6.0`` is the version this branch moved to (isaaclab_newton still names 1.2.1, and
-  that override is the one ceiling the stack does not impose — ``docs/01-dependencies`` §9), ``usd-core<26.0`` is
-  isaaclab's, and :data:`TORCH_INDEX` is the wheel index the ``torch`` wheels come from: the **floor** CUDA line, which
-  :func:`torch_index` raises to the newest line this machine's driver supports.
+  ``newton[sim]``'s own, ``newton==1.6.1`` follows IsaacLab v3's workspace root, ``usd-core<26.0`` is SenseTwin's
+  retained kitless USD provider, and :data:`TORCH_INDEX` is the wheel index the ``torch`` wheels come from: the
+  **floor** CUDA line, which :func:`torch_index` raises to the newest line this machine's driver supports.
 * **how it arrives** — :attr:`Pin.carried` names the distribution that already requires it, and
   :attr:`Pin.carried_extra` the extra it is declared under. A *carried* pin is checked exactly like any other and is
   never installed on its own, because the stack's own requirement is a stronger statement than a second one written
-  here. This is the whole of "what do we declare, and what merely arrives": **19** roots bring the other **17**, and the
+  here. This is the whole of "what do we declare, and what merely arrives": **38** roots bring the other **6**, and the
   interpreter is neither — it is the thing everything else is installed into — so the declaration is a reading of the
   stack rather than a fork of it.
 * **which of them a machine may decline** — :attr:`Pin.path` names the optional **rendering path** a pin belongs to, and
@@ -32,8 +31,8 @@ with one is held exactly where the stack's own metadata holds it. The two are no
 the whole point — ``mujoco-warp~=3.12.0`` is Newton's own ceiling, while ``warp-lang>=1.17.0`` carries none at all,
 because the package that sets that floor sets only a floor and an upper bound here would be this framework's own guess.
 So "as new as possible" is evaluated per pin, against that pin's own declaration, and a pin whose declared range is
-exact means "as new as the stack permits": ``newton[sim]==1.6.0`` is the version this branch deliberately moved to,
-isaaclab_newton's ``1.2.1`` notwithstanding (``docs/01-dependencies`` §9).
+exact means "as new as the stack permits": ``newton[sim]==1.6.1`` is the version IsaacLab v3 deliberately moved to,
+and the workspace root supplies that version to the editable subpackages (``docs/01-dependencies`` §9).
 
 The table is a *declaration*, not a snapshot: :mod:`deps.facts` reads what is installed, :mod:`deps.checks` compares the
 two, and this module never imports the stack and never touches the filesystem. It is pure data plus the arithmetic that

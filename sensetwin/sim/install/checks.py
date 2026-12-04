@@ -105,7 +105,7 @@ def _closure_violations() -> tuple[str, ...]:
     question ``pip check`` asks, asked in-process so that the finding arrives with a code and a severity.
 
     Its blind spot is the reason the declared table exists: **a requirement behind an extra is invisible here.** The
-    ``mujoco~=3.12.0`` that ``newton[sim]==1.6.0`` requires is gated on ``extra == "sim"``, and pip records which
+    ``mujoco~=3.12.0`` that ``newton[sim]==1.6.1`` requires is gated on ``extra == "sim"``, and pip records which
     extras were requested nowhere in the metadata — so no metadata-level check can tell that the extra was asked for.
     ``deps.pins`` declaring ``mujoco~=3.12.0`` itself is what closes that hole.
 

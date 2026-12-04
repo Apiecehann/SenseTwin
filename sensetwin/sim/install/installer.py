@@ -5,7 +5,7 @@ it, and it is written around three decisions that make the difference between a 
 
 **"As new as possible" is evaluated per pin, against that pin's own range.** Where the declaration has no ceiling, the
 newest release is what ``pip install --upgrade`` resolves, which is the policy the framework states. Where the stack
-imposes an exact pin — ``newton[sim]==1.6.0``, ``pyarrow==23.0.1`` — the newest *allowed* is that version and the plan
+imposes an exact pin - ``newton[sim]==1.6.1``, ``pyarrow==23.0.1`` - the newest *allowed* is that version and the plan
 asks for exactly it, so an upgrade cannot quietly leave the stack's own pins behind.
 
 **The torch wheel set is the machine's, and the plan is where a machine is known.** A CUDA line is not a tag on one
