@@ -12,4 +12,6 @@ IsaacLab 3.0.0 schedules Newton capture through `_invalidate_graph()` and record
 
 Module loading is no longer a reason to open the window: on a CUDA 12.3-or-newer driver, a kernel first compiled inside the window captures in every combination measured on this stack.
 
+The recorded body is Warp work only: solver kernels, the post-actuator hooks, and the Newton sensor update. `tests/sim/test_capture_body.py` holds every SenseTwin callback registered into the step and the vendored step bodies away from torch, and `tests/sim/test_capture_audit.py` replays one real scene build through Warp's own window on request (`SENSETWIN_CAPTURE_AUDIT=1`). That audit is the reason the window can stay defensive rather than load-bearing: if a torch call ever reached the region, Warp's own window refuses it (906) instead of the run losing the call from every replay.
+
 The coupled gel-pad manager keeps Newton's own capture window because measurements showed that this window changes its readings. This adapter is intentionally marked PENDING FIX until it can be replaced by a stable upstream contract.
