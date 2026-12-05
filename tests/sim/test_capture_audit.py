@@ -9,6 +9,12 @@ torch call ever lands inside the step, that window refuses it with
 which is exactly why it is the audit: any appearance of torch in the captured
 region turns this test red.
 
+Two bodies are checked because a scene changes what a step contains. Without
+tactile, the recorded step is the solver plus the sensors' own update. With
+tactile, the gel pads register a post-actuator hook, so the same audit covers
+the pad callback — and that tier keeps the manager's own window, which is the
+window this test installs.
+
 It needs a GPU, the pinned stack and a scene, so it only runs on request::
 
     SENSETWIN_CAPTURE_AUDIT=1 pytest tests/sim/test_capture_audit.py
@@ -55,22 +61,35 @@ raise SystemExit(
             "--episodes", "1",
             "--max-steps", "3",
             "--renderer", "ovrtx",
-            "--no-tactile",
             "--no-audio",
+            *{extra!r},
             "--out", {out!r},
         ]
     )
 )
 """
 
+CASES = (
+    pytest.param(["--no-tactile"], id="solver-and-sensors"),
+    pytest.param([], id="with-tactile-pads"),
+)
+
 
 @pytest.mark.skipif(
     os.environ.get("SENSETWIN_CAPTURE_AUDIT") != "1",
     reason="a real scene build; set SENSETWIN_CAPTURE_AUDIT=1 to run it",
 )
-def test_upstream_window_captures_a_real_scene_build(tmp_path: Path) -> None:
+@pytest.mark.parametrize("extra", CASES)
+def test_upstream_window_captures_a_real_scene_build(
+    tmp_path: Path,
+    extra: list[str],
+) -> None:
     out = tmp_path / "capture_audit"
-    script = textwrap.dedent(_AUDIT_SCRIPT).format(task=TASK, out=str(out))
+    script = textwrap.dedent(_AUDIT_SCRIPT).format(
+        task=TASK,
+        extra=[str(item) for item in extra],
+        out=str(out),
+    )
     env = os.environ.copy()
     env["PYTHONPATH"] = str(ROOT)
     result = subprocess.run(

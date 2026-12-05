@@ -228,7 +228,7 @@ def place_pads(*, verify: bool = True) -> int:
     import numpy as np
 
     NewtonManager = resolve_symbol("NewtonManager")[0]
-    state = getattr(NewtonManager, "_state_0", None)
+    state = NewtonManager.get_state_0()
     if state is None or state.particle_q is None:
         return 0
     # **A reset writes *joints*; ``body_q`` is what forward kinematics makes of them.** The manager runs that pass at
@@ -296,7 +296,7 @@ def follow_pads() -> int:
         How many pads were written [-], which is what a caller checks rather than trusting the registration.
     """
     NewtonManager = resolve_symbol("NewtonManager")[0]
-    state = getattr(NewtonManager, "_state_0", None)
+    state = NewtonManager.get_state_0()
     if state is None:
         return 0
     per_substep = bool(getattr(NewtonManager, "_pads_carry_per_substep", False))

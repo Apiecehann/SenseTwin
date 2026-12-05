@@ -343,7 +343,7 @@ class SoftBinding:
 
     def reset(self):
         manager = resolve_symbol("NewtonManager")[0]
-        for state in (manager._state_0, manager._state_1):
+        for state in (manager.get_state_0(), manager.get_state_1()):
             wp.copy(state.particle_q, self.initial)
             state.particle_qd.zero_()
         self.active.fill_(1)
@@ -352,4 +352,4 @@ class SoftBinding:
 
     def state(self):
         manager = resolve_symbol("NewtonManager")[0]
-        return manager._state_0
+        return manager.get_state_0()
