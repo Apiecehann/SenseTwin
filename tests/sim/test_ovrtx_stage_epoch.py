@@ -39,13 +39,42 @@ def test_prepare_stage_remembers_the_stage_and_counts_exports(
     )
     monkeypatch.setattr(ovrtx_renderer, "hold_device", lambda: None)
     monkeypatch.setattr(ovrtx_renderer, "release_device", lambda: None)
+    monkeypatch.setattr(
+        ovrtx_renderer,
+        "_drop_scene_partitions",
+        lambda stage, count: seen.append("drop"),
+    )
 
     renderer.prepare_stage(stage, 1)
     renderer.prepare_stage(stage, 1)
 
-    assert seen == [(stage, 1), (stage, 1)]
+    assert seen == [(stage, 1), "drop", (stage, 1)]
     assert renderer.stage is stage
     assert renderer.export_epoch == 2
+
+
+def test_a_second_export_drops_the_partition_tokens() -> None:
+    from pxr import Sdf, Usd
+
+    from sensetwin.sim.backends.ovrtx_renderer import _drop_scene_partitions
+
+    stage = Usd.Stage.CreateInMemory()
+    root = stage.DefinePrim("/World/envs/env_0", "Xform")
+    root.SetCustomDataByKey("marker", "kept")
+    token = root.CreateAttribute(
+        "primvars:omni:scenePartition", Sdf.ValueTypeNames.Token, True
+    )
+    token.Set("env_0")
+    camera = stage.DefinePrim("/World/envs/env_0/Camera", "Camera")
+    camera.CreateAttribute(
+        "omni:scenePartition", Sdf.ValueTypeNames.Token, True
+    )
+
+    _drop_scene_partitions(stage, 2)
+
+    assert not root.HasAttribute("primvars:omni:scenePartition")
+    assert not camera.HasAttribute("omni:scenePartition")
+    assert root.GetCustomDataByKey("marker") == "kept"
 
 
 def test_prepare_stage_without_a_stage_publishes_nothing(

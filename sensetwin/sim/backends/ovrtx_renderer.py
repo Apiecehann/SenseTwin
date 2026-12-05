@@ -23,7 +23,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
-import pxr.Usd  # noqa: F401  # must precede the RTX runtime's USD plugin paths
+from pxr import Usd, UsdGeom  # must precede the RTX runtime's USD plugin paths
 
 from isaaclab_ov.renderers.ovrtx_renderer import OVRTXRenderer
 
@@ -49,6 +49,27 @@ def _guard_backend_close(backend: Any) -> None:
 
     backend.close = guarded_close
     backend._sensetwin_close_guarded = True
+
+
+def _drop_scene_partitions(stage: Any, num_envs: int) -> None:
+    """Remove the partition tokens a previous export authored.
+
+    The upstream pass creates them with ``SdfJustCreatePrimAttributeInLayer``,
+    which refuses a spec that already exists, so a second export of the same
+    stage would fail before it exported anything. Dropping them first makes the
+    pass idempotent; the same call authors them again for the new export.
+    """
+    with Usd.EditContext(stage, stage.GetRootLayer()):
+        for index in range(num_envs):
+            root = stage.GetPrimAtPath(f"/World/envs/env_{index}")
+            if not root:
+                continue
+            root.RemoveProperty("primvars:omni:scenePartition")
+            for prim in Usd.PrimRange(root):
+                if prim.GetPath() == root.GetPath():
+                    continue
+                if prim.IsA(UsdGeom.Camera):
+                    prim.RemoveProperty("omni:scenePartition")
 
 
 class MultiViewOVRTXRenderer(OVRTXRenderer):
@@ -108,6 +129,8 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
         """Initialize the context, export the shared stage, and count it."""
         self._ensure_context()
         try:
+            if self._export_epoch:
+                _drop_scene_partitions(stage, num_envs)
             super().prepare_stage(stage, num_envs)
         except BaseException:
             self._give_device()

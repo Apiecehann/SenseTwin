@@ -59,6 +59,8 @@ sequenceDiagram
 
 A refresh is a no-op unless a scene is loaded and a camera was initialized, so scenery installed before the first frame, a tracer-only run, and a reset whose draw wrote nothing all pay nothing. A draw that did write something pays one export and one scene load; the deformable visuals then notice the new `export_epoch` and rebind their point buffers on the next update.
 
+A second export of the same stage also has to drop the scene-partition tokens the first one authored: v3's preprocessing creates them and refuses an existing spec, so the adapter removes them before re-exporting and the same pass authors them again for the new export.
+
 The transition window is the same machine-wide lock a creation holds: a reload is a native stage load, so it must not run beside another process's context creation or first frame. It is released by the rebuilt renderer's next `render_batch`, exactly as creation's is, and by `close()` if no frame follows.
 
 ## PPISP And HDR
