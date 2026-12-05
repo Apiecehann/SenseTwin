@@ -33,14 +33,28 @@ class SoftEnv(AudioPhysicalEnv):
                 camera_sensors,
                 draw_frames,
             )
-
-            self.soft_visual = ParticleMeshVisual(
-                self, self.soft.rest, self.soft.triangles,
-                style=cfg.interaction if cfg.scenery == 'factory-audio' else None,
+            from sensetwin.sensors.vision.stage_reload import (
+                refresh_stage_views,
+                stage_renderer,
             )
+
+            renderer = stage_renderer(self, cfg.sensors.views)
+            if renderer is not None:
+                self.soft_visual = ParticleMeshVisual(
+                    renderer,
+                    self.soft.rest,
+                    self.soft.triangles,
+                    style=cfg.interaction
+                    if cfg.scenery == "factory-audio"
+                    else None,
+                )
+                # A mesh authored into a scene that is already loaded reaches no
+                # frame until that scene is exported again.
+                refresh_stage_views(self)
             sensors = camera_sensors(self, cfg.sensors.views)
             draw_frames(self, sensors, {v: ("rgb",) for v in sensors})
-            self.soft_visual.bind()
+            if self.soft_visual is not None:
+                self.soft_visual.bind()
 
     def _allocate_task_state(self):
         super()._allocate_task_state()

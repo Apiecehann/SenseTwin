@@ -34,15 +34,30 @@ class ContentsEnv(AudioPhysicalEnv):
                 camera_sensors,
                 draw_frames,
             )
-
-            vertices, triangles = particle_mesh(self.content_positions.cpu().numpy())
-            self.content_visual = ParticleMeshVisual(
-                self, vertices, triangles, color=(0.08, 0.42, 0.8),
-                style='liquid' if cfg.scenery == 'factory-audio' else None,
+            from sensetwin.sensors.vision.stage_reload import (
+                refresh_stage_views,
+                stage_renderer,
             )
+
+            renderer = stage_renderer(self, cfg.sensors.views)
+            if renderer is not None:
+                vertices, triangles = particle_mesh(
+                    self.content_positions.cpu().numpy()
+                )
+                self.content_visual = ParticleMeshVisual(
+                    renderer,
+                    vertices,
+                    triangles,
+                    color=(0.08, 0.42, 0.8),
+                    style="liquid" if cfg.scenery == "factory-audio" else None,
+                )
+                # A mesh authored into a scene that is already loaded reaches no
+                # frame until that scene is exported again.
+                refresh_stage_views(self)
             sensors = camera_sensors(self, cfg.sensors.views)
             draw_frames(self, sensors, {v: ("rgb",) for v in sensors})
-            self.content_visual.bind()
+            if self.content_visual is not None:
+                self.content_visual.bind()
 
     def _allocate_task_state(self):
         super()._allocate_task_state()

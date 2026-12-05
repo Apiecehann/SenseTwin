@@ -226,7 +226,18 @@ class ClothEnv(ManipulationTaskEnv):
                 camera_sensors,
                 draw_frames,
             )
-            self.soft_visual=DailyTowelVisual(self,self.soft.rest,self.soft.triangles)
+            from sensetwin.sensors.vision.stage_reload import (
+                refresh_stage_views,
+                stage_renderer,
+            )
+
+            renderer=stage_renderer(self,cfg.sensors.views)
+            if renderer is None:
+                raise ValueError(
+                    'the approved terry towel requires the ovrtx renderer')
+            self.soft_visual=DailyTowelVisual(
+                self,renderer,self.soft.rest,self.soft.triangles)
+            refresh_stage_views(self)
             sensors=camera_sensors(self,cfg.sensors.views)
             draw_frames(self,sensors,{name:('rgb',) for name in sensors})
             # Cloth textures and scene assets stream after the first RTX step.
