@@ -160,7 +160,7 @@ def launch(manager: Any, state: Any, state_prev: Any, dt: float) -> bool:
     react to.
 
     Args:
-        manager: The coupled manager class, for its ``_model``, ``_contacts`` and ``_soft_solver``.
+        manager: The coupled manager class, for its model accessor, ``_contacts`` and ``_soft_solver``.
         state: Current state; its ``particle_q``/``particle_qd`` are the particles' and its ``body_q``/``body_f`` the
             bodies'.
         state_prev: The previous sub-step's state, whose ``body_q`` is the reference pose the contact law's friction
@@ -177,7 +177,7 @@ def launch(manager: Any, state: Any, state_prev: Any, dt: float) -> bool:
     if contact_capacity == 0:
         return False
 
-    model = manager._model  # noqa: SLF001
+    model = manager.get_model()
     base_inputs = [
         contacts.soft_contact_count,
         contacts.soft_contact_particle,

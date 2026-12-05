@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -67,12 +68,15 @@ def test_vendored_kernel_parses_against_the_pinned_contact_law() -> None:
 
 
 class _Manager:
-    """The three manager slots :func:`launch` reads, so the early-outs can be reached without a solver."""
+    """The manager slots :func:`launch` reads, so the early-outs can be reached without a solver."""
 
     def __init__(self, contacts: Any) -> None:
         self._contacts = contacts
-        self._model = None
         self._soft_solver = None
+
+    def get_model(self) -> Any:
+        """The v3 accessor; every early-out must return before the model is read."""
+        raise AssertionError("a quiet sub-step must not read the model")
 
 
 def test_a_manager_with_no_contacts_reacts_to_nothing() -> None:
@@ -90,6 +94,49 @@ class _Contacts:
 def test_a_contact_buffer_with_no_slots_reacts_to_nothing() -> None:
     """The second early-out: a run whose pads are not touching anything still steps."""
     assert launch(_Manager(_Contacts()), None, None, 1.0 / 60.0) is False
+
+
+class _Reactive:
+    """One soft-contact slot, a zero count, and the model slots :func:`launch` hands the kernel."""
+
+    def __init__(self, device: str) -> None:
+        self._contacts = SimpleNamespace(
+            soft_contact_count=warp.array([0], dtype=warp.int32, device=device),
+            soft_contact_particle=warp.zeros(1, dtype=warp.int32, device=device),
+            soft_contact_shape=warp.zeros(1, dtype=warp.int32, device=device),
+            soft_contact_body_pos=warp.zeros(1, dtype=warp.vec3, device=device),
+            soft_contact_body_vel=warp.zeros(1, dtype=warp.vec3, device=device),
+            soft_contact_normal=warp.zeros(1, dtype=warp.vec3, device=device),
+        )
+        self._soft_solver = SimpleNamespace(friction_epsilon=0.0)
+        self.state = SimpleNamespace(
+            particle_q=warp.zeros(1, dtype=warp.vec3, device=device),
+            particle_qd=warp.zeros(1, dtype=warp.vec3, device=device),
+            body_q=warp.zeros(1, dtype=warp.transform, device=device),
+            body_qd=warp.zeros(1, dtype=warp.spatial_vector, device=device),
+            body_f=warp.zeros(1, dtype=warp.spatial_vector, device=device),
+        )
+        self._slots = SimpleNamespace(
+            particle_radius=warp.zeros(1, dtype=warp.float32, device=device),
+            body_com=warp.zeros(1, dtype=warp.vec3, device=device),
+            shape_body=warp.zeros(1, dtype=warp.int32, device=device),
+            shape_material_mu=warp.zeros(1, dtype=warp.float32, device=device),
+            shape_margin=warp.zeros(1, dtype=warp.float32, device=device),
+            soft_contact_ke=0.0,
+            soft_contact_kd=0.0,
+            soft_contact_mu=0.0,
+        )
+
+    def get_model(self) -> Any:
+        """The model, through v3's accessor; there is deliberately no ``_model`` attribute."""
+        return self._slots
+
+
+def test_a_full_contact_table_reads_the_model_through_the_v3_accessor() -> None:
+    """One soft-contact slot reaches the launch, and only there is the model read."""
+    warp.init()
+    manager = _Reactive("cpu")
+    assert launch(manager, manager.state, manager.state, 1.0 / 60.0) is True
 
 
 def test_recorded_kernel_applies_equal_and_opposite_jaw_wrench() -> None:

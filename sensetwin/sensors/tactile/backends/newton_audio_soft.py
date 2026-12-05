@@ -96,7 +96,7 @@ def audio_manager():
                     wp.launch(attachments, dim=len(binding.ids), inputs=[
                         binding.ids, binding.bodies, binding.anchors, binding.stiffness,
                         binding.breaking, binding.active, state_in.particle_q, state_in.particle_qd,
-                        state_in.body_q, state_in.body_qd, cls._model.body_com,
+                        state_in.body_q, state_in.body_qd, cls.get_model().body_com,
                         binding.force, state_in.body_f])
 
             @classmethod

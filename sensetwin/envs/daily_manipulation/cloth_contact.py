@@ -53,7 +53,7 @@ def mixed_body_reaction(
 def launch(manager,state,previous,dt):
     contacts=manager._contacts
     if contacts is None or not contacts.soft_contact_particle.shape[0]:return
-    model=manager._model
+    model=manager.get_model()
     wp.launch(mixed_body_reaction,contacts.soft_contact_particle.shape[0],inputs=[
         contacts.soft_contact_count,contacts.soft_contact_particle,contacts.soft_contact_shape,
         contacts.soft_contact_body_pos,contacts.soft_contact_body_vel,contacts.soft_contact_normal,

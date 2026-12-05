@@ -119,7 +119,7 @@ def cloth_manager():
                 from sensetwin.envs.daily_manipulation.cloth_contact import cloth_attachments
                 wp.launch(cloth_attachments,binding.count,inputs=[binding.clip_body,binding.anchors,
                     binding.active,binding.stiffness,binding.grip_damping,state.particle_q,state.particle_qd,
-                    state.body_q,state.body_qd,cls._model.body_com,binding.force,state.body_f])
+                    state.body_q,state.body_qd,cls.get_model().body_com,binding.force,state.body_f])
         _CLOTH_MANAGER=NewtonClothManager
         globals()['NewtonClothManager']=NewtonClothManager
     return _CLOTH_MANAGER
