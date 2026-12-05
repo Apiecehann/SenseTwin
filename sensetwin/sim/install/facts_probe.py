@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import importlib
 import importlib.metadata as metadata
-import platform as platform_module
 import re
 import shutil
 import subprocess
@@ -18,8 +17,13 @@ from pathlib import Path
 from typing import Any
 
 import sensetwin.sim.stack_compat as _compat
+from sensetwin.sim.install.facts_identity import (
+    _app_version,
+    _distribution_identity,
+    _read_module_version,
+)
 from sensetwin.sim.install.facts_model import Distribution
-from sensetwin.sim.install.pins import PYTHON, Feature, Pin, editable_path
+from sensetwin.sim.install.pins import Feature, Pin, editable_path
 
 
 def _import_stack(module: str) -> Any:
@@ -77,131 +81,120 @@ def resolve_feature(feature: Feature) -> str | None:
     return None
 
 
-def _read_module_version(imports: tuple[str, ...]) -> str | None:
-    """Returns the ``__version__`` of the first import name that has one.
-
-    Used for a pin with no distribution metadata, where the module is the only place a version could live — which
-    means this is the one import a *shallow* probe makes, and it exists because the alternative is reporting a package
-    that is present as absent.
-
-    It imports **without** :func:`_import_stack`, and that is the point of it being separate: the bridge that helper
-    applies imports ``newton``, and a shallow probe is documented and measured to import no stack module at all
-    (``tests/deps/test_facts.py``). The pins that reach here are the ones whose metadata cannot answer — today only
-    ``curobo``, whose own module reaches nothing in the stack.
-    """
-    for name in imports:
+def _first_import_error(pin: Pin) -> str:
+    """Returns the first failed declared import, or empty."""
+    for name in pin.imports:
         try:
-            module = importlib.import_module(name)
-        except Exception:  # noqa: BLE001 - a package that will not import has no version to report
-            continue
-        version = getattr(module, "__version__", None)
-        if version is not None:
-            return str(version)
-    return None
+            _import_stack(name)
+        except Exception as exc:  # noqa: BLE001 - any failure is the answer
+            return f"{name}: {type(exc).__name__}: {exc}"
+    return ""
 
 
-def _app_version(pin: Pin) -> str | None:
-    """Returns the version of an application pin's runtime, from the standalone release or from distribution metadata.
+def _deep_state(pin: Pin, deep: bool) -> tuple[str, dict[str, str | None]]:
+    """Returns import failures and resolved features from the deep probe."""
+    if not deep:
+        return "", {}
+    resolved = {
+        feature_target(feature): resolve_feature(feature)
+        for feature in pin.features
+    }
+    return _first_import_error(pin), resolved
 
-    Two routes, one answer. The pin declares an *application*, and an application on a machine is either a standalone
-    release located by the variable the pin names or — where the app's own wheel set can be installed beside this stack
-    at all, which for this one it cannot — a distribution. The release is asked first because it is the route the
-    declaration is written for.
 
-    The release's ``VERSION`` is read **verbatim** and deliberately not normalized: it is the app's own statement about
-    itself (``6.1.0-rc.26+release.49347.2d230af4.gl`` on the box this was written on), and what to make of it against
-    the declared range is :func:`deps.checks._version_verdict`'s question rather than this one's.
-
-    Args:
-        pin: The pin, whose ``app`` names the variable.
-
-    Returns:
-        The version, or ``None`` when neither route answers.
-    """
-    from sensetwin.sim.install.app import app_host
-
-    host = app_host()
-    if host is not None:
-        return host.version
+def _usd_exchange_conflict() -> str:
+    """Returns the conflict sentence when usd-exchange owns pxr here."""
     try:
-        return metadata.version(pin.dist)
+        metadata.version("usd-exchange")
     except metadata.PackageNotFoundError:
-        return None
-    except Exception:  # noqa: BLE001 - malformed metadata is "installed, version unknown", not "absent"
-        return None
+        return ""
+    return (
+        "usd-exchange also owns pxr in the simulation environment; "
+        "run python tools/deps.py to move conversion into its own environment"
+    )
+
+
+def _usd_runtime_error(version: str | None) -> str:
+    """Returns a USD runtime mismatch or verification failure."""
+    try:
+        actual = _import_stack("pxr.Usd").GetVersion()
+        actual_version = ".".join(str(part) for part in actual[1:])
+        from packaging.version import Version
+        if Version(actual_version) != Version(version or ""):
+            return (
+                f"pxr runtime {actual_version} does not match usd-core "
+                f"metadata {version}"
+            )
+    except Exception as exc:
+        return (
+            "cannot verify USD runtime version: "
+            f"{type(exc).__name__}: {exc}"
+        )
+    return ""
+
+
+def _deep_usd_error(
+    deep: bool,
+    installed: bool,
+    version: str | None,
+    import_error: str,
+) -> str:
+    """Returns a deep USD error, or the existing import error."""
+    if not deep:
+        return import_error
+    if import_error:
+        return import_error
+    runtime_error = _installed_usd_runtime_error(installed, version)
+    return runtime_error or import_error
+
+
+def _installed_usd_runtime_error(
+    installed: bool,
+    version: str | None,
+) -> str:
+    """Returns a runtime error only for an installed USD provider."""
+    return _usd_runtime_error(version) if installed else ""
+
+
+def _usd_import_error(
+    pin: Pin,
+    installed: bool,
+    version: str | None,
+    deep: bool,
+    import_error: str,
+) -> str:
+    """Returns the USD-specific import error, or the existing one."""
+    if pin.dist != "usd-core":
+        return import_error
+    conflict = _usd_exchange_conflict()
+    return conflict or _deep_usd_error(
+        deep,
+        installed,
+        version,
+        import_error,
+    )
+
+
+def _editable_state(pin: Pin) -> tuple[str | None, bool]:
+    """Returns the editable checkout path and whether it is present."""
+    if not pin.editable:
+        return None, True
+    path = str(editable_path(pin))
+    return path, Path(path).is_dir()
 
 
 def _distribution(pin: Pin, *, deep: bool) -> Distribution:
-    """Probes one pin: metadata, then imports, then features.
-
-    Args:
-        pin: The pin to probe.
-        deep: Whether to resolve features.
-
-    Returns:
-        What was found.
-    """
-    import_error = ""
-    installed = True
-    version: str | None = None
-    version_source = pin.checked_version
-
-    if pin.dist == PYTHON:
-        version = platform_module.python_version()
-    elif pin.app:
-        # An application is not proved by importing it: the release's own interpreter is the only place the package
-        # imports from, and importing it here would find a namespace directory in this environment's `site-packages`
-        # at best (which is why this pin declares no import names — `deps.pins.Pin.app`).
-        version = _app_version(pin)
-        installed = version is not None
-    elif pin.metadata_required:
-        try:
-            version = metadata.version(pin.dist)
-        except metadata.PackageNotFoundError:
-            installed = False
-        except Exception:  # noqa: BLE001 - malformed metadata is "installed, version unknown", not "absent"
-            version = None
-    else:
-        version = _read_module_version(pin.imports) if pin.imports else None
-        installed = version is not None
-
-    if deep:
-        for name in pin.imports:
-            try:
-                _import_stack(name)
-            except Exception as exc:  # noqa: BLE001 - any failure is the answer
-                import_error = f"{name}: {type(exc).__name__}: {exc}"
-                break
-        resolved = {
-            feature_target(feature): resolve_feature(feature) for feature in pin.features
-        }
-    else:
-        resolved = {}
-
-    if pin.dist == "usd-core":
-        try:
-            metadata.version("usd-exchange")
-        except metadata.PackageNotFoundError:
-            pass
-        else:
-            import_error = (
-                "usd-exchange also owns pxr in the simulation environment; "
-                "run python tools/deps.py to move conversion into its own environment"
-            )
-        if deep and not import_error and installed:
-            try:
-                actual = _import_stack("pxr.Usd").GetVersion()
-                actual_version = ".".join(str(part) for part in actual[1:])
-                from packaging.version import Version
-                if Version(actual_version) != Version(version or ""):
-                    import_error = f"pxr runtime {actual_version} does not match usd-core metadata {version}"
-            except Exception as exc:
-                import_error = f"cannot verify USD runtime version: {type(exc).__name__}: {exc}"
-
-    path = str(editable_path(pin)) if pin.editable else None
-    editable_present = True
-    if path is not None:
-        editable_present = Path(path).is_dir()
+    """Probes one pin: metadata, then imports, then features."""
+    installed, version, version_source = _distribution_identity(pin)
+    import_error, resolved = _deep_state(pin, deep)
+    import_error = _usd_import_error(
+        pin,
+        installed,
+        version,
+        deep,
+        import_error,
+    )
+    path, editable_present = _editable_state(pin)
 
     return Distribution(
         dist=pin.dist,

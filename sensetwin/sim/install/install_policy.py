@@ -10,7 +10,7 @@ from sensetwin.sim.install.pin_base import Pin
 from sensetwin.sim.install.pin_cuda import _cuda_pair, cuda_floor_met, torch_cuda_line
 
 if TYPE_CHECKING:
-    from sensetwin.sim.install.facts_model import RuntimeFacts
+    from sensetwin.sim.install.facts_model import Distribution, RuntimeFacts
 
 
 def cuda_family(driver_cuda: str | None) -> int:
@@ -32,20 +32,76 @@ def machine_pin(pin: Pin, driver_cuda: str | None) -> Pin:
     return pin
 
 
-def torch_repair_reason(facts: RuntimeFacts) -> str:
-    """Describe a known wrong build, without treating every GPU error as a reinstall."""
-    entry = facts.distributions.get("torch")
-    if entry is None or not entry.installed or not facts.deep:
+def _is_cpu_torch(version: str | None) -> bool:
+    """Returns whether torch's local version names a CPU-only build."""
+    local = (version or "").partition("+")[2].lower()
+    return local == "cpu" or local.startswith("cpu.")
+
+
+def _below_cuda_floor(facts: RuntimeFacts) -> str:
+    """Returns a repair reason when torch targets an unsupported CUDA line."""
+    if cuda_floor_met(facts.cuda_version):
         return ""
-    if facts.torch_without_cuda:
-        return "installed torch has no CUDA runtime on a machine with an NVIDIA driver"
+    return f"torch CUDA {facts.cuda_version} is below the supported CUDA floor"
+
+
+def _above_driver(facts: RuntimeFacts) -> str:
+    """Returns a repair reason when torch's CUDA line cannot initialize."""
     runtime = _cuda_pair(facts.cuda_version)
     driver = _cuda_pair(facts.driver_cuda)
-    if runtime and not cuda_floor_met(facts.cuda_version):
-        return f"torch CUDA {facts.cuda_version} is below the supported CUDA floor"
-    if runtime and driver and runtime > driver and not facts.cuda_available:
-        return f"torch CUDA {facts.cuda_version} exceeds driver CUDA {facts.driver_cuda} and cannot initialize"
+    if runtime is None or driver is None:
+        return ""
+    if runtime <= driver or facts.cuda_available:
+        return ""
+    return (
+        f"torch CUDA {facts.cuda_version} exceeds driver CUDA "
+        f"{facts.driver_cuda} and cannot initialize"
+    )
+
+
+def _cuda_runtime_repair_reason(facts: RuntimeFacts) -> str:
+    """Returns a repair reason for a CUDA wheel that cannot run here."""
+    runtime = _cuda_pair(facts.cuda_version)
+    if runtime is None:
+        return ""
+    reason = _below_cuda_floor(facts)
+    return reason or _above_driver(facts)
+
+
+def _cuda_torch_repair_reason(facts: RuntimeFacts) -> str:
+    """Returns a repair reason from a deep probe of the torch build."""
+    if facts.torch_without_cuda:
+        return "installed torch has no CUDA runtime on a machine with an NVIDIA driver"
+    return _cuda_runtime_repair_reason(facts)
+
+
+def _installed_torch(facts: RuntimeFacts) -> Distribution | None:
+    """Returns torch's installation facts, or ``None`` when it is absent."""
+    entry = facts.distributions.get("torch")
+    if entry is None:
+        return None
+    return entry if entry.installed else None
+
+
+def _cpu_torch_repair_reason(entry: Distribution) -> str:
+    """Returns the CPU-wheel repair reason, or empty for a CUDA build."""
+    if _is_cpu_torch(entry.version):
+        return "installed torch is a CPU-only wheel; CUDA PyTorch is required"
     return ""
+
+
+def _deep_torch_repair_reason(facts: RuntimeFacts) -> str:
+    """Returns a build problem that requires the deep probe."""
+    return _cuda_torch_repair_reason(facts) if facts.deep else ""
+
+
+def torch_repair_reason(facts: RuntimeFacts) -> str:
+    """Describe a known wrong build, without treating every GPU error as a reinstall."""
+    entry = _installed_torch(facts)
+    if entry is None:
+        return ""
+    cpu_reason = _cpu_torch_repair_reason(entry)
+    return cpu_reason or _deep_torch_repair_reason(facts)
 
 
 def source_root(pin: Pin) -> str:

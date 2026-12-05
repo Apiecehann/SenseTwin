@@ -341,18 +341,18 @@ def verify(
     results = [
         _check_presence(resolved_facts, judged_pins),
         _check_pins(resolved_facts, resolved_policy, environment, judged_pins),
+        _check_torch_build(resolved_facts),
         _check_vision(resolved_profile),
         _check_assets(asset_root, resolved_facts),
     ]
     if resolved_facts.deep:
-        # The four that need something the shallow level did not look at: the seam's own resolution (003, 004), and
-        # the device and its memory (007, 008). Reporting them from a probe that deliberately did not import the stack
-        # would be reporting an absence as a finding, which is why they are simply not evaluated and the printed
-        # summary says so.
+        # These need the stack or device state that a shallow probe did not
+        # inspect: the seam's resolution (003, 004), and device memory
+        # (007, 008). Reporting them without that probe would present an
+        # absence as a finding.
         results += [
             _check_physics(resolved_facts, physics),
             _check_frontend(),
-            _check_torch_build(resolved_facts),
             _check_device(resolved_profile, resolved_facts),
             _check_vram(resolved_profile, resolved_facts),
         ]
