@@ -66,16 +66,12 @@ def benchmark_cfg(
         dual_wrist=dual_wrist,
     )
     if cfg.sensors.pad_entries():
-        from sensetwin.sensors.tactile.backends.newton_pad import (
-            bind_pads,
-            pad_solver,
-        )
+        from sensetwin.sensors.tactile.backends.newton_pad import pad_solver
 
         cfg.sim.physics = pad_solver(
             cfg.sim.physics,
             coupling=cfg.sensors.pad_coupling,
         )
-        bind_pads(cfg.sensors.pads())
     cfg.sim.render_interval = int(cfg.decimation)
     return cfg
 
