@@ -137,12 +137,20 @@ def _configure_task(
     num_envs: int,
 ) -> Any:
     from sensetwin.envs.registry import load_cfg
+    from sensetwin.envs.sim2real_bench.benchmark_config import (
+        BenchmarkEnvCfg,
+    )
     from sensetwin.sensors.presets import lab_real2sim_entries
     from sensetwin.sensors.tactile.backends.newton_pad import (
         PAD_COUPLING_PROXY,
     )
 
     cfg = load_cfg(canonical)()
+    if isinstance(cfg, BenchmarkEnvCfg):
+        raise ValueError(
+            f"{canonical} is a Bench task; collect it with "
+            f"`python scripts/bench.py collect {canonical}`."
+        )
     cfg.scene.num_envs = num_envs
     cfg.sim.render_interval = cfg.decimation
     use_default_scenery = (
@@ -157,29 +165,8 @@ def _configure_task(
     cfg.sensors.force_observe = True
     cfg.sensors.depth_profile = str(args.depth_profile)
     cfg.sensors.pad_coupling = PAD_COUPLING_PROXY
-    cfg.sensors.entries = _collection_entries(args, cfg, lab_real2sim_entries)
+    cfg.sensors.entries = _sensor_entries(args, lab_real2sim_entries)
     return cfg
-
-
-def _collection_entries(
-    args: argparse.Namespace,
-    cfg: Any,
-    factory: Any,
-) -> tuple[Any, ...]:
-    """Returns the sensor entries this run carries.
-
-    A Bench config composes its own sensor set and reads contact through its pad
-    and pair monitors, not through a contact sensor: the factory's contact entry
-    names the task scene's robot bodies and matches nothing in the Bench
-    workcell. Tactile entries stay — a tactile Bench task reads its pads through
-    them — so only the contact entries are dropped.
-    """
-    entries = _sensor_entries(args, factory)
-    from sensetwin.envs.sim2real_bench.benchmark_config import BenchmarkEnvCfg
-
-    if isinstance(cfg, BenchmarkEnvCfg):
-        entries = tuple(entry for entry in entries if entry.kind != "contact")
-    return entries
 
 
 def _sensor_entries(args: argparse.Namespace, factory: Any) -> Any:
