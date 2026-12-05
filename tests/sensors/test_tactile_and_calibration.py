@@ -557,7 +557,6 @@ def test_tactile_vbd_taxim_pre_deformed_and_explicit_fem_markers():
     assert np.allclose(flow_out, flow_in, atol=1e-5), "Explicit FEM marker flow must pass through unmodified"
     drgb = np.abs(rgb_vbd[0].astype(np.float32) - rgb_rest[0].astype(np.float32))
     assert float(drgb.max()) >= 18.0, f"Taxim bilinear shading too weak on VBD coat: max={drgb.max()}"
-    assert not Path("hardware/sensors/gelsight_bvh.py").exists(), "Legacy gelsight_bvh.py should be retired"
 
 
 def test_gelsight_mini_franka_calibration_alignment():

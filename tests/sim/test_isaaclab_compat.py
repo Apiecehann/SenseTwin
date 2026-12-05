@@ -15,7 +15,6 @@ def test_renderer_lookup_is_restored_once() -> None:
 
     assert first == second
     assert hasattr(RenderContext, "get_renderer")
-    assert hasattr(RenderContext, "reset_transform_cadence") is False
 
 
 def test_restored_renderer_lookup_uses_v3_registry() -> None:

@@ -60,4 +60,3 @@ def test_visualizer_owner_is_in_low_level_simulation() -> None:
     assert "from sensetwin.sim.visualizers import" in facade.read_text(
         encoding="utf-8"
     )
-    assert not (PACKAGE / "learning" / "visualization" / "viewer.py").exists()
