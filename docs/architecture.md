@@ -126,4 +126,4 @@ Simulation diagnostics are derived from the same captured state as their `Tactil
 
 ## Compatibility
 
-The first boundary-isolation release keeps explicit forwarding modules for `sensetwin.sim.deps`, `sensetwin.sim.runtime`, `sensetwin.sim.logger`, `sensetwin.envs.runner`, `sensetwin.envs.env_scene`, and `sensetwin.envs.scenery`. See [the compatibility contract](sim/compatibility.md).
+Deprecated explicit forwarding modules preserve `sensetwin.sim.deps`, `sensetwin.sim.runtime`, `sensetwin.sim.logger`, `sensetwin.envs.runner`, `sensetwin.envs.env_scene`, and `sensetwin.envs.scenery`. See [the compatibility contract](sim/compatibility.md).
