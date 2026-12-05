@@ -11,3 +11,5 @@ Task scene assembly, offline asset tools, and render preparation provide a Stage
 ## Outgoing Connections
 
 Content returns USD primitives or stages, materials, geometry arrays, generated asset paths, and visual decorations. Task scenes consume these outputs through their scene assembly code. Offline tools may use the same API without loading a live environment.
+
+A **deformable visual** is the one kind that stays live: it authors its mesh into the USD stage a renderer draws and drives its per-frame points through that renderer's native binding, so the task's cameras see the simulated surface rather than a static asset. The scene rebuild that puts such a mesh in front of a snapshot renderer belongs to the environment, not here (`sensetwin.sensors.vision.stage_reload`, `docs/sim/rendering.md`).

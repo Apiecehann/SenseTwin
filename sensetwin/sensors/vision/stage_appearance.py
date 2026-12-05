@@ -18,6 +18,11 @@ existed appeared in **2552** of its pixels and a ``UsdPreviewSurface`` bound the
 is why the paint and the maps are written where the draw happens — and the same test paints a cup's own gprim, which
 puts **172** magenta pixels in a frame that had **0**.
 
+**Those numbers are the app-backed renderer's, and the library RTX renderer is the other case.** It draws a snapshot it
+exported, so a write made after that export reaches a frame only once the scene is exported again — which is what
+:func:`sensetwin.sensors.vision.stage_reload.refresh_stage_views` does for the draws below (`docs/sim/rendering.md`).
+Both halves matter: the writes land on the stage either way, and only the rebuild puts them in front of a camera.
+
 **A USD light's emission direction is its own -Z.** Measured the same way: an identity-oriented ``DistantLight`` lights
 the table from above, so :func:`light_orientation` builds the rotation that puts the draw's direction on that axis — the
 same ``-Z`` convention :func:`hardware.sensors.camera.camera_orientation` uses for a camera prim, for the same reason.

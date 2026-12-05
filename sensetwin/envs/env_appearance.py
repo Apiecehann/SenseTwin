@@ -141,6 +141,11 @@ class _AppearanceDraw:
         rig moves prims the *scene* built (a light authored at a reset does not reach the frame, which is measured in
         :mod:`hardware.sensors.stage_appearance`), and the sky is the dome.
 
+        **A draw that wrote nothing rebuilds nothing.** The paint and the maps answer with the rows an entry that is
+        actually drawn names, the rig only when this reset is one of its draw moments, and the sky once, because its
+        values are the config's rather than a draw: a run that states no range passes through here on every reset
+        without paying for a scene rebuild (:mod:`sensetwin.sensors.vision.stage_reload`).
+
         Args:
             cfg: The appearance config.
             worlds: The environments being reset [-].
@@ -168,16 +173,18 @@ class _AppearanceDraw:
                 replace_dome=cfg.sky is None,
             )
             self._lighting_drawn = True
-        if cfg.sky is not None:
-            write_stage_sky(stage.stage, cfg.sky, dome=stage.rig.dome, image=cfg.sky.image)
+        sky_drawn = cfg.sky is not None and not self._sky_drawn
+        if sky_drawn:
+            write_stage_sky(
+                stage.stage, cfg.sky, dome=stage.rig.dome, image=cfg.sky.image
+            )
+            self._sky_drawn = True
 
-        # OVRTX holds an exported USD snapshot; the app renderer consumes live edits.
-        if painted or drawn or redraw_lighting or cfg.sky is not None:
-            from sensetwin.sensors.vision.camera import camera_entity_name
-            context = self.scene.sim.render_context
-            for name in self._stage_views:
-                camera = self.scene[camera_entity_name(name)]
-                renderer = context.get_renderer(camera.cfg.renderer_cfg)
-                invalidate = getattr(renderer, "invalidate_stage", None)
-                if invalidate is not None:
-                    invalidate()
+        # A renderer that snapshots the stage into its own runtime sees the edits
+        # above only after that scene is exported again.
+        if painted or drawn or redraw_lighting or sky_drawn:
+            from sensetwin.sensors.vision.stage_reload import (
+                refresh_stage_views,
+            )
+
+            refresh_stage_views(self)

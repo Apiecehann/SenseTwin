@@ -10,6 +10,8 @@ Read [pointcloud-capture.md](pointcloud-capture.md) for the concurrency and rete
 
 Environments use `sensors.vision.camera_frames` when scene construction must read a named camera; they do not import replay or visualization tooling. Live viewer selection belongs to `sim.visualizers`, while replay rendering remains a top-level learning consumer.
 
+Read [appearance.md](appearance.md) for the visual domain randomisation a scene can state, its per-episode scope, and when a draw rebuilds the renderer's scene.
+
 Camera entries own two opt-in imaging statements. `isp` selects USD PPISP discovery, an explicit `PpispCfg`, or its file-compatible mapping; its default leaves the existing LDR RGB path unchanged. `record_hdr` asks the recording to retain that camera's float32 HDR as an RRD diagnostic. Neither field changes an observation group, action space or training dataset schema.
 
 Task configurations compose SenseTwin's warp-native MDP terms. Before building a manager environment, the task layer asks `sim` to declare the `sensetwin` package root as a warp-native implementation source; this lets IsaacLab 3.0.0 adapt stable configuration structure without searching for duplicate terms in `isaaclab_experimental`.

@@ -12,6 +12,8 @@ RGB cameras support an optional physically plausible image-signal pipeline throu
 
 The OVRTX backend requests metric depth directly with RGB from the same render product. The Warp and OVRTX paths therefore both publish the camera tier's RGB-D pair without a separate depth reconstruction inside a normal recording.
 
+A camera on a backend that snapshots the USD stage is rebuilt on that backend's new export after a stage edit; the reload protocol, and which cameras it rebuilds, belong to `docs/sim/rendering.md` and `sensetwin.sensors.vision.stage_reload`.
+
 `record_hdr=True` retains the pre-ISP float32 radiance for that camera as an RRD diagnostic. This is useful for diagnosis and future camera calibration, but it is not a real camera observation and is excluded from training datasets. The lens used for HDR is the same one used for RGB, including prim-renderer resampling and pixels outside a ray grid.
 
 semantic and instance segmentation are ground-truth labels, not default camera signals. albedo, normals and motion vectors are renderer intermediates. None is collected by the current sensor ingestion path.

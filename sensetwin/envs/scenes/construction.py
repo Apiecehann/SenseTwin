@@ -329,6 +329,8 @@ class _SceneBuild:
         """The sky ball's rows, resolved once for the reason the paint's targets are; see :func:`_draw_appearance`."""
         self._lighting_drawn = False
         """Whether a rig has been written into this scene yet [-]; see :func:`tasks.appearance.draws_lighting`."""
+        self._sky_drawn = False
+        """Whether the stated sky has been written yet [-]: its values are the config's, not a draw."""
         if self._appearance_cfg is not None and self._appearance_cfg.stated() and (self._appearance or self._stage):
             # The rows are read **once** and held: a paint write rewrites them, so a reader that re-read them per
             # episode would draw about the colour it wrote last time and drift rather than draw about the authored one.

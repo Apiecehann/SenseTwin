@@ -5,10 +5,10 @@ answered here:
 
 * ``RenderContext.get_renderer()``: v3 keeps the registered renderers in
   ``_renderer_entries`` and exposes registration, validation and rendering,
-  but no public lookup from a ``RendererCfg`` to the renderer object. The
-  renderer-specific ``invalidate_stage()`` a scenery or appearance edit calls
-  is reachable only through that lookup, so it is restored over the registry
-  v3 already keeps.
+  but no public lookup from a ``RendererCfg`` to the renderer object. A run
+  that rebuilds a camera on its renderer's current USD stage needs that
+  lookup to find the renderer it is rebuilding, so it is restored over the
+  registry v3 already keeps.
 * ``assets.check_file_path``: v3 asks ``omni.client`` for a remote fingerprint
   even after resolving a missing local reference, such as an MDL module. A
   local missing path is simply absent, so it must not pull Kit into the

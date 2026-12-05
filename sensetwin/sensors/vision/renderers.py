@@ -241,10 +241,11 @@ changes attributes on prims the scene built, which is the difference this backen
 """
 
 APPEARANCE_NONE: str = ""
-"""The appearance no backend of this tier draws: an RTX library that reads the USD's own materials and lights [-].
+"""The appearance no backend of this tier draws: neither the tracer's arrays nor the stage's own materials [-].
 
-``ovrtx`` is this today: nothing in this tier writes or measures an appearance into its scene, so a stated rig, paint or
-sky beside it is refused rather than silently drawing the asset's own (``docs/04-hardware`` §9.1)."""
+No backend of :data:`RENDERERS` declares it today. It stays named because the question `draws_appearance` answers is
+three-valued — a backend that reads neither exists as a possibility, and a run that states a rig, a paint or a sky beside
+one is refused rather than silently drawn with the asset's own look (``docs/04-hardware`` §9.1)."""
 
 
 RENDERERS: Mapping[str, RendererSpec] = {
