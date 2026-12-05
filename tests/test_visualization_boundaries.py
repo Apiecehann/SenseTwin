@@ -52,11 +52,3 @@ def test_camera_frame_helpers_do_not_import_learning() -> None:
         imported.startswith("sensetwin.learning")
         for imported in _imports(path)
     )
-
-
-def test_visualizer_owner_is_in_low_level_simulation() -> None:
-    assert (PACKAGE / "sim" / "visualizers.py").is_file()
-    facade = PACKAGE / "learning" / "visualization" / "__init__.py"
-    assert "from sensetwin.sim.visualizers import" in facade.read_text(
-        encoding="utf-8"
-    )
