@@ -109,7 +109,7 @@ class SoftCfg(AudioPhysicalCfg):
                         init_state=AssetBaseCfg.InitialStateCfg(pos=position),
                     ),
                 )
-        from sensetwin.sensors.tactile.backends.newton_audio_soft import configure
+        from sensetwin.sensors.tactile.backends.newton_audio_coupler import configure
 
         self.sim.physics = configure(
             self.sim.physics, iterations=48 if self.interaction == "latch" else 12

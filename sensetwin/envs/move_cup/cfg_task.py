@@ -325,9 +325,9 @@ class MoveCupTactileCfg(MoveCupCfg):
 
     **The one difference is the physics block's solver**, and it is a difference a run has to make explicitly rather than
     a mode this class turns on: a pad is a volumetric soft body (`docs/04-hardware` §14), so a task that carries one needs
-    ``isaaclab_contrib``'s coupled MJWarp + VBD manager, and :func:`deps.newton_pad.soft_body_solver` is what states it
-    from this task's own numbers — the same ``MJWarpSolverCfg`` object, so the grasp this task measured is the grasp this
-    variant runs, and the same sub-step count, collision pipeline and shape defaults.
+    ``isaaclab_contrib``'s named-entry coupler, and :func:`deps.newton_pad.pad_solver` is what states it from this task's
+    own numbers — the same ``MJWarpSolverCfg`` object, so the grasp this task measured is the grasp this variant runs, and
+    the same sub-step count, collision pipeline and shape defaults.
 
     **What it actually states is the task id**, and the solver follows from the sheet: a config whose sensor block
     declares a pad derives the coupled solver in ``ManipulationTaskCfg.__post_init__``, so this class is the *name* a run
@@ -338,8 +338,9 @@ class MoveCupTactileCfg(MoveCupCfg):
     it. A run of this task with no tactile entry is the base task on a different solver, which is exactly what the
     variant is for: the pad's effect on a grasp is measured against *this* run, not against a rebuild of the base one.
 
-    **Two-way coupling**, which the coupled config does not default to: a one-way solve lets the finger press the gel and
-    the gel say nothing back, so the object would be held by a compliant contact that no longer exists.
+    **Two-way coupling**, which the proxy config states as its relaxation and the ADMM route is by construction: a
+    one-way solve lets the finger press the gel and the gel say nothing back, so the object would be held by a compliant
+    contact that no longer exists.
     """
 
     def __post_init__(self):

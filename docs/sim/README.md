@@ -14,6 +14,8 @@ OVRTX rendering uses IsaacLab's native per-camera render data, RGB-D products an
 
 PPISP remains an optional backend capability rather than a Kit dependency. The newton-warp and OVRTX paths both consume IsaacLab's `CameraCfg.isp_cfg`; camera calibration and the sensor-only dataset boundary belong to the sensors and recording modules.
 
+A run that integrates soft bodies is built on `isaaclab_contrib.coupling`. The backend adapter is `sensetwin.sensors.tactile.backends.newton_coupler`: it sizes the soft entry, carries the contact-sensor slot, and exposes the per-substep seam a gel's carry and a specimen's clip loads use. `newton_pad_solver` and `newton_audio_coupler` state the two routes; cloth's legacy loop stays in `newton_audio_legacy`.
+
 ## Incoming Connections
 
 Higher layers ask simulation to preflight a task config, install or verify a runtime, resolve an upstream backend symbol, declare their Warp-native source, apply process-wide physics settings, construct a Stage, or provide a Newton/Warp/OVRTX behavior. Installation requests are validated by the installer and capability checker. Physics requests identify a preset and required sampling margin.

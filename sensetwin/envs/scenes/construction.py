@@ -48,8 +48,12 @@ def _apply_robot_actuator_overrides(cfg, robot_name):
 
 def _size_contact_buffer(cfg: Any) -> None:
     """Sizes the shared rigid-contact buffer for the environment count."""
+    from sensetwin.sensors.tactile.backends.newton_coupler import (
+        rigid_entry_solver_cfg,
+    )
+
     solver = cfg.sim.physics.solver_cfg
-    rigid_solver = getattr(solver, "rigid_solver_cfg", solver)
+    rigid_solver = rigid_entry_solver_cfg(solver)
     contact_capacity = getattr(rigid_solver, "nconmax", 0)
     if contact_capacity is None or int(contact_capacity) <= 0:
         return
@@ -145,12 +149,15 @@ class _SceneBuild:
         if self._pad_specs:
             # Ensure the physics solver integrates VBD soft-body particles even when tactile entries were
             # configured after `cfg.__post_init__()` (e.g. via `lab_real2sim_entries(...)` in tools/scripts).
-            from sensetwin.sensors.tactile.backends.newton_pad import MANAGER_CLASS_TYPE, pad_solver
-            from sensetwin.sensors.tactile.backends.newton_proxy import PROXY_MANAGER_CLASS_TYPE
+            from sensetwin.sensors.tactile.backends.newton_pad import (
+                pad_physics_matches,
+                pad_solver,
+            )
 
-            cur_cls = str(getattr(cfg.sim.physics, "class_type", "") or "")
-            if cur_cls not in (MANAGER_CLASS_TYPE, PROXY_MANAGER_CLASS_TYPE):
-                cfg.sim.physics = pad_solver(cfg.sim.physics, coupling=cfg.sensors.pad_coupling)
+            if not pad_physics_matches(cfg.sim.physics, cfg.sensors.pad_coupling):
+                cfg.sim.physics = pad_solver(
+                    cfg.sim.physics, coupling=cfg.sensors.pad_coupling
+                )
             # Merge the active robot profile's open-jaw ready pose with any task override so Robotiq / Panda
             # jaws always start wide open before Newton VBD seats the soft elastomer pads.
             init_joints = dict(self.robot_profile.ready_pose(getattr(cfg, "grasp_approach", "top")))

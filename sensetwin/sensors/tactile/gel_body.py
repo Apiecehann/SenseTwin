@@ -6,11 +6,11 @@ one of the five kernels in :mod:`sensetwin.sensors.gel_attachment`, and the mate
 :mod:`sensetwin.sensors.gel_material`'s.
 
 **The solver is Newton's own, and this tier does not write one.** A volumetric soft body in this stack is
-``newton.solvers.SolverVBD``, and the framework already reaches it: ``isaaclab_contrib``'s coupled MJWarp + VBD manager
-is the in-tree manager a task names in its physics block (``CoupledMJWarpVBDSolverCfg``), and it builds the rigid solver,
-the VBD solver and the ``CollisionPipeline`` that couples them. What was missing is the *body* — a task could name the
-coupled manager but had no way to put a gel pad in it. That is this tier: ``builder.add_soft_mesh`` from the asset, and
-the masks turned into material and attachment. The call that does it is
+``newton.solvers.SolverVBD``, and the framework already reaches it: ``isaaclab_contrib``'s named-entry coupler is the
+manager a task's physics block derives (``CouplerProxyCfg``/``CouplerAdmmCfg`` → ``NewtonCouplerManager``), and it
+builds the rigid entry, the VBD entry and the coupling between them. What was missing is the *body* — a task could name
+the coupler but had no way to put a gel pad in it. That is this tier: ``builder.add_soft_mesh`` from the asset, and the
+masks turned into material and attachment. The call that does it is
 :func:`sensetwin.sensors.gel.add_gel_pad` (`docs/04-hardware` §14.1, §14.2).
 """
 

@@ -45,7 +45,7 @@ from __future__ import annotations
 import sys
 from typing import Any, Callable
 
-__all__ = ["apply", "patch", "patch_symbol"]
+__all__ = ["apply", "keep_own_window", "patch", "patch_symbol"]
 
 _APPLIED: tuple[str, ...] | None = None
 """What :func:`patch` put in place, or ``None`` before it has patched anything."""
@@ -60,10 +60,25 @@ _TORCH: Any = None
 """The ``torch`` module, imported on first call rather than at import time."""
 
 _KEEP_ITS_OWN_WINDOW = (
-    "isaaclab_contrib.custom_coupling.coupled_mjwarp_vbd_manager",
-    "NewtonCoupledMJWarpVBDManager",
+    (
+        "isaaclab_contrib.custom_coupling.coupled_mjwarp_vbd_manager",
+        "NewtonCoupledMJWarpVBDManager",
+    ),
+    (
+        "sensetwin.sensors.tactile.backends.newton_pad_coupler",
+        "NewtonCoupledPadManager",
+    ),
+    (
+        "sensetwin.sensors.tactile.backends.newton_audio_coupler",
+        "NewtonCoupledAudioManager",
+    ),
 )
-"""The tier that keeps the manager's own capture window."""
+"""The tiers that keep the manager's own capture window, as ``(module, class)`` pairs.
+
+Three of them now: the vendored coupled manager (cloth's legacy path) and the two SenseTwin coupler subclasses a pad
+and a soft specimen run. Each is a tier whose readings the relaxed non-blocking window moves, so each keeps the call it
+inherited.
+"""
 
 
 def _warp() -> Any:
@@ -119,7 +134,7 @@ def _manager() -> Any:
 def patch(manager: Any) -> tuple[str, ...]:
     """Opens that manager's scene-build captures in this module's window.
 
-    Idempotent, so every hand-out of the class may call it. A subclass named in
+    Idempotent, so every hand-out of the class may call it. Every tier listed in
     :data:`_KEEP_ITS_OWN_WINDOW` is given the capture call it had back, so this
     cannot move that tier's readings.
 
@@ -159,22 +174,38 @@ def _install_patch(manager: Any) -> tuple[str, ...]:
     return _APPLIED
 
 
+def keep_own_window(manager: Any) -> bool:
+    """Gives ``manager`` the capture call it inherited, so this window cannot move its readings.
+
+    A manager class built **before** ``NewtonManager`` was patched has no original call to inherit yet, so this returns
+    ``False`` and lets :func:`patch` pin it later through :data:`_KEEP_ITS_OWN_WINDOW`. The two paths are the same
+    statement made at different times: whichever happens last leaves the tier on its own window.
+    """
+    if manager is None or _ORIGINAL is None:
+        return False
+    manager._capture_graph = classmethod(_ORIGINAL)
+    manager._osl_relaxed_window = False
+    return True
+
+
 def _repin_kept(manager: Any) -> bool:
-    """Gives a tier that keeps its own window the capture call it inherited.
+    """Gives every tier that keeps its own window the capture call it inherited.
 
     Set as a fresh ``classmethod`` over the unbound function rather than as the
     bound method it was read from: upstream's call takes the class it was
     reached through, and a bound method would hand it the base class instead of
     the tier.
     """
-    module = sys.modules.get(_KEEP_ITS_OWN_WINDOW[0])
-    name = _KEEP_ITS_OWN_WINDOW[1]
-    kept = None if module is None else getattr(module, name, None)
-    if kept is None or _ORIGINAL is None or not issubclass(kept, manager):
-        return False
-    kept._capture_graph = classmethod(_ORIGINAL)
-    kept._osl_relaxed_window = False
-    return True
+    pinned = False
+    for module_name, name in _KEEP_ITS_OWN_WINDOW:
+        module = sys.modules.get(module_name)
+        kept = None if module is None else getattr(module, name, None)
+        if kept is None or _ORIGINAL is None or not issubclass(kept, manager):
+            continue
+        kept._capture_graph = classmethod(_ORIGINAL)
+        kept._osl_relaxed_window = False
+        pinned = True
+    return pinned
 
 
 def patch_symbol(name: str, value: Any) -> tuple[str, ...]:
@@ -187,7 +218,8 @@ def patch_symbol(name: str, value: Any) -> tuple[str, ...]:
     Returns:
         :func:`patch`'s report when the name is one this module covers, else ``()``.
     """
-    if name == _KEEP_ITS_OWN_WINDOW[1]:
+    kept_names = {kept_name for _, kept_name in _KEEP_ITS_OWN_WINDOW}
+    if name in kept_names:
         _repin_kept(_manager() or value)
         return ()
     if name != "NewtonManager":

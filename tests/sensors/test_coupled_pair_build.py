@@ -1,9 +1,8 @@
-"""The coupled manager builds its own pair, so v3's two build refusals do not apply.
+"""The coupler manager's own seams: the contact slot, the VBD capacity, and the entry factory.
 
-IsaacLab v3's coupled manager refuses a rigid half that reads Newton's contact buffer and a run that reports
-contacts. Both statements describe its own ``_rigid_step`` (which hands that half ``None``) and its own
-``_solver`` slot (a placeholder whose ``update_contacts`` raises); this framework's manager overrides both.
-The refusals are build errors, so these checks build the pair against fakes rather than paying for a solver.
+Upstream's build constructs real solvers, so these checks replace it and exercise only the subclass's work around it:
+the flags it sets, the capacity it writes onto the soft entry, and the solver handles it records. The hooks themselves
+are checked where they are used (a pad's carry, an audio attachment) rather than by stepping a model.
 """
 
 from __future__ import annotations
@@ -11,139 +10,165 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
+import numpy as np
 import pytest
 
 pytest.importorskip("warp")
 pytest.importorskip("isaaclab")
 
-from sensetwin.sensors.tactile.backends import newton_pad_solver  # noqa: E402
+from sensetwin.sensors.tactile.backends import newton_coupler  # noqa: E402
 
 
-class _Rigid:
-    """Stands in for the rigid half's solver class, recording what it was built from."""
+class _VBD:
+    """Stands in for ``VBDSolverCfg``, which the build sizes from the model."""
 
-    built: list[tuple[Any, Any]] = []
-
-    @classmethod
-    def _create_solver(cls, model: Any, cfg: Any) -> Any:
-        cls.built.append((model, cfg))
-        return cls
-
-
-class _Soft:
-    """Stands in for the soft half's solver class, recording what it was built from."""
-
-    built: list[tuple[Any, Any]] = []
-
-    @classmethod
-    def _create_solver(cls, model: Any, cfg: Any) -> Any:
-        cls.built.append((model, cfg))
-        return cls
+    rigid_body_particle_contact_buffer_size = 0
 
 
 class _Manager:
-    """The manager slots :func:`newton_pad_solver.manager_class`'s build publishes."""
+    """The canonical slots the subclass publishes and the contact sensors read."""
 
-    _solver = None
-    _use_single_state = None
-    _needs_collision_pipeline = False
-    _supports_rigid_body_force_input = False
-    _supports_contact_sensors = True
     _report_contacts = False
+    _supports_contact_sensors = False
+    _solver = None
 
 
-def _cfg(*, coupling_mode: str = "two_way", external: bool = True) -> Any:
-    """A coupled solver block with both halves replaced by the recorders above."""
-    return SimpleNamespace(
-        coupling_mode=coupling_mode,
-        rigid_solver_cfg=SimpleNamespace(
-            class_type=_Rigid,
-            use_mujoco_contacts=False,
-        ),
-        soft_solver_cfg=SimpleNamespace(
-            class_type=_Soft,
-            integrate_with_external_rigid_solver=external,
-        ),
-    )
+def _resolve(manager: _Manager):
+    def resolve(name: str) -> tuple[Any, str]:
+        if name == "NewtonManager":
+            return manager, "fake"
+        if name == "VBDSolverCfg":
+            return _VBD, "fake"
+        raise KeyError(name)
+
+    return resolve
 
 
-def _built(
-    monkeypatch: Any, cfg: Any, *, report: bool = False
-) -> tuple[Any, Any]:
-    """Builds a fresh subclass against fakes, with v3's two guards live in the base."""
-    _Rigid.built.clear()
-    _Soft.built.clear()
-    manager = _Manager()
-    manager._report_contacts = report
-    cls = type("_TestManager", (newton_pad_solver.manager_class(),), {})
-    monkeypatch.setattr(
-        newton_pad_solver, "resolve_symbol", lambda name: (manager,)
-    )
-    model = SimpleNamespace(particle_count=0, device="cpu")
-    cls._build_solver(model, cfg)
-    return cls, manager
+def _install_upstream_build(monkeypatch: Any, base: Any, manager: _Manager) -> None:
+    """Replaces the upstream build with one that only records what the subclass then reads."""
+
+    def build(cls: Any, model: Any, solver_cfg: Any) -> None:
+        cls._entry_solvers = {"rigid": "rigid-solver"}
+        manager._solver = "coupled-solver"
+        manager._supports_contact_sensors = False
+
+    manager_cls = base.__mro__[2]
+    monkeypatch.setattr(manager_cls, "_build_solver", classmethod(build))
 
 
-def test_the_build_accepts_newton_contacts_and_contact_reporting(
+def test_the_build_bypasses_the_contact_refusal_and_keeps_the_slot(
     monkeypatch: Any,
 ) -> None:
-    """The combination v3 refuses: ``use_mujoco_contacts=False`` and ``_report_contacts`` set."""
-    cfg = _cfg()
-    cls, manager = _built(monkeypatch, cfg, report=True)
-    assert manager._needs_collision_pipeline is True
-    assert manager._use_single_state is False
-    assert manager._supports_rigid_body_force_input is True
+    """The base refuses a run that reports contacts and pre-empts the canonical slot; neither survives here."""
+    base = newton_coupler.coupler_base_class()
+    manager = _Manager()
+    manager._report_contacts = True
+    monkeypatch.setattr(newton_coupler, "resolve_symbol", _resolve(manager))
+    _install_upstream_build(monkeypatch, base, manager)
+
+    base._build_solver(
+        SimpleNamespace(particle_count=8, device="cpu"),
+        SimpleNamespace(entries=[SimpleNamespace(solver_cfg=_VBD())]),
+    )
+
+    assert manager._report_contacts is True
     assert manager._supports_contact_sensors is True
-    assert manager._solver is _Rigid
-    assert cls._coupling_mode == "two_way"
-    assert manager._pads_carry_per_substep is True
-    assert cfg.soft_solver_cfg.rigid_body_particle_contact_buffer_size == 256
+    assert manager._solver == "coupled-solver"
+    assert base._entry_solvers["rigid"] == "rigid-solver"
 
 
-def test_the_pair_is_built_from_the_task_s_own_blocks(monkeypatch: Any) -> None:
-    """Both halves are created against the finalized model and the block the task stated."""
-    cfg = _cfg()
-    cls, _ = _built(monkeypatch, cfg)
-    assert [built_cfg for _, built_cfg in _Rigid.built] == [
-        cfg.rigid_solver_cfg
-    ]
-    assert [built_cfg for _, built_cfg in _Soft.built] == [
-        cfg.soft_solver_cfg
-    ]
-    assert _Rigid.built[0][0].particle_count == 0
-    assert cls._rigid_solver is _Rigid
-    assert cls._soft_solver is _Soft
-
-
-def test_the_build_does_not_delegate_to_the_upstream_build(
+def test_the_build_sizes_the_vbd_entry_from_the_model(
     monkeypatch: Any,
 ) -> None:
-    """v3's build is the thing that refuses; it must not be on the path at all."""
-
-    def refuse(*_args: Any, **_kwargs: Any) -> None:
-        raise AssertionError("the upstream build must not run")
-
-    base = newton_pad_solver.manager_class()
-    monkeypatch.setattr(base.__mro__[1], "_build_solver", classmethod(refuse))
-    cls = type("_TestManager", (base,), {})
+    """A capacity is a property of the finalized model, so it is written where the model is in hand."""
+    base = newton_coupler.coupler_base_class()
     manager = _Manager()
-    monkeypatch.setattr(
-        newton_pad_solver, "resolve_symbol", lambda name: (manager,)
+    monkeypatch.setattr(newton_coupler, "resolve_symbol", _resolve(manager))
+    _install_upstream_build(monkeypatch, base, manager)
+    soft = _VBD()
+
+    base._build_solver(
+        SimpleNamespace(particle_count=1024, device="cpu"),
+        SimpleNamespace(entries=[SimpleNamespace(solver_cfg=soft)]),
     )
-    cls._build_solver(
-        SimpleNamespace(particle_count=0, device="cpu"), _cfg()
-    )
+
+    assert soft.rigid_body_particle_contact_buffer_size == 1024
 
 
-def test_an_unknown_coupling_mode_is_refused(monkeypatch: Any) -> None:
-    """The mode check the base class makes is kept, because the step dispatches on it."""
-    with pytest.raises(ValueError, match="coupling_mode"):
-        _built(monkeypatch, _cfg(coupling_mode="sideways"))
-
-
-def test_a_soft_half_without_external_rigid_integration_is_refused(
+def test_the_entry_factory_records_the_solver_it_builds(
     monkeypatch: Any,
 ) -> None:
-    """The base class's second validation, kept for the same reason."""
-    with pytest.raises(ValueError, match="external"):
-        _built(monkeypatch, _cfg(external=False))
+    """The rigid half is found by entry name, without this module importing ``SolverMuJoCo``."""
+    from sensetwin.sim.upstream import resolve_symbol
+
+    class _Factory:
+        @classmethod
+        def _create_solver(cls, model: Any, cfg: Any) -> str:
+            return "solver"
+
+    base = newton_coupler.coupler_base_class()
+    CouplerEntryCfg = resolve_symbol("CouplerEntryCfg")[0]
+    base._entry_solvers = {}
+    entry = base._ResolvedEntry(
+        config=CouplerEntryCfg(
+            name="rigid",
+            solver_cfg=SimpleNamespace(class_type=_Factory),
+        ),
+        bodies=[],
+        particles=[],
+        joints=[],
+        shapes=[],
+    )
+
+    built = base._build_entry(entry)
+    solver = built.solver(object())
+
+    assert solver == "solver"
+    assert base._entry_solvers["rigid"] == "solver"
+
+
+def test_the_pressable_sentinel_expands_to_the_models_bodies(
+    monkeypatch: Any,
+) -> None:
+    """The dynamic "palm, jaws and every non-robot body" rule is resolved at build time, not in a static config."""
+    import warp as wp
+
+    CouplerProxyMappingCfg = newton_coupler.resolve_symbol("CouplerProxyMappingCfg")[0]
+    proxy = CouplerProxyMappingCfg(
+        source="rigid",
+        destination="soft",
+        bodies=[newton_coupler.PRESSABLE_BODIES],
+    )
+    model = SimpleNamespace(
+        body_label=[
+            "/World/envs/env_0/Robot/panda_hand",
+            "/World/envs/env_0/Robot/panda_upper_arm",
+            "/World/envs/env_0/Obj",
+        ],
+        shape_body=wp.array(
+            np.array([0, 1, 2], dtype=np.int32), dtype=wp.int32
+        ),
+        shape_flags=wp.array(
+            np.array([2, 2, 2], dtype=np.int32), dtype=wp.int32
+        ),
+    )
+
+    resolved = newton_coupler.coupler_base_class()._resolve_proxy(model, proxy)
+
+    assert resolved.bodies == [0, 2]
+
+
+def test_pressable_bodies_selects_one_entry_point_per_world() -> None:
+    """Every world's palm, jaws and free objects, not just the first environment's."""
+    model = SimpleNamespace(
+        body_label=[
+            "/World/envs/env_0/Robot/panda_hand",
+            "/World/envs/env_0/Robot/panda_leftfinger",
+            "/World/envs/env_0/Robot/panda_upper_arm",
+            "/World/envs/env_0/Obj/cube",
+            "/World/envs/env_1/Robot/panda_hand",
+            "/World/envs/env_1/Obj/cube",
+        ]
+    )
+
+    assert newton_coupler.pressable_bodies(model) == [0, 1, 3, 4, 5]

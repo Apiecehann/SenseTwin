@@ -27,14 +27,27 @@ On CUDA 12.3-or-newer drivers, a kernel first compiled inside the window is capt
 
 The recorded body is Warp work only: solver kernels, post-actuator hooks, and the Newton sensor update. `tests/sim/test_capture_audit.py` replays one real scene build through Warp's own window when `SENSETWIN_CAPTURE_AUDIT=1` is set, with and without tactile, and turns a Torch call in the region into a test failure.
 
-The coupled gel-pad manager uses Newton's capture window because the window affects its readings. This adapter is marked `PENDING FIX` until a stable upstream contract can replace it.
+The coupled tiers keep the manager's own capture window because the window affects their readings: the vendored manager cloth still runs, and the two SenseTwin coupler subclasses a pad and a soft specimen run. Each is listed in `newton_capture._KEEP_ITS_OWN_WINDOW`, so the relaxed non-blocking window is given to every other manager and never to them.
 
 ## Contact Model And Coupling
 
 The physics block uses Newton's collision pipeline with the hydroelastic SDF model. A compliant pad contact is a distributed pressure face rather than a point, and the project's grasp measurements use this path.
 
-A coupled MJWarp + VBD run keeps that pipeline as the rigid half's contact source. `sensetwin.sensors.tactile.backends.newton_pad_solver` builds both sub-solvers against the task's own blocks and gives the rigid solver the buffer filled by the pipeline.
+A run that integrates a gel pad or a soft specimen uses `isaaclab_contrib.coupling`: one model partitioned into named entries with disjoint ownership, and a proxy or ADMM interface between them. The rigid entry owns every body and states no explicit shapes, so its view keeps every body's shapes and the world's statics without owning them; the soft entry owns every particle and the static shapes. The task's own `MJWarpSolverCfg` is the rigid entry, so the robot keeps the contact model it was measured with.
 
-IsaacLab v3's `coupled_mjwarp_vbd_manager` refuses a rigid half that reads Newton's contacts and a run that reports contacts. SenseTwin's coupled route owns the pair assembly so the task can use both.
+```mermaid
+flowchart LR
+  CFG["CouplerProxyCfg / CouplerAdmmCfg"] --> MGR["NewtonCouplerManager"]
+  MGR --> RIG["rigid entry (MJWarp)"]
+  MGR --> SOFT["soft entry (VBD)"]
+  RIG -. "proxy or ADMM" .-> SOFT
+  HOOK["SenseTwin subclass<br/>contact slot / per-substep hooks"] --> MGR
+```
 
-Contact reporting is part of that assembly. The rigid half implements `update_contacts`, converting MuJoCo forces for the pipeline's contacts back into the shared buffer, and the shared task block's two contact sensors are created before the solver is built.
+Two couplings are selectable by name (`SensorsCfg.pad_coupling`). `proxy` is the default: the contact is resolved once by a solve holding both bodies, and the destination's wrench is harvested. `coupled` states the symmetric ADMM coupling, with no proxy body between the pad and the object. One-way is the proxy's `proxy_relaxation=0`; ADMM has no one-way form.
+
+A proxy mapping's collision pipeline is stated as `None`, which passes the outer pipeline's contacts to the destination. The alternative — leaving the config's own `NewtonCollisionPipelineCfg` — would build a second pipeline at Newton's 10 mm default soft-contact margin, while a pad's whole contact law lives at 0.25 mm.
+
+`sensetwin.sensors.tactile.backends.newton_coupler` is the manager subclass both features run. It sizes each VBD entry's particle-contact list from the finalized model, reports contact forces through the rigid entry's solver (the coupled solver's `update_contacts` raises), and exposes a per-substep seam: a pad carries its gel there, and a soft specimen writes its clip springs and reads its load meter there. The shared task block's two contact sensors are created before the solver is built and read through that slot.
+
+Cloth is the one exception. It still runs the vendored `custom_coupling` manager through `sensetwin.sensors.tactile.backends.newton_audio_legacy`, because its loop reads that manager's private solver slots; migrating it is separate work.

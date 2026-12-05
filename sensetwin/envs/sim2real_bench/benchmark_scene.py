@@ -98,16 +98,12 @@ def _bind_pads(cfg: Any) -> None:
     if not specs:
         return
     from sensetwin.sensors.tactile.backends.newton_pad import (
-        MANAGER_CLASS_TYPE,
         bind_pads,
+        pad_physics_matches,
         pad_solver,
     )
-    from sensetwin.sensors.tactile.backends.newton_proxy import (
-        PROXY_MANAGER_CLASS_TYPE,
-    )
 
-    current = str(getattr(cfg.sim.physics, "class_type", "") or "")
-    if current not in (MANAGER_CLASS_TYPE, PROXY_MANAGER_CLASS_TYPE):
+    if not pad_physics_matches(cfg.sim.physics, cfg.sensors.pad_coupling):
         cfg.sim.physics = pad_solver(
             cfg.sim.physics,
             coupling=cfg.sensors.pad_coupling,

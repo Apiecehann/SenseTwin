@@ -34,8 +34,9 @@ def soft_success(env, out):
     m = env.soft_metrics[0]
     pose = env.scene["specimen"].data.root_link_pose_w.torch[0]
     local = pose[:3] - env.scene.env_origins[0]
-    # Integrate every rigid substep. A last-substep sample can be zero even
-    # while a supported contact transfers impulse earlier in the interval.
+    # The manager accumulates every sub-step's applied load, measured after that
+    # sub-step's solve; a last-substep sample alone can be zero while a
+    # supported contact transferred impulse earlier in the interval.
     load = wp.to_torch(env.soft.impulse)[0].clone() / (
         env.cfg.sim.dt * env.cfg.decimation
     )

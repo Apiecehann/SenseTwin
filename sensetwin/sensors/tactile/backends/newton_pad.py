@@ -16,10 +16,10 @@ made here, in the seam that owns upstream names, and it is restored afterwards. 
 that ``finalize`` does **not** compute, so :func:`add_pads_to_builder` calls ``builder.color()`` — once, for every pad of
 every world, since the colouring graph has no edge between two worlds.
 
-**The solver is named by the task and not by this module.** A gel needs a particle solver, and the one upstream ships is
-``isaaclab_contrib``'s coupled MJWarp + VBD manager; :func:`soft_body_solver` turns a task's own ``NewtonCfg`` into that
-one, keeping the rigid sub-solver, the sub-step count and the collision pipeline it was measured with. A run that declares
-a pad and keeps the MJWarp solver would build particles nothing integrates, which is why
+**The solver is named by the task and not by this module.** A gel needs a particle solver, and the coupling upstream
+ships is ``isaaclab_contrib``'s named-entry coupler; :func:`pad_solver` turns a task's own ``NewtonCfg`` into a proxy or
+ADMM run of it, keeping the rigid block, the sub-step count and the collision pipeline it was measured with. A run that
+declares a pad and keeps the MJWarp solver would build particles nothing integrates, which is why
 :func:`tasks.cfg.SensorsCfg.pads` and the environment's read-back exist.
 
 **The glue lives on the physics event bus, not on the sensor.** A stick particle has no mass, so nothing integrates it,
@@ -79,6 +79,7 @@ __all__ = [
     "carry_pads",
     "follow_pads",
     "initial_joints",
+    "pad_physics_matches",
     "pad_solver",
     "place_pads",
     "manager_class",
@@ -90,7 +91,7 @@ __all__ = [
 
 import sensetwin.sensors.tactile.backends.newton_pad_solver as newton_pad_solver
 from sensetwin.sensors.tactile.backends.newton_pad_builder import add_pads_to_builder, body_rows, clear_particle_collision, initial_joints, pad_material
-from sensetwin.sensors.tactile.backends.newton_pad_solver import MANAGER_CLASS_NAME, MANAGER_CLASS_TYPE, PAD_COUPLING_COUPLED, PAD_COUPLING_PROXY, PAD_COUPLINGS, PAD_SOFT_CONTACT_MARGIN, SOLVER_PARTICLE_CONTACT_LIST, VBD_ITERATIONS, manager_class, pad_solver, particle_contact_buffer, soft_body_solver
+from sensetwin.sensors.tactile.backends.newton_pad_solver import MANAGER_CLASS_NAME, MANAGER_CLASS_TYPE, PAD_COUPLING_COUPLED, PAD_COUPLING_PROXY, PAD_COUPLINGS, PAD_SOFT_CONTACT_MARGIN, SOLVER_PARTICLE_CONTACT_LIST, VBD_ITERATIONS, manager_class, pad_physics_matches, pad_solver, particle_contact_buffer, soft_body_solver
 
 _REGISTRY: dict[str, tuple[GelPad, ...]] = {}
 """Every pad of the last model this process built, keyed by the name its spec states [-].
@@ -362,12 +363,14 @@ def carry_pads(state: Any, dt: float) -> int:
 
 
 def __getattr__(name: str) -> Any:
-    """Returns the two names :mod:`deps.newton_pad_solver` creates at run time rather than at import.
+    """Returns the two names :mod:`deps.newton_pad_coupler` creates at run time rather than at import.
 
     A module ``__getattr__`` rather than a re-export: the manager class does not exist until :func:`manager_class`
     builds it and its cache is rebound each time, so a copied name would be a stale one. A caller reaches them here
     as ``deps.newton_pad.<MANAGER_CLASS_NAME>`` and ``deps.newton_pad._MANAGER``.
     """
     if name in (MANAGER_CLASS_NAME, "_MANAGER"):
-        return getattr(newton_pad_solver, name)
+        from sensetwin.sensors.tactile.backends import newton_pad_coupler
+
+        return getattr(newton_pad_coupler, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

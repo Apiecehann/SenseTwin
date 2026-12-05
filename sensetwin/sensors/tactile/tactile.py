@@ -542,7 +542,13 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
                 self._read_cache.pop(int(e), None)
 
     def contact_force_w(self) -> np.ndarray:
-        """Return exact per-environment 3D world contact force `(num_envs, 3)` [N] on this VBD soft pad."""
+        """Return exact per-environment 3D world contact force `(num_envs, 3)` [N] on this VBD soft pad.
+
+        Zero on the coupler's routes: the proxy and ADMM solves resolve the contact inside the soft solve, and neither
+        publishes a per-particle force array yet (the old hand-rolled route did, through its reaction kernel). A
+        controller that needs the signal for a padded run reads the rigid contact sensor instead, which is the same
+        wrench the coupler applied to the object.
+        """
         out = np.zeros((self._num_envs, 3), dtype=np.float32)
         if self._index is None or not self._pads:
             return out

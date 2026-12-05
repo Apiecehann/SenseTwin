@@ -135,7 +135,8 @@ class ManipulationPostInit:
         # volumetric soft body and the MJWarp solver this task ships integrates none. Deriving it here rather than
         # leaving it to a task variant is what makes "declare a pad and it simulates" true of *every* way a run is
         # built — a sheet, a tool that constructs this class, a variant that names the task id — and
-        # `deps.newton_pad.soft_body_solver` is idempotent, so a variant that also states it is not a second statement.
+        # `deps.newton_pad.pad_solver` is idempotent per stated coupling, so a variant that also states it is not a
+        # second statement.
         if self.sensors.pad_entries():
             self.sim.physics = pad_solver(self.sim.physics, coupling=self.sensors.pad_coupling)
         # The sensors are resolved here, so that a statement this framework cannot honour is a config error rather than

@@ -1,16 +1,19 @@
-"""VBD specimens and reacting manipulation clips (tasks §17.5).
+"""VBD specimens, their clip springs, and the binding that owns their arrays (tasks §17.5).
 
-All upstream solver access belongs to this adapter. Clips apply equal and
-opposite spring forces; only reset writes a particle position directly.
+This module holds what is about the **body** rather than about the coupling: the single-world specimen, the breakable
+spring rows it records, and the binding that owns their arrays. The kernels that write those forces are
+:mod:`sensetwin.sensors.tactile.backends.newton_audio_kernels`. Which manager runs it is stated elsewhere: a coupler run
+uses :mod:`sensetwin.sensors.tactile.backends.newton_audio_coupler`, and cloth's legacy loop uses
+:mod:`sensetwin.sensors.tactile.backends.newton_audio_legacy`. Clips apply equal and opposite spring forces; only reset
+writes a particle position directly.
 """
 
 from __future__ import annotations
-from dataclasses import replace
 import numpy as np
 import warp as wp
 from sensetwin.sim.upstream import resolve_symbol
 from sensetwin.sim.backends.newton_builder import current_builder
-from sensetwin.sensors.tactile.backends.newton_pad_solver import manager_class, soft_body_solver
+from sensetwin.sensors.tactile.backends import newton_audio_kernels
 
 MAX_PARTICLES = 512
 AUDIO_SELF_CONTACT_RADIUS = .0005
@@ -18,134 +21,13 @@ CLIP_MODES = ("sheet_fold", "sheet_drag", "soft_stretch", "soft_twist", "peel", 
 VOLUME_MODES = ("wipe", "soft_compress", "soft_stretch", "soft_twist", "latch")
 
 
-@wp.kernel
-def attachments(
-    ids: wp.array(dtype=int),
-    bodies: wp.array(dtype=int),
-    anchors: wp.array(dtype=wp.vec3),
-    stiffness: wp.array(dtype=float),
-    breaking: wp.array(dtype=float),
-    active: wp.array(dtype=int),
-    q: wp.array(dtype=wp.vec3),
-    qd: wp.array(dtype=wp.vec3),
-    bq: wp.array(dtype=wp.transform),
-    bqd: wp.array(dtype=wp.spatial_vector),
-    com: wp.array(dtype=wp.vec3),
-    pf: wp.array(dtype=wp.vec3),
-    bf: wp.array(dtype=wp.spatial_vector),
-):
-    i = wp.tid()
-    if active[i] == 0:
-        return
-    p, body = ids[i], bodies[i]
-    target = wp.vec3(anchors[i])
-    velocity = wp.vec3(0.0)
-    arm = wp.vec3(0.0)
-    if body >= 0:
-        target = wp.transform_point(bq[body], anchors[i])
-        arm = target - wp.transform_point(bq[body], com[body])
-        v = bqd[body]
-        velocity = wp.vec3(v[0], v[1], v[2]) + wp.cross(wp.vec3(v[3], v[4], v[5]), arm)
-    elif body < -1:
-        target = wp.vec3(q[-body - 2])
-        velocity = wp.vec3(qd[-body - 2])
-    delta = target - q[p]
-    if breaking[i] > 0.0 and wp.length(delta) > breaking[i]:
-        active[i] = 0
-        return
-    force = stiffness[i] * delta + 0.025 * (velocity - qd[p])
-    wp.atomic_add(pf, p, force)
-    if body >= 0:
-        reaction = -force
-        torque = wp.cross(arm, reaction)
-        wp.atomic_add(
-            bf,
-            body,
-            wp.spatial_vector(
-                reaction[0], reaction[1], reaction[2], torque[0], torque[1], torque[2]
-            ),
-        )
-    elif body < -1:
-        wp.atomic_add(pf, -body - 2, -force)
-
-
-_MANAGER = None
-
-
-@wp.kernel
-def integrate_tool_load(
-    wrench: wp.array(dtype=wp.spatial_vector),
-    body: int,
-    dt: float,
-    impulse: wp.array(dtype=float),
-):
-    value = wrench[body]
-    wp.atomic_add(impulse, 0, wp.length(wp.vec3(value[0], value[1], value[2])) * dt)
-
-
-def audio_manager():
-    global _MANAGER
-    if _MANAGER is None:
-
-        class NewtonCoupledAudioSoftManager(manager_class()):
-            audio_binding = None
-
-            @classmethod
-            def _apply_attachments(cls, binding, state_in):
-                if len(binding.ids):
-                    wp.launch(attachments, dim=len(binding.ids), inputs=[
-                        binding.ids, binding.bodies, binding.anchors, binding.stiffness,
-                        binding.breaking, binding.active, state_in.particle_q, state_in.particle_qd,
-                        state_in.body_q, state_in.body_qd, cls.get_model().body_com,
-                        binding.force, state_in.body_f])
-
-            @classmethod
-            def _step_two_way(cls, state_in, state_out, control, dt):
-                state_in.clear_forces()
-                state_out.clear_forces()
-                cls._collision_pipeline.collide(state_in, cls._contacts)
-                cls._apply_reactions(state_in, state_out, dt)
-                binding = cls.audio_binding
-                binding.force.zero_()
-                cls._apply_attachments(binding, state_in)
-                wp.copy(binding.wrench, state_in.body_f)
-                wp.launch(
-                    integrate_tool_load,
-                    dim=1,
-                    inputs=[state_in.body_f, binding.clip_body, dt, binding.impulse],
-                )
-                cls._rigid_step(state_in, state_out, control, dt)
-                wp.copy(state_in.particle_f, binding.force)
-                cls._soft_solver.step(state_in, state_out, control, cls._contacts, dt)
-
-        _MANAGER = NewtonCoupledAudioSoftManager
-        globals()["NewtonCoupledAudioSoftManager"] = _MANAGER
-    return _MANAGER
-
-
-def configure(physics, *, iterations=12, self_contact_radius=AUDIO_SELF_CONTACT_RADIUS):
-    audio_manager()
-    value = soft_body_solver(physics, iterations=iterations)
-    value.solver_cfg.soft_solver_cfg.particle_enable_self_contact = True
-    value.solver_cfg.soft_solver_cfg.particle_self_contact_radius = self_contact_radius
-    value.solver_cfg.soft_solver_cfg.particle_self_contact_margin = self_contact_radius
-    # NewtonCfg derives its outer manager selector in __post_init__. Changing
-    # only the nested selector silently runs the old manager without clips.
-    return replace(
-        value,
-        class_type=None,
-        solver_cfg=replace(
-            value.solver_cfg,
-            class_type="sensetwin.sensors.tactile.backends.newton_audio_soft:NewtonCoupledAudioSoftManager",
-        ),
-    )
-
-
 class SoftBinding:
     """One explicitly single-world deformable specimen and its attachments."""
 
-    def __init__(self, mode):
+    def __init__(self, mode, *, manager=None):
         self.mode = mode
+        self.manager = manager
+        self.model = None
         self.count = 0
         self.handles = []
         manager = resolve_symbol("NewtonManager")[0]
@@ -335,11 +217,15 @@ class SoftBinding:
         self.wrench = wp.zeros(model.body_count, dtype=wp.spatial_vector, device=device)
         self.impulse = wp.zeros(1, dtype=float, device=device)
         self.initial = wp.array(self.rest, dtype=wp.vec3, device=device)
+        self.model = model
         model.soft_contact_ke = 2500.0
         model.soft_contact_kd = 10.0
         model.soft_contact_mu = 0.4
-        audio_manager().audio_binding = self
-        wp.load_module(module=__name__, device=device)
+        # The binding is told which manager owns it by the module that builds it: a coupler run and cloth's legacy
+        # loop both construct a ``SoftBinding``, and a base class that guessed would bind the wrong one.
+        if self.manager is not None:
+            self.manager.audio_binding = self
+        wp.load_module(module=newton_audio_kernels.__name__, device=device)
 
     def reset(self):
         manager = resolve_symbol("NewtonManager")[0]

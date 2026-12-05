@@ -160,7 +160,7 @@ def test_capture_wrapper_repins_coupled_manager(
     monkeypatch.setattr(
         newton_capture,
         "_KEEP_ITS_OWN_WINDOW",
-        (module.__name__, "NewtonCoupledMJWarpVBDManager"),
+        ((module.__name__, "NewtonCoupledMJWarpVBDManager"),),
     )
 
     newton_capture.patch(manager)

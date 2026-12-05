@@ -135,40 +135,49 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     "NewtonCollisionPipelineCfg": UpstreamSymbol(("isaaclab_newton.physics",)),
     "HydroelasticSDFCfg": UpstreamSymbol(("isaaclab_newton.physics",)),
     "NewtonShapeCfg": UpstreamSymbol(("isaaclab_newton.physics",)),
-    # The two halves of the solver a run with a gel pad names. A pad is a volumetric soft body, which no rigid solver
-    # integrates, and ``isaaclab_contrib``'s coupled manager is the one in this stack that runs a rigid solver and VBD
-    # against one model: ``CoupledMJWarpVBDSolverCfg.class_type`` is what ``NewtonCfg.__post_init__`` derives the
-    # manager from, so a task config names this class and nothing else changes. ``VBDSolverCfg`` is its soft half, and
-    # is reached separately because its iteration count is the knob that decides what a pad costs
-    # (``deps/newton_pad.py``).
+    # The coupled-solver contract a padded or soft-audio run is built on: one model partitioned into named entries with
+    # disjoint ownership, and a proxy or ADMM interface between them. ``CouplerCfg.class_type`` is what
+    # ``NewtonCfg.__post_init__`` derives the manager from, so a task config names this class and nothing else changes.
+    # SenseTwin subclasses ``NewtonCouplerManager`` for the seams upstream cannot serve (the contact-sensor slot and the
+    # per-substep pad/audio hooks), which is why the manager is resolved here even though the configs are the public
+    # surface.
+    "CouplerCfg": UpstreamSymbol(("isaaclab_contrib.coupling",)),
+    "CouplerEntryCfg": UpstreamSymbol(("isaaclab_contrib.coupling",)),
+    "CouplerProxyCfg": UpstreamSymbol(("isaaclab_contrib.coupling",)),
+    "CouplerAdmmCfg": UpstreamSymbol(("isaaclab_contrib.coupling",)),
+    "CouplerProxyMappingCfg": UpstreamSymbol(("isaaclab_contrib.coupling",)),
+    "NewtonCouplerManager": UpstreamSymbol(("isaaclab_contrib.coupling",)),
+    # The VBD half of an entry. It is reached separately because its iteration count is the knob that decides what a
+    # gel or a specimen costs, and because it is the one entry config whose particle-contact buffer has to be sized from
+    # the *finalized* model. ``isaaclab_newton`` comes first: the vendored coupled config re-exports this same class.
+    "VBDSolverCfg": UpstreamSymbol(
+        (
+            "isaaclab_newton.physics",
+            "isaaclab_contrib.custom_coupling.newton_manager_cfg",
+        )
+    ),
+    # Cloth's legacy path only. ``custom_coupling`` is the vendored "opt-in example" manager: a hand-rolled loop that
+    # steps a rigid solver and VBD itself and injects the soft contact's reaction from a kernel. Pad and audio runs no
+    # longer use it — they go through the coupler above — but ``cloth_physics.py`` still builds on its manager, and the
+    # cloth task is explicitly outside this migration. Delete these with the cloth migration.
     "CoupledMJWarpVBDSolverCfg": UpstreamSymbol(
         (
             "isaaclab_contrib.custom_coupling.newton_manager_cfg",
             "isaaclab_contrib.custom_coupling",
         )
     ),
-    "VBDSolverCfg": UpstreamSymbol(
-        (
-            "isaaclab_contrib.custom_coupling.newton_manager_cfg",
-            "isaaclab_contrib.custom_coupling",
-        )
-    ),
-    # The manager that class names. Reached separately because it has to be **subclassed** twice over: its
-    # ``_rigid_step`` hands the rigid sub-solver no contact buffer, which is a contract only a sub-solver that generates
-    # its own contacts satisfies, and its ``_build_solver`` refuses both that block (``use_mujoco_contacts=False``) and
-    # a run that reports contacts. This framework's MJWarp block is measured with Newton's own pipeline and carries the
-    # task block's contact sensors, so the subclass replaces the step and the build (``deps/newton_pad.py``).
     "NewtonCoupledMJWarpVBDManager": UpstreamSymbol(
         (
             "isaaclab_contrib.custom_coupling.coupled_mjwarp_vbd_manager",
             "isaaclab_contrib.custom_coupling",
         )
     ),
-    # The particle-rigid contact law the coupled law's reaction kernel calls. It has no public export — the vendored
-    # ``isaaclab_contrib`` reaches it at this same private path — and this framework launches its own reaction against
-    # it, because the declared Newton added a ``shape_margin`` argument the vendored kernel does not pass
-    # (``deps/newton_reaction.py``).
-    "evaluate_body_particle_contact": UpstreamSymbol(("newton._src.solvers.vbd.rigid_vbd_kernels",)),
+    # The particle-rigid contact law cloth's legacy reaction kernel calls. It has no public export — the vendored
+    # ``isaaclab_contrib`` reaches it at this same private path — and ``cloth_contact`` launches its own kernel against
+    # it. Pad and audio runs no longer reach it: the coupler resolves the pair inside its own solve.
+    "evaluate_body_particle_contact": UpstreamSymbol(
+        ("newton._src.solvers.vbd.rigid_vbd_kernels",)
+    ),
     # The per-shape half of the hydroelastic contact model. Its switch is ``ShapeConfig.is_hydroelastic``, a field with
     # no USD schema behind it — ``isaaclab_newton``'s ``NewtonShapeCfg`` declares only ``margin`` and ``gap``, and the
     # USD importer builds every collision shape field-by-field with ``builder.default_shape_cfg`` as the per-field
@@ -177,12 +186,6 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     "ShapeFlags": UpstreamSymbol(("newton",)),
     "GeoType": UpstreamSymbol(("newton",)),
     "Mesh": UpstreamSymbol(("newton",)),
-    # The two sub-solvers a coupled run is made of. The vendored manager imports both by name (``from newton.solvers
-    # import SolverBase, SolverMuJoCo, SolverVBD``) and builds them against a **model view** rather than the model, so
-    # ``deps/newton_proxy.py`` constructs them itself and needs the classes rather than the manager's already-built
-    # halves. They are the only names this seam reaches that the framework's own modules do not also name.
-    "SolverMuJoCo": UpstreamSymbol(("newton.solvers",)),
-    "SolverVBD": UpstreamSymbol(("newton.solvers",)),
     # The builder class itself, for its **nested** ``ShapeConfig``: a shape added from ``deps`` states its own flags
     # rather than inheriting a scene-wide default, and the config class is reachable only through the builder that
     # declares it (``newton.ModelBuilder.ShapeConfig``). The sky ball is what needs it; the contact hooks take a builder

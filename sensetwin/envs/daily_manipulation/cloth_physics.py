@@ -4,7 +4,8 @@ import warp as wp
 from dataclasses import replace
 from sensetwin.sim.upstream import resolve_symbol
 from sensetwin.sim.backends.newton_builder import current_builder
-from sensetwin.sensors.tactile.backends.newton_audio_soft import SoftBinding, configure, audio_manager
+from sensetwin.sensors.tactile.backends.newton_audio_legacy import audio_manager, configure
+from sensetwin.sensors.tactile.backends.newton_audio_soft import SoftBinding
 from sensetwin.content.audio_geometry.sheet import grid_mesh, clip_coefficients
 
 NX, NY = 33, 33
@@ -128,7 +129,7 @@ def cloth_manager():
 class ClothBinding(SoftBinding):
     def __init__(self, cfg):
         self.cfg = cfg
-        super().__init__('quarter_fold')
+        super().__init__('quarter_fold', manager=audio_manager())
 
     def _build(self, _=None):
         self.handles[0].deregister()
