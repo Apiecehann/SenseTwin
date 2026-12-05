@@ -1,10 +1,10 @@
 """A real scene build recorded through Warp's own capture window.
 
-The static half of the invariant lives in ``test_capture_body.py``: the
-captured step is Warp-only by shape. This is the dynamic half — it builds one
-scene, records it through the manager's *own* window (Warp's blocking device
-stream, thread-local, no torch routing), and expects the run to finish. If a
-torch call ever lands inside the step, that window refuses it with
+The recorded body is Warp work only by design: solver kernels, the
+post-actuator hooks, and the Newton sensor update. This test builds one scene,
+records it through the manager's *own* window (Warp's blocking device stream,
+thread-local, no torch routing), and expects the run to finish. If a torch call
+ever lands inside the step, that window refuses it with
 ``cudaErrorStreamCaptureImplicit`` (906) instead of silently losing the call,
 which is exactly why it is the audit: any appearance of torch in the captured
 region turns this test red.

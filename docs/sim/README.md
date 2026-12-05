@@ -2,11 +2,11 @@
 
 Simulation owns process-level simulation configuration, backend adapters, dependency installation, probing, and boot.
 
-Source ownership is split between `sensetwin/sim/install/`, `sensetwin/sim/backends/`, and `sensetwin/sim/config.py`. Canonical implementation in those locations must not import `content`, `envs`, `robots`, `sensors`, `learning`, or `runtime`.
+Source ownership is split between `sensetwin/sim/install/`, `sensetwin/sim/backends/`, and `sensetwin/sim/config.py`. Those files are built from `paths` and their own metadata; they learn which task, robot and sensors to host from the configuration they are handed, and answer with resolved backends and facts.
 
 `sim.preflight` is the non-launching validation seam used by every environment entry. It validates a deep copy of the task config against IsaacLab's launch rules, reports whether any component requires Kit, checks that a requested PPISP runtime is installed, and verifies that preflight did not import `omni`, `carb`, or `isaacsim`. The caller keeps its original config; only the environment's real launch resolves and mutates launcher placeholders.
 
-Installation metadata has its own low-level seam: `sim.upstream` resolves third-party symbols, and `sim.install.models` owns model conversion. The install and backend packages consume these modules without importing each other.
+Installation metadata has its own low-level seam: `sim.upstream` resolves third-party symbols, and `sim.install.models` owns model conversion. The install and backend packages meet at these modules.
 
 The simulation stack targets IsaacLab 3.0.0. `sim.upstream` registers `sensetwin` as a Warp-native implementation source before the upstream manager environment adapts a task configuration. This is an origin declaration, not a second implementation: SenseTwin MDP terms already write Warp arrays and must not be mistaken for Torch terms looking for an IsaacLab twin.
 

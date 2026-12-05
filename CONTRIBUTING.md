@@ -41,3 +41,5 @@ Before opening a Pull Request (`feat/<topic>`, `fix/<topic>`, `sim2real/<topic>`
 .venv/bin/pytest tests/ -q
 git status
 ```
+
+- **Tests describe behaviour.** A test must fail only where a run would raise, lose data, or replay wrong. Dependency direction and module ownership are contracts in `docs/architecture.md`, held by review.

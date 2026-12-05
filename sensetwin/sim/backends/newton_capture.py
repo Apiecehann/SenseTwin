@@ -29,11 +29,11 @@ enough in this window that its measured readings move, so
 :data:`_KEEP_ITS_OWN_WINDOW` hands that tier the manager's own capture call
 back.
 
-The recorded body itself is Warp work only; ``tests/sim/test_capture_body.py``
-holds the in-step callbacks and the vendored step bodies torch-free, and
-``tests/sim/test_capture_audit.py`` replays a real scene build through Warp's
-own window on request. This window is therefore the safety net for the case
-that stops being true, not the thing that makes the build work.
+The recorded body itself is Warp work only; ``tests/sim/test_capture_audit.py``
+replays a real scene build through Warp's own window on request, so a torch
+call that reached the region fails there instead of being lost from every
+replay. This window is therefore the safety net for the case that stops being
+true, not the thing that makes the build work.
 
 Nothing here imports the stack: ``warp`` and ``torch`` are reached on first
 call, and the manager class is patched where the seam hands it out

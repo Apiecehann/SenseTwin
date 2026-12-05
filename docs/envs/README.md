@@ -2,13 +2,13 @@
 
 Environments own task contracts, task-specific physics, scene selection, and assembly of reusable content into runnable scenes.
 
-Source ownership is `sensetwin/envs/`. Task packages may depend on content, robots, sensors, assets, and simulation. They must not depend on execution runtime.
+Source ownership is `sensetwin/envs/`. Task packages are built from content, robots, sensors, assets, and simulation, and label the state they capture with the recording schema's names. The run, its plan, and the archive reach a task as values.
 
 Environments also own the bounded per-environment 3D capture entry used by collection and live policy observations. Its workers consume one immutable sensed snapshot and return results in environment order.
 
 Read [pointcloud-capture.md](pointcloud-capture.md) for the concurrency and retention contract.
 
-Environments use `sensors.vision.camera_frames` when scene construction must read a named camera; they do not import replay or visualization tooling. Live viewer selection belongs to `sim.visualizers`, while replay rendering remains a top-level learning consumer.
+Environments use `sensors.vision.camera_frames` when scene construction must read a named camera; live viewer selection belongs to `sim.visualizers`, and replay rendering remains a top-level learning consumer.
 
 Read [appearance.md](appearance.md) for the visual domain randomisation a scene can state, its per-episode scope, and when a draw rebuilds the renderer's scene.
 
@@ -24,7 +24,7 @@ Runtime supplies a task identifier, a typed task configuration, process-level si
 
 ## Outgoing Connections
 
-Environments return observations, rewards, termination information, sensor entities and readings, and task success outcomes. They also expose the live base-frame tool pose and physical gripper opening used by an end-effector policy, convert that opening between metres and the task's normalized gripper command at its configured endpoints, and turn a single end-effector delta into the task's joint/gripper action channel with the existing damped pose servo. Runtime adapts these live values into metrics, diagnostics, and recording rows. Environments do not write run archives and do not import policy or runtime.
+Environments return observations, rewards, termination information, sensor entities and readings, and task success outcomes. They also expose the live base-frame tool pose and physical gripper opening used by an end-effector policy, convert that opening between metres and the task's normalized gripper command at its configured endpoints, and turn a single end-effector delta into the task's joint/gripper action channel with the existing damped pose servo. Runtime adapts these live values into metrics, diagnostics, and recording rows; writing the archive and choosing a policy belong to the run that drives the environment.
 
 Read [scenes.md](scenes.md) for the scene boundary.
 
