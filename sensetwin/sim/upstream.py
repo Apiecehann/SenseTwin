@@ -27,6 +27,7 @@ from __future__ import annotations
 import importlib
 from typing import Any, NamedTuple
 
+import sensetwin.sim.isaaclab_compat as _isaaclab_compat
 import sensetwin.sim.stack_compat as _compat
 
 __all__ = [
@@ -327,6 +328,7 @@ def resolve_symbol(name: str) -> tuple[Any, str]:
     # Before the first ``isaaclab*`` module of the process is imported, and not one moment later: those packages bind
     # the names :mod:`deps._compat` puts back at *their* module scope, so a shim applied afterwards would be too late.
     _compat.apply()
+    _isaaclab_compat.apply()
     errors: list[str] = []
     for module_name in _SYMBOLS[name].candidates:
         try:

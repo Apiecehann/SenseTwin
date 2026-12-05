@@ -285,14 +285,13 @@ _STACK_PINS: tuple[Pin, ...] = (
     Pin(
         dist="ovrtx",
         imports=("ovrtx",),
-        specifier="==0.5.1.385782",
+        specifier="==0.6.0.1791947691",
         source=STACK,
         why=(
-            "the RTX runtime that backend renders through. IsaacLab v3 pins ovrtx==0.5.1.385782 and "
-            "ovstage==0.2.1.385922 in its workspace root, while isaaclab_ov requires ovstage directly. Both "
+            "the RTX runtime that backend renders through. SenseTwin pins ovrtx==0.6.0.1791947691 and "
+            "ovstage==0.3.0.1791986420 so Blackwell drivers do not enter the 0.5.1 shader-compiler crash. Both "
             "runtime packages are explicit roots here because editable subpackages do not propagate the root "
-            "requirements. Installation and symbolic capability checks are supported; the multi-camera rendering "
-            "migration remains pending (docs/installation.md and temp/isaaclab-v3-pending-2026-12-04.md). "
+            "requirements. The installer overrides the vendored isaaclab_ov metadata pin on ovstage. "
             "PyPI serves a *stub* of it whose build downloads the platform wheel from the vendor's index after reading "
             "the driver out of nvidia-smi, which is why the index is stated rather than left to the resolver: measured, "
             "uving it from PyPI alone builds the stub, and the stub reports 'Driver version not found in nvidia-smi "
@@ -329,12 +328,11 @@ _STACK_PINS: tuple[Pin, ...] = (
     Pin(
         dist="ovstage",
         imports=("ovstage",),
-        specifier="==0.2.1.385922",
+        specifier="==0.3.0.1791986420",
         source=STACK,
         why=(
-            "OVRTX 0.5's scene and renderer data layer. IsaacLab v3 pins it at the same version as ovrtx "
-            "and isaaclab_ov requires it directly; the explicit root keeps the optional RTX runtime install "
-            "self-contained without relying on the v3 workspace root"
+            "OVRTX 0.6's scene and renderer data layer. The explicit root and installer override keep the optional "
+            "RTX runtime self-contained despite isaaclab_ov 5.1.5's older direct pin on OVStage 0.2.1"
         ),
         tier=Tier.STACK,
         path=PATH_OVRTX,

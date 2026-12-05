@@ -3,3 +3,6 @@
 # this declaration applies those pins to the editable installation.
 newton==1.6.1
 warp-lang>=1.17.0
+# OVRTX 0.6 requires OVStage 0.3. The vendored isaaclab_ov metadata still
+# names 0.2.1, so the installer override carries the validated runtime pair.
+ovstage==0.3.0.1791986420

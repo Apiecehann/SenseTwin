@@ -124,8 +124,8 @@ nvidia-nvtx-cu12==12.8.90
 nvidia-nvvm==13.0.88
 omniverseclient==2.71.1.7015
 onnx==1.23.1
-ovrtx==0.5.1.385782
-ovstage==0.2.1.385922
+ovrtx==0.6.0.1791947691
+ovstage==0.3.0.1791986420
 packaging==26.3
 pillow==12.3.0
 pin==4.1.0

@@ -10,7 +10,7 @@ Installation metadata has its own low-level seam: `sim.stack_compat` repairs ups
 
 The simulation stack targets IsaacLab 3.0.0. `sim.upstream` registers `sensetwin` as a Warp-native implementation source before the upstream manager environment adapts a task configuration. This is an origin declaration, not a second implementation: SenseTwin MDP terms already write Warp arrays and must not be mistaken for Torch terms looking for an IsaacLab twin.
 
-OVRTX rendering uses IsaacLab's native per-camera render data and batched submission. SenseTwin adds only the cross-process RTX lifecycle guard and bounded synchronous step; it does not author a second render-product graph or route camera calls through a private context.
+OVRTX rendering uses IsaacLab's native per-camera render data, RGB-D products and batched submission. SenseTwin adds the cross-process RTX lifecycle guard, bounded synchronous step, and a narrow runtime bridge for APIs retired by IsaacLab v3; it does not author a second render-product graph or route camera calls through a private context.
 
 PPISP remains an optional backend capability rather than a Kit dependency. The newton-warp and OVRTX paths both consume IsaacLab's `CameraCfg.isp_cfg`; camera calibration and the sensor-only dataset boundary belong to the sensors and recording modules.
 

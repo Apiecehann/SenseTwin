@@ -23,11 +23,11 @@ row here plus its declaration in ``docs/01-dependencies`` — never an ``if`` in
   frame is resampled into the mount's lens before anything reads it (:data:`LENS_RESAMPLE`, ``docs/04-hardware`` §12). It
   shades from the USD's own materials and lights, so there is no tracer state to write an appearance into.
 
-**The published output kinds are the backend contract, and they are not symmetric.** ``newton_warp`` produces colour and
-depth. IsaacLab 3.0.0's OVRTX renderer can author several AOVs per product, including depth, normals, motion vectors,
-and segmentation, but SenseTwin still requests colour only until those paths receive the same calibration and dataset
-tests as the Warp tracer. :func:`check_data_types` states that current support boundary rather than relying on an
-advertisement from the backend class.
+**The published output kinds are the backend contract.** ``newton_warp`` and
+``ovrtx`` produce the camera tier's RGB-D pair. IsaacLab's OVRTX renderer also
+supports normals, motion vectors and segmentation, but SenseTwin does not collect
+those renderer intermediates. :func:`check_data_types` states this support
+boundary rather than relying on an advertisement from the backend class.
 
 **Every backend here carries every view it is given.** The Warp tracer is handed a ray grid per camera. IsaacLab's
 OVRTX renderer owns per-camera render data, products, pose bindings, and output buffers, and its native
@@ -131,11 +131,12 @@ WARP_DATA_TYPES: tuple[str, ...] = ("rgb", "depth")
 ``depth`` is ray-hit distance in metres and is produced *beside* the colour, in the same render pass.
 """
 
-OVRTX_DATA_TYPES: tuple[str, ...] = ("rgb",)
-"""What SenseTwin currently asks the OVRTX backend for [-]: colour alone.
+OVRTX_DATA_TYPES: tuple[str, ...] = ("rgb", "depth")
+"""What SenseTwin asks the OVRTX backend for [-]: colour and metric depth.
 
-IsaacLab 3.0.0 can author several OVRTX AOVs in one product. Depth, normals, motion vectors, and segmentation remain
-a deliberate follow-up until their calibration and dataset contracts are tested against the native renderer.
+OVRTX 0.6 supplies the depth render variable beside colour in the same native
+product. SenseTwin no longer requests colour alone and reconstructs depth
+through its separate BVH fallback.
 """
 
 OVRTX_OPTIONAL_DATA_TYPES: tuple[str, ...] = ("rgb_hdr",)

@@ -219,8 +219,8 @@ def test_dependency_pins_follow_v3_contracts() -> None:
         "isaaclab_ppisp"
     )
     assert pin_for("newton").specifier == "==1.6.1"
-    assert pin_for("ovrtx").specifier == "==0.5.1.385782"
-    assert pin_for("ovstage").specifier == "==0.2.1.385922"
+    assert pin_for("ovrtx").specifier == "==0.6.0.1791947691"
+    assert pin_for("ovstage").specifier == "==0.3.0.1791986420"
     assert pin_for("isaaclab_newton").extras == ()
     assert pin_for("isaaclab_ov").extras == ()
     assert pin_for("isaaclab_visualizers").extras == ()
@@ -257,3 +257,9 @@ def test_ovrtx_backend_imports_against_v3() -> None:
 
     assert OVRTXRendererCfg.__name__ == "OVRTXRendererCfg"
     assert MultiViewOVRTXRenderer.__name__ == "MultiViewOVRTXRenderer"
+
+
+def test_ovrtx_publishes_native_rgbd() -> None:
+    from sensetwin.sensors.vision.renderers import renderer_spec
+
+    assert renderer_spec("ovrtx").data_types == ("rgb", "depth")
