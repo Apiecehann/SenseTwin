@@ -14,7 +14,7 @@ This module keeps three properties SenseTwin needs around that contract:
   camera-side rebuild in :mod:`sensetwin.sensors.vision.stage_reload` and by
   deformable geometry that owns its own point bindings.
 
-The historical class name is retained because the renderer config names it.
+The renderer config selects this class directly.
 """
 
 from __future__ import annotations

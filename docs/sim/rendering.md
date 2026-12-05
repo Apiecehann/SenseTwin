@@ -21,13 +21,13 @@ flowchart LR
 
 One renderer may own several cameras. Each camera has its own render product, transform binding, output buffers, and delayed-capture state. OVRTX 0.6 produces the camera tier's RGB-D pair natively. `render_batch()` submits every registered product in one native renderer step and reads back only the cameras requested by the caller.
 
-SenseTwin does not create a mirror render-product scope, swap private camera fields around vendored calls, or require one renderer per view. Those behaviors duplicated upstream work and were removed after IsaacLab 3.0.0 exposed the native multi-camera lifecycle.
+SenseTwin delegates render-product creation, camera routing, and batched submission to IsaacLab. The adapter below adds only cross-process transition safety and a bounded synchronous step.
 
 ## Lifecycle Guard
 
-`MultiViewOVRTXRenderer` keeps the historical class name and is selected through IsaacLab's `RendererCfg.class_type`. Its behavior is limited to two concerns:
+`MultiViewOVRTXRenderer` is selected through IsaacLab's `RendererCfg.class_type`. Its behavior is limited to two concerns:
 
-- A machine-wide directory lock covers native backend creation, stage load, the first frame, and native backend destruction. This serializes the transitions that previously corrupted the shared RTX runtime across processes.
+- A machine-wide directory lock covers native backend creation, stage load, the first frame, and native backend destruction. It prevents concurrent processes from corrupting the shared RTX runtime during those transitions.
 - A bounded wrapper replaces the synchronous native `step()`. It polls the operation and reports a stalled camera, its counters, and the runtime log after `STEP_BUDGET_S` rather than waiting indefinitely.
 
 The native backend owns products, transforms, RGB-D output mapping, async state, and cleanup. No scalar or depth output is synthesized by this adapter.
@@ -73,7 +73,7 @@ An RGB camera's sensor-facing output is the LDR image after the camera response,
 
 Synchronous RGB-D rendering with optional PPISP is the supported multi-view path. IsaacLab's OVRTX renderer can also author normals, motion vectors, and segmentation; this release does not collect those AOVs. Semantic and instance images are simulator labels rather than default camera signals. Albedo, normals and motion vectors are renderer intermediates. A future recording feature may expose them explicitly as diagnostics or labels, but they are not sensor observations and do not belong in the current training dataset.
 
-The OVRTX RGB-D capability is part of the v3 compatibility bridge. The bridge restores the renderer lookup IsaacLab v3 removed, `get_renderer()`, without changing the vendored checkout: v3 keeps registered renderers in a private table and exposes no public config-to-renderer lookup, and a scene reload needs that lookup to find the renderer behind a camera. Transform freshness is not bridged — v3 refreshes transforms from producer versions on every render, so no caller clears a cadence.
+The runtime bridge provides `get_renderer()` as a config-to-renderer lookup without changing the vendored checkout. IsaacLab v3 keeps registered renderers in a private table, while a scene reload needs to find the renderer behind a camera. Transform freshness stays with IsaacLab: v3 refreshes transforms from producer versions on every render, so no caller clears a cadence.
 
 The same bridge keeps asset localization kitless: a missing local reference such as an MDL module is reported as absent instead of asking `omni.client` for a remote fingerprint. This prevents optional USD dependencies from entering `omni` during a `newton_warp` or OVRTX run.
 

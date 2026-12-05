@@ -12,7 +12,7 @@ Camera products are classified by role. `rgb` is the LDR sensor observation and 
 
 Future semantic, instance, albedo, normal or motion-vector capture extends the diagnostic/label product set. Those names must not be added as `observation.images` entries or treated as real-sensor inputs without an explicit downstream contract.
 
-Tactile images remain available as sensor series in collected datasets because policy inputs consume that representation. The duplicate buffer removed here is the recorded archive's second scalar copy of the same image.
+Tactile images are sensor series in collected datasets because policy inputs consume that representation. The archive stores each tactile image once, in frame storage, without repeating it as scalar data.
 
 ## Incoming Connections
 

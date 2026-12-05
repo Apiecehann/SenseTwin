@@ -52,7 +52,7 @@ def _local_asset_check(original: Callable[[str], int]) -> Callable[[str], int]:
 
 
 def _restore_renderer_lookup(names: list[str]) -> None:
-    """Restore the removed renderer lookup when the carrier lacks it."""
+    """Provide the renderer lookup when the carrier exposes only its private table."""
     from isaaclab.renderers.render_context import RenderContext
 
     if hasattr(RenderContext, "get_renderer"):

@@ -1,19 +1,40 @@
 # Physics Presets
 
+## Process Configuration
+
 `InstanceCfg` owns the resolution, width, seed, device, capture mode, and viewer for a process. A task declares sampling requirements; `InstanceCfg.verify` refuses a preset that cannot satisfy them.
 
-`precise` uses a 600 Hz contact pitch with a 166.7 us solver step. `approximate` uses 300 Hz with the same solver step. Both hold the 30 Hz control rate.
+## Presets
 
-The solver-step plateau is 170-210 us. Finer steps were measured without a grasp benefit and, in one case, with worse placement. The `precise` setting provides 12.5 contact samples per period for the reference task; `approximate` provides 6.25 and retains roughly 11 percent of the measured runtime saving.
+| Preset | Contact pitch | Solver step | Reference contact samples | Runtime |
+| :--- | ---: | ---: | ---: | :--- |
+| `precise` | 600 Hz | 166.7 us | 12.5 per period | Reference path |
+| `approximate` | 300 Hz | 166.7 us | 6.25 per period | Lower simulation cost |
 
-CUDA graph capture is a physical realization, not merely a faster copy of the eager path. The recording therefore treats capture mode as part of run provenance.
+Both presets hold the 30 Hz control rate. The 166.7 us solver step is the measured plateau for this stack.
 
-IsaacLab 3.0.0 schedules Newton capture through `_invalidate_graph()` and records it through `_capture_graph(capture_target)`. SenseTwin records that window on a fresh non-blocking stream, with torch routed onto it, in CUDA's relaxed capture mode. The three choices answer three different measurements: a non-blocking stream removes the implicit synchronization with legacy stream 0 that CUDA refuses during capture (`cudaErrorStreamCaptureImplicit`, 906, which relaxed mode does not lift); routing torch means a torch call made while the window is open is recorded rather than executed once and lost from every replay; relaxed mode tolerates a capture-unsafe call such as a lazy allocator grow (`cudaErrorStreamCaptureUnsupported`, 900) without making inherently conflicting calls capturable — a context synchronize fails in every stream and mode combination measured.
+## CUDA Graph Capture
 
-Module loading is no longer a reason to open the window: on a CUDA 12.3-or-newer driver, a kernel first compiled inside the window captures in every combination measured on this stack.
+Capture mode is part of run provenance because a CUDA graph is a physical execution path, not a cache of the eager path.
 
-The recorded body is Warp work only: solver kernels, the post-actuator hooks, and the Newton sensor update. `tests/sim/test_capture_audit.py` replays one real scene build through Warp's own window on request (`SENSETWIN_CAPTURE_AUDIT=1`), with and without tactile, so a torch call that reached the region turns that audit red instead of the run losing the call from every replay. That audit is the reason the window can stay defensive rather than load-bearing.
+IsaacLab 3.0.0 schedules Newton capture through `_invalidate_graph()` and records it through `_capture_graph(capture_target)`. SenseTwin records that window on a fresh non-blocking stream, with Torch routed onto it, in CUDA's relaxed capture mode. Each part has a current requirement:
 
-The coupled gel-pad manager keeps Newton's own capture window because measurements showed that this window changes its readings. This adapter is intentionally marked PENDING FIX until it can be replaced by a stable upstream contract.
+- The non-blocking stream prevents implicit synchronization with stream 0, which CUDA refuses during capture (`cudaErrorStreamCaptureImplicit`, 906).
+- Routing Torch onto that stream records Torch work performed inside the window instead of executing it only once and losing it from replay.
+- Relaxed mode tolerates capture-unsafe calls such as a lazy allocator grow (`cudaErrorStreamCaptureUnsupported`, 900). It does not make inherently conflicting calls such as a context synchronize capturable.
 
-**Contact model and coupling are two different decisions.** The physics block runs Newton's collision pipeline with the hydroelastic SDF model — a compliant pad's contact is a distributed pressure face rather than a point — and every grasp measurement in this project was taken through it. A coupled MJWarp + VBD run therefore keeps that pipeline as the rigid half's contact source: `sensetwin.sensors.tactile.backends.newton_pad_solver` builds both sub-solvers against the task's own blocks and hands the rigid solver the buffer the pipeline filled. IsaacLab v3's `coupled_mjwarp_vbd_manager` builds the same pair but refuses a rigid half that reads Newton's contacts and a run that reports contacts; the coupled route owns its assembly so that neither refusal applies. Reporting is kept as well: the rigid half implements `update_contacts`, which converts the forces MuJoCo solved for the pipeline's contacts back into the shared buffer, and the shared task block's two contact sensors are created before the solver is built.
+On CUDA 12.3-or-newer drivers, a kernel first compiled inside the window is captured. Module loading does not need a separate guard.
+
+The recorded body is Warp work only: solver kernels, post-actuator hooks, and the Newton sensor update. `tests/sim/test_capture_audit.py` replays one real scene build through Warp's own window when `SENSETWIN_CAPTURE_AUDIT=1` is set, with and without tactile, and turns a Torch call in the region into a test failure.
+
+The coupled gel-pad manager uses Newton's capture window because the window affects its readings. This adapter is marked `PENDING FIX` until a stable upstream contract can replace it.
+
+## Contact Model And Coupling
+
+The physics block uses Newton's collision pipeline with the hydroelastic SDF model. A compliant pad contact is a distributed pressure face rather than a point, and the project's grasp measurements use this path.
+
+A coupled MJWarp + VBD run keeps that pipeline as the rigid half's contact source. `sensetwin.sensors.tactile.backends.newton_pad_solver` builds both sub-solvers against the task's own blocks and gives the rigid solver the buffer filled by the pipeline.
+
+IsaacLab v3's `coupled_mjwarp_vbd_manager` refuses a rigid half that reads Newton's contacts and a run that reports contacts. SenseTwin's coupled route owns the pair assembly so the task can use both.
+
+Contact reporting is part of that assembly. The rigid half implements `update_contacts`, converting MuJoCo forces for the pipeline's contacts back into the shared buffer, and the shared task block's two contact sensors are created before the solver is built.
