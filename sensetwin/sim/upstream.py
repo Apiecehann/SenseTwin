@@ -153,10 +153,11 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
             "isaaclab_contrib.custom_coupling",
         )
     ),
-    # The manager that class names. Reached separately because it has to be **subclassed**: its ``_rigid_step`` hands
-    # the rigid sub-solver no contact buffer, which is a contract only a sub-solver that generates its own contacts
-    # satisfies, and this framework's MJWarp block is measured with Newton's own pipeline instead
-    # (``deps/newton_pad.py``).
+    # The manager that class names. Reached separately because it has to be **subclassed** twice over: its
+    # ``_rigid_step`` hands the rigid sub-solver no contact buffer, which is a contract only a sub-solver that generates
+    # its own contacts satisfies, and its ``_build_solver`` refuses both that block (``use_mujoco_contacts=False``) and
+    # a run that reports contacts. This framework's MJWarp block is measured with Newton's own pipeline and carries the
+    # task block's contact sensors, so the subclass replaces the step and the build (``deps/newton_pad.py``).
     "NewtonCoupledMJWarpVBDManager": UpstreamSymbol(
         (
             "isaaclab_contrib.custom_coupling.coupled_mjwarp_vbd_manager",

@@ -175,7 +175,7 @@ MANAGER_CLASS_TYPE: str = f"{__name__}:{MANAGER_CLASS_NAME}"
 
 
 def manager_class() -> Any:
-    """Returns the coupled manager this framework runs, built on first use and **subclassed** for one reason.
+    """Returns the coupled manager this framework runs, built on first use and **subclassed** for two reasons.
 
     ``isaaclab_contrib``'s coupled manager steps its rigid sub-solver with ``contacts=None``
     (``coupled_mjwarp_vbd_manager.py``, ``_rigid_step``). That is a contract rather than an oversight: a sub-solver that
@@ -191,6 +191,13 @@ def manager_class() -> Any:
     filled** rather than switching the contact model — four lines, and the pad's task keeps the physics it was measured
     with.
 
+    **The second reason is the build.** ``coupled_mjwarp_vbd_manager._build_solver`` refuses that same block twice: once
+    because its rigid half is told to read Newton's contacts (``use_mujoco_contacts=False``), and once when
+    ``NewtonManager._report_contacts`` is set, because its canonical ``_solver`` slot holds a bare ``SolverBase`` whose
+    ``update_contacts`` raises. Both refusals describe the base class's own slots, which this subclass replaces: the
+    build is its own (:meth:`_build_solver`, :meth:`_build_pair`), so the pad's task keeps the contact model *and* the
+    shared task block's contact sensors.
+
     Built here rather than declared at module scope because it subclasses an upstream class, and this module is imported
     by every ``SensorCfg`` construction (through the kind registry): a class is cheap and the import behind it is not, so
     a config that declares no pad must not pay for a solver.
@@ -205,44 +212,44 @@ def manager_class() -> Any:
         class NewtonCoupledMJWarpVBDContactsManager(base):  # type: ignore[misc, valid-type]
             """The coupled MJWarp + VBD manager, with the contacts Newton's pipeline already computed.
 
-            Four overrides, and three of them are seams rather than behaviour. Two are the same seam seen twice: the base
+            Five overrides, and four of them are seams rather than behaviour. Two are the same seam seen twice: the base
             class fills the canonical ``_solver`` slot with a placeholder and then hands that placeholder's own ``None``
             contacts to a rigid sub-solver that reads them. This framework's tasks use both — a task that senses a grasp,
             and a solver that reads Newton's contact buffer — so the slot holds the solver that can answer instead of the
-            one that cannot. The third is the **carry** (:meth:`_step_solver`): the gel's rigid motion is the frame's
-            velocity over one sub-step rather than a teleport per physics step, which is the difference between a contact
-            that can see the pad slide and one that cannot (see the module docstring). The fourth is the size of the
-            contact list a gel needs (:func:`particle_contact_buffer`), which is a function of the *model* and so cannot
-            be stated on a config.
+            one that cannot, and the build that installs it is this subclass's own (:meth:`_build_solver`,
+            :meth:`_build_pair`). The third is the **carry** (:meth:`_step_solver`): the gel's rigid motion is the
+            frame's velocity over one sub-step rather than a teleport per physics step, which is the difference between a
+            contact that can see the pad slide and one that cannot (see the module docstring). The fourth is the size of
+            the contact list a gel needs (:func:`particle_contact_buffer`), which is a function of the *model* and so
+            cannot be stated on a config. The fifth is that this build keeps contact **reporting**: the shared task block
+            declares two contact sensors, they are created before this build runs and set ``_report_contacts``, so
+            inheriting the base's refusal would refuse every coupled task.
             """
 
             @classmethod
             def _build_solver(cls, model: Any, solver_cfg: Any) -> None:
-                """Builds the pair as the base class does, then points the canonical slot at the rigid half.
+                """Builds the pair this framework runs, then publishes the slots its step and sensors read.
 
-                ``NewtonManager._update_sensors`` reports contact forces through ``cls._solver``, and the base class
-                puts a bare ``SolverBase`` there ("dummy solver for the newtonmanager"), whose ``update_contacts``
-                raises ``NotImplementedError``. The rigid sub-solver is a :class:`SolverMuJoCo`, which implements it —
-                it reads the constraint forces MuJoCo solved, from whichever pipeline generated the contacts — so this
-                is what makes a contact sensor usable in a run that carries a pad. Nothing steps through the slot: the
-                coupled manager's own ``_step_solver`` runs the two sub-solvers explicitly.
-
-                The particle-contact list is written onto the *soft* config here, before the base class reads it, because
+                The particle-contact list is written onto the *soft* config here, before the pair is built, because
                 this is the one place the finalized model is in hand: an upstream ``VBDSolverCfg`` states what a gel is,
                 and how many contacts it makes is a property of the model it was added to
                 (:func:`particle_contact_buffer`).
+
+                The canonical ``_solver`` is the rigid half rather than a placeholder, because
+                ``NewtonManager._update_sensors`` reports contact forces through it. Nothing steps through that slot:
+                the coupled manager's own ``_step_solver`` runs the two sub-solvers explicitly.
                 """
                 soft = getattr(solver_cfg, "soft_solver_cfg", None)
                 if soft is not None:
                     # Not a declared field of the upstream config, and read anyway: the coupled manager builds its soft
                     # half from `soft_solver_cfg.to_dict()` filtered to `SolverVBD.__init__`'s own parameters, and this
                     # is one of them — so an attribute set here arrives there and nowhere else needs to know.
-                    soft.rigid_body_particle_contact_buffer_size = particle_contact_buffer(model)
-                super()._build_solver(model, solver_cfg)
+                    soft.rigid_body_particle_contact_buffer_size = (
+                        particle_contact_buffer(model))
+                cls._build_pair(model, solver_cfg)
                 import warp as wp
 
                 NewtonManager = resolve_symbol("NewtonManager")[0]
-                NewtonManager._solver = cls._rigid_solver  # noqa: SLF001 - the slot the base class documents
                 # The carry this coupling needs, stated on the manager rather than inferred by the hook that reads it:
                 # the pad is carried from the sub-step seam below rather than from the post-actuator one, because a
                 # teleported pad has no step over the sub-step this loop's contact law reads (see the module docstring).
@@ -270,6 +277,42 @@ def manager_class() -> Any:
                 NewtonManager._soft_particle_owner_body = owner_body  # noqa: SLF001
 
             @classmethod
+            def _build_pair(cls, model: Any, solver_cfg: Any) -> None:
+                """Builds the two sub-solvers and the slots the coupled loop and its sensors read.
+
+                The same pair the base class builds, without its two refusals: a rigid half that reads **Newton's**
+                contact buffer (``use_mujoco_contacts=False``), and a run that reports contacts. Both refusals
+                describe the base class's own ``_rigid_step``, which hands that half ``None``, and its own ``_solver``
+                slot, which holds a placeholder whose ``update_contacts`` raises. This manager overrides both, so
+                neither statement is true of it — and the second one has to go: the shared task block's two contact
+                sensors are created before this build and set ``_report_contacts``, so inheriting the refusal would
+                refuse every coupled task that declares them.
+                """
+                if solver_cfg.coupling_mode not in ("one_way", "two_way"):
+                    raise ValueError(
+                        "coupling_mode must be 'one_way' or 'two_way'.")
+                soft_cfg = solver_cfg.soft_solver_cfg
+                if not soft_cfg.integrate_with_external_rigid_solver:
+                    raise ValueError(
+                        "The custom coupling manager requires VBD external "
+                        "rigid-body integration.")
+                cls._coupling_mode = solver_cfg.coupling_mode
+                rigid_cfg = solver_cfg.rigid_solver_cfg
+                cls._rigid_solver = rigid_cfg.class_type._create_solver(
+                    model, rigid_cfg)
+                cls._soft_solver = soft_cfg.class_type._create_solver(
+                    model, soft_cfg)
+                NewtonManager = resolve_symbol("NewtonManager")[0]
+                NewtonManager._solver = cls._rigid_solver  # noqa: SLF001
+                NewtonManager._use_single_state = False
+                NewtonManager._needs_collision_pipeline = True
+                NewtonManager._supports_rigid_body_force_input = True
+                # The rigid half implements ``update_contacts``, so a sensor created for a later run — or after a
+                # hard reset re-dispatches ``PHYSICS_READY`` — reads the forces MuJoCo solved for the contacts
+                # Newton's pipeline generated. Not a relaxation: it is the capability this slot exists for.
+                NewtonManager._supports_contact_sensors = True  # noqa: SLF001
+
+            @classmethod
             def _step_solver(
                 cls, state_in: Any, state_out: Any, control: Any, contacts: Any, substep_dt: float
             ) -> None:
@@ -294,7 +337,7 @@ def manager_class() -> Any:
                 ``particle_count`` is zeroed for the call exactly as the base class does it: the rigid sub-solver has no
                 particle dynamics of its own, and leaving the count set makes it integrate a gel it cannot see.
                 """
-                model = cls._model
+                model = cls.get_model()
                 saved = model.particle_count
                 model.particle_count = 0
                 try:
