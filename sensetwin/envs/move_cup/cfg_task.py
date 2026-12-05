@@ -46,7 +46,7 @@ class MoveCupCfg(ManipulationTaskCfg):
 
     A horizon that truncates the skill is not a *faster* training signal: an episode that ends mid-cycle contributes
     the same reward as one that failed at it, and no episode record separates the two. The runner now reports the
-    comparison before anything is built (``runtime.instance.SimInstance.horizon_warnings``).
+    comparison before anything is built (``runtime.wave_warnings.horizon_warnings``).
 
     A learned policy may well be quicker than the script — the phases below are generous upper bounds and each ends as
     soon as its tolerance is met — but no controller can be shown to be quicker against a horizon that cuts the one

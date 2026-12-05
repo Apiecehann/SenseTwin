@@ -173,7 +173,7 @@ class CubePlateCfg(ManipulationTaskCfg):
     budgets sum to **619** control steps (20.6 s at :data:`tasks.cfg.CONTROL_HZ`), and the cup family measured that an 8 s
     horizon truncates it — 0 of 64 layouts against 63 of 64 at 22 s. This task's carry is longer (the plate is 17 cm to
     the side rather than 10) and it is the same order: a horizon that cuts the only solution this task has would report
-    the horizon instead of the controller. ``runtime.instance.SimInstance.horizon_warnings`` reports the comparison
+    the horizon instead of the controller. ``runtime.wave_warnings.horizon_warnings`` reports the comparison
     before anything is built.
     """
 

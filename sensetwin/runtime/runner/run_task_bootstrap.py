@@ -11,8 +11,8 @@ from typing import Any
 import sensetwin.assets as assets
 from sensetwin.envs.env import TaskEnv
 from sensetwin.sim.visualizers import viewer_cfg, viewer_url
-from sensetwin.runtime.instance import SimInstance
 from sensetwin.runtime.plan import RunPlan, TaskSlot
+from sensetwin.runtime.wave_warnings import horizon_warnings, reuse_warnings
 from sensetwin.runs import RunDir
 from sensetwin.runtime.runner.run_task_recording import control_rate
 from sensetwin.runtime.runner.run_task_trials import trial_budget
@@ -190,7 +190,7 @@ def scene_warnings(
     # A horizon shorter than the controller budget looks like a controller
     # failure: the episode ends unsuccessfully while the expert is still
     # working. Report it before paying for that run.
-    warnings = SimInstance.horizon_warnings(cfg, probe_wave, names)
+    warnings = horizon_warnings(cfg, probe_wave, names)
     _print_warnings(warnings)
     budget_warning = trial_budget(
         trials,
@@ -204,7 +204,7 @@ def scene_warnings(
     # A controller without per-environment reset produces one usable episode
     # per environment. Refuse reuse before simulating trajectories known to be
     # invalid after the first episode.
-    reuse = SimInstance.reuse_warnings(cfg, probe_wave, names)
+    reuse = reuse_warnings(cfg, probe_wave, names)
     return _refuse_reuse(run, reuse)
 
 

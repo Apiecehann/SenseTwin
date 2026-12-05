@@ -5,8 +5,7 @@ SenseTwin is organized by ownership. `runtime` owns the shared execution path, a
 ```mermaid
 flowchart TD
   CLI[scripts and console entry points] --> RUNTIME[runtime]
-  INSTANCE[SimInstance facade] --> ENGINE[WaveExecution]
-  RUNTIME --> ENGINE
+  RUNTIME --> ENGINE[WaveExecution]
   CLI --> TOOLING[learning trainer, video and visualization]
   ENGINE --> ENVS
   ENGINE --> POLICY
