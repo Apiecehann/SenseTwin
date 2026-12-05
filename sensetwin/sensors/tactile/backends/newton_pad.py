@@ -57,7 +57,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
-from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.upstream import resolve_symbol
 from sensetwin.sim.backends.newton_builder import current_builder
 from sensetwin.sensors.tactile.gel import PAD_ATTACHMENT_ANCHORED, GelMaterial, GelPad, PadSpec, add_gel_pad, apply_gel_contacts
 

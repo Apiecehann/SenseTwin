@@ -32,7 +32,7 @@ from isaaclab_contrib.custom_coupling.kernels import (
     _kernel_body_particle_reaction,
 )
 
-from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.upstream import resolve_symbol
 
 evaluate_body_particle_contact = resolve_symbol("evaluate_body_particle_contact")[0]
 """Newton's particle-rigid contact law.

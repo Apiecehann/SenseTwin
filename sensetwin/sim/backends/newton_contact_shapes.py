@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any, Sequence
 
-from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.upstream import resolve_symbol
 
 
 _UNIT_SCALE: float = 1.0e-6

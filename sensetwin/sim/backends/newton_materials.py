@@ -2,7 +2,7 @@
 
 from fnmatch import fnmatchcase
 
-from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.upstream import resolve_symbol
 from sensetwin.sim.backends.newton_builder import current_builder
 
 

@@ -2,7 +2,7 @@
 import numpy as np
 import warp as wp
 from dataclasses import replace
-from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.upstream import resolve_symbol
 from sensetwin.sim.backends.newton_builder import current_builder
 from sensetwin.sensors.tactile.backends.newton_audio_soft import SoftBinding, configure, audio_manager
 from sensetwin.content.audio_geometry.sheet import grid_mesh, clip_coefficients

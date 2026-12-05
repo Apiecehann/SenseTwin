@@ -56,5 +56,8 @@ def test_camera_frame_helpers_do_not_import_learning() -> None:
 
 def test_visualizer_owner_is_in_low_level_simulation() -> None:
     assert (PACKAGE / "sim" / "visualizers.py").is_file()
-    shim = PACKAGE / "learning" / "visualization" / "viewer.py"
-    assert "sensetwin.sim.visualizers" in shim.read_text(encoding="utf-8")
+    facade = PACKAGE / "learning" / "visualization" / "__init__.py"
+    assert "from sensetwin.sim.visualizers import" in facade.read_text(
+        encoding="utf-8"
+    )
+    assert not (PACKAGE / "learning" / "visualization" / "viewer.py").exists()

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, Callable, Sequence
 
 import numpy as np
 
-from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.upstream import resolve_symbol
 from sensetwin.sim.backends.newton_builder import current_builder
 from sensetwin.sim.backends.newton_contact_shapes import _select_shapes
 

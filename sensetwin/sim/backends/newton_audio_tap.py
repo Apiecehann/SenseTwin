@@ -3,7 +3,7 @@
 from dataclasses import replace
 import numpy as np
 import warp as wp
-from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.upstream import resolve_symbol
 
 
 @wp.kernel

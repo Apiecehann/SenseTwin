@@ -57,8 +57,8 @@ from sensetwin.sim.install.source_install import plan_sources, acquire_sources, 
 #: for — and `visualization` imports numpy and Pillow on the way in (`visualization.reproject`, `visualization.software`)
 #: and torch behind them (`hardware.kinematics`). Measured on a fresh environment: `python tools/deps.py` died with
 #: `No module named 'numpy'`, and with numpy and Pillow added, on `torch` — the tool that installs the dependencies
-#: imported them first. A test asserts this tuple equals `visualization.viewer.VIEWER_TYPES`, so the two cannot drift
-#: apart in silence, and another asserts that importing this module imports none of the stack.
+#: imported them first. `sensetwin.sim.visualizers.VIEWER_TYPES` is the canonical list; this copy exists only for the
+#: case where the stack is not importable, and a test asserts that importing this module imports none of the stack.
 _FALLBACK_VIEWER_TYPES: tuple[str, ...] = ("newton", "rerun", "viser")
 
 

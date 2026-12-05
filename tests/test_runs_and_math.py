@@ -9,7 +9,6 @@ import torch
 from sensetwin.math.rotation import quat_to_matrix
 from sensetwin.robots.kinematics import quat_to_matrix as legacy_quat_to_matrix
 from sensetwin.runs import RunInfo
-from sensetwin.runtime.runlog import RunInfo as legacy_run_info
 
 
 def test_quaternion_helper_preserves_tensor_contract() -> None:
@@ -32,6 +31,3 @@ def test_quaternion_helper_preserves_tensor_contract() -> None:
     assert rotation.requires_grad
     assert legacy_quat_to_matrix is quat_to_matrix
 
-
-def test_runlog_paths_forward_to_runs() -> None:
-    assert legacy_run_info is RunInfo

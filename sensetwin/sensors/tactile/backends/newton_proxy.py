@@ -54,7 +54,7 @@ import importlib
 import inspect
 from typing import Any
 
-from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.upstream import resolve_symbol
 from sensetwin.sim.backends.newton_tendon import (
     create_fixed_tendon_control,
 )

@@ -65,7 +65,7 @@ from typing import TYPE_CHECKING, Any, Callable, Sequence
 
 import numpy as np
 
-from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.upstream import resolve_symbol
 
 if TYPE_CHECKING:  # pragma: no cover - the symbols resolve lazily at call time
     from isaaclab.physics import CallbackHandle

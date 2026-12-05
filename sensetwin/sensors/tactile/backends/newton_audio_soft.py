@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import replace
 import numpy as np
 import warp as wp
-from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.upstream import resolve_symbol
 from sensetwin.sim.backends.newton_builder import current_builder
 from sensetwin.sensors.tactile.backends.newton_pad_solver import manager_class, soft_body_solver
 

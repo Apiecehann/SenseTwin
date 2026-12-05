@@ -1,6 +1,6 @@
 """Match the cloth's predicted rigid reaction to VBD's pair material (§52.2)."""
 import warp as wp
-from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.upstream import resolve_symbol
 
 evaluate_body_particle_contact=resolve_symbol('evaluate_body_particle_contact')[0]
 

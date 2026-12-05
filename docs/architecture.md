@@ -35,9 +35,6 @@ flowchart TD
   TOOLING -.allowed consumer imports.-> RUNTIME
   REC -.forbidden.-> RUNTIME
   POLICY -.forbidden.-> RUNTIME
-  LEGACY[legacy import shims] -.forward.-> SIM
-  LEGACY -.forward.-> RUNTIME
-  LEGACY -.forward.-> REC
 ```
 
 ## Ownership
@@ -122,7 +119,3 @@ flowchart LR
 ```
 
 Simulation diagnostics are derived from the same captured state as their `TactileFrame`; they are never reconstructed by a second simulation read. The real path has no simulated depth, marker geometry, or metrics. Camera and tactile colour frames use the frame storage path once; only numeric channels enter the recorder's sensed schema. Existing RGB and depth dataset keys remain unchanged.
-
-## Compatibility
-
-The first boundary-isolation release keeps explicit forwarding modules for `sensetwin.sim.deps`, `sensetwin.sim.runtime`, `sensetwin.sim.logger`, `sensetwin.envs.runner`, `sensetwin.envs.env_scene`, and `sensetwin.envs.scenery`. See [the compatibility contract](sim/compatibility.md).
