@@ -39,6 +39,5 @@ def test_backends_do_not_import_install_implementations() -> None:
 
 
 def test_low_level_stack_owners_are_shared_modules() -> None:
-    assert (SIM / "stack_compat.py").is_file()
     assert (SIM / "upstream.py").is_file()
     assert (SIM / "install" / "models.py").is_file()

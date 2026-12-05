@@ -1,9 +1,9 @@
 """Reading the machine: one pin, one feature, one version, one driver.
 
-The helpers :func:`deps.facts.probe` calls — importing a declared module through the compatibility bridge, resolving
-a feature and saying why it did not, reading a version off metadata or off a module, and the CUDA line out of the
-driver's own output. They are apart from the probe because they are the *how*: each answers a single question and
-reports an absence rather than raising, which is what lets a probe of a bare machine succeed.
+The helpers :func:`deps.facts.probe` calls — importing a declared module, resolving a feature and saying why it did
+not, reading a version off metadata or off a module, and the CUDA line out of the driver's own output. They are apart
+from the probe because they are the *how*: each answers a single question and reports an absence rather than raising,
+which is what lets a probe of a bare machine succeed.
 """
 
 from __future__ import annotations
@@ -17,20 +17,16 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-import sensetwin.sim.stack_compat as _compat
 from sensetwin.sim.install.facts_model import Distribution
 from sensetwin.sim.install.pins import PYTHON, Feature, Pin, editable_path
 
 
 def _import_stack(module: str) -> Any:
-    """Imports one module of the declared stack, with the compatibility bridge applied first.
+    """Imports one module of the declared stack.
 
     Every import this module makes of a declared package at the ``deep`` level goes through here, and the exception is
     named where it is: :func:`_read_module_version` runs at the shallow level, where importing no stack module at all
-    is the measured claim. It is not a convenience otherwise: :mod:`deps._compat` sets the names the declared Newton
-    renamed back onto the module that used to provide them, and the vendored checkout binds those names at *its* module
-    scope. Applying the bridge after the first ``isaaclab*`` import of the process is therefore too late, and this is
-    the last moment at which it is not.
+    is the measured claim.
 
     Args:
         module: Dotted module name to import.
@@ -38,7 +34,6 @@ def _import_stack(module: str) -> Any:
     Returns:
         The imported module.
     """
-    _compat.apply()
     return importlib.import_module(module)
 
 

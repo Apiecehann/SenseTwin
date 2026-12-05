@@ -12,10 +12,6 @@ It is deliberately a **lazy symbol table**: nothing is imported at module import
 cheap and stays importable on a machine with no simulator. Every symbol is resolved on first attribute access, and
 the resolution is cached.
 
-Resolving a symbol is also where the stack's own renames are repaired: the declared Newton is newer than the one the
-vendored checkout was built against, so a name the checkout imports may no longer exist until :mod:`deps._compat` puts
-it back — and that has to happen before the first ``isaaclab*`` import, which is exactly here.
-
 Where the warp-first and stable packages disagree about where a name lives (the warp envs reuse the stable config
 classes, but the manager term configs are duplicated), several candidate modules are listed and the first that
 provides the symbol wins. :func:`resolve_upstream` reports what actually resolved, which is what a verifier should
@@ -28,7 +24,6 @@ import importlib
 from typing import Any, NamedTuple
 
 import sensetwin.sim.isaaclab_compat as _isaaclab_compat
-import sensetwin.sim.stack_compat as _compat
 
 __all__ = [
     "UpstreamSymbol",
@@ -325,9 +320,9 @@ def resolve_symbol(name: str) -> tuple[Any, str]:
         return _CACHE[name], _RESOLVED[name]
     if name not in _SYMBOLS:
         raise KeyError(f"{name!r} is not a known upstream symbol; known: {available_symbols()}")
-    # Before the first ``isaaclab*`` module of the process is imported, and not one moment later: those packages bind
-    # the names :mod:`deps._compat` puts back at *their* module scope, so a shim applied afterwards would be too late.
-    _compat.apply()
+    # The remaining IsaacLab v3 gap is bridged before the first ``isaaclab*`` import of the process: the render-context
+    # methods this repo calls are restored there, and the vendored packages would bind a name at *their* module scope
+    # before this point.
     _isaaclab_compat.apply()
     errors: list[str] = []
     for module_name in _SYMBOLS[name].candidates:
@@ -379,7 +374,6 @@ def warp_mdp() -> Any:
     Returns:
         The imported warp MDP module.
     """
-    _compat.apply()
     return importlib.import_module("isaaclab_experimental.envs.mdp")
 
 
