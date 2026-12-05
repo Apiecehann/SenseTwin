@@ -116,7 +116,7 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     # The two light spawners a rig's prims are built from. ``DistantLightCfg`` is the base of both because a spot is the
     # same statement — a direction, and where it stands — with a cone added, and ``LightCfg``'s own ``inputs:`` writer
     # camel-cases a field name, which cannot express ``inputs:shaping:cone:angle``; so the spot's prim is authored by
-    # this framework's spawner instead (``hardware.sensors.stage_appearance``).
+    # this framework's spawner instead (``sensetwin.sensors.stage_appearance``).
     "LightCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.spawners")),
     "DistantLightCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.spawners")),
     "FRANKA_PANDA_CFG": UpstreamSymbol(("isaaclab_assets.robots.franka", "isaaclab_assets")),
@@ -230,7 +230,7 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     "PinholeCameraCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.spawners")),
     # ``CameraCfg.renderer_cfg`` has a default of its own - the RTX backend - so a camera that does not name a
     # renderer selects a backend this stack does not carry. This is the one it does: Newton's Warp ray tracer, reached
-    # through ``hardware.sensors.camera``, which is why ``deps`` has to know about a *renderer* at all.
+    # through ``sensetwin.sensors.camera``, which is why ``deps`` has to know about a *renderer* at all.
     "NewtonWarpRendererCfg": UpstreamSymbol(("isaaclab_newton.renderers",)),
     # The second renderer this framework carries, and the same reason for it existing here: it is what a camera names
     # to be drawn by Omniverse RTX instead of by the Warp tracer. Reachable only where the RTX runtime wheel is

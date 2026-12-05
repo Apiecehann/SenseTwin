@@ -5,7 +5,7 @@ command-line flags: the file format the dataset lands in, the space its numbers 
 representation each action is written relative to, and the chunk the relative one anchors on. That is a *study's*
 statement rather than a run's — the same choices are made again for every collection and every conversion of one — so it
 belongs in a file beside the task config (:mod:`tasks.config_file`) and the sensor file
-(:mod:`hardware.sensors.views`), which is where a run's other two statements already live.
+(:mod:`sensetwin.sensors.views`), which is where a run's other two statements already live.
 
 **What this file deliberately does not state is the observation surface**, and neither does either tool's command line:
 which *groups* a recording carries is the task config's own statement (`docs/02-tasks` §3) and which *camera views* it

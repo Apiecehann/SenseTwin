@@ -110,7 +110,7 @@ def paint_targets(cfg: AppearanceCfg, rows: Sequence[ShapeRow]) -> dict[str, tup
 
     Args:
         cfg: The appearance config.
-        rows: The built model's shape rows, from :func:`hardware.sensors.appearance.shape_rows`.
+        rows: The built model's shape rows, from :func:`sensetwin.sensors.appearance.shape_rows`.
 
     Returns:
         Body expression to the rows it paints, with an empty tuple for an entry whose ranges are all zero.
@@ -190,8 +190,8 @@ def texture_targets(
 
     Args:
         cfg: The appearance config.
-        rows: Every shape of the built model, from :func:`hardware.sensors.appearance.shape_rows`.
-        samplable: The subset that carries a UV set, from :func:`hardware.sensors.appearance.map_rows`.
+        rows: Every shape of the built model, from :func:`sensetwin.sensors.appearance.shape_rows`.
+        samplable: The subset that carries a UV set, from :func:`sensetwin.sensors.appearance.map_rows`.
 
     Returns:
         Body expression to the rows it maps.

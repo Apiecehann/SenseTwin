@@ -52,7 +52,7 @@ VBD_ITERATIONS: int = 20
 An iteration count is a property of the *body* and not of the solver, and this is the measurement that says so. VBD is a
 block descent, so the same volume cut more finely needs more sweeps before the elastic response reaches its fixed point —
 and a body that has not reached it is not a softer gel, it is a *different* one, because the number this tier states is
-a material (:data:`hardware.sensors.gel.GEL_YOUNG`). Measured on one pad with its glued face pinned, its tet damping at
+a material (:data:`sensetwin.sensors.gel.GEL_YOUNG`). Measured on one pad with its glued face pinned, its tet damping at
 **1 Pa s** and **10.5 N** of tangential load spread over its coat — six times the **1.6-1.7 N** the shipped grasp asks of
 a pad, a load whose own line `tests/hardware/test_gel_shear.py` measures — the coat's shear reads, in mm:
 
@@ -63,8 +63,8 @@ a pad, a load whose own line `tests/hardware/test_gel_shear.py` measures — the
 | 3,920 (27 cells, the body this replaced) | **1.1138** | 0.3949 | 0.1518 | 0.1224 | 0.1178 |
 | **675 (14 cells, shipped)** | 0.1974 | **0.1226** | 0.1201 | 0.1201 | 0.1201 |
 
-Each row is the same pad at another count — Taccel's own mesh through :func:`hardware.sensors.pad.read_pad`, and
-:func:`hardware.sensors.pad.lattice_pad` with a :class:`hardware.sensors.pad.LatticeSpec` of **13** cells and ``(1, 1)``
+Each row is the same pad at another count — Taccel's own mesh through :func:`sensetwin.sensors.pad.read_pad`, and
+:func:`sensetwin.sensors.pad.lattice_pad` with a :class:`sensetwin.sensors.pad.LatticeSpec` of **13** cells and ``(1, 1)``
 layers, **27** and ``(2, 2)``, and the shipped **14** and ``(1, 1)`` — so the sweep is one pad at four resolutions and a
 reader repeats it by stating another. The shipped row is the one `tests/hardware/test_gel_shear.py` measures; the other three
 are the sweep that chose it.
@@ -122,7 +122,7 @@ quantity.
 
 A quarter of a millimetre rather than zero, because a contact that only begins on overlap is a contact that is already
 penetrating when it starts: this is a quarter of the **0.5 mm** particle radius
-(:data:`hardware.sensors.gel.GEL_PARTICLE_RADIUS`), which leaves the reach ``radius + margin`` = 0.75 mm inside the
+(:data:`sensetwin.sensors.gel.GEL_PARTICLE_RADIUS`), which leaves the reach ``radius + margin`` = 0.75 mm inside the
 1 mm a shipped pad stands off its finger.
 """
 

@@ -2,7 +2,7 @@
 
 :class:`Distortion` is a Brown-Conrady radial and tangential model on the image plane — OpenCV's own convention, so a
 calibration file's ``k1 k2 p1 p2 k3`` go in unchanged — beside a Kannala-Brandt polynomial on the angle. Separate from
-:mod:`hardware.sensors.lens_model` because a lens carries one as a field and the two models are a subject of their own:
+:mod:`sensetwin.sensors.lens_model` because a lens carries one as a field and the two models are a subject of their own:
 the image-plane inverse has no closed form, and the Newton solve that stands in for one is the arithmetic this file
 exists to hold.
 """

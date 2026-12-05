@@ -58,11 +58,11 @@ term is deliberately not in that number: its falloff varies across a ball tens o
 ``1 / (1 + 0.02 d^2)`` is under 2 %, which is the size of the error a spot rig leaves.
 
 **This file is the face of a split, and every name the siblings define is re-exported here.** What an appearance is
-*stated as* — the constants and the five dataclasses — is in :mod:`hardware.sensors.appearance_state`; reaching the
-tracer state behind a camera is in :mod:`hardware.sensors.appearance_resolve`; the built model's rows, and the paint
-written into them, are in :mod:`hardware.sensors.appearance_rows`; the light rig and the sky are in
-:mod:`hardware.sensors.appearance_light`; and the maps and the texture table are in
-:mod:`hardware.sensors.appearance_map`. A re-exported name is a copy, so a constant a caller assigns at runtime must
+*stated as* — the constants and the five dataclasses — is in :mod:`sensetwin.sensors.appearance_state`; reaching the
+tracer state behind a camera is in :mod:`sensetwin.sensors.appearance_resolve`; the built model's rows, and the paint
+written into them, are in :mod:`sensetwin.sensors.appearance_rows`; the light rig and the sky are in
+:mod:`sensetwin.sensors.appearance_light`; and the maps and the texture table are in
+:mod:`sensetwin.sensors.appearance_map`. A re-exported name is a copy, so a constant a caller assigns at runtime must
 be assigned on the module whose code *reads* it.
 """
 

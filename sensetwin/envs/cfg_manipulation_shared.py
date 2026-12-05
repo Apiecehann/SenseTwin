@@ -179,7 +179,7 @@ class ManipulationPostInit:
         bind_sensors(self.scene, self.sensors, update_period=1.0 / CONTROL_HZ)
         # ... and the rig's own lights, where the backend reads the stage rather than an array: a light prim has to exist
         # before the camera sensor creates its render product, and a scene entity is built before the simulation starts
-        # (`hardware.sensors.stage_appearance`). For the tracer this writes nothing at all.
+        # (`sensetwin.sensors.stage_appearance`). For the tracer this writes nothing at all.
         bind_appearance(self.scene, self.appearance, renderers=self.sensors.renderer_backends())
         # ... and, for the cameras a run asked to *observe*, one more observation group. The group is built from those
         # cameras rather than beside them — `observation()` resolves the entries, so the frames it holds in the

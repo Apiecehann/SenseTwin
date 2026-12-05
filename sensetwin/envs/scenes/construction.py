@@ -255,7 +255,7 @@ class _SceneBuild:
             place_pads()
         # The cameras' lenses, installed *after* the scene built them and before anything renders. A camera's config
         # authors the prim; the lens is what the frames are actually drawn through, and the two are one decision split
-        # across two moments, so this is where they are joined (`hardware.sensors.camera.install_stated_lens`). Resolved
+        # across two moments, so this is where they are joined (`sensetwin.sensors.camera.install_stated_lens`). Resolved
         # from the config's own entries — each states its whole mount, so the lens installed is the one this run's sheet
         # asks for — and resolved once for both halves, because they are statements about *one* camera.
         #

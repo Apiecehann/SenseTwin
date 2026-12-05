@@ -357,7 +357,7 @@ def named_renderers(argv: Sequence[str]) -> tuple[str, ...]:
     **The limit is stated rather than hidden.** A *task class* that named an app-backed renderer is not seen here,
     because a class is only reachable by importing it. No task in this repository does — the tier's default is the Warp
     tracer and every RTX run states its backend in a file — and the failure is not silent: such a run is refused by
-    :func:`hardware.sensors.renderers.renderer_cfg_for` with the app route and the way to state one.
+    :func:`sensetwin.sensors.renderers.renderer_cfg_for` with the app route and the way to state one.
 
     Args:
         argv: The command line, without the program name.
@@ -432,7 +432,7 @@ def ensure(
     Args:
         argv: The command line, without the program name.
         renderers: The backends whose runtime is an application, by name
-            (``hardware.sensors.renderers.APP_BACKED_RENDERERS``). Passed in rather than looked up, because the tier
+            (``sensetwin.sensors.renderers.APP_BACKED_RENDERERS``). Passed in rather than looked up, because the tier
             that owns those names sits *above* this module and the seam runs one way.
         script: The entry point to run again, as a path.
         environ: The environment to read and build from. ``None`` reads the process's own.

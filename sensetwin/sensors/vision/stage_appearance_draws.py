@@ -224,7 +224,7 @@ def map_file(pixels: Any, colour: Sequence[float]) -> Path:
     row's colour, because that product is the albedo both backends shade.
 
     Args:
-        pixels: The map's pixels, ``(h, w, 4)`` ``uint8``, from :func:`hardware.sensors.appearance.map_image`.
+        pixels: The map's pixels, ``(h, w, 4)`` ``uint8``, from :func:`sensetwin.sensors.appearance.map_image`.
         colour: The row's colour in the model's sRGB-encoded convention [-].
 
     Returns:

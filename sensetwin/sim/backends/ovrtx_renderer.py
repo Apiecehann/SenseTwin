@@ -64,12 +64,20 @@ def _drop_scene_partitions(stage: Any, num_envs: int) -> None:
             root = stage.GetPrimAtPath(f"/World/envs/env_{index}")
             if not root:
                 continue
-            root.RemoveProperty("primvars:omni:scenePartition")
-            for prim in Usd.PrimRange(root):
-                if prim.GetPath() == root.GetPath():
-                    continue
-                if prim.IsA(UsdGeom.Camera):
-                    prim.RemoveProperty("omni:scenePartition")
+            _drop_environment_partitions(root)
+
+
+def _drop_environment_partitions(root: Any) -> None:
+    """Drop the environment and camera partition tokens below one root."""
+    root.RemoveProperty("primvars:omni:scenePartition")
+    for prim in Usd.PrimRange(root):
+        if _is_camera_below(root, prim):
+            prim.RemoveProperty("omni:scenePartition")
+
+
+def _is_camera_below(root: Any, prim: Any) -> bool:
+    """Whether a prim is a camera other than the environment root."""
+    return prim.GetPath() != root.GetPath() and prim.IsA(UsdGeom.Camera)
 
 
 class MultiViewOVRTXRenderer(OVRTXRenderer):
@@ -79,7 +87,7 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
         """Store the config without touching the RTX device yet."""
         self.cfg = cfg
         self._context_ready = False
-        self._held = False
+        self._hold_depth = 0
         self._camera_names: dict[str, str] = {}
         self._stage: Any = None
         self._export_epoch = 0
@@ -129,12 +137,20 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
         """Initialize the context, export the shared stage, and count it."""
         self._ensure_context()
         try:
-            if self._export_epoch:
-                _drop_scene_partitions(stage, num_envs)
-            super().prepare_stage(stage, num_envs)
+            self._export_stage(stage, num_envs)
         except BaseException:
             self._give_device()
             raise
+        self._remember_export(stage)
+
+    def _export_stage(self, stage: Any, num_envs: int) -> None:
+        """Export one stage after making repeated exports idempotent."""
+        if self._export_epoch:
+            _drop_scene_partitions(stage, num_envs)
+        super().prepare_stage(stage, num_envs)
+
+    def _remember_export(self, stage: Any) -> None:
+        """Publish the exported stage and its new epoch."""
         if stage is None:
             return
         self._stage = stage
@@ -223,17 +239,17 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
 
     def _take_device(self) -> None:
         """Take a re-entrant hold on the RTX transition lock."""
-        if self._held:
-            return
-        hold_device()
-        self._held = True
+        if self._hold_depth == 0:
+            hold_device()
+        self._hold_depth += 1
 
     def _give_device(self) -> None:
         """Release this renderer's current transition hold, if it has one."""
-        if not self._held:
+        if self._hold_depth == 0:
             return
-        self._held = False
-        release_device()
+        self._hold_depth -= 1
+        if self._hold_depth == 0:
+            release_device()
 
 
 def install_ovrtx_backend(cfg: Any) -> Any:

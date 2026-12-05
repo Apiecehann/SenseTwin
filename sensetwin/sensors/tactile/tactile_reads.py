@@ -1,6 +1,6 @@
 """The reads a study takes of a pad: a depth plane, a colour frame, the press, the dots and their flow.
 
-Each is a thin hand-out over :class:`hardware.sensors.tactile.TactileSensor` — a cast or a gather already on the
+Each is a thin hand-out over :class:`sensetwin.sensors.tactile.TactileSensor` — a cast or a gather already on the
 device — so a caller names the picture it wants rather than the method that makes it, and each states what a read
 of a pad costs. A sensor that states no network answers :func:`pad_colour` with ``None`` rather than a colour.
 """
@@ -79,9 +79,9 @@ def pad_markers(sensor: Any, env: int = 0) -> np.ndarray:
     plane painted on its own is a surface with no features on it, and a reader cannot tell a soft imprint from a dead
     sensor.
 
-    Marker positions are the physics' output like everything else: :meth:`hardware.sensors.vbts.VbtsRenderer.markers`
+    Marker positions are the physics' output like everything else: :meth:`sensetwin.sensors.vbts.VbtsRenderer.markers`
     interpolates each dot's triangle of the deformed coat, so a pressed pad's dots move with the gel. The projection into
-    pixels is :meth:`hardware.sensors.pad.PadGrid.pixel_of`, which is the grid's own convention read backwards, and it is
+    pixels is :meth:`sensetwin.sensors.pad.PadGrid.pixel_of`, which is the grid's own convention read backwards, and it is
     applied here rather than in a tool so that a *second* drawing of a pad cannot transpose the picture.
 
     A marker whose dot is off the grid is returned off it, not clipped: a grid whose field of view is narrower than the
@@ -96,7 +96,7 @@ def pad_flow(sensor: Any, env: int = 0) -> np.ndarray:
 
     The second half of the marker read, and the half that makes a *small* one legible. A marker on a gel moves in
     three dimensions and its picture is a projection of them
-    (:meth:`hardware.sensors.pad.PadGrid.pixel_of`), so a press that shifts the gel by a fraction of a pixel — which is
+    (:meth:`sensetwin.sensors.pad.PadGrid.pixel_of`), so a press that shifts the gel by a fraction of a pixel — which is
     most of a working sensor's range — is a dot drawn where it already was. Taccel draws the flow beside the dot for
     exactly that reason (``draw_marker_on_rgb``), and ViTaForge's own read is the same pair (``marker_flow`` beside
     ``marker_motion``). **This tier reads it and does not draw it** (``tools/render_video.py``): what a real sensor's
@@ -143,7 +143,7 @@ def pad_marker_dots(
 
     A marker sits at a fractional pixel index and a pixel index names a pixel *centre*, so ``column + 0.5`` is where that
     centre's left edge starts — the convention a picture's own pixels are drawn in. The radius is the picture's own width
-    over :data:`~hardware.sensors.tactile_constants.PAD_MARKER_SPAN`, which is Taccel's proportion.
+    over :data:`~sensetwin.sensors.tactile_constants.PAD_MARKER_SPAN`, which is Taccel's proportion.
 
     **A marker off the grid is not drawn** rather than clamped onto the edge, because a clamped dot is a dot the sensor
     did not see (:func:`pad_markers` returns one off the grid rather than clipped, and this is where that is honoured).
@@ -172,7 +172,7 @@ def pad_paint(picture: np.ndarray, scale: float, markers: np.ndarray | None = No
     plane** [m] is painted on ``scale`` — deeper than it saturates, which is a *statement* rather than a shade — and the
     **colour frame** the network makes of that plane is already a photograph and is pasted as it comes. Which one it is
     is the array's own shape, because that is how the tier tells them apart everywhere
-    (:meth:`hardware.sensors.vbts.VbtsRenderer.render` can only be built beside the reference picture it is a residual
+    (:meth:`sensetwin.sensors.vbts.VbtsRenderer.render` can only be built beside the reference picture it is a residual
     against).
 
     The pad's own **markers** are drawn where the sensor says they are (:func:`pad_marker_dots`), because a depth plane

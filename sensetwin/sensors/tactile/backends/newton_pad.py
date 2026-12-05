@@ -1,6 +1,6 @@
 """A run's gel pads: the soft bodies a task declares, added to **its own** Newton model in the ``MODEL_INIT`` window.
 
-A task config can state pads (:class:`hardware.sensors.gel.PadSpec`), and a pad is a volumetric soft body — so it is not
+A task config can state pads (:class:`sensetwin.sensors.gel.PadSpec`), and a pad is a volumetric soft body — so it is not
 a shape of the USD scene and nothing in the scene builder can be told about it. What *is* reachable is the
 :class:`newton.ModelBuilder`, in the one window :mod:`deps.newton_contact` and :mod:`deps.newton_sky` already use:
 ``PhysicsEvent.MODEL_INIT`` fires after the scene has been imported into the builder and before ``finalize()`` turns the
@@ -29,7 +29,7 @@ writes its stick vertices from the body pose they are glued to, registered as a 
 inside the same CUDA graph as the physics — once per physics step, before that step's sub-steps, on the state the solver
 is about to integrate. Doing it in a sensor's update instead would make the pad's shape depend on whether anything read
 it, and carrying the gel rather than pinning its glued face alone is what keeps a pad's reading a function of what it
-touches rather than of how fast the arm is moving (``hardware.sensors.gel``).
+touches rather than of how fast the arm is moving (``sensetwin.sensors.gel``).
 
 **And a coupling whose contact is resolved *inside* the particle solve cannot be carried that way.** A contact law reads
 the particle's step over the sub-step from a snapshot taken after the carry wrote the positions, so a teleported pad has
@@ -40,8 +40,8 @@ instead, with the same pin after it (``docs/04-hardware`` §14.7). A run carries
 a teleport and an advection of the same increment move the gel twice.
 
 **A pad may state a second attachment, and then this module writes neither a carry nor a pin for it.** A
-:data:`~hardware.sensors.gel.PAD_ATTACHMENT_ANCHORED` pad keeps the mass of its glued face, and
-:meth:`hardware.sensors.gel_body.GelPad.hold` — one launch, per sub-step, on the same seam — advances the pad's glue
+:data:`~sensetwin.sensors.gel.PAD_ATTACHMENT_ANCHORED` pad keeps the mass of its glued face, and
+:meth:`sensetwin.sensors.gel_body.GelPad.hold` — one launch, per sub-step, on the same seam — advances the pad's glue
 multipliers and writes the anchors they pull toward. The gel's rigid motion is then the *solver's* to produce, which is
 the state the pinned attachment cannot be in and the reason the tier carries both (`docs/04-hardware` §14.8).
 
@@ -112,7 +112,7 @@ PAD_SEAT_TOLERANCE: float = 1.0e-4
 """How far a pad's centre may sit from where its own frame puts it, immediately after it is seated [m].
 
 A tenth of a millimetre, which is a fifth of the **0.5 mm** particle radius
-(:data:`hardware.sensors.gel.GEL_PARTICLE_RADIUS`) and twenty times the rounding the model's own float32 particle buffer
+(:data:`sensetwin.sensors.gel.GEL_PARTICLE_RADIUS`) and twenty times the rounding the model's own float32 particle buffer
 carries. A seating is a rigid write of every vertex from the *same* transform a sensor states its rays in, so the two agree to rounding when they agree at all — and when they do not, the
 distance is centimetres rather than microns, because what went wrong is a *pose*. So the bound does not need to separate
 two nearby cases: it separates "seated" from "the sensor is looking at nothing", and a ray that hits nothing is reported
@@ -198,7 +198,7 @@ def place_pads(*, verify: bool = True) -> int:
 
     The half of the attachment that cannot live inside the physics' CUDA graph, and it re-arms the carry as it goes: the
     frame it seats the gel at is the one a later carry measures its increment from
-    (:func:`hardware.sensors.gel.place_kernel`), so a teleport is one rigid placement and not a step of drag. Which kernel
+    (:func:`sensetwin.sensors.gel.place_kernel`), so a teleport is one rigid placement and not a step of drag. Which kernel
     a pad needs depends on whether its body has been *teleported* since the pad was last seated, and a captured graph
     replays the kernel it recorded — so the choice is made by whoever owns the robot's pose, and that is the environment,
     straight after the reset that writes it. The in-graph half (:func:`follow_pads`, or :func:`carry_pads` for a manager
@@ -279,7 +279,7 @@ def follow_pads() -> int:
     **Both halves, in that order, and the order is the whole point.** ``place`` and ``follow`` alone leave the rest of the
     gel to the solver, and the solver does not carry it: measured on the shipped sheet, a jaw moving at 0.2775 m/s leaves
     the coat **28.7 mm** behind its own frame, so the pad reads the arm rather than the contact
-    (:meth:`hardware.sensors.gel.GelPad.carry`). The carry is one transform per pad and one write per vertex; the pin
+    (:meth:`sensetwin.sensors.gel.GelPad.carry`). The carry is one transform per pad and one write per vertex; the pin
     after it is then an exactness assertion rather than the mechanism.
 
     Called from the physics manager's post-actuator hook, so it runs **inside** the simulated step rather than around it:
@@ -311,7 +311,7 @@ def follow_pads() -> int:
                 if pad.attach == PAD_ATTACHMENT_ANCHORED:
                     # An anchored pad is held by its own glue, per sub-step, on whichever seam this manager calls —
                     # and by neither a carry nor a pin, which is the whole difference between the two attachments
-                    # (`hardware.sensors.gel_attachment`).
+                    # (`sensetwin.sensors.gel_attachment`).
                     written += int(pad.hold(state))
                 elif not per_substep:
                     pad.carry(state)

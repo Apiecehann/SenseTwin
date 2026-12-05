@@ -1,9 +1,9 @@
 """The elastomer a gel pad is made of, and the three numbers a rigid shape reads of it.
 
-This is the material half of the gel tier (`hardware.sensors.gel`): the two Lamé parameters VBD is handed, the viscosity
+This is the material half of the gel tier (`sensetwin.sensors.gel`): the two Lamé parameters VBD is handed, the viscosity
 the declared Newton's ``k_damp`` is, and the particle-against-shape pair a contact is built from — each stated per unit
 *area* of the pad's own surface wherever a discretisation would otherwise make it a property of the mesh. What a pad's
-particles are, and how they are written into a model, is :mod:`hardware.sensors.gel_body`'s.
+particles are, and how they are written into a model, is :mod:`sensetwin.sensors.gel_body`'s.
 
 **The material is a conversion, not a copy.** Taccel states a Young's modulus and a Poisson ratio (5e5 Pa and 0.4); VBD
 takes the two Lamé parameters, so the pair is converted rather than copied — ``k_mu = E / (2 (1 + nu))`` = **1.786e5 Pa**
@@ -12,7 +12,7 @@ counterpart at all, and the one this tier carries is *not* a ported number eithe
 the two Newtons**, so the ``0.1`` this tier carried is a viscosity of 0.1 Pa s on the declared one and the gel it states
 is ``GEL_RELAXATION`` over the shear modulus, **1.7857e4 Pa s** (:data:`GEL_VISCOSITY`) — which is the number the material
 **states**, and which the tier's own attachment carries. A pad **pinned** to its finger is measured not to survive it,
-which is why the pin is not that attachment (`hardware.sensors.gel_attachment`, `docs/04-hardware` §14.8).
+which is why the pin is not that attachment (`sensetwin.sensors.gel_attachment`, `docs/04-hardware` §14.8).
 
 **What is measured, and what is not.** On the shipped pad a 2 mm push from a rigid box indents the coat by **0.0562 mm**
 at the defaults below, and on Taccel's own coarse mesh — 98 particles — the same push reads **0.0465 mm**: the two are
@@ -196,7 +196,7 @@ class GelMaterial:
         one particle's own patch, ``pressure * spacing^2``.
 
         Args:
-            spacing: The pad's contact spacing [m], from :meth:`hardware.sensors.pad.PadRig.contact_spacing`.
+            spacing: The pad's contact spacing [m], from :meth:`sensetwin.sensors.pad.PadRig.contact_spacing`.
 
         Returns:
             The per-particle stiffness [N/m] to state on the model and on any shape the gel touches.

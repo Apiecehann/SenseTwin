@@ -33,7 +33,7 @@ def camera_views_of(env: Any) -> tuple[str, ...]:
     """Returns the camera views the built scene actually carries, in the scene's own order [-].
 
     Read off the scene rather than off the config, because that is the question a replay asks: which views *exist* to
-    be drawn. The prefix is the tier's (`hardware.sensors.camera.CAMERA_ENTITY_PREFIX`), read from the one function that
+    be drawn. The prefix is the tier's (`sensetwin.sensors.camera.CAMERA_ENTITY_PREFIX`), read from the one function that
     holds that mapping rather than written out here.
     """
     prefix = CAMERA_ENTITY_PREFIX

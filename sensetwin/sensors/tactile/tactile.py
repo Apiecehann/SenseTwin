@@ -1,15 +1,15 @@
 """A tactile sensor as a task declares it: a gel pad on a body, its grid, and the read that hands one out.
 
 The third subject of this tier (§14), and the one that makes the other two reachable from a config file. A **pad** is an
-asset and a soft body (``hardware.sensors.pad``, ``hardware.sensors.gel``), a **frame** is a ray cast and a network
-(``hardware.sensors.vbts``), and what was missing between them and a run is this: the entry a sheet declares, the sensor
+asset and a soft body (``sensetwin.sensors.pad``, ``sensetwin.sensors.gel``), a **frame** is a ray cast and a network
+(``sensetwin.sensors.vbts``), and what was missing between them and a run is this: the entry a sheet declares, the sensor
 entity it becomes, and the one read that turns the model's particle buffer into a picture.
 
 **The sensor is on the body, and that is where its prim is.** A pad has no prim of its own — it is not a USD shape of the
 scene, it is particles a callback added to the built model (``deps.newton_pad``) — so the entity's ``prim_path`` is the
 **body the pad is glued to**, which is what makes the sensor's environment count and its per-environment read the
 framework's own rather than a count this module invents. The pad's placement in that body is the entry's ``pos``/``rot``,
-in the body's frame, exactly as :class:`hardware.sensors.gel.PadSpec` states it.
+in the body's frame, exactly as :class:`sensetwin.sensors.gel.PadSpec` states it.
 
 **The read is lazy and it is what draws**, on the camera's own pattern (``docs/04-hardware`` §4): a sensor's ``data`` is
 filled when something asks for it, and nothing here renders on a schedule. What is *not* lazy is the **glue** — the gel is
@@ -21,7 +21,7 @@ carried by the frame it is glued to and its mounting face is pinned to it by the
 the change lives.
 
 **The grid is the sensor's, not the asset's** (``docs/04-hardware`` §14.1): ``width``/``height``/``pixel_size`` and the
-two depth numbers are fields of the entry, falling back on :class:`~hardware.sensors.pad.PadGrid`'s own the way a lens
+two depth numbers are fields of the entry, falling back on :class:`~sensetwin.sensors.pad.PadGrid`'s own the way a lens
 field falls back on the run-wide statement. So the same pad photographed at 400 x 400 and at 32 x 32 is two sensors, and
 which one a run carries is a line in its sheet.
 
@@ -37,10 +37,10 @@ the final RGB image plus simulation-only diagnostics from that same capture. RGB
 reuse the cached read within a physics step, so a recording does not repeat the optical model or combine values from
 different snapshots. Real hardware uses the same ``TactileFrame`` image contract but has no diagnostic layers.
 
-**The tier is one subject per file.** :mod:`hardware.sensors.tactile_constants` holds the numbers it states about
-itself, :mod:`hardware.sensors.tactile_config` what one entry resolves to and the config it becomes, and
-:mod:`hardware.sensors.tactile_reads` the reads a study takes of a pad — and this module re-exports all three, so
-every name a caller imported from ``hardware.sensors.tactile`` is still importable from it.
+**The tier is one subject per file.** :mod:`sensetwin.sensors.tactile_constants` holds the numbers it states about
+itself, :mod:`sensetwin.sensors.tactile_config` what one entry resolves to and the config it becomes, and
+:mod:`sensetwin.sensors.tactile_reads` the reads a study takes of a pad — and this module re-exports all three, so
+every name a caller imported from ``sensetwin.sensors.tactile`` is still importable from it.
 """
 
 from __future__ import annotations
@@ -178,7 +178,7 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
                 raise ValueError(
                     f"tactile sensor {self.cfg.name!r} states "
                     f"{'a network without the picture it is a residual against' if mlp else 'a reference picture without a network'}"
-                    f"; the two are one statement (`hardware.sensors.vbts`)"
+                    f"; the two are one statement (`sensetwin.sensors.vbts`)"
                 )
             sight = None
             if str(getattr(self.cfg, "cast_at", "") or "") == PAD_CAST_SHAPES:
@@ -321,11 +321,11 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
 
         **The frame is composed here rather than read**: :attr:`TactileSensorData.pad_frame` holds the pose of the *body*
         the pad is glued to — it is what a ray is cast from, and the renderer composes the placement onto it on the host
-        (:meth:`hardware.sensors.gel.GelPad.world_frame`). Doing that per control step would be a device-to-host round
+        (:meth:`sensetwin.sensors.gel.GelPad.world_frame`). Doing that per control step would be a device-to-host round
         trip per environment, so the placement is cached as a rotation and an offset and the composition is the two
         lines below — the same statement, in the language the particles are already in.
 
-        See :meth:`hardware.sensors.pad.PadRig.rest_vertices` for what "indentation" is measured against, and
+        See :meth:`sensetwin.sensors.pad.PadRig.rest_vertices` for what "indentation" is measured against, and
         :func:`pad_press` for the transport the glued vertices take off.
         """
         assert self._rest is not None and self._stick is not None and self._coat is not None, (
@@ -765,7 +765,7 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
                 self._data.pad_frame[env].copy_(bodies[row])
 
     def _pose_values(self, env: int) -> Any:
-        """Returns one environment's pad pose as the seven numbers :func:`hardware.sensors.gel.pose_matrix` reads."""
+        """Returns one environment's pad pose as the seven numbers :func:`sensetwin.sensors.gel.pose_matrix` reads."""
         assert self._data.pad_frame is not None, "a read fills the pose before it returns"
         return self._data.pad_frame[env].detach().cpu().numpy()
 
@@ -773,11 +773,11 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
 class TactileKind(SensorKind):
     """The tactile kind: an entry is a gel pad on a body, and the sensor is the entity that reads it.
 
-    The row :func:`hardware.sensors.kinds.sensor_kind` hands back for ``kind: tactile``. It is the third row and the
+    The row :func:`sensetwin.sensors.kinds.sensor_kind` hands back for ``kind: tactile``. It is the third row and the
     first one whose sensor is **this framework's own class** rather than an upstream one: a pad is not a USD sensor of
     the scene, so the config it builds names :class:`TactileSensor` in this module.
 
-    **It offers one role**, :data:`~hardware.sensors.kinds.ROLE_RECORD`: a pad is built and recorded, and it is not an
+    **It offers one role**, :data:`~sensetwin.sensors.kinds.ROLE_RECORD`: a pad is built and recorded, and it is not an
     observation group. That is the honest state of the tier — nothing trains on a pad yet, and the model tier's adapter
     refuses a sensed group that is not a camera — and the role is what a study declines a pad with when it wants the
     physics and not the picture.

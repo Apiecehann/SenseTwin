@@ -20,7 +20,7 @@ def pad_material(specs: Sequence[PadSpec]) -> GelMaterial:
     contact however many pads it has. Stating two different ones is therefore not a refinement of one pad; it is a
     statement the model cannot hold, and the refusal names both pads rather than silently taking the first.
 
-    The stiffness is compared as the **area** statement it is (:data:`hardware.sensors.gel.GEL_CONTACT_PRESSURE`) and
+    The stiffness is compared as the **area** statement it is (:data:`sensetwin.sensors.gel.GEL_CONTACT_PRESSURE`) and
     not as the per-particle number a solver is handed: two pads at two resolutions are the same material, and the model
     is given the one its own gel needs by :func:`apply_gel_contacts`. Two pads whose *spacings* differ are refused as
     well, because that one number cannot be two.

@@ -19,7 +19,7 @@ assumed.**
   (``warp_raytrace.render``): there is no emissive or unlit material, and a ball's own normals point along the ray, so an
   environment map would come out multiplied by a factor running from about **0.05** looking down to about **0.78**
   looking up — a sky that is dark wherever it is not lit. Pinning every vertex normal to one direction makes that factor
-  a single number for a rig of directional lights, which :func:`hardware.sensors.appearance.write_sky` cancels with the
+  a single number for a rig of directional lights, which :func:`sensetwin.sensors.appearance.write_sky` cancels with the
   ball's colour row; ``docs/04-hardware`` §9 carries the measurement.
 * **The poles are moved onto Z, and the v axis is left as Newton generates it.** ``Mesh.create_sphere`` builds a Y-up
   UV sphere and this scene is Z-up, so the vertices are rotated here rather than by the shape transform: that keeps the
@@ -38,7 +38,7 @@ assumed.**
 
 **What this module does not own.** The map the ball wears is handed in as a path and set on the mesh, so the renderer
 loads it once with the scene, exactly as it loads any other mesh's map. The ball's colour row — the number that cancels
-its own shading — is written per reset by :func:`hardware.sensors.appearance.write_sky`. And *whether* a run has a sky at
+its own shading — is written per reset by :func:`sensetwin.sensors.appearance.write_sky`. And *whether* a run has a sky at
 all is a statement in :class:`tasks.appearance.SkyCfg`, which is where the radius and the segment count live too.
 """
 

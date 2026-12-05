@@ -11,10 +11,10 @@ frame shows you a cup; this shows you a cup 40 mm inside a table. It also needs 
 scene prims, so it draws a run that was recorded before any camera existed.
 
 **And it draws the camera's own lens, from state rather than from rays.** A camera here projects through a
-:class:`~hardware.sensors.lens.LensModel`, so all eight of the tier's projection modes and both distortion models come
+:class:`~sensetwin.sensors.lens.LensModel`, so all eight of the tier's projection modes and both distortion models come
 out of it: a fisheye, an equirectangular panorama, a cylindrical one, an orthographic scene view, a pinhole with a
 calibration's coefficients. Where the ray tracer is *given* a ray grid — a run's frames are a lens' own rays, whatever
-the projection (:mod:`hardware.sensors.rays`) — this one walks the geometry and projects each vertex, so it needs no
+the projection (:mod:`sensetwin.sensors.rays`) — this one walks the geometry and projects each vertex, so it needs no
 renderer, no GPU and no scene, and it draws the collision meshes a ray tracer would need a BVH for. Both go through the
 same lens object, so a mode cannot mean one thing here and another in a recording.
 

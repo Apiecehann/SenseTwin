@@ -7,7 +7,7 @@ this is for — and so that the settings a run was made with can be read by some
 
 **The mechanism is Module 01's** (:mod:`deps.settings`, `docs/01-dependencies` §5): the YAML, the strict loader, the
 type-and-refuse rules — including the frozen blocks the model tier's configurations need — and the "did it land" check
-are one implementation, shared with :mod:`policy.config_file` and :mod:`hardware.sensors.views`. This module is the task
+are one implementation, shared with :mod:`policy.config_file` and :mod:`sensetwin.sensors.views`. This module is the task
 tier's half of it, and what it adds is exactly two things:
 
 * the reserved top-level key :data:`TASK_KEY` — a task config file names **which** task it configures, because a

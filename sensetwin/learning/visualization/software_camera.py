@@ -115,7 +115,7 @@ class Camera:
             points: ``(n, 3)`` world points [m].
 
         Returns:
-            ``(pixels, depth, inside)`` as :meth:`~hardware.sensors.lens.LensModel.project` returns them: ``(n, 2)``
+            ``(pixels, depth, inside)`` as :meth:`~sensetwin.sensors.lens.LensModel.project` returns them: ``(n, 2)``
             pixel coordinates with ``v`` increasing *downwards*, ``(n,)`` depths [m] and ``(n,)`` whether the lens has a
             pixel for the point at all. Points behind a pinhole have a non-positive depth and are outside it.
         """

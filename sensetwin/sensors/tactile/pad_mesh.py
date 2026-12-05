@@ -227,7 +227,7 @@ class PadGrid:
         The direction is a unit vector, and its ``z`` is negative: a hit is a distance **along the ray** while an
         indentation is a drop **along the pad's own ``-z``**, and the two differ by that component. So the origins do
         not lie on a plane — they are where each ray crosses ``z = ray_start_level``, which is where the cast still
-        begins — and :meth:`hardware.sensors.vbts.VbtsRenderer.depth` is what turns the one into the other. At rest
+        begins — and :meth:`sensetwin.sensors.vbts.VbtsRenderer.depth` is what turns the one into the other. At rest
         every ray drops exactly ``ray_start_level`` and the plane reads zero, whatever the camera is.
 
         Returns:
@@ -249,7 +249,7 @@ class PadRig:
 
     The static half of the split this tier is built on: a rig is asset state, loaded once, handed to the solver and to
     the renderer, and never recorded. What changes every step is the *state* of its vertices, which is the solver's
-    output and the only thing a renderer reads (:mod:`hardware.sensors.vbts`).
+    output and the only thing a renderer reads (:mod:`sensetwin.sensors.vbts`).
 
     Attributes:
         name: The pad's own name [-], which is also the asset's file stem.
@@ -346,7 +346,7 @@ class PadRig:
         particle, so one per-particle stiffness on a finer coat is a *stiffer surface*, by the ratio of the squares of
         the two spacings — measured, the same ``soft_contact_ke`` on the shipped lattice reads a **0.1692 mm** press
         where Taccel's own mesh reads **0.0465 mm**, and the press forces it puts on a rigid body go from tens of
-        newtons to the thousands (`hardware.sensors.gel.GEL_CONTACT_PRESSURE`).
+        newtons to the thousands (`sensetwin.sensors.gel.GEL_CONTACT_PRESSURE`).
 
         The **coat's** vertices rather than the body's, because the coat is the surface a shape touches: the two agree on
         a lattice and do not on a mesh whose glued half is coarser than its contact face. The spacing is the mean

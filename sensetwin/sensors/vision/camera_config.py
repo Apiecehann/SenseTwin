@@ -28,10 +28,10 @@ Newton Warp renderer also implements normals, albedo, HDR colour and instance
 segmentation; the default asks for none of them because an output nobody reads
 costs a buffer and a kernel per frame. `record_hdr` opts one camera into HDR.
 
-**A second backend produces less, and says so.** The pair is the *default* renderer's — ``newton_warp``'s — and the
-RTX backend an opt-in run may name produces colour alone, one output per render product. Which kinds a backend can
-actually produce is :func:`hardware.sensors.renderers.check_data_types`, and a run that asks the RTX backend for depth
-is refused there rather than handed a plane of zeros (``docs/04-hardware`` §10).
+**Every renderer publishes its own supported products.** `newton_warp` and `ovrtx` both provide the default RGB-D
+pair. Which kinds a backend can actually produce is :func:`sensetwin.sensors.renderers.check_data_types`, so a run that
+asks for an unavailable product is refused there rather than handed synthetic data
+(``docs/sensors_and_calibration.md``).
 """
 
 CAMERA_UPDATE_PERIOD: float = 0.0
@@ -64,7 +64,7 @@ them are still **one** frame, because the read that drew it is the one that clea
 its own drawing (``ovrtx``, through the sim's render interval) may still decline to draw; this states what the *sensor*
 is due, and a reader that wants a frame is a read that renders. An entry may state a period of its own — a file is
 allowed to ask for a slower read — and the *run's* cadence is a statement about what the run reads, not about when a
-sensor draws (:data:`hardware.sensors.tactile.PAD_UPDATE_PERIOD` is the pad's answer to the same clock).
+sensor draws (:data:`sensetwin.sensors.tactile.PAD_UPDATE_PERIOD` is the pad's answer to the same clock).
 """
 
 
@@ -72,7 +72,7 @@ def _prim_optics(spec: RendererSpec, mount: CameraMount) -> LensModel:
     """Returns the lens a mount's camera **prim** is authored with, for the backend this camera is built for.
 
     The mount's own for a backend that is handed the mount's lens, and the covering pinhole for one that draws a pinhole
-    and is resampled into the mount's lens afterwards (:data:`~hardware.sensors.renderers.LENS_RESAMPLE`). The two
+    and is resampled into the mount's lens afterwards (:data:`~sensetwin.sensors.renderers.LENS_RESAMPLE`). The two
     agree where they overlap: a centred, ideal pinhole solves back to itself as its own covering pinhole, so the
     shipped mounts get the same numbers either way and only a lens the prim cannot state changes the prim.
 
@@ -86,7 +86,7 @@ def _prim_optics(spec: RendererSpec, mount: CameraMount) -> LensModel:
 
     Raises:
         ValueError: If the mount's lens cannot be covered by a pinhole this tier will draw — it is orthographic, or its
-            frame reaches wider than :data:`~hardware.sensors.lens.MAX_COVER_HALF_ANGLE_DEG`. The mount is named,
+            frame reaches wider than :data:`~sensetwin.sensors.lens.MAX_COVER_HALF_ANGLE_DEG`. The mount is named,
             because the lens' own message is about the optics and a run needs to hear which camera it is about.
     """
     if spec.lens != LENS_RESAMPLE or not needs_resample(mount.lens):
@@ -195,11 +195,11 @@ def camera_cfg(
 class CameraKind(SensorKind):
     """The camera kind: a sensor whose entry is a whole mount, whose frames are recorded and may be observed.
 
-    The row :func:`hardware.sensors.kinds.sensor_kind` hands back for ``kind: camera``. It adds to
-    :class:`~hardware.sensors.kinds.SensorKind` the one thing only this tier knows: what a camera entry *becomes* — a
+    The row :func:`sensetwin.sensors.kinds.sensor_kind` hands back for ``kind: camera``. It adds to
+    :class:`~sensetwin.sensors.kinds.SensorKind` the one thing only this tier knows: what a camera entry *becomes* — a
     :class:`~deps.CameraCfg` under the entity name :func:`camera_entity_name` builds, from the mount
-    :func:`camera_mounts` resolves. The two roles are this kind's (:data:`~hardware.sensors.kinds.ROLE_OBSERVE`,
-    :data:`~hardware.sensors.kinds.ROLE_RECORD`), and they are why a study's role file can decline a camera: a frame
+    :func:`camera_mounts` resolves. The two roles are this kind's (:data:`~sensetwin.sensors.kinds.ROLE_OBSERVE`,
+    :data:`~sensetwin.sensors.kinds.ROLE_RECORD`), and they are why a study's role file can decline a camera: a frame
     nobody reads still costs a render.
     """
 
@@ -225,7 +225,7 @@ class CameraKind(SensorKind):
         """Returns one camera's requested product map for a control step.
 
         Imported inside the call rather than at module scope, because the two halves of the camera tier import each
-        other: this row is what a task config's entries are typed against, and ``hardware.sensors.camera`` is what reads
+        other: this row is what a task config's entries are typed against, and ``sensetwin.sensors.camera`` is what reads
         a built sensor.
         """
         from sensetwin.sensors.vision.camera_products import (
@@ -264,7 +264,7 @@ class CameraKind(SensorKind):
         and ignored for an entry that states none: it is the cadence the *run* reads at, and a camera is read rather than
         scheduled, so the kind states :data:`CAMERA_UPDATE_PERIOD` instead and a read is of the state it is taken in. An
         entry that states a period of its own is honoured — a file is allowed to ask for a slower read — which is the same
-        rule :meth:`hardware.sensors.tactile.TactileKind.build` follows.
+        rule :meth:`sensetwin.sensors.tactile.TactileKind.build` follows.
 
         Args:
             entry: The camera entry; a whole mount, or :func:`camera_mounts` refuses what it leaves out.

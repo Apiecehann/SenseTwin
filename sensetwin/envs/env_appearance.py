@@ -139,7 +139,7 @@ class _AppearanceDraw:
         this reset covers, the rig once per flight, the sky on every reset — and the differences are the backend's:
         a paint is a primvar and a material rather than a colour row, a map is a file the material's texture reads, a
         rig moves prims the *scene* built (a light authored at a reset does not reach the frame, which is measured in
-        :mod:`hardware.sensors.stage_appearance`), and the sky is the dome.
+        :mod:`sensetwin.sensors.stage_appearance`), and the sky is the dome.
 
         **A draw that wrote nothing rebuilds nothing.** The paint and the maps answer with the rows an entry that is
         actually drawn names, the rig only when this reset is one of its draw moments, and the sky once, because its

@@ -1,6 +1,6 @@
 """The renderer a camera renders with: the backends this tier carries, by name.
 
-Module 04's renderer half, next to :mod:`hardware.sensors.camera` and :mod:`hardware.sensors.rays`. A camera is a mount
+Module 04's renderer half, next to :mod:`sensetwin.sensors.camera` and :mod:`sensetwin.sensors.rays`. A camera is a mount
 and a lens; **what turns that into pixels is a renderer**, and upstream's own field selects it —
 ``CameraCfg.renderer_cfg``, whose ``renderer_type`` upstream's factory maps to a backend package
 (``isaaclab.renderers.renderer``). This module is the one place that says which of those backends this framework
@@ -14,9 +14,9 @@ row here plus its declaration in ``docs/01-dependencies`` — never an ``if`` in
 **The two backends are not two settings of one renderer; they are given different things.**
 
 * ``newton_warp`` — Newton's Warp ray tracer. It does not generate rays: it is handed one origin and one direction per
-  pixel (:mod:`hardware.sensors.rays`), so **any** of the lens' eight projections renders natively, and the mount's own
+  pixel (:mod:`sensetwin.sensors.rays`), so **any** of the lens' eight projections renders natively, and the mount's own
   lens is what the frame is drawn through. It shades from its own light arrays and the model's per-shape colours, which
-  is what :mod:`hardware.sensors.appearance` writes into.
+  is what :mod:`sensetwin.sensors.appearance` writes into.
 * ``ovrtx`` — ``isaaclab_ov``'s RTX backend: Omniverse RTX as a **library**, with no app in the path. It reads the
   **camera prim**, so its optics are the prim's pinhole and a re-lensed mount is a lens it cannot be *told* about — it is
   delivered as **pixels** instead: the prim is authored with the covering pinhole that contains the mount's frame and the
@@ -41,9 +41,9 @@ it reads the camera prim the way ``ovrtx`` does, and what makes it a different k
 a *running Kit application* — Replicator's annotators, the settings manager and the RTX Hydra engine are that app's, so
 a process that has not started one cannot render with it at all (``deps.app``). Its runtime is the ``isaac_sim`` path,
 which is a standalone release on the machine rather than a package in this environment, so a run that names it is
-started again inside the app before a scene is built (``docs/01-dependencies`` §11). What that buys is the one output
-kind ``ovrtx`` cannot produce: **Isaac Sim fills a real depth plane beside the colour**, so this backend publishes the
-tracer's own pair rather than the RTX library's single kind (``docs/04-hardware`` §10).
+started again inside the app before a scene is built (``docs/installation.md``). Like ``ovrtx``, this backend
+publishes an RGB-D pair; the difference is its hosting and integration path, not the output kinds
+(``docs/sim/rendering.md``).
 """
 
 from __future__ import annotations
@@ -121,8 +121,8 @@ chooses to install, and the refusal for a machine that has not is :func:`rendere
 ISAAC_RTX_DATA_TYPES: tuple[str, ...] = ("rgb", "depth")
 """What Isaac Sim's RTX backend produces for one view [-]: colour and depth, the tracer's own pair.
 
-This is the pair SenseTwin publishes for the app-backed backend. OVRTX can produce the same pair upstream, but the
-SenseTwin support table keeps it colour-only until the RTX depth contract has equivalent validation.
+This is the pair SenseTwin publishes for the app-backed backend. OVRTX publishes the same pair through its native
+render product; the two backends differ in hosting and integration rather than output kinds.
 """
 
 WARP_DATA_TYPES: tuple[str, ...] = ("rgb", "depth")
@@ -159,14 +159,14 @@ class RendererSpec:
         symbol: The ``deps`` symbol that builds this backend's config class, resolved on first use so that importing
             this module costs nothing and a machine without the RTX wheel can still import it.
         lens: **How a stated lens reaches this backend**, one of :data:`LENS_RAYS` (the mount's own ray grid is
-            installed into it, :func:`hardware.sensors.camera.install_lens`), :data:`LENS_RESAMPLE` (it draws a
+            installed into it, :func:`sensetwin.sensors.camera.install_lens`), :data:`LENS_RESAMPLE` (it draws a
             *covering pinhole* the prim can state and the frame is resampled into the mount's lens,
-            :func:`hardware.sensors.camera.install_resample`), or :data:`LENS_NONE` for a backend that can be told
+            :func:`sensetwin.sensors.camera.install_resample`), or :data:`LENS_NONE` for a backend that can be told
             neither — a statement is then refused rather than drawn and ignored (``docs/04-hardware`` §11, §12).
         draws_appearance: **Where** this backend reads the light rig and the per-shape paint a run states, one of
-            :data:`APPEARANCE_TRACER` (the tracer's own arrays, :mod:`hardware.sensors.appearance`),
+            :data:`APPEARANCE_TRACER` (the tracer's own arrays, :mod:`sensetwin.sensors.appearance`),
             :data:`APPEARANCE_STAGE` (the stage's own lights and materials,
-            :mod:`hardware.sensors.stage_appearance`), or :data:`APPEARANCE_NONE` for a backend that reads neither — a
+            :mod:`sensetwin.sensors.stage_appearance`), or :data:`APPEARANCE_NONE` for a backend that reads neither — a
             statement is then refused rather than drawn and ignored (``docs/04-hardware`` §9.1).
         install: The ``deps`` symbol that configures this backend's config, or ``None`` when the upstream config is
             sufficient. For ``ovrtx`` it selects the SenseTwin lifecycle adapter through ``class_type``.
@@ -205,14 +205,14 @@ LENS_RAYS: str = "rays"
 """The lens a **tracer** is given: one origin and one direction per pixel, installed into its render data [-].
 
 Any of the lens' eight projections renders natively this way, because a ray tracer does not generate its rays. Written
-by :func:`hardware.sensors.camera.install_lens`.
+by :func:`sensetwin.sensors.camera.install_lens`.
 """
 
 LENS_RESAMPLE: str = "resample"
 """The lens a **prim-reading** backend draws by resampling: it renders a covering pinhole, and the frame is moved into
 the mount's lens in the buffer it lives in [-].
 
-The route :mod:`hardware.sensors.camera` implements for ``ovrtx`` — a lens the prim cannot state is delivered as pixels
+The route :mod:`sensetwin.sensors.camera` implements for ``ovrtx`` — a lens the prim cannot state is delivered as pixels
 rather than refused — and the one this field is a name for, so a caller asks the backend instead of testing its name
 (``docs/04-hardware`` §12).
 """
@@ -228,14 +228,14 @@ is refused rather than drawn and ignored."""
 APPEARANCE_TRACER: str = "tracer"
 """The appearance a **tracer** draws: the five light arrays and the per-shape colour rows of its own model [-].
 
-Written by :mod:`hardware.sensors.appearance`, which is where the reasons are: the tracer's light is its own, its rig
+Written by :mod:`sensetwin.sensors.appearance`, which is where the reasons are: the tracer's light is its own, its rig
 is an array rather than a prim, and the paint is a row in ``model.shape_color``.
 """
 
 APPEARANCE_STAGE: str = "usd"
 """The appearance a **prim-reading renderer** draws: the stage's own lights and materials [-].
 
-Written by :mod:`hardware.sensors.stage_appearance`. The same draws — a rig, a paint, a map, a sky — land here as
+Written by :mod:`sensetwin.sensors.stage_appearance`. The same draws — a rig, a paint, a map, a sky — land here as
 ``UsdLux`` prims and shading networks, and **a light prim has to exist before the camera renders**: an episode's draw
 changes attributes on prims the scene built, which is the difference this backend's appearance has from the tracer's.
 """

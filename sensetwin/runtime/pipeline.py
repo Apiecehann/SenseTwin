@@ -35,7 +35,7 @@ class CameraPlacementCfg:
 
     A *list* of these rather than a mapping keyed by view, because a file cannot know the camera names — they belong to
     the task sheet that declares the sensors (`docs/02-tasks` §13) — so each entry says which view it is for instead of
-    being keyed by one. That is ``hardware.sensors.views``' own shape for the same reason, and it is also what gives a
+    being keyed by one. That is ``sensetwin.sensors.views``' own shape for the same reason, and it is also what gives a
     mistyped view name a place to be reported.
 
     Attributes:

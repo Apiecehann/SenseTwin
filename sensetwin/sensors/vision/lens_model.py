@@ -2,9 +2,9 @@
 
 :class:`LensModel` is a camera's optics and the pixel grid they are sampled on, and this file is the class — its
 fields, its refusals, the numbers it is read by, the frame's corners, and the same lens at another resolution. Its
-arithmetic is the mixins beside it: :mod:`hardware.sensors.lens_projection` for the projection and the field of view,
-:mod:`hardware.sensors.lens_constructors` for the ways a lens is made, and
-:mod:`hardware.sensors.lens_serialization` for the ways it is written down.
+arithmetic is the mixins beside it: :mod:`sensetwin.sensors.lens_projection` for the projection and the field of view,
+:mod:`sensetwin.sensors.lens_constructors` for the ways a lens is made, and
+:mod:`sensetwin.sensors.lens_serialization` for the ways it is written down.
 """
 
 from __future__ import annotations
@@ -202,7 +202,7 @@ class LensModel(_LensProjection, _LensConstructors, _LensSerialization):
         The number a renderer that can only be given a pinhole needs, as a bound: a pinhole whose own corner sits at
         this angle contains every direction this lens has a ray for. Measured at the frame's four rectangle corners and
         clamped by :attr:`domain_deg`, and that clamp is the whole of the difference from a field of view: a corner
-        *past* the lens' modelled domain is a pixel with no ray at all (:func:`hardware.sensors.rays.limitation`), so a
+        *past* the lens' modelled domain is a pixel with no ray at all (:func:`sensetwin.sensors.rays.limitation`), so a
         mount whose frame reaches past a quarter turn has no covered direction beyond it however far its rectangle goes.
         :meth:`fov_deg` answers what the frame spans; this answers what the lens can see, and the two differ exactly
         where the frame is partly black.

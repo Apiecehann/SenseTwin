@@ -1,10 +1,10 @@
 """How a lens is written down: its dictionary, its one-line description, and its two numbers as a pair.
 
 A recording states the lens its frames were drawn with
-(:meth:`~hardware.sensors.lens_model.LensModel.to_dict`), a caption states what the lens *is*
-(:meth:`~hardware.sensors.lens_model.LensModel.describe`), and a caller comparing two lenses wants the two numbers in
+(:meth:`~sensetwin.sensors.lens_model.LensModel.to_dict`), a caption states what the lens *is*
+(:meth:`~sensetwin.sensors.lens_model.LensModel.describe`), and a caller comparing two lenses wants the two numbers in
 the order a USD camera states them. None of the three decides anything about the optics, which is why they are beside
-:class:`~hardware.sensors.lens_model.LensModel` rather than in it.
+:class:`~sensetwin.sensors.lens_model.LensModel` rather than in it.
 """
 
 from __future__ import annotations

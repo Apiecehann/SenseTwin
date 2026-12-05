@@ -135,7 +135,7 @@ stops. A finger carrying a pad is not: the pad is what touches, the object never
 spring then carries the close's *ramp* rather than the object — measured on this scene with both pads pressing a 60 mm
 cube to **1.92-1.94 mm** each, the fingers read **0.0016 N** at the deepest press, which is the servo lag of a
 0.05 mm-per-step ramp and **three orders below** the 2 N the bare-finger criterion derives. So a pad needs a *depth*, and the pad is what can report
-one (:func:`hardware.sensors.tactile.pad_press`).
+one (:func:`sensetwin.sensors.tactile.pad_press`).
 
 The scale is the pad's own floor rather than a fraction of the press, and the measurement is why: the press a pad reads
 is the *contact area's* business and not the commanded interference's. The same 2 mm command gives **1.92-1.94 mm** under a

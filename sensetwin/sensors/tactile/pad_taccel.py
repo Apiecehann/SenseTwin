@@ -1,7 +1,7 @@
 """Taccel's own form of the pad asset: a binary legacy VTK mesh plus a pickle of its masks and markers.
 
 The import path a conversion goes through and a run never does, because the asset is worth keeping while the format is
-not — it is read once into :func:`~hardware.sensors.pad_io.write_pad`'s form.
+not — it is read once into :func:`~sensetwin.sensors.pad_io.write_pad`'s form.
 """
 
 from __future__ import annotations

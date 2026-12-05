@@ -4,13 +4,13 @@ A camera in this framework is photographed by the tracer, which is handed a shap
 (``newton.geometry.build_bvh_shape`` walks ``model.shape_count``). A gel pad is not a shape — it is a soft body, and its
 surface is a function of an integrated particle state — so no camera of this tier can photograph one, at any resolution.
 That is why this module exists and why it casts its own rays: it owns a :class:`warp.Mesh` over the pad's **coat** and
-raycasts it once per pixel, which is exactly the path :mod:`hardware.sensors.camera` takes for a rigid body except that
+raycasts it once per pixel, which is exactly the path :mod:`sensetwin.sensors.camera` takes for a rigid body except that
 the mesh is rebuilt from the solver's own vertices instead of refit from a prim's transform.
 
 **The pipeline, in the order Taccel established it, because the network was trained on its output.** One ray per pixel
 from the grid's camera through the point its pixel samples on the contact face; the hit's **drop along the pad's own
 ``-z``** becomes a depth ``ray_start_level - drop``, clipped to
-:attr:`~hardware.sensors.pad.PadGrid.depth_clip`, and that plane is what a study reads as the deformation signal; the
+:attr:`~sensetwin.sensors.pad.PadGrid.depth_clip`, and that plane is what a study reads as the deformation signal; the
 same hit carries the **normal** of the coat it landed on, blended across that triangle from its own vertices; and a small
 MLP takes that normal and a positional encoding of the pixel's own index and answers a **residual** in ``[-1, 1]`` that
 is added to a reference photograph of the pad at rest. The last step is the whole point of the design: the network does
@@ -27,7 +27,7 @@ particles, a 58 times larger asset, and every measured number in `docs/04-hardwa
 the coat's own vertices. :func:`depth_to_normal` keeps the plane's own reading, which is what
 :mod:`tools.diag_tactile` reports beside this one, so the difference stays a measurement.
 
-**The pixel convention is stated once, in :meth:`hardware.sensors.pad.PadGrid.pixel_axes`, and this renderer is built on
+**The pixel convention is stated once, in :meth:`sensetwin.sensors.pad.PadGrid.pixel_axes`, and this renderer is built on
 it.** Taccel puts the *row* first — its ray grid builds ``(row, col)`` and so does its positional encoding — and this tier
 puts the *column* first, in the rays, in the projection and in the encoding alike. Each is self-consistent, and the two
 are transposes of each other for an asymmetric deformation, which is invisible in Taccel's own results because its pad is

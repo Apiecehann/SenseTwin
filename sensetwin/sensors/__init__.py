@@ -4,9 +4,9 @@ Module 04's second half. `robots/` and `kinematics.py` are what a task *commands
 the robot beyond its own joint state.
 
 **A sensor is an entry in the task config's `sensors:` block, and its kind is a name** (`docs/02-tasks` §13). This
-package is the two halves of that: :mod:`hardware.sensors.kinds` is what an entry *is* — its name, its kind, its role and
+package is the two halves of that: :mod:`sensetwin.sensors.kinds` is what an entry *is* — its name, its kind, its role and
 the fields its kind declares — and the kind modules implement the kinds this framework registers, the camera
-(:mod:`hardware.sensors.camera`) and the contact sensor (:mod:`hardware.sensors.contact`). **The tier carries no camera
+(:mod:`sensetwin.sensors.camera`) and the contact sensor (:mod:`sensetwin.sensors.contact`). **The tier carries no camera
 of its own**: the two mounts this project ships are measured, and they are data in the sheet that states them
 (`docs/04-hardware` §13.1), so a camera is a task's statement rather than a calibration it inherits.
 
@@ -15,9 +15,9 @@ frame transformer is still not written, so an end-effector pose comes from a bod
 Nothing is stubbed: a placeholder is indistinguishable from a working one at the call site, which is exactly the confusion
 this module is supposed to prevent.
 
-**The tactile tier is beside this surface rather than on it** (`docs/04-hardware` §14): `hardware.sensors.pad` is the gel
-pad asset, `hardware.sensors.gel` puts one into a Newton model, `hardware.sensors.vbts` casts the rays that draw it, and
-`hardware.sensors.tactile` is the `kind: tactile` row a sheet declares one with. They are reached by module path because
+**The tactile tier is beside this surface rather than on it** (`docs/04-hardware` §14): `sensetwin.sensors.pad` is the gel
+pad asset, `sensetwin.sensors.gel` puts one into a Newton model, `sensetwin.sensors.vbts` casts the rays that draw it, and
+`sensetwin.sensors.tactile` is the `kind: tactile` row a sheet declares one with. They are reached by module path because
 they import `torch`, `warp` and `newton` at module scope, and this package's own surface is the light one — the same
 reason `deps` resolves a renderer lazily (`docs/01-dependencies` §1).
 """

@@ -255,7 +255,7 @@ class ManipulationTaskCfg(ManipulationPostInit, ManagerTaskCfg):
     ``gripper_contact_forces``, which reads the jaw forces off the scene, so a manipulation task whose block declared no
     ``contact`` entry would be a task that cannot run: the sensor is as much a contract of the shared half as the term
     that reads it, and **a bare task config has to be runnable** — every diagnostic and unit test in this repository
-    builds one. The entries are the same :class:`~hardware.sensors.kinds.SensorCfg` data a sheet states, and the body
+    builds one. The entries are the same :class:`~sensetwin.sensors.kinds.SensorCfg` data a sheet states, and the body
     expressions are the hardware tier's own.
 
     **A camera is never declared here.** This tier carries no camera, so every camera a run has is an entry in the task

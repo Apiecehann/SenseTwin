@@ -28,7 +28,7 @@ STATED_MOUNT_FIELDS: tuple[str, ...] = (
     "lookat",
     "up",
 )
-"""What a run states about one camera [-], in :class:`hardware.sensors.kinds.SensorCfg`'s own field names.
+"""What a run states about one camera [-], in :class:`sensetwin.sensors.kinds.SensorCfg`'s own field names.
 
 ``renderer`` comes first because it decides how every other field of this camera is *read*: the same mount drawn by the
 tracer and by an RTX backend is two pictures, one with a depth plane and one without, so a dataset keyed off this
@@ -60,7 +60,7 @@ def stated_mount(sensors: Any, name: str) -> dict[str, Any]:
     """Returns what a config's sensor block states about one camera — its backend, its lens and where it is — as data.
 
     The run-wide statement is folded in first and the entry's own over it, field by field — the same precedence
-    :func:`hardware.sensors.camera.camera_mounts` resolves for the lens and :meth:`tasks.cfg.SensorsCfg.backend_of` for
+    :func:`sensetwin.sensors.camera.camera_mounts` resolves for the lens and :meth:`tasks.cfg.SensorsCfg.backend_of` for
     the backend — so that two runs which state the same thing differently (one run-wide, one in the entry) have the same
     *effective* statement here even though their configs differ. Every other field is the entry's own, and **since an
     entry states its whole mount there is nothing left unstated**: the manifest carries the backend, the frame, the

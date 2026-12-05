@@ -23,7 +23,7 @@ def test_adapter_delegates_native_camera_batch(monkeypatch: Any) -> None:
         ovrtx_renderer.MultiViewOVRTXRenderer
     )
     renderer._context_ready = True
-    renderer._held = True
+    renderer._hold_depth = 1
     renderer._camera_names = {}
     render_data = [object(), object()]
     seen = []
@@ -43,7 +43,7 @@ def test_adapter_delegates_native_camera_batch(monkeypatch: Any) -> None:
     renderer.render_batch(render_data)
 
     assert seen == [*render_data, "released"]
-    assert renderer._held is False
+    assert renderer._hold_depth == 0
 
 
 def test_adapter_initializes_native_renderer_once(monkeypatch: Any) -> None:
@@ -55,7 +55,7 @@ def test_adapter_initializes_native_renderer_once(monkeypatch: Any) -> None:
     )
     renderer.cfg = SimpleNamespace(log_file_path="rtx.log")
     renderer._context_ready = False
-    renderer._held = False
+    renderer._hold_depth = 0
     renderer._camera_names = {}
     renderer.backend = SimpleNamespace(
         renderer=SimpleNamespace(),

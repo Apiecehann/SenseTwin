@@ -18,7 +18,7 @@ should, and the row a policy reads is the frame for *this* step rather than the 
 an observed camera keeps every stage captured.
 
 **The frame is read where it lives.** ``data.output["rgb"]`` is a strided zero-copy *view* of the RGBA buffer
-(:func:`hardware.sensors.camera.frame_buffer` is the one place that knows where it is), and this term takes that
+(:func:`sensetwin.sensors.camera.frame_buffer` is the one place that knows where it is), and this term takes that
 buffer's ``.warp`` — the same array object the renderer writes — so the kernel reads the sensor's own buffer with no
 copy in between and no pointer that a later allocation could move. The buffer's layout is upstream's and its strides
 travel with the array, so the kernel indexes pixels and not bytes.
@@ -99,7 +99,7 @@ def camera_frames(
     read renders.
 
     Args:
-        env: The environment, whose scene holds one camera sensor per view (:func:`hardware.sensors.camera.camera_entity_name`).
+        env: The environment, whose scene holds one camera sensor per view (:func:`sensetwin.sensors.camera.camera_entity_name`).
         out: The ``(num_envs, out_dim)`` float32 buffer the manager allocated for this term.
         views: View names to write, in axis order. Must be the views the task declared to be observed.
         height: Frame height of every observed view [px].

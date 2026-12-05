@@ -80,14 +80,14 @@ ENTRY_SOFT: str = "soft"
 """The entry that owns every particle, solved by VBD, and that receives the proxy bodies [-]. """
 
 HAND_BODY_NAME: str = "panda_hand"
-"""The palm, by literal body name — the same body :data:`hardware.sensors.contact.HAND_BODY_EXPR` names [-].
+"""The palm, by literal body name — the same body :data:`sensetwin.sensors.contact.HAND_BODY_EXPR` names [-].
 
 Spelled out rather than imported, and asserted equal by ``tests/deps/test_newton_proxy.py``: this module is imported
 on the physics path, and the sensor tier's kind registry is a graph a solver does not need.
 """
 
 FINGER_BODY_NAMES: tuple[str, ...] = ("panda_leftfinger", "panda_rightfinger")
-"""The two jaws, by literal body name — the pair :data:`hardware.sensors.contact.FINGER_BODIES` names [-].
+"""The two jaws, by literal body name — the pair :data:`sensetwin.sensors.contact.FINGER_BODIES` names [-].
 
 A proxy that named only the palm would leave the gel's contact with the jaw that presses it outside the soft solve,
 which is the contact a grasp is *made* of.
@@ -99,7 +99,7 @@ ROBOT_BODY_PREFIX: str = "panda_"
 A *name*, not a structure: Newton knows which bodies an articulation owns, but the proxy is built while the model is
 being partitioned and the coupler's own entries are the articulations. A robot whose links are not ``panda_*`` is a
 robot whose proxy list changes, and the name is the same kind of statement every other body-selected term in this
-framework makes (``hardware.sensors.contact.FINGER_BODY_EXPR``).
+framework makes (``sensetwin.sensors.contact.FINGER_BODY_EXPR``).
 """
 
 PROXY_MANAGER_CLASS_NAME: str = "NewtonCoupledProxyManager"

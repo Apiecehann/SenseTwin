@@ -28,7 +28,7 @@ class SensorsCfg:
     """Every sensor a run carries: one entry each, each naming its own kind and stating what it is.
 
     **This is the one place a sensor is defined** (`docs/02-tasks` §13). An entry is a
-    :class:`hardware.sensors.kinds.SensorCfg` — its own name, the kind it is, the role this run gives it, and the fields
+    :class:`sensetwin.sensors.kinds.SensorCfg` — its own name, the kind it is, the role this run gives it, and the fields
     that kind declares — and this block is the list of them plus the statements that are *run-wide* rather than per
     sensor: the backend a camera whose entry names none renders with, and a lens stated for every camera at once.
 
@@ -44,9 +44,9 @@ class SensorsCfg:
     Attributes:
         entries: One entry per sensor, in the order the run carries them [-]: the panel order of a recording and the
             axis order of the observation group. Each entry's own fields and refusals are
-            :class:`hardware.sensors.kinds.SensorCfg`'s.
+            :class:`sensetwin.sensors.kinds.SensorCfg`'s.
         renderer: The backend a declared camera renders with **when its own entry names none**, one of
-            :data:`hardware.sensors.renderers.RENDERER_TYPES`. A default rather than the run's single answer: a camera
+            :data:`sensetwin.sensors.renderers.RENDERER_TYPES`. A default rather than the run's single answer: a camera
             entry's own ``renderer`` field wins for that camera, which is the same resolution this block's lens fallback
             takes below — so one run draws one view with the tracer and another with the RTX backend, in one process,
             each view shaded by its own renderer (``docs/04-hardware`` §10). What that costs is stated there: two
@@ -111,7 +111,7 @@ class SensorsCfg:
         refused by the kind that knows what those fields mean.
 
         Raises:
-            ValueError: If a tactile entry is incomplete, from :func:`hardware.sensors.tactile.pad_spec`.
+            ValueError: If a tactile entry is incomplete, from :func:`sensetwin.sensors.tactile.pad_spec`.
         """
         return tuple(pad_spec(entry) for entry in self.pad_entries())
 
@@ -151,7 +151,7 @@ class SensorsCfg:
         """The camera names this run carries, in panel order [-].
 
         The word the recording, the spec and every frame reader already address: the first name is the leftmost panel of
-        a recording (``hardware.sensors.camera.camera_entity_name``).
+        a recording (``sensetwin.sensors.camera.camera_entity_name``).
         """
         return tuple(entry.name for entry in self.camera_entries())
 
@@ -181,7 +181,7 @@ class SensorsCfg:
         """Returns the mounts this block describes, resolved through the camera tier.
 
         Public because the scene and the environment both need them and both go through
-        :func:`hardware.sensors.camera.camera_mounts` anyway: this is that call with this block's own fields, so a caller
+        :func:`sensetwin.sensors.camera.camera_mounts` anyway: this is that call with this block's own fields, so a caller
         that resolves the mounts itself cannot disagree with this config's own validation about what they are — and an
         entry that leaves a field of its mount out, a lens the tier cannot draw, or a placement that describes no camera
         is refused here as well as there.
@@ -338,7 +338,7 @@ class SensorsCfg:
 
         **Every** distinct path, because a run whose cameras name different backends draws with both: ``renderer: ovrtx``
         on one entry is a task's statement and ``--renderers ovrtx`` is a machine's, while
-        :attr:`hardware.sensors.renderers.RendererSpec.path` is what makes them the same word
+        :attr:`sensetwin.sensors.renderers.RendererSpec.path` is what makes them the same word
         (``docs/01-dependencies`` §11). A run hands this to the dependency seam so that the paths it is about to draw
         with are the paths the seam judges and repairs, and a run that renders with the Warp tracer names none — its
         runtime rides with the stack, so there is no path for a machine to choose.
@@ -355,8 +355,8 @@ class SensorsCfg:
         which is what leaves a single-backend run's scene exactly what it was.
 
         Args:
-            appearance: One of :data:`hardware.sensors.renderers.APPEARANCE_TRACER`,
-                :data:`~hardware.sensors.renderers.APPEARANCE_STAGE` or ``""``.
+            appearance: One of :data:`sensetwin.sensors.renderers.APPEARANCE_TRACER`,
+                :data:`~sensetwin.sensors.renderers.APPEARANCE_STAGE` or ``""``.
         """
         return tuple(view for view in self.views if self.backend_of(view).draws_appearance == str(appearance))
 
@@ -364,7 +364,7 @@ class SensorsCfg:
         """Returns the cameras whose backend draws no appearance this tier writes [-], in panel order.
 
         The other half of the pair, and the one a stated rig, paint or sky is refused against: a backend whose spec
-        names :data:`~hardware.sensors.renderers.APPEARANCE_NONE` shades from the USD's own materials and lights without
+        names :data:`~sensetwin.sensors.renderers.APPEARANCE_NONE` shades from the USD's own materials and lights without
         this tier authoring any of them, so an appearance beside it is a statement that would never land. **Per view**
         rather than per run, because the cameras need not agree: the same block may draw one view through the tracer,
         where the rig and the paint are written, and another through a backend that reads neither.
@@ -375,7 +375,7 @@ class SensorsCfg:
         """Returns the lens statements some camera's backend cannot honour, each naming the camera [-].
 
         Not a validation of the *fields* — each is legal on its own — but of the pair: a lens reaches a backend by one of
-        the routes its spec names, and a backend whose route is :data:`~hardware.sensors.renderers.LENS_NONE` reads the
+        the routes its spec names, and a backend whose route is :data:`~sensetwin.sensors.renderers.LENS_NONE` reads the
         camera prim, which can state a focal length over an aperture and nothing else. So what such a backend cannot
         honour is a lens that is not a centred ideal pinhole: the run-wide re-lens for a camera whose entry leaves those
         fields out, and any entry whose own lens is a projection the prim has no schema for, a distortion, or an angular
@@ -448,8 +448,8 @@ class SensorsCfg:
 
         What ``--camera-observe`` means to a task config, and the mirror of :meth:`state_lens`. :attr:`observe` is
         *derived* from the entries' roles, so a caller that states an observation set is re-roling the camera entries —
-        the named ones to :data:`~hardware.sensors.kinds.ROLE_OBSERVE` and every other camera to
-        :data:`~hardware.sensors.kinds.ROLE_RECORD` — while the entries of a kind that offers no role are left exactly as
+        the named ones to :data:`~sensetwin.sensors.kinds.ROLE_OBSERVE` and every other camera to
+        :data:`~sensetwin.sensors.kinds.ROLE_RECORD` — while the entries of a kind that offers no role are left exactly as
         they are, because a contact sensor is not an observation a study may decline.
 
         **The axis order is the entries' order**, which is also the panel order: one list holds both, so a caller that
@@ -480,17 +480,17 @@ class SensorsCfg:
         """Keeps, orders and re-roles the entries a study's role file names, in place.
 
         What a role file means to a task config, and the one implementation of it
-        (:meth:`hardware.sensors.views.ViewsConfigFile.apply`). The sensors whose kind offers roles are kept in the
+        (:meth:`sensetwin.sensors.views.ViewsConfigFile.apply`). The sensors whose kind offers roles are kept in the
         file's order with the role it states; a sensor whose kind offers none is left exactly as the task declared it,
         because the file has no statement to make about one — it is built, and it is first in the list so that the
         *camera* order, which is panel order, is the study's own.
 
         Args:
             roles: The role file's entries, each naming a sensor and the role it plays; see
-                :class:`hardware.sensors.views.ViewRoleCfg`.
+                :class:`sensetwin.sensors.views.ViewRoleCfg`.
 
         Raises:
-            ValueError: If an entry is refused by :class:`hardware.sensors.kinds.SensorCfg` — a role the kind does not
+            ValueError: If an entry is refused by :class:`sensetwin.sensors.kinds.SensorCfg` — a role the kind does not
                 offer is the one that can happen here, and it is refused with the kind's own roles named.
         """
         chosen: list[SensorCfg] = []

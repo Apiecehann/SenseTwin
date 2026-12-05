@@ -1,6 +1,6 @@
 """Resolving a run's camera entries into mounts.
 
-The one place an entry becomes a :class:`~hardware.sensors.camera_mount.CameraMount`, and so the one place
+The one place an entry becomes a :class:`~sensetwin.sensors.camera_mount.CameraMount`, and so the one place
 that decides what a camera is: every field an entry leaves out is refused here by name, because this tier
 carries no camera of its own for one to be inherited from (`docs/04-hardware` §13).
 """
@@ -40,7 +40,7 @@ def camera_mounts(
     needs.
 
     Args:
-        entries: One entry per camera, in panel order — a :class:`hardware.sensors.kinds.SensorCfg`, or anything else
+        entries: One entry per camera, in panel order — a :class:`sensetwin.sensors.kinds.SensorCfg`, or anything else
             with the same field names (a mapping is what a command line has). Empty means no camera at all, which is a
             state-only task and not an error.
         projection: A projection mode to draw every camera through unless its own entry states one, or ``None``.
@@ -52,7 +52,7 @@ def camera_mounts(
 
     Raises:
         ValueError: If an entry names no camera, a name is not a name, a name is stated twice, an entry does not state a
-            whole mount, or the resulting lens is not one :class:`~hardware.sensors.lens.LensModel` accepts — a field of
+            whole mount, or the resulting lens is not one :class:`~sensetwin.sensors.lens.LensModel` accepts — a field of
             view the projection cannot represent, a distortion the mode has nowhere to put, or a resolution that is not a
             whole number of pixels. A placement that does not describe a camera is refused here as well: a vector that is
             not three numbers, an aim equal to the eye, a ``frame`` that is not one of :data:`FRAMES`, and a ``bind``
@@ -138,7 +138,7 @@ def _mount_from_entry(
         ValueError: If the entry states nothing, or does not state all of: ``bind``, ``eye``, ``lookat``, ``up``, a
             projection (its own or the run's), a field of view (its own or the run's) and a resolution. A resolution that
             is not a whole number of pixels, and an entry whose own ``name`` disagrees with the key it is held under, are
-            refused here too. A lens the tier cannot draw is refused by :class:`~hardware.sensors.lens.LensModel` itself,
+            refused here too. A lens the tier cannot draw is refused by :class:`~sensetwin.sensors.lens.LensModel` itself,
             which names the mode and the angle.
     """
     if entry is None:
@@ -223,7 +223,7 @@ def _distortion_of(settings: Any) -> Distortion | None:
 
     ``None`` and "the identity" are deliberately different answers: a mount whose lens carries a calibration keeps it
     unless this run states a distortion of its own, and a run that states coefficients gets exactly them. The three
-    models are the lens' own three (:class:`~hardware.sensors.lens.Distortion`), and a lens that states two of them is
+    models are the lens' own three (:class:`~sensetwin.sensors.lens.Distortion`), and a lens that states two of them is
     refused there rather than here.
     """
     radial = tuple(float(value) for value in (_field(settings, "radial", ()) or ()))

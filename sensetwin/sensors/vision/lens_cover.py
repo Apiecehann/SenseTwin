@@ -3,7 +3,7 @@
 A backend that reads a camera prim cannot carry most lenses, so it is handed the widest-field pinhole that contains the
 mount's whole frame (:func:`covering_pinhole`), told what that costs (:func:`cover_magnification`), and the frame is
 moved into the mount's lens by :func:`pixel_map`. What each of them reads is the lens' own arithmetic
-(:mod:`hardware.sensors.lens_projection`), and they live here rather than on the class because none of them is a
+(:mod:`sensetwin.sensors.lens_projection`), and they live here rather than on the class because none of them is a
 statement about one lens.
 """
 
@@ -39,7 +39,7 @@ def pixel_centres(lens: LensModel) -> np.ndarray:
     The ``+ 0.5`` is the pixel's **centre** and not its corner, and it is the one convention every renderer here is
     written in: ``newton.sensors.SensorTiledCamera.compute_pinhole_camera_rays`` samples
     ``u = (px + 0.5) / width - 0.5``, the ray grid a run draws from is this function's output through
-    :meth:`LensModel.unproject` (:mod:`hardware.sensors.rays`), and a reprojection samples its target at these
+    :meth:`LensModel.unproject` (:mod:`sensetwin.sensors.rays`), and a reprojection samples its target at these
     coordinates too (:func:`visualization.reproject.reproject`). A renderer written in the corner instead is half a
     pixel out against every other one — invisible in an identity, visible the moment two renderers are compared.
 

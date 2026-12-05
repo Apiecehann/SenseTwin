@@ -1,6 +1,6 @@
 """A pad stated as a regular lattice rather than as a mesh: its cell count, its nodes, its tets and its dots.
 
-The second source of the same :class:`~hardware.sensors.pad_mesh.PadRig`, so that a resolution is eight numbers rather
+The second source of the same :class:`~sensetwin.sensors.pad_mesh.PadRig`, so that a resolution is eight numbers rather
 than a mesher's output — and the form this repository ships a pad as.
 """
 
@@ -389,7 +389,7 @@ def lattice_pad(name: str = "franka_pad_lattice", spec: LatticeSpec | None = Non
     iterations** on this body and at **60** on the 27-cell one, and at ten iterations the 27-cell body is **9.5x softer
     than the material it states** — **1.1138 mm** against a converged **0.1178 mm** — where this one is within a factor
     **1.6** (**0.1974 mm** against **0.1201 mm**). A body whose elasticity has not converged is not a softer gel, it is a
-    *different* one (:data:`hardware.sensors.gel.GEL_YOUNG`).
+    *different* one (:data:`sensetwin.sensors.gel.GEL_YOUNG`).
 
     **And it is still the pad.** Every size is Taccel's: the 40 mm contact face, the 5.9253 mm thickness, the 2.9713 mm
     shoulder and the 33.9134 mm mounting face. The stem's own walls converge from the shoulder to the mounting face, so

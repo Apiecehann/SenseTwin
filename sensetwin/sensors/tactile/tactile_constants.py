@@ -3,7 +3,7 @@
 Every other file of the tier states a sensor against these — the name a pad's scene entity is built from, the one
 renderer this tier carries, the two surfaces its rays may be cast at, and :data:`PAD_UPDATE_PERIOD`, the schedule a lazy
 read is given — so they live here rather than in whichever module reads them first, and
-:class:`hardware.sensors.tactile.TactileSensorCfg` states one of them as a field's default.
+:class:`sensetwin.sensors.tactile.TactileSensorCfg` states one of them as a field's default.
 """
 
 from __future__ import annotations
@@ -13,12 +13,12 @@ TACTILE_ENTITY_PREFIX: str = "tactile_"
 """What a pad's scene entity is named with [-]; see :func:`tactile_entity_name`."""
 
 TACTILE_RENDERER_VBTS: str = "vbts"
-"""The renderer a pad is drawn by [-]: Taccel's pipeline (`hardware.sensors.vbts`)."""
+"""The renderer a pad is drawn by [-]: Taccel's pipeline (`sensetwin.sensors.vbts`)."""
 
 TACTILE_RENDERERS: tuple[str, ...] = (TACTILE_RENDERER_VBTS,)
 """Every renderer a tactile entry may name [-], in the order a report lists them.
 
-The pad's half of :data:`hardware.sensors.renderers.RENDERER_TYPES` and not a member of it: a camera's backend draws a
+The pad's half of :data:`sensetwin.sensors.renderers.RENDERER_TYPES` and not a member of it: a camera's backend draws a
 *prim* and the two are selected by the same word (`renderer`) for the same reason — the implementation is a name a file
 states and never a branch in a caller. What differs is the input: a backend is handed rays, a pad renderer is handed a
 deformed coat.
@@ -45,7 +45,7 @@ PAD_CASTS: tuple[str, ...] = (PAD_CAST_COAT, PAD_CAST_SHAPES)
 """Every surface a tactile entry may name for ``cast_at`` [-], in the order the tier offers them.
 
 The vocabulary a config may use and the set this tier can cast at are deliberately the same tuple, the way
-:data:`TACTILE_RENDERERS` and :data:`hardware.sensors.renderers.RENDERER_TYPES` are: every name here has an
+:data:`TACTILE_RENDERERS` and :data:`sensetwin.sensors.renderers.RENDERER_TYPES` are: every name here has an
 implementation behind it, so a name outside it is a typo. A *renderer* says how a pad is drawn and this says what the
 rays meet, which is why they are two fields rather than two renderers.
 """
@@ -71,13 +71,13 @@ reads the gel against the frame that came out of the same snapshot
 So a pad is outdated at every step and a read is of the state it is taken in. An entry may still state a period of its
 own — a file is allowed to ask for a slower read — but the *run's* cadence is a statement about what the run reads, not
 about when a sensor draws, and a camera answers the same clock the same way
-(:data:`hardware.sensors.camera.CAMERA_UPDATE_PERIOD`).
+(:data:`sensetwin.sensors.camera.CAMERA_UPDATE_PERIOD`).
 """
 
 PAD_PICTURE_SCALE_M: float = 1.0e-3
 """The indentation a painted pad picture reads at full brightness [m] — **the shipped millimetre**.
 
-:func:`hardware.sensors.tactile.pad_paint` paints a depth plane on this and a run records the result, which is why it is
+:func:`sensetwin.sensors.tactile.pad_paint` paints a depth plane on this and a run records the result, which is why it is
 a tier constant and not a tool's default. It is the number the panels were read against before any run recorded one: the
 grid's own ``depth_clip`` is neither end of what a working pad measures — a pad nothing is touching casts **0.0003 mm**
 and the benchmark cube's carry peaks at **0.5733 / 0.5958 mm** on this read — so a millimetre paints that grip at

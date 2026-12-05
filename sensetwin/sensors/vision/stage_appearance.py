@@ -1,8 +1,8 @@
 """The appearance a **prim-reading** renderer draws: the same rig, paint and map, written into the USD stage.
 
-Module 04's third appearance mechanism, beside :mod:`hardware.sensors.appearance` (the tracer's arrays). The draws are
-not this module's: :mod:`tasks.appearance` resolves a config into :class:`~hardware.sensors.appearance.LightState`,
-:class:`~hardware.sensors.appearance.PaintState` and :class:`~hardware.sensors.appearance.MapState` values, and what
+Module 04's third appearance mechanism, beside :mod:`sensetwin.sensors.appearance` (the tracer's arrays). The draws are
+not this module's: :mod:`tasks.appearance` resolves a config into :class:`~sensetwin.sensors.appearance.LightState`,
+:class:`~sensetwin.sensors.appearance.PaintState` and :class:`~sensetwin.sensors.appearance.MapState` values, and what
 this module owns is **where an ``isaac_rtx`` frame reads them**: the stage's own lights and materials
 (``docs/04-hardware`` §9.1).
 
@@ -25,7 +25,7 @@ Both halves matter: the writes land on the stage either way, and only the rebuil
 
 **A USD light's emission direction is its own -Z.** Measured the same way: an identity-oriented ``DistantLight`` lights
 the table from above, so :func:`light_orientation` builds the rotation that puts the draw's direction on that axis — the
-same ``-Z`` convention :func:`hardware.sensors.camera.camera_orientation` uses for a camera prim, for the same reason.
+same ``-Z`` convention :func:`sensetwin.sensors.camera.camera_orientation` uses for a camera prim, for the same reason.
 
 **The level is this backend's own, because the tracer has no intensity.** ``compute_lighting`` returns one scalar the
 shading pass multiplies into the albedo, so the tracer's rig expresses *level* by how many lights are on and a spot's

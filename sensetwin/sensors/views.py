@@ -23,7 +23,7 @@ of a recording, and the axis order of the observation group.
 **A kind that offers no role is not this file's business.** The contact sensor's jaw forces are the controller's grip
 check, not a model's input, so a contact sensor is built because it was declared; a role stated for one is refused by name
 rather than dropped. The two roles are the camera kind's, and they are the whole vocabulary
-(:data:`hardware.sensors.kinds.ROLES`): :data:`ROLE_OBSERVE` is a sensor that is built, whose frames are recorded *and*
+(:data:`sensetwin.sensors.kinds.ROLES`): :data:`ROLE_OBSERVE` is a sensor that is built, whose frames are recorded *and*
 enter the MDP as the camera observation group (`docs/02-tasks` §3.5); :data:`ROLE_RECORD` is one that is built and
 recorded and is not an observation — a picture a model does not read is still one a video and an analysis want. A sensor
 that offers a role and that this file does **not** name is one this run does not build, so a wrist-only study is one role

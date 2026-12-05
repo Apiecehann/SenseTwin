@@ -53,7 +53,7 @@ def boundary_faces(tets: np.ndarray) -> np.ndarray:
     divergence-theorem volume is **-3325.65 mm^3** against the **8795.82 mm^3** the 232 tets add up to, and a consumer
     that culls on the winding sees over half the body from the inside (:func:`outward_faces`).
 
-    The coat is read this way deliberately — ``hardware.sensors.vbts`` records the same disagreement on its 59 faces and
+    The coat is read this way deliberately — ``sensetwin.sensors.vbts`` records the same disagreement on its 59 faces and
     flips each one to the side its lens is on — so this function states *which triangles are on the boundary* and leaves
     the orientation to the caller that needs one.
 

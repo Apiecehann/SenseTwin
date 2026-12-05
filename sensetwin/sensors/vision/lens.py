@@ -1,6 +1,6 @@
 """What a camera's lens does to the light: which projection, how long, how wide, and how bent.
 
-A :class:`~hardware.sensors.camera.CameraMount` is a rigid transform *and* a lens, and this module is the second half.
+A :class:`~sensetwin.sensors.camera.CameraMount` is a rigid transform *and* a lens, and this module is the second half.
 Until now the lens was two numbers (``focal_length`` and ``horizontal_aperture``) read as a ratio, which describes
 exactly one projection: a pinhole. This module describes the whole of a lens — the **projection mode**, the **focal
 length**, the **field of view**, the **principal point**, and the **distortion** — and it implements every mode's
@@ -54,19 +54,19 @@ into the other tooling in either direction.
 
 **What this module does not decide: what a renderer is given.** A lens here is optics and nothing else — a projection,
 a scale, a principal point and a distortion. A renderer is handed **rays**, and which rays a lens implies is
-:mod:`hardware.sensors.rays`' question, including whether the lens has a ray for every pixel the sensor samples. The
+:mod:`sensetwin.sensors.rays`' question, including whether the lens has a ray for every pixel the sensor samples. The
 split is deliberate: the same lens is drawn by the state rasteriser (:mod:`visualization.software`, which projects
 points itself), by reprojecting an already-rendered frame (:mod:`visualization.reproject`), and by Newton's Warp ray
 tracer, and only the last of the three is given a ray grid at all.
 
 **This file is the face of the lens family.** The projection modes and their groups are
-:mod:`hardware.sensors.lens_modes`; the distortion models and their inverse are
-:mod:`hardware.sensors.lens_distortion`; the dataclass, its fields and its refusals are
-:mod:`hardware.sensors.lens_model`, whose projection and field of view are
-:mod:`hardware.sensors.lens_projection`, whose named constructors are
-:mod:`hardware.sensors.lens_constructors`, and whose written forms are
-:mod:`hardware.sensors.lens_serialization`; and what a renderer can be given — the pixel grid, the prim test, the
-covering pinhole and the map between two lenses — is :mod:`hardware.sensors.lens_cover`. Every name above is
+:mod:`sensetwin.sensors.lens_modes`; the distortion models and their inverse are
+:mod:`sensetwin.sensors.lens_distortion`; the dataclass, its fields and its refusals are
+:mod:`sensetwin.sensors.lens_model`, whose projection and field of view are
+:mod:`sensetwin.sensors.lens_projection`, whose named constructors are
+:mod:`sensetwin.sensors.lens_constructors`, and whose written forms are
+:mod:`sensetwin.sensors.lens_serialization`; and what a renderer can be given — the pixel grid, the prim test, the
+covering pinhole and the map between two lenses — is :mod:`sensetwin.sensors.lens_cover`. Every name above is
 re-exported here.
 """
 

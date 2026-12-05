@@ -101,7 +101,7 @@ class LightCfg:
     """One light of a rig: what it is, where it is, which way it points, and what an episode may vary.
 
     Attributes:
-        kind: One of :data:`hardware.sensors.appearance.LIGHT_KINDS`. A ``"directional"`` light is parallel rays — a
+        kind: One of :data:`sensetwin.sensors.appearance.LIGHT_KINDS`. A ``"directional"`` light is parallel rays — a
             direction, and nothing else: it is one entry for the whole scene and reads the same in every environment. A
             ``"spot"`` is a cone about its direction, positioned in the world, written **once per environment** in that
             environment's own frame, so each environment is lit by its own lamp.
@@ -194,7 +194,7 @@ class TextureCfg:
     one. Every primitive the task builds is flat, and the scene's painted object is the object that is not.
 
     Attributes:
-        pattern: The map the body draws, one of :data:`hardware.sensors.appearance.MAP_PATTERNS` [-]: ``"asset"`` for the
+        pattern: The map the body draws, one of :data:`sensetwin.sensors.appearance.MAP_PATTERNS` [-]: ``"asset"`` for the
             map the body's own asset binds, or a generated one.
         chance: The probability the body wears the drawn map rather than the one its asset binds [-], in ``[0, 1]``. The
             level control, as it is for a light: at ``1`` every episode draws it, below it some keep the asset's.

@@ -1,11 +1,11 @@
 """Camera mounts: where a camera sits on a body, which way it looks, and what its lens does.
 
-Module 04's camera half, next to :mod:`hardware.sensors.contact`. A camera is two things here — a **rigid transform**,
+Module 04's camera half, next to :mod:`sensetwin.sensors.contact`. A camera is two things here — a **rigid transform**,
 on a parent body or in the world — and a **lens**, and every number in this file is one of the two.
 :func:`camera_cfg` then turns a mount into the upstream camera config: the transform becomes ``CameraCfg.offset``, the
 lens becomes the ``PinholeCameraCfg`` on ``CameraCfg.spawn``.
 
-**The lens is a whole lens, and it lives in its own module.** :mod:`hardware.sensors.lens` holds the projection mode,
+**The lens is a whole lens, and it lives in its own module.** :mod:`sensetwin.sensors.lens` holds the projection mode,
 the focal length over the sensor width, the field of view it implies, the principal point and the distortion
 coefficients, and implements every one of the eight modes it names. A mount carries one as :attr:`CameraMount.lens` and
 reads the four numbers it used to own — :attr:`~CameraMount.width`, :attr:`~CameraMount.height`,
@@ -18,7 +18,7 @@ framework's only renderer, and it does not generate its own rays: ``SensorTiledC
 frame — and the pinhole generator Newton ships is a convenience, not the interface. Isaac Lab's Newton renderer calls
 it once per camera, from ``intrinsics[:, 1, 1]``, and caches the result on the render data
 (``newton_warp_renderer.py``: ``if self.camera_rays is None``). So a mount may carry any lens, and
-:func:`install_lens` replaces that pinhole grid with the mount's own, built by :mod:`hardware.sensors.rays` through the
+:func:`install_lens` replaces that pinhole grid with the mount's own, built by :mod:`sensetwin.sensors.rays` through the
 same projection arithmetic the rest of the framework uses.
 
 **A frame the lens has no rays for is drawn, with those pixels black.** A sensor sampling past its own projection's
@@ -29,10 +29,10 @@ and the mask on the sensor (:class:`InstalledLens`), :func:`frame_buffer` zeroes
 no ray for, and :func:`frames_from_sensor` zeroes the same pixels of the depth plane, whose miss sentinel is already
 0.0 m. Every reader therefore sees one frame — the MDP's own kernel, the recording, a video and the camera diagnostic
 included — and a lens that covers every pixel allocates no mask and launches no kernel.
-:func:`~hardware.sensors.rays.limitation` says how much of the frame that is, and a run prints it per view.
+:func:`~sensetwin.sensors.rays.limitation` says how much of the frame that is, and a run prints it per view.
 
 **A lens is a per-camera statement, and the run-wide one is only a default.** :func:`camera_mounts` takes a projection
-and an angle that apply to every declared camera, *and* one entry per camera (``hardware.sensors.kinds.SensorCfg``) whose every field
+and an angle that apply to every declared camera, *and* one entry per camera (``sensetwin.sensors.kinds.SensorCfg``) whose every field
 overrides the run-wide one for that view alone — its projection, its angle, its resolution, its distortion and the widest
 angle it is modelled for. That is not two ways of saying one thing: a run whose wrist camera is a 200-degree fisheye
 beside a 58-degree scene pinhole cannot be stated run-wide at all, and it is one *dataset's* worth of difference. The
@@ -72,25 +72,25 @@ name.
 
 **A backend that can only be given a pinhole gets one wide enough, and the frame is resampled into the mount's lens.**
 A prim states a focal length over a sensor width and nothing else, so the lenses it *is* are the centred ideal pinholes
-(:func:`~hardware.sensors.lens.needs_resample`). Rather than refuse every other lens, a backend whose spec says it
-resamples (:data:`hardware.sensors.renderers.LENS_RESAMPLE` — ``ovrtx``) is authored with the **covering pinhole** that
+(:func:`~sensetwin.sensors.lens.needs_resample`). Rather than refuse every other lens, a backend whose spec says it
+resamples (:data:`sensetwin.sensors.renderers.LENS_RESAMPLE` — ``ovrtx``) is authored with the **covering pinhole** that
 contains the mount's whole frame and the frame is moved into the mount's lens where it is read
 (:func:`install_resample`, :func:`_resample_lens`). The cost is a sampling one and it is stated rather than hidden: a
 pinhole spends its pixels by ``tan`` where a fisheye spends them by the angle, so the mount's **centre** is drawn from
 a region ``sec^2`` of the covering half angle smaller in area
-(:func:`~hardware.sensors.lens.cover_magnification`), and past
-:data:`~hardware.sensors.lens.MAX_COVER_HALF_ANGLE_DEG` the lens is refused with both angles named instead. A centred,
+(:func:`~sensetwin.sensors.lens.cover_magnification`), and past
+:data:`~sensetwin.sensors.lens.MAX_COVER_HALF_ANGLE_DEG` the lens is refused with both angles named instead. A centred,
 ideal pinhole is its own covering pinhole and needs no resample at all, so the shipped mounts are untouched by this.
 
 **Which camera produces a frame, and which does not.** ``CameraCfg.renderer_cfg`` has upstream's own default — the RTX
 backend, built from a Kit app's runtime — so a camera that does not *name* a renderer selects a backend by accident.
 :func:`camera_cfg` names one explicitly: Newton's Warp ray tracer (``newton_warp``) unless the caller names another,
 which is the backend the mount's lens is installed into as a **ray grid** and the one every number in this repository was
-measured with. The second backend this tier carries — ``ovrtx``, Omniverse RTX through ``isaaclab_ov`` — is opt-in and
-gives up something for its shading: it reads the camera prim rather than the mount's rays, so a stated lens reaches it as
-a resample rather than as optics, and it produces colour alone (:mod:`hardware.sensors.renderers`,
-``docs/04-hardware`` §10, §12). **Which backend a *camera of a run* is drawn by is a per-entry statement**
-(``SensorCfg.renderer``, ``docs/02-tasks`` §13): :class:`CameraKind` reads the entry's own field and falls back on the
+measured with. The second backend this tier carries - ``ovrtx``, Omniverse RTX through ``isaaclab_ov`` - is opt-in and
+uses different optics: it reads the camera prim rather than the mount's rays, so a stated lens reaches it as a resample
+rather than as optics. It produces RGB-D natively (:mod:`sensetwin.sensors.renderers`,
+``docs/sensors_and_calibration.md``). **Which backend a *camera of a run* is drawn by is a per-entry statement**
+(``SensorCfg.renderer``, ``docs/usage_and_data.md``): :class:`CameraKind` reads the entry's own field and falls back on the
 run's, so two cameras of one environment are two backends and each is built here from the name it resolved.
 
 **What a mount does not carry, and why it is a separate function.** ``data_types`` and ``update_period`` are properties
@@ -145,11 +145,11 @@ stating no schedule at all (:data:`CAMERA_UPDATE_PERIOD`), where a literal 1/120
 skip a read.
 
 **This file is the face of the camera family.** The mount, the frames and the naming are
-:mod:`hardware.sensors.camera_mount`; resolving a run's entry into a mount is :mod:`hardware.sensors.camera_resolve`;
-the optics a live sensor holds and what they do to a rendered frame are :mod:`hardware.sensors.camera_optics`; a
-levelled mount's pose is :mod:`hardware.sensors.camera_level`; the upstream config and the sensor kind are
-:mod:`hardware.sensors.camera_config`; and installing a stated lens on a live sensor is
-:mod:`hardware.sensors.camera_install`. Every name above is re-exported here.
+:mod:`sensetwin.sensors.camera_mount`; resolving a run's entry into a mount is :mod:`sensetwin.sensors.camera_resolve`;
+the optics a live sensor holds and what they do to a rendered frame are :mod:`sensetwin.sensors.camera_optics`; a
+levelled mount's pose is :mod:`sensetwin.sensors.camera_level`; the upstream config and the sensor kind are
+:mod:`sensetwin.sensors.camera_config`; and installing a stated lens on a live sensor is
+:mod:`sensetwin.sensors.camera_install`. Every name above is re-exported here.
 """
 
 from __future__ import annotations

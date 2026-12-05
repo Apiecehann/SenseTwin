@@ -4,7 +4,7 @@ A task's scene is what the MDP reads; its **appearance** is what a camera draws,
 because only the first is about the task. This module is the second: the configuration (:class:`AppearanceCfg`), and the
 per-episode draw that turns it into values the tracer shades with. What the tracer reads — the five light arrays, a
 light with no colour and no intensity, a surface that is an albedo rather than a texture — is
-:mod:`hardware.sensors.appearance`, and the reasons are stated there; this module is the *policy* half.
+:mod:`sensetwin.sensors.appearance`, and the reasons are stated there; this module is the *policy* half.
 
 **The whole feature is inert until a config states a range.** Every draw is a uniform sample about the value the class
 declares, and every range defaults to zero, so a task that says nothing about its appearance draws nothing, consumes no

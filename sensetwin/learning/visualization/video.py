@@ -12,7 +12,7 @@ cameras' (`docs/04-hardware` §14.6). So the side-by-side is laid out at one hei
 concatenated as it comes, and the panel of a run that records two 480x270 cameras and two 64x64 pads is **1472x270**.
 
 **It is fed; it does not render, and it does not read recordings.** The frames come from
-:func:`hardware.sensors.camera.frames_from_sensor`— the sensor's own reader, because *reading a frame is what makes the
+:func:`sensetwin.sensors.camera.frames_from_sensor`— the sensor's own reader, because *reading a frame is what makes the
 renderer run* — and a frame handed to :meth:`CameraRecorder.capture_frames` is an array: so the whole path from a
 recorded `.rrd` to an mp4 is testable without a GPU, and the *cost* of a recording stays a property of the task config
 rather than of a flag here. Measured on the run itself at 4 environments with both views, the same collect command takes
@@ -72,7 +72,7 @@ RECORDED_DATA_TYPES: tuple[str, ...] = ("rgb",)
 
 A video is rgb. The camera tier also renders depth, and depth is deliberately not here: it is a value per pixel that a
 dataset wants and a codec destroys, so it is read through
-:func:`hardware.sensors.camera.frames_from_sensor` by whoever wants a number rather than a picture.
+:func:`sensetwin.sensors.camera.frames_from_sensor` by whoever wants a number rather than a picture.
 """
 
 

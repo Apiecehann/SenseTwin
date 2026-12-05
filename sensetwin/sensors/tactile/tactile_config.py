@@ -3,7 +3,7 @@
 :func:`tactile_renderer` and :func:`tactile_entity_name` are the two names an entry becomes, :func:`pad_grid` and
 :func:`pad_spec` the grid, the asset and the placement behind them, and :class:`TactileSensorCfg` is what a scene
 builds one entity from — with :class:`TactileSensorData`, the buffer a read fills. It is separate from
-:mod:`hardware.sensors.tactile` because a config is what a *file* states rather than what a sensor does.
+:mod:`sensetwin.sensors.tactile` because a config is what a *file* states rather than what a sensor does.
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ def tactile_cast(name: str) -> str:
         name: The entry's ``cast_at`` [-], or ``""``.
 
     Returns:
-        The cast's name, which is one of :data:`~hardware.sensors.tactile_constants.PAD_CASTS`.
+        The cast's name, which is one of :data:`~sensetwin.sensors.tactile_constants.PAD_CASTS`.
 
     Raises:
         ValueError: If no surface this tier casts at has that name.
@@ -127,9 +127,9 @@ def pad_spec(entry: SensorCfg) -> PadSpec:
         ValueError: If the entry names no asset or no body. A pad with no asset is a sensor with nothing to simulate,
             and a pad with no body is one the run would not move: both are statements an entry has to make, and the
             refusal names the field rather than failing later in the model. Or if it names an attachment this tier does
-            not carry — :func:`~hardware.sensors.gel.add_gel_pad` refuses that too, at the model, but a *word* in a file
+            not carry — :func:`~sensetwin.sensors.gel.add_gel_pad` refuses that too, at the model, but a *word* in a file
             is a statement about the file and is answered where the file is read. Or if it states a
-            :attr:`~hardware.sensors.kinds.SensorCfg.gel_viscosity` that is not a positive number of pascal-seconds.
+            :attr:`~sensetwin.sensors.kinds.SensorCfg.gel_viscosity` that is not a positive number of pascal-seconds.
     """
     if not str(entry.pad or "").strip():
         raise ValueError(
@@ -145,7 +145,7 @@ def pad_spec(entry: SensorCfg) -> PadSpec:
     if attachment and attachment not in PAD_ATTACHMENTS:
         raise ValueError(
             f"tactile sensor {entry.name!r} states attachment {attachment!r}; a pad is held by one of "
-            f"{list(PAD_ATTACHMENTS)} (`hardware.sensors.gel.PAD_ATTACHMENTS`), and a name this tier does not carry is a "
+            f"{list(PAD_ATTACHMENTS)} (`sensetwin.sensors.gel.PAD_ATTACHMENTS`), and a name this tier does not carry is a "
             f"glue nothing writes, which reads as a gel that falls off its finger"
         )
     # **The material's own viscosity unless the entry states one**, and the entry states one because a *run* can need it,
@@ -158,7 +158,7 @@ def pad_spec(entry: SensorCfg) -> PadSpec:
     if viscosity is not None and not (viscosity > 0.0 and np.isfinite(viscosity)):
         raise ValueError(
             f"tactile sensor {entry.name!r} states gel_viscosity {entry.gel_viscosity!r}; a viscosity is a positive, "
-            f"finite number of pascal-seconds (`hardware.sensors.gel_material.GEL_VISCOSITY`), and one that is not is a "
+            f"finite number of pascal-seconds (`sensetwin.sensors.gel_material.GEL_VISCOSITY`), and one that is not is a "
             f"gel nothing can be said about rather than a stiffer or a softer one"
         )
     young = None if getattr(entry, "gel_young", None) is None else float(entry.gel_young)
@@ -206,7 +206,7 @@ class TactileSensorData:
     """Body vertex positions in the world [m], shape ``(num_instances, n_vertices, 3)``.
 
     The whole tet mesh and not only the coat, because the coat's own index set is a gather a renderer does once
-    (``hardware.sensors.pad.coat_topology``) and the markers are on body vertices the coat does not name.
+    (``sensetwin.sensors.pad.coat_topology``) and the markers are on body vertices the coat does not name.
     """
 
     pad_frame: torch.Tensor | None = None
@@ -223,7 +223,7 @@ class TactileSensorCfg(SensorBaseCfg):
     the object graph it is handed, and a nested ``PadSpec``/``PadGrid``/``PadRig`` is a graph it then has to validate on
     every later build — measured, the second environment in one process dies in ``configclass._validate`` with a
     ``RecursionError``. So a config holds what a *file* states and :class:`TactileSensor` resolves it once, which is the
-    same split :class:`hardware.sensors.kinds.SensorCfg` makes for the same reason.
+    same split :class:`sensetwin.sensors.kinds.SensorCfg` makes for the same reason.
     """
 
     class_type: type | str = "{DIR}.tactile:TactileSensor"
@@ -244,7 +244,7 @@ class TactileSensorCfg(SensorBaseCfg):
     """How the pad is turned there, as ``(x, y, z, w)`` [-]; the quarter turn that lays a face on a jaw."""
 
     width: int | None = None
-    """The pixel grid's width [px], or ``None`` for :class:`~hardware.sensors.pad.PadGrid`'s own."""
+    """The pixel grid's width [px], or ``None`` for :class:`~sensetwin.sensors.pad.PadGrid`'s own."""
 
     height: int | None = None
     """The pixel grid's height [px], or ``None`` for the tier's own."""
@@ -262,7 +262,7 @@ class TactileSensorCfg(SensorBaseCfg):
     """How far the pad's lens stands above its contact face [m], or ``None`` for the tier's own.
 
     The one grid field a picture is a function of rather than a resolution: it is what turns a marker's motion *toward*
-    the lens into pixel motion (`hardware.sensors.pad.PadGrid.pixel_of`), so a sensor that states none is a height map
+    the lens into pixel motion (`sensetwin.sensors.pad.PadGrid.pixel_of`), so a sensor that states none is a height map
     with a grid drawn on it.
     """
 
@@ -270,7 +270,7 @@ class TactileSensorCfg(SensorBaseCfg):
     """The renderer this pad is drawn by [-]; one of :data:`TACTILE_RENDERERS`."""
 
     cast_at: str = PAD_CAST_COAT
-    """What this pad's rays are cast at [-]; one of :data:`~hardware.sensors.tactile_constants.PAD_CASTS`.
+    """What this pad's rays are cast at [-]; one of :data:`~sensetwin.sensors.tactile_constants.PAD_CASTS`.
 
     Its own coat, or the model's shapes — the object a camera inside the gel would see. The two are one sensor's
     alternatives rather than two sensors: the grid, the lens, the network and the picture are the same, and what changes

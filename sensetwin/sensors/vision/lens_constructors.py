@@ -2,7 +2,7 @@
 
 Both directions of the tier's one parameterisation — ``focal_length / horizontal_aperture * width`` — solved for rather
 than guessed at, because a lens quoted by its field of view and a lens quoted by its pixels are the same lens. They are
-mixins of :class:`~hardware.sensors.lens_model.LensModel` so that ``LensModel.from_fov`` and
+mixins of :class:`~sensetwin.sensors.lens_model.LensModel` so that ``LensModel.from_fov`` and
 ``LensModel.from_focal_px`` keep the names a caller already uses.
 """
 

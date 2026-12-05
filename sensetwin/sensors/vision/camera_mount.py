@@ -2,8 +2,8 @@
 
 A mount is a rigid transform *and* a lens, and this file is the transform half — the two dataclasses, the
 frame constants, and the geometry that turns a placement into a prim's pose and prim path. The lens half is
-:mod:`hardware.sensors.lens`; resolving a run's own entry into a mount is
-:mod:`hardware.sensors.camera_resolve`.
+:mod:`sensetwin.sensors.lens`; resolving a run's own entry into a mount is
+:mod:`sensetwin.sensors.camera_resolve`.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ prim.
 
 **Only a backend that reads the camera prim can act on either plane.** ``ovrtx`` does; the Warp tracer is handed a ray
 grid whose origins are the optical centre and whose only limit is the far one, so a range authored here is inert for it
-(:mod:`hardware.sensors.renderers`).
+(:mod:`sensetwin.sensors.renderers`).
 """
 
 BIND_WORLD: str = "world"
@@ -99,11 +99,11 @@ class CameraMount:
         forward: Direction of the optical axis, in that frame [-]. Unit.
         up: Which way is up in the image, in that frame [-]. Unit, perpendicular to :attr:`forward`.
         lens: The optics and the pixel grid they are sampled on — the projection mode, the focal length over the sensor
-            width, the principal point, the distortion. See :mod:`hardware.sensors.lens`.
+            width, the principal point, the distortion. See :mod:`sensetwin.sensors.lens`.
         clipping_range: Near and far clipping planes the camera prim is authored with [m]. The near plane is where this
             lens may start seeing, and for a mount bolted inside a body's own surface that is the body's far side
             (the shipped ``wrist`` entry, ``docs/04-hardware`` §13.1). See :data:`CAMERA_CLIPPING_RANGE` for the default, and
-            :mod:`hardware.sensors.renderers` for which backend can act on either plane.
+            :mod:`sensetwin.sensors.renderers` for which backend can act on either plane.
     """
 
     name: str
@@ -117,12 +117,12 @@ class CameraMount:
 
     @property
     def width(self) -> int:
-        """Image width [px], which belongs to the lens: see :attr:`~hardware.sensors.lens.LensModel.width`."""
+        """Image width [px], which belongs to the lens: see :attr:`~sensetwin.sensors.lens.LensModel.width`."""
         return self.lens.width
 
     @property
     def height(self) -> int:
-        """Image height [px], which belongs to the lens: see :attr:`~hardware.sensors.lens.LensModel.height`."""
+        """Image height [px], which belongs to the lens: see :attr:`~sensetwin.sensors.lens.LensModel.height`."""
         return self.lens.height
 
     @property
@@ -241,7 +241,7 @@ fields are in (:data:`FRAMES`). The two mounts the shipped sheet states bind to 
 ROBOT_PRIM_PATH: str = f"{{ENV_REGEX_NS}}/{ROBOT_PRIM_NAME}"
 """Where the robot is spawned, as the scene config writes it [-].
 
-The same literal :func:`hardware.sensors.contact.body_contact_cfg` defaults to, and for the same reason: a camera
+The same literal :func:`sensetwin.sensors.contact.body_contact_cfg` defaults to, and for the same reason: a camera
 mounted on a body has to name the prim path *through* that body, and the body's prim name is the body's name (the USD
 importer labels a Newton body by its prim name). :data:`ROBOT_PRIM_NAME` is its last segment, which is the word the wrist
 mount's bind is built from — a bind is stated relative to the environment and not as this whole path.

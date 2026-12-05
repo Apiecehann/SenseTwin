@@ -12,11 +12,11 @@ Isaac Lab's Newton backend calls — once per camera, from ``intrinsics[:, 1, 1]
 image centre (``isaaclab_newton/renderers/newton_warp_renderer.py``).
 
 So the projection is not a property of the tracer. It is a property of the grid, and this module builds the grid from
-a :class:`~hardware.sensors.lens.LensModel` — every mode, the principal point, and the distortion, through the *same*
-:meth:`~hardware.sensors.lens.LensModel.unproject` that the rest of the framework projects with. There is one
+a :class:`~sensetwin.sensors.lens.LensModel` — every mode, the principal point, and the distortion, through the *same*
+:meth:`~sensetwin.sensors.lens.LensModel.unproject` that the rest of the framework projects with. There is one
 implementation of each projection, not two: a second one in Warp would be a place for them to disagree.
 
-**The frame.** :meth:`~hardware.sensors.lens.LensModel.unproject` states a direction in the optical frame — ``x``
+**The frame.** :meth:`~sensetwin.sensors.lens.LensModel.unproject` states a direction in the optical frame — ``x``
 right, ``y`` up, ``z`` forward — and the tracer's camera frame is OpenGL's: ``x`` right, ``y`` up, ``z`` *backward*.
 The conversion is the ``z`` sign and nothing else, and it is pinned by measurement rather than by argument:
 :func:`camera_rays` of a perspective, centred, undistorted lens reproduces
@@ -24,11 +24,11 @@ The conversion is the ``z`` sign and nothing else, and it is pinned by measureme
 convention would.
 
 **What is left of the boundary.** A lens whose sensor samples past its own modelled domain has pixels that are not
-rays at all: :meth:`~hardware.sensors.lens.LensModel.unproject` answers a pixel beyond the domain with the domain's
+rays at all: :meth:`~sensetwin.sensors.lens.LensModel.unproject` answers a pixel beyond the domain with the domain's
 edge, so those pixels would repeat one ray across a region of the frame. The grid marks them — :attr:`RayGrid.inside`,
 and :meth:`RayGrid.describe` counts them — and :func:`limitation` says how many there are, what share of the frame they
 are and what focal length would fit. A ray tracer cannot be told to shoot nothing, so the region is drawn black where
-the frame is read instead (:func:`hardware.sensors.camera.frame_buffer`), and nothing here has to approximate it.
+the frame is read instead (:func:`sensetwin.sensors.camera.frame_buffer`), and nothing here has to approximate it.
 """
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ class RayGrid:
         directions: ``(height, width, 3)`` unit ray directions in the optical frame [-].
         inside: ``(height, width)`` whether each pixel lies within the lens' modelled domain. A pixel outside it still
             has a direction, and that direction is the domain's edge rather than the pixel's ray — which is why every
-            reader masks those pixels black (:func:`hardware.sensors.camera.frame_buffer`) instead of drawing them.
+            reader masks those pixels black (:func:`sensetwin.sensors.camera.frame_buffer`) instead of drawing them.
     """
 
     lens: LensModel
@@ -164,7 +164,7 @@ def limitation(lens: LensModel) -> str:
     a **frame the lens has no rays for**. A lens whose sensor samples past its own modelled domain — a fisheye whose
     image circle is smaller than the sensor, a pinhole at a focal length whose corners pass a quarter turn — has pixels
     that are not directions. Those pixels are drawn black rather than approximated
-    (:func:`hardware.sensors.camera.frame_buffer`), and this is the sentence that says how much of the frame that is and
+    (:func:`sensetwin.sensors.camera.frame_buffer`), and this is the sentence that says how much of the frame that is and
     what focal length would avoid it: a run prints it for every view it carries, so a frame that is a third black is a
     stated fact rather than something a person notices in a video.
 

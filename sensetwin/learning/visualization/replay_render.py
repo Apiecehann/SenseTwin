@@ -22,7 +22,7 @@ own, because the mask a write sets is consumed by a step. Nothing is integrated,
 it replays — the poses are absolute per row.
 
 **The camera is forced due once per row.** A camera renders where its frame is read, and only where the scene has moved
-on since the last read — a camera states no period of its own (``hardware.sensors.camera.CAMERA_UPDATE_PERIOD``). A
+on since the last read — a camera states no period of its own (``sensetwin.sensors.camera.CAMERA_UPDATE_PERIOD``). A
 replay takes no steps, so the tool advances each camera's own clock before reading it, or the read hands back the frame
 it already had. A backend that keeps its own copy of the scene is refreshed by the read itself: IsaacLab v3 rebuilds
 renderer transforms from producer versions on every render, so a replay needs no cadence reset of its own. The Warp

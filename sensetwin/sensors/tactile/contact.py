@@ -174,15 +174,15 @@ def hand_contact_cfg(
 class ContactKind(SensorKind):
     """The contact kind: a sensor whose entry is the **body expression** it senses, and which offers no role.
 
-    The row :func:`hardware.sensors.kinds.sensor_kind` hands back for ``kind: contact``. It is the kind that makes the
+    The row :func:`sensetwin.sensors.kinds.sensor_kind` hands back for ``kind: contact``. It is the kind that makes the
     registry a mechanism rather than a camera special case, and it is the *second* one on purpose: a further kind adds a
-    row here, a field set in :mod:`hardware.sensors.kinds`, and nothing anywhere else.
+    row here, a field set in :mod:`sensetwin.sensors.kinds`, and nothing anywhere else.
 
     **It offers no roles**, and that is the kind's own statement rather than an omission: a jaw reading is not a picture
     a study may decline. The controller's grip check reads it — the difference between "the jaws closed on the cup" and
     "the jaws closed on empty space next to it" has no other signature — so a contact sensor is built because it was
     declared, and a role stated for one is refused by name
-    (:meth:`hardware.sensors.kinds.SensorCfg.__post_init__`).
+    (:meth:`sensetwin.sensors.kinds.SensorCfg.__post_init__`).
     """
 
     name = "contact"
@@ -194,7 +194,7 @@ class ContactKind(SensorKind):
 
         A contact sensor has no prefix to add — the entity *is* the name, which is what a reader asks the scene for
         (``env.scene["hand_contact"]``) — and the name has already been checked as a name by
-        :meth:`hardware.sensors.kinds.SensorCfg.__post_init__`.
+        :meth:`sensetwin.sensors.kinds.SensorCfg.__post_init__`.
         """
         return name
 

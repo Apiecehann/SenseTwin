@@ -156,7 +156,7 @@ class _Channels(_EefChannels):
         pad is what touches the object, and no contact sensor reports a pad** — the contact is a particle interaction and
         the pad's own articulation does not collide with the object at all (§14.5), so a jaw carrying one reads **0.00 N**
         on the object it is pressing. What a pad can report is its own deformation, which is
-        :func:`hardware.sensors.tactile.pad_press`: the deepest displacement of its coat along the pad's thickness.
+        :func:`sensetwin.sensors.tactile.pad_press`: the deepest displacement of its coat along the pad's thickness.
 
         One column per tactile entry, **in the order the config declares them**, and ``None`` for a run whose sensors
         block declares no pad at all — a shape rather than an empty tensor, because a task with no pads has no pad channel

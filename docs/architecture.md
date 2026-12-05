@@ -55,7 +55,7 @@ flowchart TD
 
 The arrows carry knowledge, not sequence. `paths`, `config` and `math` are leaves; `sim` boots a process and publishes its backends without knowing which task will run in it; `content` builds geometry and stages from the asset manifests and the stage backend; `sensors` publishes readings without knowing who records them; `envs` assembles those into a task. `runtime` is where the plan, the trial and the archive meet.
 
-A module receives its context as arguments and returns values. That is what lets one task implementation serve collection, evaluation, replay and deployment: the environment is constructed with its instance and hands back observations instead of reaching for the run. The same rule lets `learning.recording` write a dataset with no simulator attached, and lets `sim.preflight` answer whether a config launches without building it.
+A module receives its context as arguments and returns values. That is what lets one task implementation serve collection, evaluation, replay and deployment: an environment receives its task configuration and collaborators as arguments, then hands back observations instead of reaching for the run. The same rule lets `learning.recording` write a dataset with no simulator attached, and lets `sim.preflight` answer whether a config launches without building it.
 
 What travels upward is an agreed name: a schema path, a channel layout, an observation kind. `envs` labels recorded state with `learning.recording`'s schema names, and `learning.policies` assembles its inputs from the observation contract in `envs.spec`. Both sides import the contract rather than the live object, which is what keeps them importable without a GPU.
 

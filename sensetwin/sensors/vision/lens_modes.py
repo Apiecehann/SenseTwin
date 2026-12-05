@@ -4,7 +4,7 @@ Eight names, each one a formula rather than a family, beside the three groupings
 :data:`RADIAL_MODES` for the ones whose image coordinate is a radius, :data:`ANGULAR_MODES` for the ones that see a
 view direction, and :data:`IMAGE_PLANE_MODES` for the ones a distortion model is defined on.
 :data:`DISTORTION_MODELS` is the same vocabulary for the coefficients. It is a file of its own because every file
-beside it reads these names and none of them owns them — :mod:`hardware.sensors.lens` re-exports all of it.
+beside it reads these names and none of them owns them — :mod:`sensetwin.sensors.lens` re-exports all of it.
 """
 
 from __future__ import annotations

@@ -8,13 +8,13 @@ what this module does — one picture in, another picture out, no simulator, no 
 
 It is also how a *wider* view is made from a recording that was drawn through a narrow lens, and that is the one thing
 it cannot do well: a run whose mount names a fisheye draws one directly, with a ray for every pixel
-(:mod:`hardware.sensors.rays`), where this path has no sample outside the recorded lens' own field of view.
+(:mod:`sensetwin.sensors.rays`), where this path has no sample outside the recorded lens' own field of view.
 
 **The same mapping is what a renderer that can only be given a pinhole does with a lens it cannot be told about.**
 ``ovrtx`` draws a covering pinhole and the frame is resampled into the mount's lens *in the buffer it lives in*
-(``hardware.sensors.camera.install_resample``, ``docs/04-hardware`` §12), so the MDP, a recording and a video all read
+(``sensetwin.sensors.camera.install_resample``, ``docs/04-hardware`` §12), so the MDP, a recording and a video all read
 the lens the mount states. That path is a device-side gather of the very same map —
-:func:`~hardware.sensors.lens.pixel_map` is the one implementation of it, and this module is the frame-level wrapper
+:func:`~sensetwin.sensors.lens.pixel_map` is the one implementation of it, and this module is the frame-level wrapper
 around it.
 
 **What it can and cannot do.** It moves a picture between two *angular* projections, and it is honest about the two cases
@@ -86,7 +86,7 @@ def reproject(
         )
 
     # One ray per *target* pixel, in the optical frame of the camera the two lenses belong to — which is why only their
-    # optics may differ. The map is the lens module's own (:func:`~hardware.sensors.lens.pixel_map`), so a resample on a
+    # optics may differ. The map is the lens module's own (:func:`~sensetwin.sensors.lens.pixel_map`), so a resample on a
     # render path and a re-projection of a recording cannot disagree about where a pixel came from; the orthographic
     # check above is this module's, and it is here so the refusal carries a viewer's error type rather than a ValueError.
     columns, rows, seen = pixel_map(source, target)

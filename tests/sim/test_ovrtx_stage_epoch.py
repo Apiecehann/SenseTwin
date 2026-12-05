@@ -16,7 +16,7 @@ def _renderer() -> Any:
     )
     renderer.cfg = SimpleNamespace(log_file_path="rtx.log")
     renderer._context_ready = True
-    renderer._held = False
+    renderer._hold_depth = 0
     renderer._camera_names = {}
     renderer._stage = None
     renderer._export_epoch = 0
@@ -142,12 +142,45 @@ def test_reload_window_ends_at_the_next_frame(monkeypatch: Any) -> None:
     )
 
     with renderer.reload_scope():
-        assert renderer._held is True
+        assert renderer._hold_depth == 1
 
     renderer.render_batch([object()])
 
     assert calls == ["hold", "frame", "release"]
-    assert renderer._held is False
+    assert renderer._hold_depth == 0
+
+
+def test_close_inside_reload_keeps_the_window(monkeypatch: Any) -> None:
+    from isaaclab_ov.renderers.ovrtx_renderer import OVRTXRenderer
+    from sensetwin.sim.backends import ovrtx_renderer
+
+    calls: list[str] = []
+    renderer = _renderer()
+    monkeypatch.setattr(
+        ovrtx_renderer, "hold_device", lambda: calls.append("hold")
+    )
+    monkeypatch.setattr(
+        ovrtx_renderer, "release_device", lambda: calls.append("release")
+    )
+    monkeypatch.setattr(
+        OVRTXRenderer,
+        "close",
+        lambda _self: calls.append("native-close"),
+    )
+    monkeypatch.setattr(
+        OVRTXRenderer,
+        "render_batch",
+        lambda _self, data: calls.append("frame"),
+    )
+
+    with renderer.reload_scope():
+        renderer.close()
+        assert renderer._hold_depth == 1
+
+    renderer.render_batch([object()])
+
+    assert calls == ["hold", "native-close", "frame", "release"]
+    assert renderer._hold_depth == 0
 
 
 def test_reload_window_releases_when_the_rebuild_fails(
@@ -169,4 +202,4 @@ def test_reload_window_releases_when_the_rebuild_fails(
             raise RuntimeError("rebuild failed")
 
     assert calls == ["hold", "release"]
-    assert renderer._held is False
+    assert renderer._hold_depth == 0

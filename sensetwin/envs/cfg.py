@@ -5,7 +5,7 @@ Two rules, taken from the Module 01 design:
 * everything is a ``@configclass``, so the preset system, ``to_dict`` / ``replace`` / ``validate`` and the run-dir
   config dump all work — **except the entries of a list of blocks**, which are plain frozen dataclasses: a block a file
   writes entry by entry states only the fields it means to, and the settings mechanism reads a *dataclass field's* own
-  default to know which those are (a ``@configclass`` field carries none). :class:`hardware.sensors.kinds.SensorCfg` is
+  default to know which those are (a ``@configclass`` field carries none). :class:`sensetwin.sensors.kinds.SensorCfg` is
   one;
 * the config holds **scalars and nested config classes only**. The immutable, hashable spec objects in
   :mod:`tasks.spec` are *derived* from the config by the task class, which keeps the config dumpable and keeps

@@ -33,8 +33,8 @@ class CameraSpec:
             :data:`FRAME_ENCODINGS`. It also describes raw depth and HDR
             products, whose float32 representation is not a choice.
         lens: The lens the frames were drawn through, as
-            :meth:`~hardware.sensors.lens.LensModel.to_dict` writes it, or ``None`` for a recording that did not say.
-            Stored as the lens' own dictionary rather than as a :class:`~hardware.sensors.lens.LensModel` so that a
+            :meth:`~sensetwin.sensors.lens.LensModel.to_dict` writes it, or ``None`` for a recording that did not say.
+            Stored as the lens' own dictionary rather than as a :class:`~sensetwin.sensors.lens.LensModel` so that a
             reader can describe a recording without the camera tier — and so that a file written by a version of the
             tier that had fewer modes still reads. What it is for: a pixel's meaning depends on the projection it was
             recorded through, so reprojecting a recording (`visualization.reproject`) or training on its frames needs
