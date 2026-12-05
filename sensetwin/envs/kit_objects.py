@@ -8,7 +8,7 @@ belongs in one place; the geometry derived from these numbers is :mod:`tasks.kit
 
 from __future__ import annotations
 
-from sensetwin.sim.backends import ColouredCuboidCfg, CollisionPropertiesCfg, MassPropertiesCfg, RigidBodyMaterialCfg, RigidBodyPropertiesCfg, RigidObjectCfg
+from sensetwin.sim.backends import ColouredCuboidCfg, UsdPhysicsCollisionCfg, MassCfg, RigidBodyMaterialBaseCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg
 
 
 OBJECT_DENSITY: float = 1000.0
@@ -251,7 +251,7 @@ measurement's own margin, expressed so a *derived* height can respect it.
 """
 
 
-def contact_material(friction: float = CONTACT_FRICTION) -> RigidBodyMaterialCfg:
+def contact_material(friction: float = CONTACT_FRICTION) -> RigidBodyMaterialBaseCfg:
     """Returns the physics material bound to every object and to the table.
 
     Args:
@@ -262,7 +262,7 @@ def contact_material(friction: float = CONTACT_FRICTION) -> RigidBodyMaterialCfg
         A rigid-body material config. Its other fields are left at their defaults, and in particular it carries no
         density, so binding it does not disturb the mass the mass-properties API already sets.
     """
-    return RigidBodyMaterialCfg(static_friction=friction, dynamic_friction=friction)
+    return RigidBodyMaterialBaseCfg(static_friction=friction, dynamic_friction=friction)
 
 
 def cube_spawn_cfg(
@@ -281,9 +281,9 @@ def cube_spawn_cfg(
     """
     return ColouredCuboidCfg(
         size=size,
-        rigid_props=RigidBodyPropertiesCfg(),
-        collision_props=CollisionPropertiesCfg(),
-        mass_props=MassPropertiesCfg(density=OBJECT_DENSITY),
+        rigid_props=UsdPhysicsRigidBodyCfg(),
+        collision_props=UsdPhysicsCollisionCfg(),
+        mass_props=MassCfg(density=OBJECT_DENSITY),
         physics_material=contact_material(),
         display_color=display_color,
     )

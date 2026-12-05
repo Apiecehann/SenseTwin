@@ -1,5 +1,5 @@
 """Three task scenes with separate goals and collision geometry (tasks §52)."""
-from sensetwin.sim.backends import configclass, RigidObjectCfg, RigidBodyPropertiesCfg, UsdFileCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, warp_mdp
+from sensetwin.sim.backends import configclass, RigidObjectCfg, UsdPhysicsRigidBodyCfg, UsdFileCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, warp_mdp
 from sensetwin.envs.audio_physical.cfg import AudioPhysicalCfg, ObservationsCfg, box
 from sensetwin.envs.cfg import TaskMetaCfg, EpisodeCfg
 from sensetwin.envs.daily_manipulation.rigid_mdp import state, success, failure
@@ -26,7 +26,7 @@ class DoneCfg:
 def asset(name, kind, position, fixed=False):
     from sensetwin.content.daily_manipulation_assets import build_asset
     return RigidObjectCfg(prim_path='{ENV_REGEX_NS}/' + name,
-        spawn=UsdFileCfg(usd_path=build_asset(kind), rigid_props=RigidBodyPropertiesCfg(kinematic_enabled=fixed)),
+        spawn=UsdFileCfg(usd_path=build_asset(kind), rigid_props=UsdPhysicsRigidBodyCfg(kinematic_enabled=fixed)),
         init_state=RigidObjectCfg.InitialStateCfg(pos=position))
 
 

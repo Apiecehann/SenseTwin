@@ -214,7 +214,7 @@ _STACK_PINS: tuple[Pin, ...] = (
         why=(
             "an editable install of the vendored checkout, and **not** the physics this framework runs — that is "
             "isaaclab_newton's MJWarp. It is declared because isaaclab_assets 0.3.5 reaches a material config through "
-            "it: 'isaaclab.sim.spawners.materials' forwards 'RigidBodyMaterialCfg' to "
+            "it: 'isaaclab.sim.spawners.materials' forwards 'PhysxRigidBodyMaterialCfg' to "
             "'isaaclab_physx.sim.spawners.materials' and raises when the extension is absent, which is what "
             "hardware.robots.franka hits on the way to the robot's own configuration. Measured: an environment built "
             "from this table without it cannot 'import hardware' at all, and cannot run 'python tools/deps.py' either, "
@@ -226,7 +226,7 @@ _STACK_PINS: tuple[Pin, ...] = (
         features=(
             _f(
                 "isaaclab_physx.sim.spawners.materials",
-                "RigidBodyMaterialCfg",
+                "PhysxRigidBodyMaterialCfg",
                 "the material config isaaclab_assets builds for the robot's bodies",
             ),
         ),

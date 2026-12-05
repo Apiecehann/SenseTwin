@@ -9,7 +9,7 @@ heights and modes it reads come from the siblings beside it.
 from __future__ import annotations
 
 from sensetwin.assets.registry import cup_rigid_usd_path
-from sensetwin.sim.backends import CollisionPropertiesCfg, CylinderCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg, configclass
+from sensetwin.sim.backends import UsdPhysicsCollisionCfg, CylinderCfg, MassCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg, UsdFileCfg, configclass
 from sensetwin.envs.kit import TaskSceneCfg, contact_material, cube_spawn_cfg
 from sensetwin.envs.move_cup.assets_geometry import cup_spawn_z
 from sensetwin.envs.move_cup.assets_modes import BOX_MODES, CUP_BASE_XY, CUP_COLORS, CUP_DENSITY, CUP_HEIGHT, CUP_RADIUS, CupSpawnMode, as_spawn_mode, cup_box_size, cup_rod_size
@@ -38,9 +38,9 @@ def cup_object_cfg(color: str, mode: CupSpawnMode = CupSpawnMode.PROXY) -> Rigid
         # become a rigid body at all. See ``assets.registry.cup_rigid_usd_path``.
         spawn = UsdFileCfg(
             usd_path=cup_rigid_usd_path(color),
-            rigid_props=RigidBodyPropertiesCfg(),
-            collision_props=CollisionPropertiesCfg(),
-            mass_props=MassPropertiesCfg(density=CUP_DENSITY),
+            rigid_props=UsdPhysicsRigidBodyCfg(),
+            collision_props=UsdPhysicsCollisionCfg(),
+            mass_props=MassCfg(density=CUP_DENSITY),
             physics_material=material,
         )
     elif mode in BOX_MODES:
@@ -59,9 +59,9 @@ def cup_object_cfg(color: str, mode: CupSpawnMode = CupSpawnMode.PROXY) -> Rigid
         spawn = CylinderCfg(
             radius=radius,
             height=height,
-            rigid_props=RigidBodyPropertiesCfg(),
-            collision_props=CollisionPropertiesCfg(),
-            mass_props=MassPropertiesCfg(density=CUP_DENSITY),
+            rigid_props=UsdPhysicsRigidBodyCfg(),
+            collision_props=UsdPhysicsCollisionCfg(),
+            mass_props=MassCfg(density=CUP_DENSITY),
             physics_material=material,
         )
     return RigidObjectCfg(

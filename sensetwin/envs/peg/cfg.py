@@ -2,7 +2,7 @@ from sensetwin.paths import REPO_ROOT
 """Round peg and actual hollow socket geometry (docs/02-tasks §15)."""
 
 from pathlib import Path
-from sensetwin.sim.backends import ColouredCylinderCfg, CollisionPropertiesCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
+from sensetwin.sim.backends import ColouredCylinderCfg, UsdPhysicsCollisionCfg, MassCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg, UsdFileCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
 from sensetwin.envs.bulb.cfg import RobotObsCfg, RewardsCfg
 from sensetwin.envs.cfg import CameraObsCfg, EpisodeCfg, ManipulationTaskCfg, TaskMetaCfg
 from sensetwin.envs.kit import TaskSceneCfg, contact_material
@@ -17,9 +17,9 @@ class PegSceneCfg(TaskSceneCfg):
         spawn=ColouredCylinderCfg(
             radius=0.01,
             height=0.08,
-            rigid_props=RigidBodyPropertiesCfg(),
-            collision_props=CollisionPropertiesCfg(),
-            mass_props=MassPropertiesCfg(mass=0.05),
+            rigid_props=UsdPhysicsRigidBodyCfg(),
+            collision_props=UsdPhysicsCollisionCfg(),
+            mass_props=MassCfg(mass=0.05),
             physics_material=contact_material(0.7),
             display_color=(0.88, 0.48, 0.08),
         ),

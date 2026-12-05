@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sensetwin.sim.backends import FRANKA_PANDA_CFG, FRANKA_PANDA_HIGH_PD_CFG, ArticulationCfg, MujocoRigidBodyPropertiesCfg, RigidBodyPropertiesCfg
+from sensetwin.sim.backends import FRANKA_PANDA_CFG, FRANKA_PANDA_HIGH_PD_CFG, ArticulationCfg, MujocoRigidBodyPropertiesCfg, UsdPhysicsRigidBodyCfg
 
 __all__ = [
     "FRANKA_ARM_JOINT_EXPR",
@@ -250,7 +250,7 @@ def franka_panda_cfg(
     cfg.spawn.rigid_props = (
         MujocoRigidBodyPropertiesCfg(gravcomp=FRANKA_SCRIPTED_GRAVCOMP)
         if disable_gravity
-        else RigidBodyPropertiesCfg()
+        else UsdPhysicsRigidBodyCfg()
     )
     cfg.init_state.joint_pos = dict(joint_pos if joint_pos is not None else FRANKA_GRASP_READY_JOINT_POS)
     return cfg
@@ -272,7 +272,7 @@ FRANKA_SCRIPTED_GRAVCOMP: float = 1.0
 """Per-body gravity compensation for scripted control [-]; ``1.0`` cancels the arm's own weight.
 
 .. warning::
-    The obvious-looking ``RigidBodyPropertiesCfg(disable_gravity=True)`` does **nothing** on the Newton path — it
+    The obvious-looking ``PhysxRigidBodyCfg(disable_gravity=True)`` does **nothing** on the Newton path — it
     writes a PhysX-era attribute (``physics:disableGravity``) that the MuJoCo model builder never reads. Measured on
     this stack, with the arm holding its default pose at 400/80::
 
@@ -308,7 +308,7 @@ def franka_panda_scripted_cfg(
         gravity model of its own, so on an arm that carries a weight it sags wherever the script asked it to hold
         still — which is what :mod:`hardware.robots.gravity` supplies, and why the weightless arm is no longer the one
         a demonstration is collected on. The weight is removed with Newton's per-body ``mjc:gravcomp``, **not** with
-        ``RigidBodyPropertiesCfg(disable_gravity=True)``, which the Newton path ignores — see
+        ``PhysxRigidBodyCfg(disable_gravity=True)``, which the Newton path ignores — see
         :data:`FRANKA_SCRIPTED_GRAVCOMP` for the measurement. Only the robot is compensated; the objects keep their
         weight and still rest on the table.
 
@@ -328,7 +328,7 @@ def franka_panda_scripted_cfg(
     cfg.spawn.rigid_props = (
         MujocoRigidBodyPropertiesCfg(gravcomp=FRANKA_SCRIPTED_GRAVCOMP)
         if disable_gravity
-        else RigidBodyPropertiesCfg()
+        else UsdPhysicsRigidBodyCfg()
     )
     cfg.init_state.joint_pos = dict(joint_pos if joint_pos is not None else FRANKA_GRASP_READY_JOINT_POS)
     return cfg

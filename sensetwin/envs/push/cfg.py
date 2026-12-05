@@ -1,6 +1,6 @@
 """Frictional block pushing configuration (docs/02-tasks §15)."""
 
-from sensetwin.sim.backends import AssetBaseCfg, ColouredCuboidCfg, CollisionPropertiesCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
+from sensetwin.sim.backends import AssetBaseCfg, ColouredCuboidCfg, UsdPhysicsCollisionCfg, MassCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
 from sensetwin.envs.bulb.cfg import RobotObsCfg, RewardsCfg
 from sensetwin.envs.cfg import CameraObsCfg, EpisodeCfg, ManipulationTaskCfg, TaskMetaCfg
 from sensetwin.envs.kit import TaskSceneCfg, contact_material
@@ -14,9 +14,9 @@ class PushSceneCfg(TaskSceneCfg):
         prim_path="{ENV_REGEX_NS}/PushBlock",
         spawn=ColouredCuboidCfg(
             size=(0.06, 0.06, 0.04),
-            rigid_props=RigidBodyPropertiesCfg(),
-            collision_props=CollisionPropertiesCfg(),
-            mass_props=MassPropertiesCfg(mass=0.15),
+            rigid_props=UsdPhysicsRigidBodyCfg(),
+            collision_props=UsdPhysicsCollisionCfg(),
+            mass_props=MassCfg(mass=0.15),
             physics_material=contact_material(0.35),
             display_color=(0.9, 0.28, 0.07),
         ),

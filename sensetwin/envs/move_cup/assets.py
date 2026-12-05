@@ -42,7 +42,7 @@ from collections.abc import Sequence
 from enum import StrEnum
 
 from sensetwin.assets.registry import cup_rigid_usd_path
-from sensetwin.sim.backends import CollisionPropertiesCfg, CylinderCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg, configclass
+from sensetwin.sim.backends import UsdPhysicsCollisionCfg, CylinderCfg, MassCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg, UsdFileCfg, configclass
 from sensetwin.sensors.tactile.contact import FINGER_BODIES
 from sensetwin.envs.kit import BAR_SIZE, CONTACT_FRICTION, CUBE_COLOUR, CUBE_SIDE, CUBE_SIZE, DIE_SIDE, OBJECT_DENSITY, SIDE_GRASP_TABLE_MARGIN, TABLE_HEIGHT, TaskSceneCfg, bind_asset_paths, bind_sensors, contact_material, cube_com_height_above_origin, cube_grasp_height, cube_origin_to_top, cube_spawn_cfg, cube_spawn_z, cube_top_grasp_straddles_mass, franka_cfg, side_grasp_height
 

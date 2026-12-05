@@ -10,7 +10,7 @@ from __future__ import annotations
 import torch
 
 from sensetwin.assets.registry import vase_rigid_usd_path
-from sensetwin.sim.backends import CollisionPropertiesCfg, CuboidCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg
+from sensetwin.sim.backends import UsdPhysicsCollisionCfg, CuboidCfg, MassCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg, UsdFileCfg
 from sensetwin.envs.kit_objects import OBJECT_DENSITY, contact_material
 
 
@@ -58,8 +58,8 @@ def table_cfg() -> RigidObjectCfg:
         prim_path="{ENV_REGEX_NS}/Table",
         spawn=CuboidCfg(
             size=TABLE_SIZE,
-            rigid_props=RigidBodyPropertiesCfg(kinematic_enabled=True),
-            collision_props=CollisionPropertiesCfg(),
+            rigid_props=UsdPhysicsRigidBodyCfg(kinematic_enabled=True),
+            collision_props=UsdPhysicsCollisionCfg(),
             physics_material=contact_material(),
         ),
         init_state=RigidObjectCfg.InitialStateCfg(pos=TABLE_CENTRE),
@@ -116,9 +116,9 @@ def vase_object_cfg(position: tuple[float, float, float] = VASE_POSITION) -> Rig
         prim_path=f"{{ENV_REGEX_NS}}/{VASE_BODY}",
         spawn=UsdFileCfg(
             usd_path=vase_rigid_usd_path(),
-            rigid_props=RigidBodyPropertiesCfg(),
-            collision_props=CollisionPropertiesCfg(),
-            mass_props=MassPropertiesCfg(density=OBJECT_DENSITY),
+            rigid_props=UsdPhysicsRigidBodyCfg(),
+            collision_props=UsdPhysicsCollisionCfg(),
+            mass_props=MassCfg(density=OBJECT_DENSITY),
             physics_material=contact_material(),
         ),
         init_state=RigidObjectCfg.InitialStateCfg(pos=position),

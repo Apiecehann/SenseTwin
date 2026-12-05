@@ -100,13 +100,13 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     "AssetBaseCfg": UpstreamSymbol(("isaaclab.assets",)),
     "Articulation": UpstreamSymbol(("isaaclab.assets",)),
     "RigidObjectCollection": UpstreamSymbol(("isaaclab.assets",)),
-    "RigidBodyPropertiesCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.schemas")),
+    "UsdPhysicsRigidBodyCfg": UpstreamSymbol(("isaaclab.sim.schemas",)),
     "MujocoRigidBodyPropertiesCfg": UpstreamSymbol(
         ("isaaclab_newton.sim.schemas", "isaaclab_newton.sim.schemas.schemas_cfg", "isaaclab.sim")
     ),
-    "RigidBodyMaterialCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.schemas")),
-    "MassPropertiesCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.schemas")),
-    "CollisionPropertiesCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.schemas")),
+    "RigidBodyMaterialBaseCfg": UpstreamSymbol(("isaaclab.sim.spawners.materials",)),
+    "MassCfg": UpstreamSymbol(("isaaclab.sim.schemas",)),
+    "UsdPhysicsCollisionCfg": UpstreamSymbol(("isaaclab.sim.schemas",)),
     "UsdFileCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.spawners")),
     "PreviewSurfaceCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.spawners")) ,
     "CuboidCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.spawners")),

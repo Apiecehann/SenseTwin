@@ -27,7 +27,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from sensetwin.sim.backends import CollisionPropertiesCfg, ColouredCylinderCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, configclass
+from sensetwin.sim.backends import UsdPhysicsCollisionCfg, ColouredCylinderCfg, MassCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg, configclass
 from sensetwin.sensors.tactile.contact import FINGER_BODIES
 from sensetwin.envs.kit import CUBE_SIDE, TABLE_HEIGHT, TaskSceneCfg, contact_material, cube_object_cfg
 
@@ -210,9 +210,9 @@ def plate_object_cfg(position: tuple[float, float, float]) -> RigidObjectCfg:
         spawn=ColouredCylinderCfg(
             radius=PLATE_RADIUS,
             height=PLATE_THICKNESS,
-            rigid_props=RigidBodyPropertiesCfg(),
-            collision_props=CollisionPropertiesCfg(),
-            mass_props=MassPropertiesCfg(density=PLATE_DENSITY),
+            rigid_props=UsdPhysicsRigidBodyCfg(),
+            collision_props=UsdPhysicsCollisionCfg(),
+            mass_props=MassCfg(density=PLATE_DENSITY),
             physics_material=contact_material(),
             display_color=PLATE_COLOUR,
         ),

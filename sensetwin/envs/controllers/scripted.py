@@ -156,7 +156,7 @@ class PickPlaceScriptedController(_SetupMixin, _TargetsMixin, _ActMixin):
         * the **action convention** is correct — the term addresses joints `0..6` in the order this module assumes,
           with scale 0.5 and the offsets it uses;
         * the **arm was not weightless** even with `robot_scripted_pd = True`: the weightlessness was requested with
-          `RigidBodyPropertiesCfg(disable_gravity=True)`, which the Newton path silently drops. The arm held its pose
+          `PhysxRigidBodyCfg(disable_gravity=True)`, which the Newton path silently drops. The arm held its pose
           with 23.0 N·m of steady effort, and the IK's small commands (~11.6 N·m) were *smaller than the gravity load*,
           so the joints went where gravity's balance dictated — `panda_joint4` moved backwards against a positive
           command. Fixed in Module 04 with Newton's per-body `mjc:gravcomp`; measured, the same hold now needs

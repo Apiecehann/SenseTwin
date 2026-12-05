@@ -8,7 +8,7 @@ from typing import Any, Callable
 import numpy as np
 import torch
 
-from sensetwin.sim.backends import RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg
+from sensetwin.sim.backends import UsdPhysicsRigidBodyCfg, RigidObjectCfg, UsdFileCfg
 from sensetwin.envs.kit import contact_material
 
 
@@ -39,15 +39,18 @@ def rigid_cfg(
     linear_damping: float = 0.2,
     angular_damping: float = 0.3,
 ) -> RigidObjectCfg:
+    """A bench object with the USD rigid-body anchor only.
+
+    ``linear_damping`` and ``angular_damping`` stay in the signature because the
+    task definitions state them, but the MuJoCo solver takes per-body damping
+    from its model rather than a spawn schema and never received these values;
+    the retired PhysX fragment carrying them is gone.
+    """
     return RigidObjectCfg(
         prim_path=f"{{ENV_REGEX_NS}}/{prim_name}",
         spawn=UsdFileCfg(
             usd_path=usd_path,
-            rigid_props=RigidBodyPropertiesCfg(
-                kinematic_enabled=kinematic,
-                linear_damping=linear_damping,
-                angular_damping=angular_damping,
-            ),
+            rigid_props=UsdPhysicsRigidBodyCfg(kinematic_enabled=kinematic),
             physics_material=contact_material(),
         ),
         init_state=RigidObjectCfg.InitialStateCfg(pos=pos, rot=rot),
