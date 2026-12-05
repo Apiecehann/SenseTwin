@@ -33,11 +33,12 @@ def test_adapter_delegates_native_camera_batch(monkeypatch: Any) -> None:
         "render_batch",
         lambda _self, data: seen.extend(data),
     )
-    guard = SimpleNamespace(
-        hold=lambda: None,
-        let_go=lambda: seen.append("released"),
+    monkeypatch.setattr(ovrtx_renderer, "hold_device", lambda: None)
+    monkeypatch.setattr(
+        ovrtx_renderer,
+        "release_device",
+        lambda: seen.append("released"),
     )
-    monkeypatch.setattr(ovrtx_renderer, "_DEVICE", guard)
 
     renderer.render_batch(render_data)
 
@@ -70,7 +71,8 @@ def test_adapter_initializes_native_renderer_once(monkeypatch: Any) -> None:
         let_go=lambda: calls.append("release"),
     )
     monkeypatch.setattr(OVRTXRenderer, "__init__", initialize)
-    monkeypatch.setattr(ovrtx_renderer, "_DEVICE", guard)
+    monkeypatch.setattr(ovrtx_renderer, "hold_device", guard.hold)
+    monkeypatch.setattr(ovrtx_renderer, "release_device", guard.let_go)
 
     renderer._ensure_context()
     renderer._ensure_context()

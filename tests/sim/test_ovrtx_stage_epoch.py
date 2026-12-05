@@ -1,0 +1,143 @@
+"""The stage an OVRTX scene was exported from, and its reload window."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+
+def _renderer() -> Any:
+    from sensetwin.sim.backends import ovrtx_renderer
+
+    renderer = ovrtx_renderer.MultiViewOVRTXRenderer.__new__(
+        ovrtx_renderer.MultiViewOVRTXRenderer
+    )
+    renderer.cfg = SimpleNamespace(log_file_path="rtx.log")
+    renderer._context_ready = True
+    renderer._held = False
+    renderer._camera_names = {}
+    renderer._stage = None
+    renderer._export_epoch = 0
+    return renderer
+
+
+def test_prepare_stage_remembers_the_stage_and_counts_exports(
+    monkeypatch: Any,
+) -> None:
+    from isaaclab_ov.renderers.ovrtx_renderer import OVRTXRenderer
+    from sensetwin.sim.backends import ovrtx_renderer
+
+    renderer = _renderer()
+    stage = SimpleNamespace(ExportToString=lambda: "")
+    seen: list[tuple[Any, int]] = []
+    monkeypatch.setattr(
+        OVRTXRenderer,
+        "prepare_stage",
+        lambda _self, exported, count: seen.append((exported, count)),
+    )
+    monkeypatch.setattr(ovrtx_renderer, "hold_device", lambda: None)
+    monkeypatch.setattr(ovrtx_renderer, "release_device", lambda: None)
+
+    renderer.prepare_stage(stage, 1)
+    renderer.prepare_stage(stage, 1)
+
+    assert seen == [(stage, 1), (stage, 1)]
+    assert renderer.stage is stage
+    assert renderer.export_epoch == 2
+
+
+def test_prepare_stage_without_a_stage_publishes_nothing(
+    monkeypatch: Any,
+) -> None:
+    from isaaclab_ov.renderers.ovrtx_renderer import OVRTXRenderer
+    from sensetwin.sim.backends import ovrtx_renderer
+
+    renderer = _renderer()
+    monkeypatch.setattr(
+        OVRTXRenderer, "prepare_stage", lambda _self, s, n: None
+    )
+    monkeypatch.setattr(ovrtx_renderer, "hold_device", lambda: None)
+    monkeypatch.setattr(ovrtx_renderer, "release_device", lambda: None)
+
+    renderer.prepare_stage(None, 1)
+
+    assert renderer.export_epoch == 0
+    assert renderer._stage is None
+
+
+def test_stage_before_the_first_export_is_the_session_stage(
+    monkeypatch: Any,
+) -> None:
+    import isaaclab.sim.utils as sim_utils
+
+    renderer = _renderer()
+    current = SimpleNamespace(ExportToString=lambda: "")
+    monkeypatch.setattr(sim_utils, "get_current_stage", lambda: current)
+
+    assert renderer.stage is current
+
+    published = SimpleNamespace(ExportToString=lambda: "")
+    renderer._stage = published
+
+    assert renderer.stage is published
+
+
+def test_is_loaded_tracks_the_native_scene() -> None:
+    renderer = _renderer()
+
+    assert renderer.is_loaded is False
+
+    renderer._initialized_scene = True
+
+    assert renderer.is_loaded is True
+
+
+def test_reload_window_ends_at_the_next_frame(monkeypatch: Any) -> None:
+    from isaaclab_ov.renderers.ovrtx_renderer import OVRTXRenderer
+    from sensetwin.sim.backends import ovrtx_renderer
+
+    calls: list[str] = []
+    renderer = _renderer()
+    monkeypatch.setattr(
+        ovrtx_renderer, "hold_device", lambda: calls.append("hold")
+    )
+    monkeypatch.setattr(
+        ovrtx_renderer, "release_device", lambda: calls.append("release")
+    )
+    monkeypatch.setattr(
+        OVRTXRenderer,
+        "render_batch",
+        lambda _self, data: calls.append("frame"),
+    )
+
+    with renderer.reload_scope():
+        assert renderer._held is True
+
+    renderer.render_batch([object()])
+
+    assert calls == ["hold", "frame", "release"]
+    assert renderer._held is False
+
+
+def test_reload_window_releases_when_the_rebuild_fails(
+    monkeypatch: Any,
+) -> None:
+    from sensetwin.sim.backends import ovrtx_renderer
+
+    calls: list[str] = []
+    renderer = _renderer()
+    monkeypatch.setattr(
+        ovrtx_renderer, "hold_device", lambda: calls.append("hold")
+    )
+    monkeypatch.setattr(
+        ovrtx_renderer, "release_device", lambda: calls.append("release")
+    )
+
+    with pytest.raises(RuntimeError, match="rebuild failed"):
+        with renderer.reload_scope():
+            raise RuntimeError("rebuild failed")
+
+    assert calls == ["hold", "release"]
+    assert renderer._held is False

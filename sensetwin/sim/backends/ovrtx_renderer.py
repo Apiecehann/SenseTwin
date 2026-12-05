@@ -1,145 +1,40 @@
-"""SenseTwin's lifecycle adapter for IsaacLab's native OVRTX multi-view renderer.
+"""SenseTwin's lifecycle adapter for IsaacLab's native OVRTX renderer.
 
 IsaacLab 3.0.0 owns one product, pose binding, and output buffer per camera. Its
-``OVRTXRenderer.render_batch`` submits all registered products in one native step.
-This module keeps two properties SenseTwin needs around that contract:
+``OVRTXRenderer.render_batch`` submits every registered product in one step.
+This module keeps three properties SenseTwin needs around that contract:
 
 * native context creation, stage load, first frame, and destruction are mutually
-  exclusive across processes on the machine;
-* a synchronous native step is bounded and reports a stall instead of waiting forever.
+  exclusive across processes on the machine; the lock itself is
+  :mod:`sensetwin.sim.backends.ovrtx_device`;
+* a synchronous native step is bounded and reports a stall instead of waiting
+  forever;
+* the stage the scene was exported from stays observable, and the renderer
+  counts its exports, so a scene rebuilt after a USD edit can be followed by the
+  camera-side rebuild in :mod:`sensetwin.sensors.vision.stage_reload` and by
+  deformable geometry that owns its own point bindings.
 
 The historical class name is retained because the renderer config names it.
 """
 
 from __future__ import annotations
 
-import shutil
-import tempfile
-import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from pathlib import Path
 from typing import Any
 
 import pxr.Usd  # noqa: F401  # must precede the RTX runtime's USD plugin paths
 
 from isaaclab_ov.renderers.ovrtx_renderer import OVRTXRenderer
 
+from sensetwin.sim.backends.ovrtx_device import (
+    device_guard,
+    hold_device,
+    release_device,
+)
 from sensetwin.sim.backends.ovrtx_step import _BoundedStep
 
-__all__ = [
-    "DeviceBusy",
-    "MultiViewOVRTXRenderer",
-    "device_guard",
-    "install_ovrtx_backend",
-]
-
-DEVICE_LOCK = Path(tempfile.gettempdir()) / "osl-ovrtx-device.lock"
-"""Machine-wide directory used to serialize RTX context transitions."""
-
-GUARD_STALE_S = 180.0
-"""Age after which an untouched lock is treated as abandoned [s]."""
-
-GUARD_WAIT_S = 360.0
-"""How long to wait for another process's lock before raising [s]."""
-
-
-class DeviceBusy(RuntimeError):
-    """Another process held the RTX transition lock beyond its expected window."""
-
-
-class _DeviceGuard:
-    """A re-entrant process guard backed by one atomically created directory."""
-
-    def __init__(self) -> None:
-        self.held: int = 0
-        self._path: Path | None = None
-
-    def hold(
-        self,
-        wait_s: float = GUARD_WAIT_S,
-        path: Path | None = None,
-    ) -> None:
-        """Take the machine lock, waiting for a live peer or stealing a stale one."""
-        if self.held > 0:
-            self.held += 1
-            return
-        lock = DEVICE_LOCK if path is None else path
-        deadline = time.monotonic() + wait_s
-        self._claim(lock, deadline)
-        self.held = 1
-        self._path = lock
-
-    def _claim(self, lock: Path, deadline: float) -> None:
-        """Claim a free lock or wait until this process can try again."""
-        while True:
-            try:
-                lock.mkdir()
-                return
-            except FileExistsError:
-                self._wait_for_peer(lock, deadline)
-
-    def _wait_for_peer(self, lock: Path, deadline: float) -> None:
-        """Clear an abandoned peer or wait briefly for a live one."""
-        age = self._lock_age(lock)
-        if age is None:
-            return
-        if age > GUARD_STALE_S:
-            shutil.rmtree(lock, ignore_errors=True)
-            return
-        self._wait_or_raise(lock, age, deadline)
-
-    def _lock_age(self, lock: Path) -> float | None:
-        """Return the lock's silent age, or ``None`` if it just vanished."""
-        try:
-            return time.time() - lock.stat().st_mtime
-        except FileNotFoundError:
-            return None
-
-    def _wait_or_raise(
-        self,
-        lock: Path,
-        age: float,
-        deadline: float,
-    ) -> None:
-        """Wait one poll interval unless the lock outlived its deadline."""
-        if time.monotonic() >= deadline:
-            raise DeviceBusy(
-                f"{lock} has been held for {age:.0f} s without a touch, "
-                "longer than any RTX transition this tier takes. "
-                "The process holding it died inside the runtime; remove "
-                "that directory to run on."
-            )
-        time.sleep(0.05)
-
-    def let_go(self, path: Path | None = None) -> None:
-        """Release one hold and remove the lock after the final re-entrant hold."""
-        if self.held == 0:
-            return
-        self.held -= 1
-        if self.held == 0:
-            self._release_lock(path)
-
-    def _release_lock(self, path: Path | None) -> None:
-        """Remove the held lock and forget its path."""
-        lock = self._path if path is None else path
-        if lock is not None:
-            shutil.rmtree(lock, ignore_errors=True)
-        self._path = None
-
-
-_DEVICE = _DeviceGuard()
-"""The transition lock owned by this process."""
-
-
-@contextmanager
-def device_guard(wait_s: float = GUARD_WAIT_S) -> Iterator[None]:
-    """Hold the machine-wide RTX transition window for the block."""
-    _DEVICE.hold(wait_s)
-    try:
-        yield
-    finally:
-        _DEVICE.let_go()
+__all__ = ["MultiViewOVRTXRenderer", "install_ovrtx_backend"]
 
 
 def _guard_backend_close(backend: Any) -> None:
@@ -157,17 +52,51 @@ def _guard_backend_close(backend: Any) -> None:
 
 
 class MultiViewOVRTXRenderer(OVRTXRenderer):
-    """IsaacLab's native multi-view renderer plus SenseTwin lifecycle protections."""
+    """IsaacLab's native multi-view renderer plus lifecycle protections."""
 
     def __init__(self, cfg: Any) -> None:
-        """Store the config without touching the RTX device during inspection."""
+        """Store the config without touching the RTX device yet."""
         self.cfg = cfg
         self._context_ready = False
         self._held = False
         self._camera_names: dict[str, str] = {}
+        self._stage: Any = None
+        self._export_epoch = 0
+
+    @property
+    def stage(self) -> Any:
+        """The live USD stage the loaded scene is exported from.
+
+        Before the first export this is the session's current stage, which is
+        exactly what the first export reads: a mesh authored now is part of it.
+        """
+        if self._stage is not None:
+            return self._stage
+        from isaaclab.sim.utils import get_current_stage
+
+        return get_current_stage()
+
+    @property
+    def is_loaded(self) -> bool:
+        """Whether the native scene holds an exported USD stage."""
+        return bool(getattr(self, "_initialized_scene", False))
+
+    @property
+    def export_epoch(self) -> int:
+        """How many stage exports this renderer has published [-].
+
+        A binding belongs to one export; a reader compares this number with the
+        one it bound at, to learn the scene under the binding was replaced.
+        """
+        return self._export_epoch
+
+    @property
+    def native(self) -> Any:
+        """The native ovrtx renderer that per-frame bindings live on."""
+        return self.backend.renderer
 
     def prepare_cameras(self, stage: Any, spec: Any) -> None:
-        """Initialize the native context before applying this camera's own setup."""
+        """Initialize the native context before this camera's own setup."""
         self._ensure_context()
         try:
             super().prepare_cameras(stage, spec)
@@ -176,16 +105,20 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
             raise
 
     def prepare_stage(self, stage: Any, num_envs: int) -> None:
-        """Initialize the native context before exporting the shared stage."""
+        """Initialize the context, export the shared stage, and count it."""
         self._ensure_context()
         try:
             super().prepare_stage(stage, num_envs)
         except BaseException:
             self._give_device()
             raise
+        if stage is None:
+            return
+        self._stage = stage
+        self._export_epoch += 1
 
     def create_render_data(self, spec: Any) -> Any:
-        """Create native per-camera data and retain its diagnostic camera name."""
+        """Create native per-camera data and retain its camera name."""
         self._ensure_context()
         render_data = super().create_render_data(spec)
         source = (
@@ -197,7 +130,7 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
         return render_data
 
     def render_batch(self, render_data: Sequence[Any]) -> None:
-        """Delegate one native batch submission and close creation's guard window."""
+        """Delegate one native batch and close creation's guard window."""
         if not render_data:
             return
         try:
@@ -210,6 +143,23 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
         self.render_batch(render_data)
         return {data.render_product_path for data in render_data}
 
+    @contextmanager
+    def reload_scope(self) -> Iterator[None]:
+        """Hold the RTX transition window across a scene rebuild.
+
+        The window begins here and ends at the rebuilt renderer's next
+        :meth:`render_batch`, as the first export's does: a reload is the
+        same native transition as a creation, so a peer process must not run one
+        beside it. A failure inside the block releases the window again, because
+        no frame will come to release it.
+        """
+        self._take_device()
+        try:
+            yield
+        except BaseException:
+            self._give_device()
+            raise
+
     def cleanup(self, render_data: Any | None) -> None:
         """Release native resources and the matching diagnostic mapping."""
         product = getattr(render_data, "render_product_path", None)
@@ -220,8 +170,9 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
                 self._camera_names.pop(product, None)
 
     def close(self) -> None:
-        """Release all camera resources while holding the RTX transition lock."""
+        """Release camera resources while holding the transition lock."""
         if not self._context_ready:
+            self._give_device()
             return
         self._take_device()
         try:
@@ -251,7 +202,7 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
         """Take a re-entrant hold on the RTX transition lock."""
         if self._held:
             return
-        _DEVICE.hold()
+        hold_device()
         self._held = True
 
     def _give_device(self) -> None:
@@ -259,7 +210,7 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
         if not self._held:
             return
         self._held = False
-        _DEVICE.let_go()
+        release_device()
 
 
 def install_ovrtx_backend(cfg: Any) -> Any:
