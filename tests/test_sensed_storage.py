@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from sensetwin.envs.sensed import sensed_specs
 from sensetwin.learning.recording.recorder_sensed import sensed_channels
+from scripts.collect_capture import _Capture
 from scripts.collect_wave import CollectWave, CollectionSession
 
 
@@ -101,3 +103,96 @@ def test_collection_does_not_duplicate_frame_values() -> None:
 
     assert set(wave.sensed_buf[0]) == {"tactile_depth:pad_left"}
     assert set(wave.cam_buf[0]) == {"scene", "pad_left"}
+
+
+class _CountedCopy(np.ndarray):
+    """An array that records how often ``copy`` is called on it."""
+
+    def __new__(
+        cls,
+        data: np.ndarray,
+        name: str,
+        seen: dict[str, int],
+    ) -> "_CountedCopy":
+        view = np.asarray(data).view(cls)
+        view._name = name
+        view._seen = seen
+        return view
+
+    def __array_finalize__(self, source: object) -> None:
+        if source is None:
+            return
+        self._name = getattr(source, "_name", "")
+        self._seen = getattr(source, "_seen", {})
+
+    def copy(self, order: str = "C") -> np.ndarray:
+        self._seen[self._name] = self._seen.get(self._name, 0) + 1
+        return np.array(self, copy=True, order=order)
+
+
+def test_capture_copies_a_frame_only_once() -> None:
+    """A frame sensor's arrays belong to the camera buffer alone."""
+    seen: dict[str, int] = {}
+    spec = SimpleNamespace(observe=("scene",))
+    session = CollectionSession(
+        args=SimpleNamespace(),
+        env=SimpleNamespace(),
+        cfg=SimpleNamespace(),
+        specs={
+            "camera:scene": {
+                "source": "scene",
+                "modality": "rgb",
+                "storage": "frame",
+            },
+            "tactile_depth:pad_left": {
+                "source": "pad_left",
+                "modality": "tactile_depth",
+                "storage": "scalar",
+            },
+        },
+        ep_recorder=SimpleNamespace(),
+        controller=SimpleNamespace(),
+        trial_plan=SimpleNamespace(),
+        num_envs=1,
+        target_eps=1,
+        started_at=0.0,
+    )
+    wave = CollectWave(session, ((0, 0),), 0)
+
+    def counted(
+        name: str,
+        shape: tuple[int, ...],
+        dtype: type,
+    ) -> "_CountedCopy":
+        return _CountedCopy(np.zeros(shape, dtype=dtype), name, seen)
+
+    capture = _Capture(
+        sensed={
+            "camera:scene": {
+                "values": counted("frame_values", (1, 8, 12, 3), np.uint8),
+                "timing": counted("frame_timing", (1, 4), np.float64),
+                "pose": counted("frame_pose", (1, 7), np.float32),
+            },
+            "tactile_depth:pad_left": {
+                "values": counted("scalar_values", (1, 8, 12), np.float32),
+                "timing": counted("scalar_timing", (1, 4), np.float64),
+                "pose": counted("scalar_pose", (1, 7), np.float32),
+            },
+        },
+        forces=np.zeros((1, 6), dtype=np.float32),
+        forces_n=np.zeros(1, dtype=np.float32),
+        now=0.0,
+    )
+
+    wave._buffer_sensors(capture)
+
+    assert seen == {
+        "frame_values": 1,
+        "frame_timing": 1,
+        "frame_pose": 1,
+        "scalar_values": 1,
+        "scalar_timing": 1,
+        "scalar_pose": 1,
+    }
+    assert len(wave.cam_buf[0]["scene"]) == 1
+    assert len(wave.sensed_buf[0]["tactile_depth:pad_left"]["values"]) == 1
