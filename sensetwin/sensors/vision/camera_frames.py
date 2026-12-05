@@ -46,7 +46,6 @@ def draw_frames(
     env_ids: Sequence[int] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Advance each camera clock and return named sensor products."""
-    env.scene.sim.render_context.reset_transform_cadence()
     drawn: dict[str, dict[str, Any]] = {}
     for view, sensor in sensors.items():
         sensor.update(float(sensor.cfg.update_period))

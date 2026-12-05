@@ -1,19 +1,18 @@
-"""Compatibility bridge for IsaacLab runtime APIs retired after v3.0.0.
+"""Compatibility bridge for IsaacLab runtime APIs SenseTwin still needs.
 
-The vendored IsaacLab sources remain read-only. SenseTwin still has call sites
-written against two render-context conveniences that v3 removed:
+The vendored IsaacLab sources remain read-only, and two of their gaps are
+answered here:
 
-* ``RenderContext.get_renderer()``
-* ``RenderContext.reset_transform_cadence()``
-
-The first is restored as a lookup over the registry v3 already keeps. The
-second becomes a no-op because v3 refreshes renderer transforms from the scene
-data producer versions on every render.
-
-The same bridge keeps local asset resolution kitless. IsaacLab v3 asks
-``omni.client`` for a remote fingerprint even after resolving a missing local
-reference, such as an MDL module. A local missing path is simply absent, so it
-must not pull Kit into the process.
+* ``RenderContext.get_renderer()``: v3 keeps the registered renderers in
+  ``_renderer_entries`` and exposes registration, validation and rendering,
+  but no public lookup from a ``RendererCfg`` to the renderer object. The
+  renderer-specific ``invalidate_stage()`` a scenery or appearance edit calls
+  is reachable only through that lookup, so it is restored over the registry
+  v3 already keeps.
+* ``assets.check_file_path``: v3 asks ``omni.client`` for a remote fingerprint
+  even after resolving a missing local reference, such as an MDL module. A
+  local missing path is simply absent, so it must not pull Kit into the
+  process.
 """
 
 from __future__ import annotations
@@ -35,10 +34,6 @@ def _get_renderer(context: Any, cfg: Any) -> Any:
     raise KeyError(f"renderer config is not registered: {cfg!r}")
 
 
-def _reset_transform_cadence(_context: Any) -> None:
-    """Accept the retired cadence reset; v3 refreshes transforms per render."""
-
-
 def _is_remote_path(path: str) -> bool:
     """Return whether a path is remote rather than a local absolute path."""
     return len(urlparse(path).scheme) > 1 and not os.path.isabs(path)
@@ -56,19 +51,14 @@ def _local_asset_check(original: Callable[[str], int]) -> Callable[[str], int]:
     return check_file_path
 
 
-def _restore_render_context(names: list[str]) -> None:
-    """Restore removed render-context methods when the carrier lacks them."""
+def _restore_renderer_lookup(names: list[str]) -> None:
+    """Restore the removed renderer lookup when the carrier lacks it."""
     from isaaclab.renderers.render_context import RenderContext
 
-    methods = {
-        "get_renderer": _get_renderer,
-        "reset_transform_cadence": _reset_transform_cadence,
-    }
-    for name, method in methods.items():
-        if hasattr(RenderContext, name):
-            continue
-        setattr(RenderContext, name, method)
-        names.append(f"RenderContext.{name}")
+    if hasattr(RenderContext, "get_renderer"):
+        return
+    RenderContext.get_renderer = _get_renderer
+    names.append("RenderContext.get_renderer")
 
 
 def _restore_asset_checks(names: list[str]) -> None:
@@ -87,7 +77,7 @@ def apply() -> tuple[str, ...]:
     if _APPLIED is not None:
         return _APPLIED
     applied: list[str] = []
-    _restore_render_context(applied)
+    _restore_renderer_lookup(applied)
     _restore_asset_checks(applied)
     _APPLIED = tuple(applied)
     return _APPLIED

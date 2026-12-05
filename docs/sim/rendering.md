@@ -42,7 +42,7 @@ An RGB camera's sensor-facing output is the LDR image after the camera response,
 
 Synchronous RGB-D rendering with optional PPISP is the supported multi-view path. IsaacLab's OVRTX renderer can also author normals, motion vectors, and segmentation; this release does not collect those AOVs. Semantic and instance images are simulator labels rather than default camera signals. Albedo, normals and motion vectors are renderer intermediates. A future recording feature may expose them explicitly as diagnostics or labels, but they are not sensor observations and do not belong in the current training dataset.
 
-The OVRTX RGB-D capability is part of the v3 compatibility bridge. The bridge restores two render-context conveniences removed by IsaacLab v3, `get_renderer()` and `reset_transform_cadence()`, without changing the vendored checkout. The first looks up the registered backend; the second is a no-op because v3 refreshes transforms from producer versions on every render.
+The OVRTX RGB-D capability is part of the v3 compatibility bridge. The bridge restores the renderer lookup IsaacLab v3 removed, `get_renderer()`, without changing the vendored checkout: v3 keeps registered renderers in a private table and exposes no public config-to-renderer lookup, and a scenery or appearance edit needs the renderer's own `invalidate_stage()`. Transform freshness is not bridged — v3 refreshes transforms from producer versions on every render, so no caller clears a cadence.
 
 The same bridge keeps asset localization kitless: a missing local reference such as an MDL module is reported as absent instead of asking `omni.client` for a remote fingerprint. This prevents optional USD dependencies from entering `omni` during a `newton_warp` or OVRTX run.
 

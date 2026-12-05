@@ -24,10 +24,9 @@ it replays — the poses are absolute per row.
 **The camera is forced due once per row.** A camera renders where its frame is read, and only where the scene has moved
 on since the last read — a camera states no period of its own (``hardware.sensors.camera.CAMERA_UPDATE_PERIOD``). A
 replay takes no steps, so the tool advances each camera's own clock before reading it, or the read hands back the frame
-it already had. **A backend that keeps its own copy of the scene needs the other half of the same statement**, and the
-tool hands over both in one call: that copy is synced at most once per *physics step*, and a replay never steps, so the
-cadence is cleared per row too (``RenderContext.reset_transform_cadence``, the stack's own name for a pause with no
-physics). The Warp tracer reads the state itself; clearing the shared cadence is harmless for it (``docs/11-recording`` §9).
+it already had. A backend that keeps its own copy of the scene is refreshed by the read itself: IsaacLab v3 rebuilds
+renderer transforms from producer versions on every render, so a replay needs no cadence reset of its own. The Warp
+tracer reads the state itself (``docs/11-recording`` §9).
 
 **It draws a collection that kept no camera**, which is what makes the split a two-step collect: ``--no-camera``
 (``docs/02-tasks`` §12) pays for physics and stores the trajectory, and this draws the frames afterwards, once per look.

@@ -181,4 +181,3 @@ class _AppearanceDraw:
                 invalidate = getattr(renderer, "invalidate_stage", None)
                 if invalidate is not None:
                     invalidate()
-            context.reset_transform_cadence()

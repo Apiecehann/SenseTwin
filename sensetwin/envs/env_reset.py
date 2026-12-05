@@ -174,14 +174,11 @@ class _ResetChain:
             place_pads()
         self._resample_task(ids)
         self._draw_appearance(ids)
-        # Re-clear camera caches & render_context transform dedupe AFTER object resampling so
-        # `step 0` OVRTX RGB immediately reflects the freshly teleported cube/plate pose (0-frame lag).
+        # Re-clear camera caches AFTER object resampling so `step 0` OVRTX RGB
+        # immediately reflects the freshly teleported cube/plate pose.
         from sensetwin.sensors.vision.bvh_depth import invalidate_bvh_depth
 
         invalidate_bvh_depth(dynamic_only=True)
-        rc = getattr(self.sim, "render_context", None)
-        if rc is not None and hasattr(rc, "reset_transform_cadence"):
-            rc.reset_transform_cadence()
         for view in self.cfg.sensors.views:
             cam = self.scene[camera_entity_name(view)]
             reset_camera_sample(cam, ids)

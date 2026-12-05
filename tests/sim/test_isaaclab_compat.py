@@ -6,7 +6,7 @@ import sys
 from types import SimpleNamespace
 
 
-def test_render_context_legacy_methods_are_restored() -> None:
+def test_renderer_lookup_is_restored_once() -> None:
     from isaaclab.renderers.render_context import RenderContext
     from sensetwin.sim import isaaclab_compat
 
@@ -15,7 +15,7 @@ def test_render_context_legacy_methods_are_restored() -> None:
 
     assert first == second
     assert hasattr(RenderContext, "get_renderer")
-    assert hasattr(RenderContext, "reset_transform_cadence")
+    assert hasattr(RenderContext, "reset_transform_cadence") is False
 
 
 def test_restored_renderer_lookup_uses_v3_registry() -> None:
@@ -26,7 +26,6 @@ def test_restored_renderer_lookup_uses_v3_registry() -> None:
     context = SimpleNamespace(_renderer_entries=((cfg, renderer),))
 
     assert isaaclab_compat._get_renderer(context, cfg) is renderer
-    assert isaaclab_compat._reset_transform_cadence(context) is None
 
 
 def test_missing_local_mdl_does_not_import_omni(monkeypatch) -> None:
