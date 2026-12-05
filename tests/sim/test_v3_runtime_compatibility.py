@@ -117,19 +117,23 @@ def _capture_manager() -> type:
     return CaptureManager
 
 
-def _prepare_capture(monkeypatch: Any) -> None:
-    fake_warp = ModuleType("fake_warp")
-    fake_warp.ScopedCapture = object()  # type: ignore[attr-defined]
+def _prepare_capture(monkeypatch: Any) -> list[Any]:
+    captured: list[Any] = []
+
+    def window(target: Any) -> str:
+        captured.append(target)
+        return "graph"
+
     monkeypatch.setattr(newton_capture, "_APPLIED", None)
     monkeypatch.setattr(newton_capture, "_ORIGINAL", None)
-    monkeypatch.setattr(newton_capture, "_WARP", fake_warp)
-    monkeypatch.setattr(newton_capture, "_PLAIN_CAPTURE", None)
+    monkeypatch.setattr(newton_capture, "_capture", window)
+    return captured
 
 
-def test_capture_wrapper_calls_v3_capture_graph(
+def test_capture_wrapper_calls_the_window(
     monkeypatch: Any,
 ) -> None:
-    _prepare_capture(monkeypatch)
+    captured = _prepare_capture(monkeypatch)
     manager = _capture_manager()
     target = lambda: None
 
@@ -137,7 +141,7 @@ def test_capture_wrapper_calls_v3_capture_graph(
         "CaptureManager._capture_graph",
     )
     assert manager._capture_graph(target) == "graph"
-    assert manager.calls == [(manager, target)]
+    assert captured == [target]
 
 
 def test_capture_wrapper_repins_coupled_manager(
@@ -165,21 +169,10 @@ def test_capture_wrapper_repins_coupled_manager(
     assert coupled.__dict__["_capture_graph"].__func__ is original
 
 
-def test_relaxed_window_reads_device_from_v3_stream(
+def test_capture_window_routes_torch_onto_a_relaxed_stream(
     monkeypatch: Any,
 ) -> None:
-    seen: list[Any] = []
-
-    class Capture:
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            self.args = args
-            self.kwargs = kwargs
-
-        def __enter__(self) -> Capture:
-            return self
-
-        def __exit__(self, *_args: Any) -> None:
-            return None
+    seen: dict[str, Any] = {}
 
     class Scope:
         def __enter__(self) -> None:
@@ -188,29 +181,59 @@ def test_relaxed_window_reads_device_from_v3_stream(
         def __exit__(self, *_args: Any) -> None:
             return None
 
+    class Capture:
+        graph = "graph"
+
+        def __init__(self, **kwargs: Any) -> None:
+            seen["capture"] = kwargs
+
+        def __enter__(self) -> Capture:
+            return self
+
+        def __exit__(self, *_args: Any) -> None:
+            return None
+
+    class FakeTorch:
+        @staticmethod
+        def device(kind: str, index: int) -> str:
+            return f"{kind}:{index}"
+
+        class cuda:
+            @staticmethod
+            def Stream(device: Any) -> str:
+                seen["stream_device"] = device
+                return "torch_stream"
+
+            @staticmethod
+            def stream(stream: Any) -> Scope:
+                seen["entered"] = stream
+                return Scope()
+
+    def scoped_stream(stream: Any, sync_enter: bool) -> Scope:
+        seen["scoped"] = (stream, sync_enter)
+        return Scope()
+
     fake_warp = SimpleNamespace(
         CaptureMode=SimpleNamespace(RELAXED="relaxed"),
-        ScopedStream=lambda *_args, **_kwargs: Scope(),
-        get_device=lambda value: seen.append(value) or value,
-        synchronize_device=lambda _device: None,
+        ScopedCapture=Capture,
+        ScopedStream=scoped_stream,
+        get_device=lambda _value: SimpleNamespace(ordinal=0),
+        stream_from_torch=lambda stream: f"warp:{stream}",
     )
     monkeypatch.setattr(newton_capture, "_WARP", fake_warp)
-    monkeypatch.setattr(newton_capture, "_PLAIN_CAPTURE", Capture)
-    monkeypatch.setattr(newton_capture, "_OPEN", False)
-    monkeypatch.setattr(
-        newton_capture,
-        "_open_stream",
-        lambda _device: ("stream", 1),
-    )
-    monkeypatch.setattr(newton_capture, "_close_stream", lambda *_args: None)
-    window = newton_capture._RelaxedWindow(
-        stream=SimpleNamespace(device="cuda:0"),
-    )
+    monkeypatch.setattr(newton_capture, "_TORCH", FakeTorch)
+    seen["body"] = []
+    target = lambda: seen["body"].append(True)
 
-    window.__enter__()
-    window.__exit__(None, None, None)
-
-    assert seen == ["cuda:0"]
+    assert newton_capture._capture(target) == "graph"
+    assert seen["body"] == [True]
+    assert seen["stream_device"] == "cuda:0"
+    assert seen["entered"] == "torch_stream"
+    assert seen["scoped"] == ("warp:torch_stream", False)
+    assert seen["capture"] == {
+        "stream": "warp:torch_stream",
+        "capture_mode": "relaxed",
+    }
 
 
 def test_dependency_pins_follow_v3_contracts() -> None:
