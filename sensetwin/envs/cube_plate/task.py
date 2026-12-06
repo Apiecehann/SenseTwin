@@ -14,9 +14,9 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from sensetwin.envs.cube_plate.assets import CUBE_HALF_HEIGHT, OBJECT_NAMES, PLATE_OFFSET_Y, PLATE_RADIUS, PLATE_DENSITY, PLATE_THICKNESS, cube_half_height, place_z_offset, plate_origin_to_top, plate_top_height, plate_usable_radius
+from sensetwin.envs.cube_plate.assets import CUBE_HALF_HEIGHT, CUBE_SIDE, OBJECT_NAMES, PLATE_OFFSET_Y, PLATE_RADIUS, PLATE_DENSITY, PLATE_THICKNESS, cube_half_height, place_z_offset, plate_origin_to_top, plate_top_height, plate_usable_radius
 from sensetwin.envs.cube_plate.success import PlaceCheck, place_on_plate_success
-from sensetwin.envs.kit import CUBE_SIDE, TABLE_HEIGHT
+from sensetwin.envs.kit import TABLE_HEIGHT
 from sensetwin.envs.spec import ActionSpec, ObservationGroup, ObservationKind, ObservationSpec, SuccessSpec, TaskSpec, camera_groups, force_groups, stated_appearance, stated_mount
 from sensetwin.envs.interfaces import Task, TaskState
 

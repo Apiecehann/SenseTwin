@@ -1,8 +1,9 @@
-"""Assets for the cube-in-plate task: the plate, and the cube the scene kit already defines.
+"""Assets for the cube-in-plate task: the plate, and the 25 mm cube the pads grasp.
 
-The cube is :mod:`tasks.kit`'s — a 60 mm procedural box, the object every grasp in this project is written against — so
-this module adds the *plate* and the two objects' placement on the table. The plate is procedural too, so the task needs
-no asset in the cache and is runnable (and testable) with an empty one.
+The cube is **this family's own size** (:data:`CUBE_SIDE`), not the 60 mm one :mod:`tasks.kit` defines, because the two
+numbers answer two different questions — see :data:`CUBE_SIDE`. The plate is procedural, so the task needs no asset in
+the cache and is runnable (and testable) with an empty one: this module adds the plate and the two objects' placement on
+the table.
 
 **The plate is a disc, not a dish, and that is a limitation worth stating.** A plate with a raised rim — the shape the
 word means — is a **concave** body, and every spawner this scene has builds a convex primitive: a cylinder's collider is
@@ -12,14 +13,12 @@ or an SDF, which is a piece of work with its own measurements. What ships is the
 is the containment condition: the cube has to be picked up, carried, and set down with its whole footprint over the
 plate, which is the task as a policy sees it — the plate is the region, and the region is round.
 
-**Sizes, and where they come from.** A 150 mm plate beside a 60 mm cube on a table 1.2 m long: the cube's centre may be
-up to ``PLATE_RADIUS - half diagonal`` from the plate's axis for its *whole footprint* to be over the plate, which is
-33.0 mm of placement tolerance — three times the 10 mm the "beside the reference cup" task allows, deliberately, because
-this task's difficulty is the carry and the set-down rather than a millimetre of alignment. The plate is 8 mm thick,
-which is the number that makes "on the plate" distinguishable from "on the table" at all
-(:func:`plate_usable_radius`, :data:`~tasks.cube_plate.success.place_on_plate_success`'s height test), and it is spawned
-with its origin at its centre like every other centred primitive, which is why the goal height is a *sum*
-(:func:`place_z_offset`) rather than the plate's own pose.
+**Sizes, and where they come from.** A 12 cm plate beside a 25 mm cube: the cube's centre may be up to ``PLATE_RADIUS -
+half diagonal`` from the plate's axis for its *whole footprint* to be over the plate, which is **41.7 mm** of placement
+tolerance with this cube. The plate is 8 mm thick, which is the number that makes "on the plate" distinguishable from on
+the table at all (:func:`plate_usable_radius`, :data:`~tasks.cube_plate.success.place_on_plate_success`'s height test),
+and it is spawned with its origin at its centre like every other centred primitive, which is why the goal height is a
+*sum* (:func:`place_z_offset`) rather than the plate's own pose.
 """
 
 from __future__ import annotations
@@ -29,12 +28,14 @@ from typing import Any
 
 from sensetwin.sim.backends import UsdPhysicsCollisionCfg, ColouredCylinderCfg, MassCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg, configclass
 from sensetwin.sensors.tactile.contact import FINGER_BODIES
-from sensetwin.envs.kit import CUBE_SIDE, TABLE_BODY, TABLE_HEIGHT, TaskSceneCfg, contact_material, cube_object_cfg
+from sensetwin.envs.kit import TABLE_BODY, TABLE_HEIGHT, TaskSceneCfg, contact_material, cube_object_cfg
 
 __all__ = [
     "CONTACT_DIMENSION_BODIES",
     "CUBE_BASE_XY",
     "CUBE_HALF_HEIGHT",
+    "CUBE_SIDE",
+    "CUBE_SIZE",
     "HYDROELASTIC_BODIES",
     "OBJECT_NAMES",
     "PLATE_COLOUR",
@@ -72,10 +73,9 @@ PLATE_RADIUS: float = 0.0594
 """Outer radius of the plate [m] — a 12 cm plate, 0.66x the 18 cm one this task shipped first.
 
 **The size is the task's placement tolerance, and that is what it is chosen for.** Only the plate's *footprint* matters
-to the success predicate: the usable radius is ``PLATE_RADIUS - 0.0424`` (the cube's half diagonal, so the cube's whole
-body has to be over the plate), which is **17.0 mm** here against 32.6 mm at 0.075 m and 47.6 mm at 0.090 m. The
-scripted expert's set-down error is spread over that scale, so its success rate follows the size — measured at 32
-layouts per sample (``docs/02-tasks`` §9):
+to the success predicate: the usable radius is ``PLATE_RADIUS`` less the cube's half diagonal, so it is **41.7 mm** for
+the 25 mm cube this task now grasps and it was **17.0 mm** for the 60 mm cube it was measured with. The table below is
+those measurements, taken at 32 layouts per sample while the cube was 60 mm (``docs/02-tasks`` §9):
 
 =================================  =========================  ==========================================
 plate radius [m] / diameter           usable footprint [mm]      expert's placements
@@ -85,9 +85,15 @@ plate radius [m] / diameter           usable footprint [mm]      expert's placem
 **0.0594 (12 cm), shipped**          **17.0**                   **69/96 over three seeds (71.9%)**
 =================================  =========================  ==========================================
 
+**Those rates do not transfer to the smaller cube, and the numbers above say why.** Every row's tolerance is
+``radius - half diagonal``, and the half diagonal of a 25 mm cube is **17.68 mm** against the 60 mm cube's 42.43 mm, so
+at the shipped radius the same predicate now allows **41.7 mm** of set-down error — more than the loosest plate in the
+table allowed at the larger object. A rate measured at 17.0 mm is therefore a lower bound for this configuration and not
+a prediction of it; the plate is no longer what this task is hard about.
+
 The grasp is *not* what moves with the size: with the plate parked 35 cm away, or pinned to one side, the expert still
-lifted the cube in **32 of 32** layouts. Every failure is the set-down, and a set-down that misses is a cube left beside
-the plate rather than on it.
+lifted the cube in **32 of 32** layouts. Every failure there was the set-down, and a set-down that misses is a cube left
+beside the plate rather than on it.
 """
 
 PLATE_THICKNESS: float = 0.008
@@ -119,11 +125,42 @@ conditioned policy has, made ambiguous by the scene rather than by the task. See
 PLATE_DENSITY: float = 2500.0
 """The plate's density [kg/m^3] — stoneware, the same material at every size.
 
-At the shipped 12 cm the plate is **0.222 kg** against the cube's 0.216 kg — about as heavy as the object placed on it,
-where an 18 cm plate was 0.353 kg. That is a real consequence of the smaller plate and not a setting: the material is
-the material, and a plate that weighs what the cube weighs is one the placement can nudge, so the *measured* rate in
-``docs/02-tasks`` §9 is the number to read rather than this ratio.
+At the shipped 12 cm the plate is **0.222 kg** against the cube's 0.0156 kg — fourteen times as heavy as the object
+placed on it, where an 18 cm plate was 0.353 kg. That is a real consequence of the plate's size and not a setting: the
+material is the material, and a plate heavy against its object is one the placement can nudge, so the *measured* rate
+in ``docs/02-tasks`` §9 is the number to read rather than this ratio.
 """
+
+CUBE_SIDE: float = 0.025
+"""Edge length of this family's cube [m], centred on its origin like every centred primitive here.
+
+**Not :data:`tasks.kit.CUBE_SIDE`, and the difference is not taste.** The kit's 60 mm cube is sized by the hand's
+*closed* range and lands exactly on it: 40 mm of travel per jaw is an 80 mm opening, the pads stand 10 mm into each
+jaw, and a 60 mm cube fills the remaining 60 mm — **0.00 mm of entry clearance a side**, so the jaws are touching the
+object at their own open limit and the close has no approach left to absorb a millimetre of misalignment. Measured on
+the 60 mm cube, the pads arrived on its upper edges rather than its faces and the cube rotated out of the grip.
+
+This family asks the sensor's question instead — can a pad see the object whole — and the answer is the die's 25 mm:
+
+* **entry clearance 17.5 mm a side** at the open limit (80 mm of opening, 20 mm of pads), which is the room a top grasp
+  needs to come down *around* the object rather than into it;
+* **wider than the 17.56 mm pad face** by 3.72 mm a side, so the press lands on a face and not on an edge;
+* **narrower than the 31.67 mm tactile picture** by 3.33 mm a side, so a pad photographs the whole footprint;
+* **15.6 g** at :data:`tasks.kit.OBJECT_DENSITY`, against the 60 mm cube's 216 g.
+
+**25 mm and not 20, and the bound is the grasp rather than the sensor.** The pads' face is centred on the object
+(:class:`CubePlateCfg`'s ``grasp_z_offset``), and its lower edge then hangs ``53.73 - 44.95 = 8.78 mm`` below the
+object's centre — so the cube's half-height *is* the pads' table clearance, plus or minus the arm's own settle.
+Measured on a 20 mm cube: the clearance is **1.22 mm**, the descend settles **1.35 mm** low, and the pads loaded the
+table at the bottom of the descend — the pad channel read 0.001-0.003 mm of squeeze with the jaws 40 mm open, which
+latched the close's contact gate (:data:`~controllers.scripted_grip.GRIPPER_CONTACT_FORCE`) and left it crawling at
+0.05 mm a step from 38.6 mm, 20 mm short of the cube, so the lift happened with nothing in the jaws. At 25 mm the same
+trace reads 3.72 mm of clearance, no table contact, a fast close from 39.3 to 24.2 mm and a grasp that carries the cube
+off the table.
+"""
+
+CUBE_SIZE: tuple[float, float, float] = (CUBE_SIDE, CUBE_SIDE, CUBE_SIDE)
+"""The cube's own ``(x, y, z)`` edge lengths [m]; see :data:`CUBE_SIDE`."""
 
 CUBE_HALF_HEIGHT: float = 0.5 * CUBE_SIDE
 """How far the cube's bottom sits below its origin [m]; the cube is centred on its origin."""
@@ -194,7 +231,7 @@ def plate_top_height() -> float:
 def plate_usable_radius() -> float:
     """Returns how far the cube's centre may be from the plate's axis with its whole footprint still over the plate [m].
 
-    ``PLATE_RADIUS`` less the cube's **half diagonal** (42.4 mm), because it is the corner of the footprint that leaves
+    ``PLATE_RADIUS`` less the cube's **half diagonal** (17.68 mm), because it is the corner of the footprint that leaves
     the disc first, not the face: a cube rotated 45 degrees about its vertical axis needs its diagonal to fit. That is
     the strictest form of "on the plate" and the one the task's success uses; a looser test — the cube's *centre* inside
     the radius — would call a placement successful while a third of the object hung over the edge.
@@ -206,7 +243,7 @@ def place_z_offset() -> float:
     """Returns how far above the **plate's origin** the cube's origin belongs, once it is on the plate [m].
 
     The number that turns "put it on the plate" into the controller's and the reward's goal point: the plate's top
-    surface, plus half the cube (its origin is its centre), less the plate's own origin height — 8 + 30 - 4 = **34 mm**.
+    surface, plus half the cube (its origin is its centre), less the plate's own origin height — 8 + 12.5 - 4 = **16.5 mm**.
 
     It is a *height above the reference object's origin* because that is what a placement goal is: the cup family's
     equivalent is 0, since it puts its object at the reference cup's height on the table, and this task puts its object
@@ -250,7 +287,9 @@ def build_objects() -> dict[str, RigidObjectCfg]:
         Asset name (``"cube"``, ``"plate"``) to config.
     """
     return {
-        "cube": cube_object_cfg("{ENV_REGEX_NS}/Cube", (*CUBE_BASE_XY, 0.5 * CUBE_SIDE)),
+        "cube": cube_object_cfg(
+            "{ENV_REGEX_NS}/Cube", (*CUBE_BASE_XY, 0.5 * CUBE_SIDE), size=CUBE_SIZE
+        ),
         "plate": plate_object_cfg((CUBE_BASE_XY[0], PLATE_OFFSET_Y, plate_spawn_z())),
     }
 

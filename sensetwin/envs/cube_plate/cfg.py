@@ -24,12 +24,12 @@ from __future__ import annotations
 from sensetwin.robots.profiles import robot_profile
 
 from sensetwin.sim.backends import ObservationGroupCfg as ObsGroup, ObservationTermCfg as ObsTerm, RewardTermCfg as RewTerm, SceneEntityCfg, TerminationTermCfg as DoneTerm, configclass, warp_mdp
-from sensetwin.robots.franka import FRANKA_GRASP_READY_JOINT_POS, FRANKA_SIDE_READY_JOINT_POS
+from sensetwin.robots.franka import FRANKA_GRASP_READY_JOINT_POS, FRANKA_PAD_FACE_MID, FRANKA_SIDE_READY_JOINT_POS
 from sensetwin.envs.appearance import AppearanceCfg, paint_entries, texture_entries
 from sensetwin.envs.cfg import ARM_JOINTS, GRIPPER_JOINTS, GRIPPER_OPEN_Q, CameraObsCfg, EpisodeCfg, ManipulationTaskCfg, TaskMetaCfg
 import sensetwin.envs.cube_plate.assets as plate_assets
-from sensetwin.envs.cube_plate.assets import CUBE_HALF_HEIGHT, PLATE_OFFSET_Y, CubePlateSceneCfg, plate_origin_to_top, plate_usable_radius
-from sensetwin.envs.kit import CUBE_GRASP_CLEARANCE, TABLE_BODY, TABLE_HEIGHT, VASE_BODY, cube_grasp_height, cube_grasp_interference, cube_grasp_width, cube_side_grasp_height, pad_standoff
+from sensetwin.envs.cube_plate.assets import CUBE_HALF_HEIGHT, CUBE_SIZE, PLATE_OFFSET_Y, CubePlateSceneCfg, plate_origin_to_top, plate_usable_radius
+from sensetwin.envs.kit import TABLE_BODY, TABLE_HEIGHT, VASE_BODY, cube_grasp_interference, cube_grasp_width, cube_side_grasp_height, pad_standoff
 import sensetwin.envs.mdp.observations as obs_mdp
 import sensetwin.envs.mdp.rewards as rew_mdp
 import sensetwin.envs.mdp.terminations as term_mdp
@@ -39,7 +39,7 @@ __all__ = ["CubePlateCfg", "CubePlatePlayCfg", "ObservationsCfg", "RewardsCfg", 
 _MDP = warp_mdp()
 """The upstream warp-first MDP module, reused for the terms it already provides."""
 
-GRIPPER_CLOSED_Q = cube_grasp_width()
+GRIPPER_CLOSED_Q = cube_grasp_width(CUBE_SIZE)
 """The gripper channel's closed endpoint for this task's object [m, per jaw] — the cube's own grasp width.
 
 Not the mechanical end stop (that is ``0``) but the width that bounds the grip force: the jaws are sent to where the
@@ -253,13 +253,21 @@ class CubePlateCfg(ManipulationTaskCfg):
 
     # ---- grasp ------------------------------------------------------------------------------------------
     grasp_z_offset: float | None = None
-    """Height of the finger midpoint above the cube's **origin** at the grasp [m]; ``None`` derives it.
+    """Height of the tool point above the cube's **origin** at the grasp [m]; ``None`` derives it.
 
-    Resolved to ``cube_origin_to_top() + CUBE_GRASP_CLEARANCE`` = **53.73 mm**: the pads' flat face then lies wholly
-    above the cube's centre of mass, so the cube hangs from the grip rather than balancing on it — the face crossing the
-    mass is the regime in which it turns in the hand. The measurements behind both terms are the cup family's
-    (:data:`tasks.kit.CUBE_GRASP_CLEARANCE`, :func:`tasks.kit.cube_grasp_height`); this family's object is the same
-    cube.
+    Resolved to :data:`hardware.robots.franka.FRANKA_PAD_FACE_MID` = **44.95 mm**, which is the rule "the pads' face is
+    centred on the object": that constant is the midpoint of the pads' flat inner face below the tool point, so a tool
+    at that height over the cube's origin puts the face's centre on the cube's own middle.
+
+    **It replaces a rule about the face's lower edge, and the cube's size is what retired it.** The old rule cleared the
+    cube's centre of mass with the face's *lower edge* (top + 23.73 mm = 53.73 mm), which put the pads on the object's
+    upper half; on a 60 mm cube that is a grip high above the mass, and on the 25 mm cube this family grasps it is not a
+    grip at all — the face would span **-17.5 to +0.06 mm** about the cube's origin, so its lower 5 mm would be inside
+    the table and only its top 12.56 mm would touch the cube's bottom corner. A centred grasp is the only one of the two
+    readings that a short object admits, and it is the one the die and the bar always took
+    (:data:`tasks.kit.DIE_GRASP_CLEARANCE` is the same rule). Measured on the 60 mm cube, the face-above-the-mass rule
+    held the object by its upper edges and it rotated out of the grip; the centred rule puts the squeeze on the two
+    faces either side of the mass, so the grip produces no net torque about it.
     """
     grasp_approach: str = "top"
     """How the hand is brought to the cube: ``"top"`` descends onto it, ``"side"`` comes in horizontally.
@@ -320,19 +328,19 @@ class CubePlateCfg(ManipulationTaskCfg):
             raise ValueError(f"grasp_approach must be 'top' or 'side', got {self.grasp_approach!r}")
 
         if self.grasp_z_offset is None:
-            self.grasp_z_offset = cube_grasp_height(CUBE_GRASP_CLEARANCE)
+            self.grasp_z_offset = FRANKA_PAD_FACE_MID
         if self.grasp_ready_joint_pos is None:
             # The starting pose picks the IK branch, so it belongs to the approach rather than to the robot.
             self.grasp_ready_joint_pos = dict(
                 robot_profile(self.robot).ready_pose(self.grasp_approach)
             )
         if self.side_grasp_height is None:
-            self.side_grasp_height = cube_side_grasp_height()
+            self.side_grasp_height = cube_side_grasp_height(CUBE_SIZE)
 
-        # The grip width follows from the *object*, and this task's object is the cube the kit defines it for. Rebinding
-        # the `params` dicts rather than mutating them: they are class-level defaults, so an in-place edit would leak
-        # into every other instance of this config.
-        width = cube_grasp_width()
+        # The grip width follows from the *object*, and this task's object is 20 mm of box. Rebinding the `params` dicts
+        # rather than mutating them: they are class-level defaults, so an in-place edit would leak into every other
+        # instance of this config.
+        width = cube_grasp_width(CUBE_SIZE)
         # **And from whatever is inside the jaws**, which is a run's gel pads when it declares any: a jaw commanded to
         # `width` puts its pad's contact face `standoff` nearer the axis, so the endpoint that presses the cube by the
         # same amount is `width + standoff` (`pad_standoff`). The *base* is published so that a sheet a caller installs
