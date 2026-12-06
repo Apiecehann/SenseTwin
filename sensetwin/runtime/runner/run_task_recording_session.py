@@ -194,8 +194,14 @@ def _camera_isp_schema(
 ) -> dict[str, dict[str, Any]]:
     if not (keep_frames and built_views):
         return {}
+    # A recorded view is not always a camera: a pad's picture is its own
+    # renderer's and has no camera entity, so it carries no ISP — the same rule
+    # the lens schema states by skipping a view it has no lens for.
+    cameras = set(env.cfg.sensors.views)
     summaries: dict[str, dict[str, Any]] = {}
     for view in built_views:
+        if view not in cameras:
+            continue
         sensor = env.scene[camera_entity_name(view)]
         summary = isp_summary(getattr(sensor.cfg, "isp_cfg", None))
         if summary is not None:

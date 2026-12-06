@@ -101,7 +101,10 @@ class _WaveState:
             self.env,
             max_steps=self.args.max_steps,
             hooks=WaveHooks(
-                action=self.controller.act,
+                # Every controller's `act` takes the environment it steps — the
+                # protocol, the scripted expert and a policy adapter alike — so
+                # the hook is the call, not the bound method.
+                action=lambda: self.controller.act(self.env),
                 open_step=self._open_step,
                 before_step=self._capture_step,
                 after_step=self._commit_step,
