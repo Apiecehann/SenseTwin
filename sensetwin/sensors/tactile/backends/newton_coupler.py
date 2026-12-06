@@ -36,6 +36,7 @@ __all__ = [
     "pressable_bodies",
     "rigid_entry_solver_cfg",
     "vbd_particle_contact_buffer",
+    "vbd_rigid_contact_buffer",
 ]
 
 ENTRY_RIGID: str = "rigid"
@@ -123,6 +124,23 @@ def vbd_particle_contact_buffer(model: Any, minimum: int = 256) -> int:
     return max(int(minimum), int(getattr(model, "particle_count", 0) or 0))
 
 
+def vbd_rigid_contact_buffer(model: Any, minimum: int = 256) -> int:
+    """Returns the per-body **body-body** contact list a finalized model needs [-].
+
+    The sibling of :func:`vbd_particle_contact_buffer`, and it overflowed for the same reason: ``SolverVBD``'s
+    ``rigid_body_contact_buffer_size`` defaults to **64** per body and drops the rest, reporting "Per-body rigid contact
+    buffer overflowed 172 > 64" from inside the kernel. The demand is not a shape count — a **hydroelastic** pair writes
+    one contact per pressure facet, so one body against the table reaches **172** — which is why the bound here is the
+    model's own particle count rather than its shape count: no shape count describes a facet decomposition, and a
+    dropped entry is a contact that silently stops carrying load.
+
+    Measured on the cube-in-plate scene once its table took the hydroelastic model: 172 per body, against a default of
+    64, from a run whose plate then read 4.000 mm for 300 steps anyway — which is exactly why the overflow has to be
+    sized out rather than inferred from the outcome.
+    """
+    return max(int(minimum), int(getattr(model, "particle_count", 0) or 0))
+
+
 def rigid_entry_solver_cfg(solver_cfg: Any) -> Any:
     """Returns the rigid sub-solver config a coupled block carries, for the fields stated on it [-].
 
@@ -194,10 +212,12 @@ class _CouplerSeams:
         VBDSolverCfg = resolve_symbol("VBDSolverCfg")[0]
         cls._entry_solvers = {}
         capacity = vbd_particle_contact_buffer(model)
+        rigid_capacity = vbd_rigid_contact_buffer(model)
         for entry in getattr(solver_cfg, "entries", ()) or ():
             nested = getattr(entry, "solver_cfg", None)
             if isinstance(nested, VBDSolverCfg):
                 nested.rigid_body_particle_contact_buffer_size = capacity
+                nested.rigid_body_contact_buffer_size = rigid_capacity
 
         # The base refuses a run that reports contacts, because its own slots cannot answer one. This subclass
         # replaces that one slot, so the refusal describes a class that is not on this path; the flag is restored
