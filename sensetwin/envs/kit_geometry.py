@@ -124,7 +124,12 @@ def pad_standoff(specs: Sequence[Any]) -> float:
     return best
 
 
-def cube_grasp_width(size: tuple[float, float, float] = CUBE_SIZE, *, jaw_standoff: float = 0.0) -> float:
+def cube_grasp_width(
+    size: tuple[float, float, float] = CUBE_SIZE,
+    *,
+    press: float | None = None,
+    jaw_standoff: float = 0.0,
+) -> float:
     """Returns the gripper's closed endpoint for a cube [m, per jaw].
 
     The grip is set by how far past the object's surface the jaws are driven, so the width follows from the object: the
@@ -135,11 +140,19 @@ def cube_grasp_width(size: tuple[float, float, float] = CUBE_SIZE, *, jaw_stando
     stop this much further out for the pad to press the object by the same amount
     (:func:`pad_standoff` measures it). Zero is a bare finger, which is what a run without pads has.
 
+    **``press`` is a *strain* of the gel, so a family whose pad is not the kit's states its own.** The kit's 2 mm is
+    29 % of the 6.93 mm Taccel pad; the same 2 mm is 50 % of the 4 mm GelSight Mini, and at that depth the pad cannot
+    give the object anywhere to go — measured on the cube-in-plate family, the jaw carried **40-52 N** and the cube
+    was squeezed out of the grip. ``None`` keeps the kit's number.
+
     Args:
         size: The box's own ``(x, y, z)`` edge lengths [m]; see :func:`cube_origin_to_top`.
+        press: How far past the cube's surface each pad is driven [m], or ``None`` for
+            :func:`cube_grasp_interference` — the kit's own choice.
         jaw_standoff: How far the pads stand into the jaws' opening [m]; ``0`` for a bare finger.
     """
-    return cube_contact_radius(size) - cube_grasp_interference() + jaw_standoff
+    drive = cube_grasp_interference() if press is None else press
+    return cube_contact_radius(size) - drive + jaw_standoff
 
 
 def cube_top_grasp_straddles_mass(size: tuple[float, float, float] = CUBE_SIZE) -> bool:

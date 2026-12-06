@@ -28,8 +28,8 @@ from sensetwin.robots.franka import FRANKA_GRASP_READY_JOINT_POS, FRANKA_PAD_FAC
 from sensetwin.envs.appearance import AppearanceCfg, paint_entries, texture_entries
 from sensetwin.envs.cfg import ARM_JOINTS, GRIPPER_JOINTS, GRIPPER_OPEN_Q, CameraObsCfg, EpisodeCfg, ManipulationTaskCfg, TaskMetaCfg
 import sensetwin.envs.cube_plate.assets as plate_assets
-from sensetwin.envs.cube_plate.assets import CUBE_HALF_HEIGHT, CUBE_SIZE, PLATE_OFFSET_Y, CubePlateSceneCfg, plate_origin_to_top, plate_usable_radius
-from sensetwin.envs.kit import TABLE_BODY, TABLE_HEIGHT, VASE_BODY, cube_grasp_interference, cube_grasp_width, cube_side_grasp_height, pad_standoff
+from sensetwin.envs.cube_plate.assets import CUBE_GRASP_PRESS, CUBE_HALF_HEIGHT, CUBE_SIZE, PLATE_OFFSET_Y, CubePlateSceneCfg, plate_origin_to_top, plate_usable_radius
+from sensetwin.envs.kit import TABLE_BODY, TABLE_HEIGHT, VASE_BODY, cube_grasp_width, cube_side_grasp_height, pad_standoff
 import sensetwin.envs.mdp.observations as obs_mdp
 import sensetwin.envs.mdp.rewards as rew_mdp
 import sensetwin.envs.mdp.terminations as term_mdp
@@ -340,7 +340,7 @@ class CubePlateCfg(ManipulationTaskCfg):
         # The grip width follows from the *object*, and this task's object is 20 mm of box. Rebinding the `params` dicts
         # rather than mutating them: they are class-level defaults, so an in-place edit would leak into every other
         # instance of this config.
-        width = cube_grasp_width(CUBE_SIZE)
+        width = cube_grasp_width(CUBE_SIZE, press=CUBE_GRASP_PRESS)
         # **And from whatever is inside the jaws**, which is a run's gel pads when it declares any: a jaw commanded to
         # `width` puts its pad's contact face `standoff` nearer the axis, so the endpoint that presses the cube by the
         # same amount is `width + standoff` (`pad_standoff`). The *base* is published so that a sheet a caller installs
@@ -350,7 +350,7 @@ class CubePlateCfg(ManipulationTaskCfg):
         if self.grasp_closing_axis == "auto":
             self.grasp_closing_axis = "object" if (self.sensors.pads() and self.grasp_approach == "top") else "free"
         self.gripper_closed_q = width
-        self.grasp_press = cube_grasp_interference()
+        self.grasp_press = CUBE_GRASP_PRESS
         self.actions.gripper_action.closed_expr = {GRIPPER_JOINTS: width}
         self.rewards.grasp.params = {**self.rewards.grasp.params, "closed_q": width}
         self.configure_success()

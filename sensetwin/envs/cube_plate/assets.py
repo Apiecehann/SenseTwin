@@ -135,32 +135,45 @@ CUBE_SIDE: float = 0.025
 """Edge length of this family's cube [m], centred on its origin like every centred primitive here.
 
 **Not :data:`tasks.kit.CUBE_SIDE`, and the difference is not taste.** The kit's 60 mm cube is sized by the hand's
-*closed* range and lands exactly on it: 40 mm of travel per jaw is an 80 mm opening, the pads stand 10 mm into each
-jaw, and a 60 mm cube fills the remaining 60 mm — **0.00 mm of entry clearance a side**, so the jaws are touching the
-object at their own open limit and the close has no approach left to absorb a millimetre of misalignment. Measured on
-the 60 mm cube, the pads arrived on its upper edges rather than its faces and the cube rotated out of the grip.
+*closed* range: 40 mm of travel per jaw is an 80 mm opening, and the pads stand **4 mm** into each jaw (the GelSight
+Mini's own thickness), so a 60 mm cube leaves **6 mm of entry clearance a side** — the close has almost no approach left
+to absorb a millimetre of misalignment. Measured on the 60 mm cube, the pads arrived on its upper edges rather than its
+faces and the cube rotated out of the grip.
 
 This family asks the sensor's question instead — can a pad see the object whole — and the answer is the die's 25 mm:
 
-* **entry clearance 17.5 mm a side** at the open limit (80 mm of opening, 20 mm of pads), which is the room a top grasp
+* **entry clearance 23.5 mm a side** at the open limit (80 mm of opening, 8 mm of pads), which is the room a top grasp
   needs to come down *around* the object rather than into it;
-* **wider than the 17.56 mm pad face** by 3.72 mm a side, so the press lands on a face and not on an edge;
+* **wider than the 20 mm pad face** by 2.5 mm a side, so the press lands on a face and not on an edge;
 * **narrower than the 31.67 mm tactile picture** by 3.33 mm a side, so a pad photographs the whole footprint;
 * **15.6 g** at :data:`tasks.kit.OBJECT_DENSITY`, against the 60 mm cube's 216 g.
 
 **25 mm and not 20, and the bound is the grasp rather than the sensor.** The pads' face is centred on the object
-(:class:`CubePlateCfg`'s ``grasp_z_offset``), and its lower edge then hangs ``53.73 - 44.95 = 8.78 mm`` below the
-object's centre — so the cube's half-height *is* the pads' table clearance, plus or minus the arm's own settle.
-Measured on a 20 mm cube: the clearance is **1.22 mm**, the descend settles **1.35 mm** low, and the pads loaded the
-table at the bottom of the descend — the pad channel read 0.001-0.003 mm of squeeze with the jaws 40 mm open, which
-latched the close's contact gate (:data:`~controllers.scripted_grip.GRIPPER_CONTACT_FORCE`) and left it crawling at
+(:class:`CubePlateCfg`'s ``grasp_z_offset``), and the pad's own lower edge then hangs ``58.00 - 44.95 = 13.05 mm`` below
+the object's centre — so the cube's half-height decides how much gel hangs past its bottom, and the *table* is what that
+gel must clear. Measured on a 20 mm cube: the clearance is **1.22 mm**, the descend settles **1.35 mm** low, and the pads
+loaded the table at the bottom of the descend — the pad channel read **1-3 mm** of squeeze with the jaws 40 mm open,
+which latched the close's contact gate (:data:`~controllers.scripted_grip.GRIPPER_CONTACT_FORCE`) and left it crawling at
 0.05 mm a step from 38.6 mm, 20 mm short of the cube, so the lift happened with nothing in the jaws. At 25 mm the same
-trace reads 3.72 mm of clearance, no table contact, a fast close from 39.3 to 24.2 mm and a grasp that carries the cube
-off the table.
+trace reads 3.72 mm of clearance and no table contact.
 """
 
 CUBE_SIZE: tuple[float, float, float] = (CUBE_SIDE, CUBE_SIDE, CUBE_SIDE)
 """The cube's own ``(x, y, z)`` edge lengths [m]; see :data:`CUBE_SIDE`."""
+
+CUBE_GRASP_PRESS: float = 0.00075
+"""How far past the cube's surface each gel pad is driven at the grasp [m] — **0.75 mm, not the kit's 2 mm**.
+
+**The press is a strain of the gel, and this family's gel is 4 mm thick.** The kit's :data:`tasks.kit.GRASP_INTERFERENCE_SOLID`
+is 2 mm, which is 29 % of the 6.93 mm Taccel pad it was measured on; on the 4 mm ``gelsight_mini_pad_lattice`` the same
+2 mm is 50 %, and a pad squeezed by half its thickness has nowhere to put the object. Measured on this cube with the pads
+mounted: at 2 mm the jaw overshot to 3.2 mm and carried **40-52 N**, and the cube was **squeezed out** — it left the
+table **4.5 mm in one control step** and tilted **49°** in the hand over the lift. At 0.75 mm — the same **19 %** strain
+the kit's 1.3 mm is on the Taccel — the jaw stops on its endpoint with no overshoot, the pad reads **1.0 mm** of press,
+the cube is carried with its height under the tool **within 0.4 mm** through approach, lift, move and place, and
+tilts at most **15°**. The jaw's own contact sensor reads **0.00 N** at both presses, which is the pad carrying the
+object and not the finger.
+"""
 
 CUBE_HALF_HEIGHT: float = 0.5 * CUBE_SIDE
 """How far the cube's bottom sits below its origin [m]; the cube is centred on its origin."""
