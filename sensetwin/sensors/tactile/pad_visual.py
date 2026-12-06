@@ -3,14 +3,18 @@
 **A pad is physics before it is a picture, and until this module existed it was only physics.** A tactile entry states a
 *body* to glue its gel to and a frame in that body, and the scene builder turns the pair into a Warp soft body — a tet
 mesh the solver integrates, with no prim of its own. A stage renderer draws prims, so a run with pads drew the fingers and
-the object with the gel missing: the 10 mm of standoff plus the 5.9 mm of silicone read as a gap between a fingertip and
-whatever it was holding, which is indistinguishable from a floating object in a run that carries no pads at all.
+the object with the gel missing: the 4 mm of silicone read as a gap between a fingertip and whatever it was holding,
+which is indistinguishable from a floating object in a run that carries no pads at all.
 
-**What is drawn is the coat, at rest.** The mesh is a pad's coat surface — the triangles the sensor's camera reads
-(:meth:`PadRig.coat_surface`) — placed by the pad's own frame in the finger link and parented to that link, so it travels
-with the hand. It does **not** follow the gel's deformation: the renderer reads the stage's geometry when it opens it, and
-a pad compresses by the press, which is 1-2 mm of a 5.9 mm body. So a rendered grip shows where the pads *are*; the
-squeeze itself is what the pad tier's pictures are for.
+**What is drawn is the pad's whole surface, at rest** — its coat, its side walls and the mounting face, i.e. the closed
+boundary of the tets the solver integrates. The coat alone was the first draft and it was the wrong picture for the
+reason a pad exists: a coat is a *plane*, and a pad mounted on a jaw has that plane facing the object, so a scene camera
+sees it edge-on — a two-pixel line at the fingertip that reads as no pad at all. The slab is what a person recognises as
+a sensor, and its thickness is the standoff the jaw's grasp geometry is built on.
+
+The mesh does **not** follow the gel's deformation: the renderer reads the stage's geometry when it opens it, and a pad
+compresses by the press, which is 1 mm of a 4 mm body. So a rendered grip shows where the pads *are*; the squeeze itself
+is what the pad tier's pictures are for.
 
 **And it is a re-exported name rather than a hook inside the sensors.** The pads are a run's declaration and the stage is
 the environment's; this module takes both and writes one mesh per pad per environment, which is the whole of the
@@ -22,6 +26,8 @@ from __future__ import annotations
 from typing import Any, Sequence
 
 import numpy as np
+
+from sensetwin.sensors.tactile.pad_topology import boundary_faces
 
 __all__ = [
     "PAD_VISUAL_COLOUR",
@@ -43,7 +49,7 @@ PAD_MESH_NAME: str = "TactilePad"
 
 
 def pad_visual_mesh(spec: Any) -> tuple[np.ndarray, np.ndarray]:
-    """Returns a pad's coat surface as ``(points, triangles)`` in its **finger link's** frame [m].
+    """Returns a pad's surface as ``(points, triangles)`` in its **finger link's** frame [m].
 
     The pad's asset is stated in the pad's own frame — ``z = 0`` the contact face, ``+z`` into the finger — and the sensor
     entry states where that frame sits in the body (:attr:`TactileSensorCfg.frame`). Composing the two is the same
@@ -58,11 +64,10 @@ def pad_visual_mesh(spec: Any) -> tuple[np.ndarray, np.ndarray]:
     """
     rig = spec.rig()
     rest = np.asarray(rig.rest_vertices(), dtype=np.float64)
-    points, triangles = rig.coat_surface(rest.astype(np.float32))
     frame = np.asarray(spec.frame, dtype=np.float64)
-    points = np.asarray(points, dtype=np.float64) @ frame[:3, :3].T + frame[:3, 3]
-    centre = rest @ frame[:3, :3].T + frame[:3, 3]
-    return _outward(points, triangles, centre.mean(axis=0))
+    points = rest @ frame[:3, :3].T + frame[:3, 3]
+    triangles = boundary_faces(np.asarray(rig.mesh.tets, np.int64))
+    return _outward(points, triangles, rest.mean(axis=0) @ frame[:3, :3].T + frame[:3, 3])
 
 
 def _outward(points: np.ndarray, triangles: np.ndarray, centre: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
