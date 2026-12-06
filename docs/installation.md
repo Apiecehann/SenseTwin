@@ -45,6 +45,8 @@ Fetch external robot & scene sets once:
 .venv/bin/python -m sensetwin.assets verify franka_panda menagerie_robotiq embodied_robots embodied_room workbench_materials --digest
 ```
 
+`franka_panda` is upstream's flat Franka Panda asset from the Isaac 6.2 asset root: a 2 KB root layer over 12 payload files (7.35 MB total — bodies, instances, the shared geometry library, materials, and one physics layer per backend). The whole tree is required, because which physics layer a run reads is a spawn variant and not a different file: `sensetwin.robots.franka.FRANKA_SPAWN_VARIANTS` selects `Physics: mujoco`, the layer that carries the gripper's mimic constraint (see [physics.md](sim/physics.md)).
+
 Task-specific object sets (`cups`, `vase`, `embodied_bulb`, `embodied_eggs`, `embodied_fruit`, `embodied_table`, `tabletop_*`) can also be fetched on demand via `.venv/bin/python -m sensetwin.assets fetch <name>`.
 
 For a two-view RTX check, select `ovrtx` and the `lab-real2sim` scenery, then read both scene and wrist cameras. The process remains kitless: `omni`, `carb`, and `isaacsim` must not enter `sys.modules`.

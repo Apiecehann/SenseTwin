@@ -8,8 +8,9 @@ confusing spawn failure mid-scene.
 This module is the part of a manipulation scene that does **not** depend on which task is being run, and it exists
 because a second task family made the difference visible. What lives here:
 
-* **the robot** is upstream's Franka Panda, pointed at the cached ``panda_instanceable.usd``. It is the one asset a task
-  cannot synthesise, so it must be fetched once: ``python -m assets fetch franka_panda``.
+* **the robot** is upstream's Franka Panda, pointed at the cached ``franka_panda.usda`` and composed with
+  :data:`sensetwin.robots.franka.FRANKA_SPAWN_VARIANTS`. It is the one asset a task cannot synthesise, so it must be
+  fetched once: ``python -m assets fetch franka_panda``.
 * **the table** is a kinematic cuboid. It is deliberately given explicit collision properties: the spawner defaults
   every schema to ``None``, which means "do not add the API" — with ``None`` the table has no collider and the objects
   fall straight through it.
@@ -223,6 +224,10 @@ def bind_asset_paths(
     while building an *environment* fails immediately and actionably if the cache is empty. That split is why the
     painted object is stated as a flag: the object *is* a cache path, so a file states ``vase: true`` and the path is
     resolved here, at the first moment the cache may be touched.
+
+    **Only the path is rewritten.** Which physics payload and which colliders the asset is composed with is the
+    articulation config's own statement (:data:`sensetwin.robots.franka.FRANKA_SPAWN_VARIANTS`), so resolving the
+    cache can never silently change what a run simulates.
 
     Args:
         scene: The scene config to rewrite in place.

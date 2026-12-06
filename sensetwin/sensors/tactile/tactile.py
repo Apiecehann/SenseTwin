@@ -7,9 +7,9 @@ entity it becomes, and the one read that turns the model's particle buffer into 
 
 **The sensor is on the body, and that is where its prim is.** A pad has no prim of its own — it is not a USD shape of the
 scene, it is particles a callback added to the built model (``deps.newton_pad``) — so the entity's ``prim_path`` is the
-**body the pad is glued to**, which is what makes the sensor's environment count and its per-environment read the
-framework's own rather than a count this module invents. The pad's placement in that body is the entry's ``pos``/``rot``,
-in the body's frame, exactly as :class:`sensetwin.sensors.gel.PadSpec` states it.
+**body the pad is glued to, at any depth below the robot**, which is what makes the sensor's environment count and its
+per-environment read the framework's own rather than a count this module invents. The pad's placement in that body is the
+entry's ``pos``/``rot``, in the body's frame, exactly as :class:`sensetwin.sensors.gel.PadSpec` states it.
 
 **The read is lazy and it is what draws**, on the camera's own pattern (``docs/04-hardware`` §4): a sensor's ``data`` is
 filled when something asks for it, and nothing here renders on a schedule. What is *not* lazy is the **glue** — the gel is
@@ -827,10 +827,12 @@ class TactileKind(SensorKind):
         robot = str(context.get("robot_prim_path", "{ENV_REGEX_NS}/Robot"))
         spec = pad_spec(entry)
         grid = pad_grid(entry)
-        # Nested Robotiq / ALOHA finger links sit below intermediate USD scopes, whereas top-level
-        # Franka Panda links sit directly under `Robot/`. `TactileSensor` binds to its Newton VBD
-        # body by name via `deps.newton_pad.pads()`, so `prim_path` only provides per-env instance count.
-        prim_path = f"{robot}/{spec.bind}" if spec.bind.startswith("panda_") else robot
+        # The bound body is found **at any depth**, because an asset is free to nest its links: the flat Panda mounts
+        # every link under the previous one (`.../Robot/Geometry/panda_link0/.../panda_leftfinger`) where the Legacy
+        # asset's jaws sat directly under `Robot/`. `TactileSensor` binds to its Newton VBD body by name via
+        # `deps.newton_pad.pads()`, so `prim_path` only provides the per-environment instance count — and a count of
+        # zero is a pad whose readings no environment asked for.
+        prim_path = f"{robot}/.*{spec.bind}" if spec.bind.startswith("panda_") else robot
         return TactileSensorCfg(
             prim_path=prim_path,
             update_period=PAD_UPDATE_PERIOD if entry.update_period is None else float(entry.update_period),

@@ -1,7 +1,7 @@
 """Declarative manifests of the external asset files this framework needs.
 
 An asset is a *set* of files, not a file. Upstream's robot USDs are thin layers that reference per-link prop USDs and a
-material library, so a naive "download ``panda_instanceable.usd``" yields a robot that spawns as an empty prim. Every
+material library, so a naive "download ``franka_panda.usda``" yields a robot that spawns as an empty prim. Every
 set is therefore declared here in full, with the size each file must have, so a partial or truncated cache is caught
 before the simulator starts rather than as a confusing spawn failure.
 
@@ -41,9 +41,10 @@ __all__ = [
     "spec_names",
 ]
 
-NUCLEUS_ASSET_ROOT: str = "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0"
+NUCLEUS_ASSET_ROOT: str = "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2"
 """Nucleus asset root. Mirrors ``persistent.isaac.asset_root.cloud`` in upstream's ``apps/isaaclab.python.kit`` — read
-as a config file for the URL, never booted."""
+as a config file for the URL, never booted. ``tests/assets`` asserts the two agree, so an upstream release bump fails
+a test instead of 404-ing mid-run."""
 
 NUCLEUS_ISAACLAB_DIR: str = f"{NUCLEUS_ASSET_ROOT}/Isaac/IsaacLab"
 """Where upstream's own assets live (upstream calls this ``ISAACLAB_NUCLEUS_DIR``)."""
@@ -138,37 +139,57 @@ class AssetSpec:
         return f"{self.origin.rstrip('/')}/{file.relative_path.lstrip('/')}"
 
 
-_FRANKA_LEGACY = f"{NUCLEUS_ISAACLAB_DIR}/Robots/FrankaEmika/Legacy"
+_FRANKA_FLAT = f"{NUCLEUS_ISAACLAB_DIR}/Robots/FrankaEmika"
+"""The flat Panda tree: one root layer over the payloads it references."""
+
+_FRANKA_FILES: tuple[tuple[str, int, str], ...] = (
+    ("franka_panda.usda", 2096,
+     "eaf27723ba1934d792c6876679eb75491bdff944ad108d4e59734fa07dc65809"),
+    ("payloads/base.usda", 51610,
+     "17091b4d8e3136901541d497c0c8fe671a3192f5f4763e709193d477fc9618d0"),
+    ("payloads/robot.usda", 5328,
+     "060bd8bc6f47b6d57ef918d05629af36763998a275c5102bd4aa4540e0fcf15b"),
+    ("payloads/instances.usda", 36752,
+     "d151d980980479a03818fe6be4ba983a99b9a5482caa6de233d11fd5bd247726"),
+    ("payloads/instances_physx_hulls_clean.usda", 68529,
+     "50254bc251e240439ae5bcce491c8d84ef5eae6da21d6ff5115b113b368b0a4d"),
+    ("payloads/base_flat_primitives.usda", 13052,
+     "12d94dbad7b60dfa794d9717f9f82f311911f2b4ba0334ee89bb49168d4ca4e7"),
+    ("payloads/base_flat_hulls.usda", 6384,
+     "9cfd0feccf60022c9c1fd08c5d2e25035f4196f7ade03c2cecd0fc4bea21f4a2"),
+    ("payloads/geometries.usd", 7097437,
+     "c64f015a69302f5b277040fc54fc7addedab49c47e67d1b79f374414dd4e991b"),
+    ("payloads/materials.usda", 6716,
+     "3b87896947047adc23abafac72ccb113b26a32293645db8e755c51f2abe58b9b"),
+    ("payloads/Physics/mujoco.usda", 25544,
+     "82f363dd872bd8ca88847a76b1daf267fdace4095f6d505f3eb16acf49596f8d"),
+    ("payloads/Physics/physics.usda", 29884,
+     "0dc38454f02ea14d9ddd2437995fdc7c4a65634443cacdcc2a04e3de25655e00"),
+    ("payloads/Physics/physx.usda", 4452,
+     "cf5d9c127149518114dcdb84fac18ff89bb4700bb9aabe9e803114e85372f070"),
+)
+"""Every file of :data:`FRANKA`, as ``(path, size, sha256)``.
+
+**All three physics layers and both flat collider layers are declared, though one run reads one of each.** The
+``Physics`` and ``Colliders`` variants are a *config* choice (``robots.franka.FRANKA_SPAWN_VARIANTS``), and a variant
+whose layer is absent from the cache composes to an unreadable ``null layer`` rather than a clear cache error, so the
+set is declared once for every choice the framework can make and the switch between them stays one line.
+"""
 
 FRANKA: AssetSpec = AssetSpec(
     name="franka_panda",
     provenance=Provenance.NUCLEUS,
-    origin=_FRANKA_LEGACY,
+    origin=_FRANKA_FLAT,
     note=(
-        "Franka Panda with the parallel gripper — the asset upstream's `FRANKA_PANDA_CFG` points at. The root layer "
-        "is 8 KB; the links, fingers and the collision-mesh library it references are the other ~10.1 MB."
+        "Franka Panda with the parallel gripper, as upstream ships it today: a 2 KB root layer over a 7.35 MB payload "
+        "tree (bodies, instances, the shared geometry library, materials, and one physics layer per backend). The "
+        "`Physics: mujoco` layer is the one that carries the gripper's authored mimic constraint — the only mechanism "
+        "that moves the passive follower — so that is the variant a Newton consumer selects; the `physx` default "
+        "upstream declares is for its PhysX consumers. Its body tree nests each link under the previous one, which is "
+        "why a body is addressed by name throughout the framework and never by a fixed path."
     ),
-    files=(
-        AssetFile("panda_instanceable.usd", 8038, "7f5a0c0aa6760cfbd348e08bc464d4b94341f027f51c2d9e42406ceefcc7787f"),
-        AssetFile("Materials/Materials.usd", 4696, "163ad21137370dfa8f8fda6337fa5a84aab3b7dbcdd134c91792239272c33691"),
-        AssetFile(
-            "Props/instanceable_collision_meshes.usd",
-            117851,
-            "e2d053fdd789ea000f04c243d2323167038a4aa0883a9e418c92d936c771417e",
-        ),
-        AssetFile("Props/panda_hand.usd", 686170, "9bead1ccc72d702d333074ae30e5352f4328290e7e64dbf072696f052ba12a90"),
-        AssetFile("Props/panda_leftfinger.usd", 67826, "53725ac396c13d8f90960780626c00ef05acdf1d1a6043f7bd7bd879750e6270"),
-        AssetFile("Props/panda_link0.usd", 2153139, "4b46e614cf37f745ef5f8212137ac6af06aaef34b3858ae02f2f67d2f2c988a7"),
-        AssetFile("Props/panda_link1.usd", 500792, "9f3f8b7d980865d2023ead815fd2faed9727af533959077b5700e28f6242187b"),
-        AssetFile("Props/panda_link2.usd", 500827, "f05fd2f8ce2533f06bb6b5bf916a0e8e8b151e5d1f58e270ce5617507590b27e"),
-        AssetFile("Props/panda_link3.usd", 866703, "bf5b30913f51811cd7f772651d25ead0f48ed37d994a25c9fbccb38c8479dbf8"),
-        AssetFile("Props/panda_link4.usd", 866704, "9dc792ca5a4fc5506cec8b7be83332d121727c0f32e3b133ad5a8478ab6a10e0"),
-        AssetFile("Props/panda_link5.usd", 778056, "4b67be8b886c6705455b389ce6be7d710c75187397a8607381f1515c7b1e626c"),
-        AssetFile("Props/panda_link6.usd", 2271655, "ca05c47f20b3711dea3a36aa27c70d9047ce8fbdf5945eb2fbdb4069cd76308c"),
-        AssetFile("Props/panda_link7.usd", 1253697, "2f18324e59305650cf650d24d37e5bbe04e8f7e781da6e309105f6ec99840e0f"),
-        AssetFile("Props/panda_rightfinger.usd", 67865, "c156a8aa36191c5debacb1048fd17a0d6d1939403d936db2235c8fd4ebcec926"),
-    ),
-    root_layers=("panda_instanceable.usd",),
+    files=tuple(AssetFile(*row) for row in _FRANKA_FILES),
+    root_layers=("franka_panda.usda",),
 )
 
 _CUP_SIZES: dict[str, tuple[int, str]] = {

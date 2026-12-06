@@ -29,6 +29,20 @@ The recorded body is Warp work only: solver kernels, post-actuator hooks, and th
 
 The coupled tiers keep the manager's own capture window because the window affects their readings: the vendored manager cloth still runs, and the two SenseTwin coupler subclasses a pad and a soft specimen run. Each is listed in `newton_capture._KEEP_ITS_OWN_WINDOW`, so the relaxed non-blocking window is given to every other manager and never to them.
 
+## Robot Asset Physics Payload
+
+A robot asset's *variant selection* is part of the physics, not of its appearance. The Panda is spawned as upstream's flat tree with `sensetwin.robots.franka.FRANKA_SPAWN_VARIANTS` — `Physics: mujoco`, `Colliders: primitives` — and the `Physics` variant is what decides how the gripper closes.
+
+```mermaid
+flowchart LR
+  CFG["FRANKA_SPAWN_VARIANTS<br/>Physics: mujoco, Colliders: primitives"] --> USD["franka_panda.usda + payloads/"]
+  USD --> MJC["payloads/Physics/mujoco.usda<br/>mimic equality, finger drive 350/10, armature 0.1"]
+  MJC --> MODEL["Newton model<br/>7 arm dofs + 2 finger dofs, equality_constraint_count = 1"]
+  MODEL --> CTRL["scripted control: arm gains 400/80, follower moved by the constraint"]
+```
+
+Newton has no mimic concept of its own. The Panda's follower jaw (`panda_finger_joint2`) has no drive; it is moved by an equality constraint authored in the `mujoco` payload, so a run that composes the asset's declared `physx` default leaves that jaw free. Measured on this stack with two gel pads and a 0.04 m open command: on `physx` the follower read 0.0001-0.038 m, the pads closed to a **36 mm** gap and one of them pressed the grasped cube's top face; on `mujoco` both joints hold 0.0399999 and the pads stay **75.6 mm** apart. The same payload brings the finger drive (350/10) and a joint armature of 0.1 kg·m²; the arm's own gains stay this project's (400/80, `FRANKA_SCRIPTED_STIFFNESS`), because its actuator group states them explicitly.
+
 ## Contact Model And Coupling
 
 The physics block uses Newton's collision pipeline with the hydroelastic SDF model. A compliant pad contact is a distributed pressure face rather than a point, and the project's grasp measurements use this path.
