@@ -198,7 +198,10 @@ class ManipulationTaskCfg(ManipulationPostInit, ManagerTaskCfg):
     The support under a placed object: the object-table, plate-table and object-object pairs are single point contacts
     whose spring this is (the pad-object pairs are hydroelastic, so the grasp does not read it). Newton's own default is
     2500 N/m, under which the *static* sag of a 0.22 kg object is 0.85 mm and a placed cube sinks millimetres into its
-    support before the solver pushes back — see the measurement in ``docs/02-tasks`` §9.2.
+    support before the solver pushes back — see the measurement in ``docs/02-tasks`` §9.2. **A family whose objects are
+    not all boxes cannot use a point contact for their support at all** — a cylinder's narrow phase against the table
+    returns one point that carries no moment, which is why the cube-in-plate family flags the table through
+    :attr:`~tasks.cube_plate.assets.HYDROELASTIC_BODIES` and this spring does not reach its objects.
     """
 
     contact_kd: float = CONTACT_KD

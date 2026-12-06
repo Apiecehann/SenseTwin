@@ -29,7 +29,7 @@ from typing import Any
 
 from sensetwin.sim.backends import UsdPhysicsCollisionCfg, ColouredCylinderCfg, MassCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg, configclass
 from sensetwin.sensors.tactile.contact import FINGER_BODIES
-from sensetwin.envs.kit import CUBE_SIDE, TABLE_HEIGHT, TaskSceneCfg, contact_material, cube_object_cfg
+from sensetwin.envs.kit import CUBE_SIDE, TABLE_BODY, TABLE_HEIGHT, TaskSceneCfg, contact_material, cube_object_cfg
 
 __all__ = [
     "CONTACT_DIMENSION_BODIES",
@@ -128,14 +128,33 @@ the material, and a plate that weighs what the cube weighs is one the placement 
 CUBE_HALF_HEIGHT: float = 0.5 * CUBE_SIDE
 """How far the cube's bottom sits below its origin [m]; the cube is centred on its origin."""
 
-HYDROELASTIC_BODIES: tuple[str, ...] = (*FINGER_BODIES, *OBJECT_NAMES)
+HYDROELASTIC_BODIES: tuple[str, ...] = (*FINGER_BODIES, *OBJECT_NAMES, TABLE_BODY)
 """The bodies whose colliders take Newton's hydroelastic contact model, as body-label substrings.
 
-The two pads and both objects, and **nothing else, deliberately** — the same decision the cup family makes, and for the
-same reason: Newton takes the hydroelastic path only for a pair whose *both* shapes are flagged, so this list is a list
-of contact pairs. It turns the pad-cube pair compliant, which is what the grasp needs (a point contact cannot carry a
-moment, so the cube pivots about it whatever the friction is), and leaves object-table, object-object, object-arm and
-pad-table on the point-contact path they have always been on.
+The two pads, both objects **and the table**. Newton takes the hydroelastic path only for a pair whose *both* shapes are
+flagged, so this list is a list of contact pairs: pad-cube (the grasp), and cube-table and plate-table (the support).
+
+**The table is the entry this list was missing, and the symptom was the plate flying off a table nothing touched.**
+A point contact cannot carry a moment, which the grasp half of this docstring has always said; what was not noticed is
+that it cannot carry the *disc* either. The plate is a **cylinder** (*GeoType.CYLINDER*, this scene's only non-box
+collider), and a cylinder's narrow phase against the table's box returns the single deepest point per step — measured
+on the built model, one contact carrying **0.00 N** while the plate sat at exactly its spawn height, against the four
+the cube's box gets. A disc balanced on one point is a knife edge: the same binary, the same seed and the same
+``PYTHONHASHSEED`` ran the plate to **4.000 mm for 100 steps** in one process and to **2.12 mm at step 60, 168.6 mm at
+step 80** in another, while the cube's own trace agreed to **0.01 mm** in both. Once the plate leaves, the wandering
+contact stops being generated at all and it falls through the 50 mm table at **-45 m/s**. The counterfactual fixes the
+diagnosis and not the symptom: spawning the plate as a box makes it stable (**2.9-3.1 mm** over 300 steps) but deletes
+the cylinder, and a world that cannot rest a cylinder on a table is not a simulation of this one.
+
+With the table flagged, the same 300-step episode reads the plate at **4.000 mm and 0.000 m/s for every step**, and the
+cube resting at **30.00 mm** instead of sagging 0.35-2 mm, because its 2.1 N now goes into a pressure manifold rather
+than into four points of a 2500 N/m spring. The grasp improves for the same reason: the pads' press rises from
+**0.41-0.68 mm** of the commanded 2 mm to **1.05-1.89 mm**, since the cube no longer sinks away from the close.
+
+**What moves out of the point-contact path, and what it costs.** :attr:`~tasks.cfg.ManipulationTaskCfg.contact_ke` and
+``contact_kd`` were the support's spring and are now inert for object-table and plate-table in this family (they still
+carry object-object, object-arm and pad-table). Object-object is untouched: only the pairs this list names get the
+model, and the table's presence does not put two objects in it.
 """
 
 CONTACT_DIMENSION_BODIES: tuple[str, ...] = OBJECT_NAMES
