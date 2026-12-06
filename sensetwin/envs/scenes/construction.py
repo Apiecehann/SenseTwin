@@ -268,6 +268,19 @@ class _SceneBuild:
             # missing — which the sensor reports as a pad at rest, i.e. a black panel (`deps.newton_pad.place_pads`).
             # Seating is verified, so a pad that does not land on its frame stops here.
             place_pads()
+        if self._pad_specs and self._stage_views:
+            # **The pads as geometry, which they were not.** A pad is a Warp soft body glued to a body: it has no prim,
+            # so a stage renderer drew the fingers round a hole the size of the standoff plus the gel, and a grasp in
+            # that frame is indistinguishable from an object floating between fingers that never touch it. Written
+            # here rather than at a camera's first frame because a prim-reading backend exports the stage once and
+            # draws that export (`sensetwin.sensors.vision.stage_reload`), so geometry authored after it is not in any
+            # frame; written only for a run whose cameras read the stage, because the tracer's own frames never look at
+            # a prim at all.
+            from isaaclab.sim.utils import get_current_stage
+
+            from sensetwin.sensors.tactile.pad_visual import author_pad_visuals
+
+            self.pad_visual_paths = author_pad_visuals(get_current_stage(), self._pad_specs)
         # The cameras' lenses, installed *after* the scene built them and before anything renders. A camera's config
         # authors the prim; the lens is what the frames are actually drawn through, and the two are one decision split
         # across two moments, so this is where they are joined (`sensetwin.sensors.camera.install_stated_lens`). Resolved
