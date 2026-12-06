@@ -325,9 +325,15 @@ def lab_real2sim_entries(
                     # Landscape 160x120 GelSight Mini: col0=sgn*Y_body (along finger), col1=sgn*X_body, col2=-Z_body (into finger)
                     rot = (s45, s45 * sgn, 0.0, 0.0)
             else:
-                # Franka Panda Hand
+                # Franka Panda Hand. The quarter turn lays a pad's face on a jaw; the extra half turn **about the
+                # finger's long axis** is what the flat asset needs, because its finger frames are rolled half a turn
+                # about that axis against the Legacy frames this mount was fitted on. Without it both pads faced
+                # *outward* and the cube pressed their mounting faces — measured, the contact normal's dot with the
+                # direction across the jaws was −0.998 on both, and the right jaw's press read 0.000 while the left
+                # read 0.4 mm. With it, both read +0.998 and both jaws carry a load. `(0, ±s45, 0, −s45)` is that
+                # product, (x, y, z, w).
                 pos = (0.0, 0.0, 0.046)
-                rot = (-s45, 0.0, 0.0, s45) if is_left else (s45, 0.0, 0.0, s45)
+                rot = (0.0, s45, 0.0, -s45) if is_left else (0.0, -s45, 0.0, -s45)
 
             serial = ("OG000846" if is_left else "OG001512") if is_xense else ""
             entries.append(
