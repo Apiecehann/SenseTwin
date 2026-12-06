@@ -165,6 +165,7 @@ class _SceneBuild:
             self._pad_handle = bind_pads(
                 self._pad_specs,
                 joint_positions=init_joints,
+                coupling=cfg.sensors.pad_coupling,
             )
         self.hydroelastic = bool(getattr(cfg, "hydroelastic_grasp", False))
         """Whether this environment asked the pads and objects for a compliant contact model."""

@@ -177,11 +177,32 @@ def _upgrade_box_like_convex_meshes_for_soft_pads(builder: Any) -> None:
             print(f"[VBD-PAD] Upgraded {lbl} -> analytic GeoType.BOX half={half.round(5).tolist()} center={center.round(5).tolist()}", flush=True)
 
 
+def _enable_particle_collision(builder: Any) -> int:
+    """Marks every colliding shape as a particle contact partner; returns how many it changed [-].
+
+    ``SolverCoupledADMM`` discovers rigid-particle contacts by filtering on ``ShapeFlags.COLLIDE_PARTICLES``, and a
+    USD-imported scene sets only ``COLLIDE_SHAPES``. Without this the ADMM route builds, steps and never couples the
+    pad: a grasp that silently does nothing. The pad's own articulation is exempted *after* this call by
+    :func:`clear_particle_collision`, which is why this runs before the per-pad loop.
+    """
+    ShapeFlags = resolve_symbol("ShapeFlags")[0]
+    collide = int(ShapeFlags.COLLIDE_SHAPES)
+    particles = int(ShapeFlags.COLLIDE_PARTICLES)
+    changed = 0
+    flags = list(getattr(builder, "shape_flags", []) or [])
+    for index, value in enumerate(flags):
+        if int(value) & collide and not int(value) & particles:
+            builder.shape_flags[index] = int(value) | particles
+            changed += 1
+    return changed
+
+
 def add_pads_to_builder(
     builder: Any,
     specs: Sequence[PadSpec],
     *,
     device: str | None = None,
+    particle_contacts: bool = False,
 ) -> dict[str, tuple[GelPad, ...]]:
     """Adds one soft body per pad per world to a **populated, unfinalized** builder.
 
@@ -193,6 +214,8 @@ def add_pads_to_builder(
         builder: A :class:`newton.ModelBuilder` the scene has already been added to.
         specs: The pads to add, one per sensor entry, in the run's order.
         device: The warp device the pieces that follow a body are uploaded to; ``None`` for the physics manager's own.
+        particle_contacts: Whether the shapes a pad meets must be marked for ADMM's particle-contact discovery; see
+            :func:`_enable_particle_collision`. The proxy route does not read the flag, so only the ADMM route states it.
 
     Returns:
         The pads by name, one tuple per world, in world order.
@@ -203,6 +226,9 @@ def add_pads_to_builder(
             mismatch is refused here where the name is still the only thing that is wrong.
     """
     import warp as wp
+
+    if particle_contacts:
+        _enable_particle_collision(builder)
 
     target = device if device is not None else resolve_symbol("PhysicsManager")[0].get_device()
     worlds = tuple(range(int(builder.world_count))) or (-1,)

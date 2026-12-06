@@ -132,7 +132,12 @@ def pads() -> dict[str, tuple[GelPad, ...]]:
     return dict(_REGISTRY)
 
 
-def bind_pads(specs: Sequence[PadSpec], *, joint_positions: Mapping[str, float] | None = None) -> "CallbackHandle":
+def bind_pads(
+    specs: Sequence[PadSpec],
+    *,
+    joint_positions: Mapping[str, float] | None = None,
+    coupling: str = PAD_COUPLING_PROXY,
+) -> "CallbackHandle":
     """Registers a run's pads on the physics manager's events, **once**.
 
     Called before the simulation starts — the environment does it at the top of its constructor, which is the last point
@@ -151,6 +156,8 @@ def bind_pads(specs: Sequence[PadSpec], *, joint_positions: Mapping[str, float] 
         specs: The pads to add, one per sensor entry, in the run's order.
         joint_positions: The joint positions this run starts from, by name expression [rad or m], or ``None``; see
             :func:`initial_joints` for why a run with pads has to state them.
+        coupling: The pad coupling this run states, one of :data:`PAD_COUPLINGS`; the ADMM route needs its pressed
+            shapes marked for particle-contact discovery, and the proxy route does not read that flag.
 
     Returns:
         The handle of the ``MODEL_INIT`` callback, already deregistered once the model has been built.
@@ -170,7 +177,13 @@ def bind_pads(specs: Sequence[PadSpec], *, joint_positions: Mapping[str, float] 
         _PLACED.clear()
         builder = current_builder()
         initial_joints(builder, joint_positions or {})
-        _REGISTRY.update(add_pads_to_builder(builder, specs))
+        _REGISTRY.update(
+            add_pads_to_builder(
+                builder,
+                specs,
+                particle_contacts=coupling == PAD_COUPLING_COUPLED,
+            )
+        )
 
     def on_physics_ready(_payload: Any = None) -> None:
         """Writes the contact the pads share and starts following their bodies, then unregisters this half."""

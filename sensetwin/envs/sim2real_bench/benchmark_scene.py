@@ -108,7 +108,7 @@ def _bind_pads(cfg: Any) -> None:
             cfg.sim.physics,
             coupling=cfg.sensors.pad_coupling,
         )
-    bind_pads(specs)
+    bind_pads(specs, coupling=cfg.sensors.pad_coupling)
 
 
 def _entities(task: Any, variant_id: int) -> dict[str, Any]:
