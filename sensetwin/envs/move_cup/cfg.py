@@ -41,7 +41,7 @@ import sensetwin.envs.mdp.observations as obs_mdp
 import sensetwin.envs.mdp.rewards as rew_mdp
 import sensetwin.envs.mdp.terminations as term_mdp
 from sensetwin.envs.mdp.actions import GripperWidthActionCfg
-from sensetwin.envs.kit import BAR_GRASP_CLEARANCE, CUBE_GRASP_CLEARANCE, DIE_GRASP_CLEARANCE, GRASP_INTERFERENCE_SOLID, ROD_GRASP_CLEARANCE, TABLE_BODY, VASE_BODY, cube_contact_height, cube_contact_radius, cube_grasp_interference
+from sensetwin.envs.kit import BAR_GRASP_CLEARANCE, CUBE_GRASP_CLEARANCE, DIE_GRASP_CLEARANCE, GRASP_INTERFERENCE_SOLID, PAD_STANDOFF_AXIS, ROD_GRASP_CLEARANCE, TABLE_BODY, VASE_BODY, cube_contact_height, cube_contact_radius, cube_grasp_interference, pad_standoff
 from sensetwin.envs.move_cup.assets import BOX_MODES, CUP_COLORS, CUP_RADIUS, GRASP_INTERFERENCE, REFERENCE_CUP_SIDE_GRASP_HEIGHT, SOLID_MODES, TABLE_HEIGHT, CupSpawnMode, MoveCupSceneCfg, bind_sensors, build_cup_objects, cup_box_size, cup_grasp_height, cup_origin_to_top, cup_rod_size, cup_side_grasp_height
 
 __all__ = [
@@ -56,6 +56,6 @@ __all__ = [
     "TerminationsCfg",
 ]
 
-from sensetwin.envs.move_cup.cfg_grasp import GRASP_HAND_CLEARANCE, GRIPPER_CLOSED_Q, GRIPPER_CLOSE_STEP, PAD_STANDOFF_AXIS, cup_contact_height, cup_contact_radius, cup_grasp_interference, cup_grasp_width, pad_standoff
+from sensetwin.envs.move_cup.cfg_grasp import GRASP_HAND_CLEARANCE, GRIPPER_CLOSED_Q, GRIPPER_CLOSE_STEP, cup_contact_height, cup_contact_radius, cup_grasp_interference, cup_grasp_width
 from sensetwin.envs.move_cup.cfg_mdp import _MDP, ObservationsCfg, PolicyObsCfg, PrivilegedObsCfg, RewardsCfg, TerminationsCfg
 from sensetwin.envs.move_cup.cfg_task import MoveCupCfg, MoveCupPlayCfg, MoveCupTactileCfg

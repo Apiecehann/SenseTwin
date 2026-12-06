@@ -29,7 +29,7 @@ from sensetwin.envs.appearance import AppearanceCfg, paint_entries, texture_entr
 from sensetwin.envs.cfg import ARM_JOINTS, GRIPPER_JOINTS, GRIPPER_OPEN_Q, CameraObsCfg, EpisodeCfg, ManipulationTaskCfg, TaskMetaCfg
 import sensetwin.envs.cube_plate.assets as plate_assets
 from sensetwin.envs.cube_plate.assets import CUBE_HALF_HEIGHT, PLATE_OFFSET_Y, CubePlateSceneCfg, plate_origin_to_top, plate_usable_radius
-from sensetwin.envs.kit import CUBE_GRASP_CLEARANCE, TABLE_BODY, TABLE_HEIGHT, VASE_BODY, cube_grasp_height, cube_grasp_interference, cube_grasp_width, cube_side_grasp_height
+from sensetwin.envs.kit import CUBE_GRASP_CLEARANCE, TABLE_BODY, TABLE_HEIGHT, VASE_BODY, cube_grasp_height, cube_grasp_interference, cube_grasp_width, cube_side_grasp_height, pad_standoff
 import sensetwin.envs.mdp.observations as obs_mdp
 import sensetwin.envs.mdp.rewards as rew_mdp
 import sensetwin.envs.mdp.terminations as term_mdp
@@ -333,6 +333,12 @@ class CubePlateCfg(ManipulationTaskCfg):
         # the `params` dicts rather than mutating them: they are class-level defaults, so an in-place edit would leak
         # into every other instance of this config.
         width = cube_grasp_width()
+        # **And from whatever is inside the jaws**, which is a run's gel pads when it declares any: a jaw commanded to
+        # `width` puts its pad's contact face `standoff` nearer the axis, so the endpoint that presses the cube by the
+        # same amount is `width + standoff` (`pad_standoff`). The *base* is published so that a sheet a caller installs
+        # after this runs — every collection run's — is still honoured: `bind_grasp_width` composes the two at build time.
+        self.grasp_width_base = width
+        width += pad_standoff(self.sensors.pads())
         if self.grasp_closing_axis == "auto":
             self.grasp_closing_axis = "object" if (self.sensors.pads() and self.grasp_approach == "top") else "free"
         self.gripper_closed_q = width

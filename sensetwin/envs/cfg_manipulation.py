@@ -87,6 +87,16 @@ class ManipulationTaskCfg(ManipulationPostInit, ManagerTaskCfg):
     # ---- gripper ----------------------------------------------------------------------------------------
     gripper_closed_q: float = cube_grasp_width()
     gripper_open_q: float = GRIPPER_OPEN_Q
+    grasp_width_base: float | None = None
+    """The grasp width the task's object alone asks for, before any gel pad narrows it [m, per jaw]; ``None`` unauthored.
+
+    A family whose grasps may carry pads publishes this in its ``__post_init__``, and
+    :func:`sensetwin.envs.kit_binding.bind_grasp_width` adds the pads' own standoff to it once the run's sensor sheet is
+    **final** — which is not the same moment as ``__post_init__``: a caller that installs its own sheet after building
+    the config (every collection run does) is invisible to the family, and the 60 mm cube was commanded to a jaw width
+    8 mm past what its pads could reach for exactly that reason. ``None`` means the family derives its own width and
+    nothing is re-derived for it.
+    """
     grasp_press: float = 0.0
     """How far past the object's outer surface each pad is commanded to stop [m, per side]; ``0`` until derived.
 

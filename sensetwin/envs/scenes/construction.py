@@ -146,6 +146,13 @@ class _SceneBuild:
         ``MODEL_INIT`` window (``deps.newton_pad``), which is a window the scene builder closes. A run with no tactile
         entry has none and registers nothing.
         """
+        # The grasp width is a *task* number and the pads are a *run* declaration, so the two only meet here — and the
+        # close's endpoint is what they decide together (``bind_grasp_width``). Before this, a run that installed its
+        # own sensor sheet after building the config was commanded to the bare finger's width with 10 mm of gel in the
+        # jaws.
+        from sensetwin.envs.robot_binding import bind_grasp_width
+
+        bind_grasp_width(cfg)
         if self._pad_specs:
             # Ensure the physics solver integrates VBD soft-body particles even when tactile entries were
             # configured after `cfg.__post_init__()` (e.g. via `lab_real2sim_entries(...)` in tools/scripts).

@@ -15,9 +15,9 @@ from sensetwin.robots.franka import FRANKA_GRASP_READY_JOINT_POS, FRANKA_SIDE_RE
 from sensetwin.envs.appearance import AppearanceCfg, paint_entries, texture_entries
 from sensetwin.envs.cfg import EpisodeCfg, GRIPPER_JOINTS, TaskMetaCfg
 from sensetwin.envs.cfg_manipulation import ManipulationTaskCfg
-from sensetwin.envs.kit import BAR_GRASP_CLEARANCE, CUBE_GRASP_CLEARANCE, DIE_GRASP_CLEARANCE, ROD_GRASP_CLEARANCE, TABLE_BODY, VASE_BODY
+from sensetwin.envs.kit import BAR_GRASP_CLEARANCE, CUBE_GRASP_CLEARANCE, DIE_GRASP_CLEARANCE, ROD_GRASP_CLEARANCE, TABLE_BODY, VASE_BODY, pad_standoff
 from sensetwin.envs.move_cup.assets import CUP_COLORS, CupSpawnMode, MoveCupSceneCfg, build_cup_objects, cup_grasp_height, cup_origin_to_top, cup_side_grasp_height
-from sensetwin.envs.move_cup.cfg_grasp import GRASP_HAND_CLEARANCE, cup_grasp_interference, cup_grasp_width, pad_standoff
+from sensetwin.envs.move_cup.cfg_grasp import GRASP_HAND_CLEARANCE, cup_grasp_interference, cup_grasp_width
 from sensetwin.envs.move_cup.cfg_mdp import ObservationsCfg, RewardsCfg, TerminationsCfg
 
 

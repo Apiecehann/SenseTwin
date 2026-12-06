@@ -1,12 +1,18 @@
 """The geometry a task derives from an object's own size: where a grasp closes and how wide the jaws end.
 
 Every helper here reads one dimension out of a box's ``(x, y, z)`` and answers a question a task config asks — the
-height of the top above the origin, the height a top or a side grasp closes at, the radius the pads close around, and
-the width the jaws stop at. They are separate from :mod:`tasks.kit_objects` because a task *config* reads these while
-an asset builder reads the spawners, and the measured numbers themselves are quoted by ``docs/``.
+height of the top above the origin, the height a top or a side grasp closes at, the radius the pads close around, the
+width the jaws stop at, and how much narrower a pair of gel pads makes that width. They are separate from
+:mod:`tasks.kit_objects` because a task *config* reads these while an asset builder reads the spawners, and the measured
+numbers themselves are quoted by ``docs/``.
 """
 
 from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+
+import numpy as np
 
 from sensetwin.envs.kit_objects import CUBE_SIZE, GRASP_INTERFERENCE_SOLID, SIDE_GRASP_TABLE_MARGIN
 from sensetwin.envs.kit_scene import TABLE_HEIGHT
@@ -75,16 +81,65 @@ def cube_grasp_interference() -> float:
     return GRASP_INTERFERENCE_SOLID
 
 
-def cube_grasp_width(size: tuple[float, float, float] = CUBE_SIZE) -> float:
+PAD_STANDOFF_AXIS: int = 1
+"""Which axis of a jaw's own frame a gel pad stands off along [-]: ``y``.
+
+Measured rather than assumed: the left finger's collision meshes span ``-0.13 .. +26.4`` mm on that axis of their own
+link frame and the right finger's are the mirror of them, so ``y`` is the closing direction and ``y = 0`` is the face a
+pad is glued to. What the standoff decides is how much narrower the grip gets, which is the number below.
+"""
+
+
+def pad_standoff(specs: Sequence[Any]) -> float:
+    """Returns how far a run's gel pads stand off the jaw faces [m], or ``0`` for a run with none.
+
+    The pads are *inside* the jaws, so they narrow the grip: a jaw commanded to a distance ``q`` from the closing axis
+    puts its pad's contact face at ``q - standoff``, and the endpoint that presses an object of radius ``R`` by ``press``
+    is therefore ``R - press + standoff`` rather than ``R - press``. Left out, a run with pads presses a cup by the whole
+    thickness of both pads — measured on the shipped pair, 13.85 mm of interference, which throws the cup out of the
+    grasp and ends the episode.
+
+    **Every grasp with pads needs this term, and the cube family did not have it.** Measured on the 60 mm cube: with the
+    term left out the jaws were commanded to ``30 - 2 = 28 mm``, which puts the pads' faces **12 mm** inside the cube
+    (the 2 mm press the task means, plus this standoff); the fingers cannot get there, and with the close's ramp allowed
+    to run its full length they jammed against the cube and the servo wound up to **1-3.5 kN**. Its own ramp also
+    stopped short — truncated by a crawl the pad channel had latched, see ``GRIPPER_CRAWL_MARGIN`` — at **36.1 mm**,
+    which reads **0.26 mm** of the commanded 2 mm into the gel, and the cube slid through the grip at **0.7x** the
+    hand's speed and was lost. With the term, the endpoint is **38 mm**, the jaws reach it exactly (no servo error), and
+    the same cycle carries the cube through the whole lift.
+
+    Args:
+        specs: The run's pads, from ``SensorsCfg.pads()``.
+
+    Returns:
+        The largest standoff of any pad [m], which is also the reduction in the grasp's half-width.
+    """
+    best = 0.0
+    for spec in specs:
+        if not getattr(spec, "bind", ""):
+            continue
+        frame = spec.frame
+        vertices = np.asarray(spec.rig().mesh.vertices, dtype=np.float64) @ frame[:3, :3].T + frame[:3, 3]
+        best = max(best, float(np.abs(vertices[:, PAD_STANDOFF_AXIS]).max()))
+    return best
+
+
+def cube_grasp_width(size: tuple[float, float, float] = CUBE_SIZE, *, jaw_standoff: float = 0.0) -> float:
     """Returns the gripper's closed endpoint for a cube [m, per jaw].
 
     The grip is set by how far past the object's surface the jaws are driven, so the width follows from the object: the
     radius the pads close around, less the press a solid object can take.
 
+    **``jaw_standoff`` is the pads' own thickness**, because the width is a *jaw* position and the surface that presses
+    is not the jaw's: a pad mounted on the jaw's face puts its contact face this much nearer the axis, so the jaw has to
+    stop this much further out for the pad to press the object by the same amount
+    (:func:`pad_standoff` measures it). Zero is a bare finger, which is what a run without pads has.
+
     Args:
         size: The box's own ``(x, y, z)`` edge lengths [m]; see :func:`cube_origin_to_top`.
+        jaw_standoff: How far the pads stand into the jaws' opening [m]; ``0`` for a bare finger.
     """
-    return cube_contact_radius(size) - cube_grasp_interference()
+    return cube_contact_radius(size) - cube_grasp_interference() + jaw_standoff
 
 
 def cube_top_grasp_straddles_mass(size: tuple[float, float, float] = CUBE_SIZE) -> bool:

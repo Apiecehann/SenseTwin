@@ -7,11 +7,6 @@ the width is a *derivation* over those numbers and the task config is only its c
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import Any
-
-import numpy as np
-
 from sensetwin.envs.kit import cube_contact_height, cube_contact_radius, cube_grasp_interference
 from sensetwin.envs.move_cup.assets import BOX_MODES, CUP_RADIUS, GRASP_INTERFERENCE, SOLID_MODES, CupSpawnMode, cup_box_size, cup_rod_size
 
@@ -180,40 +175,6 @@ def cup_grasp_interference(
     height = cup_contact_height(mode, approach, side_grasp_height)
     ceiling = reference_cup_wall_thickness_at(height) - GRASP_WALL_MARGIN
     return min(GRASP_INTERFERENCE, max(ceiling, 0.0))
-
-
-PAD_STANDOFF_AXIS: int = 1
-"""Which axis of a jaw's own frame a gel pad stands off along [-]: ``y``.
-
-Measured rather than assumed: the left finger's collision meshes span ``-0.13 .. +26.4`` mm on that axis of their own
-link frame and the right finger's are the mirror of them, so ``y`` is the closing direction and ``y = 0`` is the face a
-pad is glued to. What the standoff decides is how much narrower the grip gets, which is the number below.
-"""
-
-
-def pad_standoff(specs: Sequence[Any]) -> float:
-    """Returns how far a run's gel pads stand off the jaw faces [m], or ``0`` for a run with none.
-
-    The pads are *inside* the jaws, so they narrow the grip: a jaw commanded to a distance ``q`` from the closing axis
-    puts its pad's contact face at ``q - standoff``, and the endpoint that presses an object of radius ``R`` by ``press``
-    is therefore ``R - press + standoff`` rather than ``R - press``. Left out, a run with pads presses a cup by the whole
-    thickness of both pads — measured on the shipped pair, 13.85 mm of interference, which throws the cup out of the
-    grasp and ends the episode.
-
-    Args:
-        specs: The run's pads, from ``SensorsCfg.pads()``.
-
-    Returns:
-        The largest standoff of any pad [m], which is also the reduction in the grasp's half-width.
-    """
-    best = 0.0
-    for spec in specs:
-        if not getattr(spec, "bind", ""):
-            continue
-        frame = spec.frame
-        vertices = np.asarray(spec.rig().mesh.vertices, dtype=np.float64) @ frame[:3, :3].T + frame[:3, 3]
-        best = max(best, float(np.abs(vertices[:, PAD_STANDOFF_AXIS]).max()))
-    return best
 
 
 def cup_grasp_width(

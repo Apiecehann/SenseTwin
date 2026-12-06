@@ -53,7 +53,7 @@ from sensetwin.sensors.vision.camera import BIND_WORLD, CAMERA_ENTITY_PREFIX, RO
 from sensetwin.sensors.vision.renderers import APPEARANCE_STAGE, RENDERERS, RENDERER_NEWTON_WARP, RendererSpec
 from sensetwin.sensors.vision.stage_appearance import STAGE_RIG_FIELD_PREFIX, rig_fields
 from sensetwin.envs.kit_binding import ENV_NAMESPACE, _relative_prim_path, bind_appearance, bind_entity, bind_sensors, frame_position, scene_entity_names, scene_frames
-from sensetwin.envs.kit_geometry import cube_com_height_above_origin, cube_contact_height, cube_contact_radius, cube_grasp_height, cube_grasp_interference, cube_grasp_width, cube_origin_to_top, cube_side_grasp_height, cube_spawn_z, cube_top_grasp_straddles_mass, side_grasp_height
+from sensetwin.envs.kit_geometry import PAD_STANDOFF_AXIS, cube_com_height_above_origin, cube_contact_height, cube_contact_radius, cube_grasp_height, cube_grasp_interference, cube_grasp_width, cube_origin_to_top, cube_side_grasp_height, cube_spawn_z, cube_top_grasp_straddles_mass, pad_standoff, side_grasp_height
 from sensetwin.envs.kit_objects import BAR_GRASP_CLEARANCE, BAR_SIZE, CONTACT_FRICTION, CUBE_COLOUR, CUBE_GRASP_CLEARANCE, CUBE_SIDE, CUBE_SIZE, DIE_GRASP_CLEARANCE, DIE_SIDE, GRASP_INTERFERENCE_SOLID, OBJECT_DENSITY, ROD_GRASP_CLEARANCE, SIDE_GRASP_TABLE_MARGIN, contact_material, cube_object_cfg, cube_spawn_cfg
 from sensetwin.envs.kit_scene import TABLE_BODY, TABLE_CENTRE, TABLE_HEIGHT, TABLE_SIZE, VASE_BODY, VASE_HEIGHT, VASE_POSITION, identity_quat_xyzw, table_cfg, vase_object_cfg
 
@@ -70,6 +70,7 @@ __all__ = [
     "DIE_SIDE",
     "GRASP_INTERFERENCE_SOLID",
     "OBJECT_DENSITY",
+    "PAD_STANDOFF_AXIS",
     "SIDE_GRASP_TABLE_MARGIN",
     "TABLE_CENTRE",
     "TABLE_BODY",
@@ -99,6 +100,7 @@ __all__ = [
     "frame_position",
     "franka_cfg",
     "identity_quat_xyzw",
+    "pad_standoff",
     "scene_entity_names",
     "scene_frames",
     "side_grasp_height",
