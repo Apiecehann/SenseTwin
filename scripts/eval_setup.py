@@ -7,6 +7,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from scripts.eval_provenance import (
+    checkpoint_provenance,
+    validate_checkpoint_task,
+)
+from scripts.eval_scene import (
+    _configure_regular_task,  # noqa: F401 - legacy test/import shim
+    configure_task,
+)
+
 
 @dataclass(slots=True)
 class EvaluationSetup:
@@ -27,7 +36,6 @@ class EvaluationSetup:
 def prepare_evaluation(args: argparse.Namespace) -> EvaluationSetup:
     """Loads the selected scene and checkpoint."""
     from sensetwin.envs.registry import (
-        load_cfg,
         load_env,
         register_all,
     )
@@ -36,7 +44,9 @@ def prepare_evaluation(args: argparse.Namespace) -> EvaluationSetup:
     out_dir = Path(args.out).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     num_envs = max(1, min(int(args.num_envs), int(args.episodes)))
-    cfg = _configure_task(args, num_envs)
+    provenance = checkpoint_provenance(args)
+    validate_checkpoint_task(str(args.task), provenance)
+    cfg = configure_task(args, num_envs, provenance)
     env = load_env(args.task)(cfg=cfg)
     try:
         model, controller, prediction, execution = _load_policy(
@@ -67,81 +77,6 @@ def prepare_evaluation(args: argparse.Namespace) -> EvaluationSetup:
         execution_steps=execution,
         fps=fps,
         source=source_label(args),
-    )
-
-
-def _configure_task(
-    args: argparse.Namespace,
-    num_envs: int,
-) -> Any:
-    from sensetwin.envs.registry import load_cfg
-
-    cfg = load_cfg(args.task)()
-    if "sim2real_bench" in tuple(cfg.meta.tags):
-        return _configure_benchmark(args, cfg, num_envs)
-    return _configure_regular_task(args, cfg, num_envs)
-
-
-def _configure_regular_task(
-    args: argparse.Namespace,
-    cfg: Any,
-    num_envs: int,
-) -> Any:
-    from sensetwin.sensors.presets import lab_real2sim_entries
-    from sensetwin.sensors.tactile.backends.newton_pad import (
-        PAD_COUPLING_PROXY,
-    )
-
-    cfg.scene.num_envs = num_envs
-    cfg.sim.render_interval = cfg.decimation
-    use_default_scenery = (
-        str(args.renderer) == "newton_warp"
-        and str(args.scenery) == "lab-real2sim"
-    )
-    cfg.scenery = "" if use_default_scenery else str(args.scenery)
-    cfg.robot = str(args.robot)
-    cfg.sensors.renderer = str(args.renderer)
-    cfg.sensors.modalities = ("rgb",)
-    cfg.sensors.record_samples = True
-    cfg.sensors.force_observe = True
-    cfg.sensors.depth_profile = str(args.depth_profile)
-    cfg.sensors.pad_coupling = PAD_COUPLING_PROXY
-    cfg.sensors.entries = lab_real2sim_entries(
-        robot=str(args.robot),
-        renderer=str(args.renderer),
-        width=int(args.width),
-        height=int(args.height),
-        include_wrist=not args.no_wrist,
-        include_second_scene=not args.no_second_scene,
-        include_tactile=True,
-        include_audio=True,
-        tactile_renderer="vbts",
-        tactile_width=int(args.tactile_width),
-        tactile_height=int(args.tactile_height),
-    )
-    return cfg
-
-
-def _configure_benchmark(
-    args: argparse.Namespace,
-    cfg: Any,
-    num_envs: int,
-) -> Any:
-    from sensetwin.envs.sim2real_bench import all_tasks
-    from sensetwin.envs.sim2real_bench.benchmark_config import (
-        benchmark_cfg,
-    )
-
-    task = all_tasks()[str(cfg.meta.task_id)]
-    return benchmark_cfg(
-        task,
-        num_envs=num_envs,
-        renderer=str(args.renderer),
-        width=int(args.width),
-        height=int(args.height),
-        tactile_type="gelsight" if "gelsight" in str(args.robot) else "xense",
-        device=str(args.device),
-        include_wrist=not args.no_wrist,
     )
 
 

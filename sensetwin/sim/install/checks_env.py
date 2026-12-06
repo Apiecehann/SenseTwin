@@ -2,7 +2,7 @@
 
 OSL-VER-001, 011 and 010 — what is on the machine rather than what the run asked for: a distribution that is missing or
 cannot be imported, a wheel that is the wrong build for the same version, and the root a run fetches its USD assets
-into. 001 and 010 are answerable from metadata and the filesystem alone, so the shallow probe evaluates them too.
+into. Their metadata and filesystem facts are evaluated by both shallow and deep probes.
 """
 
 from __future__ import annotations

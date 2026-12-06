@@ -1,5 +1,11 @@
 # Multisensory Physics & Real-to-Sim Calibration
 
+## 0. Resolved Sensor-Block Provenance
+
+Collection snapshots the effective sensor block after task defaults, CLI overrides, renderer selection, entry construction, and modality roles have been resolved. The snapshot is stored under `source.sensor_config` in the dataset manifest and travels into the checkpoint's dataset provenance. Evaluation restores that block before building the environment, then uses the task `spec_hash` to verify that the reconstruction describes the same observation contract.
+
+Snapshots contain sensor entries and the block-level recording settings; they do not contain rendered samples. Empty optional settings are omitted so the typed config builder restores their declared defaults. This keeps camera resolution, mounts, tactile pads, audio policy, and observation roles attached to the checkpoint without changing HDF5, Zarr, LeRobot, `Episode`, or `Row` schemas.
+
 ## 1. 2D Multi-Lens Camera Optics (`sensetwin.sensors.vision`)
 
 SenseTwin models both camera extrinsics (world-fixed studio mounts and eye-in-hand wrist brackets) and full closed-form lens projections (`perspective`, `fisheye_equidistant`, `fisheye_equisolid`, `fisheye_stereographic`, `fisheye_orthographic`, `panoramic`, `cylindrical`, and `orthographic`) with Brown-Conrady and Kannala-Brandt radial distortion coefficients:

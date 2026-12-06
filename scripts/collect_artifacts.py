@@ -11,6 +11,7 @@ from typing import Any
 from scripts.collect_setup import CollectionSetup
 from scripts.collect_wave import CollectionSession
 from scripts.video_export import write_mp4
+from sensetwin.sensors.config_snapshot import sensor_config_snapshot
 
 
 def export_dataset(
@@ -129,6 +130,7 @@ def _dataset_source(setup: CollectionSetup) -> dict[str, Any]:
         "robot": str(setup.args.robot),
         "renderer": str(setup.args.renderer),
         "groups": list(setup.state_groups),
+        "sensor_config": sensor_config_snapshot(setup.cfg.sensors),
     }
 
 

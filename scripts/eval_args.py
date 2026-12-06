@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from scripts.lab_audio_args import add_lab_audio_args
+
 
 def build_parser() -> argparse.ArgumentParser:
     """Builds the public evaluation command-line parser."""
@@ -66,10 +68,11 @@ def _add_scene_arguments(parser: argparse.ArgumentParser) -> None:
     )
     add_lab_sensor_args(
         parser,
-        default_width=160,
-        default_height=120,
-        include_toggles=False,
+        default_width=400,
+        default_height=300,
+        include_toggles=True,
     )
+    add_lab_audio_args(parser)
 
 
 def _add_rollout_arguments(parser: argparse.ArgumentParser) -> None:
