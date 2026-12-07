@@ -72,6 +72,19 @@ def _configure_regular_task(
     return cfg
 
 
+def _benchmark_tactile_type(args: argparse.Namespace) -> str:
+    if getattr(args, "no_tactile", False):
+        return "none"
+    robot = str(args.robot).lower()
+    if "gelsight" in robot:
+        return "gelsight"
+    if "xense" in robot:
+        return "xense"
+    if robot in ("franka_robotiq", "aloha_vx300s"):
+        return "none"
+    return "xense"
+
+
 def _configure_benchmark(
     args: argparse.Namespace,
     cfg: Any,
@@ -89,7 +102,7 @@ def _configure_benchmark(
         renderer=str(args.renderer),
         width=int(args.width),
         height=int(args.height),
-        tactile_type="gelsight" if "gelsight" in str(args.robot) else "xense",
+        tactile_type=_benchmark_tactile_type(args),
         device=str(args.device),
         include_wrist=not args.no_wrist,
     )

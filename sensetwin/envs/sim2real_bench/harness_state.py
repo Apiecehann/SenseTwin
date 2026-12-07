@@ -199,23 +199,28 @@ def report(
     }
 
 
-def _has_tactile(task: Any) -> bool:
-    return task.modality in ("tactile", "omni")
+def _has_tactile(task: Any, tactile_type: str = "xense") -> bool:
+    return (
+        str(tactile_type).lower().strip() != "none"
+        and task.modality in ("tactile", "omni")
+    )
 
 
 def _hardware(task: Any, tactile_type: str) -> str:
-    if not _has_tactile(task):
+    kind = str(tactile_type).lower().strip()
+    if not _has_tactile(task, kind):
         return "Stock"
     return (
         "OpenViTac XenseWS"
-        if tactile_type == "xense"
+        if kind == "xense"
         else "GelSight Mini"
     )
 
 
 def _tactile_type(task: Any, tactile_type: str) -> str:
-    if _has_tactile(task):
-        return tactile_type
+    kind = str(tactile_type).lower().strip()
+    if _has_tactile(task, kind):
+        return kind
     return "none"
 
 

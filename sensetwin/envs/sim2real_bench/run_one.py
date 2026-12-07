@@ -30,9 +30,9 @@ def main():
     ap.add_argument("--max-attempts", type=int, default=3, help="Max attempts per episode in collection mode")
     ap.add_argument(
         "--tactile-type",
-        choices=("xense", "gelsight"),
+        choices=("xense", "gelsight", "none"),
         default="xense",
-        help="Optical tactile sensor hardware & GPU-Taxim model (`xense` OpenViTac XenseWS default, or `gelsight` GelSight Mini)",
+        help="Optical tactile sensor hardware & GPU-Taxim model (`xense` default, `gelsight` GelSight Mini, or `none` for stock bare gripper)",
     )
     args = ap.parse_args()
 

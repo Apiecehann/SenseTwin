@@ -39,6 +39,18 @@ from sensetwin.sim.backends import (
 )
 
 OUT_ROOT = REPO_ROOT / "outputs" / "sim2real_bench"
+TACTILE_TYPES: tuple[str, ...] = ("xense", "gelsight", "none")
+
+
+def normalize_tactile_type(tactile_type: str | None) -> str:
+    """Validates and normalizes a tactile sensor selection."""
+    kind = str("none" if tactile_type is None else tactile_type).lower().strip()
+    if kind not in TACTILE_TYPES:
+        raise ValueError(
+            f"Unsupported tactile_type={tactile_type!r}; "
+            f"expected one of {TACTILE_TYPES}"
+        )
+    return kind
 
 
 def make_aloha_cfg(
@@ -50,8 +62,8 @@ def make_aloha_cfg(
     tactile_type: str = "xense",
 ) -> ArticulationCfg:
     """Builds one ALOHA ViperX arm, optionally with tactile fingers."""
-    kind = str(tactile_type).lower().strip()
-    if tactile:
+    kind = normalize_tactile_type(tactile_type)
+    if tactile and kind != "none":
         usd = (
             build_aloha_xense_usd()
             if kind == "xense"
@@ -157,6 +169,7 @@ def make_franka_robotiq_cfg(
     tactile_type: str = "xense",
 ) -> ArticulationCfg:
     """Builds the Bench Franka plus Robotiq articulation."""
+    kind = normalize_tactile_type(tactile_type)
     profile = robot_profile("franka_robotiq")
     cfg = profile.articulation(
         prim_path,
@@ -164,8 +177,8 @@ def make_franka_robotiq_cfg(
         gravity_compensated=True,
         joint_pos=profile.ready_pose("top"),
     )
-    if tactile:
-        cfg.spawn.usd_path = _franka_tactile_rigid_usd(tactile_type)
+    if tactile and kind != "none":
+        cfg.spawn.usd_path = _franka_tactile_rigid_usd(kind)
     cfg.init_state.pos = (0.0, 0.0, 0.004)
     return cfg
 

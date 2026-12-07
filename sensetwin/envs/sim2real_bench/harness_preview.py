@@ -10,7 +10,10 @@ from typing import Any
 from sensetwin.envs.sensed import read_sensed, sensed_specs
 from sensetwin.envs.sim2real_bench.benchmark_config import benchmark_cfg
 from sensetwin.envs.sim2real_bench.benchmark_env import BenchmarkEnv
-from sensetwin.envs.sim2real_bench.harness_assets import OUT_ROOT
+from sensetwin.envs.sim2real_bench.harness_assets import (
+    OUT_ROOT,
+    normalize_tactile_type,
+)
 from sensetwin.envs.sim2real_bench.harness_capture import (
     activity,
     capture_visuals,
@@ -36,10 +39,11 @@ def run_preview(
     tactile_type: str = "xense",
 ) -> dict[str, Any]:
     """Runs one scripted demonstration and writes its report."""
+    tactile_kind = normalize_tactile_type(tactile_type)
     started = time.monotonic()
     output = out_dir or (out_root / task.task_id)
     output.mkdir(parents=True, exist_ok=True)
-    env = _build_env(task, variant_id, headless, tactile_type)
+    env = _build_env(task, variant_id, headless, tactile_kind)
     try:
         result = _execute_preview(
             env,
@@ -47,18 +51,18 @@ def run_preview(
             output=output,
             headless=headless,
             seed=seed,
-            tactile_type=tactile_type,
+            tactile_type=tactile_kind,
         )
     finally:
         env.close()
-    document = report(task, result, tactile_type=tactile_type)
+    document = report(task, result, tactile_type=tactile_kind)
     document["elapsed_s"] = round(time.monotonic() - started, 2)
     if not headless:
         (output / "metrics.json").write_text(
             json.dumps(document, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
-    _print_report(task, headless, tactile_type, document)
+    _print_report(task, headless, tactile_kind, document)
     return document
 
 

@@ -18,6 +18,9 @@ from sensetwin.envs.sim2real_bench.collector_summary import (
     write_summary,
 )
 from sensetwin.envs.sim2real_bench.harness import OUT_ROOT
+from sensetwin.envs.sim2real_bench.harness_assets import (
+    normalize_tactile_type,
+)
 
 
 def collect_benchmark_dataset(
@@ -35,9 +38,13 @@ def collect_benchmark_dataset(
     variant_ids: list[int] | None = None,
 ) -> dict[str, Any]:
     """Collects successful episodes with the unchanged HDF5 schema."""
-    record_tactile = bool(
-        record_all_modalities
-        or task.modality in ("tactile", "omni")
+    tactile_kind = normalize_tactile_type(tactile_type)
+    record_tactile = (
+        tactile_kind != "none"
+        and bool(
+            record_all_modalities
+            or task.modality in ("tactile", "omni")
+        )
     )
     started = time.monotonic()
     out_dir, driver_dir, visuals, h5_path = _paths(
@@ -61,7 +68,7 @@ def collect_benchmark_dataset(
             max_attempts=max_attempts_per_ep,
             headless=headless,
             pc_points=int(pc_points),
-            tactile_type=tactile_type,
+            tactile_type=tactile_kind,
             tactile_res=int(tactile_res),
             record_tactile=record_tactile,
         )

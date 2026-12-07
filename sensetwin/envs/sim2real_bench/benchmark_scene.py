@@ -134,26 +134,31 @@ def _base_attrs(
             ),
         ),
     }
+    tactile_kind = _tactile_type(cfg)
+    use_tactile = (
+        tactile_kind != "none"
+        and task.modality in ("tactile", "omni")
+    )
     if task.robot_mode == "franka_robotiq":
         attrs["robot"] = make_franka_robotiq_cfg(
             "{ENV_REGEX_NS}/Robot",
-            tactile=task.modality in ("tactile", "omni"),
-            tactile_type=_tactile_type(cfg),
+            tactile=use_tactile,
+            tactile_type=tactile_kind,
         )
     else:
         attrs["robot_left"] = make_aloha_cfg(
             "{ENV_REGEX_NS}/RobotLeft",
             ALOHA2_LEFT_BASE_POS,
             ALOHA2_LEFT_BASE_YAW,
-            tactile=task.modality in ("tactile", "omni"),
-            tactile_type=_tactile_type(cfg),
+            tactile=use_tactile,
+            tactile_type=tactile_kind,
         )
         attrs["robot_right"] = make_aloha_cfg(
             "{ENV_REGEX_NS}/RobotRight",
             ALOHA2_RIGHT_BASE_POS,
             ALOHA2_RIGHT_BASE_YAW,
-            tactile=task.modality in ("tactile", "omni"),
-            tactile_type=_tactile_type(cfg),
+            tactile=use_tactile,
+            tactile_type=tactile_kind,
         )
     attrs.update(entities)
     return attrs
@@ -169,10 +174,18 @@ def _configure_table(table: Any, robot_mode: str) -> None:
 
 
 def _tactile_type(cfg: Any) -> str:
+    robot = str(getattr(cfg, "robot", "")).lower()
+    if "xense" in robot:
+        return "xense"
+    if "gelsight" in robot:
+        return "gelsight"
     for entry in cfg.sensors.pad_entries():
-        if "xense" in str(entry.pad):
+        pad = str(entry.pad).lower()
+        if "xense" in pad:
             return "xense"
-    return "gelsight"
+        if "gelsight" in pad:
+            return "gelsight"
+    return "none"
 
 
 def _servo(scene: Any, robot_mode: str) -> Any:

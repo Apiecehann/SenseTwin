@@ -75,7 +75,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="`run` / `collect` for `manip`; `synth` / `eval` for `sonic`",
     )
     ap.add_argument("task_id", nargs="?", help="Task or scene ID (e.g. `3d_01_buzz_wire`, `omni_01_scarlett_xlr`, `P1/01_tap`)")
-    ap.add_argument("--tactile-type", choices=("xense", "gelsight"), default="xense", help="Visuo-tactile sensor (`xense` or `gelsight`)")
+    ap.add_argument(
+        "--tactile-type",
+        choices=("xense", "gelsight", "none"),
+        default="xense",
+        help="Visuo-tactile sensor (`xense`, `gelsight`, or `none` for stock default gripper without tactile sensors)",
+    )
     ap.add_argument("--episodes", type=int, default=10, help="Number of episodes for `collect` mode")
     ap.add_argument("--variant", type=int, default=0, help="Variant index for `manip` `run` mode")
     ap.add_argument("--variants", type=str, default=None, help="Comma-separated variants (`0,1,2` for manip or `A,B,C,D` for sonic)")
