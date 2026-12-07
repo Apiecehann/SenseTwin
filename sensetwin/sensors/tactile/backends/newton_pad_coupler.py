@@ -159,5 +159,3 @@ def _pad_proxies(coupling_mode: str) -> list[Any]:
             collision_pipeline=None,
         )
     ]
-
-

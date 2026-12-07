@@ -30,4 +30,3 @@ def test_quaternion_helper_preserves_tensor_contract() -> None:
     assert rotation.device == quat.device
     assert rotation.requires_grad
     assert legacy_quat_to_matrix is quat_to_matrix
-
