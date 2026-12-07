@@ -51,7 +51,7 @@ def run_preview(
         )
     finally:
         env.close()
-    document = report(task, result, tactical_type=tactile_type)
+    document = report(task, result, tactile_type=tactile_type)
     document["elapsed_s"] = round(time.monotonic() - started, 2)
     if not headless:
         (output / "metrics.json").write_text(
@@ -100,7 +100,7 @@ def _execute_preview(
     state = PreviewState(
         writer=writer,
         total_steps=total_steps,
-        tactical_type=tactile_type,
+        tactile_type=tactile_type,
     )
     previous = entity_positions(env)
     specs = _make_sensed_specs(env, headless)
