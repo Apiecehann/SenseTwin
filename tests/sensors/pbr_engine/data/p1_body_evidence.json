@@ -1,0 +1,3699 @@
+[
+  {
+    "id": "P1/01_tap",
+    "spec": {
+      "specimen": {
+        "role": "striker",
+        "material": "aluminium",
+        "mass_kg": 0.318086,
+        "characteristic_radius_m": 0.018,
+        "mass_source": "USD cylinder r=25mm, h=60mm at 2700 kg/m^3",
+        "geometry_note": "Cylindrical metal striker with chamfered flat face"
+      },
+      "support": {
+        "role": "rail_supported_wood_block",
+        "material": "hardwood",
+        "mass_kg": 0.44928,
+        "characteristic_radius_m": 0.12,
+        "mass_source": "USD block 240x160x18mm at 650 kg/m^3",
+        "geometry_note": "Solid wood slab spanning two parallel steel rails"
+      },
+      "secondary_support": null,
+      "reduced_contact_radius_m": 0.018,
+      "mu_sliding": 0.3,
+      "mu_rolling": 0.0,
+      "variants": {
+        "A": {
+          "specimen_mass_kg": 0.318086,
+          "support_mass_kg": 0.44928,
+          "specimen_material": "aluminium",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.018,
+          "mu_sliding": 0.3,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "B": {
+          "specimen_mass_kg": 0.318086,
+          "support_mass_kg": 0.44928,
+          "specimen_material": "aluminium",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.018,
+          "mu_sliding": 0.3,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "C": {
+          "specimen_mass_kg": 0.318086,
+          "support_mass_kg": 0.44928,
+          "specimen_material": "aluminium",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.018,
+          "mu_sliding": 0.3,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "D": {
+          "specimen_mass_kg": 0.318086,
+          "support_mass_kg": 0.44928,
+          "specimen_material": "aluminium",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.018,
+          "mu_sliding": 0.3,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        }
+      }
+    },
+    "protocols": {
+      "A": {},
+      "B": {},
+      "C": {},
+      "D": {}
+    },
+    "channels": {
+      "A": [
+        [
+          "impact",
+          [
+            "aluminium",
+            "hardwood"
+          ]
+        ]
+      ],
+      "B": [
+        [
+          "impact",
+          [
+            "aluminium",
+            "hardwood"
+          ]
+        ]
+      ],
+      "C": [
+        [
+          "impact",
+          [
+            "aluminium",
+            "hardwood"
+          ]
+        ]
+      ],
+      "D": [
+        [
+          "impact",
+          [
+            "aluminium",
+            "hardwood"
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "P1/02_chime",
+    "spec": {
+      "specimen": {
+        "role": "slender_striker",
+        "material": "aluminium",
+        "mass_kg": 0.13635,
+        "characteristic_radius_m": 0.00432,
+        "mass_source": "protocol.striker_mass_kg (chime_reference_geometry revolved mesh at 2700 kg/m^3)",
+        "geometry_note": "Slender aluminium striker tip radius 4.32 mm"
+      },
+      "support": {
+        "role": "open_chime_cup",
+        "material": "aluminium",
+        "mass_kg": 0.21122,
+        "characteristic_radius_m": 0.043,
+        "mass_source": "protocol.cup_mass_kg (chime_reference_geometry revolved mesh at 2700 kg/m^3)",
+        "geometry_note": "Open thin-walled aluminium vessel (h=120mm, lip r=43mm)"
+      },
+      "secondary_support": null,
+      "reduced_contact_radius_m": 0.00432,
+      "mu_sliding": 0.7,
+      "mu_rolling": 0.0,
+      "variants": {
+        "A": {
+          "specimen_mass_kg": 0.13634994174642592,
+          "support_mass_kg": 0.2112201137722175,
+          "specimen_material": "aluminium",
+          "support_material": "aluminium",
+          "reduced_contact_radius_m": 0.00432,
+          "mu_sliding": 0.7,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "B": {
+          "specimen_mass_kg": 0.13634994174642592,
+          "support_mass_kg": 0.2112201137722175,
+          "specimen_material": "aluminium",
+          "support_material": "aluminium",
+          "reduced_contact_radius_m": 0.00432,
+          "mu_sliding": 0.7,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "C": {
+          "specimen_mass_kg": 0.13634994174642592,
+          "support_mass_kg": 0.2112201137722175,
+          "specimen_material": "aluminium",
+          "support_material": "aluminium",
+          "reduced_contact_radius_m": 0.00432,
+          "mu_sliding": 0.7,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "D": {
+          "specimen_mass_kg": 0.13634994174642592,
+          "support_mass_kg": 0.2112201137722175,
+          "specimen_material": "aluminium",
+          "support_material": "aluminium",
+          "reduced_contact_radius_m": 0.00432,
+          "mu_sliding": 0.7,
+          "power_source": "none",
+          "damping_scale": 6.347656,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        }
+      }
+    },
+    "protocols": {
+      "A": {
+        "tool_half_height": 0.06,
+        "cup_height_m": 0.12,
+        "contact_meter": "whole cup: rim and inner floor",
+        "floor_collider": "cylinder r=36 mm h=3 mm; curved wall sectors and rolled rim",
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.7,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 320.0
+          }
+        }
+      },
+      "B": {
+        "tool_half_height": 0.06,
+        "cup_height_m": 0.12,
+        "contact_meter": "whole cup: rim and inner floor",
+        "floor_collider": "cylinder r=36 mm h=3 mm; curved wall sectors and rolled rim",
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.7,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 320.0
+          }
+        }
+      },
+      "C": {
+        "tool_half_height": 0.06,
+        "cup_height_m": 0.12,
+        "contact_meter": "whole cup: rim and inner floor",
+        "floor_collider": "cylinder r=36 mm h=3 mm; curved wall sectors and rolled rim",
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.7,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 320.0
+          }
+        }
+      },
+      "D": {
+        "tool_half_height": 0.06,
+        "cup_height_m": 0.12,
+        "contact_meter": "whole cup: rim and inner floor",
+        "floor_collider": "cylinder r=36 mm h=3 mm; curved wall sectors and rolled rim",
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 4,
+            "mu": 0.7,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 80000.0,
+            "kd": 650.0
+          }
+        }
+      }
+    },
+    "channels": {
+      "A": [
+        [
+          "impact",
+          [
+            "aluminium",
+            "aluminium"
+          ]
+        ]
+      ],
+      "B": [
+        [
+          "impact",
+          [
+            "aluminium",
+            "aluminium"
+          ]
+        ]
+      ],
+      "C": [
+        [
+          "impact",
+          [
+            "aluminium",
+            "aluminium"
+          ]
+        ]
+      ],
+      "D": [
+        [
+          "impact",
+          [
+            "aluminium",
+            "aluminium"
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "P1/03_box_lid",
+    "spec": {
+      "specimen": {
+        "role": "rounded_mallet",
+        "material": "vulcanized_rubber",
+        "mass_kg": 0.104555,
+        "characteristic_radius_m": 0.026,
+        "mass_source": "protocol.striker_mass_kg (0.104555 kg rubber head in A/B/C; 0.217515 kg Al head in D_hard_tip)",
+        "geometry_note": "Rounded mallet head r=26 mm"
+      },
+      "support": {
+        "role": "hollow_wood_box_lid",
+        "material": "thin_wood_shell",
+        "mass_kg": 0.052,
+        "characteristic_radius_m": 0.1,
+        "mass_source": "Effective modal mass of 3mm top lid on protocol.box_mass_kg=0.260827 kg hollow wood box",
+        "geometry_note": "3 mm flexible wooden lid panel (supported edge stiffer in C_centre_edge)"
+      },
+      "secondary_support": null,
+      "reduced_contact_radius_m": 0.026,
+      "mu_sliding": 0.7,
+      "mu_rolling": 0.0,
+      "variants": {
+        "A": {
+          "specimen_mass_kg": 0.10455541573052185,
+          "support_mass_kg": 0.052,
+          "specimen_material": "vulcanized_rubber",
+          "support_material": "thin_wood_shell",
+          "reduced_contact_radius_m": 0.026,
+          "mu_sliding": 0.7,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "B": {
+          "specimen_mass_kg": 0.10455541573052185,
+          "support_mass_kg": 0.052,
+          "specimen_material": "vulcanized_rubber",
+          "support_material": "thin_wood_shell",
+          "reduced_contact_radius_m": 0.026,
+          "mu_sliding": 0.7,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "C": {
+          "specimen_mass_kg": 0.10455541573052185,
+          "support_mass_kg": 0.052,
+          "specimen_material": "vulcanized_rubber",
+          "support_material": "thin_wood_shell",
+          "reduced_contact_radius_m": 0.026,
+          "mu_sliding": 0.7,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "D": {
+          "specimen_mass_kg": 0.2175150208121223,
+          "support_mass_kg": 0.052,
+          "specimen_material": "aluminium",
+          "support_material": "thin_wood_shell",
+          "reduced_contact_radius_m": 0.026,
+          "mu_sliding": 0.7,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        }
+      }
+    },
+    "protocols": {
+      "A": {
+        "tool_half_height": 0.06,
+        "head_diameter_m": 0.052,
+        "box_size_m": [
+          0.2,
+          0.16,
+          0.07
+        ],
+        "lid_thickness_m": 0.003,
+        "box_mass_kg": 0.2608270184000001,
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.7,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 320.0
+          }
+        }
+      },
+      "B": {
+        "tool_half_height": 0.06,
+        "head_diameter_m": 0.052,
+        "box_size_m": [
+          0.2,
+          0.16,
+          0.07
+        ],
+        "lid_thickness_m": 0.003,
+        "box_mass_kg": 0.2608270184000001,
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.7,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 320.0
+          }
+        }
+      },
+      "C": {
+        "tool_half_height": 0.06,
+        "head_diameter_m": 0.052,
+        "box_size_m": [
+          0.2,
+          0.16,
+          0.07
+        ],
+        "lid_thickness_m": 0.003,
+        "box_mass_kg": 0.2608270184000001,
+        "contact_meter": "full lid including supported edge; x < 85 mm",
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.7,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 320.0
+          }
+        }
+      },
+      "D": {
+        "tool_half_height": 0.06,
+        "head_diameter_m": 0.052,
+        "box_size_m": [
+          0.2,
+          0.16,
+          0.07
+        ],
+        "lid_thickness_m": 0.003,
+        "box_mass_kg": 0.2608270184000001,
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 4,
+            "mu": 0.7,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 500000.0,
+            "kd": 100.0
+          }
+        }
+      }
+    },
+    "channels": {
+      "A": [
+        [
+          "impact",
+          [
+            "vulcanized_rubber",
+            "thin_wood_shell"
+          ]
+        ]
+      ],
+      "B": [
+        [
+          "impact",
+          [
+            "vulcanized_rubber",
+            "thin_wood_shell"
+          ]
+        ]
+      ],
+      "C": [
+        [
+          "impact",
+          [
+            "vulcanized_rubber",
+            "thin_wood_shell"
+          ]
+        ]
+      ],
+      "D": [
+        [
+          "impact",
+          [
+            "aluminium",
+            "thin_wood_shell"
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "P1/04_place",
+    "spec": {
+      "specimen": {
+        "role": "wood_cube",
+        "material": "hardwood",
+        "mass_kg": 0.139492,
+        "characteristic_radius_m": 0.015,
+        "mass_source": "protocol.cube_mass_kg & place_reference/Cube.usda physics:mass=0.13949174",
+        "geometry_note": "60 mm bevelled solid hardwood cube (2 mm bevel)"
+      },
+      "support": {
+        "role": "porcelain_plate",
+        "material": "porcelain",
+        "mass_kg": 0.263673,
+        "characteristic_radius_m": 0.0919,
+        "mass_source": "protocol.plate_mass_kg & place_reference/Plate.usda physics:mass=0.26367292",
+        "geometry_note": "Shallow porcelain plate (plate_inner_floor_z_m=0.004 m)"
+      },
+      "secondary_support": null,
+      "reduced_contact_radius_m": 0.015,
+      "mu_sliding": 0.6,
+      "mu_rolling": 0.0,
+      "variants": {
+        "A": {
+          "specimen_mass_kg": 0.13949173333333337,
+          "support_mass_kg": 0.2636729080195278,
+          "specimen_material": "hardwood",
+          "support_material": "porcelain",
+          "reduced_contact_radius_m": 0.015,
+          "mu_sliding": 0.6,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "B": {
+          "specimen_mass_kg": 0.13949173333333337,
+          "support_mass_kg": 0.2636729080195278,
+          "specimen_material": "hardwood",
+          "support_material": "porcelain",
+          "reduced_contact_radius_m": 0.015,
+          "mu_sliding": 0.6,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "C": {
+          "specimen_mass_kg": 0.13949173333333337,
+          "support_mass_kg": 0.2636729080195278,
+          "specimen_material": "hardwood",
+          "support_material": "porcelain",
+          "reduced_contact_radius_m": 0.015,
+          "mu_sliding": 0.6,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "D": {
+          "specimen_mass_kg": 0.13949173333333337,
+          "support_mass_kg": 0.2636729080195278,
+          "specimen_material": "hardwood",
+          "support_material": "porcelain",
+          "reduced_contact_radius_m": 0.015,
+          "mu_sliding": 0.6,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        }
+      }
+    },
+    "protocols": {
+      "A": {
+        "plate_height_m": 0.02,
+        "contact_materials": {
+          "*/Plate/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.6,
+            "condim": 3,
+            "point_contact": true
+          }
+        }
+      },
+      "B": {
+        "plate_height_m": 0.02,
+        "contact_materials": {
+          "*/Plate/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.6,
+            "condim": 3,
+            "point_contact": true
+          }
+        }
+      },
+      "C": {
+        "plate_height_m": 0.02,
+        "contact_materials": {
+          "*/Plate/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.6,
+            "condim": 3,
+            "point_contact": true
+          }
+        }
+      },
+      "D": {
+        "plate_height_m": 0.02,
+        "contact_materials": {
+          "*/Plate/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.6,
+            "condim": 3,
+            "point_contact": true
+          }
+        }
+      }
+    },
+    "channels": {
+      "A": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "porcelain"
+          ]
+        ]
+      ],
+      "B": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "porcelain"
+          ]
+        ]
+      ],
+      "C": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "porcelain"
+          ]
+        ]
+      ],
+      "D": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "porcelain"
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "P1/05_stack",
+    "spec": {
+      "specimen": {
+        "role": "upper_wood_cube",
+        "material": "hardwood",
+        "mass_kg": 0.14006,
+        "characteristic_radius_m": 0.02,
+        "mass_source": "USD 60mm bevelled wood block at 650 kg/m^3",
+        "geometry_note": "60 mm bevelled solid wood block"
+      },
+      "support": {
+        "role": "lower_wood_block",
+        "material": "hardwood",
+        "mass_kg": 0.22295,
+        "characteristic_radius_m": 0.035,
+        "mass_source": "USD 70mm bevelled lower wood block at 650 kg/m^3",
+        "geometry_note": "70 mm solid wood base block on tabletop"
+      },
+      "secondary_support": null,
+      "reduced_contact_radius_m": 0.02,
+      "mu_sliding": 0.6,
+      "mu_rolling": 0.0,
+      "variants": {
+        "A": {
+          "specimen_mass_kg": 0.14006,
+          "support_mass_kg": 0.22295,
+          "specimen_material": "hardwood",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.02,
+          "mu_sliding": 0.6,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "B": {
+          "specimen_mass_kg": 0.14006,
+          "support_mass_kg": 0.22295,
+          "specimen_material": "hardwood",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.02,
+          "mu_sliding": 0.6,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "C": {
+          "specimen_mass_kg": 0.14006,
+          "support_mass_kg": 0.22295,
+          "specimen_material": "hardwood",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.02,
+          "mu_sliding": 0.6,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "D": {
+          "specimen_mass_kg": 0.14006,
+          "support_mass_kg": 0.22295,
+          "specimen_material": "hardwood",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.02,
+          "mu_sliding": 0.6,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        }
+      }
+    },
+    "protocols": {
+      "A": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.6,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 320.0
+          }
+        }
+      },
+      "B": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.6,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 320.0
+          }
+        }
+      },
+      "C": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.6,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 320.0
+          }
+        }
+      },
+      "D": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.6,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 320.0
+          }
+        }
+      }
+    },
+    "channels": {
+      "A": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "hardwood"
+          ]
+        ]
+      ],
+      "B": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "hardwood"
+          ]
+        ]
+      ],
+      "C": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "hardwood"
+          ]
+        ]
+      ],
+      "D": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "hardwood"
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "P1/06_nesting",
+    "spec": {
+      "specimen": {
+        "role": "stainless_tumbler",
+        "material": "stainless_steel",
+        "mass_kg": 0.223142,
+        "characteristic_radius_m": 0.012,
+        "mass_source": "protocol.mass_kg.specimen (nesting_reference_geometry.CUP at 7800 kg/m^3)",
+        "geometry_note": "Thin-walled stainless steel tumbler (h=100mm, r=32.5mm)"
+      },
+      "support": {
+        "role": "stainless_bowl",
+        "material": "stainless_steel",
+        "mass_kg": 0.432196,
+        "characteristic_radius_m": 0.085,
+        "mass_source": "protocol.mass_kg.support (nesting_reference_geometry.BOWL at 7800 kg/m^3)",
+        "geometry_note": "Shallow curved stainless steel bowl (r=85mm, h=40mm)"
+      },
+      "secondary_support": null,
+      "reduced_contact_radius_m": 0.012,
+      "mu_sliding": 0.2,
+      "mu_rolling": 0.0,
+      "variants": {
+        "A": {
+          "specimen_mass_kg": 0.22314206275913442,
+          "support_mass_kg": 0.43219606559801776,
+          "specimen_material": "stainless_steel",
+          "support_material": "stainless_steel",
+          "reduced_contact_radius_m": 0.012,
+          "mu_sliding": 0.2,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "B": {
+          "specimen_mass_kg": 0.22314206275913442,
+          "support_mass_kg": 0.43219606559801776,
+          "specimen_material": "stainless_steel",
+          "support_material": "stainless_steel",
+          "reduced_contact_radius_m": 0.012,
+          "mu_sliding": 0.2,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "C": {
+          "specimen_mass_kg": 0.22314206275913442,
+          "support_mass_kg": 0.43219606559801776,
+          "specimen_material": "stainless_steel",
+          "support_material": "stainless_steel",
+          "reduced_contact_radius_m": 0.012,
+          "mu_sliding": 0.2,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "D": {
+          "specimen_mass_kg": 0.22314206275913442,
+          "support_mass_kg": 0.43219606559801776,
+          "specimen_material": "stainless_steel",
+          "support_material": "stainless_steel",
+          "reduced_contact_radius_m": 0.012,
+          "mu_sliding": 0.2,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        }
+      }
+    },
+    "protocols": {
+      "A": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.6,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 1000.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 1000.0,
+            "mu": 0.6
+          },
+          "*/AudioSpecimen/floor": {
+            "priority": 4,
+            "ke": 250000.0,
+            "kd": 1000.0,
+            "mu": 0.2,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioSpecimen/wall_*_lower": {
+            "priority": 4,
+            "ke": 250000.0,
+            "kd": 1000.0,
+            "mu": 0.2,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          }
+        }
+      },
+      "B": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.6,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 1000.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 1000.0,
+            "mu": 0.6
+          },
+          "*/AudioSpecimen/floor": {
+            "priority": 4,
+            "ke": 250000.0,
+            "kd": 1000.0,
+            "mu": 0.2,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioSpecimen/wall_*_lower": {
+            "priority": 4,
+            "ke": 250000.0,
+            "kd": 1000.0,
+            "mu": 0.2,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          }
+        }
+      },
+      "C": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.6,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 1000.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 1000.0,
+            "mu": 0.6
+          },
+          "*/AudioSpecimen/floor": {
+            "priority": 4,
+            "ke": 250000.0,
+            "kd": 1000.0,
+            "mu": 0.2,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioSpecimen/wall_*_lower": {
+            "priority": 4,
+            "ke": 250000.0,
+            "kd": 1000.0,
+            "mu": 0.2,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          }
+        }
+      },
+      "D": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.6,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 1000.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 1000.0,
+            "mu": 0.6
+          },
+          "*/AudioSpecimen/floor": {
+            "priority": 4,
+            "ke": 250000.0,
+            "kd": 1000.0,
+            "mu": 0.2,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioSpecimen/wall_*_lower": {
+            "priority": 4,
+            "ke": 250000.0,
+            "kd": 1000.0,
+            "mu": 0.2,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          }
+        }
+      }
+    },
+    "channels": {
+      "A": [
+        [
+          "impact",
+          [
+            "stainless_steel",
+            "stainless_steel"
+          ]
+        ]
+      ],
+      "B": [
+        [
+          "impact",
+          [
+            "stainless_steel",
+            "stainless_steel"
+          ]
+        ]
+      ],
+      "C": [
+        [
+          "impact",
+          [
+            "stainless_steel",
+            "stainless_steel"
+          ]
+        ]
+      ],
+      "D": [
+        [
+          "impact",
+          [
+            "stainless_steel",
+            "stainless_steel"
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "P1/07_dish_rack",
+    "spec": {
+      "specimen": {
+        "role": "ceramic_dish",
+        "material": "porcelain",
+        "mass_kg": 0.097299,
+        "characteristic_radius_m": 0.07,
+        "mass_source": "protocol.dish_mass_kg (rack_reference_geometry shell at 2500 kg/m^3)",
+        "geometry_note": "140 mm shallow glazed ceramic dish"
+      },
+      "support": {
+        "role": "stainless_wire_rack",
+        "material": "stainless_steel",
+        "mass_kg": null,
+        "characteristic_radius_m": 0.002,
+        "mass_source": "Kinematic stainless wire draining rack (capsule wire radius 2.0 mm)",
+        "geometry_note": "Rounded 2 mm stainless steel wire dividers and floor grate"
+      },
+      "secondary_support": null,
+      "reduced_contact_radius_m": 0.002,
+      "mu_sliding": 0.2,
+      "mu_rolling": 0.0,
+      "variants": {
+        "A": {
+          "specimen_mass_kg": 0.09729875878405644,
+          "support_mass_kg": null,
+          "specimen_material": "porcelain",
+          "support_material": "stainless_steel",
+          "reduced_contact_radius_m": 0.002,
+          "mu_sliding": 0.2,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "B": {
+          "specimen_mass_kg": 0.09729875878405644,
+          "support_mass_kg": null,
+          "specimen_material": "porcelain",
+          "support_material": "stainless_steel",
+          "reduced_contact_radius_m": 0.002,
+          "mu_sliding": 0.2,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "C": {
+          "specimen_mass_kg": 0.09729875878405644,
+          "support_mass_kg": null,
+          "specimen_material": "porcelain",
+          "support_material": "stainless_steel",
+          "reduced_contact_radius_m": 0.002,
+          "mu_sliding": 0.2,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "D": {
+          "specimen_mass_kg": 0.09729875878405644,
+          "support_mass_kg": null,
+          "specimen_material": "porcelain",
+          "support_material": "stainless_steel",
+          "reduced_contact_radius_m": 0.002,
+          "mu_sliding": 0.2,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        }
+      }
+    },
+    "protocols": {
+      "A": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.2,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 80000.0,
+            "kd": 650.0
+          },
+          "*/RackDishGreen/*": {
+            "priority": 2,
+            "point_contact": true,
+            "condim": 3,
+            "mu": 0.3,
+            "ke": 80000.0,
+            "kd": 650.0,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/RackDishBlue/*": {
+            "priority": 2,
+            "point_contact": true,
+            "condim": 3,
+            "mu": 0.3,
+            "ke": 80000.0,
+            "kd": 650.0,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          }
+        }
+      },
+      "B": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.2,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 80000.0,
+            "kd": 650.0
+          },
+          "*/RackDishGreen/*": {
+            "priority": 2,
+            "point_contact": true,
+            "condim": 3,
+            "mu": 0.3,
+            "ke": 80000.0,
+            "kd": 650.0,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/RackDishBlue/*": {
+            "priority": 2,
+            "point_contact": true,
+            "condim": 3,
+            "mu": 0.3,
+            "ke": 80000.0,
+            "kd": 650.0,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          }
+        }
+      },
+      "C": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.2,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 80000.0,
+            "kd": 650.0
+          },
+          "*/RackDishGreen/*": {
+            "priority": 2,
+            "point_contact": true,
+            "condim": 3,
+            "mu": 0.3,
+            "ke": 80000.0,
+            "kd": 650.0,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/RackDishBlue/*": {
+            "priority": 2,
+            "point_contact": true,
+            "condim": 3,
+            "mu": 0.3,
+            "ke": 80000.0,
+            "kd": 650.0,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          }
+        }
+      },
+      "D": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.2,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 80000.0,
+            "kd": 650.0
+          },
+          "*/RackDishGreen/*": {
+            "priority": 2,
+            "point_contact": true,
+            "condim": 3,
+            "mu": 0.3,
+            "ke": 80000.0,
+            "kd": 650.0,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/RackDishBlue/*": {
+            "priority": 2,
+            "point_contact": true,
+            "condim": 3,
+            "mu": 0.3,
+            "ke": 80000.0,
+            "kd": 650.0,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          }
+        }
+      }
+    },
+    "channels": {
+      "A": [
+        [
+          "impact",
+          [
+            "porcelain",
+            "stainless_steel"
+          ]
+        ]
+      ],
+      "B": [
+        [
+          "impact",
+          [
+            "porcelain",
+            "stainless_steel"
+          ]
+        ]
+      ],
+      "C": [
+        [
+          "impact",
+          [
+            "porcelain",
+            "stainless_steel"
+          ]
+        ]
+      ],
+      "D": [
+        [
+          "impact",
+          [
+            "porcelain",
+            "stainless_steel"
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "P1/08_collide",
+    "spec": {
+      "specimen": {
+        "role": "wooden_launch_slider",
+        "material": "hardwood",
+        "mass_kg": 0.0944,
+        "characteristic_radius_m": 0.015,
+        "mass_source": "wood_launch_block.usda at protocol.source_density_kg_m3=650 kg/m^3",
+        "geometry_note": "Machined solid hardwood slider block"
+      },
+      "support": {
+        "role": "wooden_target_block",
+        "material": "hardwood",
+        "mass_kg": 0.065,
+        "characteristic_radius_m": 0.015,
+        "mass_source": "USD 50x50x40mm wood target block at 650 kg/m^3",
+        "geometry_note": "Free solid hardwood target block on tabletop"
+      },
+      "secondary_support": null,
+      "reduced_contact_radius_m": 0.012,
+      "mu_sliding": 0.15,
+      "mu_rolling": 0.0,
+      "variants": {
+        "A": {
+          "specimen_mass_kg": 0.0944,
+          "support_mass_kg": 0.065,
+          "specimen_material": "hardwood",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.012,
+          "mu_sliding": 0.15,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "B": {
+          "specimen_mass_kg": 0.0944,
+          "support_mass_kg": 0.065,
+          "specimen_material": "hardwood",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.012,
+          "mu_sliding": 0.15,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "C": {
+          "specimen_mass_kg": 0.0944,
+          "support_mass_kg": 0.065,
+          "specimen_material": "hardwood",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.012,
+          "mu_sliding": 0.15,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "D": {
+          "specimen_mass_kg": 0.0944,
+          "support_mass_kg": 0.065,
+          "specimen_material": "hardwood",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.012,
+          "mu_sliding": 0.15,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        }
+      }
+    },
+    "protocols": {
+      "A": {
+        "source_density_kg_m3": 650.0,
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.15,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 120.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.15,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 120.0
+          }
+        }
+      },
+      "B": {
+        "source_density_kg_m3": 650.0,
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.15,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 120.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.15,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 120.0
+          }
+        }
+      },
+      "C": {
+        "source_density_kg_m3": 650.0,
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.15,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 120.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.15,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 120.0
+          }
+        }
+      },
+      "D": {
+        "source_density_kg_m3": 650.0,
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.15,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 120.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.15,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 120.0
+          }
+        }
+      }
+    },
+    "channels": {
+      "A": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "hardwood"
+          ]
+        ]
+      ],
+      "B": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "hardwood"
+          ]
+        ]
+      ],
+      "C": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "hardwood"
+          ]
+        ]
+      ],
+      "D": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "hardwood"
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "P1/09_wall_impact",
+    "spec": {
+      "specimen": {
+        "role": "wooden_launch_slider",
+        "material": "hardwood",
+        "mass_kg": 0.0944,
+        "characteristic_radius_m": 0.015,
+        "mass_source": "wood_launch_block.usda at protocol.source_density_kg_m3=650 kg/m^3",
+        "geometry_note": "Solid hardwood slider block on wood-floor tabletop"
+      },
+      "support": {
+        "role": "fixed_barrier_wall",
+        "material": "hardwood",
+        "mass_kg": null,
+        "characteristic_radius_m": 0.18,
+        "mass_source": "protocol.wall_size_m=[0.36,0.035,0.18] fixed wall (steel in C_metal)",
+        "geometry_note": "Fixed vertical barrier wall"
+      },
+      "secondary_support": null,
+      "reduced_contact_radius_m": 0.015,
+      "mu_sliding": 0.15,
+      "mu_rolling": 0.0,
+      "variants": {
+        "A": {
+          "specimen_mass_kg": 0.0944,
+          "support_mass_kg": null,
+          "specimen_material": "hardwood",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.015,
+          "mu_sliding": 0.15,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "B": {
+          "specimen_mass_kg": 0.0944,
+          "support_mass_kg": null,
+          "specimen_material": "hardwood",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.015,
+          "mu_sliding": 0.15,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "C": {
+          "specimen_mass_kg": 0.0944,
+          "support_mass_kg": null,
+          "specimen_material": "hardwood",
+          "support_material": "steel",
+          "reduced_contact_radius_m": 0.015,
+          "mu_sliding": 0.15,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "D": {
+          "specimen_mass_kg": 0.0944,
+          "support_mass_kg": null,
+          "specimen_material": "hardwood",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.015,
+          "mu_sliding": 0.15,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        }
+      }
+    },
+    "protocols": {
+      "A": {
+        "wall_size_m": [
+          0.36,
+          0.035,
+          0.18
+        ],
+        "source_density_kg_m3": 650.0,
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.15,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 120.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.15,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 120.0
+          }
+        }
+      },
+      "B": {
+        "wall_size_m": [
+          0.36,
+          0.035,
+          0.18
+        ],
+        "source_density_kg_m3": 650.0,
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.15,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 120.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.15,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 120.0
+          }
+        }
+      },
+      "C": {
+        "wall_size_m": [
+          0.36,
+          0.035,
+          0.18
+        ],
+        "source_density_kg_m3": 650.0,
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 5,
+            "mu": 0.15,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 500000.0,
+            "kd": 180.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.15,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 120.0
+          }
+        }
+      },
+      "D": {
+        "wall_size_m": [
+          0.36,
+          0.035,
+          0.18
+        ],
+        "source_density_kg_m3": 650.0,
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.15,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 120.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.15,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 120.0
+          }
+        }
+      }
+    },
+    "channels": {
+      "A": [
+        [
+          "slide",
+          [
+            "hardwood",
+            "hardwood"
+          ]
+        ]
+      ],
+      "B": [
+        [
+          "slide",
+          [
+            "hardwood",
+            "hardwood"
+          ]
+        ]
+      ],
+      "C": [
+        [
+          "slide",
+          [
+            "hardwood",
+            "steel"
+          ]
+        ]
+      ],
+      "D": [
+        [
+          "slide",
+          [
+            "hardwood",
+            "hardwood"
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "P1/10_sphere_collision",
+    "spec": {
+      "specimen": {
+        "role": "cue_billiard_sphere",
+        "material": "phenolic_resin",
+        "mass_kg": 0.30536,
+        "characteristic_radius_m": 0.03,
+        "mass_source": "USD sphere r=30mm (4/3*pi*r^3*2700 = 0.30536 kg)",
+        "geometry_note": "60 mm diameter billiard-style sphere"
+      },
+      "support": {
+        "role": "target_billiard_sphere",
+        "material": "phenolic_resin",
+        "mass_kg": 0.30536,
+        "characteristic_radius_m": 0.03,
+        "mass_source": "Identical USD r=30mm sphere (0.30536 kg)",
+        "geometry_note": "Free 60 mm billiard-style target sphere"
+      },
+      "secondary_support": null,
+      "reduced_contact_radius_m": 0.015,
+      "mu_sliding": 0.45,
+      "mu_rolling": 0.001,
+      "variants": {
+        "A": {
+          "specimen_mass_kg": 0.30536,
+          "support_mass_kg": 0.30536,
+          "specimen_material": "phenolic_resin",
+          "support_material": "phenolic_resin",
+          "reduced_contact_radius_m": 0.015,
+          "mu_sliding": 0.45,
+          "power_source": "coulomb_quat_slip_and_rolling",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.001,
+          "secondary_mu_sliding": 0.0
+        },
+        "B": {
+          "specimen_mass_kg": 0.30536,
+          "support_mass_kg": 0.30536,
+          "specimen_material": "phenolic_resin",
+          "support_material": "phenolic_resin",
+          "reduced_contact_radius_m": 0.015,
+          "mu_sliding": 0.45,
+          "power_source": "coulomb_quat_slip_and_rolling",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.001,
+          "secondary_mu_sliding": 0.0
+        },
+        "C": {
+          "specimen_mass_kg": 0.30536,
+          "support_mass_kg": 0.30536,
+          "specimen_material": "phenolic_resin",
+          "support_material": "phenolic_resin",
+          "reduced_contact_radius_m": 0.015,
+          "mu_sliding": 0.45,
+          "power_source": "coulomb_quat_slip_and_rolling",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.001,
+          "secondary_mu_sliding": 0.0
+        },
+        "D": {
+          "specimen_mass_kg": 0.30536,
+          "support_mass_kg": 0.30536,
+          "specimen_material": "phenolic_resin",
+          "support_material": "phenolic_resin",
+          "reduced_contact_radius_m": 0.015,
+          "mu_sliding": 0.45,
+          "power_source": "coulomb_quat_slip_and_rolling",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.001,
+          "secondary_mu_sliding": 0.0
+        }
+      }
+    },
+    "protocols": {
+      "A": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.001,
+            "ke": 250000.0,
+            "kd": 552.5964222911037
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.001,
+            "ke": 250000.0,
+            "kd": 552.5964222911037
+          }
+        }
+      },
+      "B": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.001,
+            "ke": 250000.0,
+            "kd": 552.5964222911037
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.001,
+            "ke": 250000.0,
+            "kd": 552.5964222911037
+          }
+        }
+      },
+      "C": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.001,
+            "ke": 250000.0,
+            "kd": 552.5964222911037
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.001,
+            "ke": 250000.0,
+            "kd": 552.5964222911037
+          }
+        }
+      },
+      "D": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.001,
+            "ke": 250000.0,
+            "kd": 552.5964222911037
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.001,
+            "ke": 250000.0,
+            "kd": 552.5964222911037
+          }
+        }
+      }
+    },
+    "channels": {
+      "A": [
+        [
+          "roll",
+          [
+            "phenolic_resin",
+            "phenolic_resin"
+          ]
+        ]
+      ],
+      "B": [
+        [
+          "roll",
+          [
+            "phenolic_resin",
+            "phenolic_resin"
+          ]
+        ]
+      ],
+      "C": [
+        [
+          "roll",
+          [
+            "phenolic_resin",
+            "phenolic_resin"
+          ]
+        ]
+      ],
+      "D": [
+        [
+          "roll",
+          [
+            "phenolic_resin",
+            "phenolic_resin"
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "P1/11_pendulum",
+    "spec": {
+      "specimen": {
+        "role": "metal_pendulum_bob",
+        "material": "steel",
+        "mass_kg": 0.30536,
+        "characteristic_radius_m": 0.03,
+        "mass_source": "RefinedBob r=30mm steel sphere on passive swing hinge",
+        "geometry_note": "60 mm diameter steel pendulum bob (L_eff=0.2375 m)"
+      },
+      "support": {
+        "role": "wooden_target_block",
+        "material": "hardwood",
+        "mass_kg": 0.33282,
+        "characteristic_radius_m": 0.04,
+        "mass_source": "USD wood block 0.33282 kg (protocol.target_mass_kg=2.0 kg in C_heavy)",
+        "geometry_note": "Free solid hardwood block resting on ceramic tile tabletop"
+      },
+      "secondary_support": {
+        "role": "tile_tabletop",
+        "material": "ceramic_tile",
+        "mass_kg": null,
+        "characteristic_radius_m": 0.5,
+        "mass_source": "Fixed ceramic tile workbench surface",
+        "geometry_note": "Tabletop supporting target block slide and hop settle"
+      },
+      "reduced_contact_radius_m": 0.03,
+      "mu_sliding": 0.35,
+      "mu_rolling": 0.0,
+      "variants": {
+        "A": {
+          "specimen_mass_kg": 0.30536,
+          "support_mass_kg": 0.33282,
+          "specimen_material": "steel",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.03,
+          "mu_sliding": 0.35,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.35
+        },
+        "B": {
+          "specimen_mass_kg": 0.30536,
+          "support_mass_kg": 0.33282,
+          "specimen_material": "steel",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.03,
+          "mu_sliding": 0.35,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.35
+        },
+        "C": {
+          "specimen_mass_kg": 0.30536,
+          "support_mass_kg": 2.0,
+          "specimen_material": "steel",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.03,
+          "mu_sliding": 0.35,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.35
+        },
+        "D": {
+          "specimen_mass_kg": 0.30536,
+          "support_mass_kg": 0.33282,
+          "specimen_material": "steel",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.03,
+          "mu_sliding": 0.35,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.35
+        }
+      }
+    },
+    "protocols": {
+      "A": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.35,
+            "condim": 3,
+            "point_contact": true,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioPendulum/*": {
+            "priority": 3,
+            "mu": 0.6,
+            "condim": 3,
+            "point_contact": true,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          }
+        }
+      },
+      "B": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.35,
+            "condim": 3,
+            "point_contact": true,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioPendulum/*": {
+            "priority": 3,
+            "mu": 0.6,
+            "condim": 3,
+            "point_contact": true,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          }
+        }
+      },
+      "C": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.35,
+            "condim": 3,
+            "point_contact": true,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioPendulum/*": {
+            "priority": 3,
+            "mu": 0.6,
+            "condim": 3,
+            "point_contact": true,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          }
+        }
+      },
+      "D": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 3,
+            "mu": 0.35,
+            "condim": 3,
+            "point_contact": true,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioPendulum/*": {
+            "priority": 3,
+            "mu": 0.6,
+            "condim": 3,
+            "point_contact": true,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          }
+        }
+      }
+    },
+    "channels": {
+      "A": [
+        [
+          "impact",
+          [
+            "steel",
+            "hardwood"
+          ]
+        ]
+      ],
+      "B": [
+        [
+          "impact",
+          [
+            "steel",
+            "hardwood"
+          ]
+        ]
+      ],
+      "C": [
+        [
+          "impact",
+          [
+            "steel",
+            "hardwood"
+          ]
+        ]
+      ],
+      "D": [
+        [
+          "impact",
+          [
+            "steel",
+            "hardwood"
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "P1/12_bounce",
+    "spec": {
+      "specimen": {
+        "role": "rubber_ball",
+        "material": "elastic_rubber",
+        "mass_kg": 0.1,
+        "characteristic_radius_m": 0.03,
+        "mass_source": "USD elastic sphere r=30mm, m=0.1000 kg",
+        "geometry_note": "60 mm diameter solid elastic rubber sphere"
+      },
+      "support": {
+        "role": "woven_fabric_mat",
+        "material": "woven_textile_mat",
+        "mass_kg": null,
+        "characteristic_radius_m": 0.28,
+        "mass_source": "protocol.mat_thickness_m=0.006 m woven textile mat backed by rigid slab",
+        "geometry_note": "6 mm woven textile mat backed by rigid tabletop"
+      },
+      "secondary_support": null,
+      "reduced_contact_radius_m": 0.03,
+      "mu_sliding": 0.45,
+      "mu_rolling": 0.0,
+      "variants": {
+        "A": {
+          "specimen_mass_kg": 0.1,
+          "support_mass_kg": null,
+          "specimen_material": "elastic_rubber",
+          "support_material": "woven_textile_mat",
+          "reduced_contact_radius_m": 0.03,
+          "mu_sliding": 0.45,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "B": {
+          "specimen_mass_kg": 0.1,
+          "support_mass_kg": null,
+          "specimen_material": "elastic_rubber",
+          "support_material": "woven_textile_mat",
+          "reduced_contact_radius_m": 0.03,
+          "mu_sliding": 0.45,
+          "power_source": "none",
+          "damping_scale": 1.274561,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "C": {
+          "specimen_mass_kg": 0.1,
+          "support_mass_kg": null,
+          "specimen_material": "elastic_rubber",
+          "support_material": "woven_textile_mat",
+          "reduced_contact_radius_m": 0.03,
+          "mu_sliding": 0.45,
+          "power_source": "none",
+          "damping_scale": 1.66421,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        },
+        "D": {
+          "specimen_mass_kg": 0.1,
+          "support_mass_kg": null,
+          "specimen_material": "elastic_rubber",
+          "support_material": "woven_textile_mat",
+          "reduced_contact_radius_m": 0.03,
+          "mu_sliding": 0.45,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.0
+        }
+      }
+    },
+    "protocols": {
+      "A": {
+        "contact_kd": 140.0,
+        "mat_thickness_m": 0.006,
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 2,
+            "mu": 0.35,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.45,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 140.0
+          }
+        }
+      },
+      "B": {
+        "contact_kd": 280.0,
+        "mat_thickness_m": 0.006,
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 2,
+            "mu": 0.35,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.45,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 280.0
+          }
+        }
+      },
+      "C": {
+        "contact_kd": 600.0,
+        "mat_thickness_m": 0.006,
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 2,
+            "mu": 0.35,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.45,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 600.0
+          }
+        }
+      },
+      "D": {
+        "contact_kd": 140.0,
+        "mat_thickness_m": 0.006,
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 2,
+            "mu": 0.35,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.45,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 140.0
+          }
+        }
+      }
+    },
+    "channels": {
+      "A": [
+        [
+          "impact",
+          [
+            "elastic_rubber",
+            "woven_textile_mat"
+          ]
+        ]
+      ],
+      "B": [
+        [
+          "impact",
+          [
+            "elastic_rubber",
+            "woven_textile_mat"
+          ]
+        ]
+      ],
+      "C": [
+        [
+          "impact",
+          [
+            "elastic_rubber",
+            "woven_textile_mat"
+          ]
+        ]
+      ],
+      "D": [
+        [
+          "impact",
+          [
+            "elastic_rubber",
+            "woven_textile_mat"
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "P1/13_edge_drop",
+    "spec": {
+      "specimen": {
+        "role": "wooden_block",
+        "material": "hardwood",
+        "mass_kg": 0.065,
+        "characteristic_radius_m": 0.008,
+        "mass_source": "USD 50x50x40mm bevelled wood block at 650 kg/m^3 (0.0650 kg)",
+        "geometry_note": "Bevelled solid hardwood block sliding off cliff edge onto lower catch plate"
+      },
+      "support": {
+        "role": "metal_catch_plate",
+        "material": "steel",
+        "mass_kg": null,
+        "characteristic_radius_m": 0.25,
+        "mass_source": "Static steel catch plate (mu=0.22; C_rubber: damped_surface ke=50k)",
+        "geometry_note": "Lower horizontal catch plate receiving dropped wooden block"
+      },
+      "secondary_support": {
+        "role": "rock_cliff_platform",
+        "material": "stone",
+        "mass_kg": null,
+        "characteristic_radius_m": 0.28,
+        "mass_source": "Fixed 280x190x100mm layered rock platform (mu=0.18)",
+        "geometry_note": "Upper platform where block slides before edge drop"
+      },
+      "reduced_contact_radius_m": 0.008,
+      "mu_sliding": 0.22,
+      "mu_rolling": 0.0,
+      "variants": {
+        "A": {
+          "specimen_mass_kg": 0.065,
+          "support_mass_kg": null,
+          "specimen_material": "hardwood",
+          "support_material": "steel",
+          "reduced_contact_radius_m": 0.008,
+          "mu_sliding": 0.22,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.18
+        },
+        "B": {
+          "specimen_mass_kg": 0.065,
+          "support_mass_kg": null,
+          "specimen_material": "hardwood",
+          "support_material": "steel",
+          "reduced_contact_radius_m": 0.008,
+          "mu_sliding": 0.22,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.18
+        },
+        "C": {
+          "specimen_mass_kg": 0.065,
+          "support_mass_kg": null,
+          "specimen_material": "hardwood",
+          "support_material": "vulcanized_rubber",
+          "reduced_contact_radius_m": 0.008,
+          "mu_sliding": 0.22,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.18
+        },
+        "D": {
+          "specimen_mass_kg": 0.065,
+          "support_mass_kg": null,
+          "specimen_material": "hardwood",
+          "support_material": "steel",
+          "reduced_contact_radius_m": 0.008,
+          "mu_sliding": 0.22,
+          "power_source": "coulomb_planar_slide",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.18
+        }
+      }
+    },
+    "protocols": {
+      "A": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 5,
+            "mu": 0.18,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 1000.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 4,
+            "mu": 0.18,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 250.0
+          },
+          "*/AudioCatchPlate/*": {
+            "priority": 5,
+            "mu": 0.22,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 250.0,
+            "kf": 17.1043623
+          }
+        }
+      },
+      "B": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 5,
+            "mu": 0.18,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 1000.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 4,
+            "mu": 0.18,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 250.0
+          },
+          "*/AudioCatchPlate/*": {
+            "priority": 5,
+            "mu": 0.22,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 250.0,
+            "kf": 17.1043623
+          }
+        }
+      },
+      "C": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 5,
+            "mu": 0.18,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 1000.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 4,
+            "mu": 0.18,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 250.0
+          },
+          "*/AudioCatchPlate/*": {
+            "priority": 5,
+            "mu": 0.22,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 50000.0,
+            "kd": 250.0,
+            "kf": 17.1043623
+          }
+        }
+      },
+      "D": {
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 5,
+            "mu": 0.18,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 1000.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 4,
+            "mu": 0.18,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 250.0
+          },
+          "*/AudioCatchPlate/*": {
+            "priority": 5,
+            "mu": 0.22,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 250000.0,
+            "kd": 250.0,
+            "kf": 17.1043623
+          }
+        }
+      }
+    },
+    "channels": {
+      "A": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "steel"
+          ]
+        ],
+        [
+          "slide",
+          [
+            "hardwood",
+            "stone"
+          ]
+        ],
+        [
+          "slide",
+          [
+            "hardwood",
+            "steel"
+          ]
+        ]
+      ],
+      "B": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "steel"
+          ]
+        ],
+        [
+          "slide",
+          [
+            "hardwood",
+            "stone"
+          ]
+        ],
+        [
+          "slide",
+          [
+            "hardwood",
+            "steel"
+          ]
+        ]
+      ],
+      "C": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "vulcanized_rubber"
+          ]
+        ],
+        [
+          "slide",
+          [
+            "hardwood",
+            "stone"
+          ]
+        ],
+        [
+          "slide",
+          [
+            "hardwood",
+            "vulcanized_rubber"
+          ]
+        ]
+      ],
+      "D": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "steel"
+          ]
+        ],
+        [
+          "slide",
+          [
+            "hardwood",
+            "stone"
+          ]
+        ],
+        [
+          "slide",
+          [
+            "hardwood",
+            "steel"
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "P1/14_domino",
+    "spec": {
+      "specimen": {
+        "role": "wooden_domino",
+        "material": "hardwood",
+        "mass_kg": 0.031321,
+        "characteristic_radius_m": 0.004,
+        "mass_source": "protocol.each_mass_kg=0.0313208 kg, domino_size_m=[0.045,0.012,0.090]",
+        "geometry_note": "Five independent solid hardwood dominoes (45x12x90 mm)"
+      },
+      "support": {
+        "role": "adjacent_wooden_domino",
+        "material": "hardwood",
+        "mass_kg": 0.031321,
+        "characteristic_radius_m": 0.045,
+        "mass_source": "Identical 0.0313208 kg wooden domino in chain",
+        "geometry_note": "Domino-to-domino chain impact and final unobstructed tabletop slap"
+      },
+      "secondary_support": {
+        "role": "wooden_tabletop",
+        "material": "hardwood",
+        "mass_kg": null,
+        "characteristic_radius_m": 0.5,
+        "mass_source": "Fixed wooden workbench tabletop",
+        "geometry_note": "Receives flat-face slap resolved via I_hinge * omega^2 / 2 from states.npz"
+      },
+      "reduced_contact_radius_m": 0.004,
+      "mu_sliding": 0.65,
+      "mu_rolling": 0.0,
+      "variants": {
+        "A": {
+          "specimen_mass_kg": 0.0313208064,
+          "support_mass_kg": 0.031321,
+          "specimen_material": "hardwood",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.004,
+          "mu_sliding": 0.65,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.65
+        },
+        "B": {
+          "specimen_mass_kg": 0.0313208064,
+          "support_mass_kg": 0.031321,
+          "specimen_material": "hardwood",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.004,
+          "mu_sliding": 0.65,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.65
+        },
+        "C": {
+          "specimen_mass_kg": 0.0313208064,
+          "support_mass_kg": 0.031321,
+          "specimen_material": "hardwood",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.004,
+          "mu_sliding": 0.65,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.65
+        },
+        "D": {
+          "specimen_mass_kg": 0.0313208064,
+          "support_mass_kg": 0.031321,
+          "specimen_material": "hardwood",
+          "support_material": "hardwood",
+          "reduced_contact_radius_m": 0.004,
+          "mu_sliding": 0.65,
+          "power_source": "none",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0,
+          "secondary_mu_sliding": 0.65
+        }
+      }
+    },
+    "protocols": {
+      "A": {
+        "domino_size_m": [
+          0.045,
+          0.012,
+          0.09
+        ],
+        "contact_materials": {
+          "*/AudioDomino0/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioDomino1/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioDomino2/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioDomino3/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioDomino4/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          }
+        }
+      },
+      "B": {
+        "domino_size_m": [
+          0.045,
+          0.012,
+          0.09
+        ],
+        "contact_materials": {
+          "*/AudioDomino0/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioDomino1/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioDomino2/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioDomino3/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioDomino4/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          }
+        }
+      },
+      "C": {
+        "domino_size_m": [
+          0.045,
+          0.012,
+          0.09
+        ],
+        "contact_materials": {
+          "*/AudioDomino0/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioDomino1/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioDomino2/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioDomino3/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioDomino4/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          }
+        }
+      },
+      "D": {
+        "domino_size_m": [
+          0.045,
+          0.012,
+          0.09
+        ],
+        "contact_materials": {
+          "*/AudioDomino0/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioDomino1/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioDomino2/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioDomino3/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioDomino4/*": {
+            "priority": 3,
+            "ke": 250000.0,
+            "kd": 320.0,
+            "mu": 0.65,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          }
+        }
+      }
+    },
+    "channels": {
+      "A": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "hardwood"
+          ]
+        ]
+      ],
+      "B": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "hardwood"
+          ]
+        ]
+      ],
+      "C": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "hardwood"
+          ]
+        ]
+      ],
+      "D": [
+        [
+          "impact",
+          [
+            "hardwood",
+            "hardwood"
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "P1/15_stepped_cascade",
+    "spec": {
+      "specimen": {
+        "role": "metal_sphere",
+        "material": "steel",
+        "mass_kg": 0.09049,
+        "characteristic_radius_m": 0.02,
+        "mass_source": "USD metal sphere r=20mm, m=0.09049 kg",
+        "geometry_note": "40 mm diameter solid metal sphere cascading down 6 stone treads"
+      },
+      "support": {
+        "role": "stone_stair_treads",
+        "material": "stone",
+        "mass_kg": null,
+        "characteristic_radius_m": 0.24,
+        "mass_source": "protocol.step_heights_m 6 stone treads (mu=0.45, mu_rolling=0.0006 on tread0..4, 0.01 on tread5)",
+        "geometry_note": "Six rigid stair treads (tread0..tread5)"
+      },
+      "secondary_support": null,
+      "reduced_contact_radius_m": 0.02,
+      "mu_sliding": 0.45,
+      "mu_rolling": 0.0006,
+      "variants": {
+        "A": {
+          "specimen_mass_kg": 0.09049,
+          "support_mass_kg": null,
+          "specimen_material": "steel",
+          "support_material": "stone",
+          "reduced_contact_radius_m": 0.02,
+          "mu_sliding": 0.45,
+          "power_source": "coulomb_quat_slip_and_rolling",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0006,
+          "secondary_mu_sliding": 0.0
+        },
+        "B": {
+          "specimen_mass_kg": 0.09049,
+          "support_mass_kg": null,
+          "specimen_material": "steel",
+          "support_material": "stone",
+          "reduced_contact_radius_m": 0.02,
+          "mu_sliding": 0.45,
+          "power_source": "coulomb_quat_slip_and_rolling",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0006,
+          "secondary_mu_sliding": 0.0
+        },
+        "C": {
+          "specimen_mass_kg": 0.09049,
+          "support_mass_kg": null,
+          "specimen_material": "steel",
+          "support_material": "vulcanized_rubber",
+          "reduced_contact_radius_m": 0.02,
+          "mu_sliding": 0.45,
+          "power_source": "coulomb_quat_slip_and_rolling",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0006,
+          "secondary_mu_sliding": 0.0
+        },
+        "D": {
+          "specimen_mass_kg": 0.09049,
+          "support_mass_kg": null,
+          "specimen_material": "steel",
+          "support_material": "stone",
+          "reduced_contact_radius_m": 0.02,
+          "mu_sliding": 0.45,
+          "power_source": "coulomb_quat_slip_and_rolling",
+          "damping_scale": 1.0,
+          "mu_rolling_m": 0.0006,
+          "secondary_mu_sliding": 0.0
+        }
+      }
+    },
+    "protocols": {
+      "A": {
+        "step_bounds_m": [
+          [
+            -0.23,
+            -0.05
+          ],
+          [
+            -0.05,
+            0.01
+          ],
+          [
+            0.01,
+            0.07
+          ],
+          [
+            0.07,
+            0.13
+          ],
+          [
+            0.13,
+            0.19
+          ],
+          [
+            0.19,
+            0.45
+          ]
+        ],
+        "contact_meter": "six independently measured treads; legacy middle observation aggregates treads 1 through 4",
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 2,
+            "mu": 0.35,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_0": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_1": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_2": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_3": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_4": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_5": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.01,
+            "ke": 250000.0,
+            "kd": 1000.0
+          }
+        }
+      },
+      "B": {
+        "step_bounds_m": [
+          [
+            -0.23,
+            -0.05
+          ],
+          [
+            -0.05,
+            0.01
+          ],
+          [
+            0.01,
+            0.07
+          ],
+          [
+            0.07,
+            0.13
+          ],
+          [
+            0.13,
+            0.19
+          ],
+          [
+            0.19,
+            0.45
+          ]
+        ],
+        "contact_meter": "six independently measured treads; legacy middle observation aggregates treads 1 through 4",
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 2,
+            "mu": 0.35,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_0": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_1": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_2": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_3": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_4": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_5": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.01,
+            "ke": 250000.0,
+            "kd": 1000.0
+          }
+        }
+      },
+      "C": {
+        "step_bounds_m": [
+          [
+            -0.23,
+            -0.05
+          ],
+          [
+            -0.05,
+            0.01
+          ],
+          [
+            0.01,
+            0.07
+          ],
+          [
+            0.07,
+            0.13
+          ],
+          [
+            0.13,
+            0.19
+          ],
+          [
+            0.19,
+            0.45
+          ]
+        ],
+        "contact_meter": "six independently measured treads; legacy middle observation aggregates treads 1 through 4",
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 5,
+            "mu": 0.35,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0,
+            "ke": 50000.0,
+            "kd": 250.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_0": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 50000.0,
+            "kd": 250.0
+          },
+          "*/AudioSupport/tread_1": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 50000.0,
+            "kd": 250.0
+          },
+          "*/AudioSupport/tread_2": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 50000.0,
+            "kd": 250.0
+          },
+          "*/AudioSupport/tread_3": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 50000.0,
+            "kd": 250.0
+          },
+          "*/AudioSupport/tread_4": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 50000.0,
+            "kd": 250.0
+          },
+          "*/AudioSupport/tread_5": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.01,
+            "ke": 50000.0,
+            "kd": 1000.0
+          }
+        }
+      },
+      "D": {
+        "step_bounds_m": [
+          [
+            -0.23,
+            -0.05
+          ],
+          [
+            -0.05,
+            0.01
+          ],
+          [
+            0.01,
+            0.07
+          ],
+          [
+            0.07,
+            0.13
+          ],
+          [
+            0.13,
+            0.19
+          ],
+          [
+            0.19,
+            0.45
+          ]
+        ],
+        "contact_meter": "six independently measured treads; legacy middle observation aggregates treads 1 through 4",
+        "contact_materials": {
+          "*/AudioSupport/*": {
+            "priority": 2,
+            "mu": 0.35,
+            "condim": 3,
+            "point_contact": true,
+            "mu_torsional": 0.0,
+            "mu_rolling": 0.0
+          },
+          "*/AudioSpecimen/*": {
+            "priority": 3,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_0": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_1": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_2": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_3": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_4": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.0006,
+            "ke": 250000.0,
+            "kd": 300.7953929557201
+          },
+          "*/AudioSupport/tread_5": {
+            "priority": 4,
+            "mu": 0.45,
+            "condim": 6,
+            "point_contact": true,
+            "mu_torsional": 0.001,
+            "mu_rolling": 0.01,
+            "ke": 250000.0,
+            "kd": 1000.0
+          }
+        }
+      }
+    },
+    "channels": {
+      "A": [
+        [
+          "impact",
+          [
+            "steel",
+            "stone"
+          ]
+        ]
+      ],
+      "B": [
+        [
+          "impact",
+          [
+            "steel",
+            "stone"
+          ]
+        ]
+      ],
+      "C": [
+        [
+          "impact",
+          [
+            "steel",
+            "vulcanized_rubber"
+          ]
+        ]
+      ],
+      "D": [
+        [
+          "impact",
+          [
+            "steel",
+            "stone"
+          ]
+        ]
+      ]
+    }
+  }
+]
