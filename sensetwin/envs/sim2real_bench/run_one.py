@@ -34,6 +34,40 @@ def main():
         default="xense",
         help="Optical tactile sensor hardware & GPU-Taxim model (`xense` default, `gelsight` GelSight Mini, or `none` for stock bare gripper)",
     )
+    ap.add_argument("--width", type=int, default=None, help="Camera width [px]")
+    ap.add_argument(
+        "--height", type=int, default=None, help="Camera height [px]"
+    )
+    ap.add_argument(
+        "--spp",
+        type=int,
+        default=4,
+        help="Observer samples per pixel",
+    )
+    ap.add_argument(
+        "--samples-per-iteration",
+        type=int,
+        default=4,
+        help="Samples one observer render step may consume",
+    )
+    ap.add_argument(
+        "--render-mode",
+        choices=("PathTracing", "RealTimePathTracing"),
+        default="PathTracing",
+        help="Observer render mode",
+    )
+    ap.add_argument(
+        "--no-denoise",
+        action="store_false",
+        dest="denoise",
+        help="Disable the observer product's denoiser",
+    )
+    ap.add_argument(
+        "--max-steps",
+        type=int,
+        default=None,
+        help="Cap a preview at N control steps",
+    )
     args = ap.parse_args()
 
     tasks = all_tasks()
@@ -54,6 +88,8 @@ def main():
             max_attempts_per_ep=args.max_attempts,
             variant_ids=v_list,
             tactile_type=args.tactile_type,
+            camera_width=args.width or 320,
+            camera_height=args.height or 240,
         )
         sys.exit(0 if summary["saved_episodes"] >= n_eps else 1)
 
@@ -64,6 +100,13 @@ def main():
         variant_id=args.variant,
         seed=args.seed,
         tactile_type=args.tactile_type,
+        width=args.width or 640,
+        height=args.height or 480,
+        spp=args.spp,
+        samples_per_iteration=args.samples_per_iteration,
+        render_mode=args.render_mode,
+        denoise=args.denoise,
+        max_steps=args.max_steps,
     )
     sys.exit(0 if rep["success"] else 1)
 

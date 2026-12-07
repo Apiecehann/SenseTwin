@@ -88,6 +88,57 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--headless", action="store_true", help="Run fast headless physics without raytraced rendering")
     ap.add_argument("--max-attempts", type=int, default=3, help="Max attempts per episode in `collect` mode")
     ap.add_argument("--out-dir", type=Path, default=None, help="Output directory")
+    ap.add_argument(
+        "--width",
+        type=int,
+        default=None,
+        help=(
+            "Camera width [px]: dataset grid for `collect` (default 320), "
+            "observer grid for `run` (default 640)"
+        ),
+    )
+    ap.add_argument(
+        "--height",
+        type=int,
+        default=None,
+        help=(
+            "Camera height [px]: dataset grid for `collect` (default 240), "
+            "observer grid for `run` (default 480)"
+        ),
+    )
+    ap.add_argument(
+        "--spp",
+        type=int,
+        default=4,
+        help="Observer PathTracing samples per pixel (`run` mode, default 4)",
+    )
+    ap.add_argument(
+        "--samples-per-iteration",
+        type=int,
+        default=4,
+        help="Samples one observer render step may consume (default 4)",
+    )
+    ap.add_argument(
+        "--render-mode",
+        choices=("PathTracing", "RealTimePathTracing"),
+        default="PathTracing",
+        help="Observer render mode (`run` mode, default PathTracing)",
+    )
+    ap.add_argument(
+        "--no-denoise",
+        action="store_false",
+        dest="denoise",
+        help="Disable the observer product's denoiser",
+    )
+    ap.add_argument(
+        "--max-steps",
+        type=int,
+        default=None,
+        help=(
+            "Cap a `run` preview at N control steps "
+            "(default: the task duration)"
+        ),
+    )
     return ap
 
 
@@ -169,6 +220,8 @@ def main(argv: list[str] | None = None) -> int:
             max_attempts_per_ep=args.max_attempts,
             variant_ids=v_list,
             tactile_type=args.tactile_type,
+            camera_width=args.width or 320,
+            camera_height=args.height or 240,
         )
         cnt_key = "passed_episodes" if args.headless else "saved_episodes"
         return 0 if summary.get(cnt_key, 0) >= args.episodes else 1
@@ -182,6 +235,13 @@ def main(argv: list[str] | None = None) -> int:
         variant_id=args.variant,
         seed=args.seed,
         tactile_type=args.tactile_type,
+        width=args.width or 640,
+        height=args.height or 480,
+        spp=args.spp,
+        samples_per_iteration=args.samples_per_iteration,
+        render_mode=args.render_mode,
+        denoise=args.denoise,
+        max_steps=args.max_steps,
     )
     return 0 if rep["success"] else 1
 

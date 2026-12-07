@@ -60,6 +60,13 @@ def _child_command(
     *,
     headless: bool = False,
     seed: int | None = None,
+    width: int | None = None,
+    height: int | None = None,
+    spp: int = 4,
+    samples_per_iteration: int = 4,
+    render_mode: str = "PathTracing",
+    denoise: bool = True,
+    max_steps: int | None = None,
 ) -> list[str]:
     """Builds one child command, run by the interpreter running this batch."""
     cmd = [
@@ -69,11 +76,25 @@ def _child_command(
         tid,
         "--tactile-type",
         tactile_type,
+        "--spp",
+        str(spp),
+        "--samples-per-iteration",
+        str(samples_per_iteration),
+        "--render-mode",
+        render_mode,
     ]
+    if not denoise:
+        cmd.append("--no-denoise")
     if headless:
         cmd.append("--headless")
     if seed is not None:
         cmd.extend(("--seed", str(seed)))
+    if width is not None:
+        cmd.extend(("--width", str(width)))
+    if height is not None:
+        cmd.extend(("--height", str(height)))
+    if max_steps is not None:
+        cmd.extend(("--max-steps", str(max_steps)))
     return cmd
 
 
@@ -84,6 +105,17 @@ def main():
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--aloha", action="store_true", help="Run all 8 ALOHA 2 bimanual tasks")
     ap.add_argument("--tactile-type", choices=("xense", "gelsight", "none"), default="xense")
+    ap.add_argument("--width", type=int, default=None)
+    ap.add_argument("--height", type=int, default=None)
+    ap.add_argument("--spp", type=int, default=4)
+    ap.add_argument("--samples-per-iteration", type=int, default=4)
+    ap.add_argument(
+        "--render-mode",
+        choices=("PathTracing", "RealTimePathTracing"),
+        default="PathTracing",
+    )
+    ap.add_argument("--no-denoise", action="store_false", dest="denoise")
+    ap.add_argument("--max-steps", type=int, default=None)
     args = ap.parse_args()
 
     if args.all:
@@ -107,7 +139,18 @@ def main():
             flush=True,
         )
         if args.headless:
-            cmd = _child_command(tid, args.tactile_type, headless=True)
+            cmd = _child_command(
+                tid,
+                args.tactile_type,
+                headless=True,
+                width=args.width,
+                height=args.height,
+                spp=args.spp,
+                samples_per_iteration=args.samples_per_iteration,
+                render_mode=args.render_mode,
+                denoise=args.denoise,
+                max_steps=args.max_steps,
+            )
             proc = subprocess.run(cmd, cwd=str(ROOT), env=env)
             ok = proc.returncode == 0
             detail = {} if ok else {"rc": proc.returncode}
@@ -119,7 +162,18 @@ def main():
             for attempt_seed in (None, 100, 101, 102):
                 if attempt_seed is not None:
                     print(f"  -> retrying {tid} with --seed {attempt_seed}", flush=True)
-                cmd = _child_command(tid, args.tactile_type, seed=attempt_seed)
+                cmd = _child_command(
+                    tid,
+                    args.tactile_type,
+                    seed=attempt_seed,
+                    width=args.width,
+                    height=args.height,
+                    spp=args.spp,
+                    samples_per_iteration=args.samples_per_iteration,
+                    render_mode=args.render_mode,
+                    denoise=args.denoise,
+                    max_steps=args.max_steps,
+                )
                 proc = subprocess.run(cmd, cwd=str(ROOT), env=env)
                 mpath = OUT_ROOT / tid / "metrics.json"
                 if proc.returncode == 0 and mpath.is_file():
