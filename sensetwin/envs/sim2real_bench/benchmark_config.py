@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import field
 from typing import Any
 
 from sensetwin.envs.cfg_manipulation import ManipulationTaskCfg
+from sensetwin.envs.sim2real_bench.benchmark_render import BenchmarkRenderCfg
 from sensetwin.envs.sim2real_bench.harness import (
     BenchTaskDef,
     resolve_task_camera,
@@ -25,6 +27,9 @@ class BenchmarkEnvCfg(ManipulationTaskCfg):
     benchmark_variant_id: int = 0
     benchmark_tactile_enabled: bool | None = None
     benchmark_tactile_res: int = 128
+    benchmark_render: BenchmarkRenderCfg = field(
+        default_factory=BenchmarkRenderCfg
+    )
 
 
 def benchmark_cfg(
@@ -35,6 +40,12 @@ def benchmark_cfg(
     renderer: str = "ovrtx",
     width: int = 160,
     height: int = 120,
+    presentation_width: int = 640,
+    presentation_height: int = 480,
+    render_mode: str = "PathTracing",
+    spp: int = 4,
+    samples_per_iteration: int = 4,
+    denoise: bool = True,
     tactile_type: str = "gelsight",
     device: str = "cuda:0",
     include_cameras: bool = True,
@@ -60,6 +71,16 @@ def benchmark_cfg(
         False if tactile_kind == "none" else tactile_enabled
     )
     cfg.benchmark_tactile_res = max(16, int(tactile_res))
+    cfg.benchmark_render = BenchmarkRenderCfg(
+        dataset_width=int(width),
+        dataset_height=int(height),
+        presentation_width=int(presentation_width),
+        presentation_height=int(presentation_height),
+        render_mode=str(render_mode),
+        spp=int(spp),
+        samples_per_iteration=int(samples_per_iteration),
+        denoise=bool(denoise),
+    )
     cfg.robot = _robot_profile(task.robot_mode, tactile_kind)
     cfg.sensors = _sensors(
         task,

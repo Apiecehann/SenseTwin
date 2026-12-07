@@ -14,9 +14,10 @@ def episode_meta(
     metrics: dict[str, Any],
     spec: Any,
     impulses: int,
+    render: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Builds one episode's meta attribute."""
-    return {
+    meta = {
         "index": index,
         "task": task.task_id,
         "task_id": task.task_id,
@@ -30,6 +31,9 @@ def episode_meta(
         "spec": spec.to_meta_dict(),
         "impulses": impulses,
     }
+    if render is not None:
+        meta["render"] = render
+    return meta
 
 
 def manifest(
@@ -38,6 +42,7 @@ def manifest(
     state_dim: int,
     action_dim: int,
     episodes: int,
+    render: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Builds the dataset-level policy manifest."""
     prefix = (
@@ -54,7 +59,7 @@ def manifest(
         joints = max(1, action_dim - 1)
         arms = _franka_arms(joints, action_dim)
         blocks = _franka_blocks(joints, action_dim)
-    return {
+    document = {
         "robot": {"name": robot, "arms": arms},
         "space": "joint",
         "representation": "absolute",
@@ -85,6 +90,9 @@ def manifest(
         },
         "action": {"blocks": blocks, "dimension": action_dim},
     }
+    if render is not None:
+        document["render"] = render
+    return document
 
 
 def _aloha_arms() -> list[dict[str, Any]]:
