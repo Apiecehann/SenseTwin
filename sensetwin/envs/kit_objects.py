@@ -67,49 +67,51 @@ spawner wants the three together.
 """
 
 DIE_SIDE: float = 0.025
-"""Edge length of the **die** [m]: the cube at a size a gel pad can photograph whole.
+"""Edge length of the **die** [m]: the cube at the size a pad's gel face still lands on it whole.
 
-A pad is 40 mm square and the picture a pad tier reads spans its central **31.67 mm** (``docs/04-hardware`` §14.4), so an
-object wider than that covers the gel completely and the sensor's picture carries the gel's own squeeze instead of the
-object's shape. The die is that same cube at a size which fits *inside* the picture, and both of its bounds are measured
-rather than preferred:
+**A pad's picture cannot hold an object, and no size of object changes that.** Every pad in this tier reads a picture
+narrower than its own gel face — the GelSight Mini **18.88 mm** of 20 mm
+(:data:`~sensetwin.sensors.presets.calibration.PAD_FACE_WIDTH_M`), the XenseWS **16.16 mm** of 20.75 mm, and the 40 mm
+reference pad **31.67 mm** of 40 mm — so a frame carries a patch of the contact, and whatever is small enough to sit
+inside one is smaller than the gel pressing it, which wraps its edges. The die is therefore sized by the gel's own face:
 
-* **narrower than 31.67 mm**, so the object's own footprint lands inside the picture. At 25 mm it lands **3.34 mm**
-  inside it on each side.
-* **wider than the pads' 17.56 mm flat face** (:data:`hardware.robots.franka.FRANKA_PAD_FACE_BELOW_TOOL`), so the face
-  that presses stays on the die rather than overhanging its edge. At 25 mm the die has **7.45 mm** of face to spare.
+* **wider than the 20 mm gel face** and **taller than its 24 mm face**, so the press lands on a face rather than wrapping
+  an edge. At 25 mm the die clears them by 5 mm and 1 mm.
+* **taller than the gel's overhang**, which is what the *table* turns on: at the grasp height the gel's lower edge reaches
+  **13.05 mm** below the object's centre, so an object whose half-height is under that stands the gel past its own bottom.
+  At 25 mm the die's 12.5 mm leaves the gel **0.55 mm** below it — the marginal case, measured at **0.44 mm** of table
+  clearance once the descend settles. A 20 mm cube is 3.05 mm under, which is why the cube-in-plate family's object is
+  30 mm (:data:`tasks.cube_plate.assets.CUBE_SIDE`).
 
-**Both bounds are necessary and neither is sufficient, and that is a measurement rather than a caution.** A pad's plane
-is the distance to a **continuous** surface, so a contact boundary is not a step in it: on the simplest press this sensor
-can be given — a flat **16 mm** square indenter, square on a pinned pad, whose own edge is therefore the only boundary in
-the plane — the plane's **0.0444 mm** peak is stepped across that edge by **0.000485 mm**, *less* than the **0.000514 mm** it
-steps anywhere, while the press's extent is the object's own (**23.36 %** of pixels above half the peak against a
-**25.52 %** footprint). So what a size buys is the object's *print* and not its edge (`tools.diag_tactile`, measured; the
-numbers are `docs/04-hardware` §14.4's).
+**And the picture does not carry the object's boundary either, which is measured rather than assumed.** On the simplest
+press a pad can be given — a flat **16 mm** square indenter, square on a pinned pad, whose own edge is the only boundary
+in the plane — the plane's **0.0444 mm** peak is stepped across that edge by **0.000485 mm**, *less* than the
+**0.000514 mm** it steps anywhere, while the press's extent is the object's own (**23.36 %** of pixels above half the peak
+against a **25.52 %** footprint). What a picture carries is the object's *print* (`tools.diag_tactile`, measured on the
+40 mm reference pad; `docs/04-hardware` §14.4 has the numbers).
 
-**Why a die and not just a smaller cube.** The two are two named objects with two grasps, because two different things
-size them: :data:`CUBE_SIDE` is sized by the *hand* — the fingers' 40 mm range, and the pads' face inside one wall — and
-the die is sized by the *sensor*, whose picture is narrower than the hand's own cube is wide. A task that grasps the cube
-for its mass keeps it; a task that photographs one asks for a die
-(:attr:`tasks.move_cup.assets.CupSpawnMode.DIE`).
+**Why a die and not just a smaller cube.** Both are named objects with their own grasp, and two different things size
+them: :data:`CUBE_SIDE` is sized by the *hand* — the fingers' 40 mm range, the gel's standoff inside it — while the die is
+the same solid at 25 mm, where the gel's whole face still lands on one face of it.
 """
 
 BAR_SIZE: tuple[float, float, float] = (DIE_SIDE, DIE_SIDE, CUBE_SIDE)
-"""The **bar's** own ``(x, y, z)`` edge lengths [m]: 25 mm across the picture, 25 mm deep, 60 mm tall.
+"""The **bar's** own ``(x, y, z)`` edge lengths [m]: 25 mm across the closing axis, 25 mm deep, 60 mm tall.
 
-The bar is the one object whose *shape* a pad's picture can carry with this mounting, and its three numbers are three
-separate requirements rather than a size:
+The bar is the same solid as the die stretched until the gel's face has an object under all of it, and its three numbers
+are three separate requirements rather than a size:
 
-* **25 mm across the picture**, which is the axis a pad's columns read: narrower than the picture's 31.67 mm, so the
-  object's own two vertical edges land inside it by **3.34 mm** a side, and wider than the pads' **17.56 mm** face so
-  the press stays on the object. That puts the edges in the picture's *field of view*, which is what a size can do: the
-  plane carries the object's extent and not a step at its boundary (:data:`DIE_SIDE`).
-* **60 mm tall**, and the height is what makes the shape showable at all. An object shorter than the picture puts its
-  lower edge below the *pad's* lower edge, and a 40 mm pad whose picture is 31.67 mm cannot have both edges clear the
-  table: the gap is exactly the **4.16 mm** between their half-extents, and no grasp height closes it. A bar taller than
-  the picture has no lower edge in frame, and at its own grasp height its **top** edge lands **3.79 mm** inside the
-  picture — so the picture carries three of its edges rather than two.
-* **25 mm deep**, the dimension across the closing axis, which is where the radius the jaws close around comes from.
+* **25 mm across the closing axis**, which is where the radius the jaws close around comes from, and it is above the
+  gel's 20 mm face so the press stays on the object rather than wrapping its edge.
+* **60 mm tall**, and the height is what keeps the gel's face on the bar: a pad's gel is 24 mm tall and its lower edge
+  reaches 13.05 mm below the grasp point, so an object shorter than that has the gel pressed on its top and bottom edges
+  and standing past its bottom (the die's 25 mm sits 0.55 mm inside that bound — :data:`DIE_SIDE`). A 60 mm bar has both
+  edges clear: its own top is 19.05 mm above the gel's upper edge and its bottom 16.95 mm below the gel's lower one.
+* **25 mm deep**, the dimension across the other horizontal axis, which keeps the object square under the pads.
+
+Its edges are **not** in a picture, and no size puts them there: every pad here reads a window narrower than its own gel
+face, so a frame carries the bar's *print* (:data:`DIE_SIDE` carries the measurement, and the 40 mm reference pad's
+16 mm indenter press is where it comes from).
 """
 
 CUBE_COLOUR: tuple[float, float, float] = (0.35, 0.18, 0.07)
@@ -212,8 +214,8 @@ BAR_GRASP_CLEARANCE: float = 0.01495
 
 That rule is "the window's midpoint on the object's own middle": ``0.04495 - height / 2``, which is **32.45 mm** for a
 die's 25 mm and **14.95 mm** for a bar's 60 mm. A bar is the cube's height and does not take the cube's rule: what
-decides that one is where the window's *lower edge* lands on a solid **box**, and a bar's own two dimensions are its
-picture's business (see the bar's own case in `tests/tasks/test_move_cup_objects.py`).
+decides that one is where the window's *lower edge* lands on a solid **box**, and a bar's own width is the die's bound
+rather than the window's (see the bar's own case in `tests/tasks/test_move_cup_objects.py`).
 """
 
 ROD_GRASP_CLEARANCE: float = 0.01495
