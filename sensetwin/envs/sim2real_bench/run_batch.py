@@ -11,7 +11,7 @@ from sensetwin.paths import REPO_ROOT
 
 ROOT = REPO_ROOT
 OUT_ROOT = ROOT / "outputs" / "sim2real_bench"
-PY = str(ROOT / ".venv" / "bin" / "python")
+PY = sys.executable
 
 ALL_26 = [
     "3d_01_buzz_wire",
@@ -54,6 +54,29 @@ ALOHA_8 = [
 ]
 
 
+def _child_command(
+    tid: str,
+    tactile_type: str,
+    *,
+    headless: bool = False,
+    seed: int | None = None,
+) -> list[str]:
+    """Builds one child command, run by the interpreter running this batch."""
+    cmd = [
+        PY,
+        "-m",
+        "sensetwin.envs.sim2real_bench.run_one",
+        tid,
+        "--tactile-type",
+        tactile_type,
+    ]
+    if headless:
+        cmd.append("--headless")
+    if seed is not None:
+        cmd.extend(("--seed", str(seed)))
+    return cmd
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("tasks", nargs="*", help="Task IDs to run")
@@ -84,18 +107,19 @@ def main():
             flush=True,
         )
         if args.headless:
-            cmd = [PY, "-m", "sensetwin.envs.sim2real_bench.run_one", tid, "--headless", "--tactile-type", args.tactile_type]
+            cmd = _child_command(tid, args.tactile_type, headless=True)
             proc = subprocess.run(cmd, cwd=str(ROOT), env=env)
-            summary.append((tid, proc.returncode == 0, 0.0, {}))
+            ok = proc.returncode == 0
+            detail = {} if ok else {"rc": proc.returncode}
+            summary.append((tid, ok, 0.0, detail))
         else:
             ok_task = False
             dt_task = 0.0
             met_task: dict = {}
             for attempt_seed in (None, 100, 101, 102):
-                cmd = [PY, "-m", "sensetwin.envs.sim2real_bench.run_one", tid, "--tactile-type", args.tactile_type]
                 if attempt_seed is not None:
                     print(f"  -> retrying {tid} with --seed {attempt_seed}", flush=True)
-                    cmd += ["--seed", str(attempt_seed)]
+                cmd = _child_command(tid, args.tactile_type, seed=attempt_seed)
                 proc = subprocess.run(cmd, cwd=str(ROOT), env=env)
                 mpath = OUT_ROOT / tid / "metrics.json"
                 if proc.returncode == 0 and mpath.is_file():
