@@ -233,10 +233,10 @@ class CubePlateCfg(ManipulationTaskCfg):
     see :func:`tasks.cube_plate.success.plate_goal_position`.
     """
     place_z_offset: float = plate_assets.place_z_offset()
-    """How far above the plate's **origin** the cube's origin belongs once it is on the plate [m]: **34 mm**.
+    """How far above the plate's **origin** the cube's origin belongs once it is on the plate [m]: **19 mm**.
 
     The plate is 8 mm thick and centred on its origin, and the cube is centred on its own, so the point the cube's origin
-    belongs at is ``8 + 30 - 4``. ``control.scripted`` reads this field to build its place waypoints — for the cup family
+    belongs at is ``8 + 15 - 4``. ``control.scripted`` reads this field to build its place waypoints — for the cup family
     it is 0, because that task puts its object at the reference object's own height on the table — and the environment
     writes the same point into the goal the policy is handed.
     """
@@ -261,9 +261,9 @@ class CubePlateCfg(ManipulationTaskCfg):
 
     **It replaces a rule about the face's lower edge, and the cube's size is what retired it.** The old rule cleared the
     cube's centre of mass with the face's *lower edge* (top + 23.73 mm = 53.73 mm), which put the pads on the object's
-    upper half; on a 60 mm cube that is a grip high above the mass, and on the 25 mm cube this family grasps it is not a
-    grip at all — the face would span **-17.5 to +0.06 mm** about the cube's origin, so its lower 5 mm would be inside
-    the table and only its top 12.56 mm would touch the cube's bottom corner. A centred grasp is the only one of the two
+    upper half; on a 60 mm cube that is a grip high above the mass, and on the 30 mm cube this family grasps it is not a
+    grip at all — the face would span **-17.5 to +0.06 mm** about the cube's origin, so its lower 2.5 mm would be inside
+    the table and only 15.06 mm of it would touch the cube's lower half. A centred grasp is the only one of the two
     readings that a short object admits, and it is the one the die and the bar always took
     (:data:`tasks.kit.DIE_GRASP_CLEARANCE` is the same rule). Measured on the 60 mm cube, the face-above-the-mass rule
     held the object by its upper edges and it rotated out of the grip; the centred rule puts the squeeze on the two

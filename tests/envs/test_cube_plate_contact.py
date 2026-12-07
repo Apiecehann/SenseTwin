@@ -24,7 +24,7 @@ def test_contact_dimension_still_covers_both_objects() -> None:
 
 def test_the_grasp_centres_the_pads_on_the_cube() -> None:
     # Centre-to-centre: the tool stands one pad-face midpoint above the object's origin, which is the same constant the
-    # die and the bar take. The kit's face-above-the-mass rule would put a 25 mm cube's pads 5 mm into the table.
+    # die and the bar take. The kit's face-above-the-mass rule would put a 30 mm cube's pads 2.5 mm into the table.
     from sensetwin.envs.cube_plate.cfg import CubePlateCfg
     from sensetwin.robots.franka import FRANKA_PAD_FACE_MID
 
@@ -47,6 +47,7 @@ def test_the_family_presses_its_own_gel_and_not_a_stranger_s() -> None:
     # 50 % of this family's 4 mm GelSight Mini, and at that depth the pad has nowhere to put the object — measured, the
     # jaw carried 40-52 N and squeezed a 15.6 g cube out of the grip. This pins the family's press inside the strain
     # the kit already trusts, and pins the width it produces to the gel's face rather than the jaw's.
+    from sensetwin.envs.cube_plate.assets import CUBE_SIZE
     from sensetwin.envs.cube_plate.cfg import CubePlateCfg
     from sensetwin.envs.kit_geometry import cube_contact_radius, pad_standoff
     from sensetwin.sensors.presets.calibration import PAD_ASSET_BY_XENSE
@@ -58,4 +59,4 @@ def test_the_family_presses_its_own_gel_and_not_a_stranger_s() -> None:
     assert cfg.grasp_press < 0.002, "the kit's 2 mm is a different pad's strain"
     assert cfg.grasp_press / thickness <= trust + 1e-3
     gel_face = cfg.gripper_closed_q - pad_standoff(cfg.sensors.pads())
-    assert abs(gel_face - (cube_contact_radius((0.025, 0.025, 0.025)) - cfg.grasp_press)) < 1e-9
+    assert abs(gel_face - (cube_contact_radius(CUBE_SIZE) - cfg.grasp_press)) < 1e-9
