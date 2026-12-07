@@ -1107,7 +1107,7 @@ def _make_credit_card_pos_assets() -> tuple[str, str, str]:
     holder_usd = st.export("tac_06_card_holder")
 
     c = MeshAsset("CreditCard", mass_kg=0.022)
-    c.set_friction(1.20, 1.05, 0.02)
+    c.set_friction(1.80, 1.50, 0.01)
     m_card = c.mat("card_navy", (0.10, 0.28, 0.68), roughness=0.22, metallic=0.20, clearcoat=0.6)
     m_mag = c.mat("mag_stripe", (0.10, 0.10, 0.12), roughness=0.30)
     c.add_beveled_box("card_body", (0.0, 0.0, 0.0), (0.005, 0.085, 0.054), m_card, bevel=0.001)
@@ -1184,25 +1184,81 @@ def task_tac_06_credit_card_pos() -> BenchTaskDef:
             c.custom_speed = 0.22
 
         wps = [
-            FrankaWaypoint("hover_card", lambda c: obj_pos(c, "card") + np.array([0, 0, 0.10]), rot_pick, 0.036, ori_tol=0.07, max_steps=40),
+            FrankaWaypoint(
+                "hover_card",
+                lambda c: obj_pos(c, "card")
+                + np.array([0, 0, 0.10]),
+                rot_pick,
+                0.036,
+                ori_tol=0.07,
+                max_steps=48,
+            ),
             FrankaWaypoint("descend_card", lambda c: obj_pos(c, "card") + np.array([0, 0, 0.018 + gdz]), rot_pick, 0.036, tol=0.006, max_steps=38, speed=0.013),
             FrankaWaypoint(
                 "grasp_card", lambda c: obj_pos(c, "card") + np.array([0, 0, 0.018 + gdz]), rot_pick, 0.000,
                 dwell=18, max_steps=26, speed=0.008, on_enter=lambda c: c.emit(0.005, "grip_card"),
             ),
             # Lift straight up out of the 24mm acrylic CardHolder walls before translating horizontally to slot entry!
-            FrankaWaypoint("lift_from_holder", lambda c: np.array([obj_pos(c, "card")[0], obj_pos(c, "card")[1], 0.098]), rot_pick, 0.000, tol=0.010, max_steps=28, speed=0.013, ori_weight=0.65),
-            FrankaWaypoint("lift_to_slot_entry", p_entry, rot_swipe, 0.000, tol=0.010, ori_tol=0.07, max_steps=42, speed=0.013, ori_weight=0.65),
             FrankaWaypoint(
-                "enter_pos_slot", p_in, rot_swipe, 0.000, tol=0.010, max_steps=28, speed=0.010, ori_weight=0.65,
+                "lift_from_holder",
+                lambda c: np.array(
+                    [
+                        obj_pos(c, "card")[0],
+                        obj_pos(c, "card")[1],
+                        0.098,
+                    ]
+                ),
+                rot_pick,
+                0.000,
+                tol=0.010,
+                max_steps=28,
+                speed=0.008,
+                ori_weight=0.65,
+            ),
+            FrankaWaypoint(
+                "lift_to_slot_entry",
+                p_entry,
+                rot_swipe,
+                0.000,
+                tol=0.010,
+                ori_tol=0.07,
+                max_steps=42,
+                speed=0.008,
+                ori_weight=0.65,
+            ),
+            FrankaWaypoint(
+                "enter_pos_slot",
+                p_in,
+                rot_swipe,
+                0.000,
+                tol=0.010,
+                max_steps=28,
+                speed=0.008,
+                ori_weight=0.65,
                 on_enter=lambda c: c.emit(0.009, "slot_entry_tap"), on_step=on_swipe,
             ),
             FrankaWaypoint(
-                "swipe_through_pos", p_out, rot_swipe, 0.000, tol=0.014, dwell=4, max_steps=50, speed=0.016, ori_weight=0.65,
+                "swipe_through_pos",
+                p_out,
+                rot_swipe,
+                0.000,
+                tol=0.014,
+                dwell=4,
+                max_steps=50,
+                speed=0.012,
+                ori_weight=0.65,
                 on_step=on_swipe,
                 on_exit=lambda c: c.emit(0.018, "pos_swipe_complete_click"),
             ),
-            FrankaWaypoint("exit_lift", p_lift, rot_swipe, 0.000, dwell=12, max_steps=32, speed=0.015),
+            FrankaWaypoint(
+                "exit_lift",
+                p_lift,
+                rot_swipe,
+                0.000,
+                dwell=12,
+                max_steps=32,
+                speed=0.015,
+            ),
         ]
         return FrankaWaypointController(wps)
 
