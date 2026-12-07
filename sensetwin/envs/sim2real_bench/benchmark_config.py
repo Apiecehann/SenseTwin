@@ -9,6 +9,9 @@ from sensetwin.envs.sim2real_bench.harness import (
     BenchTaskDef,
     resolve_task_camera,
 )
+from sensetwin.envs.sim2real_bench.harness_assets import (
+    normalize_tactile_type,
+)
 from sensetwin.sensors.kinds import SensorCfg
 from sensetwin.sensors.presets import lab_real2sim_entries
 from sensetwin.envs.cfg_sensors import SensorsCfg
@@ -41,6 +44,7 @@ def benchmark_cfg(
     tactile_res: int = 128,
 ) -> BenchmarkEnvCfg:
     """Builds the normal task config consumed by evaluation and collection."""
+    tactile_kind = normalize_tactile_type(tactile_type)
     cfg = BenchmarkEnvCfg()
     cfg.meta.task_id = task.task_id
     cfg.meta.version = "1.0.0"
@@ -52,15 +56,17 @@ def benchmark_cfg(
     cfg.scene.num_envs = max(1, int(num_envs))
     cfg.sim.device = str(device)
     cfg.benchmark_variant_id = int(variant_id)
-    cfg.benchmark_tactile_enabled = tactile_enabled
+    cfg.benchmark_tactile_enabled = (
+        False if tactile_kind == "none" else tactile_enabled
+    )
     cfg.benchmark_tactile_res = max(16, int(tactile_res))
-    cfg.robot = _robot_profile(task.robot_mode, tactile_type)
+    cfg.robot = _robot_profile(task.robot_mode, tactile_kind)
     cfg.sensors = _sensors(
         task,
         renderer=renderer,
         width=width,
         height=height,
-        tactile_type=tactile_type,
+        tactile_type=tactile_kind,
         include_cameras=include_cameras,
         include_wrist=include_wrist,
         dual_wrist=dual_wrist,
@@ -81,9 +87,14 @@ def benchmark_cfg(
 
 
 def _robot_profile(robot_mode: str, tactile_type: str) -> str:
-    if robot_mode == "franka_robotiq":
-        return f"franka_robotiq_{tactile_type}"
-    return f"aloha_vx300s_{tactile_type}"
+    prefix = (
+        "franka_robotiq"
+        if robot_mode == "franka_robotiq"
+        else "aloha_vx300s"
+    )
+    if tactile_type == "none":
+        return prefix
+    return f"{prefix}_{tactile_type}"
 
 
 def _sensors(

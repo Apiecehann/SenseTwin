@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
 import torch
 
+from scripts.bench import build_parser as build_bench_parser
+from scripts.eval_scene import _configure_benchmark
 from sensetwin.envs.registry import (
     load_cfg,
     load_env,
@@ -21,11 +24,22 @@ from sensetwin.envs.sim2real_bench.benchmark_env import (
     BenchTaskContext,
     BenchmarkEnv,
 )
+from sensetwin.envs.sim2real_bench.benchmark_scene import (
+    _tactile_type as scene_tactile_type,
+)
 from sensetwin.envs.sim2real_bench.benchmark_state import EpisodeState
 from sensetwin.envs.sim2real_bench.benchmark_surfaces import (
     benchmark_spec,
 )
 from sensetwin.envs.sim2real_bench.collector import _variant_plan
+from sensetwin.envs.sim2real_bench.collector_schema import (
+    episode_meta,
+    manifest,
+)
+from sensetwin.envs.sim2real_bench.harness_state import (
+    PreviewState,
+    report as preview_report,
+)
 from sensetwin.envs.sim2real_bench.randomization import EpisodeSpec
 
 
@@ -110,6 +124,108 @@ def test_tactile_defaults_to_task_modality() -> None:
     geometry = benchmark_cfg(all_tasks()["3d_01_buzz_wire"])
     assert tactile.benchmark_tactile_enabled is None
     assert geometry.benchmark_tactile_enabled is None
+
+
+def test_tactile_type_none_uses_stock_gripper_and_disables_tactile() -> None:
+    franka_task = all_tasks()["tac_06_credit_card_pos"]
+    aloha_task = all_tasks()["tac_07_bimanual_bottle_cap"]
+
+    franka_cfg = benchmark_cfg(
+        franka_task,
+        tactile_type="none",
+        tactile_enabled=True,
+    )
+    aloha_cfg = benchmark_cfg(aloha_task, tactile_type="none")
+
+    assert franka_cfg.robot == "franka_robotiq"
+    assert franka_cfg.benchmark_tactile_enabled is False
+    assert scene_tactile_type(franka_cfg) == "none"
+
+    assert aloha_cfg.robot == "aloha_vx300s"
+    assert aloha_cfg.benchmark_tactile_enabled is False
+    assert scene_tactile_type(aloha_cfg) == "none"
+
+    xense_cfg = benchmark_cfg(franka_task, tactile_type="xense")
+    assert xense_cfg.robot == "franka_robotiq_xense"
+    assert scene_tactile_type(xense_cfg) == "xense"
+
+    env = object.__new__(BenchmarkEnv)
+    env.cfg = franka_cfg
+    env.task = franka_task
+    assert env._tactile_type() == "none"
+    assert env._make_visual_tactile() is None
+
+    with pytest.raises(ValueError, match="Unsupported tactile_type"):
+        benchmark_cfg(franka_task, tactile_type="unknown")
+
+
+def test_tactile_type_none_metadata_cli_and_eval_config() -> None:
+    parsed = build_bench_parser().parse_args(
+        ["run", "tac_06_credit_card_pos", "--tactile-type", "none"]
+    )
+    assert parsed.tactile_type == "none"
+
+    franka_task = all_tasks()["tac_06_credit_card_pos"]
+    aloha_task = all_tasks()["tac_07_bimanual_bottle_cap"]
+
+    franka_manifest = manifest(franka_task, "none", 22, 8, 1)
+    assert franka_manifest["robot"]["name"] == "franka_robotiq"
+    assert franka_manifest["source"]["robot"] == "franka_robotiq"
+
+    aloha_manifest = manifest(aloha_task, "none", 40, 14, 1)
+    assert aloha_manifest["robot"]["name"] == "aloha_vx300s"
+
+    meta = episode_meta(
+        0,
+        franka_task,
+        "none",
+        10,
+        30,
+        {},
+        EpisodeSpec(seed=1),
+        0,
+    )
+    assert meta["tactile_type"] == "none"
+
+    state = PreviewState(
+        writer=None,
+        total_steps=10,
+        tactical_type="none",
+    )
+    rep = preview_report(
+        franka_task,
+        {"success": True, "metrics": {}, "state": state},
+        tactical_type="none",
+    )
+    assert rep["tactile_hardware"] == "Stock"
+    assert rep["tactile_type"] == "none"
+
+    base_cfg = load_cfg("tac_06_credit_card_pos")()
+    eval_args = SimpleNamespace(
+        renderer="ovrtx",
+        width=160,
+        height=120,
+        robot="franka_robotiq",
+        device="cuda:0",
+        no_wrist=False,
+        no_tactile=False,
+    )
+    eval_cfg = _configure_benchmark(eval_args, base_cfg, 1)
+    assert eval_cfg.robot == "franka_robotiq"
+    assert eval_cfg.benchmark_tactile_enabled is False
+
+    eval_args_flag = SimpleNamespace(
+        renderer="ovrtx",
+        width=160,
+        height=120,
+        robot="franka_robotiq_xense",
+        device="cuda:0",
+        no_wrist=False,
+        no_tactile=True,
+    )
+    eval_cfg_flag = _configure_benchmark(eval_args_flag, base_cfg, 1)
+    assert eval_cfg_flag.robot == "franka_robotiq"
+    assert eval_cfg_flag.benchmark_tactile_enabled is False
 
 
 def test_sampling_uses_the_configured_variant() -> None:

@@ -150,7 +150,12 @@ class _ActionsMixin:
         return torch.cat(parts, dim=-1)
 
     def _tactile_type(self) -> str:
-        return "xense" if "xense" in str(self.cfg.robot) else "gelsight"
+        robot = str(getattr(self.cfg, "robot", "")).lower()
+        if "xense" in robot:
+            return "xense"
+        if "gelsight" in robot:
+            return "gelsight"
+        return "none"
 
     def _read_tactile(self, name: str) -> torch.Tensor:
         if self.visual_tactile is None:

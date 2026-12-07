@@ -45,7 +45,8 @@ def manifest(
         if task.robot_mode == "aloha_bimanual"
         else "franka_robotiq"
     )
-    robot = f"{prefix}_{tactile_type}"
+    kind = str(tactile_type).lower().strip()
+    robot = prefix if kind == "none" else f"{prefix}_{kind}"
     if task.robot_mode == "aloha_bimanual" and action_dim == 14:
         arms = _aloha_arms()
         blocks = _aloha_blocks()

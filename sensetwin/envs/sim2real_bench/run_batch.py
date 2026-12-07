@@ -60,7 +60,7 @@ def main():
     ap.add_argument("--headless", action="store_true")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--aloha", action="store_true", help="Run all 8 ALOHA 2 bimanual tasks")
-    ap.add_argument("--tactile-type", choices=("xense", "gelsight"), default="xense")
+    ap.add_argument("--tactile-type", choices=("xense", "gelsight", "none"), default="xense")
     args = ap.parse_args()
 
     if args.all:
@@ -70,7 +70,7 @@ def main():
     else:
         tasks = list(args.tasks)
     if not tasks:
-        print("Usage: run_batch.py [--headless] [--tactile-type xense|gelsight] [--all | --aloha | <task_id> ...]", flush=True)
+        print("Usage: run_batch.py [--headless] [--tactile-type xense|gelsight|none] [--all | --aloha | <task_id> ...]", flush=True)
         sys.exit(2)
 
     env = os.environ.copy()
