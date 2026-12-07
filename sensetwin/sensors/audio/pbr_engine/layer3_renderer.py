@@ -4,6 +4,7 @@ from __future__ import annotations
 import ctypes as C
 from dataclasses import replace
 import math
+import os
 from pathlib import Path
 import sys
 import zlib
@@ -12,7 +13,7 @@ from typing import Any
 import numpy as np
 from scipy.signal import butter, lfilter, sosfilt
 
-from .layer1_extractor import CausalSceneObservation, DiscreteStrikeEvent, SR, resolve_strike_kinematics
+from .layer1_extractor import CausalSceneObservation, SR, resolve_strike_kinematics
 from .presets import PBRAcousticLibrary
 from .sim_bridge import SDTFluidControls
 from .distributed_contact import (driven_modes, spatial_renewal, modal_overlap_factor, traction_modes, patch_traction, asperity_excitation, band_filter, patch_excitation, panel_radiation, joint_panel_pressure, compliant_rubbing, film_drain, grain_impacts, entrained_bubbles, air_column_noise,
@@ -35,13 +36,15 @@ class PBRPhysicalRenderer(SDTFluidControls):
         self,
         library: PBRAcousticLibrary,
         sdt_fluid_so_path: Path,
-        worldsonus_repo_root: Path = Path(
-            "/root/gpufree-data/audio-research/physical-mapper/iterations/contact-mechanisms/wave-a-work/repo"
-        ),
+        worldsonus_repo_root: Path | None = None,
     ) -> None:
         self.lib = library
-        if str(worldsonus_repo_root) not in sys.path:
-            sys.path.insert(0, str(worldsonus_repo_root))
+        ws_root = worldsonus_repo_root
+        if ws_root is None:
+            env_ws = os.environ.get("WORLDSONUS_ROOT")
+            ws_root = Path(env_ws) if env_ws else None
+        if ws_root is not None and str(ws_root) not in sys.path:
+            sys.path.insert(0, str(ws_root))
 
         self.sdt_so = C.CDLL(str(sdt_fluid_so_path))
         self.sdt_so.sdt_pbr_render_fluid_stir.argtypes = [

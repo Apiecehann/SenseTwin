@@ -1277,8 +1277,8 @@ def test_cork_seating_precedes_withdrawal_and_compact_glass_modes(tmp_path, rend
 def test_cantilever_binds_effective_dashpot_once(tmp_path):
     dims = (.14,.032,.0012)
     banks = []
-    for c in (.03,.06):
-        obs = articulation_capture(tmp_path, ["steel beam","clamp"], np.zeros((4,1)), {},
+    for i, c in enumerate((.03, .06)):
+        obs = articulation_capture(tmp_path / f"case_{i}", ["steel beam","clamp"], np.zeros((4,1)), {},
                                    {"bend_00": (1007.,c)}, np.zeros(4), [.02,0.,0.,0.],
                                    dict(beam_dims_m=dims, beam_damping_ns_m=.03,
                                         coefficient_changes={"damping_scale":2.}))

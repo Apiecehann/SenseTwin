@@ -3,6 +3,7 @@ from fnmatch import fnmatchcase
 from functools import lru_cache
 import json
 import math
+import os
 from pathlib import Path
 import re
 
@@ -58,7 +59,15 @@ def receiver_floor_dims(spawn):
     path = Path(source)
     # Collector configs can retain the workstation path after deployment.
     if not path.is_file() and "/assets/" in source:
-        path = Path("/root/gpufree-data/Observation-Scaling-Law/assets") / source.split("/assets/", 1)[1]
+        rel_asset = source.split("/assets/", 1)[1]
+        env_root = os.environ.get("SENSETWIN_ASSET_ROOT")
+        roots = [Path(env_root) / "assets"] if env_root else []
+        roots.append(Path(__file__).resolve().parents[4] / "assets")
+        for asset_dir in roots:
+            cand = asset_dir / rel_asset
+            if cand.is_file():
+                path = cand
+                break
     if path.suffix.lower() != ".usda" or not path.is_file():
         return None
     asset = read_asset(path)
@@ -330,13 +339,12 @@ def rail_fixture_fields(geometry, bodies, asset_root, fixture_path=None):
 
 
 @lru_cache(maxsize=128)
-def _json_document(path, mtime, size):
-    return json.loads(path.read_bytes())
+def _json_document_bytes(raw: bytes):
+    return json.loads(raw)
 
 
 def config_document(path):
-    stat = path.stat()
-    return _json_document(path.resolve(), stat.st_mtime_ns, stat.st_size)
+    return _json_document_bytes(Path(path).read_bytes())
 
 
 _DESCRIPTIVE_ALIASES = {
@@ -428,7 +436,7 @@ def _asset_key(name):
 
 @lru_cache(maxsize=4)
 def _asset_inventory(path, mtime, size):
-    assets = _json_document(path, mtime, size)['usd_assets']
+    assets = json.loads(path.read_bytes())['usd_assets']
     return {_asset_key(name): record for name, record in assets.items()}
 
 

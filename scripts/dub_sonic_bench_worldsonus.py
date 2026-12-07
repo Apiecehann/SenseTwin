@@ -29,7 +29,11 @@ import torch
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-BASE = Path(os.environ.get("SENSETWIN_SONIC_BASE", str(REPO_ROOT / "outputs" / "sonic_bench")))
+BASE = Path(
+    os.environ.get("SENSETWIN_SONIC_BENCH_ROOT")
+    or os.environ.get("SENSETWIN_SONIC_BASE")
+    or str(REPO_ROOT / "outputs" / "sonic_bench")
+)
 GAL_ROOT = Path(os.environ.get("SENSETWIN_SONIC_GALLERY", str(BASE)))
 WS_ROOT = Path(os.environ.get("WORLDSONUS_ROOT", str(REPO_ROOT / "third-party" / "worldsonus-physics")))
 if str(WS_ROOT) not in sys.path:

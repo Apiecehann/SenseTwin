@@ -197,6 +197,21 @@ _CAPABILITY_PINS: tuple[Pin, ...] = (
         ),
     ),
     Pin(
+        dist="soundfile",
+        imports=("soundfile",),
+        source=ANY,
+        why=(
+            "the 48 kHz PCM WAV reader and writer used by the SonicBench physical acoustic batch renderer, the "
+            "WorldSonus dubbing bridges, and the pbr_engine audio regression tests"
+        ),
+        tier=Tier.CAPABILITY,
+        features=(
+            _f("soundfile", "read", "reading reference and rendered PCM WAV files"),
+            _f("soundfile", "write", "writing atomic 48 kHz PCM16 WAV outputs"),
+            _f("soundfile", "SoundFile", "inspecting WAV headers and frame counts without full decoding"),
+        ),
+    ),
+    Pin(
         dist="Pillow",
         imports=("PIL", "PIL.Image"),
         specifier=">=12.1.1",
