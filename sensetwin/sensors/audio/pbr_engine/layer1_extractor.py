@@ -8,6 +8,7 @@ from dataclasses import dataclass, field, replace
 import hashlib
 import json
 import math
+import os
 from numbers import Real
 from pickle import UnpicklingError
 from zipfile import BadZipFile
@@ -487,6 +488,29 @@ def _resolve_verified_driver_path(canonical_root: Path, row: dict[str, Any]) -> 
     return resolved
 
 
+def _contact_mechanisms_root() -> Path | None:
+    """Optional external benchmark data root configured via `SENSETWIN_SONIC_BENCH_ROOT`."""
+    raw = os.environ.get("SENSETWIN_SONIC_BENCH_ROOT") or os.environ.get("SENSETWIN_CONTACT_MECHANISMS_ROOT")
+    if not raw:
+        return None
+    p = Path(raw)
+    return p if p.is_dir() else None
+
+
+def _default_asset_root(anchor: Path) -> Path | None:
+    """Resolve an external asset root via `SENSETWIN_ASSET_ROOT` or an ancestor carrying `assets/models`."""
+    raw = os.environ.get("SENSETWIN_ASSET_ROOT")
+    if raw:
+        p = Path(raw)
+        if p.is_dir():
+            return p
+    for parent in (anchor, *anchor.parents):
+        if (parent / "assets" / "models").is_dir():
+            return parent
+    repo_root = Path(__file__).resolve().parents[4]
+    return repo_root if (repo_root / "assets").is_dir() else None
+
+
 def _lookup_source_json_by_sha(canonical_root: Path, source_sha256: str) -> dict[str, Any] | None:
     """Resolve `variant.json` or `*_trajectory.json` purely by `physical_source_sha256` (zero task-ID / variant / video_sha dependency)."""
     if not source_sha256:
@@ -495,11 +519,12 @@ def _lookup_source_json_by_sha(canonical_root: Path, source_sha256: str) -> dict
 
     def _scan_sources() -> dict[str, Path]:
         smap: dict[str, Path] = {}
-        base = Path("/root/gpufree-data/audio-research/physical-mapper/iterations/contact-mechanisms")
         roots = [canonical_root]
-        def_can = base / "channel-release/verified-simulation"
-        if def_can.is_dir() and def_can != canonical_root:
-            roots.append(def_can)
+        base = _contact_mechanisms_root()
+        if base is not None:
+            def_can = base / "channel-release/verified-simulation"
+            if def_can.is_dir() and def_can != canonical_root:
+                roots.append(def_can)
         for rt in roots:
             for pat in ("*.json", "*/*.json", "*/*/*.json", "*/*/evidence/*.json"):
                 for jp in rt.glob(pat):
@@ -540,8 +565,15 @@ def _lookup_elastic_release_by_sha(source_sha256: str, video_sha256: str, n_fram
     ck = str(directory or "default")
     if ck not in _ELASTIC_SHA_CACHE:
         emap: dict[str, dict[str, Any]] = {}
-        el_dir = Path(directory or "/root/gpufree-data/audio-research/physical-mapper/iterations/contact-mechanisms/elastic-evidence")
-        if el_dir.is_dir():
+        el_dir: Path | None = Path(directory) if directory else None
+        if el_dir is None:
+            env_el = os.environ.get("SENSETWIN_ELASTIC_EVIDENCE_DIR")
+            if env_el:
+                el_dir = Path(env_el)
+            else:
+                base = _contact_mechanisms_root()
+                el_dir = (base / "elastic-evidence") if base is not None else None
+        if el_dir is not None and el_dir.is_dir():
             for ep in el_dir.glob("*.json"):
                 try:
                     d = json.loads(ep.read_text(encoding="utf-8"))
@@ -586,7 +618,16 @@ def _lookup_arrival_proxy_by_sha(
                         return dex["observations"]
                 except Exception:
                     pass
-    arr_dir = Path(arrival_root) if arrival_root else Path("/root/gpufree-data/audio-research/physical-mapper/iterations/contact-mechanisms/channel-release/receivers")
+    arr_dir: Path | None = Path(arrival_root) if arrival_root else None
+    if arr_dir is None:
+        env_arr = os.environ.get("SENSETWIN_ARRIVAL_PROXY_ROOT")
+        if env_arr:
+            arr_dir = Path(env_arr)
+        else:
+            base = _contact_mechanisms_root()
+            arr_dir = (base / "channel-release/receivers") if base is not None else None
+    if arr_dir is None:
+        return None
     ck = str(arr_dir.resolve())
     if ck not in _ARRIVAL_SHA_CACHE:
         amap: dict[str, list[dict[str, Any]]] = {}
@@ -627,11 +668,10 @@ def _lookup_fluid_sim_trace(
     cache_key = str(canonical_root)
     if cache_key not in _FLUID_SHA_CACHE:
         sha_map: dict[str, dict[str, Any]] = {}
-        base = Path("/root/gpufree-data/audio-research/physical-mapper/iterations/contact-mechanisms")
-        candidates = [
-            base / "channel-release/verified-simulation/sim_traces/p67_real_sim.json",
-            canonical_root / "sim_traces/p67_real_sim.json",
-        ]
+        candidates = [canonical_root / "sim_traces/p67_real_sim.json"]
+        base = _contact_mechanisms_root()
+        if base is not None:
+            candidates.insert(0, base / "channel-release/verified-simulation/sim_traces/p67_real_sim.json")
         for p in candidates:
             if p.is_file():
                 try:
@@ -688,9 +728,10 @@ def compile_generic_channels(row: dict[str, Any], resources: dict[str, Any]) -> 
             out.append((str(k), mats))
         return out
 
-    base = Path("/root/gpufree-data/audio-research/physical-mapper/iterations/contact-mechanisms")
-    wa_root = base / "wave-a-work" / "repo"
-    if wa_root.is_dir() and str(wa_root) not in sys.path:
+    ws_env = os.environ.get("WORLDSONUS_ROOT")
+    base = _contact_mechanisms_root()
+    wa_root = Path(ws_env) if ws_env else ((base / "wave-a-work" / "repo") if base is not None else None)
+    if wa_root is not None and wa_root.is_dir() and str(wa_root) not in sys.path:
         sys.path.insert(0, str(wa_root))
     try:
         from worldsonus.adapters.omnisense import OmniSenseAdapter
@@ -1290,8 +1331,7 @@ def _extract_scene(row, resources, duration_s, files, drv):
         cfg_doc = config_document(config_path)
     root = resources.get("asset_root")
     if root is None:
-        deployment = next((p for p in canonical_root.parents if p.name == "gpufree-data"), None)
-        root = deployment / "Observation-Scaling-Law" if deployment else None
+        root = _default_asset_root(canonical_root)
     sc = {}
     for path in (config_path, ev_files.get("scene_template_config")):
         if path:
@@ -1406,8 +1446,7 @@ def _extract_scene(row, resources, duration_s, files, drv):
                 source = ev_files.get("states_npz", canonical_root)
                 checkout = next((p for p in source.parents if (p / "assets" / "models").is_dir()), None)
             if checkout is None:
-                deployment = next((p for p in canonical_root.parents if p.name == "gpufree-data"), None)
-                checkout = deployment / "Observation-Scaling-Law" if deployment else None
+                checkout = _default_asset_root(canonical_root)
             geometry.update(rail_fixture_fields(geometry, bodies, checkout, ev_files.get("fixture_usd")))
         mass_kg = geometry.get("mass_kg", mass_kg)
         if geometry["target_mass_kg"] is not None:

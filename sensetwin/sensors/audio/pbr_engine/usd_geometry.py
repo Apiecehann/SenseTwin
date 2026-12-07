@@ -37,18 +37,6 @@ def _mask_usda(text: str) -> str:
     return _USDA_LIT_OR_COMMENT.sub(lambda m: _NON_NL.sub(' ', m.group(0)), text)
 
 
-def _strip_comments(text: str) -> str:
-    """Remove USD `#` line comments while preserving quoted string literals."""
-    if '#' not in text:
-        return text
-    return _USDA_LIT_OR_COMMENT.sub(lambda m: '' if m.group(0).startswith('#') else m.group(0), text)
-
-
-def _strip_strings_and_comments(text: str) -> str:
-    """Mask USD comments, string literals, and asset paths so literal content cannot spoof syntax."""
-    return _mask_usda(text)
-
-
 def numbers(value):
     if not value or not value.strip():
         return np.empty(0, dtype=np.float64)
@@ -125,15 +113,6 @@ def _find_bracket_span(masked: str, key: str) -> tuple[int, int] | None:
         if end == -1:
             return None
         return j + 1, end
-
-
-def _find_bracket_array(text: str, key: str, _masked: str | None = None) -> str | None:
-    """Fast C-speed `str.find` extraction of `\\b<key>\\s*=\\s*[...]` immune to strings & comments."""
-    masked = _masked if _masked is not None else _mask_usda(text)
-    span = _find_bracket_span(masked, key)
-    if span is None:
-        return None
-    return text[span[0]:span[1]]
 
 
 def _extract_xform_ops(masked: str) -> dict[str, str]:

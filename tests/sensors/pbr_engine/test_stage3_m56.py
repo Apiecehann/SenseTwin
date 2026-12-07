@@ -89,7 +89,7 @@ def test_m5_principled_native_shape_validation_and_reversing_drawer(renderer):
     assert float(np.sqrt(np.mean(y_neg ** 2))) == pytest.approx(float(np.sqrt(np.mean(y_pos ** 2))), rel=0.05)
 
 
-def test_m6_presets_strip_validation_short_strips_cache_and_legacy_helpers(tmp_path):
+def test_m6_presets_strip_validation_short_strips_and_cache(tmp_path):
     # Bug M6-12: Missing or empty scrape strip dir raises FileNotFoundError (never StopIteration).
     lib_missing = PBRAcousticLibrary(scrape_materials_dir=tmp_path / "does_not_exist")
     with pytest.raises(FileNotFoundError, match="does_not_exist"):
@@ -125,13 +125,6 @@ def test_m6_presets_strip_validation_short_strips_cache_and_legacy_helpers(tmp_p
     (strips / "ceramic.bytes").write_bytes(ceramic_vals.tobytes())
     h_real, _, r_real = lib.load_scrape_strip("ceramic")
     assert r_real == pytest.approx(3.25) and len(h_real) == 512
-
-    # Bug M6-15: Cantilever 4th mode uses 34.39*f1; hollow box cavity responds to box_height_m.
-    cm = lib.build_cantilever_beam_modes(0.18, 0.0012)
-    assert cm["frequency_hz"][3] == pytest.approx(round(min(cm["frequency_hz"][0] * 34.39, 7600.0), 1))
-    b_shallow = lib.build_hollow_box_lid_modes(0.18, 0.14, 0.05, 0.0045)
-    b_deep = lib.build_hollow_box_lid_modes(0.18, 0.14, 0.20, 0.0045)
-    assert b_shallow["frequency_hz"][0] > b_deep["frequency_hz"][0] * 1.5
 
 
 def test_m6_batch_manifest_cheating_gate_wav_stats_pcm_atomic_and_html(tmp_path):

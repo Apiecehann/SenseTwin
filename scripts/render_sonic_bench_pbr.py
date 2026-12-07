@@ -28,8 +28,8 @@ import numpy as np
 import soundfile as sf
 
 ENGINE_REVISION = "v8.0-clean"
-BASE = Path("/root/gpufree-data/audio-research/physical-mapper/iterations/contact-mechanisms")
 REPO_ROOT = Path(__file__).resolve().parents[1]
+BASE = Path(os.environ.get("SENSETWIN_SONIC_BENCH_ROOT", str(REPO_ROOT / "data" / "sonic_bench")))
 ENGINE_ROOT = REPO_ROOT / "sensetwin" / "sensors" / "audio" / "pbr_engine"
 V5_ROOT = REPO_ROOT
 OS_BENCH = BASE / "open-source-audio-bench"
