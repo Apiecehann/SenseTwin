@@ -147,7 +147,7 @@ Hardware-calibrated pure optical **Visuo-Tactile RGB** simulation for both **Gel
 
 ### 4. Audio: Real-Time Physics-Driven Contact Waveforms & Log-Mel Spectrograms
 
-Streaming `48 kHz` contact audio and causal `64-bin` Log-Mel spectrograms synthesized in real time from physical forces, impulses, friction, granular impacts, and fluid cavity resonance (`aud_01_blind_pouring` & `omni_04_bimanual_air_shake_sort`):
+Streaming `48 kHz` contact audio and causal `64-bin` Log-Mel spectrograms synthesized in real time from physical forces, impulses, friction, granular impacts, and fluid cavity resonance (`aud_01_blind_pouring` & `omni_04_bimanual_air_shake_sort`), backed by our first-principles SI-unit physical acoustic engine ([`sensetwin/sensors/audio/pbr_engine/`](sensetwin/sensors/audio/pbr_engine/README.md)) and WorldSonus 19-ch Bands+Peaks conditioning bridge (`scripts/render_sonic_bench_pbr.py`, `scripts/dub_sonic_bench_worldsonus.py`):
 
 ![Real-Time Physics-Driven Audio Streaming](docs/media/demos/capability_audio_streaming.gif)
 

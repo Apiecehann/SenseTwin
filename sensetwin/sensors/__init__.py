@@ -22,11 +22,40 @@ they import `torch`, `warp` and `newton` at module scope, and this package's own
 reason `deps` resolves a renderer lazily (`docs/installation.md`).
 """
 
-from sensetwin.sensors.vision.camera import CAMERA_KIND, CameraKind, CameraMount, CameraPose, camera_mounts
-from sensetwin.sensors.tactile.contact import CONTACT_KIND, FINGER_BODIES, FINGER_BODY_EXPR, FINGER_COUNT, HAND_BODY_EXPR, HAND_COUNT, ContactKind, body_contact_cfg, finger_contact_cfg, hand_contact_cfg
-from sensetwin.sensors.kinds import ROLES, ROLE_OBSERVE, ROLE_RECORD, SensorCfg, SensorKind, kind_names, sensor_kind
-from sensetwin.sensors.vision.lens import PROJECTION_MODES, Distortion, LensModel
-from sensetwin.sensors.views import ViewRoleCfg, ViewsCfg, ViewsConfigFile, read_views_config
+from importlib import import_module
+from typing import Any
+
+_LAZY_EXPORTS: dict[str, tuple[str, str]] = {
+    "CAMERA_KIND": ("sensetwin.sensors.vision.camera", "CAMERA_KIND"),
+    "CameraKind": ("sensetwin.sensors.vision.camera", "CameraKind"),
+    "CameraMount": ("sensetwin.sensors.vision.camera", "CameraMount"),
+    "CameraPose": ("sensetwin.sensors.vision.camera", "CameraPose"),
+    "camera_mounts": ("sensetwin.sensors.vision.camera", "camera_mounts"),
+    "CONTACT_KIND": ("sensetwin.sensors.tactile.contact", "CONTACT_KIND"),
+    "FINGER_BODIES": ("sensetwin.sensors.tactile.contact", "FINGER_BODIES"),
+    "FINGER_BODY_EXPR": ("sensetwin.sensors.tactile.contact", "FINGER_BODY_EXPR"),
+    "FINGER_COUNT": ("sensetwin.sensors.tactile.contact", "FINGER_COUNT"),
+    "HAND_BODY_EXPR": ("sensetwin.sensors.tactile.contact", "HAND_BODY_EXPR"),
+    "HAND_COUNT": ("sensetwin.sensors.tactile.contact", "HAND_COUNT"),
+    "ContactKind": ("sensetwin.sensors.tactile.contact", "ContactKind"),
+    "body_contact_cfg": ("sensetwin.sensors.tactile.contact", "body_contact_cfg"),
+    "finger_contact_cfg": ("sensetwin.sensors.tactile.contact", "finger_contact_cfg"),
+    "hand_contact_cfg": ("sensetwin.sensors.tactile.contact", "hand_contact_cfg"),
+    "ROLES": ("sensetwin.sensors.kinds", "ROLES"),
+    "ROLE_OBSERVE": ("sensetwin.sensors.kinds", "ROLE_OBSERVE"),
+    "ROLE_RECORD": ("sensetwin.sensors.kinds", "ROLE_RECORD"),
+    "SensorCfg": ("sensetwin.sensors.kinds", "SensorCfg"),
+    "SensorKind": ("sensetwin.sensors.kinds", "SensorKind"),
+    "kind_names": ("sensetwin.sensors.kinds", "kind_names"),
+    "sensor_kind": ("sensetwin.sensors.kinds", "sensor_kind"),
+    "PROJECTION_MODES": ("sensetwin.sensors.vision.lens", "PROJECTION_MODES"),
+    "Distortion": ("sensetwin.sensors.vision.lens", "Distortion"),
+    "LensModel": ("sensetwin.sensors.vision.lens", "LensModel"),
+    "ViewRoleCfg": ("sensetwin.sensors.views", "ViewRoleCfg"),
+    "ViewsCfg": ("sensetwin.sensors.views", "ViewsCfg"),
+    "ViewsConfigFile": ("sensetwin.sensors.views", "ViewsConfigFile"),
+    "read_views_config": ("sensetwin.sensors.views", "read_views_config"),
+}
 
 __all__ = [
     "CAMERA_KIND",
@@ -59,3 +88,17 @@ __all__ = [
     "read_views_config",
     "sensor_kind",
 ]
+
+
+def __getattr__(name: str) -> Any:
+    target = _LAZY_EXPORTS.get(name)
+    if target is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module_name, attr_name = target
+    value = getattr(import_module(module_name), attr_name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(__all__))
