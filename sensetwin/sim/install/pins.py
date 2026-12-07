@@ -11,7 +11,7 @@ Four things are declared here that nothing else in the repository states, all of
   as a sentence naming the file, because a number copied by hand is a number that rots silently. ``ANY`` says we can
   defend no floor at all, and then only the feature probe gates the package.
 * **the ceiling, when there is one** — deliberately only where the stack imposes it. ``mujoco-warp~=3.12.0`` is
-  ``newton[sim]``'s own, ``newton==1.6.1`` follows IsaacLab v3's workspace root, ``usd-core<26.0`` is SenseTwin's
+  ``newton[sim]``'s own, ``newton==1.6.1`` follows IsaacLab v3's workspace root, ``usd-core<27.0`` is SenseTwin's
   retained kitless USD provider, and :data:`TORCH_INDEX` is the wheel index the ``torch`` wheels come from: the
   **floor** CUDA line, which :func:`torch_index` raises to the newest line this machine's driver supports.
 * **how it arrives** — :attr:`Pin.carried` names the distribution that already requires it, and

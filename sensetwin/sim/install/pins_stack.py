@@ -121,12 +121,16 @@ _STACK_PINS: tuple[Pin, ...] = (
     Pin(
         dist="usd-core",
         imports=("pxr",),
-        specifier=">=25.11,<26.0",
+        specifier=">=26.5,<27.0",
         source=STACK,
         why=(
             "IsaacLab v3 centralizes dependencies in the workspace root and selects usd-exchange there. "
             "SenseTwin retains usd-core as its kitless provider, so the main simulation interpreter does not "
-            "install the full usd-exchange bundle"
+            "install the full usd-exchange bundle. The floor is a crash, not a feature: on the Windows wheel "
+            "UsdPhysics.LoadUsdPhysicsFromRange faults inside the process on a rigid body carrying many "
+            "collision prims — 4/8, 5/8 and 6/8 parses of a 40-shape body in 25.8, 25.11 and 26.3 against "
+            "0/8 in 26.5 and 26.8 and 0/20 in 26.11, one parse per process — and Newton's USD import runs "
+            "that call for every source prim while a scene is built"
         ),
         tier=Tier.STACK,
         features=(
