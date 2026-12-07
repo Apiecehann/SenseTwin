@@ -5,7 +5,7 @@ adds the other way to name one: a file. It exists so that a sweep is a set of fi
 data-generation knobs in :class:`tasks.cfg.SensorsCfg` and the geometry in the move-cup config are the first two things
 this is for — and so that the settings a run was made with can be read by someone who did not write the code.
 
-**The mechanism is Module 01's** (:mod:`deps.settings`, `docs/01-dependencies` §5): the YAML, the strict loader, the
+**The mechanism is Module 01's** (:mod:`deps.settings`, `docs/config/README.md`): the YAML, the strict loader, the
 type-and-refuse rules — including the frozen blocks the model tier's configurations need — and the "did it land" check
 are one implementation, shared with :mod:`policy.config_file` and :mod:`sensetwin.sensors.views`. This module is the task
 tier's half of it, and what it adds is exactly two things:

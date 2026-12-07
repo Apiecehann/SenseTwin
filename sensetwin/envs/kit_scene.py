@@ -80,7 +80,7 @@ VASE_POSITION: tuple[float, float, float] = (0.48, 0.28, TABLE_HEIGHT)
 """Where the painted object stands by default [m]: behind the cup row, which the scene camera looks at from ``-y``.
 
 The camera's own mount is at ``(1.62, -1.34, 1.02)`` (the shipped sheet's ``scene`` entry,
-``docs/04-hardware`` §13.1), so ``+y`` is the
+``docs/sensors_and_calibration.md``), so ``+y`` is the
 far side of the table: an object at ``y`` = 0.28 is on the table, in the frame, and not between the camera and the cups
 the task is about. It is a **default for a config that asks for the object at all** — the object is off unless a scene
 field carries it (:attr:`TaskSceneCfg.vase`), so no existing measurement or frame moves.
@@ -92,7 +92,7 @@ def vase_object_cfg(position: tuple[float, float, float] = VASE_POSITION) -> Rig
 
     Every other object in this scene is *flat*: a shape's colour is one row of the model's colour array, which is what
     :mod:`tasks.appearance`'s paint draw varies, and the Warp tracer can sample no texture on any of them
-    (``docs/04-hardware`` §9). This object is the exception — its mesh carries ``primvars:st`` and its material binds a
+    (``docs/envs/appearance.md``). This object is the exception — its mesh carries ``primvars:st`` and its material binds a
     2048 x 2048 albedo, so the tracer samples that map, and a map is what the appearance tier's texture draw acts on.
     One object is enough for the mechanism to exist at all; it is not a claim that a texture is the right look for the
     task's own objects.

@@ -206,14 +206,14 @@ class CubePlateCfg(ManipulationTaskCfg):
     """Contact stiffness for this family's objects and the table [N/m]; see
     :attr:`~tasks.cfg.ManipulationTaskCfg.contact_ke`.
 
-    **100x** Newton's 2500 N/m default, which is the measured fix for the plate's own set-down (``docs/02-tasks`` §9.2):
+    **100x** Newton's 2500 N/m default, which is the measured fix for the plate's own set-down (``docs/envs/README.md``):
     the cube's static sag drops from 0.85 mm to 0.009 mm and the *ejections* go away -- at the shipped contact a placed
     cube was measured 9.2 mm inside the plate, the plate 2.6 mm into the table, and the pair thrown apart (the plate
     7 mm to 74 m, the cube 332 mm up); at this one a failed placement has moved the plate a few millimetres and nothing
     is thrown. What is left is the task's own 17 mm tolerance, and at the shipped 166.7 us solver step it shows: **4 of
     6** attempts latch, against **14 of 16** at 55.6 us, which is measured and not shipped (budget;
     ``sim.config.PHYSICS_PRESETS``). The cup family keeps Newton's default, because every grasp measurement in
-    ``docs/04-hardware`` was taken against it.
+    ``docs/sensors_and_calibration.md`` was taken against it.
     """
     contact_kd: float = 320.0
     """Contact damping for this family's objects and the table [N s/m]; see
@@ -309,7 +309,7 @@ class CubePlateCfg(ManipulationTaskCfg):
     appearance: AppearanceCfg = AppearanceCfg(
         paint=paint_entries(TABLE_BODY, "Cube", "Plate"), texture=texture_entries(VASE_BODY)
     )
-    """The rig, the paint and the map this task's scene is drawn with (``docs/02-tasks`` §10).
+    """The rig, the paint and the map this task's scene is drawn with (``docs/envs/appearance.md``).
 
     The table is the kit's, so it is declared where the kit's scene is; the cube and the plate are this family's, and
     their expressions are the names :func:`tasks.cube_plate.assets.build_objects` spawns them as. Inert as declared: the

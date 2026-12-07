@@ -33,7 +33,7 @@ CONTACT_SENSOR: str = "contact"
 """Name of the jaw contact sensor the shared manipulation MDP reads [-].
 
 Named here rather than spelled at each reader (`tasks.env.ManipulationTaskEnv.contact_force_warps`,
-`runtime.diagnostics`) because a sensor's name *is* its scene entity (`docs/02-tasks` §13): the entry in
+`runtime.diagnostics`) because a sensor's name *is* its scene entity (`docs/envs/README.md`): the entry in
 :attr:`ManipulationTaskCfg.sensors` declares it, the binder writes it under this name, and every reader asks the scene
 for it by this name — so a second spelling would be a copy that stops matching the day one of them changes.
 """
@@ -149,7 +149,7 @@ class ManipulationPostInit:
         # camera renders with, and each entry states its own or falls back on the block's, so the two this tier carries
         # can be live in one run at once: a re-lens is a statement only a tracer that is *handed* the entry's rays can
         # honour, and the tracer's appearance is written into a model the RTX backend does not have. Each is refused with
-        # the camera and the backend that cannot honour it rather than drawn and ignored (docs/04-hardware §10).
+        # the camera and the backend that cannot honour it rather than drawn and ignored (docs/sensors_and_calibration.md).
         # The block's own default is resolved first, so a name this tier does not carry is refused whether or not a
         # camera reads it; each camera's own name is resolved with it, and one that states a name the tier does not know
         # is refused by :meth:`SensorsCfg.backend_of` with the camera in the message.
@@ -160,9 +160,9 @@ class ManipulationPostInit:
                 f"the sensor block states a lens no camera's backend of this run can honour: {'; '.join(unhonoured)}. "
                 f"A lens this run asks for would never be drawn: it reaches a backend as the rays it is handed, or as "
                 f"the pixels it draws through a covering pinhole which this tier resamples back into the entry's lens "
-                f"(docs/04-hardware §12); the backend named above takes neither, because a lens told to it as a "
-                f"projection schema on the camera prim is what no RTX path on this machine accepts (docs/04-hardware "
-                f"§11). Drop it, or render that camera with {RENDERER_NEWTON_WARP!r} or {RENDERER_OVRTX!r}"
+                f"(docs/sensors_and_calibration.md); the backend named above takes neither, because a lens told to it as a "
+                f"projection schema on the camera prim is what no RTX path on this machine accepts. "
+                f"Drop it, or render that camera with {RENDERER_NEWTON_WARP!r} or {RENDERER_OVRTX!r}"
             )
         blind = self.sensors.views_without_appearance()
         if blind and self.appearance.stated():
@@ -171,7 +171,7 @@ class ManipulationPostInit:
                 f"appearance states a light rig, a paint or a sky, and the camera(s) {list(blind)} render with a backend "
                 f"that draws none: {backend.why}, so there is nothing to write an appearance into and the statement "
                 f"would never land in those frames. Drop it, or render those cameras with {RENDERER_NEWTON_WARP!r} "
-                f"(docs/02-tasks §10)"
+                f"(docs/envs/README.md)"
             )
         # ... and then written into the scene, one entity per declared sensor: the frames a run records are the frames
         # this builds, and a sensor the sheet does not declare is one that is never constructed rather than one that

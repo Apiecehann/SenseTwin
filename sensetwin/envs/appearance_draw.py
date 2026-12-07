@@ -211,7 +211,7 @@ def texture_targets(
             # A held entry asks for the map the body's own asset already binds, so it is a *declaration* a family may
             # carry for an object its scene does or does not hold — the key a config file sets — and a scene without the
             # object has nothing to refuse. This is checked **before** the match, because the other order refused the
-            # task's own held key the moment a config stated any other appearance (`docs/02-tasks` §10.2).
+            # task's own held key the moment a config stated any other appearance (`docs/envs/appearance.md`).
             found[str(body)] = ()
             continue
         if not matched:

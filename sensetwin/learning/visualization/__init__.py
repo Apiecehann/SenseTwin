@@ -5,7 +5,7 @@ Public surface for watching a run. See :mod:`sensetwin.sim.visualizers` for the 
 set of panels is written in, :mod:`visualization.reproject` for the same frame seen through another lens,
 :mod:`visualization.video` for the video a run's recording is turned into, :mod:`visualization.track` for where a
 trial's tool went and the frames it went through, :mod:`visualization.gallery` for the trials of a collection or an
-evaluation named by seed and outcome, and ``docs/07-visualization`` for the boundary: a camera is Module 04's, the
+evaluation named by seed and outcome, and ``docs/architecture.md`` for the boundary: a camera is Module 04's, the
 observation group is Module 02's, and this module watches and never renders.
 """
 

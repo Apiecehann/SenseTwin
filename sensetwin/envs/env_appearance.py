@@ -38,7 +38,7 @@ class _AppearanceDraw:
             generator: The stream to draw from, or ``None`` for the global one. A caller that wants a variant it can
                 reproduce states its own generator here — the reset chain passes nothing, because the runner seeds the
                 global stream per trial and an episode's look is a function of that seed
-                (`docs/02-tasks` §10.3).
+                (`docs/envs/appearance.md`).
             redraw_lighting: Whether to write the light rig, which is **scene-wide**: one array for every environment,
                 so redrawing it is a decision about the flight rather than about the worlds passed. Off by default
                 because the reset chain owns that decision (it draws a rig when
@@ -107,7 +107,7 @@ class _AppearanceDraw:
 
         Called at the end of the reset chain — after the family has resampled its own layout — and from the same random
         stream, so an episode's appearance is a function of the trial's seed and the config exactly as its layout is
-        (``docs/02-tasks`` §10). The paint and the maps are drawn for the environments this reset covers; the rig is drawn
+        (``docs/envs/appearance.md``). The paint and the maps are drawn for the environments this reset covers; the rig is drawn
         when :func:`tasks.appearance.draws_lighting` says the scene's lighting becomes this flight's, which is once per
         flight for ``mode="wave"`` because the tracer's light array is scene-wide; and the sky's level is written last
         and on **every** reset, because it is the reciprocal of the light the tracer is actually holding — one colour row,

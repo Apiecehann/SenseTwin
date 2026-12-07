@@ -33,7 +33,7 @@ def application_note(pin: Pin) -> str:
     """
     return (
         f"download a standalone Isaac Sim release and point {pin.app} at it, which is what makes the {pin.path!r} "
-        f"rendering path usable: this framework does not install the app (deps.app, docs/01-dependencies §11)"
+        f"rendering path usable: this framework does not install the app (deps.app, docs/sim/README.md)"
     )
 
 

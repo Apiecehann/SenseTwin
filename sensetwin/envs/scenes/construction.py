@@ -225,14 +225,14 @@ class _SceneBuild:
 
         Resolved from the sensor block's own specs, once, before anything is built: an entry states its own backend and
         the block's is the fallback, so a run may carry cameras of two kinds at once and each mechanism is then live for
-        the cameras that read it (``docs/04-hardware`` §10, §9.1). A run whose cameras all render with one backend reads
+        the cameras that read it (``docs/sensors_and_calibration.md``). A run whose cameras all render with one backend reads
         exactly like the single-backend run it is.
         """
         self._stage_views = cfg.sensors.views_drawing(APPEARANCE_STAGE)
         """The cameras whose backend reads the **stage's** own lights and materials [-], in panel order.
 
         The other half of the pair, and the reason each of the two mechanisms below is asked for by *set*: an appearance
-        is written into whichever the camera that reads it has (``docs/04-hardware`` §9.1).
+        is written into whichever the camera that reads it has (``docs/sensors_and_calibration.md``).
         """
         if self._sky_cfg is not None and self._tracer_views:
             # Registered here, before the base class builds the scene, for the same reason the contact hooks are: the
@@ -289,7 +289,7 @@ class _SceneBuild:
         #
         # **By whichever route the backend takes a lens**, asked of its spec and never of its name: a tracer is handed
         # the mount's rays as a grid, and a prim-reading backend that resamples is given the covering pinhole the prim
-        # carries and a map into the mount's lens (`docs/04-hardware` §10, §12). A backend that takes neither installs
+        # carries and a map into the mount's lens (`docs/sensors_and_calibration.md`). A backend that takes neither installs
         # nothing here, because a task config refuses a stated lens beside it before a scene is built. **Per camera**,
         # because the backend is: a run may draw one view through the tracer's rays and another through an RTX prim.
         from sensetwin.envs.scenes.scenery import install_scenery
@@ -331,7 +331,8 @@ class _SceneBuild:
                 f"(bodies {self.contact_dimension_bodies})"
             )
         self._allocate_task_state()
-        # The appearance this run draws (`docs/02-tasks` §10), resolved before the first reset because the reset is what
+        # The appearance this run draws (`docs/envs/appearance.md`), resolved before the
+        # first reset because the reset is what
         # draws it. The tracer state comes from a camera sensor — a task with no camera builds no renderer, so there is
         # nothing to draw into — and the paint's bodies are matched **here**, at construction, because that is the only
         # moment the refusal can be early: the scene's shapes exist and no episode has been drawn yet.
@@ -340,7 +341,8 @@ class _SceneBuild:
         # the Warp tracer's own model and light arrays, or the stage's own lights and materials. Resolved from the
         # renderer's spec rather than by testing the name here: `tracer_appearance` raises for a camera whose render
         # data holds no Newton sensor, and that is the honest answer for the tracer's own callers — so the question
-        # "which appearance does this backend draw?" is asked of the backend (docs/04-hardware §10, §9.1). A run that
+        # "which appearance does this backend draw?" is asked of the backend
+        # (docs/sensors_and_calibration.md). A run that
         # states one beside a backend that draws none is refused where the task config is built, before a scene exists.
         # **Both are resolved when the run carries cameras of both kinds**, because each is what the cameras that read it
         # draw (`draw_appearance` writes to whichever of the two is not `None`), and a view whose backend reads a

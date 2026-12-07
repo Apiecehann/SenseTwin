@@ -190,7 +190,7 @@ class ManipulationTaskCfg(ManipulationPostInit, ManagerTaskCfg):
     """Optional gripper actuator gains and effort limit, keyed by profile name."""
 
     contact_materials: dict = {}
-    """Shape-path material overrides; see docs/02-tasks §14.6."""
+    """Shape-path material overrides; see docs/envs/README.md."""
 
     contact_ke: float = CONTACT_KE
     """Contact stiffness written to the objects and the table [N/m]; see :data:`deps.newton_contact.CONTACT_KE`.
@@ -198,7 +198,7 @@ class ManipulationTaskCfg(ManipulationPostInit, ManagerTaskCfg):
     The support under a placed object: the object-table, plate-table and object-object pairs are single point contacts
     whose spring this is (the pad-object pairs are hydroelastic, so the grasp does not read it). Newton's own default is
     2500 N/m, under which the *static* sag of a 0.22 kg object is 0.85 mm and a placed cube sinks millimetres into its
-    support before the solver pushes back — see the measurement in ``docs/02-tasks`` §9.2. **A family whose objects are
+    support before the solver pushes back — see the measurement in ``docs/envs/README.md``. **A family whose objects are
     not all boxes cannot use a point contact for their support at all** — a cylinder's narrow phase against the table
     returns one point that carries no moment, which is why the cube-in-plate family flags the table through
     :attr:`~tasks.cube_plate.assets.HYDROELASTIC_BODIES` and this spring does not reach its objects.
@@ -262,7 +262,7 @@ class ManipulationTaskCfg(ManipulationPostInit, ManagerTaskCfg):
             SensorCfg(name=HAND_CONTACT_SENSOR, kind=CONTACT_KIND.name, bodies=HAND_BODY_EXPR),
         )
     )
-    """Every sensor this task declares, and what each one is (`docs/02-tasks` §13).
+    """Every sensor this task declares, and what each one is (`docs/envs/README.md`).
 
     **The two the shared MDP reads are declared here, and no camera is.** The privileged observation group carries
     ``gripper_contact_forces``, which reads the jaw forces off the scene, so a manipulation task whose block declared no
@@ -286,7 +286,7 @@ class ManipulationTaskCfg(ManipulationPostInit, ManagerTaskCfg):
         paint=paint_entries(TABLE_BODY), texture=texture_entries(VASE_BODY)
     )
     """What the scene *looks like*: the light rig it is lit by, and the paint and maps its bodies wear
-    (``docs/02-tasks`` §10).
+    (``docs/envs/README.md``).
 
     Three statements, all inert until a config file states a range: the rig's ``enabled`` is off (so the renderer keeps
     its own single light and the frames are the ones every measurement here was taken under), and every paint range is

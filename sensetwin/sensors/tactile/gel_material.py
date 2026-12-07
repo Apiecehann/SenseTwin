@@ -12,7 +12,7 @@ counterpart at all, and the one this tier carries is *not* a ported number eithe
 the two Newtons**, so the ``0.1`` this tier carried is a viscosity of 0.1 Pa s on the declared one and the gel it states
 is ``GEL_RELAXATION`` over the shear modulus, **1.7857e4 Pa s** (:data:`GEL_VISCOSITY`) — which is the number the material
 **states**, and which the tier's own attachment carries. A pad **pinned** to its finger is measured not to survive it,
-which is why the pin is not that attachment (`sensetwin.sensors.gel_attachment`, `docs/04-hardware` §14.8).
+which is why the pin is not that attachment (`sensetwin.sensors.gel_attachment`, `docs/sensors_and_calibration.md`).
 
 **What is measured, and what is not.** On the shipped pad a 2 mm push from a rigid box indents the coat by **0.0562 mm**
 at the defaults below, and on Taccel's own coarse mesh — 98 particles — the same push reads **0.0465 mm**: the two are
@@ -71,7 +71,7 @@ tier's own scene, a pad whose glued face is the pinned boundary is **not carried
 the coat ends **9.0501 mm** from where the rigid increment would put the shape the gel was in — a pad-sized 9.05 mm of a
 9.25 mm carry — and after the frame stops the coat does not settle but **multiplies**, reading **300.7 um** thirty
 sub-steps past the stop, **1.05 mm** at 100 and **2.67 mm** at 300. The anchored glue — the tier's own attachment
-(`docs/04-hardware` §14.8) — carries the same gel over the same carry to **0.0096 mm** and settles it to **0.79 um** 300
+(`docs/sensors_and_calibration.md`) — carries the same gel over the same carry to **0.0096 mm** and settles it to **0.79 um** 300
 sub-steps later, and the velocity the seam states is not what separates them: the same anchored pad with the frame's
 motion written as a velocity as well settles to **0.75 um**. So the viscosity a pad may be built with is a function of its
 **attachment** and not of its material alone, and this is the one a run is handed
@@ -234,7 +234,7 @@ def apply_gel_contacts(model: Any, material: GelMaterial, spacing: float) -> Non
     ``ShapeConfig.ke`` of **2.5e3 N/m**, which knows nothing about a pad's resolution. Measured, a shape left there puts
     the pair at **1.75x** the material on Taccel's **5.8067 mm** mesh and **5.66x** it on the shipped **2.8571 mm**
     lattice, and the discrepancy grows without bound as a coat is refined — the opposite of what a statement per unit
-    area is for. Writing those two arrays is what makes the mean the material (`docs/04-hardware` §14.2,
+    area is for. Writing those two arrays is what makes the mean the material (`docs/sensors_and_calibration.md`,
     `tests/hardware/test_gel_material.py::test_the_pair_a_gel_meets_is_the_materials_own_number`).
 
     **The friction is the third number and it is not the model's to state.** ``ke`` and ``kd`` are means; ``mu`` is a

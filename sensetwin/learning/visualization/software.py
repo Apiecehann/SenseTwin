@@ -1,8 +1,8 @@
 """A software renderer for the simulation *state*.
 
 **Why this exists next to a camera rather than instead of one.** The camera tier renders: every declared view draws
-its own rays through Newton's Warp tracer (`docs/04-hardware` §4), and a run records what its cameras saw, which
-this module turns into a video or a re-projection (``docs/07-visualization`` §8). What a tracer cannot show is the
+its own rays through Newton's Warp tracer (`docs/sensors_and_calibration.md`), and a run records what its cameras saw, which
+this module turns into a video or a re-projection (``docs/architecture.md``). What a tracer cannot show is the
 *physics* — it draws the visual meshes, and a grasp is decided by the
 collision geometry and by which jaw carries the force. So this draws the state instead, which for diagnosing a grasp is
 the better instrument: it draws the **collision** geometry the physics actually uses rather than the visual meshes, and
@@ -378,7 +378,7 @@ def grid(
     One row is the right picture for two views and an unreadable one for six: a six-view recording laid out flat is
     either six panels wide — a strip nobody can see at once — or six stacked, which is not a comparison. This is the
     layout for the rest of them, and it is the *same* seam and the same centring, so two views of one size come out of
-    either function as one picture (`docs/07-visualization` §14).
+    either function as one picture (`docs/architecture.md`).
 
     Cells are sized by the largest panel rather than by each panel's own size, because a grid's rows have to line up
     to be a grid; a smaller panel is centred in its cell and the slack is the background. A cell nothing was handed is

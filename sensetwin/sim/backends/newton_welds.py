@@ -1,4 +1,4 @@
-"""Preallocated, switchable Newton/MuJoCo weld rows (docs/02-tasks §14)."""
+"""Preallocated, switchable Newton/MuJoCo weld rows (docs/sim/physics.md)."""
 
 from dataclasses import dataclass
 import warp as wp

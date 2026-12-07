@@ -1,4 +1,4 @@
-"""Frictional block pushing configuration (docs/02-tasks §15)."""
+"""Frictional block pushing configuration (docs/envs/README.md)."""
 
 from sensetwin.sim.backends import AssetBaseCfg, ColouredCuboidCfg, UsdPhysicsCollisionCfg, MassCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
 from sensetwin.envs.bulb.cfg import RobotObsCfg, RewardsCfg

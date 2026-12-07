@@ -20,7 +20,7 @@ assumed.**
   environment map would come out multiplied by a factor running from about **0.05** looking down to about **0.78**
   looking up — a sky that is dark wherever it is not lit. Pinning every vertex normal to one direction makes that factor
   a single number for a rig of directional lights, which :func:`sensetwin.sensors.appearance.write_sky` cancels with the
-  ball's colour row; ``docs/04-hardware`` §9 carries the measurement.
+  ball's colour row; ``docs/envs/appearance.md`` carries the measurement.
 * **The poles are moved onto Z, and the v axis is left as Newton generates it.** ``Mesh.create_sphere`` builds a Y-up
   UV sphere and this scene is Z-up, so the vertices are rotated here rather than by the shape transform: that keeps the
   shape's own transform a translation and makes the pinned normal in the mesh's frame the world's own up. The v axis

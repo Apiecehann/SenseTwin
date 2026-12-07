@@ -1,4 +1,4 @@
-"""Per-step jaw loading and width commands (docs/06-control §5b)."""
+"""Per-step jaw loading and width commands (docs/envs/README.md)."""
 
 from __future__ import annotations
 from typing import Any

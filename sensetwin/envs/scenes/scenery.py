@@ -1,4 +1,4 @@
-"""Optional stage scenery, selected by name (docs/02-tasks §14)."""
+"""Optional stage scenery, selected by name (docs/envs/scenes.md)."""
 
 from sensetwin.assets.cache import cache_root
 from sensetwin.assets.registry import require

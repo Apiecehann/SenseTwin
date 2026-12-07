@@ -70,7 +70,7 @@ _CORE_PINS: tuple[Pin, ...] = (
         source=STACK,
         why=(
             "newton[importers] declares scipy>=1.11.0, and Newton's convex-hull collision meshes import it at call "
-            "time: without it every mesh silently degrades to its bounding box (docs/03-assets.md section 4). That "
+            "time: without it every mesh silently degrades to its bounding box (docs/installation.md section 4). That "
             "extra is one this framework deliberately does not install, so the *floor* here is Newton's and the "
             "*carriage* is cuRobo's: nvidia-curobo requires scipy>=1.7.0 outright, and its version is weaker"
         ),

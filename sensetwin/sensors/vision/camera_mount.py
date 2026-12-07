@@ -21,7 +21,7 @@ CAMERA_CLIPPING_RANGE: tuple[float, float] = (0.005, 1000.0)
 
 5 mm of near plane is a *default* and not the tier's rule: where a lens may start seeing is a statement about the body
 it is bolted to, and an entry that sits inside its parent's own surface states its own range (the shipped ``wrist``
-entry states ``(0.0574, 1000.0)``; ``docs/04-hardware`` §13.1). The far plane reaches past the room the scene is in; the
+entry states ``(0.0574, 1000.0)``; ``docs/sensors_and_calibration.md``). The far plane reaches past the room the scene is in; the
 tracer's own ray limit (``NewtonWarpRendererCfg.max_distance``) is the real bound for the backend that does not read the
 prim.
 
@@ -80,11 +80,10 @@ class CameraMount:
 
     The transform is a *mount*: the position and the two directions are constant in the frame it is stated in, so the
     camera follows that frame exactly and rolls with it — that is the difference between this and a tracking shot, and it
-    is why :attr:`up` is a frame direction rather than a world one (see the shipped ``wrist`` entry, ``docs/04-hardware``
-§13.1). Which frame that is, is
+    is why :attr:`up` is a frame direction rather than a world one (see the shipped ``wrist`` entry, ``docs/sensors_and_calibration.md``). Which frame that is, is
     :attr:`bind`; whether the placement is in that frame's axes or in the world's is :attr:`frame`. A mount whose
     :attr:`bind` is ``None`` is fixed in the **world**, which is the identity parent: its three vectors are then world
-    coordinates and it does not move at all — see the shipped ``scene`` entry (``docs/04-hardware`` §13.1).
+    coordinates and it does not move at all — see the shipped ``scene`` entry (``docs/sensors_and_calibration.md``).
 
     Attributes:
         name: What the mount is called.
@@ -102,7 +101,7 @@ class CameraMount:
             width, the principal point, the distortion. See :mod:`sensetwin.sensors.lens`.
         clipping_range: Near and far clipping planes the camera prim is authored with [m]. The near plane is where this
             lens may start seeing, and for a mount bolted inside a body's own surface that is the body's far side
-            (the shipped ``wrist`` entry, ``docs/04-hardware`` §13.1). See :data:`CAMERA_CLIPPING_RANGE` for the default, and
+            (the shipped ``wrist`` entry, ``docs/sensors_and_calibration.md``). See :data:`CAMERA_CLIPPING_RANGE` for the default, and
             :mod:`sensetwin.sensors.renderers` for which backend can act on either plane.
     """
 
@@ -225,7 +224,7 @@ Named here because this module is what resolves them — :func:`_placed` reads e
 a config object or a plain mapping — and a second spelling of them at a call site would be a copy that stops matching the
 day one of the two changes. ``eye`` and ``lookat`` are points in the frame :func:`_bound` resolves and ``up`` is a
 direction in it; an entry that states none of the three is refused, because this tier carries no mount for a camera to
-inherit one from (``docs/04-hardware`` §13).
+inherit one from (``docs/sensors_and_calibration.md``).
 """
 
 BIND_FIELDS: tuple[str, ...] = ("bind", "frame")
@@ -234,7 +233,7 @@ BIND_FIELDS: tuple[str, ...] = ("bind", "frame")
 The second half of a placement, and the half that says what the first half is *relative to*: ``bind`` is the frame the
 camera is bolted to (:func:`_bound`, :data:`BIND_WORLD` for the world) and ``frame`` is whose axes the three placement
 fields are in (:data:`FRAMES`). The two mounts the shipped sheet states bind to the hand and to the world respectively
-(``docs/04-hardware`` §13.1).
+(``docs/sensors_and_calibration.md``).
 """
 
 

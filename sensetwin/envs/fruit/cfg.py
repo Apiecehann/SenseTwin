@@ -1,4 +1,4 @@
-"""A real arm, knife, board and eight connected fruit pieces (docs/02-tasks §14)."""
+"""A real arm, knife, board and eight connected fruit pieces (docs/envs/README.md)."""
 
 from sensetwin.assets.cache import cache_root
 from sensetwin.sim.backends import AssetBaseCfg, UsdPhysicsCollisionCfg, CuboidCfg, MassCfg, ObservationGroupCfg, ObservationTermCfg, PreviewSurfaceCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg, TerminationTermCfg, UsdFileCfg, configclass, warp_mdp

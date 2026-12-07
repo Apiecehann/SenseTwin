@@ -6,7 +6,7 @@ missing wheel that surfaces as an ``ImportError`` from four modules away costs a
 carrying the code, the severity, what was measured, the remedy as a copy-pasteable command, and the evidence the
 verdict was reached from.
 
-The codes are the contract (``docs/01-dependencies`` section 6) and they are declared as data in :data:`CODES`, so
+The codes are the contract (``docs/sim/README.md``) and they are declared as data in :data:`CODES`, so
 that "which checks exist" is one list rather than a docstring somebody has to keep in step:
 
 ===  ==========================================================================================================
@@ -258,7 +258,7 @@ def _check_pins(facts: RuntimeFacts, policy: EnvPolicy, environ: Mapping[str, st
     if not remedy and undeclared:
         remedy = f"unset {' '.join(undeclared)}, or add it to deps.checks.EnvPolicy.reads"
     if not remedy and any("usd-exchange" in violation and "not installed" in violation for violation in violations):
-        remedy = ("review the explicit USD provider split in docs/01-dependencies/converters.md: "
+        remedy = ("review the explicit USD provider split in docs/installation.md: "
                   "Exchange is installed in the converter worker, not the simulation environment; "
                   "the upstream metadata exception remains a warning and --strict rejects it. "
                   "Review other version findings before any downgrade")
@@ -321,7 +321,7 @@ def verify(
         environ: The environment to judge. ``None`` reads the process's own.
         paths: The rendering paths to judge. ``None`` asks the facts, which answer with the paths this machine has
             already begun (:func:`deps.facts.RuntimeFacts.present_paths`); an empty sequence judges neither, and both
-            answers are reported rather than assumed (``docs/01-dependencies`` §11).
+            answers are reported rather than assumed (``docs/sim/README.md``).
 
     Returns:
         The report, worst finding first.

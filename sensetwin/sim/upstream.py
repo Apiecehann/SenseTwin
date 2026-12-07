@@ -203,7 +203,7 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     "NewtonManager": UpstreamSymbol(("isaaclab_newton.physics", "isaaclab_newton.physics.newton_manager")),
     # ---- geometry -----------------------------------------------------------------------------------------
     # **Newton's own ray cast against the model's shapes**, which is what a gel pad's rays meet when its entry
-    # states ``cast_at: shapes`` (``docs/04-hardware`` §14.9). It is the public half of the tracer's own query: a
+    # states ``cast_at: shapes`` (``docs/sensors_and_calibration.md``). It is the public half of the tracer's own query: a
     # ray per pixel, each against its own world's shapes and the shapes shared by every world, answering a
     # distance, a shape index and a normal. The vendored Warp renderer reaches the same BVH through
     # ``newton.sensors.SensorTiledCamera``, which a pad cannot use — that one is bound to a camera count and
@@ -243,7 +243,7 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     # renderer lives in ``isaaclab_physx`` and draws through a running Kit app: the class is importable anywhere, but
     # everything it does — the settings manager, the RTX Hydra engine, Replicator's annotators — needs that app up, so
     # what makes this symbol *usable* is ``deps.app`` having launched the app rather than this import succeeding
-    # (``docs/01-dependencies`` §11).
+    # (``docs/sim/README.md``).
     "IsaacRtxRendererCfg": UpstreamSymbol(("isaaclab_physx.renderers",)),
     # ---- visualizers --------------------------------------------------------------------------------------
     # ``isaaclab_visualizers`` is a *front-end* package: each backend's cfg is a plain dataclass in its own module and

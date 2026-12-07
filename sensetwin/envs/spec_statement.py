@@ -32,12 +32,12 @@ STATED_MOUNT_FIELDS: tuple[str, ...] = (
 
 ``renderer`` comes first because it decides how every other field of this camera is *read*: the same mount drawn by the
 tracer and by an RTX backend is two pictures, one with a depth plane and one without, so a dataset keyed off this
-manifest has to be able to tell them apart the way it tells a fisheye from a pinhole (`docs/04-hardware` §10). Then the
+manifest has to be able to tell them apart the way it tells a fisheye from a pinhole (`docs/sensors_and_calibration.md`). Then the
 two that say what carries the camera and whose axes it is stated in, then the lens — the projection, the angle, the grid
 it is sampled on, the distortion, the angular limit and the near/far planes — and then the three that say where the
 camera is: ``eye``, ``lookat`` and ``up``. Every half is a *statement about the camera a dataset was drawn with*, so all
 of them are in the manifest under ``camera_mounts`` and none is in the geometry half of the hash
-(`docs/04-hardware` §13, `docs/11-recording` §2). **``bind`` is in here for the same reason ``eye`` is**: two runs whose
+(`docs/sensors_and_calibration.md`, `docs/learning/recording/README.md`). **``bind`` is in here for the same reason ``eye`` is**: two runs whose
 cameras stand at the same numbers but are bolted to different frames are two cameras — one rides the hand and one does
 not — and a manifest that recorded only the numbers would call them the same dataset. ``clipping_range`` is in here
 because a near plane is not a detail of the mount's arithmetic: it decides which pixels exist, and a camera inside the
@@ -70,7 +70,7 @@ def stated_mount(sensors: Any, name: str) -> dict[str, Any]:
     **The placement fields are in here beside the lens fields and are read the same way**, because they are the same kind
     of statement — what the camera a dataset was drawn with *is* — and a manifest that recorded the lens of a camera and
     not where it stood would describe a different camera. There is no run-wide placement to fold in: the only scope a
-    placement has is the entry's own (`docs/04-hardware` §13).
+    placement has is the entry's own (`docs/sensors_and_calibration.md`).
 
     This is deliberately the *statement* and not the lens it resolves to: a task's spec is the pure half of the task (no
     simulator, no camera tier), and the resolved lens — focal length in pixels, field of view, distortion — is what the
@@ -125,10 +125,10 @@ def stated_appearance(appearance: Any) -> dict[str, Any]:
 
     The same statement :func:`stated_mount` makes about a camera, one subject over: **a collection whose lighting moves
     and whose objects are repainted between episodes is not the same dataset as one drawn under a fixed light**, and the
-    manifest is what lets a reader tell them apart a year later — ``docs/09-policy`` §4 is what it cost when the plant
+    manifest is what lets a reader tell them apart a year later — ``docs/learning/policies/README.md`` is what it cost when the plant
     was missing from it.
 
-    It is the *statement* and not the draw: the draw is a function of each trial's seed (``docs/02-tasks`` §10.3) and the
+    It is the *statement* and not the draw: the draw is a function of each trial's seed (``docs/envs/appearance.md``) and the
     frames are the record of it, so what a dataset can carry is what the run asked for. A config that states nothing
     reports the shipped inert appearance rather than nothing at all, because "the appearance does not vary" is a
     statement too — the one every collection taken before this existed makes.

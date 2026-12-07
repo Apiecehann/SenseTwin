@@ -21,15 +21,15 @@ because a second task family made the difference visible. What lives here:
   reads the same helpers and adds its own shape.
 * **the contact material** (:func:`contact_material`) is bound to every body rather than set on the simulation, because
   on the Newton path that is the *only* mechanism that reaches the solver — ``SimulationCfg.physics_material`` is never
-  read (`docs/02-tasks`).
+  read (`docs/envs/README.md`).
 * **no sensor at all.** A sensor is data: the task config's ``sensors`` block declares one per entry and
-  :func:`bind_sensors` writes the scene field its kind names (`docs/02-tasks` §13), so what a scene carries is exactly
+  :func:`bind_sensors` writes the scene field its kind names (`docs/envs/README.md`), so what a scene carries is exactly
   what the sheet states and this module names no camera and no contact sensor. The jaw channels are the only signal that
   tells a grasp from a near miss and the palm needs its own because the jaw channels are blind to it, which is why the
   shipped sheets state both — as entries, not as fields here.
 
 **One asset per object, not a collection.** Upstream's Newton ``RigidObjectCollection`` cannot be constructed (see
-``docs/02-tasks`` §7c), so every object is its own ``RigidObject`` and its index in a family's object-name tuple is
+``docs/envs/README.md``), so every object is its own ``RigidObject`` and its index in a family's object-name tuple is
 the *slot* the MDP addresses it by. That is the whole of the naming convention this kit assumes.
 
 Which file holds what: :mod:`tasks.kit_objects` holds the procedural objects and the measured numbers they are
@@ -157,7 +157,7 @@ def plant_name(*, scripted: bool, gravity_compensated: bool) -> str:
     A run's record has to name its arm, because **the task spec hash does not cover the plant**: two collections of one
     task on two arms hash the same, so a reader of a dataset or a checkpoint would otherwise have no way to tell which
     plant it came from — and an arm's command carries its gains and its load, which is exactly what makes the two
-    datasets different. See `docs/09-policy` §4 for what that cost.
+    datasets different. See `docs/learning/policies/README.md` for what that cost.
 
     Args:
         scripted: Whether the config asks for the stiff differential-IK gains.
@@ -176,7 +176,7 @@ class TaskSceneCfg(InteractiveSceneCfg):
 
     A task family subclasses this and adds its own objects. **This class declares no sensor**: a scene field *is* an
     entity, a sensor entry's kind names the field it becomes, and :func:`bind_sensors` writes one per entry — so a sensor
-    a scene carries is exactly what the task config's block declares (`docs/02-tasks` §13), and a reader that wants to
+    a scene carries is exactly what the task config's block declares (`docs/envs/README.md`), and a reader that wants to
     know whether a run has one asks the block (:meth:`tasks.cfg.SensorsCfg.entry`) rather than looking for a field that
     may not exist. The fields below are the scene's own: the robot it commands, the table and the light it stands in, and
     the objects a family adds.
@@ -192,7 +192,7 @@ class TaskSceneCfg(InteractiveSceneCfg):
 
     Kept because it is the scene's own statement of what lights it, and because a USD-reading backend would use it — but
     the renderer this stack carries does not. Newton's Warp ray tracer shades a frame from its own light arrays, and the
-    renderer fills them with **one directional light of its own** (``create_default_light``, ``docs/04-hardware`` §9):
+    renderer fills them with **one directional light of its own** (``create_default_light``, ``docs/envs/scenes.md``):
     read back off the built scene, the arrays hold ``[DIRECTIONAL]`` pointing from ``(-1, 1, -1)`` and nothing of this
     prim (``tests/integration/test_appearance_render.py``). What a run varies about the lighting is the **rig** in
     :attr:`~tasks.cfg.ManipulationTaskCfg.appearance`, which replaces that light, and not this prim.

@@ -24,7 +24,7 @@ uv pip install --python .venv/bin/python --no-deps -e .
 | `sensetwin/math/` | Batched numerical primitives shared by sensors and robots |
 | `sensetwin/runs/` | Run identity, run artefacts, and episode metrics |
 | `sensetwin/assets/` | Asset manifests, cache state, and path resolution |
-| `sensetwin/sim/` | Physics backends, Newton 1.6 VBD two-way soft-body coupling, USD conversion & rollout loop |
+| `sensetwin/sim/` | Physics and rendering backends, Newton VBD coupling, runtime preflight, and USD conversion |
 | `sensetwin/content/` | Procedural USD, scene decoration, object appearance, and geometry generation |
 | `sensetwin/robots/` | Calibrated robot profiles (FR3, Robotiq, ALOHA 2), kinematics, cuRobo & gripper composites |
 | `sensetwin/sensors/` | `vision/` (RealSense), `geometry/` (3D PC & voxels), `tactile/` (VBD + GPU-Taxim), `audio/` |

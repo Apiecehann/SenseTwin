@@ -1,6 +1,6 @@
 """One study's whole two-step pipeline, as a file: collect once, draw each variant, export each dataset.
 
-The two-step split is what this module is for (`docs/02-tasks` §12 for a state-only collection, `docs/11-recording` §13
+The two-step split is what this module is for (`docs/envs/README.md` for a state-only collection, `docs/learning/recording/README.md`
 for drawing one again). A physical control step costs **86.8 ms** and a replay tick **2.18 ms**
 (`tests/integration/test_pose_replay.py`), so a study that wants N looks of one collection pays the physics **once** and
 the drawing N times — where collecting a run per look would pay the physics N times to produce the same trajectories.
@@ -13,7 +13,7 @@ collection would be a second answer to what a run is.
 
 **A variant is a tag plus a draw.** :attr:`VariantCfg.seed` is the appearance seed a replay draws under, and
 :attr:`VariantCfg.camera` moves any sensor the base task config defines — a placement is a *param* of the sensor the task
-states (`docs/04-hardware` §13), so a variant that moves a camera is drawn from a generated task config. Everything else
+states (`docs/sensors_and_calibration.md`), so a variant that moves a camera is drawn from a generated task config. Everything else
 about a variant is the same task, the same collection and the same export, which is what makes the variants comparable:
 one physical run, N looks, N datasets.
 """
@@ -34,7 +34,7 @@ class CameraPlacementCfg:
     """Where one view's camera stands for one variant: the view's own name, and the eye it is moved to.
 
     A *list* of these rather than a mapping keyed by view, because a file cannot know the camera names — they belong to
-    the task sheet that declares the sensors (`docs/02-tasks` §13) — so each entry says which view it is for instead of
+    the task sheet that declares the sensors (`docs/envs/README.md`) — so each entry says which view it is for instead of
     being keyed by one. That is ``sensetwin.sensors.views``' own shape for the same reason, and it is also what gives a
     mistyped view name a place to be reported.
 
@@ -43,7 +43,7 @@ class CameraPlacementCfg:
             one camera entry of its ``sensors:`` block. Empty is refused: a placement that named no view would be a
             setting nobody could place.
         eye: The optical centre this variant puts that view's camera at [m], in the frame the view's **mount** is fixed
-            in (`docs/04-hardware` §13): the hand's frame for a wrist camera, the world for a fixed one. Empty means the
+            in (`docs/sensors_and_calibration.md`): the hand's frame for a wrist camera, the world for a fixed one. Empty means the
             task's own placement stands, which is the mount's own unless the task sheet moved it.
     """
 
@@ -107,7 +107,7 @@ class CollectVariantsCfg:
             made in and a different file would be a different scene.
         sensor: The roles of the run's sensors, by relative path, or ``None`` for the task's own cameras. It is the
             *base* statement and it says what each sensor is *for* — which are built and observed, which are recorded
-            only (`docs/04-hardware` §4) — while the params themselves, a placement included, are the task sheet's. A
+            only (`docs/sensors_and_calibration.md`) — while the params themselves, a placement included, are the task sheet's. A
             state-only collection records the views it would have carried so a later drawing knows what to rebuild
             (`--no-camera`); a variant that moves a camera is drawn from a copy of the task sheet with that param set.
         episodes: How many episodes the collection spends [-].

@@ -1,5 +1,5 @@
 from sensetwin.paths import REPO_ROOT
-"""Arm-based egg packing with a passive hinged lid (docs/02-tasks §14)."""
+"""Arm-based egg packing with a passive hinged lid (docs/envs/README.md)."""
 
 import math
 from pathlib import Path

@@ -52,7 +52,7 @@ _TOOL_PINS: tuple[Pin, ...] = (
             "all. Measured in an environment built from this table: 'python -m pytest tests -q' exits 4 after 0.9 s "
             "with 'ERROR: Missing required plugins: pytest-xdist>=3.0' — the quick start's own last step, failing "
             "before a single test is collected. The runner's two workers, and why it is two rather than four, are "
-            "`docs/01-dependencies` §7 and `pytest.ini` itself"
+            "`docs/sim/README.md` and `pytest.ini` itself"
         ),
         tier=Tier.TOOL,
     ),
@@ -75,7 +75,7 @@ _TOOL_PINS: tuple[Pin, ...] = (
             "`timeout = 600` and `timeout_method = thread`; that method is the load-bearing half, because a signal "
             "handler cannot run while the main thread is inside a native call, while this one dumps every thread's stack "
             "and calls `os._exit(1)` - and because that exit skips the flush of its own dump, `faulthandler_timeout = "
-            "300` sits below it so the stack is in the log before the worker dies. `docs/01-dependencies` §7 and "
+            "300` sits below it so the stack is in the log before the worker dies. `docs/sim/README.md` and "
             "`pytest.ini` itself"
         ),
         tier=Tier.TOOL,

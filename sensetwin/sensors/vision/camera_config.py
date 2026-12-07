@@ -258,7 +258,7 @@ class CameraKind(SensorKind):
         **The backend is the entry's own where it states one, and the run's otherwise.** ``renderer`` is a field of the
         entry like ``projection`` is, so the two statements resolve the same way: the run-wide one is the fallback an
         entry overrides for itself, and a run whose cameras name different backends is a run whose frames come from
-        different renderers — one process, one scene, one frame per camera (`docs/04-hardware` §10).
+        different renderers — one process, one scene, one frame per camera (`docs/sensors_and_calibration.md`).
 
         **The cadence is the kind's own, and the run's is not read.** ``update_period`` is handed here in the context [s]
         and ignored for an entry that states none: it is the cadence the *run* reads at, and a camera is read rather than

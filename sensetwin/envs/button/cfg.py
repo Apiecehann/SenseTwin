@@ -1,5 +1,5 @@
 from sensetwin.paths import REPO_ROOT
-"""A passive plunger and fixed bench fixture (docs/02-tasks §15)."""
+"""A passive plunger and fixed bench fixture (docs/envs/README.md)."""
 
 from pathlib import Path
 from sensetwin.sim.backends import ArticulationCfg, ImplicitActuatorCfg, UsdFileCfg, ColouredCuboidCfg, UsdPhysicsCollisionCfg, MassCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp

@@ -4,7 +4,7 @@ Module 04's third appearance mechanism, beside :mod:`sensetwin.sensors.appearanc
 not this module's: :mod:`tasks.appearance` resolves a config into :class:`~sensetwin.sensors.appearance.LightState`,
 :class:`~sensetwin.sensors.appearance.PaintState` and :class:`~sensetwin.sensors.appearance.MapState` values, and what
 this module owns is **where an ``isaac_rtx`` frame reads them**: the stage's own lights and materials
-(``docs/04-hardware`` §9.1).
+(``docs/envs/appearance.md``).
 
 **A light prim has to exist before the camera renders, and that is measured.** ``tests/integration/test_isaac_rtx_render.py``
 holds both halves and runs them inside the app: with the scene's own ``DomeLight`` authored to intensity 0 first — so
@@ -29,7 +29,8 @@ same ``-Z`` convention :func:`sensetwin.sensors.camera.camera_orientation` uses 
 
 **The level is this backend's own, because the tracer has no intensity.** ``compute_lighting`` returns one scalar the
 shading pass multiplies into the albedo, so the tracer's rig expresses *level* by how many lights are on and a spot's
-strength by its distance (``docs/04-hardware`` §9). A USD light has an intensity, so an active one is authored at
+strength by its distance (``docs/envs/appearance.md``). A USD light has an intensity,
+so an active one is authored at
 :data:`STAGE_LIGHT_LEVEL` for its kind and an inactive one at 0 — which keeps ``draw.chance`` the level control it is.
 Two active lights therefore **add** here where they *clip* on the tracer, and the levels are the sim path's own.
 

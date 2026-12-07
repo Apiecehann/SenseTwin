@@ -18,7 +18,7 @@ is Omniverse RTX as a library, the other is Isaac Sim itself, and both are ~2 GB
 Warp tracer never touches. ``--renderers auto`` — the default — judges every path the machine has already begun and
 installs for none of them; ``none`` judges neither; ``all`` insists on both; and a name insists on one, which is the
 answer for a box that wants a path it does not have yet. A path nobody chose contributes no failure and no install,
-however unsatisfied its packages are (``docs/01-dependencies`` §11).
+however unsatisfied its packages are (``docs/installation.md``).
 
 Two things about the output are deliberate. The report is written for a person *and* for a tool — ``--json`` writes the
 whole session, and the exit code is the summary: ``0`` nothing failed, ``1`` a failure remains, ``2`` an install was

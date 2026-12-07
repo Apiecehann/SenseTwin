@@ -20,7 +20,7 @@ it *is* the grasp width, so this is the only place the grasp force can be set.
 
 Measured with the mechanical stop instead (``0.0``, i.e. 30 mm of interference per side on a 60 mm cup): the jaws
 reached the cup, both reported load, and the cup was then extruded out along ``+x`` — from 0.601 m to 0.666 m to
-0.96 m — because that is the one axis two flat plates cannot block (see ``docs/04-hardware``).
+0.96 m — because that is the one axis two flat plates cannot block (see ``docs/sensors_and_calibration.md``).
 
 **This constant is a proxy-cup number, and the task does not use it directly when the cups are the reference ones.**
 The grip width is ``radius - interference``, and the radius is a property of the object: 30 mm for the proxy cylinder,

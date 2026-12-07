@@ -84,5 +84,5 @@ def camera_path(view: str, kind: str, env_index: int | None = None) -> str:
 
 
 def scene_joint_path(body: str) -> str:
-    """The named articulation's complete joint state (docs/11-recording §9)."""
+    """The named articulation's complete joint state (docs/learning/recording/README.md)."""
     return scene_path(body).removesuffix("pose")+"joint_position"

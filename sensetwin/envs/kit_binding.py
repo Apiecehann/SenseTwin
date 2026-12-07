@@ -31,7 +31,7 @@ def bind_appearance(
     Called from the task config's own ``__post_init__``, next to :func:`bind_sensors` and for the same reason: a scene
     field is an entity, so what a scene *is* has to be decided while the config is being built. For the tracer this
     does nothing at all — a rig is an array written per reset, and the scene already carries the one ``DomeLight`` every
-    frame ignores (``docs/04-hardware`` §9). For a backend that reads the stage it is the whole reason the rig can be
+    frame ignores (``docs/envs/appearance.md``). For a backend that reads the stage it is the whole reason the rig can be
     drawn at all: a light's prim has to exist before the camera sensor creates its render product, and a scene entity is
     built before the simulation starts, where an entity authored at a reset is measured not to reach the frame
     (:mod:`sensetwin.sensors.stage_appearance`).
@@ -39,7 +39,7 @@ def bind_appearance(
     **The set of backends, because a run may carry more than one.** What decides is whether *any* camera of this run
     renders with a backend whose spec draws the appearance into the **stage** — asked of the specs, so a further
     backend needs no change here — and a run whose cameras name different backends therefore writes the prims as soon as
-    one of them reads them (``docs/04-hardware`` §10).
+    one of them reads them (``docs/envs/appearance.md``).
 
     Args:
         scene: The scene config to write into.

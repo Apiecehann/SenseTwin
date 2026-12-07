@@ -4,12 +4,12 @@ Module 04's renderer half, next to :mod:`sensetwin.sensors.camera` and :mod:`sen
 and a lens; **what turns that into pixels is a renderer**, and upstream's own field selects it —
 ``CameraCfg.renderer_cfg``, whose ``renderer_type`` upstream's factory maps to a backend package
 (``isaaclab.renderers.renderer``). This module is the one place that says which of those backends this framework
-carries, what each is *given*, and what each can therefore draw (``docs/04-hardware`` §10).
+carries, what each is *given*, and what each can therefore draw (``docs/sensors_and_calibration.md``).
 
 **A name is the contract, and no caller branches on one.** A :class:`RendererSpec` is what a caller reads instead: the
 config the backend is built from, **how a stated lens reaches it**, **which** appearance it draws — the tracer's arrays,
 the stage's own lights and materials, or none at all — and the output kinds it actually produces. Adding a backend is a
-row here plus its declaration in ``docs/01-dependencies`` — never an ``if`` in a tool.
+row here plus its declaration in ``docs/installation.md`` — never an ``if`` in a tool.
 
 **The two backends are not two settings of one renderer; they are given different things.**
 
@@ -20,7 +20,7 @@ row here plus its declaration in ``docs/01-dependencies`` — never an ``if`` in
 * ``ovrtx`` — ``isaaclab_ov``'s RTX backend: Omniverse RTX as a **library**, with no app in the path. It reads the
   **camera prim**, so its optics are the prim's pinhole and a re-lensed mount is a lens it cannot be *told* about — it is
   delivered as **pixels** instead: the prim is authored with the covering pinhole that contains the mount's frame and the
-  frame is resampled into the mount's lens before anything reads it (:data:`LENS_RESAMPLE`, ``docs/04-hardware`` §12). It
+  frame is resampled into the mount's lens before anything reads it (:data:`LENS_RESAMPLE`, ``docs/sensors_and_calibration.md``). It
   shades from the USD's own materials and lights, so there is no tracer state to write an appearance into.
 
 **The published output kinds are the backend contract.** ``newton_warp`` and
@@ -81,7 +81,7 @@ __all__ = [
 RENDERER_NEWTON_WARP: str = "newton_warp"
 """The Warp ray tracer's ``RendererCfg.renderer_type``: the default, and the one whose frames carry depth [-].
 
-It is the backend every number in this repository was measured with, and the one ``docs/04-hardware`` §4 and §9 are
+It is the backend every number in this repository was measured with, and the one ``docs/sensors_and_calibration.md`` is
 written against — a frame is drawn through the mount's own rays, and the light rig and per-shape paint are written into
 its model.
 """
@@ -93,7 +93,7 @@ RENDERER_OVRTX: str = "ovrtx"
 the USD's materials, its lights, its dome. A stated lens it is *not* told about: the
 prim renders a covering pinhole wide enough to contain the mount's frame and the frame is resampled into the mount's
 lens, so the picture is the mount's at the cost of sampling the mount's centre from fewer rendered pixels
-(``docs/04-hardware`` §12).
+(``docs/sensors_and_calibration.md``).
 **It draws every view through IsaacLab's native multi-camera renderer**, one render product per camera, submitted in
 one native batch. :attr:`RendererSpec.install` selects a lifecycle adapter around that renderer rather than a second
 product implementation. It is also the backend a mount's own near plane exists for: it draws the body the mount is
@@ -162,12 +162,13 @@ class RendererSpec:
             installed into it, :func:`sensetwin.sensors.camera.install_lens`), :data:`LENS_RESAMPLE` (it draws a
             *covering pinhole* the prim can state and the frame is resampled into the mount's lens,
             :func:`sensetwin.sensors.camera.install_resample`), or :data:`LENS_NONE` for a backend that can be told
-            neither — a statement is then refused rather than drawn and ignored (``docs/04-hardware`` §11, §12).
+            neither — a statement is then refused rather than drawn and ignored
+            (``docs/sensors_and_calibration.md``).
         draws_appearance: **Where** this backend reads the light rig and the per-shape paint a run states, one of
             :data:`APPEARANCE_TRACER` (the tracer's own arrays, :mod:`sensetwin.sensors.appearance`),
             :data:`APPEARANCE_STAGE` (the stage's own lights and materials,
             :mod:`sensetwin.sensors.stage_appearance`), or :data:`APPEARANCE_NONE` for a backend that reads neither — a
-            statement is then refused rather than drawn and ignored (``docs/04-hardware`` §9.1).
+            statement is then refused rather than drawn and ignored (``docs/sensors_and_calibration.md``).
         install: The ``deps`` symbol that configures this backend's config, or ``None`` when the upstream config is
             sufficient. For ``ovrtx`` it selects the SenseTwin lifecycle adapter through ``class_type``.
         data_types: The output kinds this backend produces for one view [-], in the order a frame is asked for them.
@@ -176,7 +177,7 @@ class RendererSpec:
         path: The optional dependency path this backend's runtime comes from — ``ovrtx`` or ``isaac_sim`` — or empty
             for a backend whose runtime rides with the stack. It is what a refusal can name, and it is the same string
             ``deps.pins`` tags those pins with, so a test can prove the two tables agree
-            (``docs/01-dependencies`` §11).
+            (``docs/installation.md``).
         why: One sentence for a reader who has only the name in front of them.
     """
 
@@ -214,7 +215,7 @@ the mount's lens in the buffer it lives in [-].
 
 The route :mod:`sensetwin.sensors.camera` implements for ``ovrtx`` — a lens the prim cannot state is delivered as pixels
 rather than refused — and the one this field is a name for, so a caller asks the backend instead of testing its name
-(``docs/04-hardware`` §12).
+(``docs/sensors_and_calibration.md``).
 """
 
 LENS_NONE: str = ""
@@ -245,7 +246,7 @@ APPEARANCE_NONE: str = ""
 
 No backend of :data:`RENDERERS` declares it today. It stays named because the question `draws_appearance` answers is
 three-valued — a backend that reads neither exists as a possibility, and a run that states a rig, a paint or a sky beside
-one is refused rather than silently drawn with the asset's own look (``docs/04-hardware`` §9.1)."""
+one is refused rather than silently drawn with the asset's own look (``docs/sensors_and_calibration.md``)."""
 
 
 RENDERERS: Mapping[str, RendererSpec] = {
@@ -348,7 +349,7 @@ def _refuse_missing_runtime(name: str, spec: RendererSpec, exc: Exception, pin: 
     paths are not procured the same way — so one refusal cannot name one remedy. ``ovrtx`` is a wheel a package manager
     installs; ``isaac_rtx`` is a standalone application that is *downloaded* and pointed at, and a run has to be started
     inside it, which is why that half of the sentence names the variable rather than a command
-    (``deps.pins.application_note``, ``docs/01-dependencies`` §11). What both halves have in common is that the reader
+    (``deps.pins.application_note``, ``docs/installation.md``). What both halves have in common is that the reader
     is told which path is missing instead of getting ``No module named 'isaaclab_ov'`` from inside :mod:`deps`.
 
     Built rather than raised so the caller keeps its ``raise ... from None`` and the traceback does not name a module
@@ -362,7 +363,7 @@ def _refuse_missing_runtime(name: str, spec: RendererSpec, exc: Exception, pin: 
     return ImportError(
         f"the {name!r} renderer's runtime is not installed ({type(exc).__name__}: {exc}). It comes from the "
         f"{spec.path!r} rendering path — `python tools/deps.py --renderers {spec.path}` installs it "
-        f"(docs/01-dependencies §11)"
+        f"(docs/installation.md)"
     )
 
 
@@ -379,7 +380,7 @@ def renderer_cfg_for(name: str) -> Any:
     **A backend whose runtime is absent is refused here rather than resolved.** Both RTX backends are opt-in, so a
     machine that chose neither has no symbol for :mod:`deps` to hand back, and the choice is answered with the path that
     is missing and how that path is procured instead of an ``ImportError`` from four modules down
-    (``docs/01-dependencies`` §11). An **app-backed** backend is refused one step earlier and for a sharper reason: its
+    (``docs/installation.md``). An **app-backed** backend is refused one step earlier and for a sharper reason: its
     config class resolves in any process, so the question is not whether the symbol is there but whether *this process*
     is inside the application that gives it something to draw with. That check is this tier's and not the stack's,
     because a camera built outside the app would fail at its first frame rather than at the statement that chose it.
@@ -478,6 +479,6 @@ def check_data_types(name: str, data_types: Sequence[str]) -> tuple[str, ...]:
         raise ValueError(
             f"renderer {name!r} cannot produce {', '.join(unsupported)}: it produces {', '.join(spec.data_types)} for "
             f"one view. This tier's backends produce {with_depth} — and a frame with depth in it is what "
-            f"{RENDERER_ISAAC_SIM} and the default {RENDERER_NEWTON_WARP} are for (docs/04-hardware §10)"
+            f"{RENDERER_ISAAC_SIM} and the default {RENDERER_NEWTON_WARP} are for (docs/sensors_and_calibration.md)"
         )
     return asked

@@ -116,7 +116,7 @@ def stage_map_rows(stage: Any, rows: Sequence[ShapeRow]) -> tuple[ShapeRow, ...]
 
     The stage's counterpart of :func:`sensetwin.sensors.appearance.map_rows`, and the same rule: a texture is sampled at
     a UV, so a surface without one cannot wear a map and an entry aimed at it is refused where the draw is stated
-    (``docs/02-tasks`` §10.2).
+    (``docs/envs/appearance.md``).
 
     Args:
         stage: The USD stage the scene was built on.

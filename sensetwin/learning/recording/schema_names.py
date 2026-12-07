@@ -121,7 +121,7 @@ ROLE_SCENE: str = "scene"
 Not `ROLE_STATE`, because it is not the *robot's* measured state and a dataset does not take it — the export layer
 reads state channels by name, and a body's pose is not a column a policy is trained on. What it is for is **replaying a
 run's geometry without its physics**: writing these poses back and running the kinematics forward draws the recorded
-scene again, so one collection can be rendered many times (`docs/11-recording` §9).
+scene again, so one collection can be rendered many times (`docs/learning/recording/README.md`).
 """
 
 SCOPE_ENVIRONMENT: str = "environment"

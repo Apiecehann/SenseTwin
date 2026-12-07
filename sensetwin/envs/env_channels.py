@@ -127,7 +127,7 @@ class _Channels(_EefChannels):
         if CONTACT_SENSOR not in self.scene.keys():
             raise RuntimeError(
                 "the scene has no contact sensor: the task config's sensor block declares no contact entry, and a "
-                "sensor a config does not declare does not exist (`docs/02-tasks` §13) — add one "
+                "sensor a config does not declare does not exist (`docs/envs/README.md`) — add one "
                 "(`{name: contact, kind: contact, bodies: 'panda_.*finger'}`)"
             )
         forces = self.scene[CONTACT_SENSOR].data.net_forces_w
@@ -192,7 +192,7 @@ class _Channels(_EefChannels):
         if HAND_CONTACT_SENSOR not in self.scene.keys():
             raise RuntimeError(
                 "the scene has no hand contact sensor: the task config's sensor block declares no such entry — add "
-                "`{name: hand_contact, kind: contact, bodies: panda_hand}` (`docs/02-tasks` §13)"
+                "`{name: hand_contact, kind: contact, bodies: panda_hand}` (`docs/envs/README.md`)"
             )
         forces = self.scene[HAND_CONTACT_SENSOR].data.net_forces_w
         if forces is None:

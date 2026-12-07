@@ -1,5 +1,5 @@
 from sensetwin.paths import REPO_ROOT
-"""Round peg and actual hollow socket geometry (docs/02-tasks §15)."""
+"""Round peg and actual hollow socket geometry (docs/envs/README.md)."""
 
 from pathlib import Path
 from sensetwin.sim.backends import ColouredCylinderCfg, UsdPhysicsCollisionCfg, MassCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg, UsdFileCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp

@@ -2,7 +2,7 @@
 
 ovrtx's synchronous ``step()`` waits for its operation with no timeout, so a render whose operation never signals
 parks the calling process for ever. :class:`_BoundedStep` stands where that context's own renderer stands, answers
-every call but ``step``, and reports a stall as a value rather than waiting on it (``docs/01-dependencies`` §11).
+every call but ``step``, and reports a stall as a value rather than waiting on it (``docs/sim/README.md``).
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ Three times the round it bounds, which is the rule rather than a round number: m
 ``tests/integration/test_renderer_backends.py``'s own two-view scene on this box, one round's two steps complete in
 **1.30** and **0.18** s and the round end to end takes about **14** s, a test of that file takes about **24** s, and a
 stalled step's own counters sit at ``Materials = 0/6`` with ``progress`` **0.0** for as long as anyone watches it
-(``docs/01-dependencies`` §11). A legitimate cold render therefore has about 55x its step and 3x its round in hand,
+(``docs/sim/README.md``). A legitimate cold render therefore has about 55x its step and 3x its round in hand,
 while a render that has stopped is reported in a little over a minute instead of never.
 """
 
@@ -44,7 +44,7 @@ class _BoundedStep:
     ``step_async().wait().fetch()`` with ``wait()`` untimed - ``OVRTX_TIMEOUT_INFINITE``, which an operation that never
     signals answers never. This stands where that renderer stands and forwards every other call to it, so the frames,
     the bindings and the teardown stay the vendored code's; only the wait is this tier's, and it is bounded, polled for
-    its own counters, and reported (``docs/01-dependencies`` §11).
+    its own counters, and reported (``docs/sim/README.md``).
     """
 
     def __init__(self, inner: Any, log_path: str, cameras: Mapping[str, str], budget_s: float = STEP_BUDGET_S) -> None:
@@ -180,7 +180,7 @@ def _last_fatal_line(log_path: str) -> str:
 
     That log is the only place this failure is explained, and it belongs to the runtime rather than to this tier:
     ``log_file_path`` defaults to ``<system temp>/ovrtx_renderer.log``, one file per machine rewritten by every process
-    that starts (``docs/01-dependencies`` §11).
+    that starts (``docs/sim/README.md``).
     """
     try:
         with open(log_path, encoding="utf-8", errors="replace") as handle:

@@ -41,7 +41,7 @@ class MoveCupCfg(ManipulationTaskCfg):
     expert is a phase plan whose declared budgets sum to **619** control steps (20.6 s at :data:`CONTROL_HZ`), and on 64
     sampled layouts over one wave it latches success at a mean of **530.9** steps: with an 8 s horizon every one of the
     64 episodes ends in a time-out and reports `success=False`, and with the play variant's old 12 s horizon the same
-    thing happens (0 of 64 both times). At 22 s — 660 steps — **63 of 64 succeed**. See `docs/08-runtime.md` for the
+    thing happens (0 of 64 both times). At 22 s — 660 steps — **63 of 64 succeed**. See `docs/runtime/README.md` for the
     measurement and `control.scripted.PickPlaceScriptedController.total_steps` for the budget.
 
     A horizon that truncates the skill is not a *faster* training signal: an episode that ends mid-cycle contributes
@@ -193,7 +193,7 @@ class MoveCupCfg(ManipulationTaskCfg):
     appearance: AppearanceCfg = AppearanceCfg(
         paint=paint_entries(TABLE_BODY, "Cup_"), texture=texture_entries(VASE_BODY)
     )
-    """The rig, the paint and the map this task's scene is drawn with (``docs/02-tasks`` §10).
+    """The rig, the paint and the map this task's scene is drawn with (``docs/envs/appearance.md``).
 
     The table is the kit's; the cups are this family's, spawned as ``Cup_<colour>`` by
     :func:`tasks.move_cup.assets.build_cup_objects` in every spawn mode, which is why the expression is the prefix rather
@@ -324,7 +324,7 @@ class MoveCupTactileCfg(MoveCupCfg):
     """The same grasps, with a solver that integrates the gel pads a sheet declares.
 
     **The one difference is the physics block's solver**, and it is a difference a run has to make explicitly rather than
-    a mode this class turns on: a pad is a volumetric soft body (`docs/04-hardware` §14), so a task that carries one needs
+    a mode this class turns on: a pad is a volumetric soft body (`docs/sensors_and_calibration.md`), so a task that carries one needs
     ``isaaclab_contrib``'s named-entry coupler, and :func:`deps.newton_pad.pad_solver` is what states it from this task's
     own numbers — the same ``MJWarpSolverCfg`` object, so the grasp this task measured is the grasp this variant runs, and
     the same sub-step count, collision pipeline and shape defaults.
@@ -334,7 +334,7 @@ class MoveCupTactileCfg(MoveCupCfg):
     registers and the tag its spec carries rather than a second place the solver is decided.
 
     **Nothing about the pads themselves is here.** Which pad is on which finger, and where, is a `sensors:` entry
-    (``kind: tactile``, ``docs/02-tasks`` §13) — a sheet states it and this class only makes the physics able to honour
+    (``kind: tactile``, ``docs/envs/README.md``) — a sheet states it and this class only makes the physics able to honour
     it. A run of this task with no tactile entry is the base task on a different solver, which is exactly what the
     variant is for: the pad's effect on a grasp is measured against *this* run, not against a rebuild of the base one.
 

@@ -115,7 +115,8 @@ def stage_light_path(name: str, kind: str, *, env_prim_path: str = "{ENV_REGEX_N
 
     A **directional** light is one prim for the whole scene and a **spot** one per environment, which is the tracer's
     own shape: its light array holds a single entry for a directional light whatever the width, and one per environment
-    for a spot, positioned in that environment's frame (``docs/04-hardware`` §9).
+    for a spot, positioned in that environment's frame
+    (``docs/envs/appearance.md``).
 
     Args:
         name: The rig key, which becomes the prim's name; a character a prim name cannot hold becomes an underscore.

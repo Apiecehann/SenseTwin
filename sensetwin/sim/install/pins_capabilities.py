@@ -277,7 +277,7 @@ _CAPABILITY_PINS: tuple[Pin, ...] = (
         why=(
             "cuRobo's CUDA kernel backend is a separate install from cuRobo itself; without it every solve raises "
             "'No curobo kernel backend available' while imports still succeed. The range is the README's recipe "
-            "(docs/04-hardware §3). cuRobo does declare it — as cuda-core[cu12] or [cu13] behind an extra, "
+            "(docs/installation.md). cuRobo does declare it — as cuda-core[cu12] or [cu13] behind an extra, "
             "and install_policy.machine_pin selects the family from the driver before probing, planning and "
             "checking. The declaration stores the cu13 template; cu12 machines use the cu12 extra instead"
         ),

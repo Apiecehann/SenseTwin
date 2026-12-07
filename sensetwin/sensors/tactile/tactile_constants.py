@@ -28,7 +28,7 @@ PAD_CAST_COAT: str = "coat"
 """What a pad's rays are cast at unless an entry says otherwise [-]: the pad's own **coat**.
 
 The contact face of the elastomer, refitted to the solver's vertices every frame. It is the surface every number in
-``docs/04-hardware`` §14 was measured with, the one Taccel's own renderer reads, and the only one a pad that states
+``docs/sensors_and_calibration.md`` was measured with, the one Taccel's own renderer reads, and the only one a pad that states
 nothing has.
 """
 
@@ -38,7 +38,7 @@ PAD_CAST_SHAPES: str = "shapes"
 Which is what a camera standing inside the gel sees past its own elastomer. Its resolution is the grid's and the
 object's mesh rather than the coat's 43 vertices, and what it reads is the object's own intrusion rather than the
 gel's deformation — the two are the same number only where the gel is stiff enough to stop the object, which on this
-tier's material it is not (``docs/04-hardware`` §14.9).
+tier's material it is not (``docs/sensors_and_calibration.md``).
 """
 
 PAD_CASTS: tuple[str, ...] = (PAD_CAST_COAT, PAD_CAST_SHAPES)

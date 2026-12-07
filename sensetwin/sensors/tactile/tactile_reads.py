@@ -60,7 +60,7 @@ def pad_colour(sensor: Any, env: int = 0) -> np.ndarray | None:
     The one read that can answer *nothing*, and here the absence is a **value** rather than the refusal
     :meth:`TactileSensor.rgb` makes. A caller that draws a panel has to decide which of a sensor's two pictures to paint,
     and "this one reads its depth plane" is that decision's input rather than an error to catch — so the question is
-    asked once, here, where the two files are already the tier's own fields (`docs/04-hardware` §14.6). A sensor that
+    asked once, here, where the two files are already the tier's own fields (`docs/sensors_and_calibration.md`). A sensor that
     states one of the two without the other is refused where it is built, which is :meth:`TactileSensor.renderer`.
     """
     if str(getattr(sensor.cfg, "optical_backend", "") or "").strip():
@@ -219,7 +219,7 @@ def pad_picture(sensor: Any, env: int = 0, scale: float = PAD_PICTURE_SCALE_M) -
     network, and the depth plane painted on ``scale`` when it did not (:func:`pad_paint`). It is the same picture a panel
     paints, so a recorded pad frame and a drawn one are one thing rather than two — and it comes from the pad's **own**
     renderer, so what a run's camera backend is has no bearing on whether a pad has a picture at all
-    (``docs/04-hardware`` §14.6).
+    (``docs/sensors_and_calibration.md``).
 
     Args:
         sensor: A tactile sensor.

@@ -71,7 +71,7 @@ A pad's face and a cylinder's surface meet along one line, and every consequence
   contact's own — which is the rod's shape, seen.
 * **why it is not a smaller box.** A box narrower than the gel's face gives the gel's free overhang a **corner** to wedge
   against, and a 25 mm box is squeezed out of the pads before it is pressed at all
-  (`tasks.kit.BAR_SIZE` and `docs/04-hardware` §14.4 have that measurement). A cylinder of the same 25 mm offers a curve
+  (`tasks.kit.BAR_SIZE` and `docs/sensors_and_calibration.md` have that measurement). A cylinder of the same 25 mm offers a curve
   instead: the gel that flows out of the contact has to push the rod *up* its own surface to eject it.
 """
 

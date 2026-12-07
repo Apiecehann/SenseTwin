@@ -236,7 +236,7 @@ VASE: AssetSpec = AssetSpec(
         "A 100 x 170 mm vase with its albedo map, from OpenTacBench: one mesh, one material, one "
         "2048 x 2048 JPEG bound to it as a `UsdUVTexture`, and `primvars:st` on the mesh. It is the one object "
         "declared here whose surface is a **texture** rather than a flat colour, so it is what the appearance tier's "
-        "texture draw acts on (`docs/04-hardware` §9). The mesh layer references nothing outside the cache: the two "
+        "texture draw acts on (`docs/envs/appearance.md`). The mesh layer references nothing outside the cache: the two "
         "files above are the whole set (`tools/asset_closure.py`)."
     ),
     files=(

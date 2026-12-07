@@ -1,4 +1,4 @@
-"""Robot-operated rigid audio motion scenes (docs/02-tasks §17.4)."""
+"""Robot-operated rigid audio motion scenes (docs/envs/README.md)."""
 
 import math
 from sensetwin.sim.backends import configclass, SphereCfg, UsdPhysicsRigidBodyCfg, MassCfg, UsdPhysicsCollisionCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, warp_mdp

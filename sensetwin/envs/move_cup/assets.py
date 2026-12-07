@@ -25,7 +25,7 @@ into a plate — and a second task family is what made that visible; what lives 
   :func:`cup_origin_to_top`).
 
 **One asset per cup, not a collection.** Upstream's Newton ``RigidObjectCollection`` cannot be constructed (see
-``docs/02-tasks`` §7c), so each cup is its own ``RigidObject``, named ``cup_<colour>``, with the colour order
+``docs/envs/README.md``), so each cup is its own ``RigidObject``, named ``cup_<colour>``, with the colour order
 of :data:`CUP_COLORS` defining the *slot* indices the MDP uses.
 
 **What lives where.** This file is the face of a split, and every name it re-exports is still importable from here. The

@@ -64,7 +64,7 @@ __all__ = [
 PAD_ATTACHMENT_PINNED: str = "pinned"
 """The glue as a **boundary**: a stick particle is massless, and :func:`follow_kernel` writes it onto the frame.
 
-What ships and what every number in `docs/04-hardware` §14.5 was measured with. Its two properties are exact by
+What ships and what every number in `docs/sensors_and_calibration.md` was measured with. Its two properties are exact by
 construction — a particle nothing integrates is a particle a press cannot move, and a particle a run may place is one a
 carry can put anywhere — and its cost is that the glued face is not a *body* of the gel: it has no mass and no velocity
 inside the solve, so nothing that reads either can see it.
@@ -73,7 +73,7 @@ inside the solve, so nothing that reads either can see it.
 PAD_ATTACHMENT_ANCHORED: str = "anchored"
 """The glue as a **force**: the stick particle keeps its mass, and a zero-rest-length spring ties it to an anchor.
 
-The alternative the field is measured against (`docs/04-hardware` §14.8), and the state `pinned` cannot be: the glued
+The alternative the field is measured against (`docs/sensors_and_calibration.md`), and the state `pinned` cannot be: the glued
 face is integrated, carried and swept like the rest of the gel, so a viscosity, a contact law or a coupling that reads a
 particle reads it too. What holds it is a spring whose rest length is zero — which is a *linear three-degree-of-freedom*
 tie, `force = -ke (x - a)` and `hessian = ke I`, exactly the soft position constraint a FEM elastomer is glued with
@@ -199,8 +199,7 @@ def pad_frame(
 def pose_matrix(pose: Any) -> np.ndarray:
     """Returns a Newton pose — a ``wp.transform`` or a ``(7,)`` position-then-quaternion row — as a 4x4 transform [-].
 
-    A body's pose comes back from the solver as the former and out of a recording as the latter (``docs/11-recording``
-    §9 writes ``scene/<body>/pose`` as seven numbers), and a pad's world frame is one composition either way.
+    A body's pose comes back from the solver as the former and out of a recording as the latter (``docs/learning/recording/README.md`` writes ``scene/<body>/pose`` as seven numbers), and a pad's world frame is one composition either way.
     """
     values = np.asarray(pose, dtype=np.float64) if not hasattr(pose, "p") else None
     if values is not None:

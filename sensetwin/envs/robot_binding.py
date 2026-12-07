@@ -1,4 +1,4 @@
-"""Bind a robot selection to actions, observations and sensor mounts (docs/02-tasks §14)."""
+"""Bind a robot selection to actions, observations and sensor mounts (docs/envs/README.md)."""
 
 from dataclasses import replace
 

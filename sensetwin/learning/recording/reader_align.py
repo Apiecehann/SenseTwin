@@ -41,7 +41,7 @@ def _merge(first: _Rows, second: _Rows) -> _Rows:
 
 
 def _merge_many(chunks: Sequence[_Rows]) -> _Rows:
-    """Assemble one entity once, preserving row/payload order (docs/11-recording §6)."""
+    """Assemble one entity once, preserving row/payload order (docs/learning/recording/README.md)."""
     first = chunks[0]
     for part in chunks[1:]:
         if first.values.shape[1:] != part.values.shape[1:]:

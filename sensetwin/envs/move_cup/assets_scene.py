@@ -1,6 +1,6 @@
 """One asset per cup, not a collection: the rigid-object configs and the scene that declares them.
 
-Upstream's Newton ``RigidObjectCollection`` cannot be constructed (see ``docs/02-tasks`` §7c), so each cup is its own
+Upstream's Newton ``RigidObjectCollection`` cannot be constructed (see ``docs/envs/README.md``), so each cup is its own
 ``RigidObject`` named ``cup_<colour>`` and the scene adds one field per slot. It is separate from
 :mod:`tasks.move_cup.assets` because it is the only part of the family that touches the spawner, and the sizes, spawn
 heights and modes it reads come from the siblings beside it.

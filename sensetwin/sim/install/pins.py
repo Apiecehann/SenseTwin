@@ -23,7 +23,7 @@ Four things are declared here that nothing else in the repository states, all of
 * **which of them a machine may decline** — :attr:`Pin.path` names the optional **rendering path** a pin belongs to, and
   a path nobody chose has its pins neither checked, nor installed, nor reported as missing. The two paths are the two
   ways this framework can be given RTX, and they are alternatives rather than layers: a machine chooses one, the other,
-  or both (``docs/01-dependencies`` §11). A pin with no path is one every machine needs.
+  or both (``docs/sim/README.md``). A pin with no path is one every machine needs.
 
 **The version policy is "as new as possible, inside what the stack allows."** There is no free-floating upper bound
 anywhere in this table: a package with no declared ceiling installs at whatever the newest release is, and a package
@@ -32,7 +32,7 @@ the whole point — ``mujoco-warp~=3.12.0`` is Newton's own ceiling, while ``war
 because the package that sets that floor sets only a floor and an upper bound here would be this framework's own guess.
 So "as new as possible" is evaluated per pin, against that pin's own declaration, and a pin whose declared range is
 exact means "as new as the stack permits": ``newton[sim]==1.6.1`` is the version IsaacLab v3 deliberately moved to,
-and the workspace root supplies that version to the editable subpackages (``docs/01-dependencies`` §9).
+and the workspace root supplies that version to the editable subpackages (``docs/sim/README.md``).
 
 The table is a *declaration*, not a snapshot: :mod:`deps.facts` reads what is installed, :mod:`deps.checks` compares the
 two, and this module never imports the stack and never touches the filesystem. It is pure data plus the arithmetic that

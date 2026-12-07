@@ -31,7 +31,7 @@ project controls sits this far down ``+z`` with nothing on the other two axes. M
 whole top-down cycle: every step reports the finger midpoint at hand-frame
 ``(0, 0, 0.0584)`` to within 0.1 mm, from the approach through the release. That is what makes a camera bolted to the
 hand hold the same point in frame whatever the arm does — see the shipped ``wrist`` entry's ``eye``
-(``docs/04-hardware`` §13.1).
+(``docs/sim/physics.md``).
 """
 
 FRANKA_PALM_LOWEST_BELOW_TOOL: float = 0.00757
@@ -137,8 +137,7 @@ def top_grasp_palm_clearance(tool_height: float, half_height: float) -> float:
     for that object is **0 of 8** and **0.0 N**. The three heights that object has been grasped at all *place* it in
     **8 of 8**, so what this field moves here is a collision the jaw sensors cannot see and not a score; the **2 of 8**
     this docstring used to quote for the **55 mm** the config then shipped, and the **5** it quoted at 48 mm, do not
-    reproduce on the shipped code — the same eight layouts read **3 of 8** of palm contact there (`docs/04-hardware`
-    §5.4, and `tests/tasks/test_move_cup_mode_geometry.py` for the geometry the three heights differ by).
+    reproduce on the shipped code — the same eight layouts read **3 of 8** of palm contact there (`docs/sim/physics.md`, and `tests/tasks/test_move_cup_mode_geometry.py` for the geometry the three heights differ by).
 
     Args:
         tool_height: Height of the tool point above the object's centre of mass [m].

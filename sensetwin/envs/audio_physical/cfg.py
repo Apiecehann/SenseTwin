@@ -1,4 +1,4 @@
-"""Franka/table scenes for physical audio interactions (docs/02-tasks §17)."""
+"""Franka/table scenes for physical audio interactions (docs/envs/README.md)."""
 
 from sensetwin.sim.backends import AssetBaseCfg, ColouredCuboidCfg, UsdPhysicsCollisionCfg, MassCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
 from sensetwin.robots.profiles import robot_profile

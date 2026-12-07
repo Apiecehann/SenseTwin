@@ -1,4 +1,4 @@
-"""Shape-specific contact materials for migrated tasks (docs/02-tasks §14.6)."""
+"""Shape-specific contact materials for migrated tasks (docs/sim/physics.md)."""
 
 from fnmatch import fnmatchcase
 

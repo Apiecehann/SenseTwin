@@ -77,13 +77,13 @@ class RunRecorder(RowsMixin, FramesMixin, DiagnosticsMixin, SensedMixin):
         record_ee: Whether tool poses are logged, which decides whether the two pose channels exist.
         scene_bodies: Names of the scene's own bodies whose world pose is logged, one channel each — the robot and every
             rigid object of a built scene, in the order they are written. Empty logs none. These are what makes the
-            recording replayable without its physics (`docs/11-recording` §9).
+            recording replayable without its physics (`docs/learning/recording/README.md`).
         env_index: Which environment's camera frames are kept [-] — the diagnostic-scoped world and, when
             ``frame_envs`` is 1, the world in the pictures.
         frame_envs: How many environments' frames every row holds [-]. ``1`` writes one world's to
             ``cameras/<view>/image``; ``env_index + frame_envs`` cannot exceed the run's width, and more than one writes
             each world to its own entity, which is what a dataset needs to give every episode a video
-            (``docs/11-recording`` §4).
+            (``docs/learning/recording/README.md``).
         identity: Free-form JSON-serializable description of the run, logged once as static text.
         frame_encoding: How colour frames are stored, one of :data:`~recording.schema.FRAME_ENCODINGS`: ``jpeg``
             encodes each frame and writes 25.7 kB/step of a 480x270 view, ``raw`` writes the renderer's own bytes and

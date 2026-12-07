@@ -24,7 +24,7 @@ silently downgraded.
 **Native USD providers are separated by environment.** Simulation installs exclude usd-exchange through the
 explicit project compatibility profile; URDF/MJCF converters and Exchange are installed in their own uv environment.
 An old mixed installation first removes the shared owners and reinstalls usd-core before native verification.
-The original upstream metadata discrepancy remains a warning (docs/01-dependencies section 16).
+The original upstream metadata discrepancy remains a warning (docs/sim/README.md).
 
 **A known wrong PyTorch build is replaced together with torchvision.** This includes a CPU wheel, a CUDA build
 below the declared floor, and a build whose runtime exceeds the driver's reported support and cannot initialize.
@@ -64,7 +64,7 @@ normally comes from, so that a reader who never named it knows why it is expecte
 paths are alternatives — one library and one app — so a machine has one of them by choice, and the pins of the other
 are not candidates at all (:func:`deps.pins.pins_for_paths`). The choice is the caller's (``paths``); ``None`` asks the
 probe what this machine has already begun, which is what makes a half-installed path a finding and an unstarted one
-silence (``docs/01-dependencies`` §11). A path nothing has been installed for is still *named* in the plan, so a reader
+silence (``docs/sim/README.md``). A path nothing has been installed for is still *named* in the plan, so a reader
 who never chose one learns that it exists.
 
 **What lives where.** This file is the planner's half: ``plan_install`` and the reasons it skips a pin,
@@ -177,7 +177,7 @@ def plan_install(
             begun (:func:`deps.facts.RuntimeFacts.present_paths`); an empty tuple plans nothing for either path. A
             path that was not chosen contributes neither a step nor a finding about a missing package — its pins are
             simply not this machine's business, and the plan names the paths it left out in its own header
-            (``docs/01-dependencies`` §11).
+            (``docs/sim/README.md``).
         uv: The uv to plan with. ``None`` asks the machine whether it can run one (:func:`uv_available`); ``""`` states
             that this machine has none, which plans a bootstrap step ahead of everything else; any other value is that
             executable, taken as usable without asking.

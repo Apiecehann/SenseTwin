@@ -35,7 +35,8 @@ def write_light_rig(
     One attribute set per light: its **intensity** — :data:`STAGE_LIGHT_LEVEL` when the draw says it is on and ``0``
     when it does not, which is the tracer's ``chance`` control — and, for a spot, its **position** and **direction** in
     its own environment's frame. A directional light's position is not written, because parallel rays have none
-    (``docs/04-hardware`` §9). The scene's own light is authored to intensity 0 for the same reason the tracer's rig
+    (``docs/envs/appearance.md``). The scene's own light is authored to intensity 0
+    for the same reason the tracer's rig
     *replaces* the renderer's own light rather than adding to it: one statement of what lights the scene.
 
     Args:
@@ -169,7 +170,8 @@ def write_texture(
         paths: Row index to prim path, from :func:`stage_surfaces`.
         colours: Row index to the colour that row is being drawn in, in the model's sRGB-encoded convention — the paint
             this episode drew where there is one, and the authored colour otherwise. A map is a *pattern over* that
-            colour on the tracer, so the file has to carry the product (``docs/04-hardware`` §9).
+            colour on the tracer, so the file has to carry the product
+            (``docs/envs/appearance.md``).
     """
     from pxr import Sdf, UsdShade
 

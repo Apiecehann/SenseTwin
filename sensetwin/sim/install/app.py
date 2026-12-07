@@ -3,7 +3,7 @@
 Module 01's app half. ``hardware/sensors/renderers.py`` names the backends this tier carries and
 :mod:`deps.ovrtx_renderer` owns the one whose runtime is a library; this module owns the one whose runtime is an
 *application*, and an application is a different shape of dependency from every other pin in the table
-(``docs/01-dependencies`` §11).
+(``docs/sim/README.md``).
 
 **Why the app is a directory and not a distribution.** ``isaaclab`` declares
 ``isaacsim[all,extscache]==6.0.1.0``, and installing that bundle into this environment is not possible beside this
@@ -96,8 +96,7 @@ either value would otherwise throttle every app-hosted run, or redraw its frames
 
 Timing ``app.update()`` in a headless app-hosted process reads the limiter's own cost: **4.8 ms** an update as the app
 boots (the frequency this box's release carries is **120 Hz**, and it is inert while the limit is off) against
-**15.2 ms** with the limit forced on — while the same process's control step costs **1.44 s** (``docs/04-hardware``
-§10.3 measures that run at 0.69 steps/s). So the limiter is not what an app-hosted run waits on, and it is the whole of
+**15.2 ms** with the limit forced on — while the same process's control step costs **1.44 s** (``docs/sim/README.md`` measures that run at 0.69 steps/s). So the limiter is not what an app-hosted run waits on, and it is the whole of
 the clock for a loop that pumps it with nothing in it.
 
 ``AppLauncher`` takes these as one space-separated string (``_resolve_kit_args``), which is the form :func:`launch`
@@ -349,7 +348,7 @@ def named_renderers(argv: Sequence[str]) -> tuple[str, ...]:
     **A scan, not a config build**, and that is forced rather than convenient: the answer is needed *before the
     framework is imported* — that is the whole of what the restart is — so it cannot go through
     ``tasks.config_file``, which imports the stack. What a run can say is written in two files, so those two are read
-    for one key: the ``sensors`` block's ``renderer`` (:data:`SENSOR_BLOCK`, ``docs/02-tasks`` §13) and the ``renderer``
+    for one key: the ``sensors`` block's ``renderer`` (:data:`SENSOR_BLOCK`, ``docs/envs/README.md``) and the ``renderer``
     of every entry of that block, because a backend is a **per-entry** statement there. A run whose two cameras name two
     backends is hosted if *either* of them needs an application, which is why this answers a list of names rather than
     one.

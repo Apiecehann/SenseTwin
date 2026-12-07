@@ -1,4 +1,4 @@
-"""Robot names, mounting paths and articulation assembly (docs/04-hardware §2)."""
+"""Robot names, mounting paths and articulation assembly (docs/sim/physics.md)."""
 
 from __future__ import annotations
 

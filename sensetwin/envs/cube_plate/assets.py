@@ -75,7 +75,7 @@ PLATE_RADIUS: float = 0.0594
 **The size is the task's placement tolerance, and that is what it is chosen for.** Only the plate's *footprint* matters
 to the success predicate: the usable radius is ``PLATE_RADIUS`` less the cube's half diagonal, so it is **38.2 mm** for
 the 30 mm cube this task now grasps and it was **17.0 mm** for the 60 mm cube it was measured with. The table below is
-those measurements, taken at 32 layouts per sample while the cube was 60 mm (``docs/02-tasks`` §9):
+those measurements, taken at 32 layouts per sample while the cube was 60 mm (``docs/envs/README.md``):
 
 =================================  =========================  ==========================================
 plate radius [m] / diameter           usable footprint [mm]      expert's placements
@@ -128,7 +128,7 @@ PLATE_DENSITY: float = 2500.0
 At the shipped 12 cm the plate is **0.222 kg** against the cube's 0.027 kg — eight times as heavy as the object
 placed on it, where an 18 cm plate was 0.353 kg. That is a real consequence of the plate's size and not a setting: the
 material is the material, and a plate heavy against its object is one the placement can nudge, so the *measured* rate
-in ``docs/02-tasks`` §9 is the number to read rather than this ratio.
+in ``docs/envs/README.md`` is the number to read rather than this ratio.
 """
 
 CUBE_SIDE: float = 0.030

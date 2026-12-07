@@ -12,7 +12,7 @@ it cannot do well: a run whose mount names a fisheye draws one directly, with a 
 
 **The same mapping is what a renderer that can only be given a pinhole does with a lens it cannot be told about.**
 ``ovrtx`` draws a covering pinhole and the frame is resampled into the mount's lens *in the buffer it lives in*
-(``sensetwin.sensors.camera.install_resample``, ``docs/04-hardware`` §12), so the MDP, a recording and a video all read
+(``sensetwin.sensors.camera.install_resample``, ``docs/sensors_and_calibration.md``), so the MDP, a recording and a video all read
 the lens the mount states. That path is a device-side gather of the very same map —
 :func:`~sensetwin.sensors.lens.pixel_map` is the one implementation of it, and this module is the frame-level wrapper
 around it.

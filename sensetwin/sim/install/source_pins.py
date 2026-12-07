@@ -1,4 +1,4 @@
-"""Fixed upstream sources for the current installation review (docs/01-dependencies §9)."""
+"""Fixed upstream sources for the current installation review (docs/sim/README.md)."""
 
 from dataclasses import dataclass
 
