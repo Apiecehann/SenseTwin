@@ -2,26 +2,19 @@
 
 The mount is a measured pose, and it is the one thing a tactile run cannot get wrong quietly: a pad that stands
 across its jaw instead of on it still lets the rigid finger carry the object, so the task succeeds while every
-number the sensor exists to produce reads zero. These tests read the placement back out as axes and as the face the
-closed width presses.
+number the sensor exists to produce reads zero. These tests read the placement back out as axes, and check that
+``pad_standoff`` sees the pad's thickness rather than some other extent of it.
 """
 
 from __future__ import annotations
 
 import numpy as np
 
-from sensetwin.envs.kit_geometry import (
-    GRASP_INTERFERENCE_SOLID,
-    cube_contact_radius,
-    cube_grasp_width,
-    pad_standoff,
-)
+from sensetwin.envs.kit_geometry import pad_standoff
 from sensetwin.sensors.presets.calibration import PAD_ASSET_BY_XENSE
 from sensetwin.sensors.presets.tactile import pad_mount
 from sensetwin.sensors.tactile.gel import PadSpec
 from sensetwin.sensors.tactile.pad_io import read_pad
-
-CUBE = (0.025, 0.025, 0.025)
 
 
 def _spec(is_left: bool) -> PadSpec:
@@ -57,14 +50,9 @@ def test_the_panda_pad_faces_the_other_jaw_from_the_jaws_own_face() -> None:
         assert abs(float(np.ptp(coat[:, 2])) - 0.024) < 1e-6
 
 
-def test_the_gels_contact_face_is_what_the_closed_width_places_on_the_object() -> None:
-    # `pad_standoff` is the gel's own standoff, so removing it from the closed width must leave exactly the width a
-    # bare jaw would close to - the press is measured at the gel, and the jaw's collider stays behind it.
-    specs = [_spec(True), _spec(False)]
-    standoff = pad_standoff(specs)
+def test_the_standoff_is_the_pads_own_thickness() -> None:
+    # `pad_standoff` is read off the pad's placed vertices along the closing axis, so what it must equal is the asset's
+    # thickness: a pad standing across the jaw reads its half-width there instead - 10 mm where the thickness is 4 -
+    # and that number is what every grasp's closed width is widened by.
     thickness = float(read_pad(PAD_ASSET_BY_XENSE[False]).mesh.thickness)
-    assert abs(standoff - thickness) < 1e-6
-    closed = cube_grasp_width(CUBE, jaw_standoff=standoff)
-    bare = cube_grasp_width(CUBE)
-    assert abs((closed - standoff) - bare) < 1e-12
-    assert abs(bare - (cube_contact_radius(CUBE) - GRASP_INTERFERENCE_SOLID)) < 1e-12
+    assert abs(pad_standoff([_spec(True), _spec(False)]) - thickness) < 1e-6

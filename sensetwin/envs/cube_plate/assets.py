@@ -148,12 +148,11 @@ This family's object is sized by the **grasp and the plate**, and at 30 mm its m
 * **taller than the gel's 24 mm face**, or the gel wraps the object's top and bottom edges — a bound 20 mm fails too;
 * **27 g** at :data:`tasks.kit.OBJECT_DENSITY`, against the 60 mm cube's 216 g.
 
-**None of those is a sensor bound, and this family was written as if one were.** The question it was built around was
-"can a pad see the object whole", and no pad in this tier can: the picture a GelSight Mini reads is **18.88 mm**
-(:data:`~sensors.presets.calibration.PAD_FACE_WIDTH_M`), narrower than its own 20 mm gel face, so every grasp shows the
-middle of the contact patch and never the whole footprint. That is what a real pad reports — an object *bigger* than the
-sensor is the ordinary case and bounds nothing here — and what an object may not be is *smaller* than the gel it is
-pressed against, which is the third bullet above.
+**A tactile frame here is a window into the contact patch.** The shipped pad reads **18.88 mm**
+(:data:`~sensors.presets.calibration.PAD_FACE_WIDTH_M`) of its own 20 x 24 mm gel face, so a frame carries the middle of
+the press. The size is bounded below by that gel — the two bullets above — and above by the hand: 80 mm of opening less
+the 8 mm of pads, of which the *entry clearance* is what an approach can use, **21 mm a side at 30 mm**, 16 at 40,
+10 at 52, 6 at 60.
 
 **And the gel has to clear the table, which is what 20 mm failed on.** The pads' face is centred on the object
 (:class:`CubePlateCfg`'s ``grasp_z_offset``), and the gel's own lower edge then stands ``58.00 - 44.95 = 13.05 mm`` below

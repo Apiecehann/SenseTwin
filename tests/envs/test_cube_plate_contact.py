@@ -31,17 +31,15 @@ def test_the_grasp_centres_the_pads_on_the_cube() -> None:
     assert CubePlateCfg().grasp_z_offset == FRANKA_PAD_FACE_MID
 
 
-def test_the_cube_is_sized_by_the_grasp_and_the_table_and_not_by_the_sensor() -> None:
+def test_the_cube_is_sized_by_the_grasp_and_the_table() -> None:
     # The bounds are the hand's and the gel's: the cube has to be wider than the gel's face so the press lands on a
     # face, taller than it so the gel cannot wrap the object's top and bottom edges, small enough to enter the 80 mm
     # opening with 8 mm of pads inside it, and tall enough that the gel's lower edge stays off the table at the grasp.
-    # A pad's *picture* bounds nothing: it is narrower than the gel itself, so an object bigger than the sensor is the
-    # ordinary case rather than a defect.
     import numpy as np
 
     from sensetwin.envs.cube_plate.assets import CUBE_HALF_HEIGHT, CUBE_SIDE
     from sensetwin.robots.franka import FRANKA_GRIPPER_OPEN_Q, FRANKA_PAD_FACE_MID
-    from sensetwin.sensors.presets.calibration import PAD_ASSET_BY_XENSE, PAD_FACE_WIDTH_M
+    from sensetwin.sensors.presets.calibration import PAD_ASSET_BY_XENSE
     from sensetwin.sensors.presets.tactile import pad_mount
     from sensetwin.sensors.tactile.pad_io import read_pad
 
@@ -54,7 +52,6 @@ def test_the_cube_is_sized_by_the_grasp_and_the_table_and_not_by_the_sensor() ->
     assert entry / 2 > 0.010, entry / 2
     gel_bottom = pad_mount("panda", False, True)[0][2] + 0.5 * down
     assert CUBE_HALF_HEIGHT > gel_bottom - FRANKA_PAD_FACE_MID, "the gel would stand in the table"
-    assert PAD_FACE_WIDTH_M[False] < across, "the picture is narrower than the gel, so it cannot show a footprint"
 
 
 def test_the_family_presses_its_own_gel_and_not_a_stranger_s() -> None:
