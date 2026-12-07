@@ -140,25 +140,30 @@ Mini's own thickness), so a 60 mm cube leaves **6 mm of entry clearance a side**
 to absorb a millimetre of misalignment. Measured on the 60 mm cube, the pads arrived on its upper edges rather than its
 faces and the cube rotated out of the grip.
 
-This family asks the sensor's question instead — can a pad see the object whole — and 30 mm is what the smaller end of
-that question allows, with every bound now the *widest* it has been:
+This family's object is sized by the **grasp and the plate**, and at 30 mm its margins are:
 
 * **entry clearance 21 mm a side** at the open limit (80 mm of opening, 8 mm of pads), which is the room a top grasp
-  needs to come down *around* the object rather than into it;
-* **wider than the 20 mm gel face** by 5 mm a side, so the press lands on a face and not on an edge;
-* **narrower than the 31.67 mm tactile picture** by 0.84 mm a side — the tightest bound here, and now the binding one: a
-  pad photographs the whole footprint with 0.84 mm to spare, so a larger cube would start to leave the picture's edge;
+  needs to come down *around* the object rather than into it — against the 1.5-2 mm the tool arrives off the axis;
+* **wider than the 20 mm gel face** by 5 mm a side, so the press lands on a face and never on an edge;
+* **taller than the gel's 24 mm face**, or the gel wraps the object's top and bottom edges — a bound 20 mm fails too;
 * **27 g** at :data:`tasks.kit.OBJECT_DENSITY`, against the 60 mm cube's 216 g.
 
-**30 mm, and the lower bound is the grasp rather than the sensor.** The pads' face is centred on the object
+**None of those is a sensor bound, and this family was written as if one were.** The question it was built around was
+"can a pad see the object whole", and no pad in this tier can: the picture a GelSight Mini reads is **18.88 mm**
+(:data:`~sensors.presets.calibration.PAD_FACE_WIDTH_M`), narrower than its own 20 mm gel face, so every grasp shows the
+middle of the contact patch and never the whole footprint. That is what a real pad reports — an object *bigger* than the
+sensor is the ordinary case and bounds nothing here — and what an object may not be is *smaller* than the gel it is
+pressed against, which is the third bullet above.
+
+**And the gel has to clear the table, which is what 20 mm failed on.** The pads' face is centred on the object
 (:class:`CubePlateCfg`'s ``grasp_z_offset``), and the gel's own lower edge then stands ``58.00 - 44.95 = 13.05 mm`` below
-the object's centre — so the cube's half-height decides how much gel hangs past its bottom, and the *table* is what that
-gel must clear. At 20 mm the gel hung **3.05 mm** below a cube whose bottom is on the table, i.e. 3.05 mm into the table;
-it loaded the table at the bottom of the descend and the pad channel read **1-3 mm** of squeeze with the jaws 40 mm open,
-which latched the close's contact gate (:data:`~controllers.scripted_grip.GRIPPER_CONTACT_FORCE`) and left it crawling at
-0.05 mm a step from 38.6 mm, 20 mm short of the cube. At 25 mm the gel hung 0.55 mm below the bottom and measured
-**0.44 mm** of clearance after the descend's settle. At 30 mm the gel's lower edge is **1.95 mm above** the cube's bottom,
-so the descending pads clear the table by that much and the settle has room to be low.
+the object's centre — so the cube's half-height decides how much gel hangs past its bottom. At 20 mm the gel hung
+**3.05 mm** below a cube whose bottom is on the table, i.e. 3.05 mm into the table; it loaded the table at the bottom of
+the descend and the pad channel read **1-3 mm** of squeeze with the jaws 40 mm open, which latched the close's contact
+gate (:data:`~controllers.scripted_grip.GRIPPER_CONTACT_FORCE`) and left it crawling at 0.05 mm a step from 38.6 mm,
+20 mm short of the cube. At 25 mm the gel hung 0.55 mm below the bottom and measured **0.44 mm** of clearance after the
+descend's settle. At 30 mm the gel's lower edge is **1.95 mm above** the cube's bottom, so the descending pads clear the
+table by that much and the settle has room to be low.
 """
 
 CUBE_SIZE: tuple[float, float, float] = (CUBE_SIDE, CUBE_SIDE, CUBE_SIDE)
