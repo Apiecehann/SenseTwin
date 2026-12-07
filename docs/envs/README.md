@@ -16,7 +16,9 @@ Camera entries own two opt-in imaging statements. `isp` selects USD PPISP discov
 
 Task configurations compose SenseTwin's warp-native MDP terms. Before building a manager environment, the task layer asks `sim` to declare the `sensetwin` package root as a warp-native implementation source; this lets IsaacLab 3.0.0 adapt stable configuration structure without searching for duplicate terms in `isaaclab_experimental`.
 
-The 26 Sim2Real Bench tasks use one native `BenchmarkEnv` and `BenchmarkEnvCfg` contract. Its scene is one `InteractiveSceneWarp` with `num_envs` worlds; it exposes model observations, batch actions, per-environment reset and success records through the same surface as every other task. The Bench collector and evaluator consume that environment rather than constructing their own scene loop.
+The 26 Sim2Real Bench tasks use one native `BenchmarkEnv` and `BenchmarkEnvCfg` contract. Its scene is one `InteractiveSceneWarp` with `num_envs` worlds; it exposes model observations, batch actions, per-environment reset and success records through the same surface as every other task. The Bench collector and evaluator consume that environment rather than constructing their own scene loop. The Bench render statement is part of `BenchmarkEnvCfg`: one dataset resolution for the HDF5 observations and one presentation resolution for the observer montage, both stated before the environment is built. The observer montage uses an OVRTX RenderProduct on the environment's native renderer and is not a policy observation.
+
+Read [sim2real_bench/rendering.md](sim2real_bench/rendering.md) for the dataset and observer render channels.
 
 ## Incoming Connections
 
