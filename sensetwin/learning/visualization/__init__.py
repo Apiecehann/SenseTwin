@@ -1,11 +1,11 @@
 """Module 07 — Visualization.
 
-Public surface for watching a run. See :mod:`visualization.viewer` for the viewer backends,
+Public surface for watching a run. See :mod:`sensetwin.sim.visualizers` for the viewer backends,
 :mod:`visualization.software` for the state-drawn frame that stands in for a camera on this box and the two layouts a
 set of panels is written in, :mod:`visualization.reproject` for the same frame seen through another lens,
 :mod:`visualization.video` for the video a run's recording is turned into, :mod:`visualization.track` for where a
 trial's tool went and the frames it went through, :mod:`visualization.gallery` for the trials of a collection or an
-evaluation named by seed and outcome, and ``docs/07-visualization`` for the boundary: a camera is Module 04's, the
+evaluation named by seed and outcome, and ``docs/architecture.md`` for the boundary: a camera is Module 04's, the
 observation group is Module 02's, and this module watches and never renders.
 """
 
@@ -16,7 +16,7 @@ from sensetwin.learning.visualization.reproject import ReprojectionError, reproj
 from sensetwin.learning.visualization.software import grid, side_by_side
 from sensetwin.learning.visualization.track import INSET_BORDER_RGB, ORIGIN_TRIAD_M, OUTLINE_RGB, PATH_END_RGB, PATH_START_RGB, ToolPath, TrackError, annotate, draw_inset, draw_origin, draw_path, path_numbers, perspective_camera, plan_camera, stroke_width
 from sensetwin.learning.visualization.video import CameraRecorder
-from sensetwin.learning.visualization.viewer import FRAMING, VIEWER_TYPES, ensure_utf8_streams, viewer_cfg, viewer_url
+from sensetwin.sim.visualizers import FRAMING, VIEWER_TYPES, ensure_utf8_streams, viewer_cfg, viewer_url
 
 __all__ = [
     "FRAMING",

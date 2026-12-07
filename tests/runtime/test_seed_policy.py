@@ -73,22 +73,3 @@ def test_reset_trial_uses_plan_seed(monkeypatch) -> None:
     assert calls.seeds == [102]
     assert calls.resets == [(102, [3])]
     assert exporter.discarded == [3]
-
-
-def test_entry_points_use_trial_plan_not_wave_offsets() -> None:
-    collect_setup = (ROOT / "scripts/collect_setup.py").read_text(
-        encoding="utf-8"
-    )
-    collect_loop = (ROOT / "scripts/collect_loop.py").read_text(
-        encoding="utf-8"
-    )
-    evaluate = (ROOT / "scripts" / "eval_rollout.py").read_text(
-        encoding="utf-8"
-    )
-
-    for source in (collect_setup, collect_loop, evaluate):
-        assert "wave_seed" not in source
-    assert "TrialPlan(" in collect_setup
-    assert "reset_trials(" in collect_loop
-    assert "TrialPlan(" in evaluate
-    assert "reset_trials(" in evaluate

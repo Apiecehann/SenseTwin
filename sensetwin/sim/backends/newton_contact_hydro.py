@@ -12,7 +12,8 @@ from typing import TYPE_CHECKING, Any, Callable, Sequence
 
 import numpy as np
 
-from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.upstream import resolve_symbol
+from sensetwin.sim.backends.newton_builder import current_builder
 from sensetwin.sim.backends.newton_contact_shapes import _UNIT_SCALE, _round_scale, _select_shapes
 
 if TYPE_CHECKING:  # pragma: no cover - the symbols resolve lazily at call time
@@ -162,9 +163,7 @@ def hydroelastic_callback(
         NewtonManager = resolve_symbol("NewtonManager")[0]
         ShapeFlags = resolve_symbol("ShapeFlags")[0]
         GeoType = resolve_symbol("GeoType")[0]
-        builder = NewtonManager._builder
-        if builder is None:
-            raise RuntimeError("hydroelastic: MODEL_INIT fired with no builder on the manager")
+        builder = current_builder()
 
         found = _select_shapes(builder, bodies)
         indices = sorted({index for group in found.values() for index in group})

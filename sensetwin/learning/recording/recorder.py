@@ -71,16 +71,19 @@ class RunRecorder(RowsMixin, FramesMixin, DiagnosticsMixin, SensedMixin):
         lenses: View name to the lens its frames are drawn through, as ``LensModel.to_dict`` writes it. A view with no
             entry declares no lens. This is what makes a recording's pixels mean something later: a projection cannot be
             recovered from a picture, so a recording that does not state it cannot be reprojected.
+        camera_isp: View name to the compact PPISP provenance declared by
+            that camera. It records how the LDR RGB signal was formed without
+            copying large controller weights into every schema.
         record_ee: Whether tool poses are logged, which decides whether the two pose channels exist.
         scene_bodies: Names of the scene's own bodies whose world pose is logged, one channel each — the robot and every
             rigid object of a built scene, in the order they are written. Empty logs none. These are what makes the
-            recording replayable without its physics (`docs/11-recording` §9).
+            recording replayable without its physics (`docs/learning/recording/README.md`).
         env_index: Which environment's camera frames are kept [-] — the diagnostic-scoped world and, when
             ``frame_envs`` is 1, the world in the pictures.
         frame_envs: How many environments' frames every row holds [-]. ``1`` writes one world's to
             ``cameras/<view>/image``; ``env_index + frame_envs`` cannot exceed the run's width, and more than one writes
             each world to its own entity, which is what a dataset needs to give every episode a video
-            (``docs/11-recording`` §4).
+            (``docs/learning/recording/README.md``).
         identity: Free-form JSON-serializable description of the run, logged once as static text.
         frame_encoding: How colour frames are stored, one of :data:`~recording.schema.FRAME_ENCODINGS`: ``jpeg``
             encodes each frame and writes 25.7 kB/step of a 480x270 view, ``raw`` writes the renderer's own bytes and
@@ -105,6 +108,7 @@ class RunRecorder(RowsMixin, FramesMixin, DiagnosticsMixin, SensedMixin):
         observation_blocks: Sequence[ObservationBlock] = (),
         cameras: Mapping[str, Sequence[str]] | None = None,
         lenses: Mapping[str, Mapping[str, Any]] | None = None,
+        camera_isp: Mapping[str, Mapping[str, Any]] | None = None,
         record_ee: bool = False,
         scene_bodies: Sequence[str] = (),
         scene_joints: Mapping[str, Sequence[str]] | None = None,
@@ -129,6 +133,7 @@ class RunRecorder(RowsMixin, FramesMixin, DiagnosticsMixin, SensedMixin):
             observation_blocks=observation_blocks,
             cameras=cameras,
             lenses=lenses,
+            camera_isp=camera_isp,
             record_ee=record_ee,
             scene_bodies=scene_bodies,
             scene_joints=scene_joints,
@@ -253,6 +258,21 @@ class RunRecorder(RowsMixin, FramesMixin, DiagnosticsMixin, SensedMixin):
             "views": [camera.view for camera in self.schema.cameras],
             "lenses": {
                 camera.view: dict(camera.lens) for camera in self.schema.cameras if camera.lens is not None
+            },
+            "camera_products": {
+                camera.view: [
+                    {
+                        "name": kind,
+                        "role": camera.product_role(kind),
+                    }
+                    for kind in camera.data_types
+                ]
+                for camera in self.schema.cameras
+            },
+            "camera_isp": {
+                camera.view: dict(camera.isp)
+                for camera in self.schema.cameras
+                if camera.isp is not None
             },
             "frame_encoding": self.encoding,
             "channels": [channel.path for channel in self.schema.channels],

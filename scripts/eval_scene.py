@@ -30,6 +30,9 @@ def _configure_regular_task(
     num_envs: int,
 ) -> Any:
     from sensetwin.sensors.presets import lab_real2sim_entries
+    from sensetwin.sensors.tactile.backends.newton_pad import (
+        PAD_COUPLING_PROXY,
+    )
 
     cfg.scene.num_envs = num_envs
     cfg.sim.render_interval = cfg.decimation
@@ -44,7 +47,7 @@ def _configure_regular_task(
     cfg.sensors.record_samples = True
     cfg.sensors.force_observe = True
     cfg.sensors.depth_profile = str(args.depth_profile)
-    cfg.sensors.pad_coupling = "coupled"
+    cfg.sensors.pad_coupling = PAD_COUPLING_PROXY
     cfg.sensors.entries = lab_real2sim_entries(
         robot=str(args.robot),
         renderer=str(args.renderer),

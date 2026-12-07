@@ -230,63 +230,6 @@ def test_p1_bvh_same_tick_reset_heterogeneous_purpose_and_axial_clip():
 
 
 # ---------------------------------------------------------------------------
-# P1 #3: OVRTX partial batch render leaves missing camera outdated
-# ---------------------------------------------------------------------------
-def test_p1_ovrtx_partial_batch_does_not_commit_missing_camera(monkeypatch):
-    import warp as wp
-    from sensetwin.sensors.vision.camera import pre_render_ovrtx_cameras
-
-    read_calls = []
-
-    class FakeRenderer:
-        def update_transforms(self):
-            pass
-
-        def render_products_batch(self, rds):
-            # Simulate OVRTX returning ONLY scene, dropping wrist!
-            return {"/Render/scene"}
-
-        def read_output(self, rd, data):
-            read_calls.append(rd.product)
-
-    class FakeSensor:
-        def __init__(self, product: str):
-            self._renderer = renderer
-            self._render_data = SimpleNamespace(product=product)
-            self._data = SimpleNamespace()
-            self._num_envs = 1
-            self._device = "cpu"
-            self._is_outdated = wp.array([True], dtype=wp.bool, device="cpu")
-            self._timestamp = wp.array([1.0], dtype=wp.float32, device="cpu")
-            self._timestamp_last_update = wp.array([0.0], dtype=wp.float32, device="cpu")
-            self.cfg = SimpleNamespace(update_latest_camera_pose=False)
-            self.frame_ops = []
-
-        def _env_mask_has_any(self, mask):
-            return bool(mask.numpy().any())
-
-        def _update_camera_state(self, env_mask=None, frame_op=0):
-            self.frame_ops.append(frame_op)
-
-    renderer = FakeRenderer()
-    s_scene = FakeSensor("/Render/scene")
-    s_wrist = FakeSensor("/Render/wrist")
-    env = SimpleNamespace(scene={"camera_scene": s_scene, "camera_wrist": s_wrist})
-
-    # Ensure SimulationContext.instance() returns None so fake renderer path runs cleanly
-    import isaaclab.sim as isaac_sim
-    monkeypatch.setattr(isaac_sim.SimulationContext, "instance", classmethod(lambda cls: None))
-
-    pre_render_ovrtx_cameras(env, ("scene", "wrist"))
-    assert read_calls == ["/Render/scene"]
-    assert s_scene.frame_ops == [0, 1]
-    assert not bool(s_scene._is_outdated.numpy()[0])
-    # Missing wrist MUST NOT advance frame_op=1, MUST NOT call read_output, MUST stay outdated!
-    assert s_wrist.frame_ops == [0]
-    assert bool(s_wrist._is_outdated.numpy()[0])
-
-
-# ---------------------------------------------------------------------------
 # P1 #4: tasks/mdp/depth.py forwards depth_profile, view_name, step_id
 # ---------------------------------------------------------------------------
 def test_p1_mdp_depth_forwards_profile(monkeypatch):
@@ -614,7 +557,6 @@ def test_tactile_vbd_taxim_pre_deformed_and_explicit_fem_markers():
     assert np.allclose(flow_out, flow_in, atol=1e-5), "Explicit FEM marker flow must pass through unmodified"
     drgb = np.abs(rgb_vbd[0].astype(np.float32) - rgb_rest[0].astype(np.float32))
     assert float(drgb.max()) >= 18.0, f"Taxim bilinear shading too weak on VBD coat: max={drgb.max()}"
-    assert not Path("hardware/sensors/gelsight_bvh.py").exists(), "Legacy gelsight_bvh.py should be retired"
 
 
 def test_gelsight_mini_franka_calibration_alignment():

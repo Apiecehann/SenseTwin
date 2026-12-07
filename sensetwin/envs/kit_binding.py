@@ -31,15 +31,15 @@ def bind_appearance(
     Called from the task config's own ``__post_init__``, next to :func:`bind_sensors` and for the same reason: a scene
     field is an entity, so what a scene *is* has to be decided while the config is being built. For the tracer this
     does nothing at all — a rig is an array written per reset, and the scene already carries the one ``DomeLight`` every
-    frame ignores (``docs/04-hardware`` §9). For a backend that reads the stage it is the whole reason the rig can be
+    frame ignores (``docs/envs/appearance.md``). For a backend that reads the stage it is the whole reason the rig can be
     drawn at all: a light's prim has to exist before the camera sensor creates its render product, and a scene entity is
     built before the simulation starts, where an entity authored at a reset is measured not to reach the frame
-    (:mod:`hardware.sensors.stage_appearance`).
+    (:mod:`sensetwin.sensors.stage_appearance`).
 
     **The set of backends, because a run may carry more than one.** What decides is whether *any* camera of this run
     renders with a backend whose spec draws the appearance into the **stage** — asked of the specs, so a further
     backend needs no change here — and a run whose cameras name different backends therefore writes the prims as soon as
-    one of them reads them (``docs/04-hardware`` §10).
+    one of them reads them (``docs/envs/appearance.md``).
 
     Args:
         scene: The scene config to write into.
@@ -83,7 +83,7 @@ def bind_sensors(
     entity per attribute of the scene config, so a name is carried by writing it, which is what makes the set of sensors
     the sheet's rather than the class's.
 
-    **What an entry becomes is its kind's answer** (:meth:`hardware.sensors.kinds.SensorKind.build`), so nothing here
+    **What an entry becomes is its kind's answer** (:meth:`sensetwin.sensors.kinds.SensorKind.build`), so nothing here
     knows a sensor: a camera entry becomes a camera config under ``camera_<name>``, a contact entry a contact sensor
     config under its own name, and a further kind is a registry row rather than a branch in this function. The run-wide
     statements a kind may read — the backend a camera whose entry names none renders with, the lens stated for all of
@@ -94,8 +94,8 @@ def bind_sensors(
         sensors: The task config's :class:`tasks.cfg.SensorsCfg`: one entry per sensor, in the order the run carries
             them. The order is what a recording's panel order and an observation group's axis order are.
         update_period: Seconds between refreshes [s] for a kind that does not state its own. Every kind this tier carries
-            answers for itself — a camera at :data:`hardware.sensors.camera.CAMERA_UPDATE_PERIOD`, a pad at
-            :data:`hardware.sensors.tactile.PAD_UPDATE_PERIOD`, a contact sensor every simulation step — so this is the
+            answers for itself — a camera at :data:`sensetwin.sensors.camera.CAMERA_UPDATE_PERIOD`, a pad at
+            :data:`sensetwin.sensors.tactile.PAD_UPDATE_PERIOD`, a contact sensor every simulation step — so this is the
             run's statement of what it reads at, which a further kind is handed and may take.
 
     Returns:
@@ -128,7 +128,7 @@ def bind_sensors(
             # camera in the world states `world`, which is not an entity and has nothing to resolve. Asked of the
             # **kind**, because two kinds share the field and mean different things by it: a camera's bind is a scene
             # entity, a tactile sensor's is a body name only the built model carries
-            # (`hardware.sensors.kinds.SensorKind.bind_frame`).
+            # (`sensetwin.sensors.kinds.SensorKind.bind_frame`).
             bind_entity(scene, bind)
         wanted[field] = kind.build(
             entry,
@@ -218,7 +218,7 @@ def scene_frames(scene: Any, *, namespace: str | None = None) -> tuple[str, ...]
 def bind_entity(scene: Any, bind: str | None, *, namespace: str | None = None) -> tuple[str, str | None]:
     """Returns the scene entity a bind names and the body under it, refusing a bind the scene does not carry.
 
-    A bind is a path within one environment (:func:`hardware.sensors.camera.bind_segments`), so its head is a scene
+    A bind is a path within one environment (:func:`sensetwin.sensors.camera.bind_segments`), so its head is a scene
     entity and the rest is a path under it: ``"Robot/panda_hand"`` is the ``robot`` entity and the ``panda_hand`` body
     of it, and ``"Table"`` is the table itself. What a *body* name means is the asset's own — a link of an articulation,
     which the USD importer names — and only the thing that holds the asset can say whether it exists.
@@ -248,7 +248,7 @@ def bind_entity(scene: Any, bind: str | None, *, namespace: str | None = None) -
 def frame_position(env: Any, scene: Any, bind: str | None) -> Any:
     """Returns the live world position of the frame a bind names [m], one ``(3,)`` row per environment.
 
-    What a levelled mount is written from (:func:`hardware.sensors.camera.install_level`): the camera rides this frame's
+    What a levelled mount is written from (:func:`sensetwin.sensors.camera.install_level`): the camera rides this frame's
     *position*, so the camera tier needs it at every read and the scene is what can read it. **The physics, not the
     stage**: a body's world pose is what the simulator holds, and it is the same number the renderer will place the
     camera from.

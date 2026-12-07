@@ -3,7 +3,11 @@
 import numpy as np
 import torch
 import warp as wp
-from sensetwin.sensors.tactile.backends.newton_audio_soft import SoftBinding, MAX_PARTICLES
+from sensetwin.sensors.tactile.backends.newton_audio_coupler import manager_class as audio_manager
+from sensetwin.sensors.tactile.backends.newton_audio_soft import (
+    MAX_PARTICLES,
+    SoftBinding,
+)
 from sensetwin.envs.audio_physical.env import AudioPhysicalEnv
 from sensetwin.envs.audio_soft.task import SoftTask
 from sensetwin.envs.audio_soft.mdp import FIELDS, PARTICLE_OFFSET
@@ -15,14 +19,10 @@ class SoftEnv(AudioPhysicalEnv):
     def __init__(self, cfg, **kwargs):
         if cfg.scene.num_envs != 1:
             raise ValueError("audio soft tasks currently require num_envs=1")
-        self.soft = SoftBinding(cfg.interaction)
+        self.soft = SoftBinding(cfg.interaction, manager=audio_manager())
         super().__init__(cfg, **kwargs)
-        from sensetwin.sensors.tactile.backends.newton_audio_soft import audio_manager
 
-        if (
-            self.sim.physics_manager._step_two_way.__func__
-            is not audio_manager()._step_two_way.__func__
-        ):
+        if not getattr(self.sim.physics_manager, "_audio_soft", False):
             raise RuntimeError(
                 f"Audio material requires its reacting clip solver manager: got {self.sim.physics_manager!r}, configured {cfg.sim.physics.class_type!r}"
             )
@@ -33,14 +33,28 @@ class SoftEnv(AudioPhysicalEnv):
                 camera_sensors,
                 draw_frames,
             )
-
-            self.soft_visual = ParticleMeshVisual(
-                self, self.soft.rest, self.soft.triangles,
-                style=cfg.interaction if cfg.scenery == 'factory-audio' else None,
+            from sensetwin.sensors.vision.stage_reload import (
+                refresh_stage_views,
+                stage_renderer,
             )
+
+            renderer = stage_renderer(self, cfg.sensors.views)
+            if renderer is not None:
+                self.soft_visual = ParticleMeshVisual(
+                    renderer,
+                    self.soft.rest,
+                    self.soft.triangles,
+                    style=cfg.interaction
+                    if cfg.scenery == "factory-audio"
+                    else None,
+                )
+                # A mesh authored into a scene that is already loaded reaches no
+                # frame until that scene is exported again.
+                refresh_stage_views(self)
             sensors = camera_sensors(self, cfg.sensors.views)
             draw_frames(self, sensors, {v: ("rgb",) for v in sensors})
-            self.soft_visual.bind()
+            if self.soft_visual is not None:
+                self.soft_visual.bind()
 
     def _allocate_task_state(self):
         super()._allocate_task_state()

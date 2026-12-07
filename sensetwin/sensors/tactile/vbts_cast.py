@@ -1,10 +1,10 @@
 """The ray cast at a pad's coat, and the geometry it reads: the state, the plane and the normal.
 
-This is the half of :mod:`hardware.sensors.vbts` that decides what a frame's pixels read:
+This is the half of :mod:`sensetwin.sensors.vbts` that decides what a frame's pixels read:
 :func:`raycast_depth_kernel` casts the grid and blends the coat's own normal across the triangle it hit,
 :class:`PadState` is what a cast is handed, :func:`vertex_normals` is the normal it blends, and
 :func:`depth_to_normal` is the plane's own reading beside it. The renderer that launches the kernel and owns the
-device buffers is :mod:`hardware.sensors.vbts_render`.
+device buffers is :mod:`sensetwin.sensors.vbts_render`.
 """
 
 from __future__ import annotations
@@ -47,13 +47,13 @@ def raycast_depth_kernel(
 
     Two answers because a hit is two things: how deep the coat is there, which is the sensor's signal, and which way the
     surface faces, which is what the colour network reads. One thread per pixel, and the flat index is the pixel's own
-    row-major index — the same order :meth:`hardware.sensors.pad.PadGrid.pixel_axes` states, so a ``(height, width)``
+    row-major index — the same order :meth:`sensetwin.sensors.pad.PadGrid.pixel_axes` states, so a ``(height, width)``
     buffer and this launch index agree without either being told about the other.
 
     **The normal is blended across the triangle, and that is the whole point of taking it here.** A triangle is flat, so
     its own normal is one value over its whole area and a picture drawn from it is a mosaic with one colour per facet —
     on the shipped 59-triangle coat, facets whose median edge is 7.967 mm across a 31.671 mm picture
-    (``docs/04-hardware`` §14.1). The mesh approximates a smooth elastomer, so the surface's normal is the one that
+    (``docs/sensors_and_calibration.md``). The mesh approximates a smooth elastomer, so the surface's normal is the one that
     matters, and :func:`vertex_normals` gives it at the coat's vertices; here the three are blended by the hit's own
     barycentric coordinates. Warp's are **not** the textbook ``(1 - u - v, u, v)``: ``u`` weights the triangle's *first*
     vertex, ``v`` its second and ``1 - u - v`` its third. The method is repeatable on any triangle: aim a ray at a
@@ -66,7 +66,7 @@ def raycast_depth_kernel(
     miss is a pad at rest, and the rest state of a coat the camera faces is ``(0, 0, 1)`` in the pad's own frame.
 
     **A hit is a distance and an indentation is a drop**, and the two are the same number only for a ray that runs along
-    the axis. The grid's rays fan out from a lens (:meth:`hardware.sensors.pad.PadGrid.rays`), so the drop is
+    the axis. The grid's rays fan out from a lens (:meth:`sensetwin.sensors.pad.PadGrid.rays`), so the drop is
     ``-distance * dir_z`` and it is taken here, on the one value the cast already has. The miss sentinel stays a *drop*
     for exactly the reason it exists: :data:`RAY_MAX_DISTANCE` is longer than ``ray_start_level + depth_clip``, so a ray
     that hits nothing reads as a pad at rest rather than as the deepest thing the grid can report — which a *distance*
@@ -164,7 +164,7 @@ def vertex_normals(points: np.ndarray, triangles: np.ndarray) -> np.ndarray:
     unnormalised, so a larger face counts for more, which is what makes the blended field follow the surface rather than
     the triangulation.
 
-    **The winding is not trusted.** ``hardware.sensors.pad.boundary_faces`` states each face in the winding of the *tet
+    **The winding is not trusted.** ``sensetwin.sensors.pad.boundary_faces`` states each face in the winding of the *tet
     that owns it*, and neighbouring tets do not agree — on the shipped coat's 59 faces, 28 wind one way and 31 the other
     — so a straight sum cancels: it reaches **3.6e-12 m^2** at the worst vertex where a single face normal is **9.3e-6**,
     and normalising that divides by nothing. Every face is therefore flipped to the side the camera is on — ``+z``, which
@@ -201,7 +201,7 @@ def depth_to_normal(depth: torch.Tensor, pixel_size: float) -> torch.Tensor:
     (:func:`vertex_normals`), which are smooth across the mesh; a normal read off the plane is constant over each flat
     triangle and jumps at its edges, which is a property of the discretisation — the reason the two differ is measured,
     and :mod:`tools.diag_tactile` reports them side by side. What this function is still for is a caller that has a
-    *plane* and no mesh: the depth plane is the sensor's recorded signal (``hardware.sensors.tactile``), and Taccel's own
+    *plane* and no mesh: the depth plane is the sensor's recorded signal (``sensetwin.sensors.tactile``), and Taccel's own
     renderer derives its normal this way.
 
     **The differences are divided by the pixel's side, so what comes back is a slope.** ``torch.gradient`` differentiates
@@ -217,7 +217,7 @@ def depth_to_normal(depth: torch.Tensor, pixel_size: float) -> torch.Tensor:
     Args:
         depth: The depth plane [m].
         pixel_size: How much of the pad one pixel covers [m/px], from the grid that cast the plane
-            (:attr:`hardware.sensors.pad.PadGrid.pixel_size`).
+            (:attr:`sensetwin.sensors.pad.PadGrid.pixel_size`).
 
     Returns:
         The normal per pixel [-].

@@ -123,3 +123,21 @@ def test_forward_action_sends_only_arm_targets_to_fk() -> None:
         recorder.fk.target,
         target[:, [1, 2, 3, 4, 5, 6, 7]],
     )
+
+def test_camera_isp_schema_skips_a_recorded_pad_view(monkeypatch) -> None:
+    """A recorded view is not always a camera: a pad's picture carries no ISP."""
+    camera = SimpleNamespace(cfg=SimpleNamespace(isp_cfg="summary"))
+    pad = SimpleNamespace(cfg=SimpleNamespace(isp_cfg=None))
+    env = SimpleNamespace(
+        cfg=SimpleNamespace(sensors=SimpleNamespace(views=("scene",))),
+        scene={"camera_scene": camera, "tactile_pad_left": pad},
+    )
+    monkeypatch.setattr(
+        run_task_recording_session, "isp_summary", lambda cfg: cfg
+    )
+
+    summary = run_task_recording_session._camera_isp_schema(
+        env, ("scene", "pad_left"), True
+    )
+
+    assert summary == {"scene": "summary"}

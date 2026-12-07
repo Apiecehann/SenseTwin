@@ -5,13 +5,13 @@ command-line flags: the file format the dataset lands in, the space its numbers 
 representation each action is written relative to, and the chunk the relative one anchors on. That is a *study's*
 statement rather than a run's — the same choices are made again for every collection and every conversion of one — so it
 belongs in a file beside the task config (:mod:`tasks.config_file`) and the sensor file
-(:mod:`hardware.sensors.views`), which is where a run's other two statements already live.
+(:mod:`sensetwin.sensors.views`), which is where a run's other two statements already live.
 
 **What this file deliberately does not state is the observation surface**, and neither does either tool's command line:
-which *groups* a recording carries is the task config's own statement (`docs/02-tasks` §3) and which *camera views* it
-carries is the sensor file's (`docs/04-hardware` §4), so a dataset's observation columns and — where the run keeps them
+which *groups* a recording carries is the task config's own statement (`docs/envs/README.md`) and which *camera views* it
+carries is the sensor file's (`docs/sensors_and_calibration.md`), so a dataset's observation columns and — where the run keeps them
 — its pictures follow from the two sheets a run was already defined by. A dataset is the projection of a recording
-(`docs/10-export` §6b), and a recording holds the surface its task declared.
+(`docs/usage_and_data.md`), and a recording holds the surface its task declared.
 
 **The three layers are the point, and the file states all of them in one place.** They combine freely
 (:mod:`export`), and the combination *is* the artefact: a joint-absolute HDF5 dataset and an end-effector relative

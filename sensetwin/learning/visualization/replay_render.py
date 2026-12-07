@@ -1,6 +1,6 @@
 """Replaying a recorded run: the same poses, drawn again under another look.
 
-A recording holds where every body of its scene was (``docs/11-recording`` §9), so the geometry of a run can be drawn
+A recording holds where every body of its scene was (``docs/learning/recording/README.md``), so the geometry of a run can be drawn
 again without integrating anything — write the poses back, run the kinematics forward, read the cameras. What that
 buys is measured: a physical control step of this stack's own play scene is **86.8 ms** and a replay tick is **2.18 ms**
 (``tests/integration/test_pose_replay.py``). What it is *for* is the study this repository exists to run: one
@@ -22,19 +22,18 @@ own, because the mask a write sets is consumed by a step. Nothing is integrated,
 it replays — the poses are absolute per row.
 
 **The camera is forced due once per row.** A camera renders where its frame is read, and only where the scene has moved
-on since the last read — a camera states no period of its own (``hardware.sensors.camera.CAMERA_UPDATE_PERIOD``). A
+on since the last read — a camera states no period of its own (``sensetwin.sensors.camera.CAMERA_UPDATE_PERIOD``). A
 replay takes no steps, so the tool advances each camera's own clock before reading it, or the read hands back the frame
-it already had. **A backend that keeps its own copy of the scene needs the other half of the same statement**, and the
-tool hands over both in one call: that copy is synced at most once per *physics step*, and a replay never steps, so the
-cadence is cleared per row too (``RenderContext.reset_transform_cadence``, the stack's own name for a pause with no
-physics). The Warp tracer reads the state itself; clearing the shared cadence is harmless for it (``docs/11-recording`` §9).
+it already had. A backend that keeps its own copy of the scene is refreshed by the read itself: IsaacLab v3 rebuilds
+renderer transforms from producer versions on every render, so a replay needs no cadence reset of its own. The Warp
+tracer reads the state itself (``docs/learning/recording/README.md``).
 
 **It draws a collection that kept no camera**, which is what makes the split a two-step collect: ``--no-camera``
-(``docs/02-tasks`` §12) pays for physics and stores the trajectory, and this draws the frames afterwards, once per look.
+(``docs/envs/README.md``) pays for physics and stores the trajectory, and this draws the frames afterwards, once per look.
 Such a recording names the views it would have carried in its identity rather than its schema — a run that built no
 camera has no frame to declare one by — and the gate on the rebuilt scene is then ``TaskSpec.geometry_hash`` rather than
 ``spec_hash``, because a camera-free run has no camera group and the full hash includes one
-(``docs/11-recording`` §13).
+(``docs/learning/recording/README.md``).
 
 **What it refuses**, by name, because each of them is a replay of a run this file cannot be:
 
@@ -211,7 +210,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(
             f"[replay] {source} keeps no camera frames and declares no camera views, so it is a run with nothing to "
             f"draw: a recording that holds poses but no frames declares the views a drawing rebuilds (`--no-camera` "
-            f"records them, docs/02-tasks section 12), and one made with the frames turned off (`--no-video`) keeps "
+            f"records them, docs/envs/README.md), and one made with the frames turned off (`--no-video`) keeps "
             f"neither",
             file=sys.stderr,
         )
@@ -251,7 +250,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if skipped_views:
         print(
             f"[replay] not drawn again: {', '.join(skipped_views)} (a pad's picture is its own renderer's read of the "
-            f"gel, and a recording holds no gel; `docs/11-recording` §10)"
+            f"gel, and a recording holds no gel; `docs/learning/recording/README.md`)"
         )
         recorded_views = [view for view in recorded_views if view not in pad_views]
     # The views the *replay* draws: the recording's own frames when it has them, and the ones it declared when it does

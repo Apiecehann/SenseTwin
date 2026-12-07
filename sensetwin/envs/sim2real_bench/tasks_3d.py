@@ -625,7 +625,12 @@ def task_3d_02_hang_mug() -> BenchTaskDef:
     def entities():
         return {
             "rack": rigid_cfg("MugRack", rack_usd, def_rack_pos, kinematic=True),
-            "mug": rigid_cfg("CeramicMug", mug_usd, def_mug_start, rot=yaw_quat(math.pi)),
+            "mug": rigid_cfg(
+                "CeramicMug",
+                mug_usd,
+                def_mug_start,
+                rot=yaw_quat(0.0),
+            ),
         }
 
     def sample_episode(rng: np.random.Generator, variant_id: int, seed: int) -> EpisodeSpec:
@@ -634,7 +639,7 @@ def task_3d_02_hang_mug() -> BenchTaskDef:
         ryaw = math.radians(float(rng.uniform(-16.0, 16.0)))
         mx = def_mug_start[0] + float(rng.uniform(-0.032, 0.032))
         my = def_mug_start[1] + float(rng.uniform(-0.032, 0.032))
-        myaw = math.pi + math.radians(float(rng.uniform(-24.0, 24.0)))
+        myaw = math.radians(float(rng.uniform(-24.0, 24.0)))
         return EpisodeSpec(
             seed=seed,
             variant_id=0,
@@ -658,17 +663,21 @@ def task_3d_02_hang_mug() -> BenchTaskDef:
             rx, ry = float(spec.params["rack_xy"][0]), float(spec.params["rack_xy"][1])
             ryaw = math.radians(float(spec.params.get("rack_yaw_deg", 0.0)))
             mx, my = float(spec.params["mug_xy"][0]), float(spec.params["mug_xy"][1])
-            myaw = math.radians(float(spec.params.get("mug_yaw_deg", 180.0)))
+            myaw = math.radians(float(spec.params.get("mug_yaw_deg", 0.0)))
         else:
             rx, ry, ryaw = def_rack_pos[0], def_rack_pos[1], 0.0
-            mx, my, myaw = def_mug_start[0], def_mug_start[1], math.pi
+            mx, my, myaw = def_mug_start[0], def_mug_start[1], 0.0
         return (rx, ry, 0.0), ryaw, (mx, my), myaw
 
     def factory(ctx):
         rack_origin, ryaw, mug_xy0, myaw = _spec_params(ctx)
         ctx.handle_off = np.array([0.0491, 0.0, 0.014], dtype=np.float64)
-        rot_pick = top_down_franka(yaw=myaw - math.pi, device=ctx.device)
-        rot_hang = top_down_franka(yaw=ryaw, device=ctx.device)
+        rot_pick = top_down_franka(yaw=myaw, device=ctx.device)
+        rot_hang = top_down_franka(
+            yaw=ryaw,
+            pitch=-0.35,
+            device=ctx.device,
+        )
 
         def peg_w(lx: float, ly: float, lz: float) -> np.ndarray:
             return np.array(transform_local_pt(rack_origin, ryaw, (lx, ly, lz)), dtype=np.float64)
@@ -676,8 +685,9 @@ def task_3d_02_hang_mug() -> BenchTaskDef:
         p_pre = peg_w(0.0, -0.102, 0.268)
         p_tip = peg_w(0.0, -0.068, 0.253)
         p_mid = peg_w(0.0, -0.036, 0.236)
-        p_seat = peg_w(0.0, -0.034, 0.222)
-        p_up = peg_w(0.0, -0.034, 0.345)
+        p_seat = peg_w(0.0, -0.034, 0.235)
+        p_clear = peg_w(0.0, -0.110, 0.222)
+        p_up = peg_w(0.0, -0.110, 0.345)
 
         def cal_mug_handle(c):
             h_w = obj_pos(c, "mug") + quat_rotate_vec(obj_quat_xyzw(c, "mug"), ap_local)
@@ -711,10 +721,20 @@ def task_3d_02_hang_mug() -> BenchTaskDef:
             ),
             FrankaWaypoint(
                 "seat_on_peg", lambda c: p_seat + c.handle_off, rot_hang, w_grip,
-                tol=0.008, dwell=6, max_steps=26, speed=0.008, ori_weight=0.62,
+                tol=0.014, dwell=6, max_steps=26, speed=0.008, ori_weight=0.62,
                 on_enter=lambda c: c.emit(0.018, "mug_peg_seat"),
             ),
             FrankaWaypoint("release_mug", lambda c: p_seat + c.handle_off, rot_hang, 0.0425, dwell=10, max_steps=16, speed=0.008, ori_weight=0.60),
+            FrankaWaypoint(
+                "retract_from_peg",
+                lambda c: p_clear + c.handle_off,
+                rot_hang,
+                0.0425,
+                tol=0.016,
+                dwell=4,
+                max_steps=24,
+                speed=0.010,
+            ),
             FrankaWaypoint("retract_up", lambda c: p_up + c.handle_off, rot_hang, 0.0425, tol=0.016, dwell=4, max_steps=32, speed=0.016),
             FrankaWaypoint("retract_clear", (0.42, -0.10, 0.345), rot_hang, 0.0425, dwell=16, max_steps=36, speed=0.018),
         ]

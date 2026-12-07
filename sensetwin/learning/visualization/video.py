@@ -1,23 +1,23 @@
 """Module 07 — the camera video: the frames a run's cameras saw, written as videos.
 
 Since Module 11 exists this is the *derived* artefact and not the recording. A run writes one `.rrd` holding its rows and
-its camera frames (`docs/11-recording`), and a video is something a person or a paper wants out of that file:
+its camera frames (`docs/learning/recording/README.md`), and a video is something a person or a paper wants out of that file:
 `tools/video_from_recording.py` reads a recording back and writes one video per view plus a side-by-side one, by way of
 the :class:`CameraRecorder` here. The same recorder is still fed live **sensors** by the camera diagnostic
 (`tools/diag_camera.py`), which is the one caller that watches the renderer rather than a file.
 
 **The views of one row are one picture, whatever drew them**, and they are not all the same size: a camera's frame is the
 mount's own resolution, and a pad's is the ray cast its own renderer makes on its own grid, which a run records beside the
-cameras' (`docs/04-hardware` §14.6). So the side-by-side is laid out at one height by :func:`panel_frame` rather than
+cameras' (`docs/sensors_and_calibration.md`). So the side-by-side is laid out at one height by :func:`panel_frame` rather than
 concatenated as it comes, and the panel of a run that records two 480x270 cameras and two 64x64 pads is **1472x270**.
 
 **It is fed; it does not render, and it does not read recordings.** The frames come from
-:func:`hardware.sensors.camera.frames_from_sensor`— the sensor's own reader, because *reading a frame is what makes the
+:func:`sensetwin.sensors.camera.frames_from_sensor`— the sensor's own reader, because *reading a frame is what makes the
 renderer run* — and a frame handed to :meth:`CameraRecorder.capture_frames` is an array: so the whole path from a
 recorded `.rrd` to an mp4 is testable without a GPU, and the *cost* of a recording stays a property of the task config
 rather than of a flag here. Measured on the run itself at 4 environments with both views, the same collect command takes
 **106.2 ms** per control step when its frames are read and **101.3 ms** when they are not, two runs each way
-— **0.6 ms per camera per environment** at 16 and 64 environments, which is `docs/04-hardware` §4's read.
+— **0.6 ms per camera per environment** at 16 and 64 environments, which is `docs/sensors_and_calibration.md`'s read.
 
 **One tiled sensor over every environment, one environment's frames kept.** Every world in a vectorised scene is
 rendered whether or not a person watches it, so :data:`DEFAULT_VIDEO_ENV` chooses which world's frames are *written* and
@@ -72,7 +72,7 @@ RECORDED_DATA_TYPES: tuple[str, ...] = ("rgb",)
 
 A video is rgb. The camera tier also renders depth, and depth is deliberately not here: it is a value per pixel that a
 dataset wants and a codec destroys, so it is read through
-:func:`hardware.sensors.camera.frames_from_sensor` by whoever wants a number rather than a picture.
+:func:`sensetwin.sensors.camera.frames_from_sensor` by whoever wants a number rather than a picture.
 """
 
 
@@ -81,7 +81,7 @@ def mp4_writer(path: Path, fps: float) -> Any:
 
     ``macro_block_size=1`` is the writer's own default turned off, and it is load-bearing rather than tidy: the default
     takes each frame up to a multiple of 16 and **resamples** it, which is how a 960x540 recording once came back as
-    960x544 with its seam four columns out (`docs/07-visualization` §8). It is the setting `tools/render_video.py`,
+    960x544 with its seam four columns out (`docs/architecture.md`). It is the setting `tools/render_video.py`,
     `visualization.video.CameraRecorder` and `tools/track_from_recording.py` all write with, which is why it is public:
     three callers with one writer's own trap in common should not each carry a copy of the fix.
 
@@ -106,7 +106,7 @@ def panel_frame(
 
     One row's frames are one picture of one instant, and they are not all the same size: a camera's frame is its mount's
     resolution (480x270 on the shipped task) and a pad's is the ray cast its own renderer makes on the pad's own grid
-    (64x64), which a run records beside the cameras' (`docs/04-hardware` §14.6). Concatenating them as they come cannot
+    (64x64), which a run records beside the cameras' (`docs/sensors_and_calibration.md`). Concatenating them as they come cannot
     join them at all, so the **tallest** frame sets the panel's height and a shorter one is drawn at the largest **whole
     number** of panel pixels per frame pixel that fits — ``height // frame height`` — and centred on the background.
 

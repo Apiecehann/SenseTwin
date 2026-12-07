@@ -220,7 +220,7 @@ Subspace SVD probing, cross-sensor (`GelSight Mini ↔ XenseWS`) Linear CKA & Mu
 
 ```text
 SenseTwin/
-├── sensetwin/          # Core library: sim/ | robots/ | sensors/ | envs/ (sim2real_bench, sonic_bench) | learning/ (policies, scaling)
+├── sensetwin/          # Core library: runtime/ | sim/ | content/ | robots/ | sensors/ | envs/ | learning/ | config/ | assets/ | runs/ | math/
 ├── scripts/            # CLI: setup_env.py, bench.py, collect.py, train.py, eval.py, eval_scaling.py, deploy_real.py
 ├── configs/            # Policy (ACT / DP / DP3 / ODE / VLA-WAM), sensor, and task YAML presets
 ├── assets/             # FR3 & ALOHA 2 meshes, tactile optical LUTs, and SonicBench 91-scene solver drivers
@@ -232,7 +232,7 @@ SenseTwin/
 - **[Installation Guide](docs/installation.md)** — Driver prerequisites, `uv` environment setup, and asset fetching.
 - **[Multisensory Physics & Calibration](docs/sensors_and_calibration.md)** — 2D multi-lens optics, RealSense 3D point clouds & voxels, GelSight Mini & XenseWS optical LUTs, and streaming contact audio.
 - **[Multimodal Encoder Analysis](docs/encoder_analysis.md)** — Representation probing, CKA / Mutual $k$-NN alignment, and AJIVE modality scaling across vision, 3D, tactile, and audio encoders.
-- **[System Architecture](docs/architecture.md)** — Five-layer package structure (`sim`, `robots`, `sensors`, `envs`, `learning`).
+- **[System Architecture](docs/architecture.md)** - Module ownership, dependency direction, and execution flow.
 - **[Usage & Dataset Schema](docs/usage_and_data.md)** — Python `env` API, CLI reference, HDF5 / Zarr / LeRobot export, and multimodal policy configs.
 - **[Adding Custom Tasks & Robots](docs/extending.md)** — Registering new tasks, robot profiles, and policy encoders, plus **[Sim-to-Real Deployment](real_world/README.md)**.
 - **[Policy Models](docs/learning/policies/README.md)** - Local policy families and the remote OpenPI Pi0.5 contract.

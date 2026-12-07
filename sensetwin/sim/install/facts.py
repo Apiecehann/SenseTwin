@@ -51,7 +51,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
-import sensetwin.sim.stack_compat as _compat
 from sensetwin.sim.install.install_policy import machine_pin
 from sensetwin.sim.install.pins import PYTHON, Feature, Pin, Tier, declared_paths, declared_pins, editable_path, pin_for, pins_of_path
 

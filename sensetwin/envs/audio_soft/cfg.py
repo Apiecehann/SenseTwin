@@ -1,6 +1,6 @@
 """Deformable specimens in the shared Franka scene (tasks §17.5)."""
 
-from sensetwin.sim.backends import configclass, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, warp_mdp, AssetBaseCfg, ColouredCuboidCfg, CollisionPropertiesCfg
+from sensetwin.sim.backends import configclass, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, warp_mdp, AssetBaseCfg, ColouredCuboidCfg, UsdPhysicsCollisionCfg
 from sensetwin.sensors.tactile.backends.newton_audio_soft import CLIP_MODES
 from sensetwin.envs.audio_physical.cfg import AudioPhysicalCfg, AudioSceneCfg, ObservationsCfg, box
 from sensetwin.envs.cfg import TaskMetaCfg, EpisodeCfg
@@ -85,7 +85,7 @@ class SoftCfg(AudioPhysicalCfg):
                         prim_path=f"{{ENV_REGEX_NS}}/SheetClamp_{name}",
                         spawn=ColouredCuboidCfg(
                             size=(0.012, 0.236, 0.012),
-                            collision_props=CollisionPropertiesCfg(),
+                            collision_props=UsdPhysicsCollisionCfg(),
                             display_color=(0.35, 0.38, 0.4),
                         ),
                         init_state=AssetBaseCfg.InitialStateCfg(pos=(x, 0.088, 0.026)),
@@ -103,13 +103,13 @@ class SoftCfg(AudioPhysicalCfg):
                         prim_path=f"{{ENV_REGEX_NS}}/Latch_{name}",
                         spawn=ColouredCuboidCfg(
                             size=size,
-                            collision_props=CollisionPropertiesCfg(),
+                            collision_props=UsdPhysicsCollisionCfg(),
                             display_color=(0.35, 0.38, 0.4),
                         ),
                         init_state=AssetBaseCfg.InitialStateCfg(pos=position),
                     ),
                 )
-        from sensetwin.sensors.tactile.backends.newton_audio_soft import configure
+        from sensetwin.sensors.tactile.backends.newton_audio_coupler import configure
 
         self.sim.physics = configure(
             self.sim.physics, iterations=48 if self.interaction == "latch" else 12

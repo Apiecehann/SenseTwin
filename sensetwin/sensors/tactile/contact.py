@@ -48,7 +48,9 @@ FINGER_BODY_EXPR: str = "panda_.*finger"
 
 Deliberately *not* the joint expression ``panda_finger.*``: this one is matched against body names, and the two
 expressions happen to select the same two objects for this robot — an accident that stops being true the moment an
-asset names its finger joints differently from its finger links.
+asset names its finger joints differently from its finger links. It is a regular expression wherever it is used, both
+against the body names a task resolves and against the full prim paths the contact sensor selects
+(:func:`body_contact_cfg`).
 """
 
 FINGER_BODIES: tuple[str, ...] = ("panda_leftfinger", "panda_rightfinger")
@@ -85,8 +87,16 @@ def body_contact_cfg(
 ) -> ContactSensorCfg:
     """Returns a contact sensor config for one body expression.
 
+    The sensor's prim path is the robot's, then **any depth**, then the expression:
+    ``{ENV}/Robot/.*panda_hand``. That is what a body expression has to be here rather than a fixed path, because the
+    sensor matches the regex against the bodies' **full prim paths** and an asset is free to nest its links (the flat
+    Panda mounts every link under the previous one, so its palm is ``.../Robot/Geometry/panda_link0/.../panda_hand``
+    while the Legacy asset's was ``.../Robot/panda_hand``). Upstream matches with ``re.fullmatch``, so the leading
+    ``.*`` widens the path without weakening the *name*: ``panda_hand`` still selects the palm alone and not the jaws
+    that hang beneath it.
+
     Args:
-        body_expr: Name expression for the sensing bodies, relative to the robot prim.
+        body_expr: Name expression for the sensing bodies, relative to the robot prim at any depth.
         robot_prim_path: Prim path of the robot, before the ``{ENV_REGEX_NS}`` expansion.
         history_length: Frames of force history to keep [-]. ``0`` keeps the sensor stateless, which is what an
             observation term wants: a history buffer is a second, silently different observation surface.
@@ -99,7 +109,7 @@ def body_contact_cfg(
         The sensor config, ready to be placed in a scene.
     """
     return ContactSensorCfg(
-        prim_path=f"{robot_prim_path}/{body_expr}",
+        prim_path=f"{robot_prim_path}/.*{body_expr}",
         update_period=float(update_period),
         history_length=int(history_length),
         track_air_time=False,
@@ -174,15 +184,15 @@ def hand_contact_cfg(
 class ContactKind(SensorKind):
     """The contact kind: a sensor whose entry is the **body expression** it senses, and which offers no role.
 
-    The row :func:`hardware.sensors.kinds.sensor_kind` hands back for ``kind: contact``. It is the kind that makes the
+    The row :func:`sensetwin.sensors.kinds.sensor_kind` hands back for ``kind: contact``. It is the kind that makes the
     registry a mechanism rather than a camera special case, and it is the *second* one on purpose: a further kind adds a
-    row here, a field set in :mod:`hardware.sensors.kinds`, and nothing anywhere else.
+    row here, a field set in :mod:`sensetwin.sensors.kinds`, and nothing anywhere else.
 
     **It offers no roles**, and that is the kind's own statement rather than an omission: a jaw reading is not a picture
     a study may decline. The controller's grip check reads it — the difference between "the jaws closed on the cup" and
     "the jaws closed on empty space next to it" has no other signature — so a contact sensor is built because it was
     declared, and a role stated for one is refused by name
-    (:meth:`hardware.sensors.kinds.SensorCfg.__post_init__`).
+    (:meth:`sensetwin.sensors.kinds.SensorCfg.__post_init__`).
     """
 
     name = "contact"
@@ -194,7 +204,7 @@ class ContactKind(SensorKind):
 
         A contact sensor has no prefix to add — the entity *is* the name, which is what a reader asks the scene for
         (``env.scene["hand_contact"]``) — and the name has already been checked as a name by
-        :meth:`hardware.sensors.kinds.SensorCfg.__post_init__`.
+        :meth:`sensetwin.sensors.kinds.SensorCfg.__post_init__`.
         """
         return name
 

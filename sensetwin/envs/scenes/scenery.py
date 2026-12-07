@@ -1,4 +1,4 @@
-"""Optional stage scenery, selected by name (docs/02-tasks §14)."""
+"""Optional stage scenery, selected by name (docs/envs/scenes.md)."""
 
 from sensetwin.assets.cache import cache_root
 from sensetwin.assets.registry import require
@@ -89,16 +89,9 @@ def install_scenery(env):
 
 
 def refresh_scenery(env):
-    from sensetwin.sensors.vision.camera import camera_entity_name
+    from sensetwin.sensors.vision.stage_reload import refresh_stage_views
 
-    context = env.scene.sim.render_context
-    for view in env.cfg.sensors.views:
-        sensor = env.scene[camera_entity_name(view)]
-        renderer = context.get_renderer(sensor.cfg.renderer_cfg)
-        invalidate = getattr(renderer, "invalidate_stage", None)
-        if invalidate is not None:
-            invalidate()
-    context.reset_transform_cadence()
+    refresh_stage_views(env)
 
 
 def draw_scenery(env, generator, worlds):

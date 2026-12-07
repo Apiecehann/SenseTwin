@@ -1,4 +1,4 @@
-"""Robot names, mounting paths and articulation assembly (docs/04-hardware §2)."""
+"""Robot names, mounting paths and articulation assembly (docs/sim/physics.md)."""
 
 from __future__ import annotations
 
@@ -97,7 +97,7 @@ class RobotProfile:
         from sensetwin.assets.cache import cache_root
         from sensetwin.assets.registry import require, franka_usd_path
         from sensetwin.sim.backends import ArticulationCfg, ImplicitActuatorCfg, UsdFileCfg
-        from sensetwin.sim.backends import RigidBodyPropertiesCfg, MujocoRigidBodyPropertiesCfg
+        from sensetwin.sim.backends import UsdPhysicsRigidBodyCfg, MujocoRigidBodyPropertiesCfg
 
         if not self.asset_set and self.gripper_kind == "panda":
             factory = franka_panda_scripted_cfg if scripted else franka_panda_cfg
@@ -140,7 +140,7 @@ class RobotProfile:
                 rigid_props=(
                     MujocoRigidBodyPropertiesCfg(gravcomp=1.0)
                     if gravity_compensated
-                    else RigidBodyPropertiesCfg()
+                    else UsdPhysicsRigidBodyCfg()
                 ),
             ),
             init_state=ArticulationCfg.InitialStateCfg(joint_pos=init_joints),

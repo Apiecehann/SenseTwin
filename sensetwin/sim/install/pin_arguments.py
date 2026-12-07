@@ -33,15 +33,15 @@ def application_note(pin: Pin) -> str:
     """
     return (
         f"download a standalone Isaac Sim release and point {pin.app} at it, which is what makes the {pin.path!r} "
-        f"rendering path usable: this framework does not install the app (deps.app, docs/01-dependencies §11)"
+        f"rendering path usable: this framework does not install the app (deps.app, docs/sim/README.md)"
     )
 
 
 def requirement_for(pin: Pin) -> str:
-    """Returns the requirement string a version check reads, e.g. ``"newton==1.6.0"``.
+    """Returns the requirement string a version check reads, e.g. ``"newton==1.6.1"``.
 
     Deliberately built from ``dist`` and ``specifier`` and not from ``extras``: an extra says what to *install* and
-    says nothing about which version is acceptable, so ``newton[sim]==1.6.0`` checks as ``newton==1.6.0``.
+    says nothing about which version is acceptable, so ``newton[sim]==1.6.1`` checks as ``newton==1.6.1``.
 
     Args:
         pin: The pin.
@@ -67,15 +67,15 @@ def extra_suffix(pin: Pin) -> str:
 def install_argument(pin: Pin) -> list[str]:
     """Returns the argument list that installs or upgrades one pin, without the leading ``uv pip install``.
 
-    The extras are part of the name, and on an editable path the same syntax applies — **measured** with uv:
-    ``uv pip install -e "<path>[all]"`` resolves the extra's own requirements. That matters for ``isaaclab_newton``,
-    whose every requirement is behind ``all``, so an editable install without the extra brings no Newton at all.
+    Extras are part of the name, and on an editable path the same syntax applies — **measured** with uv:
+    ``uv pip install -e "<path>[extra]"`` resolves that extra's requirements. A pin declares extras only when the
+    vendored package still exposes them; IsaacLab v3 centralizes its third-party requirements in the workspace root.
 
     Args:
         pin: The pin.
 
     Returns:
-        Arguments for the installer, e.g. ``["newton[sim]==1.6.0"]`` or ``["-e", "<root>/thrid-party/..."]``.
+        Arguments for the installer, e.g. ``["newton[sim]==1.6.1"]`` or ``["-e", "<root>/thrid-party/..."]``.
     """
     if pin.editable:
         return ["-e", f"{editable_path(pin)}{extra_suffix(pin)}"]

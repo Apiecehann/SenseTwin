@@ -15,7 +15,7 @@ visibility``, which the shading pass multiplies into the albedo; there is no per
 the tracer. A rig therefore expresses *level* by **how many lights are on**, and a spot's strength is its **distance**
 (the falloff is ``1 / (1 + 0.02 d^2)``, so only a light metres away is dimmer than one overhead). Two lights on one
 surface add and clip: the shipped scene reads a cup's lit face at **124** of 255 and the same face under a lamp is
-**255**, which is why the rig ``docs/02-tasks`` §10 ships has one light on.
+**255**, which is why the rig ``docs/envs/appearance.md`` ships has one light on.
 
 **The five arrays are public fields of the render context and are re-read on every frame** — ``lights_active``,
 ``lights_type``, ``lights_cast_shadow``, ``lights_position``, ``lights_orientation`` — and the shading kernel loops
@@ -35,7 +35,7 @@ over: the objects of ``cup_spawn_mode="cube"`` and ``"proxy"`` are primitives th
 reference cup — the one mode whose painted objects are **meshes** — every cup mesh arrives with ``uvs is None`` and
 ``texture is None``, so the context's ``texture_data`` holds no entry at all. A shape's surface here **is** therefore its
 per-shape colour (``model.shape_color``) — the reference cup's own colour included — which :mod:`deps.visual` authors at
-spawn and this module rewrites per episode. See ``docs/04-hardware`` §9 for the measurement, and for the one route that
+ spawn and this module rewrites per episode. See ``docs/envs/appearance.md`` for the measurement, and for the one route that
 would carry a texture: a converted model file's mesh, which does have UVs.
 
 **The light array is scene-wide and the colour array is not.** ``lights_*`` holds one entry per light for the whole
@@ -58,11 +58,11 @@ term is deliberately not in that number: its falloff varies across a ball tens o
 ``1 / (1 + 0.02 d^2)`` is under 2 %, which is the size of the error a spot rig leaves.
 
 **This file is the face of a split, and every name the siblings define is re-exported here.** What an appearance is
-*stated as* — the constants and the five dataclasses — is in :mod:`hardware.sensors.appearance_state`; reaching the
-tracer state behind a camera is in :mod:`hardware.sensors.appearance_resolve`; the built model's rows, and the paint
-written into them, are in :mod:`hardware.sensors.appearance_rows`; the light rig and the sky are in
-:mod:`hardware.sensors.appearance_light`; and the maps and the texture table are in
-:mod:`hardware.sensors.appearance_map`. A re-exported name is a copy, so a constant a caller assigns at runtime must
+*stated as* — the constants and the five dataclasses — is in :mod:`sensetwin.sensors.appearance_state`; reaching the
+tracer state behind a camera is in :mod:`sensetwin.sensors.appearance_resolve`; the built model's rows, and the paint
+written into them, are in :mod:`sensetwin.sensors.appearance_rows`; the light rig and the sky are in
+:mod:`sensetwin.sensors.appearance_light`; and the maps and the texture table are in
+:mod:`sensetwin.sensors.appearance_map`. A re-exported name is a copy, so a constant a caller assigns at runtime must
 be assigned on the module whose code *reads* it.
 """
 

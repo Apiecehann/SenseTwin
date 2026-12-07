@@ -1,6 +1,6 @@
 """The sensor block a run declares, and the lens a camera prim can state exactly.
 
-:class:`SensorsCfg` is the one place a sensor is defined (`docs/02-tasks` §13): the entries a run carries, the
+:class:`SensorsCfg` is the one place a sensor is defined (`docs/envs/README.md`): the entries a run carries, the
 run-wide statements that resolve against them, and the reads the environment, the scene builder and the recording go
 through. It is separate from :mod:`tasks.cfg_cameras` because the entries are the statements a sheet makes, while the
 observation group there is the MDP-facing shape they derive.
@@ -27,8 +27,8 @@ from sensetwin.envs.mdp.cameras import camera_frames
 class SensorsCfg:
     """Every sensor a run carries: one entry each, each naming its own kind and stating what it is.
 
-    **This is the one place a sensor is defined** (`docs/02-tasks` §13). An entry is a
-    :class:`hardware.sensors.kinds.SensorCfg` — its own name, the kind it is, the role this run gives it, and the fields
+    **This is the one place a sensor is defined** (`docs/envs/README.md`). An entry is a
+    :class:`sensetwin.sensors.kinds.SensorCfg` — its own name, the kind it is, the role this run gives it, and the fields
     that kind declares — and this block is the list of them plus the statements that are *run-wide* rather than per
     sensor: the backend a camera whose entry names none renders with, and a lens stated for every camera at once.
 
@@ -44,12 +44,12 @@ class SensorsCfg:
     Attributes:
         entries: One entry per sensor, in the order the run carries them [-]: the panel order of a recording and the
             axis order of the observation group. Each entry's own fields and refusals are
-            :class:`hardware.sensors.kinds.SensorCfg`'s.
+            :class:`sensetwin.sensors.kinds.SensorCfg`'s.
         renderer: The backend a declared camera renders with **when its own entry names none**, one of
-            :data:`hardware.sensors.renderers.RENDERER_TYPES`. A default rather than the run's single answer: a camera
+            :data:`sensetwin.sensors.renderers.RENDERER_TYPES`. A default rather than the run's single answer: a camera
             entry's own ``renderer`` field wins for that camera, which is the same resolution this block's lens fallback
             takes below — so one run draws one view with the tracer and another with the RTX backend, in one process,
-            each view shaded by its own renderer (``docs/04-hardware`` §10). What that costs is stated there: two
+            each view shaded by its own renderer (``docs/sensors_and_calibration.md``). What that costs is stated there: two
             backends live at once, and the appearance a camera's backend does not read is refused rather than ignored.
         projection: The projection a camera whose entry states none is drawn through, or ``None``. This is the *fallback*
             half of the lens, not an override: an entry states its whole mount, so an entry that states a projection is
@@ -62,7 +62,7 @@ class SensorsCfg:
         pad_coupling: How a run's gel pads are coupled to the rigid solve [-], one of
             :data:`deps.newton_pad.PAD_COUPLINGS`. Read only when this block declares a pad, and the one field here that
             is *physics* rather than a sensor: a pad is a soft body, so declaring one already decides the solver, and this
-            decides how the two halves of that solver meet (`docs/04-hardware` §14.7). **Defaults to the proxy route**, so
+            decides how the two halves of that solver meet (`docs/sim/physics.md`). **Defaults to the proxy route**, so
             a sheet that says nothing runs the coupling whose body force is the one its own solve applied; a study states
             ``"coupled"`` to put the reaction kernel back in the graph.
     """
@@ -111,7 +111,7 @@ class SensorsCfg:
         refused by the kind that knows what those fields mean.
 
         Raises:
-            ValueError: If a tactile entry is incomplete, from :func:`hardware.sensors.tactile.pad_spec`.
+            ValueError: If a tactile entry is incomplete, from :func:`sensetwin.sensors.tactile.pad_spec`.
         """
         return tuple(pad_spec(entry) for entry in self.pad_entries())
 
@@ -151,7 +151,7 @@ class SensorsCfg:
         """The camera names this run carries, in panel order [-].
 
         The word the recording, the spec and every frame reader already address: the first name is the leftmost panel of
-        a recording (``hardware.sensors.camera.camera_entity_name``).
+        a recording (``sensetwin.sensors.camera.camera_entity_name``).
         """
         return tuple(entry.name for entry in self.camera_entries())
 
@@ -181,12 +181,27 @@ class SensorsCfg:
         """Returns the mounts this block describes, resolved through the camera tier.
 
         Public because the scene and the environment both need them and both go through
-        :func:`hardware.sensors.camera.camera_mounts` anyway: this is that call with this block's own fields, so a caller
+        :func:`sensetwin.sensors.camera.camera_mounts` anyway: this is that call with this block's own fields, so a caller
         that resolves the mounts itself cannot disagree with this config's own validation about what they are — and an
         entry that leaves a field of its mount out, a lens the tier cannot draw, or a placement that describes no camera
         is refused here as well as there.
         """
         return camera_mounts(self.camera_entries(), projection=self.projection, fov_deg=self.fov_deg)
+
+    def isp_requested(self) -> bool:
+        """Return whether any declared camera enables PPISP."""
+        return any(
+            entry.isp is not None and entry.isp != ""
+            for entry in self.camera_entries()
+        )
+
+    def hdr_views(self) -> tuple[str, ...]:
+        """Return camera names whose optional HDR diagnostic is enabled."""
+        return tuple(
+            entry.name
+            for entry in self.camera_entries()
+            if bool(entry.record_hdr)
+        )
 
     def observation(self, modality: str = "rgb") -> CameraObsCfg | None:
         """Returns the observation group this block declares, or ``None`` when it observes no camera.
@@ -280,7 +295,7 @@ class SensorsCfg:
         backend's name: the entry's ``renderer`` where it states one and :attr:`renderer` otherwise, which is how the
         block's ``projection``/``fov_deg`` already resolve against an entry's own. The spec says how a stated lens
         reaches the backend and whether an appearance applies, so the scene builder and the environment read a fact here
-        rather than testing the name themselves (``docs/04-hardware`` §10).
+        rather than testing the name themselves (``docs/sensors_and_calibration.md``).
 
         Args:
             view: The camera's name, one of :attr:`views`.
@@ -323,8 +338,8 @@ class SensorsCfg:
 
         **Every** distinct path, because a run whose cameras name different backends draws with both: ``renderer: ovrtx``
         on one entry is a task's statement and ``--renderers ovrtx`` is a machine's, while
-        :attr:`hardware.sensors.renderers.RendererSpec.path` is what makes them the same word
-        (``docs/01-dependencies`` §11). A run hands this to the dependency seam so that the paths it is about to draw
+        :attr:`sensetwin.sensors.renderers.RendererSpec.path` is what makes them the same word
+        (``docs/installation.md``). A run hands this to the dependency seam so that the paths it is about to draw
         with are the paths the seam judges and repairs, and a run that renders with the Warp tracer names none — its
         runtime rides with the stack, so there is no path for a machine to choose.
         """
@@ -336,12 +351,12 @@ class SensorsCfg:
         The question the scene builder asks of the *set* rather than of one name: an appearance is the tracer's light
         arrays and model colour rows or the stage's own prims and materials, and a run whose cameras name different
         backends has **both** mechanisms live — each written for the cameras that read it, so no view is drawn with an
-        appearance nobody wrote (``docs/04-hardware`` §9.1, §10). Empty for a mechanism no camera of this run reads,
+        appearance nobody wrote (``docs/sensors_and_calibration.md``). Empty for a mechanism no camera of this run reads,
         which is what leaves a single-backend run's scene exactly what it was.
 
         Args:
-            appearance: One of :data:`hardware.sensors.renderers.APPEARANCE_TRACER`,
-                :data:`~hardware.sensors.renderers.APPEARANCE_STAGE` or ``""``.
+            appearance: One of :data:`sensetwin.sensors.renderers.APPEARANCE_TRACER`,
+                :data:`~sensetwin.sensors.renderers.APPEARANCE_STAGE` or ``""``.
         """
         return tuple(view for view in self.views if self.backend_of(view).draws_appearance == str(appearance))
 
@@ -349,7 +364,7 @@ class SensorsCfg:
         """Returns the cameras whose backend draws no appearance this tier writes [-], in panel order.
 
         The other half of the pair, and the one a stated rig, paint or sky is refused against: a backend whose spec
-        names :data:`~hardware.sensors.renderers.APPEARANCE_NONE` shades from the USD's own materials and lights without
+        names :data:`~sensetwin.sensors.renderers.APPEARANCE_NONE` shades from the USD's own materials and lights without
         this tier authoring any of them, so an appearance beside it is a statement that would never land. **Per view**
         rather than per run, because the cameras need not agree: the same block may draw one view through the tracer,
         where the rig and the paint are written, and another through a backend that reads neither.
@@ -360,12 +375,12 @@ class SensorsCfg:
         """Returns the lens statements some camera's backend cannot honour, each naming the camera [-].
 
         Not a validation of the *fields* — each is legal on its own — but of the pair: a lens reaches a backend by one of
-        the routes its spec names, and a backend whose route is :data:`~hardware.sensors.renderers.LENS_NONE` reads the
+        the routes its spec names, and a backend whose route is :data:`~sensetwin.sensors.renderers.LENS_NONE` reads the
         camera prim, which can state a focal length over an aperture and nothing else. So what such a backend cannot
         honour is a lens that is not a centred ideal pinhole: the run-wide re-lens for a camera whose entry leaves those
         fields out, and any entry whose own lens is a projection the prim has no schema for, a distortion, or an angular
         limit. A camera whose entry states an ideal pinhole is *not* reported, which is what keeps a prim-reading backend
-        usable at all (``docs/04-hardware`` §11). **Per camera**, because the backends need not agree: one view may be a
+        usable at all (``docs/sensors_and_calibration.md``). **Per camera**, because the backends need not agree: one view may be a
         fisheye tracer frame while another is refused for the same statement.
         Returned rather than raised so the task config can say what else it knows in one message instead of this method
         inventing a second voice.
@@ -433,12 +448,12 @@ class SensorsCfg:
 
         What ``--camera-observe`` means to a task config, and the mirror of :meth:`state_lens`. :attr:`observe` is
         *derived* from the entries' roles, so a caller that states an observation set is re-roling the camera entries —
-        the named ones to :data:`~hardware.sensors.kinds.ROLE_OBSERVE` and every other camera to
-        :data:`~hardware.sensors.kinds.ROLE_RECORD` — while the entries of a kind that offers no role are left exactly as
+        the named ones to :data:`~sensetwin.sensors.kinds.ROLE_OBSERVE` and every other camera to
+        :data:`~sensetwin.sensors.kinds.ROLE_RECORD` — while the entries of a kind that offers no role are left exactly as
         they are, because a contact sensor is not an observation a study may decline.
 
         **The axis order is the entries' order**, which is also the panel order: one list holds both, so a caller that
-        wants a different axis order states the entries in that order (`docs/02-tasks` §13).
+        wants a different axis order states the entries in that order (`docs/envs/README.md`).
 
         Args:
             names: The cameras whose frames enter the MDP. A name this run does not carry is refused rather than
@@ -465,17 +480,17 @@ class SensorsCfg:
         """Keeps, orders and re-roles the entries a study's role file names, in place.
 
         What a role file means to a task config, and the one implementation of it
-        (:meth:`hardware.sensors.views.ViewsConfigFile.apply`). The sensors whose kind offers roles are kept in the
+        (:meth:`sensetwin.sensors.views.ViewsConfigFile.apply`). The sensors whose kind offers roles are kept in the
         file's order with the role it states; a sensor whose kind offers none is left exactly as the task declared it,
         because the file has no statement to make about one — it is built, and it is first in the list so that the
         *camera* order, which is panel order, is the study's own.
 
         Args:
             roles: The role file's entries, each naming a sensor and the role it plays; see
-                :class:`hardware.sensors.views.ViewRoleCfg`.
+                :class:`sensetwin.sensors.views.ViewRoleCfg`.
 
         Raises:
-            ValueError: If an entry is refused by :class:`hardware.sensors.kinds.SensorCfg` — a role the kind does not
+            ValueError: If an entry is refused by :class:`sensetwin.sensors.kinds.SensorCfg` — a role the kind does not
                 offer is the one that can happen here, and it is refused with the kind's own roles named.
         """
         chosen: list[SensorCfg] = []
@@ -506,7 +521,7 @@ def _ideal_pinhole(entry: SensorCfg) -> bool:
 
     A prim states a focal length over an aperture and nothing else, so the lenses it *is* are the centred ideal
     pinholes: a projection the prim has no schema for, a Brown-Conrady or Kannala-Brandt distortion, and an angular
-    limit are each a statement a prim cannot carry (`docs/04-hardware` §11). Asked of an *entry* rather than of a
+    limit are each a statement a prim cannot carry (`docs/sensors_and_calibration.md`). Asked of an *entry* rather than of a
     resolved mount because the run-wide statement is not part of it — an entry that states an ideal pinhole is one a
     prim-reading backend can be given whatever the run says about every camera at once.
     """

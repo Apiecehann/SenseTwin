@@ -2,7 +2,7 @@
 
 import torch
 import warp as wp
-from sensetwin.sim.backends import configclass, generic_io_descriptor_warp, warp_capturable, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, RigidObjectCfg, UsdFileCfg, RigidBodyPropertiesCfg
+from sensetwin.sim.backends import configclass, generic_io_descriptor_warp, warp_capturable, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, RigidObjectCfg, UsdFileCfg, UsdPhysicsRigidBodyCfg
 from sensetwin.envs.audio_physical.cfg import TapCfg as BaseTapCfg, ObservationsCfg
 from sensetwin.envs.audio_physical.env import AudioPhysicalEnv
 from sensetwin.envs.audio_physical.mdp import geometry, audio_state
@@ -95,7 +95,7 @@ class TapCfg(BaseTapCfg):
         self.scene.support = RigidObjectCfg(prim_path="{ENV_REGEX_NS}/AudioSupport",
             spawn=UsdFileCfg(usd_path=paths[1]), init_state=RigidObjectCfg.InitialStateCfg(pos=BOARD_POSITION))
         self.scene.tap_fixture = RigidObjectCfg(prim_path="{ENV_REGEX_NS}/TapFixture",
-            spawn=UsdFileCfg(usd_path=paths[2], rigid_props=RigidBodyPropertiesCfg(kinematic_enabled=True)),
+            spawn=UsdFileCfg(usd_path=paths[2], rigid_props=UsdPhysicsRigidBodyCfg(kinematic_enabled=True)),
             init_state=RigidObjectCfg.InitialStateCfg(pos=(0.5, 0.1, 0.0)))
         self.meta.version = "0.2.0"
         self.support_half_height = 0.009

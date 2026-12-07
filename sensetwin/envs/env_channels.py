@@ -127,7 +127,7 @@ class _Channels(_EefChannels):
         if CONTACT_SENSOR not in self.scene.keys():
             raise RuntimeError(
                 "the scene has no contact sensor: the task config's sensor block declares no contact entry, and a "
-                "sensor a config does not declare does not exist (`docs/02-tasks` §13) — add one "
+                "sensor a config does not declare does not exist (`docs/envs/README.md`) — add one "
                 "(`{name: contact, kind: contact, bodies: 'panda_.*finger'}`)"
             )
         forces = self.scene[CONTACT_SENSOR].data.net_forces_w
@@ -156,7 +156,7 @@ class _Channels(_EefChannels):
         pad is what touches the object, and no contact sensor reports a pad** — the contact is a particle interaction and
         the pad's own articulation does not collide with the object at all (§14.5), so a jaw carrying one reads **0.00 N**
         on the object it is pressing. What a pad can report is its own deformation, which is
-        :func:`hardware.sensors.tactile.pad_press`: the deepest displacement of its coat along the pad's thickness.
+        :func:`sensetwin.sensors.tactile.pad_press`: the deepest displacement of its coat along the pad's thickness.
 
         One column per tactile entry, **in the order the config declares them**, and ``None`` for a run whose sensors
         block declares no pad at all — a shape rather than an empty tensor, because a task with no pads has no pad channel
@@ -192,7 +192,7 @@ class _Channels(_EefChannels):
         if HAND_CONTACT_SENSOR not in self.scene.keys():
             raise RuntimeError(
                 "the scene has no hand contact sensor: the task config's sensor block declares no such entry — add "
-                "`{name: hand_contact, kind: contact, bodies: panda_hand}` (`docs/02-tasks` §13)"
+                "`{name: hand_contact, kind: contact, bodies: panda_hand}` (`docs/envs/README.md`)"
             )
         forces = self.scene[HAND_CONTACT_SENSOR].data.net_forces_w
         if forces is None:

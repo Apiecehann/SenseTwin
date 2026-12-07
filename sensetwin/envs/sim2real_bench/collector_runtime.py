@@ -161,7 +161,13 @@ def _run_attempt(
         )
         if diverged:
             break
-    success, metrics = _outcome(env, task, ctx, diverged)
+    success, metrics = _outcome(
+        env,
+        task,
+        ctx,
+        diverged,
+        controller,
+    )
     return {
         "success": bool(success),
         "metrics": metrics,
@@ -227,7 +233,7 @@ def _controller_step(controller: Any, ctx: Any) -> bool:
         if is_divergence(error):
             return True
         raise
-    return False
+    return bool(getattr(controller, "failed", False))
 
 
 def _capture_after_step(
@@ -265,7 +271,15 @@ def _outcome(
     task: Any,
     ctx: Any,
     diverged: bool,
+    controller: Any,
 ) -> tuple[bool, dict[str, Any]]:
+    if getattr(controller, "failed", False):
+        return False, {
+            "controller_failed": True,
+            "reason": str(controller.failure),
+            "step": int(ctx.step_idx),
+            "phase": str(ctx.phase),
+        }
     if diverged:
         return False, {
             "sim_diverged": True,

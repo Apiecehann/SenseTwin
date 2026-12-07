@@ -1,7 +1,7 @@
 """A lens' arithmetic: the mode's map from an angle to a radius, its inverse, and the field of view they imply.
 
 ``project`` and ``unproject`` are the two directions every renderer here goes through, and the field-of-view arithmetic
-is the same map read at the frame's own edges. It is a mixin of :class:`~hardware.sensors.lens_model.LensModel` rather
+is the same map read at the frame's own edges. It is a mixin of :class:`~sensetwin.sensors.lens_model.LensModel` rather
 than a module of functions because every answer is a statement about *this* lens — its mode, its distortion and its
 domain.
 """
@@ -95,7 +95,7 @@ class _LensProjection:
 
         Public because it is a statement about the lens and not about the projection: a sensor whose corner reaches
         past this radius has pixels the lens has no ray for, which is a question a renderer asks (see
-        :func:`hardware.sensors.rays.limitation`) and the lens can answer.
+        :func:`sensetwin.sensors.rays.limitation`) and the lens can answer.
         """
         angles = np.linspace(0.0, math.radians(self.domain_deg), 1001)
         radii = self._radius_for_angle(angles) * self.distortion.radial_scale(angles)

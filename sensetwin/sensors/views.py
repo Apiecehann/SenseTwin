@@ -2,12 +2,12 @@
 
 ``tools/run_task.py --sensor-config FILE`` takes one statement from a YAML file instead of flags: for every sensor the
 task *declares*, what this run does with it. It is one of the three concern files a run is stated by — the task's is
-:mod:`tasks.config_file` (`docs/02-tasks` §6) and a model's is :mod:`policy.config_file` (`docs/09-policy` §13) — and
-like those it is read by Module 01's settings mechanism (:mod:`deps.settings`, `docs/01-dependencies` §5): a file is a
+:mod:`tasks.config_file` (`docs/envs/README.md`) and a model's is :mod:`policy.config_file` (`docs/learning/policies/README.md`) — and
+like those it is read by Module 01's settings mechanism (:mod:`deps.settings`, `docs/config/README.md`): a file is a
 list of settings, and everything it does not name keeps the value the class declares.
 
 **The task declares a sensor and this file gives it a role.** A sensor's *name*, its *kind* and the fields that kind
-declares are the task config's, one entry in its ``sensors:`` block (`docs/02-tasks` §13). Those are facts about the robot
+declares are the task config's, one entry in its ``sensors:`` block (`docs/envs/README.md`). Those are facts about the robot
 and the scene the task is written as, so they are stated once, with the task. What a *study* decides is which of those
 sensors it carries and what each is for, which is a role, stated by the sensor's own name::
 
@@ -23,8 +23,8 @@ of a recording, and the axis order of the observation group.
 **A kind that offers no role is not this file's business.** The contact sensor's jaw forces are the controller's grip
 check, not a model's input, so a contact sensor is built because it was declared; a role stated for one is refused by name
 rather than dropped. The two roles are the camera kind's, and they are the whole vocabulary
-(:data:`hardware.sensors.kinds.ROLES`): :data:`ROLE_OBSERVE` is a sensor that is built, whose frames are recorded *and*
-enter the MDP as the camera observation group (`docs/02-tasks` §3.5); :data:`ROLE_RECORD` is one that is built and
+(:data:`sensetwin.sensors.kinds.ROLES`): :data:`ROLE_OBSERVE` is a sensor that is built, whose frames are recorded *and*
+enter the MDP as the camera observation group (`docs/envs/README.md`); :data:`ROLE_RECORD` is one that is built and
 recorded and is not an observation — a picture a model does not read is still one a video and an analysis want. A sensor
 that offers a role and that this file does **not** name is one this run does not build, so a wrist-only study is one role
 entry rather than a comment about a line it deleted.
@@ -55,7 +55,7 @@ __all__ = [
 ]
 
 ROLE_FIELDS: tuple[str, ...] = ("sensors",)
-"""The task-config field a stated role lands in [-]: the sensor block (`docs/02-tasks` §13).
+"""The task-config field a stated role lands in [-]: the sensor block (`docs/envs/README.md`).
 
 Named here rather than written out in the runner because "one setting, one home" is checked per *field* and the file's
 word is not the config's: a file states a *role*, and a role is a statement about the task's own sensor entries
@@ -143,7 +143,7 @@ class ViewsConfigFile:
 
         The runner refuses a *role* a task config states and this file states too — one setting has one home — and the
         comparison is per **statement** rather than per field, because the file's word is not the config's: a file states
-        a *role*, and a role lands in the task config's sensor block (`docs/02-tasks` §13). So this is the answer to
+        a *role*, and a role lands in the task config's sensor block (`docs/envs/README.md`). So this is the answer to
         "which config field does this file's statement land in", and it is also the guard for a file that states nothing
         — a file with no ``roles`` key lands in nothing and is not compared at all. What the two files may each state
         without overlapping is the split the shipped pair is: a task sheet states what a sensor *is*

@@ -8,7 +8,7 @@ from typing import Any, Callable
 import numpy as np
 import torch
 
-from sensetwin.sim.backends import RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg
+from sensetwin.sim.backends import UsdPhysicsRigidBodyCfg, RigidObjectCfg, UsdFileCfg
 from sensetwin.envs.kit import contact_material
 
 
@@ -39,15 +39,18 @@ def rigid_cfg(
     linear_damping: float = 0.2,
     angular_damping: float = 0.3,
 ) -> RigidObjectCfg:
+    """A bench object with the USD rigid-body anchor only.
+
+    ``linear_damping`` and ``angular_damping`` stay in the signature because the
+    task definitions state them, but the MuJoCo solver takes per-body damping
+    from its model rather than a spawn schema and never received these values;
+    the retired PhysX fragment carrying them is gone.
+    """
     return RigidObjectCfg(
         prim_path=f"{{ENV_REGEX_NS}}/{prim_name}",
         spawn=UsdFileCfg(
             usd_path=usd_path,
-            rigid_props=RigidBodyPropertiesCfg(
-                kinematic_enabled=kinematic,
-                linear_damping=linear_damping,
-                angular_damping=angular_damping,
-            ),
+            rigid_props=UsdPhysicsRigidBodyCfg(kinematic_enabled=kinematic),
             physics_material=contact_material(),
         ),
         init_state=RigidObjectCfg.InitialStateCfg(pos=pos, rot=rot),
@@ -100,10 +103,7 @@ def _eval_vec(v, ctx) -> torch.Tensor:
 def _eval_rot(r, ctx) -> torch.Tensor | None:
     if r is None:
         return None
-    val = r(ctx) if callable(r) else r
-    if isinstance(val, torch.Tensor):
-        return val.to(device=ctx.device, dtype=torch.float32)
-    return torch.tensor(val, device=ctx.device, dtype=torch.float32)
+    return _eval_vec(r, ctx)
 
 
 def _eval_float(v, ctx) -> float:
@@ -129,27 +129,70 @@ class FrankaWaypoint:
     on_exit: Callable[[Any], None] | None = None
 
 
-class FrankaWaypointController:
-    """Event-driven Cartesian waypoint state machine for Franka+Robotiq."""
+class _WaypointSequence:
+    """Shared phase progression that refuses an unreached waypoint."""
 
-    def __init__(self, waypoints: list[FrankaWaypoint]):
+    def _init_sequence(self, waypoints: list[Any]) -> None:
         self.wps = waypoints
         self.idx = 0
         self.phase_steps = 0
         self.dwell_count = 0
         self.entered = False
+        self.failed = False
+        self.failure: str | None = None
         self.history: list[str] = []
 
+    def _begin_phase(self, wp: Any, ctx: Any) -> None:
+        if self.entered:
+            return
+        self.entered = True
+        self.phase_steps = 0
+        self.dwell_count = 0
+        self.history.append(wp.name)
+        if wp.on_enter is not None:
+            wp.on_enter(ctx)
+
+    def _advance_phase(self, wp: Any, ctx: Any, reached: bool) -> None:
+        if not reached:
+            self._fail_if_timed_out(wp)
+            return
+        self.dwell_count += 1
+        if not self._phase_complete(wp):
+            return
+        self._finish_phase(wp, ctx)
+
+    def _phase_complete(self, wp: Any) -> bool:
+        held = self.dwell_count >= max(1, wp.dwell)
+        return held and self.idx < len(self.wps) - 1
+
+    def _finish_phase(self, wp: Any, ctx: Any) -> None:
+        if wp.on_exit is not None:
+            wp.on_exit(ctx)
+        self.idx += 1
+        self.entered = False
+
+    def _fail_if_timed_out(self, wp: Any) -> None:
+        if self.phase_steps < wp.max_steps:
+            return
+        self.failed = True
+        self.failure = (
+            f"{wp.name} did not reach its target within "
+            f"{wp.max_steps} steps"
+        )
+
+
+class FrankaWaypointController(_WaypointSequence):
+    """Event-driven Cartesian waypoint state machine for Franka+Robotiq."""
+
+    def __init__(self, waypoints: list[FrankaWaypoint]):
+        self._init_sequence(waypoints)
+
     def step(self, ctx):
+        if self.failed:
+            return
         wp = self.wps[min(self.idx, len(self.wps) - 1)]
         ctx.phase = wp.name
-        if not self.entered:
-            self.entered = True
-            self.phase_steps = 0
-            self.dwell_count = 0
-            self.history.append(wp.name)
-            if wp.on_enter is not None:
-                wp.on_enter(ctx)
+        self._begin_phase(wp, ctx)
 
         tgt = _eval_vec(wp.pos, ctx)
         rot = _eval_rot(wp.rot, ctx)
@@ -164,28 +207,26 @@ class FrankaWaypointController:
         if wp.on_step is not None:
             wp.on_step(ctx, self.phase_steps)
 
-        err = float((ctx.servo.tool_pos()[0] - tgt).norm().item())
-        ori_ok = True
-        if wp.ori_tol is not None and rot is not None:
-            ori_err = ctx.servo.ori_err_rad(
-                rot, symmetric_jaws=wp.symmetric_jaws, closing_weight=wp.closing_weight
-            )
-            ori_ok = ori_err <= wp.ori_tol
-        reached = (err <= wp.tol) and ori_ok
+        reached = self._at_target(wp, ctx.servo, tgt, rot)
         self.phase_steps += 1
-        if reached:
-            self.dwell_count += 1
-        elif wp.dwell > 0 and self.phase_steps >= wp.max_steps - wp.dwell:
-            self.dwell_count += 1
+        self._advance_phase(wp, ctx, reached)
 
-        if self.idx < len(self.wps) - 1:
-            done_by_reach = reached and (self.dwell_count >= max(1, wp.dwell))
-            done_by_timeout = self.phase_steps >= wp.max_steps
-            if done_by_reach or done_by_timeout:
-                if wp.on_exit is not None:
-                    wp.on_exit(ctx)
-                self.idx += 1
-                self.entered = False
+    def _at_target(
+        self,
+        wp: Any,
+        servo: Any,
+        tgt: Any,
+        rot: Any,
+    ) -> bool:
+        err = float((servo.tool_pos()[0] - tgt).norm().item())
+        if wp.ori_tol is None or rot is None:
+            return err <= wp.tol
+        ori_err = servo.ori_err_rad(
+            rot,
+            symmetric_jaws=wp.symmetric_jaws,
+            closing_weight=wp.closing_weight,
+        )
+        return err <= wp.tol and ori_err <= wp.ori_tol
 
 
 @dataclass
@@ -209,27 +250,18 @@ class BimanualWaypoint:
     on_exit: Callable[[Any], None] | None = None
 
 
-class BimanualWaypointController:
+class BimanualWaypointController(_WaypointSequence):
     """Synchronized dual-arm Cartesian waypoint state machine for opposing ALOHA ViperX 300S."""
 
     def __init__(self, waypoints: list[BimanualWaypoint]):
-        self.wps = waypoints
-        self.idx = 0
-        self.phase_steps = 0
-        self.dwell_count = 0
-        self.entered = False
-        self.history: list[str] = []
+        self._init_sequence(waypoints)
 
     def step(self, ctx):
+        if self.failed:
+            return
         wp = self.wps[min(self.idx, len(self.wps) - 1)]
         ctx.phase = wp.name
-        if not self.entered:
-            self.entered = True
-            self.phase_steps = 0
-            self.dwell_count = 0
-            self.history.append(wp.name)
-            if wp.on_enter is not None:
-                wp.on_enter(ctx)
+        self._begin_phase(wp, ctx)
 
         lp = _eval_vec(wp.left_pos, ctx)
         lr = _eval_rot(wp.left_rot, ctx)
@@ -253,25 +285,45 @@ class BimanualWaypointController:
         if wp.on_step is not None:
             wp.on_step(ctx, self.phase_steps)
 
-        err_l = float((ctx.servo.left.tool_pos()[0] - lp).norm().item())
-        err_r = float((ctx.servo.right.tool_pos()[0] - rp).norm().item())
-        ori_ok = True
-        if wp.ori_tol is not None:
-            ol = ctx.servo.left.ori_err_rad(lr, symmetric_jaws=wp.symmetric_jaws)
-            orr = ctx.servo.right.ori_err_rad(rr, symmetric_jaws=wp.symmetric_jaws)
-            ori_ok = (ol <= wp.ori_tol) and (orr <= wp.ori_tol)
-        reached = (err_l <= wp.tol) and (err_r <= wp.tol) and ori_ok
+        reached = self._at_target(
+            wp,
+            ctx.servo,
+            lp,
+            rp,
+            lr,
+            rr,
+        )
         self.phase_steps += 1
-        if reached:
-            self.dwell_count += 1
-        elif wp.dwell > 0 and self.phase_steps >= wp.max_steps - wp.dwell:
-            self.dwell_count += 1
+        self._advance_phase(wp, ctx, reached)
 
-        if self.idx < len(self.wps) - 1:
-            done_by_reach = reached and (self.dwell_count >= max(1, wp.dwell))
-            done_by_timeout = self.phase_steps >= wp.max_steps
-            if done_by_reach or done_by_timeout:
-                if wp.on_exit is not None:
-                    wp.on_exit(ctx)
-                self.idx += 1
-                self.entered = False
+    def _at_target(
+        self,
+        wp: Any,
+        servo: Any,
+        left_pos: Any,
+        right_pos: Any,
+        left_rot: Any,
+        right_rot: Any,
+    ) -> bool:
+        err_l = float(
+            (servo.left.tool_pos()[0] - left_pos).norm().item()
+        )
+        err_r = float(
+            (servo.right.tool_pos()[0] - right_pos).norm().item()
+        )
+        if wp.ori_tol is None:
+            return err_l <= wp.tol and err_r <= wp.tol
+        ori_l = servo.left.ori_err_rad(
+            left_rot,
+            symmetric_jaws=wp.symmetric_jaws,
+        )
+        ori_r = servo.right.ori_err_rad(
+            right_rot,
+            symmetric_jaws=wp.symmetric_jaws,
+        )
+        return (
+            err_l <= wp.tol
+            and err_r <= wp.tol
+            and ori_l <= wp.ori_tol
+            and ori_r <= wp.ori_tol
+        )

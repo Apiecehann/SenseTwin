@@ -1,12 +1,12 @@
 """The renderer: the coat's own mesh, the ray grid cast at it once per frame, and the picture the network draws.
 
-The half of :mod:`hardware.sensors.vbts` that owns the device state a pad is drawn with — the mesh refitted to
+The half of :mod:`sensetwin.sensors.vbts` that owns the device state a pad is drawn with — the mesh refitted to
 each state's vertices, the uploaded ray grid, the pose and the two output buffers — and the reads a study makes
 of one: :meth:`VbtsRenderer.depth`, :meth:`VbtsRenderer.normals`, :meth:`VbtsRenderer.render` and
 :meth:`VbtsRenderer.markers`. The cast it launches and the geometry it hands it live in
-:mod:`hardware.sensors.vbts_cast`; the network it paints with lives in :mod:`hardware.sensors.vbts_mlp`; and the
+:mod:`sensetwin.sensors.vbts_cast`; the network it paints with lives in :mod:`sensetwin.sensors.vbts_mlp`; and the
 *other* surface the same grid can be cast at — the model's own shapes, which is what a camera inside the gel sees —
-is :mod:`hardware.sensors.vbts_scene`, which a renderer built with a ``sight`` uses instead of its coat.
+is :mod:`sensetwin.sensors.vbts_scene`, which a renderer built with a ``sight`` uses instead of its coat.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ class VbtsRenderer:
         reference: The rest-state picture the network's answer is a residual against [-], float32 ``(h, w, 3)``.
         device: The warp device the rays are cast on.
         sight: The scene's own shapes, when this pad's rays are cast at them instead of at its coat, or ``None`` for
-            the coat (:mod:`hardware.sensors.vbts_scene`).
+            the coat (:mod:`sensetwin.sensors.vbts_scene`).
     """
 
     def __init__(
@@ -132,7 +132,7 @@ class VbtsRenderer:
         """Returns the ray grid turned into the world by a pad's own transform [-], ``(origins, directions)``.
 
         The same arithmetic :meth:`depth` does on the device, for a caller outside the render loop — a diagram of where
-        the rays are, or a check against :meth:`hardware.sensors.pad.PadGrid.rays`. It is **not** on the per-frame path,
+        the rays are, or a check against :meth:`sensetwin.sensors.pad.PadGrid.rays`. It is **not** on the per-frame path,
         because a host-side transform of 160,000 rays costs 6.87 ms (measured) and the kernel's own costs 0.05.
 
         Args:
@@ -176,7 +176,7 @@ class VbtsRenderer:
         the frame's own travel behind the frame its rays are stated in — a *rigid* offset of every vertex, and not a
         deformation of any of them. ``pad_flow`` takes that transport off the markers, off the vertices that are glued,
         because nothing integrates them and their mean is therefore the pad's rigid motion and none of the elastomer's
-        (``hardware.sensors.tactile``). The plane is the same read of the same gel and it used to keep it, which is not
+        (``sensetwin.sensors.tactile``). The plane is the same read of the same gel and it used to keep it, which is not
         a rounding: measured over ``tests/integration/test_tactile_pad.py``'s own approach, the transport spans
         **-0.0694 .. +0.0087 mm** on one jaw, whose normal points along the travel, and **-0.0687 .. 0.0000 mm** on the
         other, whose normal points the other way — and a plane is an *indentation*, so the negative half was silently clipped.
@@ -189,7 +189,7 @@ class VbtsRenderer:
         Args:
             state: The pad's state.
             world: Which world's shapes the rays are tested against [-], read only for a sight
-                (:meth:`hardware.sensors.vbts_scene.ShapesSight.heights`).
+                (:meth:`sensetwin.sensors.vbts_scene.ShapesSight.heights`).
 
         Returns:
             ``(depth, normals)``: the ``(height, width)`` float32 plane [m] in ``[0, depth_clip]`` on the host, and the
@@ -250,7 +250,7 @@ class VbtsRenderer:
         elastomer's shape. Left in, it is a reading of how the arm is moving — **0.103 mm** on one jaw of a symmetric
         pair and **0.000 mm** on the other, because an indentation is one-signed and the two jaws' normals are not — so
         the plane is the deformation alone, on the same reasoning that made
-        :func:`hardware.sensors.tactile.pad_flow` take the same transport off the markers.
+        :func:`sensetwin.sensors.tactile.pad_flow` take the same transport off the markers.
 
         **A renderer with a sight answers the object's height instead, in the same units and on the same grid.** Its
         plane is where the first shape along each ray stands in the pad's own frame, so zero means the same thing on
@@ -342,7 +342,7 @@ class VbtsRenderer:
         """Returns the pad's marker positions [m] in the pad's own frame, which is where a marker overlay is drawn.
 
         Not a pixel quantity: a marker is a point on the coat, and turning it into a pixel is the same projection the
-        ray grid is, stated by :meth:`hardware.sensors.pad.PadGrid.pixel_axes` — so it is done where a caller knows
+        ray grid is, stated by :meth:`sensetwin.sensors.pad.PadGrid.pixel_axes` — so it is done where a caller knows
         which grid it is drawing on rather than here.
 
         Args:

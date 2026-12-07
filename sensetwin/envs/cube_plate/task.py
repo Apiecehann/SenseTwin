@@ -14,9 +14,9 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from sensetwin.envs.cube_plate.assets import CUBE_HALF_HEIGHT, OBJECT_NAMES, PLATE_OFFSET_Y, PLATE_RADIUS, PLATE_DENSITY, PLATE_THICKNESS, cube_half_height, place_z_offset, plate_origin_to_top, plate_top_height, plate_usable_radius
+from sensetwin.envs.cube_plate.assets import CUBE_HALF_HEIGHT, CUBE_SIDE, OBJECT_NAMES, PLATE_OFFSET_Y, PLATE_RADIUS, PLATE_DENSITY, PLATE_THICKNESS, cube_half_height, place_z_offset, plate_origin_to_top, plate_top_height, plate_usable_radius
 from sensetwin.envs.cube_plate.success import PlaceCheck, place_on_plate_success
-from sensetwin.envs.kit import CUBE_SIDE, TABLE_HEIGHT
+from sensetwin.envs.kit import TABLE_HEIGHT
 from sensetwin.envs.spec import ActionSpec, ObservationGroup, ObservationKind, ObservationSpec, SuccessSpec, TaskSpec, camera_groups, force_groups, stated_appearance, stated_mount
 from sensetwin.envs.interfaces import Task, TaskState
 
@@ -143,11 +143,11 @@ class CubePlateTask(Task):
                 # The camera views this task carries, in panel order, and what the run states about each view's camera
                 # — its lens and where it stands. In the spec rather than only in the config dump because a *dataset*
                 # keys off this: a wrist-only collection and a wrist-and-scene one are two different datasets, and
-                # `spec_hash` is what makes them distinguishable a year later (`docs/11-recording` §2).
+                # `spec_hash` is what makes them distinguishable a year later (`docs/learning/recording/README.md`).
                 "camera_views": list(cfg.sensors.views),
                 "camera_mounts": {view: stated_mount(cfg.sensors, view) for view in cfg.sensors.views},
                 # ... and the scene's appearance, for the same reason: a collection whose lighting moves and whose plate
-                # is repainted per episode is a different dataset (`docs/02-tasks` §10).
+                # is repainted per episode is a different dataset (`docs/envs/appearance.md`).
                 "appearance": stated_appearance(cfg.appearance),
             },
         )

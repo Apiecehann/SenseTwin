@@ -15,9 +15,9 @@ from sensetwin.robots.franka import FRANKA_GRASP_READY_JOINT_POS, FRANKA_SIDE_RE
 from sensetwin.envs.appearance import AppearanceCfg, paint_entries, texture_entries
 from sensetwin.envs.cfg import EpisodeCfg, GRIPPER_JOINTS, TaskMetaCfg
 from sensetwin.envs.cfg_manipulation import ManipulationTaskCfg
-from sensetwin.envs.kit import BAR_GRASP_CLEARANCE, CUBE_GRASP_CLEARANCE, DIE_GRASP_CLEARANCE, ROD_GRASP_CLEARANCE, TABLE_BODY, VASE_BODY
+from sensetwin.envs.kit import BAR_GRASP_CLEARANCE, CUBE_GRASP_CLEARANCE, DIE_GRASP_CLEARANCE, ROD_GRASP_CLEARANCE, TABLE_BODY, VASE_BODY, pad_standoff
 from sensetwin.envs.move_cup.assets import CUP_COLORS, CupSpawnMode, MoveCupSceneCfg, build_cup_objects, cup_grasp_height, cup_origin_to_top, cup_side_grasp_height
-from sensetwin.envs.move_cup.cfg_grasp import GRASP_HAND_CLEARANCE, cup_grasp_interference, cup_grasp_width, pad_standoff
+from sensetwin.envs.move_cup.cfg_grasp import GRASP_HAND_CLEARANCE, cup_grasp_interference, cup_grasp_width
 from sensetwin.envs.move_cup.cfg_mdp import ObservationsCfg, RewardsCfg, TerminationsCfg
 
 
@@ -41,12 +41,12 @@ class MoveCupCfg(ManipulationTaskCfg):
     expert is a phase plan whose declared budgets sum to **619** control steps (20.6 s at :data:`CONTROL_HZ`), and on 64
     sampled layouts over one wave it latches success at a mean of **530.9** steps: with an 8 s horizon every one of the
     64 episodes ends in a time-out and reports `success=False`, and with the play variant's old 12 s horizon the same
-    thing happens (0 of 64 both times). At 22 s — 660 steps — **63 of 64 succeed**. See `docs/08-runtime.md` for the
+    thing happens (0 of 64 both times). At 22 s — 660 steps — **63 of 64 succeed**. See `docs/runtime/README.md` for the
     measurement and `control.scripted.PickPlaceScriptedController.total_steps` for the budget.
 
     A horizon that truncates the skill is not a *faster* training signal: an episode that ends mid-cycle contributes
     the same reward as one that failed at it, and no episode record separates the two. The runner now reports the
-    comparison before anything is built (``runtime.instance.SimInstance.horizon_warnings``).
+    comparison before anything is built (``runtime.wave_warnings.horizon_warnings``).
 
     A learned policy may well be quicker than the script — the phases below are generous upper bounds and each ends as
     soon as its tolerance is met — but no controller can be shown to be quicker against a horizon that cuts the one
@@ -193,7 +193,7 @@ class MoveCupCfg(ManipulationTaskCfg):
     appearance: AppearanceCfg = AppearanceCfg(
         paint=paint_entries(TABLE_BODY, "Cup_"), texture=texture_entries(VASE_BODY)
     )
-    """The rig, the paint and the map this task's scene is drawn with (``docs/02-tasks`` §10).
+    """The rig, the paint and the map this task's scene is drawn with (``docs/envs/appearance.md``).
 
     The table is the kit's; the cups are this family's, spawned as ``Cup_<colour>`` by
     :func:`tasks.move_cup.assets.build_cup_objects` in every spawn mode, which is why the expression is the prefix rather
@@ -324,22 +324,23 @@ class MoveCupTactileCfg(MoveCupCfg):
     """The same grasps, with a solver that integrates the gel pads a sheet declares.
 
     **The one difference is the physics block's solver**, and it is a difference a run has to make explicitly rather than
-    a mode this class turns on: a pad is a volumetric soft body (`docs/04-hardware` §14), so a task that carries one needs
-    ``isaaclab_contrib``'s coupled MJWarp + VBD manager, and :func:`deps.newton_pad.soft_body_solver` is what states it
-    from this task's own numbers — the same ``MJWarpSolverCfg`` object, so the grasp this task measured is the grasp this
-    variant runs, and the same sub-step count, collision pipeline and shape defaults.
+    a mode this class turns on: a pad is a volumetric soft body (`docs/sensors_and_calibration.md`), so a task that carries one needs
+    ``isaaclab_contrib``'s named-entry coupler, and :func:`deps.newton_pad.pad_solver` is what states it from this task's
+    own numbers — the same ``MJWarpSolverCfg`` object, so the grasp this task measured is the grasp this variant runs, and
+    the same sub-step count, collision pipeline and shape defaults.
 
     **What it actually states is the task id**, and the solver follows from the sheet: a config whose sensor block
     declares a pad derives the coupled solver in ``ManipulationTaskCfg.__post_init__``, so this class is the *name* a run
     registers and the tag its spec carries rather than a second place the solver is decided.
 
     **Nothing about the pads themselves is here.** Which pad is on which finger, and where, is a `sensors:` entry
-    (``kind: tactile``, ``docs/02-tasks`` §13) — a sheet states it and this class only makes the physics able to honour
+    (``kind: tactile``, ``docs/envs/README.md``) — a sheet states it and this class only makes the physics able to honour
     it. A run of this task with no tactile entry is the base task on a different solver, which is exactly what the
     variant is for: the pad's effect on a grasp is measured against *this* run, not against a rebuild of the base one.
 
-    **Two-way coupling**, which the coupled config does not default to: a one-way solve lets the finger press the gel and
-    the gel say nothing back, so the object would be held by a compliant contact that no longer exists.
+    **Two-way coupling**, which the proxy config states as its relaxation and the ADMM route is by construction: a
+    one-way solve lets the finger press the gel and the gel say nothing back, so the object would be held by a compliant
+    contact that no longer exists.
     """
 
     def __post_init__(self):

@@ -48,8 +48,12 @@ def _apply_robot_actuator_overrides(cfg, robot_name):
 
 def _size_contact_buffer(cfg: Any) -> None:
     """Sizes the shared rigid-contact buffer for the environment count."""
+    from sensetwin.sensors.tactile.backends.newton_coupler import (
+        rigid_entry_solver_cfg,
+    )
+
     solver = cfg.sim.physics.solver_cfg
-    rigid_solver = getattr(solver, "rigid_solver_cfg", solver)
+    rigid_solver = rigid_entry_solver_cfg(solver)
     contact_capacity = getattr(rigid_solver, "nconmax", 0)
     if contact_capacity is None or int(contact_capacity) <= 0:
         return
@@ -142,15 +146,25 @@ class _SceneBuild:
         ``MODEL_INIT`` window (``deps.newton_pad``), which is a window the scene builder closes. A run with no tactile
         entry has none and registers nothing.
         """
+        # The grasp width is a *task* number and the pads are a *run* declaration, so the two only meet here — and the
+        # close's endpoint is what they decide together (``bind_grasp_width``). Before this, a run that installed its
+        # own sensor sheet after building the config was commanded to the bare finger's width with 10 mm of gel in the
+        # jaws.
+        from sensetwin.envs.robot_binding import bind_grasp_width
+
+        bind_grasp_width(cfg)
         if self._pad_specs:
             # Ensure the physics solver integrates VBD soft-body particles even when tactile entries were
             # configured after `cfg.__post_init__()` (e.g. via `lab_real2sim_entries(...)` in tools/scripts).
-            from sensetwin.sensors.tactile.backends.newton_pad import MANAGER_CLASS_TYPE, pad_solver
-            from sensetwin.sensors.tactile.backends.newton_proxy import PROXY_MANAGER_CLASS_TYPE
+            from sensetwin.sensors.tactile.backends.newton_pad import (
+                pad_physics_matches,
+                pad_solver,
+            )
 
-            cur_cls = str(getattr(cfg.sim.physics, "class_type", "") or "")
-            if cur_cls not in (MANAGER_CLASS_TYPE, PROXY_MANAGER_CLASS_TYPE):
-                cfg.sim.physics = pad_solver(cfg.sim.physics, coupling=cfg.sensors.pad_coupling)
+            if not pad_physics_matches(cfg.sim.physics, cfg.sensors.pad_coupling):
+                cfg.sim.physics = pad_solver(
+                    cfg.sim.physics, coupling=cfg.sensors.pad_coupling
+                )
             # Merge the active robot profile's open-jaw ready pose with any task override so Robotiq / Panda
             # jaws always start wide open before Newton VBD seats the soft elastomer pads.
             init_joints = dict(self.robot_profile.ready_pose(getattr(cfg, "grasp_approach", "top")))
@@ -158,6 +172,7 @@ class _SceneBuild:
             self._pad_handle = bind_pads(
                 self._pad_specs,
                 joint_positions=init_joints,
+                coupling=cfg.sensors.pad_coupling,
             )
         self.hydroelastic = bool(getattr(cfg, "hydroelastic_grasp", False))
         """Whether this environment asked the pads and objects for a compliant contact model."""
@@ -210,14 +225,14 @@ class _SceneBuild:
 
         Resolved from the sensor block's own specs, once, before anything is built: an entry states its own backend and
         the block's is the fallback, so a run may carry cameras of two kinds at once and each mechanism is then live for
-        the cameras that read it (``docs/04-hardware`` §10, §9.1). A run whose cameras all render with one backend reads
+        the cameras that read it (``docs/sensors_and_calibration.md``). A run whose cameras all render with one backend reads
         exactly like the single-backend run it is.
         """
         self._stage_views = cfg.sensors.views_drawing(APPEARANCE_STAGE)
         """The cameras whose backend reads the **stage's** own lights and materials [-], in panel order.
 
         The other half of the pair, and the reason each of the two mechanisms below is asked for by *set*: an appearance
-        is written into whichever the camera that reads it has (``docs/04-hardware`` §9.1).
+        is written into whichever the camera that reads it has (``docs/sensors_and_calibration.md``).
         """
         if self._sky_cfg is not None and self._tracer_views:
             # Registered here, before the base class builds the scene, for the same reason the contact hooks are: the
@@ -253,15 +268,28 @@ class _SceneBuild:
             # missing — which the sensor reports as a pad at rest, i.e. a black panel (`deps.newton_pad.place_pads`).
             # Seating is verified, so a pad that does not land on its frame stops here.
             place_pads()
+        if self._pad_specs and self._stage_views:
+            # **The pads as geometry, which they were not.** A pad is a Warp soft body glued to a body: it has no prim,
+            # so a stage renderer drew the fingers round a hole the size of the standoff plus the gel, and a grasp in
+            # that frame is indistinguishable from an object floating between fingers that never touch it. Written
+            # here rather than at a camera's first frame because a prim-reading backend exports the stage once and
+            # draws that export (`sensetwin.sensors.vision.stage_reload`), so geometry authored after it is not in any
+            # frame; written only for a run whose cameras read the stage, because the tracer's own frames never look at
+            # a prim at all.
+            from isaaclab.sim.utils import get_current_stage
+
+            from sensetwin.sensors.tactile.pad_visual import author_pad_visuals
+
+            self.pad_visual_paths = author_pad_visuals(get_current_stage(), self._pad_specs)
         # The cameras' lenses, installed *after* the scene built them and before anything renders. A camera's config
         # authors the prim; the lens is what the frames are actually drawn through, and the two are one decision split
-        # across two moments, so this is where they are joined (`hardware.sensors.camera.install_stated_lens`). Resolved
+        # across two moments, so this is where they are joined (`sensetwin.sensors.camera.install_stated_lens`). Resolved
         # from the config's own entries — each states its whole mount, so the lens installed is the one this run's sheet
         # asks for — and resolved once for both halves, because they are statements about *one* camera.
         #
         # **By whichever route the backend takes a lens**, asked of its spec and never of its name: a tracer is handed
         # the mount's rays as a grid, and a prim-reading backend that resamples is given the covering pinhole the prim
-        # carries and a map into the mount's lens (`docs/04-hardware` §10, §12). A backend that takes neither installs
+        # carries and a map into the mount's lens (`docs/sensors_and_calibration.md`). A backend that takes neither installs
         # nothing here, because a task config refuses a stated lens beside it before a scene is built. **Per camera**,
         # because the backend is: a run may draw one view through the tracer's rays and another through an RTX prim.
         from sensetwin.envs.scenes.scenery import install_scenery
@@ -303,7 +331,8 @@ class _SceneBuild:
                 f"(bodies {self.contact_dimension_bodies})"
             )
         self._allocate_task_state()
-        # The appearance this run draws (`docs/02-tasks` §10), resolved before the first reset because the reset is what
+        # The appearance this run draws (`docs/envs/appearance.md`), resolved before the
+        # first reset because the reset is what
         # draws it. The tracer state comes from a camera sensor — a task with no camera builds no renderer, so there is
         # nothing to draw into — and the paint's bodies are matched **here**, at construction, because that is the only
         # moment the refusal can be early: the scene's shapes exist and no episode has been drawn yet.
@@ -312,7 +341,8 @@ class _SceneBuild:
         # the Warp tracer's own model and light arrays, or the stage's own lights and materials. Resolved from the
         # renderer's spec rather than by testing the name here: `tracer_appearance` raises for a camera whose render
         # data holds no Newton sensor, and that is the honest answer for the tracer's own callers — so the question
-        # "which appearance does this backend draw?" is asked of the backend (docs/04-hardware §10, §9.1). A run that
+        # "which appearance does this backend draw?" is asked of the backend
+        # (docs/sensors_and_calibration.md). A run that
         # states one beside a backend that draws none is refused where the task config is built, before a scene exists.
         # **Both are resolved when the run carries cameras of both kinds**, because each is what the cameras that read it
         # draw (`draw_appearance` writes to whichever of the two is not `None`), and a view whose backend reads a
@@ -329,6 +359,8 @@ class _SceneBuild:
         """The sky ball's rows, resolved once for the reason the paint's targets are; see :func:`_draw_appearance`."""
         self._lighting_drawn = False
         """Whether a rig has been written into this scene yet [-]; see :func:`tasks.appearance.draws_lighting`."""
+        self._sky_drawn = False
+        """Whether the stated sky has been written yet [-]: its values are the config's, not a draw."""
         if self._appearance_cfg is not None and self._appearance_cfg.stated() and (self._appearance or self._stage):
             # The rows are read **once** and held: a paint write rewrites them, so a reader that re-read them per
             # episode would draw about the colour it wrote last time and drift rather than draw about the authored one.

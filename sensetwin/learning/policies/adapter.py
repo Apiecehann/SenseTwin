@@ -26,8 +26,8 @@ control step. This is the only place the two vocabularies meet, and it is delibe
   none of it would step a reset environment with an action from before its reset.
 
 The model is always asked for the **whole batch** and only the stale rows are kept, which is the same bargain
-:mod:`runtime.instance` makes: the runtime calls a controller for the whole batch and slices, because a vectorised
-function with per-environment state cannot influence environments it does not own.
+:mod:`runtime.runner.run_task_wave` makes: the runtime calls a controller for the whole batch and slices, because a
+vectorised function with per-environment state cannot influence environments it does not own.
 
 The class is assembled from two mixins. The observation side is
 :class:`policy.adapter_observations._ObservationsMixin`; the execution-facing
@@ -237,9 +237,9 @@ class ModelController(_ObservationsMixin, _ChunkExecutionMixin):
     def _drop_buffers_if_rebuilt(self, env: Any) -> None:
         """Drops the plan when the environment width differs from the plan.
 
-        A controller is built per wave (see :mod:`runtime.instance`), so this
-        guard stops a controller reused across two widths from emitting rows
-        that belong to the first one.
+        A controller is built per wave (see :mod:`runtime.runner.run_task_wave`),
+        so this guard stops a controller reused across two widths from emitting
+        rows that belong to the first one.
 
         Args:
             env: The environment.

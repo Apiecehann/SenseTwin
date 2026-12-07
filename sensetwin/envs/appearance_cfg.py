@@ -101,7 +101,7 @@ class LightCfg:
     """One light of a rig: what it is, where it is, which way it points, and what an episode may vary.
 
     Attributes:
-        kind: One of :data:`hardware.sensors.appearance.LIGHT_KINDS`. A ``"directional"`` light is parallel rays — a
+        kind: One of :data:`sensetwin.sensors.appearance.LIGHT_KINDS`. A ``"directional"`` light is parallel rays — a
             direction, and nothing else: it is one entry for the whole scene and reads the same in every environment. A
             ``"spot"`` is a cone about its direction, positioned in the world, written **once per environment** in that
             environment's own frame, so each environment is lit by its own lamp.
@@ -143,7 +143,7 @@ class LightingCfg:
     lights: dict[str, LightCfg] = {
         # The renderer's own light, as a stated one: the frame every measurement in this repository was taken under,
         # with the direction it arrives from free to wander. It is the only light on by default because the tracer has
-        # no intensity: a second one adds to the first and clips (docs/04-hardware §9).
+        # no intensity: a second one adds to the first and clips (docs/envs/appearance.md).
         "key": LightCfg(kind="directional", direction=(-1.0, 1.0, -1.0), draw=LightDrawCfg(direction_deg=25.0)),
         # A lamp over the table that moves and keeps pointing at the workspace. It ships off, so that turning the rig on
         # states one light's worth of level; `chance: 1.0` with the key's `chance: 0.0` is the lamp-only scene.
@@ -186,7 +186,7 @@ class TextureCfg:
     """What an episode may vary about one body's **surface map** — the pattern over its colour.
 
     The tracer multiplies a map into a shape's colour row rather than replacing it
-    (``docs/04-hardware`` §9), so this is the *pattern* half of a body's look and :class:`PaintCfg` is the colour half:
+    (``docs/envs/appearance.md``), so this is the *pattern* half of a body's look and :class:`PaintCfg` is the colour half:
     a body whose paint is drawn red and whose map is drawn checkered is a red checkered body, and the two draws compose
     because they act on different arrays.
 
@@ -194,7 +194,7 @@ class TextureCfg:
     one. Every primitive the task builds is flat, and the scene's painted object is the object that is not.
 
     Attributes:
-        pattern: The map the body draws, one of :data:`hardware.sensors.appearance.MAP_PATTERNS` [-]: ``"asset"`` for the
+        pattern: The map the body draws, one of :data:`sensetwin.sensors.appearance.MAP_PATTERNS` [-]: ``"asset"`` for the
             map the body's own asset binds, or a generated one.
         chance: The probability the body wears the drawn map rather than the one its asset binds [-], in ``[0, 1]``. The
             level control, as it is for a light: at ``1`` every episode draws it, below it some keep the asset's.
@@ -236,7 +236,7 @@ class SkyCfg:
     A frame's background is not a light and not a surface, so it is stated on its own rather than as one of the two
     draws. It is **the one statement here that is not per episode and not per environment**: the ball is a single shape
     of the scene, so what it looks like is the scene's, like the rig's, and a run varies it per collection rather than
-    per episode. ``docs/02-tasks`` §11 is the statement and its refusals; the mechanism is ``docs/04-hardware`` §9.
+    per episode. ``docs/envs/appearance.md`` is the statement and its refusals; the mechanism is ``docs/envs/appearance.md``.
 
     Attributes:
         image: Path to an **equirectangular** image the ball wears — the map's first row at the zenith, its left edge at

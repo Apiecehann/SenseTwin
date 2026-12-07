@@ -1,6 +1,6 @@
-"""Franka/table scenes for physical audio interactions (docs/02-tasks §17)."""
+"""Franka/table scenes for physical audio interactions (docs/envs/README.md)."""
 
-from sensetwin.sim.backends import AssetBaseCfg, ColouredCuboidCfg, CollisionPropertiesCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
+from sensetwin.sim.backends import AssetBaseCfg, ColouredCuboidCfg, UsdPhysicsCollisionCfg, MassCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
 from sensetwin.robots.profiles import robot_profile
 from sensetwin.envs.bulb.cfg import RobotObsCfg, RewardsCfg
 from sensetwin.envs.cfg import CameraObsCfg, EpisodeCfg, ManipulationTaskCfg, TaskMetaCfg
@@ -13,9 +13,9 @@ def box(name, size, mass, position, color):
         prim_path=f"{{ENV_REGEX_NS}}/{name}",
         spawn=ColouredCuboidCfg(
             size=size,
-            rigid_props=RigidBodyPropertiesCfg(),
-            collision_props=CollisionPropertiesCfg(),
-            mass_props=MassPropertiesCfg(mass=mass),
+            rigid_props=UsdPhysicsRigidBodyCfg(),
+            collision_props=UsdPhysicsCollisionCfg(),
+            mass_props=MassCfg(mass=mass),
             physics_material=contact_material(1.0),
             display_color=color,
         ),
@@ -127,7 +127,7 @@ class AudioPhysicalCfg(ManipulationTaskCfg):
                         prim_path=f"{{ENV_REGEX_NS}}/AudioRidge_{index}",
                         spawn=ColouredCuboidCfg(
                             size=(0.24, 0.003, self.surface_relief),
-                            collision_props=CollisionPropertiesCfg(),
+                            collision_props=UsdPhysicsCollisionCfg(),
                             physics_material=contact_material(self.surface_friction),
                             display_color=(0.35, 0.48, 0.55),
                         ),

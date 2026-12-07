@@ -12,10 +12,6 @@ It is deliberately a **lazy symbol table**: nothing is imported at module import
 cheap and stays importable on a machine with no simulator. Every symbol is resolved on first attribute access, and
 the resolution is cached.
 
-Resolving a symbol is also where the stack's own renames are repaired: the declared Newton is newer than the one the
-vendored checkout was built against, so a name the checkout imports may no longer exist until :mod:`deps._compat` puts
-it back — and that has to happen before the first ``isaaclab*`` import, which is exactly here.
-
 Where the warp-first and stable packages disagree about where a name lives (the warp envs reuse the stable config
 classes, but the manager term configs are duplicated), several candidate modules are listed and the first that
 provides the symbol wins. :func:`resolve_upstream` reports what actually resolved, which is what a verifier should
@@ -27,9 +23,15 @@ from __future__ import annotations
 import importlib
 from typing import Any, NamedTuple
 
-import sensetwin.sim.stack_compat as _compat
+import sensetwin.sim.isaaclab_compat as _isaaclab_compat
 
-__all__ = ["UpstreamSymbol", "available_symbols", "resolve_symbol", "resolve_upstream"]
+__all__ = [
+    "UpstreamSymbol",
+    "available_symbols",
+    "register_warp_roots",
+    "resolve_symbol",
+    "resolve_upstream",
+]
 
 WARP_ENVS = "isaaclab_experimental.envs"
 STABLE_MANAGERS = "isaaclab.managers"
@@ -98,13 +100,13 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     "AssetBaseCfg": UpstreamSymbol(("isaaclab.assets",)),
     "Articulation": UpstreamSymbol(("isaaclab.assets",)),
     "RigidObjectCollection": UpstreamSymbol(("isaaclab.assets",)),
-    "RigidBodyPropertiesCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.schemas")),
+    "UsdPhysicsRigidBodyCfg": UpstreamSymbol(("isaaclab.sim.schemas",)),
     "MujocoRigidBodyPropertiesCfg": UpstreamSymbol(
         ("isaaclab_newton.sim.schemas", "isaaclab_newton.sim.schemas.schemas_cfg", "isaaclab.sim")
     ),
-    "RigidBodyMaterialCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.schemas")),
-    "MassPropertiesCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.schemas")),
-    "CollisionPropertiesCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.schemas")),
+    "RigidBodyMaterialBaseCfg": UpstreamSymbol(("isaaclab.sim.spawners.materials",)),
+    "MassCfg": UpstreamSymbol(("isaaclab.sim.schemas",)),
+    "UsdPhysicsCollisionCfg": UpstreamSymbol(("isaaclab.sim.schemas",)),
     "UsdFileCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.spawners")),
     "PreviewSurfaceCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.spawners")) ,
     "CuboidCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.spawners")),
@@ -114,7 +116,7 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     # The two light spawners a rig's prims are built from. ``DistantLightCfg`` is the base of both because a spot is the
     # same statement — a direction, and where it stands — with a cone added, and ``LightCfg``'s own ``inputs:`` writer
     # camel-cases a field name, which cannot express ``inputs:shaping:cone:angle``; so the spot's prim is authored by
-    # this framework's spawner instead (``hardware.sensors.stage_appearance``).
+    # this framework's spawner instead (``sensetwin.sensors.stage_appearance``).
     "LightCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.spawners")),
     "DistantLightCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.spawners")),
     "FRANKA_PANDA_CFG": UpstreamSymbol(("isaaclab_assets.robots.franka", "isaaclab_assets")),
@@ -133,28 +135,49 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     "NewtonCollisionPipelineCfg": UpstreamSymbol(("isaaclab_newton.physics",)),
     "HydroelasticSDFCfg": UpstreamSymbol(("isaaclab_newton.physics",)),
     "NewtonShapeCfg": UpstreamSymbol(("isaaclab_newton.physics",)),
-    # The two halves of the solver a run with a gel pad names. A pad is a volumetric soft body, which no rigid solver
-    # integrates, and ``isaaclab_contrib``'s coupled manager is the one in this stack that runs a rigid solver and VBD
-    # against one model: ``CoupledMJWarpVBDSolverCfg.class_type`` is what ``NewtonCfg.__post_init__`` derives the
-    # manager from, so a task config names this class and nothing else changes. ``VBDSolverCfg`` is its soft half, and
-    # is reached separately because its iteration count is the knob that decides what a pad costs
-    # (``deps/newton_pad.py``).
+    # The coupled-solver contract a padded or soft-audio run is built on: one model partitioned into named entries with
+    # disjoint ownership, and a proxy or ADMM interface between them. ``CouplerCfg.class_type`` is what
+    # ``NewtonCfg.__post_init__`` derives the manager from, so a task config names this class and nothing else changes.
+    # SenseTwin subclasses ``NewtonCouplerManager`` for the seams upstream cannot serve (the contact-sensor slot and the
+    # per-substep pad/audio hooks), which is why the manager is resolved here even though the configs are the public
+    # surface.
+    "CouplerCfg": UpstreamSymbol(("isaaclab_contrib.coupling",)),
+    "CouplerEntryCfg": UpstreamSymbol(("isaaclab_contrib.coupling",)),
+    "CouplerProxyCfg": UpstreamSymbol(("isaaclab_contrib.coupling",)),
+    "CouplerAdmmCfg": UpstreamSymbol(("isaaclab_contrib.coupling",)),
+    "CouplerProxyMappingCfg": UpstreamSymbol(("isaaclab_contrib.coupling",)),
+    "NewtonCouplerManager": UpstreamSymbol(("isaaclab_contrib.coupling",)),
+    # The VBD half of an entry. It is reached separately because its iteration count is the knob that decides what a
+    # gel or a specimen costs, and because it is the one entry config whose particle-contact buffer has to be sized from
+    # the *finalized* model. ``isaaclab_newton`` comes first: the vendored coupled config re-exports this same class.
+    "VBDSolverCfg": UpstreamSymbol(
+        (
+            "isaaclab_newton.physics",
+            "isaaclab_contrib.custom_coupling.newton_manager_cfg",
+        )
+    ),
+    # Cloth's legacy path only. ``custom_coupling`` is the vendored "opt-in example" manager: a hand-rolled loop that
+    # steps a rigid solver and VBD itself and injects the soft contact's reaction from a kernel. Pad and audio runs no
+    # longer use it — they go through the coupler above — but ``cloth_physics.py`` still builds on its manager, and the
+    # cloth task is explicitly outside this migration. Delete these with the cloth migration.
     "CoupledMJWarpVBDSolverCfg": UpstreamSymbol(
-        ("isaaclab_contrib.deformable.newton_manager_cfg", "isaaclab_contrib.deformable")
+        (
+            "isaaclab_contrib.custom_coupling.newton_manager_cfg",
+            "isaaclab_contrib.custom_coupling",
+        )
     ),
-    "VBDSolverCfg": UpstreamSymbol(("isaaclab_contrib.deformable.newton_manager_cfg", "isaaclab_contrib.deformable")),
-    # The manager that class names. Reached separately because it has to be **subclassed**: its ``_rigid_step`` hands
-    # the rigid sub-solver no contact buffer, which is a contract only a sub-solver that generates its own contacts
-    # satisfies, and this framework's MJWarp block is measured with Newton's own pipeline instead
-    # (``deps/newton_pad.py``).
     "NewtonCoupledMJWarpVBDManager": UpstreamSymbol(
-        ("isaaclab_contrib.deformable.coupled_mjwarp_vbd_manager", "isaaclab_contrib.deformable")
+        (
+            "isaaclab_contrib.custom_coupling.coupled_mjwarp_vbd_manager",
+            "isaaclab_contrib.custom_coupling",
+        )
     ),
-    # The particle-rigid contact law the coupled law's reaction kernel calls. It has no public export — the vendored
-    # ``isaaclab_contrib`` reaches it at this same private path — and this framework launches its own reaction against
-    # it, because the declared Newton added a ``shape_margin`` argument the vendored kernel does not pass
-    # (``deps/newton_reaction.py``).
-    "evaluate_body_particle_contact": UpstreamSymbol(("newton._src.solvers.vbd.rigid_vbd_kernels",)),
+    # The particle-rigid contact law cloth's legacy reaction kernel calls. It has no public export — the vendored
+    # ``isaaclab_contrib`` reaches it at this same private path — and ``cloth_contact`` launches its own kernel against
+    # it. Pad and audio runs no longer reach it: the coupler resolves the pair inside its own solve.
+    "evaluate_body_particle_contact": UpstreamSymbol(
+        ("newton._src.solvers.vbd.rigid_vbd_kernels",)
+    ),
     # The per-shape half of the hydroelastic contact model. Its switch is ``ShapeConfig.is_hydroelastic``, a field with
     # no USD schema behind it — ``isaaclab_newton``'s ``NewtonShapeCfg`` declares only ``margin`` and ``gap``, and the
     # USD importer builds every collision shape field-by-field with ``builder.default_shape_cfg`` as the per-field
@@ -163,12 +186,6 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     "ShapeFlags": UpstreamSymbol(("newton",)),
     "GeoType": UpstreamSymbol(("newton",)),
     "Mesh": UpstreamSymbol(("newton",)),
-    # The two sub-solvers a coupled run is made of. The vendored manager imports both by name (``from newton.solvers
-    # import SolverBase, SolverMuJoCo, SolverVBD``) and builds them against a **model view** rather than the model, so
-    # ``deps/newton_proxy.py`` constructs them itself and needs the classes rather than the manager's already-built
-    # halves. They are the only names this seam reaches that the framework's own modules do not also name.
-    "SolverMuJoCo": UpstreamSymbol(("newton.solvers",)),
-    "SolverVBD": UpstreamSymbol(("newton.solvers",)),
     # The builder class itself, for its **nested** ``ShapeConfig``: a shape added from ``deps`` states its own flags
     # rather than inheriting a scene-wide default, and the config class is reachable only through the builder that
     # declares it (``newton.ModelBuilder.ShapeConfig``). The sky ball is what needs it; the contact hooks take a builder
@@ -186,7 +203,7 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     "NewtonManager": UpstreamSymbol(("isaaclab_newton.physics", "isaaclab_newton.physics.newton_manager")),
     # ---- geometry -----------------------------------------------------------------------------------------
     # **Newton's own ray cast against the model's shapes**, which is what a gel pad's rays meet when its entry
-    # states ``cast_at: shapes`` (``docs/04-hardware`` §14.9). It is the public half of the tracer's own query: a
+    # states ``cast_at: shapes`` (``docs/sensors_and_calibration.md``). It is the public half of the tracer's own query: a
     # ray per pixel, each against its own world's shapes and the shapes shared by every world, answering a
     # distance, a shape index and a normal. The vendored Warp renderer reaches the same BVH through
     # ``newton.sensors.SensorTiledCamera``, which a pad cannot use — that one is bound to a camera count and
@@ -216,7 +233,7 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     "PinholeCameraCfg": UpstreamSymbol(("isaaclab.sim", "isaaclab.sim.spawners")),
     # ``CameraCfg.renderer_cfg`` has a default of its own - the RTX backend - so a camera that does not name a
     # renderer selects a backend this stack does not carry. This is the one it does: Newton's Warp ray tracer, reached
-    # through ``hardware.sensors.camera``, which is why ``deps`` has to know about a *renderer* at all.
+    # through ``sensetwin.sensors.camera``, which is why ``deps`` has to know about a *renderer* at all.
     "NewtonWarpRendererCfg": UpstreamSymbol(("isaaclab_newton.renderers",)),
     # The second renderer this framework carries, and the same reason for it existing here: it is what a camera names
     # to be drawn by Omniverse RTX instead of by the Warp tracer. Reachable only where the RTX runtime wheel is
@@ -226,7 +243,7 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     # renderer lives in ``isaaclab_physx`` and draws through a running Kit app: the class is importable anywhere, but
     # everything it does — the settings manager, the RTX Hydra engine, Replicator's annotators — needs that app up, so
     # what makes this symbol *usable* is ``deps.app`` having launched the app rather than this import succeeding
-    # (``docs/01-dependencies`` §11).
+    # (``docs/sim/README.md``).
     "IsaacRtxRendererCfg": UpstreamSymbol(("isaaclab_physx.renderers",)),
     # ---- visualizers --------------------------------------------------------------------------------------
     # ``isaaclab_visualizers`` is a *front-end* package: each backend's cfg is a plain dataclass in its own module and
@@ -265,6 +282,31 @@ def available_symbols() -> tuple[str, ...]:
     return tuple(sorted(_SYMBOLS))
 
 
+def register_warp_roots(*roots: str) -> tuple[str, ...]:
+    """Declares Warp-native package roots to IsaacLab's frontend.
+
+    Registration uses exact prefix equality, so calling this function repeatedly has
+    no effect after the first call.
+
+    Args:
+        roots: Import prefixes whose symbols are already Warp-native.
+
+    Returns:
+        The complete, ordered prefix tuple in effect.
+    """
+    frontend_module = importlib.import_module(
+        "isaaclab_experimental.envs.frontend"
+    )
+    frontend = frontend_module.WarpFrontend
+    current = tuple(frontend.WARP_ROOT_PREFIXES)
+    additions = tuple(
+        root for root in dict.fromkeys(roots) if root and root not in current
+    )
+    if additions:
+        frontend.WARP_ROOT_PREFIXES = (*current, *additions)
+    return tuple(frontend.WARP_ROOT_PREFIXES)
+
+
 def resolve_symbol(name: str) -> tuple[Any, str]:
     """Imports and returns one symbol.
 
@@ -282,9 +324,10 @@ def resolve_symbol(name: str) -> tuple[Any, str]:
         return _CACHE[name], _RESOLVED[name]
     if name not in _SYMBOLS:
         raise KeyError(f"{name!r} is not a known upstream symbol; known: {available_symbols()}")
-    # Before the first ``isaaclab*`` module of the process is imported, and not one moment later: those packages bind
-    # the names :mod:`deps._compat` puts back at *their* module scope, so a shim applied afterwards would be too late.
-    _compat.apply()
+    # The remaining IsaacLab v3 gap is bridged before the first ``isaaclab*`` import of the process: the render-context
+    # methods this repo calls are restored there, and the vendored packages would bind a name at *their* module scope
+    # before this point.
+    _isaaclab_compat.apply()
     errors: list[str] = []
     for module_name in _SYMBOLS[name].candidates:
         try:
@@ -335,7 +378,6 @@ def warp_mdp() -> Any:
     Returns:
         The imported warp MDP module.
     """
-    _compat.apply()
     return importlib.import_module("isaaclab_experimental.envs.mdp")
 
 

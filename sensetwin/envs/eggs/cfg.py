@@ -1,11 +1,11 @@
 from sensetwin.paths import REPO_ROOT
-"""Arm-based egg packing with a passive hinged lid (docs/02-tasks §14)."""
+"""Arm-based egg packing with a passive hinged lid (docs/envs/README.md)."""
 
 import math
 from pathlib import Path
 
 from sensetwin.assets.cache import cache_root
-from sensetwin.sim.backends import ArticulationCfg, AssetBaseCfg, ImplicitActuatorCfg, MassPropertiesCfg, ObservationGroupCfg, ObservationTermCfg, RigidObjectCfg, TerminationTermCfg, UsdFileCfg, configclass, warp_mdp
+from sensetwin.sim.backends import ArticulationCfg, AssetBaseCfg, ImplicitActuatorCfg, MassCfg, ObservationGroupCfg, ObservationTermCfg, RigidObjectCfg, TerminationTermCfg, UsdFileCfg, configclass, warp_mdp
 from sensetwin.robots.profiles import robot_profile
 from sensetwin.envs.appearance import AppearanceCfg
 from sensetwin.envs.bulb.cfg import RewardsCfg, RobotObsCfg
@@ -22,7 +22,7 @@ def egg_cfg(index, position):
         prim_path=f"{{ENV_REGEX_NS}}/Egg_{index}",
         spawn=UsdFileCfg(
             usd_path=str(_ROOT / "egg/main.usdc"),
-            mass_props=MassPropertiesCfg(mass=0.055),
+            mass_props=MassCfg(mass=0.055),
         ),
         init_state=RigidObjectCfg.InitialStateCfg(pos=position),
     )

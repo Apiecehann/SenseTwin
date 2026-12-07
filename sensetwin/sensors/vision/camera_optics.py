@@ -74,14 +74,14 @@ class ResamplePlan:
     frame's shape is the target's.
 
     Attributes:
-        source: The lens the renderer draws, i.e. the covering pinhole (:func:`~hardware.sensors.lens.covering_pinhole`).
+        source: The lens the renderer draws, i.e. the covering pinhole (:func:`~sensetwin.sensors.lens.covering_pinhole`).
         target: The lens the mount states, which the delivered frame is in.
         columns: ``(height, width)`` float32 fractional column indices into the source frame, on the **host**; see
-            :func:`~hardware.sensors.lens.pixel_map` for the convention.
+            :func:`~sensetwin.sensors.lens.pixel_map` for the convention.
         rows: The same for rows.
         seen: ``(height, width)`` bool on the host, ``True`` where the source lens had a pixel for the target's ray. The
             pixels it is ``False`` for are delivered black, which is the same frame the tracer draws when a lens has no
-            ray for a pixel (:func:`hardware.sensors.rays.limitation`).
+            ray for a pixel (:func:`sensetwin.sensors.rays.limitation`).
         device: The uploaded arrays, the gather's scratch and the delivered buffer; see :class:`_DeviceMap`.
     """
 
@@ -98,12 +98,12 @@ class InstalledLens:
     """A mount's optics as a live sensor holds them: the grid, the mask it implies, and the resample a prim needs.
 
     Exactly one of the two routes is set, and which one is the backend's own
-    (:data:`hardware.sensors.renderers.RendererSpec.lens`): a tracer is given a ray **grid**
+    (:data:`sensetwin.sensors.renderers.RendererSpec.lens`): a tracer is given a ray **grid**
     (:func:`install_lens`), and a prim-reading backend is given a **resample** plan (:func:`install_resample`).
 
     Attributes:
         grid: The mount's rays, one origin and one direction per pixel
-            (:func:`hardware.sensors.rays.ray_grid`), or ``None`` for a lens that reaches the renderer as a resample
+            (:func:`sensetwin.sensors.rays.ray_grid`), or ``None`` for a lens that reaches the renderer as a resample
             plan instead — where the rays are not this tier's business, because the renderer draws a covering pinhole
             and the map is what says which of its pixels each delivered pixel came from.
         blank: ``(height, width)`` bool **on the renderer's device**, ``True`` where the lens has no ray and the frame
@@ -147,7 +147,7 @@ def _blank_no_ray(buffer: Any, lens: InstalledLens | None) -> Any:
     """Masks the pixels a lens has no ray for in a rendered buffer, and returns the buffer.
 
     The frame a camera produced is the frame *with this region black*: the ray tracer was handed the domain's edge for
-    those pixels (:mod:`hardware.sensors.rays`), so what it drew there is one ray repeated over a region that is not
+    those pixels (:mod:`sensetwin.sensors.rays`), so what it drew there is one ray repeated over a region that is not
     that ray's picture. Zeroing it here rather than at a copy is what makes the MDP's kernel — which reads the device
     buffer straight — see the same frame as a video does. Idempotent, and skipped entirely for every lens whose frame
     lies inside its own projection, which is every lens the tier ships.
@@ -317,7 +317,7 @@ def _drawn_frame(sensor: Any) -> tuple[Any, InstalledLens | None]:
         prim = getattr(getattr(sensor, "cfg", None), "prim_path", None) or type(sensor).__name__
         raise RuntimeError(
             f"camera {prim} has no 'rgb' output; its data types are {sorted(output)}. Colour is what a frame is: ask "
-            f"for {list(CAMERA_DATA_TYPES)} in the camera config (`hardware.sensors.camera.camera_cfg` does)"
+            f"for {list(CAMERA_DATA_TYPES)} in the camera config (`sensetwin.sensors.camera.camera_cfg` does)"
         )
     lens = installed_lens(sensor)
     return _blank_no_ray(buffer, lens), lens
@@ -328,7 +328,7 @@ def prim_frame(sensor: Any) -> Any:
 
     :func:`frame_buffer` is the frame a **reader** is handed; this is the frame the **renderer wrote**, and the two are
     the same buffer until a resample plan is installed (:func:`install_resample`). A plan exists because a prim-reading
-    backend draws the *covering pinhole* where the mount states a lens the prim cannot carry (``docs/04-hardware`` §12),
+    backend draws the *covering pinhole* where the mount states a lens the prim cannot carry (``docs/sensors_and_calibration.md``),
     and the gather that turns one into the other reads this buffer and never writes it — the delivered frame is a scratch
     of this tier's own (:func:`_resample_lens`). So this is the frame a plan's map is *about*: the plan's source lens is
     the prim's, and these are the pixels it samples.

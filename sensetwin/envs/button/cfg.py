@@ -1,8 +1,8 @@
 from sensetwin.paths import REPO_ROOT
-"""A passive plunger and fixed bench fixture (docs/02-tasks §15)."""
+"""A passive plunger and fixed bench fixture (docs/envs/README.md)."""
 
 from pathlib import Path
-from sensetwin.sim.backends import ArticulationCfg, ImplicitActuatorCfg, UsdFileCfg, ColouredCuboidCfg, CollisionPropertiesCfg, MassPropertiesCfg, RigidBodyPropertiesCfg, RigidObjectCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
+from sensetwin.sim.backends import ArticulationCfg, ImplicitActuatorCfg, UsdFileCfg, ColouredCuboidCfg, UsdPhysicsCollisionCfg, MassCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, configclass, warp_mdp
 from sensetwin.envs.bulb.cfg import RobotObsCfg, RewardsCfg
 from sensetwin.envs.cfg import CameraObsCfg, EpisodeCfg, ManipulationTaskCfg, TaskMetaCfg
 from sensetwin.envs.kit import TaskSceneCfg, contact_material
@@ -16,9 +16,9 @@ class ButtonSceneCfg(TaskSceneCfg):
         prim_path="{ENV_REGEX_NS}/ButtonFixture",
         spawn=ColouredCuboidCfg(
             size=(0.14, 0.14, 0.006),
-            rigid_props=RigidBodyPropertiesCfg(kinematic_enabled=True),
-            collision_props=CollisionPropertiesCfg(),
-            mass_props=MassPropertiesCfg(mass=1.0),
+            rigid_props=UsdPhysicsRigidBodyCfg(kinematic_enabled=True),
+            collision_props=UsdPhysicsCollisionCfg(),
+            mass_props=MassCfg(mass=1.0),
             physics_material=contact_material(),
             display_color=(0.35, 0.4, 0.45),
         ),

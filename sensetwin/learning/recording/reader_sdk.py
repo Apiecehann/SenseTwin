@@ -44,6 +44,8 @@ class _Rows:
         values: ``(rows, width)`` numbers for a scalar or depth channel, ``(rows, 0)`` for a channel that is bytes.
         payloads: One byte payload per row for a channel that is bytes: an encoded or raw frame, or a log row.
         size: ``(height, width)`` for a channel that declares one, ``None`` otherwise.
+        dtype: The pixel dtype a raw image format declares, or ``None``
+            for non-image rows.
         kind: Which archetype it arrived as, one of :data:`PAYLOAD_COLUMNS`' keys.
     """
 
@@ -52,6 +54,7 @@ class _Rows:
     values: np.ndarray
     payloads: tuple[bytes, ...] = ()
     size: tuple[int, int] | None = None
+    dtype: np.dtype[Any] | None = None
     kind: str = "scalars"
 
 
@@ -127,11 +130,16 @@ def _decode(entity: str, batch: Any, kind: str) -> _Rows | str:
             _buffer_bytes(batch.column(PAYLOAD_COLUMNS[kind])[index]) for index in range(batch.num_rows)
         )
         size = None
+        dtype = None
         values = np.empty((batch.num_rows, 0), dtype=np.float64)
         if kind in ("frame", "depth"):
-            size = _shape_of(batch.column(f"{'Image' if kind == 'frame' else 'DepthImage'}:format")[0].as_py())
-            per_pixel = 1 if kind == "frame" else np.dtype(np.float32).itemsize
-            expected = size[0] * size[1] * (3 if kind == "frame" else 1) * per_pixel
+            archetype = "Image" if kind == "frame" else "DepthImage"
+            format_column = batch.column(f"{archetype}:format")
+            described = _format_of(format_column[0].as_py())
+            size = _shape_of(described)
+            dtype = _pixel_dtype(described, kind)
+            channels = 3 if kind == "frame" else 1
+            expected = size[0] * size[1] * channels * dtype.itemsize
             for payload in payloads:
                 if len(payload) != expected:
                     raise RecordingError(
@@ -140,7 +148,15 @@ def _decode(entity: str, batch: Any, kind: str) -> _Rows | str:
                     )
             if kind == "depth":
                 values = np.stack([np.frombuffer(payload, dtype=np.float32) for payload in payloads])
-        return _Rows(path=entity, steps=_steps(batch), values=values, payloads=payloads, size=size, kind=kind)
+        return _Rows(
+            path=entity,
+            steps=_steps(batch),
+            values=values,
+            payloads=payloads,
+            size=size,
+            dtype=dtype,
+            kind=kind,
+        )
     if kind == "log":
         lines = [
             tuple(str(entry) for entry in batch.column(PAYLOAD_COLUMNS["log"])[index].as_py())
@@ -209,10 +225,36 @@ def _shape_of(payload: Any) -> tuple[int, int]:
     Raises:
         RecordingError: If the component carries no size at all.
     """
-    described = payload[0] if isinstance(payload, list) else payload
+    described = _format_of(payload)
     if not isinstance(described, dict) or "width" not in described:
         raise RecordingError(f"an image format component is {described!r}, which declares no width or height")
     return int(described["height"]), int(described["width"])
+
+
+def _format_of(payload: Any) -> Any:
+    """Returns the dictionary inside a one-element format component."""
+    return payload[0] if isinstance(payload, list) else payload
+
+
+def _pixel_dtype(described: Any, kind: str) -> np.dtype[Any]:
+    """Decode the channel datatype rerun declares for a raw image."""
+    import rerun as rr
+
+    datatype = (
+        described.get("channel_datatype")
+        if isinstance(described, dict)
+        else None
+    )
+    if datatype == rr.ChannelDatatype.U8.value:
+        return np.dtype(np.uint8)
+    if datatype == rr.ChannelDatatype.F32.value and kind == "frame":
+        return np.dtype(np.float32)
+    if datatype == rr.ChannelDatatype.F32.value and kind == "depth":
+        return np.dtype(np.float32)
+    raise RecordingError(
+        f"a {kind} buffer declares channel datatype {datatype!r}, "
+        "which is not uint8 RGB or float32 depth/HDR"
+    )
 
 
 def _steps(batch: Any) -> np.ndarray:

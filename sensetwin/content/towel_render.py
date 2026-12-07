@@ -111,8 +111,8 @@ def compose(cfg,out,motion):
 def render(cfg,out,preview=False):
     from sensetwin.sim.install.session import boot, RuntimeDepsCfg
     boot(RuntimeDepsCfg(install=False,strict=False,device=cfg['device'],renderers=('ovrtx',)))
-    from sensetwin.sim.backends.ovrtx_renderer import device_guard, DEVICE_LOCK
-    import sensetwin.sim.backends.ovrtx_renderer as runtime_guard
+    from sensetwin.sim.backends.ovrtx_device import device_guard, DEVICE_LOCK
+    import sensetwin.sim.backends.ovrtx_device as runtime_guard
     runtime_guard.GUARD_STALE_S=1800.
     from sensetwin.sim.backends.ovrtx_lifetime import destroy_renderer
     from sensetwin.sim.backends.ovrtx_step import _BoundedStep

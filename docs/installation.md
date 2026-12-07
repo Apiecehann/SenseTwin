@@ -15,7 +15,7 @@ cd SenseTwin
 # Create virtual environment
 uv venv --python 3.12 .venv
 
-# Install Isaac Lab, cuRobo, PyTorch, Warp, Newton 1.6.0 & isolated USD converter (`uv run` syncs sensetwin editable)
+# Install Isaac Lab 3.0.0, cuRobo, PyTorch, Warp, Newton 1.6.1 & isolated USD converter
 uv run python scripts/setup_env.py --renderers ovrtx
 
 # Run independent post-install health check (must exit 0)
@@ -23,6 +23,16 @@ uv run python scripts/setup_env.py --check --renderers ovrtx
 ```
 
 > **Note on USD Conversion**: `scripts/setup_env.py` automatically creates an isolated converter environment inside `.venv/model-converters` so `usd-exchange` never conflicts with `usd-core` in the main simulation environment.
+
+The standard simulation path is kitless: the main environment uses `usd-core`, Newton and Warp and does not install or start Isaac Sim.
+
+The optional RTX runtime pairs OVRTX 0.6 with OVStage 0.3. The installer resolves this pair together so the two runtime packages remain version-compatible.
+
+IsaacLab PPISP 0.3.1 is installed from the same vendored source tree. It is the optional camera ISP stage used to turn HDR scene radiance into the LDR RGB signal a calibrated camera provides.
+
+Multi-view OVRTX rendering uses IsaacLab 3.0.0's native per-camera render data, RGB-D products and `render_batch()` submission. SenseTwin bounds synchronous steps, serializes RTX context creation and destruction across processes, and provides the config-to-renderer lookup needed for scene reload.
+
+Every environment build first validates its physics, renderer, visualizer, PPISP capability and kitless module boundary without starting a GPU runtime. The preflight uses a copy of the task config, so automatic launcher placeholders are resolved for validation without changing the config the run subsequently builds.
 
 ## 3. Asset Setup
 
@@ -35,7 +45,11 @@ Fetch external robot & scene sets once:
 .venv/bin/python -m sensetwin.assets verify franka_panda menagerie_robotiq embodied_robots embodied_room workbench_materials --digest
 ```
 
+`franka_panda` is upstream's flat Franka Panda asset from the Isaac 6.2 asset root: a 2 KB root layer over 12 payload files (7.35 MB total — bodies, instances, the shared geometry library, materials, and one physics layer per backend). The whole tree is required, because which physics layer a run reads is a spawn variant and not a different file: `sensetwin.robots.franka.FRANKA_SPAWN_VARIANTS` selects `Physics: mujoco`, the layer that carries the gripper's mimic constraint (see [physics.md](sim/physics.md)).
+
 Task-specific object sets (`cups`, `vase`, `embodied_bulb`, `embodied_eggs`, `embodied_fruit`, `embodied_table`, `tabletop_*`) can also be fetched on demand via `.venv/bin/python -m sensetwin.assets fetch <name>`.
+
+For a two-view RTX check, select `ovrtx` and the `lab-real2sim` scenery, then read both scene and wrist cameras. The process remains kitless: `omni`, `carb`, and `isaacsim` must not enter `sys.modules`.
 
 > **Offline / Firewall Mirror (Hugging Face)**: If NVIDIA S3 or AmbientCG is unreachable from your network, pull the digest-verified external USD bundle directly from [`Apiecehann/SenseTwin`](https://huggingface.co/datasets/Apiecehann/SenseTwin):
 > ```bash

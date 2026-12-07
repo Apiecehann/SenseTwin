@@ -1,6 +1,6 @@
 """The gel pad a run puts in a Newton model: what a run states, and the one call that adds it.
 
-A pad asset (:mod:`hardware.sensors.pad`) is a mesh and three index sets. This is what turns that into something a Newton
+A pad asset (:mod:`sensetwin.sensors.pad`) is a mesh and three index sets. This is what turns that into something a Newton
 model can integrate: one soft body per pad per world, a Neo-Hookean material, and the **stick** mask becoming the
 attachment that keeps the pad on the finger while the contact face deforms.
 
@@ -10,11 +10,11 @@ it follows, and the two arrays that make following a kernel launch rather than a
 :func:`add_gel_pad` is the one call that makes both, from the asset and the material.
 
 **Three files beside this one own what this one states**, because the subject is longer than one file should be:
-:mod:`hardware.sensors.gel_material` is the elastomer and the three numbers a rigid shape reads of it,
-:mod:`hardware.sensors.gel_attachment` is the placement arithmetic and the five kernels that write a pad into a state, and
-:mod:`hardware.sensors.gel_body` is :class:`GelPad` itself, the handle those writes are made through. **Their names are
-re-stated here**, so that ``hardware.sensors.gel.X`` is the tier's own spelling for every one of them and a caller does not
-have to know which file a name landed in (`docs/04-hardware` §14.1, §14.2).
+:mod:`sensetwin.sensors.gel_material` is the elastomer and the three numbers a rigid shape reads of it,
+:mod:`sensetwin.sensors.gel_attachment` is the placement arithmetic and the five kernels that write a pad into a state, and
+:mod:`sensetwin.sensors.gel_body` is :class:`GelPad` itself, the handle those writes are made through. **Their names are
+re-stated here**, so that ``sensetwin.sensors.gel.X`` is the tier's own spelling for every one of them and a caller does not
+have to know which file a name landed in (`docs/sensors_and_calibration.md`).
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from typing import Any
 import numpy as np
 import warp as wp
 
-# The three files beside this one, re-stated so that `hardware.sensors.gel.X` is the tier's own spelling of every
+# The three files beside this one, re-stated so that `sensetwin.sensors.gel.X` is the tier's own spelling of every
 # name it publishes: a caller reading a docstring, a config or a test does not have to know which file a name
 # landed in. Each module's docstring says what it owns.
 from sensetwin.sensors.tactile.gel_attachment import GEL_ANCHOR_RADIUS, GEL_ATTACHMENT_ASCENT, GEL_ATTACHMENT_PRESSURE, PAD_ATTACHMENTS, PAD_ATTACHMENT_ANCHORED, PAD_ATTACHMENT_PINNED, carry_frame_kernel, carry_kernel, carry_velocity_kernel, follow_kernel, hold_kernel, pad_attachment, pad_frame, place_kernel, pose_matrix
@@ -84,8 +84,8 @@ class PadSpec:
         rot: The pad's orientation in the body's frame, as ``(x, y, z, w)`` [-].
         material: The elastomer and how it behaves against a rigid shape.
         attachment: How the pad is held to that body [-], one of
-            :data:`~hardware.sensors.gel_attachment.PAD_ATTACHMENTS`, or ``""`` for the tier's own — which
-            :func:`~hardware.sensors.gel_attachment.pad_attachment` answers by what the pad is glued to. See that module
+            :data:`~sensetwin.sensors.gel_attachment.PAD_ATTACHMENTS`, or ``""`` for the tier's own — which
+            :func:`~sensetwin.sensors.gel_attachment.pad_attachment` answers by what the pad is glued to. See that module
             for what each costs.
     """
 
@@ -153,13 +153,13 @@ def add_gel_pad(
             ``None`` for a pad that does not follow. It is not derivable from ``pos``/``rot``: those are the body's pose
             in the world, this is the pad's pose in the body.
         attachment: How the pad is held to that body [-], one of
-            :data:`~hardware.sensors.gel_attachment.PAD_ATTACHMENTS`, or ``""`` for the tier's own — which
-            :func:`~hardware.sensors.gel_attachment.pad_attachment` answers by whether the pad has a frame, so a pad the
+            :data:`~sensetwin.sensors.gel_attachment.PAD_ATTACHMENTS`, or ``""`` for the tier's own — which
+            :func:`~sensetwin.sensors.gel_attachment.pad_attachment` answers by whether the pad has a frame, so a pad the
             world holds states none and is pinned. See that module for what each costs.
         attachment_pressure: How stiff that glue is per unit area of the mounting face [N/m^3], read only by
-            :data:`PAD_ATTACHMENT_ANCHORED`; see :data:`~hardware.sensors.gel_attachment.GEL_ATTACHMENT_PRESSURE`.
+            :data:`PAD_ATTACHMENT_ANCHORED`; see :data:`~sensetwin.sensors.gel_attachment.GEL_ATTACHMENT_PRESSURE`.
         attachment_ascent: How much of one sub-step's constraint residual its multiplier takes up [-], read only by
-            :data:`PAD_ATTACHMENT_ANCHORED`; see :data:`~hardware.sensors.gel_attachment.GEL_ATTACHMENT_ASCENT`.
+            :data:`PAD_ATTACHMENT_ANCHORED`; see :data:`~sensetwin.sensors.gel_attachment.GEL_ATTACHMENT_ASCENT`.
         device: The warp device for the two arrays that make following a launch; ``None`` for warp's current one.
 
     Returns:
@@ -286,14 +286,14 @@ def _add_anchors(
 ) -> tuple[Any, float]:
     """Adds one massless anchor and one zero-rest-length spring per stick vertex [-]; returns them and the stiffness.
 
-    The two halves of :data:`~hardware.sensors.gel_attachment.PAD_ATTACHMENT_ANCHORED` that have to be in the builder:
+    The two halves of :data:`~sensetwin.sensors.gel_attachment.PAD_ATTACHMENT_ANCHORED` that have to be in the builder:
     a particle with **zero mass**, which Newton's own words for are "a 'kinematic' particle that is not subject to
     dynamics" (``ModelBuilder.add_particle``) and which VBD skips in its predictor *and* in its local solve — the same two
     places a pinned stick vertex is skipped — and the spring that ties the glued vertex to it.
 
     **A zero rest length is stated rather than computed**, because ``add_spring`` derives it from the distance the two
     particles were added at, and that distance is an accident of where the builder put them: the tie that
-    :func:`~hardware.sensors.gel_attachment.hold_kernel` writes is ``force = -ke (x - a)`` with ``hessian = ke I``, which
+    :func:`~sensetwin.sensors.gel_attachment.hold_kernel` writes is ``force = -ke (x - a)`` with ``hessian = ke I``, which
     is the rest length *zero* and nothing else.
 
     **Three things keep the anchors out of every contact, and the third is this function's own.** The articulation they
@@ -302,7 +302,7 @@ def _add_anchors(
     ``particle_enable_self_contact=False`` — without which two of these would be coincident particles, one of them on the
     face that is about to be pressed. **Neither has anything to say about the object the pad is for**, and an anchor left
     at ``add_particle``'s own default radius is not a spring's fixed end but a hundred-millimetre sphere on the mounting
-    face — so the radius is stated here, at :data:`~hardware.sensors.gel_attachment.GEL_ANCHOR_RADIUS`, because a
+    face — so the radius is stated here, at :data:`~sensetwin.sensors.gel_attachment.GEL_ANCHOR_RADIUS`, because a
     ``ParticleFlags`` bit for "does not collide" does not exist to be set.
 
     Args:

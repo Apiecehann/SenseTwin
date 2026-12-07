@@ -1,7 +1,7 @@
 """The other surface a pad's rays can be cast at: the model's own shapes, which is what a camera inside the gel sees.
 
-:mod:`hardware.sensors.vbts_cast` casts the pad's own grid at its **coat** — the elastomer's contact face, refitted to
-the solver's vertices every frame — and that is what every number in `docs/04-hardware` §14 was measured with. This is
+:mod:`sensetwin.sensors.vbts_cast` casts the pad's own grid at its **coat** — the elastomer's contact face, refitted to
+the solver's vertices every frame — and that is what every number in `docs/sensors_and_calibration.md` was measured with. This is
 the second surface the same grid can be cast at, and the reason it exists is a resolution: the coat is an *asset*, and
 the pad this tier ships has 43 cast vertices and 59 triangles whose median edge is **7.967 mm** across a **31.67 mm**
 picture, so a plane taken from it is a mosaic of the gel's own facets. The object the gel is pressed against has no such
@@ -47,7 +47,7 @@ One, and it is not a safety epsilon: **a gel glued flush to a body puts that bod
 face**, and a ray that starts *on* a face meets it at distance zero — measured on a box stood on the mounting face, the
 whole picture came back at the depth clip. One pixel of the grid clears it, and what it costs is the sliver of gel
 between the margin and the mounting face: 0.0794 mm of a 5.9253 mm pad, which is a sixteenth of the shallowest
-indentation this tier's own depth clip is stated against (`docs/04-hardware` §14.9).
+indentation this tier's own depth clip is stated against (`docs/sensors_and_calibration.md`).
 """
 
 
@@ -55,7 +55,7 @@ def scene_model() -> Any:
     """Returns the model this process has built [-], which is where a scene's shapes are.
 
     The one place this module reaches into the simulator, and the same handle
-    :meth:`hardware.sensors.tactile.TactileSensor._update_buffers_impl` reads its particles through.
+    :meth:`sensetwin.sensors.tactile.TactileSensor._update_buffers_impl` reads its particles through.
     """
     return resolve_symbol("NewtonManager")[0].get_model()
 
@@ -83,17 +83,17 @@ def pad_rays_to_world_kernel(
 ) -> None:
     """Turns the pad's own ray grid into the world's, starting each ray in front of the mounting face.
 
-    One thread per pixel, the same flat index :class:`hardware.sensors.pad.PadGrid` states, and the whole of what this
+    One thread per pixel, the same flat index :class:`sensetwin.sensors.pad.PadGrid` states, and the whole of what this
     cast does besides the query itself. The grid is **asset state**: it does not change between frames, so it is uploaded
     once and this runs over it per frame, which is the arrangement the coat's own cast has had all along
-    (:func:`hardware.sensors.vbts_cast.raycast_depth_kernel`, whose docstring measures the same transform done on the
+    (:func:`sensetwin.sensors.vbts_cast.raycast_depth_kernel`, whose docstring measures the same transform done on the
     host at **6.87 ms** against **0.05 ms** in a kernel).
 
     **Where a ray begins is a shift along its own line, and that is why a start level is an argument at all.** The grid's
     origins are where each ray crosses ``z = ray_start_level``; the cast begins at
     ``thickness - CAST_CLEARANCE_PIXELS * pixel_size`` instead, and the two are the same line, so the shift is
     ``(start - ray_start_level) / direction_z`` — the direction's own ``z``, negative and non-zero for every ray a
-    :class:`~hardware.sensors.pad.PadGrid` can state, because the grid refuses a camera at or below its start level. A
+    :class:`~sensetwin.sensors.pad.PadGrid` can state, because the grid refuses a camera at or below its start level. A
     hit's height does not depend on where on its own line the ray started, so this is the visibility choice
     :data:`CAST_CLEARANCE_PIXELS` states and not a measurement one.
 
@@ -271,15 +271,15 @@ class ShapesSight:
         the transform into the world is a kernel's (:func:`pad_rays_to_world_kernel`) rather than a host matrix multiply.
         Measured by `python tools/diag_tactile.py --push-mm 3.0`: **4.847 ms** a cast against **19.786 ms** before, so
         **7.0x** the same tool's coat cast (**0.693 ms**) where it was 27x. Of the 15 ms that went, **10.5 ms** was
-        :meth:`~hardware.sensors.pad.PadGrid.rays` recomputed on every frame and **3.7 ms** was the host transform. What
+        :meth:`~sensetwin.sensors.pad.PadGrid.rays` recomputed on every frame and **3.7 ms** was the host transform. What
         is left is :func:`newton.intersect_ray`'s own Python — it builds its kernel on every call, and the tool's own
         count of that is **4.101 ms for 160,000 rays against 4.002 ms for one**, so the query is not the cost
-        (`docs/04-hardware` §14.9).
+        (`docs/sensors_and_calibration.md`).
 
         Args:
             pad_frame: ``(4, 4)`` the pad's transform to the world [-].
             grid: The grid to cast, which is the sensor's and not the asset's.
-            thickness: The pad's own thickness [m] (:attr:`hardware.sensors.pad.PadMesh.thickness`), which is where the
+            thickness: The pad's own thickness [m] (:attr:`sensetwin.sensors.pad.PadMesh.thickness`), which is where the
                 cast begins and what a height is counted from.
             world: Which world's shapes the rays are tested against [-]: a pad is one of a scene's environments, and
                 this is its index. ``-1`` is the world shared by every environment, which no pad's own shapes are in.
@@ -365,7 +365,7 @@ class ShapesSight:
         """Uploads one grid's rays and the buffers a cast writes, and does nothing per frame after that.
 
         **The grid is the cost, and it was the one thing here that was read per cast.** ``PadGrid.rays`` builds 160,000
-        rays out of :meth:`~hardware.sensors.pad.PadGrid.pixel_axes` every time it is called — **10.5 ms**, measured as
+        rays out of :meth:`~sensetwin.sensors.pad.PadGrid.pixel_axes` every time it is called — **10.5 ms**, measured as
         the difference between a cast that reads it and one that does not — and a grid does not change between frames,
         so it is read once per grid and the *pose* is what is written per frame.
 

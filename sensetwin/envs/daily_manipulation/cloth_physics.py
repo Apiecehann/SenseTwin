@@ -2,8 +2,10 @@
 import numpy as np
 import warp as wp
 from dataclasses import replace
-from sensetwin.sim.backends._upstream import resolve_symbol
-from sensetwin.sensors.tactile.backends.newton_audio_soft import SoftBinding, configure, audio_manager
+from sensetwin.sim.upstream import resolve_symbol
+from sensetwin.sim.backends.newton_builder import current_builder
+from sensetwin.sensors.tactile.backends.newton_audio_legacy import audio_manager, configure
+from sensetwin.sensors.tactile.backends.newton_audio_soft import SoftBinding
 from sensetwin.content.audio_geometry.sheet import grid_mesh, clip_coefficients
 
 NX, NY = 33, 33
@@ -118,7 +120,7 @@ def cloth_manager():
                 from sensetwin.envs.daily_manipulation.cloth_contact import cloth_attachments
                 wp.launch(cloth_attachments,binding.count,inputs=[binding.clip_body,binding.anchors,
                     binding.active,binding.stiffness,binding.grip_damping,state.particle_q,state.particle_qd,
-                    state.body_q,state.body_qd,cls._model.body_com,binding.force,state.body_f])
+                    state.body_q,state.body_qd,cls.get_model().body_com,binding.force,state.body_f])
         _CLOTH_MANAGER=NewtonClothManager
         globals()['NewtonClothManager']=NewtonClothManager
     return _CLOTH_MANAGER
@@ -127,11 +129,11 @@ def cloth_manager():
 class ClothBinding(SoftBinding):
     def __init__(self, cfg):
         self.cfg = cfg
-        super().__init__('quarter_fold')
+        super().__init__('quarter_fold', manager=audio_manager())
 
     def _build(self, _=None):
         self.handles[0].deregister()
-        builder = resolve_symbol('NewtonManager')[0]._builder
+        builder = current_builder()
         if builder.particle_count:
             raise ValueError('quarter fold requires a separate cloth population')
         previous = builder._current_world

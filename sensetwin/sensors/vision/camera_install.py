@@ -23,7 +23,7 @@ WARP_RENDERER_TYPE: str = RENDERER_NEWTON_WARP
 ``RendererCfg.renderer_type``, the upstream field that selects a backend: the value :func:`camera_cfg` defaults to and
 the only one that reads ``RenderData.camera_rays``. Named here because :func:`install_lens` has to know whether the
 rays it is about to hand over are the ones the renderer uses. It is
-:data:`hardware.sensors.renderers.RENDERER_NEWTON_WARP` under this module's older name, so a reader of
+:data:`sensetwin.sensors.renderers.RENDERER_NEWTON_WARP` under this module's older name, so a reader of
 :func:`install_lens` sees which backend it is about.
 """
 
@@ -69,7 +69,7 @@ def install_lens(camera: object, mount: CameraMount) -> RayGrid:
             f"from the camera prim: its image is a pinhole whatever this mount's lens says, so the lens is not "
             f"installed and {type(renderer).__name__} keeps drawing the prim. A mount with a lens other than a centred, "
             f"undistorted pinhole needs Newton's Warp ray tracer, or a backend that is *resampled* into the mount's lens "
-            f"instead (`hardware.sensors.camera.install_resample`, docs/04-hardware §12)"
+            f"instead (`sensetwin.sensors.camera.install_resample`, docs/sensors_and_calibration.md)"
         )
     rays = getattr(render_data, "camera_rays", None)
     if rays is None or tuple(rays.shape) != (1, mount.height, mount.width, 2):
@@ -90,11 +90,11 @@ def install_lens(camera: object, mount: CameraMount) -> RayGrid:
 def install_resample(camera: object, mount: CameraMount) -> LensModel | None:
     """Leaves on a live camera sensor the plan that delivers a mount's lens from the pinhole its prim can carry.
 
-    The other route a stated lens takes (:data:`hardware.sensors.renderers.LENS_RESAMPLE`), for a renderer that reads a
+    The other route a stated lens takes (:data:`sensetwin.sensors.renderers.LENS_RESAMPLE`), for a renderer that reads a
     camera prim: it is given a lens only as the pixels it draws, so the prim carries a **covering pinhole** wide enough
-    to contain the mount's whole frame (:func:`~hardware.sensors.lens.covering_pinhole`, which
+    to contain the mount's whole frame (:func:`~sensetwin.sensors.lens.covering_pinhole`, which
     :func:`camera_cfg` authored) and every pixel the frame is read at is sampled from the one the mount's own ray lands
-    on (:func:`~hardware.sensors.lens.pixel_map`). :func:`frame_buffer` is what applies it.
+    on (:func:`~sensetwin.sensors.lens.pixel_map`). :func:`frame_buffer` is what applies it.
 
     **Nothing is installed for a lens the prim states exactly.** A centred, ideal pinhole needs no covering and no
     resample: this returns ``None``, leaves no plan on the sensor, and every reader sees the renderer's own frame
@@ -112,7 +112,7 @@ def install_resample(camera: object, mount: CameraMount) -> LensModel | None:
 
     Raises:
         ValueError: If the mount's lens cannot be covered by a pinhole this tier will draw — orthographic, or wider than
-            :data:`~hardware.sensors.lens.MAX_COVER_HALF_ANGLE_DEG`.
+            :data:`~sensetwin.sensors.lens.MAX_COVER_HALF_ANGLE_DEG`.
         RuntimeError: If the prim this camera was authored with does not carry the covering pinhole the plan assumes.
             That is a bug here rather than a machine's answer — :func:`camera_cfg` is the only thing that authors it —
             and it is checked rather than assumed so the two computations cannot drift apart in silence.
@@ -129,7 +129,7 @@ def install_resample(camera: object, mount: CameraMount) -> LensModel | None:
             raise RuntimeError(
                 f"camera {mount.name!r} was authored with a pinhole of {authored:.4f} px and the covering pinhole its "
                 f"{target.mode!r} lens needs is {source.focal_px:.4f} px: the prim and the resample plan disagree about "
-                f"what is being drawn, which would deliver a frame of the wrong camera (hardware.sensors.camera is the "
+                f"what is being drawn, which would deliver a frame of the wrong camera (sensetwin.sensors.camera is the "
                 f"only thing that authors either)"
             )
     columns, rows, seen = pixel_map(source, target)
@@ -142,8 +142,8 @@ def install_stated_lens(camera: object, mount: CameraMount, spec: RendererSpec) 
     """Hands a camera the lens its mount states, by whichever route the backend it renders with takes one.
 
     The one call site for the tier's two installers, and the reason a caller does not branch on a backend's name: the
-    *route* is a field of the backend's spec (:attr:`hardware.sensors.renderers.RendererSpec.lens`), asked here once
-    (:data:`~hardware.sensors.renderers.LENS_RAYS`, :data:`~hardware.sensors.renderers.LENS_RESAMPLE`), and a backend
+    *route* is a field of the backend's spec (:attr:`sensetwin.sensors.renderers.RendererSpec.lens`), asked here once
+    (:data:`~sensetwin.sensors.renderers.LENS_RAYS`, :data:`~sensetwin.sensors.renderers.LENS_RESAMPLE`), and a backend
     that takes no lens at all is a name that never reaches this function — its task config refuses a stated lens before
     a scene is built.
 

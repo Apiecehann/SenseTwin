@@ -16,11 +16,11 @@ class PreviewState:
         *,
         writer: Any | None,
         total_steps: int,
-        tactical_type: str,
+        tactile_type: str,
     ) -> None:
         self.writer = writer
         self.total_steps = int(total_steps)
-        self.tactical_type = tactical_type
+        self.tactile_type = tactile_type
         self.times: list[float] = []
         self.forces: list[float] = []
         self.speeds: list[float] = []
@@ -89,7 +89,7 @@ class PreviewState:
         assert self.best_tactile is not None
         snapshot = self.best_tactile
         payload: dict[str, Any] = dict(
-            tactile_type=np.asarray([self.tactical_type]),
+            tactile_type=np.asarray([self.tactile_type]),
             force_n=np.asarray(self.tactile_forces, dtype=np.float32),
             peak_indent_mm=np.asarray(self.indents, dtype=np.float32),
             contact_area_mm2=np.asarray(self.areas, dtype=np.float32),
@@ -167,7 +167,7 @@ def report(
     task: Any,
     result: dict[str, Any],
     *,
-    tactical_type: str,
+    tactile_type: str,
 ) -> dict[str, Any]:
     """Builds the unchanged preview report."""
     state: PreviewState = result["state"]
@@ -176,8 +176,8 @@ def report(
         "task_id": task.task_id,
         "modality": task.modality,
         "robot_mode": task.robot_mode,
-        "tactile_hardware": _hardware(task, tactical_type),
-        "tactile_type": _tactile_type(task, tactical_type),
+        "tactile_hardware": _hardware(task, tactile_type),
+        "tactile_type": _tactile_type(task, tactile_type),
         "title_en": task.title_en,
         "title_zh": task.title_zh,
         "success": result["success"],

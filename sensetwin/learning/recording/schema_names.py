@@ -14,9 +14,17 @@ SCHEMA_VERSION: int = 2
 RECORDING_SUFFIX: str = ".rrd"
 """What a recording is called on disk. The rerun SDK's own suffix, so ``rerun <path>`` opens it with no flags."""
 
-CAMERA_KINDS: tuple[str, str] = ("rgb", "depth")
-"""The two things a camera view can record. ``rgb`` is a colour frame an analysis and a dataset video both want;
-``depth`` is a float32 plane in metres that only an analysis does."""
+CAMERA_SENSOR_KINDS: tuple[str, ...] = ("rgb", "depth")
+"""Camera products that represent sensor observations."""
+
+CAMERA_DIAGNOSTIC_KINDS: tuple[str, ...] = ("rgb_hdr",)
+"""Camera products retained for diagnosis rather than training."""
+
+CAMERA_KINDS: tuple[str, ...] = (
+    *CAMERA_SENSOR_KINDS,
+    *CAMERA_DIAGNOSTIC_KINDS,
+)
+"""Every camera product a recording schema can name."""
 
 ENCODING_JPEG: str = "jpeg"
 """Colour frames stored JPEG-encoded, as rerun's ``EncodedImage``.
@@ -113,7 +121,7 @@ ROLE_SCENE: str = "scene"
 Not `ROLE_STATE`, because it is not the *robot's* measured state and a dataset does not take it — the export layer
 reads state channels by name, and a body's pose is not a column a policy is trained on. What it is for is **replaying a
 run's geometry without its physics**: writing these poses back and running the kinematics forward draws the recorded
-scene again, so one collection can be rendered many times (`docs/11-recording` §9).
+scene again, so one collection can be rendered many times (`docs/learning/recording/README.md`).
 """
 
 SCOPE_ENVIRONMENT: str = "environment"

@@ -2,16 +2,16 @@
 
 :class:`GelPad` is what a pad became — an offset and a length into the model's particle buffer, the body row it follows,
 and the two device arrays that make following a kernel launch rather than a host-side transform. Every write it makes is
-one of the five kernels in :mod:`hardware.sensors.gel_attachment`, and the material its particles are made of is
-:mod:`hardware.sensors.gel_material`'s.
+one of the five kernels in :mod:`sensetwin.sensors.gel_attachment`, and the material its particles are made of is
+:mod:`sensetwin.sensors.gel_material`'s.
 
 **The solver is Newton's own, and this tier does not write one.** A volumetric soft body in this stack is
-``newton.solvers.SolverVBD``, and the framework already reaches it: ``isaaclab_contrib``'s coupled MJWarp + VBD manager
-is the in-tree manager a task names in its physics block (``CoupledMJWarpVBDSolverCfg``), and it builds the rigid solver,
-the VBD solver and the ``CollisionPipeline`` that couples them. What was missing is the *body* — a task could name the
-coupled manager but had no way to put a gel pad in it. That is this tier: ``builder.add_soft_mesh`` from the asset, and
-the masks turned into material and attachment. The call that does it is
-:func:`hardware.sensors.gel.add_gel_pad` (`docs/04-hardware` §14.1, §14.2).
+``newton.solvers.SolverVBD``, and the framework already reaches it: ``isaaclab_contrib``'s named-entry coupler is the
+manager a task's physics block derives (``CouplerProxyCfg``/``CouplerAdmmCfg`` → ``NewtonCouplerManager``), and it
+builds the rigid entry, the VBD entry and the coupling between them. What was missing is the *body* — a task could name
+the coupler but had no way to put a gel pad in it. That is this tier: ``builder.add_soft_mesh`` from the asset, and the
+masks turned into material and attachment. The call that does it is
+:func:`sensetwin.sensors.gel.add_gel_pad` (`docs/sensors_and_calibration.md`).
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ __all__ = [
 class GelPad:
     """One pad's slice of a Newton model: where its particles start, what it follows, and what the renderer reads.
 
-    What :func:`~hardware.sensors.gel.add_gel_pad` hands back and what a publisher holds: a model's particle buffer is
+    What :func:`~sensetwin.sensors.gel.add_gel_pad` hands back and what a publisher holds: a model's particle buffer is
     every world's every soft body, so a pad is an offset and a length into it, and the *asset* is what says which of
     those particles are the coat and which are glued.
 
@@ -61,14 +61,14 @@ class GelPad:
             directly; recorded so a measurement can say which number it belongs to.
         poisson: The Poisson ratio the material was converted from [-], or ``None`` likewise.
         attach: Which attachment holds this pad to its body [-], one of
-            :data:`~hardware.sensors.gel_attachment.PAD_ATTACHMENTS`.
+            :data:`~sensetwin.sensors.gel_attachment.PAD_ATTACHMENTS`.
         anchors: ``(n_stick,)`` one massless particle per stick vertex, its index in the model [-], or ``None`` for a
             pinned pad — which has no anchors because its glued face is not a body.
         glue: ``(n_stick,)`` each anchored glue line's multiplier over its stiffness [m] (see :func:`hold_kernel`), or
             ``None`` for a pinned pad. On the device because the hold runs inside the physics' CUDA graph.
         glue_ke: The stiffness of one glue line [N/m], or ``0.0`` for a pinned pad.
         glue_ascent: How much of one sub-step's residual a glue multiplier takes up [-], or ``0.0`` for a pinned pad;
-            see :data:`~hardware.sensors.gel_attachment.GEL_ATTACHMENT_ASCENT`.
+            see :data:`~sensetwin.sensors.gel_attachment.GEL_ATTACHMENT_ASCENT`.
     """
 
     name: str
@@ -317,7 +317,7 @@ class GelPad:
 
         The one gather the physics side costs a pad: the model's ``particle_q`` is every world's every soft body, so a
         pad is a slice of it, in the pad's own vertex order — which is the asset's order, because that is the order
-        :func:`~hardware.sensors.gel.add_gel_pad` added them in.
+        :func:`~sensetwin.sensors.gel.add_gel_pad` added them in.
 
         Args:
             particles: The model's particle positions: a ``(particle_count, 3)`` array, or a warp array — anything with

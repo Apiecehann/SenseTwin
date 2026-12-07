@@ -115,18 +115,19 @@ def stage_light_path(name: str, kind: str, *, env_prim_path: str = "{ENV_REGEX_N
 
     A **directional** light is one prim for the whole scene and a **spot** one per environment, which is the tracer's
     own shape: its light array holds a single entry for a directional light whatever the width, and one per environment
-    for a spot, positioned in that environment's frame (``docs/04-hardware`` §9).
+    for a spot, positioned in that environment's frame
+    (``docs/envs/appearance.md``).
 
     Args:
         name: The rig key, which becomes the prim's name; a character a prim name cannot hold becomes an underscore.
-        kind: One of :data:`hardware.sensors.appearance.LIGHT_KINDS`.
+        kind: One of :data:`sensetwin.sensors.appearance.LIGHT_KINDS`.
         env_prim_path: The environment's prim path, before expansion.
 
     Returns:
         The prim path, with ``{ENV_REGEX_NS}`` still unexpanded where it applies.
 
     Raises:
-        ValueError: If the kind is not one of :data:`hardware.sensors.appearance.LIGHT_KINDS` — the caller's mistake
+        ValueError: If the kind is not one of :data:`sensetwin.sensors.appearance.LIGHT_KINDS` — the caller's mistake
             rather than a machine's — or the name has no character a prim name can hold.
     """
     if kind not in LIGHT_KINDS:
@@ -152,7 +153,7 @@ def light_orientation(direction: Sequence[float]) -> tuple[float, float, float, 
 
     A USD light emits along its own **-Z** (measured: an identity-oriented ``DistantLight`` lights the table from
     above), and :attr:`~tasks.appearance.LightCfg.direction` is the way a light *points* — so this builds the basis
-    whose third column is ``-direction``, the same convention :func:`hardware.sensors.camera.camera_orientation` builds
+    whose third column is ``-direction``, the same convention :func:`sensetwin.sensors.camera.camera_orientation` builds
     for a camera prim's view direction, with a stable helper axis rather than a caller's up hint, because a light has no
     roll to state.
 

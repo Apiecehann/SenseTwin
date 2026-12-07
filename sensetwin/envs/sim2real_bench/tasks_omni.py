@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import numpy as np
 
-from sensetwin.sim.backends import RigidBodyPropertiesCfg, RigidObjectCfg, UsdFileCfg
+from sensetwin.sim.backends import UsdPhysicsRigidBodyCfg, RigidObjectCfg, UsdFileCfg
 from sensetwin.envs.kit import contact_material
 from sensetwin.envs.sim2real_bench.harness import BenchTaskDef, TaskAudioMeta
 from sensetwin.envs.sim2real_bench.mesh_kit import MeshAsset
@@ -1056,12 +1056,7 @@ def task_omni_05_power_drill_screw() -> BenchTaskDef:
             prim_path="{ENV_REGEX_NS}/SteelScrew",
             spawn=UsdFileCfg(
                 usd_path=screw_usd,
-                rigid_props=RigidBodyPropertiesCfg(
-                    kinematic_enabled=False,
-                    disable_gravity=True,
-                    linear_damping=14.0,
-                    angular_damping=10.0,
-                ),
+                rigid_props=UsdPhysicsRigidBodyCfg(kinematic_enabled=False),
                 physics_material=contact_material(),
             ),
             init_state=RigidObjectCfg.InitialStateCfg(

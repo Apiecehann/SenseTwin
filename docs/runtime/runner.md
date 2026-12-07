@@ -4,7 +4,7 @@ Runner modules are grouped by one responsibility: argument parsing, camera resol
 
 `runtime.execution.WaveExecution` is the one control-step state machine. It owns the order from action selection through pre-step capture, environment step, post-step commit, draining, episode adaptation, and completion. Production run, collection, evaluation, and static-plan execution provide mode-specific hooks rather than parallel loops.
 
-`SimInstance` remains the public plan facade. Its wave methods delegate environment execution to the shared engine while preserving their existing signatures and result types.
+`runtime.wave_warnings` answers a wave's static questions — controller budget against horizon, controller reuse across episodes — before a scene is built. `runtime.plan` is the document a run resolves to; nothing above the runner executes it on its own.
 
 Collection and evaluation remain top-level CLI adapters. Their argument parsing, live setup, wave hooks, and artifact writing live in separate modules so the entrypoint only orchestrates a run and owns top-level cleanup.
 

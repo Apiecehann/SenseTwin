@@ -26,13 +26,14 @@ from sensetwin.learning.recording.reader import Recording
 from sensetwin.learning.recording.recorder import RunRecorder
 from sensetwin.learning.recording.schema import ACTION_GRIPPER, ACTION_JOINT, ACTION_POSE, STATE_GRIPPER, STATE_JOINT, STATE_POSE, RecordingError, observation_path, scene_path, scene_joint_path, ROLE_SCENE_JOINT
 from sensetwin.learning.visualization.replay_render_reader import declared_views, observation_blocks_of, pose_bodies
+from sensetwin.sensors.vision.isp import isp_summary
 
 
 def camera_views_of(env: Any) -> tuple[str, ...]:
     """Returns the camera views the built scene actually carries, in the scene's own order [-].
 
     Read off the scene rather than off the config, because that is the question a replay asks: which views *exist* to
-    be drawn. The prefix is the tier's (`hardware.sensors.camera.CAMERA_ENTITY_PREFIX`), read from the one function that
+    be drawn. The prefix is the tier's (`sensetwin.sensors.camera.CAMERA_ENTITY_PREFIX`), read from the one function that
     holds that mapping rather than written out here.
     """
     prefix = CAMERA_ENTITY_PREFIX
@@ -70,7 +71,7 @@ def _draw_frames(
     A backend that keeps its own scene copy synchronizes it at most once per physics step.
     Replay changes poses without taking such steps, so invalidate that cadence for every row
     before any camera reads it. The Warp tracer reads the current state directly; invalidating
-    the shared cadence is harmless for that backend too (``docs/11-recording`` §9).
+    the shared cadence is harmless for that backend too (``docs/learning/recording/README.md``).
     """
     return draw_frames(env, sensors, data_types, env_ids=env_ids)
 
@@ -212,7 +213,7 @@ def check_scene(env: Any, recording: Recording, recorded_views: Sequence[str]) -
     if not declared:
         raise RecordingError(
             f"{recording.path} keeps no frames and declares no camera views, so there is nothing to draw it through; a "
-            f"state-only collection states the views a later pass rebuilds (`docs/02-tasks` §12)"
+            f"state-only collection states the views a later pass rebuilds (`docs/envs/README.md`)"
         )
     missing = [view for view in declared if view not in built]
     if missing:
@@ -283,7 +284,8 @@ def replay(
 
     if seed is not None:
         # One draw for the whole variant, from a stream the seed states: the same seed is the same look, and the rig is
-        # asked for because a "look" no frame shows a difference in is not a variant (docs/02-tasks §10.3).
+        # asked for because a "look" no frame shows a difference in is not a variant
+        # (docs/envs/appearance.md).
         env.draw_appearance(generator=torch.Generator().manual_seed(int(seed)), redraw_lighting=True)
 
     recorder = RunRecorder(
@@ -295,6 +297,16 @@ def replay(
         observation_blocks=blocks,
         cameras={view: data_types[view] for view in recorded},
         lenses=lenses,
+        camera_isp={
+            view: summary
+            for view, sensor in sensors.items()
+            if (
+                summary := isp_summary(
+                    getattr(sensor.cfg, "isp_cfg", None)
+                )
+            )
+            is not None
+        },
         record_ee=STATE_POSE in recording.channels,
         scene_bodies=bodies,
         scene_joints={c.name:c.names for c in recording.schema.channels if c.role==ROLE_SCENE_JOINT},

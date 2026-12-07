@@ -121,11 +121,14 @@ def _path_of(spec: AssetSpec, relative_path: str, root: str | os.PathLike[str] |
 def franka_usd_path(root: str | os.PathLike[str] | None = None) -> str:
     """Returns the cached path of the Franka Panda root USD layer.
 
+    The layer is the flat asset's root: spawning it composes the payload tree beside it, so this path is what a scene
+    hands the simulator and the payloads are never named directly.
+
     Args:
         root: Cache root override.
 
     Returns:
-        Absolute path to ``panda_instanceable.usd`` in the local cache.
+        Absolute path to ``franka_panda.usda`` in the local cache.
 
     Raises:
         AssetCacheError: If the robot asset has not been fetched.

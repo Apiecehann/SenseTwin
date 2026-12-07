@@ -24,7 +24,7 @@ class StageRigLight:
 
     Attributes:
         name: The rig key.
-        kind: One of :data:`hardware.sensors.appearance.LIGHT_KINDS`.
+        kind: One of :data:`sensetwin.sensors.appearance.LIGHT_KINDS`.
         prims: The light's prims — **one** for a directional light, one per environment for a spot.
         paths: Those prims' paths, in the same order, for a report or a failure message.
     """
@@ -98,16 +98,16 @@ def stage_rig(stage: Any, namespace: str, lighting: Any, *, dome_path: str = STA
 class StageAppearance:
     """The live stage state an appearance is written into: the stage, its rig, and the surfaces a draw can name.
 
-    The counterpart of :class:`hardware.sensors.appearance.TracerAppearance`, and the reason the tier's draws are
+    The counterpart of :class:`sensetwin.sensors.appearance.TracerAppearance`, and the reason the tier's draws are
     backend-neutral: one of the two is resolved when an environment is built, and :func:`tasks.env.ManipulationTaskEnv`
-    hands the same :class:`~hardware.sensors.appearance.PaintState` and
-    :class:`~hardware.sensors.appearance.MapState` values to whichever it has.
+    hands the same :class:`~sensetwin.sensors.appearance.PaintState` and
+    :class:`~sensetwin.sensors.appearance.MapState` values to whichever it has.
 
     Attributes:
         stage: The USD stage the scene was built on.
         rig: The rig's prims, one per light — and the scene's own light, which a rig replaces.
         rows: Every paintable surface, in the shape a paint target is resolved against
-            (:class:`~hardware.sensors.appearance.ShapeRow`).
+            (:class:`~sensetwin.sensors.appearance.ShapeRow`).
         mappable: The subset that carries a UV set, in the shape a texture target is resolved against.
         paths: Row index to prim path, which is what a writer needs and a row does not carry.
     """

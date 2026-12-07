@@ -21,7 +21,6 @@ __all__ = [
     "PhysicsPreset",
     "PlanError",
     "RunPlan",
-    "SimInstance",
     "TaskSlot",
     "Trial",
     "TrialError",
@@ -30,17 +29,15 @@ __all__ = [
     "slot_from_spec",
 ]
 
-_LAZY = ("PlanError", "RunPlan", "SimInstance", "TaskSlot", "Wave", "slot_from_spec")
+_LAZY = ("PlanError", "RunPlan", "TaskSlot", "Wave", "slot_from_spec")
 
 
 def __getattr__(name: str) -> Any:
-    """Resolves plan and runner objects on first use."""
+    """Resolves plan objects on first use."""
     if name in _LAZY:
-        from sensetwin.runtime import instance, plan
+        from sensetwin.runtime import plan
 
-        value = getattr(plan, name, None)
-        if value is None:
-            value = getattr(instance, name)
+        value = getattr(plan, name)
         globals()[name] = value
         return value
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

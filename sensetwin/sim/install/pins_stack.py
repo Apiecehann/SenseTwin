@@ -13,13 +13,13 @@ from sensetwin.sim.install.pin_base import ANY, APP_ENV, NVIDIA_INDEX, PATH_ISAA
 _STACK_PINS: tuple[Pin, ...] = (
     # ------------------------------------------------------------------------------------------------------------
     # The stack — the seam. Everything here is either exact-pinned by the stack or an editable install of the
-    # vendored checkout, which is why the feature probes carry more weight than the version numbers do. The six
+    # vendored checkout, which is why the feature probes carry more weight than the version numbers do. The eight
     # `isaaclab*` checkouts are all *roots* and are named one by one: `isaaclab`'s own `all` extra names
-    # `isaacsim[all,extscache]==6.0.1.0` — the second rendering path's app, which is named here as its own pin under a
+    # `isaacsim[all,extscache]==6.2.0.0` - the second rendering path's app, which is named here as its own pin under a
     # path rather than reached through `isaaclab[all]` — so `isaaclab[all]` is exactly the requirement not to write.
     # (The checkout's installer is stricter still: `./isaaclab.sh -i all` reaches Isaac Sim only under its explicit
-    # `isaacsim` token.) Two checkouts then need an extra of their own, because `isaaclab_newton`'s every requirement is
-    # behind `all` and the visualizers' viewer backends are behind `all` too.
+    # `isaacsim` token.) IsaacLab v3 centralizes third-party requirements in the repository root, so capability
+    # requirements are named explicitly instead of assuming subpackage extras that no longer exist.
     # ------------------------------------------------------------------------------------------------------------
     Pin(
         dist="warp-lang",
@@ -27,13 +27,10 @@ _STACK_PINS: tuple[Pin, ...] = (
         specifier=">=1.17.0",
         source=STACK,
         why=(
-            "newton 1.6.0 requires warp-lang>=1.17.0, and that floor is what this table declares. isaaclab pins "
-            "warp-lang==1.13.0 exactly, and the two cannot both hold: the Newton this branch moved to is the one "
-            "that carries the coupled solver, so the exact pin is knowingly overridden and the closure pass reports "
-            "isaaclab against the installed 1.17.0 as a finding. No ceiling, because the package that sets the floor "
-            "sets only a floor - an upper bound here would be this framework's own guess"
+            "newton 1.6.1 requires warp-lang>=1.17.0, and that floor is what this table declares. IsaacLab v3 "
+            "centralizes warp-lang==1.17.0 in a workspace root that is not installed, so Warp is an explicit root. "
+            "No ceiling is added here because Newton itself declares only a floor"
         ),
-        carried="isaaclab",
         tier=Tier.STACK,
         features=(
             _f("warp", "kernel", "every MDP term is a warp kernel"),
@@ -56,16 +53,14 @@ _STACK_PINS: tuple[Pin, ...] = (
     Pin(
         dist="newton",
         imports=("newton",),
-        specifier="==1.6.0",
+        specifier="==1.6.1",
         source=STACK,
         why=(
-            "the Newton this branch moved to, for the coupled-solver framework it carries (docs/04-hardware §14.7). "
-            "isaaclab_newton pins newton[sim]==1.2.1, which is the pair it was built against and not the pair this "
-            "framework runs: the 1.5 rename of SolverNotifyFlags to ModelFlags is bridged in deps/_compat.py, and "
-            "docs/01-dependencies §9 states the rest"
+            "IsaacLab v3's Newton, for the coupled-solver framework it carries (docs/sim/physics.md). "
+            "isaaclab_newton pins newton[sim]==1.2.1, which is the pair it declares and not the pair this framework "
+            "runs: the vendored v3 sources already use the 1.6 names (`ModelFlags`, `joint_target_q`), so the 1.5 "
+            "renames need no bridge"
         ),
-        carried="isaaclab_newton",
-        carried_extra="all",
         tier=Tier.STACK,
         extras=("sim",),
         features=(
@@ -83,7 +78,7 @@ _STACK_PINS: tuple[Pin, ...] = (
         specifier=">=0.5.0",
         source=STACK,
         why=(
-            "newton 1.6.0 declares >=0.5.0 under its importers extra, and ModelBuilder.add_usd requires "
+            "newton 1.6.1 declares >=0.5.0 under its importers extra, and ModelBuilder.add_usd requires "
             "this schema plugin even for the ordinary robot scene. It is a direct simulation root: "
             "IsaacLab requests only newton[sim], and the converter worker cannot supply this interpreter's plugin"
         ),
@@ -95,7 +90,7 @@ _STACK_PINS: tuple[Pin, ...] = (
         specifier="~=3.12.0",
         source=STACK,
         why=(
-            "newton[sim]==1.6.0 declares mujoco~=3.12.0. This is the solver's own binding layer, and Newton warns at "
+            "newton[sim]==1.6.1 declares mujoco~=3.12.0. This is the solver's own binding layer, and Newton warns at "
             "every solve when it is newer, so it is declared and checked but never repaired automatically. Nothing here "
             "imports it directly: the MJWarp solver reaches it through mujoco-warp. Model converter requirements "
             "are resolved in their separate worker environment"
@@ -115,7 +110,7 @@ _STACK_PINS: tuple[Pin, ...] = (
         specifier="~=3.12.0",
         source=STACK,
         why=(
-            "newton[sim]==1.6.0 declares mujoco-warp~=3.12.0; it is the GPU-resident MuJoCo. The ceiling is Newton's "
+            "newton[sim]==1.6.1 declares mujoco-warp~=3.12.0; it is the GPU-resident MuJoCo. The ceiling is Newton's "
             "own, and mujoco-warp 3.12.0 in turn requires mujoco>=3.11.0 and warp-lang>=1.15"
         ),
         carried="newton",
@@ -126,10 +121,17 @@ _STACK_PINS: tuple[Pin, ...] = (
     Pin(
         dist="usd-core",
         imports=("pxr",),
-        specifier=">=25.11,<26.0",
+        specifier=">=26.5,<27.0",
         source=STACK,
-        why="isaaclab declares usd-core>=25.11,<26.0 for the solver-only tier; every scene is USD before it is a model",
-        carried="isaaclab",
+        why=(
+            "IsaacLab v3 centralizes dependencies in the workspace root and selects usd-exchange there. "
+            "SenseTwin retains usd-core as its kitless provider, so the main simulation interpreter does not "
+            "install the full usd-exchange bundle. The floor is a crash, not a feature: on the Windows wheel "
+            "UsdPhysics.LoadUsdPhysicsFromRange faults inside the process on a rigid body carrying many "
+            "collision prims — 4/8, 5/8 and 6/8 parses of a 40-shape body in 25.8, 25.11 and 26.3 against "
+            "0/8 in 26.5 and 26.8 and 0/20 in 26.11, one parse per process — and Newton's USD import runs "
+            "that call for every source prim while a scene is built"
+        ),
         tier=Tier.STACK,
         features=(
             _f("pxr.Usd", "Stage", "the stage a scene is built on"),
@@ -170,7 +172,6 @@ _STACK_PINS: tuple[Pin, ...] = (
         source=ANY,
         why="an editable install of the vendored checkout; it is the Newton physics backend and the ray tracer",
         tier=Tier.STACK,
-        extras=("all",),
         editable=f"{VENDOR}/isaaclab_newton",
         extra_index=NVIDIA_INDEX,
         features=(
@@ -184,13 +185,40 @@ _STACK_PINS: tuple[Pin, ...] = (
         ),
     ),
     Pin(
+        dist="isaaclab_ppisp",
+        imports=("isaaclab_ppisp",),
+        specifier="==0.3.1",
+        source=STACK,
+        why=(
+            "the vendored IsaacLab v3 checkout's editable PPISP source; "
+            "it turns the renderer's HDR scene-linear colour into the LDR "
+            "image a calibrated RGB camera provides"
+        ),
+        tier=Tier.STACK,
+        editable=f"{VENDOR}/isaaclab_ppisp",
+        extra_index=NVIDIA_INDEX,
+        features=(
+            _f("isaaclab_ppisp", "PpispCfg", "the per-camera ISP parameters"),
+            _f(
+                "isaaclab_ppisp",
+                "PpispPipeline",
+                "the post-render HDR-to-LDR stage",
+            ),
+            _f(
+                "isaaclab_ppisp",
+                "resolve_and_normalize",
+                "USD discovery and config normalization",
+            ),
+        ),
+    ),
+    Pin(
         dist="isaaclab_physx",
         imports=("isaaclab_physx",),
         source=ANY,
         why=(
             "an editable install of the vendored checkout, and **not** the physics this framework runs — that is "
             "isaaclab_newton's MJWarp. It is declared because isaaclab_assets 0.3.5 reaches a material config through "
-            "it: 'isaaclab.sim.spawners.materials' forwards 'RigidBodyMaterialCfg' to "
+            "it: 'isaaclab.sim.spawners.materials' forwards 'PhysxRigidBodyMaterialCfg' to "
             "'isaaclab_physx.sim.spawners.materials' and raises when the extension is absent, which is what "
             "hardware.robots.franka hits on the way to the robot's own configuration. Measured: an environment built "
             "from this table without it cannot 'import hardware' at all, and cannot run 'python tools/deps.py' either, "
@@ -202,7 +230,7 @@ _STACK_PINS: tuple[Pin, ...] = (
         features=(
             _f(
                 "isaaclab_physx.sim.spawners.materials",
-                "RigidBodyMaterialCfg",
+                "PhysxRigidBodyMaterialCfg",
                 "the material config isaaclab_assets builds for the robot's bodies",
             ),
         ),
@@ -229,19 +257,29 @@ _STACK_PINS: tuple[Pin, ...] = (
                 "the tactile sensor config the vendored scene imports whether or not a camera is used",
             ),
             _f(
-                "isaaclab_contrib.deformable.newton_manager_cfg",
+                "isaaclab_contrib.coupling",
+                "CouplerProxyCfg",
+                "the named-entry proxy coupling a gel pad or a soft specimen is run through",
+            ),
+            _f(
+                "isaaclab_contrib.coupling",
+                "CouplerAdmmCfg",
+                "the ADMM coupling a two-way pad run states as 'coupled'",
+            ),
+            _f(
+                "isaaclab_contrib.coupling.coupler",
+                "NewtonCouplerManager",
+                "the manager those configs derive, and that this framework subclasses for pad and audio hooks",
+            ),
+            _f(
+                "isaaclab_contrib.custom_coupling.newton_manager_cfg",
                 "CoupledMJWarpVBDSolverCfg",
-                "the only solver in this stack that integrates a gel pad beside a rigid body",
+                "cloth's legacy hand-rolled coupling, retained only until the cloth task is migrated",
             ),
             _f(
-                "isaaclab_contrib.deformable.newton_manager_cfg",
-                "VBDSolverCfg",
-                "the soft half of that pair, whose iteration count is what a pad costs",
-            ),
-            _f(
-                "isaaclab_contrib.deformable.coupled_mjwarp_vbd_manager",
+                "isaaclab_contrib.custom_coupling.coupled_mjwarp_vbd_manager",
                 "NewtonCoupledMJWarpVBDManager",
-                "the manager a pad's task subclasses, to hand its rigid solver Newton's own contacts",
+                "the manager cloth's legacy path subclasses",
             ),
         ),
     ),
@@ -251,7 +289,6 @@ _STACK_PINS: tuple[Pin, ...] = (
         source=ANY,
         why="an editable install of the vendored checkout; it is the RTX camera backend this framework can render with",
         tier=Tier.STACK,
-        extras=("ovrtx",),
         extra_index=NVIDIA_INDEX,
         editable=f"{VENDOR}/isaaclab_ov",
         path=PATH_OVRTX,
@@ -262,20 +299,18 @@ _STACK_PINS: tuple[Pin, ...] = (
     Pin(
         dist="ovrtx",
         imports=("ovrtx",),
-        specifier=">=0.3.0,<0.4.0",
+        specifier="==0.6.0.1791947691",
         source=STACK,
         why=(
-            "the RTX runtime that backend renders through. Both ends of the range are the stack's own: isaaclab_ov "
-            "declares ovrtx>=0.3.0,<0.4.0 in its 'ov[ovrtx]' extra, and 0.5.0 moves the renderer-owned scene APIs to "
-            "ovstage, whose ordinal-keyed step() isaaclab_ov does not call and this environment does not carry — "
-            "which renders every frame one flat colour and raises nothing (docs/04-hardware §10.2). "
+            "the RTX runtime that backend renders through. SenseTwin pins ovrtx==0.6.0.1791947691 and "
+            "ovstage==0.3.0.1791986420 so Blackwell drivers do not enter the 0.5.1 shader-compiler crash. Both "
+            "runtime packages are explicit roots here because editable subpackages do not propagate the root "
+            "requirements. The installer overrides the vendored isaaclab_ov metadata pin on ovstage. "
             "PyPI serves a *stub* of it whose build downloads the platform wheel from the vendor's index after reading "
             "the driver out of nvidia-smi, which is why the index is stated rather than left to the resolver: measured, "
             "uving it from PyPI alone builds the stub, and the stub reports 'Driver version not found in nvidia-smi "
             "output' on driver 616.92 and fails the whole step"
         ),
-        carried="isaaclab_ov",
-        carried_extra="ovrtx",
         tier=Tier.STACK,
         path=PATH_OVRTX,
         extra_index=NVIDIA_INDEX,
@@ -287,24 +322,35 @@ _STACK_PINS: tuple[Pin, ...] = (
     ),
     Pin(
         dist="isaacsim",
-        specifier="==6.0.1.0",
+        specifier="==6.2.0.0",
         source=STACK,
         why=(
-            "the app the isaac_rtx renderer draws through, and the whole of the second rendering path. isaaclab "
-            "declares it twice - under its `all` and its `isaacsim` extras, both as isaacsim[all,extscache]==6.0.1.0, "
-            "which is what the installed 6.1.18's own metadata says - so the exact version is the stack's. What is "
-            "declared here is that bundle's *version* and not a package this environment installs, because installing "
-            "it beside this stack is not possible: measured with `uv pip install --dry-run`, the requirement resolves "
-            "149 packages and would uninstall 41, replacing torch 2.14.0+cu132 with PyPI's default wheel at 2.11.0 - a "
-            "build that sees no CUDA device - and dropping numpy, scipy and both model converters below what this "
-            "framework calls. So the app is a standalone release, located by ISAACSIM_PATH and compared by its own "
-            "VERSION file, and what this framework does with it is start inside it (Pin.app, deps.app)"
+            "the app the isaac_rtx renderer draws through, and the whole of the second rendering path. IsaacLab "
+            "v3 declares isaacsim[all,extscache]==6.2.0.0 under its `isaacsim` extra, so the exact version is "
+            "the stack's. What is declared here is that bundle's *version* and not a package this environment "
+            "installs, because installing it beside this stack is not possible: measured with "
+            "`uv pip install --dry-run`, the requirement resolves 149 packages and would uninstall 41, replacing "
+            "torch 2.14.0+cu132 with a build that sees no CUDA device and dropping required converters. So the app "
+            "is a standalone release, located by ISAACSIM_PATH and compared by its own VERSION file"
         ),
         tier=Tier.STACK,
         extras=("all", "extscache"),
         extra_index=NVIDIA_INDEX,
         app=APP_ENV,
         path=PATH_ISAAC_SIM,
+    ),
+    Pin(
+        dist="ovstage",
+        imports=("ovstage",),
+        specifier="==0.3.0.1791986420",
+        source=STACK,
+        why=(
+            "OVRTX 0.6's scene and renderer data layer. The explicit root and installer override keep the optional "
+            "RTX runtime self-contained despite isaaclab_ov 5.1.5's older direct pin on OVStage 0.2.1"
+        ),
+        tier=Tier.STACK,
+        path=PATH_OVRTX,
+        extra_index=NVIDIA_INDEX,
     ),
     Pin(
         dist="isaaclab_experimental",
@@ -337,36 +383,11 @@ _STACK_PINS: tuple[Pin, ...] = (
         ),
     ),
     Pin(
-        dist="isaaclab_tasks",
-        imports=("isaaclab_tasks",),
-        source=ANY,
-        why=(
-            "an editable install of the vendored checkout; the launcher's own runtime-compatibility rule comes from "
-            "it. **Its preset system is deliberately not declared**, and that is a correction rather than an omission: "
-            "'preset' and 'PresetCfg' live in 'isaaclab_tasks/utils/hydra.py', which imports hydra and omegaconf at "
-            "module level, and nothing in this repository calls either one — measured, no module here imports "
-            "'isaaclab_tasks.utils' at all, and this framework's own 'preset' is InstanceCfg's physics preset. Two "
-            "features nothing used were the whole of a 67-distribution gap: a from-scratch build failed its own check "
-            "on 'No module named hydra'"
-        ),
-        tier=Tier.STACK,
-        editable=f"{VENDOR}/isaaclab_tasks",
-        extra_index=NVIDIA_INDEX,
-        features=(
-            _f(
-                "isaaclab_tasks.utils.sim_launcher",
-                "validate_runtime_compatibility",
-                "what refuses RTX beside Kit physics, which is why this framework's two renderer paths are alternatives",
-            ),
-        ),
-    ),
-    Pin(
         dist="isaaclab_visualizers",
         imports=("isaaclab_visualizers",),
         source=ANY,
         why="an editable install of the vendored checkout; each viewer backend is a config it resolves by name",
         tier=Tier.CAPABILITY,
-        extras=("all",),
         editable=f"{VENDOR}/isaaclab_visualizers",
         extra_index=NVIDIA_INDEX,
         features=(

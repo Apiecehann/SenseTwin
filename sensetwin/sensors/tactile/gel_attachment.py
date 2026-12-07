@@ -6,19 +6,19 @@ That is enough to hold a pad still in the world while an indenter moves into it 
 function of — and it is what :mod:`tools.diag_tactile` measures. It does **not** carry a pad with a finger: Newton 1.2.1
 has no per-particle kinematic target for VBD (``isaaclab_contrib``'s ``nodal_kinematic_target`` belongs to its own
 deformable assets, which are read from USD and driven by a separate manager), so the moving half is written here, in four
-places: :meth:`~hardware.sensors.gel_body.GelPad.place` writes **every** vertex, undeformed, at the pose the body has now
-(the one-shot a reset needs), :meth:`~hardware.sensors.gel_body.GelPad.carry` moves **every** vertex by the rigid
-increment its frame has covered since the last call, :meth:`~hardware.sensors.gel_body.GelPad.carry_velocity` states that
-same increment as the velocity it implies instead, and :meth:`~hardware.sensors.gel_body.GelPad.follow` writes the stick
+places: :meth:`~sensetwin.sensors.gel_body.GelPad.place` writes **every** vertex, undeformed, at the pose the body has now
+(the one-shot a reset needs), :meth:`~sensetwin.sensors.gel_body.GelPad.carry` moves **every** vertex by the rigid
+increment its frame has covered since the last call, :meth:`~sensetwin.sensors.gel_body.GelPad.carry_velocity` states that
+same increment as the velocity it implies instead, and :meth:`~sensetwin.sensors.gel_body.GelPad.follow` writes the stick
 vertices, exactly on the frame. A particle nothing integrates is a particle a run may place, and that is the whole
 mechanism.
 
 **Position or velocity, and it is the coupling that decides.** A teleport is invisible to a contact law that reads the
 particle's step over the sub-step from a snapshot taken *after* the teleport; a velocity is not, because the solver's own
 predictor advances the particle and the snapshot predates the advance. So a run whose particles are carried by a write
-outside the solve wants the position (:meth:`~hardware.sensors.gel_body.GelPad.carry`), and a run whose contact is
+outside the solve wants the position (:meth:`~sensetwin.sensors.gel_body.GelPad.carry`), and a run whose contact is
 resolved by a solver that integrates them wants the velocity
-(:meth:`~hardware.sensors.gel_body.GelPad.carry_velocity`) — one per sub-step, since a velocity is per unit time. Both
+(:meth:`~sensetwin.sensors.gel_body.GelPad.carry_velocity`) — one per sub-step, since a velocity is per unit time. Both
 are the same rigid increment, taken from the same ``previous`` frame, so a pad is carried by exactly one of them and
 ``previous`` advances once per call.
 
@@ -64,7 +64,7 @@ __all__ = [
 PAD_ATTACHMENT_PINNED: str = "pinned"
 """The glue as a **boundary**: a stick particle is massless, and :func:`follow_kernel` writes it onto the frame.
 
-What ships and what every number in `docs/04-hardware` §14.5 was measured with. Its two properties are exact by
+What ships and what every number in `docs/sensors_and_calibration.md` was measured with. Its two properties are exact by
 construction — a particle nothing integrates is a particle a press cannot move, and a particle a run may place is one a
 carry can put anywhere — and its cost is that the glued face is not a *body* of the gel: it has no mass and no velocity
 inside the solve, so nothing that reads either can see it.
@@ -73,7 +73,7 @@ inside the solve, so nothing that reads either can see it.
 PAD_ATTACHMENT_ANCHORED: str = "anchored"
 """The glue as a **force**: the stick particle keeps its mass, and a zero-rest-length spring ties it to an anchor.
 
-The alternative the field is measured against (`docs/04-hardware` §14.8), and the state `pinned` cannot be: the glued
+The alternative the field is measured against (`docs/sensors_and_calibration.md`), and the state `pinned` cannot be: the glued
 face is integrated, carried and swept like the rest of the gel, so a viscosity, a contact law or a coupling that reads a
 particle reads it too. What holds it is a spring whose rest length is zero — which is a *linear three-degree-of-freedom*
 tie, `force = -ke (x - a)` and `hessian = ke I`, exactly the soft position constraint a FEM elastomer is glued with
@@ -85,7 +85,7 @@ PAD_ATTACHMENTS: tuple[str, ...] = (PAD_ATTACHMENT_ANCHORED, PAD_ATTACHMENT_PINN
 """Every attachment a pad may state, **the tier's own first** [-]; a name it does not carry is refused.
 
 A name rather than a branch in a caller, so a third realization is a registry entry and a document section rather than
-an edit to :func:`~hardware.sensors.gel.add_gel_pad`'s call site — and the order is load-bearing rather than cosmetic:
+an edit to :func:`~sensetwin.sensors.gel.add_gel_pad`'s call site — and the order is load-bearing rather than cosmetic:
 ``PAD_ATTACHMENTS[0]`` is what :func:`pad_attachment` hands a pad that states none and is glued to a body.
 """
 
@@ -95,12 +95,12 @@ def pad_attachment(stated: str, *, glued: bool) -> str:
 
     **Two answers rather than one, because an anchor is written *from* a frame.** :func:`hold_kernel` computes where a
     glued vertex belongs as ``body_q[row] * placement`` applied to that vertex's rest position, so a pad the world holds —
-    the one :func:`~hardware.sensors.gel.add_gel_pad` is handed no ``placement`` for, which is what `tools.diag_tactile`
+    the one :func:`~sensetwin.sensors.gel.add_gel_pad` is handed no ``placement`` for, which is what `tools.diag_tactile`
     builds — has no frame for an anchor to hang from, and is held the only other way this tier has. Nothing else about a
     pad decides it: a gel on a finger is a gel on a finger whatever it is made of.
 
     **A stated attachment is answered as stated and never second-guessed.** Asking for an anchor with no frame is a
-    statement about a pad this tier cannot build, and :func:`~hardware.sensors.gel.add_gel_pad` refuses it by name rather
+    statement about a pad this tier cannot build, and :func:`~sensetwin.sensors.gel.add_gel_pad` refuses it by name rather
     than quietly pinning it, because a glue that was not the one asked for is a run that reads a different gel.
 
     Args:
@@ -119,9 +119,9 @@ GEL_ATTACHMENT_PRESSURE: float = 1.6436e10
 """How stiff a pad is glued to its finger, **per unit area of its own mounting face** [N/m^3] — the anchored glue's.
 
 **A pressure rather than a spring, for the reason the contact is one.** The constraint is a spring *per stick vertex*,
-so the same glued surface is a stiffer aggregate the more finely it is sampled: :func:`~hardware.sensors.gel.add_gel_pad`
-states ``this * spacing^2`` on each one, which is :meth:`~hardware.sensors.gel_material.GelMaterial.contact_ke`'s own
-conversion and **554 times** :data:`~hardware.sensors.gel_material.GEL_CONTACT_PRESSURE` — a glue, not a contact.
+so the same glued surface is a stiffer aggregate the more finely it is sampled: :func:`~sensetwin.sensors.gel.add_gel_pad`
+states ``this * spacing^2`` on each one, which is :meth:`~sensetwin.sensors.gel_material.GelMaterial.contact_ke`'s own
+conversion and **554 times** :data:`~sensetwin.sensors.gel_material.GEL_CONTACT_PRESSURE` — a glue, not a contact.
 
 **What it is measured at, and what the number buys.** With the multiplier taking up the load
 (:data:`GEL_ATTACHMENT_ASCENT`) the **press** stops depending on this number at all — measured on Taccel's own mesh with
@@ -170,7 +170,7 @@ glue line's fixed end is a particle because that is what ``add_spring`` takes an
 not collide. Newton's ``ParticleFlags`` carries no bit for that — ``ACTIVE`` and ``PROXY`` are the whole of it — so the
 radius is the only way this API can say "a point", and leaving the argument off does not say it:
 ``ModelBuilder.add_particle``'s own default is ``default_particle_radius``, **0.1 m**, two hundred times
-:data:`~hardware.sensors.gel_material.GEL_PARTICLE_RADIUS`.
+:data:`~sensetwin.sensors.gel_material.GEL_PARTICLE_RADIUS`.
 
 **And an anchor left at that default is a hundred-millimetre sphere on the mounting face**, which is not a thing a glue
 may be: the two facts above keep the anchors clear of the *hand* and of each other and say nothing about the object the
@@ -199,8 +199,7 @@ def pad_frame(
 def pose_matrix(pose: Any) -> np.ndarray:
     """Returns a Newton pose — a ``wp.transform`` or a ``(7,)`` position-then-quaternion row — as a 4x4 transform [-].
 
-    A body's pose comes back from the solver as the former and out of a recording as the latter (``docs/11-recording``
-    §9 writes ``scene/<body>/pose`` as seven numbers), and a pad's world frame is one composition either way.
+    A body's pose comes back from the solver as the former and out of a recording as the latter (``docs/learning/recording/README.md`` writes ``scene/<body>/pose`` as seven numbers), and a pad's world frame is one composition either way.
     """
     values = np.asarray(pose, dtype=np.float64) if not hasattr(pose, "p") else None
     if values is not None:
@@ -392,7 +391,7 @@ def carry_velocity_kernel(
     motion stated as a velocity is not: the solver's own predictor advances the particle by it, the snapshot is taken
     from where the particle was *before* the advance, and the step the contact reads is the frame's. So this is the
     attachment for a coupling whose contact is resolved by a solver that integrates particles
-    (:meth:`~hardware.sensors.gel_body.GelPad.carry_velocity`).
+    (:meth:`~sensetwin.sensors.gel_body.GelPad.carry_velocity`).
 
     Linear only, and exactly: a rigid increment ``T`` over ``dt`` moves the point ``x`` to ``T(x)``, so ``(T(x) - x)/dt``
     *is* the point's mean velocity over the sub-step, angular part included. Every particle of the pad is written — the

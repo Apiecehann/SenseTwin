@@ -20,11 +20,17 @@ uv pip install --python .venv/bin/python --no-deps -e .
 
 | Directory | Responsibility |
 | :--- | :--- |
-| `sensetwin/sim/` | Physics backends, Newton 1.6 VBD two-way soft-body coupling, USD conversion & rollout loop |
+| `sensetwin/config/` | Typed loading and validation of YAML settings |
+| `sensetwin/math/` | Batched numerical primitives shared by sensors and robots |
+| `sensetwin/runs/` | Run identity, run artefacts, and episode metrics |
+| `sensetwin/assets/` | Asset manifests, cache state, and path resolution |
+| `sensetwin/sim/` | Physics and rendering backends, Newton VBD coupling, runtime preflight, and USD conversion |
+| `sensetwin/content/` | Procedural USD, scene decoration, object appearance, and geometry generation |
 | `sensetwin/robots/` | Calibrated robot profiles (FR3, Robotiq, ALOHA 2), kinematics, cuRobo & gripper composites |
 | `sensetwin/sensors/` | `vision/` (RealSense), `geometry/` (3D PC & voxels), `tactile/` (VBD + GPU-Taxim), `audio/` |
 | `sensetwin/envs/` | `SenseTwin-*-v0` manipulation environments, MDP terms & `controllers/` |
-| `sensetwin/learning/` | `recording/`, `export/` (HDF5/Zarr/LeRobot), `policies/` (encoders + ACT/DP) & `visualization/` |
+| `sensetwin/runtime/` | CLI adaptation, run plans, environment lifecycle, recording adapters, and run logs |
+| `sensetwin/learning/` | `recording/`, `export/` (HDF5/Zarr/LeRobot), training, policies, and `visualization/` |
 | `real_world/` | Physical robot driver protocols, `SenseTwinObservationAligner` & 30 Hz deployment loop |
 | `scripts/` & `configs/` | Clean CLI entry points (`--help` required) and declarative YAML sheets |
 
@@ -41,3 +47,5 @@ Before opening a Pull Request (`feat/<topic>`, `fix/<topic>`, `sim2real/<topic>`
 .venv/bin/pytest tests/ -q
 git status
 ```
+
+- **Tests describe behaviour.** A test must fail only where a run would raise, lose data, or replay wrong. Dependency direction and module ownership are contracts in `docs/architecture.md`, held by review.

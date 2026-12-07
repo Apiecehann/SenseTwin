@@ -630,8 +630,8 @@ class BvhDepthCaster:
         if model is None or state is None:
             from isaaclab_newton.physics import NewtonManager
 
-            model = NewtonManager._model if model is None else model
-            state = NewtonManager._state_0 if state is None else state
+            model = NewtonManager.get_model() if model is None else model
+            state = NewtonManager.get_state_0() if state is None else state
         if model is None or state is None:
             raise RuntimeError("NewtonManager model/state is not initialized for BVH depth casting")
         self._ensure_bvh(model, state, step_id=step_id)

@@ -190,12 +190,12 @@ def test_tactile_type_none_metadata_cli_and_eval_config() -> None:
     state = PreviewState(
         writer=None,
         total_steps=10,
-        tactical_type="none",
+        tactile_type="none",
     )
     rep = preview_report(
         franka_task,
         {"success": True, "metrics": {}, "state": state},
-        tactical_type="none",
+        tactile_type="none",
     )
     assert rep["tactile_hardware"] == "Stock"
     assert rep["tactile_type"] == "none"

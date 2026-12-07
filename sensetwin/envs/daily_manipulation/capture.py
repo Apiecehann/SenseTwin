@@ -59,7 +59,6 @@ def terminal(env):
         from sensetwin.sensors.vision.camera_sample import sample_camera
         from sensetwin.envs.sensed import simulation_time
         if hasattr(env,'update_particle_visual'):env.update_particle_visual()
-        env.scene.sim.render_context.reset_transform_cadence()
         for mount in env.cfg.sensors.resolved_mounts():
             sensor=env.scene[camera_entity_name(mount.name)]
             sensor.update(0.)

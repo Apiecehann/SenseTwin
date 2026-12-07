@@ -41,7 +41,7 @@ def _merge(first: _Rows, second: _Rows) -> _Rows:
 
 
 def _merge_many(chunks: Sequence[_Rows]) -> _Rows:
-    """Assemble one entity once, preserving row/payload order (docs/11-recording §6)."""
+    """Assemble one entity once, preserving row/payload order (docs/learning/recording/README.md)."""
     first = chunks[0]
     for part in chunks[1:]:
         if first.values.shape[1:] != part.values.shape[1:]:
@@ -73,6 +73,10 @@ def _merge_many(chunks: Sequence[_Rows]) -> _Rows:
         values=values,
         payloads=payloads,
         size=next((part.size for part in chunks if part.size is not None), None),
+        dtype=next(
+            (part.dtype for part in chunks if part.dtype is not None),
+            None,
+        ),
         kind=first.kind,
     )
 
@@ -231,6 +235,31 @@ def _aligned_depth(rows: Mapping[str, _Rows], path: str, steps: np.ndarray, file
         raise RecordingError(f"{path} holds depth rows with no format component, so no size to read them at")
     height, width = entry.size
     return entry.values.reshape(steps.size, height, width).astype(np.float32)
+
+
+def _aligned_hdr(
+    rows: Mapping[str, _Rows],
+    path: str,
+    steps: np.ndarray,
+    file: Path,
+) -> np.ndarray:
+    """Returns one camera view's HDR images as float32 radiance."""
+    entry = _required(rows, path, file, steps)
+    if entry.size is None:
+        raise RecordingError(
+            f"{path} holds HDR rows with no format component"
+        )
+    if entry.dtype != np.dtype(np.float32):
+        raise RecordingError(
+            f"{path} holds {entry.dtype} HDR pixels; HDR radiance is "
+            "float32"
+        )
+    height, width = entry.size
+    images = [
+        np.frombuffer(payload, dtype=np.float32).reshape(height, width, 3)
+        for payload in entry.payloads
+    ]
+    return np.stack(images).astype(np.float32, copy=False)
 
 
 def _required(rows: Mapping[str, _Rows], path: str, file: Path, steps: np.ndarray) -> _Rows:

@@ -41,7 +41,7 @@ def export_scene(recording_path, config_path, out, voxel_mm, samples, surface='n
     manager = resolve_symbol('NewtonManager')[0]
     env = env_type(cfg)
     try:
-        stage = env.content_visual.backend._stage
+        stage = env.content_visual.stage
         env.content_visual.close()
         env.content_visual = None
         stage.RemovePrim('/World/envs/env_0/AudioDeformable')

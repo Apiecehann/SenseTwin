@@ -14,6 +14,16 @@ SenseTwin models both camera extrinsics (world-fixed studio mounts and eye-in-ha
 
 Consumers that need selected environments can request them before the device-to-host copy. RGB-D pixels, acquisition timing and camera pose stay tied to the same rendered snapshot; only the number of environments crossing into host memory changes.
 
+RGB cameras support an optional physically plausible image-signal pipeline through IsaacLab PPISP. It converts renderer HDR radiance into the LDR RGB signal a camera provides by applying exposure, responsivity, per-channel vignetting and a camera response curve. A camera entry enables it explicitly with `auto_camera` or `auto_any` USD discovery, or with a concrete `PpispCfg`. PPISP is off by default so existing RGB calibration and datasets retain their current path.
+
+The OVRTX backend requests metric depth directly with RGB from the same render product. The Warp and OVRTX paths therefore both publish the camera tier's RGB-D pair without a separate depth reconstruction inside a normal recording.
+
+A camera on a backend that snapshots the USD stage is rebuilt on that backend's new export after a stage edit; the reload protocol, and which cameras it rebuilds, belong to `docs/sim/rendering.md` and `sensetwin.sensors.vision.stage_reload`.
+
+`record_hdr=True` retains the pre-ISP float32 radiance for that camera as an RRD diagnostic. This is useful for diagnosis and future camera calibration, but it is not a real camera observation and is excluded from training datasets. The lens used for HDR is the same one used for RGB, including prim-renderer resampling and pixels outside a ray grid.
+
+semantic and instance segmentation are ground-truth labels, not default camera signals. albedo, normals and motion vectors are renderer intermediates. None is collected by the current sensor ingestion path.
+
 ---
 
 ## 2. Calibrated 3D Geometry: RealSense Stereo Depth, Point Clouds & Voxels (`sensetwin.sensors.geometry`)

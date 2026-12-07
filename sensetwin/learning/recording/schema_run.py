@@ -213,6 +213,7 @@ def build_schema(
     observation_blocks: Sequence[ObservationBlock] = (),
     cameras: Mapping[str, Sequence[str]] | None = None,
     lenses: Mapping[str, Mapping[str, Any]] | None = None,
+    camera_isp: Mapping[str, Mapping[str, Any]] | None = None,
     record_ee: bool = False,
     scene_bodies: Sequence[str] = (),
     scene_joints: Mapping[str, Sequence[str]] | None = None,
@@ -325,10 +326,14 @@ def build_schema(
     from sensetwin.learning.recording.recorder_sensed import sensed_channels
     channels.extend(sensed_channels(sensors or {}))
     declared = dict(lenses or {})
-    unknown_views = sorted(set(declared) - set(cameras or {}))
+    declared_isp = dict(camera_isp or {})
+    unknown_views = sorted(
+        (set(declared) | set(declared_isp)) - set(cameras or {})
+    )
     if unknown_views:
         raise ValueError(
-            f"a lens was declared for {unknown_views}, which this recording carries no frames of; the views it records "
+            f"camera metadata was declared for {unknown_views}, which this "
+            f"recording carries no frames of; the views it records "
             f"are {sorted(cameras or {})}. A lens describes pictures, so one without pictures describes nothing"
         )
     specs = tuple(
@@ -337,6 +342,9 @@ def build_schema(
             data_types=tuple(str(name) for name in data_types),
             encoding=str(frame_encoding),
             lens=None if view not in declared else declared[view],
+            isp=(
+                None if view not in declared_isp else dict(declared_isp[view])
+            ),
         )
         for view, data_types in (cameras or {}).items()
     )

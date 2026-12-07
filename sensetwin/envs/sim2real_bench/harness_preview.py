@@ -55,7 +55,7 @@ def run_preview(
         )
     finally:
         env.close()
-    document = report(task, result, tactical_type=tactile_kind)
+    document = report(task, result, tactile_type=tactile_kind)
     document["elapsed_s"] = round(time.monotonic() - started, 2)
     if not headless:
         (output / "metrics.json").write_text(
@@ -104,7 +104,7 @@ def _execute_preview(
     state = PreviewState(
         writer=writer,
         total_steps=total_steps,
-        tactical_type=tactile_type,
+        tactile_type=tactile_type,
     )
     previous = entity_positions(env)
     specs = _make_sensed_specs(env, headless)
@@ -125,7 +125,7 @@ def _execute_preview(
         if diverged:
             break
     _close_writer(writer)
-    success, metrics = _outcome(task, ctx, diverged)
+    success, metrics = _outcome(task, ctx, diverged, controller)
     state.finish(output, task, ctx.custom_events)
     return {
         "success": bool(success),
@@ -208,7 +208,7 @@ def _controller_step(controller: Any, ctx: Any) -> bool:
         if "not finite" in text or "nan" in text:
             return True
         raise
-    return False
+    return bool(getattr(controller, "failed", False))
 
 
 def _capture_step(
@@ -244,7 +244,15 @@ def _outcome(
     task: Any,
     ctx: Any,
     diverged: bool,
+    controller: Any,
 ) -> tuple[bool, dict[str, Any]]:
+    if getattr(controller, "failed", False):
+        return False, {
+            "controller_failed": True,
+            "reason": str(controller.failure),
+            "step": int(ctx.step_idx),
+            "phase": str(ctx.phase),
+        }
     if diverged:
         return False, {
             "sim_diverged": True,

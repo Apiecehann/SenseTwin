@@ -12,29 +12,7 @@ from sensetwin.robots.kinematics import (
     servo_lead_factor,
     solve_position_step,
 )
-from sensetwin.robots.gravity import gravity_command_offset
 from sensetwin.robots.robotiq import angle_for_width
-
-
-def _gravity_offset_for_arm(robot, arm_ids: list[int]) -> torch.Tensor:
-    """Exact COM-Jacobian gravity feedforward tau_g / K (Newton's root gravcomp=1.0 does not propagate to child links)."""
-    data = robot.data
-    jac_attr = getattr(data, "body_com_jacobian_w", None) or data.body_link_jacobian_w
-    jac_t = jac_attr.torch if hasattr(jac_attr, "torch") else jac_attr
-    mass_attr = getattr(data, "body_mass", None)
-    if mass_attr is None:
-        mass_attr = getattr(data, "default_mass", None)
-    if mass_attr is None:
-        return torch.zeros((jac_t.shape[0], len(arm_ids)), device=jac_t.device, dtype=jac_t.dtype)
-    mass_t = (mass_attr.torch if hasattr(mass_attr, "torch") else mass_attr).to(device=jac_t.device, dtype=jac_t.dtype)
-    return gravity_command_offset(
-        jac_t,
-        mass_t,
-        data.joint_stiffness.torch,
-        arm_ids,
-        gravity=9.81,
-        body_offset=1,
-    )
 
 
 def rot_euler(rx: float = 0.0, ry: float = 0.0, rz: float = 0.0, device: str = "cuda:0") -> torch.Tensor:
@@ -211,8 +189,7 @@ class FrankaRobotiqServo:
             orientation_weight=orientation_weight,
             max_tool_step=max_tool_step,
         )
-        # Compensate child-link arm weight (Newton's MujocoRigidBodyPropertiesCfg gravcomp=1.0 only applies to root body).
-        qtarget = q + self.lead * dq + _gravity_offset_for_arm(self.robot, self.arm_ids)
+        qtarget = q + self.lead * dq
         limits = self.robot.data.joint_pos_limits.torch[:, self.arm_ids]
         qtarget = qtarget.clamp(limits[:, :, 0] + 0.02, limits[:, :, 1] - 0.02)
 
@@ -331,8 +308,7 @@ class AlohaArmServo:
             orientation_weight=orientation_weight if ori_err is not None else 0.0,
             max_tool_step=max_tool_step,
         )
-        # Compensate child-link arm weight (Newton's MujocoRigidBodyPropertiesCfg gravcomp=1.0 only applies to root body).
-        qtarget = q + self.lead * dq + _gravity_offset_for_arm(self.robot, self.arm_ids)
+        qtarget = q + self.lead * dq
         limits = self.robot.data.joint_pos_limits.torch[:, self.arm_ids]
         qtarget = qtarget.clamp(limits[:, :, 0] + 0.02, limits[:, :, 1] - 0.02)
 

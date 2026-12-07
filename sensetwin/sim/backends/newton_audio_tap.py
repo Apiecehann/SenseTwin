@@ -3,7 +3,7 @@
 from dataclasses import replace
 import numpy as np
 import warp as wp
-from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.upstream import resolve_symbol
 
 
 @wp.kernel
@@ -66,10 +66,11 @@ def manager_class():
                 super()._initialize_contacts()
                 if cls.meter is not None:
                     from newton import Contacts
+                    model = cls.get_model()
                     cls.meter.solved = Contacts(
                         rigid_contact_max=cls._contacts.rigid_contact_max,
-                        soft_contact_max=0, device=cls._model.device,
-                        requested_attributes=cls._model.get_requested_contact_attributes(),
+                        soft_contact_max=0, device=model.device,
+                        requested_attributes=model.get_requested_contact_attributes(),
                     )
 
             @classmethod

@@ -66,12 +66,12 @@ ROD_RADIUS: float = 0.0125
 
 A pad's face and a cylinder's surface meet along one line, and every consequence here is that line rather than a size:
 
-* **what the picture carries.** A box presents a *plane*, so a pad's whole face reads one press and the object's own
-  edge is the only feature at all; a cylinder presents a surface that falls away from the pad in every direction but
-  the line, so the press is a **band** whose width is the contact's own — which is the rod's shape, seen.
-* **why it is not a smaller box.** A box narrow enough for a pad to photograph gives the gel's free overhang a **corner**
-  to wedge against, and a 25 mm box is squeezed out of the two 40 mm pads before it is pressed at all
-  (`tasks.kit.BAR_SIZE` and `docs/04-hardware` §14.4 have that measurement). A cylinder of the same 25 mm offers a curve
+* **what the press looks like.** A box presents a *plane*, so a pad's whole face reads one press; a cylinder presents a
+  surface that falls away from the pad in every direction but the line, so the press is a **band** whose width is the
+  contact's own — which is the rod's shape, seen.
+* **why it is not a smaller box.** A box narrower than the gel's face gives the gel's free overhang a **corner** to wedge
+  against, and a 25 mm box is squeezed out of the pads before it is pressed at all
+  (`tasks.kit.BAR_SIZE` and `docs/sensors_and_calibration.md` have that measurement). A cylinder of the same 25 mm offers a curve
   instead: the gel that flows out of the contact has to push the rod *up* its own surface to eject it.
 """
 
@@ -80,7 +80,7 @@ ROD_HEIGHT: float = 0.060
 
 Above :func:`tasks.move_cup.assets.top_grasp_straddles_mass`'s bound the pads could not straddle the rod's own mass; at
 60 mm they can (:data:`hardware.robots.franka.FRANKA_PAD_FACE_MID`'s 44.95 mm window sits on its middle), and the rod's
-top is where the bar's is relative to the picture.
+top stands where the bar's does relative to the gel's face.
 """
 
 CUP_DENSITY: float = OBJECT_DENSITY
@@ -102,16 +102,18 @@ class CupSpawnMode(StrEnum):
     """A 60 mm cube (:data:`CUBE_SIDE`): vertical, parallel, flat faces, no wall and no taper."""
 
     DIE = "die"
-    """A **25 mm** cube (:data:`DIE_SIDE`): the same solid as :attr:`CUBE`, at the size a gel pad can photograph whole."""
+    """A **25 mm** cube (:data:`DIE_SIDE`): the same solid as :attr:`CUBE`, at the size a pad's gel face still lands on
+    one face of it whole."""
 
     BAR = "bar"
-    """A **25 x 25 x 60 mm** bar (:data:`BAR_SIZE`): the same solid again, shaped so that a picture carries its edges."""
+    """A **25 x 25 x 60 mm** bar (:data:`BAR_SIZE`): the same solid again, tall enough that the gel's face has an object
+    under all of it and its own lower edge is out of the gel."""
 
     ROD = "rod"
     """A **25 mm x 60 mm** standing cylinder (:data:`ROD_RADIUS`, :data:`ROD_HEIGHT`): the same solid as a **line**.
 
     The one mode whose object a pad touches along a line rather than a face, and the reason it is here rather than a
-    fourth box: a box small enough for a pad's picture has a corner for the gel's overhang to wedge against, and it is
+    fourth box: a box narrower than the gel's face has a corner for the gel's overhang to wedge against, and it is
     squeezed out of the grip before it is pressed. A cylinder of the same width presents a curve instead.
     """
 

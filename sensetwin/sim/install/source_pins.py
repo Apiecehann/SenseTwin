@@ -1,4 +1,4 @@
-"""Fixed upstream sources for the current installation review (docs/01-dependencies §9)."""
+"""Fixed upstream sources for the current installation review (docs/sim/README.md)."""
 
 from dataclasses import dataclass
 
@@ -24,9 +24,9 @@ class Source:
 SOURCES = (
     Source(
         "IsaacLab", "thrid-party/IsaacLab", "isaac-sim/IsaacLab",
-        "354168560f6fd25a3983126fab05f632d858c5d1",
-        "9be539e94772294dd5b598f8c34243b1d0226bd4d0defa5db2555d061d120002",
-        47902959,
+        "e3f7d9ff1f5d7f8280de3ece9000b7117f66bcf4",
+        "f3868bf0f50c320c8e1c92a60ddb84cd19ee8eef25597df9c2c717621360373a",
+        32574106,
     ),
     Source(
         "cuRobo", "thrid-party/curobo", "NVlabs/curobo",

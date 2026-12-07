@@ -1,8 +1,53 @@
-"""Bind a robot selection to actions, observations and sensor mounts (docs/02-tasks §14)."""
+"""Bind a robot selection to actions, observations and sensor mounts (docs/envs/README.md)."""
 
 from dataclasses import replace
 
+from sensetwin.envs.kit_geometry import pad_standoff
 from sensetwin.robots.profiles import robot_profile
+
+
+def _write_closed_q(term, width: float) -> None:
+    """Writes ``closed_q`` into one MDP term's params, when that term is measured against it.
+
+    Args:
+        term: The term, or ``None`` when the family does not declare one.
+        width: The value to write [m, per jaw].
+    """
+    params = getattr(term, "params", None)
+    if isinstance(params, dict) and "closed_q" in params:
+        params["closed_q"] = width
+
+
+def bind_grasp_width(cfg) -> float | None:
+    """Writes the run's **final** grasp width into every term measured against it [m, per jaw].
+
+    A task publishes the width its *object* asks for (``cfg.grasp_width_base``), and the jaws also hold whatever a run
+    put in them: a gel pad mounted on a jaw's face puts its contact face :func:`pad_standoff` nearer the closing axis, so
+    the jaw has to stop that much further out to press the object by the amount its own ``grasp_press`` means. Both
+    halves meet in one number, and the *pads* are only final here: a caller that installs its own sensor sheet does so
+    after building the config, which the family's ``__post_init__`` cannot see.
+
+    Args:
+        cfg: The task config, after its sensor sheet and robot have been bound.
+
+    Returns:
+        The width written, or ``None`` for a family that derives its own.
+    """
+    base = getattr(cfg, "grasp_width_base", None)
+    if base is None:
+        return None
+    profile = robot_profile(getattr(cfg, "robot", "franka_panda"))
+    width = float(base) + pad_standoff(cfg.sensors.pads())
+    cfg.gripper_closed_q = width
+    cfg.actions.gripper_action.closed_expr = {profile.gripper_joints: width}
+    privileged = getattr(cfg.observations, "privileged", None)
+    for term in (
+        getattr(cfg.rewards, "grasp", None),
+        getattr(cfg.terminations, "success", None),
+        getattr(privileged, "gripper_open_ratio", None),
+    ):
+        _write_closed_q(term, width)
+    return width
 
 
 def bind_robot(cfg):

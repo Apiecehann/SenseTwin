@@ -1,6 +1,6 @@
 """A run's gel pads: the soft bodies a task declares, added to **its own** Newton model in the ``MODEL_INIT`` window.
 
-A task config can state pads (:class:`hardware.sensors.gel.PadSpec`), and a pad is a volumetric soft body — so it is not
+A task config can state pads (:class:`sensetwin.sensors.gel.PadSpec`), and a pad is a volumetric soft body — so it is not
 a shape of the USD scene and nothing in the scene builder can be told about it. What *is* reachable is the
 :class:`newton.ModelBuilder`, in the one window :mod:`deps.newton_contact` and :mod:`deps.newton_sky` already use:
 ``PhysicsEvent.MODEL_INIT`` fires after the scene has been imported into the builder and before ``finalize()`` turns the
@@ -16,10 +16,10 @@ made here, in the seam that owns upstream names, and it is restored afterwards. 
 that ``finalize`` does **not** compute, so :func:`add_pads_to_builder` calls ``builder.color()`` — once, for every pad of
 every world, since the colouring graph has no edge between two worlds.
 
-**The solver is named by the task and not by this module.** A gel needs a particle solver, and the one upstream ships is
-``isaaclab_contrib``'s coupled MJWarp + VBD manager; :func:`soft_body_solver` turns a task's own ``NewtonCfg`` into that
-one, keeping the rigid sub-solver, the sub-step count and the collision pipeline it was measured with. A run that declares
-a pad and keeps the MJWarp solver would build particles nothing integrates, which is why
+**The solver is named by the task and not by this module.** A gel needs a particle solver, and the coupling upstream
+ships is ``isaaclab_contrib``'s named-entry coupler; :func:`pad_solver` turns a task's own ``NewtonCfg`` into a proxy or
+ADMM run of it, keeping the rigid block, the sub-step count and the collision pipeline it was measured with. A run that
+declares a pad and keeps the MJWarp solver would build particles nothing integrates, which is why
 :func:`tasks.cfg.SensorsCfg.pads` and the environment's read-back exist.
 
 **The glue lives on the physics event bus, not on the sensor.** A stick particle has no mass, so nothing integrates it,
@@ -29,21 +29,21 @@ writes its stick vertices from the body pose they are glued to, registered as a 
 inside the same CUDA graph as the physics — once per physics step, before that step's sub-steps, on the state the solver
 is about to integrate. Doing it in a sensor's update instead would make the pad's shape depend on whether anything read
 it, and carrying the gel rather than pinning its glued face alone is what keeps a pad's reading a function of what it
-touches rather than of how fast the arm is moving (``hardware.sensors.gel``).
+touches rather than of how fast the arm is moving (``sensetwin.sensors.gel``).
 
 **And a coupling whose contact is resolved *inside* the particle solve cannot be carried that way.** A contact law reads
 the particle's step over the sub-step from a snapshot taken after the carry wrote the positions, so a teleported pad has
 no step and the contact sees no slip; a *velocity* is not hidden, because the solver's predictor advances the particle
 itself. So a manager may declare ``_pads_carry_per_substep``, and then :func:`carry_pads` — called from its own
 per-sub-step seam, once per sub-step and inside the graph — gives each pad the frame's velocity over that sub-step
-instead, with the same pin after it (``docs/04-hardware`` §14.7). A run carries a pad by **one** of the two, never both:
+instead, with the same pin after it (``docs/sensors_and_calibration.md``). A run carries a pad by **one** of the two, never both:
 a teleport and an advection of the same increment move the gel twice.
 
 **A pad may state a second attachment, and then this module writes neither a carry nor a pin for it.** A
-:data:`~hardware.sensors.gel.PAD_ATTACHMENT_ANCHORED` pad keeps the mass of its glued face, and
-:meth:`hardware.sensors.gel_body.GelPad.hold` — one launch, per sub-step, on the same seam — advances the pad's glue
+:data:`~sensetwin.sensors.gel.PAD_ATTACHMENT_ANCHORED` pad keeps the mass of its glued face, and
+:meth:`sensetwin.sensors.gel_body.GelPad.hold` — one launch, per sub-step, on the same seam — advances the pad's glue
 multipliers and writes the anchors they pull toward. The gel's rigid motion is then the *solver's* to produce, which is
-the state the pinned attachment cannot be in and the reason the tier carries both (`docs/04-hardware` §14.8).
+the state the pinned attachment cannot be in and the reason the tier carries both (`docs/sensors_and_calibration.md`).
 
 **Where the halves live.** :mod:`deps.newton_pad_builder` holds what a run declares and the writes that attach it
 to an unfinalized builder, and :mod:`deps.newton_pad_solver` holds the coupling names, the manager that carries them
@@ -57,7 +57,8 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
-from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.upstream import resolve_symbol
+from sensetwin.sim.backends.newton_builder import current_builder
 from sensetwin.sensors.tactile.gel import PAD_ATTACHMENT_ANCHORED, GelMaterial, GelPad, PadSpec, add_gel_pad, apply_gel_contacts
 
 if TYPE_CHECKING:  # pragma: no cover - the symbols resolve lazily at call time
@@ -78,6 +79,7 @@ __all__ = [
     "carry_pads",
     "follow_pads",
     "initial_joints",
+    "pad_physics_matches",
     "pad_solver",
     "place_pads",
     "manager_class",
@@ -89,7 +91,7 @@ __all__ = [
 
 import sensetwin.sensors.tactile.backends.newton_pad_solver as newton_pad_solver
 from sensetwin.sensors.tactile.backends.newton_pad_builder import add_pads_to_builder, body_rows, clear_particle_collision, initial_joints, pad_material
-from sensetwin.sensors.tactile.backends.newton_pad_solver import MANAGER_CLASS_NAME, MANAGER_CLASS_TYPE, PAD_COUPLING_COUPLED, PAD_COUPLING_PROXY, PAD_COUPLINGS, PAD_SOFT_CONTACT_MARGIN, SOLVER_PARTICLE_CONTACT_LIST, VBD_ITERATIONS, manager_class, pad_solver, particle_contact_buffer, soft_body_solver
+from sensetwin.sensors.tactile.backends.newton_pad_solver import MANAGER_CLASS_NAME, MANAGER_CLASS_TYPE, PAD_COUPLING_COUPLED, PAD_COUPLING_PROXY, PAD_COUPLINGS, PAD_SOFT_CONTACT_MARGIN, SOLVER_PARTICLE_CONTACT_LIST, VBD_ITERATIONS, manager_class, pad_physics_matches, pad_solver, particle_contact_buffer, soft_body_solver
 
 _REGISTRY: dict[str, tuple[GelPad, ...]] = {}
 """Every pad of the last model this process built, keyed by the name its spec states [-].
@@ -111,7 +113,7 @@ PAD_SEAT_TOLERANCE: float = 1.0e-4
 """How far a pad's centre may sit from where its own frame puts it, immediately after it is seated [m].
 
 A tenth of a millimetre, which is a fifth of the **0.5 mm** particle radius
-(:data:`hardware.sensors.gel.GEL_PARTICLE_RADIUS`) and twenty times the rounding the model's own float32 particle buffer
+(:data:`sensetwin.sensors.gel.GEL_PARTICLE_RADIUS`) and twenty times the rounding the model's own float32 particle buffer
 carries. A seating is a rigid write of every vertex from the *same* transform a sensor states its rays in, so the two agree to rounding when they agree at all — and when they do not, the
 distance is centimetres rather than microns, because what went wrong is a *pose*. So the bound does not need to separate
 two nearby cases: it separates "seated" from "the sensor is looking at nothing", and a ray that hits nothing is reported
@@ -130,7 +132,12 @@ def pads() -> dict[str, tuple[GelPad, ...]]:
     return dict(_REGISTRY)
 
 
-def bind_pads(specs: Sequence[PadSpec], *, joint_positions: Mapping[str, float] | None = None) -> "CallbackHandle":
+def bind_pads(
+    specs: Sequence[PadSpec],
+    *,
+    joint_positions: Mapping[str, float] | None = None,
+    coupling: str = PAD_COUPLING_PROXY,
+) -> "CallbackHandle":
     """Registers a run's pads on the physics manager's events, **once**.
 
     Called before the simulation starts — the environment does it at the top of its constructor, which is the last point
@@ -149,6 +156,8 @@ def bind_pads(specs: Sequence[PadSpec], *, joint_positions: Mapping[str, float] 
         specs: The pads to add, one per sensor entry, in the run's order.
         joint_positions: The joint positions this run starts from, by name expression [rad or m], or ``None``; see
             :func:`initial_joints` for why a run with pads has to state them.
+        coupling: The pad coupling this run states, one of :data:`PAD_COUPLINGS`; the ADMM route needs its pressed
+            shapes marked for particle-contact discovery, and the proxy route does not read that flag.
 
     Returns:
         The handle of the ``MODEL_INIT`` callback, already deregistered once the model has been built.
@@ -166,11 +175,15 @@ def bind_pads(specs: Sequence[PadSpec], *, joint_positions: Mapping[str, float] 
         registered.clear()
         _REGISTRY.clear()
         _PLACED.clear()
-        builder = NewtonManager._builder
-        if builder is None:
-            raise RuntimeError("pads: MODEL_INIT fired with no builder on the manager")
+        builder = current_builder()
         initial_joints(builder, joint_positions or {})
-        _REGISTRY.update(add_pads_to_builder(builder, specs))
+        _REGISTRY.update(
+            add_pads_to_builder(
+                builder,
+                specs,
+                particle_contacts=coupling == PAD_COUPLING_COUPLED,
+            )
+        )
 
     def on_physics_ready(_payload: Any = None) -> None:
         """Writes the contact the pads share and starts following their bodies, then unregisters this half."""
@@ -199,7 +212,7 @@ def place_pads(*, verify: bool = True) -> int:
 
     The half of the attachment that cannot live inside the physics' CUDA graph, and it re-arms the carry as it goes: the
     frame it seats the gel at is the one a later carry measures its increment from
-    (:func:`hardware.sensors.gel.place_kernel`), so a teleport is one rigid placement and not a step of drag. Which kernel
+    (:func:`sensetwin.sensors.gel.place_kernel`), so a teleport is one rigid placement and not a step of drag. Which kernel
     a pad needs depends on whether its body has been *teleported* since the pad was last seated, and a captured graph
     replays the kernel it recorded — so the choice is made by whoever owns the robot's pose, and that is the environment,
     straight after the reset that writes it. The in-graph half (:func:`follow_pads`, or :func:`carry_pads` for a manager
@@ -229,7 +242,7 @@ def place_pads(*, verify: bool = True) -> int:
     import numpy as np
 
     NewtonManager = resolve_symbol("NewtonManager")[0]
-    state = getattr(NewtonManager, "_state_0", None)
+    state = NewtonManager.get_state_0()
     if state is None or state.particle_q is None:
         return 0
     # **A reset writes *joints*; ``body_q`` is what forward kinematics makes of them.** The manager runs that pass at
@@ -238,7 +251,7 @@ def place_pads(*, verify: bool = True) -> int:
     # step ended at. Measured on the shipped sheet: the seating then lands the gel **16.66 mm** from the frame its rays
     # are stated in, and the read-back below agrees with it, because both are reading the same stale pose. So the
     # kinematics is run here, where the pose a run steps from is the question being answered. `NewtonManager.forward` is
-    # the unmasked `eval_fk` (`docs/11-recording` §3) and integrates nothing, so it costs one pass and changes no state
+    # the unmasked `eval_fk` (`docs/learning/recording/README.md`) and integrates nothing, so it costs one pass and changes no state
     # the next step would not have computed anyway.
     NewtonManager.forward()
     seated = 0
@@ -280,7 +293,7 @@ def follow_pads() -> int:
     **Both halves, in that order, and the order is the whole point.** ``place`` and ``follow`` alone leave the rest of the
     gel to the solver, and the solver does not carry it: measured on the shipped sheet, a jaw moving at 0.2775 m/s leaves
     the coat **28.7 mm** behind its own frame, so the pad reads the arm rather than the contact
-    (:meth:`hardware.sensors.gel.GelPad.carry`). The carry is one transform per pad and one write per vertex; the pin
+    (:meth:`sensetwin.sensors.gel.GelPad.carry`). The carry is one transform per pad and one write per vertex; the pin
     after it is then an exactness assertion rather than the mechanism.
 
     Called from the physics manager's post-actuator hook, so it runs **inside** the simulated step rather than around it:
@@ -297,7 +310,7 @@ def follow_pads() -> int:
         How many pads were written [-], which is what a caller checks rather than trusting the registration.
     """
     NewtonManager = resolve_symbol("NewtonManager")[0]
-    state = getattr(NewtonManager, "_state_0", None)
+    state = NewtonManager.get_state_0()
     if state is None:
         return 0
     per_substep = bool(getattr(NewtonManager, "_pads_carry_per_substep", False))
@@ -312,7 +325,7 @@ def follow_pads() -> int:
                 if pad.attach == PAD_ATTACHMENT_ANCHORED:
                     # An anchored pad is held by its own glue, per sub-step, on whichever seam this manager calls —
                     # and by neither a carry nor a pin, which is the whole difference between the two attachments
-                    # (`hardware.sensors.gel_attachment`).
+                    # (`sensetwin.sensors.gel_attachment`).
                     written += int(pad.hold(state))
                 elif not per_substep:
                     pad.carry(state)
@@ -363,12 +376,14 @@ def carry_pads(state: Any, dt: float) -> int:
 
 
 def __getattr__(name: str) -> Any:
-    """Returns the two names :mod:`deps.newton_pad_solver` creates at run time rather than at import.
+    """Returns the two names :mod:`deps.newton_pad_coupler` creates at run time rather than at import.
 
     A module ``__getattr__`` rather than a re-export: the manager class does not exist until :func:`manager_class`
     builds it and its cache is rebound each time, so a copied name would be a stale one. A caller reaches them here
     as ``deps.newton_pad.<MANAGER_CLASS_NAME>`` and ``deps.newton_pad._MANAGER``.
     """
     if name in (MANAGER_CLASS_NAME, "_MANAGER"):
-        return getattr(newton_pad_solver, name)
+        from sensetwin.sensors.tactile.backends import newton_pad_coupler
+
+        return getattr(newton_pad_coupler, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -1,7 +1,7 @@
-"""A real arm, knife, board and eight connected fruit pieces (docs/02-tasks §14)."""
+"""A real arm, knife, board and eight connected fruit pieces (docs/envs/README.md)."""
 
 from sensetwin.assets.cache import cache_root
-from sensetwin.sim.backends import AssetBaseCfg, CollisionPropertiesCfg, CuboidCfg, MassPropertiesCfg, ObservationGroupCfg, ObservationTermCfg, PreviewSurfaceCfg, RigidBodyPropertiesCfg, RigidObjectCfg, TerminationTermCfg, UsdFileCfg, configclass, warp_mdp
+from sensetwin.sim.backends import AssetBaseCfg, UsdPhysicsCollisionCfg, CuboidCfg, MassCfg, ObservationGroupCfg, ObservationTermCfg, PreviewSurfaceCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg, TerminationTermCfg, UsdFileCfg, configclass, warp_mdp
 from sensetwin.robots.profiles import robot_profile
 from sensetwin.envs.appearance import AppearanceCfg
 from sensetwin.envs.bulb.cfg import RewardsCfg, RobotObsCfg
@@ -20,7 +20,7 @@ def piece_cfg(index):
         prim_path=f"{{ENV_REGEX_NS}}/Piece_{index}",
         spawn=UsdFileCfg(
             usd_path=str(ROOT / f"banana/piece_{index}.usd"),
-            mass_props=MassPropertiesCfg(density=900.0),
+            mass_props=MassCfg(density=900.0),
         ),
         init_state=RigidObjectCfg.InitialStateCfg(pos=p, rot=FOOD_QUAT),
     )
@@ -31,7 +31,7 @@ def rest_cfg(index, x, y, z, size):
         prim_path=f"{{ENV_REGEX_NS}}/KnifeRest_{index}",
         spawn=CuboidCfg(
             size=size,
-            collision_props=CollisionPropertiesCfg(),
+            collision_props=UsdPhysicsCollisionCfg(),
             visual_material=PreviewSurfaceCfg(
                 diffuse_color=(0.25, 0.26, 0.28), metallic=0.8, roughness=0.3
             ),
@@ -46,7 +46,7 @@ class FruitSceneCfg(TaskSceneCfg):
         prim_path="{ENV_REGEX_NS}/Knife",
         spawn=UsdFileCfg(
             usd_path=str(ROOT / "knife22r/piece_0.usd"),
-            mass_props=MassPropertiesCfg(mass=0.18),
+            mass_props=MassCfg(mass=0.18),
         ),
         init_state=RigidObjectCfg.InitialStateCfg(pos=KNIFE_ROOT, rot=KNIFE_QUAT),
     )
@@ -62,8 +62,8 @@ class FruitSceneCfg(TaskSceneCfg):
         prim_path="{ENV_REGEX_NS}/Board",
         spawn=CuboidCfg(
             size=(0.45, 0.28, 0.025),
-            rigid_props=RigidBodyPropertiesCfg(kinematic_enabled=True),
-            collision_props=CollisionPropertiesCfg(),
+            rigid_props=UsdPhysicsRigidBodyCfg(kinematic_enabled=True),
+            collision_props=UsdPhysicsCollisionCfg(),
             visual_material=PreviewSurfaceCfg(
                 diffuse_color=(0.30, 0.17, 0.065), roughness=0.65
             ),

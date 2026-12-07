@@ -1,6 +1,8 @@
-# The framework's existing Newton migration (docs/01-dependencies section 9).
-# IsaacLab's reviewed source still requests Newton 1.2.1 and Warp 1.13.0.
-# deps/_compat.py and deps/newton_reaction.py implement the runtime bridge.
-# These overrides make that declared migration resolvable; smoke testing is still required.
-newton==1.6.0
+# IsaacLab v3.0.0's workspace root pins Newton 1.6.1 and Warp 1.17.0.
+# Editable subpackages do not carry the root's third-party requirements, so
+# this declaration applies those pins to the editable installation.
+newton==1.6.1
 warp-lang>=1.17.0
+# OVRTX 0.6 requires OVStage 0.3. The vendored isaaclab_ov metadata still
+# names 0.2.1, so the installer override carries the validated runtime pair.
+ovstage==0.3.0.1791986420

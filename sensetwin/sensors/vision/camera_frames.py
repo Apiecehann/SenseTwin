@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sensetwin.sensors.vision.camera import (
-    camera_entity_name,
-    frames_from_sensor,
+from sensetwin.sensors.vision.camera import camera_entity_name
+from sensetwin.sensors.vision.camera_products import (
+    camera_products_from_sensor,
 )
 
 
@@ -44,16 +44,14 @@ def draw_frames(
     data_types: Mapping[str, tuple[str, ...]],
     *,
     env_ids: Sequence[int] | None = None,
-) -> dict[str, Any]:
-    """Advances each camera clock and returns selected current frames."""
-    env.scene.sim.render_context.reset_transform_cadence()
-    drawn: dict[str, Any] = {}
+) -> dict[str, dict[str, Any]]:
+    """Advance each camera clock and return named sensor products."""
+    drawn: dict[str, dict[str, Any]] = {}
     for view, sensor in sensors.items():
         sensor.update(float(sensor.cfg.update_period))
-        rgb, depth = frames_from_sensor(sensor, env_ids=env_ids)
-        drawn[view] = (
-            (rgb, depth)
-            if "depth" in tuple(data_types[view])
-            else rgb
+        drawn[view] = camera_products_from_sensor(
+            sensor,
+            tuple(data_types[view]),
+            env_ids=env_ids,
         )
     return drawn

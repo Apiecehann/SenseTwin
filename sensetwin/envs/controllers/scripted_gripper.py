@@ -1,4 +1,4 @@
-"""Per-step jaw loading and width commands (docs/06-control §5b)."""
+"""Per-step jaw loading and width commands (docs/envs/README.md)."""
 
 from __future__ import annotations
 from typing import Any
@@ -137,19 +137,23 @@ class _GripperMixin:
             if press is None:
                 loaded = (load >= self.grasp_force).all(dim=-1)
             else:
-                # **With pads the criterion reads the pads, and both halves of the gate are said in the pads' own
-                # units.** The contact sensor cannot see a pad at all (measured: 0.00 N while the pads press a cube to
-                # 1.2 mm), so the latch that says "this jaw has met the object" has to come from the pad too, or the
-                # ramp would never leave its coarse rate. `one_per_jaw` is not a formality: a sheet may declare a pad on
-                # one jaw only, and a single pad pressing an object is not a two-sided grip however hard it presses.
-                touching = touching | (press > PAD_GRASP_PRESS).any(dim=-1)
+                # **With pads the criterion reads the pads, in the pads' own units.** The contact sensor cannot see a pad
+                # at all (measured: 0.00 N while the pads press a cube to 1.2 mm), so "both jaws have met the object"
+                # has to come from the pad too. `one_per_jaw` is not a formality: a sheet may declare a pad on one jaw
+                # only, and a single pad pressing an object is not a two-sided grip however hard it presses.
                 jaws = len(self._finger_joint_ids) if self._finger_joint_ids else 1
                 loaded = (press >= PAD_GRASP_PRESS).all(dim=-1)
                 if press.shape[-1] < jaws:
                     loaded = torch.zeros_like(loaded)
+            # **The crawl gate is the *distance* half and only that half, for a pad run.** `press > PAD_GRASP_PRESS` used
+            # to latch `_touched` here, and with pads in the jaws it latches on the first step of every close: the gel is
+            # deformed by the *ramp itself* and by the arm's own motion, so the channel reads 0.3-1.3 mm with nothing
+            # between the pads while `PAD_GRASP_PRESS` is 0.05 mm. A latched `_touched` replaces the whole close's
+            # `GRIPPER_APPROACH_STEP` with `GRIPPER_PRESS_STEP`, so the 9 mm of free travel and the 3 mm of crawl that
+            # :func:`close_steps_needed` budgets for all come out of the slow rate: measured on the cube, the close
+            # ended **8.1 mm above its endpoint** reading **0.26 mm** of the commanded 2 mm, and the cube slid through
+            # the grip at **0.7x** the hand's speed.
             self._touched = self._touched | touching
-            # Count consecutive loaded steps rather than latching on one: the reported force spikes, and a spike is
-            # not a grip (see GRIPPER_GRASP_STEPS).
             # Count consecutive loaded steps rather than latching on one: the reported force spikes, and a spike is
             # not a grip (see GRIPPER_GRASP_STEPS).
             self._grasp_steps = torch.where(

@@ -38,7 +38,7 @@ class _AppearanceDraw:
             generator: The stream to draw from, or ``None`` for the global one. A caller that wants a variant it can
                 reproduce states its own generator here — the reset chain passes nothing, because the runner seeds the
                 global stream per trial and an episode's look is a function of that seed
-                (`docs/02-tasks` §10.3).
+                (`docs/envs/appearance.md`).
             redraw_lighting: Whether to write the light rig, which is **scene-wide**: one array for every environment,
                 so redrawing it is a decision about the flight rather than about the worlds passed. Off by default
                 because the reset chain owns that decision (it draws a rig when
@@ -107,7 +107,7 @@ class _AppearanceDraw:
 
         Called at the end of the reset chain — after the family has resampled its own layout — and from the same random
         stream, so an episode's appearance is a function of the trial's seed and the config exactly as its layout is
-        (``docs/02-tasks`` §10). The paint and the maps are drawn for the environments this reset covers; the rig is drawn
+        (``docs/envs/appearance.md``). The paint and the maps are drawn for the environments this reset covers; the rig is drawn
         when :func:`tasks.appearance.draws_lighting` says the scene's lighting becomes this flight's, which is once per
         flight for ``mode="wave"`` because the tracer's light array is scene-wide; and the sky's level is written last
         and on **every** reset, because it is the reciprocal of the light the tracer is actually holding — one colour row,
@@ -139,7 +139,12 @@ class _AppearanceDraw:
         this reset covers, the rig once per flight, the sky on every reset — and the differences are the backend's:
         a paint is a primvar and a material rather than a colour row, a map is a file the material's texture reads, a
         rig moves prims the *scene* built (a light authored at a reset does not reach the frame, which is measured in
-        :mod:`hardware.sensors.stage_appearance`), and the sky is the dome.
+        :mod:`sensetwin.sensors.stage_appearance`), and the sky is the dome.
+
+        **A draw that wrote nothing rebuilds nothing.** The paint and the maps answer with the rows an entry that is
+        actually drawn names, the rig only when this reset is one of its draw moments, and the sky once, because its
+        values are the config's rather than a draw: a run that states no range passes through here on every reset
+        without paying for a scene rebuild (:mod:`sensetwin.sensors.vision.stage_reload`).
 
         Args:
             cfg: The appearance config.
@@ -168,17 +173,18 @@ class _AppearanceDraw:
                 replace_dome=cfg.sky is None,
             )
             self._lighting_drawn = True
-        if cfg.sky is not None:
-            write_stage_sky(stage.stage, cfg.sky, dome=stage.rig.dome, image=cfg.sky.image)
+        sky_drawn = cfg.sky is not None and not self._sky_drawn
+        if sky_drawn:
+            write_stage_sky(
+                stage.stage, cfg.sky, dome=stage.rig.dome, image=cfg.sky.image
+            )
+            self._sky_drawn = True
 
-        # OVRTX holds an exported USD snapshot; the app renderer consumes live edits.
-        if painted or drawn or redraw_lighting or cfg.sky is not None:
-            from sensetwin.sensors.vision.camera import camera_entity_name
-            context = self.scene.sim.render_context
-            for name in self._stage_views:
-                camera = self.scene[camera_entity_name(name)]
-                renderer = context.get_renderer(camera.cfg.renderer_cfg)
-                invalidate = getattr(renderer, "invalidate_stage", None)
-                if invalidate is not None:
-                    invalidate()
-            context.reset_transform_cadence()
+        # A renderer that snapshots the stage into its own runtime sees the edits
+        # above only after that scene is exported again.
+        if painted or drawn or redraw_lighting or sky_drawn:
+            from sensetwin.sensors.vision.stage_reload import (
+                refresh_stage_views,
+            )
+
+            refresh_stage_views(self)

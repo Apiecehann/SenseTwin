@@ -1,14 +1,14 @@
 """Bind approved products after configuration overrides are resolved (tasks §52)."""
 import math
 import numpy as np
-from sensetwin.sim.backends import RigidObjectCfg, RigidBodyPropertiesCfg, UsdFileCfg, MassPropertiesCfg
+from sensetwin.sim.backends import RigidObjectCfg, UsdPhysicsRigidBodyCfg, UsdFileCfg, MassCfg
 from sensetwin.content.daily_product_assets import build_product, mug_geometry, peg_geometry
 
 
 def product(name, kind, variant, position, fixed, mass_multiplier):
     return RigidObjectCfg(prim_path='{ENV_REGEX_NS}/'+name,
         spawn=UsdFileCfg(usd_path=build_product(kind, variant, mass_multiplier),
-                        rigid_props=RigidBodyPropertiesCfg(kinematic_enabled=fixed)),
+                        rigid_props=UsdPhysicsRigidBodyCfg(kinematic_enabled=fixed)),
         init_state=RigidObjectCfg.InitialStateCfg(pos=tuple(position)))
 
 
@@ -82,7 +82,7 @@ def bind_products(cfg):
         cfg.route_position = (barrier[0]+sign*.18, barrier[1], .11)
     else:
         cfg.scene.specimen.init_state.pos = (*xy, .0495)
-        cfg.scene.specimen.spawn.mass_props = MassPropertiesCfg(mass=.10*cfg.mass_multiplier)
+        cfg.scene.specimen.spawn.mass_props = MassCfg(mass=.10*cfg.mass_multiplier)
         bind_charger_socket(cfg)
     cfg.episode.success_hold_s = 2.
     cfg.episode.length_s = max(cfg.episode.length_s, 150. if cfg.interaction=='mug' else 100.)

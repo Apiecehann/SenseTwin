@@ -1,6 +1,6 @@
 """Match the cloth's predicted rigid reaction to VBD's pair material (§52.2)."""
 import warp as wp
-from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.upstream import resolve_symbol
 
 evaluate_body_particle_contact=resolve_symbol('evaluate_body_particle_contact')[0]
 
@@ -53,7 +53,7 @@ def mixed_body_reaction(
 def launch(manager,state,previous,dt):
     contacts=manager._contacts
     if contacts is None or not contacts.soft_contact_particle.shape[0]:return
-    model=manager._model
+    model=manager.get_model()
     wp.launch(mixed_body_reaction,contacts.soft_contact_particle.shape[0],inputs=[
         contacts.soft_contact_count,contacts.soft_contact_particle,contacts.soft_contact_shape,
         contacts.soft_contact_body_pos,contacts.soft_contact_body_vel,contacts.soft_contact_normal,

@@ -170,7 +170,7 @@ CLOSING_AXIS_SOURCES: tuple[str, ...] = (CLOSING_AXIS_FREE, CLOSING_AXIS_OBJECT)
 """Every value :attr:`~tasks.cfg.ManipulationTaskCfg.grasp_closing_axis` may resolve to [-].
 
 ``"auto"`` is not one of them: it is the *task's* way of saying "derive this from what is in the jaws", and it is resolved
-where the pads are known rather than here — the same split :func:`tasks.move_cup.cfg.pad_standoff` makes for the grip
+where the pads are known rather than here — the same split :func:`tasks.kit.pad_standoff` makes for the grip
 width.
 """
 

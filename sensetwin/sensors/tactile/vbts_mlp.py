@@ -1,6 +1,6 @@
 """The colour network: Taccel's positional encoding, its two-stack MLP, and what it is read with.
 
-The half of :mod:`hardware.sensors.vbts` that turns a normal into a colour, and the only half that carries
+The half of :mod:`sensetwin.sensors.vbts` that turns a normal into a colour, and the only half that carries
 trained weights: :func:`pixel_encoding` is the paper's encoding, :class:`VbtsMlp` is the architecture
 ``n2rgb.pth`` loads into, :func:`load_mlp` reads a checkpoint's own shape off it, and :func:`read_reference` is
 the rest-state photograph the network's answer is a residual against. Nothing here casts a ray or touches warp.

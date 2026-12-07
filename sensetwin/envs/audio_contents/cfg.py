@@ -2,7 +2,7 @@ from sensetwin.paths import REPO_ROOT
 """Shared robot scene, open containers, free beads or implicit MPM liquid."""
 
 from pathlib import Path
-from sensetwin.sim.backends import configclass, RigidObjectCfg, UsdFileCfg, RigidBodyPropertiesCfg, MassPropertiesCfg, SphereCfg, CollisionPropertiesCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, warp_mdp, AssetBaseCfg, ColouredCuboidCfg
+from sensetwin.sim.backends import configclass, RigidObjectCfg, UsdFileCfg, UsdPhysicsRigidBodyCfg, MassCfg, SphereCfg, UsdPhysicsCollisionCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, warp_mdp, AssetBaseCfg, ColouredCuboidCfg
 from sensetwin.envs.audio_physical.cfg import AudioPhysicalCfg, AudioSceneCfg, ObservationsCfg, box
 from sensetwin.envs.cfg import TaskMetaCfg, EpisodeCfg
 from sensetwin.envs.kit import contact_material
@@ -17,7 +17,7 @@ def vessel(name, asset, position, fixed=False):
         prim_path=f"{{ENV_REGEX_NS}}/{name}",
         spawn=UsdFileCfg(
             usd_path=str(ROOT / f"audio_{asset}.usda"),
-            rigid_props=RigidBodyPropertiesCfg(kinematic_enabled=fixed),
+            rigid_props=UsdPhysicsRigidBodyCfg(kinematic_enabled=fixed),
         ),
         init_state=RigidObjectCfg.InitialStateCfg(pos=position),
     )
@@ -106,9 +106,9 @@ class ContentsCfg(AudioPhysicalCfg):
                         prim_path=f"{{ENV_REGEX_NS}}/AudioBead_{i:02d}",
                         spawn=SphereCfg(
                             radius=0.005,
-                            rigid_props=RigidBodyPropertiesCfg(),
-                            collision_props=CollisionPropertiesCfg(),
-                            mass_props=MassPropertiesCfg(mass=0.001),
+                            rigid_props=UsdPhysicsRigidBodyCfg(),
+                            collision_props=UsdPhysicsCollisionCfg(),
+                            mass_props=MassCfg(mass=0.001),
                             physics_material=contact_material(0.25),
                         ),
                         init_state=RigidObjectCfg.InitialStateCfg(pos=p),
@@ -136,7 +136,7 @@ class ContentsCfg(AudioPhysicalCfg):
                         prim_path=f"{{ENV_REGEX_NS}}/Funnel_{i}",
                         spawn=ColouredCuboidCfg(
                             size=tuple(2 * h for h in half),
-                            collision_props=CollisionPropertiesCfg(),
+                            collision_props=UsdPhysicsCollisionCfg(),
                             display_color=(0.5, 0.55, 0.58),
                         ),
                         init_state=AssetBaseCfg.InitialStateCfg(

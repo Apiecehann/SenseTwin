@@ -1,11 +1,11 @@
 """Camera mounts: where a camera sits on a body, which way it looks, and what its lens does.
 
-Module 04's camera half, next to :mod:`hardware.sensors.contact`. A camera is two things here — a **rigid transform**,
+Module 04's camera half, next to :mod:`sensetwin.sensors.contact`. A camera is two things here — a **rigid transform**,
 on a parent body or in the world — and a **lens**, and every number in this file is one of the two.
 :func:`camera_cfg` then turns a mount into the upstream camera config: the transform becomes ``CameraCfg.offset``, the
 lens becomes the ``PinholeCameraCfg`` on ``CameraCfg.spawn``.
 
-**The lens is a whole lens, and it lives in its own module.** :mod:`hardware.sensors.lens` holds the projection mode,
+**The lens is a whole lens, and it lives in its own module.** :mod:`sensetwin.sensors.lens` holds the projection mode,
 the focal length over the sensor width, the field of view it implies, the principal point and the distortion
 coefficients, and implements every one of the eight modes it names. A mount carries one as :attr:`CameraMount.lens` and
 reads the four numbers it used to own — :attr:`~CameraMount.width`, :attr:`~CameraMount.height`,
@@ -18,7 +18,7 @@ framework's only renderer, and it does not generate its own rays: ``SensorTiledC
 frame — and the pinhole generator Newton ships is a convenience, not the interface. Isaac Lab's Newton renderer calls
 it once per camera, from ``intrinsics[:, 1, 1]``, and caches the result on the render data
 (``newton_warp_renderer.py``: ``if self.camera_rays is None``). So a mount may carry any lens, and
-:func:`install_lens` replaces that pinhole grid with the mount's own, built by :mod:`hardware.sensors.rays` through the
+:func:`install_lens` replaces that pinhole grid with the mount's own, built by :mod:`sensetwin.sensors.rays` through the
 same projection arithmetic the rest of the framework uses.
 
 **A frame the lens has no rays for is drawn, with those pixels black.** A sensor sampling past its own projection's
@@ -29,10 +29,10 @@ and the mask on the sensor (:class:`InstalledLens`), :func:`frame_buffer` zeroes
 no ray for, and :func:`frames_from_sensor` zeroes the same pixels of the depth plane, whose miss sentinel is already
 0.0 m. Every reader therefore sees one frame — the MDP's own kernel, the recording, a video and the camera diagnostic
 included — and a lens that covers every pixel allocates no mask and launches no kernel.
-:func:`~hardware.sensors.rays.limitation` says how much of the frame that is, and a run prints it per view.
+:func:`~sensetwin.sensors.rays.limitation` says how much of the frame that is, and a run prints it per view.
 
 **A lens is a per-camera statement, and the run-wide one is only a default.** :func:`camera_mounts` takes a projection
-and an angle that apply to every declared camera, *and* one entry per camera (``hardware.sensors.kinds.SensorCfg``) whose every field
+and an angle that apply to every declared camera, *and* one entry per camera (``sensetwin.sensors.kinds.SensorCfg``) whose every field
 overrides the run-wide one for that view alone — its projection, its angle, its resolution, its distortion and the widest
 angle it is modelled for. That is not two ways of saying one thing: a run whose wrist camera is a 200-degree fisheye
 beside a 58-degree scene pinhole cannot be stated run-wide at all, and it is one *dataset's* worth of difference. The
@@ -43,7 +43,7 @@ same entry carries three things: ``bind``, the frame the camera is bolted to (:a
 axes the placement is stated in; and ``eye``, a ``lookat`` point and an ``up`` hint — :attr:`CameraMount.position`,
 :attr:`CameraMount.forward` and :attr:`CameraMount.up` — which :func:`camera_mounts` applies too, in :func:`_placed`.
 **None of them is inherited**: this tier carries no camera, so an entry that leaves one out is refused by name
-(:func:`_mount_from_entry`), and ``docs/04-hardware`` §13.1 is where the two mounts the shipped sheet states, and the
+(:func:`_mount_from_entry`), and ``docs/sensors_and_calibration.md`` is where the two mounts the shipped sheet states, and the
 frame shares they were measured at, are. An entry's ``eye`` is absolute rather than a delta from anything, and its
 ``clipping_range`` is its own — the shipped wrist entry's 57.4 mm is the far side of the palm that lens sits *inside*,
 which is not a fact about a camera somewhere else, so an entry that states no range is given
@@ -72,25 +72,25 @@ name.
 
 **A backend that can only be given a pinhole gets one wide enough, and the frame is resampled into the mount's lens.**
 A prim states a focal length over a sensor width and nothing else, so the lenses it *is* are the centred ideal pinholes
-(:func:`~hardware.sensors.lens.needs_resample`). Rather than refuse every other lens, a backend whose spec says it
-resamples (:data:`hardware.sensors.renderers.LENS_RESAMPLE` — ``ovrtx``) is authored with the **covering pinhole** that
+(:func:`~sensetwin.sensors.lens.needs_resample`). Rather than refuse every other lens, a backend whose spec says it
+resamples (:data:`sensetwin.sensors.renderers.LENS_RESAMPLE` — ``ovrtx``) is authored with the **covering pinhole** that
 contains the mount's whole frame and the frame is moved into the mount's lens where it is read
 (:func:`install_resample`, :func:`_resample_lens`). The cost is a sampling one and it is stated rather than hidden: a
 pinhole spends its pixels by ``tan`` where a fisheye spends them by the angle, so the mount's **centre** is drawn from
 a region ``sec^2`` of the covering half angle smaller in area
-(:func:`~hardware.sensors.lens.cover_magnification`), and past
-:data:`~hardware.sensors.lens.MAX_COVER_HALF_ANGLE_DEG` the lens is refused with both angles named instead. A centred,
+(:func:`~sensetwin.sensors.lens.cover_magnification`), and past
+:data:`~sensetwin.sensors.lens.MAX_COVER_HALF_ANGLE_DEG` the lens is refused with both angles named instead. A centred,
 ideal pinhole is its own covering pinhole and needs no resample at all, so the shipped mounts are untouched by this.
 
 **Which camera produces a frame, and which does not.** ``CameraCfg.renderer_cfg`` has upstream's own default — the RTX
 backend, built from a Kit app's runtime — so a camera that does not *name* a renderer selects a backend by accident.
 :func:`camera_cfg` names one explicitly: Newton's Warp ray tracer (``newton_warp``) unless the caller names another,
 which is the backend the mount's lens is installed into as a **ray grid** and the one every number in this repository was
-measured with. The second backend this tier carries — ``ovrtx``, Omniverse RTX through ``isaaclab_ov`` — is opt-in and
-gives up something for its shading: it reads the camera prim rather than the mount's rays, so a stated lens reaches it as
-a resample rather than as optics, and it produces colour alone (:mod:`hardware.sensors.renderers`,
-``docs/04-hardware`` §10, §12). **Which backend a *camera of a run* is drawn by is a per-entry statement**
-(``SensorCfg.renderer``, ``docs/02-tasks`` §13): :class:`CameraKind` reads the entry's own field and falls back on the
+measured with. The second backend this tier carries - ``ovrtx``, Omniverse RTX through ``isaaclab_ov`` - is opt-in and
+uses different optics: it reads the camera prim rather than the mount's rays, so a stated lens reaches it as a resample
+rather than as optics. It produces RGB-D natively (:mod:`sensetwin.sensors.renderers`,
+``docs/sensors_and_calibration.md``). **Which backend a *camera of a run* is drawn by is a per-entry statement**
+(``SensorCfg.renderer``, ``docs/usage_and_data.md``): :class:`CameraKind` reads the entry's own field and falls back on the
 run's, so two cameras of one environment are two backends and each is built here from the name it resolved.
 
 **What a mount does not carry, and why it is a separate function.** ``data_types`` and ``update_period`` are properties
@@ -113,7 +113,7 @@ attached to.
   camera can see. So the mount is on the axis and inside the hull. Two mechanisms leave the view clear and neither takes
   the body out of the scene: the tracer draws past the hull's own faces (``enable_backface_culling``), and a backend that
   draws the prim is given a near plane beyond the hull, which is the range the shipped wrist entry declares
-  (``docs/04-hardware`` §13.1).
+  (``docs/sensors_and_calibration.md``).
 
 The mount's position is 50 mm behind the finger midpoint, and that distance is a **framing** choice made against the
 measured shares: at 30 mm behind it the object covers **82 %** of the frame and hides the jaws (7-10 %), at 70 mm the
@@ -121,14 +121,14 @@ object is down to **36 %** and the table takes 45 %, and at 50 mm the object hol
 the table at **24 %** — the object centred with both pads visible in the same frame, which is what the view is for.
 
 **The tier carries no camera, and a task states its own.** A camera is an entry in the task config's ``sensors:`` block
-(`docs/02-tasks` §13): a name, and the whole mount — the frame it is bolted to, where it stands in that frame, what it
+(`docs/envs/README.md`): a name, and the whole mount — the frame it is bolted to, where it stands in that frame, what it
 aims at, which way is up, and its lens. The two mounts this project ships were measured here and now live as data in the
-sheet that states them (``examples/configs/move-cup.yml``, ``docs/04-hardware`` §13.1): ``wrist``, the eye-in-hand view
+sheet that states them (``examples/configs/move-cup.yml``, ``docs/sensors_and_calibration.md``): ``wrist``, the eye-in-hand view
 above, and ``scene``, fixed in the world and framing the table. Wrist-only, scene-only, both, or a third camera of the
 task's own are therefore statements in that block rather than flags on whichever tool happens to draw the frames.
 
 **The scene camera is not the reference task's head camera, and the difference matters.** A *head* camera would be a
-mount on the robot, and nothing has measured one — the reference task's tier is quoted in ``docs/04-hardware`` §4
+mount on the robot, and nothing has measured one — the reference task's tier is quoted in ``docs/sensors_and_calibration.md``
 as "head + wrist", and only the wrist half has numbers behind it. What is written down here is the camera the
 state-drawn recordings have been made with since the first video, placed in the world instead: 1.96 m from the point
 it aims at, 1.71 m of that horizontal and **29.59 degrees** above it. Its lens is that recording's field of view — 0.9
@@ -145,11 +145,11 @@ stating no schedule at all (:data:`CAMERA_UPDATE_PERIOD`), where a literal 1/120
 skip a read.
 
 **This file is the face of the camera family.** The mount, the frames and the naming are
-:mod:`hardware.sensors.camera_mount`; resolving a run's entry into a mount is :mod:`hardware.sensors.camera_resolve`;
-the optics a live sensor holds and what they do to a rendered frame are :mod:`hardware.sensors.camera_optics`; a
-levelled mount's pose is :mod:`hardware.sensors.camera_level`; the upstream config and the sensor kind are
-:mod:`hardware.sensors.camera_config`; and installing a stated lens on a live sensor is
-:mod:`hardware.sensors.camera_install`. Every name above is re-exported here.
+:mod:`sensetwin.sensors.camera_mount`; resolving a run's entry into a mount is :mod:`sensetwin.sensors.camera_resolve`;
+the optics a live sensor holds and what they do to a rendered frame are :mod:`sensetwin.sensors.camera_optics`; a
+levelled mount's pose is :mod:`sensetwin.sensors.camera_level`; the upstream config and the sensor kind are
+:mod:`sensetwin.sensors.camera_config`; and installing a stated lens on a live sensor is
+:mod:`sensetwin.sensors.camera_install`. Every name above is re-exported here.
 """
 
 from __future__ import annotations
@@ -246,7 +246,7 @@ def frame_buffer(sensor: Any) -> Any:
     projection has pixels with no ray, and the tracer drew the domain's edge across them; ``_blank_no_ray`` zeroes those
     pixels in the buffer it is about to hand back. And a backend that draws the camera prim drew a *covering pinhole*
     rather than the mount's lens, so ``_resample_lens`` delivers the frame through the mount's lens here — out of a
-    buffer of this tier's own, so that a frame read twice is the same picture twice (``docs/04-hardware`` §12). Read
+    buffer of this tier's own, so that a frame read twice is the same picture twice (``docs/sensors_and_calibration.md``). Read
     through this function and the frame is the one the mount's lens saw, whichever route the backend takes to it.
 
     **A levelled camera is placed here too, for the same reason.** A mount stated in the world's axes on a frame that
@@ -288,70 +288,44 @@ def frame_rgb(sensor: Any) -> Any:
 
 
 def pre_render_ovrtx_cameras(env: Any, views: Sequence[str]) -> None:
-    """Batch-render outdated cameras sharing a MultiViewOVRTXRenderer in one `ovrtx.step()` call."""
-    groups: dict[int, tuple[Any, list[Any]]] = {}
-    for view in views:
-        cname = camera_entity_name(view)
-        try:
-            sensor = env.scene[cname]
-        except Exception:
-            continue
-        renderer = getattr(sensor, "_renderer", None)
-        if renderer is None or not hasattr(renderer, "render_products_batch"):
-            continue
-        rd = getattr(sensor, "_render_data", None)
-        outdated = getattr(sensor, "_is_outdated", None)
-        if rd is None or outdated is None:
-            continue
-        try:
-            if not bool(sensor._env_mask_has_any(outdated)):
-                continue
-        except Exception:
-            continue
-        rid = id(renderer)
-        if rid not in groups:
-            groups[rid] = (renderer, [])
-        groups[rid][1].append(sensor)
-
-    if not groups:
+    """Render due OVRTX cameras through IsaacLab's native sensor batch."""
+    sensors = _batch_ovrtx_sensors(env, views)
+    if len(sensors) < 2:
         return
 
-    from isaaclab.sensors.sensor_base import update_outdated_envs_kernel
-    from isaaclab.sim import SimulationContext
-    import warp as wp
+    from isaaclab.sensors import SensorBase
 
-    sim_ctx = SimulationContext.instance()
-    step_count = int(sim_ctx.get_physics_step_count()) if sim_ctx is not None else 0
+    SensorBase.update_batch(sensors, dt=0.0)
 
-    for renderer, sensors in groups.values():
-        if len(sensors) < 2:
-            continue
-        for sensor in sensors:
-            level_camera(sensor)
-            mask = sensor._is_outdated
-            if getattr(sensor.cfg, "update_latest_camera_pose", False):
-                sensor._update_poses(env_mask=mask, frame_op=0)
-            else:
-                sensor._update_camera_state(env_mask=mask, frame_op=0)
-        if sim_ctx is not None:
-            sim_ctx.render_context.update_transforms(step_count)
-        else:
-            renderer.update_transforms()
-        rendered = renderer.render_products_batch([s._render_data for s in sensors])
-        if rendered is None:
-            rendered = {s._render_data.product for s in sensors}
-        for sensor in sensors:
-            if sensor._render_data.product not in rendered:
-                # Keep frame counter, pose timestamp, and _is_outdated untouched so stale RGB is never paired with new depth/pose!
-                continue
-            sensor._update_camera_state(env_mask=sensor._is_outdated, frame_op=1)
-            renderer.read_output(sensor._render_data, sensor._data)
-            wp.launch(
-                update_outdated_envs_kernel,
-                dim=sensor._num_envs,
-                inputs=[sensor._is_outdated, sensor._timestamp, sensor._timestamp_last_update],
-                device=sensor._device,
-            )
+
+def _batch_ovrtx_sensors(env: Any, views: Sequence[str]) -> list[Any]:
+    """Return unique batch-capable OVRTX sensors for the requested views."""
+    unique: dict[int, Any] = {}
+    for view in views:
+        sensor = _view_sensor(env, view)
+        if _is_native_ovrtx_sensor(sensor):
+            unique[id(sensor)] = sensor
+    return list(unique.values())
+
+
+def _view_sensor(env: Any, view: str) -> Any | None:
+    """Resolve one requested view to its scene sensor."""
+    try:
+        return env.scene[camera_entity_name(view)]
+    except Exception:
+        return None
+
+
+def _is_native_ovrtx_sensor(sensor: Any | None) -> bool:
+    """Return whether a sensor can use IsaacLab's native OVRTX batch."""
+    if sensor is None:
+        return False
+    renderer = getattr(sensor, "_renderer", None)
+    renderer_cfg = getattr(renderer, "cfg", None)
+    return (
+        getattr(renderer_cfg, "renderer_type", None) == "ovrtx"
+        and getattr(sensor, "supports_batch_update", False)
+    )
 
 
 def _resolve_env_ids(

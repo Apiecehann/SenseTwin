@@ -8,8 +8,9 @@ confusing spawn failure mid-scene.
 This module is the part of a manipulation scene that does **not** depend on which task is being run, and it exists
 because a second task family made the difference visible. What lives here:
 
-* **the robot** is upstream's Franka Panda, pointed at the cached ``panda_instanceable.usd``. It is the one asset a task
-  cannot synthesise, so it must be fetched once: ``python -m assets fetch franka_panda``.
+* **the robot** is upstream's Franka Panda, pointed at the cached ``franka_panda.usda`` and composed with
+  :data:`sensetwin.robots.franka.FRANKA_SPAWN_VARIANTS`. It is the one asset a task cannot synthesise, so it must be
+  fetched once: ``python -m assets fetch franka_panda``.
 * **the table** is a kinematic cuboid. It is deliberately given explicit collision properties: the spawner defaults
   every schema to ``None``, which means "do not add the API" — with ``None`` the table has no collider and the objects
   fall straight through it.
@@ -20,15 +21,15 @@ because a second task family made the difference visible. What lives here:
   reads the same helpers and adds its own shape.
 * **the contact material** (:func:`contact_material`) is bound to every body rather than set on the simulation, because
   on the Newton path that is the *only* mechanism that reaches the solver — ``SimulationCfg.physics_material`` is never
-  read (`docs/02-tasks`).
+  read (`docs/envs/README.md`).
 * **no sensor at all.** A sensor is data: the task config's ``sensors`` block declares one per entry and
-  :func:`bind_sensors` writes the scene field its kind names (`docs/02-tasks` §13), so what a scene carries is exactly
+  :func:`bind_sensors` writes the scene field its kind names (`docs/envs/README.md`), so what a scene carries is exactly
   what the sheet states and this module names no camera and no contact sensor. The jaw channels are the only signal that
   tells a grasp from a near miss and the palm needs its own because the jaw channels are blind to it, which is why the
   shipped sheets state both — as entries, not as fields here.
 
 **One asset per object, not a collection.** Upstream's Newton ``RigidObjectCollection`` cannot be constructed (see
-``docs/02-tasks`` §7c), so every object is its own ``RigidObject`` and its index in a family's object-name tuple is
+``docs/envs/README.md``), so every object is its own ``RigidObject`` and its index in a family's object-name tuple is
 the *slot* the MDP addresses it by. That is the whole of the naming convention this kit assumes.
 
 Which file holds what: :mod:`tasks.kit_objects` holds the procedural objects and the measured numbers they are
@@ -46,13 +47,13 @@ from typing import Any, Mapping
 import torch
 
 from sensetwin.assets.registry import franka_usd_path, vase_rigid_usd_path
-from sensetwin.sim.backends import AssetBaseCfg, ColouredCuboidCfg, CollisionPropertiesCfg, CuboidCfg, DomeLightCfg, InteractiveSceneCfg, MassPropertiesCfg, RigidBodyMaterialCfg, RigidBodyPropertiesCfg, RigidObjectCfg, SensorBaseCfg, UsdFileCfg, configclass
+from sensetwin.sim.backends import AssetBaseCfg, ColouredCuboidCfg, UsdPhysicsCollisionCfg, CuboidCfg, DomeLightCfg, InteractiveSceneCfg, MassCfg, RigidBodyMaterialBaseCfg, UsdPhysicsRigidBodyCfg, RigidObjectCfg, SensorBaseCfg, UsdFileCfg, configclass
 from sensetwin.robots.franka import franka_panda_cfg, franka_panda_scripted_cfg
 from sensetwin.sensors.vision.camera import BIND_WORLD, CAMERA_ENTITY_PREFIX, ROBOT_PRIM_NAME, bind_segments
 from sensetwin.sensors.vision.renderers import APPEARANCE_STAGE, RENDERERS, RENDERER_NEWTON_WARP, RendererSpec
 from sensetwin.sensors.vision.stage_appearance import STAGE_RIG_FIELD_PREFIX, rig_fields
 from sensetwin.envs.kit_binding import ENV_NAMESPACE, _relative_prim_path, bind_appearance, bind_entity, bind_sensors, frame_position, scene_entity_names, scene_frames
-from sensetwin.envs.kit_geometry import cube_com_height_above_origin, cube_contact_height, cube_contact_radius, cube_grasp_height, cube_grasp_interference, cube_grasp_width, cube_origin_to_top, cube_side_grasp_height, cube_spawn_z, cube_top_grasp_straddles_mass, side_grasp_height
+from sensetwin.envs.kit_geometry import PAD_STANDOFF_AXIS, cube_com_height_above_origin, cube_contact_height, cube_contact_radius, cube_grasp_height, cube_grasp_interference, cube_grasp_width, cube_origin_to_top, cube_side_grasp_height, cube_spawn_z, cube_top_grasp_straddles_mass, pad_standoff, side_grasp_height
 from sensetwin.envs.kit_objects import BAR_GRASP_CLEARANCE, BAR_SIZE, CONTACT_FRICTION, CUBE_COLOUR, CUBE_GRASP_CLEARANCE, CUBE_SIDE, CUBE_SIZE, DIE_GRASP_CLEARANCE, DIE_SIDE, GRASP_INTERFERENCE_SOLID, OBJECT_DENSITY, ROD_GRASP_CLEARANCE, SIDE_GRASP_TABLE_MARGIN, contact_material, cube_object_cfg, cube_spawn_cfg
 from sensetwin.envs.kit_scene import TABLE_BODY, TABLE_CENTRE, TABLE_HEIGHT, TABLE_SIZE, VASE_BODY, VASE_HEIGHT, VASE_POSITION, identity_quat_xyzw, table_cfg, vase_object_cfg
 
@@ -69,6 +70,7 @@ __all__ = [
     "DIE_SIDE",
     "GRASP_INTERFERENCE_SOLID",
     "OBJECT_DENSITY",
+    "PAD_STANDOFF_AXIS",
     "SIDE_GRASP_TABLE_MARGIN",
     "TABLE_CENTRE",
     "TABLE_BODY",
@@ -98,6 +100,7 @@ __all__ = [
     "frame_position",
     "franka_cfg",
     "identity_quat_xyzw",
+    "pad_standoff",
     "scene_entity_names",
     "scene_frames",
     "side_grasp_height",
@@ -154,7 +157,7 @@ def plant_name(*, scripted: bool, gravity_compensated: bool) -> str:
     A run's record has to name its arm, because **the task spec hash does not cover the plant**: two collections of one
     task on two arms hash the same, so a reader of a dataset or a checkpoint would otherwise have no way to tell which
     plant it came from — and an arm's command carries its gains and its load, which is exactly what makes the two
-    datasets different. See `docs/09-policy` §4 for what that cost.
+    datasets different. See `docs/learning/policies/README.md` for what that cost.
 
     Args:
         scripted: Whether the config asks for the stiff differential-IK gains.
@@ -173,7 +176,7 @@ class TaskSceneCfg(InteractiveSceneCfg):
 
     A task family subclasses this and adds its own objects. **This class declares no sensor**: a scene field *is* an
     entity, a sensor entry's kind names the field it becomes, and :func:`bind_sensors` writes one per entry — so a sensor
-    a scene carries is exactly what the task config's block declares (`docs/02-tasks` §13), and a reader that wants to
+    a scene carries is exactly what the task config's block declares (`docs/envs/README.md`), and a reader that wants to
     know whether a run has one asks the block (:meth:`tasks.cfg.SensorsCfg.entry`) rather than looking for a field that
     may not exist. The fields below are the scene's own: the robot it commands, the table and the light it stands in, and
     the objects a family adds.
@@ -189,7 +192,7 @@ class TaskSceneCfg(InteractiveSceneCfg):
 
     Kept because it is the scene's own statement of what lights it, and because a USD-reading backend would use it — but
     the renderer this stack carries does not. Newton's Warp ray tracer shades a frame from its own light arrays, and the
-    renderer fills them with **one directional light of its own** (``create_default_light``, ``docs/04-hardware`` §9):
+    renderer fills them with **one directional light of its own** (``create_default_light``, ``docs/envs/scenes.md``):
     read back off the built scene, the arrays hold ``[DIRECTIONAL]`` pointing from ``(-1, 1, -1)`` and nothing of this
     prim (``tests/integration/test_appearance_render.py``). What a run varies about the lighting is the **rig** in
     :attr:`~tasks.cfg.ManipulationTaskCfg.appearance`, which replaces that light, and not this prim.
@@ -223,6 +226,10 @@ def bind_asset_paths(
     while building an *environment* fails immediately and actionably if the cache is empty. That split is why the
     painted object is stated as a flag: the object *is* a cache path, so a file states ``vase: true`` and the path is
     resolved here, at the first moment the cache may be touched.
+
+    **Only the path is rewritten.** Which physics payload and which colliders the asset is composed with is the
+    articulation config's own statement (:data:`sensetwin.robots.franka.FRANKA_SPAWN_VARIANTS`), so resolving the
+    cache can never silently change what a run simulates.
 
     Args:
         scene: The scene config to rewrite in place.

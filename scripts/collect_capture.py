@@ -49,10 +49,12 @@ class CaptureMixin:
         )
         for env in self._active_envs():
             for key, sample in capture.sensed.items():
+                if self.session.specs[key]["storage"] != "scalar":
+                    continue
                 for field_name in ("values", "timing", "pose"):
-                    value = sample[field_name][env].copy()
-                    if self.session.specs[key]["storage"] == "scalar":
-                        self.sensed_buf[env][key][field_name].append(value)
+                    self.sensed_buf[env][key][field_name].append(
+                        sample[field_name][env].copy()
+                    )
             for key, spec in self.session.specs.items():
                 if spec["storage"] != "frame":
                     continue

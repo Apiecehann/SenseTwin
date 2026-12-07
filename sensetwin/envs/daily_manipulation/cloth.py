@@ -226,7 +226,18 @@ class ClothEnv(ManipulationTaskEnv):
                 camera_sensors,
                 draw_frames,
             )
-            self.soft_visual=DailyTowelVisual(self,self.soft.rest,self.soft.triangles)
+            from sensetwin.sensors.vision.stage_reload import (
+                refresh_stage_views,
+                stage_renderer,
+            )
+
+            renderer=stage_renderer(self,cfg.sensors.views)
+            if renderer is None:
+                raise ValueError(
+                    'the approved terry towel requires the ovrtx renderer')
+            self.soft_visual=DailyTowelVisual(
+                self,renderer,self.soft.rest,self.soft.triangles)
+            refresh_stage_views(self)
             sensors=camera_sensors(self,cfg.sensors.views)
             draw_frames(self,sensors,{name:('rgb',) for name in sensors})
             # Cloth textures and scene assets stream after the first RTX step.
@@ -234,7 +245,10 @@ class ClothEnv(ManipulationTaskEnv):
             stable=0
             for warmup in range(48):
                 frames=draw_frames(self,sensors,{name:('rgb',) for name in sensors})
-                ready=all(np.asarray(frame).std()>5 for frame in frames.values())
+                ready=all(
+                    np.asarray(frame["rgb"]).std() > 5
+                    for frame in frames.values()
+                )
                 stable=stable+1 if ready else 0
                 if warmup>=11 and stable>=4:break
             else:raise RuntimeError('Towel cameras did not finish loading visible geometry')

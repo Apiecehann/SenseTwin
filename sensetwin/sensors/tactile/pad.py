@@ -9,7 +9,7 @@ are tracked by their barycentric weight on a coat triangle). This module is what
 presses and the face the camera looks at — and ``+z`` runs from the contact face into the finger. A pad is 40 mm square
 and 5.925 mm thick at the resolution this repository ships, so the mounting face is ``z = 5.925 mm``. Every vertex,
 mask and marker is stated in this frame; the placement of the pad in the finger link is a *sensor's* statement and not
-an asset's (:mod:`hardware.sensors.tactile`).
+an asset's (:mod:`sensetwin.sensors.tactile`).
 
 **One index space, and the file is written so no other one can leak in.** Taccel's own fabricator writes three: the body
 mask ``coat_mask`` over the tet vertices, the surface mask ``coat_mask_surf`` over the *surface* mesh's vertices, and
@@ -49,12 +49,12 @@ fabricator describes and a resolution it does not ship (its coarsest Franka mesh
 finest is 5,215 vertices committed as a file that would be megabytes). Both sources end at the same :class:`PadRig`, and
 a caller picks between them by name alone.
 
-The pad is one file per subject — :mod:`hardware.sensors.pad_constants` for the pad's own sizes, its format names and
-where its assets live, :mod:`hardware.sensors.pad_topology` for the boundary triangles and their winding,
-:mod:`hardware.sensors.pad_mesh` for the body, the masks and the ray grid, :mod:`hardware.sensors.pad_lattice` for the
-same pad stated as a lattice, :mod:`hardware.sensors.pad_io` for the readers and writers of this repository's own
-formats, and :mod:`hardware.sensors.pad_taccel` for Taccel's own form of the asset — and this module re-exports all of
-it, so every name a caller imported from ``hardware.sensors.pad`` is still importable from it.
+The pad is one file per subject — :mod:`sensetwin.sensors.pad_constants` for the pad's own sizes, its format names and
+where its assets live, :mod:`sensetwin.sensors.pad_topology` for the boundary triangles and their winding,
+:mod:`sensetwin.sensors.pad_mesh` for the body, the masks and the ray grid, :mod:`sensetwin.sensors.pad_lattice` for the
+same pad stated as a lattice, :mod:`sensetwin.sensors.pad_io` for the readers and writers of this repository's own
+formats, and :mod:`sensetwin.sensors.pad_taccel` for Taccel's own form of the asset — and this module re-exports all of
+it, so every name a caller imported from ``sensetwin.sensors.pad`` is still importable from it.
 """
 
 from __future__ import annotations

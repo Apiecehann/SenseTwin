@@ -1,8 +1,8 @@
 """Resolving a run's camera entries into mounts.
 
-The one place an entry becomes a :class:`~hardware.sensors.camera_mount.CameraMount`, and so the one place
+The one place an entry becomes a :class:`~sensetwin.sensors.camera_mount.CameraMount`, and so the one place
 that decides what a camera is: every field an entry leaves out is refused here by name, because this tier
-carries no camera of its own for one to be inherited from (`docs/04-hardware` §13).
+carries no camera of its own for one to be inherited from (`docs/sensors_and_calibration.md`).
 """
 
 from __future__ import annotations
@@ -27,8 +27,7 @@ def camera_mounts(
 
     The one place an entry becomes a mount, and so the one place that decides what a camera *is*: every entry states its
     whole mount and what it leaves out is refused by name (:func:`_mount_from_entry`), because this tier carries no
-    camera of its own and there is therefore nothing to inherit and no default to inherit it from (`docs/04-hardware`
-    §13). A name that is stated twice is refused, because a camera is drawn once, and a name that cannot be one is
+    camera of its own and there is therefore nothing to inherit and no default to inherit it from (`docs/sensors_and_calibration.md`). A name that is stated twice is refused, because a camera is drawn once, and a name that cannot be one is
     refused where it first becomes one (:func:`camera_entity_name`) — before anything is resolved from it.
 
     **The lens is stated run-wide and per entry, and the entry wins field by field.** ``projection`` and ``fov_deg`` are
@@ -40,7 +39,7 @@ def camera_mounts(
     needs.
 
     Args:
-        entries: One entry per camera, in panel order — a :class:`hardware.sensors.kinds.SensorCfg`, or anything else
+        entries: One entry per camera, in panel order — a :class:`sensetwin.sensors.kinds.SensorCfg`, or anything else
             with the same field names (a mapping is what a command line has). Empty means no camera at all, which is a
             state-only task and not an error.
         projection: A projection mode to draw every camera through unless its own entry states one, or ``None``.
@@ -52,7 +51,7 @@ def camera_mounts(
 
     Raises:
         ValueError: If an entry names no camera, a name is not a name, a name is stated twice, an entry does not state a
-            whole mount, or the resulting lens is not one :class:`~hardware.sensors.lens.LensModel` accepts — a field of
+            whole mount, or the resulting lens is not one :class:`~sensetwin.sensors.lens.LensModel` accepts — a field of
             view the projection cannot represent, a distortion the mode has nowhere to put, or a resolution that is not a
             whole number of pixels. A placement that does not describe a camera is refused here as well: a vector that is
             not three numbers, an aim equal to the eye, a ``frame`` that is not one of :data:`FRAMES`, and a ``bind``
@@ -66,7 +65,7 @@ def camera_mounts(
         camera_entity_name(name)
         # Three halves of one mount, and no second pass over any of them: `_mount_from_entry` builds the frame and the
         # lens from the entry, and a placement and a bind are the entry's own statement about where that camera stands
-        # (`docs/04-hardware` §13).
+        # (`docs/sensors_and_calibration.md`).
         mount = _mount_from_entry(name, entry, projection=projection, fov_deg=fov_deg)
         built.append(_bound(_placed(mount, settings=entry), settings=entry))
     return tuple(built)
@@ -138,7 +137,7 @@ def _mount_from_entry(
         ValueError: If the entry states nothing, or does not state all of: ``bind``, ``eye``, ``lookat``, ``up``, a
             projection (its own or the run's), a field of view (its own or the run's) and a resolution. A resolution that
             is not a whole number of pixels, and an entry whose own ``name`` disagrees with the key it is held under, are
-            refused here too. A lens the tier cannot draw is refused by :class:`~hardware.sensors.lens.LensModel` itself,
+            refused here too. A lens the tier cannot draw is refused by :class:`~sensetwin.sensors.lens.LensModel` itself,
             which names the mode and the angle.
     """
     if entry is None:
@@ -165,7 +164,7 @@ def _mount_from_entry(
     if missing:
         raise ValueError(
             f"camera {name!r} states no {', '.join(missing)}; every field of a camera's mount is the sheet's to state, "
-            f"because this tier carries no mount for one to be inherited from (`docs/04-hardware` §13)"
+            f"because this tier carries no mount for one to be inherited from (`docs/sensors_and_calibration.md`)"
         )
     # ... and the two ways an entry can disagree with itself, both read here because this is the one place a whole entry
     # is read. The entry's own `name` and the key it is held under are two statements of one thing, and only a *mapping*
@@ -199,7 +198,7 @@ def _mount_from_entry(
         ),
         # An entry that states no range gets the tier's own, which is the default and not a measurement: **the near plane
         # is a fact about the body the lens sits inside**, so the entry that sits inside the palm states 57.4 mm
-        # (`docs/04-hardware` §13.1) and every other camera states its own or is given 5 mm.
+        # (`docs/sensors_and_calibration.md`) and every other camera states its own or is given 5 mm.
         clipping_range=near_far if len(near_far) == 2 else CAMERA_CLIPPING_RANGE,
     )
 
@@ -223,7 +222,7 @@ def _distortion_of(settings: Any) -> Distortion | None:
 
     ``None`` and "the identity" are deliberately different answers: a mount whose lens carries a calibration keeps it
     unless this run states a distortion of its own, and a run that states coefficients gets exactly them. The three
-    models are the lens' own three (:class:`~hardware.sensors.lens.Distortion`), and a lens that states two of them is
+    models are the lens' own three (:class:`~sensetwin.sensors.lens.Distortion`), and a lens that states two of them is
     refused there rather than here.
     """
     radial = tuple(float(value) for value in (_field(settings, "radial", ()) or ()))
@@ -352,7 +351,7 @@ def _placed(mount: CameraMount, *, settings: Any = None) -> CameraMount:
     seeing, which is a fact about the body it sits inside rather than about where the camera was stated, so this
     resolver moves a camera and leaves the range the entry states alone: the shipped ``wrist`` entry states 57.4 mm
     because its lens is inside the palm, and a camera somewhere else states its own or is given
-    :data:`CAMERA_CLIPPING_RANGE` (``docs/04-hardware`` §13.1).
+    :data:`CAMERA_CLIPPING_RANGE` (``docs/sensors_and_calibration.md``).
 
     Args:
         mount: The tier's mount for this view.

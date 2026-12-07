@@ -51,7 +51,7 @@ def scene_path(body: str) -> str:
 
 
 def camera_path(view: str, kind: str, env_index: int | None = None) -> str:
-    """Returns the entity path of one camera view's colour image or depth plane.
+    """Returns the entity path of one camera view's recorded product.
 
     With one environment's frames written — the ordinary case — the path is ``cameras/<view>/image`` and holds one frame
     per row. With every environment's, each world gets its **own entity**: rerun cannot log a batch of images on one
@@ -76,12 +76,13 @@ def camera_path(view: str, kind: str, env_index: int | None = None) -> str:
         raise ValueError(f"camera kind {kind!r} is neither of {CAMERA_KINDS}")
     if env_index is not None and int(env_index) < 0:
         raise ValueError(f"camera view {view!r} was asked for environment {env_index}, which is not an index")
-    leaf = "image" if kind == "rgb" else "depth"
+    leaves = {"rgb": "image", "depth": "depth", "rgb_hdr": "hdr"}
+    leaf = leaves[kind]
     if env_index is None:
         return f"cameras/{view}/{leaf}"
     return f"cameras/{view}/env_{int(env_index)}/{leaf}"
 
 
 def scene_joint_path(body: str) -> str:
-    """The named articulation's complete joint state (docs/11-recording §9)."""
+    """The named articulation's complete joint state (docs/learning/recording/README.md)."""
     return scene_path(body).removesuffix("pose")+"joint_position"

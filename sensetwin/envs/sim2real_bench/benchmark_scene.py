@@ -61,6 +61,7 @@ def build_benchmark_scene(
         clone_in_fabric=False,
     )
     bind_sensors(scene_cfg, cfg.sensors, update_period=1.0 / 30.0)
+    _bind_pads(cfg)
     sim = SimulationContext(cfg.sim)
     scene = InteractiveSceneWarp(scene_cfg)
     scene.benchmark_entity_names = tuple(entities)
@@ -81,6 +82,33 @@ def build_benchmark_scene(
     _install_studio(task, scene)
     servo = _servo(scene, task.robot_mode)
     return sim, scene, servo
+
+
+def _bind_pads(cfg: Any) -> None:
+    """Registers the gel pads a tactile entry declares, before the model is built.
+
+    The Bench config is not the last word on sensors: the collector's sensor
+    factory (or a config file) can replace ``cfg.sensors`` after
+    :func:`benchmark_cfg` returned, and a pad has to exist as physics before the
+    scene does. This is the same last-moment rule the task scene builder applies
+    (``envs.scenes.construction``), restated because the Bench scene is built
+    here rather than there.
+    """
+    specs = cfg.sensors.pads()
+    if not specs:
+        return
+    from sensetwin.sensors.tactile.backends.newton_pad import (
+        bind_pads,
+        pad_physics_matches,
+        pad_solver,
+    )
+
+    if not pad_physics_matches(cfg.sim.physics, cfg.sensors.pad_coupling):
+        cfg.sim.physics = pad_solver(
+            cfg.sim.physics,
+            coupling=cfg.sensors.pad_coupling,
+        )
+    bind_pads(specs, coupling=cfg.sensors.pad_coupling)
 
 
 def _entities(task: Any, variant_id: int) -> dict[str, Any]:

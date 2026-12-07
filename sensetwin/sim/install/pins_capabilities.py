@@ -19,7 +19,7 @@ _CAPABILITY_PINS: tuple[Pin, ...] = (
     ),
     Pin(
         dist="matplotlib", imports=("matplotlib",), specifier=">=3.10.3",
-        source=STACK, carried="isaaclab", tier=Tier.CAPABILITY,
+        source=STACK, tier=Tier.CAPABILITY,
         why="isaaclab declares matplotlib>=3.10.3; multimodal inspection uses its labelled metric plots",
         features=(_f("matplotlib.figure", "Figure", "offline plots of measured multimodal channels"),),
     ),
@@ -77,8 +77,6 @@ _CAPABILITY_PINS: tuple[Pin, ...] = (
         specifier="==23.0.1",
         source=STACK,
         why="isaaclab_visualizers[rerun] pins pyarrow==23.0.1 exactly; the LeRobot copy writes parquet",
-        carried="isaaclab_visualizers",
-        carried_extra="all",
         tier=Tier.CAPABILITY,
         features=(
             _f("pyarrow", "table", "the episode table"),
@@ -114,8 +112,6 @@ _CAPABILITY_PINS: tuple[Pin, ...] = (
             "isaaclab_visualizers[rerun] declares rerun-sdk>=0.29.0. The binding floor is the reader: the "
             "`rerun.experimental.RrdReader` this framework reads a recording with is the only Python way in"
         ),
-        carried="isaaclab_visualizers",
-        carried_extra="all",
         tier=Tier.CAPABILITY,
         features=(
             _f("rerun", "RecordingStream", "one stream per recording, rather than the process-wide one"),
@@ -139,7 +135,6 @@ _CAPABILITY_PINS: tuple[Pin, ...] = (
             "from a CUDA one is a resolution that cannot hold. It carries the same wheel index torch does, for the same "
             "reason torch is a root: a carrier cannot pass an index down, and PyPI's torchvision is the CPU build"
         ),
-        carried="isaaclab_tasks",
         index=TORCH_INDEX,
         tier=Tier.CAPABILITY,
         features=(
@@ -217,7 +212,6 @@ _CAPABILITY_PINS: tuple[Pin, ...] = (
         specifier=">=12.1.1",
         source=STACK,
         why="isaaclab declares pillow>=12.1.1, and this framework's JPEG frames and state renders are Pillow's",
-        carried="isaaclab",
         tier=Tier.CAPABILITY,
         features=(
             _f("PIL.Image", "fromarray", "a frame becomes an image"),
@@ -252,8 +246,6 @@ _CAPABILITY_PINS: tuple[Pin, ...] = (
             "isaaclab_visualizers[viser] declares viser>=1.0.16, and the 1.0 release renamed the server class: the "
             "feature probe is what pins that rename"
         ),
-        carried="isaaclab_visualizers",
-        carried_extra="all",
         tier=Tier.CAPABILITY,
         features=(_f("viser", "ViserServer", "the server a browser view attaches to, renamed from Vis in 1.0"),),
     ),
@@ -300,7 +292,7 @@ _CAPABILITY_PINS: tuple[Pin, ...] = (
         why=(
             "cuRobo's CUDA kernel backend is a separate install from cuRobo itself; without it every solve raises "
             "'No curobo kernel backend available' while imports still succeed. The range is the README's recipe "
-            "(docs/04-hardware §3). cuRobo does declare it — as cuda-core[cu12] or [cu13] behind an extra, "
+            "(docs/installation.md). cuRobo does declare it — as cuda-core[cu12] or [cu13] behind an extra, "
             "and install_policy.machine_pin selects the family from the driver before probing, planning and "
             "checking. The declaration stores the cu13 template; cu12 machines use the cu12 extra instead"
         ),

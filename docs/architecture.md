@@ -1,12 +1,11 @@
 # SenseTwin Architecture
 
-SenseTwin is organized by ownership. `runtime` owns the shared execution path, and every production mode enters the same control-step state machine. The canonical dependencies are enforced by AST tests.
+SenseTwin is organized by ownership. `runtime` owns the shared execution path, and every production mode enters the same control-step state machine. Ownership fixes what a module knows and what it answers for: the diagram shows what each module is built from, and the contracts after the table say how those pieces compose.
 
 ```mermaid
 flowchart TD
   CLI[scripts and console entry points] --> RUNTIME[runtime]
-  INSTANCE[SimInstance facade] --> ENGINE[WaveExecution]
-  RUNTIME --> ENGINE
+  RUNTIME --> ENGINE[WaveExecution]
   CLI --> TOOLING[learning trainer, video and visualization]
   ENGINE --> ENVS
   ENGINE --> POLICY
@@ -33,19 +32,14 @@ flowchart TD
   SENSORS --> SIM
   SIM --> STACK[IsaacLab, Newton, Warp, OVRTX]
   TOOLING --> RUNS
-  TOOLING -.allowed consumer imports.-> RUNTIME
-  REC -.forbidden.-> RUNTIME
-  POLICY -.forbidden.-> RUNTIME
-  LEGACY[legacy import shims] -.forward.-> SIM
-  LEGACY -.forward.-> RUNTIME
-  LEGACY -.forward.-> REC
+  TOOLING --> RUNTIME
 ```
 
 ## Ownership
 
 | Module | Owns |
 |---|---|
-| `sensetwin.config` | Typed loading of YAML settings without importing tasks, policies, or simulation. |
+| `sensetwin.config` | Typed loading of YAML settings, reached by every layer and built on none of them. |
 | `sensetwin.math` | Batched numerical primitives shared by sensors and robots. |
 | `sensetwin.runs` | Run identity, run-directory artefacts, and episode metrics. |
 | `sensetwin.assets` | Asset manifests, cache state, and path resolution. |
@@ -57,7 +51,15 @@ flowchart TD
 | `sensetwin.runtime` | CLI adaptation, run plans, trial assignment, environment lifecycle, diagnostics, recording adapters, and run logs. |
 | `sensetwin.learning.recording` | Archive schema, writers, readers, and persistent data formats, without live environment access. |
 
-The architecture tests enforce five hard rules: canonical simulation code does not import higher layers, content does not select tasks or execute runs, environments do not import runtime, `learning.recording` and `learning.policies` do not import runtime, and sensors do not import robots. Trainer, video, and visualization remain top-level CLI consumers allowed to use runtime interfaces.
+## Dependency Contracts
+
+The arrows carry knowledge, not sequence. `paths`, `config` and `math` are leaves; `sim` boots a process and publishes its backends without knowing which task will run in it; `content` builds geometry and stages from the asset manifests and the stage backend; `sensors` publishes readings without knowing who records them; `envs` assembles those into a task. `runtime` is where the plan, the trial and the archive meet.
+
+A module receives its context as arguments and returns values. That is what lets one task implementation serve collection, evaluation, replay and deployment: an environment receives its task configuration and collaborators as arguments, then hands back observations instead of reaching for the run. The same rule lets `learning.recording` write a dataset with no simulator attached, and lets `sim.preflight` answer whether a config launches without building it.
+
+What travels upward is an agreed name: a schema path, a channel layout, an observation kind. `envs` labels recorded state with `learning.recording`'s schema names, and `learning.policies` assembles its inputs from the observation contract in `envs.spec`. Both sides import the contract rather than the live object, which is what keeps them importable without a GPU.
+
+Composition happens at the top. `runtime` sequences a run; `learning.trainer` consumes a finished dataset; `learning.visualization` and the video tools read what a run produced, through the runtime interfaces that describe it. New code belongs beside the data it transforms — geometry in `content`, a device protocol in `sensors`, task physics in `envs`, a stored field in `recording` — and a module that needs something from its caller takes it as an argument.
 
 ## Control Flow
 
@@ -123,7 +125,3 @@ flowchart LR
 ```
 
 Simulation diagnostics are derived from the same captured state as their `TactileFrame`; they are never reconstructed by a second simulation read. The real path has no simulated depth, marker geometry, or metrics. Camera and tactile colour frames use the frame storage path once; only numeric channels enter the recorder's sensed schema. Existing RGB and depth dataset keys remain unchanged.
-
-## Compatibility
-
-Deprecated explicit forwarding modules preserve `sensetwin.sim.deps`, `sensetwin.sim.runtime`, `sensetwin.sim.logger`, `sensetwin.envs.runner`, `sensetwin.envs.env_scene`, and `sensetwin.envs.scenery`. See [the compatibility contract](sim/compatibility.md).

@@ -1,8 +1,9 @@
-"""Preallocated, switchable Newton/MuJoCo weld rows (docs/02-tasks §14)."""
+"""Preallocated, switchable Newton/MuJoCo weld rows (docs/sim/physics.md)."""
 
 from dataclasses import dataclass
 import warp as wp
-from sensetwin.sim.backends._upstream import resolve_symbol
+from sensetwin.sim.upstream import resolve_symbol
+from sensetwin.sim.backends.newton_builder import current_builder
 
 
 @dataclass(frozen=True)
@@ -26,7 +27,7 @@ class WeldBank:
 
         def once(payload=None):
             self.handle.deregister()
-            builder = manager._builder
+            builder = current_builder()
             labels = {label: i for i, label in enumerate(builder.body_label)}
             for spec in self.specs:
                 rows = []

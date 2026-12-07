@@ -2,7 +2,7 @@
 
 ovrtx's synchronous ``step()`` waits for its operation with no timeout, so a render whose operation never signals
 parks the calling process for ever. :class:`_BoundedStep` stands where that context's own renderer stands, answers
-every call but ``step``, and reports a stall as a value rather than waiting on it (``docs/01-dependencies`` §11).
+every call but ``step``, and reports a stall as a value rather than waiting on it (``docs/sim/README.md``).
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ Three times the round it bounds, which is the rule rather than a round number: m
 ``tests/integration/test_renderer_backends.py``'s own two-view scene on this box, one round's two steps complete in
 **1.30** and **0.18** s and the round end to end takes about **14** s, a test of that file takes about **24** s, and a
 stalled step's own counters sit at ``Materials = 0/6`` with ``progress`` **0.0** for as long as anyone watches it
-(``docs/01-dependencies`` §11). A legitimate cold render therefore has about 55x its step and 3x its round in hand,
+(``docs/sim/README.md``). A legitimate cold render therefore has about 55x its step and 3x its round in hand,
 while a render that has stopped is reported in a little over a minute instead of never.
 """
 
@@ -44,7 +44,7 @@ class _BoundedStep:
     ``step_async().wait().fetch()`` with ``wait()`` untimed - ``OVRTX_TIMEOUT_INFINITE``, which an operation that never
     signals answers never. This stands where that renderer stands and forwards every other call to it, so the frames,
     the bindings and the teardown stay the vendored code's; only the wait is this tier's, and it is bounded, polled for
-    its own counters, and reported (``docs/01-dependencies`` §11).
+    its own counters, and reported (``docs/sim/README.md``).
     """
 
     def __init__(self, inner: Any, log_path: str, cameras: Mapping[str, str], budget_s: float = STEP_BUDGET_S) -> None:
@@ -69,7 +69,12 @@ class _BoundedStep:
             raise AttributeError(name)
         return getattr(self._inner, name)
 
-    def step(self, render_products: Any, delta_time: float) -> Any:
+    def step(
+        self,
+        render_products: Any,
+        delta_time: float,
+        **kwargs: Any,
+    ) -> Any:
         """Steps the renderer, waiting no longer than the budget, and answers what the vendored ``step`` answers.
 
         Both halves of the vendored ``step_async().wait().fetch()`` are bounded: the operation's own wait here, and the
@@ -77,25 +82,82 @@ class _BoundedStep:
         absent timeout to ``OVRTX_TIMEOUT_INFINITE``. A context that has already stalled is answered without enqueuing
         anything at all: measured, the enqueue after a stall is itself a call that does not return, and it is the one
         call of this chain that no budget here covers.
+
+        Keyword arguments are forwarded to ``step_async``. IsaacLab's OVStage path uses this for its write ordinal;
+        the legacy path passes none.
         """
         if self.stalled is not None:
             raise _StepStalled(self.stalled)
-        operation = self._inner.step_async(render_products, delta_time)
+        operation = self._inner.step_async(
+            render_products,
+            delta_time,
+            **kwargs,
+        )
         started = time.monotonic()
+        return self._wait_for_capture(
+            operation,
+            started,
+            render_products,
+        )
+
+    def _wait_for_capture(
+        self,
+        operation: Any,
+        started: float,
+        render_products: Any,
+    ) -> Any:
+        """Poll until this step produces a fetchable operation."""
         while True:
-            left = self._budget_s - (time.monotonic() - started)
-            if left <= 0.0:
-                self.stalled = self._report(operation, self._budget_s, render_products)
-                raise _StepStalled(self.stalled)
-            pending = operation.wait(timeout_ns=int(min(left, STEP_POLL_S) * 1e9))
+            pending = self._poll(operation, started, render_products)
             if pending is not None:
-                left = self._budget_s - (time.monotonic() - started)
-                products = pending.fetch(timeout_ns=max(0, int(left * 1e9)))
-                if products is None:
-                    self.stalled = self._report(operation, self._budget_s, render_products)
-                    raise _StepStalled(self.stalled)
-                self.stalled = None
-                return products
+                return self._fetch(
+                    operation,
+                    pending,
+                    started,
+                    render_products,
+                )
+
+    def _poll(
+        self,
+        operation: Any,
+        started: float,
+        render_products: Any,
+    ) -> Any:
+        """Wait one bounded polling interval and return a completed operation."""
+        left = self._remaining(started)
+        if left <= 0.0:
+            self._raise_stalled(operation, render_products)
+        return operation.wait(
+            timeout_ns=int(min(left, STEP_POLL_S) * 1e9),
+        )
+
+    def _fetch(
+        self,
+        operation: Any,
+        pending: Any,
+        started: float,
+        render_products: Any,
+    ) -> Any:
+        """Fetch the products of a completed operation within the budget."""
+        left = self._remaining(started)
+        products = pending.fetch(timeout_ns=max(0, int(left * 1e9)))
+        if products is None:
+            self._raise_stalled(operation, render_products)
+        self.stalled = None
+        return products
+
+    def _remaining(self, started: float) -> float:
+        """Return the remaining step budget."""
+        return self._budget_s - (time.monotonic() - started)
+
+    def _raise_stalled(self, operation: Any, render_products: Any) -> None:
+        """Record and raise a step that exhausted its budget."""
+        self.stalled = self._report(
+            operation,
+            self._budget_s,
+            render_products,
+        )
+        raise _StepStalled(self.stalled)
 
     def _report(self, operation: Any, waited_s: float, render_products: Any) -> str:
         """Returns what is known about a step that has not completed: the camera, its counters, and the last fatal."""
@@ -118,7 +180,7 @@ def _last_fatal_line(log_path: str) -> str:
 
     That log is the only place this failure is explained, and it belongs to the runtime rather than to this tier:
     ``log_file_path`` defaults to ``<system temp>/ovrtx_renderer.log``, one file per machine rewritten by every process
-    that starts (``docs/01-dependencies`` §11).
+    that starts (``docs/sim/README.md``).
     """
     try:
         with open(log_path, encoding="utf-8", errors="replace") as handle:

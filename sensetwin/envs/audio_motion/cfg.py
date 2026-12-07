@@ -1,7 +1,7 @@
-"""Robot-operated rigid audio motion scenes (docs/02-tasks §17.4)."""
+"""Robot-operated rigid audio motion scenes (docs/envs/README.md)."""
 
 import math
-from sensetwin.sim.backends import configclass, SphereCfg, RigidBodyPropertiesCfg, MassPropertiesCfg, CollisionPropertiesCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, warp_mdp
+from sensetwin.sim.backends import configclass, SphereCfg, UsdPhysicsRigidBodyCfg, MassCfg, UsdPhysicsCollisionCfg, ObservationGroupCfg, ObservationTermCfg, TerminationTermCfg, warp_mdp
 from sensetwin.envs.audio_physical.cfg import AudioPhysicalCfg, AudioSceneCfg, ObservationsCfg, box
 from sensetwin.envs.cfg import TaskMetaCfg, EpisodeCfg
 from sensetwin.envs.kit import contact_material
@@ -48,9 +48,9 @@ class MotionCfg(AudioPhysicalCfg):
         if self.interaction in ("roll", "roll_ramp", "bounce"):
             self.scene.specimen.spawn = SphereCfg(
                 radius=0.03,
-                rigid_props=RigidBodyPropertiesCfg(),
-                collision_props=CollisionPropertiesCfg(),
-                mass_props=MassPropertiesCfg(mass=0.10),
+                rigid_props=UsdPhysicsRigidBodyCfg(),
+                collision_props=UsdPhysicsCollisionCfg(),
+                mass_props=MassCfg(mass=0.10),
                 physics_material=contact_material(0.45),
             )
             self.contact_materials["*/AudioSpecimen/*"] = dict(

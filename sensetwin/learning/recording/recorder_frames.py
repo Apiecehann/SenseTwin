@@ -24,10 +24,11 @@ class FramesMixin:
         """Writes the camera frames of the recorded environment, at the step most recently logged.
 
         Args:
-            frames: View name to ``(rgb, depth)``. ``rgb`` is
-                ``(batch, height, width, 3)`` uint8 and ``depth`` is
-                ``(batch, height, width)`` float32 in metres. The batch is
-                either every run environment or the selected ``env_ids``.
+            frames: View name to a product mapping. ``rgb`` is
+                ``(batch, height, width, 3)`` uint8, ``depth`` is
+                ``(batch, height, width)`` float32 in metres and
+                ``rgb_hdr`` is float32 radiance. A legacy ``(rgb, depth)``
+                pair or an rgb array is also accepted.
             env_ids: Environment represented at each frame batch position.
                 ``None`` means the batch is in full environment order.
 
@@ -51,7 +52,9 @@ class FramesMixin:
                     f"camera view {camera.view!r} was not read, so its frames cannot be written; this step read "
                     f"{sorted(frames)}"
                 )
-            rgb, depth = _pair(frames[camera.view], camera.view)
+            products = _products(frames[camera.view], camera.view)
+            rgb = products.get("rgb")
+            depth = products.get("depth")
             for env in self._frame_envs():
                 # One environment's frames go on the plain path and several go on one entity each: rerun cannot log a
                 # batch of images on one entity, and the single-world path is what every existing recording holds.
@@ -91,6 +94,24 @@ class FramesMixin:
                                 len(slots),
                             ),
                             meter=1.0,
+                        ),
+                    )
+                if camera.hdr_path_for(single) is not None:
+                    hdr = products.get("rgb_hdr")
+                    if hdr is None:
+                        raise RecordingError(
+                            f"camera view {camera.view!r} records rgb_hdr and "
+                            "this step read none"
+                        )
+                    self._stream.log(
+                        camera.hdr_path_for(single),
+                        self._rr.Image(
+                            self._hdr(
+                                hdr,
+                                camera,
+                                slot,
+                                len(slots),
+                            )
                         ),
                     )
         return step
@@ -188,6 +209,32 @@ class FramesMixin:
             )
         return np.ascontiguousarray(plane[slot].astype(np.float32))
 
+    def _hdr(
+        self,
+        hdr: Any,
+        camera: CameraSpec,
+        slot: int,
+        batch: int,
+    ) -> np.ndarray:
+        """Return one float32 HDR image for a camera."""
+        frame = np.asarray(hdr)
+        if (
+            frame.ndim != 4
+            or frame.shape[0] != batch
+            or frame.shape[-1] != 3
+        ):
+            raise RecordingError(
+                f"the HDR frames of camera view {camera.view!r} are "
+                f"{tuple(frame.shape)}; expected "
+                "(environments, height, width, 3)"
+            )
+        if frame.dtype != np.float32:
+            raise RecordingError(
+                f"the HDR frames of camera view {camera.view!r} are "
+                f"{frame.dtype}; HDR radiance is float32"
+            )
+        return np.ascontiguousarray(frame[slot])
+
     def _frame_envs(self) -> tuple[int, ...]:
         """Returns which environments' frames each row holds.
 
@@ -268,3 +315,17 @@ def _pair(value: Any, view: str) -> tuple[Any, Any]:
     raise RecordingError(
         f"camera view {view!r} was handed a {type(value).__name__}; a frame is (rgb, depth) or an rgb array"
     )
+
+
+def _products(value: Any, view: str) -> dict[str, Any]:
+    """Return a product map while accepting the legacy RGB-D pair."""
+    if isinstance(value, Mapping):
+        return {
+            str(name): product
+            for name, product in value.items()
+        }
+    rgb, depth = _pair(value, view)
+    products = {"rgb": rgb}
+    if depth is not None:
+        products["depth"] = depth
+    return products

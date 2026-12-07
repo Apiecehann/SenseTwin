@@ -1,6 +1,6 @@
 """The surfaces a stage draw can name: one row per gprim, its authored colour, and the subset a map can land on.
 
-:func:`stage_surfaces` is the stage's counterpart of :func:`hardware.sensors.appearance.shape_rows` and deliberately
+:func:`stage_surfaces` is the stage's counterpart of :func:`sensetwin.sensors.appearance.shape_rows` and deliberately
 the same shape of row, :func:`encoded` is the one conversion between a USD primvar's linear colour and the tracer's
 sRGB-encoded convention, and :func:`stage_map_rows` is the subset that carries a UV set. It is separate because the
 tier's matching and refusals are one implementation over two readers. Every name is re-exported by
@@ -20,8 +20,8 @@ from sensetwin.sensors.vision.stage_appearance_names import STAGE_ENV_ROOT
 def stage_surfaces(stage: Any, *, root: str = STAGE_ENV_ROOT) -> tuple[ShapeRow, ...]:
     """Returns every paintable surface of a built scene as a row: its prim path, its world and its authored colour.
 
-    The stage's counterpart of :func:`hardware.sensors.appearance.shape_rows`, and deliberately the **same shape of
-    row**, so the tier's matching and refusals stay one implementation: a :class:`~hardware.sensors.appearance.ShapeRow`
+    The stage's counterpart of :func:`sensetwin.sensors.appearance.shape_rows`, and deliberately the **same shape of
+    row**, so the tier's matching and refusals stay one implementation: a :class:`~sensetwin.sensors.appearance.ShapeRow`
     whose ``label`` is the gprim's prim path and whose ``colour`` is the surface's authored colour **in the tracer's own
     sRGB-encoded convention** (``deps.visual``) — which is what makes a paint draw a function of the colour the body was
     built with rather than of what was written last time.
@@ -56,7 +56,7 @@ def encoded(colour: Sequence[float]) -> tuple[float, float, float]:
 
     The one conversion between the two conventions, and it is the tracer's: a USD primvar is *linear* and a model's
     colour row is sRGB-encoded (``deps.visual``), so a row read off a stage and a row read off a model mean the same
-    colour — which is what lets one :class:`~hardware.sensors.appearance.PaintState` be written to either. The inverse is
+    colour — which is what lets one :class:`~sensetwin.sensors.appearance.PaintState` be written to either. The inverse is
     :mod:`deps.visual`'s ``srgb_to_linear``, applied once where a draw is written.
     """
     return (linear_to_srgb(float(colour[0])), linear_to_srgb(float(colour[1])), linear_to_srgb(float(colour[2])))
@@ -114,9 +114,9 @@ def _surface_colour(prim: Any) -> tuple[float, float, float]:
 def stage_map_rows(stage: Any, rows: Sequence[ShapeRow]) -> tuple[ShapeRow, ...]:
     """Returns the rows a **map** can land on: a surface that carries a UV set.
 
-    The stage's counterpart of :func:`hardware.sensors.appearance.map_rows`, and the same rule: a texture is sampled at
+    The stage's counterpart of :func:`sensetwin.sensors.appearance.map_rows`, and the same rule: a texture is sampled at
     a UV, so a surface without one cannot wear a map and an entry aimed at it is refused where the draw is stated
-    (``docs/02-tasks`` §10.2).
+    (``docs/envs/appearance.md``).
 
     Args:
         stage: The USD stage the scene was built on.

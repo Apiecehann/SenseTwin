@@ -156,7 +156,7 @@ class PickPlaceScriptedController(_SetupMixin, _TargetsMixin, _ActMixin):
         * the **action convention** is correct — the term addresses joints `0..6` in the order this module assumes,
           with scale 0.5 and the offsets it uses;
         * the **arm was not weightless** even with `robot_scripted_pd = True`: the weightlessness was requested with
-          `RigidBodyPropertiesCfg(disable_gravity=True)`, which the Newton path silently drops. The arm held its pose
+          `PhysxRigidBodyCfg(disable_gravity=True)`, which the Newton path silently drops. The arm held its pose
           with 23.0 N·m of steady effort, and the IK's small commands (~11.6 N·m) were *smaller than the gravity load*,
           so the joints went where gravity's balance dictated — `panda_joint4` moved backwards against a positive
           command. Fixed in Module 04 with Newton's per-body `mjc:gravcomp`; measured, the same hold now needs
@@ -193,7 +193,7 @@ class PickPlaceScriptedController(_SetupMixin, _TargetsMixin, _ActMixin):
         cup's turn in the hand peaks at 2.16-3.11 deg at the precise preset and 1.62-4.29 at the approximate one over
         six runs each, and on the cube a cycle either carries clean or wedges to 13-18 deg. The clearance budget is
         why — an 80 mm jaw opening around a 60 mm cup leaves **10 mm per side** against a waypoint error of ~5 mm, so
-        the approach has to be nearly exact with no contact feedback. The numbers are in `docs/06-control` §5b.
+        the approach has to be nearly exact with no contact feedback. The numbers are in `docs/envs/README.md`.
 
     Unlike :class:`TeleportPlaceController` it never writes the cup, so it is the only thing in the framework that can
     test whether the *physics* of grasping works at all.

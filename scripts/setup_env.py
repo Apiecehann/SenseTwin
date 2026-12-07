@@ -18,7 +18,7 @@ is Omniverse RTX as a library, the other is Isaac Sim itself, and both are ~2 GB
 Warp tracer never touches. ``--renderers auto`` — the default — judges every path the machine has already begun and
 installs for none of them; ``none`` judges neither; ``all`` insists on both; and a name insists on one, which is the
 answer for a box that wants a path it does not have yet. A path nobody chose contributes no failure and no install,
-however unsatisfied its packages are (``docs/01-dependencies`` §11).
+however unsatisfied its packages are (``docs/installation.md``).
 
 Two things about the output are deliberate. The report is written for a person *and* for a tool — ``--json`` writes the
 whole session, and the exit code is the summary: ``0`` nothing failed, ``1`` a failure remains, ``2`` an install was
@@ -57,8 +57,8 @@ from sensetwin.sim.install.source_install import plan_sources, acquire_sources, 
 #: for — and `visualization` imports numpy and Pillow on the way in (`visualization.reproject`, `visualization.software`)
 #: and torch behind them (`hardware.kinematics`). Measured on a fresh environment: `python tools/deps.py` died with
 #: `No module named 'numpy'`, and with numpy and Pillow added, on `torch` — the tool that installs the dependencies
-#: imported them first. A test asserts this tuple equals `visualization.viewer.VIEWER_TYPES`, so the two cannot drift
-#: apart in silence, and another asserts that importing this module imports none of the stack.
+#: imported them first. `sensetwin.sim.visualizers.VIEWER_TYPES` is the canonical list; this copy exists only for the
+#: case where the stack is not importable, and a test asserts that importing this module imports none of the stack.
 _FALLBACK_VIEWER_TYPES: tuple[str, ...] = ("newton", "rerun", "viser")
 
 
