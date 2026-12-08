@@ -21,7 +21,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from fixtures import observation
+from fixtures import fixture_library, observation
+from golden import assert_matches, render_canaries
 from sensetwin.sensors.audio.pbr_engine import (
     PBRAcousticLibrary,
     PBRPhysicalRenderer,
@@ -105,3 +106,10 @@ def test_renderer_opens_the_bridge_and_renders(bridge_library):
     assert mono.shape == (int(0.45 * 48000),)
     assert np.all(np.isfinite(mono))
     assert float(np.max(np.abs(mono))) > 1.0e-3
+
+
+@needs_cmake
+def test_real_library_reproduces_the_golden_canaries(bridge_library):
+    """The path the release renders through must reproduce the baseline."""
+    renderer = PBRPhysicalRenderer(fixture_library(), bridge_library)
+    assert_matches(render_canaries(renderer))

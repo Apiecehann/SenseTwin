@@ -197,10 +197,13 @@ def golden_observations():
     return observations
 
 
-def make_renderer():
-    obj = PBRPhysicalRenderer.__new__(PBRPhysicalRenderer)
-    obj.sdt_so = ReferenceSymbol()
-    lib = PBRAcousticLibrary.__new__(PBRAcousticLibrary)
+def fixture_library():
+    """A library with the synthetic scrape strips the canaries expect.
+
+    The measured Clatter strips live outside this repository, so the canaries
+    inject deterministic replacements instead of reading them from disk.
+    """
+    lib = PBRAcousticLibrary()
     lib._strip_cache = {
         m.scrape_strip: (np.sin(np.arange(1024) * 0.7), 0.00001394068, 1.0)
         for m in SI_MATERIALS.values()
@@ -211,5 +214,11 @@ def make_renderer():
         for m in SI_MATERIALS.values()
         if m.scrape_strip
     }
-    obj.lib = lib
+    return lib
+
+
+def make_renderer():
+    obj = PBRPhysicalRenderer.__new__(PBRPhysicalRenderer)
+    obj.sdt_so = ReferenceSymbol()
+    obj.lib = fixture_library()
     return obj
