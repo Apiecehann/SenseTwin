@@ -258,8 +258,10 @@ def test_grain_delivery_ceiling_at_both_rates(renderer,monkeypatch):
     obs = observation("granular_flow",granular_submode="shake_pour")
     drive = np.zeros(SR)
     drive[SR//4:SR//2] = .2
-    monkeypatch.setattr("sensetwin.sensors.audio.pbr_engine.layer3_renderer.render_grains",
-                        lambda *_:(drive,np.zeros(SR),{}))
+    monkeypatch.setattr(
+        "sensetwin.sensors.audio.pbr_engine.layer3.granular.render_grains",
+        lambda *_:(drive,np.zeros(SR),{}),
+    )
     quiet,_ = renderer.render_mono_48k(obs)
     np.testing.assert_array_equal(quiet,(.95*np.tanh(drive/.95)).astype(np.float32))
     drive[SR//3:SR//2] = 3.
