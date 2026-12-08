@@ -27,6 +27,10 @@ from sensetwin.sensors.audio.pbr_engine import (
     PBRAcousticLibrary,
     PBRPhysicalRenderer,
 )
+from sensetwin.sensors.audio.pbr_engine.layer1_extractor import (
+    CausalSceneObservation,
+    SR,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 NATIVE_DIR = ROOT / "sensetwin" / "sensors" / "audio" / "pbr_engine" / "native"
@@ -113,3 +117,36 @@ def test_real_library_reproduces_the_golden_canaries(bridge_library):
     """The path the release renders through must reproduce the baseline."""
     renderer = PBRPhysicalRenderer(fixture_library(), bridge_library)
     assert_matches(render_canaries(renderer))
+
+
+def friction_observation() -> CausalSceneObservation:
+    n = 4800
+    return CausalSceneObservation(
+        "joint_lugre_and_seal", 0.1, n, 11, joint_submode="wood_drawer",
+        primary_material="hardwood", secondary_material="hardwood",
+        specimen_dims_m=(0.3, 0.25, 0.1), mass_kg=1.0, contact_mu=0.35,
+        load_n_48k=np.full(n, 20.0), slip_speed_48k=np.full(n, 0.12),
+    )
+
+
+def fluid_observation() -> CausalSceneObservation:
+    n = int(0.1 * SR)
+    return CausalSceneObservation(
+        "fluid_basin_stir", 0.1, n, 9, fluid_submode="object_drop",
+        primary_material="water", secondary_material="ceramic",
+        droplet_events=[(0.075, 0.003, 0.2), (0.010, 0.002, 0.1)],
+    )
+
+
+@needs_cmake
+def test_sdt_voices_run_through_the_bridge(bridge_library):
+    """Both SDT entry points must accept the arguments Python sends them."""
+    renderer = PBRPhysicalRenderer(fixture_library(), bridge_library)
+    friction, _ = renderer.render_mono_48k(friction_observation())
+    assert friction.shape == (4800,)
+    assert np.all(np.isfinite(friction))
+    assert float(np.max(np.abs(friction))) > 1.0e-3
+    # The stub generates no liquid sound, so this covers the call, not audio.
+    fluid, _ = renderer.render_mono_48k(fluid_observation())
+    assert fluid.shape == (4800,)
+    assert np.all(np.isfinite(fluid))
