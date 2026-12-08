@@ -12,7 +12,7 @@ flowchart TD
     A --> OBS[observation]
     GRAN --> OBS
     DSP[dsp · meters · debounce] --> A
-    PATHS[evidence_paths · evidence_index] --> A
+    PATHS[evidence_paths · evidence_io · evidence_sha · evidence_index] --> A
 ```
 
 ## Source ownership
@@ -24,13 +24,15 @@ flowchart TD
 | `branches/` | Mechanism branches a–g: rigid, events, joints, wood spin, granular, deformation and fluid. |
 | `granular/` | Scene fields, contact setup, pose tracking, pour/metered-strike scheduling. |
 | `dsp.py`, `debounce.py`, `contact_meter.py`, `channels.py`, `kinematics.py` | Causal resampling, debounce, contact-work metering, channel layout and joint kinematics. |
-| `evidence_paths.py`, `evidence_index.py`, `materials.py`, `regex.py` | Evidence lookup, cache indices, contact-material merge and extraction-side regexes. |
+| `evidence_paths.py`, `evidence_io.py`, `evidence_sha.py`, `evidence_index.py` | Evidence discovery, tolerant document loading, the SHA-addressed corpus indices and the lookups that resolve a document. |
+| `materials.py`, `regex.py` | Contact-material merge and extraction-side regexes. |
 
 ## Contracts
 
 - The output is one `CausalSceneObservation`; each branch raises `StageFinished` with its result instead of threading a sentinel.
 - Every channel is prefix-causal: sample `k` uses only information available up to `k`.
 - Extraction depends on evidence, material and core; it does not import physics or render.
+- An evidence document is identified by declared identity (SHA or path), never by task or variant naming. Loading is tolerant: an unreadable or malformed document counts as absent, and each corpus is indexed once per directory.
 
 ## Incoming and outgoing connections
 

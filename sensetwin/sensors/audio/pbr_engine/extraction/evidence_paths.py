@@ -163,6 +163,15 @@ def _contact_mechanisms_root() -> Path | None:
     p = Path(raw)
     return p if p.is_dir() else None
 
+def _evidence_dir(explicit, env_var: str, *parts: str) -> Path | None:
+    """Where an evidence directory comes from, most explicit first."""
+    if explicit:
+        return Path(explicit)
+    if raw := os.environ.get(env_var):
+        return Path(raw)
+    base = _contact_mechanisms_root()
+    return base.joinpath(*parts) if base is not None else None
+
 def _default_asset_root(anchor: Path) -> Path | None:
     """Resolve an external asset root via `SENSETWIN_ASSET_ROOT` or an ancestor carrying `assets/models`."""
     raw = os.environ.get("SENSETWIN_ASSET_ROOT")
