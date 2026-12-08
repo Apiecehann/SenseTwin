@@ -90,6 +90,64 @@ T_{60}=\frac{\ln 1000}{\pi f\eta},
 
 where the leakage rate \(\gamma\) is assembled from the baseplate and table bending-wave impedances in `rail_radiation._rail_damp`.
 
+## Cantilever and clamped plates
+
+`cantilever_bank` refers the clamped-free Euler–Bernoulli modes to tip velocity. The roots solve
+
+\[
+\cos\beta_n\cosh\beta_n=-1,
+\]
+
+and the natural frequencies are
+
+\[
+f_n=\frac{\beta_n^2 c h}{2\pi\sqrt{12}L^2}.
+\]
+
+The modal mass is \(M/4\), the mean-square area of mode \(n\) is \(A_n=LW/(2n+1)\), and the radiation resistance is \(R_n=Z_0A_n\kappa_n^2/(1+\kappa_n^2)\) with \(\kappa_n=2\pi f_n\sqrt{A_n/\pi}/c_0\). The modal loss is \(\eta_n=\eta+(R_n+c_d)/(2\pi f_nM/4)\).
+
+A clamped plate uses \(\sin(\pi u)\sin(m\pi u)\sin(\pi v)\sin(n\pi v)\). Its modal mass is \(Mn_xn_y\), with \(n_x=3/8\) for \(m=1\) and \(1/4\) otherwise (and the same for \(n_y\)); the mean area is \(1/4\) only for \((1,1)\), because every higher clamped trial function is orthogonal to the piston mode. `_plate_f` evaluates the frequency from the curvature moments of the same trial functions.
+
+## Work partition
+
+`plate_work_fraction` splits interface power between a plate and a parallel contact dashpot. With \(c_f\) above, the plate driving-point impedance is
+
+\[
+Z_p=8\rho h c_f,
+\qquad
+\beta_p=\frac{Z_p}{Z_p+\max(0,k_d)}.
+\]
+
+The same impedance appears in `_slide_plate_efficiency`, where each receiver mode contributes \(4Z_{\mathrm{air},mn}Z_p/(Z_{\mathrm{air},mn}+Z_p)^2\) before the patch filter is applied.
+
+`_participating_mass` bounds the mass that follows a local contact: a closed box uses its lid modal mass, a porous mat uses \(\rho\) times the loaded footprint and thickness, and a shell uses half its mass.
+
+## Sealed cavity and loaded cushion
+
+`_sealed_lid_modes` treats a closed box as a two-coordinate Rayleigh–Ritz system: lid displacement and an air displacement that is linear in \(z\) plus a sine term. With lid area \(A\), height \(H\), air mass \(m_a=\rho_0AH\), lid modal mass \(M_\ell\), and the lid's piston area fraction \(\alpha\), the mass and stiffness matrices are
+
+\[
+M=\begin{bmatrix}m_a\alpha^2/3+M_\ell & m_a\alpha/\pi\\ m_a\alpha/\pi & m_a/2\end{bmatrix},
+\qquad
+K=\begin{bmatrix}k_\ell+\rho_0c_0^2A\alpha^2/H & 0\\0& \rho_0c_0^2A\pi^2/(2H)\end{bmatrix},
+\]
+
+and the coupled frequencies are the eigenvalues of \(K\phi=\omega^2M\phi\).
+
+`_loaded_cushion_modes` adds the normal compliances of the mat and the loaded body in series,
+
+\[
+C=\frac{h(1-\nu^2)}{E^*}+\frac{d(1-\nu^2)}{E^*_{\mathrm{load}}},
+\]
+
+with areal mass \(m''=m/A+\rho h/3\). The first three axisymmetric lateral lobes of a freely draining circular patch have roots \(0,3.8317,7.0156\), so
+
+\[
+f_j=\frac{1}{2\pi}\sqrt{\frac{1/C+G h\,\beta_j^2/(3R^2)}{m''}},
+\]
+
+where \(G\) is the mat shear modulus and \(R=\sqrt{A/\pi}\).
+
 ## Shells
 
 For a thin cylindrical shell with \(n\) circumferential half-waves, `shell.py` uses the inextensional ring frequency
@@ -118,6 +176,28 @@ f_{n}=\frac{\beta_n^2 r_g c}{2\pi L^2}\sqrt{\frac{a_i}{1+(\beta_n r_g/L)^2\left(
 
 where \(a_i\) is the modulus ratio on the propagation axis and \(a_s\) the relevant shear ratio. Axial and torsional families use \(c\sqrt{a_i}/(2L)\) and \(c\sqrt{a_s}/(2L)\). The finite-size Weyl tail fills the unresolved high-frequency mobility with a line–surface–bulk mode count.
 
+## Slide plan
+
+A sliding pair uses the isotropic contact modulus \(E^*\), the impedance \(Z=\sqrt{E^*\sqrt{\rho_a\rho_b}}\), and the acoustic coupling \(\ell=4Z_0Z/(Z_0+Z)^2\). The Hertz patch is
+
+\[
+a=\left(\frac{3FR}{4E^*}\right)^{1/3},
+\qquad
+F=\max(F_{\mathrm{preload}},mg),
+\]
+
+and the renewal corner is \(v_s=\sqrt{gL}\), \(f_c=\min(8500, v_s/(2\pi\sqrt{r^2+(2a)^2}))\), with \(r\) the combined roughness. The summit slope is \(r/\sqrt{a^2+r^2}\).
+
+The slider and receiver conductances are \(G=Z_0A/Z_p\) with \(Z_p=8\rho hc_f\); the slider share is \(G_s/(1+G_s+G_r)\). A porous frame replaces the air bulk modulus by
+
+\[
+K_p=\left[\frac{\phi}{\rho_0c_0^2}+\frac{(1-\phi)3(1-2\nu)}{E}\right]^{-1},
+\qquad
+c_p=\sqrt{\frac{K_p}{\rho}},
+\]
+
+and caps the corner at \(c_p/(2\pi\sqrt{4ra})\). A smooth contact dashpot adds \(f_d=k_t/(2\pi k_d)\) with \(k_t=(6E^{*2}r_cF)^{1/3}\), where \(r_c\) is the contact radius, combined as \(1/\sqrt{1/f_c^2+1/f_d^2}\).
+
 ## Impact and plastic flow
 
 The contact compiler supplies the Hertz coefficient \(k_H=\frac43E^*\sqrt{R}\), the Hunt–Crossley coefficient \(b\), and the elastic contact time \(t_c\). The native pulse integrates a Hunt–Crossley law whose rebound restitution satisfies the relation in [the core contact note](../core/physics.md). The turning-point indentation for a purely elastic event is
@@ -137,7 +217,35 @@ p_{\mathrm{dip}}=\frac{\rho_0}{2c_0}\frac{3}{4\pi}(1-\phi_p)^2
 \sqrt{\frac{u_a^2+u_b^2}{3}-2u_au_bI(\alpha)},
 \]
 
-where \(\phi_p\) is the pore fraction, \(I(\alpha)\) is the centre-to-centre phase integral in `impact/fields.py` and \(\alpha=\pi s/(c_0t_c)\). A rolling sphere applies the long-wavelength aperture factor \(1+ka^2/(1+ka^2)\).
+where \(\phi_p\) is the pore fraction, \(I(\alpha)\) is the centre-to-centre phase integral in `impact/fields.py` and \(\alpha=\pi s/(c_0t_c)\). The integral is evaluated as
+
+\[
+I(\alpha)=\frac13e^{-0.3\alpha^2},
+\]
+
+which matches the leading quadrupole expansion \(1/3-\alpha^2/10\) as \(\alpha\to0\) and decays to the incoherent limit for large separation. A rolling sphere applies the long-wavelength aperture factor \(1+ka^2/(1+ka^2)\).
+
+## Volume radiators
+
+A baffled moving area \(A\) with acceleration \(a\) radiates
+
+\[
+p=\frac{\rho_0A}{2\pi}a.
+\]
+
+`impact/volume.py` builds three sources. For a closed box the lid and frame ports use \(p/F=\rho_0A/(2\pi m_j)\) per mode, bounded by the Cauchy–Schwarz factor
+
+\[
+s=\left[1+\sum_j\frac{\rho_0(\omega_jA_j)^2}{2\pi c_0R_{\mathrm{loss},j}}\right]^{-1/2}.
+\]
+
+A compressed pad radiates from its perimeter with moving area \(A_m=(4/\pi^2)A\,\mathrm{sinc}^2(\xi/2)\) and Poisson bulge \(b=\nu(d/R)/\sqrt{1+(d/R)^2}\), giving \(p/F=\rho_0A_mb/(2\pi m)\). A porous layer uses the fast and slow pore-jet speeds
+
+\[
+c_f=c\sqrt{\frac{2\phi}{1+\phi}},\qquad c_s=c_f\sqrt{1-\phi},
+\]
+
+with vent band \(c_s/(2\pi h)\) to \(c_f/(2\pi h)\), vent time \(L/c_s\), and pressure \(\rho_0A/(2\pi m_{\mathrm{frame}})\).
 
 ## Held receiver
 
@@ -162,3 +270,21 @@ p_{\mathrm{patch}}(t)=\rho_0\frac{r_e^2}{2}\left(a_{\mathrm{tip}}(t)-a_{\mathrm{
 \]
 
 which is convolved with the disk-delay kernel in `kernels.py`.
+
+## Surface compliance
+
+For a shallow cap `impact/fields.py` uses the curvature radius \(R_c=(r^2+h^2)/(2h)\), bending rigidity \(D=Eh^3/(12(1-\nu^2))\), cap spring \(k_c=8\sqrt{DEh}/R_c\), and driving-point impedance \(Z_c=8\sqrt{D\rho h}\). The short-pulse compliance is
+
+\[
+C=\frac{1}{k_c+2\pi Z_c/\tau}
+\]
+
+when the pulse is resolved, otherwise \(C=1/k_c\).
+
+For a closed box the lid receptance is
+
+\[
+C=\phi^2\sum_j\frac{1}{m_j\left((2\pi f_j)^2+(2\pi/\tau)^2\right)}.
+\]
+
+This compliance is added in series with the Hertz contact in the impact compiler.

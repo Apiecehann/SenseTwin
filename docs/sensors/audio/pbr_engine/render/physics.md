@@ -12,6 +12,32 @@ p[n]=\sum_m\left(g_m q_m[n]-q^Q_m v_m[n]\right),
 
 where \(q_m\) is modal displacement, \(v_m\) modal velocity and \(g_m\) the one-metre gain. Rigid impacts add the native Hertz/Hunt–Crossley pulse and the early panel-front terms from `physics/impact`; joint mechanisms add local rubbing and panel radiation.
 
+## Rigid contact pulse
+
+The Python modal path excites each bank with a half-sine contact force over \(N=\lceil\tau_cf_s\rceil\) samples,
+
+\[
+u[i]=\sin\left(\frac{\pi(i+1/2)}{N}\right),
+\qquad
+J=\sqrt{2mE}.
+\]
+
+The impulse is clipped so the modal kinetic energy cannot exceed the event work. Each mode responds with the damped-velocity Green function
+
+\[
+h(t)=e^{-\gamma t}\left(\cos\omega t-\frac{\gamma}{\omega}\sin\omega t\right),
+\qquad
+\gamma=\frac{\ln1000}{T_{60}},
+\]
+
+and the direct compression wave is the normalized derivative of \(u\) scaled by
+
+\[
+\sqrt{\frac{f_sEZ_0T}{4\pi}},
+\qquad
+T=\frac{4ZZ_0}{(Z+Z_0)^2},\quad Z=\sqrt{\rho E_c}.
+\]
+
 ## Spring latch
 
 A moving piston face of area \(A\) radiates as a compact baffled source,
@@ -82,6 +108,63 @@ T=\frac{4mM}{(m+M)^2}
 
 into the housing, with the remainder retained by the moving part. The same factor is used for mortise stops, spring-latch seats and interference plugs. A moving piston face in a baffle is averaged over its retarded wave and its acoustic work is subtracted before the residual is handed to the flexural modes.
 
+## Joint fixture and pluck
+
+A seated face of dimensions \(L,W,h\) has the fundamental bending frequency
+
+\[
+f_b=\frac{\pi c_f}{2}\left(L^{-2}+W^{-2}\right),
+\qquad
+c_f=\frac{c h}{\sqrt{12(1-\nu^2)}}.
+\]
+
+The modal mass is \(\rho LWh/4\), the radiation resistance is \(R_{\mathrm{rad}}=Z_0A\kappa^2/(1+\kappa^2)\) with \(A=LW/4\), and the intrinsic resistance is \(R_{\mathrm{int}}=2\pi f_bm\eta(f)\). The ring decay rate is \(\gamma=(R_{\mathrm{rad}}+R_{\mathrm{int}}+R_d+2m/T_{\mathrm{relax}})/(2m)\).
+
+A plucked cantilever uses the clamped-free roots. With \(\lambda_n=L\sqrt{\omega_n/(h c/\sqrt{12})}\), the root transfer ratio is
+
+\[
+r_n=\frac{4(\sinh\lambda_n-\sin\lambda_n)}{\lambda_n(\cosh\lambda_n+\cos\lambda_n)},
+\]
+
+so the root loss is \((m\omega_nr_n)^2/Z_{\mathrm{bench}}\) with \(Z_{\mathrm{bench}}=8\rho_{\mathrm{bench}}hc_{f,\mathrm{bench}}\). The static tip stiffness is \(k=EW h^3/(4L^3)\), and the release impulse is \(F=\sqrt{2kE}\).
+
+A fixture bank loaded by a joint uses the Hertz tangent stiffness
+
+\[
+k_t=\left(6E^{*2}Rmg\right)^{1/3}
+\]
+
+and adds the mounting impedance \(Z/(1+(2\pi fZ/k_t)^2)\) to the modal damping, with \(Z=8\rho hc_f\).
+
+A metered joint radiates through its housing face. The face area is \(A=2(LW+d(L+W))\), its gauge is \(h=\min(d,m/(\rho A))\), and its fundamental is \(f_b=\pi c_f(L^{-2}+W^{-2})/2\). The panel efficiency is multiplied by the interface transmission \(4Z_1Z_2/(Z_1+Z_2)^2\), the plate work share \(\beta_p\), and the recoverable friction share \(1-(\mu_d/\mu_s)^2\).
+
+## Sliding contact
+
+The loaded summit has Hertz radius
+
+\[
+a=\left(\frac{3FR}{4E^*}\right)^{1/3},
+\]
+
+and the renewal corner is \(v_s=\sqrt{gL}\), \(f_c=\min(8500, v_s/(2\pi\sqrt{r^2+(2a)^2}))\), where \(r\) is the combined roughness and \(L\) the receiver span.
+
+The radiated pressure amplitude is
+
+\[
+p_t=\sqrt{\frac{Z_0W\varepsilon}{4\pi}},
+\]
+
+where \(W\) is the transmitted work, \(\varepsilon\) the radiating fraction (reduced by porosity, raised for an open frame), and \(Z_0=\rho_0c_0\). Receiver modes use \(R_{\mathrm{rad}}=Z_0A\kappa^2/(1+\kappa^2)\) and the plate work share \(\beta_p=Z_p/(Z_p+k_d)\).
+
+The elastic share of the stick-slip work is
+
+\[
+r=\sqrt{\frac{\mu_{\mathrm{slip}}}{\mu_{\mathrm{stick}}}},\qquad
+e=\frac{1-r^2}{1-r^2+2r}e^{-\pi\eta}.
+\]
+
+A free block's top-face traction is filtered by the footprint \(\mathrm{sinc}(k_xL/2)\mathrm{sinc}(k_yW/2)\) and by the wobble \(\sqrt{s^2+h^2(k_x^2+k_y^2)/8}\).
+
 ## Panel radiation
 
 For a rectangular face of dimensions \(L,W,h\) at frequency \(f\), the mean-square mode area is \(A=LW/4\), the acoustic wavenumber area is
@@ -97,6 +180,98 @@ and the radiation resistance is \(R_{\mathrm{rad}}=Z_0A\,ka^2/(1+ka^2)\). With m
 \]
 
 This is `physics/slide/fields.panel_radiation`, used by the joint stop and panel paths.
+
+## Fluid basin
+
+The basin voice derives its scales from surface tension \(\sigma\), density \(\rho\), kinematic viscosity \(\nu\), and gravity \(g\):
+
+\[
+r_c=\sqrt{\frac{\sigma}{\rho g}},
+\qquad
+Oh=\frac{\mu}{\sqrt{\rho\sigma r_c}}.
+\]
+
+The code evaluates a relative Ohnesorge number referenced to water; the physical form above is the one the scaling represents. The cavity radius is
+
+\[
+s=r_c\,\mathrm{clip}(Oh^{0.6},0.45,3.8)
+\left(\frac{p_0}{p_0+\rho gH}\right)^{1/4.2},
+\]
+
+where \(H\) is the jet fall height; the entrained band is \(0.27s\) to \(1.38s\), the radius exponent is \(1+1.2/(1+0.5Oh)\), and the rise scale is \(0.30/(1+0.55Oh)\).
+
+A cavity of radius \(r\) rings at the Minnaert frequency
+
+\[
+f_0=\frac{1}{2\pi r}\sqrt{\frac{3\gamma p_0}{\rho}},
+\qquad \gamma=1.4,\quad p_0=101325\ \mathrm{Pa}.
+\]
+
+Its three loss channels are
+
+\[
+\Gamma_{\mathrm{rad}}=\frac{\omega^2r}{2c_\ell},\qquad
+\Gamma_{\mathrm{th}}=0.4\frac{\sqrt{2.2\times10^{-5}\omega/2}}{r},\qquad
+\Gamma_{\mathrm{visc}}=\frac{2\nu}{r^2},
+\]
+
+with \(c_\ell=1480\) m/s, and the emitted amplitude is proportional to \(r^{3/2}\sqrt{P}\sqrt{\Gamma_{\mathrm{rad}}/(\Gamma_{\mathrm{rad}}+\Gamma_{\mathrm{th}}+\Gamma_{\mathrm{visc}})}\). A surface pop reuses the Minnaert law with \(r=r_c\) multiplied by 1.5 for a creamy or enclosed surface and 0.76 otherwise, then by \(\max(1,(\nu_{\mathrm{cSt}}/3)^{0.28})\).
+
+A filling vessel is a quarter-wave air column,
+
+\[
+f=\frac{c_0}{4(H(1-\mathrm{fill})+0.61R)},
+\]
+
+smoothed by the one-pole factor \(e^{-\pi c_0/(4(H+0.61R)Qf_s)}\). Liquid–wall transmission is
+
+\[
+z=\sqrt{\rho K},\qquad
+T=\frac{4zZ_0}{(z+Z_0)^2},
+\]
+
+and a hemispherical radiator carries \(p=\sqrt{Z_0T/(4\pi)}\sqrt{P}\).
+
+Film drainage detaches Rayleigh–Plateau drops of radius \(r_d=1.89r_t\) from a thread of radius \(r_t\). With \(Oh=\nu\sqrt{\rho/(\sigma r_t)}\), the pinch time is \(t_p=\sqrt{\rho r_t^3/\sigma}(1+3Oh)\), the drop work is \(W=\rho(4\pi r_d^3/3)gH\), and the capillary-wave band is centred on \(f_{\mathrm{cap}}=\sqrt{\sigma/(\rho r_t^3)}/(2\pi)\).
+
+The diffuse bed is band-limited to \(120\) Hz and to \(650\) or \(850\) Hz scaled by \(\sqrt{2m}\), where \(m=1/(1+Oh)\) is the mobility. Slosh coupling is \(\sqrt{1-\mathrm{cup\_mix}+\mathrm{cup\_mix}\,w^2}\), and an object drop is attenuated by \(e^{-\pi d/R}\).
+
+## Soft deformation and fracture
+
+The soft families use the plate bending speed \(c_f=hc/\sqrt{12(1-\nu^2)}\) and the shear speed \(c_s=c/\sqrt{2(1+\nu)}\). An open-cell foam has the local corner
+
+\[
+f_p=\sqrt{\left(\frac{c}{4L}\right)^2+
+\left(\frac{1.51\times10^{-5}}{\pi h_t^2}\right)^2},
+\]
+
+where \(L\) is the stock span and \(h_t\) the throat. A fabric loop uses \(c_s/(2\pi\sqrt{Whs})\), a thin elastomer uses \(c/(4\sqrt{dh})\), and a membrane uses \(c/(4L)\).
+
+The radiated efficiency is
+
+\[
+\eta=\frac{(1-e^{-\pi\eta_{\mathrm{mat}}})(1-\phi)}{3},
+\qquad
+p=\sqrt{\frac{Z_0\eta}{4\pi}}\,\mathrm{band}(x\sqrt{P}).
+\]
+
+When a compliant skin backs onto a wall, the point-mobility share \(Z_{\mathrm{skin}}/(Z_{\mathrm{skin}}+Z_{\mathrm{wall}})\) is removed from the local pressure and drives the wall bank instead.
+
+A released strip radiates bending modes
+
+\[
+f_n=\frac{\beta_n^2c_f}{2\pi L^2},
+\qquad
+w_n=\left(\frac{f_1}{f_n}\right)^{0.65},
+\]
+
+with \(\beta=(3.142,5.22,7.30,9.39)\). Shell buckling stores \(W=\tfrac12D(0.30)^2\) per crease, \(D=Eh^3/(12(1-\nu^2))\). Avalanche energy is accumulated in joules, \(m[n]=\sqrt{f_s\sum J}\), and paper crease efficiency compares bending work density \(D/(2R^2)\) with fracture energy \(G_c\):
+
+\[
+\eta_{\mathrm{bend}}=\frac{D/(2R^2)}{D/(2R^2)+G_c}.
+\]
+
+The sheet gauge is \(h=0.080/\rho\) when no through-thickness dimension is resolved.
 
 ## Contact geometry inference
 
@@ -123,3 +298,47 @@ k=\frac{4}{3}E^*\sqrt{R}\,\frac{n_c}{n_l^{3/2}},
 \]
 
 and the tangent stiffness at indentation \(\delta\) is \(k_t=\tfrac32k\sqrt{\delta}\). The grain impact pulse is shaped by the Hertz contact time and the receiver's radiation coherence; the bed modes are then rendered through the same modal bank as other bodies.
+
+`grain_response` combines the Hertz contact time with the acoustic and grain transits,
+
+\[
+t_{\mathrm{transit}}=\frac{2\sqrt{Lh}}{c_0},\qquad
+t_{\mathrm{grain}}=\frac{2r}{c_g},\qquad
+f_{\mathrm{corner}}=\frac{1}{t_{\mathrm{transit}}+t_{\mathrm{grain}}+2\tau_c}.
+\]
+
+The receiver's Kirchhoff plate frequency is \(f_p=\pi c_f/(2L^2)\). Modes are selected below \(0.45f_s\) and above \(1.5/t_{\mathrm{transit}}\), then reduced to four representative frequencies.
+
+A block compressing a bed is a parallel Hertz chain. With \(n_c\) chains over \(n_l\) layers,
+
+\[
+k=\frac{4}{3}E^*\sqrt{r}\,\frac{n_c}{n_l^{3/2}},
+\qquad
+\delta=\left(\frac{2.5E}{k}\right)^{0.4},
+\qquad
+k_t=\frac32k\sqrt{\delta}.
+\]
+
+The bonded floor mode is
+
+\[
+\omega=\pi^2c_f\sqrt{\frac{16}{3}(L^{-4}+W^{-4})+\frac{32}{9L^2W^2}},
+\]
+
+with \(k_f=m_f\omega^2\), series stiffness \(k_s=k_tk_f/(k_t+k_f)\), and frequency \(f=\sqrt{k_s/(m_{\mathrm{block}}+m_{\mathrm{column}})}/(2\pi)\). The mass transfer is \(4mM/(m+M)^2\); the air loss is \(1-e^{-Z_0\tau_{\mathrm{dec}}/(\rho h)}\).
+
+A scattered grain uses the retarded aperture \(u^2(3-2u)\) across one diameter and the direct pressure
+
+\[
+p_{\mathrm{direct}}=\frac{\rho r^3}{2c_0m\sqrt3}\frac{dF}{dt}.
+\]
+
+A water slap bins cavity radii
+
+\[
+r_{\mathrm{cav}}=\min(r,r_c)\left(\mathrm{Fr}\frac{\rho_g}{\rho_\ell}\right)^{1/8},
+\qquad
+\mathrm{Fr}=\frac{v^2}{2gr},
+\]
+
+by semitones around \(r_c\), so nearby cavities share one Minnaert mode.
