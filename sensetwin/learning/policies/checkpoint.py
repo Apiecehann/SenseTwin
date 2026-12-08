@@ -68,8 +68,10 @@ __all__ = [
     "FORMAT",
     "CheckpointIdentity",
     "CheckpointMismatch",
+    "identity_of",
     "load_checkpoint",
     "load_policy",
+    "load_policy_from_payload",
     "save_checkpoint",
 ]
 
@@ -272,41 +274,15 @@ def identity_of(payload: Mapping[str, Any]) -> CheckpointIdentity:
     return record
 
 
-def load_policy(
-    path: str | Path,
+def load_policy_from_payload(
+    payload: Mapping[str, Any],
     *,
     device: str | torch.device = "cpu",
     spec_hash: str | None = None,
     groups: Sequence[str] | None = None,
     cameras: Sequence[str] | None = None,
 ) -> Policy:
-    """Builds the policy a checkpoint describes, and checks it against where it is about to run.
-
-    Args:
-        path: The file.
-        device: Where to put the weights.
-        spec_hash: The task's spec hash, when the caller knows it. A checkpoint recorded against a different one is
-            refused: the task's own MDP, success predicate and observation terms are in that hash, and a policy trained
-            on the old ones is a policy for a different task.
-        groups: The observation groups the caller is about to hand it. A different set is refused, because the group
-            list is what the input channels *mean* - a model given two groups when it was trained on one is being
-            handed a different vector of the same width, which no shape check would catch.
-        cameras: The cameras the caller is about to hand it frames of, when it observes any. The checkpoint's own list
-            has to be a **selection from** it rather than the same list: a run that observes more views than the model
-            reads is handing it a group to pick its own out of, by name, and that is what a model whose sheet says
-            ``sensors.cameras: [wrist]`` on a two-camera collection is. A camera the checkpoint reads that this run does
-            not observe is refused, for the reason the groups are, one axis over: every camera's frames are the same
-            shape, so a name is the only thing that says which view a model is looking at.
-
-    Returns:
-        The policy, on ``device`` and in evaluation mode: an :class:`~policy.act.ACTPolicy` or a
-        :class:`~policy.diffusion.DiffusionPolicy`, whichever the file names.
-
-    Raises:
-        CheckpointMismatch: If the file is not a checkpoint, names a model this repository does not have, or the run
-            does not match what it records.
-    """
-    payload = load_checkpoint(path)
+    """Builds and validates a policy from an already-loaded :func:`load_checkpoint` payload."""
     record = identity_of(payload)
     # The word the file carries decides what is built, and a name nothing implements is a refusal rather than a guess:
     # the alternative is building one architecture and installing another's tensors into it, which either fails deep
@@ -350,18 +326,30 @@ def load_policy(
         observation_names=payload.get("observation_names", record.observation_names),
         action_names=payload.get("action_names", record.action_names),
         metadata=payload.get("metadata"),
-        # What the model's answers *mean*, which is the dataset's business and not the architecture's: the same eight
-        # numbers are a resolved joint target in the joint space and a tool pose in the End-Effector one, and the
-        # environment's action channel is the action term's own coding of one of them (`policy.actions`).
         space=record.space,
         representation=record.representation,
-        # The file carries every weight, the pretrained encoder's body included, so the architectures are built with
-        # random ones and `load_state_dict` below installs what was trained. Fetching the pretrained weights here would
-        # be a download that is immediately overwritten, and it would make loading a checkpoint depend on the network -
-        # which is the one thing an evaluation of an already-trained policy must not need.
         load_pretrained=False,
     )
     policy.load_state_dict(payload["weights"])
     policy.to(device=torch.device(device))
     policy.eval()
     return policy
+
+
+def load_policy(
+    path: str | Path,
+    *,
+    device: str | torch.device = "cpu",
+    spec_hash: str | None = None,
+    groups: Sequence[str] | None = None,
+    cameras: Sequence[str] | None = None,
+) -> Policy:
+    """Builds the policy a checkpoint describes, and checks it against where it is about to run."""
+    payload = load_checkpoint(path)
+    return load_policy_from_payload(
+        payload,
+        device=device,
+        spec_hash=spec_hash,
+        groups=groups,
+        cameras=cameras,
+    )

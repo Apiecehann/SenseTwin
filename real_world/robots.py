@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Callable
 import numpy as np
 
+from real_world.rotation import rotvec_to_matrix
 from real_world.specs import CameraCalibration
 
 
@@ -18,6 +19,8 @@ class EmbodimentSpec:
     default_hz: float
     default_tactile_pads: tuple[str, ...]
     description: str
+    supports_cartesian_eef: bool = True
+    gripper_max_width_m: float = 0.085
 
 
 EMBODIMENT_SPECS: dict[str, EmbodimentSpec] = {
@@ -28,6 +31,8 @@ EMBODIMENT_SPECS: dict[str, EmbodimentSpec] = {
         default_hz=30.0,
         default_tactile_pads=("pad_left", "pad_right"),
         description="Franka Emika Panda / FR3 (7-DoF) + Robotiq 2F-85 / Franka Hand",
+        supports_cartesian_eef=True,
+        gripper_max_width_m=0.085,
     ),
     "flexiv": EmbodimentSpec(
         name="flexiv",
@@ -36,6 +41,8 @@ EMBODIMENT_SPECS: dict[str, EmbodimentSpec] = {
         default_hz=30.0,
         default_tactile_pads=("pad_left", "pad_right"),
         description="Flexiv Rizon 4 / 4s (7-DoF) + Flexiv Grav / Robotiq 2F-85",
+        supports_cartesian_eef=True,
+        gripper_max_width_m=0.085,
     ),
     "aloha2": EmbodimentSpec(
         name="aloha2",
@@ -44,45 +51,76 @@ EMBODIMENT_SPECS: dict[str, EmbodimentSpec] = {
         default_hz=30.0,
         default_tactile_pads=("pad_left", "pad_right"),
         description="Bimanual ALOHA 2 (Dual 6-DoF ViperX 300S + Dual Parallel Grippers)",
+        supports_cartesian_eef=False,
+        gripper_max_width_m=0.072,
     ),
 }
 
 
+def _default_ee_pose() -> np.ndarray:
+    pose = np.eye(4, dtype=np.float32)
+    pose[:3, 3] = [0.45, 0.0, 0.35]
+    return pose
+
+
+def _symmetric_to_width_m(command: float, max_width_m: float) -> float:
+    frac = 0.5 * (float(np.clip(command, -1.0, 1.0)) + 1.0)
+    return float(max_width_m) * frac
+
+
 class FrankaRealArm:
-    """Physical Franka FR3 / Panda arm controller (`franky` / ROS2 hook or dry-run loopback)."""
+    """Physical Franka FR3 / Panda arm controller (Deoxys / ROS2 hook or dry-run loopback)."""
 
     HOME_Q = np.array([0.0, -0.569, 0.0, -2.810, 0.0, 3.037, 0.741], dtype=np.float32)
 
     def __init__(
         self,
-        robot_ip: str = "172.16.0.2",
+        robot_ip: str = "",
         *,
-        state_dim_override: int | None = None,
+        gripper_max_width_m: float = 0.085,
         dry_run: bool = False,
         send_hook: Callable[[np.ndarray], None] | None = None,
+        cartesian_hook: Callable[[np.ndarray], None] | None = None,
     ) -> None:
         self.robot_ip = robot_ip
+        self.gripper_max_width_m = float(gripper_max_width_m)
         self.dry_run = dry_run
         self._send_hook = send_hook
-        q_dim = max(1, (state_dim_override - 1)) if state_dim_override is not None else 7
-        self._q = np.resize(self.HOME_Q, (q_dim,)).astype(np.float32)
-        self._grip = 0.04
+        self._cartesian_hook = cartesian_hook
+        self._q = self.HOME_Q.copy()
+        self._grip = 0.5 * self.gripper_max_width_m
+        self._ee_pose = _default_ee_pose()
         self.last_command: np.ndarray | None = None
+        self.last_cartesian_delta: np.ndarray | None = None
 
     def read_state(self) -> tuple[np.ndarray, float, np.ndarray]:
-        return self._q.copy(), float(self._grip), np.eye(4, dtype=np.float32)
+        return self._q.copy(), float(self._grip), self._ee_pose.copy()
 
-    def send_action(self, target_positions: np.ndarray) -> None:
+    def send_action(self, target_positions: np.ndarray) -> np.ndarray:
         cmd = np.asarray(target_positions, dtype=np.float32).ravel()
+        if cmd.size != 8 or not np.all(np.isfinite(cmd)):
+            raise ValueError(f"Franka joint command must be finite 8D [q0..q6, grip]; got shape {cmd.shape}")
         self.last_command = cmd.copy()
         if self._send_hook is not None:
             self._send_hook(cmd)
         elif self.dry_run:
-            n = min(len(self._q), max(0, len(cmd) - 1))
-            if n > 0:
-                self._q[:n] = 0.7 * self._q[:n] + 0.3 * cmd[:n]
-            if len(cmd) > 0:
-                self._grip = float(cmd[-1])
+            self._q = 0.7 * self._q + 0.3 * cmd[:7]
+            self._grip = _symmetric_to_width_m(float(cmd[7]), self.gripper_max_width_m)
+        return cmd.copy()
+
+    def send_cartesian_delta(self, delta_action: np.ndarray) -> np.ndarray:
+        cmd = np.asarray(delta_action, dtype=np.float32).ravel()
+        if cmd.size != 7 or not np.all(np.isfinite(cmd)):
+            raise ValueError(f"Cartesian delta command must be finite 7D; got shape {cmd.shape}")
+        self.last_cartesian_delta = cmd.copy()
+        self.last_command = cmd.copy()
+        if self._cartesian_hook is not None:
+            self._cartesian_hook(cmd)
+        elif self.dry_run:
+            self._ee_pose[:3, 3] += cmd[:3]
+            self._ee_pose[:3, :3] = rotvec_to_matrix(cmd[3:6]) @ self._ee_pose[:3, :3]
+            self._grip = _symmetric_to_width_m(float(cmd[6]), self.gripper_max_width_m)
+        return cmd.copy()
 
 
 class FlexivRizonRealArm:
@@ -92,34 +130,50 @@ class FlexivRizonRealArm:
 
     def __init__(
         self,
-        robot_sn: str = "Rizon4s-062000",
+        robot_sn: str = "",
         *,
-        state_dim_override: int | None = None,
+        gripper_max_width_m: float = 0.085,
         dry_run: bool = False,
         send_hook: Callable[[np.ndarray], None] | None = None,
+        cartesian_hook: Callable[[np.ndarray], None] | None = None,
     ) -> None:
         self.robot_sn = robot_sn
+        self.gripper_max_width_m = float(gripper_max_width_m)
         self.dry_run = dry_run
         self._send_hook = send_hook
-        q_dim = max(1, (state_dim_override - 1)) if state_dim_override is not None else 7
-        self._q = np.resize(self.HOME_Q, (q_dim,)).astype(np.float32)
-        self._grip = 0.04
+        self._cartesian_hook = cartesian_hook
+        self._q = self.HOME_Q.copy()
+        self._grip = 0.5 * self.gripper_max_width_m
+        self._ee_pose = _default_ee_pose()
         self.last_command: np.ndarray | None = None
+        self.last_cartesian_delta: np.ndarray | None = None
 
     def read_state(self) -> tuple[np.ndarray, float, np.ndarray]:
-        return self._q.copy(), float(self._grip), np.eye(4, dtype=np.float32)
+        return self._q.copy(), float(self._grip), self._ee_pose.copy()
 
     def send_action(self, target_positions: np.ndarray) -> None:
         cmd = np.asarray(target_positions, dtype=np.float32).ravel()
+        if cmd.size != 8 or not np.all(np.isfinite(cmd)):
+            raise ValueError(f"Flexiv joint command must be finite 8D [q0..q6, grip]; got shape {cmd.shape}")
         self.last_command = cmd.copy()
         if self._send_hook is not None:
             self._send_hook(cmd)
         elif self.dry_run:
-            n = min(len(self._q), max(0, len(cmd) - 1))
-            if n > 0:
-                self._q[:n] = 0.7 * self._q[:n] + 0.3 * cmd[:n]
-            if len(cmd) > 0:
-                self._grip = float(cmd[-1])
+            self._q = 0.7 * self._q + 0.3 * cmd[:7]
+            self._grip = _symmetric_to_width_m(float(cmd[7]), self.gripper_max_width_m)
+
+    def send_cartesian_delta(self, delta_action: np.ndarray) -> None:
+        cmd = np.asarray(delta_action, dtype=np.float32).ravel()
+        if cmd.size != 7 or not np.all(np.isfinite(cmd)):
+            raise ValueError(f"Cartesian delta command must be finite 7D; got shape {cmd.shape}")
+        self.last_cartesian_delta = cmd.copy()
+        self.last_command = cmd.copy()
+        if self._cartesian_hook is not None:
+            self._cartesian_hook(cmd)
+        elif self.dry_run:
+            self._ee_pose[:3, 3] += cmd[:3]
+            self._ee_pose[:3, :3] = rotvec_to_matrix(cmd[3:6]) @ self._ee_pose[:3, :3]
+            self._grip = _symmetric_to_width_m(float(cmd[6]), self.gripper_max_width_m)
 
 
 class BimanualAloha2RealArm:
@@ -130,16 +184,17 @@ class BimanualAloha2RealArm:
     def __init__(
         self,
         *,
-        state_dim_override: int | None = None,
+        gripper_max_width_m: float = 0.072,
         dry_run: bool = False,
         send_hook: Callable[[np.ndarray], None] | None = None,
     ) -> None:
+        self.gripper_max_width_m = float(gripper_max_width_m)
         self.dry_run = dry_run
         self._send_hook = send_hook
-        # Default 14-channel bimanual state: [L_q(6), L_grip(1), R_q(6)] + R_grip(1) via gripper_width
-        default_13 = np.concatenate([self.SINGLE_HOME, np.array([0.036], dtype=np.float32), self.SINGLE_HOME])
-        q_dim = max(1, (state_dim_override - 1)) if state_dim_override is not None else 13
-        self._q = np.resize(default_13, (q_dim,)).astype(np.float32)
+        # 14-channel bimanual state: [L_q(6), L_grip(1), R_q(6)] + R_grip(1) via gripper_width
+        self._q = np.concatenate(
+            [self.SINGLE_HOME, np.array([0.036], dtype=np.float32), self.SINGLE_HOME]
+        ).astype(np.float32)
         self._right_grip = 0.036
         self.last_command: np.ndarray | None = None
 
@@ -148,15 +203,16 @@ class BimanualAloha2RealArm:
 
     def send_action(self, target_positions: np.ndarray) -> None:
         cmd = np.asarray(target_positions, dtype=np.float32).ravel()
+        if cmd.size != 14 or not np.all(np.isfinite(cmd)):
+            raise ValueError(f"ALOHA 2 joint command must be finite 14D; got shape {cmd.shape}")
         self.last_command = cmd.copy()
         if self._send_hook is not None:
             self._send_hook(cmd)
         elif self.dry_run:
-            n = min(len(self._q), max(0, len(cmd) - 1))
-            if n > 0:
-                self._q[:n] = 0.7 * self._q[:n] + 0.3 * cmd[:n]
-            if len(cmd) > 0:
-                self._right_grip = float(cmd[-1])
+            self._q[:6] = 0.7 * self._q[:6] + 0.3 * cmd[:6]
+            self._q[6] = _symmetric_to_width_m(float(cmd[6]), self.gripper_max_width_m)
+            self._q[7:13] = 0.7 * self._q[7:13] + 0.3 * cmd[7:13]
+            self._right_grip = _symmetric_to_width_m(float(cmd[13]), self.gripper_max_width_m)
 
 
 class MockRGBDCamera:
@@ -191,12 +247,70 @@ def default_camera_calibrations(views: tuple[str, ...] = ("scene", "wrist")) -> 
     return {v: CameraCalibration(v, k.copy(), c2w.copy()) for v in views}
 
 
-def make_dry_run_arm(embodiment: str, *, state_dim: int | None = None):
+def make_dry_run_arm(embodiment: str):
     key = embodiment.lower()
     if key == "franka":
-        return FrankaRealArm(state_dim_override=state_dim, dry_run=True)
+        return FrankaRealArm(dry_run=True)
     if key == "flexiv":
-        return FlexivRizonRealArm(state_dim_override=state_dim, dry_run=True)
+        return FlexivRizonRealArm(dry_run=True)
     if key in ("aloha2", "aloha"):
-        return BimanualAloha2RealArm(state_dim_override=state_dim, dry_run=True)
+        return BimanualAloha2RealArm(dry_run=True)
     raise ValueError(f"Unknown embodiment {embodiment!r}; expected one of {sorted(EMBODIMENT_SPECS)}")
+
+
+def validate_policy_for_embodiment(
+    *,
+    embodiment: str,
+    space: str,
+    representation: str,
+    obs_dim: int,
+    action_dim: int,
+    state_group: str = "policy",
+    action_names: tuple[str, ...] | list[str] = (),
+) -> str | None:
+    """Return an explicit human-readable rejection reason if a policy contract is incompatible with `embodiment`."""
+    spec = EMBODIMENT_SPECS.get(embodiment.lower())
+    if spec is None:
+        return f"unknown embodiment {embodiment!r}"
+
+    if space == "ee":
+        if not spec.supports_cartesian_eef:
+            return (
+                f"Cartesian EEF space is not supported on embodiment {embodiment!r} "
+                "because it has no single-arm Cartesian-delta command"
+            )
+        if representation == "delta":
+            if action_dim != 7:
+                return f"real-world Cartesian delta_eef requires 7D actions [dx,dy,dz,drx,dry,drz,grip]; got {action_dim}D"
+        elif representation == "absolute":
+            if action_dim != 8:
+                return (
+                    f"real-world Cartesian absolute EEF requires 8D actions "
+                    f"[x,y,z,qx,qy,qz,qw,grip]; got {action_dim}D"
+                )
+        else:
+            return f"real-world Cartesian space requires representation='delta' or 'absolute'; got {representation!r}"
+        if obs_dim not in (8, 10):
+            return f"real-world EEF policy requires 8D (quat_xyzw) or 10D (rot6d) state; got {obs_dim}D"
+        return None
+
+    if space != "joint":
+        return f"unsupported policy action space {space!r}"
+    if representation != "absolute":
+        return f"real-world joint execution requires decoded absolute joint targets; got {representation!r}"
+    if action_dim != spec.action_dim:
+        return (
+            f"embodiment {embodiment!r} requires {spec.action_dim}D joint actions, "
+            f"but checkpoint declares {action_dim}D"
+        )
+    expected_state_dim = spec.joint_dim + 1
+    if state_group not in ("policy", "") or obs_dim != expected_state_dim:
+        return (
+            f"embodiment {embodiment!r} provides {expected_state_dim}D real proprioception "
+            f"(group='policy'), incompatible with checkpoint state ({obs_dim}D, group={state_group!r})"
+        )
+    if action_names:
+        names = tuple(str(n) for n in action_names)
+        if embodiment.lower() != "aloha2" and any(n.startswith(("left.", "right.")) for n in names):
+            return f"bimanual action channels {list(names[:4])} are incompatible with single-arm {embodiment!r}"
+    return None

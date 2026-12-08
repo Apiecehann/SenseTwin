@@ -1,0 +1,27 @@
+--- a/src/robot_model.cpp
++++ b/src/robot_model.cpp
+@@ -10,7 +10,23 @@
+ 
+   last_joint_index_ =                       // NOLINT(cppcoreguidelines-prefer-member-initializer)
+       pinocchio_model_.joints.back().id();  // NOLINT(cppcoreguidelines-prefer-member-initializer)
+-  last_link_frame_index_ = pinocchio_model_.getFrameId(pinocchio_model_.frames.back().name);
++  // FR3 v2 URDFs include accelerometer branches: frames.back() can be a
++  // base sensor, not the flange. Resolve the flange body explicitly and fail
++  // closed for unknown models rather than silently using a different frame.
++  last_link_frame_index_ = pinocchio_model_.nframes;
++  for (const auto& frame : pinocchio_model_.frames) {
++    if (frame.type == pinocchio::BODY &&
++        (frame.name == "link8" || frame.name == "fr3_link8" || frame.name == "panda_link8")) {
++      if (last_link_frame_index_ != pinocchio_model_.nframes ||
++          frame.parentJoint != last_joint_index_) {
++        throw std::runtime_error("Invalid or ambiguous flange body in robot URDF");
++      }
++      last_link_frame_index_ = pinocchio_model_.getFrameId(frame.name, pinocchio::BODY);
++    }
++  }
++  if (last_link_frame_index_ == pinocchio_model_.nframes) {
++    throw std::runtime_error("No supported flange body found in robot URDF");
++  }
+   initial_last_link_inertia_ = pinocchio_model_.inertias[last_joint_index_];
+ 
+   cached_f_x_ctotal_.fill(-1.0);

@@ -1,0 +1,88 @@
+# Fudan Lab Franka Research 3 + Robotiq 2F-85 + Dual RealSense + Optical Tactile Profile
+# Override machine-specific paths via environment variables rather than editing code:
+#   export SENSETWIN_DEOXYS_ROOT=/path/to/deoxys_control/deoxys
+#   export SENSETWIN_FRANKA_IP=172.16.0.2
+#   export SENSETWIN_ROBOTIQ_PORT=/dev/ttyUSB0
+
+embodiment: franka
+hz: 30.0
+handeye_dir: assets/franka_fr3/handeye
+image_size_wh: [160, 120]
+tactile_size_wh: [160, 120]
+fps_points: 1024
+
+franka:
+  robot_model: "fr3"
+  robot_ip: "172.16.0.2"
+  nuc_ip: "127.0.0.1"
+  arm_pub_port: 5555
+  arm_sub_port: 5556
+  gripper_pub_port: 5557
+  gripper_sub_port: 5558
+  control_hz: 30.0
+  deoxys_config: "charmander.yml"
+  joint_controller: "JOINT_IMPEDANCE"
+  osc_action_scale_translation: 0.05
+  osc_action_scale_rotation: 1.0
+  osc_translation_scale_multiplier: 1.0
+  osc_kp_translation: 400.0
+  osc_kp_rotation: 400.0
+  # "robotiq_usb": direct RS-485 Modbus-RTU on /dev/ttyUSB0
+  # "deoxys_zmq": talk to running robotiq_gripper_bridge_serial or Franka Hand on 5557/5558
+  # "none": disable gripper actuation
+  gripper_backend: "robotiq_usb"
+  gripper_max_width_m: 0.085
+  robotiq:
+    port: "auto"
+    baudrate: 115200
+    slave_id: 9
+    timeout_s: 0.2
+    max_width_m: 0.085
+    open_speed: 200
+    open_force: 40
+    close_speed: 200
+    close_force: 20
+    activate_on_connect: false
+  safety:
+    max_joint_delta_rad: 0.08
+    max_tracking_error_rad: 0.15
+    joint_limit_margin_rad: 0.01
+    state_stale_after_s: 0.35
+    sensor_stale_after_s: 0.35
+    workspace_low_m: [0.20, -0.45, 0.02]
+    workspace_high_m: [0.78, 0.45, 0.68]
+    max_step_pos_m: 0.03
+    max_step_rot_rad: 0.15
+
+cameras:
+  - name: scene
+    serial: "348522071103"   # Intel RealSense D435i (fixed eye-to-hand)
+    frame: base
+    width: 640
+    height: 480
+    fps: 30
+    rotate_180: false
+    enable_depth: true
+  - name: wrist
+    serial: "352122270991"   # Intel RealSense D405 (eye-in-hand on FR3 flange, mounted inverted)
+    frame: flange
+    width: 640
+    height: 480
+    fps: 30
+    rotate_180: true
+    calibrated_in_rotated_frame: true
+    enable_depth: true
+
+tactile_pads: []
+
+teleop:
+  translation_scale: 0.6
+  rotation_scale: 0.4
+  max_pos_step_m: 0.025
+  max_rot_step_rad: 0.10
+  # Deadbands are fractions of normalized [-1, 1] SpaceMouse stick travel
+  translation_deadband: 0.05
+  rotation_deadband: 0.05
+  command_frame: tcp_relative
+  hold_to_close: false
+  release_pause_s: 0.5

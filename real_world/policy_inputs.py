@@ -1,4 +1,4 @@
-"""Maps one aligned real-world observation to policy inputs."""
+"""Maps one aligned real-world observation to policy inputs with strict dimension & gripper parity."""
 
 from __future__ import annotations
 
@@ -31,27 +31,37 @@ def _policy_state(
     aligned: dict[str, Any],
     policy: Any,
 ) -> np.ndarray:
-    raw_state = np.asarray(
-        aligned["observation.state"],
-        dtype=np.float32,
-    ).ravel()
     observation_dim = int(policy.config.observation_dim)
-    strict = bool(getattr(policy, "strict_state_width", False))
-    if strict and len(raw_state) != observation_dim:
+    groups = policy.groups or ("policy",)
+    is_eef = groups[0] == "eef" or str(getattr(policy, "space", "")) == "ee"
+    if is_eef:
+        key = "observation.eef_rot6d" if observation_dim == 10 else "observation.eef_quat_xyzw"
+        eef_raw = aligned.get(key)
+        if eef_raw is None:
+            raise ValueError(
+                f"EEF policy requires {key!r} (arm must report ee_to_base 4x4 pose)"
+            )
+        raw_state = np.asarray(eef_raw, dtype=np.float32).ravel().copy()
+    else:
+        raw_state = np.asarray(
+            aligned["observation.state"],
+            dtype=np.float32,
+        ).ravel().copy()
+
+    if len(raw_state) != observation_dim:
         raise ValueError(
-            f"policy requires a {observation_dim}D state; "
-            f"got {len(raw_state)}"
+            f"Policy requires an exact {observation_dim}D observation state, "
+            f"but the hardware observation is {len(raw_state)}D (refusing silent pad/truncation)"
         )
-    return _resize_state(raw_state, observation_dim)
 
-
-def _resize_state(raw_state: np.ndarray, size: int) -> np.ndarray:
-    if len(raw_state) < size:
-        padded = np.zeros((size,), dtype=np.float32)
-        padded[: len(raw_state)] = raw_state
-        return padded
-    if len(raw_state) > size:
-        return raw_state[:size]
+    # Scale physical jaw opening [0, station_max_m] into Pi0.5's declared [0, gripper_max_m]
+    # so outgoing commands and incoming state feedback share identical opening endpoints.
+    if bool(getattr(policy, "gripper_qpos", False)) and len(raw_state) > 0:
+        policy_max_m = float(getattr(policy.config, "gripper_max_m", 0.0))
+        station_max_m = float(aligned.get("gripper_max_width_m", policy_max_m))
+        if policy_max_m > 0.0 and station_max_m > 0.0:
+            open_fraction = float(np.clip(raw_state[-1] / station_max_m, 0.0, 1.0))
+            raw_state[-1] = open_fraction * policy_max_m
     return raw_state
 
 

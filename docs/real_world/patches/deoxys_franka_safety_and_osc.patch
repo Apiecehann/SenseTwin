@@ -1,0 +1,213 @@
+diff --git a/franka-interface/include/controllers/osc_impedance.h b/franka-interface/include/controllers/osc_impedance.h
+index e2a37d4..11bbf9b 100644
+--- a/franka-interface/include/controllers/osc_impedance.h
++++ b/franka-interface/include/controllers/osc_impedance.h
+@@ -19,6 +19,7 @@ protected:
+   Eigen::Array<double, 7, 1> joint_max_;
+   Eigen::Array<double, 7, 1> joint_min_;
+   Eigen::Array<double, 7, 1> avoidance_weights_;
++  bool nullspace_initialized_{false};
+ 
+ public:
+   OSCImpedanceController();
+diff --git a/franka-interface/src/controllers/osc_impedance.cpp b/franka-interface/src/controllers/osc_impedance.cpp
+index 92583de..5bb26f6 100644
+--- a/franka-interface/src/controllers/osc_impedance.cpp
++++ b/franka-interface/src/controllers/osc_impedance.cpp
+@@ -2,6 +2,8 @@
+ #include "franka_robot_state.pb.h"
+ #include <atomic>
+ #include <chrono>
++#include <cstdlib>
++#include <stdexcept>
+ #include <iostream>
+ #include <string>
+ #include <thread>
+@@ -45,18 +47,28 @@ bool OSCImpedanceController::ParseMessage(const FrankaControlMessage &msg) {
+   for (double kp_i : control_msg_.rotational_stiffness()) {
+     kp_rotation_array.push_back(kp_i);
+   }
+-  Kp_p.diagonal() << Eigen::Map<const Eigen::Matrix<double, 3, 1>>(
+-      kp_position_array.data());
+-  Kp_r.diagonal() << Eigen::Map<const Eigen::Matrix<double, 3, 1>>(
+-      kp_rotation_array.data());
++  if (kp_position_array.size() != 3) {
++    kp_position_array = std::vector<double>(3, 250.0);
++  }
++  if (kp_rotation_array.size() != 3) {
++    kp_rotation_array = std::vector<double>(3, 250.0);
++  }
++  Kp_p = Eigen::Map<const Eigen::Matrix<double, 3, 1>>(
++      kp_position_array.data()).asDiagonal();
++  Kp_r = Eigen::Map<const Eigen::Matrix<double, 3, 1>>(
++      kp_rotation_array.data()).asDiagonal();
+   Kd_p << Kp_p.cwiseSqrt() * 2.0;
+   Kd_r << Kp_r.cwiseSqrt() * 2.0;
+ 
+-  static_q_task_ << 0.09017809387254755, -0.9824203501652151,
+-      0.030509718397568178, -2.694229634937343, 0.057700675144720104,
+-      1.860298714876101, 0.8713759453244422;
+-  joint_max_ << 2.8978, 1.7628, 2.8973, -0.0698, 2.8973, 3.7525, 2.8973;
+-  joint_min_ << -2.8973, -1.7628, -2.8973, -3.0718, -2.8973, -0.0175, -2.8973;
++  const char *robot_model_env = std::getenv("SENSETWIN_ROBOT_MODEL");
++  if (robot_model_env != nullptr && std::string(robot_model_env) == "panda") {
++    joint_max_ << 2.8973, 1.7628, 2.8973, -0.0698, 2.8973, 3.7525, 2.8973;
++    joint_min_ << -2.8973, -1.7628, -2.8973, -3.0718, -2.8973, -0.0175, -2.8973;
++  } else {
++    // Default: official Franka Research 3 (FR3) joint position limits [rad]
++    joint_max_ << 2.7437, 1.7837, 2.9007, -0.1518, 2.8065, 4.5169, 3.0159;
++    joint_min_ << -2.7437, -1.7837, -2.9007, -3.0421, -2.8065, 0.5445, -3.0159;
++  }
+   avoidance_weights_ << 1., 1., 1., 1., 1., 10., 10.;
+ 
+   std::vector<double> residual_mass_array;
+@@ -108,6 +120,10 @@ std::array<double, 7> OSCImpedanceController::Step(
+     const franka::RobotState &robot_state,
+     const Eigen::Vector3d &desired_pos_EE_in_base_frame,
+     const Eigen::Quaterniond &desired_quat_EE_in_base_frame) {
++  if (!nullspace_initialized_) {
++    static_q_task_ = Eigen::Map<const Eigen::Matrix<double, 7, 1>>(robot_state.q.data());
++    nullspace_initialized_ = true;
++  }
+ 
+   std::chrono::high_resolution_clock::time_point t1 =
+       std::chrono::high_resolution_clock::now();
+@@ -129,6 +145,9 @@ std::array<double, 7> OSCImpedanceController::Step(
+   std::array<double, 42> jacobian_array =
+       model_->zeroJacobian(franka::Frame::kEndEffector, robot_state);
+   Eigen::Map<const Eigen::Matrix<double, 6, 7>> jacobian(jacobian_array.data());
++  if (!jacobian.allFinite() || jacobian.norm() < 1e-9) {
++    throw std::runtime_error("Invalid end-effector Jacobian; refusing singular OSC step");
++  }
+ 
+   Eigen::MatrixXd jacobian_pos(3, 7);
+   Eigen::MatrixXd jacobian_ori(3, 7);
+diff --git a/franka-interface/src/franka_control_node.cpp b/franka-interface/src/franka_control_node.cpp
+index 95dad96..9c2ac90 100644
+--- a/franka-interface/src/franka_control_node.cpp
++++ b/franka-interface/src/franka_control_node.cpp
+@@ -228,19 +228,26 @@ int main(int argc, char **argv) {
+   try {
+ 
+     franka::Robot robot(robot_ip, franka::RealtimeConfig::kIgnore);
+-    robot.automaticErrorRecovery();
+-    setDefaultBehavior(robot);
++    // Require Desk to be Ready; never recover faults automatically or raise collision limits to 100 N.
+     franka::Model model = robot.loadModel();
+ 
+-    // TODO(Yifeng): Read this config from yaml file
+-    robot.setCollisionBehavior(
+-        {{100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0}},
+-        {{100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0}},
+-        {{100.0, 100.0, 100.0, 100.0, 100.0, 100.0}},
+-        {{100.0, 100.0, 100.0, 100.0, 100.0, 100.0}});
+-
+-    // Get initial state
++    // Get initial state and verify Pinocchio URDF flange/TCP consistency before enabling motion
+     franka::RobotState init_state = robot.readOnce();
++    const auto model_pose_array = model.pose(franka::Frame::kEndEffector, init_state);
++    const Eigen::Matrix4d model_pose = Eigen::Map<const Eigen::Matrix4d>(model_pose_array.data());
++    const Eigen::Matrix4d measured_pose = Eigen::Map<const Eigen::Matrix4d>(init_state.O_T_EE.data());
++    const auto model_jac_array = model.zeroJacobian(franka::Frame::kEndEffector, init_state);
++    const Eigen::Matrix<double, 6, 7> model_jac =
++        Eigen::Map<const Eigen::Matrix<double, 6, 7>>(model_jac_array.data());
++    const double model_position_error =
++        (model_pose.block<3, 1>(0, 3) - measured_pose.block<3, 1>(0, 3)).norm();
++    const double model_rotation_error =
++        (model_pose.block<3, 3>(0, 0) - measured_pose.block<3, 3>(0, 0)).norm();
++    if (!model_pose.allFinite() || !model_jac.allFinite() || model_jac.norm() < 1e-9 ||
++        model_position_error > 0.001 || model_rotation_error > 0.01) {
++      throw franka::ModelException("Model/TCP validation failed against O_T_EE; control was not enabled");
++    }
++    setDefaultBehavior(robot);
+     Eigen::Affine3d init_T_EE_in_base_frame(
+         Eigen::Matrix4d::Map(init_state.O_T_EE.data()));
+ 
+@@ -534,7 +541,8 @@ int main(int argc, char **argv) {
+       }
+     });
+ 
+-    // Main loop
++    // Main loop (latch control faults; never auto-recover a halted arm)
++    bool control_fault = false;
+     global_handler->logger->info("Deoxys starting");
+     while (!global_handler->termination) {
+       std::this_thread::sleep_for(std::chrono::milliseconds(1));
+@@ -552,33 +560,40 @@ int main(int argc, char **argv) {
+         state_publisher->UpdateNewState(init_state, &model);
+         if (controller_type == ControllerType::NO_CONTROL)
+           continue;
+-        // Choose which control callback functions
+-        if (controller_type == ControllerType::OSC_POSE ||
+-            controller_type == ControllerType::OSC_POSITION ||
+-            controller_type == ControllerType::OSC_YAW) {
+-          // OSC control callback
+-          robot.control(
+-              control_callbacks::CreateTorqueFromCartesianSpaceCallback(
+-                  global_handler, state_publisher, model, current_state_info,
+-                  goal_state_info, policy_rate, traj_rate));
+-        } else if (controller_type == ControllerType::JOINT_IMPEDANCE) {
+-          // Joint Impedance control callback
+-          global_handler->logger->info("Joint impedance callback");
+-          robot.control(control_callbacks::CreateTorqueFromJointSpaceCallback(
+-              global_handler, state_publisher, model, current_state_info,
+-              goal_state_info, policy_rate, traj_rate));
+-        } else if (controller_type == ControllerType::JOINT_POSITION) {
+-          // Joint Position control callback
+-          global_handler->logger->info("Joint position callback");
+-          robot.control(control_callbacks::CreateJointPositionCallback(
+-              global_handler, state_publisher, model, current_state_info,
+-              goal_state_info, policy_rate, traj_rate));
+-        } else if (controller_type == ControllerType::CARTESIAN_VELOCITY) {
+-          // Cartesian Velocity control callback
+-          global_handler->logger->info("Cartesian velocity callback");
+-          robot.control(control_callbacks::CreateCartesianVelocitiesCallback(
+-              global_handler, state_publisher, model, current_state_info,
+-              goal_state_info, policy_rate, traj_rate));
++        try {
++          // Choose which control callback functions
++          if (controller_type == ControllerType::OSC_POSE ||
++              controller_type == ControllerType::OSC_POSITION ||
++              controller_type == ControllerType::OSC_YAW) {
++            // OSC control callback
++            robot.control(
++                control_callbacks::CreateTorqueFromCartesianSpaceCallback(
++                    global_handler, state_publisher, model, current_state_info,
++                    goal_state_info, policy_rate, traj_rate));
++          } else if (controller_type == ControllerType::JOINT_IMPEDANCE) {
++            // Joint Impedance control callback
++            global_handler->logger->info("Joint impedance callback");
++            robot.control(control_callbacks::CreateTorqueFromJointSpaceCallback(
++                global_handler, state_publisher, model, current_state_info,
++                goal_state_info, policy_rate, traj_rate));
++          } else if (controller_type == ControllerType::JOINT_POSITION) {
++            // Joint Position control callback
++            global_handler->logger->info("Joint position callback");
++            robot.control(control_callbacks::CreateJointPositionCallback(
++                global_handler, state_publisher, model, current_state_info,
++                goal_state_info, policy_rate, traj_rate));
++          } else if (controller_type == ControllerType::CARTESIAN_VELOCITY) {
++            // Cartesian Velocity control callback
++            global_handler->logger->info("Cartesian velocity callback");
++            robot.control(control_callbacks::CreateCartesianVelocitiesCallback(
++                global_handler, state_publisher, model, current_state_info,
++                goal_state_info, policy_rate, traj_rate));
++          }
++        } catch (franka::Exception const &ce) {
++          control_fault = true;
++          global_handler->termination = true;
++          global_handler->logger->error(
++              "Control stopped on fault ({0}). Inspect Desk before restarting.", ce.what());
+         }
+       }
+       global_handler->time = 0.0;
+@@ -586,6 +601,9 @@ int main(int argc, char **argv) {
+     state_publisher->StopPublishing();
+ 
+     control_msg_sub.join();
++    if (control_fault) {
++      return 2;
++    }
+   } catch (franka::Exception const &e) {
+     auto logger = log_utils::get_logger(
+         config["ARM_LOGGER"]["CONSOLE"]["LOGGER_NAME"].as<std::string>());

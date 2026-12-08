@@ -21,13 +21,25 @@ dependencies = [
 acoustic = [
     "soundfile>=0.13",
 ]
+real-world = [
+    "h5py>=3.10",
+    "hidapi>=0.14",
+    "opencv-python>=4.8",
+    "pillow>=10.0",
+    "pyserial>=3.5",
+    "pyyaml>=6.0",
+    "pyzmq>=25.0",
+]
 
 [project.scripts]
 sensetwin-setup = "scripts.setup_env:main"
 sensetwin-collect = "scripts.collect:main"
+sensetwin-collect-real = "scripts.collect_real:main"
 sensetwin-train = "scripts.train:main"
 sensetwin-eval = "scripts.eval:main"
 sensetwin-run = "scripts.run_task:main"
+sensetwin-deploy-real = "scripts.deploy_real:main"
+sensetwin-calibrate-handeye = "scripts.calibrate_handeye:main"
 sensetwin-assets = "sensetwin.assets.cli:main"
 
 [tool.setuptools.packages.find]

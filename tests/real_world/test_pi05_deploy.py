@@ -54,6 +54,7 @@ def test_deploy_real_pi05_joint_dry_run(
     tmp_path: Path,
     mode: str,
 ) -> None:
+    pytest.importorskip("websockets")
     from scripts.deploy_real import main
     from websockets.exceptions import ConnectionClosed
     from websockets.sync.server import serve
@@ -102,7 +103,62 @@ def test_deploy_real_pi05_joint_dry_run(
         thread.join(timeout=2.0)
 
 
-def test_deploy_rejects_eef_before_connecting(tmp_path: Path) -> None:
+def test_deploy_real_pi05_delta_eef_franka_dry_run(
+    tmp_path: Path,
+) -> None:
+    pytest.importorskip("websockets")
+    from scripts.deploy_real import main
+    from websockets.exceptions import ConnectionClosed
+    from websockets.sync.server import serve
+
+    closed = Event()
+
+    def handler(connection) -> None:
+        connection.send(packb({"model": "pi05"}))
+        try:
+            while True:
+                request = unpackb(connection.recv())
+                assert request["observation/state"].shape == (8,)
+                assert request["observation/image"].shape == (224, 224, 3)
+                connection.send(
+                    packb({"actions": np.zeros((20, 7), dtype=np.float32)})
+                )
+        except ConnectionClosed:
+            closed.set()
+
+    server = serve(handler, "127.0.0.1", 0)
+    port = int(server.socket.getsockname()[1])
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    config = tmp_path / "pi05_eef_ok.yaml"
+    _write_config(config, port, mode="delta_eef")
+    text = config.read_text(encoding="utf-8")
+    text = text.replace("state_group: policy", "state_group: eef")
+    text = text.replace("action_dim: 8", "action_dim: 7")
+    config.write_text(text, encoding="utf-8")
+    try:
+        code = main(
+            [
+                "--policy-config",
+                str(config),
+                "--embodiment",
+                "franka",
+                "--steps",
+                "3",
+                "--tactile",
+                "none",
+                "--dry-run",
+            ]
+        )
+        assert code == 0
+        assert closed.wait(timeout=2.0)
+    finally:
+        server.shutdown()
+        thread.join(timeout=2.0)
+
+
+def test_deploy_rejects_eef_on_unsupported_embodiment_before_connecting(tmp_path: Path) -> None:
+    pytest.importorskip("websockets")
     from scripts.deploy_real import main
     from websockets.sync.server import serve
 
@@ -130,7 +186,7 @@ def test_deploy_rejects_eef_before_connecting(tmp_path: Path) -> None:
                 "--policy-config",
                 str(config),
                 "--embodiment",
-                "franka",
+                "aloha2",
                 "--dry-run",
             ]
         )
@@ -142,6 +198,7 @@ def test_deploy_rejects_eef_before_connecting(tmp_path: Path) -> None:
 
 
 def test_deploy_rejects_chunk_before_connecting(tmp_path: Path) -> None:
+    pytest.importorskip("websockets")
     from scripts.deploy_real import main
     from websockets.sync.server import serve
 

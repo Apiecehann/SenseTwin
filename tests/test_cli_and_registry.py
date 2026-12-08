@@ -99,6 +99,8 @@ def test_policy_yaml_configs_exist_and_parse() -> None:
         "train.py",
         "eval.py",
         "deploy_real.py",
+        "collect_real.py",
+        "calibrate_handeye.py",
         "run_task.py",
         "render_video.py",
         "dub_audio.py",
