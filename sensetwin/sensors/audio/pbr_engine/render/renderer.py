@@ -10,12 +10,13 @@ from ..core.observation import CausalSceneObservation
 from ..material.preset.library import PBRAcousticLibrary
 from pathlib import Path
 from ..core.calibration import SDTFluidControls
+from .container_contact import ContainerContactMixin
 from .constants import _CAPTIVE_RELAXATION_S
 from .fluid.mixin import FluidMixin
 from .geometry import GeometryMixin
 from .granular import GranularMixin
-from .helpers import HelpersMixin
 from .joint.mixin import JointMixin
+from .pressure_budget import PressureBudgetMixin
 from .rigid.mixin import RigidMixin
 from .slide.mixin import SlideMixin
 from .soft import SoftMixin
@@ -28,7 +29,8 @@ class PBRPhysicalRenderer(
     SoftMixin,
     FluidMixin,
     GranularMixin,
-    HelpersMixin,
+    PressureBudgetMixin,
+    ContainerContactMixin,
     GeometryMixin,
     SDTFluidControls,
 ):

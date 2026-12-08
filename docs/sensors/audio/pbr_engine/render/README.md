@@ -35,7 +35,11 @@ flowchart TD
 | `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Inside `rigid/`, `contact.py` resolves contact inputs, `slide.py` builds the slide fields and their render, `finalize.py` closes the seam, rolling share, surfaces and rail, and `pulse.py` drives the native kernel. |
 | `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
 | `kernels/` | Modal, patch, friction, fluid, grain and deformation radiation kernels. |
-| `geometry.py`, `geometry_parts.py`, `helpers.py`, `constants.py` | Contact geometry resolution for declared and undeclared shapes, shared render helpers and microphone/captive constants. |
+| `geometry.py`, `geometry_parts.py` | Contact geometry resolution for declared and undeclared shapes. |
+| `container_contact.py` | The rigid contact a body makes with its container, rendered for the liquid and grain voices that cannot own it. |
+| `pressure_budget.py` | The passivity limit: a rendered pressure may not exceed the work the observation credits. |
+| `native_buffer.py` | The float64 buffer address a native export reads. |
+| `constants.py` | Microphone gain and captive relaxation constants. |
 
 ## Contracts
 

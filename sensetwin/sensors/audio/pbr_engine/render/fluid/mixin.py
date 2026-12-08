@@ -15,7 +15,7 @@ from ...material.si.catalog import resolve_si_material
 from scipy.signal import sosfilt
 
 from .basin import FluidBasinMixin
-from ..helpers import _double_ptr
+from ..native_buffer import float64_buffer_address
 
 
 def _fluid_shape(arr, name: str) -> np.ndarray:
@@ -71,7 +71,7 @@ def _droplet_pointers(droplet_events, n: int) -> tuple:
     valid.sort(key=lambda d: d[0])
     arrays = [np.ascontiguousarray([d[i] for d in valid], dtype=np.float64)
               for i in range(3)]
-    times, radii, amplitudes = (_double_ptr(a) for a in arrays)
+    times, radii, amplitudes = (float64_buffer_address(a) for a in arrays)
     return times, radii, amplitudes, len(valid)
 
 
@@ -107,11 +107,11 @@ class FluidMixin(FluidBasinMixin):
         out = np.zeros(n, dtype=np.float64)
         d_t, d_r, d_a, n_drops = _droplet_pointers(droplet_events, n)
         rc = self.sdt_so.sdt_pbr_render_fluid_stir(
-            _double_ptr(pw),
-            _double_ptr(apw),
-            _double_ptr(mod),
-            _double_ptr(brate),
-            _double_ptr(ffrac),
+            float64_buffer_address(pw),
+            float64_buffer_address(apw),
+            float64_buffer_address(mod),
+            float64_buffer_address(brate),
+            float64_buffer_address(ffrac),
             C.c_double(min_r),
             C.c_double(max_r),
             C.c_double(exp_r),
@@ -129,7 +129,7 @@ class FluidMixin(FluidBasinMixin):
             C.c_int(n_drops),
             C.c_uint64(seed),
             C.c_double(float(SR)),
-            _double_ptr(out),
+            float64_buffer_address(out),
             C.c_int(n),
         )
         if rc != 0:

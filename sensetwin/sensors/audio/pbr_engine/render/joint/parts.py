@@ -11,7 +11,7 @@ from ...physics.slide.fields import panel_radiation
 from ...core.contact_law import reduced_modulus
 from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
-from ..helpers import _double_ptr
+from ..native_buffer import float64_buffer_address
 
 
 class JointPartsMixin:
@@ -63,10 +63,10 @@ class JointPartsMixin:
         mu_static = float(contact_mu * preset.mu_static / preset.mu_dynamic) if contact_mu > 0.0 else 0.0
 
         rc = self.sdt_so.sdt_pbr_render_lugre_friction(
-            _double_ptr(f_arr),
-            _double_ptr(rt_arr),
-            _double_ptr(m_arr),
-            _double_ptr(g_arr),
+            float64_buffer_address(f_arr),
+            float64_buffer_address(rt_arr),
+            float64_buffer_address(m_arr),
+            float64_buffer_address(g_arr),
             C.c_int(n_m),
             C.c_double(mu_static),
             C.c_double(float(contact_mu)),
@@ -78,9 +78,9 @@ class JointPartsMixin:
             C.c_double(0.),
             C.c_uint64(seed),
             C.c_double(float(SR)),
-            _double_ptr(vs_arr),
-            _double_ptr(fn_arr),
-            _double_ptr(out),
+            float64_buffer_address(vs_arr),
+            float64_buffer_address(fn_arr),
+            float64_buffer_address(out),
             C.c_int(n),
         )
         if rc != 0:

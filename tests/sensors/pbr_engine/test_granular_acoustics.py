@@ -1,6 +1,7 @@
 import json
 import math
 from collections import Counter
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -9,6 +10,7 @@ from sensetwin.sensors.audio.pbr_engine.distributed_contact import render_grains
 from sensetwin.sensors.audio.pbr_engine.granular_evidence import _discharge, solver_contacts
 from sensetwin.sensors.audio.pbr_engine.core.observation import (
     CausalSceneObservation,
+    DiscreteStrikeEvent,
 )
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
 from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
@@ -256,3 +258,41 @@ def test_grain_stream_prefix_with_changed_future_motion_and_work(wet, funnel):
     z = render(solve(data, cut, funnel))
     assert np.any(z)
     np.testing.assert_array_equal(z, y[:len(z)])
+
+
+def test_a_tall_vessel_mesh_uses_its_own_floor_thickness():
+    ev_g = [DiscreteStrikeEvent(0.1, 0.002, event_role="grain")]
+    obs_usd_basin = CausalSceneObservation(
+        "granular_flow", 0.3, int(0.3 * SR), 7, granular_submode="block_drop",
+        primary_material="mineral_stone", secondary_material="steel",
+        support_dims_m=(0.192, 0.192, 0.083), vessel_floor_thickness_m=0.003,
+        scene_bodies={"support": {"asset": "basin.usda", "basis": "usda", "shape": "solid_block", "primitives": ("Mesh",), "dims_m": (0.192, 0.192, 0.083)}},
+        power_w_48k=np.full(int(0.3 * SR), 0.002), events=ev_g,
+    )
+    obs_solid_cube = replace(obs_usd_basin, scene_bodies={"support": {"basis": "config", "shape": "solid_block", "primitives": ("Cube",), "dims_m": (0.192, 0.192, 0.083)}})
+    _, _, meta_b = render_grains(obs_usd_basin, SR, 0.186)
+    _, _, meta_c = render_grains(obs_solid_cube, SR, 0.186)
+    # A mesh vessel is a 3 mm floor gauge, far stiffer than the 83 mm solid cube it is compared with.
+    assert meta_b["grain_cutoff_hz"] > 1.5 * meta_c["grain_cutoff_hz"]
+
+
+def test_granular_mesh_support_matches_cube_support_grain_cutoff():
+    obs_mesh = CausalSceneObservation(
+        "granular_flow", 0.2, int(0.2 * SR), 1, granular_submode="block_drop",
+        primary_material="mineral_stone", secondary_material="steel",
+        support_dims_m=(0.2, 0.2, 0.083), vessel_floor_thickness_m=0.003,
+        scene_bodies={"support": {"asset": "solid_block.usda", "basis": "usda", "primitives": ("Mesh",), "dims_m": (0.2, 0.2, 0.083)}},
+        power_w_48k=np.full(int(0.2 * SR), 0.01),
+    )
+    obs_cube = CausalSceneObservation(
+        "granular_flow", 0.2, int(0.2 * SR), 1, granular_submode="block_drop",
+        primary_material="mineral_stone", secondary_material="steel",
+        support_dims_m=(0.2, 0.2, 0.083), vessel_floor_thickness_m=0.003,
+        scene_bodies={"support": {"basis": "config", "primitives": ("Cube",), "dims_m": (0.2, 0.2, 0.083)}},
+        power_w_48k=np.full(int(0.2 * SR), 0.01),
+    )
+
+    # Granular tray_roll passivity <= 1.0 & solid Mesh block retains full thickness
+    _, _, m_mesh = render_grains(obs_mesh, SR, 0.186)
+    _, _, m_cube = render_grains(obs_cube, SR, 0.186)
+    assert m_mesh["grain_cutoff_hz"] == pytest.approx(m_cube["grain_cutoff_hz"])

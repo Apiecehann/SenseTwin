@@ -919,7 +919,7 @@ def test_sidecar_candidates_identity_clocks_and_optional_channels(tmp_path):
         assert read().slip_speed_48k[-1] == pytest.approx(.026, rel=1e-4)
 
 
-def test_wave_e_fluid_records_sharing_source_use_selected_video(tmp_path):
+def test_a_shared_motion_record_resolves_by_its_selected_video(tmp_path):
     from sensetwin.sensors.audio.pbr_engine.extraction.evidence_index import (
         _lookup_fluid_sim_trace,
     )

@@ -26,8 +26,14 @@ from sensetwin.sensors.audio.pbr_engine.core.constants import (
     RHO_AIR,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.impact import (
+    CompiledContact,
+    CompiledImpactPlan,
     ImpactEvent,
     compile_two_body_impact_plan,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.bank import ModalBank
+from sensetwin.sensors.audio.pbr_engine.physics.bodies import (
+    BodyGeometrySpec,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import _plate_f
 from sensetwin.sensors.audio.pbr_engine.physics.body import (
@@ -35,8 +41,10 @@ from sensetwin.sensors.audio.pbr_engine.physics.body import (
 )
 from sensetwin.sensors.audio.pbr_engine.physics.slide import (
     compile_two_body_slide_plan,
+    panel_radiation,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.contact import (
+    ContactLaw,
     compute_two_body_contact_law,
 )
 from sensetwin.sensors.audio.pbr_engine.core.observation import (
@@ -53,7 +61,9 @@ from sensetwin.sensors.audio.pbr_engine.render.renderer import (
 from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.presets import MATERIAL_PRESETS, PBRAcousticLibrary
 from sensetwin.sensors.audio.pbr_engine.si_materials import SI_MATERIALS, resolve_si_material as material
-from reference_kernel import ReferenceSymbol, hc_reference
+from sensetwin.sensors.audio.pbr_engine import distributed_contact as dc
+from sensetwin.sensors.audio.pbr_engine import loaded_contact as lc
+from reference_kernel import ReferenceSymbol, _modal_reference, hc_reference
 
 ROOT = Path(__file__).resolve().parents[3]
 ENGINE_DIR = ROOT / "sensetwin" / "sensors" / "audio" / "pbr_engine"
@@ -986,3 +996,173 @@ def test_cantilever_pressure_uses_tip_work_and_is_independent_of_future_power(re
     future = obs.power_w_48k.copy()
     future[int(.4*SR):] *= 20
     np.testing.assert_array_equal(signal, renderer.render_mono_48k(replace(obs, power_w_48k=future))[0])
+
+
+def _table_amp(plan, ev_i):
+    """The amplitude the shared table receives from one event."""
+    tot = 0.0
+    for bk in (plan.body_a, plan.body_b):
+        mask = np.asarray(bk.labels) == "table"
+        if mask.any():
+            tot = tot + bk.per_event_pickup_gains[ev_i, mask] * bk.gain_rad[mask] / bk.mass_kg[mask]
+    return tot
+
+
+def _resting_block_pair():
+    """Two blocks of different materials resting on one shared table."""
+    al = material("aluminum")
+    wd = material("hardwood")
+    tab = BodyGeometrySpec(wd.name, "flat_table", wd.density_kg_m3 * 1.0 * 0.6 * 0.04, (1.0, 0.6, 0.04))
+    ba = BodyGeometrySpec(al.name, "solid_block", 0.2, (0.05, 0.05, 0.03), support_boundary="table_resting")
+    bb = BodyGeometrySpec(wd.name, "solid_block", 0.2, (0.08, 0.08, 0.04), support_boundary="table_resting")
+    return al, wd, tab, ba, bb
+
+
+def _rail_strike():
+    """A punch strike on a rail-supported board: the plan the receiver tests share."""
+    wd = material("hardwood")
+    al = material("aluminum")
+    punch = BodyGeometrySpec(al.name, "solid_cylinder", 0.318, (0.025, 0.06, 0.025))
+    board = BodyGeometrySpec(
+        wd.name, "flat_plate", 0.449, (0.24, 0.16, 0.018), 0.018, "rail_supported",
+        rail_spacing_m=0.17, rail_radius_m=0.008, fixture_mass_kg=4.87,
+        fixture_footprint_m=(0.3, 0.23), fixture_thickness_m=0.008, flexural_modulus_pa=1.2e9,
+    )
+    strike = ImpactEvent(0.01, 0.04, (0.0, 0.0, 0.0), 0.003)
+    plan = compile_two_body_impact_plan(al, wd, punch, board, [strike], resolved_geometry=True)
+    return al, wd, punch, board, strike, plan
+
+
+def test_a_heavily_damped_contact_fits_the_native_force_stride(renderer):
+    rub = material("elastic_rubber")
+    mat = material("woven_textile_mat")
+    ball = BodyGeometrySpec(rub.name, "solid_sphere", 0.14, (0.032, 0.032, 0.032))
+    pad = BodyGeometrySpec(mat.name, "porous_mat", 0.5, (0.4, 0.4, 0.0125), is_static=True, support_boundary="fixed_static")
+    plan_b = compile_two_body_impact_plan(rub, mat, ball, pad, [ImpactEvent(0.01, 1.0, (0.0, 0.0, 0.0), 0.07)], contact_kd=600.0)
+    assert plan_b.contacts[0].law.diss_hc > 50.0
+    audio, _, _, _, _ = renderer._principled_native(plan_b, SR // 2, np.ones(SR // 2))
+    assert np.all(np.isfinite(audio)) and float(np.max(np.abs(audio))) > 0.0
+    for cand in (ROOT / "build" / "libsdt_pbr_fluid.so", ROOT / ".pytest_cache" / "native66" / "pbr.dll"):
+        if cand.exists():
+            real_r = PBRPhysicalRenderer(renderer.lib, cand)
+            a_real, _, _, _, _ = real_r._principled_native(plan_b, SR // 2, np.ones(SR // 2))
+            assert np.all(np.isfinite(a_real)) and float(np.max(np.abs(a_real))) > 0.0
+            break
+
+
+def test_unequal_simultaneous_strikes_radiate_within_their_kinetic_energy():
+    al = material("aluminum")
+    plate = BodyGeometrySpec(al.name, "flat_plate", 0.432, (0.4, 0.4, 0.001), 0.001, "edge_clamped")
+    striker = BodyGeometrySpec(al.name, "solid_sphere", 0.432, (0.03, 0.03, 0.03))
+    evs = (
+        [ImpactEvent(0.01, 1.0, (0.001 * i, 0.0, 0.0)) for i in range(8)]
+        + [ImpactEvent(0.01, 0.001, (0.18 - 0.001 * i, 0.18, 0.0)) for i in range(8)]
+    )
+    p_un = compile_two_body_impact_plan(al, al, striker, plate, evs)
+    e_in_tot = sum(0.5 * c.mass_eff_kg * c.velocity_m_s ** 2 for c in p_un.contacts)
+    imps = np.array([c.mass_eff_kg * c.velocity_m_s for c in p_un.contacts])
+    # Worst-case elastic rebound (2*I): total modal kinetic energy across both banks stays below the input energy.
+    e_mod_max = 0.0
+    for bk in (p_un.body_a, p_un.body_b):
+        if len(bk.mass_kg):
+            g_w = (imps[:, None] * bk.per_event_pickup_gains).sum(axis=0)
+            e_mod_max += 2.0 * float(np.sum(g_w ** 2 / bk.mass_kg))
+    assert e_mod_max <= e_in_tot * 1.01
+
+
+def test_the_shared_table_share_does_not_depend_on_body_order():
+    al, wd, tab, ba, bb = _resting_block_pair()
+    p_ab = compile_two_body_impact_plan(al, wd, ba, bb, [ImpactEvent(0.01, 0.5, (0.0, 0.0, 0.0), 0.01)], tab)
+    p_ba = compile_two_body_impact_plan(wd, al, bb, ba, [ImpactEvent(0.01, 0.5, (0.0, 0.0, 0.0), 0.01)], tab)
+    np.testing.assert_allclose(_table_amp(p_ab, 0), _table_amp(p_ba, 0), rtol=1.0e-12)
+
+
+def test_a_later_seated_strike_does_not_change_the_earlier_table_share():
+    al, wd, tab, ba, bb = _resting_block_pair()
+    gl = material("glass")
+    ba_free = BodyGeometrySpec(al.name, "solid_block", 0.2, (0.05, 0.05, 0.03), support_boundary="free")
+    bg_rest = BodyGeometrySpec(gl.name, "solid_block", 0.2, (0.06, 0.06, 0.025), support_boundary="table_resting")
+    e0_f = ImpactEvent(0.01, 0.5, (0.0, 0.0, 0.0), 0.01, a_on_support=False)
+    e1_s = ImpactEvent(0.10, 0.5, (0.0, 0.0, 0.0), 0.01, a_on_support=True)
+    p_one = compile_two_body_impact_plan(al, gl, ba_free, bg_rest, [e0_f], tab)
+    p_two = compile_two_body_impact_plan(al, gl, ba_free, bg_rest, [e0_f, e1_s], tab)
+    np.testing.assert_allclose(_table_amp(p_one, 0), _table_amp(p_two, 0), rtol=1.0e-12)
+
+
+def test_strikes_on_either_side_of_a_sample_boundary_are_not_merged():
+    al, wd, tab, ba, bb = _resting_block_pair()
+    p_bnd = compile_two_body_impact_plan(
+        al, wd, ba, bb,
+        [ImpactEvent(0.0099996, 1.0, (0.0, 0.0, 0.0)), ImpactEvent(0.0100004, 1.0, (0.0, 0.0, 0.0))],
+    )
+    assert len(p_bnd.contacts) == 2
+
+
+def test_a_future_hold_does_not_change_the_strike_duration():
+    al, wd, punch, board, e_nohold, p1 = _rail_strike()
+    e_laterhold = replace(e_nohold, load_intervals=((0.080, 0.010, 20.0, 2.0e-6),))
+    p2 = compile_two_body_impact_plan(al, wd, punch, board, [e_laterhold], resolved_geometry=True)
+    assert p1.contacts[0].law.tau_c_s == pytest.approx(p2.contacts[0].law.tau_c_s, rel=1.0e-12)
+    np.testing.assert_allclose(p1.body_b.per_event_pickup_gains, p2.body_b.per_event_pickup_gains, rtol=1.0e-12)
+
+
+def test_trailing_pulse_padding_does_not_change_the_held_receiver():
+    _, _, _, _, _, p1 = _rail_strike()
+    a1 = np.zeros(2400)
+    a2 = np.zeros(2400)
+    pulse_short = np.zeros((1, 172))
+    pulse_short[0, 48] = 50.0
+    pulse_long = np.zeros((1, 330))
+    pulse_long[0, 48] = 50.0
+    lc.held_receiver(a1, p1, pulse_short, SR)
+    lc.held_receiver(a2, p1, pulse_long, SR)
+    np.testing.assert_allclose(a1, a2, atol=1.0e-12)
+
+
+def test_contact_order_does_not_change_the_held_receiver():
+    _, _, _, _, _, p1 = _rail_strike()
+    c_a = replace(p1.contacts[0], time_s=0.002, load_intervals=((0.0, 0.010, 15.0, 2.0e-6),))
+    c_b = replace(p1.contacts[0], time_s=0.005, load_intervals=((0.0, 0.010, 25.0, 2.0e-6),))
+    bk2 = replace(p1.body_b, per_event_pickup_gains=np.vstack([p1.body_b.per_event_pickup_gains, p1.body_b.per_event_pickup_gains]))
+    p_fwd = replace(p1, body_b=bk2, contacts=(c_a, c_b))
+    p_rev = replace(p1, body_b=bk2, contacts=(c_b, c_a))
+    pf = np.zeros((2, 120)); pf[0, 48] = 40.0; pf[1, 48] = 60.0
+    pr = pf[::-1].copy()
+    af, ar = np.zeros(2400), np.zeros(2400)
+    lc.held_receiver(af, p_fwd, pf, SR)
+    lc.held_receiver(ar, p_rev, pr, SR)
+    np.testing.assert_allclose(af, ar, atol=1.0e-12)
+
+
+def test_the_quadrature_recurrence_matches_the_receiver_at_the_quarter_period():
+    bk_q = ModalBank(
+        np.array([1000.0]), np.array([0.2]), np.array([1.0]), np.array([0.0]),
+        np.array([[1.0]]), ("rail_plate",), np.array([0.01]), quadrature_gain=np.array([1.0]),
+    )
+    c_q = CompiledContact(0.0, 1.0, 1.0, ContactLaw(1e6, 0.0, 1.5, 1e9, 1e-4), 0.0, 0.0, 5000.0, 0.0, ())
+    empty_bk = ModalBank(np.zeros(0), np.zeros(0), np.zeros(0), np.zeros(0), np.zeros((1, 0)), (), np.zeros(0))
+    plan_q = CompiledImpactPlan(empty_bk, bk_q, (c_q,), 1e-4, punch_mass_kg=1.0)
+    imp = np.zeros((1, 8)); imp[0, 0] = float(SR)
+    modes_q = np.column_stack((bk_q.frequency_hz, bk_q.rt60_s,
+                              bk_q.mass_kg, bk_q.gain_rad))
+    y_py = _modal_reference(modes_q, 1, np.array([[1.0]]), np.zeros(64),
+                            imp, np.array([0]), 8, 64, SR, np.ones(64),
+                            np.array([1.0]))
+    y_lc = np.zeros(64)
+    lc.held_receiver(y_lc, plan_q, imp, SR)
+    # Both start near -1.0 at onset and cross zero at sample 12, a quarter cycle of 1 kHz at 48 kHz.
+    assert y_py[0] < -0.9 and y_lc[0] < -0.9
+    assert abs(y_py[12]) < 0.15 and abs(y_lc[12]) < 0.15
+
+
+def test_an_edge_sliding_plan_radiates_through_its_stored_energy():
+    alu = material("aluminum")
+    stl = material("steel")
+    blade = BodyGeometrySpec("aluminum", "solid_block", 0.08, (0.12, 0.04, 0.002), 0.002, contact_radius_m=0.001)
+    plate = BodyGeometrySpec("steel", "flat_plate", 1.2, (0.30, 0.30, 0.002), 0.002, "table_resting")
+    plan_edge = compile_two_body_slide_plan(alu, stl, blade, plate, 0.35, guided=True, edge_contact=True)
+    eff = panel_radiation(stl, (0.30, 0.30, 0.002), 1.2, plan_edge.cutoff_hz)
+    # The radiated share is radiation over radiation plus internal loss, not first-pass impedance transmission.
+    assert eff > 0.05
+    assert dc.panel_radiation is panel_radiation
+    assert plan_edge.edge_pressure_per_sqrt_w > 0.2

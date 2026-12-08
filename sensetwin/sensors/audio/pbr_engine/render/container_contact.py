@@ -1,38 +1,22 @@
-"""Helpers mechanisms for the acoustic renderer."""
+"""Render a container contact as a rigid impact.
+
+A tool striking a wall, or a cup meeting the table, is a rigid contact that
+the liquid or grain voice does not own. It is rendered as one, with the
+container standing in for the struck surface.
+"""
 from __future__ import annotations
 
-import ctypes as C
 import math
-import numpy as np
-from ..core.constants import AIR_IMPEDANCE, SR
-from .constants import _CAPTIVE_RELAXATION_S
-from ..evidence.selectors import contact_pair_names
 from dataclasses import replace
+
+import numpy as np
+
+from ..evidence.selectors import contact_pair_names
 from ..material.si.catalog import resolve_si_material
 
 
-def _double_ptr(array: np.ndarray):
-    """Address of a contiguous float64 buffer for the native ABI."""
-    return array.ctypes.data_as(C.POINTER(C.c_double))
-
-
-class HelpersMixin:
-    @staticmethod
-    def _budget_pressure(pressure, credit):
-        """Limit cumulative squared pressure to the work credited up to each sample."""
-        cost = pressure**2
-        deficit = np.cumsum(cost - credit)
-        excess = np.diff(np.maximum.accumulate(np.maximum(deficit, 0.)), prepend=0.)
-        return np.where(excess > 0, np.copysign(np.sqrt(np.maximum(0., cost-excess)), pressure), pressure)
-
-    @staticmethod
-    def _contact_credit(obs):
-        watts = np.maximum(obs.power_w_48k, 0.)
-        for event in obs.events:
-            at = round(event.time_s*SR)
-            if 0 <= at < len(watts):
-                watts[at] += SR*event.energy_j
-        return watts*(AIR_IMPEDANCE/(2*math.pi))
+class ContainerContactMixin:
+    """Render the contact a body makes with its container."""
 
     def _container_contact(self, obs, events, receiver):
         """Resolve a recorded tool–wall or cup–table event independently of the liquid or grain voice."""
