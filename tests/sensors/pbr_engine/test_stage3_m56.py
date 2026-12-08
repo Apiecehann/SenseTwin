@@ -26,9 +26,13 @@ from test_v6_principled_layer2 import renderer
 
 
 def test_m5_cpp_contracts_quad_export_mutex_and_radius_order():
-    cpp = (ENGINE_DIR / "native" / "sdt_fluid_stream.cpp").read_text(encoding="utf-8")
+    exports = (ENGINE_DIR / "native" / "principled_exports.cpp").read_text(
+        encoding="utf-8")
+    cpp = (ENGINE_DIR / "native" / "sdt_bridge.cpp").read_text(encoding="utf-8")
     # Versioned quadrature export matches Python ctypes signature (19 params).
-    m = re.search(r'extern "C" int sdt_pbr_render_principled_impacts_quad\((.*?)\)', cpp, re.S)
+    m = re.search(
+        r'PBR_ABI int sdt_pbr_render_principled_impacts_quad\((.*?)\)',
+        exports, re.S)
     assert m is not None
     params = [p.split()[-1].lstrip("*") for p in m[1].split(",")]
     assert params == [
@@ -51,7 +55,7 @@ def test_m5_cpp_contracts_quad_export_mutex_and_radius_order():
     sep_block = lugre_body[lugre_body.index("if (fn <= 1.0e-7)"):lugre_body.index("} else {")]
     assert "SDTInteractor_computeForce(fric)" in sep_block
     # C++ exceptions caught at every extern "C" boundary.
-    assert cpp.count("catch (...)") >= 5
+    assert (cpp + exports).count("catch (...)") >= 5
 
 
 def test_m5_principled_native_shape_validation_and_reversing_drawer(renderer):

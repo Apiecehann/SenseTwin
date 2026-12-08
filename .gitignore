@@ -55,3 +55,6 @@ temp/
 *.orig
 *.bak*
 .DS_Store
+
+# Native CMake build output
+/build/

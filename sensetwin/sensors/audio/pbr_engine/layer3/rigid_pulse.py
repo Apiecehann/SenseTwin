@@ -67,56 +67,10 @@ class RigidPulseMixin:
         factor = max(8.0, 2.5 + 1.2 * (b_hc ** 0.65))
         return math.ceil(SR * float(contact.law.tau_c_s) * factor) + 128
 
-    @staticmethod
-    def _render_quadrature_bank_py(bank, plan_contacts, pulses, seating, n: int) -> np.ndarray:
-        """Exact complex Rayleigh radiation bank matching loaded_contact.py & sdt_pbr_render_principled_impacts_quad."""
-        out = np.zeros(n, dtype=np.float64)
-        nm = len(bank.frequency_hz)
-        if nm == 0 or not len(plan_contacts):
-            return out
-        quad = bank.quadrature_gain if bank.quadrature_gain is not None else np.zeros(nm, dtype=np.float64)
-        pickups = np.asarray(bank.per_event_pickup_gains, dtype=np.float64)
-        seating_arr = np.asarray(seating, dtype=np.float64) if seating is not None else None
-        ln1000 = math.log(1000.0)
-        for j in range(nm):
-            hz = float(bank.frequency_hz[j])
-            rt = float(bank.rt60_s[j])
-            mass = float(bank.mass_kg[j])
-            gain = float(bank.gain_rad[j])
-            q_gain = float(quad[j])
-            drive = np.zeros(n, dtype=np.float64)
-            for e_i, c in enumerate(plan_contacts):
-                st = math.floor(c.time_s * SR)
-                if st >= n:
-                    continue
-                nf = pulses[e_i]
-                nz = np.flatnonzero(nf != 0.0)
-                if not len(nz):
-                    continue
-                ln = min(int(nz[-1]) + 1, n - st)
-                if ln > 0:
-                    drive[st : st + ln] += (float(pickups[e_i, j]) / (mass * SR)) * nf[:ln]
-            angle = 2.0 * math.pi * hz / SR
-            gamma = ln1000 / rt
-            rad = math.exp(-gamma / SR)
-            c_rot = rad * math.cos(angle)
-            s_rot = rad * math.sin(angle)
-            q_r = gamma / (2.0 * math.pi * hz)
-            re_v = 0.0
-            im_v = 0.0
-            for i in range(n):
-                dec = float(seating_arr[i]) if seating_arr is not None else 1.0
-                nxt = (c_rot * re_v - s_rot * im_v) * dec + float(drive[i])
-                im_v = (s_rot * re_v + c_rot * im_v) * dec
-                re_v = nxt
-                out[i] += gain * (-2.0 * q_r * re_v - (1.0 - q_r * q_r) * im_v) - q_gain * (re_v - q_r * im_v)
-        return out
-
     def _principled_native(self, plan: CompiledImpactPlan, n, seating):
-        if not hasattr(self.sdt_so, "sdt_pbr_render_principled_impacts"):
-            raise RuntimeError("Rigid contact requires the v6 native principled impact symbol")
         def modes(bank):
-            return np.column_stack((bank.frequency_hz, bank.rt60_s, bank.mass_kg, bank.gain_rad))
+            return np.column_stack((bank.frequency_hz, bank.rt60_s,
+                                    bank.mass_kg, bank.gain_rad))
         a, b = plan.body_a, plan.body_b
         rows = np.array([(c.time_s, c.velocity_m_s, c.mass_eff_kg, c.law.k_hertz,
                           c.law.diss_hc, c.law.tau_c_s) for c in plan.contacts], dtype=np.float64)
@@ -145,32 +99,22 @@ class RigidPulseMixin:
             raise ValueError(f"quad_a length mismatch: {np.asarray(a.quadrature_gain).shape} vs {len(modes_a)}")
         if has_quad_b and np.asarray(b.quadrature_gain).shape != (len(native_b),):
             raise ValueError(f"quad_b length mismatch: {np.asarray(b.quadrature_gain).shape} vs {len(native_b)}")
-        has_quad_sym = hasattr(self.sdt_so, "sdt_pbr_render_principled_impacts_quad")
-        if has_quad_sym and (has_quad_a or has_quad_b):
-            qa_arr = np.ascontiguousarray(a.quadrature_gain, dtype=np.float64) if has_quad_a else None
-            qb_arr = np.ascontiguousarray(b.quadrature_gain, dtype=np.float64) if has_quad_b else None
-            p_qa = qa_arr.ctypes.data_as(C.POINTER(C.c_double)) if qa_arr is not None else C.POINTER(C.c_double)()
-            p_qb = qb_arr.ctypes.data_as(C.POINTER(C.c_double)) if qb_arr is not None else C.POINTER(C.c_double)()
-            rc = self.sdt_so.sdt_pbr_render_principled_impacts_quad(
-                modes_a, len(modes_a), p_qa, pickup_a,
-                native_b, len(native_b), p_qb, native_pickup_b,
-                rows, len(rows), seating_arr, SR, audio, force, df, pulses, derivatives, stride, n)
-        else:
-            # Fallback for older DLL/SO without _quad symbol: exclude quad banks from legacy call
-            # and render them in Python with exact complex Rayleigh quadrature!
-            call_a = modes_a[:0] if has_quad_a else modes_a
-            call_pa = pickup_a[:, :len(call_a)]
-            call_b = native_b[:0] if has_quad_b else native_b
-            call_pb = native_pickup_b[:, :len(call_b)]
-            rc = self.sdt_so.sdt_pbr_render_principled_impacts(
-                call_a, len(call_a), np.ascontiguousarray(call_pa, dtype=np.float64),
-                call_b, len(call_b), np.ascontiguousarray(call_pb, dtype=np.float64),
-                rows, len(rows), seating_arr, SR, audio, force, df, pulses, derivatives, stride, n)
-            if not rc:
-                if has_quad_a:
-                    audio += self._render_quadrature_bank_py(a, plan.contacts, pulses, seating_arr, n)
-                if has_quad_b:
-                    audio += self._render_quadrature_bank_py(b, plan.contacts, pulses, seating_arr, n)
+        if not hasattr(self.sdt_so, "sdt_pbr_render_principled_impacts_quad"):
+            raise RuntimeError(
+                "Rigid contact requires the native principled impact kernel")
+        qa_arr = (np.ascontiguousarray(a.quadrature_gain, dtype=np.float64)
+                  if has_quad_a else None)
+        qb_arr = (np.ascontiguousarray(b.quadrature_gain, dtype=np.float64)
+                  if has_quad_b else None)
+        p_qa = (qa_arr.ctypes.data_as(C.POINTER(C.c_double))
+                if qa_arr is not None else C.POINTER(C.c_double)())
+        p_qb = (qb_arr.ctypes.data_as(C.POINTER(C.c_double))
+                if qb_arr is not None else C.POINTER(C.c_double)())
+        rc = self.sdt_so.sdt_pbr_render_principled_impacts_quad(
+            modes_a, len(modes_a), p_qa, pickup_a,
+            native_b, len(native_b), p_qb, native_pickup_b,
+            rows, len(rows), seating_arr, SR, audio, force, df,
+            pulses, derivatives, stride, n)
         if rc:
             raise RuntimeError(f"Principled native impact solver returned {rc}")
         if held:

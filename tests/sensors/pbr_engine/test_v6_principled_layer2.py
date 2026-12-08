@@ -25,6 +25,7 @@ from sensetwin.sensors.audio.pbr_engine.layer1_extractor import CausalSceneObser
 from sensetwin.sensors.audio.pbr_engine.layer3_renderer import PBRPhysicalRenderer, GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.presets import MATERIAL_PRESETS, PBRAcousticLibrary
 from sensetwin.sensors.audio.pbr_engine.si_materials import SI_MATERIALS, resolve_si_material as material
+from reference_kernel import ReferenceSymbol, hc_reference
 
 ROOT = Path(__file__).resolve().parents[3]
 ENGINE_DIR = ROOT / "sensetwin" / "sensors" / "audio" / "pbr_engine"
@@ -106,67 +107,6 @@ def canary_observations():
     }
 
 
-def hc_reference(v0, mass, k, hc, rate):
-    # Drift-kick symplectic Euler, unilateral HC force in N. Also record the
-    # elastic + kinetic energy throughout compression (a finite rebound alone
-    # would not catch a transient integration explosion).
-    x, v = 0., v0
-    tau = 2.87*(mass**2/(.5625*k*k*v0))**.2
-    sub = max(1, math.ceil(160/(rate*tau)))
-    dt = 1/(rate*sub)
-    peak_energy = .5*mass*v*v
-    trace = []
-    max_steps = math.ceil(max(8.0, 2.5 + 1.2 * (max(0.0, hc * v0) ** 0.65)) * tau * rate) + 128
-    for _ in range(max_steps):
-        mean_force = 0.
-        for _ in range(sub):
-            x += dt*v
-            if x <= 0:
-                trace.append(mean_force/sub)
-                return np.array(trace), v, peak_energy
-            f = k*x**1.5*max(0., 1+hc*v)
-            v -= dt*f/mass
-            peak_energy = max(peak_energy, .5*mass*v*v + .4*k*x**2.5)
-            mean_force += f
-        trace.append(mean_force/sub)
-    raise AssertionError("Unreleased contact")
-
-
-class ReferenceSymbol:
-    """Same C ABI, independently decimated with scipy and propagated by damped poles."""
-
-    def sdt_pbr_render_principled_impacts(self, modes_a, na, pickup_a, modes_b, nb, pickup_b,
-                                          events, ne, seating, sr, audio, force, df, pulses,
-                                          derivatives, stride, n):
-        assert events.shape == (ne, 6) and pulses.shape == derivatives.shape == (ne, stride)
-        starts = np.floor(events[:, 0]*sr).astype(int)
-        for e, (time, v, mass, k, hc, tau) in enumerate(events):
-            os = 16 if tau < 8.e-5 else 8
-            fine, _, _ = hc_reference(v, mass, k, hc, sr*os)
-            phase = math.floor((time*sr-starts[e])*os+.5)
-            fine = np.pad(fine, (phase, 1))
-            fir = firwin(96*os+1, .89/os, window="blackman")
-            for signal, total, dest in ((fine, force, pulses),
-                                        (np.diff(fine, prepend=0)*sr*os, df, derivatives)):
-                dec = upfirdn(fir, signal, down=os)
-                dest[e, :len(dec)] = dec
-                count = min(n-starts[e], len(dec))
-                total[starts[e]:starts[e]+count] += dec[:count]
-        envelope = np.cumprod(seating)
-        for modes, count, pickup in ((modes_a, na, pickup_a), (modes_b, nb, pickup_b)):
-            assert modes.shape == (count, 4) and pickup.shape == (ne, count)
-            for j, (hz, rt, mass, gain) in enumerate(modes):
-                drive = np.zeros(n)
-                for e, start in enumerate(starts):
-                    length = min(n-start, stride)
-                    drive[start:start+length] += pulses[e, :length]*pickup[e, j]/(sr*mass)
-                gamma = np.log(1000.)/rt
-                pole = np.exp((-gamma+2j*np.pi*hz)/sr)
-                state = lfilter([1.], [1., -pole], drive/envelope)*envelope
-                audio += gain*(state.real-gamma/(2*np.pi*hz)*state.imag)
-        return 0
-
-
 @pytest.fixture
 def renderer():
     obj = PBRPhysicalRenderer.__new__(PBRPhysicalRenderer)
@@ -236,13 +176,17 @@ def test_unified_dispatch_calibration_and_native_contract():
             if isinstance(node, (ast.List, ast.Tuple)) and len(node.elts) >= 3:
                 assert not all(isinstance(v, ast.Constant) and isinstance(v.value, (float, int))
                                and v.value >= 30 for v in node.elts), "literal Hz bank"
-    cpp = (ENGINE_DIR/"native/sdt_fluid_stream.cpp").read_text(encoding="utf-8")
-    parameters = re.search(r'extern "C" int sdt_pbr_render_principled_impacts\((.*?)\)', cpp, re.S)[1]
+    exports = (ENGINE_DIR/"native/principled_exports.cpp").read_text(
+        encoding="utf-8")
+    parameters = re.search(
+        r'PBR_ABI int sdt_pbr_render_principled_impacts\((.*?)\)',
+        exports, re.S)[1]
     assert [p.split()[-1].lstrip("*") for p in parameters.split(",")] == [
         "modes_a", "n_modes_a", "ev_pickup_a", "modes_b", "n_modes_b", "ev_pickup_b",
         "events", "n_events", "seating_decay", "sample_rate", "out_audio", "out_force",
         "out_dforce_dt", "event_force", "event_dforce_dt", "pulse_stride", "n_samples"]
-    assert 'extern "C" int sdt_pbr_render_coupled_impacts(' in cpp
+    bridge = (ENGINE_DIR/"native/sdt_bridge.cpp").read_text(encoding="utf-8")
+    assert 'PBR_ABI int sdt_pbr_render_coupled_impacts(' in bridge
 
 
 def test_materials_and_exact_si_outside_knob_range():

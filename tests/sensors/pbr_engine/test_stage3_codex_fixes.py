@@ -22,6 +22,7 @@ from sensetwin.sensors.audio.pbr_engine import distributed_contact as dc
 from sensetwin.sensors.audio.pbr_engine import evidence_geometry as eg
 from sensetwin.sensors.audio.pbr_engine import layer1_extractor as l1
 from sensetwin.sensors.audio.pbr_engine import layer2_principled as l2
+from reference_kernel import _modal_reference
 from sensetwin.sensors.audio.pbr_engine import loaded_contact as lc
 from sensetwin.sensors.audio.pbr_engine import usd_geometry as ug
 from sensetwin.sensors.audio.pbr_engine.layer1_extractor import CausalSceneObservation, DiscreteStrikeEvent, SR
@@ -152,7 +153,11 @@ def test_codex_ab_rail_padding_reseat_hold_order_and_quadrature_phase(renderer):
     empty_bk = l2.ModalBank(np.zeros(0), np.zeros(0), np.zeros(0), np.zeros(0), np.zeros((1, 0)), (), np.zeros(0))
     plan_q = l2.CompiledImpactPlan(empty_bk, bk_q, (c_q,), 1e-4, punch_mass_kg=1.0)
     imp = np.zeros((1, 8)); imp[0, 0] = float(SR)
-    y_py = PBRPhysicalRenderer._render_quadrature_bank_py(bk_q, (c_q,), imp, None, 64)
+    modes_q = np.column_stack((bk_q.frequency_hz, bk_q.rt60_s,
+                              bk_q.mass_kg, bk_q.gain_rad))
+    y_py = _modal_reference(modes_q, 1, np.array([[1.0]]), np.zeros(64),
+                            imp, np.array([0]), 8, 64, SR, np.ones(64),
+                            np.array([1.0]))
     y_lc = np.zeros(64)
     lc.held_receiver(y_lc, plan_q, imp, SR)
     # Both start near -1.0 at onset and cross ~0 near sample 12 (quarter cycle of 1 kHz at 48 kHz)!
@@ -541,6 +546,7 @@ def test_stage4_ear_audit_fixes(tmp_path):
     bed1, _, _ = dc.render_grains(obs_g1, l1.SR, 0.186)
     bed2, _, _ = dc.render_grains(replace(obs_g1, power_w_48k=pw_sparse2), l1.SR, 0.186)
     np.testing.assert_array_equal(bed1[:12000], bed2[:12000])
+
 
 
 

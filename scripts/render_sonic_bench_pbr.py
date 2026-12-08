@@ -153,7 +153,12 @@ def build_sdt_pbr_so(os_bench_root: Path | None = None, repo_root: Path | None =
     build_dir.mkdir(parents=True, exist_ok=True)
     so_path = build_dir / "libsdt_pbr_fluid.so"
     tmp_so = build_dir / f"libsdt_pbr_fluid.{os.getpid()}.tmp.so"
-    cpp_src = root / "native" / "sdt_fluid_stream.cpp"
+    native_dir = ENGINE_ROOT / "native"
+    sources = [
+        native_dir / "principled_kernel.cpp",
+        native_dir / "principled_exports.cpp",
+        native_dir / "sdt_bridge.cpp",
+    ]
     sdt_repo = bench / "repos" / "SDT"
     sdt_objs_dir = bench / "build" / "sdt_objs"
     objs = sorted(sdt_objs_dir.glob("*.o"))
@@ -168,12 +173,18 @@ def build_sdt_pbr_so(os_bench_root: Path | None = None, repo_root: Path | None =
         f"-I{sdt_repo / '3rdparty/json-parser'}",
         f"-I{sdt_repo / '3rdparty/json-builder'}",
     ]
-    wrap_o = build_dir / "sdt_fluid_stream.o"
-    subprocess.run(["g++", "-O3", "-std=c++17", "-fPIC", *inc, "-c", str(cpp_src), "-o", str(wrap_o)], check=True)
+    wrap_objs = []
+    for src in sources:
+        if not src.is_file():
+            raise FileNotFoundError(f"Missing native source {src}")
+        obj = build_dir / f"{src.stem}.o"
+        subprocess.run(["g++", "-O3", "-std=c++17", "-fPIC", *inc,
+                        "-c", str(src), "-o", str(obj)], check=True)
+        wrap_objs.append(str(obj))
     link_cmd = ["g++", "-shared"]
     if sys.platform.startswith("linux"):
         link_cmd.append("-Wl,--no-undefined")
-    link_cmd.extend([str(wrap_o), *[str(o) for o in objs], "-lm", "-o", str(tmp_so)])
+    link_cmd.extend([*wrap_objs, *[str(o) for o in objs], "-lm", "-o", str(tmp_so)])
     subprocess.run(link_cmd, check=True)
     lib = ctypes.CDLL(str(tmp_so))
     missing_syms = [sym for sym in REQUIRED_NATIVE_EXPORTS if not hasattr(lib, sym)]

@@ -92,20 +92,20 @@ class PBRPhysicalRenderer(
         ]
         self.sdt_so.sdt_pbr_render_lugre_friction.restype = C.c_int
 
-        # An older library remains usable by the other mechanisms.
-        if hasattr(self.sdt_so, "sdt_pbr_render_principled_impacts"):
-            arr = np.ctypeslib.ndpointer(dtype=np.float64, flags="C_CONTIGUOUS")
-            fn = self.sdt_so.sdt_pbr_render_principled_impacts
-            fn.argtypes = [arr, C.c_int, arr, arr, C.c_int, arr, arr, C.c_int,
-                           arr, C.c_double, arr, arr, arr, arr, arr, C.c_int, C.c_int]
-            fn.restype = C.c_int
-        if hasattr(self.sdt_so, "sdt_pbr_render_principled_impacts_quad"):
-            arr = np.ctypeslib.ndpointer(dtype=np.float64, flags="C_CONTIGUOUS")
-            dptr = C.POINTER(C.c_double)
-            fn_q = self.sdt_so.sdt_pbr_render_principled_impacts_quad
-            fn_q.argtypes = [arr, C.c_int, dptr, arr, arr, C.c_int, dptr, arr, arr, C.c_int,
-                             arr, C.c_double, arr, arr, arr, arr, arr, C.c_int, C.c_int]
-            fn_q.restype = C.c_int
+        # Single principled impact kernel. The Python pipeline never falls back
+        # to a second implementation: an older library is rejected outright.
+        arr = np.ctypeslib.ndpointer(dtype=np.float64, flags="C_CONTIGUOUS")
+        dptr = C.POINTER(C.c_double)
+        if not hasattr(self.sdt_so, "sdt_pbr_render_principled_impacts_quad"):
+            raise RuntimeError(
+                "PBRPhysicalRenderer requires the native principled impact "
+                "kernel (sdt_pbr_render_principled_impacts_quad)"
+            )
+        fn_q = self.sdt_so.sdt_pbr_render_principled_impacts_quad
+        fn_q.argtypes = [arr, C.c_int, dptr, arr, arr, C.c_int, dptr, arr,
+                         arr, C.c_int, arr, C.c_double, arr, arr, arr, arr,
+                         arr, C.c_int, C.c_int]
+        fn_q.restype = C.c_int
 
     def render_mono_48k(self, obs: CausalSceneObservation) -> tuple[np.ndarray, dict[str, Any]]:
         n = obs.n_samples
