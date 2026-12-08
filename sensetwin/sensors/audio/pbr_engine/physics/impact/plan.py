@@ -1,15 +1,15 @@
 """Two body impact plan coordinator."""
 from __future__ import annotations
 
-from ..bodies import BodyGeometrySpec, _body_material
-from ..modal.plate import _participating_mass
-from ..bank import ModalBank
+from collections.abc import Sequence
+
 from .stages import (
     _stage_contact_fields,
     _stage_event_kinematics,
     _stage_modal_banks,
 )
 from .events import _stage_event_banks
+from .fields import ImpactEvent
 from .assembly import _stage_plan_assembly
 
 from dataclasses import dataclass

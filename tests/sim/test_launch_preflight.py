@@ -93,3 +93,26 @@ def test_loaded_kit_module_fails_before_launch_scan(
 
     with pytest.raises(RuntimeError, match="forbidden Kit module"):
         preflight_launch(SimpleNamespace())
+
+
+def test_app_backed_camera_accepts_kit_and_runs_validation(monkeypatch):
+    from isaaclab.app import sim_launcher
+
+    sensors = SimpleNamespace(renderer_backends=lambda: (SimpleNamespace(name="isaac_rtx"),))
+    monkeypatch.setitem(sys.modules, "omni", ModuleType("omni"))
+    monkeypatch.setattr(sim_launcher, "validate_launch", lambda cfg, args: (
+        SimpleNamespace(has_ovrtx=False), ("IsaacRtxRendererCfg",)
+    ))
+    result = preflight_launch(SimpleNamespace(sensors=sensors))
+    assert result.kit_sources == ("IsaacRtxRendererCfg",)
+
+
+def test_explicit_kit_launcher_args_accept_loaded_kit(monkeypatch):
+    from isaaclab.app import sim_launcher
+
+    monkeypatch.setitem(sys.modules, "omni", ModuleType("omni"))
+    monkeypatch.setattr(sim_launcher, "validate_launch", lambda cfg, args: (
+        SimpleNamespace(has_ovrtx=False), ("launcher_args.require_kit",)
+    ))
+    result = preflight_launch(SimpleNamespace(), launcher_args={"require_kit": True})
+    assert result.kit_sources == ("launcher_args.require_kit",)

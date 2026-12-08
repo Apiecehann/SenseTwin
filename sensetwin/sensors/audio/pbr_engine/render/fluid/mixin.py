@@ -5,7 +5,7 @@ import math
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE, SR
 from ...core.observation import CausalSceneObservation
-from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from ..constants import GLOBAL_MIC_GAIN
 from ..kernels.modes import band_filter
 from scipy.signal import butter
 from ..kernels.fluid import liquid_entry
@@ -106,7 +106,10 @@ class FluidMixin(FluidBasinMixin):
             power_w, aux_power_w, flow_mod, bubble_rate_hz, fill_fraction, n)
         out = np.zeros(n, dtype=np.float64)
         d_t, d_r, d_a, n_drops = _droplet_pointers(droplet_events, n)
-        rc = self.sdt_so.sdt_pbr_render_fluid_stir(
+        voice = getattr(self.sdt_so, "sdt_pbr_render_fluid_stir", None)
+        if voice is None:
+            raise RuntimeError("The fluid_stir voice requires the native SDT bridge")
+        rc = voice(
             float64_buffer_address(pw),
             float64_buffer_address(apw),
             float64_buffer_address(mod),

@@ -64,7 +64,14 @@ def main(argv=None) -> int:
     build_dir = args.build_dir
     if args.clean and build_dir.exists():
         shutil.rmtree(build_dir)
-    configure = ["cmake", "-S", str(NATIVE_DIR), "-B", str(build_dir)]
+    configure = [
+        "cmake",
+        "-S",
+        str(NATIVE_DIR),
+        "-B",
+        str(build_dir),
+        f"-DCMAKE_BUILD_TYPE={args.config}",
+    ]
     if args.sdt:
         configure += ["-DPBR_BUILD_SDT_BRIDGE=ON"]
     if args.sdt_include:

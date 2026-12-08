@@ -145,7 +145,6 @@ def build_parser() -> argparse.ArgumentParser:
 def _run_sonic(args: argparse.Namespace) -> int:
     from sensetwin.paths import REPO_ROOT
     from sensetwin.envs.sonic_bench import (
-        SONIC_VARIANTS,
         evaluate_sonic_bench,
         get_sonic_scene,
         save_wav_pcm16,
@@ -220,8 +219,8 @@ def main(argv: list[str] | None = None) -> int:
             max_attempts_per_ep=args.max_attempts,
             variant_ids=v_list,
             tactile_type=args.tactile_type,
-            camera_width=args.width or 320,
-            camera_height=args.height or 240,
+            camera_width=320 if args.width is None else args.width,
+            camera_height=240 if args.height is None else args.height,
         )
         cnt_key = "passed_episodes" if args.headless else "saved_episodes"
         return 0 if summary.get(cnt_key, 0) >= args.episodes else 1
@@ -235,8 +234,8 @@ def main(argv: list[str] | None = None) -> int:
         variant_id=args.variant,
         seed=args.seed,
         tactile_type=args.tactile_type,
-        width=args.width or 640,
-        height=args.height or 480,
+        width=640 if args.width is None else args.width,
+        height=480 if args.height is None else args.height,
         spp=args.spp,
         samples_per_iteration=args.samples_per_iteration,
         render_mode=args.render_mode,

@@ -11,7 +11,6 @@ from ..material.preset.library import PBRAcousticLibrary
 from pathlib import Path
 from ..core.calibration import SDTFluidControls
 from .container_contact import ContainerContactMixin
-from .constants import _CAPTIVE_RELAXATION_S
 from .fluid.mixin import FluidMixin
 from .geometry import GeometryMixin
 from .granular import GranularMixin
@@ -51,56 +50,60 @@ class PBRPhysicalRenderer(
             sys.path.insert(0, str(ws_root))
 
         self.sdt_so = C.CDLL(str(sdt_fluid_so_path))
-        self.sdt_so.sdt_pbr_render_fluid_stir.argtypes = [
-            C.POINTER(C.c_double),  # power_w
-            C.POINTER(C.c_double),  # aux_power_w
-            C.POINTER(C.c_double),  # flow_mod
-            C.POINTER(C.c_double),  # bubble_rate_hz
-            C.POINTER(C.c_double),  # fill_fraction
-            C.c_double,             # min_radius_m
-            C.c_double,             # max_radius_m
-            C.c_double,             # exp_radius
-            C.c_double,             # rise_factor
-            C.c_double,             # viscosity_cst
-            C.c_double,             # shear_gain
-            C.c_double,             # bubble_gain
-            C.c_double,             # cup_height_m
-            C.c_double,             # cup_radius_m
-            C.c_double,             # cup_q
-            C.c_double,             # cup_mix
-            C.POINTER(C.c_double),  # drop_times_s
-            C.POINTER(C.c_double),  # drop_radii_m
-            C.POINTER(C.c_double),  # drop_amps
-            C.c_int,                # n_drops
-            C.c_uint64,              # seed
-            C.c_double,             # sample_rate
-            C.POINTER(C.c_double),  # out_audio
-            C.c_int,                # n_samples
-        ]
-        self.sdt_so.sdt_pbr_render_fluid_stir.restype = C.c_int
+        fluid = getattr(self.sdt_so, "sdt_pbr_render_fluid_stir", None)
+        if fluid is not None:
+            fluid.argtypes = [
+                C.POINTER(C.c_double),  # power_w
+                C.POINTER(C.c_double),  # aux_power_w
+                C.POINTER(C.c_double),  # flow_mod
+                C.POINTER(C.c_double),  # bubble_rate_hz
+                C.POINTER(C.c_double),  # fill_fraction
+                C.c_double,             # min_radius_m
+                C.c_double,             # max_radius_m
+                C.c_double,             # exp_radius
+                C.c_double,             # rise_factor
+                C.c_double,             # viscosity_cst
+                C.c_double,             # shear_gain
+                C.c_double,             # bubble_gain
+                C.c_double,             # cup_height_m
+                C.c_double,             # cup_radius_m
+                C.c_double,             # cup_q
+                C.c_double,             # cup_mix
+                C.POINTER(C.c_double),  # drop_times_s
+                C.POINTER(C.c_double),  # drop_radii_m
+                C.POINTER(C.c_double),  # drop_amps
+                C.c_int,                # n_drops
+                C.c_uint64,              # seed
+                C.c_double,             # sample_rate
+                C.POINTER(C.c_double),  # out_audio
+                C.c_int,                # n_samples
+            ]
+            fluid.restype = C.c_int
 
-        self.sdt_so.sdt_pbr_render_lugre_friction.argtypes = [
-            C.POINTER(C.c_double),
-            C.POINTER(C.c_double),
-            C.POINTER(C.c_double),
-            C.POINTER(C.c_double),
-            C.c_int,
-            C.c_double,
-            C.c_double,
-            C.c_double,
-            C.c_double,
-            C.c_double,
-            C.c_double,
-            C.c_double,
-            C.c_double,
-            C.c_uint64,
-            C.c_double,
-            C.POINTER(C.c_double),
-            C.POINTER(C.c_double),
-            C.POINTER(C.c_double),
-            C.c_int,
-        ]
-        self.sdt_so.sdt_pbr_render_lugre_friction.restype = C.c_int
+        friction = getattr(self.sdt_so, "sdt_pbr_render_lugre_friction", None)
+        if friction is not None:
+            friction.argtypes = [
+                C.POINTER(C.c_double),
+                C.POINTER(C.c_double),
+                C.POINTER(C.c_double),
+                C.POINTER(C.c_double),
+                C.c_int,
+                C.c_double,
+                C.c_double,
+                C.c_double,
+                C.c_double,
+                C.c_double,
+                C.c_double,
+                C.c_double,
+                C.c_double,
+                C.c_uint64,
+                C.c_double,
+                C.POINTER(C.c_double),
+                C.POINTER(C.c_double),
+                C.POINTER(C.c_double),
+                C.c_int,
+            ]
+            friction.restype = C.c_int
 
         # Single principled impact kernel. The Python pipeline never falls back
         # to a second implementation: an older library is rejected outright.

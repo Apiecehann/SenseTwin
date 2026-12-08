@@ -88,10 +88,11 @@ def main():
             max_attempts_per_ep=args.max_attempts,
             variant_ids=v_list,
             tactile_type=args.tactile_type,
-            camera_width=args.width or 320,
-            camera_height=args.height or 240,
+            camera_width=320 if args.width is None else args.width,
+            camera_height=240 if args.height is None else args.height,
         )
-        sys.exit(0 if summary["saved_episodes"] >= n_eps else 1)
+        count_key = "passed_episodes" if args.headless else "saved_episodes"
+        sys.exit(0 if summary[count_key] >= n_eps else 1)
 
     rep = run_benchmark_task(
         task,
@@ -100,8 +101,8 @@ def main():
         variant_id=args.variant,
         seed=args.seed,
         tactile_type=args.tactile_type,
-        width=args.width or 640,
-        height=args.height or 480,
+        width=640 if args.width is None else args.width,
+        height=480 if args.height is None else args.height,
         spp=args.spp,
         samples_per_iteration=args.samples_per_iteration,
         render_mode=args.render_mode,

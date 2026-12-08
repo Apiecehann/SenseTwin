@@ -106,6 +106,9 @@ def compare(
         if got.shape != want.shape:
             failures.append(f"{name}: shape {got.shape} != {want.shape}")
             continue
+        if not (np.isfinite(got).all() and np.isfinite(want).all()):
+            failures.append(f"{name}: waveform contains non-finite samples")
+            continue
         diff = float(np.max(np.abs(got - want))) if got.size else 0.0
         scale = float(np.max(np.abs(want))) if want.size else 0.0
         limit = atol + rtol * scale

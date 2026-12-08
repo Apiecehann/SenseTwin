@@ -107,9 +107,9 @@ def read_observer(
             "the observer preview needs the OVRTX renderer; these camera "
             "views do not render with it"
         )
-    if not getattr(renderer, "_sensetwin_observer_attached", False):
+    if getattr(renderer, "_sensetwin_observer_epoch", None) != renderer.export_epoch:
         attach_observer_products(renderer, observer)
-        renderer._sensetwin_observer_attached = True
+        renderer._sensetwin_observer_epoch = renderer.export_epoch
     return render_observer(renderer, observer.paths, render_cfg)
 
 

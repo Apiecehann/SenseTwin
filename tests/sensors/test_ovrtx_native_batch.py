@@ -22,6 +22,8 @@ def test_ovrtx_pre_render_uses_native_sensor_batch(monkeypatch: Any) -> None:
 
     calls = []
 
+    monkeypatch.setattr("sensetwin.sensors.vision.camera.level_camera", calls.append)
+
     def update_batch(sensors, dt):
         calls.append((list(sensors), dt))
 
@@ -38,6 +40,6 @@ def test_ovrtx_pre_render_uses_native_sensor_batch(monkeypatch: Any) -> None:
         }
     )
 
-    pre_render_ovrtx_cameras(env, ("scene", "wrist"))
+    pre_render_ovrtx_cameras(env, ("scene", "wrist", "scene", "other"))
 
-    assert calls == [([scene, wrist], 0.0)]
+    assert calls == [scene, wrist, ([scene, wrist], 0.0)]

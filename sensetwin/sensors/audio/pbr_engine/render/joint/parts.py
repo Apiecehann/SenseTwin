@@ -62,7 +62,10 @@ class JointPartsMixin:
         out = np.zeros(n, dtype=np.float64)
         mu_static = float(contact_mu * preset.mu_static / preset.mu_dynamic) if contact_mu > 0.0 else 0.0
 
-        rc = self.sdt_so.sdt_pbr_render_lugre_friction(
+        voice = getattr(self.sdt_so, "sdt_pbr_render_lugre_friction", None)
+        if voice is None:
+            raise RuntimeError("The lugre_friction voice requires the native SDT bridge")
+        rc = voice(
             float64_buffer_address(f_arr),
             float64_buffer_address(rt_arr),
             float64_buffer_address(m_arr),

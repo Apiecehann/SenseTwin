@@ -73,7 +73,7 @@ class EpisodeCapture:
         self.wrist.append(
             np.asarray(
                 Image.fromarray(combined).resize(
-                    (320, 240),
+                    (left.shape[1], left.shape[0]),
                     Image.Resampling.BILINEAR,
                 ),
                 dtype=np.uint8,

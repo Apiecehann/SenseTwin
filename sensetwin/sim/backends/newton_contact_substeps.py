@@ -41,6 +41,9 @@ def refresh_contacts_per_substep():
             # The surrounding physics step already generated the first manifold.
             if substep:
                 cls._collision_pipeline.collide(state, cls._contacts)
+            cls._apply_staged_body_forces(state)
+            for callback in cls._state_force_callbacks:
+                callback(state)
             cls._step_solver(state, state, control, contacts, cls._solver_dt)
             state.clear_forces()
 

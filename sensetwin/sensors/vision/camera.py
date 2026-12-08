@@ -154,6 +154,7 @@ levelled mount's pose is :mod:`sensetwin.sensors.camera_level`; the upstream con
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
@@ -295,6 +296,8 @@ def pre_render_ovrtx_cameras(env: Any, views: Sequence[str]) -> None:
 
     from isaaclab.sensors import SensorBase
 
+    for sensor in sensors:
+        level_camera(sensor)
     SensorBase.update_batch(sensors, dt=0.0)
 
 

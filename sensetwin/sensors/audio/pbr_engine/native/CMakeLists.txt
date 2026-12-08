@@ -24,12 +24,12 @@ set(PBR_SDT_SOURCES
   sdt_friction.cpp
 )
 
-# Every target in this project is built for release speed with warnings on.
+# Keep MSVC Debug runtime checks compatible with the selected optimization level.
 function(pbr_optimize target)
   if(MSVC)
-    target_compile_options(${target} PRIVATE /O2 /W3 /EHsc)
+    target_compile_options(${target} PRIVATE $<$<NOT:$<CONFIG:Debug>>:/O2> /W3 /EHsc)
   else()
-    target_compile_options(${target} PRIVATE -O3 -Wall)
+    target_compile_options(${target} PRIVATE $<$<CONFIG:Debug>:-O0;-g>$<$<NOT:$<CONFIG:Debug>>:-O3> -Wall)
     target_link_libraries(${target} PRIVATE m)
   endif()
 endfunction()

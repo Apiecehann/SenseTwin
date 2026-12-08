@@ -141,3 +141,15 @@ def test_camera_isp_schema_skips_a_recorded_pad_view(monkeypatch) -> None:
     )
 
     assert summary == {"scene": "summary"}
+
+
+def test_finish_recording_writes_and_reports_manifest(capsys):
+    manifest = dict(file="run.h5", rows=3, episodes=1, successes=1, frames=0,
+                    bytes=1000, frame_encoding="raw", orphan_rows=0)
+    written = {}
+    result = run_task_recording_session.finish_recording(
+        SimpleNamespace(close=lambda: manifest),
+        SimpleNamespace(write_json=written.__setitem__),
+    )
+    assert result == written["recording.json"] == manifest
+    assert "run.h5: 3 rows, 1 episode(s)" in capsys.readouterr().out

@@ -75,23 +75,32 @@ def preflight_launch(
 ) -> LaunchPreflight:
     """Validate a config copy through IsaacLab's launch scan."""
     before = forbidden_modules()
-    if before:
-        raise RuntimeError(
-            "a kitless launch already imported forbidden Kit module(s) "
-            f"{list(before)} before preflight"
-        )
-    from isaaclab.app.sim_launcher import validate_launch
+    try:
+        from isaaclab.app.sim_launcher import validate_launch
+    except ModuleNotFoundError:
+        if before:
+            raise RuntimeError(
+                "a kitless launch already imported forbidden Kit module(s) "
+                f"{list(before)} before preflight"
+            ) from None
+        raise
 
     scan, kit_sources = validate_launch(
         copy.deepcopy(cfg),
         launcher_args,
     )
-    after = forbidden_modules()
-    if after:
-        raise RuntimeError(
-            "launch preflight imported forbidden Kit module(s) "
-            f"{list(after)}; this process is not kitless"
-        )
+    if not kit_sources:
+        if before:
+            raise RuntimeError(
+                "a kitless launch already imported forbidden Kit module(s) "
+                f"{list(before)} before preflight"
+            )
+        after = forbidden_modules()
+        if after:
+            raise RuntimeError(
+                "launch preflight imported forbidden Kit module(s) "
+                f"{list(after)}; this process is not kitless"
+            )
     return LaunchPreflight(
         kit_sources=tuple(kit_sources),
         has_ovrtx=bool(getattr(scan, "has_ovrtx", False)),

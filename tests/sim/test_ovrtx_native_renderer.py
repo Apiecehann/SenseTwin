@@ -5,6 +5,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 
 def test_ovrtx_config_selects_lifecycle_adapter() -> None:
     from sensetwin.sensors.vision.renderers import renderer_cfg_for
@@ -110,3 +112,34 @@ def test_bounded_step_forwards_ovstage_ordinal() -> None:
 
     assert result.keys() == {"product"}
     assert calls[0] == ({"product"}, 0.01, {"ordinal": 7})
+
+
+def test_close_before_first_render_releases_device(monkeypatch, tmp_path):
+    from sensetwin.sim.backends import ovrtx_device, ovrtx_renderer
+
+    lock = tmp_path / "device.lock"
+    monkeypatch.setattr(ovrtx_device, "DEVICE_LOCK", lock)
+    monkeypatch.setattr(ovrtx_device, "_DEVICE", ovrtx_device._DeviceGuard())
+    renderer = ovrtx_renderer.MultiViewOVRTXRenderer(SimpleNamespace(log_file_path="rtx.log"))
+    backend = SimpleNamespace(renderer=object(), close=lambda: None)
+    monkeypatch.setattr(ovrtx_renderer.OVRTXRenderer, "__init__",
+                        lambda self, cfg: setattr(self, "backend", backend))
+    monkeypatch.setattr(ovrtx_renderer.OVRTXRenderer, "close", lambda self: None)
+
+    renderer._ensure_context()
+    assert lock.is_dir()
+    renderer.close()
+    assert renderer._hold_depth == 0
+    assert not lock.exists()
+
+
+def test_render_stall_is_a_recoverable_error(monkeypatch):
+    from sensetwin.sim.backends import ovrtx_renderer
+
+    renderer = ovrtx_renderer.MultiViewOVRTXRenderer(SimpleNamespace())
+    def stalled(self, data):
+        raise ovrtx_renderer._StepStalled("device timed out")
+
+    monkeypatch.setattr(ovrtx_renderer.OVRTXRenderer, "render_batch", stalled)
+    with pytest.raises(RuntimeError, match="device timed out"):
+        renderer.render_batch([object()])

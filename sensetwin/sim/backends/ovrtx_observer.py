@@ -17,6 +17,8 @@ from typing import Any
 
 import numpy as np
 
+from sensetwin.sim.backends.ovrtx_step import _StepStalled
+
 __all__ = ["OBSERVER_DELTA_TIME", "render_observer"]
 
 OBSERVER_DELTA_TIME: float = 1.0 / 30.0
@@ -58,30 +60,55 @@ def render_observer(
     outputs = None
     for _ in range(_PRODUCT_ATTEMPTS):
         for _ in range(int(render_cfg.steps_per_frame())):
-            outputs = native.step(
-                render_products=paths,
-                delta_time=OBSERVER_DELTA_TIME,
-            )
-        if outputs is not None and _has_colour(outputs, products):
+            outputs = _step(renderer, paths)
+        missing = [
+            f"{path}: {reason}"
+            for path in sorted(paths)
+            if (reason := _missing_colour(outputs, path)) is not None
+        ]
+        if not missing:
             break
-    if outputs is None:
-        raise RuntimeError("the observer renderer produced no frame")
+    else:
+        raise RuntimeError(
+            f"observer products {missing!r} published no LdrColor after "
+            f"{_PRODUCT_ATTEMPTS} attempts"
+        )
     return {
         view: _colour_of(outputs, path)
         for view, path in products.items()
     }
 
 
-def _has_colour(outputs: Any, products: Mapping[str, str]) -> bool:
-    """Whether every product published at least one frame."""
-    for path in products.values():
-        try:
-            frames = outputs[path].frames
-        except (KeyError, AttributeError):
-            return False
-        if not frames or not _colour_key(frames[-1]):
-            return False
-    return True
+def _step(renderer: Any, paths: set[str]) -> Any:
+    kwargs = {}
+    if getattr(renderer, "_use_ovstage", False):
+        ordinal = renderer._current_ordinal
+        renderer.backend.stage.advance_write_floor(ordinal=ordinal).wait()
+        renderer._current_ordinal += 1
+        kwargs["ordinal"] = ordinal
+    try:
+        return renderer.native.step(
+            render_products=paths, delta_time=OBSERVER_DELTA_TIME, **kwargs
+        )
+    except _StepStalled as error:
+        raise RuntimeError(str(error)) from error
+
+
+def _missing_colour(outputs: Any, path: str) -> str | None:
+    """Describe what the last step published for an incomplete product."""
+    if outputs is None:
+        return "missing product"
+    try:
+        frames = outputs[path].frames
+    except KeyError:
+        return "missing product"
+    except AttributeError:
+        return "no frames"
+    if not frames:
+        return "no frames"
+    if _colour_key(frames[-1]) is None:
+        return f"render vars {sorted(frames[-1].render_vars)}"
+    return None
 
 
 def _colour_of(outputs: Any, path: str) -> np.ndarray:

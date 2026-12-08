@@ -16,6 +16,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 from pxr import Gf, Sdf, Usd, UsdGeom
 
 from sensetwin.sensors.vision.camera import camera_entity_name
@@ -132,6 +133,9 @@ def attach_observer_products(
         renderer: The environment's OVRTX lifecycle adapter.
         products: The observer layer and its camera paths.
     """
+    if getattr(renderer, "_use_ovstage", False):
+        renderer._sensetwin_observer_reference = _attach_ovstage(renderer, products)
+        return
     native = renderer.native
     reference = native.add_usd_reference_from_string(
         products.usd,
@@ -144,6 +148,37 @@ def attach_observer_products(
             tensors=[[products.cameras[view]]],
         )
     renderer._sensetwin_observer_reference = reference
+
+
+def _attach_ovstage(renderer: Any, products: ObserverProducts) -> int:
+    """Publish the reference and restore its external camera targets in Fabric."""
+    import ovstage
+
+    stage = renderer.backend.stage
+    paths = renderer.backend.paths
+    ordinal = renderer._current_ordinal
+    reference = ovstage.population.add_usd_reference_from_string(
+        stage, products.usd, OBSERVER_SCOPE
+    )
+    try:
+        ovstage.population.apply_usd_changes(stage, ordinal=ordinal)
+        for view, product in products.paths.items():
+            path_list = paths.create_path_list_from_strings([product])
+            try:
+                with stage.query_from_path_list(path_list) as query:
+                    target = paths.intern_path(products.cameras[view])
+                    stage.write_attribute(
+                        query, "camera", ordinal=ordinal,
+                        tensors=np.array([target], dtype=np.uint64),
+                        is_array=True,
+                        semantic=ovstage.AttributeSemantic.RELATIONSHIP_PATH_ID,
+                    ).wait()
+            finally:
+                paths.destroy_path_list(path_list)
+    except BaseException:
+        renderer._remove_camera_reference(reference)
+        raise
+    return reference
 
 
 def resolve_camera_prim_path(stage: Any, camera: Any) -> str:

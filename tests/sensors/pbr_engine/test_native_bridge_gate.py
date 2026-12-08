@@ -16,6 +16,7 @@ import ctypes
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -122,7 +123,7 @@ def test_release_renderer_reproduces_the_golden_canaries(bridge_library):
 def friction_observation() -> CausalSceneObservation:
     n = 4800
     return CausalSceneObservation(
-        "joint_lugre_and_seal", 0.1, n, 11, joint_submode="wood_drawer",
+        "joint_lugre_and_seal", 0.1, n, 11, joint_submode="hinge",
         primary_material="hardwood", secondary_material="hardwood",
         specimen_dims_m=(0.3, 0.25, 0.1), mass_kg=1.0, contact_mu=0.35,
         load_n_48k=np.full(n, 20.0), slip_speed_48k=np.full(n, 0.12),
@@ -150,3 +151,39 @@ def test_sdt_voices_run_through_the_bridge(bridge_library):
     fluid, _ = renderer.render_mono_48k(fluid_observation())
     assert fluid.shape == (4800,)
     assert np.all(np.isfinite(fluid))
+
+
+@needs_cmake
+def test_debug_impact_kernel_renders_without_sdt():
+    from scripts import build_native
+
+    build_dir = BUILD_ROOT / "native-debug"
+    assert build_native.main(["--build-dir", str(build_dir), "--config", "Debug"]) == 0
+    renderer = PBRPhysicalRenderer(fixture_library(), built_library(build_dir, "pbr_principled"))
+    mono, _ = renderer.render_mono_48k(observation("wood"))
+    assert np.isfinite(mono).all()
+    assert np.max(np.abs(mono)) > 1.0e-3
+    for obs in (fluid_observation(), friction_observation()):
+        with pytest.raises(RuntimeError, match="SDT bridge"):
+            renderer.render_mono_48k(obs)
+
+
+def test_wheel_contains_calibration_and_buildable_native_sources(tmp_path):
+    from zipfile import ZipFile
+
+    subprocess.run([
+        sys.executable, "-m", "pip", "--disable-pip-version-check", "wheel",
+        "--no-index", "--no-build-isolation", "--no-deps", "-w", str(tmp_path), str(ROOT),
+    ], check=True)
+    with ZipFile(next(tmp_path.glob("*.whl"))) as wheel:
+        for source in NATIVE_DIR.iterdir():
+            if source.suffix in {".cpp", ".h"} or source.name == "CMakeLists.txt":
+                assert source.relative_to(ROOT).as_posix() in wheel.namelist()
+        wheel.extractall(tmp_path)
+    subprocess.run([
+        sys.executable, "-c",
+        "from pathlib import Path; "
+        "from sensetwin.sensors.audio.pbr_engine.core.calibration import TABLE_PATH, infer_pbf_viscosity_cst; "
+        "assert TABLE_PATH.is_relative_to(Path.cwd()); "
+        "assert infer_pbf_viscosity_cst(512, 0.01) >= 1",
+    ], cwd=tmp_path, check=True)

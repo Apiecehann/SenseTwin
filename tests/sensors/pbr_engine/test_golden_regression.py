@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from fixtures import golden_observations, make_renderer
-from golden import GOLDEN_PATH, assert_matches, load_golden, render_canaries
+from golden import GOLDEN_PATH, assert_canary, assert_matches, load_golden, render_canaries
 
 
 @pytest.fixture
@@ -33,3 +33,11 @@ def test_render_is_deterministic():
 def test_golden_path_is_repo_relative():
     assert GOLDEN_PATH.is_file()
     assert GOLDEN_PATH.parent.name == "data"
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+def test_nonfinite_waveform_fails_canary(bad):
+    arrays, _ = load_golden()
+    arrays["cup"][0] = bad
+    with pytest.raises(AssertionError, match="cup: waveform contains non-finite"):
+        assert_canary("cup", arrays["cup"])

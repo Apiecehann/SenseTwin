@@ -16,9 +16,11 @@ from sensetwin.sim.backends import newton_contact_substeps
 class _State:
     def __init__(self) -> None:
         self.cleared = 0
+        self.force = 0
 
     def clear_forces(self) -> None:
         self.cleared += 1
+        self.force = 0
 
 
 class _Pipeline:
@@ -33,7 +35,7 @@ def _manager(*, single_state: bool = True, substeps: int = 2):
     state = _State()
     control = object()
     contacts = object()
-    calls: list[tuple[object, object, object, object, float]] = []
+    calls: list[tuple[object, object, object, object, float, int]] = []
 
     class Fake:
         _use_single_state = single_state
@@ -42,6 +44,11 @@ def _manager(*, single_state: bool = True, substeps: int = 2):
         _solver_dt = 0.004
         _contacts = contacts
         _collision_pipeline = _Pipeline()
+        _state_force_callbacks = [lambda s: setattr(s, "force", s.force + 3)]
+
+        @staticmethod
+        def _apply_staged_body_forces(s):
+            s.force = 7
 
         @classmethod
         def _run_solver_substeps(cls, passed):
@@ -49,7 +56,7 @@ def _manager(*, single_state: bool = True, substeps: int = 2):
 
         @staticmethod
         def _step_solver(a, b, c, d, dt):
-            calls.append((a, b, c, d, dt))
+            calls.append((a, b, c, d, dt, a.force))
 
         @classmethod
         def get_state_0(cls):
@@ -77,7 +84,7 @@ def test_each_substep_after_the_first_refreshes_contacts(
         fake._run_solver_substeps(contacts)
 
     assert fake._collision_pipeline.collided == [state]
-    assert calls == [(state, state, control, contacts, 0.004)] * 2
+    assert calls == [(state, state, control, contacts, 0.004, 10)] * 2
     assert state.cleared == 2
     assert fake.__dict__["_run_solver_substeps"] is original
 

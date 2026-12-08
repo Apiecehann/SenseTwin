@@ -18,7 +18,7 @@ import zlib
 
 import numpy as np
 import pytest
-from scipy.signal import firwin, lfilter, resample_poly, upfirdn
+from scipy.signal import resample_poly
 
 from sensetwin.sensors.audio.pbr_engine.core.constants import (
     AIR_IMPEDANCE,
@@ -1459,3 +1459,10 @@ def test_edge_sliding_plan_radiates_stored_energy():
     assert eff > 0.05
     assert dc.panel_radiation is panel_radiation
     assert plan_edge.edge_pressure_per_sqrt_w > 0.2
+
+
+def test_impact_planner_event_annotation_resolves():
+    from collections.abc import Sequence
+    from typing import get_type_hints
+
+    assert get_type_hints(compile_two_body_impact_plan)["events"] == Sequence[ImpactEvent]

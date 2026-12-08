@@ -11,6 +11,7 @@ import h5py
 
 from sensetwin.envs.sim2real_bench.benchmark_config import benchmark_cfg
 from sensetwin.envs.sim2real_bench.benchmark_env import BenchmarkEnv
+from sensetwin.envs.sim2real_bench.benchmark_render import BenchmarkRenderCfg
 from sensetwin.envs.sim2real_bench.collector_runtime import (
     run_collection_variant,
 )
@@ -40,6 +41,13 @@ def collect_benchmark_dataset(
     camera_height: int = 240,
 ) -> dict[str, Any]:
     """Collects successful episodes with the unchanged HDF5 schema."""
+    if isinstance(num_episodes, bool) or int(num_episodes) <= 0:
+        raise ValueError(f"num_episodes must be positive; got {num_episodes!r}")
+    if isinstance(max_attempts_per_ep, bool) or int(max_attempts_per_ep) <= 0:
+        raise ValueError(
+            f"max_attempts_per_ep must be positive; got {max_attempts_per_ep!r}"
+        )
+    BenchmarkRenderCfg(dataset_width=camera_width, dataset_height=camera_height)
     tactile_kind = normalize_tactile_type(tactile_type)
     record_tactile = (
         tactile_kind != "none"
@@ -143,6 +151,7 @@ def _collect_variants(
             variant_id,
             need,
             archive,
+            episode_offset=saved,
             out_dir=out_dir,
             driver_dir=driver_dir,
             base_seed=base_seed,
@@ -167,6 +176,7 @@ def _collect_one(
     need: int,
     archive: Any | None,
     *,
+    episode_offset: int,
     out_dir: Path,
     driver_dir: Path,
     base_seed: int,
@@ -194,6 +204,7 @@ def _collect_one(
             env,
             task,
             need=need,
+            episode_offset=episode_offset,
             variant_id=variant_id,
             writer=archive,
             base_seed=base_seed,

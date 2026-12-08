@@ -10,13 +10,13 @@ def attempt_summary(
     result: dict[str, Any],
     *,
     attempts: int,
-    collected: int,
+    collected: int | None,
     variant_id: int,
     seed: int,
 ) -> dict[str, Any]:
     return {
         "attempt": attempts,
-        "saved_idx": collected if result["success"] else None,
+        "saved_idx": collected if (result["success"] and collected is not None) else None,
         "variant_id": variant_id,
         "seed": seed,
         "success": bool(result["success"]),

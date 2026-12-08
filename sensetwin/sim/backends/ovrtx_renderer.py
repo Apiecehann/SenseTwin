@@ -32,7 +32,7 @@ from sensetwin.sim.backends.ovrtx_device import (
     hold_device,
     release_device,
 )
-from sensetwin.sim.backends.ovrtx_step import _BoundedStep
+from sensetwin.sim.backends.ovrtx_step import _BoundedStep, _StepStalled
 
 __all__ = ["MultiViewOVRTXRenderer", "install_ovrtx_backend"]
 
@@ -88,6 +88,7 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
         self.cfg = cfg
         self._context_ready = False
         self._hold_depth = 0
+        self._reload_depth = 0
         self._camera_names: dict[str, str] = {}
         self._stage: Any = None
         self._export_epoch = 0
@@ -174,6 +175,8 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
             return
         try:
             super().render_batch(render_data)
+        except _StepStalled as error:
+            raise RuntimeError(str(error)) from error
         finally:
             self._give_device()
 
@@ -192,12 +195,19 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
         beside it. A failure inside the block releases the window again, because
         no frame will come to release it.
         """
-        self._take_device()
+        outermost = getattr(self, "_reload_depth", 0) == 0
+        if outermost:
+            self._take_device()
+        self._reload_depth = getattr(self, "_reload_depth", 0) + 1
         try:
             yield
         except BaseException:
-            self._give_device()
+            if outermost:
+                while self._hold_depth > 0:
+                    self._give_device()
             raise
+        finally:
+            self._reload_depth = max(0, getattr(self, "_reload_depth", 1) - 1)
 
     def cleanup(self, render_data: Any | None) -> None:
         """Release native resources and the matching diagnostic mapping."""
@@ -210,14 +220,25 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
 
     def close(self) -> None:
         """Release camera resources while holding the transition lock."""
-        if not self._context_ready:
-            self._give_device()
+        if not self._context_ready and not self._hold_depth:
             return
+        saved_stage = getattr(getattr(self, "backend", None), "stage", None)
+        saved_ordinal = getattr(self, "_current_ordinal", 0)
         self._take_device()
         try:
-            super().close()
+            if self._context_ready:
+                super().close()
+                if (
+                    saved_stage is not None
+                    and getattr(getattr(self, "backend", None), "stage", None) is saved_stage
+                    and getattr(self, "_current_ordinal", 0) < saved_ordinal
+                ):
+                    self._current_ordinal = saved_ordinal
         finally:
-            self._give_device()
+            # A rebuild owns one hold through its first frame.
+            keep = 1 if getattr(self, "_reload_depth", 0) > 0 else 0
+            while self._hold_depth > keep:
+                self._give_device()
 
     def _ensure_context(self) -> None:
         """Create the native backend once, under the RTX transition lock."""

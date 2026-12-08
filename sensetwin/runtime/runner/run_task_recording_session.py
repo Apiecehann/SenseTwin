@@ -17,36 +17,14 @@ from sensetwin.learning.export import ActionRepresentation, ActionSpace
 from sensetwin.runs import RunDir, RunInfo
 from sensetwin.sensors.vision.camera import camera_entity_name
 from sensetwin.sensors.vision.isp import isp_summary
-from sensetwin.learning.policies import model_diagnostics
 from sensetwin.learning.recording import RecordingError, RunRecorder
-from sensetwin.runtime.diagnostics import DIAGNOSTIC_NAMES, MODEL_DIAGNOSTICS, Diagnostics
+from sensetwin.runtime.diagnostics import Diagnostics
 from sensetwin.runtime.record import EpisodeRecorder
 from sensetwin.runtime.runner.run_task_recording_options import (
     control_rate,
+    recording_line,
     state_groups,
 )
-
-NONE_WORD = "none"
-"""What a list-valued flag takes to mean "none at all" [-]: ``--diagnostics none``."""
-
-FRAME_MODES: tuple[str, ...] = ("collect", "eval")
-"""The modes that record the cameras' frames without being asked [-].
-
-The two stages whose point is what a model sees: a collection is the demonstrations a policy is trained on and an
-evaluation is the run a policy is judged by. ``smoke`` is the loop that proves the environment steps, and paying for a
-render per control step there is paying for frames nobody asked a question about — so it records frames only when
-``--video`` says so. Every mode still writes its recording; this decides whether frames are in it.
-"""
-
-DIAGNOSTIC_MODES: tuple[str, ...] = ("eval",)
-"""The modes that read an analysis' own signals without being asked [-].
-
-An evaluation is the run that gets taken apart afterwards — how hard the jaws pressed, what the model intended at the
-step it failed — and a collection is demonstrations, where the same signals are three more numbers per step per channel
-for nobody to read. ``--diagnostics`` asks for them anywhere; ``none`` turns them off.
-"""
-
-
 
 
 def open_recording(
