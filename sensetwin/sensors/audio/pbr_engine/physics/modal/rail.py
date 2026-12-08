@@ -26,6 +26,7 @@ from .plate import (
 )
 
 from .rail_modes import _rail_resonator
+from .quadrature import weighted_inner
 
 def _wall_resonator(mat, geom, points, table, damping_scale):
     """Mindlin plate with displacement and both rotations fixed only at the foot."""
@@ -47,7 +48,7 @@ def _wall_resonator(mat, geom, points, table, damping_scale):
     area = geom.area_m2
     quad = np.kron(weights, weights)*area/4
     def integral(a, b):
-        return a.T @ (quad[:, None]*b)
+        return weighted_inner(a, b, quad)
 
     # Upright stock: longitudinal grain along the cantilever, tangential
     # across its width, radial through its gauge. Contact indentation is

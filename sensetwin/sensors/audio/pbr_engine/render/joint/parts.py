@@ -202,7 +202,4 @@ class JointPartsMixin:
             modulus = reduced_modulus(resolve_si_material(obs.primary_material),material)
             stiffness = (6*modulus**2*radius*obs.mass_kg*9.81)**(1/3)
             load += impedance/(1+(2*math.pi*bank.frequency_hz*impedance/stiffness)**2)
-        loss = load/(2*bank.mass_kg)
-        rt_new = math.log(1000)/(math.log(1000)/bank.rt60_s+loss)
-        eta_new = np.log(1000.0)/(math.pi*bank.frequency_hz*rt_new) if len(bank.frequency_hz) else bank.loss_eta
-        return replace(bank, rt60_s=rt_new, loss_eta=eta_new)
+        return bank.with_damping_load(load)

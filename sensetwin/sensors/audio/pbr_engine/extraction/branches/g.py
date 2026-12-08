@@ -11,7 +11,7 @@ from pathlib import Path
 from scipy.signal import lfilter
 from typing import Any
 
-from ..dsp import _causal_one_pole_lp
+from ..dsp import _causal_lp_from_init, _causal_zoh_at
 from ..evidence_index import _lookup_fluid_sim_trace
 
 
@@ -19,18 +19,7 @@ def _stage_fluid_channels(ctx):
     """Resolve the liquid trace, meta and arrival flow."""
     ctx.seed = ctx.continuum_seed
     ctx.in_win_d = (ctx.t_d >= 0.0) & (ctx.t_d < ctx.duration_s)
-    def _causal_zoh_fl(t_src: np.ndarray, v_src: np.ndarray, t_q: np.ndarray, pre_val: float = 0.0) -> np.ndarray:
-        if len(t_src) == 0 or len(t_q) == 0:
-            return np.full(len(t_q), pre_val, dtype=np.float64)
-        idx = np.searchsorted(t_src, t_q, side="right") - 1
-        out = v_src[np.clip(idx, 0, len(v_src) - 1)].astype(np.float64, copy=True)
-        out[idx < 0] = pre_val
-        return out
-    ctx._causal_zoh_fl = _causal_zoh_fl
-    def _causal_lp_from_init(x_48k: np.ndarray, tau_s: float, init_val: float) -> np.ndarray:
-        if len(x_48k) == 0 or tau_s <= 0.0:
-            return x_48k.copy()
-        return init_val + _causal_one_pole_lp(x_48k - init_val, tau_s)
+    ctx._causal_zoh_fl = _causal_zoh_at
     ctx._causal_lp_from_init = _causal_lp_from_init
     ctx.fluid_name = ctx.hints.get("liquid") or "clear_water"
     if ctx.fluid_name == "water_coffee":

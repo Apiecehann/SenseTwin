@@ -99,11 +99,11 @@ def _stage_impact_plan(self, state):
         # Plate point impedance loads both free banks during this contact.
         h = state.b.wall_thickness_m or min(state.b.dims_m)
         load = 8*h*h*math.sqrt(state.mat_b.density_kg_m3*state.mat_b.youngs_pa/(12*(1-state.mat_b.poisson**2)))
-        def loaded(bank):
-            rt_new = math.log(1000)/(math.log(1000)/bank.rt60_s + load/(2*bank.mass_kg))
-            eta_new = np.log(1000.0)/(math.pi*bank.frequency_hz*rt_new) if len(bank.frequency_hz) else bank.loss_eta
-            return replace(bank, rt60_s=rt_new, loss_eta=eta_new)
-        state.plan = replace(state.plan, body_a=loaded(state.plan.body_a), body_b=loaded(state.plan.body_b))
+        state.plan = replace(
+            state.plan,
+            body_a=state.plan.body_a.with_damping_load(load),
+            body_b=state.plan.body_b.with_damping_load(load),
+        )
     if state.plan.contacts:
         decay = self._seating_decay(state.obs, state.plan.contacts, state.a, state.b)
         state.audio, state._, state._, state.pulses, state.derivatives = self._principled_native(state.plan, state.n, decay)

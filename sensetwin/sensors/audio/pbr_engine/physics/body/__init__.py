@@ -1,7 +1,6 @@
 """Body resonator compilation."""
 from __future__ import annotations
 
-from __future__ import annotations
 from ...material.si.prior import SIMaterialPrior
 from typing import Sequence
 from ..bodies import BodyGeometrySpec, _body_material
@@ -56,11 +55,6 @@ def compile_body_resonator(mat: SIMaterialPrior, geom: BodyGeometrySpec,
                            *, contact_load: tuple[BodyGeometrySpec, SIMaterialPrior] | None = None,
                            resolved_contact=False, strike_radii=None,
                            structural_damping_scale: float = 1.0):
-    """Compile modal pressure readout and force pickups at each strike.
-
-    Vessels measure z from their floor. Upright walls use centre-relative
-    world (dx, dy, dz), with their foot at dz = -height/2.
-    """
     """Compile modal pressure readout and force pickups at each strike.
 
     Vessels measure z from their floor. Upright walls use centre-relative

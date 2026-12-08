@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import numpy as np
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+
+from ..core.constants import LOG_RT60_AMPLITUDE_RATIO, PI
+
 
 @dataclass(frozen=True)
 class ModalBank:
@@ -49,3 +52,12 @@ class ModalBank:
             q = np.asarray(self.quadrature_gain, dtype=float)
             if q.shape != (n,) or not np.all(np.isfinite(q)):
                 raise ValueError("ModalBank quadrature_gain must be finite and match mode count")
+
+    def with_damping_load(self, load: float) -> "ModalBank":
+        """Add a parallel damping load and re-derive RT60 and loss factor."""
+        rate = (LOG_RT60_AMPLITUDE_RATIO / self.rt60_s
+                + load / (2 * self.mass_kg))
+        rt60 = LOG_RT60_AMPLITUDE_RATIO / rate
+        eta = (LOG_RT60_AMPLITUDE_RATIO / (PI * self.frequency_hz * rt60)
+               if len(self.frequency_hz) else self.loss_eta)
+        return replace(self, rt60_s=rt60, loss_eta=eta)

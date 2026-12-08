@@ -24,6 +24,7 @@ from .plate import (
     cantilever_bank,
     plate_work_fraction,
 )
+from .quadrature import weighted_inner
 
 
 def _rail_resonator(mat, geom, points, table, contact_load, strike_radii, structural_damping_scale: float = 1.0):
@@ -63,7 +64,7 @@ def _rail_resonator(mat, geom, points, table, contact_load, strike_radii, struct
         return np.einsum("ik,jl->klij",xx,yy).reshape(len(weights),-1)
 
     def gram(a, b):
-        return a.T @ (weights[:, None]*b)
+        return weighted_inner(a, b, weights)
 
     phi, dx, dy, xx, xy, yy = [field(i,j) for i,j in ((0,0),(1,0),(0,1),(2,0),(1,1),(0,2))]
     axes, shear = _wood_axes(mat)
