@@ -16,6 +16,28 @@ from .evidence_paths import _find_evidence_files
 from ..core.observation import CausalSceneObservation
 
 
+def _seal_observation(ctx, submode, **fields):
+    """Observation of a joint seal family with the clip bookkeeping fields."""
+    return ctx.observation(
+        mechanism_kind="joint_lugre_and_seal",
+        joint_submode=submode,
+        duration_s=ctx.duration_s,
+        n_samples=ctx.n_samples,
+        seed=ctx.seed,
+        **fields)
+
+
+def _non_contact_observation(ctx, mechanism_kind, **fields):
+    """Observation of a clip whose declared mechanism never made contact."""
+    return ctx.observation(
+        mechanism_kind=mechanism_kind,
+        duration_s=ctx.duration_s,
+        n_samples=ctx.n_samples,
+        seed=ctx.seed,
+        verified_non_contact=True,
+        **fields)
+
+
 def _stage_prelude(ctx):
     """Validate the request and load the driver clock."""
     duration = ctx.duration_s

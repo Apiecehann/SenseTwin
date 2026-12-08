@@ -1,4 +1,4 @@
-"""Contact work partitioning and derived seeds."""
+"""Contact work metering, measured drive packets and seeds."""
 from __future__ import annotations
 
 import math
@@ -9,7 +9,13 @@ from scipy.signal import lfilter
 from typing import Any
 
 from .regex import SR
-from .dsp import _causal_one_pole_lp
+from ..core.observation import DiscreteStrikeEvent
+from .dsp import (
+    _causal_hold_to_48k,
+    _causal_one_pole_lp,
+    _causal_stream_48k,
+    _mute_outside,
+)
 
 
 def _release_contact_work(watts, active, tau_s):
@@ -70,3 +76,29 @@ def _compress_heavy_load(load_arr: np.ndarray, knee_n: float = 5.0) -> np.ndarra
         raise ValueError(f"knee_n must be finite and positive, got {knee_n!r}")
     ld = np.maximum(np.where(np.isfinite(load_arr), np.asarray(load_arr, dtype=np.float64), 0.0), 0.0)
     return np.where(ld > knee_n, knee_n * (1.0 + np.log(np.maximum(ld / knee_n, 1.0))), ld)
+
+def _contact_live(times_s, active, n_samples) -> np.ndarray:
+    """48 kHz gate flag of one contact-active channel."""
+    return (_causal_hold_to_48k(
+        times_s, np.asarray(active, dtype=np.float64), n_samples) > 0.5)
+
+
+def _contact_streams(times_s, n_samples, load, travel, slip, active, tau_s):
+    """Load, travel and slip streams of one contact, muted outside its gate."""
+    live = _contact_live(times_s, active, n_samples)
+    return tuple(
+        _mute_outside(_causal_stream_48k(times_s, values, n_samples, tau_s),
+                      live)
+        for values in (load, travel, slip))
+
+def _drive_packets(ctx, threshold: float = 1.0e-8):
+    """Measured drive impulse packets inside the causal clip window."""
+    hits = [int(i) for i in np.flatnonzero(ctx.ee_d > threshold)]
+    return [(float(ctx.t_d[i]), float(ctx.ee_d[i])) for i in hits
+            if 0.0 <= float(ctx.t_d[i]) < ctx.duration_s]
+
+
+def _drive_strikes(ctx, role: str, threshold: float = 1.0e-8):
+    """Measured drive impulses as discrete strike events of one role."""
+    return [DiscreteStrikeEvent(time_s=at, energy_j=energy, event_role=role)
+            for at, energy in _drive_packets(ctx, threshold)]

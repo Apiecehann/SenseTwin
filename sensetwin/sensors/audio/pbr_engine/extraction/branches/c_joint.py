@@ -6,8 +6,14 @@ import numpy as np
 
 from ..context import SceneFinished
 from ..channels import _sidecar_metadata
-from ..dsp import _causal_hold_to_48k, _causal_one_pole_lp, _causal_zoh_at
+from ..dsp import (
+    _causal_hold_to_48k,
+    _causal_one_pole_lp,
+    _causal_stream_48k,
+    _causal_zoh_at,
+)
 from ..kinematics import _drawer_stops
+from ..setup import _non_contact_observation, _seal_observation
 from .c_joint_families import _finish_hinge, _finish_keyway, _finish_thread
 
 
@@ -69,8 +75,10 @@ def _finish_drawer(ctx, in_win_j):
     """Emit the wood drawer stop observation."""
     act_dr = in_win_j & (ctx.sv > 0.0012)
     if not np.any(act_dr) and not ctx.has_drv_activity:
-        raise SceneFinished(ctx.observation(mechanism_kind="joint_lugre_and_seal", joint_submode="wood_drawer", duration_s=ctx.duration_s, n_samples=ctx.n_samples, seed=ctx.seed, verified_non_contact=True))
-    vs_48k = _causal_one_pole_lp(_causal_hold_to_48k(ctx.t_j, ctx.sv_signed * act_dr, ctx.n_samples), 0.012)
+        raise SceneFinished(_non_contact_observation(
+            ctx, "joint_lugre_and_seal", joint_submode="wood_drawer"))
+    vs_48k = _causal_stream_48k(
+        ctx.t_j, ctx.sv_signed * act_dr, ctx.n_samples, 0.012)
     act_dr_48k = _causal_hold_to_48k(ctx.t_j, act_dr.astype(np.float64), ctx.n_samples) > 0.5
     vs_48k[~act_dr_48k] = 0.0
     fn_48k = ctx.normal_from_work(vs_48k, act_dr_48k)
@@ -85,12 +93,8 @@ def _finish_drawer(ctx, in_win_j):
     ctx.events = _drawer_stops(ctx.t_j[in_win_j], ctx.sv_signed[in_win_j], ctx.mass_kg, limits,
                           ctx.pos[in_win_j] if ctx.pos is not None else None,
                           tolerance=ctx.cfg_doc.get("closed_tolerance", 0.))
-    raise SceneFinished(ctx.observation(
-        mechanism_kind="joint_lugre_and_seal",
-        joint_submode="wood_drawer",
-        duration_s=ctx.duration_s,
-        n_samples=ctx.n_samples,
-        seed=ctx.seed,
+    raise SceneFinished(_seal_observation(
+        ctx, "wood_drawer",
         primary_material="wood_drawer_runner",
         secondary_material="wood_medium",
         load_n_48k=fn_48k,

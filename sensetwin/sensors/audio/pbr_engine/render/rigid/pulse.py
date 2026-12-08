@@ -7,6 +7,7 @@ from ...core.constants import AIR_IMPEDANCE, SR
 from ...physics.impact.fields import CompiledImpactPlan
 from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
 from ...core.contact_law import hertz_duration, reduced_modulus
+from ..helpers import _double_ptr
 
 
 class RigidPulseMixin:
@@ -111,9 +112,9 @@ class RigidPulseMixin:
                   if has_quad_a else None)
         qb_arr = (np.ascontiguousarray(b.quadrature_gain, dtype=np.float64)
                   if has_quad_b else None)
-        p_qa = (qa_arr.ctypes.data_as(C.POINTER(C.c_double))
+        p_qa = (_double_ptr(qa_arr)
                 if qa_arr is not None else C.POINTER(C.c_double)())
-        p_qb = (qb_arr.ctypes.data_as(C.POINTER(C.c_double))
+        p_qb = (_double_ptr(qb_arr)
                 if qb_arr is not None else C.POINTER(C.c_double)())
         rc = self.sdt_so.sdt_pbr_render_principled_impacts_quad(
             modes_a, len(modes_a), p_qa, pickup_a,

@@ -5,8 +5,14 @@ import numpy as np
 
 from ..context import SceneFinished
 from ..channels import _sidecar_metadata
+from ..contact_meter import _drive_strikes
 from ..debounce import causal_debounce_sliding_load
-from ..dsp import _causal_hold_to_48k, _causal_one_pole_lp
+from ..dsp import (
+    _causal_hold_to_48k,
+    _causal_stream_48k,
+    _mute_outside,
+)
+from ..setup import _non_contact_observation
 from ...core.observation import DiscreteStrikeEvent
 
 
@@ -79,87 +85,129 @@ def _stage_driver_window(ctx):
     ctx.is_disc_spin = ("disc rim" in ctx.ch_mats_flat) or ("disc" in ctx.scene_keys)
 
 
+def _disc_has_power(ctx) -> bool:
+    """Any metered work inside the causal window."""
+    window = (ctx.t_d >= 0.0) & (ctx.t_d < ctx.duration_s)
+    return bool(np.any(ctx.pw_d[window] > 1.0e-8))
+
+
+def _disc_silent(ctx, drive_events) -> bool:
+    """No contact sample, no drive packet and no metered work."""
+    quiet = not ctx.nz_c and not drive_events
+    return quiet and not _disc_has_power(ctx)
+
+
+def _disc_power(ctx):
+    """Metered power of the spin, empty when the drive has no meter."""
+    if ctx.has_pw_meter:
+        return _causal_hold_to_48k(ctx.t_d, ctx.pw_d, ctx.n_samples)
+    return np.zeros(0, dtype=np.float64)
+
+
+def _rim_approach(ctx, k, at, first_touch, last_t_ev) -> bool:
+    """Rim contact re-approaches, separated by at least one rim period."""
+    if first_touch:
+        return True
+    dv_z = float(ctx.vz[k] - ctx.vz[k - 1])
+    if not (float(ctx.vz[k - 1]) < -0.02 and dv_z > 0.055):
+        return False
+    period = max(0.038, 0.45/max(float(ctx.ang_w[k]), 2.0))
+    return at - last_t_ev > period
+
+
+def _rim_strike(ctx, k, at, first_touch, last_t_ev, drive_events):
+    """Causal rim packet at one contact sample, if the rim re-approaches."""
+    if k == 0 or not _rim_approach(ctx, k, at, first_touch, last_t_ev):
+        return None
+    if any(abs(e.time_s - at) < 0.03 for e in drive_events):
+        return None
+    return _rim_packet(ctx, k, at)
+
+
+def _rim_packet(ctx, k, at):
+    """Rim velocity and the share of the approach it converts to sound."""
+    dv_z = float(ctx.vz[k] - ctx.vz[k - 1])
+    v_eff = max(abs(dv_z), abs(float(ctx.vz[k - 1])))
+    energy = 0.35*0.5*ctx.mass_kg*(v_eff ** 2)
+    if energy <= 1.0e-9:
+        return None
+    return DiscreteStrikeEvent(time_s=at, energy_j=energy,
+                               v_impact_m_s=v_eff, event_role="primary")
+
+
+def _disc_rim_events(ctx, in_c, drive_events) -> None:
+    """Rim strikes from the first touch and from later approach turns."""
+    last_t_ev = -1.0
+    seen = False
+    for k in np.flatnonzero(in_c):
+        at = float(ctx.t_c[k])
+        first_touch = not seen and ctx.load[k] > 0.4
+        seen = True
+        event = _rim_strike(ctx, k, at, first_touch, last_t_ev, drive_events)
+        if event is not None:
+            ctx.events.append(event)
+            last_t_ev = event.time_s
+
+
+def _disc_streams(ctx, r_disc) -> None:
+    """Debounced contact streams referred to the 48 kHz clip."""
+    deb_ld, ctx._ = causal_debounce_sliding_load(
+        ctx.t_c, ctx.load, np.maximum(ctx.rot_v, 0.01*(ctx.ang_w > 1.5)),
+        ctx.gap_arr, hold_tau_s=0.08)
+    live = (_causal_hold_to_48k(
+        ctx.t_c, (deb_ld > 0.02).astype(np.float64), ctx.n_samples) > 0.5)
+    ctx.load_48k = _causal_stream_48k(ctx.t_c, deb_ld, ctx.n_samples, 0.006)
+    travel = np.maximum(ctx.rot_v, 0.012*ctx.ang_w*r_disc)
+    ctx.trav_48k = _causal_stream_48k(ctx.t_c, travel, ctx.n_samples, 0.006)
+    ctx.ang_48k = _causal_stream_48k(ctx.t_c, ctx.ang_w, ctx.n_samples, 0.010)
+    for stream in (ctx.load_48k, ctx.trav_48k, ctx.ang_48k):
+        _mute_outside(stream, live)
+
+
+def _disc_thickness(ctx) -> float:
+    """Authored disc gauge, else the specimen spawn height, else 6 mm."""
+    spawn = ctx.cfg_doc.get("scene", {}).get("specimen", {}).get("spawn", {})
+    return float(ctx.proto.get("disc_thickness_m")
+                 or spawn.get("height", 0.006))
+
+
+def _disc_observation(ctx, r_disc, power):
+    """Observation of the rim precession mechanism."""
+    return ctx.observation(
+        mechanism_kind="heavy_disc_precession",
+        duration_s=ctx.duration_s,
+        n_samples=ctx.n_samples,
+        seed=ctx.seed,
+        primary_material="copper_spring",
+        secondary_material="hardwood",
+        mass_kg=ctx.mass_kg,
+        rolling_radius_m=r_disc,
+        disc_thickness_m=_disc_thickness(ctx),
+        load_n_48k=ctx.load_48k,
+        travel_speed_48k=ctx.trav_48k,
+        angular_speed_48k=ctx.ang_48k,
+        power_w_48k=power,
+        events=ctx.events,
+        provenance_note="disc_precession_rim_contact",
+    )
+
+
 def _stage_disc_spin(ctx):
     """Resolve the heavy precessing disc spin channel."""
-    if ctx.is_disc_spin:
-        r_disc = ctx.spec_radius_m if (ctx.spec_radius_m and ctx.spec_radius_m > 0) else 0.038
-        in_c = ctx.in_win_c & (ctx.load > 0.05)
-        drv_disc_evs = [
-            DiscreteStrikeEvent(time_s=float(ctx.t_d[i]), energy_j=float(ctx.ee_d[i]), event_role="primary")
-            for i in np.flatnonzero(ctx.ee_d > 1.0e-8)
-            if 0.0 <= float(ctx.t_d[i]) < ctx.duration_s
-        ]
-        has_disc_pw = bool(np.any(ctx.pw_d[(ctx.t_d >= 0.0) & (ctx.t_d < ctx.duration_s)] > 1.0e-8))
-        ctx.nz_c = np.flatnonzero(in_c)
-        if len(ctx.nz_c) == 0 and not drv_disc_evs and not has_disc_pw:
-            raise SceneFinished(ctx.observation(
-                mechanism_kind="heavy_disc_precession",
-                duration_s=ctx.duration_s,
-                n_samples=ctx.n_samples,
-                seed=ctx.seed,
-                verified_non_contact=True,
-            ))
-        ctx.events: list[DiscreteStrikeEvent] = list(drv_disc_evs)
-        last_t_ev = -1.0
-        seen_disc_contact = False
-        for ctx.k in range(len(ctx.t_c)):
-            ctx.tk = float(ctx.t_c[ctx.k])
-            if ctx.tk < 0.0 or ctx.tk >= ctx.duration_s:
-                continue
-            if not in_c[ctx.k]:
-                continue
-            first_touch = (not seen_disc_contact) and ctx.load[ctx.k] > 0.4
-            seen_disc_contact = True
-            if ctx.k == 0:
-                continue
-            dv_z = float(ctx.vz[ctx.k] - ctx.vz[ctx.k - 1])
-            approaching = float(ctx.vz[ctx.k - 1]) < -0.02 and dv_z > 0.055
-            if first_touch or (approaching and (ctx.tk - last_t_ev) > max(0.038, 0.45 / max(float(ctx.ang_w[ctx.k]), 2.0))):
-                if not any(abs(e.time_s - ctx.tk) < 0.03 for e in drv_disc_evs):
-                    v_eff = max(abs(dv_z), abs(float(ctx.vz[ctx.k - 1])))
-                    e_rim = 0.35 * 0.5 * ctx.mass_kg * (v_eff ** 2)
-                    if e_rim > 1.0e-9:
-                        ctx.events.append(
-                            DiscreteStrikeEvent(
-                                time_s=ctx.tk,
-                                energy_j=e_rim,
-                                v_impact_m_s=v_eff,
-                                event_role="primary",
-                            )
-                        )
-                        last_t_ev = ctx.tk
-
-        deb_ld, ctx._ = causal_debounce_sliding_load(
-            ctx.t_c, ctx.load, np.maximum(ctx.rot_v, 0.01 * (ctx.ang_w > 1.5)), ctx.gap_arr, hold_tau_s=0.08
-        )
-        act_disc_48k = _causal_hold_to_48k(ctx.t_c, (deb_ld > 0.02).astype(np.float64), ctx.n_samples) > 0.5
-        ctx.load_48k = _causal_one_pole_lp(_causal_hold_to_48k(ctx.t_c, deb_ld, ctx.n_samples), 0.006)
-        ctx.trav_48k = _causal_one_pole_lp(_causal_hold_to_48k(ctx.t_c, np.maximum(ctx.rot_v, 0.012 * ctx.ang_w * r_disc), ctx.n_samples), 0.006)
-        ctx.ang_48k = _causal_one_pole_lp(_causal_hold_to_48k(ctx.t_c, ctx.ang_w, ctx.n_samples), 0.010)
-        ctx.load_48k[~act_disc_48k] = 0.0
-        ctx.trav_48k[~act_disc_48k] = 0.0
-        ctx.ang_48k[~act_disc_48k] = 0.0
-        disc_pw_48k = _causal_hold_to_48k(ctx.t_d, ctx.pw_d, ctx.n_samples) if ctx.has_pw_meter else np.zeros(0, dtype=np.float64)
-        raise SceneFinished(ctx.observation(
-            mechanism_kind="heavy_disc_precession",
-            duration_s=ctx.duration_s,
-            n_samples=ctx.n_samples,
-            seed=ctx.seed,
-            primary_material="copper_spring",
-            secondary_material="hardwood",
-            mass_kg=ctx.mass_kg,
-            rolling_radius_m=r_disc,
-            disc_thickness_m=float(
-                ctx.proto.get("disc_thickness_m")
-                or ctx.cfg_doc.get("scene", {}).get("specimen", {}).get("spawn", {}).get("height", 0.006)
-            ),
-            load_n_48k=ctx.load_48k,
-            travel_speed_48k=ctx.trav_48k,
-            angular_speed_48k=ctx.ang_48k,
-            power_w_48k=disc_pw_48k,
-            events=ctx.events,
-            provenance_note="disc_precession_rim_contact",
-        ))
+    if not ctx.is_disc_spin:
+        return
+    r_disc = (ctx.spec_radius_m
+              if (ctx.spec_radius_m and ctx.spec_radius_m > 0) else 0.038)
+    in_c = ctx.in_win_c & (ctx.load > 0.05)
+    drive_events = _drive_strikes(ctx, "primary")
+    ctx.nz_c = np.flatnonzero(in_c)
+    if _disc_silent(ctx, drive_events):
+        raise SceneFinished(_non_contact_observation(
+            ctx, "heavy_disc_precession"))
+    ctx.events: list[DiscreteStrikeEvent] = list(drive_events)
+    _disc_rim_events(ctx, in_c, drive_events)
+    _disc_streams(ctx, r_disc)
+    raise SceneFinished(_disc_observation(ctx, r_disc, _disc_power(ctx)))
 
 
 def _stage_rolling_curves(ctx):
@@ -168,13 +216,6 @@ def _stage_rolling_curves(ctx):
     ctx.is_rolling = ("roll" in ctx.ch_kinds) or ("slide" not in ctx.ch_kinds and not ctx.spin_contact and bool(np.any(loaded_win)) and (
         float(np.percentile(ctx.rot_v[loaded_win], 75)) > 1.2 * float(np.percentile(ctx.slip_v[loaded_win], 75))
     ))
-    ctx.drv_roll_events: list[DiscreteStrikeEvent] = [
-        DiscreteStrikeEvent(
-            time_s=float(ctx.t_d[i]),
-            energy_j=float(ctx.ee_d[i]),
-            event_role="target_hit",
-        )
-        for i in np.flatnonzero(ctx.ee_d > 1.0e-8)
-        if 0.0 <= float(ctx.t_d[i]) < ctx.duration_s
-    ]
+    ctx.drv_roll_events: list[DiscreteStrikeEvent] = _drive_strikes(
+        ctx, "target_hit")
 

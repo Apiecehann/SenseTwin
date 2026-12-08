@@ -5,6 +5,7 @@ import numpy as np
 
 from ...evidence.materials import config_document
 from ..context import SceneFinished
+from ..setup import _non_contact_observation
 from .f_motion import (
     _install_meter_events,
     _install_release_work,
@@ -113,14 +114,8 @@ def _gate_soft_scene(ctx, traj_activity):
     """Reject a scene with neither driver work nor trajectory activity."""
     if traj_activity or _driver_soft(ctx):
         return
-    obs = ctx.observation(
-        mechanism_kind="soft_deform_fracture",
-        duration_s=ctx.duration_s,
-        n_samples=ctx.n_samples,
-        seed=ctx.seed,
-        verified_non_contact=True,
-    )
-    raise SceneFinished(obs)
+    raise SceneFinished(_non_contact_observation(
+        ctx, "soft_deform_fracture"))
 
 def _install_soft_observation(ctx):
     """Attach the deforming surface to every soft observation."""

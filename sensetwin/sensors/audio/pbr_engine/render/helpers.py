@@ -1,6 +1,7 @@
 """Helpers mechanisms for the acoustic renderer."""
 from __future__ import annotations
 
+import ctypes as C
 import math
 import numpy as np
 from ..core.constants import AIR_IMPEDANCE, SR
@@ -8,6 +9,11 @@ from .constants import _CAPTIVE_RELAXATION_S
 from ..evidence.selectors import contact_pair_names
 from dataclasses import replace
 from ..material.si.catalog import resolve_si_material
+
+
+def _double_ptr(array: np.ndarray):
+    """Address of a contiguous float64 buffer for the native ABI."""
+    return array.ctypes.data_as(C.POINTER(C.c_double))
 
 
 class HelpersMixin:

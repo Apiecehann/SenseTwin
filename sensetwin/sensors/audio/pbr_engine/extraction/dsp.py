@@ -68,3 +68,16 @@ def _causal_lp_from_init(x_48k: np.ndarray, tau_s: float,
     if len(x_48k) == 0 or tau_s <= 0.0:
         return x_48k.copy()
     return init_val + _causal_one_pole_lp(x_48k - init_val, tau_s)
+
+
+def _causal_stream_48k(times_s: np.ndarray, values: np.ndarray,
+                       n_samples: int, tau_s: float) -> np.ndarray:
+    """Zero-order hold to 48 kHz followed by a causal one-pole smoother."""
+    held = _causal_hold_to_48k(times_s, values, n_samples)
+    return _causal_one_pole_lp(held, tau_s)
+
+
+def _mute_outside(stream: np.ndarray, live: np.ndarray) -> np.ndarray:
+    """Zero a stream wherever its contact gate is closed."""
+    stream[~live] = 0.0
+    return stream

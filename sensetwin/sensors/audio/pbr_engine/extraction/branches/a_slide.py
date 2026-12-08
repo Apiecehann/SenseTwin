@@ -53,93 +53,169 @@ def _stage_ridge_impulses(ctx):
     ctx.s_mat = "wood_medium"
 
 
+_SLIDE_PRESETS = (
+    ("is_ridged", ("ridged_scrape", "aluminum", "steel")),
+    ("is_seam", ("seam_cross", "hardwood", "aluminum")),
+    ("is_abrasive", ("abrasive", "mineral_stone", "hardwood")),
+    ("is_soft_wipe", ("soft_wipe", "soft_foam", "porcelain")),
+    ("is_brush", ("brush_sweep", "brush_bristle", "hardwood")),
+    ("is_stylus", ("stylus", "aluminum", "hardwood")),
+    ("is_metal_blade", ("spatula", "aluminum", None)),
+)
+
+
+def _in_clip(ctx, at) -> bool:
+    """Timestamp inside the causal clip window."""
+    return 0.0 <= at < ctx.duration_s
+
+
+def _set_slide_preset(ctx, preset) -> None:
+    """Apply one family's submode and material pair."""
+    ctx.slide_sub, ctx.p_mat = preset[0], preset[1]
+    if preset[2] is not None:
+        ctx.s_mat = preset[2]
+
+
+def _apply_slide_preset(ctx) -> None:
+    """Submode and materials of the first matching slide family."""
+    for flag, preset in _SLIDE_PRESETS:
+        if getattr(ctx, flag):
+            _set_slide_preset(ctx, preset)
+            return
+
+
 def _stage_slide_meter(ctx):
     """Resolve the per-sample slide work meter."""
+    _apply_slide_preset(ctx)
     if ctx.is_ridged:
-        ctx.slide_sub = "ridged_scrape"
-        ctx.p_mat = "aluminum"
-        ctx.s_mat = "steel"
-        # Strictly causal ridge impulse emission: emit each positive impulse packet
-        # on its own timestamp without peeking at k+1 or fabricating a drop at clip end.
-        ridge_channels = [key for key in ctx.cz.files if key.startswith("ridge") and key.endswith("_impulse_n_s")]
-        if ridge_channels and ctx.mass_kg > 0.0:
-            ctx.impulse = sum(np.abs(np.nan_to_num(np.asarray(ctx.cz[key], dtype=np.float64), nan=0.0)) for key in ridge_channels)
-            for ctx.k in range(len(ctx.impulse)):
-                ctx.tk = float(ctx.t_c[ctx.k])
-                if ctx.tk < 0.0 or ctx.tk >= ctx.duration_s:
-                    continue
-                jk = float(ctx.impulse[ctx.k])
-                if jk > 0.0:
-                    ctx.events.append(DiscreteStrikeEvent(ctx.tk, (jk ** 2) / (2.0 * ctx.mass_kg), jk / ctx.mass_kg, event_role="ridge_tooth"))
-        else:
-            # Causal ridge peak confirmation: confirm peak at k when power drops after k-1.
-            for ctx.k in range(2, len(ctx.t_d)):
-                ctx.tk = float(ctx.t_d[ctx.k])
-                if ctx.tk < 0.0 or ctx.tk >= ctx.duration_s:
-                    continue
-                if ctx.pw_d[ctx.k - 1] > ctx.pw_d[ctx.k - 2] and ctx.pw_d[ctx.k - 1] >= ctx.pw_d[ctx.k]:
-                    excess = ctx.pw_d[ctx.k - 1] - 0.5 * (ctx.pw_d[ctx.k - 2] + ctx.pw_d[ctx.k])
-                    ctx.work = excess * 0.5 * max(float(ctx.t_d[ctx.k] - ctx.t_d[ctx.k - 2]), 0.0)
-                    if ctx.work > 0.0:
-                        ctx.events.append(DiscreteStrikeEvent(ctx.tk, float(ctx.work), event_role="ridge_tooth"))
+        ctx.events.extend(_ridge_events(ctx))
     elif ctx.is_seam:
-        ctx.slide_sub = "seam_cross"
-        ctx.p_mat = "hardwood"
-        ctx.s_mat = "aluminum"
-        # Causal seam-crossing detector supporting bidirectional crossings across panel boundaries.
-        seam_cross_times: list[float] = []
-        ctx.seam_side_c: np.ndarray | None = None
-        ctx.support = ctx.bodies.get("support", {})
-        ctx.fraction = seam_fraction(ctx.support, ctx.cz, ctx.b_state[:, :3] if ctx.has_bstate else None)
-        if ctx.fraction is not None:
-            ctx.seam_side_c = (ctx.fraction >= .5).astype(np.int8)
-            for ctx.k in range(1, len(ctx.t_c)):
-                ctx.tk = float(ctx.t_c[ctx.k])
-                if ctx.tk < 0.0 or ctx.tk >= ctx.duration_s or not ctx.active_s[ctx.k]:
-                    continue
-                if ctx.seam_side_c[ctx.k] != ctx.seam_side_c[ctx.k - 1]:
-                    seam_cross_times.append(ctx.tk)
-        if not seam_cross_times and ctx.seam_side_c is None and np.any(ctx.active_s):
-            # Causal online perturbation detector over active sliding samples (no future lookahead).
-            seen_act = 0
-            dv_ema = 0.0
-            for ctx.k in range(1, len(ctx.t_c)):
-                ctx.tk = float(ctx.t_c[ctx.k])
-                if ctx.tk < 0.0 or ctx.tk >= ctx.duration_s or not ctx.active_s[ctx.k]:
-                    continue
-                dv = abs(float(ctx.vz[ctx.k] - ctx.vz[ctx.k - 1])) + 0.5 * abs(float(ctx.vxy[ctx.k] - ctx.vxy[ctx.k - 1]))
-                seen_act += 1
-                if seen_act >= 6 and dv > max(3.5 * dv_ema, 0.03):
-                    seam_cross_times.append(ctx.tk)
-                    break
-                dv_ema = 0.85 * dv_ema + 0.15 * dv if seen_act > 1 else dv
-        for t_sm in seam_cross_times:
-            if 0.0 <= t_sm < ctx.duration_s:
-                ctx.k = np.searchsorted(ctx.t_c, t_sm)
-                panels = seam_panels(ctx.support)
-                ctx.step = abs(panels[0][1][1,2]-panels[1][1][1,2]) if len(panels)==2 else 0.
-                # Work to lift the loaded leading edge is bounded by incident kinetic energy.
-                ctx.energy = min(.5*ctx.mass_kg*ctx.motion_spd[ctx.k]**2,
-                             ctx.deb_load[ctx.k]*ctx.step + .5*ctx.mass_kg*(ctx.vz[ctx.k]-ctx.vz[max(ctx.k-1,0)])**2)
-                if ctx.energy > 0:
-                    ctx.events.append(DiscreteStrikeEvent(t_sm, ctx.energy, event_role="seam_tick"))
-    elif ctx.is_abrasive:
-        ctx.slide_sub = "abrasive"
-        ctx.p_mat = "mineral_stone"
-        ctx.s_mat = "hardwood"
-    elif ctx.is_soft_wipe:
-        ctx.slide_sub = "soft_wipe"
-        ctx.p_mat = "soft_foam"
-        ctx.s_mat = "porcelain"
-    elif ctx.is_brush:
-        ctx.slide_sub = "brush_sweep"
-        ctx.p_mat = "brush_bristle"
-        ctx.s_mat = "hardwood"
-    elif ctx.is_stylus:
-        ctx.slide_sub = "stylus"
-        ctx.p_mat = "aluminum"
-        ctx.s_mat = "hardwood"
-    elif ctx.is_metal_blade:
-        ctx.slide_sub = "spatula"
-        ctx.p_mat = "aluminum"
+        ctx.events.extend(_seam_events(ctx))
 
+
+def _ridge_events(ctx):
+    """Causal ridge impulses, else peak-confirmed work parcels."""
+    channels = [key for key in ctx.cz.files
+                if key.startswith("ridge") and key.endswith("_impulse_n_s")]
+    if channels and ctx.mass_kg > 0.0:
+        return _impulse_ridge_events(ctx, channels)
+    return _peak_ridge_events(ctx)
+
+
+def _impulse_ridge_events(ctx, channels):
+    """Each positive impulse packet is its own tooth strike."""
+    ctx.impulse = sum(
+        np.abs(np.nan_to_num(np.asarray(ctx.cz[key], dtype=np.float64),
+                             nan=0.0))
+        for key in channels)
+    events = []
+    for k in range(len(ctx.impulse)):
+        at = float(ctx.t_c[k])
+        impulse = float(ctx.impulse[k])
+        if impulse > 0.0 and _in_clip(ctx, at):
+            events.append(DiscreteStrikeEvent(
+                at, (impulse**2)/(2.0*ctx.mass_kg), impulse/ctx.mass_kg,
+                event_role="ridge_tooth"))
+    return events
+
+
+def _is_power_peak(ctx, k) -> bool:
+    """The sample before k is a local power maximum."""
+    return ctx.pw_d[k-1] > ctx.pw_d[k-2] and ctx.pw_d[k-1] >= ctx.pw_d[k]
+
+
+def _peak_work(ctx, k) -> float:
+    """Work above the neighbouring samples' mean power."""
+    excess = ctx.pw_d[k-1] - 0.5*(ctx.pw_d[k-2] + ctx.pw_d[k])
+    return excess*0.5*max(float(ctx.t_d[k] - ctx.t_d[k-2]), 0.0)
+
+
+def _peak_ridge_events(ctx):
+    """Ridge peak confirmed at k when the power drops after k-1."""
+    events = []
+    for k in range(2, len(ctx.t_d)):
+        at = float(ctx.t_d[k])
+        if not _in_clip(ctx, at) or not _is_power_peak(ctx, k):
+            continue
+        work = _peak_work(ctx, k)
+        if work > 0.0:
+            events.append(DiscreteStrikeEvent(
+                at, float(work), event_role="ridge_tooth"))
+    return events
+
+
+def _seam_sides(ctx):
+    """Panel side of each sample, if the seam fraction is measurable."""
+    if ctx.fraction is None:
+        return None
+    return (ctx.fraction >= .5).astype(np.int8)
+
+
+def _sliding_seam_sample(ctx, k) -> bool:
+    """Active sliding sample inside the clip window."""
+    return bool(ctx.active_s[k]) and _in_clip(ctx, float(ctx.t_c[k]))
+
+
+def _seam_crossings(ctx):
+    """Samples where the active slide crosses a panel boundary."""
+    sides = ctx.seam_side_c
+    if sides is None:
+        return []
+    return [float(ctx.t_c[k]) for k in range(1, len(ctx.t_c))
+            if _sliding_seam_sample(ctx, k) and sides[k] != sides[k-1]]
+
+
+def _perturbation_crossings(ctx):
+    """First active perturbation above an exponential moving average."""
+    seen = 0
+    dv_ema = 0.0
+    for k in range(1, len(ctx.t_c)):
+        if not _sliding_seam_sample(ctx, k):
+            continue
+        dv = abs(float(ctx.vz[k] - ctx.vz[k-1])) + 0.5*abs(
+            float(ctx.vxy[k] - ctx.vxy[k-1]))
+        seen += 1
+        if seen >= 6 and dv > max(3.5*dv_ema, 0.03):
+            return [float(ctx.t_c[k])]
+        dv_ema = _dv_ema(dv_ema, dv, seen)
+    return []
+
+
+def _dv_ema(previous, dv, seen):
+    """Exponential moving average, seeded by the first sample."""
+    return 0.85*previous + 0.15*dv if seen > 1 else dv
+
+
+def _seam_tick(ctx, at):
+    """Work to lift the loaded leading edge over a panel step."""
+    k = np.searchsorted(ctx.t_c, at)
+    panels = seam_panels(ctx.support)
+    step = (abs(panels[0][1][1, 2] - panels[1][1][1, 2])
+            if len(panels) == 2 else 0.)
+    rise = .5*ctx.mass_kg*(float(ctx.vz[k] - ctx.vz[max(k-1, 0)]))**2
+    energy = min(.5*ctx.mass_kg*float(ctx.motion_spd[k])**2,
+                 ctx.deb_load[k]*step + rise)
+    if energy <= 0.0:
+        return None
+    return DiscreteStrikeEvent(at, energy, event_role="seam_tick")
+
+
+def _crossings(ctx):
+    """Seam crossings, falling back to the online perturbation detector."""
+    crossings = _seam_crossings(ctx)
+    if crossings or ctx.seam_side_c is not None:
+        return crossings
+    if not np.any(ctx.active_s):
+        return []
+    return _perturbation_crossings(ctx)
+
+
+def _seam_events(ctx):
+    """Causal seam crossings, else an online perturbation detector."""
+    ctx.support = ctx.bodies.get("support", {})
+    ctx.fraction = seam_fraction(
+        ctx.support, ctx.cz,
+        ctx.b_state[:, :3] if ctx.has_bstate else None)
+    ctx.seam_side_c = _seam_sides(ctx)
+    ticks = (_seam_tick(ctx, at) for at in _crossings(ctx))
+    return [tick for tick in ticks if tick is not None]

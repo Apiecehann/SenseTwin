@@ -7,7 +7,11 @@ from ...evidence.materials import material_name
 from ...material.si.catalog import resolve_si_material
 
 from ..context import SceneFinished
-from ..dsp import _causal_hold_to_48k, _causal_one_pole_lp
+from ..dsp import (
+    _causal_hold_to_48k,
+    _causal_one_pole_lp,
+    _causal_stream_48k,
+)
 
 
 def _stage_impact_variants(ctx):
@@ -43,7 +47,8 @@ def _stage_impact_variants(ctx):
                 # Relative translational slip velocity against the supporting surface.
                 rel_dp = ctx.dp0 - ctx.dp1
                 ctx.v_tot = np.hypot(rel_dp[:, 0], rel_dp[:, 1])
-            ctx.v_48k = _causal_one_pole_lp(_causal_hold_to_48k(ctx.t_p, ctx.v_tot, ctx.n_samples), 0.005)
+            ctx.v_48k = _causal_stream_48k(
+                ctx.t_p, ctx.v_tot, ctx.n_samples, 0.005)
             ctx.v_48k = np.where(ctx.pw_48k > 1.0e-6, ctx.v_48k, 0.0)
         else:
             ctx.v_48k = ctx.pw_48k / max(ctx.contact_mu * ctx.mass_kg * 9.81, 1.0e-12)
@@ -109,7 +114,7 @@ def _stage_impact_plan(ctx):
         ctx.t_p = np.arange(len(ctx.poses), dtype=np.float64) / ctx.fps_states
         xy = ctx.poses[:, ctx.pose_names.index("support"), :2]
         ctx.v_tot = np.linalg.norm(np.diff(xy, axis=0, prepend=xy[:1]), axis=1) * ctx.fps_states
-        ctx.v_48k = _causal_one_pole_lp(_causal_hold_to_48k(ctx.t_p, ctx.v_tot, ctx.n_samples), 0.005)
+        ctx.v_48k = _causal_stream_48k(ctx.t_p, ctx.v_tot, ctx.n_samples, 0.005)
         ctx.v_48k = np.where(ctx.pw_48k > 1.0e-6, ctx.v_48k, 0.0)
     elif ctx.poses is not None and ctx.poses.shape[1] >= 2:
         ctx.t_p = np.arange(len(ctx.poses), dtype=np.float64) / ctx.fps_states
@@ -122,7 +127,7 @@ def _stage_impact_plan(ctx):
             ctx.v_tot = np.maximum(np.linalg.norm(ctx.dp0, axis=1), np.linalg.norm(ctx.dp1, axis=1))
         else:
             ctx.v_tot = np.linalg.norm(ctx.dp0 - ctx.dp1, axis=1)
-        ctx.v_48k = _causal_one_pole_lp(_causal_hold_to_48k(ctx.t_p, ctx.v_tot, ctx.n_samples), 0.005)
+        ctx.v_48k = _causal_stream_48k(ctx.t_p, ctx.v_tot, ctx.n_samples, 0.005)
         ctx.v_48k = np.where(ctx.pw_48k > 1.0e-6, ctx.v_48k, 0.0)
     else:
         ctx.v_48k = ctx.pw_48k / max(ctx.contact_mu * ctx.mass_kg * 9.81, 1.0e-12)

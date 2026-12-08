@@ -10,6 +10,69 @@ from scipy.ndimage import gaussian_filter1d
 from .catalog import MATERIAL_PRESETS
 from .material_preset import PBRMaterialPreset
 
+_KeywordSpec = tuple[tuple[str, ...], tuple[str, ...], str]
+
+# Ordered keyword fallbacks for free-form material names. The order is the
+# precedence the sequential chain had: the first entry with a keyword hit wins.
+_KEYWORD_PRESETS: tuple[_KeywordSpec, ...] = (
+    (("oil",), (), "heavy_oil"),
+    (("visc", "syrup"), (), "viscous_liquid"),
+    (("milk",), (), "milk_liquid"),
+    (("water", "coffee", "liquid"), (), "water_coffee"),
+    (("cork",), (), "cork"),
+    (("drawer", "runner"), (), "wood_drawer_runner"),
+    (("hinge", "bearing"), (), "lubricated_hinge_bearing"),
+    (("thread", "screw"), (), "metal_screw_thread"),
+    (("mortise", "key", "lock"), (), "brass_mortise_lock"),
+    (("stainless",), (), "stainless_steel"),
+    (("copper", "brass", "spring"), (), "copper_spring"),
+    (("alum", "blade", "spatula"), (), "aluminum"),
+    (("steel", "metal", "pawl", "ratchet"), (), "steel"),
+    (("porcelain",), (), "porcelain"),
+    (("glass", "bottle"), (), "glass"),
+    (("ceram", "bead", "dish"), (), "ceramic"),
+    (("stone", "gravel", "abrasive", "sand"), (), "mineral_stone"),
+    (("phenolic", "resin"), (), "phenolic_sphere"),
+    (("thin shell", "pet"), (), "thin_polymer_shell"),
+    (("adhesive", "tape"), (), "adhesive_tape"),
+    (("velcro", "hook"), (), "velcro_hook_loop"),
+    (("brush", "bristle"), (), "brush_bristle"),
+    (("rope", "braid"), (), "braided_rope"),
+    (("open-cell", "sponge", "cushion"), (), "open_cell_foam"),
+    (("foam", "wipe"), (), "soft_foam"),
+    (("fabric", "cloth", "sheet", "woven", "yarn"), (), "fabric"),
+    (("cardboard",), (), "cardboard"),
+    (("paper",), (), "paper"),
+    (("crisp", "cell interior"), (), "crisp_produce"),
+    (("dough", "viscoelastic", "soft"), ("wood",), "dough_soft"),
+    (("fine_grain", "rice", "wood_soft_2"), (), "fine_grain"),
+    (("sunflower", "seed"), (), "seed_grain"),
+    (("bean", "chickpea", "grain"), (), "bean_grain"),
+    (("thin_wood", "box", "lid"), (), "thin_wood_shell"),
+    (("elastic_rubber",), (), "elastic_rubber"),
+    (("damp", "rubber", "mat"), (), "damped_mat"),
+    (("chute", "track", "plastic"), (), "rigid_chute"),
+    (("hardwood", "block", "board"), (), "hardwood"),
+)
+
+_DEFAULT_PRESET = "wood_medium"
+
+
+def _keyword_hit(key: str, keywords: tuple[str, ...],
+                 exclusions: tuple[str, ...]) -> bool:
+    """Keyword match with the negative filter an entry carries."""
+    if any(word in key for word in exclusions):
+        return False
+    return any(word in key for word in keywords)
+
+
+def _preset_for_keywords(key: str) -> PBRMaterialPreset | None:
+    """First declared preset whose keywords name the material."""
+    for keywords, exclusions, name in _KEYWORD_PRESETS:
+        if _keyword_hit(key, keywords, exclusions):
+            return MATERIAL_PRESETS[name]
+    return None
+
 
 class PBRAcousticLibrary:
     """Resolves SI material tribology presets and laser-scanned ScrapeMaterials `.bytes` strips."""
@@ -39,85 +102,8 @@ class PBRAcousticLibrary:
 
     def get_material(self, key: str) -> PBRMaterialPreset:
         k = key.strip().lower()
-        if k in MATERIAL_PRESETS:
-            return MATERIAL_PRESETS[k]
-        if "oil" in k:
-            return MATERIAL_PRESETS["heavy_oil"]
-        if "visc" in k or "syrup" in k:
-            return MATERIAL_PRESETS["viscous_liquid"]
-        if "milk" in k:
-            return MATERIAL_PRESETS["milk_liquid"]
-        if "water" in k or "coffee" in k or "liquid" in k:
-            return MATERIAL_PRESETS["water_coffee"]
-        if "cork" in k:
-            return MATERIAL_PRESETS["cork"]
-        if "drawer" in k or "runner" in k:
-            return MATERIAL_PRESETS["wood_drawer_runner"]
-        if "hinge" in k or "bearing" in k:
-            return MATERIAL_PRESETS["lubricated_hinge_bearing"]
-        if "thread" in k or "screw" in k:
-            return MATERIAL_PRESETS["metal_screw_thread"]
-        if "mortise" in k or "key" in k or "lock" in k:
-            return MATERIAL_PRESETS["brass_mortise_lock"]
-        if "stainless" in k:
-            return MATERIAL_PRESETS["stainless_steel"]
-        if "copper" in k or "brass" in k or "spring" in k:
-            return MATERIAL_PRESETS["copper_spring"]
-        if "alum" in k or "blade" in k or "spatula" in k:
-            return MATERIAL_PRESETS["aluminum"]
-        if "steel" in k or "metal" in k or "pawl" in k or "ratchet" in k:
-            return MATERIAL_PRESETS["steel"]
-        if "porcelain" in k:
-            return MATERIAL_PRESETS["porcelain"]
-        if "glass" in k or "bottle" in k:
-            return MATERIAL_PRESETS["glass"]
-        if "ceram" in k or "bead" in k or "dish" in k:
-            return MATERIAL_PRESETS["ceramic"]
-        if "stone" in k or "gravel" in k or "abrasive" in k or "sand" in k:
-            return MATERIAL_PRESETS["mineral_stone"]
-        if "phenolic" in k or "resin" in k:
-            return MATERIAL_PRESETS["phenolic_sphere"]
-        if "thin shell" in k or "pet" in k:
-            return MATERIAL_PRESETS["thin_polymer_shell"]
-        if "adhesive" in k or "tape" in k:
-            return MATERIAL_PRESETS["adhesive_tape"]
-        if "velcro" in k or "hook" in k:
-            return MATERIAL_PRESETS["velcro_hook_loop"]
-        if "brush" in k or "bristle" in k:
-            return MATERIAL_PRESETS["brush_bristle"]
-        if "rope" in k or "braid" in k:
-            return MATERIAL_PRESETS["braided_rope"]
-        if "open-cell" in k or "sponge" in k or "cushion" in k:
-            return MATERIAL_PRESETS["open_cell_foam"]
-        if "foam" in k or "wipe" in k:
-            return MATERIAL_PRESETS["soft_foam"]
-        if "fabric" in k or "cloth" in k or "sheet" in k or "woven" in k or "yarn" in k:
-            return MATERIAL_PRESETS["fabric"]
-        if "cardboard" in k:
-            return MATERIAL_PRESETS["cardboard"]
-        if "paper" in k:
-            return MATERIAL_PRESETS["paper"]
-        if "crisp" in k or "cell interior" in k:
-            return MATERIAL_PRESETS["crisp_produce"]
-        if "dough" in k or "viscoelastic" in k or ("soft" in k and "wood" not in k):
-            return MATERIAL_PRESETS["dough_soft"]
-        if "fine_grain" in k or "rice" in k or "wood_soft_2" in k:
-            return MATERIAL_PRESETS["fine_grain"]
-        if "sunflower" in k or "seed" in k:
-            return MATERIAL_PRESETS["seed_grain"]
-        if "bean" in k or "chickpea" in k or "grain" in k:
-            return MATERIAL_PRESETS["bean_grain"]
-        if "thin_wood" in k or "box" in k or "lid" in k:
-            return MATERIAL_PRESETS["thin_wood_shell"]
-        if "elastic_rubber" in k:
-            return MATERIAL_PRESETS["elastic_rubber"]
-        if "damp" in k or "rubber" in k or "mat" in k:
-            return MATERIAL_PRESETS["damped_mat"]
-        if "chute" in k or "track" in k or "plastic" in k:
-            return MATERIAL_PRESETS["rigid_chute"]
-        if "hardwood" in k or "block" in k or "board" in k:
-            return MATERIAL_PRESETS["hardwood"]
-        return MATERIAL_PRESETS["wood_medium"]
+        preset = MATERIAL_PRESETS.get(k) or _preset_for_keywords(k)
+        return preset or MATERIAL_PRESETS[_DEFAULT_PRESET]
 
     def _resolve_scrape_strip_path(self, strip_name: str) -> tuple[str, Path]:
         """Resolve canonical `(actual_key, path)` deterministically; raise FileNotFoundError if directory/strips absent."""

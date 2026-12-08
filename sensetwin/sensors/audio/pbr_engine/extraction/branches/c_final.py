@@ -7,19 +7,16 @@ from ...core.observation import DiscreteStrikeEvent
 from ..context import SceneFinished
 from ..dsp import _causal_hold_to_48k
 from ..evidence_index import _lookup_elastic_release_by_sha
+from ..setup import _seal_observation
+from ..setup import _non_contact_observation
 
 _ITEM_KEYS = {"item_support", "item_z", "item_inside", "lifted"}
 
 
 def _silent_joint(ctx, submode):
-    return ctx.observation(
-        mechanism_kind="joint_lugre_and_seal",
-        joint_submode=submode,
-        duration_s=ctx.duration_s,
-        n_samples=ctx.n_samples,
-        seed=ctx.seed,
-        verified_non_contact=True,
-    )
+    """Joint family that never engaged the mating surface."""
+    return _non_contact_observation(
+        ctx, "joint_lugre_and_seal", joint_submode=submode)
 
 
 def _plug_jaw_loads(ctx):
@@ -66,12 +63,8 @@ def _stage_plug(ctx):
     ctx.slip = np.zeros_like(ctx.t_d)
     _plug_jaw_loads(ctx)
     ctx.work = np.minimum(ctx.pw_d, ctx.contact_mu * ctx.load * abs(ctx.slip))
-    obs = ctx.observation(
-        mechanism_kind="joint_lugre_and_seal",
-        joint_submode="interference_plug",
-        duration_s=ctx.duration_s,
-        n_samples=ctx.n_samples,
-        seed=ctx.seed,
+    obs = _seal_observation(
+        ctx, "interference_plug",
         primary_material="copper_spring",
         secondary_material="steel",
         **ctx.ports,
@@ -201,12 +194,8 @@ def _stage_spring_latch(ctx):
     watts, travel, angular = _spring_travel(ctx)
     limited = np.minimum(watts, ctx.pw_d)
     work = _causal_hold_to_48k(ctx.t_d, limited, ctx.n_samples)
-    obs = ctx.observation(
-        mechanism_kind="joint_lugre_and_seal",
-        joint_submode="spring_latch",
-        duration_s=ctx.duration_s,
-        n_samples=ctx.n_samples,
-        seed=ctx.seed,
+    obs = _seal_observation(
+        ctx, "spring_latch",
         primary_material="copper_spring",
         secondary_material="steel",
         **ctx.ports,

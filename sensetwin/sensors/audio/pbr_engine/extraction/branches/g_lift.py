@@ -5,6 +5,7 @@ import numpy as np
 
 from ..context import SceneFinished
 from ..dsp import _causal_hold_to_48k, _causal_one_pole_lp
+from ..setup import _non_contact_observation
 from ...core.observation import DiscreteStrikeEvent
 
 _FRAME_DT = 1.0 / 30.0
@@ -55,18 +56,11 @@ def _breach_signal(outside, carried):
 
 def _submerged_observation(ctx):
     """Silent submersion: the film never breaches the free surface."""
-    return ctx.observation(
-        mechanism_kind="fluid_basin_stir",
-        fluid_submode="viscous_lift",
-        duration_s=ctx.duration_s,
-        n_samples=ctx.n_samples,
-        seed=ctx.seed,
-        verified_non_contact=True,
-        primary_material="water_coffee",
-        secondary_material="ceramic",
+    return _non_contact_observation(
+        ctx, "fluid_basin_stir", fluid_submode="viscous_lift",
+        primary_material="water_coffee", secondary_material="ceramic",
         viscosity_cst=ctx.visc_cst,
-        provenance_note="submerged_non_breach_silent",
-    )
+        provenance_note="submerged_non_breach_silent")
 
 
 def _saucer_emergence(ctx, has_events):

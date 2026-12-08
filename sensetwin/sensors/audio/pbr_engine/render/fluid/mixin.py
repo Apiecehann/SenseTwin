@@ -15,6 +15,64 @@ from ...material.si.catalog import resolve_si_material
 from scipy.signal import sosfilt
 
 from .basin import FluidBasinMixin
+from ..helpers import _double_ptr
+
+
+def _fluid_shape(arr, name: str) -> np.ndarray:
+    """1-D float64 view of a per-sample native input."""
+    a = np.asarray(arr, dtype=np.float64)
+    if a.ndim != 1:
+        raise ValueError(
+            f"Fluid buffer {name!r} must be 1D, got shape {a.shape}")
+    return a
+
+
+def _fluid_check_length(a: np.ndarray, name: str, n: int) -> None:
+    """Reject a non-empty channel that cannot describe the requested span."""
+    if len(a) != n:
+        raise ValueError(
+            f"Fluid buffer {name!r} length {len(a)} does not match "
+            f"n_samples={n}")
+    if not np.all(np.isfinite(a)):
+        raise ValueError(f"Fluid buffer {name!r} contains non-finite values")
+
+
+def _fluid_buffer(arr, name: str, n: int) -> np.ndarray:
+    """Native buffer, zero-filled when the source channel is empty."""
+    a = _fluid_shape(arr, name)
+    if len(a) == 0:
+        return np.zeros(n, dtype=np.float64)
+    _fluid_check_length(a, name, n)
+    return np.ascontiguousarray(a, dtype=np.float64)
+
+
+def _fluid_buffers(power_w, aux_power_w, flow_mod, bubble_rate_hz,
+                   fill_fraction, n: int) -> tuple:
+    """The five per-sample native input buffers in ABI order."""
+    sources = ((power_w, "power_w"), (aux_power_w, "aux_power_w"),
+               (flow_mod, "flow_mod"), (bubble_rate_hz, "bubble_rate_hz"),
+               (fill_fraction, "fill_fraction"))
+    return tuple(_fluid_buffer(arr, name, n) for arr, name in sources)
+
+
+def _droplet_pointers(droplet_events, n: int) -> tuple:
+    """Time-sorted droplet tuples as ctypes pointers (null when none)."""
+    valid = [
+        (float(d[0]), float(d[1]), float(d[2]))
+        for d in droplet_events
+        if math.isfinite(d[0]) and math.isfinite(d[1])
+        and math.isfinite(d[2]) and 0.0 <= float(d[0]) < n/float(SR)
+    ]
+    if not valid:
+        null = C.POINTER(C.c_double)()
+        return null, null, null, 0
+    # Stable-sort by event time so earlier unsorted entries never block or
+    # delay a later drop.
+    valid.sort(key=lambda d: d[0])
+    arrays = [np.ascontiguousarray([d[i] for d in valid], dtype=np.float64)
+              for i in range(3)]
+    times, radii, amplitudes = (_double_ptr(a) for a in arrays)
+    return times, radii, amplitudes, len(valid)
 
 
 class FluidMixin(FluidBasinMixin):
@@ -44,51 +102,16 @@ class FluidMixin(FluidBasinMixin):
         if n <= 0:
             return np.zeros(0, dtype=np.float64)
 
-        def _req_buf(arr: np.ndarray, name: str) -> np.ndarray:
-            a = np.asarray(arr, dtype=np.float64)
-            if a.ndim != 1:
-                raise ValueError(f"Fluid buffer {name!r} must be 1D, got shape {a.shape}")
-            if len(a) == 0:
-                return np.zeros(n, dtype=np.float64)
-            if len(a) != n:
-                raise ValueError(f"Fluid buffer {name!r} length {len(a)} does not match n_samples={n}")
-            if not np.all(np.isfinite(a)):
-                raise ValueError(f"Fluid buffer {name!r} contains non-finite values")
-            return np.ascontiguousarray(a, dtype=np.float64)
-
-        pw = _req_buf(power_w, "power_w")
-        apw = _req_buf(aux_power_w, "aux_power_w")
-        mod = _req_buf(flow_mod, "flow_mod")
-        brate = _req_buf(bubble_rate_hz, "bubble_rate_hz")
-        ffrac = _req_buf(fill_fraction, "fill_fraction")
+        pw, apw, mod, brate, ffrac = _fluid_buffers(
+            power_w, aux_power_w, flow_mod, bubble_rate_hz, fill_fraction, n)
         out = np.zeros(n, dtype=np.float64)
-
-        # Stable-sort droplet tuples by event time so earlier unsorted entries never block/delay later drops.
-        valid_drops = [
-            (float(d[0]), float(d[1]), float(d[2]))
-            for d in droplet_events
-            if math.isfinite(d[0]) and math.isfinite(d[1]) and math.isfinite(d[2]) and 0.0 <= float(d[0]) < n / float(SR)
-        ]
-        valid_drops.sort(key=lambda d: d[0])
-        n_drops = len(valid_drops)
-        if n_drops > 0:
-            d_t = np.ascontiguousarray([d[0] for d in valid_drops], dtype=np.float64)
-            d_r = np.ascontiguousarray([d[1] for d in valid_drops], dtype=np.float64)
-            d_a = np.ascontiguousarray([d[2] for d in valid_drops], dtype=np.float64)
-            p_dt = d_t.ctypes.data_as(C.POINTER(C.c_double))
-            p_dr = d_r.ctypes.data_as(C.POINTER(C.c_double))
-            p_da = d_a.ctypes.data_as(C.POINTER(C.c_double))
-        else:
-            p_dt = C.POINTER(C.c_double)()
-            p_dr = C.POINTER(C.c_double)()
-            p_da = C.POINTER(C.c_double)()
-
+        d_t, d_r, d_a, n_drops = _droplet_pointers(droplet_events, n)
         rc = self.sdt_so.sdt_pbr_render_fluid_stir(
-            pw.ctypes.data_as(C.POINTER(C.c_double)),
-            apw.ctypes.data_as(C.POINTER(C.c_double)),
-            mod.ctypes.data_as(C.POINTER(C.c_double)),
-            brate.ctypes.data_as(C.POINTER(C.c_double)),
-            ffrac.ctypes.data_as(C.POINTER(C.c_double)),
+            _double_ptr(pw),
+            _double_ptr(apw),
+            _double_ptr(mod),
+            _double_ptr(brate),
+            _double_ptr(ffrac),
             C.c_double(min_r),
             C.c_double(max_r),
             C.c_double(exp_r),
@@ -100,17 +123,18 @@ class FluidMixin(FluidBasinMixin):
             C.c_double(cup_r_m),
             C.c_double(cup_q),
             C.c_double(cup_mix),
-            p_dt,
-            p_dr,
-            p_da,
+            d_t,
+            d_r,
+            d_a,
             C.c_int(n_drops),
             C.c_uint64(seed),
             C.c_double(float(SR)),
-            out.ctypes.data_as(C.POINTER(C.c_double)),
+            _double_ptr(out),
             C.c_int(n),
         )
         if rc != 0:
-            raise RuntimeError(f"sdt_pbr_render_fluid_stir failed with code {rc}")
+            raise RuntimeError(
+                f"sdt_pbr_render_fluid_stir failed with code {rc}")
         return out
 
     @staticmethod

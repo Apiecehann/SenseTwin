@@ -6,6 +6,7 @@ import numpy as np
 from ...core.observation import DiscreteStrikeEvent
 from ...evidence.vessels import receiver_floor_dims
 from ..context import SceneFinished
+from ..setup import _non_contact_observation
 from .g_lift import _stage_liquid_lift
 
 
@@ -25,16 +26,10 @@ def _is_aerial(ctx):
 
 
 def _aerial_observation(ctx):
-    return ctx.observation(
-        mechanism_kind="fluid_basin_stir",
-        duration_s=ctx.duration_s,
-        n_samples=ctx.n_samples,
-        seed=ctx.seed,
-        verified_non_contact=True,
-        primary_material="water_coffee",
+    return _non_contact_observation(
+        ctx, "fluid_basin_stir", primary_material="water_coffee",
         secondary_material="ceramic",
-        provenance_note="verified_aerial_non_contact",
-    )
+        provenance_note="verified_aerial_non_contact")
 
 
 def _classify_fluid_mode(ctx):

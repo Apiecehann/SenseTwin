@@ -10,6 +10,7 @@ from ..contact_meter import _partition_contact_meter, _release_contact_work
 from ..context import SceneFinished
 from ..dsp import _causal_hold_to_48k, _causal_one_pole_lp
 from ..regex import SR
+from ..setup import _non_contact_observation
 
 
 def _primary_events(ctx):
@@ -209,14 +210,8 @@ def _stage_rigid_finalize(ctx):
     in_window = (ctx.t_d >= 0.0) & (ctx.t_d < ctx.duration_s)
     has_slide_pw = bool(np.any(ctx.pw_d[in_window] > 1.0e-8))
     if not np.any(ctx.active_s) and not ctx.events and not has_slide_pw:
-        obs = ctx.observation(
-            mechanism_kind="planar_guided_slide",
-            duration_s=ctx.duration_s,
-            n_samples=ctx.n_samples,
-            seed=ctx.seed,
-            verified_non_contact=True,
-        )
-        raise SceneFinished(obs)
+        raise SceneFinished(_non_contact_observation(
+            ctx, "planar_guided_slide"))
     act_s_48k = _slide_envelopes(ctx)
     seam_state = _seam_state(ctx)
     slide_pw = _slide_power(ctx, act_s_48k)

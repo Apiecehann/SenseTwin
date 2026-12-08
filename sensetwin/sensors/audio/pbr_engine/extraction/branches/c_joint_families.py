@@ -11,7 +11,13 @@ from ...material.si.catalog import resolve_si_material
 
 from ..context import SceneFinished
 from ..contact_meter import _partition_contact_meter
-from ..dsp import _causal_hold_to_48k, _causal_one_pole_lp, _causal_zoh_at
+from ..setup import _non_contact_observation, _seal_observation
+from ..dsp import (
+    _causal_hold_to_48k,
+    _causal_one_pole_lp,
+    _causal_stream_48k,
+    _causal_zoh_at,
+)
 from ..kinematics import _joint_linear_velocity, _keyway_kinematics
 from ...core.observation import DiscreteStrikeEvent
 
@@ -32,9 +38,10 @@ def _finish_thread(ctx, in_win_j, jm):
     slip_resolution = .0004
     act_tw = in_win_j & (abs(linear) > slip_resolution)
     if not np.any(act_tw) and not ctx.has_drv_activity:
-        raise SceneFinished(ctx.observation(mechanism_kind="joint_lugre_and_seal", joint_submode="screw_thread", duration_s=ctx.duration_s, n_samples=ctx.n_samples, seed=ctx.seed, verified_non_contact=True))
+        raise SceneFinished(_non_contact_observation(
+            ctx, "joint_lugre_and_seal", joint_submode="screw_thread"))
     v_tang_signed = linear*act_tw
-    vs_48k = _causal_one_pole_lp(_causal_hold_to_48k(ctx.t_j, v_tang_signed, ctx.n_samples), 0.006)
+    vs_48k = _causal_stream_48k(ctx.t_j, v_tang_signed, ctx.n_samples, 0.006)
     active_48k = _causal_hold_to_48k(ctx.t_j, act_tw.astype(np.float64), ctx.n_samples) > 0.5
     vs_48k[~active_48k] = 0.0
     # Keep the meter as the energy drive. The speed resolution
@@ -69,12 +76,8 @@ def _finish_thread(ctx, in_win_j, jm):
         thread_power, ctx.events = _partition_contact_meter(ctx.held_pw_j, ctx.events, .006)
     product = (ctx.proto.get("coefficient_changes") or {}).get("approved_product_geometry") or {}
     pitch = ctx._finite_num(jm.get("pitch_m", product.get("pitch_m", ctx.proto.get("pitch_m"))))
-    raise SceneFinished(ctx.observation(
-        mechanism_kind="joint_lugre_and_seal",
-        joint_submode="screw_thread",
-        duration_s=ctx.duration_s,
-        n_samples=ctx.n_samples,
-        seed=ctx.seed,
+    raise SceneFinished(_seal_observation(
+        ctx, "screw_thread",
         joint_radius_m=ctx.radius, thread_pitch_m=max(0., pitch or 0.),
         primary_material="metal_screw_thread",
         secondary_material="copper_spring",
@@ -133,13 +136,9 @@ def _finish_keyway(ctx, in_win_j, jm):
             ctx.requests.append(DiscreteStrikeEvent(float(ctx.t_j[ctx.k]), min(ctx.stored+cam_work, supplied),
                                                 event_role="detent_release"))
     pw_mortise_48k, ctx.events = _partition_contact_meter(friction, ctx.requests, .010)
-    raise SceneFinished(ctx.observation(
-        mechanism_kind="joint_lugre_and_seal",
-        joint_submode="mortise_lock",
+    raise SceneFinished(_seal_observation(
+        ctx, "mortise_lock",
         joint_radius_m=ctx.radius,
-        duration_s=ctx.duration_s,
-        n_samples=ctx.n_samples,
-        seed=ctx.seed,
         primary_material="brass_mortise_lock",
         secondary_material="steel",
         load_n_48k=fn_48k,
@@ -159,7 +158,8 @@ def _finish_hinge(ctx, in_win_j, jm):
     else:
         act_h = in_win_j & (ctx.sv > 1.0e-4)
     if not np.any(act_h) and not ctx.has_drv_activity:
-        raise SceneFinished(ctx.observation(mechanism_kind="joint_lugre_and_seal", joint_submode="hinge", duration_s=ctx.duration_s, n_samples=ctx.n_samples, seed=ctx.seed, verified_non_contact=True))
+        raise SceneFinished(_non_contact_observation(
+            ctx, "joint_lugre_and_seal", joint_submode="hinge"))
     bearing = resolve_si_material("lubricated_hinge_bearing")
     ctx.radius = jm.get("radius_m") or bearing_radius(ctx.bodies.get("hinge", {}), ctx.mass_kg, bearing)
     speed_signed = _causal_hold_to_48k(ctx.t_j, _joint_linear_velocity(ctx.sv_signed, jm.get("unit", "rad/s"), ctx.radius)*act_h, ctx.n_samples)
@@ -180,9 +180,8 @@ def _finish_hinge(ctx, in_win_j, jm):
     else:
         traction_h = np.abs(speed_signed) * ctx.contact_mu
         fn_h_48k = np.minimum(ctx.mass_kg*9.81, np.divide(pw_h_48k, traction_h, out=np.zeros_like(traction_h), where=active_h & (traction_h > 0.0)))
-    raise SceneFinished(ctx.observation(
-        "joint_lugre_and_seal", ctx.duration_s, ctx.n_samples, ctx.seed,
-        joint_submode="hinge",
+    raise SceneFinished(_seal_observation(
+        ctx, "hinge",
         joint_radius_m=ctx.radius,
         primary_material=bearing.name,
         secondary_material=bearing.name,

@@ -76,6 +76,110 @@ def _expand_channel(arr: np.ndarray, n: int) -> np.ndarray:
     return out
 
 
+_DuckWindow = tuple[float, float, float]
+
+# Protected windows (before, after, factor) around discrete dry events, so the
+# neural texture never leaks energy into a sample the physical layer owns.
+_DUCK_WINDOWS: tuple[tuple[tuple[str, ...], _DuckWindow], ...] = (
+    (("set_down", "dry_chute_grain"), (0.020, 0.120, 0.0)),
+    (("wall_graze", "basin_hit"), (0.030, 0.055, 0.0)),
+    (("water_slap",), (0.004, 0.014, 0.45)),
+)
+
+
+def _relative_db(base_db: float, obs: CausalSceneObservation) -> float:
+    """Supplement level, a little quieter through a grain bed."""
+    if obs.mechanism_kind == "granular_flow":
+        return base_db - 2.0
+    return base_db
+
+
+def _blendable(obs: CausalSceneObservation, n: int) -> bool:
+    """A non-empty physical clip that the supplement contract covers."""
+    return n > 0 and _is_fluid_supplement_eligible(obs)
+
+
+def _rms(values: np.ndarray) -> float:
+    """Root-mean-square of a selected window; zero for an empty selection."""
+    if np.size(values) == 0:
+        return 0.0
+    return float(np.sqrt(np.mean(values ** 2)))
+
+
+def _submerged_mask(obs: CausalSceneObservation, n: int) -> np.ndarray:
+    """Wet sample mask clipped or padded to the physical track length."""
+    mask = np.zeros(n, dtype=bool)
+    m_len = min(n, len(obs.submerged_mask_48k))
+    mask[:m_len] = np.asarray(obs.submerged_mask_48k[:m_len], dtype=bool)
+    return mask
+
+
+def _duck_window(role: str | None) -> _DuckWindow | None:
+    """Protected window carried by a discrete event role."""
+    for roles, window in _DUCK_WINDOWS:
+        if role in roles:
+            return window
+    return None
+
+
+def _soften(duck: np.ndarray, at: int, before: float, after: float, n: int,
+            factor: float) -> None:
+    """Scale one protected window around a discrete event."""
+    start = max(0, at - int(before * SR))
+    stop = min(n, at + int(after * SR))
+    duck[start:stop] *= factor
+
+
+def _duck_events(duck: np.ndarray, obs: CausalSceneObservation,
+                 n: int) -> None:
+    """Zero or soften the texture around protected discrete events."""
+    for ev in obs.events:
+        window = _duck_window(ev.event_role)
+        if window is None:
+            continue
+        before, after, factor = window
+        _soften(duck, int(round(ev.time_s * SR)), before, after, n, factor)
+
+
+def _duck_droplets(duck: np.ndarray, obs: CausalSceneObservation,
+                   n: int) -> None:
+    """Droplet impacts own a short window before the texture resumes."""
+    if obs.mechanism_kind == "granular_flow":
+        before, after, factor = 0.006, 0.022, 0.35
+    else:
+        before, after, factor = 0.015, 0.060, 0.0
+    for t_dr, _, _ in obs.droplet_events:
+        _soften(duck, int(round(t_dr * SR)), before, after, n, factor)
+
+
+def _submerged_gate(obs: CausalSceneObservation, n: int):
+    """Flow gate, ducking mask and wet window; None when nothing is wet."""
+    pw_main = _expand_channel(obs.power_w_48k, n)
+    pw_aux = _expand_channel(obs.aux_power_w_48k, n)
+    if float(np.max(pw_main)) <= 1.0e-8 and float(np.max(pw_aux)) <= 1.0e-8:
+        return None
+    sub_mask = _submerged_mask(obs, n)
+    if not np.any(sub_mask):
+        return None
+    flow = np.maximum(pw_main, 0.0) + 0.55 * np.maximum(pw_aux, 0.0)
+    base_gate = np.where(sub_mask, np.sqrt(flow / (flow + 0.018)), 0.0)
+    duck = np.ones(n, dtype=np.float64)
+    _duck_droplets(duck, obs, n)
+    _duck_events(duck, obs, n)
+    wet_active = sub_mask & (duck > 0.0) & (base_gate > 0.0)
+    if not np.any(wet_active):
+        return None
+    return base_gate, duck, wet_active
+
+
+def _limited_mix(wet_mix: np.ndarray, rms_phys_wet: float) -> np.ndarray:
+    """Match the wet window RMS and soft-limit it to the physical ceiling."""
+    rms_mix = _rms(wet_mix)
+    if rms_mix > rms_phys_wet > 1.0e-12:
+        wet_mix = wet_mix * (rms_phys_wet / rms_mix)
+    return 0.95 * np.tanh(wet_mix / 0.95)
+
+
 class WorldSonusFluidSupplement:
     """Blends controlled neural fluid micro-texture onto a 48 kHz physical fluid or water-plunge track."""
 
@@ -84,6 +188,24 @@ class WorldSonusFluidSupplement:
         self._hp_sos = butter(3, 260.0, btype="high", fs=SR, output="sos")
         self._lp_sos = butter(2, 6800.0, btype="low", fs=SR, output="sos")
 
+    def _filtered_texture(self, neural_raw_48k: np.ndarray,
+                          n: int) -> np.ndarray:
+        """Band-limit the neural texture to the audible macro-flow band."""
+        neu = _expand_channel(neural_raw_48k, n)
+        return sosfilt(self._lp_sos, sosfilt(self._hp_sos, neu))
+
+    def _wet_levels(self, phys: np.ndarray, neural_raw_48k: np.ndarray,
+                    n: int, base_gate: np.ndarray, wet_active: np.ndarray):
+        """Gated texture and both wet RMS values; None when either is silent."""
+        rms_phys = _rms(phys[wet_active])
+        gated = self._filtered_texture(neural_raw_48k, n) * base_gate
+        rms_tex = _rms(gated[wet_active])
+        if rms_phys < 1.0e-8 or rms_tex < 1.0e-9:
+            return None, 0.0, 0.0
+        cap = 2.8 * rms_tex
+        gated = cap * np.tanh(gated / max(cap, 1.0e-9))
+        return gated, rms_phys, _rms(gated[wet_active])
+
     def blend(
         self,
         phys_mono_48k: np.ndarray,
@@ -91,77 +213,27 @@ class WorldSonusFluidSupplement:
         obs: CausalSceneObservation,
     ) -> np.ndarray:
         n = len(phys_mono_48k)
-        if n == 0 or not _is_fluid_supplement_eligible(obs):
+        if not _blendable(obs, n):
             return phys_mono_48k.copy()
 
-        pw_main = _expand_channel(obs.power_w_48k, n)
-        pw_aux = _expand_channel(obs.aux_power_w_48k, n)
-        if float(np.max(pw_main)) <= 1.0e-8 and float(np.max(pw_aux)) <= 1.0e-8:
+        gate = _submerged_gate(obs, n)
+        if gate is None:
             return phys_mono_48k.copy()
-
-        sub_mask = np.zeros(n, dtype=bool)
-        m_len = min(n, len(obs.submerged_mask_48k))
-        sub_mask[:m_len] = np.asarray(obs.submerged_mask_48k[:m_len], dtype=bool)
-        if not np.any(sub_mask):
-            return phys_mono_48k.copy()
+        base_gate, duck, wet_active = gate
 
         phys = phys_mono_48k.astype(np.float64, copy=True)
-
-        pw = np.maximum(pw_main, 0.0) + 0.55 * np.maximum(pw_aux, 0.0)
-        base_gate = np.where(sub_mask, np.sqrt(pw / (pw + 0.018)), 0.0)
-
-        # Compute discrete event ducking mask FIRST so protected dry windows (duck == 0)
-        # NEVER leak dry impact energy into wet texture RMS calibration!
-        duck = np.ones(n, dtype=np.float64)
-        for t_dr, _, _ in obs.droplet_events:
-            k_dr = int(round(t_dr * SR))
-            if obs.mechanism_kind == "granular_flow":
-                duck[max(0, k_dr - int(0.006 * SR)) : min(n, k_dr + int(0.022 * SR))] *= 0.35
-            else:
-                duck[max(0, k_dr - int(0.015 * SR)) : min(n, k_dr + int(0.060 * SR))] = 0.0
-        for ev in obs.events:
-            k_ev = int(round(ev.time_s * SR))
-            if ev.event_role in ("set_down", "dry_chute_grain"):
-                duck[max(0, k_ev - int(0.020 * SR)) : min(n, k_ev + int(0.120 * SR))] = 0.0
-            elif ev.event_role in ("wall_graze", "basin_hit"):
-                duck[max(0, k_ev - int(0.030 * SR)) : min(n, k_ev + int(0.055 * SR))] = 0.0
-            elif ev.event_role == "water_slap":
-                duck[max(0, k_ev - int(0.004 * SR)) : min(n, k_ev + int(0.014 * SR))] *= 0.45
-
-        wet_active = sub_mask & (duck > 0.0) & (base_gate > 0.0)
-        if not np.any(wet_active):
+        gated, rms_phys_wet, rms_tex_wet = self._wet_levels(
+            phys, neural_raw_48k, n, base_gate, wet_active)
+        if gated is None:
             return phys_mono_48k.copy()
+        # Calibrate on wet_active BEFORE the partial duck factors, so ducking
+        # attenuates texture honestly and protected windows contribute nothing.
+        rel_db = _relative_db(self.supplement_rel_db, obs)
+        ratio = 10.0 ** (rel_db / 20.0) * rms_phys_wet / max(rms_tex_wet, 1e-12)
+        wet = phys[wet_active] + (gated * ratio * duck)[wet_active]
+        wet_mix = _limited_mix(wet, rms_phys_wet)
 
-        rms_phys_wet = float(np.sqrt(np.mean(phys[wet_active] ** 2)))
-        if rms_phys_wet < 1.0e-8:
-            return phys_mono_48k.copy()
-
-        neu = _expand_channel(neural_raw_48k, n)
-        neu_tex = sosfilt(self._hp_sos, neu)
-        neu_tex = sosfilt(self._lp_sos, neu_tex)
-
-        # Calibrate texture RMS on wet_active BEFORE multiplying by partial ducking (0.35/0.45),
-        # so ducking attenuates texture honestly while protected dry windows contribute zero energy.
-        neu_gated = neu_tex * base_gate
-        rms_tex_wet = float(np.sqrt(np.mean(neu_gated[wet_active] ** 2)))
-        if rms_tex_wet < 1.0e-9:
-            return phys_mono_48k.copy()
-        cap = 2.8 * rms_tex_wet
-        neu_gated = cap * np.tanh(neu_gated / max(cap, 1.0e-9))
-        rms_tex_wet = float(np.sqrt(np.mean(neu_gated[wet_active] ** 2)))
-
-        rel_db = self.supplement_rel_db - (2.0 if obs.mechanism_kind == "granular_flow" else 0.0)
-        lin_ratio = 10.0 ** (rel_db / 20.0)
-        scaled_tex = neu_gated * (lin_ratio * rms_phys_wet / max(rms_tex_wet, 1.0e-12))
-        scaled_tex *= duck
-
-        # Wet-only blend and soft limiting: dry / fully ducked samples remain bit-for-bit identical (preserving dtype!).
-        wet_mix = phys[wet_active] + scaled_tex[wet_active]
-        rms_wet_mix = float(np.sqrt(np.mean(wet_mix ** 2)))
-        if rms_wet_mix > rms_phys_wet > 1.0e-12:
-            wet_mix = wet_mix * (rms_phys_wet / rms_wet_mix)
-        wet_mix = 0.95 * np.tanh(wet_mix / 0.95)
-
+        # Dry and fully ducked samples stay bit-for-bit identical to the input.
         out = phys_mono_48k.copy()
         out[wet_active] = wet_mix.astype(phys_mono_48k.dtype)
         return out

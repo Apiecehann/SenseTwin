@@ -19,7 +19,8 @@ from .branches.a import (
     _stage_driver_window,
     _stage_rolling_curves,
 )
-from .branches.a_roll import _stage_rolling_motion, _stage_slide_kinematics
+from .branches.a_roll import _stage_rolling_motion
+from .branches.a_roll_planar import _stage_slide_kinematics
 from .branches.a_slide import _stage_ridge_impulses, _stage_slide_meter
 from .branches.a_final import _stage_rigid_finalize
 from .branches.b import _stage_branch_gates, _stage_event_document
