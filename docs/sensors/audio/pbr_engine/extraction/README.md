@@ -39,4 +39,5 @@ Incoming: the public `layer1_extractor` facade and WorldSonus scripts. Outgoing:
 ## Documents
 
 - [Engine architecture](../README.md)
+- [Extraction physics](physics.md)
 - [Core observation contract](../core/README.md)

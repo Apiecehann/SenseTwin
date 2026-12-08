@@ -77,6 +77,8 @@ flowchart TD
 | `supplement.py` | Controlled WorldSonus neural fluid texture blended onto a physical track. | This page |
 | `native/` | The single C ABI of the principled impact kernel and the optional SDT voices. | This page |
 
+The formulas behind the physical models are recorded next to the code that owns them: [contact and modal formulas](core/physics.md), [physics models](physics/physics.md), [rendering physics](render/physics.md) and [extraction physics](extraction/physics.md).
+
 ## Dependency direction
 
 | From \ To | core | material | evidence | physics | extraction | render |

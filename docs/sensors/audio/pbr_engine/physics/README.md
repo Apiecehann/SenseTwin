@@ -40,4 +40,5 @@ Incoming: render compiles plans from an observation. Outgoing: core, material.
 ## Documents
 
 - [Engine architecture](../README.md)
+- [Physical models](physics.md)
 - [Render](../render/README.md)

@@ -51,4 +51,5 @@ Incoming: the public `layer3_renderer` facade and WorldSonus scripts. Outgoing: 
 ## Documents
 
 - [Engine architecture](../README.md)
+- [Rendering physics](physics.md)
 - [Regression baseline](../regression.md)

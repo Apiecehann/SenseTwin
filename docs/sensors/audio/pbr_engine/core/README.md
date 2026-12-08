@@ -41,4 +41,5 @@ Incoming: every engine module. Outgoing: none.
 ## Documents
 
 - [Engine architecture](../README.md)
+- [Contact and modal formulas](physics.md)
 - [Extraction](../extraction/README.md) · [Physics](../physics/README.md) · [Render](../render/README.md)

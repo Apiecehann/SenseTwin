@@ -266,7 +266,9 @@ def test_import_breadth_budget():
     budgets = {
         "render.soft": 50,
         "extraction.granular.solver": 40,
-        "physics.impact.plan": 35,
+        # The plan orchestrator reaches contact law, radiation and assembly
+        # steps; the split added two internal helper modules.
+        "physics.impact.plan": 40,
         "evidence.apply": 30,
     }
     observed = {module: _import_breadth(module) for module in budgets}

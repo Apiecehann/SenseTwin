@@ -25,7 +25,7 @@ from .plate import (
     plate_work_fraction,
 )
 
-from .rail_modes import _rail_resonator
+from .rail_model import _rail_resonator
 from .quadrature import weighted_inner
 
 def _wall_resonator(mat, geom, points, table, damping_scale):
