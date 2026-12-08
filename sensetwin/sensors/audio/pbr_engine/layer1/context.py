@@ -27,3 +27,4 @@ class SceneContext:
     duration_s: float
     files: Any
     drv: Any
+    audit_geometry: bool = False

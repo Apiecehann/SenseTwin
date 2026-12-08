@@ -53,7 +53,8 @@ from .branch_g_vessel import _stage_shake_and_slosh, _stage_vessel_geometry
 from .branch_g_pour import _stage_pour_and_stir
 
 
-def _extract_scene(row, resources, duration_s, files, drv):
+def _extract_scene(row, resources, duration_s, files, drv,
+                   audit_geometry=False):
     """Run the scene extraction stages over a shared context."""
     ctx = SceneContext(
         row=row,
@@ -61,6 +62,7 @@ def _extract_scene(row, resources, duration_s, files, drv):
         duration_s=duration_s,
         files=files,
         drv=drv,
+        audit_geometry=audit_geometry,
     )
     try:
         _stage_prelude(ctx)

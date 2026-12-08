@@ -137,3 +137,9 @@ class CausalSceneObservation:
     spring_damping_ns_m: float | None = None
     spring_moving_mass_kg: float | None = None
     spring_face_dims_m: tuple[float, float, float] | None = None
+
+    # Geometry provenance: how each contact body's shape was resolved.
+    primary_shape_source: str = ""
+    secondary_shape_source: str = ""
+    audit_geometry: bool = False
+    geometry_audit: tuple[str, ...] = ()

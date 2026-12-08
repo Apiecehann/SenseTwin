@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import math
 import re
+from ..geometry_warnings import (audit_declared_shape, declare_shape,
+                                 record_geometry_audit)
 from ..si_materials import resolve_si_material
 
 from .assets import _infer_solid_mass_kg, _modal_dims_for_shape
@@ -20,6 +22,7 @@ def apply_scene_geometry(obs, bodies, entries, hints):
     for field, value in contact_parameters(entries, names, bodies, receiver_children=active_children).items():
         setattr(obs, field, value)
     a, b = (bodies.get(name, {}) for name in names)
+    audit_messages: list[str | None] = []
     solid = obs.mechanism_kind in {
         'planar_guided_slide', 'solid_block_slide_impact',
         'solid_sphere_roll_collide', 'curved_track_roll', 'heavy_disc_precession',
@@ -70,7 +73,11 @@ def apply_scene_geometry(obs, bodies, entries, hints):
             setattr(obs, 'char_length_m' if first else 'target_char_length_m', max(dims))
             if not first:
                 obs.support_length_m = max(dims[:2])
-        shape = body.get('shape', 'solid_block')
+        shape, shape_source = declare_shape(
+            body, prefix, assume='solid_block')
+        setattr(obs, prefix + '_shape_source', shape_source)
+        audit_messages.append(
+            audit_declared_shape(obs, prefix, shape))
         if body.get('mass_kg'):
             setattr(obs, 'mass_kg' if first else 'target_mass_kg', body['mass_kg'])
         elif dims and (
@@ -245,4 +252,5 @@ def apply_scene_geometry(obs, bodies, entries, hints):
                     event.contact_kd = target_params['contact_kd']
     if bodies.get('table', {}).get('dims_m'):
         obs.table_dims_m = bodies['table']['dims_m']
+    record_geometry_audit(obs, audit_messages)
     return obs

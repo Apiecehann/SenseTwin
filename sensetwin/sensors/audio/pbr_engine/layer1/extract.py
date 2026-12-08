@@ -18,12 +18,16 @@ def extract_scene_observation(
     row: dict[str, Any],
     resources: dict[str, Any],
     duration_s: float,
+    *,
+    audit_geometry: bool = False,
+    
 ) -> CausalSceneObservation:
     """Extract full-timeline causal physical observation & real 3D geometry for any simulation scene row."""
     with ExitStack() as files:
         path = _resolve_verified_driver_path(Path(resources["canonical"]), row)
         driver = files.enter_context(np.load(path, allow_pickle=True))
-        obs = _extract_scene(row, resources, duration_s, files, driver)
+        obs = _extract_scene(row, resources, duration_s, files, driver,
+                             audit_geometry=audit_geometry)
         if obs.events:
             times = np.asarray(driver["times"], dtype=np.float64)
             energies = np.asarray(driver["event_energy_j"], dtype=np.float64) if "event_energy_j" in driver.files else np.zeros_like(times)
