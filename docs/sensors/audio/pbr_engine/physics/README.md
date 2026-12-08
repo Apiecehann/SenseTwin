@@ -21,9 +21,10 @@ flowchart TD
 |---|---|
 | `bodies.py` | `BodyGeometrySpec` and material binding for a body. |
 | `bank.py` | `ModalBank` and its damping-load update. |
-| `modal/` | Kirchhoff plate, orthotropic rail and shell eigenmodes, plus the weighted quadrature helper. |
+| `contact.py` | The pair-level contact law: Hertz coefficient, Hunt–Crossley coefficient and elastic contact time for two materials and bodies. |
+| `modal/` | Kirchhoff plate and shell eigenmodes, the Ritz wall and orthotropic rail models, rail aperture radiation and support coupling, plus the weighted quadrature helper. |
 | `body/` | Body resonator compilation: geometry stages, mode families and radiation resistance. |
-| `impact/`, `slide/` | Per-event contact law resolution, mode banks, assembled plans and their stage modules. |
+| `impact/`, `slide/` | Per-event contact law resolution, volume radiator terms, mode banks, assembled plans and their stage modules. |
 | `loaded/` | Held-receiver state stepping and disk-delay residual radiation. |
 | `strike.py` | Complete missing event speeds and contact times from the observation. |
 

@@ -35,7 +35,7 @@ flowchart TD
 | `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. |
 | `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
 | `kernels/` | Modal, patch, friction, fluid, grain and deformation radiation kernels. |
-| `geometry.py`, `helpers.py`, `constants.py` | Contact geometry resolution, shared render helpers and microphone/captive constants. |
+| `geometry.py`, `geometry_parts.py`, `helpers.py`, `constants.py` | Contact geometry resolution for declared and undeclared shapes, shared render helpers and microphone/captive constants. |
 
 ## Contracts
 

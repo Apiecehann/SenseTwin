@@ -18,7 +18,7 @@ flowchart TD
     end
     subgraph EV["evidence/ — scene evidence"]
         E1[usd parser]
-        E2[assets · scaling]
+        E2[assets · bodies · scaling]
         E3[apply · projection]
         E4[warnings · deformation · release]
     end
@@ -102,7 +102,7 @@ A few function-local imports remain for lazy registry lookups and optional heavy
 
 ## Compatibility facades
 
-The root modules `layer1_extractor.py`, `layer2_principled.py`, `layer3_renderer.py`, `evidence_geometry.py`, `distributed_contact.py`, `presets.py`, `si_materials.py`, `usd_geometry.py`, `loaded_contact.py`, `granular_evidence.py`, `deformation_evidence.py`, `release_materials.py`, `geometry_warnings.py`, `sim_bridge.py` and `layer4_supplement.py` remain importable for external callers. They are the only compatibility layer: engine subpackages must import concrete modules, never these facades.
+The root modules `layer1_extractor.py`, `layer2_principled.py`, `layer3_renderer.py`, `evidence_geometry.py`, `distributed_contact.py`, `presets.py`, `si_materials.py`, `usd_geometry.py`, `loaded_contact.py`, `granular_evidence.py`, `deformation_evidence.py`, `release_materials.py`, `geometry_warnings.py`, `sim_bridge.py`, `flow.py` and `layer4_supplement.py` remain importable for external callers. They are the only compatibility layer: engine subpackages must import concrete modules, never these facades.
 
 ## Incoming and outgoing connections
 

@@ -4,7 +4,7 @@ One-sentence responsibility: read authored USD and scene documents, resolve body
 
 ```mermaid
 flowchart TD
-    USD[usd/ parser] --> BODIES[assets/bodies]
+    USD[usd/ parser] --> BODIES[bodies · body_shapes]
     DOCS[materials/numbers] --> ASSETS[assets]
     ASSETS --> SELECT[selectors]
     SELECT --> APPLY[apply]
@@ -20,7 +20,8 @@ flowchart TD
 | File group | Owns |
 |---|---|
 | `usd/` | ASCII/binary USD reading, regex masking, prim blocks, transforms, bounds and primitive metadata. |
-| `assets.py`, `scaling.py`, `bodies.py` | Asset inventory, archived-asset merge, spawn scale and the rigid/primitive fields of a scene body. |
+| `assets.py`, `scaling.py` | Asset inventory, archived-asset merge and spawn scale. |
+| `bodies.py`, `body_shapes.py` | The rigid and rail-fixture fields of a scene body, and the per-role shape and envelope resolution those fields come from. |
 | `materials.py`, `numbers.py`, `selectors.py` | Material-name resolution, numeric coercion and contact-pair selection. |
 | `vessels.py`, `joints.py` | Vessel, funnel, seam and joint-drive evidence. |
 | `apply.py`, `projection.py` | Project authored bodies onto the observation: shapes, masses, materials, seam panels, vessels, targets. |

@@ -20,7 +20,7 @@ flowchart TD
 | File group | Owns |
 |---|---|
 | `pipeline.py`, `extract.py`, `context.py` | The staged extraction coordinator, scene context and public entry point. |
-| `setup.py`, `scene_join.py` | Observation factories and the document/geometry join. |
+| `setup.py`, `scene_join.py`, `setup_driver.py` | Observation factories, the document/geometry join and driver clock alignment. |
 | `branches/` | Mechanism branches a–g: rigid, events, joints, wood spin, granular, deformation and fluid. |
 | `granular/` | Scene fields, contact setup, pose tracking, pour/metered-strike scheduling. |
 | `dsp.py`, `debounce.py`, `contact_meter.py`, `channels.py`, `kinematics.py` | Causal resampling, debounce, contact-work metering, channel layout and joint kinematics. |
