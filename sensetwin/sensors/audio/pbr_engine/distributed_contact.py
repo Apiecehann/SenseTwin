@@ -41,8 +41,8 @@ from .render.kernels.soft import (
     limit_deformation_work,
     sheet_gauge,
     _pulse_train,
-    deforming_pressure,
 )
+from .render.kernels.soft_deform import deforming_pressure
 from .render.kernels.deform import (
     flexural_release,
     shell_buckling,

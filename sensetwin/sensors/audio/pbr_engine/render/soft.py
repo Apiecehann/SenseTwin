@@ -9,11 +9,8 @@ from .constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
 from ..physics.bank import ModalBank
 from .kernels.modes import band_filter
 from ..physics.body import compile_body_resonator
-from .kernels.soft import (
-    compliant_rubbing,
-    deforming_pressure,
-    limit_deformation_work,
-)
+from .kernels.soft import compliant_rubbing, limit_deformation_work
+from .kernels.soft_deform import deforming_pressure
 from .kernels.deform import flexural_release, shell_buckling
 from .kernels.patches import patch_excitation
 from .kernels.grains import render_avalanche

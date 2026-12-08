@@ -158,14 +158,15 @@ def test_unified_dispatch_calibration_and_native_contract():
     routes = {key.value: val.attr for key, val in zip(dispatch.keys, dispatch.values)}
     assert {routes[x[0]] for x in MECHANISMS.values()} == {"_render_principled_rigid_contact"}
     from sensetwin.sensors.audio.pbr_engine.render.rigid import (
-        contact as rigid_contact, tail as rigid_contact_tail)
+        contact as rigid_contact, tail as rigid_contact_tail,
+        tail_final as rigid_contact_final)
     stages = (
         cls._render_principled_rigid_contact,
         rigid_contact._stage_contact_inputs,
         rigid_contact._stage_impact_plan,
         rigid_contact_tail._stage_slide_fields,
         rigid_contact_tail._stage_slide_render,
-        rigid_contact_tail._stage_contact_finalize,
+        rigid_contact_final._stage_contact_finalize,
     )
     src = "\n".join(inspect.getsource(part) for part in stages)
     assert src.count("GLOBAL_MIC_GAIN") == 1 and "mic_gain=" not in src and "tanh" not in src
@@ -950,4 +951,3 @@ def test_cantilever_pressure_uses_tip_work_and_is_independent_of_future_power(re
     future = obs.power_w_48k.copy()
     future[int(.4*SR):] *= 20
     np.testing.assert_array_equal(signal, renderer.render_mono_48k(replace(obs, power_w_48k=future))[0])
-
