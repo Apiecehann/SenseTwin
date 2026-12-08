@@ -10,7 +10,7 @@ from typing import Any
 from .constants import SR
 from .evidence_paths import _resolve_verified_driver_path
 from .observation import CausalSceneObservation
-from .scene import _extract_scene
+from .pipeline import _extract_scene
 from .strike import resolve_strike_kinematics
 
 
@@ -83,3 +83,4 @@ def extract_scene_observation(
                             break
         resolve_strike_kinematics(obs)
     return obs
+

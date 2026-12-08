@@ -51,5 +51,6 @@ from .layer1.kinematics import (
 from .layer1.materials import _deep_merge_contact_materials
 from .layer1.strike import resolve_strike_kinematics
 from .layer1.extract import extract_scene_observation
-from .layer1.scene import _extract_scene
+from .layer1.pipeline import _extract_scene
+
 
