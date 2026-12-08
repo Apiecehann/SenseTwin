@@ -30,7 +30,7 @@ flowchart LR
 ## Contracts
 
 - `CausalSceneObservation` is the boundary object. Producers fill it; physics and render only read it.
-- An assembly spec is absent on telemetry observations. When present it selects the assembly render path; the legacy shape fields are not consulted.
+- An assembly spec is absent on telemetry observations. When present it selects the assembly render path; the legacy shape fields are not consulted. The graph is the model interface for new scenes; a legacy `shape` field is compatibility input that the scene layer may translate into a graph.
 - `DiscreteStrikeEvent.port_id` names the assembly port a contact excites; it is empty on every telemetry event.
 - `StageFinished` carries a result out of a stage instead of returning early through every caller.
 - Contact-law primitives are shared so extraction does not need to import the physics plan compiler.

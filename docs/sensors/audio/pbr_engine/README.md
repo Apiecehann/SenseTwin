@@ -72,7 +72,7 @@ flowchart TD
 | `core/` | Shared contracts: constants, shape vocabulary, staged signal, observation payload, contact law and calibration. | [core](core/README.md) |
 | `material/` | SI material priors, knobs, authored presets and the measured-strip library. | [material](material/README.md) |
 | `evidence/` | USD parsing, asset inventory, geometry/material join and shape warnings. | [evidence](evidence/README.md) |
-| `physics/` | Modal banks, assembled element/junction graphs, contact laws, impact/slide plans, held receiver and strike completion. | [physics](physics/README.md) |
+| `physics/` | Modal banks, the generic element/junction graph compiler, scene templates, contact laws, impact/slide plans, held receiver and strike completion. | [physics](physics/README.md) |
 | `extraction/` | Prefix-causal observation extraction, including granular scheduling. | [extraction](extraction/README.md) |
 | `render/` | Per-mechanism 48 kHz pressure, radiation kernels and native binding. | [render](render/README.md) |
 | `supplement.py` | Controlled WorldSonus neural fluid texture blended onto a physical track. | This page |
@@ -100,6 +100,8 @@ A few function-local imports remain for lazy registry lookups and optional heavy
 `core/observation.py` defines the payload crossing from extraction into physics and render. It is the only object those modules read, and it carries the geometry provenance fields (`primary_shape_source`, `secondary_shape_source`, `audit_geometry`, `geometry_audit`) that `evidence/warnings.py` documents.
 
 `core/flow.py` carries `StageFinished`. A staged computation raises it instead of returning early, so a coordinator can turn the tail of a computation back into a normal return without threading a sentinel through every stage.
+
+`physics/graph` is the framework's model interface: generic elements and junctions, compiled to a `ModalBank`. Scene templates calibrate a generic graph to a specific object and are the only layer that may know a legacy `shape` name. The engine is migrating scene by scene; the legacy `shape` compiler remains the fallback until a scene's rendered-pressure parity test passes.
 
 ## Native libraries
 

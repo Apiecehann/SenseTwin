@@ -2,7 +2,28 @@
 
 One-sentence responsibility: turn an authored graph of physical elements and junctions into one mass-normalized modal bank that the existing render kernel can drive, without adding a per-sample solver or a new native entry point.
 
-The compiler exists because a shape enum cannot express a sealed double wall, a guitar body or a multi-cavity object without another branch in `body_modes.py`. It is opt-in: a `shape` observation still compiles through the legacy body compiler, and both paths meet at `ModalBank`.
+The compiler is the framework layer. It knows a finite vocabulary of physical elements and constraints, never an object name or a scene name. A scene template chooses elements, dimensions, materials, ports and calibration values; the template is the only place that knows a legacy shape. The compiler does not import the scene templates.
+
+```mermaid
+flowchart LR
+  subgraph SCENE["Scene layer — object definitions"]
+    TMPL["scene template<br/>geometry · material · ports · calibration"]
+    SPEC["AssemblySpec"]
+    TMPL --> SPEC
+  end
+  subgraph FRAME["Framework — physics/graph"]
+    SPEC --> ELEM["element builders"]
+    ELEM --> COMP["ComponentModel"]
+    SPEC --> JUNC["junction assembly"]
+    COMP --> JUNC
+    JUNC --> EIG["reduction + eigensolve"]
+    EIG --> BANK["ModalBank"]
+  end
+  BANK --> RENDER["existing render kernel"]
+```
+
+The compiler exists because a shape enum cannot express a sealed double wall, a guitar body or a multi-cavity object without another branch in `body_modes.py`. The legacy `shape` path remains available while scenes migrate; both paths meet at `ModalBank`.
+
 
 ```mermaid
 flowchart TD
@@ -43,6 +64,12 @@ An element contributes generalized coordinates with a mass matrix, a stiffness m
 | `duct` | one air-plug inertance for a neck or soundhole | area or volume |
 
 A port is explicitly typed. A point port is a single force/displacement channel, an area port is the area-weighted mean over a surface, and a ring port is a sampled circumference. A junction that needs a channel count it did not receive fails at compile time; it is never silently broadcast.
+
+### Plate calibration is scene data
+
+A plate's frequencies, mode shapes and modal masses are physical plate quantities. Its support loss, radiation weighting and port normalization are calibration; the scene supplies them as a `PlateProfile`. The framework does not branch on `flat_plate`: `flat_plate_scene` builds one `plate` element and sets the profile.
+
+The calibrated plate path reproduces the legacy flat-plate bank in the mass-normalized convention: frequencies and loss factors match, while the graph bank carries unit modal mass and pickups and radiation gains scaled by the square root of the legacy modal mass. The existing kernels use only the products `pickup / mass`, `gain * pickup / mass` and `gain / sqrt(mass)`, so the pair scaling preserves the rendered pressure. The pilot is checked at machine precision for free, table-resting and fixed plates.
 
 ## Junctions are constraints or energy blocks
 
@@ -124,4 +151,6 @@ The Helmholtz A0 is the low mode of the cavity compliance and the neck inertance
 
 ## Relationship to the legacy shape path
 
-The legacy compiler keeps the `shape` enum, its support and table corrections, and its exact loss and radiation heuristics. The graph compiler does not reproduce those heuristics; it composes elements and junctions. The two paths share `ModalBank`, the observation payload and the render kernel, and the golden canaries remain the audible baseline for the legacy path. An assembly spec is absent from every telemetry observation; when present it selects `assembly_impact` and the legacy shape fields are not read.
+The legacy compiler keeps the `shape` enum, its support and table corrections, and its exact loss and radiation heuristics. It remains the fallback for scenes that have not been expressed as a graph. The scene layer owns the mapping from a legacy `shape` to a graph template; the framework never reads `shape`. The two paths share `ModalBank`, the observation payload and the render kernel, and the golden canaries remain the audible baseline for the legacy path. An assembly spec is absent from every telemetry observation; when present it selects `assembly_impact` and the legacy shape fields are not read.
+
+The migration target is a graph-first interface: new scenes are authored as `AssemblySpec` graphs, old scenes switch when their scene template passes a rendered-pressure parity test, and only then does the legacy branch retire. A scene template may carry calibration constants that look shape-specific; that is the intended boundary, not a framework branch.

@@ -1,0 +1,136 @@
+"""The flat-plate scene reproduces the legacy bank and modal render."""
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE
+from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
+    resolve_si_material,
+)
+from sensetwin.sensors.audio.pbr_engine.physics import graph
+from sensetwin.sensors.audio.pbr_engine.physics.bodies import BodyGeometrySpec
+from sensetwin.sensors.audio.pbr_engine.physics.body import (
+    compile_body_resonator,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.graph import (
+    AssemblySpec,
+    AssemblySpecError,
+    ElementSpec,
+    PlateProfile,
+    compile_assembly,
+    flat_plate_scene,
+)
+from sensetwin.sensors.audio.pbr_engine.render.rigid.pulse import (
+    RigidPulseMixin,
+)
+
+_A, _B, _T = 0.4, 0.2, 0.002
+_POINTS = ((0.0, 0.0, 0.0), (0.1, 0.05, 0.0))
+
+
+def _legacy(support, points, resolved):
+    mat = resolve_si_material("steel")
+    mass = mat.density_kg_m3 * _A * _B * _T
+    geom = BodyGeometrySpec(
+        mat.name, "flat_plate", mass, (_A, _B, _T), _T, support
+    )
+    return mat, compile_body_resonator(
+        mat, geom, strike_points=list(points), resolved_contact=resolved
+    )
+
+
+def _scene(support, points, resolved):
+    return compile_assembly(flat_plate_scene(
+        material="steel", dims_m=(_A, _B, _T), thickness_m=_T,
+        support=support, points=points, resolved_contact=resolved,
+    )).bank
+
+
+def _event():
+    return SimpleNamespace(
+        time_s=0.005, energy_j=0.01, v_impact_m_s=1.0, tau_c_s=0.0003
+    )
+
+
+@pytest.mark.parametrize(("support", "resolved"), [
+    ("free", False),
+    ("table_resting", False),
+    ("fixed_static", True),
+    ("edge_clamped", True),
+])
+def test_flat_plate_scene_matches_the_legacy_bank(support, resolved):
+    mat, legacy = _legacy(support, _POINTS, resolved)
+    bank = _scene(support, _POINTS, resolved)
+    mass = legacy.mass_kg
+    np.testing.assert_allclose(
+        bank.frequency_hz, legacy.frequency_hz, rtol=1.0e-12
+    )
+    np.testing.assert_allclose(
+        bank.rt60_s, legacy.rt60_s, rtol=1.0e-12
+    )
+    np.testing.assert_allclose(
+        bank.gain_rad * np.sqrt(mass), legacy.gain_rad, rtol=1.0e-12
+    )
+    np.testing.assert_allclose(
+        bank.per_event_pickup_gains * np.sqrt(mass)[None, :],
+        legacy.per_event_pickup_gains, rtol=1.0e-12, atol=1.0e-15,
+    )
+    np.testing.assert_allclose(
+        bank.loss_eta, legacy.loss_eta, rtol=1.0e-12
+    )
+
+
+@pytest.mark.parametrize("support", ["free", "table_resting", "fixed_static"])
+def test_flat_plate_scene_render_matches_the_legacy_kernel(support):
+    mat, legacy = _legacy(support, _POINTS, support == "fixed_static")
+    bank = _scene(support, _POINTS, support == "fixed_static")
+    legacy_audio = RigidPulseMixin._render_modal_impacts(
+        legacy, [_event()], 4800, 0.05, mat, mat
+    )
+    scene_audio = RigidPulseMixin._render_modal_impacts(
+        bank, [_event()], 4800, 0.05, mat, mat
+    )
+    scale = max(float(np.max(np.abs(legacy_audio))), 1.0e-300)
+    assert float(np.max(np.abs(scene_audio - legacy_audio))) <= 1.0e-9 * scale
+    assert float(np.max(np.abs(legacy_audio))) > 0.0
+
+
+def test_flat_plate_scene_radiation_stays_within_the_budget():
+    bank = _scene("free", _POINTS, False)
+    gamma = np.log(1000.0) / bank.rt60_s
+    damping = 2.0 * bank.mass_kg * gamma
+    radiated = 4.0 * np.pi * bank.gain_rad ** 2 / AIR_IMPEDANCE
+    assert float(np.sum(radiated / damping)) <= 1.0 + 1.0e-12
+
+
+def test_flat_plate_scene_is_one_plate_node():
+    spec = flat_plate_scene()
+    assert len(spec.elements) == 1
+    assert spec.elements[0].kind == "plate"
+    assert spec.elements[0].profile is not None
+
+
+def test_a_plate_profile_is_rejected_on_another_element_kind():
+    element = ElementSpec(
+        "shell", "shell", "hardwood", (0.1, 0.2, 0.003),
+        boundary="free", thickness_m=0.003, profile=PlateProfile(),
+    )
+    with pytest.raises(AssemblySpecError):
+        AssemblySpec((element,), ())
+
+
+def test_a_plate_profile_rejects_a_negative_loss():
+    with pytest.raises(ValueError):
+        PlateProfile(boundary_eta=-1.0)
+
+
+def test_framework_modules_do_not_import_scene_templates():
+    root = Path(graph.__file__).resolve().parent
+    for name in ("assemble.py", "elements.py", "spec.py", "model.py"):
+        source = (root / name).read_text(encoding="utf-8")
+        assert "from .scenes" not in source
+        assert "import .scenes" not in source

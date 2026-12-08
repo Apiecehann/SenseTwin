@@ -49,6 +49,7 @@ flowchart TD
 - `render_mono_48k(observation)` returns a float32 pressure buffer plus a metadata mapping.
 - `mechanism_kind` selects exactly one entry point; unsupported mechanisms raise.
 - `assembly_impact` requires an authored assembly spec, and every event must name a known contact port. It does not read the legacy shape fields and does not need a native library change.
+- The graph is the model interface for new scenes; a scene template may calibrate a generic graph to a legacy object, while the legacy `shape` path remains the fallback during migration.
 - The native principled impact kernel is mandatory; a library without it is rejected at construction.
 - Render depends on physics for plans, evidence for contact-pair data, material for priors and core for the observation.
 

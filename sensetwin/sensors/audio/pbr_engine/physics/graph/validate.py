@@ -127,6 +127,10 @@ def _validate_element(element: ElementSpec) -> None:
     _validate_element_identity(element)
     _validate_element_geometry(element)
     _validate_element_ports(element)
+    if element.profile is not None and element.kind != "plate":
+        raise AssemblySpecError(
+            f"element {element.id!r}: only a plate takes a plate profile"
+        )
 
 
 def _check_ground(junction: JunctionSpec, refs: dict[str, str]) -> None:

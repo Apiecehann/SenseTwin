@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .plate_profile import PlateProfile
+
 
 ELEMENT_KINDS = frozenset({"plate", "shell", "air_volume", "duct"})
 JUNCTION_KINDS = frozenset({"glue", "ground", "spring", "fluid"})
@@ -40,6 +42,7 @@ class ElementSpec:
     modal_mass_kg: float | None = None
     ports: tuple[PortSpec, ...] = ()
     max_modes: int = 12
+    profile: PlateProfile | None = None
 
 
 @dataclass(frozen=True)
