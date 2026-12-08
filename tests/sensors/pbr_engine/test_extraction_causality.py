@@ -56,45 +56,52 @@ def _write_source_json(tmp_path: Path, name: str, doc: dict) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def test_the_physical_seed_depends_only_on_material_identity():
+def test_physical_seed_depends_on_material_identity():
     s1 = _deterministic_physical_seed(("rigid_impact", "hardwood", "steel"))
     s2 = _deterministic_physical_seed(("rigid_impact", "hardwood", "steel"))
     s3 = _deterministic_physical_seed(("rigid_impact", "aluminum", "steel"))
     assert s1 == s2 and s1 != s3
 
 
-def test_legacy_positional_seed_ignores_its_arguments():
+def test_legacy_positional_seed_ignores_arguments():
     # Legacy positional signature ignores duration/telemetry args
     assert _deterministic_physical_seed(
         1.0, 48000, 0.5
     ) == _deterministic_physical_seed(9.0, 432000, 99.0)
 
 
-def test_causal_hold_rejects_non_finite_time():
+def _non_finite_time():
+    """Time array with a NaN sample."""
+    return np.array([0.0, np.nan]), np.array([1.0, 1.0]), 480
+
+
+def _non_monotonic_time():
+    """Time array that steps backwards."""
+    return np.array([0.1, 0.05]), np.array([1.0, 1.0]), 480
+
+
+def _mismatched_lengths():
+    """Value array shorter than the time array."""
+    return np.array([0.0, 0.1]), np.array([1.0]), 480
+
+
+@pytest.mark.parametrize(
+    "malformed",
+    [_non_finite_time, _non_monotonic_time, _mismatched_lengths],
+    ids=["non-finite-time", "non-monotonic-time", "mismatched-lengths"],
+)
+def test_causal_hold_rejects_malformed_input(malformed):
+    times, values, n_samples = malformed()
     with pytest.raises(ValueError):
-        _causal_hold_to_48k(
-            np.array([0.0, np.nan]), np.array([1.0, 1.0]), 480
-        )
+        _causal_hold_to_48k(times, values, n_samples)
 
 
-def test_causal_hold_rejects_non_monotonic_time():
-    with pytest.raises(ValueError):
-        _causal_hold_to_48k(
-            np.array([0.1, 0.05]), np.array([1.0, 1.0]), 480
-        )
-
-
-def test_causal_hold_rejects_mismatched_lengths():
-    with pytest.raises(ValueError):
-        _causal_hold_to_48k(np.array([0.0, 0.1]), np.array([1.0]), 480)
-
-
-def test_heavy_load_compression_rejects_non_positive_knee():
+def test_compress_heavy_load_rejects_nonpositive_knee():
     with pytest.raises(ValueError):
         _compress_heavy_load(np.array([10.0]), knee_n=0.0)
 
 
-def test_channel_compiler_keeps_a_bare_material_string_whole():
+def test_channel_compiler_keeps_bare_material_whole():
     # The bare string must not be iterated into single characters
     out = compile_generic_channels(
         {"scene_channels": [("slide", "steel")]}, {}
@@ -102,7 +109,7 @@ def test_channel_compiler_keeps_a_bare_material_string_whole():
     assert out == [("slide", ("steel",))]
 
 
-def test_variant_matching_requires_an_exact_variant_name(tmp_path):
+def test_variant_matching_requires_exact_name(tmp_path):
     (tmp_path / "AA_states.npz").write_bytes(b"wrong")
     (tmp_path / "A_states.npz").write_bytes(b"right")
     ev = _find_evidence_files(
@@ -111,7 +118,7 @@ def test_variant_matching_requires_an_exact_variant_name(tmp_path):
     assert Path(ev["states_npz"]).name == "A_states.npz"
 
 
-def test_driver_path_requires_a_matching_sha256(tmp_path):
+def test_driver_path_requires_matching_sha256(tmp_path):
     drv = tmp_path / "drv.npz"
     drv.write_bytes(b"payload")
     good_sha = hashlib.sha256(b"payload").hexdigest()
@@ -124,7 +131,7 @@ def test_driver_path_requires_a_matching_sha256(tmp_path):
         )
 
 
-def test_contact_material_override_keeps_unspecified_keys():
+def test_contact_override_keeps_unspecified_keys():
     base = {"*/Rail/*": {"mu_sliding": 0.4, "kd": 120.0, "ke": 1e5}}
     over = {"*/Rail/*": {"mu_sliding": 0.15}}
     merged = _deep_merge_contact_materials(base, over)
@@ -133,7 +140,7 @@ def test_contact_material_override_keeps_unspecified_keys():
     assert merged["*/Rail/*"]["ke"] == 1e5
 
 
-def test_strike_events_outside_the_clip_are_dropped():
+def test_strike_events_outside_clip_are_dropped():
     obs = CausalSceneObservation(
         mechanism_kind="rigid_impact",
         duration_s=0.2,
@@ -155,7 +162,7 @@ def test_strike_events_outside_the_clip_are_dropped():
     assert len(obs.events) == 1
 
 
-def test_a_zero_speed_strike_is_resolved_from_impact_energy():
+def test_zero_speed_strike_uses_impact_energy():
     # The static receiver drops out of the reduced mass, so the 0.2 kg
     # striker alone sets the impact velocity
     obs = CausalSceneObservation(
@@ -182,7 +189,7 @@ def test_a_zero_speed_strike_is_resolved_from_impact_energy():
     )
 
 
-def test_a_resolved_strike_has_a_positive_contact_time():
+def test_resolved_strike_has_positive_contact_time():
     obs = CausalSceneObservation(
         mechanism_kind="rigid_impact",
         duration_s=0.2,
@@ -204,7 +211,7 @@ def test_a_resolved_strike_has_a_positive_contact_time():
     assert obs.events[0].tau_c_s is not None and obs.events[0].tau_c_s > 0.0
 
 
-def test_a_liftoff_gap_resets_the_sliding_load_debounce():
+def test_liftoff_gap_resets_sliding_load_debounce():
     # A 20 mm liftoff gap separates the two load bursts
     t = np.linspace(0.0, 0.2, 41)
     load = np.zeros_like(t)
@@ -219,7 +226,7 @@ def test_a_liftoff_gap_resets_the_sliding_load_debounce():
     assert float(np.max(debounced[28:35])) > 0.0
 
 
-def test_an_in_place_wood_spin_is_not_silenced(tmp_path):
+def test_in_place_wood_spin_is_not_silenced(tmp_path):
     t = np.linspace(0.0, 0.2, 41)
     drv = _write_npz(
         tmp_path / "spin_drv.npz", times=t, power_w=np.full_like(t, 0.05)
@@ -245,7 +252,7 @@ def test_an_in_place_wood_spin_is_not_silenced(tmp_path):
     assert float(np.max(obs.travel_speed_48k)) == 0.0
 
 
-def test_a_seam_crossing_reports_the_seam_cross_submode(tmp_path):
+def test_seam_crossing_reports_seam_cross_submode(tmp_path):
     def _seam_obs(cross_late: bool):
         t_s = np.linspace(0.0, 0.3, 61)
         pos_x = np.linspace(-0.08, -0.02, len(t_s))
@@ -292,7 +299,7 @@ def test_a_seam_crossing_reports_the_seam_cross_submode(tmp_path):
     )
 
 
-def test_a_late_seam_crossing_sets_the_seam_state_flag(tmp_path):
+def test_seam_state_steps_at_the_crossing(tmp_path):
     def _seam_obs(cross_late: bool):
         t_s = np.linspace(0.0, 0.3, 61)
         pos_x = np.linspace(-0.08, -0.02, len(t_s))
@@ -337,56 +344,13 @@ def test_a_late_seam_crossing_sets_the_seam_state_flag(tmp_path):
         int(o_yes.seam_state_48k[-1]) == 1
         and int(o_no.seam_state_48k[-1]) == 0
     )
-
-
-def test_seam_state_before_a_late_crossing_is_unchanged(tmp_path):
-    def _seam_obs(cross_late: bool):
-        t_s = np.linspace(0.0, 0.3, 61)
-        pos_x = np.linspace(-0.08, -0.02, len(t_s))
-        if cross_late:
-            pos_x[40:] = np.linspace(0.01, 0.06, len(t_s) - 40)
-        b_state = np.zeros((len(t_s), 13))
-        b_state[:, 0] = pos_x
-        b_state[:, 7] = 0.4
-        if cross_late:
-            # Vertical perturbation at the t=0.20 s seam crossing
-            b_state[40, 9] = 0.08
-        d = _write_npz(
-            tmp_path / f"seam_drv_{cross_late}.npz",
-            times=t_s,
-            power_w=np.zeros_like(t_s),
-        )
-        c = _write_npz(
-            tmp_path / f"seam_c_{cross_late}.npz",
-            times=t_s,
-            support_load_n=np.full_like(t_s, 6.0),
-            slip_speed_m_s=np.full_like(t_s, 0.4),
-            traversal_speed_m_s=np.full_like(t_s, 0.4),
-            body_state=b_state,
-        )
-        return extract_scene_observation(
-            {
-                "driver": d,
-                "contact_npz_path": c,
-                "variant": "A",
-                "scene_channels": [
-                    ("slide", ("hardwood", "wood")),
-                    ("slide", ("hardwood", "metal")),
-                ],
-            },
-            _roots(tmp_path),
-            0.3,
-        )
-
-    o_no = _seam_obs(False)
-    o_yes = _seam_obs(True)
     # The prefix before t=0.20 s (sample 9600) must be identical either way
     np.testing.assert_array_equal(
         o_no.seam_state_48k[:9000], o_yes.seam_state_48k[:9000]
     )
 
 
-def test_zero_driver_power_does_not_fabricate_aux_power(tmp_path):
+def test_zero_driver_power_fabricates_no_aux_power(tmp_path):
     def _seam_obs(cross_late: bool):
         t_s = np.linspace(0.0, 0.3, 61)
         pos_x = np.linspace(-0.08, -0.02, len(t_s))
@@ -431,7 +395,7 @@ def test_zero_driver_power_does_not_fabricate_aux_power(tmp_path):
         assert float(np.max(o_yes.aux_power_w_48k)) < 0.5
 
 
-def test_an_empty_events_json_does_not_hijack_a_joint_driver(tmp_path):
+def test_empty_events_json_keeps_joint_routing(tmp_path):
     t = np.linspace(0.0, 0.2, 41)
     drv_j = _write_npz(
         tmp_path / "joint_drv.npz",
@@ -488,7 +452,7 @@ def test_joint_slip_keeps_both_velocity_signs(tmp_path):
     assert float(np.min(obs_j.slip_speed_48k)) < -0.2
 
 
-def test_a_bare_impact_driver_routes_to_rigid_impact(tmp_path):
+def test_bare_impact_driver_routes_to_rigid_impact(tmp_path):
     drv_bare = _write_npz(
         tmp_path / "bare.npz",
         times=np.array([0.0, 0.05, 0.1]),
@@ -507,7 +471,7 @@ def test_a_bare_impact_driver_routes_to_rigid_impact(tmp_path):
     assert len(obs_bare.events) == 1
 
 
-def test_a_late_pose_jump_does_not_move_the_strike_relative_position(
+def test_late_pose_jump_keeps_strike_offset(
     tmp_path,
 ):
     def _pose_obs(late_shift: float):
@@ -558,7 +522,7 @@ def test_a_late_pose_jump_does_not_move_the_strike_relative_position(
     )
 
 
-def test_co_translating_bodies_have_no_relative_slip(tmp_path):
+def test_co_translating_bodies_have_no_slip(tmp_path):
     def _pose_obs(late_shift: float):
         tp = np.array([0.0, 0.04, 0.08, 0.12])
         poses = np.zeros((4, 2, 7))
@@ -599,7 +563,7 @@ def test_co_translating_bodies_have_no_relative_slip(tmp_path):
         assert float(np.max(np.abs(o1.slip_speed_48k[:2400]))) < 1e-6
 
 
-def test_a_late_second_drawer_stop_adds_an_event(tmp_path):
+def test_second_drawer_stop_is_additive(tmp_path):
     def _drawer_obs(second_stop: bool):
         t = np.linspace(0.0, 0.4, 81)
         sv = np.zeros_like(t)
@@ -631,81 +595,11 @@ def test_a_late_second_drawer_stop_adds_an_event(tmp_path):
     d1 = _drawer_obs(False)
     d2 = _drawer_obs(True)
     assert len(d1.events) >= 1 and len(d2.events) > len(d1.events)
-
-
-def test_a_late_second_drawer_stop_does_not_backdate_the_first_stop(
-    tmp_path,
-):
-    def _drawer_obs(second_stop: bool):
-        t = np.linspace(0.0, 0.4, 81)
-        sv = np.zeros_like(t)
-        sv[5:20] = 0.25  # first stroke ends at idx 20 (t=0.10 s)
-        if second_stop:
-            sv[45:65] = -0.35  # second stroke ends at idx 65 (t=0.325 s)
-        d = _write_npz(
-            tmp_path / f"dr_d_{second_stop}.npz",
-            times=t,
-            power_w=np.abs(sv) * 2.0,
-        )
-        j = _write_npz(
-            tmp_path / f"dr_j_{second_stop}.npz",
-            times=t,
-            signed_velocity=sv,
-            recorded_load_n=np.full_like(t, 6.0),
-        )
-        return extract_scene_observation(
-            {
-                "driver": d,
-                "joint_npz_path": j,
-                "variant": "A",
-                "scene_channels": [("joint", ("wood drawer", "steel runner"))],
-            },
-            _roots(tmp_path),
-            0.4,
-        )
-
-    d1 = _drawer_obs(False)
-    d2 = _drawer_obs(True)
     assert d1.events[0].time_s == pytest.approx(d2.events[0].time_s)
-
-
-def test_a_late_second_drawer_stop_does_not_change_the_first_stop_energy(
-    tmp_path,
-):
-    def _drawer_obs(second_stop: bool):
-        t = np.linspace(0.0, 0.4, 81)
-        sv = np.zeros_like(t)
-        sv[5:20] = 0.25  # first stroke ends at idx 20 (t=0.10 s)
-        if second_stop:
-            sv[45:65] = -0.35  # second stroke ends at idx 65 (t=0.325 s)
-        d = _write_npz(
-            tmp_path / f"dr_d_{second_stop}.npz",
-            times=t,
-            power_w=np.abs(sv) * 2.0,
-        )
-        j = _write_npz(
-            tmp_path / f"dr_j_{second_stop}.npz",
-            times=t,
-            signed_velocity=sv,
-            recorded_load_n=np.full_like(t, 6.0),
-        )
-        return extract_scene_observation(
-            {
-                "driver": d,
-                "joint_npz_path": j,
-                "variant": "A",
-                "scene_channels": [("joint", ("wood drawer", "steel runner"))],
-            },
-            _roots(tmp_path),
-            0.4,
-        )
-
-    d1 = _drawer_obs(False)
-    d2 = _drawer_obs(True)
     assert d1.events[0].energy_j == pytest.approx(d2.events[0].energy_j)
 
 
-def test_a_tiny_power_only_wood_spin_still_reports_wood_spin(tmp_path):
+def test_tiny_power_reports_wood_spin(tmp_path):
     # 1e-7 W is far below any audible spin power
     drv_ws = _write_npz(
         tmp_path / "ws_low.npz",
@@ -724,7 +618,7 @@ def test_a_tiny_power_only_wood_spin_still_reports_wood_spin(tmp_path):
     assert obs_ws.slide_submode == "wood_spin"
 
 
-def test_a_tiny_power_only_wood_spin_covers_the_full_sample_count(tmp_path):
+def test_tiny_power_wood_spin_covers_the_full_clip(tmp_path):
     drv_ws = _write_npz(
         tmp_path / "ws_low.npz",
         times=np.linspace(0.0, 0.1, 21),
@@ -743,7 +637,7 @@ def test_a_tiny_power_only_wood_spin_covers_the_full_sample_count(tmp_path):
     assert len(obs_ws.load_n_48k) == 4800
 
 
-def test_wood_spin_power_equals_friction_load_times_slip_speed(tmp_path):
+def test_wood_spin_power_is_friction_load_times_slip(tmp_path):
     drv_ws = _write_npz(
         tmp_path / "ws_low.npz",
         times=np.linspace(0.0, 0.1, 21),
@@ -770,7 +664,7 @@ def test_wood_spin_power_equals_friction_load_times_slip_speed(tmp_path):
     )
 
 
-def test_a_stationary_cloth_has_no_frame_zero_rub(tmp_path):
+def test_stationary_cloth_has_no_frame_zero_rub(tmp_path):
     t = np.linspace(0.0, 0.2, 21)
     # The relative position is nonzero but constant across the clip
     sha_cloth = _write_source_json(
@@ -805,7 +699,7 @@ def test_a_stationary_cloth_has_no_frame_zero_rub(tmp_path):
         assert float(np.max(np.abs(obs_cloth.slip_speed_48k[:100]))) < 1e-6
 
 
-def test_open_cell_foam_with_no_contact_is_marked_non_contact(tmp_path):
+def test_open_cell_foam_without_contact_is_non_contact(tmp_path):
     t = np.linspace(0.0, 0.2, 21)
     sha_foam = _write_source_json(
         tmp_path,
@@ -841,7 +735,7 @@ def test_open_cell_foam_with_no_contact_is_marked_non_contact(tmp_path):
     assert obs_foam.verified_non_contact
 
 
-def test_a_rope_break_is_not_reported_as_a_wood_fan_snap(tmp_path):
+def test_rope_break_is_not_wood_fan_snap(tmp_path):
     t = np.linspace(0.0, 0.2, 21)
     sha_rope = _write_source_json(
         tmp_path,
@@ -877,7 +771,7 @@ def test_a_rope_break_is_not_reported_as_a_wood_fan_snap(tmp_path):
     assert obs_rope.soft_submode != "wood_fan_snap"
 
 
-def test_a_rope_breaking_emits_an_event(tmp_path):
+def test_rope_break_emits_event(tmp_path):
     t = np.linspace(0.0, 0.2, 21)
     sha_rope = _write_source_json(
         tmp_path,
@@ -913,7 +807,7 @@ def test_a_rope_breaking_emits_an_event(tmp_path):
     assert len(obs_rope.events) >= 1
 
 
-def test_a_paper_sheet_is_not_treated_as_non_contact(tmp_path):
+def test_paper_sheet_is_not_non_contact(tmp_path):
     t_p = np.array([0.0, 0.05, 0.10, 0.15])
     sha_paper = _write_source_json(
         tmp_path,
@@ -945,7 +839,7 @@ def test_a_paper_sheet_is_not_treated_as_non_contact(tmp_path):
     assert not obs_paper.verified_non_contact
 
 
-def test_a_paper_fold_on_the_last_frame_still_emits(tmp_path):
+def test_paper_fold_emits(tmp_path):
     t_p = np.array([0.0, 0.05, 0.10, 0.15])
     sha_paper = _write_source_json(
         tmp_path,
@@ -979,7 +873,7 @@ def test_a_paper_fold_on_the_last_frame_still_emits(tmp_path):
     ) > 0
 
 
-def test_object_drop_droplets_are_causally_ordered_after_the_impact(
+def test_drop_droplets_follow_impact(
     tmp_path,
 ):
     t = np.linspace(0.0, 0.3, 61)
@@ -1006,7 +900,7 @@ def test_object_drop_droplets_are_causally_ordered_after_the_impact(
         assert all(0.25 - 1e-6 <= d < 0.3 for d in dts)
 
 
-def test_a_plain_stir_shutdown_emits_no_withdrawal_drips(tmp_path):
+def test_stir_shutdown_emits_no_withdrawal_drips(tmp_path):
     t = np.linspace(0.0, 0.3, 61)
     drv_stir = _write_npz(
         tmp_path / "stir.npz",
@@ -1027,7 +921,7 @@ def test_a_plain_stir_shutdown_emits_no_withdrawal_drips(tmp_path):
     assert len(late_drips) == 0
 
 
-def test_dry_granular_contact_emits_no_water_droplets(tmp_path):
+def test_dry_granular_contact_emits_no_droplets(tmp_path):
     t = np.linspace(0.0, 0.2, 41)
     drv_dry = _write_npz(
         tmp_path / "gran_dry.npz",
@@ -1047,7 +941,7 @@ def test_dry_granular_contact_emits_no_water_droplets(tmp_path):
     assert len(obs_dry.droplet_events) == 0
 
 
-def test_scoop_submode_does_not_depend_on_clip_duration(tmp_path):
+def test_scoop_submode_ignores_clip_duration(tmp_path):
     def _scoop(dur: float):
         ts = np.linspace(0.0, dur, int(round(dur * 200)) + 1)
         pw = np.where(ts < 0.15, 0.04, 0.0)
@@ -1067,7 +961,7 @@ def test_scoop_submode_does_not_depend_on_clip_duration(tmp_path):
     assert s_short.granular_submode == s_long.granular_submode
 
 
-def test_scoop_metered_power_does_not_depend_on_clip_duration(tmp_path):
+def test_scoop_metered_power_ignores_clip_duration(tmp_path):
     def _scoop(dur: float):
         ts = np.linspace(0.0, dur, int(round(dur * 200)) + 1)
         pw = np.where(ts < 0.15, 0.04, 0.0)
@@ -1094,7 +988,7 @@ def test_scoop_metered_power_does_not_depend_on_clip_duration(tmp_path):
     )
 
 
-def test_impact_after_the_first_tenth_second_leaves_earlier_power_unchanged(tmp_path):
+def test_late_impact_leaves_earlier_power_unchanged(tmp_path):
     import json
     from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
         extract_scene_observation,
@@ -1115,7 +1009,7 @@ def test_impact_after_the_first_tenth_second_leaves_earlier_power_unchanged(tmp_
     assert o_p0.power_w_48k[int(0.1 * SR)] == pytest.approx(o_p1.power_w_48k[int(0.1 * SR)])
 
 
-def test_hinge_restart_does_not_bleed_power_into_first_moving_sample(tmp_path):
+def test_hinge_restart_bleeds_no_power(tmp_path):
     import json
     from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
         extract_scene_observation,
@@ -1152,7 +1046,7 @@ def test_no_contact_power_emits_no_fracture_events(tmp_path):
     assert len(o_nc.events) == 0
 
 
-def test_empty_events_json_matches_absent_events_json(tmp_path):
+def test_empty_events_json_matches_absent(tmp_path):
     from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
         extract_scene_observation,
     )

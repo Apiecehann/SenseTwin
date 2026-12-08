@@ -260,7 +260,7 @@ def test_grain_stream_prefix_with_changed_future_motion_and_work(wet, funnel):
     np.testing.assert_array_equal(z, y[:len(z)])
 
 
-def test_a_tall_vessel_mesh_uses_its_own_floor_thickness():
+def test_declared_mesh_shape_uses_its_floor_gauge():
     ev_g = [DiscreteStrikeEvent(0.1, 0.002, event_role="grain")]
     obs_usd_basin = CausalSceneObservation(
         "granular_flow", 0.3, int(0.3 * SR), 7, granular_submode="block_drop",
@@ -276,7 +276,7 @@ def test_a_tall_vessel_mesh_uses_its_own_floor_thickness():
     assert meta_b["grain_cutoff_hz"] > 1.5 * meta_c["grain_cutoff_hz"]
 
 
-def test_granular_mesh_support_matches_cube_support_grain_cutoff():
+def test_undeclared_mesh_support_matches_cube():
     obs_mesh = CausalSceneObservation(
         "granular_flow", 0.2, int(0.2 * SR), 1, granular_submode="block_drop",
         primary_material="mineral_stone", secondary_material="steel",

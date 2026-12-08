@@ -174,7 +174,7 @@ def high_fraction(signal, hz):
     return p[f > hz].sum()/p.sum()
 
 
-def test_no_scene_ids_or_variant_letter_decisions():
+def test_engine_source_has_no_scene_identity_branches():
     for path in (ENGINE_DIR).rglob("*.py"):
         source = path.read_text(encoding="utf-8")
         assert not re.search(r"\bP[1-7][_/][0-9]{2}\b", source), path
@@ -188,18 +188,21 @@ def test_no_scene_ids_or_variant_letter_decisions():
                 assert node.value.value not in ("A", "B", "C", "D"), path
 
 
-def test_unified_dispatch_calibration_and_native_contract():
+def test_render_dispatch_routes_to_rigid_contact():
     cls = PBRPhysicalRenderer
     tree = ast.parse(textwrap.dedent(inspect.getsource(cls.render_mono_48k)))
     dispatch = next(d for d in ast.walk(tree) if isinstance(d, ast.Dict)
                     and any(getattr(key, "value", "") == "elastic_bounce" for key in d.keys))
     routes = {key.value: val.attr for key, val in zip(dispatch.keys, dispatch.values)}
     assert {routes[x[0]] for x in MECHANISMS.values()} == {"_render_principled_rigid_contact"}
+
+
+def test_rigid_stages_apply_mic_gain_once():
     from sensetwin.sensors.audio.pbr_engine.render.rigid import (
         contact as rigid_contact, slide as rigid_slide,
         finalize as rigid_finalize)
     stages = (
-        cls._render_principled_rigid_contact,
+        PBRPhysicalRenderer._render_principled_rigid_contact,
         rigid_contact._stage_contact_inputs,
         rigid_contact._stage_impact_plan,
         rigid_slide._stage_slide_fields,
@@ -208,15 +211,24 @@ def test_unified_dispatch_calibration_and_native_contract():
     )
     src = "\n".join(inspect.getsource(part) for part in stages)
     assert src.count("GLOBAL_MIC_GAIN") == 1 and "mic_gain=" not in src and "tanh" not in src
+
+
+def test_material_catalog_has_no_mechanism_kinds():
     catalog = (ENGINE_DIR / "material" / "si" / "catalog.py").read_text(
         encoding="utf-8")
     assert not any(kind in catalog for kind, _, _ in MECHANISMS.values())
+
+
+def test_physics_source_has_no_constant_tuples():
     for path in (ENGINE_DIR / "physics").rglob("*.py"):
         src = path.read_text(encoding="utf-8")
         for node in ast.walk(ast.parse(src)):
             if isinstance(node, (ast.List, ast.Tuple)) and len(node.elts) >= 3:
                 assert not all(isinstance(v, ast.Constant) and isinstance(v.value, (float, int))
                                and v.value >= 30 for v in node.elts), path
+
+
+def test_principled_impacts_export_parameter_order():
     exports = (ENGINE_DIR/"native/principled_exports.cpp").read_text(
         encoding="utf-8")
     parameters = re.search(
@@ -226,7 +238,9 @@ def test_unified_dispatch_calibration_and_native_contract():
         "modes_a", "n_modes_a", "ev_pickup_a", "modes_b", "n_modes_b", "ev_pickup_b",
         "events", "n_events", "seating_decay", "sample_rate", "out_audio", "out_force",
         "out_dforce_dt", "event_force", "event_dforce_dt", "pulse_stride", "n_samples"]
-    # The complete C ABI surface of the two native libraries, in one place.
+
+
+def test_native_abi_surface_is_complete():
     native = "\n".join(path.read_text(encoding="utf-8")
                        for path in sorted((ENGINE_DIR / "native").glob("*.cpp")))
     assert sorted(re.findall(r"PBR_ABI int (sdt_pbr_render_\w+)\(", native)) == [
@@ -237,7 +251,7 @@ def test_unified_dispatch_calibration_and_native_contract():
     ]
 
 
-def test_materials_and_exact_si_outside_knob_range():
+def test_material_presets_resolve_to_si_materials():
     for key in MATERIAL_PRESETS:
         assert material(key) in SI_MATERIALS.values()
     assert material("aluminium") is material("aluminum")
@@ -245,13 +259,16 @@ def test_materials_and_exact_si_outside_knob_range():
     assert material("damped_mat") is material("woven_textile_mat")
     assert material("elastic_rubber") != material("vulcanized_rubber")
     assert material("open_cell_foam").contact_modulus_pa == 90000
+
+
+def test_si_material_knobs_stay_normalized():
     for mat in SI_MATERIALS.values():
         for knob in ("rigidity", "density", "internal_damping", "surface_roughness", "contact_hardness",
                      "shell_hollowness", "porosity_fibrous", "fluid_viscosity", "granular_coarseness"):
             assert 0 <= getattr(mat, knob) <= 1
 
 
-def test_extraction_preserves_materials_and_points():
+def test_extraction_preserves_declared_evidence():
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
         path = Path(tmp)/"driver.npz"
         events = [{"time_s": .02, "energy_j": .01, "v_impact_m_s": .8}]
@@ -283,26 +300,29 @@ def test_extraction_preserves_materials_and_points():
         assert (obs.contact_kd, obs.mount_damping_ns_m) == (320, 640)
 
 
-def test_two_body_hertz_separation_and_series_units():
-    limits = {"nest": (80e9, 120e9, .001, .08), "wood": (3.5e9, 10e9, .08, .25),
-              "box": (6e6, 20e6, 1., 2.8), "mat": (.15e6, 1e6, 2.8, 7.5)}
-    for case, (elo, ehi, tlo, thi) in limits.items():
-        obs = observation(case, [(0., 0., 0.), (.42*.18, 0., 0.)])
-        a, b, _ = PBRPhysicalRenderer._contact_geometry(obs)
-        for c in compile_obs(obs).contacts:
-            law = c.law
-            assert elo < law.e_star_pa < ehi and tlo < law.tau_c_s*1000 < thi
-            bare = compute_two_body_contact_law(material(a.material), material(b.material),
-                                                     a, b, c.velocity_m_s, c.mass_eff_kg)
-            radius = 1/(1/a.curvature_m+1/b.curvature_m)
-            expected_k = 4/3*bare.e_star_pa*math.sqrt(radius)
-            assert bare.k_hertz == pytest.approx(expected_k)
-            assert bare.tau_c_s == pytest.approx(2.87*(c.mass_eff_kg**2/(radius*bare.e_star_pa**2*c.velocity_m_s))**.2)
-            assert law.k_hertz <= bare.k_hertz and law.diss_hc >= 0
+@pytest.mark.parametrize(("case", "elo", "ehi", "tlo", "thi"), [
+    ("nest", 80e9, 120e9, .001, .08),
+    ("wood", 3.5e9, 10e9, .08, .25),
+    ("box", 6e6, 20e6, 1., 2.8),
+    ("mat", .15e6, 1e6, 2.8, 7.5),
+], ids=["nest", "wood", "box", "mat"])
+def test_two_body_contact_law_matches_hertz_series(case, elo, ehi, tlo, thi):
+    obs = observation(case, [(0., 0., 0.), (.42*.18, 0., 0.)])
+    a, b, _ = PBRPhysicalRenderer._contact_geometry(obs)
+    for c in compile_obs(obs).contacts:
+        law = c.law
+        assert elo < law.e_star_pa < ehi and tlo < law.tau_c_s*1000 < thi
+        bare = compute_two_body_contact_law(material(a.material), material(b.material),
+                                                 a, b, c.velocity_m_s, c.mass_eff_kg)
+        radius = 1/(1/a.curvature_m+1/b.curvature_m)
+        expected_k = 4/3*bare.e_star_pa*math.sqrt(radius)
+        assert bare.k_hertz == pytest.approx(expected_k)
+        assert bare.tau_c_s == pytest.approx(2.87*(c.mass_eff_kg**2/(radius*bare.e_star_pa**2*c.velocity_m_s))**.2)
+        assert law.k_hertz <= bare.k_hertz and law.diss_hc >= 0
 
 
 @pytest.mark.parametrize("body", ["cup", "box"])
-def test_recorded_arm_work_reaches_solver_in_both_directions(body, renderer):
+def test_contact_solver_reconciles_work_with_speed(body, renderer):
     obs = observation(body, velocity=.045, energy=.0034)
     a, b, table = renderer._contact_geometry(obs)
     mats = material(a.material), material(b.material)
@@ -324,17 +344,21 @@ def test_recorded_arm_work_reaches_solver_in_both_directions(body, renderer):
     np.testing.assert_array_equal(renderer.render_mono_48k(obs)[0], renderer.render_mono_48k(expected)[0])
 
 
-def test_high_work_hardwood_raw_peak(renderer):
+def test_strong_hardwood_strike_contact_time(renderer):
     obs = canary_observations()["wood_strong"]
     sampled = compile_obs(replace(obs, events=[replace(obs.events[0], energy_j=.042)])).contacts[0]
     assert sampled.law.tau_c_s == pytest.approx(.000315, rel=.02)
     c, = compile_obs(obs).contacts
     assert .5*c.mass_eff_kg*c.velocity_m_s**2 == pytest.approx(.097, rel=1e-14)
+
+
+def test_strong_hardwood_strike_keeps_headroom(renderer):
+    obs = canary_observations()["wood_strong"]
     y, _ = renderer.render_mono_48k(obs)
     assert np.isfinite(y).all() and .01 < max(abs(y)) < 10**(-2/20)
 
 
-def test_supported_bowl_spectrum_and_raw_headroom(renderer):
+def test_support_boundary_sets_shell_ring(renderer):
     obs = canary_observations()["nest"]
     cup, bowl, table = renderer._contact_geometry(obs)
     assert cup.support_boundary == "nested_in_vessel" and bowl.support_boundary == "table_resting"
@@ -349,6 +373,10 @@ def test_supported_bowl_spectrum_and_raw_headroom(renderer):
     assert min(free) < 300 < min(held)
     assert np.all(free < held) and np.all(held < ring("edge_clamped", table))
     assert np.all(ring("table_resting", replace(table, material="open_cell_foam")) < held)
+
+
+def test_supported_bowl_render_spectrum(renderer):
+    obs = canary_observations()["nest"]
     y, _ = renderer.render_mono_48k(obs)
     assert 1500 < centroid(y) < 2500 and 1-high_fraction(y, 300) < .10
     assert np.isfinite(y).all() and .01 < max(abs(y)) < 10**(-2/20)
@@ -359,20 +387,28 @@ def test_supported_bowl_spectrum_and_raw_headroom(renderer):
     assert np.isfinite(stress).all() and max(abs(stress)) < 10**(-2/20)
 
 
-def test_canary_fixture_work_headroom_and_causality(renderer):
-    observations = canary_observations()
-    audio = {}
-    for case, obs in observations.items():
+def test_canary_plans_conserve_recorded_work():
+    for obs in canary_observations().values():
         plan = compile_obs(obs)
         np.testing.assert_allclose([.5*c.mass_eff_kg*c.velocity_m_s**2 for c in plan.contacts],
                                    [ev.energy_j for ev in obs.events], rtol=1e-14, atol=0)
-        audio[case], _ = renderer.render_mono_48k(obs)
-        assert np.isfinite(audio[case]).all() and 0 < max(abs(audio[case])) < 10**(-2/20), case
+
+
+def test_canary_renders_stay_below_headroom(renderer):
+    for case, obs in canary_observations().items():
+        audio, _ = renderer.render_mono_48k(obs)
+        assert np.isfinite(audio).all() and 0 < max(abs(audio)) < 10**(-2/20), case
+
+
+def test_slide_miss_preserves_hit_prefix(renderer):
+    observations = canary_observations()
+    hit, _ = renderer.render_mono_48k(observations["slide_hit"])
+    miss, _ = renderer.render_mono_48k(observations["slide_miss"])
     start = round(observations["slide_hit"].events[0].time_s*SR)
-    np.testing.assert_array_equal(audio["slide_miss"][:start], audio["slide_hit"][:start])
+    np.testing.assert_array_equal(miss[:start], hit[:start])
 
 
-def test_finite_slide_radiation_at_reported_power(renderer):
+def test_slide_plan_radiates_within_recorded_power(renderer):
     obs = canary_observations()["slide_miss"]
     a, _, table = renderer._contact_geometry(obs)
     m = material(a.material)
@@ -385,6 +421,13 @@ def test_finite_slide_radiation_at_reported_power(renderer):
                                      obs.power_w_48k, seed)
     emitted = 4*math.pi*np.sum(omni**2)/(AIR_IMPEDANCE*SR)
     assert 0 < emitted < .001*np.sum(obs.power_w_48k)/SR
+
+
+def test_slide_plan_scales_with_added_mass(renderer):
+    obs = canary_observations()["slide_miss"]
+    a, _, table = renderer._contact_geometry(obs)
+    m = material(a.material)
+    plan = compile_two_body_slide_plan(m, m, a, table, obs.contact_mu)
     twice_loaded = compile_two_body_slide_plan(m, m, replace(a, mass_kg=2*a.mass_kg), table, obs.contact_mu)
     assert twice_loaded.cutoff_hz < plan.cutoff_hz
     x, y_dim, h = table.dims_m
@@ -396,7 +439,7 @@ def test_finite_slide_radiation_at_reported_power(renderer):
         plan.pressure_per_sqrt_w**2*(1-plan.structural_share))
 
 
-def test_striker_only_swap_changes_force_spectrum():
+def test_striker_material_changes_force_spectrum():
     obs = observation("box")
     a, b, table = PBRPhysicalRenderer._contact_geometry(obs)
     ev = [ImpactEvent(.01, 1., energy_j=.014)]
@@ -412,7 +455,7 @@ def test_striker_only_swap_changes_force_spectrum():
     assert contacts[1][1]/contacts[0][1] > 6
 
 
-def test_box_modal_participation_at_arbitrary_points():
+def test_box_modal_participation_tracks_strike_point():
     obs = observation("box", [(0., 0., 0.), (.42*.18, 0., 0.), (.013, -.031, 0.), (0., .04, 0.)])
     plan = compile_obs(obs)
     bank = plan.body_b
@@ -426,7 +469,7 @@ def test_box_modal_participation_at_arbitrary_points():
     assert len(np.unique(bank.per_event_pickup_gains, axis=0)) == 4
 
 
-def test_floor_only_swap_and_porous_compression():
+def test_floor_material_sets_contact_response():
     obs = observation("mat")
     a, b, _ = PBRPhysicalRenderer._contact_geometry(obs)
     ev = [ImpactEvent(.01, 1., energy_j=.014)]
@@ -437,13 +480,19 @@ def test_floor_only_swap_and_porous_compression():
     assert c1.law.e_star_pa > 10*c0.law.e_star_pa
     assert c0.law.tau_c_s > 2*c1.law.tau_c_s and c1.cutoff_hz > 2*c0.cutoff_hz
     assert c0.puff_pa_per_n > 0 == c1.puff_pa_per_n
-    for key in ("woven_textile_mat", "open_cell_foam"):
-        bank = compile_body_resonator(material(key), replace(b, material=key))
-        assert 3 <= len(bank.labels) <= 4 and set(bank.labels) == {"compression"}
-        assert max(bank.frequency_hz) < 260 and max(bank.rt60_s) <= .018 and max(1/bank.loss_eta) <= 2.5
 
 
-def test_block_scale_support_coupling_and_modal_energy_bound():
+@pytest.mark.parametrize("key", ["woven_textile_mat", "open_cell_foam"],
+                         ids=["woven-textile-mat", "open-cell-foam"])
+def test_porous_floor_bank_is_compression_only(key):
+    obs = observation("mat")
+    _, b, _ = PBRPhysicalRenderer._contact_geometry(obs)
+    bank = compile_body_resonator(material(key), replace(b, material=key))
+    assert 3 <= len(bank.labels) <= 4 and set(bank.labels) == {"compression"}
+    assert max(bank.frequency_hz) < 260 and max(bank.rt60_s) <= .018 and max(1/bank.loss_eta) <= 2.5
+
+
+def test_block_bank_modes_scale_with_geometry():
     a, b, table = PBRPhysicalRenderer._contact_geometry(observation("wood"))
     m = material(a.material)
     single = compile_body_resonator(m, a)
@@ -452,41 +501,77 @@ def test_block_scale_support_coupling_and_modal_energy_bound():
     assert 14 <= single.labels.count("weyl") <= 20
     loaded = compile_body_resonator(m, b, table)
     assert min(loaded.frequency_hz) < min(single.frequency_hz) and "table" in loaded.labels
+
+
+def test_modal_energy_stays_below_strike_energy():
+    a, b, table = PBRPhysicalRenderer._contact_geometry(observation("wood"))
+    m = material(a.material)
+    single = compile_body_resonator(m, a)
+    loaded = compile_body_resonator(m, b, table)
     for body, bank in ((a, single), (b, loaded)):
         assert np.sum(bank.per_event_pickup_gains**2/bank.mass_kg) <= 1/(4*body.mass_kg)*(1+1e-12)
 
 
-def test_vessel_mass_conservation_floor_air_and_rim(renderer):
+def test_vessel_shell_mass_matches_its_volume():
     obs = observation("cup", [(.036, 0., .145), (0., 0., 0.)])
-    _, b, _ = renderer._contact_geometry(obs)
+    _, b, _ = PBRPhysicalRenderer._contact_geometry(obs)
     r, h, wall = b.dims_m
     assert b.mass_kg == pytest.approx(material("aluminum").density_kg_m3*math.pi*r*(2*h*wall+r*b.wall_thickness_m))
+
+
+def test_vessel_air_column_resonates_on_height():
+    obs = observation("cup", [(.036, 0., .145), (0., 0., 0.)])
+    _, b, _ = PBRPhysicalRenderer._contact_geometry(obs)
+    r, h, wall = b.dims_m
+    bank = compile_obs(obs).body_b
+    air = bank.labels.index("air_column")
+    assert bank.frequency_hz[air] == pytest.approx(343/(4*(h+.61*r)))
+
+
+def test_vessel_pickups_separate_strike_zones():
+    obs = observation("cup", [(.036, 0., .145), (0., 0., 0.)])
+    _, b, _ = PBRPhysicalRenderer._contact_geometry(obs)
+    r = b.dims_m[0]
     bank = compile_obs(obs).body_b
     rim, floor = bank.per_event_pickup_gains
     air = bank.labels.index("air_column")
-    assert bank.frequency_hz[air] == pytest.approx(343/(4*(h+.61*r)))
     for i, label in enumerate(bank.labels):
         if label in {"floor", "air_column"}:
             assert rim[i] == 0
         elif label == "shell":
             assert rim[i] > 3*floor[i]
-    y, meta = renderer.render_mono_48k(obs)
-    assert meta["strike_zones"] == ["rim", "inner_floor"] and np.max(abs(y)) > .001
-    assert np.max(abs(y[int(.02*SR):int(.10*SR)])) > 1e-4
     first, second = np.flatnonzero(np.asarray(bank.labels) == "floor")
     assert floor[air] > 0 and floor[first] > 0 and floor[second] == 0
     off_axis = compile_obs(observation("cup", [(.3*r, 0., 0.)])).body_b
     assert off_axis.per_event_pickup_gains[0, second] > 0
+
+
+def test_vessel_render_reports_strike_zones(renderer):
+    obs = observation("cup", [(.036, 0., .145), (0., 0., 0.)])
+    y, meta = renderer.render_mono_48k(obs)
+    assert meta["strike_zones"] == ["rim", "inner_floor"] and np.max(abs(y)) > .001
+    assert np.max(abs(y[int(.02*SR):int(.10*SR)])) > 1e-4
+
+
+def test_contact_kd_changes_dissipation_not_ring():
+    obs = observation("cup", [(.036, 0., .145), (0., 0., 0.)])
+    bank = compile_obs(obs).body_b
     higher_kd = compile_obs(replace(obs, contact_kd=640))
     np.testing.assert_array_equal(higher_kd.body_b.rt60_s, bank.rt60_s)
     assert higher_kd.contacts[0].law.diss_hc > compile_obs(obs).contacts[0].law.diss_hc
+
+
+def test_mount_damping_shortens_shell_ring():
+    obs = observation("cup", [(.036, 0., .145), (0., 0., 0.)])
+    bank = compile_obs(obs).body_b
     mounted = compile_obs(replace(obs, mount_damping_ns_m=640.)).body_b
     rings = np.where(np.asarray(bank.labels) == "shell")[0]
+    air = bank.labels.index("air_column")
     assert np.all(mounted.rt60_s[rings] < bank.rt60_s[rings])
     assert mounted.rt60_s[air] == bank.rt60_s[air]
 
 
-def test_symplectic_stability_impulse_and_rebound():
+def test_symplectic_contact_integrator_is_stable():
     for k in np.geomspace(1e5, 5e10, 9):
         for m, v in ((.002, 2.4), (.035, .15)):
             for hc in (0., .5/v, 1.4/v):
@@ -498,13 +583,17 @@ def test_symplectic_stability_impulse_and_rebound():
                     assert -rebound == pytest.approx(v, rel=.005)
 
 
-def test_radiated_audio_loudness_and_spectral_separation(renderer):
+def test_render_levels_stay_within_range(renderer):
     y = {case: renderer.render_mono_48k(observation(case))[0] for case in ("nest", "wood", "box", "mat")}
     for audio in y.values():
         assert np.isfinite(audio).all() and .0005 < np.max(abs(audio)) < 1
     # Equal observation window and normal-work budget; use unclipped pressure audio.
     rms = lambda a: np.sqrt(np.mean(a**2))
     assert 20*np.log10(rms(y["nest"])/rms(y["wood"])) < 10
+
+
+def test_material_spectra_separate(renderer):
+    y = {case: renderer.render_mono_48k(observation(case))[0] for case in ("nest", "wood", "box", "mat")}
     assert high_fraction(y["wood"], 1500) > .20
     assert high_fraction(y["box"], 1500) < .1*high_fraction(y["wood"], 1500)
     # Exact Hunt-Crossley inversion for e=0.4705 realizes true b=1.60 damping (previously underdamped at 0.79).
@@ -512,13 +601,19 @@ def test_radiated_audio_loudness_and_spectral_separation(renderer):
     assert centroid(y["wood"]) > 2*centroid(y["box"])
 
 
-def test_causal_slide_prefix_and_near_miss(renderer):
+def _loaded_slide_hit():
+    """A wood strike during a loaded slide that starts at sample 300."""
     hit = observation("wood")
     n = hit.n_samples
     load = np.full(n, 1.1)
     speed = np.full(n, .18)
     load[:300] = speed[:300] = 0
-    hit = replace(hit, events=[replace(hit.events[0], time_s=.21)], load_n_48k=load, slip_speed_48k=speed)
+    return replace(hit, events=[replace(hit.events[0], time_s=.21)],
+                   load_n_48k=load, slip_speed_48k=speed)
+
+
+def test_slide_hit_preserves_miss_prefix(renderer):
+    hit = _loaded_slide_hit()
     miss = replace(hit, events=[], seed=9999)
     y_hit, _ = renderer.render_mono_48k(hit)
     y_miss, meta = renderer.render_mono_48k(miss)
@@ -526,12 +621,16 @@ def test_causal_slide_prefix_and_near_miss(renderer):
     np.testing.assert_array_equal(y_hit[:int(.21*SR)], y_miss[:int(.21*SR)])
     assert np.max(abs(y_miss[:300])) == 0 < np.max(abs(y_miss[300:]))
     assert np.max(abs(y_hit-y_miss)) > .01
+
+
+def test_slide_plan_selects_poplar_strip(renderer):
+    hit = _loaded_slide_hit()
     a, _, table = renderer._contact_geometry(hit)
     plan = compile_two_body_slide_plan(material(a.material), material(table.material), a, table, hit.contact_mu)
     assert plan.strip == "poplar_wood" and len(plan.receiver.frequency_hz) == 12
 
 
-def test_overlapping_contacts_and_causal_seating(renderer):
+def test_native_contacts_superpose_linearly(renderer):
     o = observation("nest", [(0., 0., 0.), (.02, 0., .05)])
     events = [o.events[0], replace(o.events[1], time_s=.00501)]
     plan = compile_obs(replace(o, events=events))
@@ -541,11 +640,16 @@ def test_overlapping_contacts_and_causal_seating(renderer):
     np.testing.assert_allclose(f[240:240+pulses.shape[1]], pulses.sum(axis=0))
     np.testing.assert_allclose(df[240:240+deriv.shape[1]], deriv.sum(axis=0))
     assert abs(df.sum()) < 1e-8*max(abs(df))
+
+
+def test_seating_decay_ignores_contact_count(renderer):
+    o = observation("nest", [(0., 0., 0.), (.02, 0., .05)])
+    events = [o.events[0], replace(o.events[1], time_s=.00501)]
+    plan = compile_obs(replace(o, events=events))
     cup, bowl, _ = renderer._contact_geometry(o)
     decay = renderer._seating_decay(o, plan.contacts, cup, bowl)
     assert np.all(decay[:240] == 1) and 0 < decay[-1] < decay[241] <= 1
     np.testing.assert_array_equal(decay, renderer._seating_decay(o, plan.contacts[:1], cup, bowl))
-
 
 
 def active_rms_and_peak(y, sample_rate=SR):
@@ -567,27 +671,37 @@ def listen_metrics(audio):
     return mono, np.average(freq, weights=power), fraction, active_rms_and_peak(mono, SR//2)
 
 
-def test_listening_fixture_slide_and_collision(renderer):
+def test_collision_onset_raises_listening_level(renderer):
     cases = canary_observations()
     hit = renderer.render_mono_48k(cases["slide_hit"])[0]
     miss = renderer.render_mono_48k(cases["slide_miss"])[0]
     start = round(1.096*SR)
     np.testing.assert_array_equal(hit[:start], miss[:start])
     wet = listen_metrics(hit)[0]
-    dry, _, bands, (active, peak) = listen_metrics(miss)
+    dry = listen_metrics(miss)[0]
     i = start//2
     before = np.max(abs(wet[:i]))
     window = slice(i, i+round(.020*SR/2))
     assert 20*np.log10(np.max(abs(wet[window]))/before) >= 7
     assert 20*np.log10(np.max(abs((wet-dry)[window]))/before) >= 7
+
+
+def test_slide_miss_keeps_listening_bands(renderer):
+    cases = canary_observations()
+    miss = renderer.render_mono_48k(cases["slide_miss"])[0]
+    _, _, bands, (active, peak) = listen_metrics(miss)
     assert bands(2000, np.inf) < .025 and bands(600, 1400) > .40
     assert -54 < active < -49 and -39 < peak < -36
+
+
+def test_wood_strike_keeps_listening_bands(renderer):
+    cases = canary_observations()
     for key in ("wood_light", "wood_strong"):
         _, _, fraction, _ = listen_metrics(renderer.render_mono_48k(cases[key])[0])
         assert fraction(600, 1400) > .3 and fraction(2000, np.inf) > .08
 
 
-def test_moving_block_support_is_local_to_each_strike(renderer):
+def test_support_change_stays_local_to_strike(renderer):
     # A waveform rendered through a later change of support must preserve both
     # the original strike and its ongoing ring-down exactly.
     o = observation("wood")
@@ -605,12 +719,17 @@ def test_moving_block_support_is_local_to_each_strike(renderer):
     assert np.max(abs(b-flying)) > .001
 
 
-def test_cup_anchor_bands_and_floor_bloom(renderer):
+def test_cup_render_falls_in_anchor_bands(renderer):
     o = canary_observations()["cup"]
     y, _ = renderer.render_mono_48k(o)
     _, hz, fraction, (active, _) = listen_metrics(y)
     assert 1200 < hz < 1450 and .83 < fraction(300, 2000) < .92
     assert .08 < fraction(2000, 5000) < .16 and -37 < active < -33
+
+
+def test_cup_floor_ring_outlasts_rim(renderer):
+    o = canary_observations()["cup"]
+    y, _ = renderer.render_mono_48k(o)
     rim = listen_metrics(y[:4*SR])
     floor = listen_metrics(y[4*SR:])
     assert floor[2](450, 520) > .50 and rim[2](450, 520) < .05
@@ -620,12 +739,16 @@ def test_cup_anchor_bands_and_floor_bloom(renderer):
     assert .2 < bank.rt60_s[ring[1]] < bank.rt60_s[ring[0]]
 
 
-def test_rubber_skin_and_force_gated_textile_breath(renderer, monkeypatch):
+def test_rubber_skin_radiates_contact():
     cases = canary_observations()
     center = compile_obs(cases["box_center"])
     assert center.contacts[0].skin_pa_per_n > 0 == compile_obs(cases["wood_light"]).contacts[0].skin_pa_per_n
     j = center.body_b.labels.index("plate_11")
     assert .012 <= center.body_b.rt60_s[j] <= .020
+
+
+def test_textile_breath_follows_contact_force(renderer, monkeypatch):
+    cases = canary_observations()
     mat = cases["mat"]
     c, = compile_obs(mat).contacts
     vent, = c.volume_radiators
@@ -639,22 +762,39 @@ def test_rubber_skin_and_force_gated_textile_breath(renderer, monkeypatch):
     assert listen_metrics(breath)[2](220, 600) > .75 and high_fraction(y, 1000) < .015
 
 
-def test_shell_radiation_balance_and_headroom(renderer):
-    cup = observation("cup", [(.036, 0., .145), (0., 0., 0.)])
-    nest = observation("nest")
-    for obs, low, high in ((cup, 1000, 1800), (nest, 1500, 2600)):
-        y, _ = renderer.render_mono_48k(obs)
-        assert low <= centroid(y) <= high and np.max(abs(y)) < 1
-        if obs is nest:
-            assert -28 <= active_rms_and_peak(y)[0] <= -23
-    for obs in (cup, nest, observation("wood"), observation("box"), observation("mat")):
+def _rim_and_floor_cup():
+    """A cup struck on the rim and on the inner floor."""
+    return observation("cup", [(.036, 0., .145), (0., 0., 0.)])
+
+
+def _nested_vessel():
+    return observation("nest")
+
+
+@pytest.mark.parametrize(("case", "low", "high"), [
+    (_rim_and_floor_cup, 1000, 1800),
+    (_nested_vessel, 1500, 2600),
+], ids=["cup", "nest"])
+def test_shell_render_stays_in_band(case, low, high, renderer):
+    y, _ = renderer.render_mono_48k(case())
+    assert low <= centroid(y) <= high and np.max(abs(y)) < 1
+
+
+def test_nest_render_keeps_active_level(renderer):
+    y, _ = renderer.render_mono_48k(observation("nest"))
+    assert -28 <= active_rms_and_peak(y)[0] <= -23
+
+
+def test_radiated_energy_stays_below_input(renderer):
+    for obs in (_rim_and_floor_cup(), _nested_vessel(), observation("wood"),
+                observation("box"), observation("mat")):
         y, _ = renderer.render_mono_48k(obs)
         radiated_j = 4*math.pi*np.sum((y.astype(float)/GLOBAL_MIC_GAIN)**2)/(AIR_IMPEDANCE*SR)
         incoming_j = sum(.5*c.mass_eff_kg*c.velocity_m_s**2 for c in compile_obs(obs).contacts)
         assert 0 < radiated_j < incoming_j
 
 
-def test_sealed_box_air_stiffness_and_rendered_position_contrast(renderer):
+def test_sealed_box_air_stiffness_sets_plate_mode(renderer):
     center = observation("box")
     _, box, _ = renderer._contact_geometry(center)
     a, b, h_air = box.dims_m
@@ -673,6 +813,13 @@ def test_sealed_box_air_stiffness_and_rendered_position_contrast(renderer):
     assert deeper.frequency_hz[deeper.labels.index("plate_11")] < fundamental
     assert bank.frequency_hz[bank.labels.index("cavity")] > C_AIR/(2*h_air)
 
+
+def test_box_strike_position_shifts_centroid(renderer):
+    center = observation("box")
+    _, box, _ = renderer._contact_geometry(center)
+    a, b, h_air = box.dims_m
+    bank = compile_obs(center).body_b
+    fundamental = bank.frequency_hz[bank.labels.index("plate_11")]
     centroids = []
     # Both strikes sample the clamped slab. The edge also excites the perimeter frame.
     for dx, low, high in ((0., 640, 720), (.42*a, 680, 780)):
@@ -686,7 +833,7 @@ def test_sealed_box_air_stiffness_and_rendered_position_contrast(renderer):
 
 
 @pytest.mark.parametrize("thickness", [.010, .0125, .015])
-def test_rigidly_backed_mat_and_ball(thickness, renderer):
+def test_backed_mat_bank_stays_compression_only(thickness):
     obs = observation("mat", support_dims_m=(.35, .28, thickness))
     bank = compile_obs(obs).body_b
     assert set(bank.labels) == {"compression"}
@@ -696,16 +843,31 @@ def test_rigidly_backed_mat_and_ball(thickness, renderer):
     assert np.all(1/bank.loss_eta <= 2.2)
     assert np.all(np.pi*bank.frequency_hz*bank.rt60_s/np.log(1000) <= 2.2)
 
+
+@pytest.mark.parametrize("thickness", [.010, .0125, .015])
+def test_table_extension_adds_no_mass(thickness):
+    obs = observation("mat", support_dims_m=(.35, .28, thickness))
+    bank = compile_obs(obs).body_b
     # Extending the tabletop outside the local drainage patch adds no moving mass.
     wider = compile_obs(replace(obs, support_dims_m=(1., .8, thickness))).body_b
     np.testing.assert_allclose(wider.frequency_hz, bank.frequency_hz)
     np.testing.assert_allclose(wider.gain_rad, bank.gain_rad)
+
+
+@pytest.mark.parametrize("thickness", [.010, .0125, .015])
+def test_backed_mat_render_falls_in_band(thickness, renderer):
+    obs = observation("mat", support_dims_m=(.35, .28, thickness))
     y, _ = renderer.render_mono_48k(obs)
     assert 115 <= centroid(y) <= 225
     assert high_fraction(y, 1000) < .015 and high_fraction(y, 350) < .10
     active, peak = active_rms_and_peak(y)
     assert -36 <= active <= -22 and -22 <= peak <= -8
 
+
+@pytest.mark.parametrize("thickness", [.010, .0125, .015])
+def test_ball_mass_lowers_mat_modes(thickness, renderer):
+    obs = observation("mat", support_dims_m=(.35, .28, thickness))
+    bank = compile_obs(obs).body_b
     ball, mat, _ = renderer._contact_geometry(obs)
     heavier = compile_body_resonator(material(mat.material), mat,
         contact_load=(replace(ball, mass_kg=2*ball.mass_kg), material(ball.material)))
@@ -734,20 +896,33 @@ def extracted_contact(channels, *, work, speed, mass, target_mass=.065, protocol
                                          {"canonical": tmp, "contacts": tmp}, .45)
 
 
-def test_sphere_collision_uses_separate_rolling_surface_and_causal_work(renderer):
-    obs = extracted_contact([["roll", ["phenolic_sphere", "hardwood"]],
-                             ["impact", ["phenolic_sphere", "phenolic_sphere"]]],
-                            work=.006, speed=.30, mass=.305, rolling=True)
+def _rolled_sphere_obs():
+    return extracted_contact([["roll", ["phenolic_sphere", "hardwood"]],
+                              ["impact", ["phenolic_sphere", "phenolic_sphere"]]],
+                             work=.006, speed=.30, mass=.305, rolling=True)
+
+
+def test_rolled_sphere_geometry_carries_mass(renderer):
+    obs = _rolled_sphere_obs()
     a, b, table = renderer._contact_geometry(obs)
     assert a == b and a.shape == "solid_sphere" and a.mass_kg == .305
     assert (table.material, table.shape) == ("hardwood", "flat_table")
     assert (4*math.pi/3)*a.radius_m**3*material(a.material).density_kg_m3 == pytest.approx(.305)
-    contact, = compile_obs(obs).contacts
-    assert .5*contact.mass_eff_kg*contact.velocity_m_s**2 == pytest.approx(.006)
+
+
+def test_rolling_plan_uses_ball_surface(renderer):
+    obs = _rolled_sphere_obs()
+    a, b, table = renderer._contact_geometry(obs)
     args = material(a.material), material(table.material), a, table, obs.contact_mu
     roll = compile_two_body_slide_plan(*args, rolling=True)
     slide = compile_two_body_slide_plan(*args)
     assert roll.cutoff_hz < slide.cutoff_hz and .25 <= roll.rolling_work_fraction <= .45
+
+
+def test_sphere_collision_gain_is_causal(renderer):
+    obs = _rolled_sphere_obs()
+    contact, = compile_obs(obs).contacts
+    assert .5*contact.mass_eff_kg*contact.velocity_m_s**2 == pytest.approx(.006)
     obs = replace(obs, travel_speed_48k=.30*(obs.power_w_48k > 0))
     full, _ = renderer.render_mono_48k(obs)
     coast, _ = renderer.render_mono_48k(replace(obs, events=[]))
@@ -760,13 +935,19 @@ def test_sphere_collision_uses_separate_rolling_surface_and_causal_work(renderer
     # brittle 7.5 dB cliff.
     gain_db = 20 * np.log10(np.max(abs(full)) / np.max(abs(coast)))
     assert 7.2 <= gain_db <= 7.8
+
+
+def test_coasting_sphere_stays_in_band(renderer):
+    obs = _rolled_sphere_obs()
+    obs = replace(obs, travel_speed_48k=.30*(obs.power_w_48k > 0))
+    coast, _ = renderer.render_mono_48k(replace(obs, events=[]))
     assert 250 < centroid(coast) < 600 and high_fraction(coast, 2000) < .01
     _, _, _, (rms, peak) = listen_metrics(coast)
     assert -44 < rms < -36 and -32 < peak < -24
 
 
-@pytest.mark.parametrize("ball", ["steel", "wood_medium"])
-def test_planar_rolling_load_drives_support_contact_with_zero_slip(renderer, ball):
+@pytest.mark.parametrize("ball", ["steel", "wood_medium"], ids=["steel", "wood-medium"])
+def test_planar_rolling_load_drives_support_contact(renderer, ball):
     obs = extracted_contact([["roll", [ball, "hardwood"]]], work=.006, speed=.30, mass=.12)
     a, b, table = renderer._contact_geometry(obs)
     assert a.material == ball and b == table and b.shape == "flat_table"
@@ -781,7 +962,7 @@ def test_planar_rolling_load_drives_support_contact_with_zero_slip(renderer, bal
 
 
 @pytest.mark.parametrize("name", ["porcelain", "ceramic", "glass"])
-def test_mass_conserving_dish_geometry_and_clink(renderer, name):
+def test_dish_geometry_conserves_declared_mass(name, renderer):
     obs = extracted_contact([["impact", [name, "stainless_steel"]]], work=.080, speed=1., mass=.097)
     a, _, _ = renderer._contact_geometry(obs)
     for dish in (a, renderer._contact_geometry(replace(obs, secondary_material=name, target_mass_kg=.097))[1]):
@@ -791,28 +972,46 @@ def test_mass_conserving_dish_geometry_and_clink(renderer, name):
     dims = (.05, .04, .02)
     explicit = replace(obs, specimen_dims_m=dims, support_dims_m=dims, secondary_material=name)
     assert all(g.shape == "solid_block" and g.dims_m == dims for g in renderer._contact_geometry(explicit)[:2])
+
+
+@pytest.mark.parametrize("name", ["porcelain", "ceramic", "glass"])
+def test_dish_clink_falls_in_band(name, renderer):
+    obs = extracted_contact([["impact", [name, "stainless_steel"]]], work=.080, speed=1., mass=.097)
     signal, _ = renderer.render_mono_48k(obs)
     assert 1200 < listen_metrics(signal)[1] < 4500
     assert .03 < np.max(abs(signal)) < .95
 
 
-@pytest.mark.parametrize(("striker", "work"), [("hardwood", .055), ("steel", .022)])
-def test_backed_elastomer_pad_landing_and_free_boundary(renderer, striker, work):
+@pytest.mark.parametrize(("striker", "work"), [("hardwood", .055), ("steel", .022)],
+                         ids=["hardwood", "steel"])
+def test_backed_pad_keeps_pressure_port(renderer, striker, work):
     obs = extracted_contact([["impact", [striker, "vulcanized_rubber"]]], work=work, speed=1., mass=.10)
-    a, b, table = renderer._contact_geometry(obs)
     plan = compile_obs(obs)
     assert plan.body_b.labels == ("pad_shear",)
     port, = plan.contacts[0].volume_radiators
     assert 100 < port.frequency_hz < 500 and port.puff_pa_per_n == 0
+
+
+@pytest.mark.parametrize(("striker", "work"), [("hardwood", .055), ("steel", .022)],
+                         ids=["hardwood", "steel"])
+def test_free_pad_drops_its_pressure_port(renderer, striker, work):
+    obs = extracted_contact([["impact", [striker, "vulcanized_rubber"]]], work=work, speed=1., mass=.10)
+    a, b, table = renderer._contact_geometry(obs)
     free = compile_two_body_impact_plan(material(striker), material(b.material), a,
                  replace(b, support_boundary="free"), [ImpactEvent(.01, 1., energy_j=work)], table)
     assert not free.contacts[0].volume_radiators
+
+
+@pytest.mark.parametrize(("striker", "work"), [("hardwood", .055), ("steel", .022)],
+                         ids=["hardwood", "steel"])
+def test_backed_pad_landing_stays_in_band(renderer, striker, work):
+    obs = extracted_contact([["impact", [striker, "vulcanized_rubber"]]], work=work, speed=1., mass=.10)
     signal, _ = renderer.render_mono_48k(obs)
     _, center, band, (active, _) = listen_metrics(signal)
     assert -44 < active < -32 and 180 < center < 420 and band(1500, 12000) < .01
 
 
-def test_mount_excess_damping_is_persistent_and_respects_explicit_zero(renderer):
+def test_mount_damping_persists(renderer):
     def cup(kd, mount=None):
         return extracted_contact([["impact", ["aluminum", "steel"]]], work=.003525, speed=.0454, mass=.14,
                                  protocol={"contact_meter": "cup rim", "contact_materials": {"Support": {"kd": kd}}},
@@ -828,8 +1027,9 @@ def test_mount_excess_damping_is_persistent_and_respects_explicit_zero(renderer)
     assert np.linalg.norm(mounted) < .5*np.linalg.norm(plain)
 
 
-@pytest.mark.parametrize("point", [(0., 0., 0.), (.42*.18, 0., 0.), (.42*.18, .42*.14, 0.)])
-def test_hard_strike_bandlimits_box_volume_pressure(renderer, point):
+@pytest.mark.parametrize("point", [(0., 0., 0.), (.42*.18, 0., 0.), (.42*.18, .42*.14, 0.)],
+                         ids=["center", "edge", "corner"])
+def test_box_volume_pressure_is_band_limited(renderer, point):
     obs = replace(observation("box", [point], energy=.0058, velocity=.045, mass_kg=.07),
                   secondary_material="aluminum")
     plan = compile_obs(obs)
@@ -855,24 +1055,41 @@ def test_hard_strike_bandlimits_box_volume_pressure(renderer, point):
         assert powers[mask].sum() < .3*spectral(raw)[1][mask].sum()
 
 
-def test_high_energy_shell_nesting_and_stone_tread_headroom(renderer):
+def _high_energy_nest():
+    """A nesting vessel struck twice at high energy."""
     nest = canary_observations()["nest"]
     first = nest.events[0]
-    nest = replace(nest, events=[replace(first, energy_j=.50, time_s=.02),
+    return replace(nest, events=[replace(first, energy_j=.50, time_s=.02),
                                  replace(first, energy_j=.06, time_s=.153)])
-    # Metal sphere on successively lower, rigid stone treads.
+
+
+def _high_energy_tread():
+    """A steel sphere landing on successively lower stone treads."""
     radius = (3*.10/(4*math.pi*material("steel").density_kg_m3))**(1/3)
     tread = extracted_contact([["impact", ["steel", "mineral_stone"]]], work=.14, speed=1., mass=.10,
                               config={"scene": {"specimen": {"spawn": {"radius": radius}}}})
-    assert renderer._contact_geometry(tread)[0].shape == "solid_sphere"
-    tread = replace(tread, events=[replace(tread.events[0], energy_j=e, time_s=s)
-                                    for e, s in ((.14, .03), (.07, .17), (.035, .32))])
-    for obs in (nest, tread):
-        signal, _ = renderer.render_mono_48k(obs)
-        assert np.isfinite(signal).all() and .05 < np.max(abs(signal)) < .95
-        contact = compile_obs(obs).contacts[0]
-        assert .5*contact.mass_eff_kg*contact.velocity_m_s**2 == pytest.approx(obs.events[0].energy_j)
+    return replace(tread, events=[replace(tread.events[0], energy_j=e, time_s=s)
+                                  for e, s in ((.14, .03), (.07, .17), (.035, .32))])
 
+
+def test_tread_strike_uses_sphere_geometry(renderer):
+    obs = _high_energy_tread()
+    assert renderer._contact_geometry(obs)[0].shape == "solid_sphere"
+
+
+@pytest.mark.parametrize("case", [_high_energy_nest, _high_energy_tread],
+                         ids=["nest", "tread"])
+def test_high_energy_impact_keeps_headroom(case, renderer):
+    signal, _ = renderer.render_mono_48k(case())
+    assert np.isfinite(signal).all() and .05 < np.max(abs(signal)) < .95
+
+
+@pytest.mark.parametrize("case", [_high_energy_nest, _high_energy_tread],
+                         ids=["nest", "tread"])
+def test_high_energy_contact_carries_event_energy(case):
+    obs = case()
+    contact = compile_obs(obs).contacts[0]
+    assert .5*contact.mass_eff_kg*contact.velocity_m_s**2 == pytest.approx(obs.events[0].energy_j)
 
 
 def guided_observation(mode, moving, surface):
@@ -889,29 +1106,53 @@ def guided_observation(mode, moving, surface):
     ("stylus", "aluminum", "hardwood", 1800, 3200),
     ("abrasive", "mineral_stone", "hardwood", 1800, 3500),
     ("soft_wipe", "soft_foam", "porcelain", 900, 1800),
-    ("brush_sweep", "brush_bristle", "hardwood", 1800, 3500)])
-def test_guided_friction_materials_and_bandwidth(renderer, mode, moving, surface, low, high):
+    ("brush_sweep", "brush_bristle", "hardwood", 1800, 3500)],
+    ids=["planar", "wood-spin", "spatula", "stylus", "abrasive", "soft-wipe", "brush-sweep"])
+def test_guided_slide_material_matches_surface(renderer, mode, moving, surface, low, high):
     obs = guided_observation(mode, moving, surface)
     a, b, table = renderer._contact_geometry(obs)
     assert b == table and b.material == surface
-    slide = compile_two_body_slide_plan(material(moving), material(surface), a, b, obs.contact_mu, guided=True)
-    if mode == "abrasive":
-        assert slide.strip == "sandpaper" and a.contact_radius_m == material(moving).surface_roughness_m
-    if mode in {"spatula", "stylus"}:
-        assert .002 <= a.contact_radius_m <= .004 and 1800 < slide.cutoff_hz < 3200
-        assert len(slide.receiver.frequency_hz) > len(compile_body_resonator(material(surface), b).frequency_hz)
     signal, meta = renderer.render_mono_48k(obs)
-    _, center, band, (active, _) = listen_metrics(signal)
+    _, center, band, _ = listen_metrics(signal)
     assert low < center < high and band(6000, 12000) < .02
     assert meta["slide_surface_material"] == surface
-    if mode in {"planar", "wood_spin"}:
-        assert -36 < active < -28
+
+
+def test_abrasive_guided_slide_uses_sandpaper(renderer):
+    obs = guided_observation("abrasive", "mineral_stone", "hardwood")
+    a, b, table = renderer._contact_geometry(obs)
+    slide = compile_two_body_slide_plan(material("mineral_stone"), material("hardwood"), a, b, obs.contact_mu, guided=True)
+    assert slide.strip == "sandpaper" and a.contact_radius_m == material("mineral_stone").surface_roughness_m
+
+
+@pytest.mark.parametrize(("mode", "moving", "surface"), [
+    ("spatula", "aluminum", "steel"),
+    ("stylus", "aluminum", "hardwood")],
+    ids=["spatula", "stylus"])
+def test_metal_guided_slide_uses_small_contact(renderer, mode, moving, surface):
+    obs = guided_observation(mode, moving, surface)
+    a, b, table = renderer._contact_geometry(obs)
+    slide = compile_two_body_slide_plan(material(moving), material(surface), a, b, obs.contact_mu, guided=True)
+    assert .002 <= a.contact_radius_m <= .004 and 1800 < slide.cutoff_hz < 3200
+    assert len(slide.receiver.frequency_hz) > len(compile_body_resonator(material(surface), b).frequency_hz)
+
+
+@pytest.mark.parametrize(("mode", "moving", "surface"), [
+    ("planar", "hardwood", "wood_medium"),
+    ("wood_spin", "hardwood", "wood_medium")],
+    ids=["planar", "wood-spin"])
+def test_wood_guided_slide_stays_audible(renderer, mode, moving, surface):
+    obs = guided_observation(mode, moving, surface)
+    signal, _ = renderer.render_mono_48k(obs)
+    _, _, _, (active, _) = listen_metrics(signal)
+    assert -36 < active < -28
 
 
 @pytest.mark.parametrize(("mode", "moving", "surface", "role"), [
     ("stylus", "aluminum", "hardwood", "rail_clank"),
     ("seam_cross", "hardwood", "aluminum", "seam_tick"),
-    ("ridged_scrape", "aluminum", "steel", "ridge_tooth")])
+    ("ridged_scrape", "aluminum", "steel", "ridge_tooth")],
+    ids=["stylus", "seam-cross", "ridged-scrape"])
 def test_guided_discrete_work_is_causal(renderer, mode, moving, surface, role):
     obs = guided_observation(mode, moving, surface)
     event = DiscreteStrikeEvent(.30, .00065, .14, .0002, event_role=role)
@@ -923,16 +1164,34 @@ def test_guided_discrete_work_is_causal(renderer, mode, moving, surface, role):
     assert np.max(abs(wet[at:]-dry[at:])) > .001
 
 
-@pytest.mark.parametrize(("joint", "moving", "surface", "low", "high"), [
-    ("wood_drawer", "wood_drawer_runner", "wood_medium", 850, 1400),
-    ("tape_measure", "steel", "rigid_chute", 2000, 3200)])
-def test_joint_runner_or_strip_and_stop(renderer, joint, moving, surface, low, high):
-    obs = replace(guided_observation("planar", moving, surface), mechanism_kind="joint_lugre_and_seal",
-                  joint_submode=joint)
-    if joint == "tape_measure":
-        obs = replace(obs, power_w_48k=np.full(obs.n_samples, .085), slip_speed_48k=np.empty(0), load_n_48k=np.empty(0))
-    coast, _ = renderer.render_mono_48k(obs)
+def _wood_drawer_joint():
+    """A wood drawer runner sliding on a medium wood guide."""
+    return replace(guided_observation("planar", "wood_drawer_runner", "wood_medium"),
+                   mechanism_kind="joint_lugre_and_seal", joint_submode="wood_drawer")
+
+
+def _tape_measure_joint():
+    """A steel tape sliding through a rigid chute with a recorded stop."""
+    obs = replace(guided_observation("planar", "steel", "rigid_chute"),
+                  mechanism_kind="joint_lugre_and_seal", joint_submode="tape_measure")
+    return replace(obs, power_w_48k=np.full(obs.n_samples, .085),
+                   slip_speed_48k=np.empty(0), load_n_48k=np.empty(0))
+
+
+@pytest.mark.parametrize(("joint", "low", "high"), [
+    (_wood_drawer_joint, 850, 1400),
+    (_tape_measure_joint, 2000, 3200)],
+    ids=["wood-drawer", "tape-measure"])
+def test_joint_coast_falls_in_band(renderer, joint, low, high):
+    coast, _ = renderer.render_mono_48k(joint())
     assert low < listen_metrics(coast)[1] < high
+
+
+@pytest.mark.parametrize("joint", [_wood_drawer_joint, _tape_measure_joint],
+                         ids=["wood-drawer", "tape-measure"])
+def test_joint_stop_preserves_coast_prefix(renderer, joint):
+    obs = joint()
+    coast, _ = renderer.render_mono_48k(obs)
     event = DiscreteStrikeEvent(.3, .001, .2, .00015, event_role="stop")
     full, meta = renderer.render_mono_48k(replace(obs, events=[event]))
     np.testing.assert_array_equal(coast[:int(.3*SR)], full[:int(.3*SR)])
@@ -941,8 +1200,9 @@ def test_joint_runner_or_strip_and_stop(renderer, joint, moving, surface, low, h
 
 @pytest.mark.parametrize(("joint", "key", "old_gain", "old_db", "target"), [
     ("hinge", "lubricated_hinge_bearing", 260., -51.1, (-40., -36.)),
-    ("interference_plug", "copper_spring", 210., -45., (-38., -34.))])
-def test_joint_mount_reads_native_velocity_in_si(renderer, monkeypatch, joint, key, old_gain, old_db, target):
+    ("interference_plug", "copper_spring", 210., -45., (-38., -34.))],
+    ids=["hinge", "interference-plug"])
+def test_joint_mount_reads_velocity_in_si(renderer, monkeypatch, joint, key, old_gain, old_db, target):
     # Isolate the mounting transfer from the platform-specific SDT library.
     # A known 600 Hz sliding velocity represents the legacy working level.
     obs = replace(guided_observation("planar", key, "steel"), joint_submode=joint,
@@ -958,31 +1218,41 @@ def test_joint_mount_reads_native_velocity_in_si(renderer, monkeypatch, joint, k
     assert target[0] < level < target[1] and abs(center-600) < 5 and band(2000, 12000) < .001
 
 
+def _rolling_sidecar(folder, source):
+    """A rolling driver and its contact sidecar for one power source."""
+    root = Path(folder)
+    times = np.arange(12)*.025
+    sidecar = root/"contact.npz"
+    np.savez(sidecar, times=times, support_load_n=np.full(12, 1.8), slip_speed_m_s=np.zeros(12),
+             rotational_surface_speed_m_s=np.full(12, .30))
+    driver = root/"roll_driver.npz"
+    power = np.where((times >= .05) & (times < .15), .15, 0.)
+    np.savez(driver, times=times, power_w=power if source != "none" else np.zeros_like(power),
+             events_json=json.dumps({"power_source": source}))
+    row = {"driver": str(driver), "contact_npz_path": str(sidecar),
+           "scene_channels": [["roll", ["wood", "hardwood"]]]}
+    return row, {"canonical": folder, "contacts": folder}
 
-def test_rolling_sidecar_distinguishes_meter_stop_from_missing_meter(renderer):
+
+def test_missing_power_meter_keeps_rolling_audible(renderer):
     with tempfile.TemporaryDirectory(dir=ROOT) as folder:
-        root = Path(folder)
-        times = np.arange(12)*.025
-        sidecar = root/"contact.npz"
-        np.savez(sidecar, times=times, support_load_n=np.full(12, 1.8), slip_speed_m_s=np.zeros(12),
-                 rotational_surface_speed_m_s=np.full(12, .30))
-        driver = root/"roll_driver.npz"
-        row = {"driver": str(driver), "contact_npz_path": str(sidecar), "scene_channels": [["roll", ["wood", "hardwood"]]]}
-        resources = {"canonical": folder, "contacts": folder}
-        power = np.where((times >= .05) & (times < .15), .15, 0.)
-        for source in ("rolling_dissipation", "none"):
-            np.savez(driver, times=times, power_w=power if source != "none" else np.zeros_like(power),
-                     events_json=json.dumps({"power_source": source}))
-            obs = extract_scene_observation(row, resources, .30)
-            signal, _ = renderer.render_mono_48k(obs)
-            if source == "none":
-                assert not len(obs.power_w_48k) and np.max(abs(signal[int(.20*SR):])) > .004
-            else:
-                assert len(obs.power_w_48k) == obs.n_samples
-                assert np.any(signal) and not np.any(signal[obs.power_w_48k == 0.])
+        row, resources = _rolling_sidecar(folder, "none")
+        obs = extract_scene_observation(row, resources, .30)
+        signal, _ = renderer.render_mono_48k(obs)
+        assert not len(obs.power_w_48k) and np.max(abs(signal[int(.20*SR):])) > .004
 
 
-def test_cantilever_pressure_uses_tip_work_and_is_independent_of_future_power(renderer, monkeypatch):
+def test_rolling_power_tracks_motion(renderer):
+    with tempfile.TemporaryDirectory(dir=ROOT) as folder:
+        row, resources = _rolling_sidecar(folder, "rolling_dissipation")
+        obs = extract_scene_observation(row, resources, .30)
+        signal, _ = renderer.render_mono_48k(obs)
+        assert len(obs.power_w_48k) == obs.n_samples
+        assert np.any(signal) and not np.any(signal[obs.power_w_48k == 0.])
+
+
+def _cantilever_render(renderer, monkeypatch):
+    """A cantilever pluck rendered with a calibrated native-body tip pulse."""
     obs = replace(guided_observation("planar", "steel", "steel"), mechanism_kind="joint_lugre_and_seal",
                   joint_submode="cantilever_pluck", events=[DiscreteStrikeEvent(.05, .002, .42, .00012)],
                   power_w_48k=np.ones(SR//2))
@@ -992,10 +1262,56 @@ def test_cantilever_pressure_uses_tip_work_and_is_independent_of_future_power(re
     tip[at:] = .95*np.arctanh(10**(-2.3/20)/.95)*np.exp(-np.arange(len(tip)-at)/(.03*SR))
     monkeypatch.setattr(renderer, "_render_modal_impacts", lambda *args, **kw: tip.copy())
     signal, _ = renderer.render_mono_48k(obs)
+    return obs, signal
+
+
+def test_cantilever_tip_work_sets_level(renderer, monkeypatch):
+    _, signal = _cantilever_render(renderer, monkeypatch)
     assert -7 < 20*np.log10(max(abs(signal))) < -5
+
+
+def test_cantilever_ignores_future_power(renderer, monkeypatch):
+    obs, signal = _cantilever_render(renderer, monkeypatch)
     future = obs.power_w_48k.copy()
     future[int(.4*SR):] *= 20
     np.testing.assert_array_equal(signal, renderer.render_mono_48k(replace(obs, power_w_48k=future))[0])
+
+
+def test_damped_contact_fits_native_force_stride(renderer):
+    rub = material("elastic_rubber")
+    mat = material("woven_textile_mat")
+    ball = BodyGeometrySpec(rub.name, "solid_sphere", 0.14, (0.032, 0.032, 0.032))
+    pad = BodyGeometrySpec(mat.name, "porous_mat", 0.5, (0.4, 0.4, 0.0125), is_static=True, support_boundary="fixed_static")
+    plan_b = compile_two_body_impact_plan(rub, mat, ball, pad, [ImpactEvent(0.01, 1.0, (0.0, 0.0, 0.0), 0.07)], contact_kd=600.0)
+    assert plan_b.contacts[0].law.diss_hc > 50.0
+    audio, _, _, _, _ = renderer._principled_native(plan_b, SR // 2, np.ones(SR // 2))
+    assert np.all(np.isfinite(audio)) and float(np.max(np.abs(audio))) > 0.0
+    for cand in (ROOT / "build" / "libsdt_pbr_fluid.so", ROOT / ".pytest_cache" / "native66" / "pbr.dll"):
+        if cand.exists():
+            real_r = PBRPhysicalRenderer(renderer.lib, cand)
+            a_real, _, _, _, _ = real_r._principled_native(plan_b, SR // 2, np.ones(SR // 2))
+            assert np.all(np.isfinite(a_real)) and float(np.max(np.abs(a_real))) > 0.0
+            break
+
+
+def test_simultaneous_strikes_stay_within_energy():
+    al = material("aluminum")
+    plate = BodyGeometrySpec(al.name, "flat_plate", 0.432, (0.4, 0.4, 0.001), 0.001, "edge_clamped")
+    striker = BodyGeometrySpec(al.name, "solid_sphere", 0.432, (0.03, 0.03, 0.03))
+    evs = (
+        [ImpactEvent(0.01, 1.0, (0.001 * i, 0.0, 0.0)) for i in range(8)]
+        + [ImpactEvent(0.01, 0.001, (0.18 - 0.001 * i, 0.18, 0.0)) for i in range(8)]
+    )
+    p_un = compile_two_body_impact_plan(al, al, striker, plate, evs)
+    e_in_tot = sum(0.5 * c.mass_eff_kg * c.velocity_m_s ** 2 for c in p_un.contacts)
+    imps = np.array([c.mass_eff_kg * c.velocity_m_s for c in p_un.contacts])
+    # Worst-case elastic rebound (2*I): total modal kinetic energy across both banks stays below the input energy.
+    e_mod_max = 0.0
+    for bk in (p_un.body_a, p_un.body_b):
+        if len(bk.mass_kg):
+            g_w = (imps[:, None] * bk.per_event_pickup_gains).sum(axis=0)
+            e_mod_max += 2.0 * float(np.sum(g_w ** 2 / bk.mass_kg))
+    assert e_mod_max <= e_in_tot * 1.01
 
 
 def _table_amp(plan, ev_i):
@@ -1033,51 +1349,16 @@ def _rail_strike():
     return al, wd, punch, board, strike, plan
 
 
-def test_a_heavily_damped_contact_fits_the_native_force_stride(renderer):
-    rub = material("elastic_rubber")
-    mat = material("woven_textile_mat")
-    ball = BodyGeometrySpec(rub.name, "solid_sphere", 0.14, (0.032, 0.032, 0.032))
-    pad = BodyGeometrySpec(mat.name, "porous_mat", 0.5, (0.4, 0.4, 0.0125), is_static=True, support_boundary="fixed_static")
-    plan_b = compile_two_body_impact_plan(rub, mat, ball, pad, [ImpactEvent(0.01, 1.0, (0.0, 0.0, 0.0), 0.07)], contact_kd=600.0)
-    assert plan_b.contacts[0].law.diss_hc > 50.0
-    audio, _, _, _, _ = renderer._principled_native(plan_b, SR // 2, np.ones(SR // 2))
-    assert np.all(np.isfinite(audio)) and float(np.max(np.abs(audio))) > 0.0
-    for cand in (ROOT / "build" / "libsdt_pbr_fluid.so", ROOT / ".pytest_cache" / "native66" / "pbr.dll"):
-        if cand.exists():
-            real_r = PBRPhysicalRenderer(renderer.lib, cand)
-            a_real, _, _, _, _ = real_r._principled_native(plan_b, SR // 2, np.ones(SR // 2))
-            assert np.all(np.isfinite(a_real)) and float(np.max(np.abs(a_real))) > 0.0
-            break
-
-
-def test_unequal_simultaneous_strikes_radiate_within_their_kinetic_energy():
-    al = material("aluminum")
-    plate = BodyGeometrySpec(al.name, "flat_plate", 0.432, (0.4, 0.4, 0.001), 0.001, "edge_clamped")
-    striker = BodyGeometrySpec(al.name, "solid_sphere", 0.432, (0.03, 0.03, 0.03))
-    evs = (
-        [ImpactEvent(0.01, 1.0, (0.001 * i, 0.0, 0.0)) for i in range(8)]
-        + [ImpactEvent(0.01, 0.001, (0.18 - 0.001 * i, 0.18, 0.0)) for i in range(8)]
-    )
-    p_un = compile_two_body_impact_plan(al, al, striker, plate, evs)
-    e_in_tot = sum(0.5 * c.mass_eff_kg * c.velocity_m_s ** 2 for c in p_un.contacts)
-    imps = np.array([c.mass_eff_kg * c.velocity_m_s for c in p_un.contacts])
-    # Worst-case elastic rebound (2*I): total modal kinetic energy across both banks stays below the input energy.
-    e_mod_max = 0.0
-    for bk in (p_un.body_a, p_un.body_b):
-        if len(bk.mass_kg):
-            g_w = (imps[:, None] * bk.per_event_pickup_gains).sum(axis=0)
-            e_mod_max += 2.0 * float(np.sum(g_w ** 2 / bk.mass_kg))
-    assert e_mod_max <= e_in_tot * 1.01
-
-
-def test_the_shared_table_share_does_not_depend_on_body_order():
+def _body_order_pair():
+    """The same strike with the two bodies swapped."""
     al, wd, tab, ba, bb = _resting_block_pair()
     p_ab = compile_two_body_impact_plan(al, wd, ba, bb, [ImpactEvent(0.01, 0.5, (0.0, 0.0, 0.0), 0.01)], tab)
     p_ba = compile_two_body_impact_plan(wd, al, bb, ba, [ImpactEvent(0.01, 0.5, (0.0, 0.0, 0.0), 0.01)], tab)
-    np.testing.assert_allclose(_table_amp(p_ab, 0), _table_amp(p_ba, 0), rtol=1.0e-12)
+    return p_ab, p_ba
 
 
-def test_a_later_seated_strike_does_not_change_the_earlier_table_share():
+def _later_seated_pair():
+    """A free strike alone and with a later seated strike."""
     al, wd, tab, ba, bb = _resting_block_pair()
     gl = material("glass")
     ba_free = BodyGeometrySpec(al.name, "solid_block", 0.2, (0.05, 0.05, 0.03), support_boundary="free")
@@ -1086,10 +1367,17 @@ def test_a_later_seated_strike_does_not_change_the_earlier_table_share():
     e1_s = ImpactEvent(0.10, 0.5, (0.0, 0.0, 0.0), 0.01, a_on_support=True)
     p_one = compile_two_body_impact_plan(al, gl, ba_free, bg_rest, [e0_f], tab)
     p_two = compile_two_body_impact_plan(al, gl, ba_free, bg_rest, [e0_f, e1_s], tab)
-    np.testing.assert_allclose(_table_amp(p_one, 0), _table_amp(p_two, 0), rtol=1.0e-12)
+    return p_one, p_two
 
 
-def test_strikes_on_either_side_of_a_sample_boundary_are_not_merged():
+@pytest.mark.parametrize("pair", [_body_order_pair, _later_seated_pair],
+                         ids=["body-order", "later-strike"])
+def test_table_share_is_invariant(pair):
+    first, second = pair()
+    np.testing.assert_allclose(_table_amp(first, 0), _table_amp(second, 0), rtol=1.0e-12)
+
+
+def test_strike_boundary_separates_contacts():
     al, wd, tab, ba, bb = _resting_block_pair()
     p_bnd = compile_two_body_impact_plan(
         al, wd, ba, bb,
@@ -1098,7 +1386,7 @@ def test_strikes_on_either_side_of_a_sample_boundary_are_not_merged():
     assert len(p_bnd.contacts) == 2
 
 
-def test_a_future_hold_does_not_change_the_strike_duration():
+def test_strike_response_ignores_later_hold():
     al, wd, punch, board, e_nohold, p1 = _rail_strike()
     e_laterhold = replace(e_nohold, load_intervals=((0.080, 0.010, 20.0, 2.0e-6),))
     p2 = compile_two_body_impact_plan(al, wd, punch, board, [e_laterhold], resolved_geometry=True)
@@ -1106,20 +1394,18 @@ def test_a_future_hold_does_not_change_the_strike_duration():
     np.testing.assert_allclose(p1.body_b.per_event_pickup_gains, p2.body_b.per_event_pickup_gains, rtol=1.0e-12)
 
 
-def test_trailing_pulse_padding_does_not_change_the_held_receiver():
+def _trailing_pulse_padding():
+    """One pulse padded with trailing zeros to two lengths."""
     _, _, _, _, _, p1 = _rail_strike()
-    a1 = np.zeros(2400)
-    a2 = np.zeros(2400)
     pulse_short = np.zeros((1, 172))
     pulse_short[0, 48] = 50.0
     pulse_long = np.zeros((1, 330))
     pulse_long[0, 48] = 50.0
-    lc.held_receiver(a1, p1, pulse_short, SR)
-    lc.held_receiver(a2, p1, pulse_long, SR)
-    np.testing.assert_allclose(a1, a2, atol=1.0e-12)
+    return p1, pulse_short, p1, pulse_long
 
 
-def test_contact_order_does_not_change_the_held_receiver():
+def _contact_order():
+    """Two contacts and their pulses in forward and reversed order."""
     _, _, _, _, _, p1 = _rail_strike()
     c_a = replace(p1.contacts[0], time_s=0.002, load_intervals=((0.0, 0.010, 15.0, 2.0e-6),))
     c_b = replace(p1.contacts[0], time_s=0.005, load_intervals=((0.0, 0.010, 25.0, 2.0e-6),))
@@ -1128,13 +1414,20 @@ def test_contact_order_does_not_change_the_held_receiver():
     p_rev = replace(p1, body_b=bk2, contacts=(c_b, c_a))
     pf = np.zeros((2, 120)); pf[0, 48] = 40.0; pf[1, 48] = 60.0
     pr = pf[::-1].copy()
-    af, ar = np.zeros(2400), np.zeros(2400)
-    lc.held_receiver(af, p_fwd, pf, SR)
-    lc.held_receiver(ar, p_rev, pr, SR)
-    np.testing.assert_allclose(af, ar, atol=1.0e-12)
+    return p_fwd, pf, p_rev, pr
 
 
-def test_the_quadrature_recurrence_matches_the_receiver_at_the_quarter_period():
+@pytest.mark.parametrize("layout", [_trailing_pulse_padding, _contact_order],
+                         ids=["trailing-padding", "contact-order"])
+def test_held_receiver_ignores_buffer_layout(layout):
+    plan_a, pulse_a, plan_b, pulse_b = layout()
+    a1, a2 = np.zeros(2400), np.zeros(2400)
+    lc.held_receiver(a1, plan_a, pulse_a, SR)
+    lc.held_receiver(a2, plan_b, pulse_b, SR)
+    np.testing.assert_allclose(a1, a2, atol=1.0e-12)
+
+
+def test_quadrature_recurrence_matches_held_receiver():
     bk_q = ModalBank(
         np.array([1000.0]), np.array([0.2]), np.array([1.0]), np.array([0.0]),
         np.array([[1.0]]), ("rail_plate",), np.array([0.01]), quadrature_gain=np.array([1.0]),
@@ -1155,7 +1448,7 @@ def test_the_quadrature_recurrence_matches_the_receiver_at_the_quarter_period():
     assert abs(y_py[12]) < 0.15 and abs(y_lc[12]) < 0.15
 
 
-def test_an_edge_sliding_plan_radiates_through_its_stored_energy():
+def test_edge_sliding_plan_radiates_stored_energy():
     alu = material("aluminum")
     stl = material("steel")
     blade = BodyGeometrySpec("aluminum", "solid_block", 0.08, (0.12, 0.04, 0.002), 0.002, contact_radius_m=0.001)

@@ -39,12 +39,14 @@ from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
 SR = 48000
 
 
-def test_top_level_exports_and_resolve_passthrough():
+def test_top_level_exports_match_the_facade():
     assert pbr_engine.PrincipledAcousticKnobs is PrincipledAcousticKnobs
     assert pbr_engine.SIMaterialPrior is SIMaterialPrior
     assert pbr_engine.SI_MATERIALS is SI_MATERIALS
     assert pbr_engine.resolve_si_material is resolve_si_material
 
+
+def test_resolve_passes_through_knobs_and_priors():
     knobs = PrincipledAcousticKnobs(rigidity=0.8, density=0.6, internal_damping=0.2)
     mat = resolve_si_material(knobs)
     assert isinstance(mat, SIMaterialPrior)
@@ -52,10 +54,14 @@ def test_top_level_exports_and_resolve_passthrough():
     assert knobs.to_dict() == PrincipledAcousticKnobs.from_dict(knobs.to_dict()).to_dict()
 
 
-def test_all_stock_priors_non_saturating_and_exact_bijection():
+def _stock_priors():
+    """Every stock prior paired with the knob encoding it produces."""
+    return [(prior, prior.to_knobs()) for prior in SI_MATERIALS.values()]
+
+
+def test_stock_priors_stay_unsaturated():
     assert len(SI_MATERIALS) == 48
-    for name, prior in SI_MATERIALS.items():
-        k = prior.to_knobs()
+    for prior, k in _stock_priors():
         # Continuous always-present traits must stay strictly inside (0, 1) — zero saturation!
         for field_name in (
             "rigidity",
@@ -66,7 +72,7 @@ def test_all_stock_priors_non_saturating_and_exact_bijection():
             "friction",
         ):
             val = getattr(k, field_name)
-            assert 0.0 < val < 1.0, f"{name}.{field_name} saturated at {val}"
+            assert 0.0 < val < 1.0, f"{prior.name}.{field_name} saturated at {val}"
         assert 0.0 <= k.porosity_fibrous <= 1.0
 
         # Non-zero optional traits must also lie strictly inside (0, 1); zero traits stay 0.0.
@@ -83,6 +89,9 @@ def test_all_stock_priors_non_saturating_and_exact_bijection():
         else:
             assert k.fracture_toughness == 0.0
 
+
+def test_stock_priors_roundtrip_exactly():
+    for prior, k in _stock_priors():
         # Exact SI -> knobs -> SI roundtrip to 1e-11 relative accuracy.
         rebuilt = SIMaterialPrior.from_knobs(k, name=prior.name, category=prior.category, base=prior)
         assert rebuilt.youngs_pa == pytest.approx(prior.youngs_pa, rel=1e-11)
@@ -100,7 +109,7 @@ def test_all_stock_priors_non_saturating_and_exact_bijection():
         assert rebuilt.bulk_modulus_pa == pytest.approx(prior.bulk_modulus_pa, rel=1e-11)
 
 
-def test_random_knobs_bijection_and_validation():
+def test_random_knobs_roundtrip_exactly():
     rng = np.random.default_rng(2026)
     for _ in range(100):
         raw = {
@@ -124,6 +133,8 @@ def test_random_knobs_bijection_and_validation():
         for field_name, orig in raw.items():
             assert getattr(k2, field_name) == pytest.approx(orig, abs=1e-11), field_name
 
+
+def test_knobs_reject_invalid_values():
     # Reject out-of-range, non-finite, and unknown fields.
     with pytest.raises(ValueError):
         PrincipledAcousticKnobs(rigidity=-0.01)
@@ -139,7 +150,7 @@ def test_random_knobs_bijection_and_validation():
         resolve_si_material("steel").lerp(resolve_si_material("hardwood"), 1.5)
 
 
-def test_with_knobs_orthogonality():
+def test_knobs_are_orthogonal():
     steel = resolve_si_material("steel")
 
     # 1) Tweaking rigidity changes wave_speed and youngs_pa only; density/eta/E_loc/rough/mu stay bit-exact.
@@ -173,7 +184,7 @@ def test_with_knobs_orthogonality():
     assert soft_skin.density_kg_m3 == steel.density_kg_m3
 
 
-def test_physical_monotonicity_and_smooth_morphing():
+def test_knobs_move_their_outputs_monotonically():
     base = resolve_si_material("hardwood")
     dims = (0.20, 0.14, 0.020)
     spec_for = lambda m: BodyGeometrySpec(m.name, "flat_plate", m.density_kg_m3 * math.prod(dims), dims, dims[2])
@@ -232,7 +243,9 @@ def test_physical_monotonicity_and_smooth_morphing():
         gc_vals.append(cut)
     assert gc_vals == sorted(gc_vals, reverse=True)
 
-    # 7) Smooth lerp morphing across pairs (including solid -> liquid boundary hygiene!).
+
+def test_lerp_morphs_smoothly():
+    # Solid to liquid across pairs, including the phase boundary.
     for a_name, b_name in (
         ("open_cell_foam", "steel"),
         ("hardwood", "ceramic"),
@@ -252,7 +265,8 @@ def test_physical_monotonicity_and_smooth_morphing():
                 assert 0.0 < m.poisson < 0.5
 
 
-def test_an_extreme_corner_yields_a_finite_modal_bank():
+def _extreme_corners():
+    """The seven hand-picked knob corners plus 25 seeded random draws."""
     corners = [
         PrincipledAcousticKnobs(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
         PrincipledAcousticKnobs(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
@@ -277,375 +291,158 @@ def test_an_extreme_corner_yields_a_finite_modal_bank():
             fracture_toughness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
             shell_hollowness=float(rng.uniform(0.0, 1.0)),
         ))
-
-    for idx, k in enumerate(corners):
-        m = k.to_si_material(name=f"fuzz_{idx}")
-        h_m = max(0.0005, 0.15 * SIMaterialPrior.aspect_ratio_for_hollowness(k.shell_hollowness))
-        dims = (0.15, 0.12, h_m)
-        mass = max(1e-3, m.density_kg_m3 * math.prod(dims))
-        body = BodyGeometrySpec(m.name, "flat_plate", mass, dims, h_m)
-
-        bank = compile_body_resonator(m, body)
-        assert np.all(np.isfinite(bank.frequency_hz)) and np.all(np.isfinite(bank.rt60_s))
+    return corners
 
 
-def test_an_extreme_corner_yields_a_finite_hertz_contact_stiffness():
-    corners = [
-        PrincipledAcousticKnobs(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-        PrincipledAcousticKnobs(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-        PrincipledAcousticKnobs(1, 1, 0, 0, 1, 0, 0.2, 0, 0, 0, 0.9),   # ultra-ringing thin metal
-        PrincipledAcousticKnobs(0, 0, 1, 1, 0, 1, 1.0, 0, 0, 0, 0.0),   # ultra-damped soft foam
-        PrincipledAcousticKnobs(0.5, 0.5, 0.9, 0.1, 0.5, 0.0, 0.0, 1.0, 0, 0, 0),  # max viscosity liquid
-        PrincipledAcousticKnobs(0.6, 0.4, 0.3, 0.6, 0.6, 0.2, 0.4, 0, 1.0, 0, 0),  # max coarse gravel
-        PrincipledAcousticKnobs(0.8, 0.5, 0.1, 0.2, 0.8, 0.0, 0.3, 0, 0, 1.0, 0.7),  # max fracture shell
-    ]
-    rng = np.random.default_rng(777)
-    for _ in range(25):
-        corners.append(PrincipledAcousticKnobs(
-            rigidity=float(rng.uniform(0.0, 1.0)),
-            density=float(rng.uniform(0.0, 1.0)),
-            internal_damping=float(rng.uniform(0.0, 1.0)),
-            surface_roughness=float(rng.uniform(0.0, 1.0)),
-            contact_hardness=float(rng.uniform(0.0, 1.0)),
-            porosity_fibrous=float(rng.uniform(0.0, 1.0)),
-            friction=float(rng.uniform(0.0, 1.0)),
-            fluid_viscosity=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            granular_coarseness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            fracture_toughness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            shell_hollowness=float(rng.uniform(0.0, 1.0)),
-        ))
+def _corner_body(knobs, index):
+    """The fuzz material and flat plate a knob corner is probed through."""
+    material = knobs.to_si_material(name=f"fuzz_{index}")
+    h_m = max(0.0005, 0.15 * SIMaterialPrior.aspect_ratio_for_hollowness(knobs.shell_hollowness))
+    dims = (0.15, 0.12, h_m)
+    mass = max(1e-3, material.density_kg_m3 * math.prod(dims))
+    return material, dims, mass, h_m
 
+
+def _hardwood_wall():
+    """The hardwood plate every fuzz corner is struck against."""
     wall = resolve_si_material("hardwood")
     wall_spec = BodyGeometrySpec(wall.name, "flat_plate", 0.5, (0.20, 0.15, 0.015), 0.015)
-
-    for idx, k in enumerate(corners):
-        m = k.to_si_material(name=f"fuzz_{idx}")
-        h_m = max(0.0005, 0.15 * SIMaterialPrior.aspect_ratio_for_hollowness(k.shell_hollowness))
-        dims = (0.15, 0.12, h_m)
-        mass = max(1e-3, m.density_kg_m3 * math.prod(dims))
-        body = BodyGeometrySpec(m.name, "flat_plate", mass, dims, h_m)
-
-        plan = compile_two_body_impact_plan(
-            m, wall, body, wall_spec, [ImpactEvent(0.02, 0.6, (0.0, 0.0, 0.0), 0.01)],
-        )
-        assert len(plan.contacts) == 1 and math.isfinite(plan.contacts[0].law.k_hertz)
+    return wall, wall_spec
 
 
-def test_an_extreme_corner_yields_a_finite_slide_plan():
-    corners = [
-        PrincipledAcousticKnobs(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-        PrincipledAcousticKnobs(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-        PrincipledAcousticKnobs(1, 1, 0, 0, 1, 0, 0.2, 0, 0, 0, 0.9),   # ultra-ringing thin metal
-        PrincipledAcousticKnobs(0, 0, 1, 1, 0, 1, 1.0, 0, 0, 0, 0.0),   # ultra-damped soft foam
-        PrincipledAcousticKnobs(0.5, 0.5, 0.9, 0.1, 0.5, 0.0, 0.0, 1.0, 0, 0, 0),  # max viscosity liquid
-        PrincipledAcousticKnobs(0.6, 0.4, 0.3, 0.6, 0.6, 0.2, 0.4, 0, 1.0, 0, 0),  # max coarse gravel
-        PrincipledAcousticKnobs(0.8, 0.5, 0.1, 0.2, 0.8, 0.0, 0.3, 0, 0, 1.0, 0.7),  # max fracture shell
-    ]
-    rng = np.random.default_rng(777)
-    for _ in range(25):
-        corners.append(PrincipledAcousticKnobs(
-            rigidity=float(rng.uniform(0.0, 1.0)),
-            density=float(rng.uniform(0.0, 1.0)),
-            internal_damping=float(rng.uniform(0.0, 1.0)),
-            surface_roughness=float(rng.uniform(0.0, 1.0)),
-            contact_hardness=float(rng.uniform(0.0, 1.0)),
-            porosity_fibrous=float(rng.uniform(0.0, 1.0)),
-            friction=float(rng.uniform(0.0, 1.0)),
-            fluid_viscosity=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            granular_coarseness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            fracture_toughness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            shell_hollowness=float(rng.uniform(0.0, 1.0)),
-        ))
-
-    wall = resolve_si_material("hardwood")
-    wall_spec = BodyGeometrySpec(wall.name, "flat_plate", 0.5, (0.20, 0.15, 0.015), 0.015)
-
-    for idx, k in enumerate(corners):
-        m = k.to_si_material(name=f"fuzz_{idx}")
-        h_m = max(0.0005, 0.15 * SIMaterialPrior.aspect_ratio_for_hollowness(k.shell_hollowness))
-        dims = (0.15, 0.12, h_m)
-        mass = max(1e-3, m.density_kg_m3 * math.prod(dims))
-        body = BodyGeometrySpec(m.name, "flat_plate", mass, dims, h_m)
-
-        splan = compile_two_body_slide_plan(m, wall, body, wall_spec, m.mu_dynamic)
-        assert math.isfinite(splan.cutoff_hz) and math.isfinite(splan.pressure_per_sqrt_w)
+def _probe_modal_bank(knobs, index):
+    material, dims, mass, h_m = _corner_body(knobs, index)
+    body = BodyGeometrySpec(material.name, "flat_plate", mass, dims, h_m)
+    bank = compile_body_resonator(material, body)
+    assert np.all(np.isfinite(bank.frequency_hz)) and np.all(np.isfinite(bank.rt60_s))
 
 
-def test_an_extreme_corner_yields_finite_panel_radiation():
-    corners = [
-        PrincipledAcousticKnobs(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-        PrincipledAcousticKnobs(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-        PrincipledAcousticKnobs(1, 1, 0, 0, 1, 0, 0.2, 0, 0, 0, 0.9),   # ultra-ringing thin metal
-        PrincipledAcousticKnobs(0, 0, 1, 1, 0, 1, 1.0, 0, 0, 0, 0.0),   # ultra-damped soft foam
-        PrincipledAcousticKnobs(0.5, 0.5, 0.9, 0.1, 0.5, 0.0, 0.0, 1.0, 0, 0, 0),  # max viscosity liquid
-        PrincipledAcousticKnobs(0.6, 0.4, 0.3, 0.6, 0.6, 0.2, 0.4, 0, 1.0, 0, 0),  # max coarse gravel
-        PrincipledAcousticKnobs(0.8, 0.5, 0.1, 0.2, 0.8, 0.0, 0.3, 0, 0, 1.0, 0.7),  # max fracture shell
-    ]
-    rng = np.random.default_rng(777)
-    for _ in range(25):
-        corners.append(PrincipledAcousticKnobs(
-            rigidity=float(rng.uniform(0.0, 1.0)),
-            density=float(rng.uniform(0.0, 1.0)),
-            internal_damping=float(rng.uniform(0.0, 1.0)),
-            surface_roughness=float(rng.uniform(0.0, 1.0)),
-            contact_hardness=float(rng.uniform(0.0, 1.0)),
-            porosity_fibrous=float(rng.uniform(0.0, 1.0)),
-            friction=float(rng.uniform(0.0, 1.0)),
-            fluid_viscosity=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            granular_coarseness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            fracture_toughness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            shell_hollowness=float(rng.uniform(0.0, 1.0)),
-        ))
-
-    for idx, k in enumerate(corners):
-        m = k.to_si_material(name=f"fuzz_{idx}")
-        h_m = max(0.0005, 0.15 * SIMaterialPrior.aspect_ratio_for_hollowness(k.shell_hollowness))
-        dims = (0.15, 0.12, h_m)
-        mass = max(1e-3, m.density_kg_m3 * math.prod(dims))
-
-        assert math.isfinite(panel_radiation(m, dims, mass, 500.0))
+def _probe_hertz_contact(knobs, index):
+    material, dims, mass, h_m = _corner_body(knobs, index)
+    body = BodyGeometrySpec(material.name, "flat_plate", mass, dims, h_m)
+    wall, wall_spec = _hardwood_wall()
+    plan = compile_two_body_impact_plan(
+        material, wall, body, wall_spec, [ImpactEvent(0.02, 0.6, (0.0, 0.0, 0.0), 0.01)],
+    )
+    assert len(plan.contacts) == 1 and math.isfinite(plan.contacts[0].law.k_hertz)
 
 
-def test_an_extreme_corner_keeps_plate_work_fraction_bounded():
-    corners = [
-        PrincipledAcousticKnobs(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-        PrincipledAcousticKnobs(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-        PrincipledAcousticKnobs(1, 1, 0, 0, 1, 0, 0.2, 0, 0, 0, 0.9),   # ultra-ringing thin metal
-        PrincipledAcousticKnobs(0, 0, 1, 1, 0, 1, 1.0, 0, 0, 0, 0.0),   # ultra-damped soft foam
-        PrincipledAcousticKnobs(0.5, 0.5, 0.9, 0.1, 0.5, 0.0, 0.0, 1.0, 0, 0, 0),  # max viscosity liquid
-        PrincipledAcousticKnobs(0.6, 0.4, 0.3, 0.6, 0.6, 0.2, 0.4, 0, 1.0, 0, 0),  # max coarse gravel
-        PrincipledAcousticKnobs(0.8, 0.5, 0.1, 0.2, 0.8, 0.0, 0.3, 0, 0, 1.0, 0.7),  # max fracture shell
-    ]
-    rng = np.random.default_rng(777)
-    for _ in range(25):
-        corners.append(PrincipledAcousticKnobs(
-            rigidity=float(rng.uniform(0.0, 1.0)),
-            density=float(rng.uniform(0.0, 1.0)),
-            internal_damping=float(rng.uniform(0.0, 1.0)),
-            surface_roughness=float(rng.uniform(0.0, 1.0)),
-            contact_hardness=float(rng.uniform(0.0, 1.0)),
-            porosity_fibrous=float(rng.uniform(0.0, 1.0)),
-            friction=float(rng.uniform(0.0, 1.0)),
-            fluid_viscosity=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            granular_coarseness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            fracture_toughness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            shell_hollowness=float(rng.uniform(0.0, 1.0)),
-        ))
-
-    for idx, k in enumerate(corners):
-        m = k.to_si_material(name=f"fuzz_{idx}")
-        h_m = max(0.0005, 0.15 * SIMaterialPrior.aspect_ratio_for_hollowness(k.shell_hollowness))
-
-        assert 0.0 <= plate_work_fraction(m, h_m, 200.0) <= 1.0
+def _probe_slide_plan(knobs, index):
+    material, dims, mass, h_m = _corner_body(knobs, index)
+    body = BodyGeometrySpec(material.name, "flat_plate", mass, dims, h_m)
+    wall, wall_spec = _hardwood_wall()
+    splan = compile_two_body_slide_plan(material, wall, body, wall_spec, material.mu_dynamic)
+    assert math.isfinite(splan.cutoff_hz) and math.isfinite(splan.pressure_per_sqrt_w)
 
 
-def test_an_extreme_corner_yields_finite_joint_panel_pressure():
-    corners = [
-        PrincipledAcousticKnobs(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-        PrincipledAcousticKnobs(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-        PrincipledAcousticKnobs(1, 1, 0, 0, 1, 0, 0.2, 0, 0, 0, 0.9),   # ultra-ringing thin metal
-        PrincipledAcousticKnobs(0, 0, 1, 1, 0, 1, 1.0, 0, 0, 0, 0.0),   # ultra-damped soft foam
-        PrincipledAcousticKnobs(0.5, 0.5, 0.9, 0.1, 0.5, 0.0, 0.0, 1.0, 0, 0, 0),  # max viscosity liquid
-        PrincipledAcousticKnobs(0.6, 0.4, 0.3, 0.6, 0.6, 0.2, 0.4, 0, 1.0, 0, 0),  # max coarse gravel
-        PrincipledAcousticKnobs(0.8, 0.5, 0.1, 0.2, 0.8, 0.0, 0.3, 0, 0, 1.0, 0.7),  # max fracture shell
-    ]
-    rng = np.random.default_rng(777)
-    for _ in range(25):
-        corners.append(PrincipledAcousticKnobs(
-            rigidity=float(rng.uniform(0.0, 1.0)),
-            density=float(rng.uniform(0.0, 1.0)),
-            internal_damping=float(rng.uniform(0.0, 1.0)),
-            surface_roughness=float(rng.uniform(0.0, 1.0)),
-            contact_hardness=float(rng.uniform(0.0, 1.0)),
-            porosity_fibrous=float(rng.uniform(0.0, 1.0)),
-            friction=float(rng.uniform(0.0, 1.0)),
-            fluid_viscosity=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            granular_coarseness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            fracture_toughness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            shell_hollowness=float(rng.uniform(0.0, 1.0)),
-        ))
+def _probe_panel_radiation(knobs, index):
+    material, dims, mass, _ = _corner_body(knobs, index)
+    assert math.isfinite(panel_radiation(material, dims, mass, 500.0))
 
+
+def _probe_plate_work_fraction(knobs, index):
+    material, _, _, h_m = _corner_body(knobs, index)
+    assert 0.0 <= plate_work_fraction(material, h_m, 200.0) <= 1.0
+
+
+def _probe_joint_panel_pressure(knobs, index):
     n = int(0.10 * SR)
     pw = np.full(n, 0.02, dtype=np.float64)
     vel = np.full(n, 0.15, dtype=np.float64)
     load = np.full(n, 4.0, dtype=np.float64)
     wall = resolve_si_material("hardwood")
-
-    for idx, k in enumerate(corners):
-        m = k.to_si_material(name=f"fuzz_{idx}")
-        h_m = max(0.0005, 0.15 * SIMaterialPrior.aspect_ratio_for_hollowness(k.shell_hollowness))
-        dims = (0.15, 0.12, h_m)
-        mass = max(1e-3, m.density_kg_m3 * math.prod(dims))
-
-        obs_j = CausalSceneObservation(
-            "joint_lugre_and_seal", 0.10, n, seed=idx, joint_submode="hinge",
-            primary_material=wall.name, secondary_material=wall.name,
-            mass_kg=mass, specimen_dims_m=dims, contact_mu=m.mu_dynamic,
-            slip_speed_48k=vel, load_n_48k=load, power_w_48k=pw,
-        )
-        yj = dc.joint_panel_pressure(obs_j, m, wall, pw, SR)
-        assert yj.shape == (n,) and np.all(np.isfinite(yj))
+    material, dims, mass, _ = _corner_body(knobs, index)
+    obs_j = CausalSceneObservation(
+        "joint_lugre_and_seal", 0.10, n, seed=index, joint_submode="hinge",
+        primary_material=wall.name, secondary_material=wall.name,
+        mass_kg=mass, specimen_dims_m=dims, contact_mu=material.mu_dynamic,
+        slip_speed_48k=vel, load_n_48k=load, power_w_48k=pw,
+    )
+    yj = dc.joint_panel_pressure(obs_j, material, wall, pw, SR)
+    assert yj.shape == (n,) and np.all(np.isfinite(yj))
 
 
-def test_an_extreme_corner_yields_finite_compliant_rubbing():
-    corners = [
-        PrincipledAcousticKnobs(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-        PrincipledAcousticKnobs(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-        PrincipledAcousticKnobs(1, 1, 0, 0, 1, 0, 0.2, 0, 0, 0, 0.9),   # ultra-ringing thin metal
-        PrincipledAcousticKnobs(0, 0, 1, 1, 0, 1, 1.0, 0, 0, 0, 0.0),   # ultra-damped soft foam
-        PrincipledAcousticKnobs(0.5, 0.5, 0.9, 0.1, 0.5, 0.0, 0.0, 1.0, 0, 0, 0),  # max viscosity liquid
-        PrincipledAcousticKnobs(0.6, 0.4, 0.3, 0.6, 0.6, 0.2, 0.4, 0, 1.0, 0, 0),  # max coarse gravel
-        PrincipledAcousticKnobs(0.8, 0.5, 0.1, 0.2, 0.8, 0.0, 0.3, 0, 0, 1.0, 0.7),  # max fracture shell
-    ]
-    rng = np.random.default_rng(777)
-    for _ in range(25):
-        corners.append(PrincipledAcousticKnobs(
-            rigidity=float(rng.uniform(0.0, 1.0)),
-            density=float(rng.uniform(0.0, 1.0)),
-            internal_damping=float(rng.uniform(0.0, 1.0)),
-            surface_roughness=float(rng.uniform(0.0, 1.0)),
-            contact_hardness=float(rng.uniform(0.0, 1.0)),
-            porosity_fibrous=float(rng.uniform(0.0, 1.0)),
-            friction=float(rng.uniform(0.0, 1.0)),
-            fluid_viscosity=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            granular_coarseness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            fracture_toughness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            shell_hollowness=float(rng.uniform(0.0, 1.0)),
-        ))
-
+def _probe_compliant_rubbing(knobs, index):
     n = int(0.10 * SR)
     pw = np.full(n, 0.02, dtype=np.float64)
     vel = np.full(n, 0.15, dtype=np.float64)
     load = np.full(n, 4.0, dtype=np.float64)
     wall = resolve_si_material("hardwood")
-
-    for idx, k in enumerate(corners):
-        m = k.to_si_material(name=f"fuzz_{idx}")
-        h_m = max(0.0005, 0.15 * SIMaterialPrior.aspect_ratio_for_hollowness(k.shell_hollowness))
-        dims = (0.15, 0.12, h_m)
-        mass = max(1e-3, m.density_kg_m3 * math.prod(dims))
-        body = BodyGeometrySpec(m.name, "flat_plate", mass, dims, h_m)
-
-        bank = compile_body_resonator(m, body)
-        obs_j = CausalSceneObservation(
-            "joint_lugre_and_seal", 0.10, n, seed=idx, joint_submode="hinge",
-            primary_material=wall.name, secondary_material=wall.name,
-            mass_kg=mass, specimen_dims_m=dims, contact_mu=m.mu_dynamic,
-            slip_speed_48k=vel, load_n_48k=load, power_w_48k=pw,
-        )
-        yr = dc.compliant_rubbing(obs_j, m, pw, SR, seed=idx, bank=bank, wall=wall)
-        assert yr.shape == (n,) and np.all(np.isfinite(yr))
+    material, dims, mass, h_m = _corner_body(knobs, index)
+    body = BodyGeometrySpec(material.name, "flat_plate", mass, dims, h_m)
+    bank = compile_body_resonator(material, body)
+    obs_j = CausalSceneObservation(
+        "joint_lugre_and_seal", 0.10, n, seed=index, joint_submode="hinge",
+        primary_material=wall.name, secondary_material=wall.name,
+        mass_kg=mass, specimen_dims_m=dims, contact_mu=material.mu_dynamic,
+        slip_speed_48k=vel, load_n_48k=load, power_w_48k=pw,
+    )
+    yr = dc.compliant_rubbing(obs_j, material, pw, SR, seed=index, bank=bank, wall=wall)
+    assert yr.shape == (n,) and np.all(np.isfinite(yr))
 
 
-def test_an_extreme_corner_yields_finite_liquid_entry():
-    corners = [
-        PrincipledAcousticKnobs(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-        PrincipledAcousticKnobs(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-        PrincipledAcousticKnobs(1, 1, 0, 0, 1, 0, 0.2, 0, 0, 0, 0.9),   # ultra-ringing thin metal
-        PrincipledAcousticKnobs(0, 0, 1, 1, 0, 1, 1.0, 0, 0, 0, 0.0),   # ultra-damped soft foam
-        PrincipledAcousticKnobs(0.5, 0.5, 0.9, 0.1, 0.5, 0.0, 0.0, 1.0, 0, 0, 0),  # max viscosity liquid
-        PrincipledAcousticKnobs(0.6, 0.4, 0.3, 0.6, 0.6, 0.2, 0.4, 0, 1.0, 0, 0),  # max coarse gravel
-        PrincipledAcousticKnobs(0.8, 0.5, 0.1, 0.2, 0.8, 0.0, 0.3, 0, 0, 1.0, 0.7),  # max fracture shell
-    ]
-    rng = np.random.default_rng(777)
-    for _ in range(25):
-        corners.append(PrincipledAcousticKnobs(
-            rigidity=float(rng.uniform(0.0, 1.0)),
-            density=float(rng.uniform(0.0, 1.0)),
-            internal_damping=float(rng.uniform(0.0, 1.0)),
-            surface_roughness=float(rng.uniform(0.0, 1.0)),
-            contact_hardness=float(rng.uniform(0.0, 1.0)),
-            porosity_fibrous=float(rng.uniform(0.0, 1.0)),
-            friction=float(rng.uniform(0.0, 1.0)),
-            fluid_viscosity=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            granular_coarseness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            fracture_toughness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            shell_hollowness=float(rng.uniform(0.0, 1.0)),
-        ))
-
+def _probe_liquid_entry(knobs, index):
     n = int(0.10 * SR)
     imp = np.zeros(n, dtype=np.float64)
     imp[480] = 0.5
-
-    for idx, k in enumerate(corners):
-        m = k.to_si_material(name=f"fuzz_{idx}")
-        yl = dc.liquid_entry(imp, 0.0025, m.density_kg_m3, m.viscosity_cst, SR)
-        assert yl.shape == (n,) and np.all(np.isfinite(yl))
+    material = knobs.to_si_material(name=f"fuzz_{index}")
+    yl = dc.liquid_entry(imp, 0.0025, material.density_kg_m3, material.viscosity_cst, SR)
+    assert yl.shape == (n,) and np.all(np.isfinite(yl))
 
 
-def test_an_extreme_corner_yields_a_finite_grain_response():
-    corners = [
-        PrincipledAcousticKnobs(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-        PrincipledAcousticKnobs(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-        PrincipledAcousticKnobs(1, 1, 0, 0, 1, 0, 0.2, 0, 0, 0, 0.9),   # ultra-ringing thin metal
-        PrincipledAcousticKnobs(0, 0, 1, 1, 0, 1, 1.0, 0, 0, 0, 0.0),   # ultra-damped soft foam
-        PrincipledAcousticKnobs(0.5, 0.5, 0.9, 0.1, 0.5, 0.0, 0.0, 1.0, 0, 0, 0),  # max viscosity liquid
-        PrincipledAcousticKnobs(0.6, 0.4, 0.3, 0.6, 0.6, 0.2, 0.4, 0, 1.0, 0, 0),  # max coarse gravel
-        PrincipledAcousticKnobs(0.8, 0.5, 0.1, 0.2, 0.8, 0.0, 0.3, 0, 0, 1.0, 0.7),  # max fracture shell
-    ]
-    rng = np.random.default_rng(777)
-    for _ in range(25):
-        corners.append(PrincipledAcousticKnobs(
-            rigidity=float(rng.uniform(0.0, 1.0)),
-            density=float(rng.uniform(0.0, 1.0)),
-            internal_damping=float(rng.uniform(0.0, 1.0)),
-            surface_roughness=float(rng.uniform(0.0, 1.0)),
-            contact_hardness=float(rng.uniform(0.0, 1.0)),
-            porosity_fibrous=float(rng.uniform(0.0, 1.0)),
-            friction=float(rng.uniform(0.0, 1.0)),
-            fluid_viscosity=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            granular_coarseness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            fracture_toughness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            shell_hollowness=float(rng.uniform(0.0, 1.0)),
-        ))
-
+def _probe_grain_response(knobs, index):
+    material = knobs.to_si_material(name=f"fuzz_{index}")
     wall = resolve_si_material("hardwood")
-
-    for idx, k in enumerate(corners):
-        m = k.to_si_material(name=f"fuzz_{idx}")
-        tau_g, cut_g, freq_g, rt_g = dc.grain_response(m, wall, 0.18, 0.004, SR, 0.4, 1.0)
-        assert math.isfinite(tau_g) and math.isfinite(cut_g) and np.all(np.isfinite(freq_g)) and np.all(np.isfinite(rt_g))
+    tau_g, cut_g, freq_g, rt_g = dc.grain_response(material, wall, 0.18, 0.004, SR, 0.4, 1.0)
+    assert (math.isfinite(tau_g) and math.isfinite(cut_g)
+            and np.all(np.isfinite(freq_g)) and np.all(np.isfinite(rt_g)))
 
 
-def test_an_extreme_corner_yields_finite_grain_impacts():
-    corners = [
-        PrincipledAcousticKnobs(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-        PrincipledAcousticKnobs(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-        PrincipledAcousticKnobs(1, 1, 0, 0, 1, 0, 0.2, 0, 0, 0, 0.9),   # ultra-ringing thin metal
-        PrincipledAcousticKnobs(0, 0, 1, 1, 0, 1, 1.0, 0, 0, 0, 0.0),   # ultra-damped soft foam
-        PrincipledAcousticKnobs(0.5, 0.5, 0.9, 0.1, 0.5, 0.0, 0.0, 1.0, 0, 0, 0),  # max viscosity liquid
-        PrincipledAcousticKnobs(0.6, 0.4, 0.3, 0.6, 0.6, 0.2, 0.4, 0, 1.0, 0, 0),  # max coarse gravel
-        PrincipledAcousticKnobs(0.8, 0.5, 0.1, 0.2, 0.8, 0.0, 0.3, 0, 0, 1.0, 0.7),  # max fracture shell
-    ]
-    rng = np.random.default_rng(777)
-    for _ in range(25):
-        corners.append(PrincipledAcousticKnobs(
-            rigidity=float(rng.uniform(0.0, 1.0)),
-            density=float(rng.uniform(0.0, 1.0)),
-            internal_damping=float(rng.uniform(0.0, 1.0)),
-            surface_roughness=float(rng.uniform(0.0, 1.0)),
-            contact_hardness=float(rng.uniform(0.0, 1.0)),
-            porosity_fibrous=float(rng.uniform(0.0, 1.0)),
-            friction=float(rng.uniform(0.0, 1.0)),
-            fluid_viscosity=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            granular_coarseness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            fracture_toughness=0.0 if rng.random() < 0.5 else float(rng.uniform(0.01, 1.0)),
-            shell_hollowness=float(rng.uniform(0.0, 1.0)),
-        ))
-
+def _probe_grain_impacts(knobs, index):
     n = int(0.10 * SR)
     wall = resolve_si_material("hardwood")
-
-    for idx, k in enumerate(corners):
-        m = k.to_si_material(name=f"fuzz_{idx}")
-        yg = dc.grain_impacts(
-            [DiscreteStrikeEvent(0.02, 0.001, event_role="grain")],
-            n, SR, m, wall, 0.18, 0.004, 1.0, 0.186,
-        )
-        assert yg.shape == (n,) and np.all(np.isfinite(yg))
+    material = knobs.to_si_material(name=f"fuzz_{index}")
+    yg = dc.grain_impacts(
+        [DiscreteStrikeEvent(0.02, 0.001, event_role="grain")],
+        n, SR, material, wall, 0.18, 0.004, 1.0, 0.186,
+    )
+    assert yg.shape == (n,) and np.all(np.isfinite(yg))
 
 
-def test_stock_prior_roundtrip_preserves_category_traits():
+@pytest.mark.parametrize(
+    "probe",
+    [
+        _probe_modal_bank,
+        _probe_hertz_contact,
+        _probe_slide_plan,
+        _probe_panel_radiation,
+        _probe_plate_work_fraction,
+        _probe_joint_panel_pressure,
+        _probe_compliant_rubbing,
+        _probe_liquid_entry,
+        _probe_grain_response,
+        _probe_grain_impacts,
+    ],
+    ids=[
+        "modal-bank",
+        "hertz-contact",
+        "slide-plan",
+        "panel-radiation",
+        "plate-work-fraction",
+        "joint-panel-pressure",
+        "compliant-rubbing",
+        "liquid-entry",
+        "grain-response",
+        "grain-impacts",
+    ],
+)
+def test_extreme_knob_corner_stays_finite_and_bounded(probe):
+    """One downstream quantity per case; every corner must keep it in range."""
+    for index, knobs in enumerate(_extreme_corners()):
+        probe(knobs, index)
+
+
+def _stock_prior_roundtrip():
     glass = resolve_si_material("glass")
     steel = resolve_si_material("steel")
     cork = resolve_si_material("cork")
@@ -657,14 +454,30 @@ def test_stock_prior_roundtrip_preserves_category_traits():
     assert cork_rt.mu_static == pytest.approx(cork.mu_static, rel=1e-11)
 
 
-def test_cork_friction_roundtrip_preserves_static_friction():
+def _cork_friction_roundtrip():
     cork = resolve_si_material("cork")
 
     # Cork friction edit roundtrip preserves mu_static == 0.62
     assert cork.with_knobs(friction=1.0).with_knobs(friction=cork.friction).mu_static == pytest.approx(cork.mu_static, rel=1e-11)
 
 
-def test_zero_viscosity_dries_liquid_into_solid_phase():
+def _tiny_viscosity_roundtrip():
+    # Tiny positive optional knob / low viscosity never exports as 0.0 absent
+    assert PrincipledAcousticKnobs(fluid_viscosity=1e-18).to_si_material().fluid_viscosity > 0.0
+    assert SIMaterialPrior.from_knobs(PrincipledAcousticKnobs(fluid_viscosity=0.5)).with_knobs(fluid_viscosity=1e-12).fluid_viscosity > 0.0
+
+
+@pytest.mark.parametrize(
+    "roundtrip",
+    [_stock_prior_roundtrip, _cork_friction_roundtrip, _tiny_viscosity_roundtrip],
+    ids=["stock-prior", "cork-friction", "tiny-viscosity"],
+)
+def test_knob_roundtrip_preserves_the_prior(roundtrip):
+    """Knobs -> SI -> prior -> knobs must keep every trait the prior started with."""
+    roundtrip()
+
+
+def _zero_viscosity_dries_to_solid():
     water = resolve_si_material("water_coffee")
 
     # Unified phase contract across from_knobs / with_knobs / lerp
@@ -674,14 +487,14 @@ def test_zero_viscosity_dries_liquid_into_solid_phase():
     assert not dried_with.is_liquid and dried_with.surface_tension_n_m == 0.0
 
 
-def test_positive_viscosity_melts_solid_into_liquid_phase():
+def _positive_viscosity_melts_to_liquid():
     steel = resolve_si_material("steel")
 
     melted = steel.with_knobs(fluid_viscosity=0.5)
     assert melted.is_liquid and melted.scrape_strip == "" and math.isinf(melted.indentation_hardness_pa) and melted.poisson == 0.5
 
 
-def test_lerp_just_below_half_keeps_solid_phase():
+def _lerp_below_half_stays_solid():
     steel = resolve_si_material("steel")
     water = resolve_si_material("water_coffee")
 
@@ -689,7 +502,21 @@ def test_lerp_just_below_half_keeps_solid_phase():
     assert not s49.is_liquid and s49.viscosity_cst == 0.0 and s49.surface_tension_n_m == 0.0
 
 
-def test_bulk_modulus_is_continuous_at_the_liquid_boundary():
+@pytest.mark.parametrize(
+    "phase",
+    [
+        _zero_viscosity_dries_to_solid,
+        _positive_viscosity_melts_to_liquid,
+        _lerp_below_half_stays_solid,
+    ],
+    ids=["zero-viscosity", "positive-viscosity", "lerp-below-half"],
+)
+def test_liquid_phase_follows_the_viscosity_knob(phase):
+    """Liquid or solid is decided by the viscosity knob wherever it is set."""
+    phase()
+
+
+def _bulk_modulus_at_liquid_boundary():
     steel = resolve_si_material("steel")
     water = resolve_si_material("water_coffee")
 
@@ -698,7 +525,7 @@ def test_bulk_modulus_is_continuous_at_the_liquid_boundary():
     assert k_lo == pytest.approx(k_hi, rel=1e-4)
 
 
-def test_indentation_hardness_is_continuous_across_the_steel_aluminum_pair():
+def _indentation_hardness_across_steel_aluminum():
     steel = resolve_si_material("steel")
     aluminum = resolve_si_material("aluminum")
 
@@ -708,7 +535,7 @@ def test_indentation_hardness_is_continuous_across_the_steel_aluminum_pair():
     assert h_lo == pytest.approx(h_hi, rel=0.02)
 
 
-def test_transverse_contact_modulus_is_continuous_across_the_wood_steel_pair():
+def _transverse_modulus_across_wood_steel():
     steel = resolve_si_material("steel")
     hardwood = resolve_si_material("hardwood")
 
@@ -718,17 +545,25 @@ def test_transverse_contact_modulus_is_continuous_across_the_wood_steel_pair():
     assert tp_lo == pytest.approx(tp_hi, rel=0.03)
 
 
-def test_contact_hardness_scales_wood_broad_face_modulus_monotonically():
+@pytest.mark.parametrize(
+    "trait",
+    [
+        _bulk_modulus_at_liquid_boundary,
+        _indentation_hardness_across_steel_aluminum,
+        _transverse_modulus_across_wood_steel,
+    ],
+    ids=["bulk-modulus", "indentation-hardness", "transverse-modulus"],
+)
+def test_lerp_trait_is_continuous_across_a_boundary(trait):
+    """A derived trait must not step when the lerp crosses a material boundary."""
+    trait()
+
+
+def test_contact_hardness_raises_broad_face_modulus():
     hardwood = resolve_si_material("hardwood")
 
     # Wood broad-face contact_hardness scales contact_modulus_perp_pa monotonically
     assert hardwood.with_knobs(contact_hardness=0.9).contact_modulus_perp_pa > 100.0 * hardwood.with_knobs(contact_hardness=0.1).contact_modulus_perp_pa
-
-
-def test_tiny_positive_viscosity_never_exports_as_absent():
-    # Tiny positive optional knob / low viscosity never exports as 0.0 absent
-    assert PrincipledAcousticKnobs(fluid_viscosity=1e-18).to_si_material().fluid_viscosity > 0.0
-    assert SIMaterialPrior.from_knobs(PrincipledAcousticKnobs(fluid_viscosity=0.5)).with_knobs(fluid_viscosity=1e-12).fluid_viscosity > 0.0
 
 
 def test_with_knobs_rejects_shell_hollowness():
@@ -769,14 +604,14 @@ def test_porous_impact_plan_has_finite_volume_radiators():
     assert len(plan_p.contacts) == 1 and all(math.isfinite(vr.pressure_per_n) for vr in plan_p.contacts[0].volume_radiators)
 
 
-def test_panel_radiation_respects_the_loss_frequency_exponent():
+def test_panel_radiation_follows_loss_exponent():
     hardwood = resolve_si_material("hardwood")
 
     rad_4k = panel_radiation(hardwood, (0.2, 0.2, 0.01), hardwood.density_kg_m3 * 0.2 * 0.2 * 0.01, 4000.0)
     assert rad_4k < 0.10  # 0.08662 with eta_freq_exp=0.15 vs 0.12567 without
 
 
-def test_empty_receiver_modal_bank_gives_zero_edge_pressure():
+def test_empty_receiver_bank_gives_zero_edge_pressure():
     steel = resolve_si_material("steel")
 
     custom_steel = steel.with_knobs(density=0.5)
