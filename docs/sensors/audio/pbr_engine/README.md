@@ -100,16 +100,16 @@ A few function-local imports remain for lazy registry lookups and optional heavy
 
 ## Native libraries
 
-Two libraries share one C ABI style. Only the first is required by the engine.
+The impact kernel is the only library an impulse render needs. A renderer that also drives the liquid and friction voices opens `pbr_sdt`, which is built from the kernel sources plus the SDT voices, so Python binds every export it uses from one handle.
 
 ```mermaid
 flowchart TD
-    subgraph KERNEL["pbr_principled — always built"]
+    subgraph KERNEL["Impact kernel sources"]
         EXPORTS[principled_exports.cpp<br/>C ABI] --> ORCH[principled_kernel.cpp<br/>plan requirements and order]
         ORCH --> PULSE[contact_pulse.cpp<br/>contact pulse and decimation]
         ORCH --> BANK[modal_bank.cpp<br/>damped poles and radiation]
     end
-    subgraph SDT["pbr_sdt — needs the external SDT sources"]
+    subgraph VOICES["SDT voice sources"]
         FLUID_API[sdt_fluid.cpp<br/>C ABI] --> VOICE[fluid_voice.cpp<br/>state and droplet schedule]
         VOICE --> BANDS[fluid_bands.cpp<br/>stream, cup and droplet bands]
         FRICTION_API[sdt_friction.cpp<br/>C ABI and LuGre pair]
@@ -117,9 +117,14 @@ flowchart TD
         VOICE --> SHARED
         FRICTION_API --> SHARED
     end
+    PRINCIPLED["pbr_principled<br/>always built, SDT-free"]
+    BRIDGE["pbr_sdt<br/>needs the external SDT sources"]
+    KERNEL --> PRINCIPLED
+    KERNEL --> BRIDGE
+    VOICES --> BRIDGE
     COMMON["pbr_common.h · pbr_dsp.h"]
-    KERNEL --> COMMON
-    SDT --> COMMON
+    PRINCIPLED --> COMMON
+    BRIDGE --> COMMON
 ```
 
 | File group | Owns |
@@ -135,7 +140,7 @@ flowchart TD
 
 The impact kernel is SDT-free and keeps no state, so any thread may render with it. The SDT bridge cannot: SDT holds the sample rate and its generator state in process globals, so every SDT-backed entry point takes one session for the whole render and concurrent renders serialise on it.
 
-`native/CMakeLists.txt` builds the kernel as `pbr_principled`, and with `PBR_BUILD_SDT_BRIDGE=ON` the bridge as `pbr_sdt`. `scripts/build_native.py` drives CMake on MSVC and gcc.
+`native/CMakeLists.txt` builds the kernel as `pbr_principled`, and with `PBR_BUILD_SDT_BRIDGE=ON` the bridge as `pbr_sdt`; both targets compile the kernel sources. `scripts/build_native.py` drives CMake on MSVC and gcc. The bridge links SDT sources that this repository does not ship, so `tests/sensors/pbr_engine/test_native_bridge_gate.py` builds it against the stub SDK in `tests/sensors/pbr_engine/sdt_stub/` and opens the result with the real renderer. The stub fixes the ABI the bridge expects: the gate proves that the bridge's translation units agree with each other and with Python, not that they match any particular SDT revision.
 
 ## Compatibility facades
 

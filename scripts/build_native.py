@@ -17,8 +17,12 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 NATIVE_DIR = REPO_ROOT / "sensetwin" / "sensors" / "audio" / "pbr_engine" / "native"
 KERNEL_TARGET = "pbr_principled"
+BRIDGE_TARGET = "pbr_sdt"
 KERNEL_EXPORTS = ("sdt_pbr_render_principled_impacts",
                   "sdt_pbr_render_principled_impacts_quad")
+# The bridge also contains the kernel, so the Python renderer opens it alone.
+BRIDGE_EXPORTS = KERNEL_EXPORTS + ("sdt_pbr_render_fluid_stir",
+                                   "sdt_pbr_render_lugre_friction")
 
 
 def parse_args(argv=None):
@@ -74,7 +78,8 @@ def main(argv=None) -> int:
     verify(kernel, KERNEL_EXPORTS)
     print(f"[BUILD PASS] {kernel}")
     if args.sdt:
-        bridge = library_path(build_dir, "pbr_sdt")
+        bridge = library_path(build_dir, BRIDGE_TARGET)
+        verify(bridge, BRIDGE_EXPORTS)
         print(f"[BUILD PASS] {bridge}")
     return 0
 

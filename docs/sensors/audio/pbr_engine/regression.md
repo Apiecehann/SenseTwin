@@ -45,6 +45,10 @@ python scripts/build_native.py
 
 and point `PBR_NATIVE_LIB` at a specific library to test another build. Parity is checked at `rtol=1e-9` against the reference, plus determinism across two calls and rejection of malformed event rows (`-2` for an out-of-range time, `-3` for a non-positive approach speed).
 
+## SDT bridge gate
+
+`tests/sensors/pbr_engine/test_native_bridge_gate.py` builds the optional bridge against the stub SDK in `tests/sensors/pbr_engine/sdt_stub/`, checks that the built library exports every symbol Python binds, and constructs `PBRPhysicalRenderer` from it so the renderer opens one handle. The bridge compiles only when `PBR_BUILD_SDT_BRIDGE=ON`, so without this gate it has neither a build nor a test. The stub declares the API the bridge calls and nothing more: the gate covers the bridge's own code and its agreement with Python, not compatibility with a particular SDT revision.
+
 ## Relationship to the release audit
 
 The 91-scene release gate is an external audit: it needs `SENSETWIN_SONIC_BENCH_ROOT` and the release manifests, which are not part of this checkout. `scripts/audit_acoustic_geometry.py` is the geometry part of that gate; it refuses to run without the release root (exit `2`) instead of silently passing.
