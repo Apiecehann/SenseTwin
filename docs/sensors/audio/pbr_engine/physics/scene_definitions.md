@@ -49,6 +49,8 @@ The plate basis has nodal lines on its edges, so a support exactly on an edge se
 
 `box_scene` is the first multi-panel object on the graph. It builds six `plate` elements — top, bottom, two x-walls and two y-walls — and one `fluid` junction whose signed area motions form the cavity volume change. The junction carries both the cavity compliance and a lumped air inertance, so the lowest cavity/panel coupled mode exists without an `air_volume` element.
 
+Each panel uses a loss-only `PlateProfile`: the profile adds edge and seam loss, while its area ports and radiation stay physical. The legacy single-plate pressure calibration is deliberately not used here, because it folds radiation weights into every port map and would rescale the cavity coupling.
+
 ```mermaid
 flowchart LR
   TOP["top panel"] -->|"area"| CAV{{"cavity fluid<br/>compliance + inertance"}}

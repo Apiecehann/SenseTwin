@@ -1,8 +1,12 @@
 """Graph-native closed box: six supported panels and one lumped cavity."""
 from __future__ import annotations
 
+import math
+
 from ...core.constants import RHO_AIR
 from ...material.si.catalog import resolve_si_material
+from ..modal.plate import _wood_axes
+from .plate_profile import PlateProfile
 from .spec import AssemblySpec, ElementSpec, JunctionSpec, PortSpec
 
 
@@ -19,8 +23,30 @@ def _cavity_inertance(volume: float, inner) -> float:
     return RHO_AIR * volume / (3.0 * area * area)
 
 
+def _seam_loss(mat, span_a: float, span_b: float,
+               thickness: float) -> float:
+    share = min(1.0, 2.0 * thickness * (1.0 / span_a + 1.0 / span_b))
+    shear = _wood_axes(mat)[1][-1]
+    return 2.0 * share * math.sqrt(2.0 * mat.loss_factor_eta / shear)
+
+
+def _panel_profile(mat, span_a: float, span_b: float,
+                   thickness: float) -> PlateProfile:
+    return PlateProfile(
+        boundary_eta=0.004 + _seam_loss(mat, span_a, span_b, thickness),
+        damping_scale=1.0,
+        velocity_fraction=1.0 - mat.porosity_fibrous,
+        legacy_weights=False,
+        corner_rolloff=False,
+        pressure_norm=True,
+        port_factor=1.0,
+        physical_ports=True,
+        physical_radiation=True,
+    )
+
+
 def _panel(element_id: str, material: str, dims, thickness: float,
-           area: float, max_modes: int,
+           area: float, max_modes: int, profile: PlateProfile,
            points=()) -> ElementSpec:
     ports = [PortSpec("area", "area", area_m2=area)]
     ports.extend(
@@ -30,26 +56,28 @@ def _panel(element_id: str, material: str, dims, thickness: float,
     return ElementSpec(
         element_id, "plate", material, dims,
         boundary="simply_supported", thickness_m=thickness,
-        ports=tuple(ports), max_modes=max_modes,
+        ports=tuple(ports), max_modes=max_modes, profile=profile,
     )
 
 
-def _panels(material: str, dims, thickness: float, points,
-            max_modes: int):
+def _panels(mat, dims, thickness: float, points, max_modes: int):
     x, y, z = dims
+    top = _panel_profile(mat, x, y, thickness)
+    side_x = _panel_profile(mat, y, z, thickness)
+    side_y = _panel_profile(mat, x, z, thickness)
     return (
-        _panel("top", material, (x, y, thickness), thickness,
-               x * y, max_modes, points),
-        _panel("bottom", material, (x, y, thickness), thickness,
-               x * y, max_modes),
-        _panel("left", material, (y, z, thickness), thickness,
-               y * z, max_modes),
-        _panel("right", material, (y, z, thickness), thickness,
-               y * z, max_modes),
-        _panel("front", material, (x, z, thickness), thickness,
-               x * z, max_modes),
-        _panel("back", material, (x, z, thickness), thickness,
-               x * z, max_modes),
+        _panel("top", mat.name, (x, y, thickness), thickness,
+               x * y, max_modes, top, points),
+        _panel("bottom", mat.name, (x, y, thickness), thickness,
+               x * y, max_modes, top),
+        _panel("left", mat.name, (y, z, thickness), thickness,
+               y * z, max_modes, side_x),
+        _panel("right", mat.name, (y, z, thickness), thickness,
+               y * z, max_modes, side_x),
+        _panel("front", mat.name, (x, z, thickness), thickness,
+               x * z, max_modes, side_y),
+        _panel("back", mat.name, (x, z, thickness), thickness,
+               x * z, max_modes, side_y),
     )
 
 
@@ -63,10 +91,12 @@ def box_scene(material: str = "hardwood",
               cavity_damping_ns_m: float = 0.0) -> AssemblySpec:
     """A sealed rectangular box: six simply supported panels, one cavity.
 
-    The panel edges are held by the rigid frame implied by the simply
-    supported plate basis. The cavity is a lumped compliance and inertance
-    between the signed panel area motions; it models the lowest cavity mode,
-    not higher axial or three-dimensional cavity modes.
+    Each panel uses a plate profile with an edge and seam loss, so the
+    assembly does not ring like a free plate. The panel edges are held by
+    the rigid frame implied by the simply supported plate basis. The cavity
+    is a lumped compliance and inertance between the signed panel area
+    motions; it models the lowest cavity mode, not higher axial or
+    three-dimensional cavity modes.
 
     ``points`` are top-panel contact points in the panel's local (x, y)
     coordinates. A part that can detach is a different object and therefore
@@ -76,7 +106,7 @@ def box_scene(material: str = "hardwood",
     mat = resolve_si_material(material)
     inner = _inner_dims(dims_m, thickness_m)
     volume = inner[0] * inner[1] * inner[2]
-    panels = _panels(mat.name, dims_m, thickness_m, points, max_modes)
+    panels = _panels(mat, dims_m, thickness_m, points, max_modes)
     ports = tuple(f"{element.id}.area" for element in panels)
     junction = JunctionSpec(
         "cavity", "fluid", ports, volume_m3=volume,

@@ -30,7 +30,13 @@ class PlateProfile:
     The defaults reproduce the legacy flat-plate conventions. A new graph
     assembly can omit the profile and use the physical plate defaults. The
     basis, area, weighting and pickup switches select a legacy table
-    convention instead.
+    convention instead. ``physical_ports`` keeps port maps tied to modal
+    mass; the legacy mode instead folds radiation weights into every port,
+    which is valid only when no junction uses an area port.
+    ``physical_radiation`` keeps the plate's own radiation resistance and
+    uses the profile only for structural loss; the legacy radiation model
+    is a single-plate pressure calibration and does not compose across
+    multiple elements.
     """
 
     boundary_eta: float = 0.0
@@ -46,6 +52,8 @@ class PlateProfile:
     lobe_area: bool = True
     weighted_resistance: bool = False
     flat_pickup: bool = False
+    physical_ports: bool = False
+    physical_radiation: bool = False
 
     def __post_init__(self) -> None:
         _finite("boundary_eta", self.boundary_eta)

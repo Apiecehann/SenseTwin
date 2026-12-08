@@ -71,6 +71,8 @@ A plate's frequencies, mode shapes and modal masses are physical plate quantitie
 
 The calibrated plate path reproduces the legacy flat-plate bank in the mass-normalized convention: frequencies and loss factors match, while the graph bank carries unit modal mass and pickups and radiation gains scaled by the square root of the legacy modal mass. The existing kernels use only the products `pickup / mass`, `gain * pickup / mass` and `gain / sqrt(mass)`, so the pair scaling preserves the rendered pressure. The pilot is checked at machine precision for all four legacy plate boundaries, for steel and wood, and for the flat table.
 
+A multi-element scene cannot reuse the legacy single-plate pressure calibration for its ports: that calibration folds radiation weights into every port map, which would also rescale an area port used by a cavity junction. `PlateProfile.physical_ports` keeps port maps tied to modal mass, and `PlateProfile.physical_radiation` keeps the plate's own radiation resistance; the profile then contributes structural loss only. `box_scene` uses that mode, so its cavity coupling is not modulated by output weighting.
+
 ## Junctions are constraints or energy blocks
 
 The graph has two junction classes, and the distinction is the reason the runtime bank does not grow with the edge count.

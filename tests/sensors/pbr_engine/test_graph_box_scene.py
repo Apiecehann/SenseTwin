@@ -14,6 +14,7 @@ from sensetwin.sensors.audio.pbr_engine.core.constants import (
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.bodies import BodyGeometrySpec
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     AssemblySpec,
     AssemblySpecError,
@@ -25,6 +26,11 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph import (
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph.elements import (
     build_component,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
+    _plate_area_mean,
+    _plate_f,
+    _plate_modal_mass,
 )
 from sensetwin.sensors.audio.pbr_engine.render.rigid.pulse import (
     RigidPulseMixin,
@@ -75,7 +81,50 @@ def test_box_scene_removing_the_cavity_changes_the_spectrum():
     sealed = compile_assembly(spec).bank
     open_air = compile_assembly(replace(spec, junctions=())).bank
     difference = np.max(np.abs(sealed.frequency_hz - open_air.frequency_hz))
-    assert difference > 1.0
+    assert difference > 10.0
+
+
+def test_box_scene_edge_loss_shortens_the_decay():
+    spec = box_scene()
+    plain = replace(
+        spec,
+        elements=tuple(
+            replace(element, profile=None) for element in spec.elements
+        ),
+    )
+    damped = compile_assembly(spec).bank
+    bare = compile_assembly(plain).bank
+    assert float(np.max(damped.rt60_s)) < float(np.max(bare.rt60_s))
+
+
+def test_box_scene_keeps_physical_area_ports_and_radiation():
+    element = box_scene().elements[0]
+    bare = replace(element, profile=None)
+    calibrated = build_component(element)
+    physical = build_component(bare)
+    np.testing.assert_allclose(
+        calibrated.port_maps["area"], physical.port_maps["area"],
+        rtol=1.0e-12,
+    )
+    np.testing.assert_allclose(
+        calibrated.radiation_resistance, physical.radiation_resistance,
+        rtol=1.0e-12,
+    )
+
+
+def test_box_scene_port_mobility_is_reciprocal():
+    spec = box_scene(points=((0.0, 0.0, 0.0), (0.10, 0.05, 0.0)))
+    bank = compile_assembly(spec).bank
+    omega = 2.0 * np.pi * 300.0
+    omega_k = 2.0 * np.pi * bank.frequency_hz
+    denominator = (omega_k ** 2 - omega ** 2
+                   + 1j * bank.loss_eta * omega_k * omega)
+    mobility = (bank.per_event_pickup_gains
+                * (1.0 / denominator)) @ bank.per_event_pickup_gains.T
+    scale = max(abs(mobility[0, 1]), abs(mobility[1, 0]))
+    assert abs(mobility[0, 1] - mobility[1, 0]) <= 1.0e-9 * max(
+        scale, 1.0
+    )
 
 
 def test_box_scene_larger_cavity_lowers_the_first_mode():
@@ -141,3 +190,52 @@ def test_box_scene_has_one_contact_port_per_top_point():
     assert spec.contact_ports == ("top.p0", "top.p1")
     compiled = compile_assembly(spec)
     assert compiled.bank.per_event_pickup_gains.shape[0] == 2
+
+
+def _cube_geometry(side: float, thickness: float):
+    mat = resolve_si_material("hardwood")
+    body = mat.density_kg_m3 * side * side * thickness
+    geom = BodyGeometrySpec(
+        mat.name, "orthotropic_plate", body,
+        (side, side, thickness), thickness, "free",
+    )
+    return mat, body, geom
+
+
+def test_box_scene_panel_mode_matches_the_plate_formula():
+    side, thickness = 0.20, 0.004
+    _, _, geom = _cube_geometry(side, thickness)
+    mat = resolve_si_material("hardwood")
+    expected = _plate_f(mat, geom, 1, 1)
+    bank = compile_assembly(box_scene(
+        dims_m=(side, side, side), thickness_m=thickness
+    )).bank
+    nearest = float(np.min(np.abs(bank.frequency_hz - expected)))
+    assert nearest < 1.0e-9 * expected
+
+
+def test_box_scene_cavity_mode_matches_a_six_panel_reference():
+    side, thickness = 0.20, 0.004
+    mat, body, geom = _cube_geometry(side, thickness)
+    modal_mass = _plate_modal_mass(geom, body, 1, 1)
+    plate_hz = _plate_f(mat, geom, 1, 1)
+    alpha = _plate_area_mean(geom, 1, 1)
+    face = side * side
+    inner = side - 2.0 * thickness
+    volume = inner ** 3
+    air_stiffness = RHO_AIR * C_AIR ** 2 / volume
+    air_inertance = RHO_AIR * volume / (3.0 * (volume / inner) ** 2)
+    volume_coupling = 6.0 * face * alpha
+    expected = math.sqrt(
+        (6.0 * modal_mass * (2.0 * math.pi * plate_hz) ** 2
+         + air_stiffness * volume_coupling ** 2)
+        / (6.0 * modal_mass
+           + air_inertance * volume_coupling ** 2)
+    ) / (2.0 * math.pi)
+    bank = compile_assembly(box_scene(
+        dims_m=(side, side, side), thickness_m=thickness, max_modes=12
+    )).bank
+    nearest = float(bank.frequency_hz[
+        np.argmin(np.abs(bank.frequency_hz - expected))
+    ])
+    assert nearest == pytest.approx(expected, rel=5.0e-3)
