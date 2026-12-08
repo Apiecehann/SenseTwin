@@ -7,7 +7,9 @@ from .contact_profile import ContactProfile
 from .plate_profile import PlateProfile
 
 
-ELEMENT_KINDS = frozenset({"plate", "shell", "air_volume", "duct"})
+ELEMENT_KINDS = frozenset(
+    {"plate", "shell", "cap", "air_volume", "duct"}
+)
 JUNCTION_KINDS = frozenset(
     {"glue", "ground", "spring", "fluid", "support", "contact"}
 )

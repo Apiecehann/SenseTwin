@@ -60,6 +60,7 @@ An element contributes generalized coordinates with a mass matrix, a stiffness m
 |---|---|---|
 | `plate` | Kirchhoff bending modes; rectangular or circular planform | point, area mean, ring |
 | `shell` | open-cylinder ring and axial wave families | point, ring |
+| `cap` | spherical-cap shell: lip ring, axial and axisymmetric cap families | point, ring |
 | `air_volume` | two low-frequency Ritz coordinates: piston and first axial half-wave, using an equivalent area and height | area or volume |
 | `duct` | one air-plug inertance for a neck or soundhole | area or volume |
 

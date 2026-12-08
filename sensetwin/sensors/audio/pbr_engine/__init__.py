@@ -24,6 +24,7 @@ _EXPORTS = {
     "flat_table_scene": "physics.graph",
     "box_scene": "physics.graph",
     "vessel_scene": "physics.graph",
+    "bowl_scene": "physics.graph",
 }
 __all__ = list(_EXPORTS)
 

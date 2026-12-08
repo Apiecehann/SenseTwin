@@ -23,6 +23,7 @@ from .validate_junctions import validate_junction
 _ELEMENT_PORT_KINDS = {
     "plate": frozenset({"point", "area", "ring"}),
     "shell": frozenset({"point", "ring"}),
+    "cap": frozenset({"point", "ring"}),
     "air_volume": frozenset({"area", "volume"}),
     "duct": frozenset({"area", "volume"}),
 }
@@ -101,7 +102,8 @@ def _validate_element_geometry(element: ElementSpec) -> None:
             raise AssemblySpecError(
                 f"element {element.id!r}: {name} must be positive and finite"
             )
-    if element.kind in {"plate", "shell"} and element.thickness_m is None:
+    if (element.kind in {"plate", "shell", "cap"}
+            and element.thickness_m is None):
         raise AssemblySpecError(
             f"element {element.id!r}: a {element.kind} needs thickness_m"
         )

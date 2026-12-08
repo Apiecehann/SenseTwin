@@ -154,9 +154,11 @@ def test_framework_modules_do_not_import_scene_templates():
         assert "from .scenes" not in source
         assert "from .scene_box" not in source
         assert "from .scene_vessel" not in source
+        assert "from .scene_bowl" not in source
         assert "import .scenes" not in source
         assert "import .scene_box" not in source
         assert "import .scene_vessel" not in source
+        assert "import .scene_bowl" not in source
 
 
 def test_framework_modules_do_not_name_scene_templates():
@@ -165,11 +167,13 @@ def test_framework_modules_do_not_name_scene_templates():
         "assemble.py", "elements.py", "spec.py", "model.py",
         "element_plate.py", "junctions.py", "plate_profile.py",
         "plate_calibration.py", "contact_profile.py",
-        "element_circular_plate.py",
+        "element_circular_plate.py", "element_cap.py",
     )
     scenes = ("flat_plate", "flat_table", "guitar_body",
               "sealed_box_lid", "double_panel", "box_scene", "closed_box",
-              "vessel_scene", "open_vessel")
+              "vessel_scene", "open_vessel", "bowl_scene")
+    # The cap element must name the legacy shape ``thin_bowl_shell`` to
+    # reuse the shell kernel, so the scene object name is not a token.
     for name in names:
         source = (root / name).read_text(encoding="utf-8")
         for scene in scenes:

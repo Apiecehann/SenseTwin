@@ -77,6 +77,18 @@ The model resolves the wall's ring/axial families, two axisymmetric floor modes 
 
 A cavity's cross-section is not an element kind. The `air_volume` element needs only an equivalent area and height: circular, regular N-gon and general N-gon sections all reduce to that pair in the low-frequency Ritz model, and an oblique cut reduces to a volume and an effective height. The scene computes the equivalent dimensions; a future section shape does not add a new element type.
 
+## Thin bowl
+
+`bowl_scene` builds one `cap` element: a spherical-cap shell. Its least audible modes are the lip ring family, the axial family and the lowest axisymmetric cap mode. The cap surface area follows from the lip radius and the depth, so a shallow dish and a deep bowl are the same element with different dimensions. The lip is free or clamped; a bowl resting on a table is the free cap plus a `support` junction at the foot.
+
+```mermaid
+flowchart LR
+  BOWL["cap<br/>ring · axial · cap"] -->|"point"| STRIKE["strike port"]
+  BOWL -.->|"ring"| RIM["rim / support"]
+```
+
+The cap reuses the shell ring/axial kernel and adds the axisymmetric cap frequency from the meridional curvature. Its ports are physical, so the legacy pressure weighting and the ceramic joint loss of `thin_bowl_shell` are not reproduced; that scene therefore stays on the legacy path. The legacy `thin_bowl_shell` shape and the cap element must name that shape to call the shared shell kernel.
+
 ## Migration rule
 
 A scene moves from the legacy path to the graph only after its template passes a rendered-pressure parity test against the legacy model. Until then the legacy path remains the fallback. When every scene has moved and the external audit passes, the legacy shape dispatch can be removed.
