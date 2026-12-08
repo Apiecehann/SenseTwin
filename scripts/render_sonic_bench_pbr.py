@@ -153,11 +153,11 @@ def build_sdt_pbr_so(os_bench_root: Path | None = None, repo_root: Path | None =
     so_path = build_dir / "libsdt_pbr_fluid.so"
     tmp_so = build_dir / f"libsdt_pbr_fluid.{os.getpid()}.tmp.so"
     native_dir = ENGINE_ROOT / "native"
-    sources = [
-        native_dir / "principled_kernel.cpp",
-        native_dir / "principled_exports.cpp",
-        native_dir / "sdt_bridge.cpp",
-    ]
+    # One combined library, so the directory is the source of truth: the Python
+    # renderer opens a single handle and binds exports from both CMake targets.
+    sources = sorted(native_dir.glob("*.cpp"))
+    if not sources:
+        raise FileNotFoundError(f"Missing native sources in {native_dir}")
     sdt_repo = bench / "repos" / "SDT"
     sdt_objs_dir = bench / "build" / "sdt_objs"
     objs = sorted(sdt_objs_dir.glob("*.o"))
@@ -174,8 +174,6 @@ def build_sdt_pbr_so(os_bench_root: Path | None = None, repo_root: Path | None =
     ]
     wrap_objs = []
     for src in sources:
-        if not src.is_file():
-            raise FileNotFoundError(f"Missing native source {src}")
         obj = build_dir / f"{src.stem}.o"
         subprocess.run(["g++", "-O3", "-std=c++17", "-fPIC", *inc,
                         "-c", str(src), "-o", str(obj)], check=True)
