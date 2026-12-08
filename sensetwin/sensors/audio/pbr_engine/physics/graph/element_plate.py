@@ -18,6 +18,7 @@ from ..modal.plate import (
 )
 from .model import ComponentModel
 from .spec import ElementSpec
+from .element_circular_plate import build_circular_plate
 
 _SUPPORT = {
     "clamped": "edge_clamped",
@@ -120,7 +121,9 @@ def _material_damping(mat, frequencies: np.ndarray) -> np.ndarray:
 
 
 def build_plate(spec: ElementSpec) -> ComponentModel:
-    """Compile a rectangular plate into unit-modal-mass coordinates."""
+    """Compile a plate into unit-modal-mass coordinates."""
+    if spec.planform == "circular":
+        return build_circular_plate(spec)
     mat = resolve_si_material(spec.material)
     thickness = spec.thickness_m or spec.dims_m[2]
     body_mass = _body_mass(mat, spec, thickness)

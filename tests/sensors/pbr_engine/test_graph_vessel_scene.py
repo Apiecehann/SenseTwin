@@ -13,6 +13,10 @@ from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
+    AssemblySpec,
+    AssemblySpecError,
+    ElementSpec,
+    PortSpec,
     compile_assembly,
     vessel_scene,
 )
@@ -40,7 +44,7 @@ def test_vessel_scene_builds_wall_floor_and_air():
     spec = vessel_scene()
     assert spec.name == "open_vessel"
     assert [element.kind for element in spec.elements] == [
-        "shell", "circular_plate", "air_column",
+        "shell", "plate", "air_volume",
     ]
     assert [junction.kind for junction in spec.junctions] == [
         "glue", "glue",
@@ -80,6 +84,15 @@ def test_vessel_scene_rejects_an_unsupported_floor_boundary():
         compile_assembly(vessel_scene(floor_boundary="free"))
 
 
+def test_a_planform_is_limited_to_a_plate():
+    shell = ElementSpec(
+        "wall", "shell", "hardwood", (0.08, 0.12, 0.003),
+        boundary="free", thickness_m=0.003, planform="circular",
+    )
+    with pytest.raises(AssemblySpecError):
+        AssemblySpec((shell,), ())
+
+
 def test_vessel_scene_air_glue_removes_one_cavity_coordinate():
     base = vessel_scene()
     open_air = replace(base, junctions=(base.junctions[0],))
@@ -89,12 +102,32 @@ def test_vessel_scene_air_glue_removes_one_cavity_coordinate():
     assert sealed.frequency_hz[0] > open_bank.frequency_hz[0]
 
 
-def test_vessel_scene_air_column_is_a_positive_two_mode_element():
+def test_vessel_scene_air_volume_is_a_positive_two_mode_element():
     air = vessel_scene().elements[2]
     component = build_component(air)
     modes = solve_modes(component.M, component.K, np.eye(2))
     assert np.all(modes.frequency_hz > 0.0)
     assert np.all(np.isfinite(modes.frequency_hz))
+
+
+def test_air_volume_depends_only_on_area_and_height():
+    area, height = 0.02, 0.15
+    square = ElementSpec(
+        "air", "air_volume", "air",
+        (math.sqrt(area), math.sqrt(area), height),
+        ports=(PortSpec("volume", "volume"),), max_modes=2,
+    )
+    wide = ElementSpec(
+        "air", "air_volume", "air", (0.10, area / 0.10, height),
+        ports=(PortSpec("volume", "volume"),), max_modes=2,
+    )
+    a = build_component(square)
+    b = build_component(wide)
+    np.testing.assert_allclose(a.M, b.M, rtol=1.0e-12)
+    np.testing.assert_allclose(a.K, b.K, rtol=1.0e-12)
+    np.testing.assert_allclose(
+        a.port_maps["volume"], b.port_maps["volume"], rtol=1.0e-12
+    )
 
 
 def test_vessel_scene_is_passive_and_radiates():

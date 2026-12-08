@@ -165,7 +165,7 @@ def test_framework_modules_do_not_name_scene_templates():
         "assemble.py", "elements.py", "spec.py", "model.py",
         "element_plate.py", "junctions.py", "plate_profile.py",
         "plate_calibration.py", "contact_profile.py",
-        "element_circular_plate.py", "element_air_column.py",
+        "element_circular_plate.py",
     )
     scenes = ("flat_plate", "flat_table", "guitar_body",
               "sealed_box_lid", "double_panel", "box_scene", "closed_box",

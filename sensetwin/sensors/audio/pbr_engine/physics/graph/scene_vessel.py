@@ -1,5 +1,7 @@
-"""Open cylindrical vessel: shell wall, circular floor and air column."""
+"""Open cylindrical vessel: shell wall, circular floor and air volume."""
 from __future__ import annotations
+
+import math
 
 from ...core.constants import PI
 from ...material.si.catalog import resolve_si_material
@@ -30,10 +32,17 @@ def vessel_scene(material: str = "hardwood",
                  max_modes: int = 6) -> AssemblySpec:
     """An open cylinder with a circular floor and a coupled air column.
 
-    The floor is glued to the wall at the bottom rim. The air column's
+    The floor is glued to the wall at the bottom rim. The air volume's
     piston coordinate is glued to the floor's area mean, so the floor and
-    the cavity exchange volume velocity. The top is open; the air column's
+    the cavity exchange volume velocity. The top is open; the air volume's
     first axial mode is retained as an independent cavity coordinate.
+
+    The air element is the generic ``air_volume`` with an equivalent square
+    cross-section of the same area. Any cross-section — circular, regular
+    N-gon or general N-gon — reduces to an area and a height in this
+    low-frequency Ritz model; an oblique cut reduces to a volume and an
+    effective height. The cross-section is scene geometry, not an element
+    kind.
 
     ``points`` are floor contact points in the floor's local (x, y)
     coordinates. The wall, floor and air are permanently joined; this is
@@ -60,9 +69,10 @@ def vessel_scene(material: str = "hardwood",
         max_modes=max_modes,
     )
     floor = ElementSpec(
-        "floor", "circular_plate", mat.name,
+        "floor", "plate", mat.name,
         (radius_m, radius_m, floor_thickness),
         boundary=floor_boundary, thickness_m=floor_thickness,
+        planform="circular",
         ports=(
             PortSpec("ring", "ring", position=(0.0, 0.0, 0.0),
                      radius_m=radius_m),
@@ -71,7 +81,8 @@ def vessel_scene(material: str = "hardwood",
         max_modes=2,
     )
     air = ElementSpec(
-        "air", "air_column", mat.name, (radius_m, height_m, radius_m),
+        "air", "air_volume", mat.name,
+        (math.sqrt(area), math.sqrt(area), height_m),
         ports=(PortSpec("volume", "volume"),), max_modes=2,
     )
     junctions = (

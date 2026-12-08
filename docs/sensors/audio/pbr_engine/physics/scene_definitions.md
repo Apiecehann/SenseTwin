@@ -63,17 +63,19 @@ The panel edges are held by the rigid frame implied by the simply supported plat
 
 ## Open vessel
 
-`vessel_scene` builds an open cylinder from a `shell` wall, a `circular_plate` floor and an `air_column`. The floor is glued to the wall at the bottom ring; the floor's area mean is glued to the air column's piston, so the floor and cavity exchange volume velocity. The top is open and the air column keeps its axial Ritz coordinate.
+`vessel_scene` builds an open cylinder from a `shell` wall, a `plate` floor with the circular planform and an `air_volume`. The floor is glued to the wall at the bottom ring; the floor's area mean is glued to the air volume's piston, so the floor and cavity exchange volume velocity. The top is open and the air volume keeps its axial Ritz coordinate.
 
 ```mermaid
 flowchart LR
   WALL["shell wall"] ==>|"glue: bottom ring"| FLOOR["circular floor"]
-  FLOOR ==>|"glue: area mean"| AIR{{"air column<br/>piston + axial"}}
+  FLOOR ==>|"glue: area mean"| AIR{{"air volume<br/>piston + axial"}}
   AIR -.->|"open top"| TOP["radiation"]
   FLOOR -.->|"point"| CONTACT["contact port"]
 ```
 
-The model resolves the wall's ring/axial families, two axisymmetric floor modes and the air column's two Ritz coordinates. It does not resolve pressure loading on the wall or higher cavity modes, and the floor modes use polynomial axisymmetric trial shapes with the simply supported or clamped circular-plate eigenvalues. This is a graph-native vessel, not a legacy `open_cyl_vessel` parity claim.
+The model resolves the wall's ring/axial families, two axisymmetric floor modes and the air volume's two Ritz coordinates. It does not resolve pressure loading on the wall or higher cavity modes, and the floor modes use polynomial axisymmetric trial shapes with the simply supported or clamped circular-plate eigenvalues. This is a graph-native vessel, not a legacy `open_cyl_vessel` parity claim.
+
+A cavity's cross-section is not an element kind. The `air_volume` element needs only an equivalent area and height: circular, regular N-gon and general N-gon sections all reduce to that pair in the low-frequency Ritz model, and an oblique cut reduces to a volume and an effective height. The scene computes the equivalent dimensions; a future section shape does not add a new element type.
 
 ## Migration rule
 

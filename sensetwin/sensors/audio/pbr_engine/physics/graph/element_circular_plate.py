@@ -1,4 +1,4 @@
-"""Circular plate element: axisymmetric floor modes."""
+"""Circular plate planform: axisymmetric floor modes."""
 from __future__ import annotations
 
 import math
@@ -103,7 +103,7 @@ def _radiation(radius: float, frequencies: np.ndarray) -> np.ndarray:
 
 
 def build_circular_plate(spec: ElementSpec) -> ComponentModel:
-    """Compile a simply supported or clamped circular floor."""
+    """Compile the circular planform of a plate element."""
     roots = _ROOTS.get(spec.boundary)
     if roots is None:
         raise ValueError(
@@ -128,7 +128,7 @@ def build_circular_plate(spec: ElementSpec) -> ComponentModel:
     }
     return ComponentModel(
         element_id=spec.id,
-        kind="circular_plate",
+        kind="plate",
         M=np.eye(count),
         K=np.diag((2.0 * PI * frequencies) ** 2),
         damping_eta=_damping(mat, frequencies),

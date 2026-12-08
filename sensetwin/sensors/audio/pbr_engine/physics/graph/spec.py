@@ -7,9 +7,7 @@ from .contact_profile import ContactProfile
 from .plate_profile import PlateProfile
 
 
-ELEMENT_KINDS = frozenset({
-    "plate", "shell", "air_volume", "duct", "circular_plate", "air_column",
-})
+ELEMENT_KINDS = frozenset({"plate", "shell", "air_volume", "duct"})
 JUNCTION_KINDS = frozenset(
     {"glue", "ground", "spring", "fluid", "support", "contact"}
 )
@@ -48,6 +46,7 @@ class ElementSpec:
     ports: tuple[PortSpec, ...] = ()
     max_modes: int = 12
     profile: PlateProfile | None = None
+    planform: str = "rectangular"
 
 
 @dataclass(frozen=True)
