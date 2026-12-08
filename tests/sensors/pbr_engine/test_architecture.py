@@ -23,7 +23,9 @@ ALLOWED = {
     "material": {"core"},
     "evidence": {"core", "material"},
     "physics": {"core", "material"},
-    "extraction": {"core", "material", "evidence"},
+    # Extraction completes event kinematics through the physics helper; it
+    # never compiles a plan and never imports render.
+    "extraction": {"core", "material", "evidence", "physics"},
     "render": {"core", "material", "evidence", "physics"},
 }
 FACADES = {
@@ -69,12 +71,22 @@ def _package_parts(rel):
 
 
 def _resolve(rel, node):
+    """Return the absolute module name an import statement names.
+
+    A relative import is relative to the importing module's package, not to
+    the engine root: ``from ..physics.strike`` in ``extraction/extract.py``
+    names ``pbr_engine.physics.strike``. The test has to build the same
+    absolute name, otherwise every relative import looks like an unknown
+    module and the dependency matrix silently passes.
+    """
+    if not node.level:
+        return node.module or ""
     parts = _package_parts(rel)
-    base = node.module or ""
-    if node.level:
-        keep = len(parts) - (node.level - 1)
-        base = ".".join(parts[:keep] + ([base] if base else []))
-    return base
+    keep = len(parts) - (node.level - 1)
+    base = parts[:keep]
+    if node.module:
+        base += node.module.split(".")
+    return PACKAGE + "." + ".".join(base)
 
 
 def _domain_of_target(base):
@@ -106,6 +118,17 @@ def _lazy_imports(source):
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.col_offset > 0:
             yield node
+
+
+def test_relative_imports_resolve_to_absolute_module_names():
+    parent = ast.parse("from ..physics.strike import resolve_strike_kinematics").body[0]
+    assert _resolve("extraction/extract.py", parent) == (
+        PACKAGE + ".physics.strike"
+    )
+    root = ast.parse("from ....core.observation import X").body[0]
+    assert _resolve("extraction/branches/contact/archive.py", root) == (
+        PACKAGE + ".core.observation"
+    )
 
 
 def test_no_wildcard_imports():

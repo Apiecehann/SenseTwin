@@ -4,11 +4,16 @@ One-sentence responsibility: provide SI material priors, perceptual knobs, autho
 
 ```mermaid
 flowchart LR
-    KNOBS[si/knobs] --> PRIOR[si/prior]
-    PRIOR --> CATALOG[si/catalog]
-    CATALOG --> KNOBTYPES[si/knob_types]
-    PRESET[preset/material_preset] --> ENTRIES[preset/entries]
-    ENTRIES --> PCAT[preset/catalog]
+    KNOBS[si/knobs] --> KNOBTYPES[si/knob_types]
+    KNOBS --> KNOB_PROJ[si/knob_projection]
+    KNOB_PROJ --> PRIOR_KNOBS[si/prior_knobs]
+    KNOBTYPES --> PRIOR_KNOBS
+    KNOBTYPES --> PRIOR[si/prior]
+    PRIOR_KNOBS --> PRIOR
+    KNOBS --> PRIOR
+    KNOBTYPES --> CATALOG[si/catalog]
+    PRIOR --> CATALOG
+    PRESET[preset/material_preset] --> PCAT[preset/catalog]
     PCAT --> LIB[preset/library]
 ```
 
@@ -24,7 +29,7 @@ flowchart LR
 - `SIMaterialPrior` is the single physical material record; `resolve_si_material` maps names and aliases to it.
 - `PrincipledAcousticKnobs` stays in `[0, 1]`; `to_knobs`/`from_knobs` round-trip through the SI prior.
 - Presets are tribology and library data, not a second physics model. The SI prior remains authoritative for modal and contact physics.
-- The library's default asset root is resolved relative to the engine root or `SENSETWIN_PBR_ASSETS_ROOT`.
+- The library's default asset root is resolved relative to the engine root or `SENSETWIN_PBR_ASSETS_ROOT`; the measured strips can also be pointed at explicitly with `SENSETWIN_SCRAPE_MATERIALS_DIR`.
 
 ## Incoming and outgoing connections
 

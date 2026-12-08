@@ -1,6 +1,6 @@
 # Principled Physical Acoustic Engine (`sensetwin.sensors.audio.pbr_engine`)
 
-First-principles SI-unit physical contact-acoustic synthesis engine powering **SenseTwin-SonicBench** (91 scenes, 364 controlled A/B/C/D variants across rigid impact, sliding/rolling/scraping, mechanical joints & seals, soft deformation & fracture, fluids, and granular beds) and **WorldSonus** (`peaks/final.pt`, 19-ch causal Bands+Peaks) neural rendering.
+First-principles SI-unit physical contact-acoustic synthesis engine powering **SenseTwin-SonicBench** (91 scenes with 348 catalogued A/B/C/D variant records; the release manifest fills 364 A–D slots across rigid impact, sliding/rolling/scraping, mechanical joints & seals, soft deformation & fracture, fluids, and granular beds) and **WorldSonus** (`peaks/final.pt`, 19-ch causal Bands+Peaks) neural rendering.
 
 ## Architecture
 
@@ -30,5 +30,5 @@ pytest -q tests/sensors/pbr_engine/
 
 The regression baseline and its pinned environment are documented in
 [docs/sensors/audio/pbr_engine/regression.md](../../../../docs/sensors/audio/pbr_engine/regression.md).
-Three fluid-native tests skip when the externally distributed SDT binary is
-absent.
+Three fluid comparisons and the native-fluid ordering check skip when the
+externally distributed SDT binary is absent.

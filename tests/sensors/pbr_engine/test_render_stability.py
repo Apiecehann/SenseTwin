@@ -302,14 +302,18 @@ def test_native_fluid_starts_sorted_train_early(renderer):
         droplet_events=[(0.075, 0.003, 0.2), (0.010, 0.002, 0.1)],
     )
     root = Path(__file__).resolve().parents[1]
-    for cand in (root / "build" / "libsdt_pbr_fluid.so", root / ".pytest_cache" / "native66" / "pbr.dll"):
-        if cand.exists():
-            real_r = PBRPhysicalRenderer(renderer.lib, cand)
-            y_real, _ = real_r.render_mono_48k(obs_fl)
-            nz_real = int(np.flatnonzero(np.abs(y_real) > 1.0e-6)[0])
-            # 600 samples is 12.5 ms; the sorted train starts with the 10 ms drop.
-            assert nz_real < 600
-            break
+    candidates = (
+        root / "build" / "libsdt_pbr_fluid.so",
+        root / ".pytest_cache" / "native66" / "pbr.dll",
+    )
+    library = next((path for path in candidates if path.is_file()), None)
+    if library is None:
+        pytest.skip("native SDT fluid library not available")
+    real_r = PBRPhysicalRenderer(renderer.lib, library)
+    y_real, _ = real_r.render_mono_48k(obs_fl)
+    nz_real = int(np.flatnonzero(np.abs(y_real) > 1.0e-6)[0])
+    # 600 samples is 12.5 ms; the sorted train starts with the 10 ms drop.
+    assert nz_real < 600
 
 
 def test_viscous_lift_mixes_discrete_water_slaps(renderer):

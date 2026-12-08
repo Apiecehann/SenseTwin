@@ -9,7 +9,7 @@ Welcome to the SenseTwin technical documentation:
 5. **[Usage, Python API & Dataset Schema (`usage_and_data.md`)](usage_and_data.md)** — the quick start: one `env` driven by `step()`, three `bench.py` / `collect.py` / `eval_scaling.py` recipes, the dataset at a glance, and the policy presets; flag precedence, the archive layout and the preset contract live in the module docs.
 6. **[Adding Custom Tasks, Robots & Policies (`extending.md`)](extending.md)** — Registering custom manipulation tasks, robot profiles, and multimodal policy architectures.
 7. **[Sim-to-Real Deployment (`../real_world/README.md`)](../real_world/README.md)** — Hardware driver protocols, `SenseTwinObservationAligner`, and 30 Hz closed-loop execution on Franka, Flexiv, and bimanual ALOHA 2.
-8. **[Policy Models (`learning/policies/README.md`)](learning/policies/README.md)** - Local ACT/DP families and the remotely served OpenPI Pi0.5 adapter.
+8. **[Policy Models (`learning/policies/README.md`)](learning/policies/README.md)** - Local ACT, DP, DP3, ODE and VLA/WAM families, and the remotely served OpenPI Pi0.5 adapter.
 
 ## Module Documents
 
@@ -17,6 +17,7 @@ Welcome to the SenseTwin technical documentation:
 - [Simulation](sim/README.md)
 - [Content](content/README.md)
 - [Environments](envs/README.md)
+- Robots — profiles, USD assembly, kinematics and motion-planning adapters; registration is covered in [extending.md](extending.md).
 - [Runtime](runtime/README.md)
 - [Recording](learning/recording/README.md)
 - [Policies](learning/policies/README.md)

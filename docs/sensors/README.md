@@ -2,7 +2,7 @@
 
 One-sentence responsibility: turn a task's `sensors:` entries into per-step readings — camera RGB-D, fused 3D geometry, tactile frames and contact audio — and publish them as values, leaving the choice of who records them to `envs`.
 
-`robots` is what a task commands; this module is what it can observe about the robot beyond its own joint state. An entry names a **kind**, the kind declares the fields an entry of it may state and turns one into a scene entity, and a **tier** beside the registry produces the reading that entity publishes. The registry and the tiers are different things: four kinds are registered, three tiers plus the derived-geometry layer serve them, and the tactile tier owns two kinds (`tactile` for a pad, `contact` for jaw forces).
+`robots` is what a task commands; this module is what it can observe about the robot beyond its own joint state. An entry names a **kind**, the kind declares the fields an entry of it may state and turns one into a scene entity, and a **tier** beside the registry produces the reading that entity publishes. The registry and the tiers are different things: four kinds are registered, three kind-bearing tiers plus the derived-geometry layer serve them, and the tactile tier owns two kinds (`tactile` for a pad, `contact` for jaw forces).
 
 ```mermaid
 flowchart TB
@@ -30,7 +30,7 @@ flowchart TB
 | The role file a study writes | `views.py` |
 | The resolved block a run stores and restores | `config_snapshot.py` |
 | Measured device presets shipped as data (mounts, pads, audio policy) | `presets/` |
-| The four tiers | `vision/`, `geometry/`, `tactile/`, `audio/` |
+| The four reading paths | `vision/`, `geometry/`, `tactile/`, `audio/` |
 
 ## Contracts
 
@@ -42,7 +42,7 @@ flowchart TB
 
 **The module publishes readings and does not know who records them.** Nothing here imports a recorder, a run or a policy; `envs` turns a reading into an observation and a recorded row.
 
-**A run stores the block it resolved.** Collection snapshots the effective sensor block after task defaults, CLI overrides, renderer selection, entry construction and role resolution, and stores it in the dataset manifest under `source.sensor_config`. The snapshot carries entries and block-level recording settings only — never rendered samples — and omits empty optional settings so the typed builder restores their declared defaults. Keeping this provenance means a checkpoint carries the camera resolution, mounts, pads, audio policy and roles it was trained under, without changing the HDF5, Zarr, LeRobot, `Episode` or `Row` schema. Evaluation restores the block before building the environment and verifies the reconstruction against the task `spec_hash`, so a block that describes a different observation contract is caught rather than silently applied.
+**A run stores the block it resolved.** Collection snapshots the effective sensor block after task defaults, CLI overrides, renderer selection, entry construction and role resolution, and stores it in the dataset manifest under `source.sensor_config`. The snapshot carries entries and block-level recording settings only — never rendered samples — and omits empty optional settings so the typed builder restores their declared defaults. Keeping this provenance means a checkpoint carries the camera resolution, mounts, pads, audio policy and roles it was trained under, without changing the HDF5, Zarr, LeRobot, `Episode` or `Row` schema. Evaluation restores the block before building the environment; the policy loader then compares the checkpoint's recorded `spec_hash` with the rebuilt environment's, so a block that describes a different observation contract is caught rather than silently applied. The snapshot itself carries no hash.
 
 ## Connections
 
@@ -68,4 +68,4 @@ A new measured device is data — a mount, a pad grid, a calibration LUT, a netw
 
 ## Failure modes
 
-A kind no registry entry carries is refused with the list of kinds that do exist, so a misspelt kind is a message rather than a sensor a scene quietly does not have. A field or a role a kind does not offer is refused by name. A restored snapshot whose `spec_hash` disagrees with the task is refused before an environment is built, because a recovered sensor block that describes another observation contract is worse than a missing one.
+A kind no registry entry carries is refused with the list of kinds that do exist, so a misspelt kind is a message rather than a sensor a scene quietly does not have. A field or a role a kind does not offer is refused by name. A restored snapshot is applied before the environment is built, and the policy loader then refuses a checkpoint whose recorded `spec_hash` disagrees with the rebuilt environment, because a recovered sensor block that describes another observation contract is worse than a missing one.

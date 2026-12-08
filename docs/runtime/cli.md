@@ -21,17 +21,17 @@ flowchart LR
 
 | Script | What it resolves |
 |---|---|
-| `scripts/collect.py` | Episodes from a scripted controller, plus the recording and every requested export. |
+| `scripts/collect.py` | Episodes from a scripted controller, plus the requested HDF5/Zarr datasets and media exports. It does not write the `.rrd` recording; `run_task.py` does. |
 | `scripts/bench.py` | The two benchmark suites. `--suite manip` runs the 26 manipulation tasks, `--suite sonic` the 91 acoustic scenes; modes are `run`, `collect`, `synth` and `eval`, with `--tactile-type {xense,gelsight,none}` for the manipulation suite. |
 | `scripts/eval.py` | A policy against a task, from a local checkpoint or a Pi0.5 policy file. |
 | `scripts/run_task.py` | A task with no training loop, for inspection and one-off recording. |
-| `scripts/deploy_real.py` | The same policy contract on hardware; `--dry-run` stops before the robot. |
+| `scripts/deploy_real.py` | The policy contract against a loopback source; `--dry-run` is the supported path in this checkout, and a non-dry-run request returns `2` until a physical driver is wired. |
 | `scripts/train.py` | A local policy family from a finished dataset. It does not train Pi0.5. |
 | `scripts/eval_scaling.py` | Representation measurements over a dataset or an embedding archive. |
 | `scripts/render_video.py` | A video or a re-projection from a finished recording. |
-| `scripts/setup_env.py` | The dependency and asset installation path. |
+| `scripts/setup_env.py` | The dependency installer and asset-root reporter; the asset-cache CLI is `sensetwin-assets`. |
 
-The console entry points in `pyproject.toml` (`sensetwin-collect`, `sensetwin-train`, `sensetwin-eval`, `sensetwin-run`, `sensetwin-setup`, `sensetwin-assets`) are the same scripts.
+The console entry points in `pyproject.toml` (`sensetwin-collect`, `sensetwin-train`, `sensetwin-eval`, `sensetwin-run`, `sensetwin-setup`, `sensetwin-assets`) map to the same scripts, except `sensetwin-assets`, which maps to `sensetwin.assets.cli`.
 
 ## Sensor flags are declared once
 
@@ -41,11 +41,13 @@ The console entry points in `pyproject.toml` (`sensetwin-collect`, `sensetwin-tr
 
 ## Flag groups that carry a design decision
 
+The table below states `scripts/collect.py`'s defaults; `scripts/run_task.py` and `scripts/eval.py` have their own task, controller and episode defaults.
+
 | Flag | Default | Why it is not just a default |
 |---|---|---|
 | `--task` | `SenseTwin-PegInsert-v0` | The task is a registered identifier, so `--list-tasks` enumerates what exists rather than what a path points at. |
 | `--robot` | `franka_robotiq_gelsight` | The robot profile decides the pad type, the fingers and the action channels together. |
-| `--controller` | `auto` | `auto` selects the task's dedicated scripted expert and its horizon; a named controller overrides both. |
+| `--controller` | `auto` | `auto` selects the task's dedicated scripted expert and its horizon; a named controller overrides the expert, while the horizon stays the task default unless `--max-steps` is given. |
 | `--renderer` | `ovrtx` | The collection default is the path-traced backend for showcase quality; `newton_warp` is the fast batched tracer and the backend the repository's numbers were measured with. |
 | `--num-envs` / `--episodes` | `1` / `1` | A wave is a batch of environments; single-instance deformable and fluid scenes must stay at one. |
 | `--only-success` | off | Keeps only successful trajectories, and exits non-zero when the requested count cannot be met — a silent shortfall is not a dataset. |
@@ -57,7 +59,7 @@ The console entry points in `pyproject.toml` (`sensetwin-collect`, `sensetwin-tr
 
 ## Precedence: a recorded block beats a flag
 
-Collection writes the sensor block it resolved into `source.sensor_config`. Local checkpoint evaluation restores that block and checks the task's `spec_hash` before building the environment, so `--width`, modality toggles, tactile settings and audio settings are all *collection* defaults an evaluation inherits rather than re-decides. Explicit flags remain available and their defaults now match collection, but recorded provenance wins.
+Collection writes the sensor block it resolved into `source.sensor_config`. Local checkpoint evaluation restores that block before building the environment, and the policy loader then refuses a checkpoint whose recorded `spec_hash` differs from the rebuilt environment's, so `--width`, modality toggles, tactile settings and audio settings are all *collection* defaults an evaluation inherits rather than re-decides. Explicit flags remain available and their defaults now match collection, but recorded provenance wins.
 
 ```mermaid
 flowchart LR
@@ -74,7 +76,7 @@ A checkpoint collected before the block existed falls back to the flags, and the
 
 ## Recording and export
 
-`--export` turns a recording into a dataset, and `--export-space` / `--export-representation` choose the space and the action representation written. Tool poses are recorded whenever a recording is written, whatever the export space says, because a conversion may later be asked for the end-effector space and a recording that could not answer would have to be collected again. The cost of recording them was measured at `4` environments × `45` steps: `0.9 %` of the loop.
+`--export` turns a recording into a dataset, and `--export-space` / `--export-representation` choose the space and the action representation written. On the `run_task` path, tool poses are recorded whenever forward kinematics is available, whatever the export space says, because a conversion may later be asked for the end-effector space and a recording that could not answer would have to be collected again; `collect.py` passes `record_ee=False`, so its episodes do not carry them. The cost of recording them was measured at `4` environments × `45` steps: `0.9 %` of the loop.
 
 ## Environment variables
 

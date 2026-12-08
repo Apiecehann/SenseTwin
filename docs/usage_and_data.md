@@ -1,6 +1,6 @@
 # Usage, Python API & Dataset Schema
 
-If you came from the paper: one `env` you drive with `step()`, one `collect` command that writes an HDF5/Zarr/LeRobot archive, and one preset per modality combination. Everything below is meant to be skimmed; the linked module docs carry the contracts.
+If you came from the paper: one `env` you drive with `step()`, one `collect` command that writes an HDF5/Zarr archive, and one preset per modality combination. Everything below is meant to be skimmed; the linked module docs carry the contracts. (LeRobot is an export of a `run_task` recording, not a `collect` output.)
 
 ## A task as a Python environment
 
@@ -41,6 +41,7 @@ The task config states the robot and the scene; the sensor entries state what to
 ```bash
 # 26 manipulation tasks and 91 acoustic scenes
 python scripts/bench.py --list
+python scripts/bench.py --suite sonic --list
 python scripts/bench.py run omni_01_scarlett_xlr --tactile-type xense
 python scripts/bench.py --suite sonic synth P1/01_tap --out-dir outputs/sonic_tap
 
@@ -61,13 +62,13 @@ Ready-made archives, the 26-task rollouts and the 348 SonicBench videos are on H
 
 | Key | Shape | Meaning |
 |---|---|---|
-| `observation.state` | `(T, D_state)` | joint position and velocity, gripper |
+| `observation.state` | `(T, D_state)` | arm joint positions, measured gripper joints and task observation blocks |
 | `action` | `(T, D_action)` | resolved joint / gripper target |
 | `timestamp` | `(T,)` | simulation time in seconds |
 | `observation.images.scene` / `.wrist` | `(T, H, W, 3)` | scene and wrist RGB |
 | `observation.sensors/pointcloud_fused:workspace` | `(T, N, 6)` | fused point cloud, `XYZ` in metres + `RGB` |
 | `observation.sensors/tactile:pad_left` / `:pad_right` | `(T, Ht, Wt, 3)` | optical tactile RGB per pad |
-| `observation.sensors/force:jaw_6d` | `(T, 6)` | jaw contact wrench in newtons |
+| `observation.sensors/force:jaw_6d` | `(T, 6)` | left and right 3D jaw contact forces in newtons |
 | `observation.sensors/audio:mic` | `(T, 64, F, 1)` | causal 64-bin Log-Mel patch |
 
 Each sensor group also carries a per-sample `timing`, a `pose` where the sensor has one, and a `spec` attribute that names the group, its source, dtype and shape. `tactile_depth:<pad>` is simulation-only. The layout rule, the one-image-one-place invariant and the reader interface are in the [archive schema](learning/recording/schema.md).

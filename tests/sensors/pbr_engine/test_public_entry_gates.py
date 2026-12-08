@@ -10,7 +10,6 @@ import numpy as np
 import pytest
 from scipy.signal import butter
 
-from golden import assert_matches, render_canaries
 from sensetwin.sensors.audio.pbr_engine import sim_bridge as bridge
 from sensetwin.sensors.audio.pbr_engine.core.observation import (
     CausalSceneObservation,
@@ -30,12 +29,6 @@ def fixture(kind, **fields):
 def active():
     t = np.arange(2*SR)/SR
     return (t > .15) & (t < 1.8)
-
-
-def test_approved_rigid_waveforms_match_golden(renderer):
-    # Deterministic canaries cover geometry-dependent dipoles, clamped lids,
-    # a supported vessel floor and the geometry-free tape transfer.
-    assert_matches(render_canaries(renderer))
 
 
 def _silent_after_work(y, gate):

@@ -11,9 +11,9 @@ The engine's audible output is pinned as reference PCM, not as a hash. A hash of
 | Canary definitions | `tests/sensors/pbr_engine/fixtures.py` | `canary_observations()` and `golden_observations()` build the observations the buffers come from. |
 | Dependency pins | `sensetwin/sensors/audio/pbr_engine/constraints.txt` | Exact `numpy`, `scipy` and `soundfile` versions used to record the baseline. |
 
-Tolerance policy: `numpy.testing.assert_allclose` with `atol=1e-6` and `rtol=1e-6` against buffers whose peak stays below full scale. A change beyond that tolerance is a physics change, not floating-point noise, so it must be explained before the baseline is re-recorded.
+Tolerance policy: the comparator checks `max |actual - want| <= atol + rtol * max |want|` for each buffer. A change beyond that tolerance is a physics change, not floating-point noise, so it must be explained before the baseline is re-recorded.
 
-The golden metadata records `numpy`, `scipy` and `golden_version`, so a mismatch reports which environment produced the file. `tests/sensors/pbr_engine/test_dependency_pins.py` fails when the runtime versions drift from `constraints.txt` or from the metadata.
+The golden metadata records `numpy`, `scipy` and `golden_version`, so a mismatch reports which environment produced the file. `tests/sensors/pbr_engine/test_dependency_pins.py` checks that the declared pins, the golden metadata and the tolerance constants agree; it does not compare the running interpreter's `numpy`/`scipy` versions, because a patch release may still render within tolerance.
 
 ## Running the checks
 
@@ -31,13 +31,13 @@ python scripts/acoustic_golden.py --check
 python scripts/acoustic_golden.py --update
 ```
 
-`test_architecture.py` reads the module-level import graph and fails on a forbidden domain edge, an import cycle, a wildcard import, an eager domain package initializer, a root-facade import inside a domain, an import-breadth overrun, or an engine file at 300 lines.
+`test_architecture.py` reads the module-level import graph and fails on a forbidden domain edge, an import cycle, a wildcard import, an eager domain package initializer, a root-facade import inside a domain, an import-breadth overrun, or an engine file at 300 lines. `material/preset/catalog.py` is exempt from the size limit: it is one authored data table, and a line-count split would invent a boundary the data does not have.
 
-Three fluid comparisons in `tests/sensors/pbr_engine/test_fluid_acoustics.py` skip when the externally distributed SDT binary is absent. They are the only skipped tests in the suite.
+Three fluid comparisons in `tests/sensors/pbr_engine/test_fluid_acoustics.py` and the native-fluid ordering check in `test_render_stability.py` skip when the externally distributed SDT binary is absent. They are the only skipped tests in the engine suite when a native library has been built.
 
 ## Native parity
 
-`tests/sensors/pbr_engine/test_native_parity.py` compares the built SDT-free kernel against `tests/sensors/pbr_engine/reference_kernel.py`, an independent scipy decimation and damped-pole implementation of the same C ABI. It skips when no library is built; build one with
+`tests/sensors/pbr_engine/test_native_parity.py` compares the built SDT-free kernel against `tests/sensors/pbr_engine/reference_kernel.py`, an independent scipy decimation and damped-pole implementation of the same C ABI. It skips when no library is built; the SDT bridge gate below builds a library that contains the kernel, so a full engine run verifies parity even without a standalone kernel build. Build one explicitly with
 
 ```bash
 python scripts/build_native.py

@@ -36,7 +36,7 @@ flowchart TD
 
 ## Incoming and outgoing connections
 
-Incoming: render compiles plans from an observation. Outgoing: core, material.
+Incoming: render compiles plans from an observation, and extraction completes event kinematics through `strike.py`. Outgoing: core, material.
 
 ## Documents
 

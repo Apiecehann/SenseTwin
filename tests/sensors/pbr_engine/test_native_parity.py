@@ -4,9 +4,11 @@ The kernel is the single production solver, so this test pins its behaviour
 against ``reference_kernel``: an independent scipy decimation and damped pole
 implementation of the same C ABI.
 
-The native library is optional in a source checkout. Build it with
-``python scripts/build_native.py``; set ``PBR_NATIVE_LIB`` to test a specific
-build. Without a library the module skips.
+The native library is optional in a source checkout. Build the SDT-free
+kernel with ``python scripts/build_native.py``; set ``PBR_NATIVE_LIB`` to test
+a specific build. The bridge gate also builds a library that contains the
+kernel, so a full engine run verifies the kernel even when only that gate has
+built. Without either library these tests skip.
 """
 from __future__ import annotations
 
@@ -28,6 +30,10 @@ CANDIDATES = (
     ROOT / "build" / "native" / "pbr_principled.dll",
     ROOT / "build" / "native" / "Release" / "libpbr_principled.so",
     ROOT / "build" / "native" / "libpbr_principled.so",
+    ROOT / "build" / "native-sdt-gate" / "Release" / "pbr_sdt.dll",
+    ROOT / "build" / "native-sdt-gate" / "pbr_sdt.dll",
+    ROOT / "build" / "native-sdt-gate" / "libpbr_sdt.so",
+    ROOT / "build" / "native-sdt-gate" / "Release" / "libpbr_sdt.dylib",
 )
 QUAD_SYMBOL = "sdt_pbr_render_principled_impacts_quad"
 
@@ -39,7 +45,12 @@ def _library():
     return None
 
 
-LIB = _library()
+@pytest.fixture(scope="session")
+def native_lib():
+    lib = _library()
+    if lib is None:
+        pytest.skip("native principled kernel not built")
+    return lib
 
 
 def _bind(lib):
@@ -95,12 +106,11 @@ def _invoke(symbol, case, buffers, *, quads=True):
     return code
 
 
-@pytest.mark.skipif(LIB is None, reason="native principled kernel not built")
-def test_native_principled_kernel_matches_reference():
+def test_native_principled_kernel_matches_reference(native_lib):
     case = _case()
     native = _buffers()
     reference = _buffers()
-    assert _invoke(_bind(LIB), case, native) == 0
+    assert _invoke(_bind(native_lib), case, native) == 0
     assert _invoke(ReferenceSymbol().sdt_pbr_render_principled_impacts_quad,
                    case, reference) == 0
     peak = max(float(np.max(np.abs(reference["audio"]))), 1.0e-30)
@@ -114,21 +124,19 @@ def test_native_principled_kernel_matches_reference():
                                rtol=1e-9, atol=1e-12)
 
 
-@pytest.mark.skipif(LIB is None, reason="native principled kernel not built")
-def test_native_principled_kernel_is_deterministic():
+def test_native_principled_kernel_is_deterministic(native_lib):
     case = _case()
     first, second = _buffers(), _buffers()
-    fn = _bind(LIB)
+    fn = _bind(native_lib)
     assert _invoke(fn, case, first) == 0
     assert _invoke(fn, case, second) == 0
     for key in ("audio", "force", "df", "pulses", "derivatives"):
         np.testing.assert_array_equal(first[key], second[key])
 
 
-@pytest.mark.skipif(LIB is None, reason="native principled kernel not built")
-def test_native_principled_kernel_rejects_bad_input():
+def test_native_principled_kernel_rejects_bad_input(native_lib):
     case = _case()
-    fn = _bind(LIB)
+    fn = _bind(native_lib)
     buffers = _buffers()
     bad_event = dict(case, event=np.array([[-1.0, 0.5, 0.1, 1e6, 0.0, 1e-4]]))
     assert _invoke(fn, bad_event, buffers) == -2

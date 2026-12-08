@@ -29,7 +29,7 @@ flowchart TD
 | Optical evaluation: rays, normals, the residual network, the picture | `vbts.py`, `vbts_cast.py`, `vbts_render.py`, `vbts_mlp.py`, `vbts_scene.py` |
 | The sensor entry, its read and its frame | `tactile.py`, `tactile_config.py`, `tactile_reads.py`, `tactile_frame.py`, `tactile_constants.py`, `tactile_viz.py` |
 | Contact forces | `contact.py` |
-| Newton coupling for pads and their audio interface | `backends/` |
+| Newton coupling for pads, and the deformable specimen used by the audio-coupled tasks (`newton_audio*`) | `backends/` |
 
 ## Contracts
 
@@ -66,7 +66,7 @@ flowchart LR
 
 **Incoming.** `envs` states the entry — the pad, its grid, its renderer, its cast target — and the body it is glued to; `assets` supplies the calibration LUTs, the reference photograph and the network weights; `sim` supplies the Newton model the gel becomes part of.
 
-**Outgoing.** The tier publishes frames to `envs` for observation and recording, and contact forces to the controller. A pad's audio interface is a separate tier's concern: `backends/newton_audio*` couples the same contact state to the acoustic engine rather than inventing a second tactile read.
+**Outgoing.** The tier publishes frames to `envs` for observation and recording, and contact forces to the controller. The `backends/newton_audio*` modules are the deformable specimen used by the audio-coupled manipulation tasks; they are not a pad's acoustic interface, and a pad has no such interface here.
 
 ## Extending
 
@@ -78,4 +78,4 @@ A new attachment is a state of the gel attachment, not a flag on the sensor, bec
 
 ## Failure modes
 
-A pad with no body to glue to is refused before a scene is built; a grid that disagrees with the calibration files is refused rather than resampled. Depth clipped at the grid's range is a saturated depth, and a study that reads it as a contact depth is reading the clip. A pad that a renderer cannot draw is reported by the renderer registry's own name check instead of producing a black frame. Contact force without a declared body is refused by name — the entry names the bodies it may read.
+A pad entry that states no body to glue to is refused when its spec is resolved; a `bind` that names a body the model does not carry is refused at the pads' `MODEL_INIT`, after the scene is built. A grid that disagrees with the calibration files is refused rather than resampled. Depth clipped at the grid's range is a saturated depth, and a study that reads it as a contact depth is reading the clip. A pad that a renderer cannot draw is reported by the renderer registry's own name check instead of producing a black frame. Contact force without a declared body is refused by name — the entry names the bodies it may read.

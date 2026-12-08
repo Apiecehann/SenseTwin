@@ -2,7 +2,7 @@
 
 One-sentence responsibility: state which configuration files ship, what modality set each one exercises, and how a preset's names become a model's inputs.
 
-A preset is a *study's* statement, like the task config and the sensor file: which modalities, which encoder for each, and which head. It is not a checkpoint, and it is not a training run — the same file is read by training, evaluation and deployment.
+A preset is a *study's* statement, like the task config and the sensor file: which modalities, which encoder for each, and which head. It is not a checkpoint, and it is not a training run. The local families (ACT, DP, DP3, ODE, VLA/WAM) are training inputs; the Pi0.5 files are evaluation and deployment inputs. They are not interchangeable audiences.
 
 ```mermaid
 flowchart LR
@@ -50,7 +50,7 @@ ACT, DP, DP3, ODE and VLA/WAM presets are checkpoint families that `scripts/trai
 
 ## The execution knob
 
-A policy predicts `M = chunk_size` actions per observation; runtime decides how many are executed as `N`. The default is `N = ceil(M / 2)`, so a `20`-step prediction executes `10`. `--chunk-execute-steps` sets `N` on `scripts/eval.py`, `scripts/run_task.py` and `scripts/deploy_real.py`; it must be positive and no larger than the checkpoint's horizon, and each run records both numbers plus `action_prefix`. `M` is a model property, `N` is a runtime choice — which is why they are two knobs and not one.
+A policy predicts `M = chunk_size` actions per observation; runtime decides how many are executed as `N`. The default is `N = ceil(M / 2)`, so a `20`-step prediction executes `10`. `--chunk-execute-steps` sets `N` on `scripts/eval.py`, `scripts/run_task.py` and `scripts/deploy_real.py`; it must be positive and no larger than the checkpoint's horizon. Evaluation records both numbers plus its `action_prefix` policy label; `run_task` and deployment record the two numbers, not `action_prefix`. `M` is a model property, `N` is a runtime choice — which is why they are two knobs and not one.
 
 ## Failure modes
 

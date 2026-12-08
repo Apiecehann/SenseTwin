@@ -2,7 +2,7 @@
 
 One-sentence responsibility: state the layout a recording writes, the layout a dataset projects it into, and the one rule that keeps a stored image from existing twice.
 
-The archive is a set of episodes, and a dataset is a *projection* of that archive — never a second collection. That is why the schema is described here as one contract: a conversion may change the space, the action representation and the file format, but it reads the rows the recording already wrote.
+The archive is a set of episodes, and a dataset is a *projection* of that archive — never a second collection. That is why the schema is described here as one contract: a conversion may change the space, the action representation and the file format, but it reads the rows the recording already wrote. `collect.py` is the exception in this checkout: it builds a dataset directly from its live episodes and does not write an `.rrd`; the projection rule is the `run_task`/export path.
 
 ```mermaid
 flowchart LR
@@ -40,13 +40,13 @@ One group per episode, one dataset per channel, and the metadata as JSON attribu
     attrs: meta              the episode's single-valued facts, as JSON
 ```
 
-**The array names travel in the manifest, not in a per-array attribute.** Which joint each column is, and which modality each sensor group belongs to, is stated once — in the manifest — so every format that carries the same dataset says the same thing about it.
+**State and action names live in the manifest; a sensed group's `spec` is per group.** Which joint each state column is and which action each column is are stated once in the manifest. A sensed group's identity, dtype and shape travel in that group's `spec` attribute, and Zarr additionally writes `names` per state/action array; the manifest does not carry a second sensed-group map.
 
 **A sensed series is addressed by name and source.** `<sensor>:<source>` is how a reader finds the workspace point cloud, a pad's picture, the jaw force and the microphone without the task config that produced them: the group name is the sensor, the suffix is the source it was read from, and the `spec` attribute repeats both plus the dtype and the shape. A dataset therefore carries enough to be interpreted by a consumer that never saw the run.
 
-**Pictures are stored as the renderer's bytes.** A frame is `(T, H, W, 3)` uint8, which is what a training script wants and what an HDF5 client reads with no image library. It is also the only way to keep a frame exactly: re-encoding here would be a second lossy hop on frames the recording already paid one for. The cost is size — `23 MB` of pixels for a 30-step, two-view `480x270` episode against a few hundred kilobytes for the LeRobot copy, which is video.
+**Pictures are stored as the renderer's bytes on the `collect` path.** A frame is `(T, H, W, 3)` uint8, which is what a training script wants and what an HDF5 client reads with no image library. `collect.py` writes the live frame it captured; the `run_task` export decodes the frames already stored in its recording (JPEG by default), so that path is not a second render. The cost is size — `23 MB` of pixels for a 30-step, two-view `480x270` episode against a few hundred kilobytes for the LeRobot copy, which is video.
 
-**Compression is a storage decision, not a schema decision.** A run states it; the schema does not require it. The reason to leave it off is that a float32 trajectory gains single digits from gzip while losing the ability to seek, and a dataset that outgrows either choice wants chunked storage picked against a real read pattern rather than a default inherited from a template.
+**Compression is a storage decision, not a schema decision.** The `--hdf5-compression` flag controls image datasets; sensed arrays are written with `lzf` today, and a float32 trajectory gains little from a stronger codec while losing the ability to seek. A dataset that outgrows either choice wants chunked storage picked against a real read pattern rather than a default inherited from a template.
 
 **An image is stored once.** Camera and tactile colour frames are declared as `frame` and written through the frame schema; numeric values and metadata are declared as `scalar` and written through the sensed schema. The recorder refuses a frame declaration in its scalar sensor mapping, so one picture cannot land in both. `record_hdr` is the exception that proves the rule: it is a diagnostic product, kept out of `Episode`, `Row`, HDF5, Zarr and LeRobot.
 

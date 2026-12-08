@@ -2,7 +2,7 @@
 
 One-sentence responsibility: turn authored simulation telemetry, USD/config geometry and SI material priors into 48 kHz mono contact-acoustic pressure, with no task identifiers and no variant-letter branches in the physics.
 
-The engine is organized by domain, not by historical layer number. Each domain may import only the domains below it; the module-level import graph is enforced by `tests/sensors/pbr_engine/test_architecture.py`.
+The engine is organized by domain, not by historical layer number. Each domain may import only the domains below it; the module-level import graph is enforced by `tests/sensors/pbr_engine/test_architecture.py`. Extraction is the one consumer of a physics helper: it calls `resolve_strike_kinematics` to complete event speeds and contact times, but it never compiles a plan and never imports render.
 
 ```mermaid
 flowchart TD
@@ -49,6 +49,7 @@ flowchart TD
     EXT --> CORE
     EXT --> MAT
     EXT --> EV
+    EXT --> PHY
     REN --> CORE
     REN --> MAT
     REN --> EV
@@ -87,8 +88,10 @@ The formulas behind the physical models are recorded next to the code that owns 
 | **material** | ✓ | — | ✗ | ✗ | ✗ | ✗ |
 | **evidence** | ✓ | ✓ | — | ✗ | ✗ | ✗ |
 | **physics** | ✓ | ✓ | ✗ | — | ✗ | ✗ |
-| **extraction** | ✓ | ✓ | ✓ | ✗ | — | ✗ |
+| **extraction** | ✓ | ✓ | ✓ | ✓ | — | ✗ |
 | **render** | ✓ | ✓ | ✓ | ✓ | ✗ | — |
+
+The event-kinematics helper in `physics/strike.py` is the only physics surface extraction reads; contact-law primitives stay in `core/`, so extraction never needs the plan compiler.
 
 A few function-local imports remain for lazy registry lookups and optional heavy dependencies; the architecture test allows them only when they follow the same matrix.
 
@@ -158,7 +161,7 @@ Outgoing: 48 kHz float32 pressure plus a render metadata mapping to the audio se
 pytest -q tests/sensors/pbr_engine/
 ```
 
-`tests/sensors/pbr_engine/test_architecture.py` enforces the dependency matrix, the absence of wildcard imports and eager domain initializers, the import-breadth budget and the 300-line file limit. The regression baseline and its pinned environment are documented in [regression.md](regression.md). Three fluid-native tests skip when the externally distributed SDT binary is absent.
+`tests/sensors/pbr_engine/test_architecture.py` enforces the dependency matrix, the absence of wildcard imports and eager domain initializers, the import-breadth budget and the 300-line file limit (one authored preset table, `material/preset/catalog.py`, is exempt because splitting it would invent a boundary the data does not have). The regression baseline and its pinned environment are documented in [regression.md](regression.md). Three fluid comparisons and the native-fluid ordering check skip when the externally distributed SDT binary is absent; the native parity tests use the kernel built by the bridge gate or by `scripts/build_native.py`.
 
 ## Documents
 

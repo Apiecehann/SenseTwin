@@ -33,7 +33,7 @@ flowchart LR
 
 **Fusion needs extrinsics, and they are tracked data.** The camera-to-world transforms come from the hand-eye calibration under `assets/`, so the scene and wrist views land in one world frame. Each view is cropped to the workspace box before it is fused, and the fused cloud is then down-sampled with a voxel leaf, so point density is a property of the leaf rather than of how many views happened to hit a surface.
 
-**Two representations, one cloud.** The point cloud is the source of truth; the voxel grid is a metric quantisation of it that keeps occupancy, mean colour and a height feature per cell. A grid is sparse `(indices, colour)` plus the origin and edge length that place those indices in the world, and the dense form is a conversion, never a second measurement.
+**Two representations, one cloud.** The point cloud is the source of truth; the voxel grid is a metric quantisation of it that keeps occupancy and mean colour per cell. A grid is sparse `(indices, colour)` plus the origin and edge length that place those indices in the world, and the dense form is a conversion, never a second measurement. Height is implicit in the z index; it is not stored as a separate feature (the studio `blue_height` style only paints it).
 
 **Sampling to a fixed budget is seeded and batched.** A stated number of points is drawn from a stated seed — farthest-point sampling when even coverage matters, uniform sampling when it does not — and up to 64 padded clouds cross the GPU in one pass; results are restored to environment order before a caller sees them, so a batched call and a per-environment call answer the same points.
 

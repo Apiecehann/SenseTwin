@@ -1,12 +1,12 @@
 # Multisensory Physics & Real-to-Sim Calibration
 
-A SenseTwin sensor is a statement in a task sheet, resolved against measured hardware: two RealSense models with different stereo baselines, two optical tactile pads with their own calibration LUTs, eight closed-form lens projections, and a physically synthesised `48 kHz` acoustic channel. All four families are driven by the same physics step and published through one observation contract, which is what lets a policy be trained on any subset of them.
+A SenseTwin sensor is a statement in a task sheet, resolved against measured hardware: two RealSense models with different stereo baselines, two optical tactile pads with their own calibration LUTs, eight closed-form lens projections, a causal Log-Mel acoustic observation, and an offline `48 kHz` physical engine for benchmark rendering. All four families are driven by the same physics step and published through one observation contract, which is what lets a policy be trained on any subset of them.
 
 | Modality | Physical counterpart | Calibrated against | Published as |
 |---|---|---|---|
 | Vision | Franka-mounted scene and wrist cameras | two measured mounts, eight projections, Brown-Conrady and Kannala-Brandt distortion | RGB-D frame, pose, acquisition time |
 | Geometry | Intel RealSense D435i (`50 mm` baseline) and D405 (`18 mm` baseline) | tracked hand-eye extrinsics, workspace crop | coloured point cloud, `10 mm` / `8 mm` voxel grid |
-| Touch | GelSight Mini (`640×480`) and XenseWS (`400×700`) | zero-load illumination, LED azimuths, marker displacement, `85 kPa` silicone | one `(H, W, 3)` optical image per pad |
+| Touch | GelSight Mini (`640×480`) and XenseWS (`400×700`) | zero-load illumination, LED azimuths, marker displacement, `85 kPa` silicone in the lab preset | one `(H, W, 3)` optical image per pad |
 | Audio | contact microphone at `48 kHz` | SI material priors and measured friction strips | `64`-bin Log-Mel patch per control step |
 
 ## 1. 2D Multi-Lens Cameras
@@ -29,7 +29,7 @@ Further reading: [geometry tier](sensors/geometry/README.md).
 
 ## 3. Optical Visuo-Tactile Calibration
 
-Each finger pad is coupled to physical contact mechanics — an `85 kPa` silicone elastomer — and rendered into hardware-aligned optical RGB streams from calibration LUTs shipped with the assets:
+Each finger pad is coupled to physical contact mechanics — an `85 kPa` silicone elastomer in the shipped lab preset, with a `500 kPa` tier default — and rendered into hardware-aligned optical RGB streams from calibration LUTs shipped with the assets:
 
 - **GelSight Mini** (`assets/tactile/gelsight_mini/calibs/640x480/`): left and right zero-load illumination (`0_clean.png`, `0_clean_right.png`), tricolor LED azimuths, and a `7×9` black marker displacement.
 - **XenseWS** (`assets/tactile/xense_ws/{OG000846,OG001512}/calibs/400x700/`): a polynomial LUT per unit (`OG000846` left, `OG001512` right), a dome thickness map, and a `20×11` FOTS wedge marker shear.
@@ -48,7 +48,7 @@ Further reading: [tactile tier](sensors/tactile/README.md).
 
 ## 4. Real-Time Physics-Driven Contact Audio
 
-Normal forces, tangential slip velocities, discrete contact impulses, granular collisions and fluid fill levels stream from the physics step into causal `48 kHz` acoustic synthesis and `64`-bin Log-Mel spectrograms, at under `0.4 ms` of CPU per control step. No sound is drawn from a task label: the engine has no task identifiers and no per-variant branches, so the same robot on the same material sounds the same in any task.
+Net contact force and end-effector speed stream from the physics step into a causal `64`-bin Log-Mel patch at under `0.4 ms` of CPU per control step. The offline physical engine takes the recorded driver — tangential slip velocity, discrete impulses, granular collisions and fluid fill level — and renders `48 kHz` pressure for SenseTwin-SonicBench and WorldSonus. No sound is drawn from a task label: the engine has no task identifiers and no per-variant branches, so the same robot on the same material sounds the same in any task.
 
 ![Real-Time Physics-Driven Audio Streaming](media/demos/capability_audio_streaming.gif)
 
@@ -56,6 +56,6 @@ Further reading: [audio tier](sensors/audio/README.md) and the [acoustic engine]
 
 ## 5. Provenance
 
-Collection snapshots the sensor block it actually resolved — after task defaults, CLI overrides, renderer selection and role assignment — into the dataset manifest under `source.sensor_config`, and evaluation restores that block and checks it against the task's `spec_hash` before building an environment. A checkpoint therefore carries the cameras, pads, audio policy and roles it was trained under, and a reconstruction that describes a different observation contract is refused rather than silently applied. The snapshot holds statements only, never rendered samples, and does not change the HDF5, Zarr or LeRobot schema.
+Collection snapshots the sensor block it actually resolved — after task defaults, CLI overrides, renderer selection and role assignment — into the dataset manifest under `source.sensor_config`, and evaluation restores that block before building the environment. The policy loader then refuses a checkpoint whose recorded `spec_hash` differs from the rebuilt environment's. A checkpoint therefore carries the cameras, pads, audio policy and roles it was trained under, and a reconstruction that describes a different observation contract is refused rather than silently applied. The snapshot holds statements only, never rendered samples, and does not change the HDF5, Zarr or LeRobot schema.
 
 Further reading: [sensors module](sensors/README.md).
