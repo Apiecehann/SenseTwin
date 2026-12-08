@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 
 from sensetwin.envs.sensed import read_sensed, sensed_specs
+from sensetwin.envs.sim2real_bench.benchmark_render import render_metadata
 from sensetwin.envs.sim2real_bench.collector_capture import capture_step
 from sensetwin.envs.sim2real_bench.collector_entities import (
     activity,
@@ -130,6 +131,10 @@ def _run_attempt(
     ctx = env.context(0)
     controller = task.controller_factory(ctx)
     capture = EpisodeCapture()
+    capture.render = render_metadata(
+        env.cfg,
+        tactile_type=env._tactile_type(),
+    )
     times: list[float] = []
     forces: list[float] = []
     speeds: list[float] = []

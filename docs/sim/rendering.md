@@ -11,6 +11,8 @@ flowchart LR
     ADAPTER["SenseTwin lifecycle adapter<br/>docs/sim/rendering.md"] -. device guard + bounded step .-> NATIVE
     ADAPTER -. guards native backend close .-> BACKEND["OVRTXBackend"]
     NATIVE --> BACKEND
+    OBSERVER["Observer reference layer<br/>/SenseTwinObserver/*"] --> NATIVE
+    NATIVE --> OBSREAD["Observer read<br/>step + LdrColor"]
     CFG["Per-camera ISP config"] --> PPISP["Optional PPISP"]
     NATIVE --> PPISP
     PPISP --> LDR["LDR RGB sensor signal"]
@@ -22,6 +24,14 @@ flowchart LR
 One renderer may own several cameras. Each camera has its own render product, transform binding, output buffers, and delayed-capture state. OVRTX 0.6 produces the camera tier's RGB-D pair natively. `render_batch()` submits every registered product in one native renderer step and reads back only the cameras requested by the caller.
 
 SenseTwin delegates render-product creation, camera routing, and batched submission to IsaacLab. The adapter below adds only cross-process transition safety and a bounded synchronous step.
+
+## Observer RenderProduct
+
+An observer product is a RenderProduct on the same native renderer, not a second renderer. A preview builds a reference layer with one product per camera, targeting a camera prim the scene already built, and attaches that layer under `/SenseTwinObserver` once the renderer has loaded the scene. It writes each product's camera relationship through the renderer's public attribute API, the same binding the dataset product uses. The products therefore share the renderer's loaded stage, object poses and camera transform bindings, so a scene that changes a body or a wrist camera does not need a second transform path.
+
+The product authors its own render mode, samples per pixel, samples per iteration, denoising and temporal switches. It does not author a bounce limit. The preview steps the native renderer for the observer products after the camera batch has updated their poses, then maps the LDR color to the host. The layer, the camera relationship write and the read are the observer-specific code; scene ownership, stage export, pose publication and the multi-view step stay with IsaacLab and the lifecycle adapter.
+
+The dataset path keeps its own product and its fast render mode. The observer product is a presentation surface: its frames do not enter `Episode`, HDF5, Zarr or LeRobot.
 
 ## Lifecycle Guard
 
@@ -76,5 +86,7 @@ Synchronous RGB-D rendering with optional PPISP is the supported multi-view path
 The runtime bridge provides `get_renderer()` as a config-to-renderer lookup without changing the vendored checkout. IsaacLab v3 keeps registered renderers in a private table, while a scene reload needs to find the renderer behind a camera. Transform freshness stays with IsaacLab: v3 refreshes transforms from producer versions on every render, so no caller clears a cadence.
 
 The same bridge keeps asset localization kitless: a missing local reference such as an MDL module is reported as absent instead of asking `omni.client` for a remote fingerprint. This prevents optional USD dependencies from entering `omni` during a `newton_warp` or OVRTX run.
+
+The observer RenderProduct is built from a caller's camera prims and attached, with its camera relationship, to the loaded native renderer through public ovrtx calls. It needs no change to the vendored IsaacLab checkout, and it does not add a second scene, pose or camera-binding owner.
 
 `async_rendering` remains upstream functionality and is not enabled by SenseTwin configuration. The OVStage ownership mode remains opt-in through IsaacLab's own environment switch; it is installed and importable but is not SenseTwin's default path.

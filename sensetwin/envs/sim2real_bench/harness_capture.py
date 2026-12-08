@@ -20,27 +20,27 @@ def capture_visuals(
     *,
     pair: float,
     pads: dict[str, float],
+    tactile: dict[str, Any] | None = None,
 ) -> None:
-    """Captures one rendered RGB step and periodic 3D/tactile snapshots."""
+    """Captures keyframes and periodic 3D/tactile snapshots.
+
+    The montage writer is fed by the observer frame, not here: this function
+    keeps the preview's keyframe and diagnostic artifacts, whose pictures are
+    the scene's own renders.
+    """
     frame = sensed["camera:scene"]["values"][0].astype(
         np.uint8,
         copy=False,
     )
-    _write_frame(state, frame)
     _capture_keyframes(env, state, sensed, frame, output, step)
     if not _tactile_due(env, step):
         return
-    snapshot = env.tactile_read(
+    snapshot = tactile if tactile is not None else env.tactile_read(
         0,
         force_n=max(pads.values(), default=pair),
         pad_forces=pads or None,
     )
     _capture_tactile(env, state, snapshot, output)
-
-
-def _write_frame(state: Any, frame: np.ndarray) -> None:
-    if state.writer is not None:
-        state.writer.write(frame)
 
 
 def _capture_keyframes(

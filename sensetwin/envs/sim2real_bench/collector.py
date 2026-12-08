@@ -36,6 +36,8 @@ def collect_benchmark_dataset(
     tactile_type: str = "xense",
     pc_points: int = 512,
     variant_ids: list[int] | None = None,
+    camera_width: int = 320,
+    camera_height: int = 240,
 ) -> dict[str, Any]:
     """Collects successful episodes with the unchanged HDF5 schema."""
     tactile_kind = normalize_tactile_type(tactile_type)
@@ -71,6 +73,8 @@ def collect_benchmark_dataset(
             tactile_type=tactile_kind,
             tactile_res=int(tactile_res),
             record_tactile=record_tactile,
+            camera_width=int(camera_width),
+            camera_height=int(camera_height),
         )
     finally:
         if archive is not None:
@@ -127,6 +131,8 @@ def _collect_variants(
     tactile_type: str,
     tactile_res: int,
     record_tactile: bool,
+    camera_width: int,
+    camera_height: int,
 ) -> tuple[int, int, list[dict[str, Any]]]:
     saved = 0
     attempts = 0
@@ -146,6 +152,8 @@ def _collect_variants(
             tactile_type=tactile_type,
             tactile_res=tactile_res,
             record_tactile=record_tactile,
+            camera_width=camera_width,
+            camera_height=camera_height,
         )
         saved += passed
         attempts += tried
@@ -168,6 +176,8 @@ def _collect_one(
     tactile_type: str,
     tactile_res: int,
     record_tactile: bool,
+    camera_width: int,
+    camera_height: int,
 ) -> tuple[int, int, list[dict[str, Any]]]:
     env = _build_env(
         task,
@@ -176,6 +186,8 @@ def _collect_one(
         tactile_type=tactile_type,
         tactile_res=tactile_res,
         record_tactile=record_tactile,
+        camera_width=camera_width,
+        camera_height=camera_height,
     )
     try:
         return run_collection_variant(
@@ -223,13 +235,15 @@ def _build_env(
     tactile_type: str,
     tactile_res: int,
     record_tactile: bool,
+    camera_width: int = 320,
+    camera_height: int = 240,
 ) -> BenchmarkEnv:
     cfg = benchmark_cfg(
         task,
         num_envs=1,
         variant_id=int(variant_id),
-        width=320,
-        height=240,
+        width=int(camera_width),
+        height=int(camera_height),
         tactile_type=tactile_type,
         device="cuda:0",
         include_cameras=not headless,

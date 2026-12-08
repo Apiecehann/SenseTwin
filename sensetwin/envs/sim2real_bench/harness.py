@@ -32,6 +32,13 @@ def run_benchmark_task(
     variant_id: int = 0,
     seed: int | None = None,
     tactile_type: str = "xense",
+    width: int = 640,
+    height: int = 480,
+    spp: int = 4,
+    samples_per_iteration: int = 4,
+    render_mode: str = "PathTracing",
+    denoise: bool = True,
+    max_steps: int | None = None,
 ) -> dict[str, Any]:
     """Runs one scripted preview on the native Bench environment."""
     from sensetwin.envs.sim2real_bench.harness_preview import (
@@ -46,4 +53,11 @@ def run_benchmark_task(
         variant_id=variant_id,
         seed=seed,
         tactile_type=tactile_type,
+        width=width,
+        height=height,
+        spp=spp,
+        samples_per_iteration=samples_per_iteration,
+        render_mode=render_mode,
+        denoise=denoise,
+        max_steps=max_steps,
     )

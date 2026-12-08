@@ -262,8 +262,6 @@ class BenchTaskDef:
     camera_fov: float = 50.0
     physics_substeps: int = 4
     post_scene_hook: Callable[[Any], None] | None = None
-    video_width: int = 1280
-    video_height: int = 960
     num_variants: int = 1
     build_entities_variant: Callable[[int], dict[str, Any]] | None = None
     sample_episode: (
