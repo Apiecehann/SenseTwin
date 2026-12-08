@@ -7,12 +7,12 @@ flowchart TD
     CTX[context] --> SETUP[setup]
     SETUP --> JOIN[scene_join]
     JOIN --> PIPE[pipeline]
-    PIPE --> A[branches: one package per mechanism]
+    PIPE --> BRANCH[branches: one package per mechanism]
     PIPE --> GRAN[granular/ solver]
-    A --> OBS[observation]
+    BRANCH --> OBS[observation]
     GRAN --> OBS
-    DSP[dsp · meters · debounce] --> A
-    PATHS[evidence discovery · convention · io · sha · index] --> A
+    DSP[dsp · meters · debounce] --> BRANCH
+    PATHS[evidence discovery · convention · io · sha · index] --> BRANCH
 ```
 
 ## Source ownership
