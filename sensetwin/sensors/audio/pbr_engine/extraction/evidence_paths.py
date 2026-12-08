@@ -4,12 +4,17 @@ from __future__ import annotations
 import ast
 import csv
 import hashlib
-import json
 import math
 import os
 from pathlib import Path
 from typing import Any
 
+from .evidence_convention import (
+    _config_files,
+    _exact_slots,
+    _spec_slots,
+    _suffixed_slots,
+)
 from .regex import _SLIDE_PROFILE_RE
 
 
@@ -40,73 +45,68 @@ def _extract_usda_span_m(usda_path: Path) -> float | None:
             return None
     return None
 
-def _find_evidence_files(canonical_root: Path, row: dict[str, Any]) -> dict[str, Path]:
-    if isinstance(row.get("evidence_files"), dict):
-        return {k: Path(v) for k, v in row["evidence_files"].items() if v and Path(v).is_file()}
 
-    scene_id = str(row.get("id", ""))
-    variant = str(row.get("evidence_variant") or row.get("variant", ""))
-    ev_dir = Path(row["evidence_dir"]) if row.get("evidence_dir") else (canonical_root / scene_id / "evidence")
-    if not ev_dir.is_dir() and row.get("video"):
-        vid_ev = Path(str(row["video"])).resolve().parent / "evidence"
-        if vid_ev.is_dir():
-            ev_dir = vid_ev
-    if len(variant) != 1 and row.get("video"):
-        v_stem = Path(str(row["video"])).stem.split("_")[0]
-        if len(v_stem) == 1 and v_stem.isalpha():
-            variant = v_stem
-
-    found: dict[str, Path] = {}
-    if not ev_dir.is_dir():
-        return found
-    cfg_p = ev_dir / f"{variant}_config.json" if variant else Path("/nonexistent_cfg.json")
-    if cfg_p.is_file():
-        found["config_json"] = cfg_p
-    else:
-        tmpl_cfgs = sorted(ev_dir.glob("*_config.json"))
-        if tmpl_cfgs:
-            found["scene_template_config"] = tmpl_cfgs[0]
-    proto_p = ev_dir / f"{variant}_protocol.json" if variant else Path("/nonexistent_proto.json")
-    if proto_p.is_file():
-        found["protocol_json"] = proto_p
-    exact_var_p = ev_dir / f"{variant}.json" if variant else Path("/nonexistent_var.json")
-    if exact_var_p.is_file():
-        found["variant_json"] = exact_var_p
-    for p in (sorted(ev_dir.glob(f"{variant}_*")) if variant else []):
-        if p.name.endswith("_states.npz"):
-            found["states_npz"] = p
-        elif p.name.endswith("_wave_e.json"):
-            found["recording_window"] = p
-        elif p.name.endswith("_control_trace.json"):
-            found["control_trace"] = p
-        elif p.name.endswith("_motion.csv"):
-            found["motion_csv"] = p
-        elif p.name.endswith("_motion.json"):
-            found["motion_json"] = p
-        elif p.name.endswith("_appearance.json"):
-            found["appearance_json"] = p
-        elif p.suffix == ".json" and not any(
-            p.name.endswith(s)
-            for s in ("_config.json", "_control_trace.json", "_protocol.json", "_summary.json", "_appearance.json", "_motion.json", "_trajectory.json", "_wave_e.json")
-        ):
-            found["variant_json"] = p
-    spec_p = ev_dir / "physical_spec.json"
-    if spec_p.is_file():
-        found["spec_json"] = spec_p
-        source = json.loads(spec_p.read_text(encoding="utf8"))
-        selected = source.get("variants", {}).get(variant, {})
-        for field, key, sha_field in (
-            ("evidence_json", "variant_json", "evidence_json_sha256"),
-            ("states_npz", "states_npz", "states_npz_sha256"),
-        ):
-            filename = selected.get(field)
-            if filename and (ev_dir / filename).is_file():
-                cand = ev_dir / filename
-                digest = selected.get(sha_field)
-                if digest and hashlib.sha256(cand.read_bytes()).hexdigest() != digest:
-                    raise ValueError(f"{field} checksum differs from the physical specification")
-                found[key] = cand
+def _find_evidence_files(canonical_root: Path,
+                         row: dict[str, Any]) -> dict[str, Path]:
+    """Every evidence file a scene row points at, keyed by its role."""
+    declared = _declared_evidence_files(row)
+    if declared is not None:
+        return declared
+    folder = _evidence_directory(canonical_root, row)
+    variant = _evidence_variant(row)
+    if not folder.is_dir():
+        return {}
+    found = _config_files(folder, variant)
+    found.update(_exact_slots(folder, variant))
+    found.update(_suffixed_slots(folder, variant))
+    found.update(_spec_slots(folder, variant))
     return found
+
+
+def _declared_evidence_files(row) -> dict[str, Path] | None:
+    """The files a row lists explicitly, or None when it lists none."""
+    declared = row.get("evidence_files")
+    if not isinstance(declared, dict):
+        return None
+    return {role: Path(path) for role, path in declared.items()
+            if path and Path(path).is_file()}
+
+
+def _evidence_directory(canonical_root: Path, row) -> Path:
+    """The evidence folder: declared, implied by id, or beside the video."""
+    folder = _declared_folder(row)
+    if folder is None:
+        folder = canonical_root / str(row.get("id", "")) / "evidence"
+    return folder if folder.is_dir() else (_video_folder(row) or folder)
+
+
+def _declared_folder(row) -> Path | None:
+    """The evidence folder a row declares."""
+    declared = row.get("evidence_dir")
+    return Path(declared) if declared else None
+
+
+def _video_folder(row) -> Path | None:
+    """The evidence folder beside the video a row names."""
+    if not row.get("video"):
+        return None
+    folder = Path(str(row["video"])).resolve().parent / "evidence"
+    return folder if folder.is_dir() else None
+
+
+def _evidence_variant(row) -> str:
+    """The variant letter, inferred from the video name when unstated."""
+    variant = str(row.get("evidence_variant") or row.get("variant", ""))
+    if len(variant) == 1 or not row.get("video"):
+        return variant
+    return _video_variant(row) or variant
+
+
+def _video_variant(row) -> str:
+    """The single-letter variant a video name starts with."""
+    stem = Path(str(row["video"])).stem.split("_")[0]
+    return stem if len(stem) == 1 and stem.isalpha() else ""
+
 
 def _measured_contact_loads(selected, evidence):
     """Read the signed normal-load meter for each captured control interval."""
@@ -130,6 +130,7 @@ def _measured_contact_loads(selected, evidence):
                                           max(0.,-float(r.get("centre_gap_m") or 0)))
                         for r in rows if float(r["loaded_duration_s"]) > 0}
     return {}
+
 
 def _resolve_verified_driver_path(canonical_root: Path, row: dict[str, Any]) -> Path:
     """Always prefer the verified 3D simulation driver (`canonical_root / driver_rel`), remaining 100% invariant under Gate 1B anonymization."""
@@ -155,6 +156,7 @@ def _resolve_verified_driver_path(canonical_root: Path, row: dict[str, Any]) -> 
             raise ValueError(f"Driver SHA-256 mismatch for {resolved}: expected {expected_sha}, got {actual_sha}")
     return resolved
 
+
 def _contact_mechanisms_root() -> Path | None:
     """Optional external benchmark data root configured via `SENSETWIN_SONIC_BENCH_ROOT`."""
     raw = os.environ.get("SENSETWIN_SONIC_BENCH_ROOT") or os.environ.get("SENSETWIN_CONTACT_MECHANISMS_ROOT")
@@ -162,6 +164,7 @@ def _contact_mechanisms_root() -> Path | None:
         return None
     p = Path(raw)
     return p if p.is_dir() else None
+
 
 def _evidence_dir(explicit, env_var: str, *parts: str) -> Path | None:
     """Where an evidence directory comes from, most explicit first."""
@@ -171,6 +174,7 @@ def _evidence_dir(explicit, env_var: str, *parts: str) -> Path | None:
         return Path(raw)
     base = _contact_mechanisms_root()
     return base.joinpath(*parts) if base is not None else None
+
 
 def _default_asset_root(anchor: Path) -> Path | None:
     """Resolve an external asset root via `SENSETWIN_ASSET_ROOT` or an ancestor carrying `assets/models`."""
