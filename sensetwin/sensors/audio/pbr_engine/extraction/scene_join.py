@@ -60,6 +60,12 @@ def _stage_geometry(ctx):
 def _stage_documents(ctx):
     """Read protocol, spec and variant documents."""
     config_path = ctx.ev_files.get("config_json")
+    _read_scene_bodies(ctx, config_path)
+    _read_protocols(ctx)
+    _apply_protocol_fields(ctx)
+
+
+def _read_scene_bodies(ctx, config_path):
     if config_path:
         ctx.cfg_doc = config_document(config_path)
     root = ctx.resources.get("asset_root")
@@ -68,102 +74,151 @@ def _stage_documents(ctx):
     ctx.sc = {}
     for path in (config_path, ctx.ev_files.get("scene_template_config")):
         if path:
-            ctx.sc = (ctx.cfg_doc if path == config_path else config_document(path)).get("scene") or {}
+            ctx.sc = (ctx.cfg_doc if path == config_path
+                      else config_document(path)).get("scene") or {}
             ctx.scene_keys.update(ctx.sc)
-            ctx.bodies = scene_bodies(ctx.sc, path.parent, root, archived_assets(ctx.resources.get("physics_ground_truth")))
+            ctx.bodies = scene_bodies(
+                ctx.sc, path.parent, root,
+                archived_assets(ctx.resources.get("physics_ground_truth")))
             if ctx.bodies:
                 break
     if ctx.bodies:
-        ctx.has_curved_usda_ramp = bool(ctx.bodies.get("support", {}).get("track_dims_m"))
-        sp_spec = ctx.sc.get("specimen", {}).get("spawn", {}) if isinstance(ctx.sc.get("specimen"), dict) else {}
-        if isinstance(sp_spec, dict):
-            if isinstance(sp_spec.get("size"), list) and len(sp_spec["size"]) == 3:
-                ctx.specimen_dims = tuple(map(float, sp_spec["size"]))
-            mp = sp_spec.get("mass_props", {})
-            if isinstance(mp, dict) and ctx._finite_num(mp.get("mass")) is not None:
-                ctx.mass_kg = float(mp["mass"])
-            if ctx._finite_num(sp_spec.get("radius")) is not None:
-                ctx.spec_radius_m = float(sp_spec["radius"])
-        sp_supp = ctx.sc.get("support", {}).get("spawn", {}) if isinstance(ctx.sc.get("support"), dict) else {}
-        if isinstance(sp_supp, dict):
-            if isinstance(sp_supp.get("size"), list) and len(sp_supp["size"]) >= 2:
-                ctx.support_length_m = float(max(sp_supp["size"][:2]))
-                if len(sp_supp["size"]) >= 3:
-                    ctx.support_dims = tuple(map(float, sp_supp["size"][:3]))
-                    ctx.box_dims_m = ctx.support_dims
-            elif isinstance(sp_supp.get("usd_path"), str):
-                arc_m = _extract_usda_span_m(Path(sp_supp["usd_path"]))
-                if arc_m is not None:
-                    ctx.curved_arc_m = arc_m
-                    ctx.support_length_m = arc_m
-                    ctx.has_curved_usda_ramp = True
-        sp_tab = ctx.sc.get("table", {}).get("spawn", {}) if isinstance(ctx.sc.get("table"), dict) else {}
-        if isinstance(sp_tab, dict) and isinstance(sp_tab.get("size"), list) and len(sp_tab["size"]) >= 2:
-            ctx.table_length_m = float(max(sp_tab["size"][:2]))
-            if len(sp_tab["size"]) == 3:
-                ctx.table_dims = tuple(map(float, sp_tab["size"]))
-        sp_brd = ctx.sc.get("board", {}).get("spawn", {}) if isinstance(ctx.sc.get("board"), dict) else {}
-        if isinstance(sp_brd, dict) and isinstance(sp_brd.get("size"), list) and len(sp_brd["size"]) >= 2:
-            ctx.support_length_m = float(max(sp_brd["size"][:2]))
+        _apply_scene_spawns(ctx)
 
-        specimen = ctx.bodies.get("specimen", {})
-        ctx.support = ctx.bodies.get("support", {})
-        ctx.specimen_dims = specimen.get("dims_m") or ctx.specimen_dims
-        ctx.support_dims = ctx.support.get("dims_m") or ctx.support_dims
-        ctx.mass_kg = specimen.get("mass_kg", ctx.mass_kg)
-        if ctx.support_dims and ctx.curved_arc_m is None:
-            ctx.support_length_m = max(ctx.support_dims[:2])
+
+def _apply_scene_spawns(ctx):
+    ctx.has_curved_usda_ramp = bool(
+        ctx.bodies.get("support", {}).get("track_dims_m"))
+    sp_spec = (ctx.sc.get("specimen", {}).get("spawn", {})
+               if isinstance(ctx.sc.get("specimen"), dict) else {})
+    if isinstance(sp_spec, dict):
+        if isinstance(sp_spec.get("size"), list) and len(sp_spec["size"]) == 3:
+            ctx.specimen_dims = tuple(map(float, sp_spec["size"]))
+        mp = sp_spec.get("mass_props", {})
+        if isinstance(mp, dict) and ctx._finite_num(mp.get("mass")) is not None:
+            ctx.mass_kg = float(mp["mass"])
+        if ctx._finite_num(sp_spec.get("radius")) is not None:
+            ctx.spec_radius_m = float(sp_spec["radius"])
+    sp_supp = (ctx.sc.get("support", {}).get("spawn", {})
+               if isinstance(ctx.sc.get("support"), dict) else {})
+    if isinstance(sp_supp, dict):
+        if isinstance(sp_supp.get("size"), list) and len(sp_supp["size"]) >= 2:
+            ctx.support_length_m = float(max(sp_supp["size"][:2]))
+            if len(sp_supp["size"]) >= 3:
+                ctx.support_dims = tuple(map(float, sp_supp["size"][:3]))
+                ctx.box_dims_m = ctx.support_dims
+        elif isinstance(sp_supp.get("usd_path"), str):
+            arc_m = _extract_usda_span_m(Path(sp_supp["usd_path"]))
+            if arc_m is not None:
+                ctx.curved_arc_m = arc_m
+                ctx.support_length_m = arc_m
+                ctx.has_curved_usda_ramp = True
+    _apply_table_and_board_spawns(ctx)
+    specimen = ctx.bodies.get("specimen", {})
+    ctx.support = ctx.bodies.get("support", {})
+    ctx.specimen_dims = specimen.get("dims_m") or ctx.specimen_dims
+    ctx.support_dims = ctx.support.get("dims_m") or ctx.support_dims
+    ctx.mass_kg = specimen.get("mass_kg", ctx.mass_kg)
+    if ctx.support_dims and ctx.curved_arc_m is None:
+        ctx.support_length_m = max(ctx.support_dims[:2])
+
+
+def _apply_table_and_board_spawns(ctx):
+    sp_tab = (ctx.sc.get("table", {}).get("spawn", {})
+              if isinstance(ctx.sc.get("table"), dict) else {})
+    if (isinstance(sp_tab, dict) and isinstance(sp_tab.get("size"), list)
+            and len(sp_tab["size"]) >= 2):
+        ctx.table_length_m = float(max(sp_tab["size"][:2]))
+        if len(sp_tab["size"]) == 3:
+            ctx.table_dims = tuple(map(float, sp_tab["size"]))
+    sp_brd = (ctx.sc.get("board", {}).get("spawn", {})
+              if isinstance(ctx.sc.get("board"), dict) else {})
+    if (isinstance(sp_brd, dict) and isinstance(sp_brd.get("size"), list)
+            and len(sp_brd["size"]) >= 2):
+        ctx.support_length_m = float(max(sp_brd["size"][:2]))
+
+
+def _read_protocols(ctx):
     ctx.sdoc = {}
     ctx.proto = {}
     if "protocol_json" in ctx.ev_files:
-        record = json.loads(ctx.ev_files["protocol_json"].read_text(encoding="utf8"))
+        record = json.loads(
+            ctx.ev_files["protocol_json"].read_text(encoding="utf8"))
         ctx.proto = record.get("protocol", record)
     if "spec_json" in ctx.ev_files:
-        ctx.sdoc = json.loads(ctx.ev_files["spec_json"].read_text(encoding="utf-8"))
-        mount = ctx.sdoc.get("mount", {})
-        if isinstance(mount, dict) and ctx._finite_num(mount.get("damping_ns_m")) is not None:
-            ctx.mount_damping_ns_m = float(mount["damping_ns_m"])
-        table_spec = ctx.sdoc.get("table")
-        if isinstance(table_spec, dict) and isinstance(table_spec.get("material"), str):
-            ctx.table_material = tabletop_material_name(table_spec["material"])
-        if isinstance(ctx.sdoc.get("specimen"), dict) and ctx._finite_num(ctx.sdoc["specimen"].get("mass_kg")) is not None:
-            ctx.mass_kg = float(ctx.sdoc["specimen"]["mass_kg"])
-        if isinstance(ctx.sdoc.get("support"), dict) and ctx._finite_num(ctx.sdoc["support"].get("mass_kg")) is not None:
-            ctx.target_mass_kg = float(ctx.sdoc["support"]["mass_kg"])
+        ctx.sdoc = json.loads(
+            ctx.ev_files["spec_json"].read_text(encoding="utf-8"))
+        _apply_spec_document(ctx)
     if "variant_json" in ctx.ev_files:
-        vj = json.loads(ctx.ev_files["variant_json"].read_text(encoding="utf-8"))
-        v_proto = vj.get("protocol") if isinstance(vj, dict) else None
-        visual = vj.get("visual_geometry") if isinstance(vj, dict) else None
-        ctx.blade = visual.get("blade_size_m") if isinstance(visual, dict) else None
-        if ("specimen" in ctx.bodies and isinstance(ctx.blade, list) and len(ctx.blade) == 3
-                and all(ctx._finite_num(x) is not None and x > 0 for x in ctx.blade)):
-            ctx.bodies["specimen"]["blade_dims_m"] = tuple(ctx.blade)
-        if isinstance(v_proto, dict):
-            base_proto = dict(ctx.proto) if isinstance(ctx.proto, dict) else {}
-            merged_cm = _deep_merge_contact_materials(base_proto.get("contact_materials"), v_proto.get("contact_materials"))
-            ctx.proto = {**base_proto, **v_proto}
-            if merged_cm:
-                ctx.proto["contact_materials"] = merged_cm
+        _apply_variant_document(ctx)
+
+
+def _apply_spec_document(ctx):
+    mount = ctx.sdoc.get("mount", {})
+    if (isinstance(mount, dict)
+            and ctx._finite_num(mount.get("damping_ns_m")) is not None):
+        ctx.mount_damping_ns_m = float(mount["damping_ns_m"])
+    table_spec = ctx.sdoc.get("table")
+    if (isinstance(table_spec, dict)
+            and isinstance(table_spec.get("material"), str)):
+        ctx.table_material = tabletop_material_name(table_spec["material"])
+    if (isinstance(ctx.sdoc.get("specimen"), dict)
+            and ctx._finite_num(ctx.sdoc["specimen"].get("mass_kg")) is not None):
+        ctx.mass_kg = float(ctx.sdoc["specimen"]["mass_kg"])
+    if (isinstance(ctx.sdoc.get("support"), dict)
+            and ctx._finite_num(ctx.sdoc["support"].get("mass_kg")) is not None):
+        ctx.target_mass_kg = float(ctx.sdoc["support"]["mass_kg"])
+
+
+def _apply_variant_document(ctx):
+    vj = json.loads(
+        ctx.ev_files["variant_json"].read_text(encoding="utf-8"))
+    v_proto = vj.get("protocol") if isinstance(vj, dict) else None
+    visual = vj.get("visual_geometry") if isinstance(vj, dict) else None
+    ctx.blade = visual.get("blade_size_m") if isinstance(visual, dict) else None
+    if ("specimen" in ctx.bodies and isinstance(ctx.blade, list)
+            and len(ctx.blade) == 3
+            and all(ctx._finite_num(x) is not None and x > 0
+                    for x in ctx.blade)):
+        ctx.bodies["specimen"]["blade_dims_m"] = tuple(ctx.blade)
+    if isinstance(v_proto, dict):
+        base_proto = dict(ctx.proto) if isinstance(ctx.proto, dict) else {}
+        merged_cm = _deep_merge_contact_materials(
+            base_proto.get("contact_materials"),
+            v_proto.get("contact_materials"))
+        ctx.proto = {**base_proto, **v_proto}
+        if merged_cm:
+            ctx.proto["contact_materials"] = merged_cm
+
+
+def _apply_protocol_fields(ctx):
     if isinstance(ctx.proto, dict):
-        if ctx._finite_num(ctx.proto.get("source_density_kg_m3")) is not None and float(ctx.proto["source_density_kg_m3"]) > 0:
+        if (ctx._finite_num(ctx.proto.get("source_density_kg_m3")) is not None
+                and float(ctx.proto["source_density_kg_m3"]) > 0):
             ctx.source_density_kg_m3 = float(ctx.proto["source_density_kg_m3"])
-        if isinstance(ctx.proto.get("box_size_m"), list) and len(ctx.proto["box_size_m"]) == 3:
+        if (isinstance(ctx.proto.get("box_size_m"), list)
+                and len(ctx.proto["box_size_m"]) == 3):
             ctx.box_dims_m = tuple(map(float, ctx.proto["box_size_m"]))
         if ctx.proto.get("lid_thickness_m"):
             ctx.lid_thickness = float(ctx.proto["lid_thickness_m"])
-        fc_desc = str(ctx.proto.get("floor_collider", ""))
-        cm_desc = str(ctx.proto.get("contact_meter", ""))
-        if "cup" in cm_desc.lower() or "rim" in fc_desc.lower():
-            ctx.is_open_vessel = True
-            m_col = _MM_COLLIDER_RE.search(fc_desc)
-            if m_col:
-                ctx.vessel_r_m = float(m_col.group(1)) * 0.001
-                ctx.vessel_floor_h_m = float(m_col.group(2)) * 0.001
+        _apply_collider_descriptions(ctx)
     ctx.entries = _deep_merge_contact_materials(
         ctx.proto.get("contact_materials") if isinstance(ctx.proto, dict) else None,
         ctx.cfg_doc.get("contact_materials") if isinstance(ctx.cfg_doc, dict) else None,
     )
     ctx.read_contact_materials(ctx.entries)
+
+
+def _apply_collider_descriptions(ctx):
+    fc_desc = str(ctx.proto.get("floor_collider", ""))
+    cm_desc = str(ctx.proto.get("contact_meter", ""))
+    if "cup" in cm_desc.lower() or "rim" in fc_desc.lower():
+        ctx.is_open_vessel = True
+        m_col = _MM_COLLIDER_RE.search(fc_desc)
+        if m_col:
+            ctx.vessel_r_m = float(m_col.group(1)) * 0.001
+            ctx.vessel_floor_h_m = float(m_col.group(2)) * 0.001
+
 
 
 def _stage_contact_parameters(ctx):
