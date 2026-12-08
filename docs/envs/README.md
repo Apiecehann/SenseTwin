@@ -4,6 +4,8 @@ Environments own task contracts, task-specific physics, scene selection, and ass
 
 Source ownership is `sensetwin/envs/`. Task packages are built from content, robots, sensors, assets, and simulation, and label the state they capture with the recording schema's names. The run, its plan, and the archive reach a task as values.
 
+The package's entry surface is `registry.register_all` / `load_cfg` / `load_env` plus `sensed.sensed_specs` / `read_sensed`: register the task families, resolve one typed configuration, build the environment, then read the modalities a run asked for. A caller never assembles a scene by hand — the task config and the sensor entries decide it.
+
 Environments also own the bounded per-environment 3D capture entry used by collection and live policy observations. Its workers consume one immutable sensed snapshot and return results in environment order.
 
 Read [pointcloud-capture.md](pointcloud-capture.md) for the concurrency and retention contract.

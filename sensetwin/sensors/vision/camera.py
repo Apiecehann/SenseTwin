@@ -90,7 +90,7 @@ measured with. The second backend this tier carries - ``ovrtx``, Omniverse RTX t
 uses different optics: it reads the camera prim rather than the mount's rays, so a stated lens reaches it as a resample
 rather than as optics. It produces RGB-D natively (:mod:`sensetwin.sensors.renderers`,
 ``docs/sensors/vision/README.md``). **Which backend a *camera of a run* is drawn by is a per-entry statement**
-(``SensorCfg.renderer``, ``docs/usage_and_data.md``): :class:`CameraKind` reads the entry's own field and falls back on the
+(``SensorCfg.renderer``, ``docs/sensors/vision/README.md``): :class:`CameraKind` reads the entry's own field and falls back on the
 run's, so two cameras of one environment are two backends and each is built here from the name it resolved.
 
 **What a mount does not carry, and why it is a separate function.** ``data_types`` and ``update_period`` are properties

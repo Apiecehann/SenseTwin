@@ -11,7 +11,7 @@ belongs in a file beside the task config (:mod:`tasks.config_file`) and the sens
 which *groups* a recording carries is the task config's own statement (`docs/envs/README.md`) and which *camera views* it
 carries is the sensor file's (`docs/sensors/README.md`), so a dataset's observation columns and — where the run keeps them
 — its pictures follow from the two sheets a run was already defined by. A dataset is the projection of a recording
-(`docs/usage_and_data.md`), and a recording holds the surface its task declared.
+(`docs/learning/recording/schema.md`), and a recording holds the surface its task declared.
 
 **The three layers are the point, and the file states all of them in one place.** They combine freely
 (:mod:`export`), and the combination *is* the artefact: a joint-absolute HDF5 dataset and an end-effector relative
