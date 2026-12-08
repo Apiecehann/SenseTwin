@@ -27,10 +27,10 @@ from sensetwin.sensors.audio.pbr_engine import (
     PBRAcousticLibrary,
     PBRPhysicalRenderer,
 )
-from sensetwin.sensors.audio.pbr_engine.layer1_extractor import (
+from sensetwin.sensors.audio.pbr_engine.core.observation import (
     CausalSceneObservation,
-    SR,
 )
+from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
 
 ROOT = Path(__file__).resolve().parents[3]
 NATIVE_DIR = ROOT / "sensetwin" / "sensors" / "audio" / "pbr_engine" / "native"

@@ -8,13 +8,18 @@ from pathlib import Path
 import numpy as np
 
 from reference_kernel import ReferenceSymbol
-from sensetwin.sensors.audio.pbr_engine import layer2_principled as model
-from sensetwin.sensors.audio.pbr_engine.layer1_extractor import (
+from sensetwin.sensors.audio.pbr_engine.physics.impact import (
+    ImpactEvent,
+    compile_two_body_impact_plan,
+)
+from sensetwin.sensors.audio.pbr_engine.core.observation import (
     CausalSceneObservation,
     DiscreteStrikeEvent,
-    SR,
 )
-from sensetwin.sensors.audio.pbr_engine.layer3_renderer import PBRPhysicalRenderer
+from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
+from sensetwin.sensors.audio.pbr_engine.render.renderer import (
+    PBRPhysicalRenderer,
+)
 from sensetwin.sensors.audio.pbr_engine.presets import PBRAcousticLibrary
 from sensetwin.sensors.audio.pbr_engine.si_materials import (
     SI_MATERIALS,
@@ -76,7 +81,7 @@ def observation(body, points=None, **kwargs):
 def compile_obs(obs):
     a, b, table = PBRPhysicalRenderer._contact_geometry(obs)
     events = [
-        model.ImpactEvent(
+        ImpactEvent(
             e.time_s,
             e.v_impact_m_s,
             (e.rel_dx_m, e.rel_dy_m, e.rel_dz_m),
@@ -84,7 +89,7 @@ def compile_obs(obs):
         )
         for e in obs.events
     ]
-    return model.compile_two_body_impact_plan(
+    return compile_two_body_impact_plan(
         material(a.material),
         material(b.material),
         a,

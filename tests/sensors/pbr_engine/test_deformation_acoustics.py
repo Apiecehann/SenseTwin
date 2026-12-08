@@ -9,11 +9,15 @@ from scipy.stats import kurtosis
 
 from sensetwin.sensors.audio.pbr_engine.deformation_evidence import cutting_contact, surface_properties
 from sensetwin.sensors.audio.pbr_engine.distributed_contact import limit_deformation_work, sheet_gauge
-from sensetwin.sensors.audio.pbr_engine.layer1_extractor import CausalSceneObservation, DiscreteStrikeEvent, SR
-from sensetwin.sensors.audio.pbr_engine.layer2_principled import AIR_IMPEDANCE
-from sensetwin.sensors.audio.pbr_engine.layer3_renderer import GLOBAL_MIC_GAIN
+from sensetwin.sensors.audio.pbr_engine.core.observation import (
+    CausalSceneObservation,
+    DiscreteStrikeEvent,
+)
+from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
+from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE
+from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material
-from test_v6_principled_layer2 import renderer
+from test_physical_plan_gates import renderer
 
 
 def observation(mode, material, **fields):

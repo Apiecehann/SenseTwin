@@ -1,4 +1,4 @@
-"""Body for the layer2 physics package."""
+"""Body geometry specification and material resolution."""
 from __future__ import annotations
 
 import math

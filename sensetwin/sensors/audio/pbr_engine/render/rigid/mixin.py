@@ -12,8 +12,8 @@ from scipy.signal import lfilter, sosfilt
 from dataclasses import dataclass
 from typing import Any
 from .contact import _stage_contact_inputs, _stage_impact_plan
-from .tail import _stage_slide_fields, _stage_slide_render
-from .tail_final import _stage_contact_finalize
+from .slide import _stage_slide_fields, _stage_slide_render
+from .finalize import _stage_contact_finalize
 from .pulse import RigidPulseMixin
 
 

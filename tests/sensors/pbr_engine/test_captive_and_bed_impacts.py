@@ -3,9 +3,16 @@ from dataclasses import replace
 
 import numpy as np
 
-from sensetwin.sensors.audio.pbr_engine.layer1_extractor import CausalSceneObservation, DiscreteStrikeEvent, SR
-from sensetwin.sensors.audio.pbr_engine.layer2_principled import AIR_IMPEDANCE
-from sensetwin.sensors.audio.pbr_engine.layer3_renderer import GLOBAL_MIC_GAIN, PBRPhysicalRenderer
+from sensetwin.sensors.audio.pbr_engine.core.observation import (
+    CausalSceneObservation,
+    DiscreteStrikeEvent,
+)
+from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
+from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE
+from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
+from sensetwin.sensors.audio.pbr_engine.render.renderer import (
+    PBRPhysicalRenderer,
+)
 
 
 def checked_render(obs):

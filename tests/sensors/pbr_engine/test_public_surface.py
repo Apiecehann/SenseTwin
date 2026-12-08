@@ -8,21 +8,6 @@ import pytest
 import sensetwin.sensors.audio.pbr_engine as pbr_engine
 
 FACADES = {
-    "layer1_extractor": (
-        "CausalSceneObservation", "DiscreteStrikeEvent",
-        "compile_generic_channels", "extract_scene_observation", "SR",
-        "resolve_strike_kinematics",
-    ),
-    "layer2_principled": (
-        "ModalBank", "BodyGeometrySpec", "compile_body_resonator",
-        "compile_two_body_impact_plan", "compile_two_body_slide_plan",
-        "AIR_IMPEDANCE", "C_AIR", "RHO_AIR", "SHAPES", "SHELLS",
-        "ContactLaw", "hertz_duration", "reduced_modulus",
-    ),
-    "layer3_renderer": (
-        "GLOBAL_MIC_GAIN", "PBRPhysicalRenderer", "driven_modes",
-        "render_grains",
-    ),
     "evidence_geometry": (
         "apply_scene_geometry", "scene_bodies", "body_geometry",
         "rigid_fields", "tread_at_point", "seam_fraction",
@@ -56,12 +41,11 @@ FACADES = {
         "infer_vbd_excitation_scale", "infer_coarse_dem_rate_scale",
         "fluid_viscosity_from_metadata", "SDTFluidControls", "TABLE_PATH",
     ),
-    "layer4_supplement": (
+    "supplement": (
         "WorldSonusFluidSupplement", "select_fluid_supplement_prompt",
         "_is_fluid_supplement_eligible",
     ),
 }
-
 ROOT_EXPORTS = (
     "PBRAcousticLibrary", "PBRMaterialPreset", "CausalSceneObservation",
     "DiscreteStrikeEvent", "compile_generic_channels",
@@ -87,7 +71,7 @@ def test_legacy_facade_exports_documented_names(facade):
 
 def test_renderer_keeps_mechanism_entry_points():
     renderer = import_module(
-        "sensetwin.sensors.audio.pbr_engine.layer3_renderer"
+        "sensetwin.sensors.audio.pbr_engine.render.renderer"
     ).PBRPhysicalRenderer
     for name in (
         "_contact_geometry",

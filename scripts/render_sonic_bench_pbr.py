@@ -398,7 +398,9 @@ def _init_worker(
 
 def _render_one_slot(job: dict[str, Any]) -> dict[str, Any]:
     from sensetwin.sensors.audio.pbr_engine import compile_generic_channels, extract_scene_observation
-    from sensetwin.sensors.audio.pbr_engine.layer4_supplement import _is_fluid_supplement_eligible
+    from sensetwin.sensors.audio.pbr_engine.supplement import (
+        _is_fluid_supplement_eligible,
+    )
 
     renderer = _WORKER_STATE["renderer"]
     res_map = _WORKER_STATE["res_map"]

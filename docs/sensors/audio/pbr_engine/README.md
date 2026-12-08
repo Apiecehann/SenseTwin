@@ -29,7 +29,7 @@ flowchart TD
         P4[loaded · strike]
     end
     subgraph EXT["extraction/ — observation"]
-        X1[branches a–g]
+        X1[branches per mechanism]
         X2[granular]
         X3[pipeline · dsp]
     end
@@ -144,7 +144,7 @@ The impact kernel is SDT-free and keeps no state, so any thread may render with 
 
 ## Compatibility facades
 
-The root modules `layer1_extractor.py`, `layer2_principled.py`, `layer3_renderer.py`, `evidence_geometry.py`, `distributed_contact.py`, `presets.py`, `si_materials.py`, `usd_geometry.py`, `loaded_contact.py`, `granular_evidence.py`, `deformation_evidence.py`, `release_materials.py`, `geometry_warnings.py`, `sim_bridge.py`, `flow.py` and `layer4_supplement.py` remain importable for external callers. They are the only compatibility layer: engine subpackages must import concrete modules, never these facades.
+The root modules `evidence_geometry.py`, `distributed_contact.py`, `presets.py`, `si_materials.py`, `usd_geometry.py`, `loaded_contact.py`, `granular_evidence.py`, `deformation_evidence.py`, `release_materials.py`, `geometry_warnings.py`, `sim_bridge.py` and `flow.py` remain importable for external callers. They are the only compatibility layer: engine subpackages must import concrete modules, never these facades. The extraction, physics and render surfaces have no facade of their own; import them from their domain packages.
 
 ## Incoming and outgoing connections
 

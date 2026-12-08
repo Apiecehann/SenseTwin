@@ -7,12 +7,23 @@ from scipy.signal import resample_poly
 
 from sensetwin.sensors.audio.pbr_engine.distributed_contact import asperity_excitation, film_drain, patch_excitation, render_grains
 from sensetwin.sensors.audio.pbr_engine.evidence_geometry import apply_scene_geometry, scene_bodies
-from sensetwin.sensors.audio.pbr_engine.layer1_extractor import (CausalSceneObservation, DiscreteStrikeEvent, SR,
-                                         extract_scene_observation, resolve_strike_kinematics)
-from sensetwin.sensors.audio.pbr_engine.layer2_principled import cantilever_bank
-from sensetwin.sensors.audio.pbr_engine.layer3_renderer import GLOBAL_MIC_GAIN
+from sensetwin.sensors.audio.pbr_engine.core.observation import (
+    CausalSceneObservation,
+    DiscreteStrikeEvent,
+)
+from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
+from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
+    extract_scene_observation,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.strike import (
+    resolve_strike_kinematics,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
+    cantilever_bank,
+)
+from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material
-from test_v6_principled_layer2 import renderer
+from test_physical_plan_gates import renderer
 
 
 def observation(kind, **fields):

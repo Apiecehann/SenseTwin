@@ -1,4 +1,4 @@
-"""Bank for the layer2 physics package."""
+"""Damped modal bank and its radiation."""
 from __future__ import annotations
 
 import numpy as np

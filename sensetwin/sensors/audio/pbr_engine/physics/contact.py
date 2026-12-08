@@ -1,4 +1,4 @@
-"""Contact for the layer2 physics package."""
+"""Contact law: compliance, Hertz duration and work roots."""
 from __future__ import annotations
 
 import math

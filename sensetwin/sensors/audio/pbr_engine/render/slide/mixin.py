@@ -28,7 +28,8 @@ class SlideMixin(SlideCaptiveMixin):
         if (obs.mechanism_kind in {"planar_guided_slide","curved_track_roll","heavy_disc_precession"} or
                 (obs.mechanism_kind=="solid_sphere_roll_collide" and obs.scene_bodies
                  and obs.primary_geometry_basis!="physical_spec")):
-            # Consume closed Layer 2 correlation spacing & contact parameters read-only.
+            # Consume the closed physics correlation spacing and contact
+            # parameters read-only.
             spacing = plan.roughness_m/max(plan.bump_slope, np.finfo(float).eps)
             pore = max(resolve_si_material(obs.primary_material).porosity_fibrous,
                        resolve_si_material(obs.secondary_material).porosity_fibrous)
@@ -49,7 +50,8 @@ class SlideMixin(SlideCaptiveMixin):
         tex = sosfilt(lp, noise) / max(tex_norm, 1.0e-15)
         drive = np.sqrt(power*np.maximum(grain, 0.))
         body = np.zeros(n)
-        # Consume compiled receiver bank read-only (dashpot loading already closed in Layer 2).
+        # Consume the compiled receiver bank read-only (dashpot loading is
+        # already closed by the physics compile).
         bank = plan.receiver
         weights = bank.gain_rad/np.sqrt(1+(bank.frequency_hz/max(plan.cutoff_hz, 1.0))**8)
         norm = max(float(np.sum(weights)), 1.e-15)

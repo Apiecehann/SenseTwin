@@ -1,7 +1,12 @@
 import numpy as np
 from sensetwin.sensors.audio.pbr_engine.evidence_geometry import apply_scene_geometry, scene_bodies
-from sensetwin.sensors.audio.pbr_engine.layer1_extractor import CausalSceneObservation
-from sensetwin.sensors.audio.pbr_engine.layer2_principled import BodyGeometrySpec, compile_two_body_impact_plan
+from sensetwin.sensors.audio.pbr_engine.core.observation import (
+    CausalSceneObservation,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.bodies import BodyGeometrySpec
+from sensetwin.sensors.audio.pbr_engine.physics.impact import (
+    compile_two_body_impact_plan,
+)
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material
 from sensetwin.sensors.audio.pbr_engine.usd_geometry import read_asset
 

@@ -7,9 +7,18 @@ import pytest
 
 from sensetwin.sensors.audio.pbr_engine.distributed_contact import render_grains
 from sensetwin.sensors.audio.pbr_engine.granular_evidence import _discharge, solver_contacts
-from sensetwin.sensors.audio.pbr_engine.layer1_extractor import CausalSceneObservation, SR, extract_scene_observation
-from sensetwin.sensors.audio.pbr_engine.layer2_principled import AIR_IMPEDANCE
-from sensetwin.sensors.audio.pbr_engine.layer3_renderer import GLOBAL_MIC_GAIN, PBRPhysicalRenderer
+from sensetwin.sensors.audio.pbr_engine.core.observation import (
+    CausalSceneObservation,
+)
+from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
+from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
+    extract_scene_observation,
+)
+from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE
+from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
+from sensetwin.sensors.audio.pbr_engine.render.renderer import (
+    PBRPhysicalRenderer,
+)
 
 
 def fixture(material="stone", radius=.008, source=160, bed=0):

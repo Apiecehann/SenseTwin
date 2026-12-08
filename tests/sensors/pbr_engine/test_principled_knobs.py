@@ -15,7 +15,25 @@ from sensetwin.sensors.audio.pbr_engine import (
     SIMaterialPrior,
     resolve_si_material,
 )
-from sensetwin.sensors.audio.pbr_engine import distributed_contact as dc, layer2_principled as l2
+from sensetwin.sensors.audio.pbr_engine import distributed_contact as dc
+from sensetwin.sensors.audio.pbr_engine.physics.impact import (
+    ImpactEvent,
+    compile_two_body_impact_plan,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.body import (
+    compile_body_resonator,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.slide import (
+    compile_two_body_slide_plan,
+    panel_radiation,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.contact import (
+    hertz_duration,
+    reduced_modulus,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
+    plate_work_fraction,
+)
 
 
 SR = 48000
@@ -164,7 +182,7 @@ def test_physical_monotonicity_and_smooth_morphing():
     f0_vals = []
     for r in (0.25, 0.45, 0.65, 0.85):
         m = base.with_knobs(rigidity=r)
-        bank = l2.compile_body_resonator(m, spec_for(m))
+        bank = compile_body_resonator(m, spec_for(m))
         f0_vals.append(float(bank.frequency_hz[0]))
     assert f0_vals == sorted(f0_vals) and f0_vals[-1] > 4.0 * f0_vals[0]
 
@@ -172,7 +190,7 @@ def test_physical_monotonicity_and_smooth_morphing():
     mass_vals, freq_at_rho = [], []
     for d in (0.20, 0.45, 0.70, 0.90):
         m = base.with_knobs(density=d)
-        bank = l2.compile_body_resonator(m, spec_for(m))
+        bank = compile_body_resonator(m, spec_for(m))
         mass_vals.append(float(bank.mass_kg[0]))
         freq_at_rho.append(float(bank.frequency_hz[0]))
     assert mass_vals == sorted(mass_vals) and mass_vals[-1] > 10.0 * mass_vals[0]
@@ -182,7 +200,7 @@ def test_physical_monotonicity_and_smooth_morphing():
     rt_vals = []
     for eta_k in (0.15, 0.35, 0.55, 0.75):
         m = base.with_knobs(internal_damping=eta_k)
-        bank = l2.compile_body_resonator(m, spec_for(m))
+        bank = compile_body_resonator(m, spec_for(m))
         rt_vals.append(float(bank.rt60_s[0]))
     assert rt_vals == sorted(rt_vals, reverse=True) and rt_vals[0] > 10.0 * rt_vals[-1]
 
@@ -191,7 +209,7 @@ def test_physical_monotonicity_and_smooth_morphing():
     steel = resolve_si_material("steel")
     for ch in (0.15, 0.40, 0.65, 0.90):
         m = base.with_knobs(contact_hardness=ch)
-        tau_vals.append(l2.hertz_duration(0.2, 0.02, l2.reduced_modulus(m, steel), 1.0))
+        tau_vals.append(hertz_duration(0.2, 0.02, reduced_modulus(m, steel), 1.0))
     assert tau_vals == sorted(tau_vals, reverse=True) and tau_vals[0] > 5.0 * tau_vals[-1]
 
     # 5) Shell hollowness monotonically lowers aspect ratio h/L and plate bending frequency.
@@ -202,7 +220,7 @@ def test_physical_monotonicity_and_smooth_morphing():
         h_m = max(0.0004, 0.20 * ar)
         d_s = (0.20, 0.14, h_m)
         sp = BodyGeometrySpec(base.name, "flat_plate", base.density_kg_m3 * math.prod(d_s), d_s, h_m)
-        f_shell.append(float(l2.compile_body_resonator(base, sp).frequency_hz[0]))
+        f_shell.append(float(compile_body_resonator(base, sp).frequency_hz[0]))
     assert h_vals == sorted(h_vals, reverse=True)
     assert f_shell == sorted(f_shell, reverse=True)
 
@@ -278,16 +296,16 @@ def test_extreme_corners_and_random_fuzz_across_all_7_mechanisms():
         body = BodyGeometrySpec(m.name, "flat_plate", mass, dims, h_m)
 
         # P1 & P2: Modal bank, two-body impact plan, sliding plan, radiation & admittance
-        bank = l2.compile_body_resonator(m, body)
+        bank = compile_body_resonator(m, body)
         assert np.all(np.isfinite(bank.frequency_hz)) and np.all(np.isfinite(bank.rt60_s))
-        plan = l2.compile_two_body_impact_plan(
-            m, wall, body, wall_spec, [l2.ImpactEvent(0.02, 0.6, (0.0, 0.0, 0.0), 0.01)],
+        plan = compile_two_body_impact_plan(
+            m, wall, body, wall_spec, [ImpactEvent(0.02, 0.6, (0.0, 0.0, 0.0), 0.01)],
         )
         assert len(plan.contacts) == 1 and math.isfinite(plan.contacts[0].law.k_hertz)
-        splan = l2.compile_two_body_slide_plan(m, wall, body, wall_spec, m.mu_dynamic)
+        splan = compile_two_body_slide_plan(m, wall, body, wall_spec, m.mu_dynamic)
         assert math.isfinite(splan.cutoff_hz) and math.isfinite(splan.pressure_per_sqrt_w)
-        assert math.isfinite(l2.panel_radiation(m, dims, mass, 500.0))
-        assert 0.0 <= l2.plate_work_fraction(m, h_m, 200.0) <= 1.0
+        assert math.isfinite(panel_radiation(m, dims, mass, 500.0))
+        assert 0.0 <= plate_work_fraction(m, h_m, 200.0) <= 1.0
 
         # P3: Joint panel pressure
         obs_j = CausalSceneObservation(
@@ -321,7 +339,10 @@ def test_stage5_codex_final_review_fixes(tmp_path):
     """Pin every confirmed P1 & P2 defect surfaced by the final Codex xhigh adversarial diff review."""
     import hashlib
     import json
-    from sensetwin.sensors.audio.pbr_engine import evidence_geometry as eg, layer1_extractor as l1, usd_geometry as ug
+    from sensetwin.sensors.audio.pbr_engine import evidence_geometry as eg, usd_geometry as ug
+    from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
+        extract_scene_observation,
+    )
 
     # 1) Stock roundtrip without explicit base/category + unified phase + validation + continuity
     glass = resolve_si_material("glass")
@@ -379,14 +400,14 @@ def test_stage5_codex_final_review_fixes(tmp_path):
     foam_max = foam.with_knobs(porosity_fibrous=1.0)
     a_spec = BodyGeometrySpec(custom_steel, "solid_sphere", 0.1, (0.02, 0.02, 0.02))
     b_spec = BodyGeometrySpec(foam_max, "porous_mat", 0.2, (0.20, 0.20, 0.02), support_boundary="table_resting", is_static=True)
-    plan_p = l2.compile_two_body_impact_plan(custom_steel, foam_max, a_spec, b_spec, [l2.ImpactEvent(0.01, 1.0, (0, 0, 0), 0.05)], resolved_geometry=True)
+    plan_p = compile_two_body_impact_plan(custom_steel, foam_max, a_spec, b_spec, [ImpactEvent(0.01, 1.0, (0, 0, 0), 0.05)], resolved_geometry=True)
     assert len(plan_p.contacts) == 1 and all(math.isfinite(vr.pressure_per_n) for vr in plan_p.contacts[0].volume_radiators)
 
     # 3) panel_radiation respects eta_freq_exp & tiny steel receiver with empty modal bank has edge_p == 0
-    rad_4k = l2.panel_radiation(hardwood, (0.2, 0.2, 0.01), hardwood.density_kg_m3 * 0.2 * 0.2 * 0.01, 4000.0)
+    rad_4k = panel_radiation(hardwood, (0.2, 0.2, 0.01), hardwood.density_kg_m3 * 0.2 * 0.2 * 0.01, 4000.0)
     assert rad_4k < 0.10  # 0.08662 with eta_freq_exp=0.15 vs 0.12567 without
     tiny_steel = BodyGeometrySpec("steel", "flat_plate", steel.density_kg_m3 * 0.01 * 0.01 * 0.002, (0.01, 0.01, 0.002), 0.002)
-    splan_tiny = l2.compile_two_body_slide_plan(steel, steel, a_spec, tiny_steel, 0.3, edge_contact=True)
+    splan_tiny = compile_two_body_slide_plan(steel, steel, a_spec, tiny_steel, 0.3, edge_contact=True)
     assert splan_tiny.edge_pressure_per_sqrt_w == 0.0
 
     # 4) USDA parser: quoted traps, >8 KiB multiline attrs, blank/corrupt fast-path numbers, exact cylinder/shear bounds
@@ -482,7 +503,7 @@ def Cylinder "c" {
     _, _, m_cube = dc.render_grains(obs_cube, SR, 0.186)
     assert m_mesh["grain_cutoff_hz"] == pytest.approx(m_cube["grain_cutoff_hz"])
 
-    # 7) Causality & energy repros in layer1_extractor:
+    # 7) Causality and energy repros across the extraction package:
     # 7a) Flat paddle adding 0.8s impact never changes pw_48k at 0.1s
     t10 = np.linspace(0.0, 1.0, 31)
     cfg_pad = tmp_path / "pad_c.json"
@@ -492,8 +513,8 @@ def Cylinder "c" {
     ee1 = np.zeros_like(t10); ee1[24] = 0.01  # 0.8s
     np.savez(d_p0, times=t10, power_w=np.full_like(t10, 0.08), event_energy_j=ee0)
     np.savez(d_p1, times=t10, power_w=np.full_like(t10, 0.08), event_energy_j=ee1)
-    o_p0 = l1.extract_scene_observation({"driver": str(d_p0), "scene_channels": [["fluid", ["liquid", "receiver"]], ["impact", ["liquid", "receiver"]]], "evidence_files": {"config_json": str(cfg_pad)}}, {"canonical": str(tmp_path), "contacts": str(tmp_path)}, 1.0)
-    o_p1 = l1.extract_scene_observation({"driver": str(d_p1), "scene_channels": [["fluid", ["liquid", "receiver"]], ["impact", ["liquid", "receiver"]]], "evidence_files": {"config_json": str(cfg_pad)}}, {"canonical": str(tmp_path), "contacts": str(tmp_path)}, 1.0)
+    o_p0 = extract_scene_observation({"driver": str(d_p0), "scene_channels": [["fluid", ["liquid", "receiver"]], ["impact", ["liquid", "receiver"]]], "evidence_files": {"config_json": str(cfg_pad)}}, {"canonical": str(tmp_path), "contacts": str(tmp_path)}, 1.0)
+    o_p1 = extract_scene_observation({"driver": str(d_p1), "scene_channels": [["fluid", ["liquid", "receiver"]], ["impact", ["liquid", "receiver"]]], "evidence_files": {"config_json": str(cfg_pad)}}, {"canonical": str(tmp_path), "contacts": str(tmp_path)}, 1.0)
     assert o_p0.fluid_submode == "surface_slap" and o_p1.fluid_submode == "surface_slap"
     assert o_p0.power_w_48k[int(0.1 * SR)] == pytest.approx(o_p1.power_w_48k[int(0.1 * SR)])
 
@@ -504,7 +525,7 @@ def Cylinder "c" {
     dh, jh = tmp_path / "dh.npz", tmp_path / "jh.npz"
     np.savez(dh, times=t_h, power_w=pw_h, event_energy_j=np.zeros_like(t_h))
     np.savez(jh, signed_velocity=sv_h, metadata=json.dumps({"fps": 30.0}))
-    oh = l1.extract_scene_observation({"driver": str(dh), "joint_npz_path": str(jh), "scene_channels": [["joint", ["hinge", "door"]]]}, {"canonical": str(tmp_path), "contacts": str(tmp_path)}, 1.0)
+    oh = extract_scene_observation({"driver": str(dh), "joint_npz_path": str(jh), "scene_channels": [["joint", ["hinge", "door"]]]}, {"canonical": str(tmp_path), "contacts": str(tmp_path)}, 1.0)
     assert float(np.max(oh.power_w_48k)) < 1.0e-4
     assert float(np.max(oh.load_n_48k)) < 50.0
 
@@ -515,14 +536,14 @@ def Cylinder "c" {
     (src_d / "nc.json").write_bytes(tr_nc)
     d_nc = tmp_path / "d_nc.npz"
     np.savez(d_nc, times=t10, power_w=np.where(t10 < 0.5, 1.0, 0.0), event_energy_j=np.zeros_like(t10), physical_source_sha256=np.array(hashlib.sha256(tr_nc).hexdigest()))
-    o_nc = l1.extract_scene_observation({"driver": str(d_nc), "scene_channels": [["impact", ["ceramic", "press"]]]}, {"canonical": str(tmp_path), "contacts": str(tmp_path)}, 1.0)
+    o_nc = extract_scene_observation({"driver": str(d_nc), "scene_channels": [["impact", ["ceramic", "press"]]]}, {"canonical": str(tmp_path), "contacts": str(tmp_path)}, 1.0)
     assert len(o_nc.events) == 0
 
     # 7d) Empty events_json="{}" matches absent events_json for elastic_rubber + woven_textile_mat
     d_eb0, d_eb1 = tmp_path / "eb0.npz", tmp_path / "eb1.npz"
     np.savez(d_eb0, times=t10, power_w=np.zeros_like(t10), event_energy_j=ee1)
     np.savez(d_eb1, times=t10, power_w=np.zeros_like(t10), event_energy_j=ee1, events_json=np.array("{}"))
-    o_eb0 = l1.extract_scene_observation({"driver": str(d_eb0), "scene_channels": [["impact", ["elastic_rubber", "woven_textile_mat"]]]}, {"canonical": str(tmp_path), "contacts": str(tmp_path)}, 1.0)
-    o_eb1 = l1.extract_scene_observation({"driver": str(d_eb1), "scene_channels": [["impact", ["elastic_rubber", "woven_textile_mat"]]]}, {"canonical": str(tmp_path), "contacts": str(tmp_path)}, 1.0)
+    o_eb0 = extract_scene_observation({"driver": str(d_eb0), "scene_channels": [["impact", ["elastic_rubber", "woven_textile_mat"]]]}, {"canonical": str(tmp_path), "contacts": str(tmp_path)}, 1.0)
+    o_eb1 = extract_scene_observation({"driver": str(d_eb1), "scene_channels": [["impact", ["elastic_rubber", "woven_textile_mat"]]]}, {"canonical": str(tmp_path), "contacts": str(tmp_path)}, 1.0)
     assert o_eb0.mechanism_kind == "elastic_bounce" and o_eb1.mechanism_kind == "elastic_bounce"
 

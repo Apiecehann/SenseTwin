@@ -5,14 +5,10 @@ from dataclasses import replace
 import math
 import numpy as np
 from scipy.signal import butter, lfilter, sos2zpk, sosfilt
-from .layer2_principled import (
-    AIR_IMPEDANCE,
-    C_AIR,
-    hertz_duration,
-    panel_radiation,
-    reduced_modulus,
-    plate_work_fraction,
-)
+from .core.constants import AIR_IMPEDANCE, C_AIR
+from .physics.contact import hertz_duration, reduced_modulus
+from .physics.slide import panel_radiation
+from .physics.modal.plate import plate_work_fraction
 from .si_materials import resolve_si_material
 
 from .render.kernels.modes import (

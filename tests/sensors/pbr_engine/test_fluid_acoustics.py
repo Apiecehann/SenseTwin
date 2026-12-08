@@ -7,12 +7,21 @@ import pytest
 from scipy.signal import welch
 
 from sensetwin.sensors.audio.pbr_engine.distributed_contact import air_column_noise, film_drain
-from sensetwin.sensors.audio.pbr_engine.layer1_extractor import CausalSceneObservation, SR, extract_scene_observation
-from sensetwin.sensors.audio.pbr_engine.layer2_principled import AIR_IMPEDANCE
-from sensetwin.sensors.audio.pbr_engine.layer3_renderer import GLOBAL_MIC_GAIN, PBRPhysicalRenderer
+from sensetwin.sensors.audio.pbr_engine.core.observation import (
+    CausalSceneObservation,
+)
+from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
+from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
+    extract_scene_observation,
+)
+from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE
+from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
+from sensetwin.sensors.audio.pbr_engine.render.renderer import (
+    PBRPhysicalRenderer,
+)
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material
 from sensetwin.sensors.audio.pbr_engine.release_materials import material_hints
-from test_v6_principled_layer2 import ENGINE_DIR, ROOT, renderer
+from test_physical_plan_gates import ENGINE_DIR, ROOT, renderer
 
 
 def driver(tmp_path, description, *, impact=True, wet=True, aerial=False, visc=None):

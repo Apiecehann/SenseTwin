@@ -1,4 +1,4 @@
-"""Plate for the layer2 physics package."""
+"""Plate modes, modal mass and the cantilever bank."""
 from __future__ import annotations
 
 import math

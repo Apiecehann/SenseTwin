@@ -7,7 +7,7 @@ flowchart TD
     CTX[context] --> SETUP[setup]
     SETUP --> JOIN[scene_join]
     JOIN --> PIPE[pipeline]
-    PIPE --> A[branches a–g]
+    PIPE --> A[branches: one package per mechanism]
     PIPE --> GRAN[granular/ solver]
     A --> OBS[observation]
     GRAN --> OBS
@@ -21,7 +21,7 @@ flowchart TD
 |---|---|
 | `pipeline.py`, `extract.py`, `context.py` | The staged extraction coordinator, scene context and public entry point. |
 | `setup.py`, `scene_join.py`, `setup_driver.py` | Observation factories, the document/geometry join and driver clock alignment. |
-| `branches/` | Mechanism branches a–g: rigid, events, joints, wood spin, granular, deformation and fluid. |
+| `branches/` | One mechanism per package. `contact/` reads rich npz kinematics and closes rolling, slide and the rigid tail; `impact/` gates the branch, parses event packets and compiles the plan; `joint/` covers archive, mechanisms, families and latch; `wood_spin/` is the planar rotational case; `granular_arrival/` covers scene, budget, arrivals and water; `deformation/` covers setup, fracture, soft families, finish and motion; `fluid/` covers channels, trace, gate, body, vessel, pour, shake and lift. |
 | `granular/` | Scene fields, contact setup, pose tracking, pour/metered-strike scheduling. |
 | `dsp.py`, `debounce.py`, `contact_meter.py`, `channels.py`, `kinematics.py` | Causal resampling, debounce, contact-work metering, channel layout and joint kinematics. |
 | `evidence_paths.py`, `evidence_convention.py` | Evidence folder discovery and the file-name convention that assigns each authored file its role. |
@@ -38,7 +38,7 @@ flowchart TD
 
 ## Incoming and outgoing connections
 
-Incoming: the public `layer1_extractor` facade and WorldSonus scripts. Outgoing: core, material, evidence.
+Incoming: `extract_scene_observation` from `sensetwin.sensors.audio` and the WorldSonus scripts. Outgoing: core, material, evidence.
 
 ## Documents
 

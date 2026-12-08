@@ -5,7 +5,7 @@ import math
 import re
 import numpy as np
 from .evidence_geometry import funnel_head, material_name
-from .layer2_principled import hertz_duration, reduced_modulus
+from .physics.contact import hertz_duration, reduced_modulus
 from .si_materials import resolve_si_material
 
 from .extraction.granular.solver import solver_contacts

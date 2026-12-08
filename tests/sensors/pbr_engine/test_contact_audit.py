@@ -5,15 +5,55 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from sensetwin.sensors.audio.pbr_engine import layer2_principled as physics, layer3_renderer
+from sensetwin.sensors.audio.pbr_engine.core.constants import (
+    AIR_IMPEDANCE,
+    C_AIR,
+    RHO_AIR,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.bodies import (
+    BodyGeometrySpec,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.impact import (
+    ImpactEvent,
+    _surface_compliance,
+    compile_two_body_impact_plan,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
+    _lid_modal_mass,
+    _plate_area_mean,
+    _plate_f,
+    _plate_phi,
+    _table_modes,
+    cantilever_bank,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.slide import (
+    _slide_plate_efficiency,
+    compile_two_body_slide_plan,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.body import (
+    compile_body_resonator,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.contact import (
+    reduced_modulus,
+)
+from sensetwin.sensors.audio.pbr_engine import distributed_contact
 from sensetwin.sensors.audio.pbr_engine.evidence_geometry import rigid_fields, tread_at_point
-from sensetwin.sensors.audio.pbr_engine.layer1_extractor import DiscreteStrikeEvent, SR, extract_scene_observation
-from sensetwin.sensors.audio.pbr_engine.layer3_renderer import GLOBAL_MIC_GAIN, PBRPhysicalRenderer
+from sensetwin.sensors.audio.pbr_engine.core.observation import (
+    DiscreteStrikeEvent,
+)
+from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
+from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
+    extract_scene_observation,
+)
+from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
+from sensetwin.sensors.audio.pbr_engine.render.renderer import (
+    PBRPhysicalRenderer,
+)
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material as material
 from fixtures import tape_observation
 from golden import assert_canary
-from test_v65_reconciliation import CASES
-from test_v6_principled_layer2 import observation, renderer
+from test_metadata_projection import CASES
+from test_physical_plan_gates import observation, renderer
 
 
 @pytest.mark.parametrize("shape,dims,volume", [
@@ -23,27 +63,27 @@ from test_v6_principled_layer2 import observation, renderer
 ])
 def test_acceleration_dipole_uses_displaced_volume(shape, dims, volume):
     mat = material("steel")
-    a = physics.BodyGeometrySpec(mat, shape, .09, dims)
+    a = BodyGeometrySpec(mat, shape, .09, dims)
     fixed = replace(a, is_static=True)
     for moving in (a, replace(a, mass_kg=2*a.mass_kg)):
-        plan = physics.compile_two_body_impact_plan(mat, mat, moving, fixed, [physics.ImpactEvent(.1, .3)])
-        expected = physics.RHO_AIR*3/(8*math.pi*math.sqrt(3)*physics.C_AIR)*volume/moving.mass_kg
+        plan = compile_two_body_impact_plan(mat, mat, moving, fixed, [ImpactEvent(.1, .3)])
+        expected = RHO_AIR*3/(8*math.pi*math.sqrt(3)*C_AIR)*volume/moving.mass_kg
         assert plan.contacts[0].direct_pa_per_n_s == pytest.approx(expected)
 
 
 def test_lid_integrals_match_shape_quadrature_and_static_receptance():
     mat = material("thin_wood_shell")
-    box = physics.BodyGeometrySpec(mat, "closed_hollow_box", .3, (.2, .16, .07), .003, "edge_clamped")
+    box = BodyGeometrySpec(mat, "closed_hollow_box", .3, (.2, .16, .07), .003, "edge_clamped")
     u = (np.arange(80)+.5)/80-.5
     points = np.array([(x*.2, y*.16, 0.) for x in u for y in u])
     stock = mat.density_kg_m3*.2*.16*.003
     for m, n in ((1, 1), (1, 3), (2, 1)):
-        phi = physics._plate_phi(box, points, m, n)
-        assert physics._plate_area_mean(box, m, n) == pytest.approx(phi.mean(), abs=1e-14)
-        assert physics._lid_modal_mass(mat, box, m, n) == pytest.approx(stock*np.mean(phi**2))
-    k = physics._lid_modal_mass(mat, box)*(2*math.pi*physics._plate_f(mat, box, 1, 1))**2
-    k += physics.RHO_AIR*physics.C_AIR**2*box.area_m2*.25**2/.07
-    assert physics._surface_compliance(mat, box, (0, 0, 0), 1e6, True) == pytest.approx(1/k)
+        phi = _plate_phi(box, points, m, n)
+        assert _plate_area_mean(box, m, n) == pytest.approx(phi.mean(), abs=1e-14)
+        assert _lid_modal_mass(mat, box, m, n) == pytest.approx(stock*np.mean(phi**2))
+    k = _lid_modal_mass(mat, box)*(2*math.pi*_plate_f(mat, box, 1, 1))**2
+    k += RHO_AIR*C_AIR**2*box.area_m2*.25**2/.07
+    assert _surface_compliance(mat, box, (0, 0, 0), 1e6, True) == pytest.approx(1/k)
 
 
 def test_across_grain_measurement_preserves_longitudinal_rigidity():
@@ -61,10 +101,10 @@ def test_across_grain_measurement_preserves_longitudinal_rigidity():
 
 def test_resting_cup_base_participation_and_independent_loss_ports():
     mat = material("aluminum")
-    cup = physics.BodyGeometrySpec.cylinder(mat, .21, .043, .12, .003, "table_resting")
+    cup = BodyGeometrySpec.cylinder(mat, .21, .043, .12, .003, "table_resting")
     points = [(0, 0, 0), (.043, 0, .12)]
     def bank(g, scale):
-        return physics.compile_body_resonator(mat, g, strike_points=points, structural_damping_scale=scale)
+        return compile_body_resonator(mat, g, strike_points=points, structural_damping_scale=scale)
     free = replace(cup, support_boundary="free")
     np.testing.assert_array_equal(bank(free, 6).rt60_s, bank(free, 1).rt60_s)
     plain, damped = bank(cup, 1), bank(cup, 6)
@@ -122,29 +162,29 @@ def test_common_translation_over_table_and_wall_material(tmp_path):
 
 def test_rolling_moment_partitions_recoverable_normal_work():
     m, wood = material("phenolic_sphere"), material("hardwood")
-    sphere = physics.BodyGeometrySpec(m, "solid_sphere", .3, (.03,)*3)
-    table = physics.BodyGeometrySpec(wood, "flat_table", 20., (1., .65, .035))
+    sphere = BodyGeometrySpec(m, "solid_sphere", .3, (.03,)*3)
+    table = BodyGeometrySpec(wood, "flat_table", 20., (1., .65, .035))
     def plan(arm):
-        return physics.compile_two_body_slide_plan(m, wood, sphere, table, .45, rolling=True, rolling_friction_m=arm)
+        return compile_two_body_slide_plan(m, wood, sphere, table, .45, rolling=True, rolling_friction_m=arm)
     short, long = plan(.0001), plan(.001)
     assert 0 < long.normal_pressure_per_sqrt_w < short.normal_pressure_per_sqrt_w
     arm = short.roughness_m*math.sqrt(1-short.bump_slope**2)
     ratio = math.hypot(arm, .0001)/math.hypot(arm, .001)
     assert long.normal_pressure_per_sqrt_w/short.normal_pressure_per_sqrt_w == pytest.approx(ratio)
-    assert 2*math.pi*short.normal_pressure_per_sqrt_w**2 < physics.AIR_IMPEDANCE
+    assert 2*math.pi*short.normal_pressure_per_sqrt_w**2 < AIR_IMPEDANCE
 
 
 def test_free_block_traction_projects_each_table_mode_and_its_work(renderer):
     wood = material("hardwood")
-    block = physics.BodyGeometrySpec(wood, "solid_block", .1, (.05, .04, .04))
-    table = physics.BodyGeometrySpec(wood, "flat_table", 16.38, (1., .65, .035))
+    block = BodyGeometrySpec(wood, "solid_block", .1, (.05, .04, .04))
+    table = BodyGeometrySpec(wood, "flat_table", 16.38, (1., .65, .035))
 
     def compile(b=block, t=table, **motion):
-        return physics.compile_two_body_slide_plan(wood, wood, b, t, .2, **motion)
+        return compile_two_body_slide_plan(wood, wood, b, t, .2, **motion)
 
     free = compile()
-    normal = physics.compile_body_resonator(wood, table)
-    for i, (m, n, hz) in enumerate(physics._table_modes(wood, table)):
+    normal = compile_body_resonator(wood, table)
+    for i, (m, n, hz) in enumerate(_table_modes(wood, table)):
         assert hz == normal.frequency_hz[i]
         # Average the plane wave on the rectangular face by midpoint
         # quadrature and average the two orthogonal moment drives in power.
@@ -158,9 +198,9 @@ def test_free_block_traction_projects_each_table_mode_and_its_work(renderer):
     # The same projected modal energy must reach the pressure allocation.
     band = 1/(1+(normal.frequency_hz/free.cutoff_hz)**8)
     c2 = (band @ free.receiver.gain_rad**2)/(band @ normal.gain_rad**2)
-    impedance = math.sqrt(physics.reduced_modulus(wood, wood)*wood.density_kg_m3)
-    local = 4*physics.AIR_IMPEDANCE*impedance/(physics.AIR_IMPEDANCE+impedance)**2
-    bending = (1-local)*physics._slide_plate_efficiency(wood, table, free.cutoff_hz)*c2
+    impedance = math.sqrt(reduced_modulus(wood, wood)*wood.density_kg_m3)
+    local = 4*AIR_IMPEDANCE*impedance/(AIR_IMPEDANCE+impedance)**2
+    bending = (1-local)*_slide_plate_efficiency(wood, table, free.cutoff_hz)*c2
     assert free.structural_share == pytest.approx(bending/(local+bending))
     def structural_power(plan):
         return plan.pressure_per_sqrt_w**2*plan.structural_share
@@ -190,14 +230,14 @@ def test_mounted_wall_face_coordinates_modes_and_loss():
     # Height can exceed width. Preserve the world axes when packing the face.
     shape, dims, _, _ = body_geometry(dict(role="wall"), dict(wall_size_m=(.18,.02,.36)), None, wood.name)
     assert (shape, dims) == ("fixed_wall", (.18,.36,.02))
-    table = physics.BodyGeometrySpec(wood, "flat_table", 16.38, (1., .65, .035))
+    table = BodyGeometrySpec(wood, "flat_table", 16.38, (1., .65, .035))
     width, height, h = .36, .18, .035
     points = [(0, 0, -height/2), (0, -.015, -.0686), (0, -.025, -.0686),
               (0, 0, height/2), (width/2, 0, height/2)]
     def bank(stock, thickness, bench, strikes=points):
-        wall = physics.BodyGeometrySpec(stock, "fixed_wall", stock.density_kg_m3*width*height*thickness,
+        wall = BodyGeometrySpec(stock, "fixed_wall", stock.density_kg_m3*width*height*thickness,
                                        (width, height, thickness), support_boundary="fixed_static")
-        return physics.compile_body_resonator(stock, wall, bench, strikes)
+        return compile_body_resonator(stock, wall, bench, strikes)
     fixed = bank(steel, h, table)
     hardwood = bank(wood, h, table)
     for stock, b in ((wood, hardwood), (steel, fixed)):
@@ -214,7 +254,7 @@ def test_mounted_wall_face_coordinates_modes_and_loss():
         # the free corner, unlike the symmetric fundamental.
         assert abs(b.per_event_pickup_gains[3,1]) < 1e-7*abs(b.per_event_pickup_gains[4,1])
         assert .01 < b.rt60_s[0] < bank(stock, h, None).rt60_s[0]
-        emission = (2*math.pi/physics.AIR_IMPEDANCE)*(b.gain_rad**2 + b.quadrature_gain**2)
+        emission = (2*math.pi/AIR_IMPEDANCE)*(b.gain_rad**2 + b.quadrature_gain**2)
         damping = 2*b.mass_kg*np.log(1000)/b.rt60_s
         assert np.sum(emission/damping) <= 1+1e-12
     assert 500 < hardwood.frequency_hz[0] < fixed.frequency_hz[0] < 1000
@@ -260,21 +300,21 @@ def test_surface_transfer_only_at_landing_and_bit_exact_prefix(renderer, monkeyp
 
 def test_backed_layer_shear_port_and_slider_radiation():
     rubber, wood, stone = (material(name) for name in ("vulcanized_rubber", "hardwood", "mineral_stone"))
-    block = physics.BodyGeometrySpec(wood, "solid_block", .065, (.05, .05, .04))
-    pad = physics.BodyGeometrySpec(rubber, "flat_plate", 1.4, (.4, .4, .008), .008, "fixed_static", is_static=True)
-    plan = physics.compile_two_body_impact_plan(wood, rubber, block, pad, [physics.ImpactEvent(.02, .8)])
+    block = BodyGeometrySpec(wood, "solid_block", .065, (.05, .05, .04))
+    pad = BodyGeometrySpec(rubber, "flat_plate", 1.4, (.4, .4, .008), .008, "fixed_static", is_static=True)
+    plan = compile_two_body_impact_plan(wood, rubber, block, pad, [ImpactEvent(.02, .8)])
     bank = plan.body_b
     area = math.pi*(block.radius_m+.008)**2
-    piston = physics.RHO_AIR*area*(4/math.pi**2)/(2*math.pi*bank.mass_kg[0])
+    piston = RHO_AIR*area*(4/math.pi**2)/(2*math.pi*bank.mass_kg[0])
     port, = plan.contacts[0].volume_radiators
     assert 0 < port.pressure_per_n < piston*rubber.poisson*.008/math.sqrt(area/math.pi)
-    platform = physics.BodyGeometrySpec(stone, "solid_block", 14., (.28, .19, .10), is_static=True)
+    platform = BodyGeometrySpec(stone, "solid_block", 14., (.28, .19, .10), is_static=True)
     def slide(roughness):
-        return physics.compile_two_body_slide_plan(wood, replace(stone, surface_roughness_m=roughness),
+        return compile_two_body_slide_plan(wood, replace(stone, surface_roughness_m=roughness),
                                                    block, platform, .18)
     smooth, rough = slide(.00001), slide(.0008)
     assert smooth.pressure_per_sqrt_w < rough.pressure_per_sqrt_w
-    assert 4*math.pi*rough.pressure_per_sqrt_w**2 < physics.AIR_IMPEDANCE
+    assert 4*math.pi*rough.pressure_per_sqrt_w**2 < AIR_IMPEDANCE
 
 
 def test_tread_identity_and_causal_rotated_progression(tmp_path):
@@ -286,7 +326,7 @@ def test_tread_identity_and_causal_rotated_progression(tmp_path):
                                           dict(event, time_s=.07, kind="landing")])
     assert [e.contact_kd for e in obs.events] == [1000., 1000.]
     a, b, _ = PBRPhysicalRenderer._contact_geometry(obs)
-    bank = physics.compile_body_resonator(b.material_prior, b, contact_load=(a, a.material_prior))
+    bank = compile_body_resonator(b.material_prior, b, contact_load=(a, a.material_prior))
     assert bank.labels == ("pad_shear",) and bank.frequency_hz[0] > 100
     assert bank.rt60_s[0] < .08
 
@@ -299,22 +339,22 @@ def impact_pressure(renderer, plan, samples=SR//2):
 
 def test_coherent_tall_box_frames_share_incident_work(renderer):
     wood, steel = material("thin_wood_shell"), material("steel")
-    box = physics.BodyGeometrySpec(wood, "closed_hollow_box", .06, (.04, .04, 1.2), .0005, "edge_clamped")
-    ball = physics.BodyGeometrySpec(steel, "solid_sphere", .1, (.015,)*3)
-    hit = physics.ImpactEvent(.005, 1., (.018, 0., 0.))
-    plan = physics.compile_two_body_impact_plan(steel, wood, ball, box, [hit], resolved_geometry=True)
+    box = BodyGeometrySpec(wood, "closed_hollow_box", .06, (.04, .04, 1.2), .0005, "edge_clamped")
+    ball = BodyGeometrySpec(steel, "solid_sphere", .1, (.015,)*3)
+    hit = ImpactEvent(.005, 1., (.018, 0., 0.))
+    plan = compile_two_body_impact_plan(steel, wood, ball, box, [hit], resolved_geometry=True)
     assert plan.body_b.labels.count("frame") == 2
     c, = plan.contacts
     work = .5*c.mass_eff_kg*c.velocity_m_s**2
     assert work == pytest.approx(34.27e-6, rel=.002)
     p = impact_pressure(renderer, plan)
-    emitted = 2*math.pi*np.sum(p**2)/(physics.AIR_IMPEDANCE*SR)
+    emitted = 2*math.pi*np.sum(p**2)/(AIR_IMPEDANCE*SR)
     assert 0 < emitted <= work
 
     # Exercise the aggregate budget even if several fronts ring in phase.
     # A later impact can replenish the reservoir only at its own onset.
     stop = 2*int(hit.time_s*SR)
-    two = physics.compile_two_body_impact_plan(steel, wood, ball, box,
+    two = compile_two_body_impact_plan(steel, wood, ball, box,
             [hit, replace(hit, time_s=stop/SR)], resolved_geometry=True)
     pressure = np.zeros(2*stop)
     pressure[int(hit.time_s*SR):] = 1e3
@@ -324,7 +364,7 @@ def test_coherent_tall_box_frames_share_incident_work(renderer):
     np.testing.assert_array_equal(prefix, pressure[:stop])
     assert pressure[stop] > pressure[stop-1]
     for trace, budget in ((prefix, work), (pressure, 2*work)):
-        assert 2*math.pi*np.sum(trace**2)/(physics.AIR_IMPEDANCE*SR) <= budget*(1+1e-14)
+        assert 2*math.pi*np.sum(trace**2)/(AIR_IMPEDANCE*SR) <= budget*(1+1e-14)
 
 
 def test_guided_dashpot_exact_prefix_before_landing(renderer):
@@ -351,9 +391,9 @@ def test_rail_hold_inside_hertz_window_is_still_future(renderer):
     fields = rigid_fields(case["spec"], "A", case["protocols"]["A"])
     obs = replace(observation("wood"), **fields)
     a, b, table = PBRPhysicalRenderer._contact_geometry(obs)
-    hit = physics.ImpactEvent(.01, .04, energy_j=.003)
+    hit = ImpactEvent(.01, .04, energy_j=.003)
     def plan(intervals):
-        return physics.compile_two_body_impact_plan(a.material_prior, b.material_prior, a, b,
+        return compile_two_body_impact_plan(a.material_prior, b.material_prior, a, b,
                 [replace(hit, load_intervals=intervals)], table, pair_contact_radius_m=obs.reduced_contact_radius_m)
     free = plan(())
     delayed = plan(((.0006, .01, 20., 2e-6),))
@@ -412,11 +452,11 @@ def test_sphere_receiver_from_config_with_tabletop(tmp_path):
 
 def test_pure_rolling_on_backed_rubber(renderer):
     ball, rubber = material("phenolic_sphere"), material("vulcanized_rubber")
-    a = physics.BodyGeometrySpec(ball, "solid_sphere", .1, (.02,)*3)
-    b = physics.BodyGeometrySpec(rubber, "flat_plate", 1.4, (.4, .4, .008), .008, "fixed_static", is_static=True)
-    plan = physics.compile_two_body_slide_plan(ball, rubber, a, b, .4, rolling=True)
+    a = BodyGeometrySpec(ball, "solid_sphere", .1, (.02,)*3)
+    b = BodyGeometrySpec(rubber, "flat_plate", 1.4, (.4, .4, .008), .008, "fixed_static", is_static=True)
+    plan = compile_two_body_slide_plan(ball, rubber, a, b, .4, rolling=True)
     assert plan.receiver.labels == ("pad_shear",)
-    assert 0 < 2*math.pi*plan.normal_pressure_per_sqrt_w**2 <= physics.AIR_IMPEDANCE
+    assert 0 < 2*math.pi*plan.normal_pressure_per_sqrt_w**2 <= AIR_IMPEDANCE
     obs = replace(observation("roll", []), primary_shape=a.shape, primary_dims_m=a.dims_m,
                   secondary_shape=b.shape, secondary_dims_m=b.dims_m, secondary_is_static=True,
                   support_boundary_b=b.support_boundary, secondary_material=rubber.name,
@@ -429,16 +469,16 @@ def test_pure_rolling_on_backed_rubber(renderer):
 def test_hollow_box_dipole_headroom(renderer):
     al, steel = material("aluminum"), material("steel")
     solid = .3**3 - .298**3
-    box = physics.BodyGeometrySpec(al, "closed_hollow_box", al.density_kg_m3*solid, (.3,)*3, .001)
-    ball = physics.BodyGeometrySpec(steel, "solid_sphere", .1, (.02,)*3, is_static=True)
-    plan = physics.compile_two_body_impact_plan(al, steel, box, ball, [physics.ImpactEvent(.005, 1.3)],
+    box = BodyGeometrySpec(al, "closed_hollow_box", al.density_kg_m3*solid, (.3,)*3, .001)
+    ball = BodyGeometrySpec(steel, "solid_sphere", .1, (.02,)*3, is_static=True)
+    plan = compile_two_body_impact_plan(al, steel, box, ball, [ImpactEvent(.005, 1.3)],
                                                resolved_geometry=True)
-    expected = physics.RHO_AIR*3/(8*math.pi*math.sqrt(3)*physics.C_AIR) * solid/box.mass_kg
+    expected = RHO_AIR*3/(8*math.pi*math.sqrt(3)*C_AIR) * solid/box.mass_kg
     assert plan.contacts[0].direct_pa_per_n_s == pytest.approx(expected)
     p = impact_pressure(renderer, plan)
     assert 0 < np.max(abs(p))*GLOBAL_MIC_GAIN < .9
     work = .5*plan.contacts[0].mass_eff_kg*1.3**2
-    assert 2*math.pi*np.sum(p**2)/(physics.AIR_IMPEDANCE*SR) <= work
+    assert 2*math.pi*np.sum(p**2)/(AIR_IMPEDANCE*SR) <= work
 
 
 @pytest.mark.parametrize("axis", [0, 1])
@@ -503,7 +543,9 @@ def test_seam_uses_transformed_panel_edges_and_measured_load_fraction():
 
 def test_groove_floor_and_independent_lateral_rail(renderer, monkeypatch):
     from sensetwin.sensors.audio.pbr_engine.evidence_geometry import apply_scene_geometry
-    from sensetwin.sensors.audio.pbr_engine.layer1_extractor import CausalSceneObservation
+    from sensetwin.sensors.audio.pbr_engine.core.observation import (
+        CausalSceneObservation,
+    )
     n = 2400
     obs = CausalSceneObservation("planar_guided_slide", n/SR, n, 5, primary_material="hardwood",
         secondary_material="steel", load_n_48k=np.ones(n), slip_speed_48k=np.full(n,.12),
@@ -517,9 +559,11 @@ def test_groove_floor_and_independent_lateral_rail(renderer, monkeypatch):
     def observe(mat_a, mat_b, a, b, *args, **kwargs):
         pairs.append((mat_b.name, sorted(b.dims_m)))
         return compile_plan(mat_a, mat_b, a, b, *args, **kwargs)
-    from sensetwin.sensors.audio.pbr_engine.render.rigid import tail_final as render_tail
-    compile_plan = render_tail.compile_two_body_slide_plan
-    monkeypatch.setattr(render_tail, "compile_two_body_slide_plan", observe)
+    from sensetwin.sensors.audio.pbr_engine.render.rigid import (
+        finalize as render_finalize,
+    )
+    compile_plan = render_finalize.compile_two_body_slide_plan
+    monkeypatch.setattr(render_finalize, "compile_two_body_slide_plan", observe)
     both = renderer.render_mono_48k(obs)[0]
     floor = renderer.render_mono_48k(replace(obs, rail_load_n_48k=np.empty(0)))[0]
     assert ("wood_medium", [.05,.8,1.2]) in pairs and ("steel",[.012,.018,.38]) in pairs
@@ -537,13 +581,15 @@ def test_groove_floor_and_independent_lateral_rail(renderer, monkeypatch):
     np.testing.assert_array_equal(allocations[0][0], obs.load_n_48k)
     assert np.any(allocations[1][1][n//2:] > 0)
     assert np.all(allocations[0][1]+allocations[1][1] <= meter+1.e-12)
-    cost = 2*math.pi*(metered.astype(float)/GLOBAL_MIC_GAIN)**2/physics.AIR_IMPEDANCE
+    cost = 2*math.pi*(metered.astype(float)/GLOBAL_MIC_GAIN)**2/AIR_IMPEDANCE
     assert np.max(np.cumsum(cost-meter)) <= 1.e-9
 
 
 def test_orbit_uses_loaded_shell_and_bounded_normal_port():
     from sensetwin.sensors.audio.pbr_engine.evidence_geometry import apply_scene_geometry
-    from sensetwin.sensors.audio.pbr_engine.layer1_extractor import CausalSceneObservation
+    from sensetwin.sensors.audio.pbr_engine.core.observation import (
+        CausalSceneObservation,
+    )
     obs = CausalSceneObservation("solid_sphere_roll_collide", .1, 4800, 5, bowl_curvature_m=.18)
     ball = dict(prim="specimen", shape="solid_sphere", dims_m=(.04,)*3, mass_kg=.02, material="wood_medium")
     shell = dict(prim="support", shape="solid_block", dims_m=(.24,.24,.055), mass_kg=.24, material="hardwood", kinematic=True)
@@ -553,13 +599,15 @@ def test_orbit_uses_loaded_shell_and_bounded_normal_port():
     assert b.shape=="thin_bowl_shell" and rim==pytest.approx(math.sqrt(depth*(.36-depth)))
     assert (rim**2+depth**2)/(2*depth)==pytest.approx(.18)
     assert b.curvature_m==pytest.approx(.18)
-    p = physics.compile_two_body_slide_plan(material(a.material),material(b.material),a,b,.3,rolling=True)
+    p = compile_two_body_slide_plan(material(a.material),material(b.material),a,b,.3,rolling=True)
     assert "shell" in p.receiver.labels
-    assert 0 < p.normal_pressure_per_sqrt_w**2 < physics.AIR_IMPEDANCE/(2*math.pi)
+    assert 0 < p.normal_pressure_per_sqrt_w**2 < AIR_IMPEDANCE/(2*math.pi)
 
 
 def test_drawer_approach_speed_at_limit_and_rejects_interior_hold():
-    from sensetwin.sensors.audio.pbr_engine.layer1_extractor import _drawer_stops
+    from sensetwin.sensors.audio.pbr_engine.extraction.kinematics import (
+        _drawer_stops,
+    )
     t = np.arange(12)*.02
     vel = np.array([0., .08, .08, .04, .002, 0., .09, .09, .045, .003, 0., 0.])
     pos = np.array([.04,.044,.047,.048,.049,.05,.09,.095,.099,.0999,.1,.1])
@@ -576,7 +624,9 @@ def test_drawer_approach_speed_at_limit_and_rejects_interior_hold():
 
 def test_hinge_leaf_uses_its_own_bound_mesh_and_material():
     from sensetwin.sensors.audio.pbr_engine.evidence_geometry import apply_scene_geometry
-    from sensetwin.sensors.audio.pbr_engine.layer1_extractor import CausalSceneObservation
+    from sensetwin.sensors.audio.pbr_engine.core.observation import (
+        CausalSceneObservation,
+    )
     leaf = dict(name="Transparent_side_opening_door",material="clear_acrylic",dims_m=(.204,.003,.18))
     static_leaf = dict(leaf, dims_m=(.5,.01,.45), on_hinge_link=False)
     hinge = dict(prim="hinge", dims_m=(.433,.469,.412), mass_kg=2., shape="solid_block",
@@ -643,7 +693,9 @@ def test_delivery_cut_cosine_ends_at_zero_without_changing_engine_array(tmp_path
 
 def test_spatial_slide_diversity_passivity_and_exact_prefix(renderer):
     from scipy.signal import welch
-    from sensetwin.sensors.audio.pbr_engine.layer1_extractor import CausalSceneObservation
+    from sensetwin.sensors.audio.pbr_engine.core.observation import (
+        CausalSceneObservation,
+    )
     n = 12000
     spectra = []
     # Cover both similar stock pairs and distinct interface/receiver sizes.
@@ -669,10 +721,10 @@ def test_spatial_slide_diversity_passivity_and_exact_prefix(renderer):
                          slip_speed_48k=obs.slip_speed_48k[:j])
         np.testing.assert_array_equal(y[:j], renderer.render_mono_48k(prefix)[0])
         assert 0 < np.max(abs(y)) < .90 and np.mean(y==0) < .01
-        energy = 2*math.pi*np.sum((y/GLOBAL_MIC_GAIN)**2)/(SR*physics.AIR_IMPEDANCE)
+        energy = 2*math.pi*np.sum((y/GLOBAL_MIC_GAIN)**2)/(SR*AIR_IMPEDANCE)
         assert energy < obs.contact_mu*np.sum(obs.load_n_48k*obs.slip_speed_48k)/SR
         a, b, _ = renderer._contact_geometry(obs)
-        plan = physics.compile_two_body_slide_plan(material(m), material(surface), a, b, obs.contact_mu,
+        plan = compile_two_body_slide_plan(material(m), material(surface), a, b, obs.contact_mu,
                                                   guided=True, smooth_patch=True)
         direct = renderer._principled_slide(obs, replace(plan, structural_share=0., click_share=0.),
                     obs.slip_speed_48k, obs.contact_mu*obs.load_n_48k*obs.slip_speed_48k, obs.seed)
@@ -759,9 +811,9 @@ def test_spinning_face_filters_alternating_meter_without_borrowing_work(tmp_path
 
 def test_slide_drives_both_stocks_with_distinct_measured_profiles():
     grit, wood = material("mineral_stone"), material("hardwood")
-    stock = physics.BodyGeometrySpec("hardwood","solid_block",.12,(.08,.06,.035))
-    table = physics.BodyGeometrySpec("hardwood","flat_table",1.7,(.38,.25,.014))
-    plan = physics.compile_two_body_slide_plan(grit, wood, stock, table,.4, guided=True,
+    stock = BodyGeometrySpec("hardwood","solid_block",.12,(.08,.06,.035))
+    table = BodyGeometrySpec("hardwood","flat_table",1.7,(.38,.25,.014))
+    plan = compile_two_body_slide_plan(grit, wood, stock, table,.4, guided=True,
         preload_n=11., smooth_patch=True, slider_material=wood)
     assert plan.reference_load_n==11.
     assert [side[0] for side in plan.surface_profiles]==["sandpaper",wood.scrape_strip]
@@ -797,7 +849,9 @@ def test_render_prefix_from_truncated_packets(tmp_path, renderer, with_contact):
 
 
 def test_floor_reference_before_first_load_with_active_rail(renderer):
-    from sensetwin.sensors.audio.pbr_engine.layer1_extractor import CausalSceneObservation
+    from sensetwin.sensors.audio.pbr_engine.core.observation import (
+        CausalSceneObservation,
+    )
     # A directly supplied working lateral port makes the zero-floor-load
     # prefix audible even before the first positive floor reaction.
     n = 4800
@@ -866,7 +920,9 @@ def test_sidecar_candidates_identity_clocks_and_optional_channels(tmp_path):
 
 
 def test_wave_e_fluid_records_sharing_source_use_selected_video(tmp_path):
-    from sensetwin.sensors.audio.pbr_engine.layer1_extractor import _lookup_fluid_sim_trace
+    from sensetwin.sensors.audio.pbr_engine.extraction.evidence_index import (
+        _lookup_fluid_sim_trace,
+    )
 
     trace_dir = tmp_path/"sim_traces"
     trace_dir.mkdir()
@@ -893,7 +949,9 @@ def test_orthogonal_travel_and_slip_free_locus(tmp_path):
 
 
 def test_contact_meter_funds_simultaneous_events_before_continuous_work():
-    from sensetwin.sensors.audio.pbr_engine.layer1_extractor import _partition_contact_meter
+    from sensetwin.sensors.audio.pbr_engine.extraction.contact_meter import (
+        _partition_contact_meter,
+    )
     watts = np.ones(2400)
     hits = [DiscreteStrikeEvent(k/SR, 1.) for k in (0, 1000, 1000, 2000)]
     power, events = _partition_contact_meter(watts, hits,.01)
@@ -981,7 +1039,7 @@ def test_loaded_cutting_face_radiates_broadband_shear(renderer, blade):
     a, b, _ = renderer._contact_geometry(obs)
     if blade:
         assert a.dims_m[2] == .002 and a.contact_radius_m == .001
-    plan = physics.compile_two_body_slide_plan(material(stock), material(b.material), a, b,
+    plan = compile_two_body_slide_plan(material(stock), material(b.material), a, b,
         .35, guided=True, smooth_patch=True, contact_kd=obs.contact_kd, edge_contact=blade)
     assert (1-plan.click_share)*(1-plan.structural_share) > .4
     y = renderer.render_mono_48k(obs)[0]
@@ -1024,7 +1082,7 @@ def test_sustained_rolling_excites_finite_wood_receiver(tmp_path, renderer, bowl
     assert np.sqrt(np.mean(env**2)) > 10**(-48/20)
     assert env.std() < .7*env.mean() and np.mean(env < .2*env.mean()) < .15
     assert np.max(abs(y)) < .90
-    assert 2*math.pi*np.sum((y/GLOBAL_MIC_GAIN)**2)/(SR*physics.AIR_IMPEDANCE) <= watts.sum()/30
+    assert 2*math.pi*np.sum((y/GLOBAL_MIC_GAIN)**2)/(SR*AIR_IMPEDANCE) <= watts.sum()/30
 
 
 def test_thread_prescribed_slip_cannot_self_excite_at_half_speed(tmp_path, renderer):
@@ -1044,7 +1102,7 @@ def test_thread_prescribed_slip_cannot_self_excite_at_half_speed(tmp_path, rende
         assert obs.load_n_48k.max() == pytest.approx(.008/(.013*obs.contact_mu))
         # The first speed sample cannot create an inferred clamp spike.
         y = renderer.render_mono_48k(obs)[0].astype(float)
-        credit = np.repeat(power, SR//30)*GLOBAL_MIC_GAIN**2*physics.AIR_IMPEDANCE/(2*math.pi)
+        credit = np.repeat(power, SR//30)*GLOBAL_MIC_GAIN**2*AIR_IMPEDANCE/(2*math.pi)
         assert np.max(np.cumsum(y*y-credit)) <= 1.e-7
         return y
 
@@ -1103,12 +1161,12 @@ def test_keyway_loaded_rotation_without_driver_power_and_free_release(tmp_path, 
     ("mortise_lock", "brass_mortise_lock", "brass_mortise_lock", (.10, .03, .008), .03, 0.),
 ])
 def test_captive_contact_decays_within_50_ms(renderer, monkeypatch, joint, journal, stock, dims, mass, pitch):
-    driven_modes = layer3_renderer.driven_modes
+    driven_modes = distributed_contact.driven_modes
     def check_bank(drive, bank, sr):
         assert np.all(bank.rt60_s < .050)
         return driven_modes(drive, bank, sr)
 
-    monkeypatch.setattr(layer3_renderer, "driven_modes", check_bank)
+    monkeypatch.setattr(distributed_contact, "driven_modes", check_bank)
     obs = observation("wood", [])
     stop = SR//10
     slip = np.zeros(obs.n_samples)
@@ -1131,7 +1189,9 @@ def test_captive_contact_decays_within_50_ms(renderer, monkeypatch, joint, journ
 
 def articulation_capture(folder, materials, q, channels, settings, watts, packets, protocol=None):
     """A delivery-clock native capture and its matching runtime actuator config."""
-    from sensetwin.sensors.audio.pbr_engine.layer1_extractor import extract_scene_observation
+    from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
+        extract_scene_observation,
+    )
 
     folder.mkdir(exist_ok=True)
     t = np.arange(len(q))/30
@@ -1241,7 +1301,7 @@ def test_seated_release_is_finite_passive_and_prefix_exact(renderer, mode):
     at = round(event.time_s*SR)
     assert not y[:at].any() and np.count_nonzero(y) > 100
     assert 0.01 < max(abs(y)) < .65 and max(abs(np.diff(y))) < .5
-    radiated = np.sum(y.astype(float)**2)*2*math.pi/(SR*GLOBAL_MIC_GAIN**2*physics.AIR_IMPEDANCE)
+    radiated = np.sum(y.astype(float)**2)*2*math.pi/(SR*GLOBAL_MIC_GAIN**2*AIR_IMPEDANCE)
     assert radiated <= event.energy_j
     cut = at+7
     short = replace(obs, n_samples=cut, duration_s=cut/SR, power_w_48k=np.zeros(cut))
@@ -1281,7 +1341,7 @@ def test_cantilever_binds_effective_dashpot_once(tmp_path):
                                    dict(beam_dims_m=dims, beam_damping_ns_m=.03,
                                         coefficient_changes={"damping_scale":2.}))
         assert obs.beam_damping_ns_m == c
-        banks.append(physics.cantilever_bank(material("steel"), obs.beam_dims_m, dims[0],
+        banks.append(cantilever_bank(material("steel"), obs.beam_dims_m, dims[0],
                                              obs.mass_kg, obs.beam_damping_ns_m))
     np.testing.assert_array_equal(banks[0].frequency_hz,banks[1].frequency_hz)
     assert 49 < banks[1].frequency_hz[0] < 54

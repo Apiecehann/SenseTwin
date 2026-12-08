@@ -13,52 +13,52 @@ from .scene_join import (
     _stage_documents,
     _stage_geometry,
 )
-from .branches.a import (
+from .branches.contact.archive import (
     _stage_contact_archive,
     _stage_disc_spin,
     _stage_driver_window,
     _stage_rolling_curves,
 )
-from .branches.a_roll import _stage_rolling_motion
-from .branches.a_roll_planar import _stage_slide_kinematics
-from .branches.a_slide import _stage_ridge_impulses, _stage_slide_meter
-from .branches.a_final import _stage_rigid_finalize
-from .branches.b import _stage_branch_gates, _stage_event_document
-from .branches.b_events import _stage_event_packets
-from .branches.b_materials import _stage_impact_plan, _stage_impact_variants
-from .branches.c_joint import (
+from .branches.contact.rolling import _stage_rolling_motion
+from .branches.contact.planar_roll import _stage_slide_kinematics
+from .branches.contact.slide import _stage_ridge_impulses, _stage_slide_meter
+from .branches.contact.finalize import _stage_rigid_finalize
+from .branches.impact.gates import _stage_branch_gates, _stage_event_document
+from .branches.impact.packets import _stage_event_packets
+from .branches.impact.plan import _stage_impact_plan, _stage_impact_variants
+from .branches.joint.archive import (
     _stage_joint_archive,
     _stage_joint_channels,
     _stage_joint_mechanisms,
     _stage_joint_prelude,
 )
-from .branches.c_mech import (
+from .branches.joint.mechanisms import (
     _stage_cork_and_ratchet,
     _stage_joint_drives,
     _stage_tape_and_beam,
 )
-from .branches.c_final import _stage_plug_and_finalize
-from .branches.d import _stage_wood_spin
-from .branches.e import (
+from .branches.joint.latch import _stage_plug_and_finalize
+from .branches.wood_spin import _stage_wood_spin
+from .branches.granular_arrival.scene import (
     _stage_continuum_seed,
     _stage_granular_scene,
 )
-from .branches.e_budget import _stage_arrival_budget
-from .branches.e_flow import (
+from .branches.granular_arrival.budget import _stage_arrival_budget
+from .branches.granular_arrival.arrivals import (
     _stage_arrival_variants,
     _stage_granular_finalize,
     _stage_granular_submodes,
 )
-from .branches.f_setup import _stage_deform_prelude
-from .branches.f_cut import _stage_brittle_families
-from .branches.f_final import _stage_deform_finalize
-from .branches.f_soft import _stage_soft_families
-from .branches.g import _stage_fluid_channels
-from .branches.g_gate import _stage_fluid_gates
-from .branches.g_flow import _stage_fluid_body
-from .branches.g_shake import _stage_shake_and_slosh
-from .branches.g_vessel import _stage_vessel_geometry
-from .branches.g_pour import _stage_pour_and_stir
+from .branches.deformation.setup import _stage_deform_prelude
+from .branches.deformation.fracture import _stage_brittle_families
+from .branches.deformation.finish import _stage_deform_finalize
+from .branches.deformation.soft import _stage_soft_families
+from .branches.fluid.channels import _stage_fluid_channels
+from .branches.fluid.gate import _stage_fluid_gates
+from .branches.fluid.body import _stage_fluid_body
+from .branches.fluid.shake import _stage_shake_and_slosh
+from .branches.fluid.vessel import _stage_vessel_geometry
+from .branches.fluid.pour import _stage_pour_and_stir
 
 
 def _extract_scene(row, resources, duration_s, files, drv,

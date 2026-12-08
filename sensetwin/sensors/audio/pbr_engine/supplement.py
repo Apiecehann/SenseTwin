@@ -1,11 +1,12 @@
-"""Layer 4: Controlled WorldSonus Fluid Texture Supplement (v5.2 — Continuous Liquid Only, Discrete Slap/Impact/Droplet Ducking).
+"""Controlled WorldSonus fluid texture supplement.
 
-Follows GPT-6.2 Astra's v5.1 & v5.2 refinements:
-  - WorldSonus supplements ONLY continuous liquid turbulence/slosh/pour/disturbance (`obs.submerged_mask_48k`).
-  - Discrete water-entry bead slaps, entrained bubbles, withdrawal droplets, and container set-down impacts
-    are preserved 100% as crisp physical dry audio (neural supplement ducked around discrete events so energy is never double-counted!).
-  - Verified non-contact and all protected dry samples remain bit-exact identical to the physical input.
+The neural model supplements only continuous liquid turbulence, slosh, pour and
+disturbance. Discrete water-entry slaps, entrained bubbles, withdrawal droplets
+and container set-down impacts stay physical, and the supplement ducks around
+them so no energy is counted twice. Verified non-contact and protected dry
+samples stay bit-exact to the physical input.
 """
+
 from __future__ import annotations
 
 import numpy as np

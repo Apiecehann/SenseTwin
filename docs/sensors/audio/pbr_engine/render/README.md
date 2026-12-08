@@ -32,7 +32,7 @@ flowchart TD
 | File group | Owns |
 |---|---|
 | `renderer.py` | `PBRPhysicalRenderer`: construction, native ABI binding, validation and mechanism dispatch. |
-| `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. |
+| `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Inside `rigid/`, `contact.py` resolves contact inputs, `slide.py` builds the slide fields and their render, `finalize.py` closes the seam, rolling share, surfaces and rail, and `pulse.py` drives the native kernel. |
 | `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
 | `kernels/` | Modal, patch, friction, fluid, grain and deformation radiation kernels. |
 | `geometry.py`, `geometry_parts.py`, `helpers.py`, `constants.py` | Contact geometry resolution for declared and undeclared shapes, shared render helpers and microphone/captive constants. |
@@ -46,7 +46,7 @@ flowchart TD
 
 ## Incoming and outgoing connections
 
-Incoming: the public `layer3_renderer` facade and WorldSonus scripts. Outgoing: core, material, evidence, physics, native.
+Incoming: `sensetwin.sensors.audio` renderer constructors and WorldSonus scripts. Outgoing: core, material, evidence, physics, native.
 
 ## Documents
 

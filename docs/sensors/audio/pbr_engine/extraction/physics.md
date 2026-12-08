@@ -34,7 +34,7 @@ where \(v_{\mathrm{res}}\) is the recorder resolution. The corresponding normal 
 F_N=\min\left(\frac{P}{\mu\max(v,v_{\mathrm{res}})},mg\right).
 \]
 
-A measured `recorded_load_n`, clamp force or torque channel takes precedence; a torque is converted with \(F=T/(r\mu)\). These are the `normal_from_work` and thread paths in `branches/c_joint.py` and `c_joint_families.py`.
+A measured `recorded_load_n`, clamp force or torque channel takes precedence; a torque is converted with \(F=T/(r\mu)\). These are the `normal_from_work` and thread paths in `branches/joint/archive.py` and `branches/joint/families.py`.
 
 ## Keyway and detent work
 
@@ -78,7 +78,7 @@ and groups bridging fibres with spacing
 s=\pi\sqrt{2L\,r_q\,\tau},
 \]
 
-where \(r_q\) is the wood surface roughness and \(\tau\) the texture scale. A new bundle crossing releases the stored work not already metered. These are `_finish_porcelain_crush` and `_finish_wood_cleave` in `branches/f_cut.py`.
+where \(r_q\) is the wood surface roughness and \(\tau\) the texture scale. A new bundle crossing releases the stored work not already metered. These are `_finish_porcelain_crush` and `_finish_wood_cleave` in `branches/deformation/fracture.py`.
 
 ## Fluid entry
 
@@ -100,7 +100,7 @@ and the kinetic-energy share retained at that depth is \(e^{-2kz}\). The splash 
 T=2\pi\sqrt{\frac{R}{1.841g}},
 \]
 
-with the envelope \(e^{-t/(T/3)}\). These are `_finish_fluid_drop` and `_finish_surface_slap` in `branches/g_flow.py`.
+with the envelope \(e^{-t/(T/3)}\). These are `_finish_fluid_drop` and `_finish_surface_slap` in `branches/fluid/body.py`.
 
 ## Fluid gates
 

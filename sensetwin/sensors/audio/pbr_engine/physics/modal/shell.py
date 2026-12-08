@@ -1,4 +1,4 @@
-"""Shell for the layer2 physics package."""
+"""Shell modes and the shear patch."""
 from __future__ import annotations
 
 import math

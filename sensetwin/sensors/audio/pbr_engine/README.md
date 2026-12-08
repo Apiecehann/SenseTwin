@@ -17,7 +17,7 @@ The engine is organized by domain, not by historical layer number:
 
 Each domain may import only the domains below it. The dependency matrix, import-breadth budget and 300-line file limit are enforced by `tests/sensors/pbr_engine/test_architecture.py`.
 
-Every legacy module path (`layer1_extractor`, `layer2_principled`, `layer3_renderer`, `evidence_geometry`, `distributed_contact`, `presets`, `si_materials`, `usd_geometry`, `loaded_contact`, `granular_evidence`, `deformation_evidence`, `release_materials`, `geometry_warnings`, `sim_bridge`, `layer4_supplement`) remains importable as a root compatibility facade. Engine subpackages import concrete modules, never these facades.
+Every compatibility module path (`evidence_geometry`, `distributed_contact`, `presets`, `si_materials`, `usd_geometry`, `loaded_contact`, `granular_evidence`, `deformation_evidence`, `release_materials`, `geometry_warnings`, `sim_bridge`, `flow`) remains importable as a root facade. The extraction, physics and render surfaces are reached through their domain packages. Engine subpackages import concrete modules, never these facades.
 
 See [docs/sensors/audio/pbr_engine/README.md](../../../../docs/sensors/audio/pbr_engine/README.md) for the architecture diagram, dependency table and module documentation.
 
