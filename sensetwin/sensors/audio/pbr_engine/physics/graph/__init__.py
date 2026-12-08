@@ -8,6 +8,7 @@ from .model import ComponentModel
 from .plate_profile import PlateProfile
 from .presets import double_panel, guitar_body, sealed_box_lid
 from .scene_box import box_scene
+from .scene_vessel import vessel_scene
 from .scenes import flat_plate_scene, flat_table_scene
 from .spec import (
     AssemblySpec,
@@ -36,4 +37,5 @@ __all__ = [
     "flat_table_scene",
     "guitar_body",
     "sealed_box_lid",
+    "vessel_scene",
 ]

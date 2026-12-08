@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from .element_air import build_air
+from .element_air_column import build_air_column
+from .element_circular_plate import build_circular_plate
 from .element_duct import build_duct
 from .element_plate import build_plate
 from .element_shell import build_shell
@@ -13,6 +15,8 @@ _BUILDERS = {
     "shell": build_shell,
     "air_volume": build_air,
     "duct": build_duct,
+    "circular_plate": build_circular_plate,
+    "air_column": build_air_column,
 }
 
 

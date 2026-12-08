@@ -54,7 +54,7 @@ ROOT_EXPORTS = (
     "SIMaterialPrior", "PrincipledAcousticKnobs", "SI_MATERIALS",
     "resolve_si_material", "BodyGeometrySpec", "AssemblySpec",
     "compile_assembly", "ContactProfile", "PlateProfile",
-    "flat_plate_scene", "flat_table_scene", "box_scene",
+    "flat_plate_scene", "flat_table_scene", "box_scene", "vessel_scene",
 )
 
 

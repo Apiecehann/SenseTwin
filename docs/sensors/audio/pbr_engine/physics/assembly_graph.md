@@ -62,6 +62,8 @@ An element contributes generalized coordinates with a mass matrix, a stiffness m
 | `shell` | open-cylinder ring and axial wave families | point, ring |
 | `air_volume` | two low-frequency Ritz coordinates: piston and first axial half-wave | area or volume |
 | `duct` | one air-plug inertance for a neck or soundhole | area or volume |
+| `circular_plate` | two axisymmetric floor modes of a circular plate | point, area mean, ring |
+| `air_column` | cylindrical piston and first axial Ritz coordinates | area or volume |
 
 A port is explicitly typed. A point port is a single force/displacement channel, an area port is the area-weighted mean over a surface, and a ring port is a sampled circumference. A junction that needs a channel count it did not receive fails at compile time; it is never silently broadcast.
 

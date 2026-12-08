@@ -61,6 +61,20 @@ flowchart LR
 
 The panel edges are held by the rigid frame implied by the simply supported plate basis; the template does not model edge rotation or in-plane wall coupling. The cavity junction resolves one lumped cavity mode, not the higher axial or three-dimensional cavity modes. `box_scene` is a graph-native prototype: the legacy `closed_hollow_box` stays on the legacy path until a template reproduces its rendered pressure.
 
+## Open vessel
+
+`vessel_scene` builds an open cylinder from a `shell` wall, a `circular_plate` floor and an `air_column`. The floor is glued to the wall at the bottom ring; the floor's area mean is glued to the air column's piston, so the floor and cavity exchange volume velocity. The top is open and the air column keeps its axial Ritz coordinate.
+
+```mermaid
+flowchart LR
+  WALL["shell wall"] ==>|"glue: bottom ring"| FLOOR["circular floor"]
+  FLOOR ==>|"glue: area mean"| AIR{{"air column<br/>piston + axial"}}
+  AIR -.->|"open top"| TOP["radiation"]
+  FLOOR -.->|"point"| CONTACT["contact port"]
+```
+
+The model resolves the wall's ring/axial families, two axisymmetric floor modes and the air column's two Ritz coordinates. It does not resolve pressure loading on the wall or higher cavity modes, and the floor modes use polynomial axisymmetric trial shapes with the simply supported or clamped circular-plate eigenvalues. This is a graph-native vessel, not a legacy `open_cyl_vessel` parity claim.
+
 ## Migration rule
 
 A scene moves from the legacy path to the graph only after its template passes a rendered-pressure parity test against the legacy model. Until then the legacy path remains the fallback. When every scene has moved and the external audit passes, the legacy shape dispatch can be removed.

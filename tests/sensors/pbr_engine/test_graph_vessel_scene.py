@@ -1,0 +1,138 @@
+"""The open vessel scene: shell wall, circular floor and air column."""
+from __future__ import annotations
+
+import math
+from dataclasses import replace
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE
+from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
+    resolve_si_material,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.graph import (
+    compile_assembly,
+    vessel_scene,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.graph.elements import (
+    build_component,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.graph.reduce import (
+    solve_modes,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
+    _plate_scale,
+)
+from sensetwin.sensors.audio.pbr_engine.render.rigid.pulse import (
+    RigidPulseMixin,
+)
+
+
+def _event():
+    return SimpleNamespace(
+        time_s=0.005, energy_j=0.01, v_impact_m_s=1.0, tau_c_s=0.0003
+    )
+
+
+def test_vessel_scene_builds_wall_floor_and_air():
+    spec = vessel_scene()
+    assert spec.name == "open_vessel"
+    assert [element.kind for element in spec.elements] == [
+        "shell", "circular_plate", "air_column",
+    ]
+    assert [junction.kind for junction in spec.junctions] == [
+        "glue", "glue",
+    ]
+    assert spec.contact_ports == ("floor.p0",)
+
+
+def test_vessel_scene_floor_mode_matches_the_circular_plate():
+    mat = resolve_si_material("hardwood")
+    radius, thickness = 0.08, 0.003
+    expected = (4.98 * _plate_scale(mat, thickness)
+                / (2.0 * math.pi * radius * radius))
+    bank = compile_assembly(vessel_scene()).bank
+    nearest = float(bank.frequency_hz[
+        np.argmin(np.abs(bank.frequency_hz - expected))
+    ])
+    assert nearest == pytest.approx(expected, rel=5.0e-2)
+
+
+def test_vessel_scene_clamped_floor_uses_the_clamped_eigenvalue():
+    mat = resolve_si_material("hardwood")
+    radius, thickness = 0.08, 0.003
+    expected = (10.22 * _plate_scale(mat, thickness)
+                / (2.0 * math.pi * radius * radius))
+    floor = vessel_scene(floor_boundary="clamped").elements[1]
+    modes = solve_modes(
+        build_component(floor).M, build_component(floor).K, np.eye(2)
+    )
+    nearest = float(modes.frequency_hz[
+        np.argmin(np.abs(modes.frequency_hz - expected))
+    ])
+    assert nearest == pytest.approx(expected, rel=1.0e-12)
+
+
+def test_vessel_scene_rejects_an_unsupported_floor_boundary():
+    with pytest.raises(ValueError):
+        compile_assembly(vessel_scene(floor_boundary="free"))
+
+
+def test_vessel_scene_air_glue_removes_one_cavity_coordinate():
+    base = vessel_scene()
+    open_air = replace(base, junctions=(base.junctions[0],))
+    sealed = compile_assembly(base).bank
+    open_bank = compile_assembly(open_air).bank
+    assert sealed.frequency_hz.size == open_bank.frequency_hz.size - 1
+    assert sealed.frequency_hz[0] > open_bank.frequency_hz[0]
+
+
+def test_vessel_scene_air_column_is_a_positive_two_mode_element():
+    air = vessel_scene().elements[2]
+    component = build_component(air)
+    modes = solve_modes(component.M, component.K, np.eye(2))
+    assert np.all(modes.frequency_hz > 0.0)
+    assert np.all(np.isfinite(modes.frequency_hz))
+
+
+def test_vessel_scene_is_passive_and_radiates():
+    bank = compile_assembly(vessel_scene()).bank
+    gamma = np.log(1000.0) / bank.rt60_s
+    damping = 2.0 * bank.mass_kg * gamma
+    radiated = 4.0 * np.pi * bank.gain_rad ** 2 / AIR_IMPEDANCE
+    assert float(np.sum(radiated)) <= float(np.sum(damping))
+    assert np.all(radiated <= damping)
+    assert np.all(bank.rt60_s > 0.0)
+
+
+def test_vessel_scene_renders_finite_pressure():
+    mat = resolve_si_material("hardwood")
+    bank = compile_assembly(vessel_scene()).bank
+    audio = RigidPulseMixin._render_modal_impacts(
+        bank, [_event()], 4800, 0.05, mat, mat
+    )
+    assert np.all(np.isfinite(audio))
+    assert float(np.max(np.abs(audio))) > 0.0
+
+
+def test_vessel_scene_port_mobility_is_reciprocal():
+    spec = vessel_scene(points=((0.0, 0.0, 0.0), (0.03, 0.02, 0.0)))
+    bank = compile_assembly(spec).bank
+    omega = 2.0 * np.pi * 600.0
+    omega_k = 2.0 * np.pi * bank.frequency_hz
+    denominator = (omega_k ** 2 - omega ** 2
+                   + 1j * bank.loss_eta * omega_k * omega)
+    mobility = (bank.per_event_pickup_gains
+                * (1.0 / denominator)) @ bank.per_event_pickup_gains.T
+    scale = max(abs(mobility[0, 1]), abs(mobility[1, 0]))
+    assert abs(mobility[0, 1] - mobility[1, 0]) <= 1.0e-9 * max(
+        scale, 1.0
+    )
+
+
+@pytest.mark.parametrize("name", ["radius_m", "height_m", "thickness_m"])
+def test_vessel_scene_rejects_non_positive_dimensions(name):
+    with pytest.raises(ValueError):
+        vessel_scene(**{name: 0.0})

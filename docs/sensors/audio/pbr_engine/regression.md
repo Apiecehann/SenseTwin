@@ -25,6 +25,8 @@ The support and contact junctions are tested by property and limit cases in `tes
 
 The closed-box prototype in `test_graph_box_scene.py` checks six-panel topology, cavity/spectrum coupling, the fluid inertance against a two-panel formula, passivity, finite rendered pressure, edge-loss decay, and that its physical area ports and radiation are not rescaled by the legacy single-plate pressure calibration. It is not a legacy parity gate; `closed_hollow_box` remains on the legacy path.
 
+The open-vessel prototype in `test_graph_vessel_scene.py` checks wall/floor/air topology, the circular floor mode against the simply supported circular-plate eigenvalue, the air-glue constraint removing one cavity coordinate, passivity, finite rendered pressure and port reciprocity. It is likewise a graph-native object, not a legacy `open_cyl_vessel` parity gate.
+
 ## Running the checks
 
 ```bash
