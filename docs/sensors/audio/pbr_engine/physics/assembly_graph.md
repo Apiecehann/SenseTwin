@@ -61,10 +61,13 @@ An element contributes generalized coordinates with a mass matrix, a stiffness m
 | `plate` | Kirchhoff bending modes; rectangular or circular planform | point, area mean, ring |
 | `shell` | open-cylinder ring and axial wave families | point, ring |
 | `cap` | spherical-cap shell: lip ring, axial and axisymmetric cap families | point, ring |
+| `solid` | bulk modes of a block (orthotropic standing modes plus a statistical Weyl branch) or a sphere (spheroidal family) | point, area mean |
 | `air_volume` | two low-frequency Ritz coordinates: piston and first axial half-wave, using an equivalent area and height | area or volume |
 | `duct` | one air-plug inertance for a neck or soundhole | area or volume |
 
 A port is explicitly typed. A point port is a single force/displacement channel, an area port is the area-weighted mean over a surface, and a ring port is a sampled circumference. A junction that needs a channel count it did not receive fails at compile time; it is never silently broadcast.
+
+A solid's bulk basis follows its geometry: a rectangular block and a sphere have different eigenfamilies, so `solid_basis` chooses `block` or `sphere` and is not a new element kind. A solid port is a lumped drive: every bulk mode is excited equally because the legacy model resolves no mode shape. A cylinder would add a basis only if its own eigenfamily enters; the legacy `solid_cylinder` is a rod model and stays outside this element.
 
 ### Plate calibration is scene data
 

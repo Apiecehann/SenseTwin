@@ -24,6 +24,7 @@ _ELEMENT_PORT_KINDS = {
     "plate": frozenset({"point", "area", "ring"}),
     "shell": frozenset({"point", "ring"}),
     "cap": frozenset({"point", "ring"}),
+    "solid": frozenset({"point", "area"}),
     "air_volume": frozenset({"area", "volume"}),
     "duct": frozenset({"area", "volume"}),
 }
@@ -114,6 +115,15 @@ def _validate_element_geometry(element: ElementSpec) -> None:
     if element.planform != "rectangular" and element.kind != "plate":
         raise AssemblySpecError(
             f"element {element.id!r}: only a plate has a planform"
+        )
+    if element.solid_basis not in {"block", "sphere"}:
+        raise AssemblySpecError(
+            f"element {element.id!r}: unknown solid basis "
+            f"{element.solid_basis!r}"
+        )
+    if element.solid_basis != "block" and element.kind != "solid":
+        raise AssemblySpecError(
+            f"element {element.id!r}: only a solid has a solid basis"
         )
 
 

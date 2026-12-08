@@ -55,7 +55,7 @@ ROOT_EXPORTS = (
     "resolve_si_material", "BodyGeometrySpec", "AssemblySpec",
     "compile_assembly", "ContactProfile", "PlateProfile",
     "flat_plate_scene", "flat_table_scene", "box_scene", "vessel_scene",
-    "bowl_scene",
+    "bowl_scene", "solid_block_scene", "solid_sphere_scene",
 )
 
 

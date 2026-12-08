@@ -8,7 +8,7 @@ from .plate_profile import PlateProfile
 
 
 ELEMENT_KINDS = frozenset(
-    {"plate", "shell", "cap", "air_volume", "duct"}
+    {"plate", "shell", "cap", "solid", "air_volume", "duct"}
 )
 JUNCTION_KINDS = frozenset(
     {"glue", "ground", "spring", "fluid", "support", "contact"}
@@ -49,6 +49,7 @@ class ElementSpec:
     max_modes: int = 12
     profile: PlateProfile | None = None
     planform: str = "rectangular"
+    solid_basis: str = "block"
 
 
 @dataclass(frozen=True)
