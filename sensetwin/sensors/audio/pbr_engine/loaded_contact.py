@@ -6,13 +6,13 @@ import numpy as np
 from scipy.linalg import expm
 from .layer2_principled import C_AIR, RHO_AIR
 
-from .loaded.kernels import (
+from .physics.loaded.kernels import (
     _state_step,
     _tukey_antiderivative,
     _reconstruct_residual_pulse,
     _disk_delay_kernel,
 )
-from .loaded.receiver import held_receiver
+from .physics.loaded.receiver import held_receiver
 
 __all__ = [
     "_state_step",

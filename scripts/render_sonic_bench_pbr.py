@@ -82,7 +82,7 @@ def verify_zero_cheating_invariants(engine_dir: Path | None = None) -> None:
     target_dir = Path(engine_dir) if engine_dir is not None else ENGINE_ROOT
     tid_re = re.compile(r"(?<![A-Za-z0-9_])P[1-7][_/][0-9]{2}(?![0-9])")
     var_re = re.compile(r"^[A-D]$")
-    for py in sorted(target_dir.glob("*.py")):
+    for py in sorted(target_dir.rglob("*.py")):
         txt = py.read_text(encoding="utf-8")
         m1 = tid_re.findall(txt)
         if m1:

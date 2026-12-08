@@ -1,7 +1,7 @@
 """Compatibility facade for the SI material package."""
 from __future__ import annotations
 
-from .si.knobs import (
+from .material.si.knobs import (
     _KNOB_LOG_RANGES,
     _KNOB_NAMES,
     _OPTIONAL_POS_FLOOR,
@@ -19,10 +19,15 @@ from .si.knobs import (
     _CATEGORY_ETA_EXP,
     _CATEGORY_STRIP,
 )
-from .si.knob_types import PrincipledAcousticKnobs
-from .si.prior_knobs import SIMaterialKnobsMixin
-from .si.prior import SIMaterialPrior
-from .si.catalog import _prior, SI_MATERIALS, _ALIASES, resolve_si_material
+from .material.si.knob_types import PrincipledAcousticKnobs
+from .material.si.prior_knobs import SIMaterialKnobsMixin
+from .material.si.prior import SIMaterialPrior
+from .material.si.catalog import (
+    _prior,
+    SI_MATERIALS,
+    _ALIASES,
+    resolve_si_material,
+)
 
 __all__ = [
     "PrincipledAcousticKnobs",

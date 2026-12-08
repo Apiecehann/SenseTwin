@@ -5,46 +5,57 @@ from dataclasses import replace
 import math
 import numpy as np
 from scipy.signal import butter, lfilter, sos2zpk, sosfilt
-from .layer2_principled import AIR_IMPEDANCE, C_AIR, hertz_duration, panel_radiation, reduced_modulus, plate_work_fraction
+from .layer2_principled import (
+    AIR_IMPEDANCE,
+    C_AIR,
+    hertz_duration,
+    panel_radiation,
+    reduced_modulus,
+    plate_work_fraction,
+)
 from .si_materials import resolve_si_material
 
-from .contact.modes import (
+from .render.kernels.modes import (
     band_filter,
     modal_kernel,
     modal_overlap_factor,
     traction_modes,
     driven_modes,
 )
-from .contact.patches import (
+from .render.kernels.patches import (
     asperity_excitation,
     patch_excitation,
     spatial_renewal,
     patch_traction,
     joint_panel_pressure,
 )
-from .contact.fluid import (
+from .render.kernels.fluid import (
     entrained_bubbles,
     air_column_noise,
     surface_bubbles,
     film_drain,
     liquid_entry,
 )
-from .contact.soft import (
+from .render.kernels.soft import (
     compliant_rubbing,
     limit_deformation_work,
     sheet_gauge,
     _pulse_train,
     deforming_pressure,
 )
-from .contact.deform import flexural_release, shell_buckling, _sheet_kernel
-from .contact.grains import (
+from .render.kernels.deform import (
+    flexural_release,
+    shell_buckling,
+    _sheet_kernel,
+)
+from .render.kernels.grains import (
     render_avalanche,
     grain_response,
     _bed_compression,
     _bed_scatter,
 )
-from .contact.tracks import _resolved_grain_tracks, grain_impacts
-from .contact.grain_render import render_grains
+from .render.kernels.tracks import _resolved_grain_tracks, grain_impacts
+from .render.kernels.grain_render import render_grains
 
 __all__ = [
     "band_filter",

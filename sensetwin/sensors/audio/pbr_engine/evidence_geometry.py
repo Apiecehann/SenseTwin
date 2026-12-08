@@ -12,11 +12,7 @@ from .evidence.vessels import (
     funnel_head,
     bearing_radius,
 )
-from .evidence.bodies import (
-    body_geometry,
-    rigid_fields,
-    rail_fixture_fields,
-)
+from .evidence.bodies import body_geometry, rigid_fields, rail_fixture_fields
 from .evidence.materials import (
     _json_document_bytes,
     config_document,

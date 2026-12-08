@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import math
 import re
-from ..geometry_warnings import (audit_declared_shape, declare_shape,
-                                 record_geometry_audit)
+from .warnings import (
+    audit_declared_shape,
+    declare_shape,
+    record_geometry_audit,
+)
 from ..si_materials import resolve_si_material
 
 from .assets import _infer_solid_mass_kg, _modal_dims_for_shape

@@ -259,7 +259,7 @@ def test_grain_delivery_ceiling_at_both_rates(renderer,monkeypatch):
     drive = np.zeros(SR)
     drive[SR//4:SR//2] = .2
     monkeypatch.setattr(
-        "sensetwin.sensors.audio.pbr_engine.layer3.granular.render_grains",
+        "sensetwin.sensors.audio.pbr_engine.render.granular.render_grains",
         lambda *_:(drive,np.zeros(SR),{}),
     )
     quiet,_ = renderer.render_mono_48k(obs)

@@ -1,8 +1,8 @@
 """Compatibility facade for the layer2 physics package."""
-from .layer2.bank import ModalBank
-from .layer2.body import BodyGeometrySpec, _body_material
-from .layer2.body_compiler import compile_body_resonator
-from .layer2.common import (
+from .physics.bank import ModalBank
+from .physics.bodies import BodyGeometrySpec, _body_material
+from .physics.body import compile_body_resonator
+from .physics.common import (
     AIR_IMPEDANCE,
     AUDIO_BAND_HZ,
     C_AIR,
@@ -11,7 +11,7 @@ from .layer2.common import (
     SHAPES,
     SHELLS,
 )
-from .layer2.contact import (
+from .physics.contact import (
     ContactLaw,
     _contact_radius,
     _hc_b_from_restitution,
@@ -21,7 +21,7 @@ from .layer2.contact import (
     hertz_duration,
     reduced_modulus,
 )
-from .layer2.impact import (
+from .physics.impact import (
     CompiledContact,
     CompiledImpactPlan,
     ImpactEvent,
@@ -33,7 +33,7 @@ from .layer2.impact import (
     _volume_radiators,
     compile_two_body_impact_plan,
 )
-from .layer2.modal.plate import (
+from .physics.modal.plate import (
     _block_frequencies,
     _lid_modal_mass,
     _loaded_cushion_modes,
@@ -49,9 +49,9 @@ from .layer2.modal.plate import (
     cantilever_bank,
     plate_work_fraction,
 )
-from .layer2.modal.rail import _rail_resonator, _wall_resonator
-from .layer2.modal.shell import _shell_modes, _shear_patch
-from .layer2.slide import (
+from .physics.modal.rail import _rail_resonator, _wall_resonator
+from .physics.modal.shell import _shell_modes, _shear_patch
+from .physics.slide import (
     CompiledSlidePlan,
     _panel_radiation_efficiency,
     _slide_plate_efficiency,

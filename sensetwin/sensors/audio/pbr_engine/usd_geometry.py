@@ -8,7 +8,7 @@ import re
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from .usd.usda_regex import (
+from .evidence.usd.usda_regex import (
     _NUMBER,
     _NUMBER_RE,
     _USDA_LIT_OR_COMMENT,
@@ -21,23 +21,23 @@ from .usd.usda_regex import (
     _BAD_NUM_SEQ,
     _OP_NAME_RE,
 )
-from .usd.usda_text import _mask_usda, numbers, _is_ident_char, attr
-from .usd.usda_blocks import (
+from .evidence.usd.usda_text import _mask_usda, numbers, _is_ident_char, attr
+from .evidence.usd.usda_blocks import (
     _find_bracket_span,
     _parse_variant_selections,
     _parse_usda_tree,
 )
-from .usd.usda_xform import (
+from .evidence.usd.usda_xform import (
     _extract_xform_ops,
     _transform,
     _read_axis_token,
 )
-from .usd.usda_bounds import (
+from .evidence.usd.usda_bounds import (
     _points,
     _primitive_world_bounds,
     component_geometry,
 )
-from .usd.usda_read import read_asset, _read
+from .evidence.usd.usda_read import read_asset, _read
 
 __all__ = [
     "_NUMBER",

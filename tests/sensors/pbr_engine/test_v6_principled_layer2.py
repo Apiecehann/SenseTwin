@@ -137,7 +137,7 @@ def high_fraction(signal, hz):
 
 
 def test_no_scene_ids_or_variant_letter_decisions():
-    for path in (ENGINE_DIR).glob("*.py"):
+    for path in (ENGINE_DIR).rglob("*.py"):
         source = path.read_text(encoding="utf-8")
         assert not re.search(r"\bP[1-7][_/][0-9]{2}\b", source), path
         for node in ast.walk(ast.parse(source)):
@@ -157,8 +157,8 @@ def test_unified_dispatch_calibration_and_native_contract():
                     and any(getattr(key, "value", "") == "elastic_bounce" for key in d.keys))
     routes = {key.value: val.attr for key, val in zip(dispatch.keys, dispatch.values)}
     assert {routes[x[0]] for x in MECHANISMS.values()} == {"_render_principled_rigid_contact"}
-    from sensetwin.sensors.audio.pbr_engine.layer3 import (
-        rigid_contact, rigid_contact_tail)
+    from sensetwin.sensors.audio.pbr_engine.render.rigid import (
+        contact as rigid_contact, tail as rigid_contact_tail)
     stages = (
         cls._render_principled_rigid_contact,
         rigid_contact._stage_contact_inputs,
@@ -169,13 +169,15 @@ def test_unified_dispatch_calibration_and_native_contract():
     )
     src = "\n".join(inspect.getsource(part) for part in stages)
     assert src.count("GLOBAL_MIC_GAIN") == 1 and "mic_gain=" not in src and "tanh" not in src
-    for filename in ("si_materials.py", "layer2_principled.py"):
-        src = (ENGINE_DIR/filename).read_text(encoding="utf-8")
-        assert not any(kind in src for kind, _, _ in MECHANISMS.values())
+    catalog = (ENGINE_DIR / "material" / "si" / "catalog.py").read_text(
+        encoding="utf-8")
+    assert not any(kind in catalog for kind, _, _ in MECHANISMS.values())
+    for path in (ENGINE_DIR / "physics").rglob("*.py"):
+        src = path.read_text(encoding="utf-8")
         for node in ast.walk(ast.parse(src)):
             if isinstance(node, (ast.List, ast.Tuple)) and len(node.elts) >= 3:
                 assert not all(isinstance(v, ast.Constant) and isinstance(v.value, (float, int))
-                               and v.value >= 30 for v in node.elts), "literal Hz bank"
+                               and v.value >= 30 for v in node.elts), path
     exports = (ENGINE_DIR/"native/principled_exports.cpp").read_text(
         encoding="utf-8")
     parameters = re.search(
