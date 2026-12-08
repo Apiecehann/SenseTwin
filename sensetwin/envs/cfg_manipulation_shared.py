@@ -149,7 +149,7 @@ class ManipulationPostInit:
         # camera renders with, and each entry states its own or falls back on the block's, so the two this tier carries
         # can be live in one run at once: a re-lens is a statement only a tracer that is *handed* the entry's rays can
         # honour, and the tracer's appearance is written into a model the RTX backend does not have. Each is refused with
-        # the camera and the backend that cannot honour it rather than drawn and ignored (docs/sensors_and_calibration.md).
+        # the camera and the backend that cannot honour it rather than drawn and ignored (docs/sensors/README.md).
         # The block's own default is resolved first, so a name this tier does not carry is refused whether or not a
         # camera reads it; each camera's own name is resolved with it, and one that states a name the tier does not know
         # is refused by :meth:`SensorsCfg.backend_of` with the camera in the message.
@@ -160,7 +160,7 @@ class ManipulationPostInit:
                 f"the sensor block states a lens no camera's backend of this run can honour: {'; '.join(unhonoured)}. "
                 f"A lens this run asks for would never be drawn: it reaches a backend as the rays it is handed, or as "
                 f"the pixels it draws through a covering pinhole which this tier resamples back into the entry's lens "
-                f"(docs/sensors_and_calibration.md); the backend named above takes neither, because a lens told to it as a "
+                f"(docs/sensors/README.md); the backend named above takes neither, because a lens told to it as a "
                 f"projection schema on the camera prim is what no RTX path on this machine accepts. "
                 f"Drop it, or render that camera with {RENDERER_NEWTON_WARP!r} or {RENDERER_OVRTX!r}"
             )

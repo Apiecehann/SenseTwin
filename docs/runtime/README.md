@@ -16,4 +16,6 @@ Runtime returns process exit codes, run directories, episode metrics, terminal s
 
 Read [runner.md](runner.md) for the execution-engine split.
 
+Read [cli.md](cli.md) for the command-line surface: entry points, the flag groups that carry a design decision, the shared sensor flags, and the precedence between a flag and a recorded sensor block.
+
 See [profiling.md](profiling.md) for host and CUDA stage timing.

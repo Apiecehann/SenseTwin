@@ -1,15 +1,26 @@
 import json
 import math
 from collections import Counter
+from dataclasses import replace
 
 import numpy as np
 import pytest
 
 from sensetwin.sensors.audio.pbr_engine.distributed_contact import render_grains
 from sensetwin.sensors.audio.pbr_engine.granular_evidence import _discharge, solver_contacts
-from sensetwin.sensors.audio.pbr_engine.layer1_extractor import CausalSceneObservation, SR, extract_scene_observation
-from sensetwin.sensors.audio.pbr_engine.layer2_principled import AIR_IMPEDANCE
-from sensetwin.sensors.audio.pbr_engine.layer3_renderer import GLOBAL_MIC_GAIN, PBRPhysicalRenderer
+from sensetwin.sensors.audio.pbr_engine.core.observation import (
+    CausalSceneObservation,
+    DiscreteStrikeEvent,
+)
+from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
+from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
+    extract_scene_observation,
+)
+from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE
+from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
+from sensetwin.sensors.audio.pbr_engine.render.renderer import (
+    PBRPhysicalRenderer,
+)
 
 
 def fixture(material="stone", radius=.008, source=160, bed=0):
@@ -55,7 +66,12 @@ def energy(x):
     return np.sum(x.astype(float)**2)
 
 
-def test_repose_holds_first_grain_then_drains_only_exposed_inventory():
+def _centroid(x):
+    f = np.fft.rfftfreq(len(x), 1/SR)
+    return np.average(f, weights=abs(np.fft.rfft(x))**2)
+
+
+def test_discharge_releases_only_exposed_inventory():
     t = np.arange(180)/60.
     repose = math.atan(.5)
     angle = np.where(t < 1., repose-.001, np.where(t < 2., repose+.35, 2.5))
@@ -66,22 +82,35 @@ def test_repose_holds_first_grain_then_drains_only_exposed_inventory():
     assert np.all(count >= 0)
 
 
-def test_coarse_landing_inventory_and_hertz_impulses():
+def _coarse_landing():
     data = fixture()
     data["watts"][60:65] = 1.     # compressed DEM landing frames
-    o = solve(data)
+    return solve(data)
+
+
+def test_coarse_landing_conserves_grain_inventory():
+    o = _coarse_landing()
     counts = Counter(e.event_role for e in o.events)
-    assert counts["dry_chute_grain"] == counts["grain"] + counts["grain_pair"] == 160
+    assert counts["dry_chute_grain"] == counts["grain"] + counts["grain_pair"]
+    assert counts["dry_chute_grain"] == 160
     assert counts["grain"] and counts["grain_pair"]
     direct = [e for e in o.events if e.event_role == "grain"]
     assert np.ptp([e.time_s for e in direct]) > .6
-    assert all(e.energy_j == pytest.approx(.5*o.grain_mass_kg*e.v_impact_m_s**2) for e in direct)
     bed, pulses, _ = render_grains(o, SR, GLOBAL_MIC_GAIN)
-    assert not np.any(bed) and np.count_nonzero(pulses) < .5*len(pulses)
+    assert not np.any(bed)
+    assert np.count_nonzero(pulses) < .5*len(pulses)
     render(o)
 
 
-def test_arrival_root_joins_by_video_before_driver_and_preserves_empty_bins(tmp_path):
+def test_grain_impulse_energy_is_kinetic():
+    o = _coarse_landing()
+    direct = [e for e in o.events if e.event_role == "grain"]
+    for e in direct:
+        kinetic = .5*o.grain_mass_kg*e.v_impact_m_s**2
+        assert e.energy_j == pytest.approx(kinetic)
+
+
+def test_arrival_root_spends_only_matched_video_work(tmp_path):
     data = fixture("sand", .00045, 50000, 100000)
     t = data["times"]
     power = data["watts"]
@@ -110,48 +139,83 @@ def test_arrival_root_joins_by_video_before_driver_and_preserves_empty_bins(tmp_
     np.testing.assert_array_equal(render(extract_scene_observation(r, res, .8113)), y[:round(.8113*SR)])
 
 
-def test_funnel_wall_precedes_spout_and_stops_when_exposed_wedge_drains():
+def _funnel_data():
     data = fixture("rice", .00069, 40000)
     data["watts"][57:65] = .035
-    o = solve(data, funnel=True)
-    assert np.any(o.aux_power_w_48k[:SR]) and not np.any(o.power_w_48k[:SR])
-    assert min(e.time_s for e in o.events if e.event_role == "rim_packet") < np.flatnonzero(o.aux_power_w_48k)[0]/SR
-    y = render(o)
-    assert energy(y[SR//2:SR]) > 0 and energy(y[round(1.8*SR):2*SR]) > 0
+    return data
+
+
+def test_funnel_wall_precedes_spout():
+    o = solve(_funnel_data(), funnel=True)
+    assert np.any(o.aux_power_w_48k[:SR])
+    assert not np.any(o.power_w_48k[:SR])
+    rim = min(e.time_s for e in o.events if e.event_role == "rim_packet")
+    assert rim < np.flatnonzero(o.aux_power_w_48k)[0]/SR
+
+
+def test_funnel_flow_stops_when_wedge_drains():
+    data = _funnel_data()
+    y = render(solve(data, funnel=True))
+    assert energy(y[SR//2:SR]) > 0
+    assert energy(y[round(1.8*SR):2*SR]) > 0
     assert max(abs(y[round(1.40*SR):round(1.5*SR)])) < 1.e-7
     data["row"]["variant_prompt"] = "Pale polymer funnel"
     other = render(solve(data, funnel=True))
     assert np.corrcoef(y[:SR], other[:SR])[0, 1] < .95
 
 
-def test_bead_entries_and_submerged_contacts_have_separate_times_and_materials():
+def _bead_data(water):
     data = fixture("bead", .006, 200)
-    dry = solve(data)
-    data["scene"]["water_coupling"] = True
-    wet = solve(data)
-    roles = Counter(e.event_role for e in wet.events)
-    assert roles["dry_chute_grain"] == roles["water_slap"] == roles["submerged_floor"] == 200
+    data["scene"]["water_coupling"] = water
+    return data
+
+
+def _role_time(obs, role):
+    return next(e.time_s for e in obs.events if e.event_role == role)
+
+
+def test_wet_bead_entry_orders_contacts():
+    dry = solve(_bead_data(False))
+    wet = solve(_bead_data(True))
+    names = ("dry_chute_grain", "water_slap", "submerged_floor")
+    counts = Counter(e.event_role for e in wet.events)
+    assert [counts[name] for name in names] == [200, 200, 200]
     assert "water_slap" not in {e.event_role for e in dry.events}
-    first = lambda role: next(e.time_s for e in wet.events if e.event_role == role)
-    assert first("dry_chute_grain") < first("water_slap") < first("submerged_floor")
-    y = render(wet)
+    assert _role_time(wet, "dry_chute_grain") < _role_time(wet, "water_slap")
+    assert _role_time(wet, "water_slap") < _role_time(wet, "submerged_floor")
+
+
+def test_bead_variant_sets_frosted_glass():
+    data = _bead_data(True)
+    y = render(solve(data))
     data["row"]["variant_prompt"] = "Frosted glass beads"
     glass = solve(data)
     assert glass.primary_material == "frosted_glass"
     assert np.corrcoef(y, render(glass))[0, 1] < .95
 
 
-def test_static_gripper_rejects_settling_but_accepts_immediate_release():
+def _gripper_over_bed():
     data = fixture(source=0, bed=600)
     data["channels"] += [("impact", ("steel block", "gravel"))]
     data["joules"][[1, 45]] = [5.e-5, .003]
     data["watts"][[1, 45]] = [.003, .08]
+    return data
+
+
+def test_static_gripper_rejects_settling_impact():
+    data = _gripper_over_bed()
     for s in data["samples"][42:]:
         s["width"] = .04
     y = render(solve(data))
-    assert not np.any(y[:SR]) and max(abs(y[SR:])) > .01
+    assert not np.any(y[:SR])
+    assert max(abs(y[SR:])) > .01
     spectrum = abs(np.fft.rfft(y))**2
-    assert spectrum[np.fft.rfftfreq(len(y), 1/SR) < 6000].sum() > .5*spectrum.sum()
+    freqs = np.fft.rfftfreq(len(y), 1/SR)
+    assert spectrum[freqs < 6000].sum() > .5*spectrum.sum()
+
+
+def test_static_gripper_sounds_on_immediate_release():
+    data = _gripper_over_bed()
     for s in data["samples"][1:]:
         s["width"] = .04
     assert np.any(render(solve(data))[:SR])
@@ -177,7 +241,7 @@ def test_unloaded_scoop_tip_spends_only_landing_work():
     assert np.corrcoef(render(solve(data))[:SR], y[:SR])[0, 1] < .95
 
 
-def test_returning_empty_cup_can_hover_after_audible_pour():
+def _poured_cup():
     data = fixture("sunflower", .007)
     data["metadata"] = {"declared_physical_parameters": {"has_cup": True}}
     data["channels"].append(("impact", ("cup", "table")))
@@ -187,57 +251,102 @@ def test_returning_empty_cup_can_hover_after_audible_pour():
     for s in data["samples"][-6:]:
         s["rotation"] = np.eye(3).tolist()
         s["contact"][2] = .11
-    hover = solve(data)
+    return data
+
+
+def test_empty_cup_hover_omits_set_down():
+    hover = solve(_poured_cup())
     assert any(e.time_s < .2 for e in hover.events)
     assert any(e.event_role == "grain" for e in hover.events)
     assert not np.any(render(hover)[round(2.05*SR):])
+
+
+def test_empty_cup_return_sets_down_once():
+    data = _poured_cup()
     for s in data["samples"][-6:]:
         s["contact"][2] = .07
     returned = solve(data)
     assert sum(e.event_role == "set_down" for e in returned.events) == 1
 
 
-def test_loaded_rake_uses_head_material_and_stays_quiet_above_bed():
+def _loaded_rake():
     data = fixture(source=0, bed=700)
     for i, s in enumerate(data["samples"]):
         s["contact"][2] = .15 if 10 <= i < 25 else .29
         s["rotation"] = np.eye(3).tolist()
     data["watts"][[1, 11, 12]] = [.003, .08, .10]
+    return data
+
+
+def test_loaded_rake_stays_quiet_above_bed():
+    y = render(solve(_loaded_rake()))
+    assert not np.any(y[:SR//4])
+
+
+def test_loaded_rake_head_material_changes_tone():
+    data = _loaded_rake()
     metal = render(solve(data))
-    assert not np.any(metal[:SR//4])
     data["row"]["variant_prompt"] = "Wooden rake head"
     wooden = render(solve(data))
     assert np.corrcoef(metal, wooden)[0, 1] < .95
 
 
-def test_canonical_object_finish_survives_removed_release_captions():
+def test_canonical_finish_needs_no_release_captions():
     data = fixture("bead", .006)
     data["scene"]["description"] = "磨砂玻璃珠的外观对照"
     assert solve(data).primary_material == "frosted_glass"
 
 
-@pytest.mark.parametrize("closed", [False, True])
-def test_material_changes_spectrum_of_tray_and_closed_cup(closed):
-    data = fixture("chickpea" if closed else "bead", .006, source=300 if closed else 0, bed=0 if closed else 300)
-    data["channels"] = [("granular", ("cup wall",) if closed else ("tray", "bead"))]
+def _tray_bead():
+    data = fixture("bead", .006, source=0, bed=300)
+    data["channels"] = [("granular", ("tray", "bead"))]
     data["watts"][10:50] = .012
+    return data, "Wooden beads", lambda o: o.primary_material
+
+
+def _closed_cup():
+    data = fixture("chickpea", .006, source=300, bed=0)
+    data["channels"] = [("granular", ("cup wall",))]
+    data["watts"][10:50] = .012
+    return data, "Polymer cup", lambda o: o.source_body_material
+
+
+@pytest.mark.parametrize("build", [_tray_bead, _closed_cup],
+                         ids=["tray-bead", "closed-cup"])
+def test_material_change_lowers_grain_centroid(build):
+    data, variant, material_of = build()
     y = render(solve(data))
-    data["row"]["variant_prompt"] = "Polymer cup" if closed else "Wooden beads"
+    data["row"]["variant_prompt"] = variant
     other = solve(data)
-    assert (other.source_body_material if closed else other.primary_material) in {"rigid_chute", "wood_medium"}
+    assert material_of(other) in {"rigid_chute", "wood_medium"}
     z = render(other)
     assert np.corrcoef(y, z)[0, 1] < .95
-    f = np.fft.rfftfreq(len(y), 1/SR)
-    def centroid(x):
-        spectrum = abs(np.fft.rfft(x))**2
-        return np.average(f, weights=spectrum)
-    assert centroid(z) < centroid(y)
+    assert _centroid(z) < _centroid(y)
 
 
-@pytest.mark.parametrize("wet,funnel", [(True, False), (False, True), (False, False)])
-def test_grain_stream_prefix_with_changed_future_motion_and_work(wet, funnel):
-    data = fixture("rice" if funnel else "bead", .00069 if funnel else .006, 30000 if funnel else 240)
-    data["scene"]["water_coupling"] = wet
+def _wet_bead_stream():
+    data = fixture("bead", .006, 240)
+    data["scene"]["water_coupling"] = True
+    return data, False
+
+
+def _dry_funnel_stream():
+    data = fixture("rice", .00069, 30000)
+    data["scene"]["water_coupling"] = False
+    return data, True
+
+
+def _dry_bead_stream():
+    data = fixture("bead", .006, 240)
+    data["scene"]["water_coupling"] = False
+    return data, False
+
+
+@pytest.mark.parametrize(
+    "build", [_wet_bead_stream, _dry_funnel_stream, _dry_bead_stream],
+    ids=["wet-bead", "dry-funnel", "dry-bead"])
+def test_grain_stream_prefix_ignores_future_changes(build):
+    data, funnel = build()
     y = render(solve(data, funnel=funnel))
     cut = .87135
     for s in data["samples"]:
@@ -247,3 +356,41 @@ def test_grain_stream_prefix_with_changed_future_motion_and_work(wet, funnel):
     z = render(solve(data, cut, funnel))
     assert np.any(z)
     np.testing.assert_array_equal(z, y[:len(z)])
+
+
+def test_declared_mesh_uses_floor_gauge():
+    ev_g = [DiscreteStrikeEvent(0.1, 0.002, event_role="grain")]
+    obs_usd_basin = CausalSceneObservation(
+        "granular_flow", 0.3, int(0.3 * SR), 7, granular_submode="block_drop",
+        primary_material="mineral_stone", secondary_material="steel",
+        support_dims_m=(0.192, 0.192, 0.083), vessel_floor_thickness_m=0.003,
+        scene_bodies={"support": {"asset": "basin.usda", "basis": "usda", "shape": "solid_block", "primitives": ("Mesh",), "dims_m": (0.192, 0.192, 0.083)}},
+        power_w_48k=np.full(int(0.3 * SR), 0.002), events=ev_g,
+    )
+    obs_solid_cube = replace(obs_usd_basin, scene_bodies={"support": {"basis": "config", "shape": "solid_block", "primitives": ("Cube",), "dims_m": (0.192, 0.192, 0.083)}})
+    _, _, meta_b = render_grains(obs_usd_basin, SR, 0.186)
+    _, _, meta_c = render_grains(obs_solid_cube, SR, 0.186)
+    # A mesh vessel is a 3 mm floor gauge, far stiffer than the 83 mm solid cube it is compared with.
+    assert meta_b["grain_cutoff_hz"] > 1.5 * meta_c["grain_cutoff_hz"]
+
+
+def test_undeclared_mesh_falls_back_to_cube():
+    obs_mesh = CausalSceneObservation(
+        "granular_flow", 0.2, int(0.2 * SR), 1, granular_submode="block_drop",
+        primary_material="mineral_stone", secondary_material="steel",
+        support_dims_m=(0.2, 0.2, 0.083), vessel_floor_thickness_m=0.003,
+        scene_bodies={"support": {"asset": "solid_block.usda", "basis": "usda", "primitives": ("Mesh",), "dims_m": (0.2, 0.2, 0.083)}},
+        power_w_48k=np.full(int(0.2 * SR), 0.01),
+    )
+    obs_cube = CausalSceneObservation(
+        "granular_flow", 0.2, int(0.2 * SR), 1, granular_submode="block_drop",
+        primary_material="mineral_stone", secondary_material="steel",
+        support_dims_m=(0.2, 0.2, 0.083), vessel_floor_thickness_m=0.003,
+        scene_bodies={"support": {"basis": "config", "primitives": ("Cube",), "dims_m": (0.2, 0.2, 0.083)}},
+        power_w_48k=np.full(int(0.2 * SR), 0.01),
+    )
+
+    # Granular tray_roll passivity <= 1.0 & solid Mesh block retains full thickness
+    _, _, m_mesh = render_grains(obs_mesh, SR, 0.186)
+    _, _, m_cube = render_grains(obs_cube, SR, 0.186)
+    assert m_mesh["grain_cutoff_hz"] == pytest.approx(m_cube["grain_cutoff_hz"])

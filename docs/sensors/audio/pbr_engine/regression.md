@@ -1,0 +1,54 @@
+# Acoustic Engine Regression Baseline
+
+The engine's audible output is pinned as reference PCM, not as a hash. A hash of the rendered buffer changes when numpy or BLAS changes floating-point association order, which made the previous SHA-256 canaries fail on unchanged physics. The baseline is therefore a small set of rendered buffers compared with an absolute tolerance, plus a same-process determinism check.
+
+## What is pinned
+
+| Item | Location | Content |
+|---|---|---|
+| Golden buffers | `tests/sensors/pbr_engine/data/golden_v1.npz` | Ten canary renders as float32 PCM plus a JSON metadata block. |
+| Comparator | `tests/sensors/pbr_engine/golden.py` | `GOLDEN_VERSION`, `ATOL = RTOL = 1e-6`, `render_canaries`, `compare`, `assert_matches`. |
+| Canary definitions | `tests/sensors/pbr_engine/fixtures.py` | `canary_observations()` and `golden_observations()` build the observations the buffers come from. |
+| Dependency pins | `sensetwin/sensors/audio/pbr_engine/constraints.txt` | Exact `numpy`, `scipy` and `soundfile` versions used to record the baseline. |
+
+Tolerance policy: the comparator checks `max |actual - want| <= atol + rtol * max |want|` for each buffer. A change beyond that tolerance is a physics change, not floating-point noise, so it must be explained before the baseline is re-recorded.
+
+The golden metadata records `numpy`, `scipy` and `golden_version`, so a mismatch reports which environment produced the file. `tests/sensors/pbr_engine/test_dependency_pins.py` checks that the declared pins, the golden metadata and the tolerance constants agree; it does not compare the running interpreter's `numpy`/`scipy` versions, because a patch release may still render within tolerance.
+
+## Running the checks
+
+```bash
+# Whole engine suite, including the architecture invariants
+pytest -q tests/sensors/pbr_engine/
+
+# Architecture only: dependency matrix, cycles, import breadth, file sizes
+pytest -q tests/sensors/pbr_engine/test_architecture.py
+
+# Baseline only
+python scripts/acoustic_golden.py --check
+
+# Re-record after an intentional physics change
+python scripts/acoustic_golden.py --update
+```
+
+`test_architecture.py` reads the module-level import graph and fails on a forbidden domain edge, an import cycle, a wildcard import, an eager domain package initializer, a root-facade import inside a domain, an import-breadth overrun, or an engine file at 300 lines. `material/preset/catalog.py` is exempt from the size limit: it is one authored data table, and a line-count split would invent a boundary the data does not have.
+
+Three fluid comparisons in `tests/sensors/pbr_engine/test_fluid_acoustics.py` and the native-fluid ordering check in `test_render_stability.py` skip when the externally distributed SDT binary is absent. They are the only skipped tests in the engine suite when a native library has been built.
+
+## Native parity
+
+`tests/sensors/pbr_engine/test_native_parity.py` compares the built SDT-free kernel against `tests/sensors/pbr_engine/reference_kernel.py`, an independent scipy decimation and damped-pole implementation of the same C ABI. It skips when no library is built; the SDT bridge gate below builds a library that contains the kernel, so a full engine run verifies parity even without a standalone kernel build. Build one explicitly with
+
+```bash
+python scripts/build_native.py
+```
+
+and point `PBR_NATIVE_LIB` at a specific library to test another build. Parity is checked at `rtol=1e-9` against the reference, plus determinism across two calls and rejection of malformed event rows (`-2` for an out-of-range time, `-3` for a non-positive approach speed).
+
+## SDT bridge gate
+
+`tests/sensors/pbr_engine/test_native_bridge_gate.py` builds the optional bridge against the stub SDK in `tests/sensors/pbr_engine/sdt_stub/`, checks that the built library exports every symbol Python binds, and constructs `PBRPhysicalRenderer` from it so the renderer opens one handle. It then renders the ten golden canaries through that renderer, so the path the release uses is compared against the baseline and not only the Python oracle. The bridge compiles only when `PBR_BUILD_SDT_BRIDGE=ON`, so without this gate it has neither a build nor a test. The stub declares the API the bridge calls and nothing more: the gate covers the bridge's own code and its agreement with Python, not compatibility with a particular SDT revision.
+
+## Relationship to the release audit
+
+The 91-scene release gate is an external audit: it needs `SENSETWIN_SONIC_BENCH_ROOT` and the release manifests, which are not part of this checkout. `scripts/audit_acoustic_geometry.py` is the geometry part of that gate; it refuses to run without the release root (exit `2`) instead of silently passing.

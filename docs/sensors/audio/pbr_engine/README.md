@@ -1,0 +1,170 @@
+# Principled Physical Acoustic Engine
+
+One-sentence responsibility: turn authored simulation telemetry, USD/config geometry and SI material priors into 48 kHz mono contact-acoustic pressure, with no task identifiers and no variant-letter branches in the physics.
+
+The engine is organized by domain, not by historical layer number. Each domain may import only the domains below it; the module-level import graph is enforced by `tests/sensors/pbr_engine/test_architecture.py`. Extraction is the one consumer of a physics helper: it calls `resolve_strike_kinematics` to complete event speeds and contact times, but it never compiles a plan and never imports render.
+
+```mermaid
+flowchart TD
+    subgraph CORE["core/ — contracts"]
+        C1[constants · shapes · flow]
+        C2[observation payload]
+        C3[contact law]
+        C4[calibration]
+    end
+    subgraph MAT["material/ — data"]
+        M1[si prior · knobs]
+        M2[preset · library]
+    end
+    subgraph EV["evidence/ — scene evidence"]
+        E1[usd parser]
+        E2[assets · bodies · scaling]
+        E3[apply · projection]
+        E4[warnings · deformation · release]
+    end
+    subgraph PHY["physics/ — compilation"]
+        P1[bodies · bank]
+        P2[modal]
+        P3[body · impact · slide]
+        P4[loaded · strike]
+    end
+    subgraph EXT["extraction/ — observation"]
+        X1[branches per mechanism]
+        X2[granular]
+        X3[pipeline · dsp]
+    end
+    subgraph REN["render/ — pressure"]
+        R1[dispatch]
+        R2[rigid · slide · joint · soft · fluid · granular]
+        R3[kernels]
+    end
+    NATIVE["native/ C ABI"]
+    SUP["supplement.py"]
+
+    MAT --> CORE
+    EV --> CORE
+    EV --> MAT
+    PHY --> CORE
+    PHY --> MAT
+    EXT --> CORE
+    EXT --> MAT
+    EXT --> EV
+    EXT --> PHY
+    REN --> CORE
+    REN --> MAT
+    REN --> EV
+    REN --> PHY
+    REN --> NATIVE
+    SUP --> CORE
+
+    click CORE "core/README.md" "core module"
+    click MAT "material/README.md" "material module"
+    click EV "evidence/README.md" "evidence module"
+    click PHY "physics/README.md" "physics module"
+    click EXT "extraction/README.md" "extraction module"
+    click REN "render/README.md" "render module"
+```
+
+## Modules
+
+| Module | Responsibility | Documents |
+|---|---|---|
+| `core/` | Shared contracts: constants, shape vocabulary, staged signal, observation payload, contact law and calibration. | [core](core/README.md) |
+| `material/` | SI material priors, knobs, authored presets and the measured-strip library. | [material](material/README.md) |
+| `evidence/` | USD parsing, asset inventory, geometry/material join and shape warnings. | [evidence](evidence/README.md) |
+| `physics/` | Modal banks, contact laws, impact/slide plans, held receiver and strike completion. | [physics](physics/README.md) |
+| `extraction/` | Prefix-causal observation extraction, including granular scheduling. | [extraction](extraction/README.md) |
+| `render/` | Per-mechanism 48 kHz pressure, radiation kernels and native binding. | [render](render/README.md) |
+| `supplement.py` | Controlled WorldSonus neural fluid texture blended onto a physical track. | This page |
+| `native/` | The single C ABI of the principled impact kernel and the optional SDT voices. | This page |
+
+The formulas behind the physical models are recorded next to the code that owns them: [contact and modal formulas](core/physics.md), [physics models](physics/physics.md), [rendering physics](render/physics.md) and [extraction physics](extraction/physics.md).
+
+## Dependency direction
+
+| From \ To | core | material | evidence | physics | extraction | render |
+|---|:--:|:--:|:--:|:--:|:--:|:--:|
+| **core** | — | ✗ | ✗ | ✗ | ✗ | ✗ |
+| **material** | ✓ | — | ✗ | ✗ | ✗ | ✗ |
+| **evidence** | ✓ | ✓ | — | ✗ | ✗ | ✗ |
+| **physics** | ✓ | ✓ | ✗ | — | ✗ | ✗ |
+| **extraction** | ✓ | ✓ | ✓ | ✓ | — | ✗ |
+| **render** | ✓ | ✓ | ✓ | ✓ | ✗ | — |
+
+The event-kinematics helper in `physics/strike.py` is the only physics surface extraction reads; contact-law primitives stay in `core/`, so extraction never needs the plan compiler.
+
+A few function-local imports remain for lazy registry lookups and optional heavy dependencies; the architecture test allows them only when they follow the same matrix.
+
+## Contracts
+
+`core/observation.py` defines the payload crossing from extraction into physics and render. It is the only object those modules read, and it carries the geometry provenance fields (`primary_shape_source`, `secondary_shape_source`, `audit_geometry`, `geometry_audit`) that `evidence/warnings.py` documents.
+
+`core/flow.py` carries `StageFinished`. A staged computation raises it instead of returning early, so a coordinator can turn the tail of a computation back into a normal return without threading a sentinel through every stage.
+
+## Native libraries
+
+The impact kernel is the only library an impulse render needs. A renderer that also drives the liquid and friction voices opens `pbr_sdt`, which is built from the kernel sources plus the SDT voices, so Python binds every export it uses from one handle.
+
+```mermaid
+flowchart TD
+    subgraph KERNEL["Impact kernel sources"]
+        EXPORTS[principled_exports.cpp<br/>C ABI] --> ORCH[principled_kernel.cpp<br/>plan requirements and order]
+        ORCH --> PULSE[contact_pulse.cpp<br/>contact pulse and decimation]
+        ORCH --> BANK[modal_bank.cpp<br/>damped poles and radiation]
+    end
+    subgraph VOICES["SDT voice sources"]
+        FLUID_API[sdt_fluid.cpp<br/>C ABI] --> VOICE[fluid_voice.cpp<br/>state and droplet schedule]
+        VOICE --> BANDS[fluid_bands.cpp<br/>stream, cup and droplet bands]
+        FRICTION_API[sdt_friction.cpp<br/>C ABI and LuGre pair]
+        SHARED[sdt_runtime.cpp<br/>sample-rate session and owners]
+        VOICE --> SHARED
+        FRICTION_API --> SHARED
+    end
+    PRINCIPLED["pbr_principled<br/>always built, SDT-free"]
+    BRIDGE["pbr_sdt<br/>needs the external SDT sources"]
+    KERNEL --> PRINCIPLED
+    KERNEL --> BRIDGE
+    VOICES --> BRIDGE
+    COMMON["pbr_common.h · pbr_dsp.h"]
+    PRINCIPLED --> COMMON
+    BRIDGE --> COMMON
+```
+
+| File group | Owns |
+|---|---|
+| `principled_exports.cpp` | The two impact exports; the only place the kernel is called from C. |
+| `principled_kernel.cpp` | The requirements a plan must satisfy and the order in which pulses and banks render. |
+| `contact_pulse.cpp` | One impact event as a band-limited force pulse and its derivative. |
+| `modal_bank.cpp` | One body's damped poles driven by the event pulse trains. |
+| `sdt_fluid.cpp`, `sdt_friction.cpp` | The two SDT exports: argument requirements, the session and the clip buffer. |
+| `fluid_voice.cpp`, `fluid_bands.cpp` | The liquid voice's state, droplet schedule and spectral bands. |
+| `sdt_runtime.cpp` | The process-global SDT session and the RAII owners for the SDT heap types. |
+| `pbr_common.h`, `pbr_dsp.h` | Physical constants, requirement-list predicates and the filter primitives. |
+
+The impact kernel is SDT-free and keeps no state, so any thread may render with it. The SDT bridge cannot: SDT holds the sample rate and its generator state in process globals, so every SDT-backed entry point takes one session for the whole render and concurrent renders serialise on it.
+
+`native/CMakeLists.txt` builds the kernel as `pbr_principled`, and with `PBR_BUILD_SDT_BRIDGE=ON` the bridge as `pbr_sdt`; both targets compile the kernel sources. `scripts/build_native.py` drives CMake on MSVC and gcc. The bridge links SDT sources that this repository does not ship, so `tests/sensors/pbr_engine/test_native_bridge_gate.py` builds it against the stub SDK in `tests/sensors/pbr_engine/sdt_stub/` and opens the result with the real renderer. The stub fixes the ABI the bridge expects: the gate proves that the bridge's translation units agree with each other and with Python, not that they match any particular SDT revision.
+
+## Compatibility facades
+
+The root modules `evidence_geometry.py`, `distributed_contact.py`, `presets.py`, `si_materials.py`, `usd_geometry.py`, `loaded_contact.py`, `granular_evidence.py`, `deformation_evidence.py`, `release_materials.py`, `geometry_warnings.py`, `sim_bridge.py` and `flow.py` remain importable for external callers. They are the only compatibility layer: engine subpackages must import concrete modules, never these facades. The extraction, physics and render surfaces have no facade of their own; import them from their domain packages.
+
+## Incoming and outgoing connections
+
+Incoming: `sensetwin.sensors.audio` constructors (`PBRAcousticLibrary`, `PBRPhysicalRenderer`, `extract_scene_observation`) and the WorldSonus conditioning scripts (`scripts/render_sonic_bench_pbr.py`, which builds the native library and renders the 364-slot release).
+
+Outgoing: 48 kHz float32 pressure plus a render metadata mapping to the audio sensor layer and to WorldSonus peak controls. The engine never writes datasets or videos itself.
+
+## Verification
+
+```bash
+pytest -q tests/sensors/pbr_engine/
+```
+
+`tests/sensors/pbr_engine/test_architecture.py` enforces the dependency matrix, the absence of wildcard imports and eager domain initializers, the import-breadth budget and the 300-line file limit (one authored preset table, `material/preset/catalog.py`, is exempt because splitting it would invent a boundary the data does not have). The regression baseline and its pinned environment are documented in [regression.md](regression.md). Three fluid comparisons and the native-fluid ordering check skip when the externally distributed SDT binary is absent; the native parity tests use the kernel built by the bridge gate or by `scripts/build_native.py`.
+
+## Documents
+
+- [Core](core/README.md) · [Material](material/README.md) · [Evidence](evidence/README.md)
+- [Physics](physics/README.md) · [Extraction](extraction/README.md) · [Render](render/README.md)
+- [Regression baseline](regression.md)

@@ -1,7 +1,7 @@
 """A software renderer for the simulation *state*.
 
 **Why this exists next to a camera rather than instead of one.** The camera tier renders: every declared view draws
-its own rays through Newton's Warp tracer (`docs/sensors_and_calibration.md`), and a run records what its cameras saw, which
+its own rays through Newton's Warp tracer (`docs/sensors/README.md`), and a run records what its cameras saw, which
 this module turns into a video or a re-projection (``docs/architecture.md``). What a tracer cannot show is the
 *physics* — it draws the visual meshes, and a grasp is decided by the
 collision geometry and by which jaw carries the force. So this draws the state instead, which for diagnosing a grasp is

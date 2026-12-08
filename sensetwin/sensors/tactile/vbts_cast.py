@@ -53,7 +53,7 @@ def raycast_depth_kernel(
     **The normal is blended across the triangle, and that is the whole point of taking it here.** A triangle is flat, so
     its own normal is one value over its whole area and a picture drawn from it is a mosaic with one colour per facet —
     on the shipped 59-triangle coat, facets whose median edge is 7.967 mm across a 31.671 mm picture
-    (``docs/sensors_and_calibration.md``). The mesh approximates a smooth elastomer, so the surface's normal is the one that
+    (``docs/sensors/tactile/README.md``). The mesh approximates a smooth elastomer, so the surface's normal is the one that
     matters, and :func:`vertex_normals` gives it at the coat's vertices; here the three are blended by the hit's own
     barycentric coordinates. Warp's are **not** the textbook ``(1 - u - v, u, v)``: ``u`` weights the triangle's *first*
     vertex, ``v`` its second and ``1 - u - v`` its third. The method is repeatable on any triangle: aim a ray at a

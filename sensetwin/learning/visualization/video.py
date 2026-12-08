@@ -8,7 +8,7 @@ the :class:`CameraRecorder` here. The same recorder is still fed live **sensors*
 
 **The views of one row are one picture, whatever drew them**, and they are not all the same size: a camera's frame is the
 mount's own resolution, and a pad's is the ray cast its own renderer makes on its own grid, which a run records beside the
-cameras' (`docs/sensors_and_calibration.md`). So the side-by-side is laid out at one height by :func:`panel_frame` rather than
+cameras' (`docs/sensors/README.md`). So the side-by-side is laid out at one height by :func:`panel_frame` rather than
 concatenated as it comes, and the panel of a run that records two 480x270 cameras and two 64x64 pads is **1472x270**.
 
 **It is fed; it does not render, and it does not read recordings.** The frames come from
@@ -17,7 +17,7 @@ renderer run* — and a frame handed to :meth:`CameraRecorder.capture_frames` is
 recorded `.rrd` to an mp4 is testable without a GPU, and the *cost* of a recording stays a property of the task config
 rather than of a flag here. Measured on the run itself at 4 environments with both views, the same collect command takes
 **106.2 ms** per control step when its frames are read and **101.3 ms** when they are not, two runs each way
-— **0.6 ms per camera per environment** at 16 and 64 environments, which is `docs/sensors_and_calibration.md`'s read.
+— **0.6 ms per camera per environment** at 16 and 64 environments, which is `docs/sensors/README.md`'s read.
 
 **One tiled sensor over every environment, one environment's frames kept.** Every world in a vectorised scene is
 rendered whether or not a person watches it, so :data:`DEFAULT_VIDEO_ENV` chooses which world's frames are *written* and
@@ -106,7 +106,7 @@ def panel_frame(
 
     One row's frames are one picture of one instant, and they are not all the same size: a camera's frame is its mount's
     resolution (480x270 on the shipped task) and a pad's is the ray cast its own renderer makes on the pad's own grid
-    (64x64), which a run records beside the cameras' (`docs/sensors_and_calibration.md`). Concatenating them as they come cannot
+    (64x64), which a run records beside the cameras' (`docs/sensors/README.md`). Concatenating them as they come cannot
     join them at all, so the **tallest** frame sets the panel's height and a shorter one is drawn at the largest **whole
     number** of panel pixels per frame pixel that fits — ``height // frame height`` — and centred on the background.
 

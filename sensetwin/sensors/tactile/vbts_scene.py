@@ -1,7 +1,7 @@
 """The other surface a pad's rays can be cast at: the model's own shapes, which is what a camera inside the gel sees.
 
 :mod:`sensetwin.sensors.vbts_cast` casts the pad's own grid at its **coat** — the elastomer's contact face, refitted to
-the solver's vertices every frame — and that is what every number in `docs/sensors_and_calibration.md` was measured with. This is
+the solver's vertices every frame — and that is what every number in `docs/sensors/tactile/README.md` was measured with. This is
 the second surface the same grid can be cast at, and the reason it exists is a resolution: the coat is an *asset*, and
 the pad this tier ships has 43 cast vertices and 59 triangles whose median edge is **7.967 mm** across a **31.67 mm**
 picture, so a plane taken from it is a mosaic of the gel's own facets. The object the gel is pressed against has no such
@@ -47,7 +47,7 @@ One, and it is not a safety epsilon: **a gel glued flush to a body puts that bod
 face**, and a ray that starts *on* a face meets it at distance zero — measured on a box stood on the mounting face, the
 whole picture came back at the depth clip. One pixel of the grid clears it, and what it costs is the sliver of gel
 between the margin and the mounting face: 0.0794 mm of a 5.9253 mm pad, which is a sixteenth of the shallowest
-indentation this tier's own depth clip is stated against (`docs/sensors_and_calibration.md`).
+indentation this tier's own depth clip is stated against (`docs/sensors/tactile/README.md`).
 """
 
 
@@ -274,7 +274,7 @@ class ShapesSight:
         :meth:`~sensetwin.sensors.pad.PadGrid.rays` recomputed on every frame and **3.7 ms** was the host transform. What
         is left is :func:`newton.intersect_ray`'s own Python — it builds its kernel on every call, and the tool's own
         count of that is **4.101 ms for 160,000 rays against 4.002 ms for one**, so the query is not the cost
-        (`docs/sensors_and_calibration.md`).
+        (`docs/sensors/tactile/README.md`).
 
         Args:
             pad_frame: ``(4, 4)`` the pad's transform to the world [-].

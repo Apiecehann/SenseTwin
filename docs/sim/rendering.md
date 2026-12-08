@@ -4,7 +4,7 @@ SenseTwin uses IsaacLab 3.0.0's native camera and OVRTX renderers for independen
 
 ```mermaid
 flowchart LR
-    CAMERAS["Scene + wrist cameras<br/>docs/sensors_and_calibration.md"] --> BATCH["IsaacLab camera batch<br/>SensorBase.update_batch"]
+    CAMERAS["Scene + wrist cameras<br/>docs/sensors/vision/README.md"] --> BATCH["IsaacLab camera batch<br/>SensorBase.update_batch"]
     BATCH --> CONTEXT["IsaacLab RenderContext<br/>groups by renderer instance"]
     CONTEXT --> NATIVE["OVRTXRenderer.render_batch<br/>one native step"]
     NATIVE --> DATA["per-camera RenderData<br/>independent output buffers"]

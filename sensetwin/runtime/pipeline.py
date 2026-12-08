@@ -13,7 +13,7 @@ collection would be a second answer to what a run is.
 
 **A variant is a tag plus a draw.** :attr:`VariantCfg.seed` is the appearance seed a replay draws under, and
 :attr:`VariantCfg.camera` moves any sensor the base task config defines — a placement is a *param* of the sensor the task
-states (`docs/sensors_and_calibration.md`), so a variant that moves a camera is drawn from a generated task config. Everything else
+states (`docs/sensors/README.md`), so a variant that moves a camera is drawn from a generated task config. Everything else
 about a variant is the same task, the same collection and the same export, which is what makes the variants comparable:
 one physical run, N looks, N datasets.
 """
@@ -43,7 +43,7 @@ class CameraPlacementCfg:
             one camera entry of its ``sensors:`` block. Empty is refused: a placement that named no view would be a
             setting nobody could place.
         eye: The optical centre this variant puts that view's camera at [m], in the frame the view's **mount** is fixed
-            in (`docs/sensors_and_calibration.md`): the hand's frame for a wrist camera, the world for a fixed one. Empty means the
+            in (`docs/sensors/README.md`): the hand's frame for a wrist camera, the world for a fixed one. Empty means the
             task's own placement stands, which is the mount's own unless the task sheet moved it.
     """
 
@@ -107,7 +107,7 @@ class CollectVariantsCfg:
             made in and a different file would be a different scene.
         sensor: The roles of the run's sensors, by relative path, or ``None`` for the task's own cameras. It is the
             *base* statement and it says what each sensor is *for* — which are built and observed, which are recorded
-            only (`docs/sensors_and_calibration.md`) — while the params themselves, a placement included, are the task sheet's. A
+            only (`docs/sensors/README.md`) — while the params themselves, a placement included, are the task sheet's. A
             state-only collection records the views it would have carried so a later drawing knows what to rebuild
             (`--no-camera`); a variant that moves a camera is drawn from a copy of the task sheet with that param set.
         episodes: How many episodes the collection spends [-].

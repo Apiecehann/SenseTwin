@@ -1,0 +1,59 @@
+# Pressure rendering
+
+One-sentence responsibility: render 48 kHz mono contact pressure per mechanism from an observation and compiled plans, using Python radiation kernels and the native principled impact kernel.
+
+```mermaid
+flowchart TD
+    OBS[observation] --> DISP[renderer dispatch]
+    DISP --> RIGID[rigid/]
+    DISP --> SLIDE[slide/]
+    DISP --> JOINT[joint/]
+    DISP --> SOFT[soft]
+    DISP --> FLUID[fluid/]
+    DISP --> GRAN[granular]
+    KERN[kernels/] --> RIGID
+    KERN --> SLIDE
+    KERN --> JOINT
+    KERN --> SOFT
+    KERN --> FLUID
+    NATIVE[native C ABI] --> RIGID
+    NATIVE --> JOINT
+    NATIVE --> FLUID
+    RIGID --> OUT[float32 pressure + metadata]
+    SLIDE --> OUT
+    JOINT --> OUT
+    SOFT --> OUT
+    FLUID --> OUT
+    GRAN --> OUT
+```
+
+## Source ownership
+
+| File group | Owns |
+|---|---|
+| `renderer.py` | `PBRPhysicalRenderer`: construction, native ABI binding, validation and mechanism dispatch. |
+| `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Inside `rigid/`, `contact.py` resolves contact inputs, `slide.py` builds the slide fields and their render, `finalize.py` closes the seam, rolling share, surfaces and rail, and `pulse.py` drives the native kernel. |
+| `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
+| `kernels/` | Modal, patch, friction, fluid, grain and deformation radiation kernels. |
+| `geometry.py`, `geometry_parts.py` | Contact geometry resolution for declared and undeclared shapes. |
+| `container_contact.py` | The rigid contact a body makes with its container, rendered for the liquid and grain voices that cannot own it. |
+| `pressure_budget.py` | The passivity limit: a rendered pressure may not exceed the work the observation credits. |
+| `native_buffer.py` | The float64 buffer address a native export reads. |
+| `constants.py` | Microphone gain and captive relaxation constants. |
+
+## Contracts
+
+- `render_mono_48k(observation)` returns a float32 pressure buffer plus a metadata mapping.
+- `mechanism_kind` selects exactly one entry point; unsupported mechanisms raise.
+- The native principled impact kernel is mandatory; a library without it is rejected at construction.
+- Render depends on physics for plans, evidence for contact-pair data, material for priors and core for the observation.
+
+## Incoming and outgoing connections
+
+Incoming: `sensetwin.sensors.audio` renderer constructors and WorldSonus scripts. Outgoing: core, material, evidence, physics, native.
+
+## Documents
+
+- [Engine architecture](../README.md)
+- [Rendering physics](physics.md)
+- [Regression baseline](../regression.md)

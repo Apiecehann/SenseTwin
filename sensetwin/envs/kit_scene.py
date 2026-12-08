@@ -80,7 +80,7 @@ VASE_POSITION: tuple[float, float, float] = (0.48, 0.28, TABLE_HEIGHT)
 """Where the painted object stands by default [m]: behind the cup row, which the scene camera looks at from ``-y``.
 
 The camera's own mount is at ``(1.62, -1.34, 1.02)`` (the shipped sheet's ``scene`` entry,
-``docs/sensors_and_calibration.md``), so ``+y`` is the
+``docs/sensors/README.md``), so ``+y`` is the
 far side of the table: an object at ``y`` = 0.28 is on the table, in the frame, and not between the camera and the cups
 the task is about. It is a **default for a config that asks for the object at all** — the object is off unless a scene
 field carries it (:attr:`TaskSceneCfg.vase`), so no existing measurement or frame moves.

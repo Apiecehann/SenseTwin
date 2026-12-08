@@ -64,7 +64,7 @@ __all__ = [
 PAD_ATTACHMENT_PINNED: str = "pinned"
 """The glue as a **boundary**: a stick particle is massless, and :func:`follow_kernel` writes it onto the frame.
 
-What ships and what every number in `docs/sensors_and_calibration.md` was measured with. Its two properties are exact by
+What ships and what every number in `docs/sensors/tactile/README.md` was measured with. Its two properties are exact by
 construction — a particle nothing integrates is a particle a press cannot move, and a particle a run may place is one a
 carry can put anywhere — and its cost is that the glued face is not a *body* of the gel: it has no mass and no velocity
 inside the solve, so nothing that reads either can see it.
@@ -73,7 +73,7 @@ inside the solve, so nothing that reads either can see it.
 PAD_ATTACHMENT_ANCHORED: str = "anchored"
 """The glue as a **force**: the stick particle keeps its mass, and a zero-rest-length spring ties it to an anchor.
 
-The alternative the field is measured against (`docs/sensors_and_calibration.md`), and the state `pinned` cannot be: the glued
+The alternative the field is measured against (`docs/sensors/tactile/README.md`), and the state `pinned` cannot be: the glued
 face is integrated, carried and swept like the rest of the gel, so a viscosity, a contact law or a coupling that reads a
 particle reads it too. What holds it is a spring whose rest length is zero — which is a *linear three-degree-of-freedom*
 tie, `force = -ke (x - a)` and `hessian = ke I`, exactly the soft position constraint a FEM elastomer is glued with

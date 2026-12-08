@@ -49,7 +49,7 @@ class SensorsCfg:
             :data:`sensetwin.sensors.renderers.RENDERER_TYPES`. A default rather than the run's single answer: a camera
             entry's own ``renderer`` field wins for that camera, which is the same resolution this block's lens fallback
             takes below — so one run draws one view with the tracer and another with the RTX backend, in one process,
-            each view shaded by its own renderer (``docs/sensors_and_calibration.md``). What that costs is stated there: two
+            each view shaded by its own renderer (``docs/sensors/README.md``). What that costs is stated there: two
             backends live at once, and the appearance a camera's backend does not read is refused rather than ignored.
         projection: The projection a camera whose entry states none is drawn through, or ``None``. This is the *fallback*
             half of the lens, not an override: an entry states its whole mount, so an entry that states a projection is
@@ -295,7 +295,7 @@ class SensorsCfg:
         backend's name: the entry's ``renderer`` where it states one and :attr:`renderer` otherwise, which is how the
         block's ``projection``/``fov_deg`` already resolve against an entry's own. The spec says how a stated lens
         reaches the backend and whether an appearance applies, so the scene builder and the environment read a fact here
-        rather than testing the name themselves (``docs/sensors_and_calibration.md``).
+        rather than testing the name themselves (``docs/sensors/README.md``).
 
         Args:
             view: The camera's name, one of :attr:`views`.
@@ -351,7 +351,7 @@ class SensorsCfg:
         The question the scene builder asks of the *set* rather than of one name: an appearance is the tracer's light
         arrays and model colour rows or the stage's own prims and materials, and a run whose cameras name different
         backends has **both** mechanisms live — each written for the cameras that read it, so no view is drawn with an
-        appearance nobody wrote (``docs/sensors_and_calibration.md``). Empty for a mechanism no camera of this run reads,
+        appearance nobody wrote (``docs/sensors/README.md``). Empty for a mechanism no camera of this run reads,
         which is what leaves a single-backend run's scene exactly what it was.
 
         Args:
@@ -380,7 +380,7 @@ class SensorsCfg:
         honour is a lens that is not a centred ideal pinhole: the run-wide re-lens for a camera whose entry leaves those
         fields out, and any entry whose own lens is a projection the prim has no schema for, a distortion, or an angular
         limit. A camera whose entry states an ideal pinhole is *not* reported, which is what keeps a prim-reading backend
-        usable at all (``docs/sensors_and_calibration.md``). **Per camera**, because the backends need not agree: one view may be a
+        usable at all (``docs/sensors/README.md``). **Per camera**, because the backends need not agree: one view may be a
         fisheye tracer frame while another is refused for the same statement.
         Returned rather than raised so the task config can say what else it knows in one message instead of this method
         inventing a second voice.
@@ -521,7 +521,7 @@ def _ideal_pinhole(entry: SensorCfg) -> bool:
 
     A prim states a focal length over an aperture and nothing else, so the lenses it *is* are the centred ideal
     pinholes: a projection the prim has no schema for, a Brown-Conrady or Kannala-Brandt distortion, and an angular
-    limit are each a statement a prim cannot carry (`docs/sensors_and_calibration.md`). Asked of an *entry* rather than of a
+    limit are each a statement a prim cannot carry (`docs/sensors/README.md`). Asked of an *entry* rather than of a
     resolved mount because the run-wide statement is not part of it — an entry that states an ideal pinhole is one a
     prim-reading backend can be given whatever the run says about every camera at once.
     """

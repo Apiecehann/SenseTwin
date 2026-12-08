@@ -1,0 +1,190 @@
+"""Slide plan stage: slider, blade and elastic work shares."""
+from __future__ import annotations
+
+import math
+from dataclasses import replace
+
+import numpy as np
+
+from ...core.constants import (
+    AIR_IMPEDANCE,
+    AUDIO_BAND_HZ,
+    PI,
+    RHO_AIR,
+)
+from ..bank import ModalBank
+from ..body import compile_body_resonator
+from ..modal.plate import _plate_scale
+from .fields import _slide_plate_efficiency
+
+
+def _slider_conductance(mat, geom, modes):
+    """Piston conductance of one port, zero when it has no free modes."""
+    if not len(modes.frequency_hz):
+        return 0.0
+    h = geom.wall_thickness_m or min(geom.dims_m)
+    impedance = 8 * mat.density_kg_m3 * h * _plate_scale(mat, h)
+    return AIR_IMPEDANCE * geom.area_m2 / impedance
+
+
+def _contact_compliance_bank(state):
+    """Short stiff stock still rocks on the tangent stiffness of summits."""
+    stiffness = 2 * state.e_star * state.patch
+    omega = math.sqrt(stiffness / state.geom_a.mass_kg)
+    state.omega = omega
+    hz = omega / (2 * PI)
+    eta = state.stock.loss_factor_eta
+    eta += (state.contact_kd or 0.0) / (state.geom_a.mass_kg * omega)
+    if not (0 < hz < AUDIO_BAND_HZ and 0 < eta < 2):
+        return state.slider
+    return ModalBank(
+        np.array([hz]),
+        np.array([math.log(1000) / (PI * hz * eta)]),
+        np.array([state.geom_a.mass_kg]),
+        np.array([RHO_AIR * state.geom_a.area_m2 * hz]),
+        np.ones((1, 1)),
+        ("contact_compliance",),
+        np.array([eta]),
+    )
+
+
+def _slider_shape(state):
+    """A slender block is flattened to the plate it actually slides on."""
+    shape = state.geom_a
+    dims = state.geom_a.dims_m
+    if state.geom_a.shape == "solid_block" and min(dims) < max(dims) / 4:
+        shape = replace(
+            state.geom_a,
+            shape="flat_plate",
+            dims_m=tuple(sorted(dims, reverse=True)),
+        )
+    return shape
+
+
+def _slider_bank(state):
+    """Equal traction at both ports, shared by average point mobility."""
+    shape = _slider_shape(state)
+    gains = state.bank.gain_rad * abs(state.bank.per_event_pickup_gains[0])
+    state.bank = replace(state.bank, gain_rad=gains)
+    state.stock = state.slider_material or state.mat_a
+    state.slider_shape = replace(
+        shape,
+        material=state.stock.name,
+        material_prior=state.stock,
+    )
+    state.slider = compile_body_resonator(state.stock, state.slider_shape)
+    if not len(state.slider.frequency_hz):
+        state.slider = _contact_compliance_bank(state)
+    ga = _slider_conductance(state.stock, state.slider_shape, state.slider)
+    gb = _slider_conductance(state.mat_b, state.geom_b, state.bank)
+    total = 1 + ga + gb
+    state.slider_eff = ga / total
+    state.flexural = min(1 - state.local, max(state.flexural, gb / total))
+    state.slider_eff = min(state.slider_eff, 1 - state.local - state.flexural)
+
+
+def _face_gains(face, efficiency):
+    return math.sqrt(efficiency) * face.gain_rad / max(
+        face.gain_rad.sum(),
+        1.0e-15,
+    )
+
+
+def _is_guided_blade(state):
+    return bool(
+        state.guided
+        and state.geom_a.contact_radius_m
+        and state.mat_a.category == "metal"
+    )
+
+
+def _blade_bank(state):
+    """A guided metal blade radiates through its own plate modes."""
+    blade = replace(state.geom_a, shape="flat_table")
+    blade_bank = compile_body_resonator(state.mat_a, blade)
+    available = 1 - state.local - state.flexural
+    blade_eff = available * _slide_plate_efficiency(
+        state.mat_a,
+        blade,
+        state.cutoff,
+    )
+    if not len(blade_bank.frequency_hz) or blade_eff <= 0.0:
+        return
+    bank = state.bank
+    state.bank = ModalBank(
+        np.r_[bank.frequency_hz, blade_bank.frequency_hz],
+        np.r_[bank.rt60_s, blade_bank.rt60_s],
+        np.r_[bank.mass_kg, blade_bank.mass_kg],
+        np.r_[
+            _face_gains(bank, state.flexural),
+            _face_gains(blade_bank, blade_eff),
+        ],
+        np.column_stack(
+            (bank.per_event_pickup_gains, blade_bank.per_event_pickup_gains)
+        ),
+        bank.labels + blade_bank.labels,
+        np.r_[bank.loss_eta, blade_bank.loss_eta],
+    )
+    state.flexural += blade_eff
+
+
+def _lateral_banks(state):
+    """Choose between the smooth-patch slider and the guided blade bank."""
+    state.slider = None
+    state.slider_eff = 0.0
+    if state.smooth_patch:
+        _slider_bank(state)
+    elif _is_guided_blade(state):
+        _blade_bank(state)
+
+
+def _free_block_moment(state):
+    """A free block's top-face traction bends the receiver plate."""
+    state.free_block = (
+        not state.guided
+        and not state.rolling
+        and state.geom_a.shape == "solid_block"
+        and state.geom_b.shape == "flat_table"
+    )
+    if not (state.free_block and state.bank.plate_wavenumbers is not None):
+        return
+    plate = np.asarray(state.bank.labels) == "plate"
+    kx, ky = state.bank.plate_wavenumbers[plate].T
+    length, width = state.geom_a.dims_m[:2]
+    state.h = state.geom_b.wall_thickness_m or state.geom_b.dims_m[2]
+    state.slope = state.rough * math.sqrt(2 / (length * width))
+    footprint = np.abs(
+        np.sinc(kx * length / (2 * PI)) * np.sinc(ky * width / (2 * PI))
+    )
+    wobble = np.hypot(state.slope, state.h * np.hypot(kx, ky) / math.sqrt(8))
+    projection = np.minimum(1.0, footprint * wobble)
+    detune = 1 + (state.bank.frequency_hz[plate] / state.cutoff) ** 8
+    weights = state.bank.gain_rad[plate] ** 2 / detune
+    if weights.any():
+        state.flexural *= float(weights @ projection ** 2 / weights.sum())
+    else:
+        state.flexural *= 0.0
+    gains = state.bank.gain_rad.copy()
+    gains[plate] *= projection
+    state.bank = replace(state.bank, gain_rad=gains)
+
+
+def _elastic_shares(state):
+    """Split transmitted work between elastic release and friction loss."""
+    state.transmission = state.local + state.flexural + state.slider_eff
+    stick = state.mat_a.mu_static * state.mat_b.mu_static
+    slip = state.mat_a.mu_dynamic * state.mat_b.mu_dynamic
+    ratio = math.sqrt(slip / stick)
+    release = max(0.0, 1 - ratio ** 2)
+    if release:
+        state.elastic_share = release / (release + 2 * ratio)
+    else:
+        state.elastic_share = 0.0
+    losses = max(state.mat_a.loss_factor_eta, state.mat_b.loss_factor_eta)
+    state.elastic_share *= math.exp(-PI * losses)
+    if state.rolling:
+        state.elastic_share *= state.rolling_fraction
+    elif state.guided:
+        normal_share = state.bump_slope ** 2
+        state.elastic_share += (1 - state.elastic_share) * normal_share
+    state.rt_bank = state.bank.rt60_s

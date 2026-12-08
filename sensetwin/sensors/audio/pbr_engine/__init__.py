@@ -2,20 +2,20 @@
 from importlib import import_module
 
 _EXPORTS = {
-    "PBRAcousticLibrary": "presets",
-    "PBRMaterialPreset": "presets",
-    "CausalSceneObservation": "layer1_extractor",
-    "DiscreteStrikeEvent": "layer1_extractor",
-    "compile_generic_channels": "layer1_extractor",
-    "extract_scene_observation": "layer1_extractor",
-    "PBRPhysicalRenderer": "layer3_renderer",
-    "WorldSonusFluidSupplement": "layer4_supplement",
-    "select_fluid_supplement_prompt": "layer4_supplement",
-    "SIMaterialPrior": "si_materials",
-    "PrincipledAcousticKnobs": "si_materials",
-    "SI_MATERIALS": "si_materials",
-    "resolve_si_material": "si_materials",
-    "BodyGeometrySpec": "layer2_principled",
+    "PBRAcousticLibrary": "material.preset.library",
+    "PBRMaterialPreset": "material.preset.material_preset",
+    "CausalSceneObservation": "core.observation",
+    "DiscreteStrikeEvent": "core.observation",
+    "compile_generic_channels": "extraction.channels",
+    "extract_scene_observation": "extraction.extract",
+    "PBRPhysicalRenderer": "render.renderer",
+    "WorldSonusFluidSupplement": "supplement",
+    "select_fluid_supplement_prompt": "supplement",
+    "SIMaterialPrior": "material.si.prior",
+    "PrincipledAcousticKnobs": "material.si.knob_types",
+    "SI_MATERIALS": "material.si.catalog",
+    "resolve_si_material": "material.si.catalog",
+    "BodyGeometrySpec": "physics.bodies",
 }
 __all__ = list(_EXPORTS)
 

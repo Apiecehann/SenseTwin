@@ -35,3 +35,5 @@ Pi0.5's vision contract uses two cameras in `base, wrist` order. Joint modes use
 The default pool holds four persistent websocket clients, so four environment requests may overlap. Results are collected by input position even when requests finish out of order. A failed request closes the pool and fails that prediction; the client does not reconnect indefinitely.
 
 Pi0.5 is available to evaluation and real-world deployment only. `sensetwin-train --model pi05` exits with a message directing the caller to `--policy-config`; no JAX, Gemma weights, fake checkpoint, or local fine-tuning path is added to SenseTwin.
+
+Read [configs.md](configs.md) for the shipped presets: which modality set each one exercises, how a preset names a recording group, source and encoder, and the chunk-execution runtime knob.

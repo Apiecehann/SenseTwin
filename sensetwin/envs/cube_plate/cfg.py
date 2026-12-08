@@ -213,7 +213,7 @@ class CubePlateCfg(ManipulationTaskCfg):
     is thrown. What is left is the task's own 17 mm tolerance, and at the shipped 166.7 us solver step it shows: **4 of
     6** attempts latch, against **14 of 16** at 55.6 us, which is measured and not shipped (budget;
     ``sim.config.PHYSICS_PRESETS``). The cup family keeps Newton's default, because every grasp measurement in
-    ``docs/sensors_and_calibration.md`` was taken against it.
+    ``docs/sensors/README.md`` was taken against it.
     """
     contact_kd: float = 320.0
     """Contact damping for this family's objects and the table [N s/m]; see

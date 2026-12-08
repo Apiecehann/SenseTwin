@@ -71,7 +71,6 @@ REQUIRED_SDT_OBJECTS = ("SDTCommon.o", "SDTLiquids.o", "SDTResonators.o", "SDTIn
 REQUIRED_NATIVE_EXPORTS = (
     "sdt_pbr_render_fluid_stir",
     "sdt_pbr_render_lugre_friction",
-    "sdt_pbr_render_coupled_impacts",
     "sdt_pbr_render_principled_impacts",
     "sdt_pbr_render_principled_impacts_quad",
 )
@@ -82,7 +81,7 @@ def verify_zero_cheating_invariants(engine_dir: Path | None = None) -> None:
     target_dir = Path(engine_dir) if engine_dir is not None else ENGINE_ROOT
     tid_re = re.compile(r"(?<![A-Za-z0-9_])P[1-7][_/][0-9]{2}(?![0-9])")
     var_re = re.compile(r"^[A-D]$")
-    for py in sorted(target_dir.glob("*.py")):
+    for py in sorted(target_dir.rglob("*.py")):
         txt = py.read_text(encoding="utf-8")
         m1 = tid_re.findall(txt)
         if m1:
@@ -153,7 +152,12 @@ def build_sdt_pbr_so(os_bench_root: Path | None = None, repo_root: Path | None =
     build_dir.mkdir(parents=True, exist_ok=True)
     so_path = build_dir / "libsdt_pbr_fluid.so"
     tmp_so = build_dir / f"libsdt_pbr_fluid.{os.getpid()}.tmp.so"
-    cpp_src = root / "native" / "sdt_fluid_stream.cpp"
+    native_dir = ENGINE_ROOT / "native"
+    # One combined library, so the directory is the source of truth: the Python
+    # renderer opens a single handle and binds exports from both CMake targets.
+    sources = sorted(native_dir.glob("*.cpp"))
+    if not sources:
+        raise FileNotFoundError(f"Missing native sources in {native_dir}")
     sdt_repo = bench / "repos" / "SDT"
     sdt_objs_dir = bench / "build" / "sdt_objs"
     objs = sorted(sdt_objs_dir.glob("*.o"))
@@ -168,12 +172,16 @@ def build_sdt_pbr_so(os_bench_root: Path | None = None, repo_root: Path | None =
         f"-I{sdt_repo / '3rdparty/json-parser'}",
         f"-I{sdt_repo / '3rdparty/json-builder'}",
     ]
-    wrap_o = build_dir / "sdt_fluid_stream.o"
-    subprocess.run(["g++", "-O3", "-std=c++17", "-fPIC", *inc, "-c", str(cpp_src), "-o", str(wrap_o)], check=True)
+    wrap_objs = []
+    for src in sources:
+        obj = build_dir / f"{src.stem}.o"
+        subprocess.run(["g++", "-O3", "-std=c++17", "-fPIC", *inc,
+                        "-c", str(src), "-o", str(obj)], check=True)
+        wrap_objs.append(str(obj))
     link_cmd = ["g++", "-shared"]
     if sys.platform.startswith("linux"):
         link_cmd.append("-Wl,--no-undefined")
-    link_cmd.extend([str(wrap_o), *[str(o) for o in objs], "-lm", "-o", str(tmp_so)])
+    link_cmd.extend([*wrap_objs, *[str(o) for o in objs], "-lm", "-o", str(tmp_so)])
     subprocess.run(link_cmd, check=True)
     lib = ctypes.CDLL(str(tmp_so))
     missing_syms = [sym for sym in REQUIRED_NATIVE_EXPORTS if not hasattr(lib, sym)]
@@ -390,7 +398,9 @@ def _init_worker(
 
 def _render_one_slot(job: dict[str, Any]) -> dict[str, Any]:
     from sensetwin.sensors.audio.pbr_engine import compile_generic_channels, extract_scene_observation
-    from sensetwin.sensors.audio.pbr_engine.layer4_supplement import _is_fluid_supplement_eligible
+    from sensetwin.sensors.audio.pbr_engine.supplement import (
+        _is_fluid_supplement_eligible,
+    )
 
     renderer = _WORKER_STATE["renderer"]
     res_map = _WORKER_STATE["res_map"]

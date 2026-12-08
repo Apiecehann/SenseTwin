@@ -1,0 +1,1 @@
+"""USD ASCII geometry reading."""

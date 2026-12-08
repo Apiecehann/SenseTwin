@@ -1,0 +1,54 @@
+# Geometry Tier (`sensetwin.sensors.geometry`)
+
+One-sentence responsibility: turn per-camera depth and pose into a metric point cloud and voxel grid in a stated frame, with a validity mask instead of an invented surface.
+
+This tier holds no sensor and no simulator. It is a pure function layer over the RGB-D pair the vision tier publishes, which is why `envs` can call it inside a worker pool without a stage being built, and why a test can exercise it on arrays alone.
+
+```mermaid
+flowchart LR
+  V["per-camera depth + pose + lens"] --> U["unproject — ray distance or z"]
+  U --> M["validity mask"]
+  M --> F["fuse across views — tracked hand-eye extrinsics"]
+  F --> C["workspace crop"]
+  C --> P["point cloud XYZ + RGB"]
+  C --> X["voxel grid — sparse and dense"]
+  P --> S["FPS to a fixed point budget"]
+  S --> B["one GPU pass, up to 64 clouds"]
+  P --> W["PLY / NPZ writers"]
+```
+
+## Source ownership
+
+| Concern | Files |
+|---|---|
+| Unprojection | `pointcloud.py` |
+| Fusion, crop, voxelization, FPS, exports, studio renders | `geometry_3d.py` |
+| Batched FPS across environments | `fps_batch.py` |
+
+## Contracts
+
+**Depth is in metres, in OpenGL camera coordinates, and its convention is stated.** A sample is either a ray distance or an axial `z`, and the caller says which; the lens' grid is what turns a pixel into a direction. Mixing the two conventions would place a cloud at the wrong scale in every view, so the convention is an argument rather than a default nobody reads.
+
+**No pixel is resampled and no invalid sample becomes an apparent surface.** An invalid sample is dropped and counted by the mask; a range limit is a positive finite distance or it is refused. A depth array whose shape disagrees with its lens is refused rather than reshaped.
+
+**Fusion needs extrinsics, and they are tracked data.** The camera-to-world transforms come from the hand-eye calibration under `assets/`, so the scene and wrist views land in one world frame. Each view is cropped to the workspace box before it is fused, and the fused cloud is then down-sampled with a voxel leaf, so point density is a property of the leaf rather than of how many views happened to hit a surface.
+
+**Two representations, one cloud.** The point cloud is the source of truth; the voxel grid is a metric quantisation of it that keeps occupancy and mean colour per cell. A grid is sparse `(indices, colour)` plus the origin and edge length that place those indices in the world, and the dense form is a conversion, never a second measurement. Height is implicit in the z index; it is not stored as a separate feature (the studio `blue_height` style only paints it).
+
+**Sampling to a fixed budget is seeded and batched.** A stated number of points is drawn from a stated seed — farthest-point sampling when even coverage matters, uniform sampling when it does not — and up to 64 padded clouds cross the GPU in one pass; results are restored to environment order before a caller sees them, so a batched call and a per-environment call answer the same points.
+
+**Exports are plain files.** PLY and NPZ writers ship here, so a cloud or a grid can leave the process without a simulator attached. What a run then does with it — an observation, a diagnostic, an artefact — is the run's decision, not a format this tier invents.
+
+## Connections
+
+**Incoming.** `envs` supplies the camera views — depth, pose, lens — and the workspace crop, and builds its clouds on a bounded worker pool that restores environment order before returning a batch; `vision` supplies the lens grid the unprojection uses.
+
+**Outgoing.** The tier returns clouds and grids to `envs`, which decides whether they are observations, diagnostics or neither. Nothing here imports a recorder, a run or a policy.
+
+## Extending
+
+A new representation is a new function over the same cloud plus its writer, not a new branch inside fusion. A new fusion policy — a different leaf, a different crop, a different per-view weight — is an argument with a default, because two call sites that need different densities must not fork the tier.
+
+## Failure modes
+
+A depth convention stated wrongly is a silently wrong scale, which is why it is a required argument. A cloud fused without extrinsics is a cloud in the wrong frame, which is why the transforms are read from the calibration rather than assumed identity. A workspace box that excludes the object yields an empty cloud rather than a padded one, and the caller — `envs` — is what decides whether an empty observation is an error for its task.

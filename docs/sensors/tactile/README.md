@@ -1,0 +1,81 @@
+# Tactile Tier (`sensetwin.sensors.tactile`)
+
+One-sentence responsibility: publish one optical tactile image per pad per physics step from a simulated gel, plus the contact forces a controller reads, and never a value the hardware cannot produce.
+
+The tier carries two kinds. `kind: tactile` is the gel pad a sheet declares, drawn by the tier's own renderer. `kind: contact` is the net force on each body an entry names — the jaws and the palm — which is the controller's grip check and is therefore built whenever it is declared, with no role a study can decline.
+
+```mermaid
+flowchart TD
+  S["pad asset: particles + coat + material"] --> G["soft body, pinned or glued to a frame"]
+  G --> C["deformed coat mesh"]
+  C --> R["one ray per pixel from the grid camera"]
+  R --> D["depth plane — drop along the pad's -z, clipped"]
+  R --> N["coat normal, blended across the triangle"]
+  D --> F["TactileFrame RGB"]
+  N --> F
+  P["reference photograph of the pad at rest"] --> F
+  F --> O["pad observation"]
+  D --> X["depth, marker flow, metrics"]
+  N --> X
+  X --> Y["TactileDiagnostics — simulation only"]
+```
+
+## Source ownership
+
+| Concern | Files |
+|---|---|
+| The pad asset, its grid, its mesh and topology | `pad.py`, `pad_mesh.py`, `pad_lattice.py`, `pad_topology.py`, `pad_constants.py` |
+| The gel as a soft body, its material and its attachment | `gel.py`, `gel_body.py`, `gel_material.py`, `gel_attachment.py` |
+| Optical evaluation: rays, normals, the residual network, the picture | `vbts.py`, `vbts_cast.py`, `vbts_render.py`, `vbts_mlp.py`, `vbts_scene.py` |
+| The sensor entry, its read and its frame | `tactile.py`, `tactile_config.py`, `tactile_reads.py`, `tactile_frame.py`, `tactile_constants.py`, `tactile_viz.py` |
+| Contact forces | `contact.py` |
+| Newton coupling for pads, and the deformable specimen used by the audio-coupled tasks (`newton_audio*`) | `backends/` |
+
+## Contracts
+
+**`TactileFrame` is the hardware boundary.** It is one final `(H, W, 3)` RGB image per pad, because GelSight Mini and XenseWS expose an optical image to the host and nothing else. Real sensors fill it from a camera, simulation fills it from the calibrated optical render, and every consumer downstream — observations, datasets, policies — sees the same object either way.
+
+**Diagnostics are simulation-only, and they come from the same snapshot.** Depth, marker flow and measured metrics are derived from the one captured pad state whose image was just drawn; they are never reconstructed by a second read, and they are never synthesized on hardware. One cached read therefore serves the colour frame and every diagnostic of a physics step, which is what makes the picture and the numbers attributable to the same instant.
+
+```mermaid
+flowchart LR
+  S[simulation pad and object state] --> R[one SimTactileRead]
+  R --> F[TactileFrame RGB]
+  R --> D[depth, marker flow and metrics]
+  I[real tactile image] --> F
+  F --> O[tactile pad observations]
+  D --> X[tactile depth and diagnostics]
+  O --> T[datasets and policies]
+```
+
+**A pad is a soft body, not a shape, so it casts its own rays.** No camera of the vision tier can photograph a gel: its surface is a function of an integrated particle state rather than a prim transform. The tier's renderer owns a mesh over the pad's **coat**, casts one ray per pixel through it, takes the hit's drop along the pad's own `-z` as depth, clips that to the grid's depth range, and reads the normal off the mesh rather than off the depth plane — a plane's normal is one value per facet and paints a mosaic instead of a smooth elastomer.
+
+**The network answers a residual, not a picture.** A small network takes the coat normal and a positional encoding of the pixel index and returns a residual in `[-1, 1]` that is added to one reference photograph of the pad at rest. What is reconstructed is therefore this pad's appearance *difference*, which is why the reference and the network weights are calibration files rather than training state.
+
+**Rays hit the coat, or the model's shapes, and the entry says which.** `cast_at` selects the gel's coat — the tier's own, and what every measured number was taken with — or the model's own shapes, which is what a camera standing inside the gel would see past its elastomer.
+
+**The grid is the sensor's, not the asset's.** Width, height, pixel size and the two depth numbers are entry fields that fall back on the pad grid's own, so the same pad photographed at `400 x 400` and at `32 x 32` is two sensors and the sheet states which one a run carries.
+
+**The read is lazy, and a lazy read states no cadence.** Nothing renders on a schedule; the sensor is built at a fixed period rather than at the run's update period, because a cadence is a clock that can miss a read. The one thing that is *not* lazy is the glue: the gel's mounting face is pinned to the frame by the physics step itself, because a gel's shape must not depend on whether anything read it.
+
+**The two shipped pads are calibrated data, not parameters.** GelSight Mini is `640 x 480` with left and right zero-load photographs, tricolor LED azimuths and a `7 x 9` marker grid under `assets/tactile/gelsight_mini/`. XenseWS is `400 x 700` with a polynomial LUT per unit (`OG000846` left, `OG001512` right), a dome thickness map and a `20 x 11` FOTS wedge marker grid under `assets/tactile/xense_ws/`. The tier reads those files; it does not regenerate them.
+
+**Batched recording groups by marker-flow shape.** Under the Taxim optical backend, environments are grouped by the shape of their marker flow and each compatible group is submitted to one batch render, with results restored to environment order before the frame adapter runs. RGB, depth, marker flow and metrics keep their single-environment contracts across the batch.
+
+## Connections
+
+**Incoming.** `envs` states the entry — the pad, its grid, its renderer, its cast target — and the body it is glued to; `assets` supplies the calibration LUTs, the reference photograph and the network weights; `sim` supplies the Newton model the gel becomes part of.
+
+**Outgoing.** The tier publishes frames to `envs` for observation and recording, and contact forces to the controller. The `backends/newton_audio*` modules are the deformable specimen used by the audio-coupled manipulation tasks; they are not a pad's acoustic interface, and a pad has no such interface here.
+
+## Extending
+
+A new pad is an asset plus an entry that states its grid and its calibration files; the tier's geometry is parametric, so a different pad size or marker pitch does not need a code path.
+
+A new optical backend is a name in the tier's renderer registry with its own read; `vbts` is the only name registered today, and `optical_backend` selects the batched Taxim recording path beside it.
+
+A new attachment is a state of the gel attachment, not a flag on the sensor, because the attachment decides how the gel's shape is maintained by physics and therefore what any read of it means.
+
+## Failure modes
+
+A pad entry that states no body to glue to is refused when its spec is resolved; a `bind` that names a body the model does not carry is refused at the pads' `MODEL_INIT`, after the scene is built. A grid that disagrees with the calibration files is refused rather than resampled. Depth clipped at the grid's range is a saturated depth, and a study that reads it as a contact depth is reading the clip. A pad that a renderer cannot draw is reported by the renderer registry's own name check instead of producing a black frame. Contact force without a declared body is refused by name — the entry names the bodies it may read.

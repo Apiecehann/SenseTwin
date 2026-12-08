@@ -21,3 +21,5 @@ Runtime adapters provide validated channel declarations, converted per-step rows
 ## Outgoing Connections
 
 Recording returns archive paths, manifests, episode metadata, readers, and exported dataset inputs for visualization, training, replay, and evaluation. Consumers do not need a live simulator.
+
+Read [schema.md](schema.md) for the archive layout: the per-episode group, the named sensor series with their `spec` attribute, and the three readers' one interface.

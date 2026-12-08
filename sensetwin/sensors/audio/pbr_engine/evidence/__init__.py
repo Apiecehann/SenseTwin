@@ -1,0 +1,1 @@
+"""Authored scene evidence projection."""

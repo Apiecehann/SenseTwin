@@ -1,0 +1,29 @@
+// Orchestration of the SDT-free principled impact kernel: validate one impact
+// plan, render its contact pulses, then drive both modal banks.
+//
+// The kernel owns no state and reads no globals, so it can be called from any
+// thread; see principled_exports.cpp for the C ABI built on top of it.
+#pragma once
+
+#include "pbr_common.h"
+
+namespace pbr {
+
+// Render both modal banks for one plan. Returns 0 on success and a negative
+// code on rejected input.
+//
+// Each mode row is `{frequency Hz, RT60 s, modal mass kg, radiation gain}`.
+// Event rows are `{time s, approach velocity m/s, effective mass kg,
+// Hunt-Crossley stiffness, Hunt-Crossley dissipation, contact duration s}`.
+// `quad_a`/`quad_b` optionally supply the quadrature radiation gain per mode.
+int render_principled_impacts_impl(
+    const double *modes_a, int n_modes_a, const double *quad_a,
+    const double *ev_pickup_a,
+    const double *modes_b, int n_modes_b, const double *quad_b,
+    const double *ev_pickup_b,
+    const double *events, int n_events, const double *seating_decay,
+    double sample_rate, double *out_audio, double *out_force,
+    double *out_dforce_dt, double *event_force, double *event_dforce_dt,
+    int pulse_stride, int n_samples);
+
+}  // namespace pbr

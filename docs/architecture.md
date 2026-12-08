@@ -49,13 +49,16 @@ flowchart TD
 | `sensetwin.sensors` | Camera, depth, tactile, and audio sensor contracts and implementation backends. |
 | `sensetwin.envs` | Task contracts, task-specific physics, scene selection, and scene assembly from content. |
 | `sensetwin.runtime` | CLI adaptation, run plans, trial assignment, environment lifecycle, diagnostics, recording adapters, and run logs. |
-| `sensetwin.learning.recording` | Archive schema, writers, readers, and persistent data formats, without live environment access. |
+| `sensetwin.learning.recording` | Archive schema, the `.rrd` writers and readers, without live environment access. |
+| `sensetwin.learning.export` | HDF5, Zarr and LeRobot dataset projection, writers and readers over a finished recording. |
+
+The acoustic engine inside `sensetwin.sensors.audio.pbr_engine` is itself organized into `core`, `material`, `evidence`, `physics`, `extraction` and `render`, with a root compatibility facade layer. The engine's own README is the authority for those internal boundaries; the repository-level contract here is only that `sensors` publishes readings and does not know who records them.
 
 ## Dependency Contracts
 
 The arrows carry knowledge, not sequence. `paths`, `config` and `math` are leaves; `sim` boots a process and publishes its backends without knowing which task will run in it; `content` builds geometry and stages from the asset manifests and the stage backend; `sensors` publishes readings without knowing who records them; `envs` assembles those into a task. `runtime` is where the plan, the trial and the archive meet.
 
-A module receives its context as arguments and returns values. That is what lets one task implementation serve collection, evaluation, replay and deployment: an environment receives its task configuration and collaborators as arguments, then hands back observations instead of reaching for the run. The same rule lets `learning.recording` write a dataset with no simulator attached, and lets `sim.preflight` answer whether a config launches without building it.
+A module receives its context as arguments and returns values. That is what lets one task implementation serve collection, evaluation, replay and deployment: an environment receives its task configuration and collaborators as arguments, then hands back observations instead of reaching for the run. The same rule lets `learning.export` write a dataset with no simulator attached, and lets `sim.preflight` answer whether a config launches without building it.
 
 What travels upward is an agreed name: a schema path, a channel layout, an observation kind. `envs` labels recorded state with `learning.recording`'s schema names, and `learning.policies` assembles its inputs from the observation contract in `envs.spec`. Both sides import the contract rather than the live object, which is what keeps them importable without a GPU.
 
@@ -107,21 +110,8 @@ flowchart LR
   ADAPT --> ROBOT[simulation or real robot]
 ```
 
-All four declared modes enter this flow in simulation. Real deployment accepts the three joint modes; `delta_eef` is refused before the websocket pool is opened because the physical arm contract has no Cartesian-delta command.
+All four declared modes enter this flow in simulation. The deployment contract accepts the three joint modes; `delta_eef` is refused before the websocket pool is opened because the physical arm contract has no Cartesian-delta command. In this checkout `deploy_real.py` supports the dry-run/loopback path; a non-dry-run request returns `2` until a physical hardware driver is wired.
 
-## Tactile Frame Boundary
+## Sensor Tiers
 
-`TactileFrame` remains the image contract shared by simulation and the real robot. It contains one final `(H, W, 3)` RGB image because GelSight Mini and XenseWS expose an optical image to the host.
-
-```mermaid
-flowchart LR
-  S[simulation pad and object state] --> R[one SimTactileRead]
-  R --> F[TactileFrame RGB]
-  R --> D[depth, marker flow and metrics]
-  I[real tactile image] --> F
-  F --> O[tactile pad observations]
-  D --> X[tactile depth and diagnostics]
-  O --> T[datasets and policies]
-```
-
-Simulation diagnostics are derived from the same captured state as their `TactileFrame`; they are never reconstructed by a second simulation read. The real path has no simulated depth, marker geometry, or metrics. Camera and tactile colour frames use the frame storage path once; only numeric channels enter the recorder's sensed schema. Existing RGB and depth dataset keys remain unchanged.
+`sensors` publishes readings and does not know who records them. Its four tiers and their contracts — camera RGB-D, fused geometry, tactile frames, contact audio — are documented from [the sensors module](sensors/README.md). The tactile frame boundary and the simulation-only diagnostics that share its snapshot are stated in the [tactile tier](sensors/tactile/README.md), so this page keeps only the repository-level contract: a sensor reading is a value, and the recorder adapts it.

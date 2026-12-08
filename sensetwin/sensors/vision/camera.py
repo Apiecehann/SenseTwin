@@ -43,7 +43,7 @@ same entry carries three things: ``bind``, the frame the camera is bolted to (:a
 axes the placement is stated in; and ``eye``, a ``lookat`` point and an ``up`` hint — :attr:`CameraMount.position`,
 :attr:`CameraMount.forward` and :attr:`CameraMount.up` — which :func:`camera_mounts` applies too, in :func:`_placed`.
 **None of them is inherited**: this tier carries no camera, so an entry that leaves one out is refused by name
-(:func:`_mount_from_entry`), and ``docs/sensors_and_calibration.md`` is where the two mounts the shipped sheet states, and the
+(:func:`_mount_from_entry`), and ``docs/sensors/vision/README.md`` is where the two mounts the shipped sheet states, and the
 frame shares they were measured at, are. An entry's ``eye`` is absolute rather than a delta from anything, and its
 ``clipping_range`` is its own — the shipped wrist entry's 57.4 mm is the far side of the palm that lens sits *inside*,
 which is not a fact about a camera somewhere else, so an entry that states no range is given
@@ -89,8 +89,8 @@ which is the backend the mount's lens is installed into as a **ray grid** and th
 measured with. The second backend this tier carries - ``ovrtx``, Omniverse RTX through ``isaaclab_ov`` - is opt-in and
 uses different optics: it reads the camera prim rather than the mount's rays, so a stated lens reaches it as a resample
 rather than as optics. It produces RGB-D natively (:mod:`sensetwin.sensors.renderers`,
-``docs/sensors_and_calibration.md``). **Which backend a *camera of a run* is drawn by is a per-entry statement**
-(``SensorCfg.renderer``, ``docs/usage_and_data.md``): :class:`CameraKind` reads the entry's own field and falls back on the
+``docs/sensors/vision/README.md``). **Which backend a *camera of a run* is drawn by is a per-entry statement**
+(``SensorCfg.renderer``, ``docs/sensors/vision/README.md``): :class:`CameraKind` reads the entry's own field and falls back on the
 run's, so two cameras of one environment are two backends and each is built here from the name it resolved.
 
 **What a mount does not carry, and why it is a separate function.** ``data_types`` and ``update_period`` are properties
@@ -113,7 +113,7 @@ attached to.
   camera can see. So the mount is on the axis and inside the hull. Two mechanisms leave the view clear and neither takes
   the body out of the scene: the tracer draws past the hull's own faces (``enable_backface_culling``), and a backend that
   draws the prim is given a near plane beyond the hull, which is the range the shipped wrist entry declares
-  (``docs/sensors_and_calibration.md``).
+  (``docs/sensors/vision/README.md``).
 
 The mount's position is 50 mm behind the finger midpoint, and that distance is a **framing** choice made against the
 measured shares: at 30 mm behind it the object covers **82 %** of the frame and hides the jaws (7-10 %), at 70 mm the
@@ -123,12 +123,12 @@ the table at **24 %** — the object centred with both pads visible in the same 
 **The tier carries no camera, and a task states its own.** A camera is an entry in the task config's ``sensors:`` block
 (`docs/envs/README.md`): a name, and the whole mount — the frame it is bolted to, where it stands in that frame, what it
 aims at, which way is up, and its lens. The two mounts this project ships were measured here and now live as data in the
-sheet that states them (``examples/configs/move-cup.yml``, ``docs/sensors_and_calibration.md``): ``wrist``, the eye-in-hand view
+sheet that states them (``examples/configs/move-cup.yml``, ``docs/sensors/vision/README.md``): ``wrist``, the eye-in-hand view
 above, and ``scene``, fixed in the world and framing the table. Wrist-only, scene-only, both, or a third camera of the
 task's own are therefore statements in that block rather than flags on whichever tool happens to draw the frames.
 
 **The scene camera is not the reference task's head camera, and the difference matters.** A *head* camera would be a
-mount on the robot, and nothing has measured one — the reference task's tier is quoted in ``docs/sensors_and_calibration.md``
+mount on the robot, and nothing has measured one — the reference task's tier is quoted in ``docs/sensors/vision/README.md``
 as "head + wrist", and only the wrist half has numbers behind it. What is written down here is the camera the
 state-drawn recordings have been made with since the first video, placed in the world instead: 1.96 m from the point
 it aims at, 1.71 m of that horizontal and **29.59 degrees** above it. Its lens is that recording's field of view — 0.9
@@ -246,7 +246,7 @@ def frame_buffer(sensor: Any) -> Any:
     projection has pixels with no ray, and the tracer drew the domain's edge across them; ``_blank_no_ray`` zeroes those
     pixels in the buffer it is about to hand back. And a backend that draws the camera prim drew a *covering pinhole*
     rather than the mount's lens, so ``_resample_lens`` delivers the frame through the mount's lens here — out of a
-    buffer of this tier's own, so that a frame read twice is the same picture twice (``docs/sensors_and_calibration.md``). Read
+    buffer of this tier's own, so that a frame read twice is the same picture twice (``docs/sensors/vision/README.md``). Read
     through this function and the frame is the one the mount's lens saw, whichever route the backend takes to it.
 
     **A levelled camera is placed here too, for the same reason.** A mount stated in the world's axes on a frame that

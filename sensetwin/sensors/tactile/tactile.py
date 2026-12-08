@@ -11,7 +11,7 @@ scene, it is particles a callback added to the built model (``deps.newton_pad``)
 per-environment read the framework's own rather than a count this module invents. The pad's placement in that body is the
 entry's ``pos``/``rot``, in the body's frame, exactly as :class:`sensetwin.sensors.gel.PadSpec` states it.
 
-**The read is lazy and it is what draws**, on the camera's own pattern (``docs/sensors_and_calibration.md``): a sensor's ``data`` is
+**The read is lazy and it is what draws**, on the camera's own pattern (``docs/sensors/tactile/README.md``): a sensor's ``data`` is
 filled when something asks for it, and nothing here renders on a schedule. What is *not* lazy is the **glue** — the gel is
 carried by the frame it is glued to and its mounting face is pinned to it by the physics step itself
 (``deps.newton_pad.follow_pads``), because a gel's shape must not depend on whether anything read it.
@@ -20,7 +20,7 @@ carried by the frame it is glued to and its mounting face is pinned to it by the
 :data:`PAD_UPDATE_PERIOD` rather than at the run's ``update_period``, and that constant is where the measurement behind
 the change lives.
 
-**The grid is the sensor's, not the asset's** (``docs/sensors_and_calibration.md``): ``width``/``height``/``pixel_size`` and the
+**The grid is the sensor's, not the asset's** (``docs/sensors/tactile/README.md``): ``width``/``height``/``pixel_size`` and the
 two depth numbers are fields of the entry, falling back on :class:`~sensetwin.sensors.pad.PadGrid`'s own the way a lens
 field falls back on the run-wide statement. So the same pad photographed at 400 x 400 and at 32 x 32 is two sensors, and
 which one a run carries is a line in its sheet.
@@ -305,7 +305,7 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
         """Returns one environment's **depth plane** [m], ``(height, width)`` float32.
 
         The sensor's own output and the number a study reads: the cast is the part that has to be right before anything is
-        painted, and Taccel returns it beside the colour frame (`docs/sensors_and_calibration.md`). What the plane *is* is the
+        painted, and Taccel returns it beside the colour frame (`docs/sensors/tactile/README.md`). What the plane *is* is the
         entry's ``cast_at``: the gel's deformation where the rays are cast at the coat, and the object's own intrusion
         where they are cast at the model's shapes (§14.9).
         """
@@ -798,7 +798,7 @@ class TactileKind(SensorKind):
 
         A pad is not a camera and is not drawn by one, so its frame is its **own** renderer's picture
         (:func:`pad_picture`) — which is why a run records a pad's picture whatever its cameras are drawn by, and why
-        the camera backend cannot make a pad disappear (`docs/sensors_and_calibration.md`). The batch axis is the recording's
+        the camera backend cannot make a pad disappear (`docs/sensors/tactile/README.md`). The batch axis is the recording's
         own shape rather than the read's: a pad is photographed one environment at a time (its plane is a cast per
         world), and a view a recording stores is ``(environments, height, width, 3)``.
         """

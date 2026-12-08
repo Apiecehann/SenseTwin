@@ -119,7 +119,7 @@ PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/eval.py \
   --embodiment franka --dry-run
 ```
 
-> For the Python `env.reset() / env.step()` API, full CLI flags, HDF5 dataset schema, and pre-rendered benchmark rollouts / `.h5` datasets on **[Hugging Face (`Apiecehann/SenseTwin`)](https://huggingface.co/datasets/Apiecehann/SenseTwin)**, see **[Usage & Dataset Guide (`docs/usage_and_data.md`)](docs/usage_and_data.md)**.
+> For the Python `env.reset() / env.step()` API, the dataset at a glance, and pre-rendered benchmark rollouts / `.h5` datasets on **[Hugging Face (`Apiecehann/SenseTwin`)](https://huggingface.co/datasets/Apiecehann/SenseTwin)**, see the **[Usage & Dataset Guide](docs/usage_and_data.md)**; the full flag surface is in the [CLI reference](docs/runtime/cli.md) and the file layout in the [archive schema](docs/learning/recording/schema.md).
 
 ---
 
@@ -230,10 +230,10 @@ SenseTwin/
 ```
 
 - **[Installation Guide](docs/installation.md)** — Driver prerequisites, `uv` environment setup, and asset fetching.
-- **[Multisensory Physics & Calibration](docs/sensors_and_calibration.md)** — 2D multi-lens optics, RealSense 3D point clouds & voxels, GelSight Mini & XenseWS optical LUTs, and streaming contact audio.
+- **[Multisensory Physics & Calibration](docs/sensors_and_calibration.md)** — 2D multi-lens optics, RealSense 3D point clouds & voxels, GelSight Mini & XenseWS optical LUTs, and streaming contact audio; the [sensors module docs](docs/sensors/README.md) carry the tier-level contracts, extension points and failure modes.
 - **[Multimodal Encoder Analysis](docs/encoder_analysis.md)** — Representation probing, CKA / Mutual $k$-NN alignment, and AJIVE modality scaling across vision, 3D, tactile, and audio encoders.
 - **[System Architecture](docs/architecture.md)** - Module ownership, dependency direction, and execution flow.
-- **[Usage & Dataset Schema](docs/usage_and_data.md)** — Python `env` API, CLI reference, HDF5 / Zarr / LeRobot export, and multimodal policy configs.
+- **[Usage & Dataset Schema](docs/usage_and_data.md)** — Python `env` API, three CLI recipes, the dataset at a glance and the policy presets; the [CLI reference](docs/runtime/cli.md), [archive schema](docs/learning/recording/schema.md) and [preset contract](docs/learning/policies/configs.md) hold the details.
 - **[Adding Custom Tasks & Robots](docs/extending.md)** — Registering new tasks, robot profiles, and policy encoders, plus **[Sim-to-Real Deployment](real_world/README.md)**.
 - **[Policy Models](docs/learning/policies/README.md)** - Local policy families and the remote OpenPI Pi0.5 contract.
 

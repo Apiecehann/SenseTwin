@@ -14,7 +14,7 @@ it follows, and the two arrays that make following a kernel launch rather than a
 :mod:`sensetwin.sensors.gel_attachment` is the placement arithmetic and the five kernels that write a pad into a state, and
 :mod:`sensetwin.sensors.gel_body` is :class:`GelPad` itself, the handle those writes are made through. **Their names are
 re-stated here**, so that ``sensetwin.sensors.gel.X`` is the tier's own spelling for every one of them and a caller does not
-have to know which file a name landed in (`docs/sensors_and_calibration.md`).
+have to know which file a name landed in (`docs/sensors/tactile/README.md`).
 """
 
 from __future__ import annotations

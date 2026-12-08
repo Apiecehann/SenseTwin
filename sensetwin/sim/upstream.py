@@ -203,7 +203,7 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     "NewtonManager": UpstreamSymbol(("isaaclab_newton.physics", "isaaclab_newton.physics.newton_manager")),
     # ---- geometry -----------------------------------------------------------------------------------------
     # **Newton's own ray cast against the model's shapes**, which is what a gel pad's rays meet when its entry
-    # states ``cast_at: shapes`` (``docs/sensors_and_calibration.md``). It is the public half of the tracer's own query: a
+    # states ``cast_at: shapes`` (``docs/sensors/README.md``). It is the public half of the tracer's own query: a
     # ray per pixel, each against its own world's shapes and the shapes shared by every world, answering a
     # distance, a shape index and a normal. The vendored Warp renderer reaches the same BVH through
     # ``newton.sensors.SensorTiledCamera``, which a pad cannot use — that one is bound to a camera count and

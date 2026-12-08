@@ -71,7 +71,7 @@ def open_recording(
     # Tool poses are on whenever a recording is being written, whatever `--export-space` says: a recording is read
     # later, by a conversion that may be asked for the End-Effector space, and an .rrd that cannot answer that would
     # have to be collected again. Measured at 4 envs x 45 steps, evaluating forward kinematics every control step
-    # costs 0.9 % of the loop (docs/usage_and_data.md).
+    # costs 0.9 % of the loop (docs/runtime/cli.md).
     spaces = [ActionSpace(name) for name in (args.export_space or [str(ActionSpace.JOINT)])]
     representations = [
         ActionRepresentation(name)
