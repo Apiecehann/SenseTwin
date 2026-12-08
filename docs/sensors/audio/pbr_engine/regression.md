@@ -18,8 +18,11 @@ The golden metadata records `numpy`, `scipy` and `golden_version`, so a mismatch
 ## Running the checks
 
 ```bash
-# Whole engine suite
+# Whole engine suite, including the architecture invariants
 pytest -q tests/sensors/pbr_engine/
+
+# Architecture only: dependency matrix, cycles, import breadth, file sizes
+pytest -q tests/sensors/pbr_engine/test_architecture.py
 
 # Baseline only
 python scripts/acoustic_golden.py --check
@@ -27,6 +30,8 @@ python scripts/acoustic_golden.py --check
 # Re-record after an intentional physics change
 python scripts/acoustic_golden.py --update
 ```
+
+`test_architecture.py` reads the module-level import graph and fails on a forbidden domain edge, an import cycle, a wildcard import, an eager domain package initializer, a root-facade import inside a domain, an import-breadth overrun, or an engine file at 300 lines.
 
 Three fluid comparisons in `tests/sensors/pbr_engine/test_fluid_acoustics.py` skip when the externally distributed SDT binary is absent. They are the only skipped tests in the suite.
 

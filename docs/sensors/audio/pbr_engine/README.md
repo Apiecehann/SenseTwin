@@ -2,66 +2,105 @@
 
 One-sentence responsibility: turn authored simulation telemetry, USD/config geometry and SI material priors into 48 kHz mono contact-acoustic pressure, with no task identifiers and no variant-letter branches in the physics.
 
-The engine is a strictly layered physical solver. Every layer consumes only the conceptual payload of the layer below it, and every legacy module path (`layer1_extractor`, `layer2_principled`, `layer3_renderer`, `evidence_geometry`, `distributed_contact`, `presets`, `si_materials`, `usd_geometry`, `loaded_contact`, `granular_evidence`) is a facade over a package, so importers never need to know the internal file layout.
+The engine is organized by domain, not by historical layer number. Each domain may import only the domains below it; the module-level import graph is enforced by `tests/sensors/pbr_engine/test_architecture.py`.
 
 ```mermaid
 flowchart TD
-    subgraph L0["L0 SI materials and presets"]
-        SI["si/ knobs, prior, catalog"]
-        PR["preset/ record, entries, library"]
+    subgraph CORE["core/ — contracts"]
+        C1[constants · shapes · flow]
+        C2[observation payload]
+        C3[contact law]
+        C4[calibration]
     end
-    subgraph L1["L1 causal observation"]
-        EV["evidence/ authored geometry join"]
-        USD["usd/ ASCII scene reading"]
-        PIPE["layer1/ setup, scene_join, branch_a-g"]
-        OBS["layer1/observation.py observation record"]
+    subgraph MAT["material/ — data"]
+        M1[si prior · knobs]
+        M2[preset · library]
     end
-    subgraph L2["L2 modal and contact physics"]
-        IMP["layer2/ impact and slide plans"]
-        BODY["layer2/ body and rail resonators"]
-        DC["contact/ distributed contact kernels"]
-        LOAD["loaded/ held receiver"]
+    subgraph EV["evidence/ — scene evidence"]
+        E1[usd parser]
+        E2[assets · scaling]
+        E3[apply · projection]
+        E4[warnings · deformation · release]
     end
-    subgraph L3["L3 renderer"]
-        MECH["layer3/ rigid, joint, slide, fluid, granular mixins"]
-        STAGE["layer3/ rigid_contact*, joint_render*, fluid_basin"]
+    subgraph PHY["physics/ — compilation"]
+        P1[bodies · bank]
+        P2[modal]
+        P3[body · impact · slide]
+        P4[loaded · strike]
     end
-    NATIVE["native/ SDT-free principled kernel"]
-    GW["geometry_warnings.py fallback and audit reports"]
+    subgraph EXT["extraction/ — observation"]
+        X1[branches a–g]
+        X2[granular]
+        X3[pipeline · dsp]
+    end
+    subgraph REN["render/ — pressure"]
+        R1[dispatch]
+        R2[rigid · slide · joint · soft · fluid · granular]
+        R3[kernels]
+    end
+    NATIVE["native/ C ABI"]
+    SUP["supplement.py"]
 
-    SI --> PR
-    PR --> PIPE
-    USD --> EV
-    EV --> PIPE
-    PIPE --> OBS
-    GW --> EV
-    OBS --> IMP
-    OBS --> MECH
-    IMP --> MECH
-    BODY --> IMP
-    DC --> MECH
-    LOAD --> MECH
-    NATIVE --> MECH
-    STAGE --> MECH
-    MECH --> OUT["48 kHz pressure and render metadata"]
+    MAT --> CORE
+    EV --> CORE
+    EV --> MAT
+    PHY --> CORE
+    PHY --> MAT
+    EXT --> CORE
+    EXT --> MAT
+    EXT --> EV
+    REN --> CORE
+    REN --> MAT
+    REN --> EV
+    REN --> PHY
+    REN --> NATIVE
+    SUP --> CORE
+
+    click CORE "core/README.md" "core module"
+    click MAT "material/README.md" "material module"
+    click EV "evidence/README.md" "evidence module"
+    click PHY "physics/README.md" "physics module"
+    click EXT "extraction/README.md" "extraction module"
+    click REN "render/README.md" "render module"
 ```
 
-## Layers
+## Modules
 
-| Layer | Packages | Responsibility |
+| Module | Responsibility | Documents |
 |---|---|---|
-| **L0** | `si/`, `preset/` | SI material priors with knob projection, authored material presets, and the acoustic library that caches measured strip samples. |
-| **L1** | `evidence/`, `usd/`, `layer1/` | Join authored body geometry, materials and sidecar telemetry into one causal observation, branch by branch, strictly from information available up to each sample. |
-| **L2** | `layer2/`, `contact/`, `loaded/` | Compile observations into modal banks and contact plans, then provide the radiation kernels those plans need. |
-| **L3** | `layer3/`, `native/` | Render pressure per mechanism. Mechanism entry points live in `layer3/renderer.py`; each mechanism body is staged into `layer3/` modules that share a state object. |
+| `core/` | Shared contracts: constants, shape vocabulary, staged signal, observation payload, contact law and calibration. | [core](core/README.md) |
+| `material/` | SI material priors, knobs, authored presets and the measured-strip library. | [material](material/README.md) |
+| `evidence/` | USD parsing, asset inventory, geometry/material join and shape warnings. | [evidence](evidence/README.md) |
+| `physics/` | Modal banks, contact laws, impact/slide plans, held receiver and strike completion. | [physics](physics/README.md) |
+| `extraction/` | Prefix-causal observation extraction, including granular scheduling. | [extraction](extraction/README.md) |
+| `render/` | Per-mechanism 48 kHz pressure, radiation kernels and native binding. | [render](render/README.md) |
+| `supplement.py` | Controlled WorldSonus neural fluid texture blended onto a physical track. | This page |
+| `native/` | The single C ABI of the principled impact kernel and the optional SDT voices. | This page |
+
+## Dependency direction
+
+| From \ To | core | material | evidence | physics | extraction | render |
+|---|:--:|:--:|:--:|:--:|:--:|:--:|
+| **core** | — | ✗ | ✗ | ✗ | ✗ | ✗ |
+| **material** | ✓ | — | ✗ | ✗ | ✗ | ✗ |
+| **evidence** | ✓ | ✓ | — | ✗ | ✗ | ✗ |
+| **physics** | ✓ | ✓ | ✗ | — | ✗ | ✗ |
+| **extraction** | ✓ | ✓ | ✓ | ✗ | — | ✗ |
+| **render** | ✓ | ✓ | ✓ | ✓ | ✗ | — |
+
+A few function-local imports remain for lazy registry lookups and optional heavy dependencies; the architecture test allows them only when they follow the same matrix.
 
 ## Contracts
 
-`layer1/observation.py` defines the payload that crosses from L1 into L2 and L3. It is the only object those layers read, and it carries the geometry provenance fields (`primary_shape_source`, `secondary_shape_source`, `audit_geometry`, `geometry_audit`) that `geometry_warnings.py` documents.
+`core/observation.py` defines the payload crossing from extraction into physics and render. It is the only object those modules read, and it carries the geometry provenance fields (`primary_shape_source`, `secondary_shape_source`, `audit_geometry`, `geometry_audit`) that `evidence/warnings.py` documents.
 
-`flow.py` carries the `StageFinished` signal. A staged render or plan function raises it instead of returning early, so a coordinator can turn the tail of a computation back into a normal return without threading a sentinel through every stage.
+`core/flow.py` carries `StageFinished`. A staged computation raises it instead of returning early, so a coordinator can turn the tail of a computation back into a normal return without threading a sentinel through every stage.
 
 `native/principled_exports.cpp` is the single C ABI of the principled impact kernel. `native/principled_kernel.cpp` holds the SDT-free implementation, `native/sdt_bridge.cpp` holds the optional SDT-backed fluid, friction and coupled-impact voices, and `native/CMakeLists.txt` builds the kernel as `pbr_principled`. `scripts/build_native.py` drives CMake on MSVC and gcc.
+
+## Compatibility facades
+
+The root modules `layer1_extractor.py`, `layer2_principled.py`, `layer3_renderer.py`, `evidence_geometry.py`, `distributed_contact.py`, `presets.py`, `si_materials.py`, `usd_geometry.py`, `loaded_contact.py`, `granular_evidence.py`, `deformation_evidence.py`, `release_materials.py`, `geometry_warnings.py`, `sim_bridge.py` and `layer4_supplement.py` remain importable for external callers. They are the only compatibility layer: engine subpackages must import concrete modules, never these facades.
 
 ## Incoming and outgoing connections
 
@@ -69,17 +108,16 @@ Incoming: `sensetwin.sensors.audio` constructors (`PBRAcousticLibrary`, `PBRPhys
 
 Outgoing: 48 kHz float32 pressure plus a render metadata mapping to the audio sensor layer and to WorldSonus peak controls. The engine never writes datasets or videos itself.
 
-## Shaping the shape evidence
+## Verification
 
-Declared shapes are authoritative: the engine uses whatever the scene declares. Two reports cover the weaker cases, and both derive from `GeometryEvidenceWarning`:
+```bash
+pytest -q tests/sensors/pbr_engine/
+```
 
-| Warning | When | Default |
-|---|---|---|
-| `GeometryFallbackWarning` | A contact body declares no shape and the engine assumes one. | Emitted. |
-| `GeometryAuditWarning` | `audit_geometry=True` and a declared shape is outside the engine registry. | Silent until audit is requested. |
-
-`scripts/audit_acoustic_geometry.py` scans a release tree for both cases and exits `2` when `SENSETWIN_SONIC_BENCH_ROOT` is unset.
+`tests/sensors/pbr_engine/test_architecture.py` enforces the dependency matrix, the absence of wildcard imports and eager domain initializers, the import-breadth budget and the 300-line file limit. The regression baseline and its pinned environment are documented in [regression.md](regression.md). Three fluid-native tests skip when the externally distributed SDT binary is absent.
 
 ## Documents
 
-- [Regression baseline](regression.md) — the pinned PCM baseline, tolerance policy and dependency pins.
+- [Core](core/README.md) · [Material](material/README.md) · [Evidence](evidence/README.md)
+- [Physics](physics/README.md) · [Extraction](extraction/README.md) · [Render](render/README.md)
+- [Regression baseline](regression.md)

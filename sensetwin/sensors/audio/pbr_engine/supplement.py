@@ -11,7 +11,8 @@ from __future__ import annotations
 import numpy as np
 from scipy.signal import butter, sosfilt
 
-from .layer1_extractor import CausalSceneObservation, SR
+from .core.constants import SR
+from .core.observation import CausalSceneObservation
 
 
 def _is_fluid_supplement_eligible(obs: CausalSceneObservation) -> bool:

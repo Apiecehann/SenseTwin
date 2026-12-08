@@ -51,6 +51,8 @@ flowchart TD
 | `sensetwin.runtime` | CLI adaptation, run plans, trial assignment, environment lifecycle, diagnostics, recording adapters, and run logs. |
 | `sensetwin.learning.recording` | Archive schema, writers, readers, and persistent data formats, without live environment access. |
 
+The acoustic engine inside `sensetwin.sensors.audio.pbr_engine` is itself organized into `core`, `material`, `evidence`, `physics`, `extraction` and `render`, with a root compatibility facade layer. The engine's own README is the authority for those internal boundaries; the repository-level contract here is only that `sensors` publishes readings and does not know who records them.
+
 ## Dependency Contracts
 
 The arrows carry knowledge, not sequence. `paths`, `config` and `math` are leaves; `sim` boots a process and publishes its backends without knowing which task will run in it; `content` builds geometry and stages from the asset manifests and the stage backend; `sensors` publishes readings without knowing who records them; `envs` assembles those into a task. `runtime` is where the plan, the trial and the archive meet.

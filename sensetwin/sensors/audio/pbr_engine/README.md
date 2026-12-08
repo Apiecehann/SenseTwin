@@ -4,17 +4,22 @@ First-principles SI-unit physical contact-acoustic synthesis engine powering **S
 
 ## Architecture
 
-| Layer | Packages | Role |
-|---|---|---|
-| **Layer 0: SI materials & presets** | `si/`, `preset/` | Exact SI elastic moduli, density, wave speeds, roughness, viscosity, surface tension and porosity; authored material presets and the acoustic library. |
-| **Layer 1: Causal observation** | `evidence/`, `usd/`, `layer1/` | Strictly prefix-causal join of contact forces, slip speeds, discrete impulse energies, fluid flow/fill state, granular arrivals and authored body geometry. |
-| **Layer 2: Modal & contact physics** | `layer2/`, `contact/`, `loaded/` | Kirchhoff plate/shell/beam/block eigenmodes, Hunt-Crossley contact duration, LuGre friction, Minnaert bubbles, Biot foam, Hertz bed compression and Koss-Alfredson grain scatter. |
-| **Layer 3: Renderer** | `layer3/`, `native/` | 48 kHz mono pressure rendering; each mechanism body is staged into context-passing modules, and the principled impact kernel is a single SDT-free C++ target. |
-| **WorldSonus conditioning** | `scripts/render_sonic_bench_pbr.py` | Lossless 48 kHz rendering, zero-cheating AST invariant audit and 19-ch causal Bands+Peaks conditioning. |
+The engine is organized by domain, not by historical layer number:
 
-Every legacy module path (`layer1_extractor`, `layer2_principled`, `layer3_renderer`, `evidence_geometry`, `distributed_contact`, `presets`, `si_materials`, `usd_geometry`, `loaded_contact`, `granular_evidence`) remains importable as a facade over its package.
+| Module | Role |
+|---|---|
+| `core/` | Constants, shape vocabulary, staged signal, causal observation payload, contact-law primitives and pinned calibration. |
+| `material/` | SI material priors and knobs (`si/`), authored presets and the measured-strip library (`preset/`). |
+| `evidence/` | USD parsing, asset inventory, geometry/material join and shape warnings. |
+| `physics/` | Modal banks, contact laws, impact/slide plans, held receiver and strike completion. |
+| `extraction/` | Prefix-causal observation extraction, including granular event scheduling. |
+| `render/` | 48 kHz mono pressure per mechanism, radiation kernels and the native binding. |
 
-See [docs/sensors/audio/pbr_engine/README.md](../../../../docs/sensors/audio/pbr_engine/README.md) for the layer diagram and provenance contracts.
+Each domain may import only the domains below it. The dependency matrix, import-breadth budget and 300-line file limit are enforced by `tests/sensors/pbr_engine/test_architecture.py`.
+
+Every legacy module path (`layer1_extractor`, `layer2_principled`, `layer3_renderer`, `evidence_geometry`, `distributed_contact`, `presets`, `si_materials`, `usd_geometry`, `loaded_contact`, `granular_evidence`, `deformation_evidence`, `release_materials`, `geometry_warnings`, `sim_bridge`, `layer4_supplement`) remains importable as a root compatibility facade. Engine subpackages import concrete modules, never these facades.
+
+See [docs/sensors/audio/pbr_engine/README.md](../../../../docs/sensors/audio/pbr_engine/README.md) for the architecture diagram, dependency table and module documentation.
 
 ## Verification
 

@@ -23,3 +23,5 @@ Welcome to the SenseTwin technical documentation:
 - [Runs](runs/README.md)
 - [Math](math/README.md)
 - [Acoustic Engine](sensors/audio/pbr_engine/README.md)
+  - [Core](sensors/audio/pbr_engine/core/README.md) · [Material](sensors/audio/pbr_engine/material/README.md) · [Evidence](sensors/audio/pbr_engine/evidence/README.md)
+  - [Physics](sensors/audio/pbr_engine/physics/README.md) · [Extraction](sensors/audio/pbr_engine/extraction/README.md) · [Render](sensors/audio/pbr_engine/render/README.md)
