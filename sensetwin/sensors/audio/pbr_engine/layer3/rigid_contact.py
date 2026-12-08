@@ -1,0 +1,106 @@
+"""Rigid contact stages: contact inputs and impact plan."""
+from __future__ import annotations
+from .common import *  # noqa: F401,F403
+from .common import _CAPTIVE_RELAXATION_S  # noqa: F401
+
+
+def _stage_contact_inputs(self, state):
+    """Resolve contact geometry, materials and events."""
+    if any(e.v_impact_m_s is None for e in state.obs.events):
+        state.obs = replace(state.obs,events=[replace(e) for e in state.obs.events])
+        resolve_strike_kinematics(state.obs)
+    state.a, state.b, state.table = self._contact_geometry(state.obs)
+    source, state._ = contact_pair_names(state.obs.scene_bodies)
+    if state.a.is_static and state.obs.scene_bodies.get(source,{}).get("kinematic"):
+        # The actuator prescribes rigid motion. Its elastic modes still have inertia.
+        state.a = replace(state.a,is_static=False)
+    state.guided = state.obs.mechanism_kind == "planar_guided_slide"
+    state.surface = (state.b if state.guided or state.b.shape == "thin_bowl_shell" or state.a.support_boundary == "nested_in_vessel" or state.obs.is_rolling_cascade else state.table) or state.b
+    if (state.obs.separate_slide_surface or
+            (state.obs.primary_shape and state.a.shape == state.b.shape == "solid_block" and state.table is None and state.obs.slide_surface_material)
+            or (state.obs.primary_shape and state.obs.slide_surface_material
+                                     and state.obs.slide_surface_material != state.surface.material and not state.obs.is_rolling_cascade)):
+        surface_mat = resolve_si_material(state.obs.slide_surface_material)
+        state.dims = state.obs.slide_dims_m or state.obs.table_dims_m or (state.obs.support_length_m, .65*state.obs.support_length_m, .035*state.obs.support_length_m)
+        thick_platform = state.obs.separate_slide_surface and state.a.shape == "solid_block" and state.dims[2] >= min(state.dims[:2])/4
+        state.surface = BodyGeometrySpec(surface_mat.name, "solid_block" if thick_platform else "flat_table",
+                                   surface_mat.density_kg_m3*math.prod(state.dims), state.dims, material_prior=surface_mat)
+    if state.obs.scene_bodies and (state.obs.separate_slide_surface or state.obs.mechanism_kind in {"curved_track_roll","solid_sphere_roll_collide"}):
+        support = state.obs.scene_bodies.get("support",{})
+        state.dims = support.get("dims_m")
+        floor = support.get("floor_dims_m")
+        mesh_panel = (state.surface.shape == "flat_plate" and support.get("kinematic") and
+                      "Mesh" in support.get("primitives", ()) and support.get("mass_kg"))
+        if state.dims and state.surface.shape != "thin_bowl_shell" and state.obs.primary_geometry_basis!="physical_spec" and (floor or mesh_panel or state.dims[2] > 0.25 * min(state.dims[:2])):
+            # A formed mesh panel's enclosing box includes air. Its measured
+            # areal mass gives the equivalent flat gauge when no floor is tagged.
+            state.mat = state.surface.material_prior if state.surface.material_prior is not None else resolve_si_material(state.surface.material)
+            mass = support.get("mass_kg") or state.mat.density_kg_m3*math.prod(state.dims)
+            gauge = min(state.dims[2], mass / (state.mat.density_kg_m3 * state.dims[0] * state.dims[1]))
+            plate = floor or (state.dims[0], state.dims[1], gauge)
+            state.surface = BodyGeometrySpec(state.mat.name, "flat_table", mass, plate, plate[2], "table_resting", material_prior=state.mat)
+    state.mat_a = state.a.material_prior if state.a.material_prior is not None else resolve_si_material(state.a.material)
+    state.mat_b = state.b.material_prior if state.b.material_prior is not None else resolve_si_material(state.b.material)
+    state.events = []
+    state.rail_events = []
+    state.landing_events = []
+    state.rail = state.obs.scene_bodies.get("guide_left", {}) or state.obs.scene_bodies.get("guide_right", {})
+    for ev in state.obs.events:
+        if 0 <= ev.time_s < min(state.obs.duration_s, state.obs.n_samples/SR) and ev.energy_j > 0:
+            # Older observations expose radius without azimuth.
+            dx = ev.rel_dx_m if ev.rel_dx_m or ev.rel_dy_m else ev.rel_r_xy_m
+            dy = ev.rel_dy_m
+            if state.a.support_boundary == "nested_in_vessel":
+                # Tracked centre offsets locate the cup lip on the bowl.
+                offset = math.hypot(dx, dy)
+                radius = min(state.b.radius_m, offset+state.a.radius_m)
+                dx, dy = (dx*radius/offset, dy*radius/offset) if offset else (radius, 0.)
+            i = math.ceil(ev.time_s*SR)-1
+            on_support = i >= 0 and (
+                (len(state.obs.load_n_48k) == state.obs.n_samples and state.obs.load_n_48k[i] > 0)
+                or (len(state.obs.power_w_48k) == state.obs.n_samples and state.obs.power_w_48k[i] > 0))
+            dest = state.rail_events if ev.event_role=="rail_clank" and state.rail.get("dims_m") else state.events
+            if ev.event_role == "landing" and state.obs.mechanism_kind == "curved_track_roll" and state.table is not None:
+                dest = state.landing_events
+            dest.append(ImpactEvent(ev.time_s, ev.v_impact_m_s or 0., (dx, dy, ev.rel_dz_m),
+                                      ev.energy_j, a_on_support=on_support and (state.table is not None) and (state.b != state.table),
+                                      contact_kd=ev.contact_kd, measured_load=ev.measured_load, load_intervals=ev.load_intervals))
+    bases = (state.obs.primary_geometry_basis, state.obs.secondary_geometry_basis)
+    authored = {"physical_spec","config","usda","usd","archived_usda","collider_floor"}
+    state.resolved = bool(state.obs.primary_shape and state.obs.secondary_shape and
+                    (state.obs.scene_bodies or all(basis in authored for basis in bases) or
+                     ("physical_spec" in bases and state.obs.reduced_contact_radius_m is not None)))
+
+
+def _stage_impact_plan(self, state):
+    """Compile the impact plan and radiate contacts."""
+    state.plan = PrincipledLayer2.compile_two_body_impact_plan(state.mat_a, state.mat_b, state.a, state.b, state.events,
+                                                        state.table, state.obs.contact_kd, pair_contact_radius_m=state.obs.reduced_contact_radius_m,
+                                                        pair_damping_scale=state.obs.source_damping_scale,
+                                                        resolved_geometry=state.resolved)
+    state.n = state.obs.n_samples
+    state.audio = np.zeros(state.n)
+    state.seed = zlib.crc32(repr((state.a, state.surface)).encode())
+    if state.obs.joint_submode == "tape_measure" and state.plan.contacts:
+        state.plan = replace(state.plan, body_a=self._captive_bank(state.plan.body_a),
+                       body_b=self._captive_bank(state.plan.body_b))
+    if state.obs.slide_submode == "ridged_scrape" and state.plan.contacts:
+        # Sliding maintains a dissipative constraint across each tooth.
+        # Plate point impedance loads both free banks during this contact.
+        h = state.b.wall_thickness_m or min(state.b.dims_m)
+        load = 8*h*h*math.sqrt(state.mat_b.density_kg_m3*state.mat_b.youngs_pa/(12*(1-state.mat_b.poisson**2)))
+        def loaded(bank):
+            rt_new = math.log(1000)/(math.log(1000)/bank.rt60_s + load/(2*bank.mass_kg))
+            eta_new = np.log(1000.0)/(math.pi*bank.frequency_hz*rt_new) if len(bank.frequency_hz) else bank.loss_eta
+            return replace(bank, rt60_s=rt_new, loss_eta=eta_new)
+        state.plan = replace(state.plan, body_a=loaded(state.plan.body_a), body_b=loaded(state.plan.body_b))
+    if state.plan.contacts:
+        decay = self._seating_decay(state.obs, state.plan.contacts, state.a, state.b)
+        state.audio, state._, state._, state.pulses, state.derivatives = self._principled_native(state.plan, state.n, decay)
+        self._radiate_contacts(state.audio, state.plan, state.pulses, state.derivatives, state.seed)
+    if state.landing_events:
+        tabletop = state.table.material_prior or resolve_si_material(state.table.material)
+        landing_plan = PrincipledLayer2.compile_two_body_impact_plan(state.mat_a, tabletop, state.a, state.table, state.landing_events)
+        landing_audio, state._, state._, state.pulses, state.derivatives = self._principled_native(landing_plan, state.n, np.ones(state.n))
+        self._radiate_contacts(landing_audio, landing_plan, state.pulses, state.derivatives, state.seed)
+        state.audio += landing_audio

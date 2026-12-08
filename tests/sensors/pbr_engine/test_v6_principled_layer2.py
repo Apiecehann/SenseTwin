@@ -217,7 +217,17 @@ def test_unified_dispatch_calibration_and_native_contract():
                     and any(getattr(key, "value", "") == "elastic_bounce" for key in d.keys))
     routes = {key.value: val.attr for key, val in zip(dispatch.keys, dispatch.values)}
     assert {routes[x[0]] for x in MECHANISMS.values()} == {"_render_principled_rigid_contact"}
-    src = inspect.getsource(cls._render_principled_rigid_contact)
+    from sensetwin.sensors.audio.pbr_engine.layer3 import (
+        rigid_contact, rigid_contact_tail)
+    stages = (
+        cls._render_principled_rigid_contact,
+        rigid_contact._stage_contact_inputs,
+        rigid_contact._stage_impact_plan,
+        rigid_contact_tail._stage_slide_fields,
+        rigid_contact_tail._stage_slide_render,
+        rigid_contact_tail._stage_contact_finalize,
+    )
+    src = "\n".join(inspect.getsource(part) for part in stages)
     assert src.count("GLOBAL_MIC_GAIN") == 1 and "mic_gain=" not in src and "tanh" not in src
     for filename in ("si_materials.py", "layer2_principled.py"):
         src = (ENGINE_DIR/filename).read_text(encoding="utf-8")
