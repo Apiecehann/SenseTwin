@@ -2,142 +2,22 @@
 from __future__ import annotations
 import math
 import numpy as np
-import zlib
+from scipy.signal import butter
 from ...core.constants import AIR_IMPEDANCE, C_AIR, SR
 from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
-from ..kernels.patches import (
-    asperity_excitation,
-    patch_traction,
-    spatial_renewal,
-)
-from scipy.signal import butter
-from ...evidence.selectors import contact_pair_names
+from ..kernels.patches import asperity_excitation
 from scipy.signal import lfilter, sosfilt
-from ..kernels.modes import modal_overlap_factor, traction_modes
+from ..kernels.modes import traction_modes
 from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
 
 from .captive import SlideCaptiveMixin
+from .spatial import spatial_slide
 
 
 class SlideMixin(SlideCaptiveMixin):
     def _spatial_slide(self, obs, plan, speed, power, travel, seed):
-        load = obs.load_n_48k if len(obs.load_n_48k) == len(speed) else plan.reference_load_n
-        patch = np.minimum(plan.footprint_width_m/2,
-                           plan.hertz_m_per_cuberoot_n*np.cbrt(np.maximum(load, 0.)))
-        width = sorted(obs.specimen_dims_m)[1] if obs.specimen_dims_m else plan.footprint_width_m
-        tool = obs.scene_bodies.get(contact_pair_names(obs.scene_bodies)[0], {})
-        if obs.slide_submode in {"stylus", "ridged_scrape"} or obs.primary_shape == "solid_sphere":
-            width = 2*plan.hertz_m_per_cuberoot_n*plan.reference_load_n**(1/3)
-        elif obs.primary_shape == "solid_cylinder":
-            width = 2*(obs.primary_radius_m or width/2)
-        # A blade spans the board across its edge. Its gauge sets the contact
-        # radius along travel, while its transverse span sets the aperture.
-        tracks = np.maximum(1., width/plan.correlation_m)
-        if tool.get("bristle_count"):
-            tracks = np.minimum(tracks, tool["bristle_count"])
-        renewal = spatial_renewal(travel, plan.correlation_m, tracks, SR, speed, seed)
-        # Across a rough face, independent microcontacts share the normal
-        # force. Their Hertz radii scale with the cube root of load per track.
-        aperture = 2*patch/np.cbrt(tracks)
-        length = np.hypot(plan.correlation_m, aperture)
-        cutoff = np.minimum(plan.cutoff_hz, speed/np.maximum(length, 1.e-12))
-        slope = np.zeros_like(travel)
-        curvature = np.zeros_like(travel)
-        profiles = plan.surface_profiles or ((plan.strip, 1., plan.correlation_m),)
-        norm = math.sqrt(sum(weight**2 for _, weight, _ in profiles))
-        for index, (strip, weight, correlation) in enumerate(profiles):
-            face_seed = zlib.crc32(str(index).encode(), seed)
-            height_slope, bending = self.lib.spatial_profile(strip, travel, aperture, face_seed, correlation)
-            slope += weight/norm*height_slope
-            curvature += weight/norm*bending
-        drive = np.sqrt(power)
-        # A compact fluctuating contact cannot radiate a static surface slope.
-        # The baffled face becomes efficient at ka ~ 1.
-        radiation_corner = C_AIR/(2*math.pi*max(width/2, .001))
-        radiation = butter(1, min(radiation_corner, .45*SR), btype="highpass", fs=SR, output="sos")
-        dipole = radiation
-        if obs.primary_shape == "flat_plate" and obs.primary_radius_m and obs.primary_dims_m:
-            # A line load spans many tracks, but its two opposed traction
-            # fields cancel over a narrower area than a square rubbing face.
-            # Use the area-equivalent radius of the elliptical loaded edge.
-            edge_radius = math.sqrt(width*min(obs.primary_dims_m))/2
-            edge_corner = C_AIR/(2*math.pi*edge_radius)
-            dipole = butter(1, min(edge_corner, .45*SR), btype="highpass", fs=SR, output="sos")
-        diffuse = patch_traction(renewal*drive, cutoff, SR)
-        # At fixed speed the time derivative of surface slope is proportional
-        # to its spatial curvature. A common profile adds across tracks while
-        # statistically independent summit pulses add in variance.
-        compact = butter(1, min(radiation_corner, .45*SR), fs=SR, output="sos")
-        velocity = np.diff(travel, prepend=0.)*SR
-        # d(slope)/dt is measured in inverse seconds. The compact face time
-        # constant converts it to the dimensionless direct pressure drive.
-        profile = curvature*velocity/(2*math.pi*radiation_corner)
-        near_field = (np.sqrt(tracks)*profile*drive + diffuse)/np.sqrt(1+tracks)
-        # Opposite contact tractions form a compact dipole. The far field
-        # loses one additional order at low ka through spatial cancellation.
-        direct = sosfilt(np.vstack((compact, radiation, dipole)), near_field)
-        # Structural modes integrate the two opposite forces. The bandwidth
-        # of the forcing enters once, upstream of the resonators.
-        exc = slope*drive/math.sqrt(2)
-        # Elastic strain releases locally. The fraction coherent across a
-        # summit falls as the loaded aperture exceeds its roughness height.
-        coherent = plan.roughness_m / np.hypot(plan.roughness_m, aperture)
-        impulses = renewal*drive*np.sqrt(coherent/2)
-        # Local elastic release lasts one summit collision. Its repetition
-        # rate follows travel even when the structural ring is much faster.
-        # A summit of curvature ell^2/sigma bears its share of the load.
-        # Its passage under traction and its elastic unloading both take
-        # finite time. A compliant summit cannot snap faster than either.
-        contact_length = min(width, plan.footprint_width_m)
-        contacts = tracks*max(1., contact_length/plan.correlation_m)
-        summit = plan.summit_hertz_m_per_cuberoot_n*np.cbrt(np.maximum(load, 0.)/contacts)
-        passage = speed/np.maximum(2*summit, 1.e-12)
-        release = plan.release_corner_hz*passage/np.hypot(plan.release_corner_hz, passage)
-        # A finite contact supplies band-limited traction. Applying its
-        # transfer to the signal also attenuates off-resonance forcing.
-        contact_filter = butter(2, min(.45*SR, plan.cutoff_hz), fs=SR, output="sos")
-        exc = sosfilt(contact_filter, exc)
-        # Local junction releases can excite a high free mode even if the
-        # load cell cannot follow it. Their own release corner enters below.
-        # At one metre the compact source radiates volume acceleration.
-        # Apply each body's piston radiation impedance to its modal velocity.
-        def modal_pressure(bank, radius):
-            corner = C_AIR/(2*math.pi*max(radius, .001))
-            air = butter(1, min(corner, .45*SR), btype="highpass", fs=SR, output="sos")
-            # Separate modes accumulate independent power. Coincident modes
-            # driven by the same impulse retain their pressure cross terms.
-            junctions = impulses*modal_overlap_factor(bank)
-            return sosfilt(air, traction_modes(bank, exc, junctions, release, SR))
-
-        body = (math.sqrt(1-plan.slider_share)*modal_pressure(plan.receiver, plan.baffle_radius_m)
-                - math.sqrt(plan.slider_share)*modal_pressure(plan.slider, plan.footprint_width_m/2))
-        # Calibrate the delivered branch powers after their complete transfer
-        # functions. Running integrals depend only on work delivered so far.
-        # A finite observation bandwidth spans several cycles of the lowest
-        # structural mode and avoids following individual pressure oscillations.
-        modes = np.r_[plan.receiver.frequency_hz, plan.slider.frequency_hz]
-        cutoff_env = min(np.min(modes, initial=plan.cutoff_hz), plan.cutoff_hz)
-        alpha = -math.expm1(-min(cutoff_env, 1/0.02)/SR)
-        def mean_square(values):
-            return lfilter([alpha], [1., alpha-1.], values)
-        reference = mean_square(power)
-        active_index = np.maximum.accumulate(np.where(power > 0, np.arange(len(power)), 0))
-        def calibrated(field, share):
-            energy = mean_square(field**2)
-            gain = np.sqrt(np.divide(reference, energy, out=np.zeros_like(power),
-                                     where=energy > np.finfo(float).eps*reference))
-            return field*gain[active_index]*(plan.pressure_per_sqrt_w*math.sqrt(share))
-
-        texture = calibrated(direct, (1-plan.click_share)*(1-plan.structural_share))
-        modal = calibrated(body, (1-plan.click_share)*plan.structural_share)
-        edge = butter(2, min(.45*SR, plan.click_corner_hz), fs=SR, output="sos")
-        pulse = calibrated(sosfilt(radiation, sosfilt(edge, np.diff(renewal*drive, prepend=0.))), plan.click_share)
-        pressure = texture + modal + pulse
-        # Coherent cross terms can overdraw the three statistical allocations.
-        # Credit the radiative fraction of Coulomb work at its arrival sample.
-        available = min(plan.pressure_per_sqrt_w**2, AIR_IMPEDANCE/(2*math.pi))*power
-        return self._budget_pressure(pressure, available)
+        return spatial_slide(self, obs, plan, speed, power, travel, seed)
 
     def _principled_slide(self, obs, plan, speed, power, seed, normal_share=None, signed_speed=None):
         n = len(power)

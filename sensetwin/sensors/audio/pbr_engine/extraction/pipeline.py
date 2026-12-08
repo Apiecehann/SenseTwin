@@ -54,7 +54,8 @@ from .branches.f_soft import _stage_soft_families
 from .branches.g import _stage_fluid_channels
 from .branches.g_gate import _stage_fluid_gates
 from .branches.g_flow import _stage_fluid_body
-from .branches.g_vessel import _stage_shake_and_slosh, _stage_vessel_geometry
+from .branches.g_shake import _stage_shake_and_slosh
+from .branches.g_vessel import _stage_vessel_geometry
 from .branches.g_pour import _stage_pour_and_stir
 
 

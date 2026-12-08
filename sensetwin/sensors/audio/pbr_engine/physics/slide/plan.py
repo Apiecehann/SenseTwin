@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from ..bank import ModalBank
 from ..bodies import BodyGeometrySpec, _body_material
+from .mode_banks import _stage_mode_banks
 from .stages import (
     _stage_contact_fields,
-    _stage_mode_banks,
     _stage_pressure_shares,
 )
 from .events import _stage_profile_shares, _stage_plan_assembly
