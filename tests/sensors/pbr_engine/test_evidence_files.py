@@ -28,7 +28,7 @@ def _digest(payload: bytes) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
-def test_a_missing_variant_config_falls_back_to_the_scene_template(tmp_path):
+def test_evidence_discovery_falls_back_to_scene_template(tmp_path):
     folder = _folder(tmp_path)
     (folder / "B_config.json").write_text("{}", encoding="utf-8")
     found = _find_evidence_files(tmp_path, {"evidence_dir": str(folder),
@@ -37,7 +37,7 @@ def test_a_missing_variant_config_falls_back_to_the_scene_template(tmp_path):
     assert found["scene_template_config"].name == "B_config.json"
 
 
-def test_reserved_names_do_not_become_the_variant_document(tmp_path):
+def test_evidence_discovery_ignores_reserved_suffixes(tmp_path):
     folder = _folder(tmp_path)
     for name in ("A_summary.json", "A_trajectory.json", "A_config.json"):
         (folder / name).write_text("{}", encoding="utf-8")
@@ -46,7 +46,7 @@ def test_reserved_names_do_not_become_the_variant_document(tmp_path):
     assert "variant_json" not in found
 
 
-def test_an_unnamed_sibling_becomes_the_variant_document(tmp_path):
+def test_evidence_discovery_picks_the_last_unclaimed_json(tmp_path):
     folder = _folder(tmp_path)
     for name in ("A_x.json", "A_y.json"):
         (folder / name).write_text("{}", encoding="utf-8")
@@ -55,7 +55,7 @@ def test_an_unnamed_sibling_becomes_the_variant_document(tmp_path):
     assert found["variant_json"].name == "A_y.json"
 
 
-def test_a_physical_spec_digest_is_enforced(tmp_path):
+def test_evidence_discovery_enforces_physical_spec_digest(tmp_path):
     folder = _folder(tmp_path)
     selected = folder / "A_events.json"
     selected.write_bytes(b"events")
@@ -71,7 +71,7 @@ def test_a_physical_spec_digest_is_enforced(tmp_path):
     assert found["variant_json"] == selected
 
 
-def test_declared_files_win_and_missing_ones_are_dropped(tmp_path):
+def test_evidence_discovery_resolves_declared_files(tmp_path):
     folder = _folder(tmp_path)
     (folder / "A_config.json").write_text("{}", encoding="utf-8")
     found = _find_evidence_files(tmp_path, {

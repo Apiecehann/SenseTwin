@@ -58,101 +58,168 @@ def native_renderer(renderer):
     return PBRPhysicalRenderer(renderer.lib, library)
 
 
-@pytest.mark.parametrize("tool, expected", [
-    ("A ceramic spoon in coffee", "stir"), ("A silicone spatula in milk", "stir"),
-    ("A silicone turner in water", "surface_slap"), ("An egg in a basin of water", "object_drop"),
-    ("A ceramic dish in oil", "viscous_lift"),
-])
-def test_immersed_body_survives_missing_overlay_geometry(tmp_path, tool, expected):
+@pytest.mark.parametrize(
+    "tool, submode",
+    [
+        ("A ceramic spoon in coffee", "stir"),
+        ("A silicone spatula in milk", "stir"),
+        ("A silicone turner in water", "surface_slap"),
+        ("An egg in a basin of water", "object_drop"),
+        ("A ceramic dish in oil", "viscous_lift"),
+    ],
+    ids=["spoon-in-coffee", "spatula-in-milk", "turner-in-water",
+         "egg-in-basin", "dish-in-oil"],
+)
+def test_immersed_tool_contact_requires_delivered_work(
+        tmp_path, tool, submode):
     row, resources = driver(tmp_path, tool)
     obs = extract_scene_observation(row, resources, 2.)
-    assert obs.fluid_submode == expected and not obs.verified_non_contact
+    assert obs.fluid_submode == submode
+    assert not obs.verified_non_contact
     assert extract_scene_observation(row, resources, .15).verified_non_contact
     empty, resources = driver(tmp_path, tool, aerial=True)
     assert extract_scene_observation(empty, resources, 2.).verified_non_contact
 
 
-def test_entry_bottom_contact_and_withdrawal_use_distinct_work(tmp_path, renderer):
-    row, roots = driver(tmp_path, "An egg in a basin of water")
-    wet = extract_scene_observation(row, roots, 2.)
-    entry, tap = wet.events
-    assert (entry.event_role, tap.event_role) == ("water_slap", "submerged_floor")
-    assert entry.time_s < tap.time_s and entry.energy_j+tap.energy_j == pytest.approx(.0015)
+def _egg_drop(tmp_path, *, wet=True):
+    row, roots = driver(tmp_path, "An egg in a basin of water", wet=wet)
+    return extract_scene_observation(row, roots, 2.)
+
+
+def test_wet_drop_splits_work_across_slap_and_floor(tmp_path, renderer):
+    wet = _egg_drop(tmp_path)
+    entry, floor = wet.events
+    roles = (entry.event_role, floor.event_role)
+    assert roles == ("water_slap", "submerged_floor")
+    assert entry.time_s < floor.time_s
+    assert entry.energy_j + floor.energy_j == pytest.approx(.0015)
     assert wet.source_body_material == "eggshell"
     bottom = np.zeros(wet.n_samples)
-    renderer._mix_fluid_discrete_events(replace(wet, events=[tap]), bottom)
+    renderer._mix_fluid_discrete_events(replace(wet, events=[floor]), bottom)
     assert np.max(abs(bottom)) > 1e-4
-    row, roots = driver(tmp_path, "An egg in a basin of water", wet=False)
-    dry = extract_scene_observation(row, roots, 2.)
-    assert (dry.primary_material, dry.secondary_material) == ("eggshell", "ceramic")
+
+
+def test_dry_drop_uses_shell_on_ceramic(tmp_path, renderer):
+    dry = _egg_drop(tmp_path, wet=False)
+    materials = (dry.primary_material, dry.secondary_material)
+    assert materials == ("eggshell", "ceramic")
     sound, _ = renderer.render_mono_48k(dry)
     assert np.max(abs(sound)) > .02
+
+
+def test_turner_slap_precedes_drips(tmp_path):
     row, roots = driver(tmp_path, "A silicone turner in water")
     blade = extract_scene_observation(row, roots, 2.)
     assert blade.events[0].event_role == "water_slap"
-    assert blade.droplet_events and min(d[0] for d in blade.droplet_events) > 1.25
+    assert blade.droplet_events
+    assert min(d[0] for d in blade.droplet_events) > 1.25
 
 
-def test_spoon_entry_and_viscosity_override(tmp_path):
+def _coffee_spoon(tmp_path):
     row, roots = driver(tmp_path, "A ceramic spoon in coffee", impact=False)
-    coffee = extract_scene_observation(row, roots, 2.)
+    return row, roots, extract_scene_observation(row, roots, 2.)
+
+
+def test_spoon_entry_lands_in_delivery_window(tmp_path):
+    _, _, coffee = _coffee_spoon(tmp_path)
     entry, = coffee.events
-    assert .25 <= entry.time_s < .30 and 0 < entry.energy_j < .00015
+    assert .25 <= entry.time_s < .30
+    assert 0 < entry.energy_j < .00015
+
+
+def test_bubble_rate_follows_resolved_viscosity(tmp_path):
+    row, roots, coffee = _coffee_spoon(tmp_path)
     assert coffee.viscosity_cst == pytest.approx(.45)
     thick = extract_scene_observation(dict(row, viscosity_cst=20.), roots, 2.)
-    assert thick.viscosity_cst == 20. and thick.bubble_rate_48k.max() < coffee.bubble_rate_48k.max()
+    assert thick.viscosity_cst == 20.
+    assert thick.bubble_rate_48k.max() < coffee.bubble_rate_48k.max()
 
 
-def test_bubble_radii_and_spray_follow_liquid_properties(renderer, monkeypatch):
+def _capture_fluid_controls(renderer, monkeypatch):
     calls = []
+
     def capture(**controls):
         calls.append(controls)
         return np.zeros(controls["n_samples"])
+
     monkeypatch.setattr(renderer, "_call_fluid_c", capture)
-    power = np.full(SR, .1)
-    obs = CausalSceneObservation("fluid_basin_stir", 1., SR, 4, fluid_submode="pour",
-                                power_w_48k=power, bubble_rate_48k=np.full(SR, 80.))
+    return calls
+
+
+def _pour_obs():
+    return CausalSceneObservation(
+        "fluid_basin_stir", 1., SR, 4, fluid_submode="pour",
+        power_w_48k=np.full(SR, .1), bubble_rate_48k=np.full(SR, 80.))
+
+
+def test_fluid_controls_order_by_liquid_viscosity(renderer, monkeypatch):
+    calls = _capture_fluid_controls(renderer, monkeypatch)
+    obs = _pour_obs()
     spectra = []
     for name in ("milk_liquid", "clear_water", "brewed_coffee"):
         liquid = resolve_si_material(name)
-        y, _ = renderer.render_mono_48k(replace(obs, primary_material=name, viscosity_cst=liquid.viscosity_cst))
+        y, _ = renderer.render_mono_48k(
+            replace(obs, primary_material=name,
+                    viscosity_cst=liquid.viscosity_cst))
         spectra.append(spectrum(y))
     milk, water, coffee = calls
     for key in ("min_r", "max_r"):
         assert milk[key] > water[key] > coffee[key]
-    assert len(milk["droplet_events"]) < len(water["droplet_events"]) < len(coffee["droplet_events"])
+    droplets = [len(c["droplet_events"]) for c in calls]
+    assert droplets[0] < droplets[1] < droplets[2]
     assert milk["rise_f"] < water["rise_f"] < coffee["rise_f"]
-    assert spectra[0][0] < spectra[1][0] < spectra[2][0]
-    assert spectra[0][1] < spectra[1][1] < spectra[2][1]
+    for band in (0, 1):
+        assert spectra[0][band] < spectra[1][band] < spectra[2][band]
+
+
+def test_fluid_controls_stay_continuous_across_viscosity(
+        renderer, monkeypatch):
+    calls = _capture_fluid_controls(renderer, monkeypatch)
+    obs = _pour_obs()
     for nu in (7.999, 8.001):
         renderer.render_mono_48k(replace(obs, viscosity_cst=nu))
     for key in ("min_r", "max_r", "exp_r", "rise_f"):
         assert calls[-1][key] == pytest.approx(calls[-2][key], rel=.001)
 
 
-def test_film_release_and_capillary_drain_are_causal_and_passive():
+def _film_obs():
     t = np.arange(2*SR)/SR
-    power = np.where((t > .15) & (t < .52), .025, 0.) + np.where((t > .9) & (t < 1.65), .10, 0.)
-    obs = CausalSceneObservation("fluid_basin_stir", 2., len(t), 9, primary_material="heavy_oil",
-                                 viscosity_cst=200., power_w_48k=power, mass_kg=.08,
-                                 specimen_dims_m=(.035,.035,.015), vessel_height_m=.083)
+    power = (np.where((t > .15) & (t < .52), .025, 0.)
+             + np.where((t > .9) & (t < 1.65), .10, 0.))
+    obs = CausalSceneObservation(
+        "fluid_basin_stir", 2., len(t), 9, primary_material="heavy_oil",
+        viscosity_cst=200., power_w_48k=power, mass_kg=.08,
+        specimen_dims_m=(.035, .035, .015), vessel_height_m=.083)
+    return obs, t, power
+
+
+def test_film_drain_spends_only_delivered_work():
+    obs, _, power = _film_obs()
+    pressure, _ = film_drain(obs, SR)
+    for cut in (SR//3, SR+179):
+        prefix = replace(obs, n_samples=cut, duration_s=cut/SR,
+                         power_w_48k=power[:cut])
+        np.testing.assert_array_equal(film_drain(prefix, SR)[0],
+                                      pressure[:cut])
+    spend = np.cumsum(4*np.pi*pressure**2/AIR_IMPEDANCE - power)/SR
+    assert max(spend) <= 1e-12
+
+
+def test_film_drain_radiates_broadband_capillary_waves():
+    obs, t, _ = _film_obs()
     pressure, count = film_drain(obs, SR)
-    assert count >= 2 and np.std(pressure[(t > .2) & (t < .52)]) > .001
+    assert count >= 2
+    assert np.std(pressure[(t > .2) & (t < .52)]) > .001
     assert np.std(pressure[(t > 1.) & (t < 1.65)]) > .003
     stream = pressure[SR:SR+SR//2].reshape(10, -1)
     assert min(np.sqrt(np.mean(stream**2, axis=1))) > .003
     f, psd = welch(stream.ravel(), SR, nperseg=1024)
-    assert psd[(f>350)&(f<1200)].sum() > .30*psd.sum()
-    for cut in (SR//3, SR+179):
-        prefix = replace(obs, n_samples=cut, duration_s=cut/SR, power_w_48k=power[:cut])
-        np.testing.assert_array_equal(film_drain(prefix, SR)[0], pressure[:cut])
-    assert max(np.cumsum(4*np.pi*pressure**2/AIR_IMPEDANCE-power)/SR) <= 1e-12
-    # A repeated frame ramp must not become a tonal audio-rate carrier.
+    assert psd[(f > 350) & (f < 1200)].sum() > .30*psd.sum()
     _, psd = welch(pressure[int(.2*SR):int(.5*SR)], SR, nperseg=2048)
     assert psd.max()/psd.sum() < .35
 
 
-def test_filling_cavity_tracks_open_end_correction():
+def test_air_column_resonance_tracks_open_end_correction():
     height, radius = .12, .035
     fill = np.repeat([.12, .64], SR)
     noise = np.random.default_rng(8).standard_normal(len(fill))
@@ -164,7 +231,7 @@ def test_filling_cavity_tracks_open_end_correction():
     np.testing.assert_array_equal(air_column_noise(noise[:SR], fill[:SR], height, radius, 12., SR), mode[:SR])
 
 
-def test_seated_object_does_not_radiate_residual_solver_power(tmp_path, native_renderer):
+def test_seated_object_mutes_residual_power(tmp_path, native_renderer):
     row, roots = driver(tmp_path, "An egg in a basin of water")
     t = np.arange(96)/24
     ee = np.zeros_like(t)
@@ -177,7 +244,8 @@ def test_seated_object_does_not_radiate_residual_solver_power(tmp_path, native_r
     assert [e.event_role for e in obs.events] == ["water_slap", "submerged_floor"]
 
 
-def test_surface_splash_and_milk_cavities_follow_delivered_work(tmp_path, native_renderer):
+def test_native_fluid_bands_follow_delivered_work(
+        tmp_path, native_renderer):
     row, roots = driver(tmp_path, "A silicone turner in water")
     obs = extract_scene_observation(row, roots, 2.)
     slap = native_renderer.render_mono_48k(obs)[0][SR//4:SR//4+2400]
@@ -196,7 +264,7 @@ def test_surface_splash_and_milk_cavities_follow_delivered_work(tmp_path, native
     assert np.std(y[:SR]) < .35*np.std(y[2*SR:])
 
 
-def test_native_liquid_balance_and_prefix(native_renderer):
+def test_native_liquid_submodes_spend_delivered_work(native_renderer):
     render = native_renderer
     gate = np.ones(SR)
     obs = CausalSceneObservation("fluid_basin_stir", 1., SR, 51, primary_material="clear_water",
@@ -243,7 +311,7 @@ def test_receiver_trace_cannot_spend_future_driver_work(tmp_path):
     np.testing.assert_array_equal(changed.power_w_48k[:SR], obs.power_w_48k[:SR])
 
 
-def test_blade_drips_follow_return_stroke_with_residual_waves(tmp_path):
+def test_blade_drips_follow_return_stroke(tmp_path):
     row, roots = driver(tmp_path, "A silicone turner in water")
     with np.load(row["driver"]) as z:
         t, ee = z["times"], z["event_energy_j"]
@@ -259,7 +327,7 @@ def test_blade_drips_follow_return_stroke_with_residual_waves(tmp_path):
     assert not extract_scene_observation(row, roots, .95).droplet_events
 
 
-def test_flat_spoon_proxy_still_stirs(tmp_path):
+def test_flat_spoon_proxy_stirs(tmp_path):
     row, roots = driver(tmp_path, "A ceramic spoon in a cup of coffee")
     config = tmp_path/"fixture.json"
     config.write_text(json.dumps({"scene": {"specimen": {"spawn": {"size": [.06, .06, .012]}}}}))

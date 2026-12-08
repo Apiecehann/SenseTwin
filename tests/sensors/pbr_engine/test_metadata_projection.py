@@ -49,9 +49,54 @@ SHAPES = [
 ]
 
 
-@pytest.mark.parametrize("index", range(len(CASES)), ids=[c["id"] for c in CASES])
+def _no_case_check(*_):
+    pass
+
+
+def _rail_slab_pair(a, b, obs, table, pair):
+    assert a.dims_m == (.025, .060, .025) and b.dims_m == (.24, .16, .018)
+    assert b.support_boundary == "rail_supported"
+
+
+def _thin_cylinder_pair(a, b, obs, table, pair):
+    assert b.dims_m[:2] == (.043, .12) and obs.primary_radius_m == .00432
+    expected = (0. if pair["damping_scale"] > 1
+                else max(0., obs.contact_kd-320))
+    assert b.mount_damping_ns_m == expected
+
+
+def _block_pair(a, b, obs, table, pair):
+    assert a.dims_m == (.06,)*3 and b.dims_m == (.07,)*3
+
+
+def _porous_top_pair(a, b, obs, table, pair):
+    assert b.dims_m[-1] == .006
+
+
+def _slide_surface_pair(a, b, obs, table, pair):
+    assert obs.separate_slide_surface and table is None
+
+
+def _flat_pair(a, b, obs, table, pair):
+    assert a.dims_m == b.dims_m == (.09, .045, .012)
+
+
+def _rolling_cascade_pair(a, b, obs, table, pair):
+    assert a.radius_m == .02 and obs.is_rolling_cascade
+
+
+CASE_CHECKS = {0: _rail_slab_pair, 1: _thin_cylinder_pair, 4: _block_pair,
+               11: _porous_top_pair, 12: _slide_surface_pair,
+               13: _flat_pair, 14: _rolling_cascade_pair}
+
+
+@pytest.mark.parametrize(
+    "index, check",
+    [(i, CASE_CHECKS.get(i, _no_case_check)) for i in range(len(CASES))],
+    ids=[c["id"] for c in CASES])
 @pytest.mark.parametrize("selection", tuple("ABCD"))
-def test_source_to_compiled_pair(tmp_path, index, selection):
+def test_source_metadata_compiles_to_body_pair(
+        tmp_path, index, selection, check):
     case = CASES[index]
     spec = case["spec"]
     pair = spec["variants"][selection]
@@ -78,22 +123,7 @@ def test_source_to_compiled_pair(tmp_path, index, selection):
     assert obs.reduced_contact_radius_m == pair["reduced_contact_radius_m"]
     assert obs.contact_mu == pair["mu_sliding"]
     assert table is None or table.material == obs.support_table_material
-    if index == 0:
-        assert a.dims_m == (.025,.060,.025) and b.dims_m == (.24,.16,.018)
-        assert b.support_boundary == "rail_supported"
-    if index == 1:
-        assert b.dims_m[:2] == (.043,.12) and obs.primary_radius_m == .00432
-        assert b.mount_damping_ns_m == (0. if pair["damping_scale"] > 1 else max(0., obs.contact_kd-320))
-    if index == 4:
-        assert a.dims_m == (.06,)*3 and b.dims_m == (.07,)*3
-    if index == 11:
-        assert b.dims_m[-1] == .006
-    if index == 12:
-        assert obs.separate_slide_surface and table is None
-    if index == 13:
-        assert a.dims_m == b.dims_m == (.09,.045,.012)
-    if index == 14:
-        assert a.radius_m == .02 and obs.is_rolling_cascade
+    check(a, b, obs, table, pair)
     plan = compile_two_body_impact_plan(resolve_si_material(a.material), resolve_si_material(b.material),
                 a, b, [ImpactEvent(.02,.3,energy_j=.003)], table,
                 obs.contact_kd, pair_contact_radius_m=obs.reduced_contact_radius_m)
@@ -102,18 +132,37 @@ def test_source_to_compiled_pair(tmp_path, index, selection):
     assert np.isfinite(plan.body_b.frequency_hz).all()
 
 
-def test_directional_contact_and_rt60():
+def _hardwood_indented_block():
+    """Hardwood block with face indentation and its self-contact law."""
     mat = resolve_si_material("hardwood")
-    a = BodyGeometrySpec(mat.name, "solid_block", .2, (.08,.07,.05), face_indentation=True)
-    c = compute_two_body_contact_law(mat,mat,a,a,.3,.10,pair_contact_radius_m=.008)
-    assert c.e_star_pa == pytest.approx(1.6e9/(2*(1-mat.poisson**2)))
-    assert c.k_hertz == pytest.approx(4*c.e_star_pa*math.sqrt(.008)/3)
-    bank = compile_body_resonator(mat,a)
-    np.testing.assert_allclose(bank.rt60_s*np.pi*bank.frequency_hz*bank.loss_eta, np.log(1000))
-    assert mat.wave_speed_m_s**2 == pytest.approx(mat.youngs_pa/mat.density_kg_m3)
+    a = BodyGeometrySpec(mat.name, "solid_block", .2, (.08, .07, .05),
+                         face_indentation=True)
+    law = compute_two_body_contact_law(
+        mat, mat, a, a, .3, .10, pair_contact_radius_m=.008)
+    return mat, a, law
 
 
-def test_block_mobility_continuous_at_old_cutoff():
+def test_contact_law_matches_hertz_terms():
+    mat, _, law = _hardwood_indented_block()
+    assert law.e_star_pa == pytest.approx(1.6e9/(2*(1-mat.poisson**2)))
+    assert law.k_hertz == pytest.approx(
+        4*law.e_star_pa*math.sqrt(.008)/3)
+
+
+def test_resonator_rt60_encodes_loss_factor():
+    mat, a, _ = _hardwood_indented_block()
+    bank = compile_body_resonator(mat, a)
+    np.testing.assert_allclose(
+        bank.rt60_s*np.pi*bank.frequency_hz*bank.loss_eta, np.log(1000))
+
+
+def test_wave_speed_obeys_elastic_identity():
+    mat, _, _ = _hardwood_indented_block()
+    assert mat.wave_speed_m_s**2 == pytest.approx(
+        mat.youngs_pa/mat.density_kg_m3)
+
+
+def test_block_modes_stay_continuous_at_cutoff():
     mat = resolve_si_material("hardwood")
     dims = np.array([.09,.045,.012])
     f0 = min(f for _,f in _block_frequencies(mat,dims))
@@ -125,12 +174,12 @@ def test_block_mobility_continuous_at_old_cutoff():
     np.testing.assert_allclose(lower,upper,rtol=.00003)
 
 
-def test_evidence_does_not_borrow_sibling_config(tmp_path):
+def test_evidence_ignores_other_variant_config(tmp_path):
     (tmp_path/"A_config.json").write_text("{}")
     assert "config_json" not in _find_evidence_files(tmp_path,dict(evidence_dir=tmp_path,variant="C"))
 
 
-def test_box_strike_is_expressed_in_receiver_frame(tmp_path):
+def test_box_strike_offsets_follow_receiver_frame(tmp_path):
     case = CASES[2]
     evidence = {}
     for name, doc in (("spec",case["spec"]),("protocol",case["protocols"]["C"])):
@@ -153,7 +202,7 @@ def test_box_strike_is_expressed_in_receiver_frame(tmp_path):
     np.testing.assert_allclose([event.rel_dx_m,event.rel_dy_m,event.rel_dz_m],[.065,0.,.095],atol=1e-12)
 
 
-def test_typed_idle_fracture_with_empty_channels(tmp_path):
+def test_idle_fracture_classifies_from_config(tmp_path):
     driver = tmp_path/"driver.npz"
     config = tmp_path/"config.json"
     config.write_text(json.dumps({"scene":{"board":{},"piece_0":{}}}))
@@ -163,13 +212,28 @@ def test_typed_idle_fracture_with_empty_channels(tmp_path):
     assert obs.verified_non_contact and obs.mechanism_kind == "soft_deform_fracture"
 
 
-@pytest.mark.parametrize(("channels","power","work","expected"), [
-    ([["impact",["steel block","bare basin"]]],0.,.017006,"solid_block_slide_impact"),
-    ([["fluid",["liquid","receiver"]],["impact",["liquid","receiver"]]],.04,.000548,"fluid_basin_stir"),
-    ([["fluid",["liquid","receiver"]],["impact",["object","basin"]]],.08,.017006,"fluid_basin_stir"),
-    ([],0.,0.,"silent_contact"),
-])
-def test_basin_activity_and_recorded_work(tmp_path,channels,power,work,expected):
+def _no_bubble_check(obs):
+    pass
+
+
+def _no_bubbles(obs):
+    assert not np.any(obs.bubble_rate_48k)
+
+
+@pytest.mark.parametrize(
+    ("channels", "power", "work", "expected", "bubble_check"), [
+        ([["impact", ["steel block", "bare basin"]]], 0., .017006,
+         "solid_block_slide_impact", _no_bubbles),
+        ([["fluid", ["liquid", "receiver"]],
+          ["impact", ["liquid", "receiver"]]], .04, .000548,
+         "fluid_basin_stir", _no_bubble_check),
+        ([["fluid", ["liquid", "receiver"]],
+          ["impact", ["object", "basin"]]], .08, .017006,
+         "fluid_basin_stir", _no_bubble_check),
+        ([], 0., 0., "silent_contact", _no_bubble_check),
+    ], ids=["impact-slide", "fluid-stir", "fluid-impact", "silent"])
+def test_basin_mechanism_follows_recorded_work(
+        tmp_path, channels, power, work, expected, bubble_check):
     t = np.arange(64)*.05
     energy = np.zeros_like(t)
     energy[10] = work
@@ -180,11 +244,10 @@ def test_basin_activity_and_recorded_work(tmp_path,channels,power,work,expected)
     assert obs.mechanism_kind == expected
     assert obs.verified_non_contact == (not (work or power))
     assert sum(e.energy_j for e in obs.events) == pytest.approx(work)
-    if power == 0:
-        assert not np.any(obs.bubble_rate_48k)
+    bubble_check(obs)
 
 
-def test_unmetered_roll_with_collision(tmp_path,renderer):
+def test_unmetered_roll_renders_collision_audio(tmp_path, renderer):
     t = np.arange(30)*.02
     e = np.zeros_like(t)
     e[20] = .002
@@ -198,7 +261,7 @@ def test_unmetered_roll_with_collision(tmp_path,renderer):
     assert np.any(audio[:int(.39*SR)])
 
 
-def test_signed_net_lid_area_and_single_application_of_modal_inertia():
+def test_lid_ports_derive_from_modal_mass():
     mat = resolve_si_material("thin_wood_shell")
     box = BodyGeometrySpec(mat.name,"closed_hollow_box",.260827,(.20,.16,.07),
                                   .003,"edge_clamped",modal_mass_kg=.052)
@@ -221,21 +284,42 @@ def test_signed_net_lid_area_and_single_application_of_modal_inertia():
     assert bank.frequency_hz[bank.labels.index("plate_21")] not in ports
 
 
-def test_backed_static_mat_reduced_mass_and_bandwidth():
-    ball = BodyGeometrySpec("elastic_rubber","solid_sphere",.1,(.03,)*3)
-    pad = BodyGeometrySpec("woven_textile_mat","porous_mat",.12,(.28,.28,.006),
-                                  .006,"table_resting",is_static=True)
-    work = .10959
-    plan = compile_two_body_impact_plan(resolve_si_material(ball.material),resolve_si_material(pad.material),
-               ball,pad,[ImpactEvent(.005,.1,energy_j=work)],pair_contact_radius_m=.03)
+def _backed_pad_plan():
+    """A static woven mat carrying an elastic ball at a fixed energy."""
+    ball = BodyGeometrySpec("elastic_rubber", "solid_sphere", .1, (.03,)*3)
+    pad = BodyGeometrySpec(
+        "woven_textile_mat", "porous_mat", .12, (.28, .28, .006),
+        .006, "table_resting", is_static=True)
+    plan = compile_two_body_impact_plan(
+        resolve_si_material(ball.material),
+        resolve_si_material(pad.material), ball, pad,
+        [ImpactEvent(.005, .1, energy_j=.10959)],
+        pair_contact_radius_m=.03)
+    return plan, ball
+
+
+def test_backed_mat_contact_is_ball_dominated():
+    plan, ball = _backed_pad_plan()
     c, = plan.contacts
     assert c.mass_eff_kg == pytest.approx(ball.mass_kg)
     assert .003 < c.law.tau_c_s < .007
-    assert max(plan.body_b.rt60_s) <= .018 and plan.body_b.frequency_hz[0] < 220
 
 
-@pytest.mark.parametrize("basis, resolved", [("physical_spec", True), ("equal_volume_cube", False)])
-def test_resolved_pair_without_config_or_pair_radius(renderer, basis, resolved):
+def test_backed_mat_band_is_damped():
+    plan, _ = _backed_pad_plan()
+    assert max(plan.body_b.rt60_s) <= .018
+
+
+def test_backed_mat_band_sits_low():
+    plan, _ = _backed_pad_plan()
+    assert plan.body_b.frequency_hz[0] < 220
+
+
+@pytest.mark.parametrize(
+    "basis, resolved",
+    [("physical_spec", True), ("equal_volume_cube", False)],
+    ids=["physical-spec", "equal-volume-cube"])
+def test_resolved_contact_requires_physical_spec(renderer, basis, resolved):
     from test_physical_plan_gates import observation
     from dataclasses import replace
     obs = replace(observation("wood"), primary_shape="solid_cylinder", secondary_shape="flat_plate",
@@ -247,7 +331,7 @@ def test_resolved_pair_without_config_or_pair_radius(renderer, basis, resolved):
     assert meta["resolved_contact"] is resolved
 
 
-def test_rail_constraints_and_bench_inertia_change_coupled_modes():
+def test_coupled_modes_follow_rail_fixture():
     from dataclasses import replace
     wood = resolve_si_material("hardwood")
     board = BodyGeometrySpec(wood.name,"flat_plate",.45,(.24,.16,.018),
@@ -263,29 +347,47 @@ def test_rail_constraints_and_bench_inertia_change_coupled_modes():
     wider = bank(replace(board,rail_spacing_m=.20))
     assert min(wider.frequency_hz[np.array(wider.labels)=="rail_plate"]) < min(coupled.frequency_hz[mask])
 
-def test_held_punch_single_strike_envelope_and_spectrum(renderer):
+def _single_tap_hit(renderer):
+    """An anonymized rail slab strike with captured normal-load intervals."""
     from dataclasses import replace
     from scripts.measure_single_tap import measure
     from test_physical_plan_gates import observation
 
-    # An anonymized rail-mounted slab with captured normal-load intervals.
-    obs = observation("wood",points=[(-.0002,0.,.04)],mass_kg=.318086,target_mass_kg=.44928,
-                      energy=.0029426,velocity=.04001,primary_shape="solid_cylinder",
-                      secondary_shape="flat_plate",primary_dims_m=(.025,.06,.025),
-                      secondary_dims_m=(.24,.16,.018),support_boundary_b="rail_supported",
-                      support_table_material="hardwood",table_dims_m=(1.2,.8,.05),
-                      primary_geometry_basis="physical_spec",secondary_geometry_basis="physical_spec",
-                      support_flexural_modulus_pa=1.2e9,rail_spacing_m=.17,rail_radius_m=.008,
-                      fixture_mass_kg=4.87,fixture_footprint_m=(.3,.23),fixture_thickness_m=.008,
-                      fixture_offset_m=(0.,.1),reduced_contact_radius_m=.018)
-    event = replace(obs.events[0],time_s=.02,measured_load=(.06836,.0035,37.25),
-                    load_intervals=((0.,.0035,19.53,2.45e-6),(.00417,.005,14.14,2.45e-6),
-                                    (.01250,.0005,16.14,2.45e-6)))
-    obs = replace(obs,primary_material="aluminum",secondary_material="hardwood",events=[event])
-    y,_ = renderer.render_mono_48k(obs)
-    hit = measure(y,SR,event.time_s)
-    assert hit["drop20_db"]>=25 and hit["tail"]["rms_dbfs"]<=-65
-    assert 10<=hit["t30_ms"]<=22 and -11<=hit["peak_dbfs"]<=-7
-    for attack in (hit["attack"],hit["peak_relative_hann"]["attack"]):
-        assert 55<=attack["weight_pct"]<=80 and attack["mid_pct"]>=10
-        assert 8<=attack["edge_pct"]<=25 and attack["max_240hz_pct"]<=50
+    obs = observation(
+        "wood", points=[(-.0002, 0., .04)], mass_kg=.318086,
+        target_mass_kg=.44928, energy=.0029426, velocity=.04001,
+        primary_shape="solid_cylinder", secondary_shape="flat_plate",
+        primary_dims_m=(.025, .06, .025),
+        secondary_dims_m=(.24, .16, .018),
+        support_boundary_b="rail_supported",
+        support_table_material="hardwood", table_dims_m=(1.2, .8, .05),
+        primary_geometry_basis="physical_spec",
+        secondary_geometry_basis="physical_spec",
+        support_flexural_modulus_pa=1.2e9, rail_spacing_m=.17,
+        rail_radius_m=.008, fixture_mass_kg=4.87,
+        fixture_footprint_m=(.3, .23), fixture_thickness_m=.008,
+        fixture_offset_m=(0., .1), reduced_contact_radius_m=.018)
+    event = replace(
+        obs.events[0], time_s=.02, measured_load=(.06836, .0035, 37.25),
+        load_intervals=((0., .0035, 19.53, 2.45e-6),
+                        (.00417, .005, 14.14, 2.45e-6),
+                        (.01250, .0005, 16.14, 2.45e-6)))
+    obs = replace(obs, primary_material="aluminum",
+                  secondary_material="hardwood", events=[event])
+    y, _ = renderer.render_mono_48k(obs)
+    return measure(y, SR, event.time_s)
+
+
+def test_single_tap_envelope_decays_cleanly(renderer):
+    hit = _single_tap_hit(renderer)
+    assert hit["drop20_db"] >= 25 and hit["tail"]["rms_dbfs"] <= -65
+    assert 10 <= hit["t30_ms"] <= 22 and -11 <= hit["peak_dbfs"] <= -7
+
+
+def test_single_tap_attack_is_midband_weighted(renderer):
+    hit = _single_tap_hit(renderer)
+    for attack in (hit["attack"], hit["peak_relative_hann"]["attack"]):
+        assert 55 <= attack["weight_pct"] <= 80
+        assert attack["mid_pct"] >= 10
+        assert 8 <= attack["edge_pct"] <= 25
+        assert attack["max_240hz_pct"] <= 50

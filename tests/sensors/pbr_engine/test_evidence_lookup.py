@@ -41,25 +41,42 @@ def _no_corpus_environment(monkeypatch):
         monkeypatch.delenv(name, raising=False)
 
 
-def test_inline_proxy_wins_over_the_sha_index(tmp_path):
+def test_arrival_proxy_prefers_inline_declarations(tmp_path):
     _proxy(tmp_path, "receiver", "target_video_sha256", "vid", [{"n": 1}])
     rows = evidence_index._lookup_arrival_proxy_by_sha(
         "vid", row={"arrival_proxy": [{"n": 2}]}, arrival_root=tmp_path)
     assert rows == [{"n": 2}]
 
 
-def test_empty_inline_list_is_absent_but_an_empty_document_is_a_hit(tmp_path):
+def _empty_row_list(tmp_path):
+    """An empty inline list on the row: absent, so the metadata answers."""
     _proxy(tmp_path, "receiver", "target_video_sha256", "vid", None)
-    fell_through = evidence_index._lookup_arrival_proxy_by_sha(
-        "vid", extra_meta={"arrival_proxy": [{"n": 3}]},
-        row={"arrival_proxy": []}, arrival_root=tmp_path)
-    empty_document = evidence_index._lookup_arrival_proxy_by_sha(
-        "", row={"arrival_proxy": {"observations": []}})
-    assert fell_through == [{"n": 3}]
-    assert empty_document == []
+    return ({"video_sha256": "vid",
+             "extra_meta": {"arrival_proxy": [{"n": 3}]},
+             "row": {"arrival_proxy": []},
+             "arrival_root": tmp_path},
+            [{"n": 3}])
 
 
-def test_a_proxy_file_must_carry_a_document_not_a_bare_list(tmp_path):
+def _empty_observations_document(_tmp_path):
+    """A document whose observation list is empty: still a declared hit."""
+    return ({"video_sha256": "",
+             "row": {"arrival_proxy": {"observations": []}}},
+            [])
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [_empty_row_list, _empty_observations_document],
+    ids=["empty-row-list", "empty-document"],
+)
+def test_arrival_proxy_absence_depends_on_payload_shape(tmp_path, payload):
+    request, expected = payload(tmp_path)
+    rows = evidence_index._lookup_arrival_proxy_by_sha(**request)
+    assert rows == expected
+
+
+def test_arrival_proxy_file_requires_a_document(tmp_path):
     path = tmp_path / "proxy.json"
     path.write_text(json.dumps([{"n": 1}]), encoding="utf-8")
     rows = evidence_index._lookup_arrival_proxy_by_sha(
@@ -67,7 +84,7 @@ def test_a_proxy_file_must_carry_a_document_not_a_bare_list(tmp_path):
     assert rows is None
 
 
-def test_the_first_proxy_declaring_a_sha_keeps_it(tmp_path):
+def test_arrival_sha_lookup_is_stable_across_rebuilds(tmp_path):
     _proxy(tmp_path, "r1", "target_video_sha256", "vid", [{"n": 1}])
     _proxy(tmp_path, "r2", "target_video_sha256", "vid", [{"n": 2}])
     first = evidence_index._lookup_arrival_proxy_by_sha(
@@ -79,7 +96,7 @@ def test_the_first_proxy_declaring_a_sha_keeps_it(tmp_path):
     assert rebuilt == first
 
 
-def test_a_document_appearing_after_a_miss_is_found(tmp_path):
+def test_source_lookup_finds_a_document_added_after_a_miss(tmp_path):
     root = tmp_path / "canon"
     root.mkdir()
     assert evidence_index._lookup_source_json_by_sha(root, "0" * 64) is None

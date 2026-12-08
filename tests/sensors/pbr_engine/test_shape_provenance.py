@@ -40,7 +40,7 @@ def apply(shape=None, *, audit=False):
     return obs
 
 
-def test_declared_shape_is_trusted_without_warnings():
+def test_declared_shape_is_trusted():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         obs = apply("solid_cylinder")
@@ -52,7 +52,7 @@ def test_declared_shape_is_trusted_without_warnings():
     assert obs.geometry_audit == ()
 
 
-def test_missing_shape_warns_with_fallback_provenance():
+def test_missing_shape_falls_back_with_warning():
     with pytest.warns(GeometryFallbackWarning) as caught:
         obs = apply()
     assert obs.primary_shape_source == "fallback"
@@ -61,7 +61,7 @@ def test_missing_shape_warns_with_fallback_provenance():
     assert "primary" in messages
 
 
-def test_audit_reports_unknown_declared_shape_but_keeps_it():
+def test_unknown_shape_is_audited_not_replaced():
     with pytest.warns(GeometryAuditWarning) as caught:
         obs = apply("wobbly_heirloom", audit=True)
     assert obs.primary_shape == "wobbly_heirloom"
@@ -70,13 +70,13 @@ def test_audit_reports_unknown_declared_shape_but_keeps_it():
     assert "wobbly_heirloom" in caught[0].message.args[0]
 
 
-def test_audit_is_off_by_default():
+def test_geometry_audit_defaults_off():
     obs = apply("wobbly_heirloom")
     assert obs.geometry_audit == ()
     assert obs.audit_geometry is False
 
 
-def test_audit_script_requires_a_release_root(tmp_path):
+def test_audit_script_requires_release_root(tmp_path):
     env = dict(os.environ)
     env.pop("SENSETWIN_SONIC_BENCH_ROOT", None)
     env["PYTHONPATH"] = os.pathsep.join(
@@ -87,7 +87,7 @@ def test_audit_script_requires_a_release_root(tmp_path):
     assert "SENSETWIN_SONIC_BENCH_ROOT" in result.stderr
 
 
-def test_audit_script_reports_missing_and_unknown_shapes(tmp_path):
+def test_audit_script_reports_shape_faults(tmp_path):
     manifest_dir = tmp_path / "channel-release" / "manifests"
     manifest_dir.mkdir(parents=True)
     slots = [
@@ -116,7 +116,7 @@ def test_audit_script_reports_missing_and_unknown_shapes(tmp_path):
     assert ("unknown_shape", "P1/03_box_lid:C") in issues
 
 
-def test_audit_script_passes_a_fully_declared_tree(tmp_path):
+def test_audit_script_passes_declared_tree(tmp_path):
     manifest_dir = tmp_path / "channel-release" / "manifests"
     manifest_dir.mkdir(parents=True)
     slot = {"id": "P1/01_tap", "variant": "A",

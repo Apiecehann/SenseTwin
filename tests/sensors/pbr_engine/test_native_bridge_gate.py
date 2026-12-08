@@ -68,7 +68,7 @@ def built_library(build_dir: Path, stem: str,
     return sorted(matches)[0]
 
 
-def test_cmake_lists_every_native_source():
+def test_cmake_sources_match_the_native_directory():
     """Every native source is built, and every built source exists."""
     text = (NATIVE_DIR / "CMakeLists.txt").read_text(encoding="utf-8")
     listed = set(re.findall(r"\b\w+\.cpp\b", text))
@@ -97,14 +97,14 @@ def bridge_library() -> Path:
 
 
 @needs_cmake
-def test_bridge_exports_every_symbol_python_binds(bridge_library):
+def test_bridge_exports_symbols_python_binds(bridge_library):
     library = ctypes.CDLL(str(bridge_library))
     missing = [name for name in EXPORTS if not hasattr(library, name)]
     assert missing == []
 
 
 @needs_cmake
-def test_renderer_opens_the_bridge_and_renders(bridge_library):
+def test_renderer_renders_with_the_bridge_library(bridge_library):
     renderer = PBRPhysicalRenderer(PBRAcousticLibrary(), bridge_library)
     mono, _ = renderer.render_mono_48k(observation("wood"))
     assert mono.shape == (int(0.45 * 48000),)
@@ -113,7 +113,7 @@ def test_renderer_opens_the_bridge_and_renders(bridge_library):
 
 
 @needs_cmake
-def test_real_library_reproduces_the_golden_canaries(bridge_library):
+def test_release_renderer_reproduces_the_golden_canaries(bridge_library):
     """The path the release renders through must reproduce the baseline."""
     renderer = PBRPhysicalRenderer(fixture_library(), bridge_library)
     assert_matches(render_canaries(renderer))
