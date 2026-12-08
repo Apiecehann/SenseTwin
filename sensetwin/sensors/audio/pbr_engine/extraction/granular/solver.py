@@ -15,8 +15,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from .solver_setup import _stage_scene_fields, _stage_contact_setup
+from .pose_track import _stage_pose_track
 from .solver_tail import (
-    _stage_pose_track,
     _stage_pouring,
     _stage_metered_strikes,
 )

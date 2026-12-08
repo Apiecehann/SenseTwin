@@ -6,7 +6,8 @@ import numpy as np
 from .regex import SR
 from .dsp import _causal_hold_to_48k, _causal_one_pole_lp
 
-from .setup import _stage_driver, _stage_observation_factories, _stage_prelude
+from .setup import _stage_observation_factories, _stage_prelude
+from .setup_driver import _stage_driver
 from .scene_join import (
     _stage_contact_parameters,
     _stage_documents,
