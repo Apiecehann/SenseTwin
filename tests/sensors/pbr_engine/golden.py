@@ -1,0 +1,165 @@
+"""Tolerance-based PCM baseline for the acoustic canary suite.
+
+The baseline is deliberately float32 PCM plus a small JSON header instead of
+byte hashes: a hash changes with the BLAS, the numpy patch release, or the
+CPU, while a 1e-6 absolute difference still catches a real physical change.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import subprocess
+
+import numpy as np
+
+GOLDEN_VERSION = "1"
+GOLDEN_PATH = Path(__file__).resolve().parent / "data" / "golden_v1.npz"
+ATOL = 1e-6
+RTOL = 1e-6
+
+
+def _git_commit() -> str:
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"],
+            cwd=Path(__file__).resolve().parents[3],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
+def render_canaries(renderer) -> dict[str, np.ndarray]:
+    from fixtures import golden_observations
+
+    arrays = {}
+    for name, obs in golden_observations().items():
+        pcm = renderer.render_mono_48k(obs)[0]
+        arrays[name] = np.asarray(pcm, dtype="<f4")
+    return arrays
+
+
+def metadata(arrays: dict[str, np.ndarray]) -> dict:
+    return {
+        "golden_version": GOLDEN_VERSION,
+        "numpy_version": np.__version__,
+        "scipy_version": _scipy_version(),
+        "git_commit": _git_commit(),
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "names": sorted(arrays),
+        "atol": ATOL,
+        "rtol": RTOL,
+    }
+
+
+def _scipy_version() -> str:
+    import scipy
+
+    return scipy.__version__
+
+
+def save_golden(
+    arrays: dict[str, np.ndarray], path: Path = GOLDEN_PATH
+) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {f"pcm_{name}": np.asarray(pcm, dtype="<f4")
+               for name, pcm in arrays.items()}
+    payload["meta_json"] = np.array(json.dumps(metadata(arrays)))
+    np.savez_compressed(path, **payload)
+    return path
+
+
+def load_golden(path: Path = GOLDEN_PATH):
+    with np.load(Path(path), allow_pickle=False) as data:
+        meta = json.loads(str(data["meta_json"]))
+        arrays = {
+            key[len("pcm_"):]: np.asarray(data[key], dtype=np.float64)
+            for key in data.files
+            if key.startswith("pcm_")
+        }
+    return arrays, meta
+
+
+def compare(
+    actual: dict[str, np.ndarray],
+    expected: dict[str, np.ndarray],
+    *,
+    atol: float = ATOL,
+    rtol: float = RTOL,
+) -> dict[str, float]:
+    actual_names = set(actual)
+    expected_names = set(expected)
+    if actual_names != expected_names:
+        raise AssertionError(
+            "canary set differs: "
+            f"missing={sorted(expected_names - actual_names)}, "
+            f"extra={sorted(actual_names - expected_names)}"
+        )
+    worst = {}
+    failures = []
+    for name in sorted(expected):
+        got = np.asarray(actual[name], dtype=np.float64)
+        want = np.asarray(expected[name], dtype=np.float64)
+        if got.shape != want.shape:
+            failures.append(f"{name}: shape {got.shape} != {want.shape}")
+            continue
+        diff = float(np.max(np.abs(got - want))) if got.size else 0.0
+        scale = float(np.max(np.abs(want))) if want.size else 0.0
+        limit = atol + rtol * scale
+        worst[name] = diff
+        if diff > limit:
+            failures.append(
+                f"{name}: max_abs_diff={diff:.3e} > {limit:.3e} "
+                f"(peak={scale:.3e})"
+            )
+    if failures:
+        raise AssertionError(
+            "canary PCM differs from golden_v1:\n  " + "\n  ".join(failures)
+        )
+    return worst
+
+
+def assert_matches(
+    actual: dict[str, np.ndarray],
+    path: Path = GOLDEN_PATH,
+    *,
+    atol: float = ATOL,
+    rtol: float = RTOL,
+) -> dict[str, float]:
+    expected, meta = load_golden(path)
+    try:
+        return compare(actual, expected, atol=atol, rtol=rtol)
+    except AssertionError as exc:
+        raise AssertionError(
+            f"{exc}\nGolden generated under numpy={meta.get('numpy_version')} "
+            f"scipy={meta.get('scipy_version')} commit={meta.get('git_commit')}; "
+            "restore the pinned environment or re-baseline intentionally."
+        ) from exc
+
+
+def assert_canary(
+    name: str,
+    pcm: np.ndarray,
+    path: Path = GOLDEN_PATH,
+    *,
+    atol: float = ATOL,
+    rtol: float = RTOL,
+) -> float:
+    expected, meta = load_golden(path)
+    if name not in expected:
+        raise AssertionError(
+            f"{name!r} missing from {path}; available={sorted(expected)}"
+        )
+    try:
+        return compare(
+            {name: pcm}, {name: expected[name]}, atol=atol, rtol=rtol
+        )[name]
+    except AssertionError as exc:
+        raise AssertionError(
+            f"{exc}\nGolden generated under numpy={meta.get('numpy_version')} "
+            f"scipy={meta.get('scipy_version')} commit={meta.get('git_commit')}; "
+            "restore the pinned environment or re-baseline intentionally."
+        ) from exc

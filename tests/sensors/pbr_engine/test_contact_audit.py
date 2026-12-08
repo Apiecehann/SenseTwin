@@ -10,6 +10,8 @@ from sensetwin.sensors.audio.pbr_engine.evidence_geometry import rigid_fields, t
 from sensetwin.sensors.audio.pbr_engine.layer1_extractor import DiscreteStrikeEvent, SR, extract_scene_observation
 from sensetwin.sensors.audio.pbr_engine.layer3_renderer import GLOBAL_MIC_GAIN, PBRPhysicalRenderer
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material as material
+from fixtures import tape_observation
+from golden import assert_canary
 from test_v65_reconciliation import CASES
 from test_v6_principled_layer2 import observation, renderer
 
@@ -912,13 +914,8 @@ def test_descriptive_stock_on_rigid_impact(renderer):
 
 
 def test_geometry_free_tape_waveform(renderer):
-    import hashlib
-    obs = replace(observation("wood", []), mechanism_kind="joint_lugre_and_seal", joint_submode="tape_measure",
-        primary_material="steel", secondary_material="hardwood", n_samples=4800, duration_s=.1,
-        load_n_48k=np.ones(4800), slip_speed_48k=np.linspace(.02,.12,4800))
-    pcm = renderer.render_mono_48k(obs)[0].astype("<f4")
-    # Float PCM from the pre-change transfer with this fixture and seed.
-    assert hashlib.sha256(pcm.tobytes()).hexdigest()=="34e4bbcb0cd0751762709abebd55fc9f3742752785024cedacf47d5b0a2af371"
+    pcm = renderer.render_mono_48k(tape_observation())[0]
+    assert_canary("tape", pcm)
 
 @pytest.mark.parametrize("rotating", [False, True])
 def test_penalty_work_packets_sustain_a_sliding_face_until_separation(tmp_path, renderer, rotating):

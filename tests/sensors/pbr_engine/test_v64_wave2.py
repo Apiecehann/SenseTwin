@@ -1,7 +1,6 @@
 """Wave 2 regression gates at the public extractor and renderer entry points."""
 import ast
 from dataclasses import replace
-import hashlib
 import json
 import re
 from pathlib import Path
@@ -11,9 +10,10 @@ import numpy as np
 import pytest
 from scipy.signal import butter
 
+from golden import assert_matches, render_canaries
 from sensetwin.sensors.audio.pbr_engine import sim_bridge as bridge
 from sensetwin.sensors.audio.pbr_engine.layer1_extractor import CausalSceneObservation, DiscreteStrikeEvent, SR, extract_scene_observation
-from test_v6_principled_layer2 import ENGINE_DIR, ROOT, canary_observations, listen_metrics, renderer
+from test_v6_principled_layer2 import ENGINE_DIR, ROOT, listen_metrics, renderer
 
 
 def fixture(kind, **fields):
@@ -25,23 +25,10 @@ def active():
     return (t > .15) & (t < 1.8)
 
 
-def test_approved_rigid_waveform_hashes(renderer):
-    # Deterministic renderer canaries, including geometry-dependent dipoles,
-    # clamped lids and a supported vessel floor.
-    expected = {
-        "cup": "7f7e3b7a267dc067a04d48ffcb85a0836aed4755414fcbe7cca0553368b3fe96",
-        "box_center": "280f4a3e49a0702ba9d4d2e74634f5288493d3100ee64c3c88b115d6d5076fd2",
-        "box_edge": "da3aab4dd44a45429e7584675410633ecc7261b3b04f84d8680bd17ec0bce2c8",
-        "wood_light": "985f7bae2ad8773dd8ee4893abad11d83df553cdd68702f4cd7ef20925336f71",
-        "wood_strong": "5c31c0426c2267c56ac3e0d9e5fefa2caea49f80e0a8f0071afcd59e2f1c1242",
-        "nest": "e0c382c86741e77066ff4cf8da2742f01e6fef639a656f045c540a2b7ed35bf7",
-        "slide_hit": "6d310b497e292ccac155bbe4224f0c77403990be8ad3e0ae1337b80ac831f875",
-        "slide_miss": "388f36504d5754919dae0f6272bc8b103ed0b1725a778d8d562d02c1a0d2b2d2",
-        "mat": "bdfd498d70f1076608c984afbb0f80c893a0c3df5ab36aaf2a7a5990a7c3ab7a",
-    }
-    actual = {name: hashlib.sha256(renderer.render_mono_48k(obs)[0].tobytes()).hexdigest()
-              for name, obs in canary_observations().items()}
-    assert actual == expected
+def test_approved_rigid_waveforms_match_golden(renderer):
+    # Deterministic canaries cover geometry-dependent dipoles, clamped lids,
+    # a supported vessel floor and the geometry-free tape transfer.
+    assert_matches(render_canaries(renderer))
 
 
 @pytest.mark.parametrize("submode,watts,tears,centroid,rms", [

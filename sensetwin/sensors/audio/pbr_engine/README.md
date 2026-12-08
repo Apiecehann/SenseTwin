@@ -15,6 +15,10 @@ First-principles SI-unit physical contact-acoustic synthesis engine powering **S
 ## Verification
 
 ```bash
-# Architecture boundaries + full 359-test physical-acoustic verification suite
-pytest -q tests/test_architecture_boundaries.py tests/sensors/pbr_engine/
+# Full physical-acoustic regression suite
+pytest -q tests/sensors/pbr_engine/
 ```
+
+The regression baseline and its pinned environment are documented in
+`docs/sensors/audio/pbr_engine/regression.md`. Three fluid-native tests skip
+when the externally distributed SDT binary is absent.
