@@ -123,8 +123,9 @@ def test_calibrated_sweeps_precedence_and_tamper(monkeypatch):
         doc = json.loads(bridge.TABLE_PATH.read_bytes())
         doc["warp_pbf"]["lambda_hat_grid"][0][1] *= 2
         path.write_text(json.dumps(doc))
-        monkeypatch.setattr(bridge, "TABLE_PATH", path)
-        bridge._tables.cache_clear()
+        from sensetwin.sensors.audio.pbr_engine.core import calibration
+        monkeypatch.setattr(calibration, "TABLE_PATH", path)
+        calibration._tables.cache_clear()
         with pytest.raises(ValueError, match="SHA-256"):
             bridge.infer_vbd_excitation_scale(16e6, 24)
 

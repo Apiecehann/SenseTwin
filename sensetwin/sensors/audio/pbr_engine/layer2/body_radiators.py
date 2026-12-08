@@ -1,10 +1,11 @@
 """Body resonator stages: resistance and pickups."""
 from __future__ import annotations
 from .common import *  # noqa: F401,F403
-from .body import BodyGeometrySpec, _body_material, _participating_mass
+from .body import BodyGeometrySpec, _body_material
 from .modal.plate import *  # noqa: F401,F403
 from .modal.plate import (_block_frequencies, _lid_modal_mass,
-                          _loaded_cushion_modes, _plate_area_mean, _plate_f,
+                          _loaded_cushion_modes, _participating_mass,
+                          _plate_area_mean, _plate_f,
                           _plate_modal_mass, _plate_phi, _plate_scale,
                           _sealed_lid_modes, _table_modes, _wood_axes,
                           cantilever_bank, plate_work_fraction)

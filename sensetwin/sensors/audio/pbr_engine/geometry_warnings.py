@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import warnings
 
-from .layer2.common import SHAPES, SHELLS
+from .core.shapes import SHAPES, SHELLS
 
 DECLARED = "declared"
 FALLBACK = "fallback"

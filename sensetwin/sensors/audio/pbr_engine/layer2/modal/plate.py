@@ -103,6 +103,14 @@ def _lid_modal_mass(mat, geom, m=1, n=1) -> float:
         panel = mat.density_kg_m3 * geom.area_m2 * geom.wall_thickness_m
     return min(geom.mass_kg, _plate_modal_mass(geom, panel, m, n))
 
+def _participating_mass(mat, geom, other):
+    if geom.shape == "closed_hollow_box":
+        return _lid_modal_mass(mat, geom)
+    if geom.shape == "porous_mat":
+        footprint = min(geom.area_m2, other.area_m2)
+        return min(geom.mass_kg, mat.density_kg_m3*footprint*geom.dims_m[2])
+    return geom.mass_kg/2 if geom.shape in SHELLS else geom.mass_kg
+
 def _plate_f(mat, geom, m, n):
     a, b, _ = geom.dims_m
     h = geom.wall_thickness_m or geom.dims_m[2]

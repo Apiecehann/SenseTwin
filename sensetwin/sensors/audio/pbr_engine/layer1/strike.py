@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 import math
+from ..core.contact_law import hertz_duration, reduced_modulus
 from ..si_materials import resolve_si_material
 
 
 def resolve_strike_kinematics(obs):
     """Complete missing event fields after body and particle evidence has been joined."""
-    from ..layer2_principled import hertz_duration, reduced_modulus
-
     if not obs.events:
         return
     moving = resolve_si_material(obs.primary_material)

@@ -1,7 +1,8 @@
 """Two body impact plan coordinator."""
 from __future__ import annotations
 
-from .body import BodyGeometrySpec, _body_material, _participating_mass
+from .body import BodyGeometrySpec, _body_material
+from .modal.plate import _participating_mass
 from .bank import ModalBank
 from .impact_stages import (
     _stage_contact_fields,

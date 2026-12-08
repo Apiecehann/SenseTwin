@@ -208,4 +208,4 @@ def _extract_scene(row, resources, duration_s, files, drv,
 
         _stage_pour_and_stir(ctx)
     except SceneFinished as finished:
-        return finished.observation
+        return finished.result

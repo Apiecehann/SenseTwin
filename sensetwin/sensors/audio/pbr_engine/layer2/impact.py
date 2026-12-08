@@ -12,7 +12,7 @@ from .impact_fields import (
     _dipole_cross_integral,
 )
 from .impact_plan import compile_two_body_impact_plan
-from .body import _participating_mass
+from .modal.plate import _participating_mass
 
 __all__ = [
     "ImpactEvent",

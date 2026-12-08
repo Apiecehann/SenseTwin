@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .common import *  # noqa: F401,F403
-from .modal.plate import _lid_modal_mass
+from ..core.shapes import SUPPORT_BOUNDARIES
 
 @dataclass(frozen=True)
 class BodyGeometrySpec:
@@ -37,9 +37,8 @@ class BodyGeometrySpec:
                 object.__setattr__(self, "material_prior", prior_obj)
         elif self.material_prior is not None and self.material_prior.name != self.material:
             object.__setattr__(self, "material_prior", None)
-        if self.shape not in SHAPES or self.support_boundary not in {
-            "free", "table_resting", "edge_clamped", "nested_in_vessel", "rail_supported", "fixed_static", "wire_rack"
-        }:
+        if (self.shape not in SHAPES
+                or self.support_boundary not in SUPPORT_BOUNDARIES):
             raise ValueError("Unknown body shape or mechanical boundary")
         if len(self.dims_m) != 3 or not all(math.isfinite(x) and x > 0 for x in (*self.dims_m, self.mass_kg)):
             raise ValueError("A body needs positive finite mass and three positive dimensions")
@@ -90,11 +89,3 @@ def _body_material(geom: BodyGeometrySpec) -> SIMaterialPrior:
     if geom.material_prior is not None and geom.material_prior.name == geom.material:
         return geom.material_prior
     return resolve_si_material(geom.material)
-
-def _participating_mass(mat, geom, other):
-    if geom.shape == "closed_hollow_box":
-        return _lid_modal_mass(mat, geom)
-    if geom.shape == "porous_mat":
-        footprint = min(geom.area_m2, other.area_m2)
-        return min(geom.mass_kg, mat.density_kg_m3*footprint*geom.dims_m[2])
-    return geom.mass_kg/2 if geom.shape in SHELLS else geom.mass_kg

@@ -2,13 +2,14 @@
 from __future__ import annotations
 from .common import *  # noqa: F401,F403
 from .bank import ModalBank
-from .body import BodyGeometrySpec, _body_material, _participating_mass
+from .body import BodyGeometrySpec, _body_material
 from .body_compiler import compile_body_resonator
 from .contact import (ContactLaw, _contact_radius,
                       _hc_b_from_restitution, _restitution_from_hc_b,
                       compute_two_body_contact_law, hertz_duration,
                       reduced_modulus)
-from .modal.plate import (_lid_modal_mass, _plate_area_mean, _plate_f,
+from .modal.plate import (_lid_modal_mass, _participating_mass,
+                          _plate_area_mean, _plate_f,
                           _plate_is_clamped, _plate_phi, _plate_scale,
                           _sealed_lid_modes, _wood_axes)
 from .modal.shell import _shear_patch
