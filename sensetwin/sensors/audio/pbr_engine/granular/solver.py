@@ -1,0 +1,48 @@
+"""Granular contact solver."""
+from __future__ import annotations
+
+import math
+import re
+import numpy as np
+from ..evidence_geometry import funnel_head, material_name
+from ..layer2_principled import hertz_duration, reduced_modulus
+from ..si_materials import resolve_si_material
+
+from .surface import G, _discharge, _surface_materials
+from ..flow import StageFinished
+from dataclasses import dataclass
+from typing import Any
+
+from .solver_setup import _stage_scene_fields, _stage_contact_setup
+from .solver_tail import _stage_pose_track, _stage_pouring, _stage_metered_strikes
+
+
+@dataclass
+class SolverState:
+    """Granular scene, contact and meter fields for one solver pass."""
+
+    obs: Any
+    scene: Any
+    samples: Any
+    row: Any
+    metadata: Any
+    channels: Any
+    times: Any
+    watts: Any
+    joules: Any
+    arrivals: Any
+
+
+def solver_contacts(obs, scene, samples, row, metadata, channels, times, watts, joules, arrivals):
+    """Resolve contact partners, deposit delivered work and schedule ballistic landings."""
+    """Resolve contact partners, deposit delivered work and schedule ballistic landings."""
+    state = SolverState(obs=obs, scene=scene, samples=samples, row=row, metadata=metadata, channels=channels, times=times, watts=watts, joules=joules, arrivals=arrivals)
+    try:
+        _stage_scene_fields(state)
+        _stage_contact_setup(state)
+        _stage_pose_track(state)
+
+        _stage_pouring(state)
+        _stage_metered_strikes(state)
+    except StageFinished as done:
+        return done.result
