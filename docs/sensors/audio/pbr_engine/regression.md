@@ -1,0 +1,45 @@
+# Acoustic Engine Regression Baseline
+
+The engine's audible output is pinned as reference PCM, not as a hash. A hash of the rendered buffer changes when numpy or BLAS changes floating-point association order, which made the previous SHA-256 canaries fail on unchanged physics. The baseline is therefore a small set of rendered buffers compared with an absolute tolerance, plus a same-process determinism check.
+
+## What is pinned
+
+| Item | Location | Content |
+|---|---|---|
+| Golden buffers | `tests/sensors/pbr_engine/data/golden_v1.npz` | Ten canary renders as float32 PCM plus a JSON metadata block. |
+| Comparator | `tests/sensors/pbr_engine/golden.py` | `GOLDEN_VERSION`, `ATOL = RTOL = 1e-6`, `render_canaries`, `compare`, `assert_matches`. |
+| Canary definitions | `tests/sensors/pbr_engine/fixtures.py` | `canary_observations()` and `golden_observations()` build the observations the buffers come from. |
+| Dependency pins | `sensetwin/sensors/audio/pbr_engine/constraints.txt` | Exact `numpy`, `scipy` and `soundfile` versions used to record the baseline. |
+
+Tolerance policy: `numpy.testing.assert_allclose` with `atol=1e-6` and `rtol=1e-6` against buffers whose peak stays below full scale. A change beyond that tolerance is a physics change, not floating-point noise, so it must be explained before the baseline is re-recorded.
+
+The golden metadata records `numpy`, `scipy` and `golden_version`, so a mismatch reports which environment produced the file. `tests/sensors/pbr_engine/test_dependency_pins.py` fails when the runtime versions drift from `constraints.txt` or from the metadata.
+
+## Running the checks
+
+```bash
+# Whole engine suite
+pytest -q tests/sensors/pbr_engine/
+
+# Baseline only
+python scripts/acoustic_golden.py --check
+
+# Re-record after an intentional physics change
+python scripts/acoustic_golden.py --update
+```
+
+Three fluid comparisons in `tests/sensors/pbr_engine/test_fluid_acoustics.py` skip when the externally distributed SDT binary is absent. They are the only skipped tests in the suite.
+
+## Native parity
+
+`tests/sensors/pbr_engine/test_native_parity.py` compares the built SDT-free kernel against `tests/sensors/pbr_engine/reference_kernel.py`, an independent scipy decimation and damped-pole implementation of the same C ABI. It skips when no library is built; build one with
+
+```bash
+python scripts/build_native.py
+```
+
+and point `PBR_NATIVE_LIB` at a specific library to test another build. Parity is checked at `rtol=1e-9` against the reference, plus determinism across two calls and rejection of malformed event rows (`-2` for an out-of-range time, `-3` for a non-positive approach speed).
+
+## Relationship to the release audit
+
+The 91-scene release gate is an external audit: it needs `SENSETWIN_SONIC_BENCH_ROOT` and the release manifests, which are not part of this checkout. `scripts/audit_acoustic_geometry.py` is the geometry part of that gate; it refuses to run without the release root (exit `2`) instead of silently passing.
