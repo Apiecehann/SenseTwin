@@ -5,9 +5,9 @@ import math
 import numpy as np
 import re
 import zlib
-from ...evidence_geometry import config_document
-from ...si_materials import resolve_si_material
-from ...sim_bridge import infer_coarse_dem_rate_scale
+from ...evidence.materials import config_document
+from ...material.si.catalog import resolve_si_material
+from ...core.calibration import infer_coarse_dem_rate_scale
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +37,7 @@ def _stage_granular_scene(ctx):
                 valid_arr.append(ctx.rec)
         ctx.arr_obs = valid_arr if valid_arr else None
     from ...evidence.deformation import stock_scene
-    from ...granular_evidence import solver_contacts
+    from ..granular.solver import solver_contacts
     scene = ctx.src_json_doc or {}
     motion = ctx.ev_files.get("motion_json")
     if not isinstance(scene.get("simulation"), dict) or not scene["simulation"].get("source_geometry"):

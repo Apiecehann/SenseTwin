@@ -3,12 +3,9 @@ from __future__ import annotations
 
 import math
 import numpy as np
-from ...evidence_geometry import (
-    bearing_radius,
-    contact_pair_names,
-    contact_parameters,
-)
-from ...si_materials import resolve_si_material
+from ...evidence.vessels import bearing_radius
+from ...evidence.selectors import contact_pair_names, contact_parameters
+from ...material.si.catalog import resolve_si_material
 
 from ..context import SceneFinished
 from ..channels import _sidecar_metadata

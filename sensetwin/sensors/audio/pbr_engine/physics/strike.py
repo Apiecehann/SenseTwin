@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 from ..core.contact_law import hertz_duration, reduced_modulus
-from ..si_materials import resolve_si_material
+from ..material.si.catalog import resolve_si_material
 
 
 def resolve_strike_kinematics(obs):

@@ -1,7 +1,21 @@
 """Fluid basin stir rendering."""
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
-from ..common import _CAPTIVE_RELAXATION_S  # noqa: F401
+import math
+import numpy as np
+from ...core.constants import AIR_IMPEDANCE, SR
+from typing import Any
+from ...core.observation import CausalSceneObservation
+from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from ..kernels.fluid import (
+    air_column_noise,
+    entrained_bubbles,
+    film_drain,
+    surface_bubbles,
+)
+from ..kernels.modes import band_filter
+from scipy.signal import butter
+from ...material.si.catalog import resolve_si_material
+from scipy.signal import sosfilt
 
 
 class FluidBasinMixin:
@@ -66,12 +80,12 @@ class FluidBasinMixin:
                 cup_h_m=obs.vessel_height_m, cup_r_m=obs.vessel_radius_m,
                 cup_q=(5.4 if jet else 3.2)*wall, cup_mix=mix*wall,
                 droplet_events=drops, seed=obs.seed, n_samples=n)
-            transfer = math.sqrt(PrincipledLayer2.AIR_IMPEDANCE/(4*math.pi))
+            transfer = math.sqrt(AIR_IMPEDANCE/(4*math.pi))
             cutoff = min(.43*SR, 7300*(2*mobility)**1.65)
             out += GLOBAL_MIC_GAIN*transfer*sosfilt(butter(2, max(220., cutoff), fs=SR, output="sos"), native)
             noise = np.random.default_rng(obs.seed ^ 0x4F).uniform(-math.sqrt(3), math.sqrt(3), n)
             z = math.sqrt(rho*liquid.bulk_modulus_pa)
-            transmission = 4*z*PrincipledLayer2.AIR_IMPEDANCE/(z+PrincipledLayer2.AIR_IMPEDANCE)**2
+            transmission = 4*z*AIR_IMPEDANCE/(z+AIR_IMPEDANCE)**2
             scale = GLOBAL_MIC_GAIN*transfer*math.sqrt(transmission)
             milky_jet = jet and liquid.name == "milk_liquid"
             if milky_jet:

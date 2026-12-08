@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import math
 import numpy as np
-from ...evidence_geometry import funnel_head
-from ...si_materials import resolve_si_material
+from ...evidence.vessels import funnel_head
+from ...material.si.catalog import resolve_si_material
 
 from ..context import SceneFinished
 from ..regex import SR

@@ -1,6 +1,11 @@
 """Impact plan field helpers and compiled plan records."""
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
+import math
+import numpy as np
+from ...core.constants import C_AIR, PI, RHO_AIR
+from typing import NamedTuple
+from ...core.shapes import SHELLS
+from dataclasses import dataclass, field
 from ..bank import ModalBank
 from ..bodies import BodyGeometrySpec, _body_material
 from ..body import compile_body_resonator

@@ -1,6 +1,7 @@
 """Slide plan field helpers and the compiled slide record."""
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
+from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
+from dataclasses import dataclass
 from ..bank import ModalBank
 from ..bodies import BodyGeometrySpec, _body_material
 from ..body import compile_body_resonator

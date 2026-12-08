@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 import numpy as np
-from ...layer2_principled import RHO_AIR
+from ...core.constants import RHO_AIR
 
 from .kernels import (
     _disk_delay_kernel,

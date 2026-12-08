@@ -1,11 +1,21 @@
 """Joint rendering: lubricated contacts, seals and mechanism families."""
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
-from ..common import _CAPTIVE_RELAXATION_S  # noqa: F401
+import ctypes as C
+import math
+import numpy as np
+from ...core.constants import AIR_IMPEDANCE, C_AIR, SR
+from ...physics.bodies import BodyGeometrySpec
+from ...core.observation import CausalSceneObservation
+from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from ...physics.body import compile_body_resonator
+from ...physics.slide.fields import panel_radiation
+from ...core.contact_law import reduced_modulus
+from dataclasses import replace
+from ...material.si.catalog import resolve_si_material
 
 from dataclasses import dataclass
 from typing import Any
-from ...flow import StageFinished
+from ...core.flow import StageFinished
 from .render import _stage_joint_setup, _stage_joint_beams, _stage_joint_modes
 from .mechanisms import _stage_joint_families, _stage_joint_finalize
 from .parts import JointPartsMixin
@@ -114,8 +124,8 @@ class JointMixin(JointPartsMixin):
         if hz >= SR/2 or share <= 0:
             return out
         area = length*width/4
-        ka2 = (2*math.pi*hz/PrincipledLayer2.C_AIR)**2*area/math.pi
-        radiation = PrincipledLayer2.AIR_IMPEDANCE*area*ka2/(1+ka2)
+        ka2 = (2*math.pi*hz/C_AIR)**2*area/math.pi
+        radiation = AIR_IMPEDANCE*area*ka2/(1+ka2)
         intrinsic = 2*math.pi*hz*modal_mass*material.loss_factor_eta*(hz/250)**material.eta_freq_exp
         resistance = radiation + intrinsic + dashpot + 2*modal_mass/_CAPTIVE_RELAXATION_S
         gamma = resistance/(2*modal_mass)
@@ -131,7 +141,7 @@ class JointMixin(JointPartsMixin):
             pulse = np.convolve(ring, front/front.sum())
             size = min(n-at, len(pulse))
             power = SR*event.energy_j*share*radiation/resistance
-            out[at:at+size] += (GLOBAL_MIC_GAIN*math.sqrt(power*PrincipledLayer2.AIR_IMPEDANCE/(2*math.pi))
+            out[at:at+size] += (GLOBAL_MIC_GAIN*math.sqrt(power*AIR_IMPEDANCE/(2*math.pi))
                                 *pulse[:size])
         return out
 
@@ -144,7 +154,7 @@ class JointMixin(JointPartsMixin):
         if has_modes:
             compliance = 1/(bank.mass_kg*omega**2)
             share = compliance/compliance.sum()
-            kw = omega*width/PrincipledLayer2.C_AIR
+            kw = omega*width/C_AIR
             pickup = bank.gain_rad*kw/np.sqrt(1+kw**2)
             bench = resolve_si_material(obs.table_material or "hardwood")
             a,b,h = obs.table_dims_m or (obs.support_length_m,obs.support_length_m,width)
@@ -156,7 +166,7 @@ class JointMixin(JointPartsMixin):
             root_loss = force_per_speed**2/impedance
             bench_efficiency = np.array([panel_radiation(bench,(a,b,h),bench.density_kg_m3*a*b*h,f)
                                          for f in bank.frequency_hz])
-            mount_gain = np.sqrt(PrincipledLayer2.AIR_IMPEDANCE*root_loss*bench_efficiency/(2*math.pi))
+            mount_gain = np.sqrt(AIR_IMPEDANCE*root_loss*bench_efficiency/(2*math.pi))
             if obs.specimen_dims_m:
                 u,v,_ = sorted(obs.specimen_dims_m,reverse=True)
                 thickness = min(obs.specimen_dims_m[2],obs.mass_kg/(material.density_kg_m3*u*v))
@@ -166,7 +176,7 @@ class JointMixin(JointPartsMixin):
                 base_loss = force_per_speed**2/(base_z*(1+(base_f/bank.frequency_hz)**2))
                 base_eff = np.array([panel_radiation(material,(u,v,thickness),obs.mass_kg,f)
                                      for f in bank.frequency_hz])
-                mount_gain = np.hypot(mount_gain,np.sqrt(PrincipledLayer2.AIR_IMPEDANCE*base_loss*base_eff/(2*math.pi)))
+                mount_gain = np.hypot(mount_gain,np.sqrt(AIR_IMPEDANCE*base_loss*base_eff/(2*math.pi)))
                 root_loss += base_loss
             pickup = np.hypot(pickup,mount_gain)
             decay = math.log(1000)/bank.rt60_s + root_loss/(2*bank.mass_kg)
@@ -193,7 +203,7 @@ class JointMixin(JointPartsMixin):
             nt = max(3, round(duration*SR))
             front = np.sin(2*math.pi*(np.arange(nt)+.5)/nt)
             n_seg = min(nt, len(y)-at)
-            y[at:at+n_seg] += force*front[:n_seg]/(4*math.pi*PrincipledLayer2.C_AIR*duration)
+            y[at:at+n_seg] += force*front[:n_seg]/(4*math.pi*C_AIR*duration)
         return y
 
     @staticmethod
@@ -207,7 +217,7 @@ class JointMixin(JointPartsMixin):
         panel = BodyGeometrySpec(material.name,"flat_plate",mass,dims,dims[2],"table_resting")
         nodes, weights = np.polynomial.legendre.leggauss(5)
         points = [(x*dims[0]/2,y*dims[1]/2,0.) for x in nodes for y in nodes]
-        bank = PrincipledLayer2.compile_body_resonator(material,panel,strike_points=points)
+        bank = compile_body_resonator(material,panel,strike_points=points)
         mean_square = np.outer(weights,weights).ravel() @ (bank.per_event_pickup_gains**2)/4
         bank = replace(bank,per_event_pickup_gains=np.sqrt(mean_square)[None,:])
         load = obs.contact_kd or 0.
@@ -215,7 +225,7 @@ class JointMixin(JointPartsMixin):
             h = dims[2]
             impedance = 8*h*h*math.sqrt(material.density_kg_m3*material.youngs_pa/(12*(1-material.poisson**2)))
             radius = min(obs.specimen_dims_m or (obs.char_length_m,))/2
-            modulus = PrincipledLayer2.reduced_modulus(resolve_si_material(obs.primary_material),material)
+            modulus = reduced_modulus(resolve_si_material(obs.primary_material),material)
             stiffness = (6*modulus**2*radius*obs.mass_kg*9.81)**(1/3)
             load += impedance/(1+(2*math.pi*bank.frequency_hz*impedance/stiffness)**2)
         loss = load/(2*bank.mass_kg)

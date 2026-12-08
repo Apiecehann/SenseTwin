@@ -517,8 +517,9 @@ def test_groove_floor_and_independent_lateral_rail(renderer, monkeypatch):
     def observe(mat_a, mat_b, a, b, *args, **kwargs):
         pairs.append((mat_b.name, sorted(b.dims_m)))
         return compile_plan(mat_a, mat_b, a, b, *args, **kwargs)
-    compile_plan = physics.compile_two_body_slide_plan
-    monkeypatch.setattr(physics,"compile_two_body_slide_plan",observe)
+    from sensetwin.sensors.audio.pbr_engine.render.rigid import tail as render_tail
+    compile_plan = render_tail.compile_two_body_slide_plan
+    monkeypatch.setattr(render_tail, "compile_two_body_slide_plan", observe)
     both = renderer.render_mono_48k(obs)[0]
     floor = renderer.render_mono_48k(replace(obs, rail_load_n_48k=np.empty(0)))[0]
     assert ("wood_medium", [.05,.8,1.2]) in pairs and ("steel",[.012,.018,.38]) in pairs

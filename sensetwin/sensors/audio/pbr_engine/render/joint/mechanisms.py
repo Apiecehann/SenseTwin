@@ -1,9 +1,20 @@
 """Joint render stages: mechanism families and finalize."""
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
-from ..common import _CAPTIVE_RELAXATION_S  # noqa: F401
+import math
+import numpy as np
+from ...core.constants import AIR_IMPEDANCE, C_AIR, RHO_AIR, SR
+from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from ..kernels.modes import band_filter
+from ...evidence.vessels import bearing_radius
+from ..kernels.soft import compliant_rubbing, limit_deformation_work
+from ..kernels.patches import joint_panel_pressure, patch_excitation
+from scipy.signal import lfilter
+from ...evidence.materials import material_name
+from ...physics.slide.fields import panel_radiation
+from dataclasses import replace
+from ...material.si.catalog import resolve_si_material
 
-from ...flow import StageFinished
+from ...core.flow import StageFinished
 
 
 def _stage_joint_families(self, state):
@@ -18,7 +29,7 @@ def _stage_joint_families(self, state):
             resistance = math.sqrt(state.mass*state.stiffness) + (state.obs.spring_damping_ns_m or 0.)
             pole = math.exp(-resistance/(state.mass*SR))
             accel = lfilter([(1-pole)*SR, -(1-pole)*SR], [1., -pole], state.obs.travel_speed_48k)
-            state.y += GLOBAL_MIC_GAIN*PrincipledLayer2.RHO_AIR*area*accel/(2*math.pi)
+            state.y += GLOBAL_MIC_GAIN*RHO_AIR*area*accel/(2*math.pi)
         if len(state.obs.angular_speed_48k) == state.n and np.any(state.obs.angular_speed_48k):
             # Rotation gives actual tangential travel at the lid bearing.
             radius = bearing_radius(state.mechanism, state.obs.mass_kg, state.moving)
@@ -86,7 +97,7 @@ def _stage_joint_families(self, state):
         state.y += GLOBAL_MIC_GAIN*joint_panel_pressure(state.obs,housing,state.wall,state.work,SR)
     if state.metered_joint:
         # Reserve the discrete-event credit for the impact renderer.
-        state.y = self._budget_pressure(state.y, GLOBAL_MIC_GAIN**2*state.work*(PrincipledLayer2.AIR_IMPEDANCE/(2*math.pi)))
+        state.y = self._budget_pressure(state.y, GLOBAL_MIC_GAIN**2*state.work*(AIR_IMPEDANCE/(2*math.pi)))
     state.events = state.obs.events
     if state.sub == "cork_bottle":
         # Released air drives both the neck slug and the finite cavity.
@@ -94,8 +105,8 @@ def _stage_joint_families(self, state):
         area = math.pi*state.obs.neck_radius_m**2
         neck = state.obs.neck_length_m+1.7*state.obs.neck_radius_m
         volume = state.obs.cavity_volume_m3
-        f = PrincipledLayer2.C_AIR/(2*math.pi)*math.sqrt(area/(neck*volume))
-        ka = 2*math.pi*f*state.obs.neck_radius_m/PrincipledLayer2.C_AIR
+        f = C_AIR/(2*math.pi)*math.sqrt(area/(neck*volume))
+        ka = 2*math.pi*f*state.obs.neck_radius_m/C_AIR
         air_share = area*neck/(volume+area*neck)
         state.events = []
         clip_end = min(state.obs.duration_s, state.n / float(SR))
@@ -110,8 +121,8 @@ def _stage_joint_families(self, state):
             if 0 <= at < state.n:
                 t = np.arange(state.n-at)/SR
                 energy = event.energy_j*air_share
-                rho = PrincipledLayer2.RHO_AIR
-                sound = PrincipledLayer2.C_AIR
+                rho = RHO_AIR
+                sound = C_AIR
                 jet_speed = math.sqrt(2*energy/(rho*area*neck))
                 radiation = ka**2/2
                 viscothermal = math.sqrt(1.5e-5/(math.pi*f))/state.obs.neck_radius_m
@@ -126,7 +137,7 @@ def _stage_joint_families(self, state):
                 wave_share = 4*ratio/(1+ratio)**2
                 ring_share = (1-wave_share)*radiation/(radiation+viscothermal+flow_loss)
                 gain = GLOBAL_MIC_GAIN*state.obs.seal_pressure_scale*math.sqrt(
-                    energy*PrincipledLayer2.AIR_IMPEDANCE/(4*math.pi))
+                    energy*AIR_IMPEDANCE/(4*math.pi))
                 state.y[at:] += gain*math.sqrt(ring_share/norm)*pulse
                 # The initial compression and its reflection are separated
                 # by the acoustic round trip along the open neck.
@@ -161,7 +172,7 @@ def _stage_joint_families(self, state):
             at = min(state.n - 1, int(round(ev.time_s * SR)))
             impulse_j[at] += float(ev.energy_j) * transfer
         impulse = np.sqrt(SR * impulse_j)
-        state.y += GLOBAL_MIC_GAIN*math.sqrt(PrincipledLayer2.AIR_IMPEDANCE*efficiency/(2*math.pi))*band_filter(
+        state.y += GLOBAL_MIC_GAIN*math.sqrt(AIR_IMPEDANCE*efficiency/(2*math.pi))*band_filter(
             impulse,(max(20.,f/2),max(80.,2*f)),SR)
         state.events = [replace(ev,energy_j=ev.energy_j*(1-transfer)) for ev in state.events]
     if state.sub == "spring_latch" and "item" in state.obs.scene_bodies:
@@ -193,12 +204,12 @@ def _stage_joint_families(self, state):
             area = sides[0]*sides[1]
             count = max(2, math.ceil(SR*(event.tau_c_s or 0.)))
             front = np.sin(math.pi*(np.arange(count)+.5)/count)
-            transit = max(1, math.ceil(2*SR*math.sqrt(area/math.pi)/PrincipledLayer2.C_AIR))
+            transit = max(1, math.ceil(2*SR*math.sqrt(area/math.pi)/C_AIR))
             front = np.convolve(front, np.ones(transit))
             front *= SR/front.sum()
             delta_v = math.sqrt(2*event.energy_j/state.mass)
-            front *= PrincipledLayer2.RHO_AIR*area*delta_v/(2*math.pi)
-            radiated = (2*math.pi/PrincipledLayer2.AIR_IMPEDANCE)*np.dot(front, front)/SR
+            front *= RHO_AIR*area*delta_v/(2*math.pi)
+            radiated = (2*math.pi/AIR_IMPEDANCE)*np.dot(front, front)/SR
             if radiated > event.energy_j:
                 front *= math.sqrt(event.energy_j/radiated)
             size = min(len(front), state.n-at)

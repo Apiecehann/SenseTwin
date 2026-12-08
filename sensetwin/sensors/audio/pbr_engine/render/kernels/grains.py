@@ -3,14 +3,10 @@ from __future__ import annotations
 
 import math
 import numpy as np
-from ...layer2_principled import (
-    AIR_IMPEDANCE,
-    C_AIR,
-    hertz_duration,
-    plate_work_fraction,
-    reduced_modulus,
-)
-from ...si_materials import resolve_si_material
+from ...core.constants import AIR_IMPEDANCE, C_AIR
+from ...core.contact_law import hertz_duration, reduced_modulus
+from ...physics.modal.plate import plate_work_fraction
+from ...material.si.catalog import resolve_si_material
 from scipy.signal import lfilter
 
 from .deform import _sheet_kernel

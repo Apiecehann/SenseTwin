@@ -1,7 +1,8 @@
 """Contact for the layer2 physics package."""
 from __future__ import annotations
 
-from .common import *  # noqa: F401,F403
+import math
+from ..core.constants import PI
 from ..core.contact_law import (
     ContactLaw,
     _contact_radius,

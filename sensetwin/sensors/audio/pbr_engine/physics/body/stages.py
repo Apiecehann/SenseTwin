@@ -1,8 +1,10 @@
 """Body resonator stages: geometry, modes and shares."""
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
+import math
+import numpy as np
+from ...core.constants import AUDIO_BAND_HZ, C_AIR, PI, RHO_AIR
+from ...core.shapes import SHELLS
 from ..bodies import BodyGeometrySpec, _body_material
-from ..modal.plate import *  # noqa: F401,F403
 from ..modal.plate import (
     _block_frequencies,
     _lid_modal_mass,
@@ -22,7 +24,7 @@ from ..modal.plate import (
 from ..modal.rail import _rail_resonator, _wall_resonator
 from ..modal.shell import _shell_modes, _shear_patch
 
-from ...flow import StageFinished
+from ...core.flow import StageFinished
 
 
 

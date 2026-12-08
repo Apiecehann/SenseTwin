@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import numpy as np
-from ...evidence_geometry import receiver_floor_dims
+from ...evidence.vessels import receiver_floor_dims
 
 from ..context import SceneFinished
 from ..dsp import _causal_hold_to_48k, _causal_one_pole_lp

@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import math
 import re
-from ..si_materials import resolve_si_material
-from ..usd_geometry import read_asset
+from ..material.si.catalog import resolve_si_material
+from .usd.usda_read import read_asset
 from pathlib import Path
 
 from .assets import _modal_dims_for_shape

@@ -4,8 +4,8 @@ from __future__ import annotations
 import json
 import math
 import numpy as np
-from ..evidence_geometry import apply_scene_geometry
-from ..si_materials import resolve_si_material
+from ..evidence.apply import apply_scene_geometry
+from ..material.si.catalog import resolve_si_material
 from numbers import Real
 from pathlib import Path
 from typing import Any

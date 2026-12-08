@@ -8,7 +8,7 @@ from .warnings import (
     declare_shape,
     record_geometry_audit,
 )
-from ..si_materials import resolve_si_material
+from ..material.si.catalog import resolve_si_material
 
 from .assets import _infer_solid_mass_kg, _modal_dims_for_shape
 from .materials import material_name

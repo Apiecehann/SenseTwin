@@ -1,8 +1,24 @@
 """Soft mechanisms for the acoustic renderer."""
 from __future__ import annotations
 
-from .common import *  # noqa: F401,F403
-from .common import _CAPTIVE_RELAXATION_S  # noqa: F401
+import math
+import numpy as np
+from ..core.constants import AIR_IMPEDANCE, SR
+from ..physics.bodies import BodyGeometrySpec
+from .constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from ..physics.bank import ModalBank
+from .kernels.modes import band_filter
+from ..physics.body import compile_body_resonator
+from .kernels.soft import (
+    compliant_rubbing,
+    deforming_pressure,
+    limit_deformation_work,
+)
+from .kernels.deform import flexural_release, shell_buckling
+from .kernels.patches import patch_excitation
+from .kernels.grains import render_avalanche
+from dataclasses import replace
+from ..material.si.catalog import resolve_si_material
 
 
 class SoftMixin:
@@ -47,7 +63,7 @@ class SoftMixin:
                 power = np.maximum(obs.aux_power_w_48k, 0.)
                 v = power / max(obs.contact_mu*obs.mass_kg*9.81, .001)
                 exc = patch_excitation(v, board.surface_roughness_m, span/2, SR, obs.seed+1)
-                y += math.sqrt(PrincipledLayer2.AIR_IMPEDANCE*.004/(4*math.pi))*band_filter(
+                y += math.sqrt(AIR_IMPEDANCE*.004/(4*math.pi))*band_filter(
                     exc*np.sqrt(power), (540.*hardness, 3600.*hardness), SR)
         elif sub == "wood_cleave":
             y *= GLOBAL_MIC_GAIN
@@ -133,7 +149,7 @@ class SoftMixin:
                 ev = replace(event,time_s=event.time_s+delay,energy_j=event.energy_j*weight,
                              v_impact_m_s=speed,tau_c_s=None)
                 fragment = BodyGeometrySpec(moving.name,"solid_block",mass,size)
-                fragment_bank = PrincipledLayer2.compile_body_resonator(moving,fragment)
+                fragment_bank = compile_body_resonator(moving,fragment)
                 # Emit direct compression wave ONCE per fragment contact (include_direct=True on full ev,
                 # modal banks split half-and-half without duplicating the direct wave).
                 result += self._render_modal_impacts(fragment_bank,[replace(ev,energy_j=ev.energy_j/2)],
@@ -141,7 +157,7 @@ class SoftMixin:
                 result += self._render_modal_impacts(bank,[replace(ev,energy_j=ev.energy_j/2)],
                                                      obs.n_samples,mass,moving,wall,include_direct=False)
                 # Single direct compression wave carrying full fragment energy once.
-                empty_bank = PrincipledLayer2.ModalBank(
+                empty_bank = ModalBank(
                     np.zeros(0), np.zeros(0), np.zeros(0), np.zeros(0), np.zeros((1, 0)), (), np.zeros(0)
                 )
                 result += self._render_modal_impacts(empty_bank, [ev], obs.n_samples, mass, moving, wall, include_direct=True)

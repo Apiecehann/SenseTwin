@@ -1,9 +1,19 @@
 """Joint render stages: setup, beams and mode choices."""
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
-from ..common import _CAPTIVE_RELAXATION_S  # noqa: F401
+import numpy as np
+from ...physics.bodies import BodyGeometrySpec
+from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from ...physics.bank import ModalBank
+from ...core.constants import SR
+from ...physics.modal.plate import _table_modes, cantilever_bank
+from ...physics.body import compile_body_resonator
+from ...evidence.selectors import contact_pair_names
+from ..kernels.patches import joint_panel_pressure
+from ...evidence.materials import material_name
+from dataclasses import replace
+from ...material.si.catalog import resolve_si_material
 
-from ...flow import StageFinished
+from ...core.flow import StageFinished
 
 
 def _stage_joint_setup(self, state):
@@ -61,11 +71,11 @@ def _stage_joint_beams(self, state):
             if damping is None:
                 accel_damp = state.mechanism.get("beam_damping_accel_s_inv")
                 damping = float(accel_damp) * blade_mass if accel_damp is not None else 0.0
-            beam = PrincipledLayer2.cantilever_bank(state.moving,dimensions,state.length,blade_mass,damping)
+            beam = cantilever_bank(state.moving,dimensions,state.length,blade_mass,damping)
             state.y = self._pluck_pressure(state.obs,beam,state.moving,state.length,state.width,state.gauge)
             raise StageFinished(((.95*np.tanh(GLOBAL_MIC_GAIN*state.y/.95)).astype(np.float32), {
                 "mechanism":state.sub,"modes_hz":beam.frequency_hz.tolist(),"free_span_m":state.length}))
-        beam = PrincipledLayer2.cantilever_bank(state.moving,None,state.obs.support_length_m,state.obs.mass_kg,state.obs.contact_kd)
+        beam = cantilever_bank(state.moving,None,state.obs.support_length_m,state.obs.mass_kg,state.obs.contact_kd)
         tip = self._render_modal_impacts(beam,state.obs.events,state.n,state.obs.mass_kg,state.moving,state.wall)
         raise StageFinished(((.95*np.tanh(.5*tip/.95)).astype(np.float32), {"mechanism":state.sub,"modes_hz":beam.frequency_hz.tolist()}))
     state.bank = self._fixture_bank(state.obs, state.wall)
@@ -77,12 +87,12 @@ def _stage_joint_beams(self, state):
                 length, width, depth = sorted(envelope, reverse=True)
                 gauge = min(depth, mass/(state.moving.density_kg_m3*length*width))
                 body = BodyGeometrySpec(state.moving.name, "flat_plate", mass, (length, width, gauge), gauge)
-                modes = PrincipledLayer2.compile_body_resonator(state.moving, body)
+                modes = compile_body_resonator(state.moving, body)
                 # Unresolved tooth position: RMS of sin(m*pi*x/L) sin(n*pi*y/W)
                 # over the plate. Average the normal force across the pawl face.
                 face = sorted(state.obs.spring_face_dims_m or (0., 0.))[:2]
                 pickup = [.5*np.sinc(m*face[0]/(2*length))*np.sinc(n*face[1]/(2*width))
-                          for m, n, _ in PrincipledLayer2._table_modes(state.moving, body)]
+                          for m, n, _ in _table_modes(state.moving, body)]
                 return replace(modes, per_event_pickup_gains=np.asarray([pickup]))
 
             base_mass = float((state.mechanism.get("rigid_body_masses_kg") or {}).get("base") or state.obs.mass_kg)
@@ -92,7 +102,7 @@ def _stage_joint_beams(self, state):
             if travel.get("dims_m") and travel.get("mass_kg"):
                 # The rail and fixture react together against the carriage.
                 rail = self._captive_bank(source)
-                state.bank = PrincipledLayer2.ModalBank(
+                state.bank = ModalBank(
                     np.r_[rail.frequency_hz, state.bank.frequency_hz], np.r_[rail.rt60_s, state.bank.rt60_s],
                     np.r_[rail.mass_kg, state.bank.mass_kg], np.r_[rail.gain_rad, state.bank.gain_rad],
                     np.column_stack((rail.per_event_pickup_gains, state.bank.per_event_pickup_gains)),
@@ -102,10 +112,10 @@ def _stage_joint_beams(self, state):
         else:
             shape = "flat_plate" if state.obs.primary_shape == "flat_plate" else "solid_block"
             body = BodyGeometrySpec(state.moving.name, shape, state.obs.mass_kg, dims)
-            source = PrincipledLayer2.compile_body_resonator(state.moving, body)
+            source = compile_body_resonator(state.moving, body)
         # Both contact ports receive the same impulse. Their opposite
         # tractions drive their respective modal masses and radiation.
-        state.bank = PrincipledLayer2.ModalBank(np.r_[source.frequency_hz,state.bank.frequency_hz],
+        state.bank = ModalBank(np.r_[source.frequency_hz,state.bank.frequency_hz],
                 np.r_[source.rt60_s,state.bank.rt60_s],np.r_[source.mass_kg,state.bank.mass_kg],
                 np.r_[source.gain_rad,state.bank.gain_rad],
                 np.column_stack((-source.per_event_pickup_gains,state.bank.per_event_pickup_gains)),

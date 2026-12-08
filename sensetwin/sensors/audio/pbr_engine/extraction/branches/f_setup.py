@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import numpy as np
-from ...evidence_geometry import config_document
+from ...evidence.materials import config_document
 
 from ..context import SceneFinished
 from ..regex import SR

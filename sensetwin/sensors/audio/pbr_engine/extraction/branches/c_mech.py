@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import math
 import numpy as np
-from ...evidence_geometry import bearing_radius, runtime_joint_drives
-from ...si_materials import resolve_si_material
+from ...evidence.vessels import bearing_radius
+from ...evidence.joints import runtime_joint_drives
+from ...material.si.catalog import resolve_si_material
 from pathlib import Path
 
 from ..context import SceneFinished

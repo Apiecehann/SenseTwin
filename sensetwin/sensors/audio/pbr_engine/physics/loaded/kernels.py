@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 import numpy as np
-from ...layer2_principled import C_AIR
+from ...core.constants import C_AIR
 from scipy.linalg import expm
 
 

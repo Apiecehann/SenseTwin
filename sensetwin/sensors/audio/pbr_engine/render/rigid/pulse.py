@@ -1,7 +1,12 @@
 """Modal impulse pulses and the native principled kernel call."""
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
-from ..common import _CAPTIVE_RELAXATION_S  # noqa: F401
+import ctypes as C
+import math
+import numpy as np
+from ...core.constants import AIR_IMPEDANCE, SR
+from ...physics.impact.fields import CompiledImpactPlan
+from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from ...core.contact_law import hertz_duration, reduced_modulus
 
 
 class RigidPulseMixin:
@@ -12,10 +17,10 @@ class RigidPulseMixin:
         if n_samples <= 0:
             return out
         impedance = math.sqrt(receiver.density_kg_m3*receiver.contact_modulus_pa)
-        air = PrincipledLayer2.AIR_IMPEDANCE
+        air = AIR_IMPEDANCE
         transmission = 4*air*impedance/(air+impedance)**2
         radius = (3*moving_mass/(4*math.pi*material.density_kg_m3))**(1/3)
-        stiffness = PrincipledLayer2.reduced_modulus(material, receiver)
+        stiffness = reduced_modulus(material, receiver)
         clip_end = n_samples / float(SR)
         pickups_2d = np.asarray(bank.per_event_pickup_gains, dtype=np.float64)
         n_rows = pickups_2d.shape[0] if pickups_2d.ndim == 2 else 0
@@ -26,7 +31,7 @@ class RigidPulseMixin:
             if at < 0 or at >= n_samples:
                 continue
             speed = abs(event.v_impact_m_s or math.sqrt(2*event.energy_j/moving_mass))
-            tau = event.tau_c_s or PrincipledLayer2.hertz_duration(moving_mass,radius,stiffness,speed)
+            tau = event.tau_c_s or hertz_duration(moving_mass,radius,stiffness,speed)
             width = max(2, math.ceil(tau*SR))
             pulse = np.sin(math.pi*(np.arange(width)+.5)/width)
             impulse = math.sqrt(2*moving_mass*event.energy_j)
@@ -118,6 +123,6 @@ class RigidPulseMixin:
         if rc:
             raise RuntimeError(f"Principled native impact solver returned {rc}")
         if held:
-            from ...loaded_contact import held_receiver
+            from ...physics.loaded.receiver import held_receiver
             held_receiver(audio, plan, pulses, SR)
         return audio, force, df, pulses, derivatives

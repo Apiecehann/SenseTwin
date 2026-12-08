@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 import numpy as np
-from ...evidence_geometry import material_name
+from ...evidence.materials import material_name
 
 from ..context import SceneFinished
 from ..regex import SR

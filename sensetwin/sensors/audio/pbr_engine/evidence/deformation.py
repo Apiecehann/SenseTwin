@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..evidence_geometry import config_document
+from .materials import config_document
 
 
 def surface_properties(row, scene, setup, state):

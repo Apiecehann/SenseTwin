@@ -1,7 +1,21 @@
 """Captive slide mechanism rendering."""
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
-from ..common import _CAPTIVE_RELAXATION_S  # noqa: F401
+import math
+import numpy as np
+import zlib
+from ...core.constants import AIR_IMPEDANCE, C_AIR, SR
+from ...physics.bodies import BodyGeometrySpec
+from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from ..kernels.modes import band_filter, driven_modes
+from ...physics.modal.plate import cantilever_bank
+from ...physics.body import compile_body_resonator
+from scipy.signal import lfilter
+from ...evidence.materials import material_name
+from ...physics.slide.fields import panel_radiation
+from ...core.contact_law import reduced_modulus
+from dataclasses import replace
+from ...material.si.catalog import resolve_si_material
+from ..kernels.patches import spatial_renewal
 
 
 class SlideCaptiveMixin:
@@ -25,16 +39,16 @@ class SlideCaptiveMixin:
             if gauge < r/10:
                 shell = BodyGeometrySpec(stock.name, "thin_bowl_shell", obs.mass_kg,
                                          (r, length, gauge), gauge)
-                bank = PrincipledLayer2.compile_body_resonator(stock, shell)
+                bank = compile_body_resonator(stock, shell)
             else:
-                bank = PrincipledLayer2.cantilever_bank(stock, dims, length, obs.mass_kg, None)
+                bank = cantilever_bank(stock, dims, length, obs.mass_kg, None)
             lead = obs.thread_pitch_m/(2*math.pi*radius)
         else:
             # The inserted blade bends about its thin axis. The bounding box
             # includes its bow; the loaded blade is at most one bore wide.
             width = min(width, 2*radius)
             gauge = min(depth, obs.mass_kg/(stock.density_kg_m3*length*width))
-            bank = PrincipledLayer2.cantilever_bank(stock, (length,width,gauge),
+            bank = cantilever_bank(stock, (length,width,gauge),
                                                     length, obs.mass_kg, None)
             lead = 0.
 
@@ -68,8 +82,8 @@ class SlideCaptiveMixin:
         if not len(modes):
             # Sub-wavelength stock can have all resonances outside the audio band.
             # The local contact still transmits a compression wave to air.
-            air = PrincipledLayer2.AIR_IMPEDANCE
-            corner = min(PrincipledLayer2.C_AIR/(2*math.pi*radius), SR/5)
+            air = AIR_IMPEDANCE
+            corner = min(C_AIR/(2*math.pi*radius), SR/5)
             pressure = band_filter(drive, (corner/2, 2*corner), SR)*math.sqrt(
                 SR*air/(2*math.pi)*4*air*z1/(air+z1)**2)
         if obs.joint_submode == "screw_thread" and obs.thread_pitch_m > 0.:
@@ -81,7 +95,7 @@ class SlideCaptiveMixin:
             collar_mass = 2*math.pi*radius*pitch*flank_gauge*journal.density_kg_m3
             collar = BodyGeometrySpec(journal.name, "thin_bowl_shell", collar_mass,
                                       (radius, pitch, flank_gauge), flank_gauge)
-            rim = self._captive_bank(PrincipledLayer2.compile_body_resonator(journal, collar))
+            rim = self._captive_bank(compile_body_resonator(journal, collar))
             modes = np.r_[modes, rim.frequency_hz]
             shell_share = min(1., (radius/r)**2)
             # Normal contact damping referred to the helical travel coordinate.
@@ -96,7 +110,7 @@ class SlideCaptiveMixin:
             dims = obs.support_dims_m
             mass = obs.target_mass_kg or housing.density_kg_m3*math.prod(dims)
             fixture = BodyGeometrySpec(housing.name, "solid_block", mass, dims)
-            mounted = self._captive_bank(PrincipledLayer2.compile_body_resonator(housing, fixture))
+            mounted = self._captive_bank(compile_body_resonator(housing, fixture))
             if len(mounted.frequency_hz):
                 # The loaded footprint covers only part of the housing face.
                 # Equal and opposite contact tractions drive the two ports.
@@ -107,8 +121,8 @@ class SlideCaptiveMixin:
         # width. Partition work between this local face and global modes.
         footprint = min(1., 2*radius/width)
         local_share = footprint**2/(1+footprint**2)
-        low = min(PrincipledLayer2.C_AIR/(2*math.pi*length), SR/8)
-        high = min(PrincipledLayer2.C_AIR/(2*math.pi*radius), SR/3)
+        low = min(C_AIR/(2*math.pi*length), SR/8)
+        high = min(C_AIR/(2*math.pi*radius), SR/3)
         high = max(2*low, high)
         efficiency = panel_radiation(stock, (length, width, gauge), obs.mass_kg, math.sqrt(low*high))
         # A detent releases stored normal strain directly across the contact
@@ -128,7 +142,7 @@ class SlideCaptiveMixin:
         # The first unloading summit gives a compact wavefront. Bound its
         # energy by Hertz work (2/5 k delta^(5/2)) for a rounded summit of
         # radius and height h. Additional released strain spans the guide.
-        summit_work = (8./15 * PrincipledLayer2.reduced_modulus(journal, wall)
+        summit_work = (8./15 * reduced_modulus(journal, wall)
                        * journal.surface_roughness_m**3)
         impulse = np.zeros_like(t)
         impulse[0] = 1.
@@ -147,7 +161,7 @@ class SlideCaptiveMixin:
         y = GLOBAL_MIC_GAIN*pressure
         y += self._render_modal_impacts(bank, obs.events, obs.n_samples, obs.mass_kg, journal, wall)
         y = math.sqrt(1-local_share)*y + GLOBAL_MIC_GAIN*texture*math.sqrt(
-            local_share*efficiency*SR*PrincipledLayer2.AIR_IMPEDANCE/(2*math.pi))
+            local_share*efficiency*SR*AIR_IMPEDANCE/(2*math.pi))
         credit = self._contact_credit(replace(obs, power_w_48k=work))
         y = self._budget_pressure(y, GLOBAL_MIC_GAIN**2*credit)
         return (.84*np.tanh(y/.84)).astype(np.float32), {"mechanism":"joint_"+obs.joint_submode,

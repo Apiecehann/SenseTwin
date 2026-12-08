@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import re
-from ..si_materials import resolve_si_material
+from ..material.si.catalog import resolve_si_material
 from functools import lru_cache
 from pathlib import Path
 

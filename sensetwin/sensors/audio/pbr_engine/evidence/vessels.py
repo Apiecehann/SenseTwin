@@ -4,8 +4,8 @@ from __future__ import annotations
 import math
 import numpy as np
 import os
-from ..si_materials import resolve_si_material
-from ..usd_geometry import read_asset
+from ..material.si.catalog import resolve_si_material
+from .usd.usda_read import read_asset
 from fnmatch import fnmatchcase
 from pathlib import Path
 from scipy.spatial.transform import Rotation

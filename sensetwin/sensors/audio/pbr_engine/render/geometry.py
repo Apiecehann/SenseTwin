@@ -1,8 +1,15 @@
 """Geometry mechanisms for the acoustic renderer."""
 from __future__ import annotations
 
-from .common import *  # noqa: F401,F403
-from .common import _CAPTIVE_RELAXATION_S  # noqa: F401
+import math
+import numpy as np
+from ..physics.bodies import BodyGeometrySpec
+from ..core.constants import SR
+from .constants import _CAPTIVE_RELAXATION_S
+from scipy.signal import lfilter
+from dataclasses import replace
+from ..material.si.catalog import resolve_si_material
+from ..evidence.materials import tabletop_material_name
 
 
 class GeometryMixin:

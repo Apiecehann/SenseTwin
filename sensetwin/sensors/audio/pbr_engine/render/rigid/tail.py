@@ -1,9 +1,18 @@
 """Rigid contact stages: slide, meter and finalize."""
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
-from ..common import _CAPTIVE_RELAXATION_S  # noqa: F401
+import math
+import numpy as np
+from ...physics.bodies import BodyGeometrySpec
+from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from ...core.constants import SR
+from ...physics.impact import compile_two_body_impact_plan
+from ...physics.slide import compile_two_body_slide_plan
+from ...evidence.selectors import contact_pair_names, contact_parameters
+from ...evidence.materials import material_name
+from dataclasses import replace
+from ...material.si.catalog import resolve_si_material
 
-from ...flow import StageFinished
+from ...core.flow import StageFinished
 
 
 def _stage_slide_fields(self, state):
@@ -88,7 +97,7 @@ def _stage_slide_render(self, state):
     elif state.rolling and not state.measured_power and state.has_load and (len(state.speed) == state.n or len(state.obs.slip_speed_48k) == state.n):
         # Compute both normal rolling work and tangential slip work BEFORE testing positive power,
         # so pure slip at zero center travel is never silently dropped!
-        state.slide = PrincipledLayer2.compile_two_body_slide_plan(
+        state.slide = compile_two_body_slide_plan(
             state.mov_mat, state.surf_mat,
             state.moving, state.surface, state.slide_mu, support_table=state.table, rolling=True, guided=False, fixture_mass_kg=state.fixture_mass,
             contact_kd=state.slide_kd, smooth_patch=state.smooth_patch, edge_contact=state.edge_contact, preload_n=state.preload,
@@ -114,7 +123,7 @@ def _stage_contact_finalize(self, state):
             denom_load = np.where(state.load_48k > 0., state.load_48k, state.moving.mass_kg*9.81)
             state.speed = state.power / np.maximum(state.friction_mu * denom_load, 1.e-12)
         if state.slide is None:
-            state.slide = PrincipledLayer2.compile_two_body_slide_plan(
+            state.slide = compile_two_body_slide_plan(
                 state.mov_mat, state.surf_mat,
                 state.moving, state.surface, state.slide_mu, support_table=state.table, rolling=state.rolling, guided=state.guided, fixture_mass_kg=state.fixture_mass,
                 contact_kd=state.slide_kd, smooth_patch=state.smooth_patch, edge_contact=state.edge_contact, preload_n=state.preload,
@@ -171,7 +180,7 @@ def _stage_contact_finalize(self, state):
             m0 = resolve_si_material(m0_name)
             kd0 = state.obs.seam_panel_kd[0] if len(state.obs.seam_panel_kd) >= 1 else state.slide_kd
             panel0 = panel_geometry(m0)
-            panel0_plan = PrincipledLayer2.compile_two_body_slide_plan(
+            panel0_plan = compile_two_body_slide_plan(
                 state.mov_mat, m0, state.moving, panel0, state.seam_mu0,
                 support_table=state.table, rolling=False, guided=True,
                 contact_kd=kd0, smooth_patch=state.smooth_patch, edge_contact=state.edge_contact, preload_n=state.preload,
@@ -187,7 +196,7 @@ def _stage_contact_finalize(self, state):
                 m1 = resolve_si_material(state.obs.seam_panel_materials[1])
                 kd1 = state.obs.seam_panel_kd[1] if len(state.obs.seam_panel_kd) >= 2 else state.slide_kd
                 panel1 = panel_geometry(m1)
-                state.slide = PrincipledLayer2.compile_two_body_slide_plan(
+                state.slide = compile_two_body_slide_plan(
                     state.mov_mat, m1, state.moving, panel1, state.seam_mu1,
                     support_table=state.table, rolling=False, guided=True,
                     contact_kd=kd1, smooth_patch=state.smooth_patch, edge_contact=state.edge_contact, preload_n=state.preload,
@@ -195,7 +204,7 @@ def _stage_contact_finalize(self, state):
                 )
             state.power = state.power*(1.-fraction0)
         if state.split < state.n:
-            lower = PrincipledLayer2.compile_two_body_slide_plan(
+            lower = compile_two_body_slide_plan(
                 state.mov_mat, state.mat_b, state.moving, state.b, state.obs.contact_mu, support_table=state.table,
                 rolling=state.rolling, guided=state.guided, contact_kd=state.obs.contact_kd)
             upper_drive = np.arange(state.n) < state.split
@@ -216,12 +225,12 @@ def _stage_contact_finalize(self, state):
         state.dims = tuple(sorted(state.rail["dims_m"], reverse=True))
         geom = BodyGeometrySpec(state.mat.name, "flat_plate", state.mat.density_kg_m3*math.prod(state.dims), state.dims)
         if state.rail_events:
-            strikes = PrincipledLayer2.compile_two_body_impact_plan(state.mov_mat, state.mat, state.moving, geom, state.rail_events)
+            strikes = compile_two_body_impact_plan(state.mov_mat, state.mat, state.moving, geom, state.rail_events)
             rail_audio, state._, state._, state.pulses, state.derivatives = self._principled_native(strikes, state.n, np.ones(state.n))
             self._radiate_contacts(rail_audio, strikes, state.pulses, state.derivatives, state.seed)
             state.audio += rail_audio
         if state.rail_loaded and np.any(state.rail_work):
-            rp = PrincipledLayer2.compile_two_body_slide_plan(state.mov_mat, state.mat, state.moving, geom, state.rail_mu,
+            rp = compile_two_body_slide_plan(state.mov_mat, state.mat, state.moving, geom, state.rail_mu,
                 contact_kd=state.params.get("contact_kd"), guided=True, smooth_patch=True, preload_n=state.preload,
                 slider_material=state.slider_stock())
             state.audio += self._principled_slide(replace(state.obs, load_n_48k=state.obs.rail_load_n_48k), rp, state.speed,

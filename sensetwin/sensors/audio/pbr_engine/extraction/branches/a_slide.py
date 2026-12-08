@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import numpy as np
-from ...evidence_geometry import seam_fraction, seam_panels
+from ...evidence.vessels import seam_fraction, seam_panels
 
 from ..debounce import causal_debounce_sliding_load
 from ..dsp import _causal_zoh_at

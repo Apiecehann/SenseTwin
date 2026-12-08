@@ -1,7 +1,21 @@
 """Planar slide rendering for guided, rail and captive motion."""
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
-from ..common import _CAPTIVE_RELAXATION_S  # noqa: F401
+import math
+import numpy as np
+import zlib
+from ...core.constants import AIR_IMPEDANCE, C_AIR, SR
+from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from ..kernels.patches import (
+    asperity_excitation,
+    patch_traction,
+    spatial_renewal,
+)
+from scipy.signal import butter
+from ...evidence.selectors import contact_pair_names
+from scipy.signal import lfilter, sosfilt
+from ..kernels.modes import modal_overlap_factor, traction_modes
+from dataclasses import replace
+from ...material.si.catalog import resolve_si_material
 
 from .captive import SlideCaptiveMixin
 
@@ -40,7 +54,7 @@ class SlideMixin(SlideCaptiveMixin):
         drive = np.sqrt(power)
         # A compact fluctuating contact cannot radiate a static surface slope.
         # The baffled face becomes efficient at ka ~ 1.
-        radiation_corner = PrincipledLayer2.C_AIR/(2*math.pi*max(width/2, .001))
+        radiation_corner = C_AIR/(2*math.pi*max(width/2, .001))
         radiation = butter(1, min(radiation_corner, .45*SR), btype="highpass", fs=SR, output="sos")
         dipole = radiation
         if obs.primary_shape == "flat_plate" and obs.primary_radius_m and obs.primary_dims_m:
@@ -48,7 +62,7 @@ class SlideMixin(SlideCaptiveMixin):
             # fields cancel over a narrower area than a square rubbing face.
             # Use the area-equivalent radius of the elliptical loaded edge.
             edge_radius = math.sqrt(width*min(obs.primary_dims_m))/2
-            edge_corner = PrincipledLayer2.C_AIR/(2*math.pi*edge_radius)
+            edge_corner = C_AIR/(2*math.pi*edge_radius)
             dipole = butter(1, min(edge_corner, .45*SR), btype="highpass", fs=SR, output="sos")
         diffuse = patch_traction(renewal*drive, cutoff, SR)
         # At fixed speed the time derivative of surface slope is proportional
@@ -89,7 +103,7 @@ class SlideMixin(SlideCaptiveMixin):
         # At one metre the compact source radiates volume acceleration.
         # Apply each body's piston radiation impedance to its modal velocity.
         def modal_pressure(bank, radius):
-            corner = PrincipledLayer2.C_AIR/(2*math.pi*max(radius, .001))
+            corner = C_AIR/(2*math.pi*max(radius, .001))
             air = butter(1, min(corner, .45*SR), btype="highpass", fs=SR, output="sos")
             # Separate modes accumulate independent power. Coincident modes
             # driven by the same impulse retain their pressure cross terms.
@@ -122,7 +136,7 @@ class SlideMixin(SlideCaptiveMixin):
         pressure = texture + modal + pulse
         # Coherent cross terms can overdraw the three statistical allocations.
         # Credit the radiative fraction of Coulomb work at its arrival sample.
-        available = min(plan.pressure_per_sqrt_w**2, PrincipledLayer2.AIR_IMPEDANCE/(2*math.pi))*power
+        available = min(plan.pressure_per_sqrt_w**2, AIR_IMPEDANCE/(2*math.pi))*power
         return self._budget_pressure(pressure, available)
 
     def _principled_slide(self, obs, plan, speed, power, seed, normal_share=None, signed_speed=None):
@@ -170,7 +184,7 @@ class SlideMixin(SlideCaptiveMixin):
             b0 = 0.5 * (1.0 - r_pole * r_pole)
             b_res = np.array([b0, 0.0, -b0], dtype=np.float64)
             a_res = np.array([1.0, -2.0 * r_pole * math.cos(w0), r_pole * r_pole], dtype=np.float64)
-            ka = 2*math.pi*hz*plan.baffle_radius_m/PrincipledLayer2.C_AIR
+            ka = 2*math.pi*hz*plan.baffle_radius_m/C_AIR
             directivity = 1+ka**2/(1+ka**2)
             body += (gain/norm)*math.sqrt(directivity/b0)*lfilter(b_res, a_res, exc_drive)
         slide = plan.pressure_per_sqrt_w*(math.sqrt(max(0.0, 1.0 - plan.structural_share))*tex*drive
@@ -193,14 +207,14 @@ class SlideMixin(SlideCaptiveMixin):
             normal_pressure = math.sqrt(1-overlap**2)*normal_pressure + overlap*ring
         pressure = (np.sqrt(1-normal_share)*slide
                     + np.sqrt(normal_share)*plan.normal_pressure_per_sqrt_w*normal_pressure)
-        return self._budget_pressure(pressure, power*(PrincipledLayer2.AIR_IMPEDANCE/(2*math.pi)))
+        return self._budget_pressure(pressure, power*(AIR_IMPEDANCE/(2*math.pi)))
 
     @staticmethod
     def _mount_pressure(velocity, obs, radius):
         if obs.support_dims_m is None and obs.specimen_dims_m is None:
             # A span-only observation specifies the legacy extended-leaf
             # approximation: refer the contact velocity to the RMS leaf speed.
-            return (GLOBAL_MIC_GAIN*PrincipledLayer2.AIR_IMPEDANCE*velocity*
+            return (GLOBAL_MIC_GAIN*AIR_IMPEDANCE*velocity*
                     obs.support_length_m/(math.sqrt(3)*radius))
         # Compact baffled source at one metre: p = rho*A*dv/dt/(2*pi*r).
         # Limit the high-frequency impedance to the local plane-wave value.
@@ -212,10 +226,10 @@ class SlideMixin(SlideCaptiveMixin):
             span = dims[0] if dims else obs.support_length_m
             velocity = velocity*span/(math.sqrt(3)*radius)
         area = math.prod(dims[:2]) if dims else math.pi*radius**2
-        tau = area/(2*math.pi*PrincipledLayer2.C_AIR)
+        tau = area/(2*math.pi*C_AIR)
         pole = 2*SR*tau
         pressure = lfilter([pole/(1+pole),-pole/(1+pole)],[1.,(1-pole)/(1+pole)],velocity)
-        return GLOBAL_MIC_GAIN*PrincipledLayer2.AIR_IMPEDANCE*pressure
+        return GLOBAL_MIC_GAIN*AIR_IMPEDANCE*pressure
 
     @staticmethod
     def _captive_bank(bank, dashpot=0., stiffness=0.):

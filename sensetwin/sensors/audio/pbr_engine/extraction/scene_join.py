@@ -2,16 +2,10 @@
 from __future__ import annotations
 
 import json
-from ..evidence_geometry import (
-    archived_assets,
-    config_document,
-    contact_pair_names,
-    contact_parameters,
-    rail_fixture_fields,
-    rigid_fields,
-    scene_bodies,
-    tabletop_material_name,
-)
+from ..evidence.assets import archived_assets, scene_bodies
+from ..evidence.materials import config_document, tabletop_material_name
+from ..evidence.selectors import contact_pair_names, contact_parameters
+from ..evidence.bodies import rail_fixture_fields, rigid_fields
 from pathlib import Path
 from typing import Any
 

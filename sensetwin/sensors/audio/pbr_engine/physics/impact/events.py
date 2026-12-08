@@ -1,6 +1,8 @@
 """Impact plan stages: event contact and radiation fields."""
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
+import math
+import numpy as np
+from dataclasses import replace
 from ..bank import ModalBank
 from ..bodies import BodyGeometrySpec, _body_material
 from ..body import compile_body_resonator

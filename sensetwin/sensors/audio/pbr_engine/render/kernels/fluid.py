@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import math
 import numpy as np
-from ...layer2_principled import AIR_IMPEDANCE, C_AIR
-from ...si_materials import resolve_si_material
+from ...core.constants import AIR_IMPEDANCE, C_AIR
+from ...material.si.catalog import resolve_si_material
 from scipy.signal import lfilter
 
 from .modes import band_filter

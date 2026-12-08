@@ -1,13 +1,16 @@
 """Slide plan stages: shares and assembly."""
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
+import math
+import numpy as np
+from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
+from dataclasses import replace
 from ..bank import ModalBank
 from ..bodies import BodyGeometrySpec, _body_material
 from ..body import compile_body_resonator
 from ..contact import _contact_radius, hertz_duration, reduced_modulus
 from ..modal.plate import _plate_scale, _table_modes, plate_work_fraction
 
-from ...flow import StageFinished
+from ...core.flow import StageFinished
 
 from .fields import (
     CompiledSlidePlan,

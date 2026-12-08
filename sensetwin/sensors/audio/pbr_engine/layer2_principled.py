@@ -2,15 +2,9 @@
 from .physics.bank import ModalBank
 from .physics.bodies import BodyGeometrySpec, _body_material
 from .physics.body import compile_body_resonator
-from .physics.common import (
-    AIR_IMPEDANCE,
-    AUDIO_BAND_HZ,
-    C_AIR,
-    PI,
-    RHO_AIR,
-    SHAPES,
-    SHELLS,
-)
+from .core.constants import (AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR, PI,
+                             RHO_AIR)
+from .core.shapes import SHAPES, SHELLS
 from .physics.contact import (
     ContactLaw,
     _contact_radius,

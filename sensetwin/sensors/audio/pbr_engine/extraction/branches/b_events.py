@@ -4,8 +4,8 @@ from __future__ import annotations
 import math
 import numpy as np
 import re
-from ...evidence_geometry import tread_at_point
-from ...si_materials import resolve_si_material
+from ...evidence.vessels import tread_at_point
+from ...material.si.catalog import resolve_si_material
 
 from ..context import SceneFinished
 from ..dsp import _causal_hold_to_48k

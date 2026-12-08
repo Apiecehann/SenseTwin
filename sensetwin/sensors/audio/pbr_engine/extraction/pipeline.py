@@ -4,9 +4,9 @@ from __future__ import annotations
 from .context import SceneContext, SceneFinished
 import math
 import numpy as np
-from ..evidence_geometry import material_name
-from ..si_materials import resolve_si_material
-from ..sim_bridge import infer_coarse_dem_rate_scale
+from ..evidence.materials import material_name
+from ..material.si.catalog import resolve_si_material
+from ..core.calibration import infer_coarse_dem_rate_scale
 from .regex import SR
 from .dsp import _causal_hold_to_48k, _causal_one_pole_lp
 from ..core.observation import CausalSceneObservation, DiscreteStrikeEvent

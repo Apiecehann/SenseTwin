@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import math
 import numpy as np
-from ...evidence_geometry import material_name
-from ...si_materials import resolve_si_material
+from ...evidence.materials import material_name
+from ...material.si.catalog import resolve_si_material
 
 from ..context import SceneFinished
 from ..dsp import _causal_hold_to_48k, _causal_one_pole_lp

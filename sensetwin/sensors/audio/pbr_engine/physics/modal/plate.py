@@ -1,7 +1,10 @@
 """Plate for the layer2 physics package."""
 from __future__ import annotations
 
-from ..common import *  # noqa: F401,F403
+import math
+import numpy as np
+from ...core.constants import AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR, PI, RHO_AIR
+from ...core.shapes import SHELLS
 from ..bank import ModalBank
 
 def cantilever_bank(material, dimensions, span, mass, dashpot):

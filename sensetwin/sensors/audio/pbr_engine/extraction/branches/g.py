@@ -4,9 +4,9 @@ from __future__ import annotations
 import json
 import math
 import numpy as np
-from ...evidence_geometry import funnel_head
-from ...si_materials import resolve_si_material
-from ...sim_bridge import fluid_viscosity_from_metadata
+from ...evidence.vessels import funnel_head
+from ...material.si.catalog import resolve_si_material
+from ...core.calibration import fluid_viscosity_from_metadata
 from pathlib import Path
 from scipy.signal import lfilter
 from typing import Any

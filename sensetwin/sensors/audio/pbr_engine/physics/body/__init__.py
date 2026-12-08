@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
+from ...material.si.prior import SIMaterialPrior
+from typing import Sequence
 from ..bodies import BodyGeometrySpec, _body_material
-from ..modal.plate import *  # noqa: F401,F403
 from ..modal.plate import (
     _block_frequencies,
     _lid_modal_mass,
@@ -33,7 +33,7 @@ from .radiators import (
 from dataclasses import dataclass
 from typing import Any
 
-from ...flow import StageFinished
+from ...core.flow import StageFinished
 
 
 @dataclass

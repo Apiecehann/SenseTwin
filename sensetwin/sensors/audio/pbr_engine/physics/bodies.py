@@ -1,7 +1,12 @@
 """Body for the layer2 physics package."""
 from __future__ import annotations
 
-from .common import *  # noqa: F401,F403
+import math
+from ..core.constants import PI
+from ..core.shapes import SHAPES, SHELLS
+from ..material.si.prior import SIMaterialPrior
+from dataclasses import dataclass, field
+from ..material.si.catalog import resolve_si_material
 from ..core.shapes import SUPPORT_BOUNDARIES
 
 @dataclass(frozen=True)

@@ -1,8 +1,17 @@
 """Granular mechanisms for the acoustic renderer."""
 from __future__ import annotations
 
-from .common import *  # noqa: F401,F403
-from .common import _CAPTIVE_RELAXATION_S  # noqa: F401
+import math
+import numpy as np
+from ..core.constants import AIR_IMPEDANCE, SR
+from typing import Any
+from ..core.observation import CausalSceneObservation
+from .constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from .kernels.tracks import grain_impacts
+from .kernels.soft import limit_deformation_work
+from .kernels.grain_render import render_grains
+from dataclasses import replace
+from ..material.si.catalog import resolve_si_material
 
 
 class GranularMixin:
@@ -12,7 +21,7 @@ class GranularMixin:
 
         if sub == "water_plunge" and "grain_contacts" not in obs.scene_bodies:
             visc_plunge = max(float(obs.viscosity_cst), 0.8)
-            out_fluid = GLOBAL_MIC_GAIN*math.sqrt(PrincipledLayer2.AIR_IMPEDANCE/(4*math.pi))*self._call_fluid_c(
+            out_fluid = GLOBAL_MIC_GAIN*math.sqrt(AIR_IMPEDANCE/(4*math.pi))*self._call_fluid_c(
                 power_w=obs.power_w_48k if len(obs.power_w_48k) else np.zeros(n),
                 aux_power_w=np.zeros(n, dtype=np.float64),
                 flow_mod=obs.flow_mod_48k,

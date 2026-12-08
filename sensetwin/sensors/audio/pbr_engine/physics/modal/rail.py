@@ -1,9 +1,13 @@
 """Rail and wall resonators for the guided tool."""
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
+import math
+import numpy as np
+from ...core.constants import AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR, PI, RHO_AIR
+from ..bank import ModalBank
+from scipy.linalg import eigh
+from numpy.polynomial import legendre
 from ..bodies import BodyGeometrySpec, _body_material
 from ..contact import reduced_modulus
-from .plate import *  # noqa: F401,F403
 from .plate import (
     _block_frequencies,
     _lid_modal_mass,

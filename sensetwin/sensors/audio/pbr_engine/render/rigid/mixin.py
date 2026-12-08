@@ -1,7 +1,13 @@
 """Rigid contact rendering: modal pulses, impulses and radiation."""
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
-from ..common import _CAPTIVE_RELAXATION_S  # noqa: F401
+import math
+import numpy as np
+from ...core.constants import AIR_IMPEDANCE, SR
+from ...core.observation import CausalSceneObservation
+from ..constants import _CAPTIVE_RELAXATION_S
+from ...physics.loaded.kernels import _reconstruct_residual_pulse
+from scipy.signal import butter
+from scipy.signal import lfilter, sosfilt
 
 from dataclasses import dataclass
 from typing import Any
@@ -157,7 +163,7 @@ class RigidMixin(RigidPulseMixin):
                          for c, work in zip(plan.contacts, plan.enclosure_work_j))
         balance = 0.  # Sum of squared one-metre pressure samples available.
         for i, (start, work, cutoff) in enumerate(strikes):
-            balance += work * (SR * PrincipledLayer2.AIR_IMPEDANCE / (2*math.pi))
+            balance += work * (SR * AIR_IMPEDANCE / (2*math.pi))
             end = strikes[i+1][0] if i+1 < len(strikes) else len(audio)
             segment = audio[start:end]
             if not len(segment):

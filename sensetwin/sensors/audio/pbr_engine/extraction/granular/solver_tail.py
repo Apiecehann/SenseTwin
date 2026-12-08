@@ -2,13 +2,15 @@
 import math
 import re
 import numpy as np
-from ...evidence_geometry import funnel_head, material_name
-from ...layer2_principled import hertz_duration, reduced_modulus
-from ...si_materials import resolve_si_material
+from ...evidence.vessels import funnel_head
+from ...evidence.materials import material_name
+from ...core.contact_law import hertz_duration, reduced_modulus
+from ...material.si.catalog import resolve_si_material
 
-from ...flow import StageFinished
+from ...core.flow import StageFinished
 
-from ...layer1_extractor import DiscreteStrikeEvent, SR
+from ...core.observation import DiscreteStrikeEvent
+from ...core.constants import SR
 from .surface import G, _discharge, _surface_materials
 
 def _stage_pose_track(state):

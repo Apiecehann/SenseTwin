@@ -3,12 +3,10 @@ from __future__ import annotations
 
 import math
 import numpy as np
-from ...layer2_principled import (
-    AIR_IMPEDANCE,
-    panel_radiation,
-    plate_work_fraction,
-)
-from ...si_materials import resolve_si_material
+from ...core.constants import AIR_IMPEDANCE
+from ...physics.slide.fields import panel_radiation
+from ...physics.modal.plate import plate_work_fraction
+from ...material.si.catalog import resolve_si_material
 from dataclasses import replace
 
 from .grains import grain_response

@@ -1,7 +1,8 @@
 """Bank for the layer2 physics package."""
 from __future__ import annotations
 
-from .common import *  # noqa: F401,F403
+import numpy as np
+from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class ModalBank:

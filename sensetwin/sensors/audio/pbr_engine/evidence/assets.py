@@ -4,8 +4,9 @@ from __future__ import annotations
 import json
 import math
 import numpy as np
-from ..si_materials import resolve_si_material
-from ..usd_geometry import component_geometry, read_asset
+from ..material.si.catalog import resolve_si_material
+from .usd.usda_bounds import component_geometry
+from .usd.usda_read import read_asset
 from functools import lru_cache
 from pathlib import Path
 

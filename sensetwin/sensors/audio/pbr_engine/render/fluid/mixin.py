@@ -1,7 +1,18 @@
 """Fluid rendering: ports, callouts and discrete events."""
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
-from ..common import _CAPTIVE_RELAXATION_S  # noqa: F401
+import ctypes as C
+import math
+import numpy as np
+from ...core.constants import AIR_IMPEDANCE, SR
+from ...core.observation import CausalSceneObservation
+from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from ..kernels.modes import band_filter
+from scipy.signal import butter
+from ..kernels.fluid import liquid_entry
+from ...physics.modal.plate import plate_work_fraction
+from dataclasses import replace
+from ...material.si.catalog import resolve_si_material
+from scipy.signal import sosfilt
 
 from .basin import FluidBasinMixin
 
@@ -151,7 +162,7 @@ class FluidMixin(FluidBasinMixin):
         if not obs.contact_kd or not obs.support_dims_m:
             return 1.
         wall = resolve_si_material(obs.receiver_body_material or obs.secondary_material)
-        return PrincipledLayer2.plate_work_fraction(wall,obs.vessel_floor_thickness_m,obs.contact_kd)
+        return plate_work_fraction(wall,obs.vessel_floor_thickness_m,obs.contact_kd)
 
     def _mix_fluid_discrete_events(self, obs: CausalSceneObservation, out: np.ndarray) -> None:
         """Mix discrete water slaps, vessel wall/basin hits, and table set-downs onto a fluid buffer."""
@@ -186,7 +197,7 @@ class FluidMixin(FluidBasinMixin):
                     length = max(1, round(.028*SR))
                     pulse = band_filter(rng.standard_normal(length), (800., 4500.), SR)
                     pulse *= np.exp(-4*np.arange(length)/length)
-                    gain = math.sqrt(e.energy_j*SR*PrincipledLayer2.AIR_IMPEDANCE*.024/(4*math.pi))
+                    gain = math.sqrt(e.energy_j*SR*AIR_IMPEDANCE*.024/(4*math.pi))
                     end = min(len(out), at+length)
                     if 0 <= at < end:
                         out[at:end] += GLOBAL_MIC_GAIN*gain*pulse[:end-at]/max(np.linalg.norm(pulse), 1e-15)

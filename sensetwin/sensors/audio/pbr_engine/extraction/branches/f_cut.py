@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import numpy as np
 from ...evidence.deformation import cutting_contact
-from ...si_materials import resolve_si_material
+from ...material.si.catalog import resolve_si_material
 
 from ..context import SceneFinished
 from ..regex import SR

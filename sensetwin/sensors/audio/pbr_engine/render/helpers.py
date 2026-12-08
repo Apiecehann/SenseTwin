@@ -1,8 +1,13 @@
 """Helpers mechanisms for the acoustic renderer."""
 from __future__ import annotations
 
-from .common import *  # noqa: F401,F403
-from .common import _CAPTIVE_RELAXATION_S  # noqa: F401
+import math
+import numpy as np
+from ..core.constants import AIR_IMPEDANCE, SR
+from .constants import _CAPTIVE_RELAXATION_S
+from ..evidence.selectors import contact_pair_names
+from dataclasses import replace
+from ..material.si.catalog import resolve_si_material
 
 
 class HelpersMixin:
@@ -21,7 +26,7 @@ class HelpersMixin:
             at = round(event.time_s*SR)
             if 0 <= at < len(watts):
                 watts[at] += SR*event.energy_j
-        return watts*(PrincipledLayer2.AIR_IMPEDANCE/(2*math.pi))
+        return watts*(AIR_IMPEDANCE/(2*math.pi))
 
     def _container_contact(self, obs, events, receiver):
         """Resolve a recorded tool–wall or cup–table event independently of the liquid or grain voice."""

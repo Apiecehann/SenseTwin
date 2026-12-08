@@ -1,7 +1,7 @@
 """Translate role-qualified release descriptions into optional source material priors."""
 import re
-from ..evidence_geometry import material_name
-from ..si_materials import resolve_si_material
+from .materials import material_name
+from ..material.si.catalog import resolve_si_material
 
 
 _CLAUSE_BREAK = re.compile(r"\b(?:and|or|with|on|in|into|onto|from|to|of|a|an|the|by|over|under|against)\b", re.I)

@@ -1,7 +1,17 @@
 """Rigid contact stages: contact inputs and impact plan."""
 from __future__ import annotations
-from ..common import *  # noqa: F401,F403
-from ..common import _CAPTIVE_RELAXATION_S  # noqa: F401
+import math
+import numpy as np
+import zlib
+from ...physics.bodies import BodyGeometrySpec
+from ...physics.impact.fields import ImpactEvent
+from ...core.constants import SR
+from ..constants import _CAPTIVE_RELAXATION_S
+from ...physics.impact import compile_two_body_impact_plan
+from ...evidence.selectors import contact_pair_names
+from dataclasses import replace
+from ...material.si.catalog import resolve_si_material
+from ...physics.strike import resolve_strike_kinematics
 
 
 def _stage_contact_inputs(self, state):
@@ -74,7 +84,7 @@ def _stage_contact_inputs(self, state):
 
 def _stage_impact_plan(self, state):
     """Compile the impact plan and radiate contacts."""
-    state.plan = PrincipledLayer2.compile_two_body_impact_plan(state.mat_a, state.mat_b, state.a, state.b, state.events,
+    state.plan = compile_two_body_impact_plan(state.mat_a, state.mat_b, state.a, state.b, state.events,
                                                         state.table, state.obs.contact_kd, pair_contact_radius_m=state.obs.reduced_contact_radius_m,
                                                         pair_damping_scale=state.obs.source_damping_scale,
                                                         resolved_geometry=state.resolved)
@@ -100,7 +110,7 @@ def _stage_impact_plan(self, state):
         self._radiate_contacts(state.audio, state.plan, state.pulses, state.derivatives, state.seed)
     if state.landing_events:
         tabletop = state.table.material_prior or resolve_si_material(state.table.material)
-        landing_plan = PrincipledLayer2.compile_two_body_impact_plan(state.mat_a, tabletop, state.a, state.table, state.landing_events)
+        landing_plan = compile_two_body_impact_plan(state.mat_a, tabletop, state.a, state.table, state.landing_events)
         landing_audio, state._, state._, state.pulses, state.derivatives = self._principled_native(landing_plan, state.n, np.ones(state.n))
         self._radiate_contacts(landing_audio, landing_plan, state.pulses, state.derivatives, state.seed)
         state.audio += landing_audio
