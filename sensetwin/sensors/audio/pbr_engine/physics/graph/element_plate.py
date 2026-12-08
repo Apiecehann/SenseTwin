@@ -28,6 +28,16 @@ _SUPPORT = {
 _MIN_ETA = 1.0e-5
 
 
+def _plate_shape(spec: ElementSpec, support: str) -> str:
+    if spec.profile is None or not spec.profile.isotropic_basis:
+        return "orthotropic_plate"
+    if support == "edge_clamped":
+        raise ValueError(
+            f"plate {spec.id!r}: an isotropic plate cannot be clamped"
+        )
+    return "isotropic_plate"
+
+
 def _geometry(mat: SIMaterialPrior, spec: ElementSpec, thickness: float,
               body_mass: float) -> BodyGeometrySpec:
     support = _SUPPORT.get(spec.boundary)
@@ -35,10 +45,10 @@ def _geometry(mat: SIMaterialPrior, spec: ElementSpec, thickness: float,
         raise ValueError(
             f"plate {spec.id!r} does not support {spec.boundary!r}"
         )
+    shape = _plate_shape(spec, support)
     a, b, _ = spec.dims_m
     return BodyGeometrySpec(
-        mat.name, "closed_hollow_box", body_mass, (a, b, thickness),
-        thickness, support,
+        mat.name, shape, body_mass, (a, b, thickness), thickness, support,
     )
 
 
@@ -167,13 +177,16 @@ def _eta_and_radiation(eta_total: np.ndarray, gain: np.ndarray,
 def _calibrated_scalars(mat, geom, rows, profile: PlateProfile):
     frequencies = np.asarray([hz for _, _, hz, _ in rows])
     modal_mass = np.asarray([mass for _, _, _, mass in rows])
-    areas = geom.area_m2 / np.asarray(
-        [m * n for m, n, _, _ in rows], dtype=float
-    )
+    orders = np.asarray([m * n for m, n, _, _ in rows], dtype=float)
+    areas = (geom.area_m2 / orders if profile.lobe_area
+             else np.full(len(rows), geom.area_m2))
     ka = 2.0 * PI * frequencies * np.sqrt(areas / PI) / C_AIR
     sigma = ka * ka / (1.0 + ka * ka)
     resistance = (AIR_IMPEDANCE * areas * sigma
                   * profile.velocity_fraction ** 2)
+    weights = _calibrated_weights(rows, mat, geom, profile)
+    if profile.weighted_resistance:
+        resistance = resistance * weights
     material_eta = (mat.loss_factor_eta
                     * (np.maximum(frequencies, 1.0) / 250.0)
                     ** mat.eta_freq_exp)
@@ -186,22 +199,26 @@ def _calibrated_scalars(mat, geom, rows, profile: PlateProfile):
     eta, radiation = _eta_and_radiation(
         eta_total, gain, frequencies, modal_mass
     )
-    weights = _calibrated_weights(rows, mat, geom, profile)
     return eta, radiation, weights
 
 
-def _calibrated_point(port, geom, rows, coupling: np.ndarray):
+def _calibrated_point(port, geom, rows, coupling: np.ndarray,
+                      profile: PlateProfile):
+    if profile.flat_pickup:
+        return coupling[:, None]
     points = np.asarray([port.position], dtype=float)
     shape = [_plate_phi(geom, points, m, n)[0] for m, n, _, _ in rows]
     return (np.asarray(shape) * coupling)[:, None]
 
 
-def _calibrated_area(port, geom, rows, coupling: np.ndarray):
+def _calibrated_area(port, geom, rows, coupling: np.ndarray,
+                     profile: PlateProfile):
     shape = [_plate_area_mean(geom, m, n) for m, n, _, _ in rows]
     return (np.asarray(shape) * coupling)[:, None]
 
 
-def _calibrated_ring(port, geom, rows, coupling: np.ndarray):
+def _calibrated_ring(port, geom, rows, coupling: np.ndarray,
+                     profile: PlateProfile):
     points = _ring_points(port, port.samples)
     columns = [_plate_phi(geom, points, m, n) * coupling[index]
                for index, (m, n, _, _) in enumerate(rows)]
@@ -215,14 +232,14 @@ _CALIBRATED_PORTS = {
 }
 
 
-def _calibrated_port_map(port, geom, rows,
-                         coupling: np.ndarray) -> np.ndarray:
+def _calibrated_port_map(port, geom, rows, coupling: np.ndarray,
+                         profile: PlateProfile) -> np.ndarray:
     function = _CALIBRATED_PORTS.get(port.kind)
     if function is None:
         raise ValueError(
             f"plate port {port.id!r} does not support {port.kind!r}"
         )
-    return function(port, geom, rows, coupling)
+    return function(port, geom, rows, coupling, profile)
 
 
 def _calibrated_model(mat, geom, rows, spec: ElementSpec,
@@ -234,7 +251,7 @@ def _calibrated_model(mat, geom, rows, spec: ElementSpec,
     local_mass = profile.local_mass_kg or body_mass
     coupling = profile.port_factor * np.sqrt(weights / local_mass)
     port_maps = {
-        port.id: _calibrated_port_map(port, geom, rows, coupling)
+        port.id: _calibrated_port_map(port, geom, rows, coupling, profile)
         for port in spec.ports
     }
     frequencies = np.asarray([hz for _, _, hz, _ in rows])

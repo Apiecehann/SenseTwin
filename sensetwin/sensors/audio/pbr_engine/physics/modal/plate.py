@@ -82,7 +82,9 @@ def plate_work_fraction(material, thickness, dashpot):
     return impedance/(impedance + max(0.,dashpot))
 
 def _plate_is_clamped(geom) -> bool:
-    return geom.shape in {"flat_plate", "closed_hollow_box"} and geom.support_boundary in {"fixed_static", "edge_clamped"}
+    return geom.shape in {"flat_plate", "closed_hollow_box",
+                          "orthotropic_plate"} and geom.support_boundary in {
+                              "fixed_static", "edge_clamped"}
 
 def _plate_modal_mass(geom, body_mass: float, m: int, n: int) -> float:
     if _plate_is_clamped(geom):
@@ -130,7 +132,8 @@ def _plate_f(mat, geom, m, n):
         cross = mat.poisson*axes[2]+2*shear[2]*(1-mat.poisson**2*axes[2])
         bending = mat.youngs_pa*h**3/(12*(1-mat.poisson**2*axes[2]))
         return math.sqrt(bending*(bx+axes[2]*by+2*cross*sx*sy)/(mat.density_kg_m3*h))/(2*PI)
-    if geom.shape in {"closed_hollow_box", "flat_plate"} and mat.category == "wood":
+    if (geom.shape in {"closed_hollow_box", "flat_plate",
+                       "orthotropic_plate"} and mat.category == "wood"):
         # Sawn lid/plate with the grain along the first dimension (L-T plane).
         # D11, D22, D12, D66 are orthotropic Kirchhoff bending rigidities (N m).
         axes, shear = _wood_axes(mat)

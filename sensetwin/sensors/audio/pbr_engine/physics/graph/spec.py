@@ -3,11 +3,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .contact_profile import ContactProfile
 from .plate_profile import PlateProfile
 
 
 ELEMENT_KINDS = frozenset({"plate", "shell", "air_volume", "duct"})
-JUNCTION_KINDS = frozenset({"glue", "ground", "spring", "fluid"})
+JUNCTION_KINDS = frozenset(
+    {"glue", "ground", "spring", "fluid", "support", "contact"}
+)
 PORT_KINDS = frozenset({"point", "area", "ring", "volume"})
 BOUNDARIES = frozenset({"simply_supported", "clamped", "free", "rigid"})
 
@@ -56,6 +59,7 @@ class JunctionSpec:
     damping_ns_m: float | None = None
     volume_m3: float | None = None
     signs: tuple[float, ...] = ()
+    contact_profile: ContactProfile | None = None
 
 
 @dataclass(frozen=True)

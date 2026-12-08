@@ -19,7 +19,9 @@ The golden metadata records `numpy`, `scipy` and `golden_version`, so a mismatch
 
 The constrained-node-graph compiler is validated by analytic equivalence and property tests in `tests/sensors/pbr_engine/test_graph_*.py`, not by a new golden set. The sealed lid is compared with `_sealed_lid_modes`, the double panel with its two-degree-of-freedom formula, the guitar preset's lowest mode with the Helmholtz A0 limit, and the modal bank must satisfy port reciprocity and the radiation/damping bound. Re-recording the canaries is therefore not required for the graph path; the ten canaries remain the audible baseline for the legacy `shape` path.
 
-The first migrated scene is `flat_plate_scene`. Its test compares both the legacy bank and the rendered modal pressure: the mass-normalized graph bank matches the legacy bank's frequencies, loss factors, and scaled pickups and gains, and `_render_modal_impacts` matches the legacy pressure at floating-point precision. The scene test is a parity gate for a scene template, not a new physics baseline. A scene moves from the legacy path only when its own parity test passes.
+The first two migrated scenes are `flat_plate_scene` and `flat_table_scene`. Their tests compare both the legacy bank and the rendered modal pressure: the mass-normalized graph bank matches the legacy bank's frequencies, loss factors, and scaled pickups and gains, and `_render_modal_impacts` matches the legacy pressure at floating-point precision. Both scene families cover steel and wood and all four legacy support boundaries, and both have a rendered-pressure check. The scene tests are parity gates for a scene template, not a new physics baseline. A scene moves from the legacy path only when its own parity test passes.
+
+The support and contact junctions are tested by property and limit cases in `test_graph_table_scene.py`: a stiff support converges to a `ground` constraint, a contact with explicit values is identical to a spring with those values, and a contact profile becomes stiffer with static load. Those tests check the junction algebra without adding a golden buffer.
 
 ## Running the checks
 

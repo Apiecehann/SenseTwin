@@ -32,8 +32,8 @@ _A, _B, _T = 0.4, 0.2, 0.002
 _POINTS = ((0.0, 0.0, 0.0), (0.1, 0.05, 0.0))
 
 
-def _legacy(support, points, resolved):
-    mat = resolve_si_material("steel")
+def _legacy(support, points, resolved, material="steel"):
+    mat = resolve_si_material(material)
     mass = mat.density_kg_m3 * _A * _B * _T
     geom = BodyGeometrySpec(
         mat.name, "flat_plate", mass, (_A, _B, _T), _T, support
@@ -43,9 +43,9 @@ def _legacy(support, points, resolved):
     )
 
 
-def _scene(support, points, resolved):
+def _scene(support, points, resolved, material="steel"):
     return compile_assembly(flat_plate_scene(
-        material="steel", dims_m=(_A, _B, _T), thickness_m=_T,
+        material=material, dims_m=(_A, _B, _T), thickness_m=_T,
         support=support, points=points, resolved_contact=resolved,
     )).bank
 
@@ -99,6 +99,25 @@ def test_flat_plate_scene_render_matches_the_legacy_kernel(support):
     assert float(np.max(np.abs(legacy_audio))) > 0.0
 
 
+def test_flat_plate_scene_matches_the_legacy_wood_bank():
+    _, legacy = _legacy("free", _POINTS, False, material="hardwood")
+    bank = _scene("free", _POINTS, False, material="hardwood")
+    mass = legacy.mass_kg
+    np.testing.assert_allclose(
+        bank.frequency_hz, legacy.frequency_hz, rtol=1.0e-12
+    )
+    np.testing.assert_allclose(
+        bank.rt60_s, legacy.rt60_s, rtol=1.0e-12
+    )
+    np.testing.assert_allclose(
+        bank.gain_rad * np.sqrt(mass), legacy.gain_rad, rtol=1.0e-12
+    )
+    np.testing.assert_allclose(
+        bank.per_event_pickup_gains * np.sqrt(mass)[None, :],
+        legacy.per_event_pickup_gains, rtol=1.0e-12, atol=1.0e-15,
+    )
+
+
 def test_flat_plate_scene_radiation_stays_within_the_budget():
     bank = _scene("free", _POINTS, False)
     gamma = np.log(1000.0) / bank.rt60_s
@@ -134,3 +153,18 @@ def test_framework_modules_do_not_import_scene_templates():
         source = (root / name).read_text(encoding="utf-8")
         assert "from .scenes" not in source
         assert "import .scenes" not in source
+
+
+def test_framework_modules_do_not_name_scene_templates():
+    root = Path(graph.__file__).resolve().parent
+    names = (
+        "assemble.py", "elements.py", "spec.py", "model.py",
+        "element_plate.py", "junctions.py", "plate_profile.py",
+        "contact_profile.py",
+    )
+    scenes = ("flat_plate", "flat_table", "guitar_body",
+              "sealed_box_lid", "double_panel")
+    for name in names:
+        source = (root / name).read_text(encoding="utf-8")
+        for scene in scenes:
+            assert scene not in source, f"{name} names {scene}"

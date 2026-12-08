@@ -18,8 +18,10 @@ _EXPORTS = {
     "BodyGeometrySpec": "physics.bodies",
     "AssemblySpec": "physics.graph",
     "compile_assembly": "physics.graph",
+    "ContactProfile": "physics.graph",
     "PlateProfile": "physics.graph",
     "flat_plate_scene": "physics.graph",
+    "flat_table_scene": "physics.graph",
 }
 __all__ = list(_EXPORTS)
 

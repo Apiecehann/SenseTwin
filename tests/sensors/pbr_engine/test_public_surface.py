@@ -53,7 +53,8 @@ ROOT_EXPORTS = (
     "WorldSonusFluidSupplement", "select_fluid_supplement_prompt",
     "SIMaterialPrior", "PrincipledAcousticKnobs", "SI_MATERIALS",
     "resolve_si_material", "BodyGeometrySpec", "AssemblySpec",
-    "compile_assembly", "PlateProfile", "flat_plate_scene",
+    "compile_assembly", "ContactProfile", "PlateProfile",
+    "flat_plate_scene", "flat_table_scene",
 )
 
 

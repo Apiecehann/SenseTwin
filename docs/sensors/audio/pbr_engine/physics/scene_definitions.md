@@ -27,6 +27,20 @@ flowchart TD
 
 The framework's `plate` element knows none of these as a shape; it applies the profile to its Kirchhoff modes. The resulting bank uses unit modal mass, and its pickups and gains are scaled so the existing kernels see the same physical products as the legacy bank. The parity test compares rendered pressure, not bank field names.
 
+## Flat table
+
+`flat_table_scene` is the second migrated object. It uses the same `plate` element with a table calibration: an isotropic bending basis, a constant radiating area per mode, a flat pickup and the legacy table weighting.
+
+```mermaid
+flowchart LR
+  TOP["tabletop<br/>plate"] -->|"support (one per leg)"| FLOOR["rigid floor"]
+  BODY["another element's<br/>contact port"] -.->|"contact"| TOP
+```
+
+With no leg points the scene is one plate and reproduces the legacy flat-table bank and rendered pressure. Each supplied leg point adds a `support` junction whose axial stiffness comes from the leg section and length. A `contact` junction is supplied by the scene that composes the table with another element; it is not built into the table template.
+
+The plate basis has nodal lines on its edges, so a support exactly on an edge sees no modal motion. Leg attachment points belong inside the edge, where both the basis and the support stiffness have an effect. This is a limitation of the legacy plate basis, not of the support junction.
+
 ## Migration rule
 
 A scene moves from the legacy path to the graph only after its template passes a rendered-pressure parity test against the legacy model. Until then the legacy path remains the fallback. When every scene has moved and the external audit passes, the legacy shape dispatch can be removed.

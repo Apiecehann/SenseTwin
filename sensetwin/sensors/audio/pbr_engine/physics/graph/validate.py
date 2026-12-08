@@ -26,7 +26,10 @@ _ELEMENT_PORT_KINDS = {
     "air_volume": frozenset({"area", "volume"}),
     "duct": frozenset({"area", "volume"}),
 }
-_ELEMENT_PORT_MIN = {"glue": 2, "ground": 1, "spring": 2, "fluid": 2}
+_ELEMENT_PORT_MIN = {
+    "glue": 2, "ground": 1, "spring": 2, "fluid": 2,
+    "support": 1, "contact": 2,
+}
 
 
 def _is_positive(value: float) -> bool:
@@ -133,22 +136,22 @@ def _validate_element(element: ElementSpec) -> None:
         )
 
 
-def _check_ground(junction: JunctionSpec, refs: dict[str, str]) -> None:
-    if len(junction.ports) != 1:
+def _check_port_count(junction: JunctionSpec, count: int,
+                      kind: str) -> None:
+    if len(junction.ports) != count:
         raise AssemblySpecError(
-            f"junction {junction.id!r}: ground takes exactly one port"
+            f"junction {junction.id!r}: {kind} takes exactly {count} ports"
         )
+
+
+def _check_ground(junction: JunctionSpec, refs: dict[str, str]) -> None:
+    _check_port_count(junction, 1, "ground")
 
 
 def _check_spring(junction: JunctionSpec, refs: dict[str, str]) -> None:
     stiffness = junction.stiffness_n_m or 0.0
     damping = junction.damping_ns_m or 0.0
-    finite = math.isfinite(stiffness) and math.isfinite(damping)
-    if not finite or stiffness < 0.0 or damping < 0.0:
-        raise AssemblySpecError(
-            f"junction {junction.id!r}: spring values must be finite "
-            "and non-negative"
-        )
+    _check_positive_pair(junction, stiffness, damping)
     if stiffness == 0.0 and damping == 0.0:
         raise AssemblySpecError(
             f"junction {junction.id!r}: spring needs positive stiffness "
@@ -197,10 +200,53 @@ def _check_fluid(junction: JunctionSpec, refs: dict[str, str]) -> None:
     _check_fluid_ports(junction, refs)
 
 
+def _check_positive_pair(junction: JunctionSpec, stiffness: float,
+                        damping: float) -> None:
+    bad = (not math.isfinite(stiffness) or not math.isfinite(damping)
+           or stiffness < 0.0 or damping < 0.0)
+    if bad:
+        raise AssemblySpecError(
+            f"junction {junction.id!r}: {junction.kind} values must be "
+            "finite and non-negative"
+        )
+
+
+def _check_support(junction: JunctionSpec, refs: dict[str, str]) -> None:
+    _check_port_count(junction, 1, "support")
+    stiffness = junction.stiffness_n_m or 0.0
+    damping = junction.damping_ns_m or 0.0
+    _check_positive_pair(junction, stiffness, damping)
+    if stiffness == 0.0 and damping == 0.0:
+        raise AssemblySpecError(
+            f"junction {junction.id!r}: support needs positive stiffness "
+            "or damping"
+        )
+
+
+def _check_contact_values(junction: JunctionSpec) -> tuple[float, float]:
+    stiffness = junction.stiffness_n_m
+    damping = junction.damping_ns_m
+    if stiffness is not None or damping is not None:
+        _check_positive_pair(junction, stiffness or 0.0, damping or 0.0)
+    return stiffness or 0.0, damping or 0.0
+
+
+def _check_contact(junction: JunctionSpec, refs: dict[str, str]) -> None:
+    _check_port_count(junction, 2, "contact")
+    stiffness, damping = _check_contact_values(junction)
+    if junction.contact_profile is None and not (stiffness or damping):
+        raise AssemblySpecError(
+            f"junction {junction.id!r}: contact needs a profile or "
+            "explicit stiffness/damping"
+        )
+
+
 _JUNCTION_CHECKS = {
     "ground": _check_ground,
     "spring": _check_spring,
     "fluid": _check_fluid,
+    "support": _check_support,
+    "contact": _check_contact,
 }
 
 
@@ -210,6 +256,12 @@ def _validate_junction(junction: JunctionSpec, refs: dict[str, str]) -> None:
     if junction.kind not in JUNCTION_KINDS:
         raise AssemblySpecError(
             f"junction {junction.id!r}: unknown kind {junction.kind!r}"
+        )
+    if (junction.contact_profile is not None
+            and junction.kind != "contact"):
+        raise AssemblySpecError(
+            f"junction {junction.id!r}: only a contact takes a contact "
+            "profile"
         )
     minimum = _ELEMENT_PORT_MIN[junction.kind]
     if len(junction.ports) < minimum:

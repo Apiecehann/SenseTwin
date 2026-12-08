@@ -67,9 +67,9 @@ A port is explicitly typed. A point port is a single force/displacement channel,
 
 ### Plate calibration is scene data
 
-A plate's frequencies, mode shapes and modal masses are physical plate quantities. Its support loss, radiation weighting and port normalization are calibration; the scene supplies them as a `PlateProfile`. The framework does not branch on `flat_plate`: `flat_plate_scene` builds one `plate` element and sets the profile.
+A plate's frequencies, mode shapes and modal masses are physical plate quantities. Its support loss, radiation weighting and port normalization are calibration; the scene supplies them as a `PlateProfile`. The framework does not branch on `flat_plate`: `flat_plate_scene` builds one `plate` element and sets the profile. `flat_table_scene` uses the same element with a table calibration: an isotropic bending basis, a constant radiating area per mode and a flat pickup. With no leg points it reproduces the legacy flat-table bank; with leg points it adds one `support` junction per leg.
 
-The calibrated plate path reproduces the legacy flat-plate bank in the mass-normalized convention: frequencies and loss factors match, while the graph bank carries unit modal mass and pickups and radiation gains scaled by the square root of the legacy modal mass. The existing kernels use only the products `pickup / mass`, `gain * pickup / mass` and `gain / sqrt(mass)`, so the pair scaling preserves the rendered pressure. The pilot is checked at machine precision for free, table-resting and fixed plates.
+The calibrated plate path reproduces the legacy flat-plate bank in the mass-normalized convention: frequencies and loss factors match, while the graph bank carries unit modal mass and pickups and radiation gains scaled by the square root of the legacy modal mass. The existing kernels use only the products `pickup / mass`, `gain * pickup / mass` and `gain / sqrt(mass)`, so the pair scaling preserves the rendered pressure. The pilot is checked at machine precision for all four legacy plate boundaries, for steel and wood, and for the flat table.
 
 ## Junctions are constraints or energy blocks
 
@@ -84,6 +84,8 @@ flowchart LR
   subgraph ENERGY["Energy — M, K, D additions"]
     SPRING[spring]
     FLUID[fluid cavity compliance]
+    SUPPORT[support elastic foundation]
+    CONTACT[contact linearization]
   end
   KIN --> REDUCE[SVD nullspace N]
   ENERGY --> REDUCE
@@ -94,6 +96,8 @@ flowchart LR
 - `glue` and `ground` are motion constraints. Their rows enter a constraint matrix; the rank-revealing SVD removes redundant rows, and the nullspace carries only the motions the constraints leave free.
 - `spring` is a rank-one stiffness and damping block between two ports.
 - `fluid` is a lumped cavity compliance: the signed area-weighted port motions form one volume-change direction, and the cavity adds that direction's potential energy. It is an energy block, not a constraint, because the wall may move and the cavity pressure responds.
+- `support` is a finite elastic foundation from one port to ground. It adds the same rank-one stiffness and damping as a spring, but with a fixed far end. Unlike `ground`, it lets the supported point move, so a leg, foot or compliant mount has a finite impedance instead of a rigid boundary condition.
+- `contact` is a permanent two-port normal contact linearized at a static load. A scene supplies the load and contact curvature; the framework derives the tangent stiffness from the two element materials and the Hertz relation, and derives a default damping from a damping ratio and the two participating masses. Explicit stiffness or damping overrides the derived value. It is an energy block because the contact is a linear spring between the two ports rather than a kinematic tie; the model is bilateral, so opening and unilateral contact are outside this compiler.
 
 The compiler adds every energy block first, then reduces the constraints, then solves the symmetric eigenproblem. A linear topology therefore leaves no edge dimension in the runtime bank: the edges exist only during compilation.
 
@@ -142,7 +146,7 @@ The Helmholtz A0 is the low mode of the cavity compliance and the neck inertance
 
 ## Validity domain and failure modes
 
-- **Linear, permanent junctions.** Contact that opens, friction, gaps and per-sample port forces are out of scope. They would need a state integrator that the current event-pulse kernel does not expose.
+- **Linear, permanent junctions.** Contact that opens, friction, gaps and per-sample port forces are out of scope. A `contact` junction is a linearization at one static load and does not model lift-off. They would need a state integrator that the current event-pulse kernel does not expose.
 - **Low-frequency air.** The air element is a two-coordinate Ritz model, and the `fluid` junction is a lumped compliance. Neither resolves higher cavity modes.
 - **Point, area and ring ports only.** A line or arbitrary surface interface is approximated by sampled ring points or an area mean.
 - **Free-free assemblies.** A topology with no ground and no supported boundary can retain zero-frequency modes. These are dropped with a diagnostic rather than passed to a bank that requires positive frequencies.

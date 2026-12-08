@@ -28,7 +28,9 @@ class PlateProfile:
     """Scene-supplied calibration for a plate's loss and radiation model.
 
     The defaults reproduce the legacy flat-plate conventions. A new graph
-    assembly can omit the profile and use the physical plate defaults.
+    assembly can omit the profile and use the physical plate defaults. The
+    basis, area, weighting and pickup switches select a legacy table
+    convention instead.
     """
 
     boundary_eta: float = 0.0
@@ -40,6 +42,10 @@ class PlateProfile:
     corner_rolloff: bool = True
     pressure_norm: bool = True
     port_factor: float = 0.5
+    isotropic_basis: bool = False
+    lobe_area: bool = True
+    weighted_resistance: bool = False
+    flat_pickup: bool = False
 
     def __post_init__(self) -> None:
         _finite("boundary_eta", self.boundary_eta)

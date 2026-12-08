@@ -41,7 +41,7 @@ def test_double_panel_matches_its_two_dof_analytic_formula():
     mat = resolve_si_material("hardwood")
     a, b, thickness, gap = 0.50, 0.40, 0.003, 0.05
     geometry = BodyGeometrySpec(
-        mat.name, "closed_hollow_box", 1.0, (a, b, thickness),
+        mat.name, "flat_plate", 1.0, (a, b, thickness),
         thickness, "free",
     )
     modal_mass = _plate_modal_mass(
