@@ -7,6 +7,7 @@ from .contact_profile import ContactProfile
 from .model import ComponentModel
 from .plate_profile import PlateProfile
 from .presets import double_panel, guitar_body, sealed_box_lid
+from .scene_box import box_scene
 from .scenes import flat_plate_scene, flat_table_scene
 from .spec import (
     AssemblySpec,
@@ -27,6 +28,7 @@ __all__ = [
     "JunctionSpec",
     "PlateProfile",
     "PortSpec",
+    "box_scene",
     "clear_cache",
     "compile_assembly",
     "double_panel",

@@ -95,7 +95,7 @@ flowchart LR
 
 - `glue` and `ground` are motion constraints. Their rows enter a constraint matrix; the rank-revealing SVD removes redundant rows, and the nullspace carries only the motions the constraints leave free.
 - `spring` is a rank-one stiffness and damping block between two ports.
-- `fluid` is a lumped cavity compliance: the signed area-weighted port motions form one volume-change direction, and the cavity adds that direction's potential energy. It is an energy block, not a constraint, because the wall may move and the cavity pressure responds.
+- `fluid` is a lumped cavity compliance, optionally with a lumped air inertance. Signed area-weighted port motions form one volume-change direction; the junction adds that direction's potential energy and, when an inertance is supplied, its kinetic energy. It is an energy block, not a constraint, because the wall may move and the cavity pressure responds.
 - `support` is a finite elastic foundation from one port to ground. It adds the same rank-one stiffness and damping as a spring, but with a fixed far end. Unlike `ground`, it lets the supported point move, so a leg, foot or compliant mount has a finite impedance instead of a rigid boundary condition.
 - `contact` is a permanent two-port normal contact linearized at a static load. A scene supplies the load and contact curvature; the framework derives the tangent stiffness from the two element materials and the Hertz relation, and derives a default damping from a damping ratio and the two participating masses. Explicit stiffness or damping overrides the derived value. It is an energy block because the contact is a linear spring between the two ports rather than a kinematic tie; the model is bilateral, so opening and unilateral contact are outside this compiler.
 
@@ -147,7 +147,7 @@ The Helmholtz A0 is the low mode of the cavity compliance and the neck inertance
 ## Validity domain and failure modes
 
 - **Linear, permanent junctions.** Contact that opens, friction, gaps and per-sample port forces are out of scope. A `contact` junction is a linearization at one static load and does not model lift-off. They would need a state integrator that the current event-pulse kernel does not expose.
-- **Low-frequency air.** The air element is a two-coordinate Ritz model, and the `fluid` junction is a lumped compliance. Neither resolves higher cavity modes.
+- **Low-frequency air.** The air element is a two-coordinate Ritz model, and the `fluid` junction is a lumped compliance plus an optional lumped inertance. A `fluid` junction resolves one cavity mode; neither model resolves higher cavity modes.
 - **Point, area and ring ports only.** A line or arbitrary surface interface is approximated by sampled ring points or an area mean.
 - **Free-free assemblies.** A topology with no ground and no supported boundary can retain zero-frequency modes. These are dropped with a diagnostic rather than passed to a bank that requires positive frequencies.
 - **Degenerate modes.** A symmetric assembly has repeated eigenvalues, and the eigensolver's basis inside a repeated subspace is not unique. Per-mode radiation gains can rotate within that subspace; the total radiated power is the stable quantity.

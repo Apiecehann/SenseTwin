@@ -37,7 +37,7 @@ flowchart TD
 
 - Plans are immutable records consumed by render; physics does not read evidence or extraction.
 - `compile_body_resonator` normalizes modes to unit modal mass and exposes per-event force pickups.
-- `compile_assembly` reduces an authored element/junction graph to one `ModalBank`. Kinematic junctions become constraint rows and spring, fluid, support and contact junctions become energy blocks at compile time; the runtime bank has no edge dimension.
+- `compile_assembly` reduces an authored element/junction graph to one `ModalBank`. Kinematic junctions become constraint rows and spring, fluid (compliance and optional air inertia), support and contact junctions become energy blocks at compile time; the runtime bank has no edge dimension.
 - The graph is the model interface for new scenes. A scene template chooses generic elements and calibration values; the framework compiler never reads a `shape` name and never imports a scene template.
 - Scene parity is measured on rendered pressure. A legacy `shape` scene moves to the graph only when its template passes the parity test; until then the legacy compiler remains the fallback.
 - The legacy path is quarantined: a `shape` observation still compiles through `compile_body_resonator`, and the two paths share `ModalBank` rather than implementation.

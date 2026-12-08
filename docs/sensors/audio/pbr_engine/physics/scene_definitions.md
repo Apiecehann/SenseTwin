@@ -15,6 +15,10 @@ flowchart TD
   PARITY -->|fail| LEGACY["scene stays on the legacy path"]
 ```
 
+## One assembly is one object
+
+An `AssemblySpec` describes one object. Its elements are permanently joined: a panel glued to a rim, a lid over its cavity, a leg under a tabletop. A part that can lift off, slide away or be separated is a different object and therefore a different assembly. This is why a `contact` junction is bilateral and why an assembly has no detach transition. Composition between objects happens above the graph, at the scene or event layer.
+
 ## Flat plate
 
 `flat_plate_scene` is the first migrated object. It builds one `plate` element and sets a `PlateProfile`:
@@ -40,6 +44,20 @@ flowchart LR
 With no leg points the scene is one plate and reproduces the legacy flat-table bank and rendered pressure. Each supplied leg point adds a `support` junction whose axial stiffness comes from the leg section and length. A `contact` junction is supplied by the scene that composes the table with another element; it is not built into the table template.
 
 The plate basis has nodal lines on its edges, so a support exactly on an edge sees no modal motion. Leg attachment points belong inside the edge, where both the basis and the support stiffness have an effect. This is a limitation of the legacy plate basis, not of the support junction.
+
+## Closed box
+
+`box_scene` is the first multi-panel object on the graph. It builds six `plate` elements — top, bottom, two x-walls and two y-walls — and one `fluid` junction whose signed area motions form the cavity volume change. The junction carries both the cavity compliance and a lumped air inertance, so the lowest cavity/panel coupled mode exists without an `air_volume` element.
+
+```mermaid
+flowchart LR
+  TOP["top panel"] -->|"area"| CAV{{"cavity fluid<br/>compliance + inertance"}}
+  BOTTOM["bottom panel"] -->|"area"| CAV
+  SIDES["four side panels"] -->|"area"| CAV
+  TOP -.->|"point"| CONTACT["contact port"]
+```
+
+The panel edges are held by the rigid frame implied by the simply supported plate basis; the template does not model edge rotation or in-plane wall coupling. The cavity junction resolves one lumped cavity mode, not the higher axial or three-dimensional cavity modes. `box_scene` is a graph-native prototype: the legacy `closed_hollow_box` stays on the legacy path until a template reproduces its rendered pressure.
 
 ## Migration rule
 

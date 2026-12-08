@@ -60,6 +60,7 @@ class JunctionSpec:
     volume_m3: float | None = None
     signs: tuple[float, ...] = ()
     contact_profile: ContactProfile | None = None
+    inertance_kg_m4: float | None = None
 
 
 @dataclass(frozen=True)

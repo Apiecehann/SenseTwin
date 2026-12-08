@@ -23,6 +23,8 @@ The first two migrated scenes are `flat_plate_scene` and `flat_table_scene`. The
 
 The support and contact junctions are tested by property and limit cases in `test_graph_table_scene.py`: a stiff support converges to a `ground` constraint, a contact with explicit values is identical to a spring with those values, and a contact profile becomes stiffer with static load. Those tests check the junction algebra without adding a golden buffer.
 
+The closed-box prototype in `test_graph_box_scene.py` checks six-panel topology, cavity/spectrum coupling, the fluid inertance against a two-panel formula, passivity, and finite rendered pressure. It is not a legacy parity gate; `closed_hollow_box` remains on the legacy path.
+
 ## Running the checks
 
 ```bash

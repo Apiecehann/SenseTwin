@@ -56,7 +56,8 @@ def _require_channels(junction: JunctionSpec,
     return channels
 
 
-def _glue(junction: JunctionSpec, context: JunctionContext) -> JunctionMatrices:
+def _glue(junction: JunctionSpec,
+          context: JunctionContext) -> JunctionMatrices:
     maps = [_global_map(ref, context) for ref in junction.ports]
     _require_channels(junction, maps)
     out = _empty(context.size)
@@ -119,6 +120,8 @@ def _fluid(junction: JunctionSpec,
     compliance = RHO_AIR * C_AIR ** 2 / junction.volume_m3
     direction_product = direction @ direction.T
     out.K = compliance * direction_product
+    if junction.inertance_kg_m4:
+        out.M = junction.inertance_kg_m4 * direction_product
     if junction.damping_ns_m:
         out.D = junction.damping_ns_m * direction_product
     return out
