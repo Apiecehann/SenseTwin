@@ -16,6 +16,8 @@ _EXPORTS = {
     "SI_MATERIALS": "material.si.catalog",
     "resolve_si_material": "material.si.catalog",
     "BodyGeometrySpec": "physics.bodies",
+    "AssemblySpec": "physics.graph",
+    "compile_assembly": "physics.graph",
 }
 __all__ = list(_EXPORTS)
 

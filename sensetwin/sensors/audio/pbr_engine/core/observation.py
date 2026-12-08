@@ -19,6 +19,7 @@ class DiscreteStrikeEvent:
     contact_kd: float | None = None
     measured_load: tuple[float, float, float] | None = None
     load_intervals: tuple[tuple[float, float, float, float], ...] = ()
+    port_id: str = ""
 
 
 @dataclass
@@ -144,3 +145,5 @@ class CausalSceneObservation:
     secondary_shape_source: str = ""
     audit_geometry: bool = False
     geometry_audit: tuple[str, ...] = ()
+    # Authored assembly graph; absent on every telemetry-driven observation.
+    assembly_spec: object | None = None

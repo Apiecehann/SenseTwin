@@ -2,7 +2,7 @@
 
 One-sentence responsibility: turn a physics step's contact force and end-effector speed into a causal `64`-bin Log-Mel observation, and export the telemetry an offline physical or neural renderer re-renders from.
 
-The tier has two consumers and two synthesis paths. The online sensor (`audio_sensor.py`) builds a small, causal patch for a closed-loop policy. The offline engine (`pbr_engine/`) renders `48 kHz` pressure from recorded telemetry for SenseTwin-SonicBench and WorldSonus conditioning. They share the telemetry and the driver export, not an implementation: the online patch is not a resampled engine render.
+The tier has two consumers and two synthesis paths. The online sensor (`audio_sensor.py`) builds a small, causal patch for a closed-loop policy. The offline engine (`pbr_engine/`) renders `48 kHz` pressure from recorded telemetry for SenseTwin-SonicBench and WorldSonus conditioning, and can also render an authored assembly graph that is not a telemetry recording. They share the telemetry and the driver export, not an implementation: the online patch is not a resampled engine render.
 
 ```mermaid
 flowchart LR

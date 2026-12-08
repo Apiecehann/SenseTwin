@@ -72,7 +72,7 @@ flowchart TD
 | `core/` | Shared contracts: constants, shape vocabulary, staged signal, observation payload, contact law and calibration. | [core](core/README.md) |
 | `material/` | SI material priors, knobs, authored presets and the measured-strip library. | [material](material/README.md) |
 | `evidence/` | USD parsing, asset inventory, geometry/material join and shape warnings. | [evidence](evidence/README.md) |
-| `physics/` | Modal banks, contact laws, impact/slide plans, held receiver and strike completion. | [physics](physics/README.md) |
+| `physics/` | Modal banks, assembled element/junction graphs, contact laws, impact/slide plans, held receiver and strike completion. | [physics](physics/README.md) |
 | `extraction/` | Prefix-causal observation extraction, including granular scheduling. | [extraction](extraction/README.md) |
 | `render/` | Per-mechanism 48 kHz pressure, radiation kernels and native binding. | [render](render/README.md) |
 | `supplement.py` | Controlled WorldSonus neural fluid texture blended onto a physical track. | This page |

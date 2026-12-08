@@ -1,0 +1,127 @@
+# Assembly graph compiler
+
+One-sentence responsibility: turn an authored graph of physical elements and junctions into one mass-normalized modal bank that the existing render kernel can drive, without adding a per-sample solver or a new native entry point.
+
+The compiler exists because a shape enum cannot express a sealed double wall, a guitar body or a multi-cavity object without another branch in `body_modes.py`. It is opt-in: a `shape` observation still compiles through the legacy body compiler, and both paths meet at `ModalBank`.
+
+```mermaid
+flowchart TD
+  subgraph AUTHOR["Authoring"]
+    PRESET[presets]
+    SPEC[AssemblySpec<br/>elements · junctions · ports]
+  end
+
+  subgraph COMPILE["Compile time — physics/graph"]
+    ELEM[ComponentModel builders<br/>plate · shell · air_volume · duct]
+    JUNC[junction assembly]
+    RANK[rank-revealing reduction]
+    EIG[generalized eigensolve]
+    BANK[ModalBank + port pickup rows]
+  end
+
+  subgraph RUNTIME["Run time — existing engine"]
+    OBS[CausalSceneObservation<br/>assembly_spec · event port_id]
+    DISP[render/assembly]
+    KERN[modal impulse kernel]
+    PCM[48 kHz PCM]
+  end
+
+  PRESET --> SPEC --> ELEM --> JUNC --> RANK --> EIG --> BANK
+  OBS --> DISP
+  BANK --> DISP --> KERN --> PCM
+```
+
+## Elements are reduced models, not meshes
+
+An element contributes generalized coordinates with a mass matrix, a stiffness matrix, a structural loss factor and port maps. A port map is the element's normalized motion at that port, so a junction never needs a mesh node.
+
+| Element | Basis | Ports |
+|---|---|---|
+| `plate` | Kirchhoff bending modes of a rectangular plate, simply supported or clamped | point, area mean, ring |
+| `shell` | open-cylinder ring and axial wave families | point, ring |
+| `air_volume` | two low-frequency Ritz coordinates: piston and first axial half-wave | area or volume |
+| `duct` | one air-plug inertance for a neck or soundhole | area or volume |
+
+A port is explicitly typed. A point port is a single force/displacement channel, an area port is the area-weighted mean over a surface, and a ring port is a sampled circumference. A junction that needs a channel count it did not receive fails at compile time; it is never silently broadcast.
+
+## Junctions are constraints or energy blocks
+
+The graph has two junction classes, and the distinction is the reason the runtime bank does not grow with the edge count.
+
+```mermaid
+flowchart LR
+  subgraph KIN["Kinematic — C q = 0"]
+    GLUE[glue]
+    GROUND[ground]
+  end
+  subgraph ENERGY["Energy — M, K, D additions"]
+    SPRING[spring]
+    FLUID[fluid cavity compliance]
+  end
+  KIN --> REDUCE[SVD nullspace N]
+  ENERGY --> REDUCE
+  REDUCE --> MR[M_r = NᵀMN<br/>K_r = NᵀKN]
+  MR --> EIG[eigh]
+```
+
+- `glue` and `ground` are motion constraints. Their rows enter a constraint matrix; the rank-revealing SVD removes redundant rows, and the nullspace carries only the motions the constraints leave free.
+- `spring` is a rank-one stiffness and damping block between two ports.
+- `fluid` is a lumped cavity compliance: the signed area-weighted port motions form one volume-change direction, and the cavity adds that direction's potential energy. It is an energy block, not a constraint, because the wall may move and the cavity pressure responds.
+
+The compiler adds every energy block first, then reduces the constraints, then solves the symmetric eigenproblem. A linear topology therefore leaves no edge dimension in the runtime bank: the edges exist only during compilation.
+
+## Damping and radiation are explicit approximations
+
+Each assembled mode receives a structural loss factor from the diagonal projection of the component and junction damping, plus a radiation loss derived from the mode's own radiation resistance. The two are added before the RT60 is formed, so the radiated share of the modal energy can never exceed the total damping budget. A mass-only air plug has no stiffness scale of its own; its dashpot is referred to a fixed low-frequency reference, and a cavity-absorption term is an explicit `fluid` junction damping rather than a measured material property. The guitar preset's A0 frequency is therefore principled, while its decay is a placeholder until a measured cavity loss is available.
+
+Radiation is combined incoherently across elements. This is exact for a single element, which the single-element test pins, and it deliberately ignores phase interference between different surfaces of one assembly. The validity domain is therefore low-frequency, multi-surface radiation where a coherent phase model would need per-surface geometry that the element abstraction does not carry.
+
+## Presets and the guitar topology
+
+Two v1 prototypes and the M3 guitar preset are maintained:
+
+- `sealed_box_lid` — a flexible lid over one sealed cavity. It reproduces the legacy two-coordinate Ritz reference exactly, because it uses the same plate mode and the same air basis.
+- `double_panel` — two plates coupled by the compliance of a sealed gap. Its two modes match the two-degree-of-freedom formula that includes the plate's own bending stiffness.
+- `guitar_body` — a top, back, rim, cavity compliance, soundhole air plug and neck-block ground. Its lowest mode is the Helmholtz A0 to within the rigid-wall formula; its loss factor includes a cavity-absorption placeholder, so the topology is calibrated for mode placement, not for a measured guitar decay.
+
+The guitar body is the M3 reference topology. The cavity is not a constraint; it is a `fluid` compliance, and the soundhole air plug is a `duct` inertance. The top and back are glued to the rim, and the neck block is grounded.
+
+```mermaid
+flowchart LR
+  BRIDGE["bridge<br/>contact port"] ==>|"F(t)"| TOP
+
+  subgraph PLATES["Material plates"]
+    TOP["top<br/>plate"]
+    BACK["back<br/>plate"]
+  end
+  subgraph SIDE["Rim"]
+    RIM["rim<br/>shell or rigid wall"]
+  end
+  subgraph AIR["Air"]
+    CAV{{"cavity<br/>fluid compliance"}}
+    NECK["neck_air<br/>duct inertance"]
+  end
+
+  TOP ==>|"C1: edge ring glue"| RIM
+  BACK ==>|"C2: edge ring glue"| RIM
+  TOP -.->|"area mean"| CAV
+  BACK -.->|"area mean"| CAV
+  CAV -.->|"volume continuity"| NECK
+  NECK -.->|"open-end radiation"| HOLE["soundhole<br/>radiation port"]
+  RIM ==>|"C3: ground"| HOLD["neck_block"]
+```
+
+The Helmholtz A0 is the low mode of the cavity compliance and the neck inertance; the plates shift it and add their own modes. The rigid-wall limit `A0 ≈ (c/2π)√(A_neck/(V L_eff))` is the acceptance reference, not the model itself. The soundhole is represented by its area and its air plug, not by a hole in a plate mesh; the model is therefore valid for A0 and the lowest cavity/plate coupling, not for soundhole diffraction.
+
+## Validity domain and failure modes
+
+- **Linear, permanent junctions.** Contact that opens, friction, gaps and per-sample port forces are out of scope. They would need a state integrator that the current event-pulse kernel does not expose.
+- **Low-frequency air.** The air element is a two-coordinate Ritz model, and the `fluid` junction is a lumped compliance. Neither resolves higher cavity modes.
+- **Point, area and ring ports only.** A line or arbitrary surface interface is approximated by sampled ring points or an area mean.
+- **Free-free assemblies.** A topology with no ground and no supported boundary can retain zero-frequency modes. These are dropped with a diagnostic rather than passed to a bank that requires positive frequencies.
+- **Degenerate modes.** A symmetric assembly has repeated eigenvalues, and the eigensolver's basis inside a repeated subspace is not unique. Per-mode radiation gains can rotate within that subspace; the total radiated power is the stable quantity.
+- **Truncation.** Modes above the audio band or beyond the mode cap are dropped and reported. A caller that needs the missing high-frequency energy must raise the cap rather than expect a residual correction.
+
+## Relationship to the legacy shape path
+
+The legacy compiler keeps the `shape` enum, its support and table corrections, and its exact loss and radiation heuristics. The graph compiler does not reproduce those heuristics; it composes elements and junctions. The two paths share `ModalBank`, the observation payload and the render kernel, and the golden canaries remain the audible baseline for the legacy path. An assembly spec is absent from every telemetry observation; when present it selects `assembly_impact` and the legacy shape fields are not read.

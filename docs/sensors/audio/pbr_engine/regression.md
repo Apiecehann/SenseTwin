@@ -15,6 +15,10 @@ Tolerance policy: the comparator checks `max |actual - want| <= atol + rtol * ma
 
 The golden metadata records `numpy`, `scipy` and `golden_version`, so a mismatch reports which environment produced the file. `tests/sensors/pbr_engine/test_dependency_pins.py` checks that the declared pins, the golden metadata and the tolerance constants agree; it does not compare the running interpreter's `numpy`/`scipy` versions, because a patch release may still render within tolerance.
 
+## Assembly graph path
+
+The constrained-node-graph compiler is validated by analytic equivalence and property tests in `tests/sensors/pbr_engine/test_graph_*.py`, not by a new golden set. The sealed lid is compared with `_sealed_lid_modes`, the double panel with its two-degree-of-freedom formula, the guitar preset's lowest mode with the Helmholtz A0 limit, and the modal bank must satisfy port reciprocity and the radiation/damping bound. Re-recording the canaries is therefore not required for the graph path; the ten canaries remain the audible baseline for the legacy `shape` path.
+
 ## Running the checks
 
 ```bash

@@ -11,6 +11,7 @@ from ..material.preset.library import PBRAcousticLibrary
 from pathlib import Path
 from ..core.calibration import SDTFluidControls
 from .container_contact import ContainerContactMixin
+from .assembly import AssemblyMixin
 from .fluid.mixin import FluidMixin
 from .geometry import GeometryMixin
 from .granular import GranularMixin
@@ -31,6 +32,7 @@ class PBRPhysicalRenderer(
     PressureBudgetMixin,
     ContainerContactMixin,
     GeometryMixin,
+    AssemblyMixin,
     SDTFluidControls,
 ):
     """Renders 48 kHz physical audio from an observation and a library."""
@@ -139,6 +141,7 @@ class PBRPhysicalRenderer(
             "soft_deform_fracture": self._render_soft_deform_fracture,
             "fluid_basin_stir": self._render_fluid_basin_stir,
             "granular_flow": self._render_granular_flow,
+            "assembly_impact": self._render_assembly_impact,
         }
         fn = dispatch.get(obs.mechanism_kind)
         if fn is None:

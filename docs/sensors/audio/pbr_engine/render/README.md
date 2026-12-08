@@ -11,6 +11,7 @@ flowchart TD
     DISP --> SOFT[soft]
     DISP --> FLUID[fluid/]
     DISP --> GRAN[granular]
+    DISP --> ASM[assembly]
     KERN[kernels/] --> RIGID
     KERN --> SLIDE
     KERN --> JOINT
@@ -25,6 +26,7 @@ flowchart TD
     SOFT --> OUT
     FLUID --> OUT
     GRAN --> OUT
+    ASM --> OUT
 ```
 
 ## Source ownership
@@ -34,6 +36,7 @@ flowchart TD
 | `renderer.py` | `PBRPhysicalRenderer`: construction, native ABI binding, validation and mechanism dispatch. |
 | `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Inside `rigid/`, `contact.py` resolves contact inputs, `slide.py` builds the slide fields and their render, `finalize.py` closes the seam, rolling share, surfaces and rail, and `pulse.py` drives the native kernel. |
 | `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
+| `assembly.py` | The `assembly_impact` entry point: maps an authored spec and its event ports onto one compiled modal bank, then reuses the modal impulse kernel. |
 | `kernels/` | Modal, patch, friction, fluid, grain and deformation radiation kernels. |
 | `geometry.py`, `geometry_parts.py` | Contact geometry resolution for declared and undeclared shapes. |
 | `container_contact.py` | The rigid contact a body makes with its container, rendered for the liquid and grain voices that cannot own it. |
@@ -45,6 +48,7 @@ flowchart TD
 
 - `render_mono_48k(observation)` returns a float32 pressure buffer plus a metadata mapping.
 - `mechanism_kind` selects exactly one entry point; unsupported mechanisms raise.
+- `assembly_impact` requires an authored assembly spec, and every event must name a known contact port. It does not read the legacy shape fields and does not need a native library change.
 - The native principled impact kernel is mandatory; a library without it is rejected at construction.
 - Render depends on physics for plans, evidence for contact-pair data, material for priors and core for the observation.
 

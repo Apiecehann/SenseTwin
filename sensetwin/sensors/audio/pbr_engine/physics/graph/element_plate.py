@@ -1,0 +1,116 @@
+"""Rectangular plate element: Kirchhoff modes and point/area/ring ports."""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
+from ...material.si.catalog import resolve_si_material
+from ...material.si.prior import SIMaterialPrior
+from ..bodies import BodyGeometrySpec
+from ..modal.plate import (
+    _plate_area_mean,
+    _plate_f,
+    _plate_modal_mass,
+    _plate_phi,
+    _table_modes,
+)
+from .model import ComponentModel
+from .spec import ElementSpec
+
+_SUPPORT = {
+    "clamped": "edge_clamped",
+    "simply_supported": "free",
+    "free": "free",
+}
+
+
+def _geometry(mat: SIMaterialPrior, spec: ElementSpec, thickness: float,
+              body_mass: float) -> BodyGeometrySpec:
+    support = _SUPPORT.get(spec.boundary)
+    if support is None:
+        raise ValueError(
+            f"plate {spec.id!r} does not support {spec.boundary!r}"
+        )
+    a, b, _ = spec.dims_m
+    return BodyGeometrySpec(
+        mat.name, "closed_hollow_box", body_mass, (a, b, thickness),
+        thickness, support,
+    )
+
+
+def _body_mass(mat: SIMaterialPrior, spec: ElementSpec,
+               thickness: float) -> float:
+    a, b, _ = spec.dims_m
+    if spec.modal_mass_kg is None:
+        return mat.density_kg_m3 * a * b * thickness
+    unit = _geometry(mat, spec, thickness, 1.0)
+    factor = _plate_modal_mass(unit, 1.0, 1, 1)
+    return spec.modal_mass_kg / factor
+
+
+def _ring_points(port, samples: int) -> np.ndarray:
+    angles = 2.0 * PI * np.arange(samples) / samples
+    x = port.position[0] + port.radius_m * np.cos(angles)
+    y = port.position[1] + port.radius_m * np.sin(angles)
+    return np.column_stack((x, y, np.full(samples, port.position[2])))
+
+
+def _port_map(port, geom, rows) -> np.ndarray:
+    if port.kind == "point":
+        points = np.asarray([port.position], dtype=float)
+        column = [_plate_phi(geom, points, m, n)[0] / math.sqrt(mass)
+                  for m, n, _, mass in rows]
+        return np.asarray(column, dtype=float)[:, None]
+    if port.kind == "area":
+        column = [_plate_area_mean(geom, m, n) / math.sqrt(mass)
+                  for m, n, _, mass in rows]
+        return np.asarray(column, dtype=float)[:, None]
+    if port.kind == "ring":
+        points = _ring_points(port, port.samples)
+        columns = [_plate_phi(geom, points, m, n) / math.sqrt(mass)
+                   for m, n, _, mass in rows]
+        return np.asarray(columns, dtype=float)
+    raise ValueError(f"plate port {port.id!r} does not support {port.kind!r}")
+
+
+def _radiation(geom, rows) -> np.ndarray:
+    resistance = np.empty(len(rows), dtype=float)
+    for index, (m, n, hz, _) in enumerate(rows):
+        area = geom.area_m2 / (m * n)
+        ka = 2.0 * PI * hz * math.sqrt(area / PI) / C_AIR
+        sigma = ka * ka / (1.0 + ka * ka)
+        resistance[index] = AIR_IMPEDANCE * area * sigma
+    return resistance
+
+
+def build_plate(spec: ElementSpec) -> ComponentModel:
+    """Compile a rectangular plate into unit-modal-mass coordinates."""
+    mat = resolve_si_material(spec.material)
+    thickness = spec.thickness_m or spec.dims_m[2]
+    body_mass = _body_mass(mat, spec, thickness)
+    geom = _geometry(mat, spec, thickness, body_mass)
+    rows = [(m, n, hz, _plate_modal_mass(geom, body_mass, m, n))
+            for m, n, hz in _table_modes(mat, geom, spec.max_modes)]
+    if not rows:
+        raise ValueError(f"plate {spec.id!r} produced no modes")
+    frequencies = np.asarray([hz for _, _, hz, _ in rows])
+    damping = (mat.loss_factor_eta
+               * (np.maximum(frequencies, 1.0) / 250.0) ** mat.eta_freq_exp)
+    damping = np.maximum(damping, 1.0e-5)
+    port_maps = {
+        port.id: _port_map(port, geom, rows) for port in spec.ports
+    }
+    return ComponentModel(
+        element_id=spec.id,
+        kind="plate",
+        M=np.eye(len(rows)),
+        K=np.diag((2.0 * PI * frequencies) ** 2),
+        damping_eta=damping,
+        port_maps=port_maps,
+        radiation_resistance=_radiation(geom, rows),
+        labels=tuple(f"plate_{m}{n}" for m, n, _, _ in rows),
+        material=mat,
+        total_mass_kg=body_mass,
+    )

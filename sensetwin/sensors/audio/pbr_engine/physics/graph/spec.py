@@ -1,0 +1,89 @@
+"""Assembly graph vocabulary: elements, ports, junctions and the spec."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+ELEMENT_KINDS = frozenset({"plate", "shell", "air_volume", "duct"})
+JUNCTION_KINDS = frozenset({"glue", "ground", "spring", "fluid"})
+PORT_KINDS = frozenset({"point", "area", "ring", "volume"})
+BOUNDARIES = frozenset({"simply_supported", "clamped", "free", "rigid"})
+
+
+class AssemblySpecError(ValueError):
+    """An assembly spec that cannot be compiled into a physical model."""
+
+
+@dataclass(frozen=True)
+class PortSpec:
+    """A named place on an element where a junction or contact acts."""
+
+    id: str
+    kind: str
+    position: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    normal: tuple[float, float, float] = (0.0, 0.0, 1.0)
+    radius_m: float | None = None
+    area_m2: float | None = None
+    samples: int = 8
+
+
+@dataclass(frozen=True)
+class ElementSpec:
+    """One physical component and the ports other components may reach."""
+
+    id: str
+    kind: str
+    material: str
+    dims_m: tuple[float, float, float]
+    boundary: str = "simply_supported"
+    thickness_m: float | None = None
+    modal_mass_kg: float | None = None
+    ports: tuple[PortSpec, ...] = ()
+    max_modes: int = 12
+
+
+@dataclass(frozen=True)
+class JunctionSpec:
+    """A kinematic constraint or an energy block between element ports."""
+
+    id: str
+    kind: str
+    ports: tuple[str, ...]
+    stiffness_n_m: float | None = None
+    damping_ns_m: float | None = None
+    volume_m3: float | None = None
+    signs: tuple[float, ...] = ()
+
+
+@dataclass(frozen=True)
+class AssemblySpec:
+    """An authored topology compiled into one modal bank."""
+
+    elements: tuple[ElementSpec, ...]
+    junctions: tuple[JunctionSpec, ...]
+    contact_ports: tuple[str, ...] = ()
+    name: str = ""
+
+    def __post_init__(self) -> None:
+        from .validate import validate_spec
+
+        validate_spec(self)
+
+
+def split_port_ref(ref: str) -> tuple[str, str]:
+    """Split ``element.port`` into its two identifiers."""
+    element_id, separator, port_id = ref.partition(".")
+    if not separator or not element_id or not port_id:
+        raise AssemblySpecError(
+            f"Port reference must be 'element.port', got {ref!r}"
+        )
+    return element_id, port_id
+
+
+def port_index(spec: AssemblySpec) -> dict[str, str]:
+    """Map every ``element.port`` reference to its port kind."""
+    return {
+        f"{element.id}.{port.id}": port.kind
+        for element in spec.elements
+        for port in element.ports
+    }
