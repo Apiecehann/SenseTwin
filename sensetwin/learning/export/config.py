@@ -9,7 +9,7 @@ belongs in a file beside the task config (:mod:`tasks.config_file`) and the sens
 
 **What this file deliberately does not state is the observation surface**, and neither does either tool's command line:
 which *groups* a recording carries is the task config's own statement (`docs/envs/README.md`) and which *camera views* it
-carries is the sensor file's (`docs/sensors_and_calibration.md`), so a dataset's observation columns and — where the run keeps them
+carries is the sensor file's (`docs/sensors/README.md`), so a dataset's observation columns and — where the run keeps them
 — its pictures follow from the two sheets a run was already defined by. A dataset is the projection of a recording
 (`docs/usage_and_data.md`), and a recording holds the surface its task declared.
 

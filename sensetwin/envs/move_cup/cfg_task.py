@@ -324,7 +324,7 @@ class MoveCupTactileCfg(MoveCupCfg):
     """The same grasps, with a solver that integrates the gel pads a sheet declares.
 
     **The one difference is the physics block's solver**, and it is a difference a run has to make explicitly rather than
-    a mode this class turns on: a pad is a volumetric soft body (`docs/sensors_and_calibration.md`), so a task that carries one needs
+    a mode this class turns on: a pad is a volumetric soft body (`docs/sensors/README.md`), so a task that carries one needs
     ``isaaclab_contrib``'s named-entry coupler, and :func:`deps.newton_pad.pad_solver` is what states it from this task's
     own numbers — the same ``MJWarpSolverCfg`` object, so the grasp this task measured is the grasp this variant runs, and
     the same sub-step count, collision pipeline and shape defaults.

@@ -23,7 +23,7 @@ therefore comes from the mesh itself — :func:`vertex_normals` at its vertices,
 and one smooth 0.5 mm press separates the two cleanly: the step between neighbouring pixels' normals is **0.01876** of a
 unit normal off the plane and **0.00031** off the mesh, and the picture's pixels that step by more than 4 of 255 fall
 from **0.290 %** to **0.019 %** (`tests/hardware/test_vbts.py`). That is what Taccel's *finest* gel buys — 53 times the
-particles, a 58 times larger asset, and every measured number in `docs/sensors_and_calibration.md` re-fitted — for a gather over
+particles, a 58 times larger asset, and every measured number in `docs/sensors/tactile/README.md` re-fitted — for a gather over
 the coat's own vertices. :func:`depth_to_normal` keeps the plane's own reading, which is what
 :mod:`tools.diag_tactile` reports beside this one, so the difference stays a measurement.
 

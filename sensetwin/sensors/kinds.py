@@ -86,7 +86,7 @@ CAMERA_FIELDS: tuple[str, ...] = (
     "record_hdr",
     "update_period",
 )
-"""The fields a ``kind: camera`` entry states [-]: the backend it draws with, a whole mount (`docs/sensors_and_calibration.md`) and
+"""The fields a ``kind: camera`` entry states [-]: the backend it draws with, a whole mount (`docs/sensors/README.md`) and
 its cadence.
 
 ``renderer`` is **which backend this one camera renders with**, and it is the one field here that may be left out: an
@@ -96,7 +96,7 @@ placement is in; ``eye``/``lookat``/``up`` are the placement itself; ``projectio
 fields are its lens; ``width``/``height`` are the grid it is sampled on; ``clipping_range`` is where its lens starts
 seeing; ``update_period`` is how often it refreshes, left out for the kind's own answer
 (:data:`sensetwin.sensors.camera.CAMERA_UPDATE_PERIOD`). A camera entry states **all** of the frame, placement and lens —
-nothing is inherited — which is why those have no defaults that mean "the tier's own" (`docs/sensors_and_calibration.md`).
+nothing is inherited — which is why those have no defaults that mean "the tier's own" (`docs/sensors/README.md`).
 """
 
 CONTACT_FIELDS: tuple[str, ...] = ("bodies", "history_length", "force_threshold", "update_period")
@@ -113,7 +113,7 @@ AUDIO_FIELDS: tuple[str, ...] = (
 """The fields a ``kind: contact`` entry states [-]: which bodies it senses, and how (`sensetwin.sensors.contact`).
 
 ``bodies`` is a body-name expression relative to the robot, not a prim path: a prim path would tie the signal to a path
-the asset cache owns (`docs/sensors_and_calibration.md`).
+the asset cache owns (`docs/sensors/README.md`).
 """
 
 TACTILE_FIELDS: tuple[str, ...] = (
@@ -145,7 +145,7 @@ glued to, the asset, the placement and the grid.
 
 ``cast_at`` is **what those rays meet**, one of
 :data:`~sensetwin.sensors.tactile_constants.PAD_CASTS`: the pad's own coat, which is the tier's own and every number in
-`docs/sensors_and_calibration.md`, or the model's shapes, which is the object a
+`docs/sensors/README.md`, or the model's shapes, which is the object a
 camera standing inside the gel would see. It
 is the field that decides the *resolution* of a plane and of a colour frame made from it — the coat is an asset with 43
 cast vertices on a 400 px picture, and a shape is at the object's own — so it is a statement about the sensor and not a
@@ -155,19 +155,19 @@ flag on whichever tool draws it.
 that body's own frame, which is the frame a link's geometry is authored in. ``attachment`` is **how the pad is held
 there** (`sensetwin.sensors.gel.PAD_ATTACHMENTS`), the third such word in this entry and the one with no default of its
 own: an entry that leaves it out gets the tier's own, which is the **anchored** glue, because a pad on a finger is glued to
-it (`sensetwin.sensors.gel_attachment.pad_attachment`, `docs/sensors_and_calibration.md`). The **pin** is the other one, and it is
-what `docs/sensors_and_calibration.md`'s numbers were measured with. ``gel_viscosity`` is the one **material** number an entry may
+it (`sensetwin.sensors.gel_attachment.pad_attachment`, `docs/sensors/README.md`). The **pin** is the other one, and it is
+what `docs/sensors/README.md`'s numbers were measured with. ``gel_viscosity`` is the one **material** number an entry may
 state [Pa s] — the tet viscosity its gel is built with, left out for the gel's own
 (:data:`sensetwin.sensors.gel_material.GEL_VISCOSITY`) — because the two answer different runs: a scene whose reading is a
 *settled* press states a smaller one, since at the gel's own viscosity the coat is still flowing when the reading is taken,
 and a scene that **carries** an object states one because a coat whose damping penalty dominates its own elasticity cannot
-follow its frame and lets the object slide (`sensetwin.sensors.tactile.pad_spec`, `docs/sensors_and_calibration.md`). ``renderer``
+follow its frame and lets the object slide (`sensetwin.sensors.tactile.pad_spec`, `docs/sensors/README.md`). ``renderer``
 is **which renderer draws this
 pad** (`sensetwin.sensors.tactile.TACTILE_RENDERERS`), the same word and the same rule as a camera's backend: a name is
 the statement and the tier's table says what the name means. ``width``/``height`` are the pixel grid it is photographed
 on; ``pixel_size``, ``ray_start_level``, ``depth_clip`` and ``camera_level`` are its optics — the last being where the
 lens stands above the contact face, which is what makes the rays a camera's rather than a raster's
-(`docs/sensors_and_calibration.md`). ``mlp`` and ``reference`` are the colour network's two files, which are **not in this
+(`docs/sensors/README.md`). ``mlp`` and ``reference`` are the colour network's two files, which are **not in this
 repository**, so an entry that leaves them out has a depth-plane sensor and not a broken one. ``update_period`` is the
 cadence every sensor states, and what *nothing stated* means is each kind's own answer — and for the two kinds here that
 answer is the same one: a camera and a pad are both *read* rather than rendered, so both state **none**
@@ -353,7 +353,7 @@ class SensorCfg:
             :data:`sensetwin.sensors.tactile.TACTILE_RENDERERS` for a pad. Empty means the run's own for a camera
             (``tasks.cfg.SensorsCfg.renderer``) and the tier's only one for a pad. Two cameras of one run may name
             different backends and are then drawn in the same process, which is what makes one view a tracer frame and
-            another an RTX one (``docs/sensors_and_calibration.md``).
+            another an RTX one (``docs/sensors/README.md``).
         bind: What the sensor is bolted to, as a prim path within one environment or ``"world"`` for a camera, and as a
             **body name** for a tactile sensor, whose pad follows it; see
             :attr:`sensetwin.sensors.camera.CameraMount.bind`.

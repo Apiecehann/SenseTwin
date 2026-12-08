@@ -36,14 +36,14 @@ the particle's step over the sub-step from a snapshot taken after the carry wrot
 no step and the contact sees no slip; a *velocity* is not hidden, because the solver's predictor advances the particle
 itself. So a manager may declare ``_pads_carry_per_substep``, and then :func:`carry_pads` — called from its own
 per-sub-step seam, once per sub-step and inside the graph — gives each pad the frame's velocity over that sub-step
-instead, with the same pin after it (``docs/sensors_and_calibration.md``). A run carries a pad by **one** of the two, never both:
+instead, with the same pin after it (``docs/sensors/tactile/README.md``). A run carries a pad by **one** of the two, never both:
 a teleport and an advection of the same increment move the gel twice.
 
 **A pad may state a second attachment, and then this module writes neither a carry nor a pin for it.** A
 :data:`~sensetwin.sensors.gel.PAD_ATTACHMENT_ANCHORED` pad keeps the mass of its glued face, and
 :meth:`sensetwin.sensors.gel_body.GelPad.hold` — one launch, per sub-step, on the same seam — advances the pad's glue
 multipliers and writes the anchors they pull toward. The gel's rigid motion is then the *solver's* to produce, which is
-the state the pinned attachment cannot be in and the reason the tier carries both (`docs/sensors_and_calibration.md`).
+the state the pinned attachment cannot be in and the reason the tier carries both (`docs/sensors/tactile/README.md`).
 
 **Where the halves live.** :mod:`deps.newton_pad_builder` holds what a run declares and the writes that attach it
 to an unfinalized builder, and :mod:`deps.newton_pad_solver` holds the coupling names, the manager that carries them

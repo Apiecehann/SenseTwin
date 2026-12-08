@@ -111,19 +111,6 @@ flowchart LR
 
 All four declared modes enter this flow in simulation. Real deployment accepts the three joint modes; `delta_eef` is refused before the websocket pool is opened because the physical arm contract has no Cartesian-delta command.
 
-## Tactile Frame Boundary
+## Sensor Tiers
 
-`TactileFrame` remains the image contract shared by simulation and the real robot. It contains one final `(H, W, 3)` RGB image because GelSight Mini and XenseWS expose an optical image to the host.
-
-```mermaid
-flowchart LR
-  S[simulation pad and object state] --> R[one SimTactileRead]
-  R --> F[TactileFrame RGB]
-  R --> D[depth, marker flow and metrics]
-  I[real tactile image] --> F
-  F --> O[tactile pad observations]
-  D --> X[tactile depth and diagnostics]
-  O --> T[datasets and policies]
-```
-
-Simulation diagnostics are derived from the same captured state as their `TactileFrame`; they are never reconstructed by a second simulation read. The real path has no simulated depth, marker geometry, or metrics. Camera and tactile colour frames use the frame storage path once; only numeric channels enter the recorder's sensed schema. Existing RGB and depth dataset keys remain unchanged.
+`sensors` publishes readings and does not know who records them. Its four tiers and their contracts — camera RGB-D, fused geometry, tactile frames, contact audio — are documented from [the sensors module](sensors/README.md). The tactile frame boundary and the simulation-only diagnostics that share its snapshot are stated in the [tactile tier](sensors/tactile/README.md), so this page keeps only the repository-level contract: a sensor reading is a value, and the recorder adapts it.

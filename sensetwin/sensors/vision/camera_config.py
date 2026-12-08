@@ -31,7 +31,7 @@ costs a buffer and a kernel per frame. `record_hdr` opts one camera into HDR.
 **Every renderer publishes its own supported products.** `newton_warp` and `ovrtx` both provide the default RGB-D
 pair. Which kinds a backend can actually produce is :func:`sensetwin.sensors.renderers.check_data_types`, so a run that
 asks for an unavailable product is refused there rather than handed synthetic data
-(``docs/sensors_and_calibration.md``).
+(``docs/sensors/vision/README.md``).
 """
 
 CAMERA_UPDATE_PERIOD: float = 0.0
@@ -258,7 +258,7 @@ class CameraKind(SensorKind):
         **The backend is the entry's own where it states one, and the run's otherwise.** ``renderer`` is a field of the
         entry like ``projection`` is, so the two statements resolve the same way: the run-wide one is the fallback an
         entry overrides for itself, and a run whose cameras name different backends is a run whose frames come from
-        different renderers — one process, one scene, one frame per camera (`docs/sensors_and_calibration.md`).
+        different renderers — one process, one scene, one frame per camera (`docs/sensors/vision/README.md`).
 
         **The cadence is the kind's own, and the run's is not read.** ``update_period`` is handed here in the context [s]
         and ignored for an entry that states none: it is the cadence the *run* reads at, and a camera is read rather than

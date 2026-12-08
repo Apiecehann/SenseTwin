@@ -8,14 +8,14 @@ package is the two halves of that: :mod:`sensetwin.sensors.kinds` is what an ent
 the fields its kind declares — and the kind modules implement the kinds this framework registers, the camera
 (:mod:`sensetwin.sensors.camera`) and the contact sensor (:mod:`sensetwin.sensors.contact`). **The tier carries no camera
 of its own**: the two mounts this project ships are measured, and they are data in the sheet that states them
-(`docs/sensors_and_calibration.md`), so a camera is a task's statement rather than a calibration it inherits.
+(`docs/sensors/README.md`), so a camera is a task's statement rather than a calibration it inherits.
 
 The contact sensor reports the net force on each body an entry names — the jaws, and the palm as a second entry. The
 frame transformer is still not written, so an end-effector pose comes from a body index rather than from a named frame.
 Nothing is stubbed: a placeholder is indistinguishable from a working one at the call site, which is exactly the confusion
 this module is supposed to prevent.
 
-**The tactile tier is beside this surface rather than on it** (`docs/sensors_and_calibration.md`): `sensetwin.sensors.pad` is the gel
+**The tactile tier is beside this surface rather than on it** (`docs/sensors/README.md`): `sensetwin.sensors.pad` is the gel
 pad asset, `sensetwin.sensors.gel` puts one into a Newton model, `sensetwin.sensors.vbts` casts the rays that draw it, and
 `sensetwin.sensors.tactile` is the `kind: tactile` row a sheet declares one with. They are reached by module path because
 they import `torch`, `warp` and `newton` at module scope, and this package's own surface is the light one — the same

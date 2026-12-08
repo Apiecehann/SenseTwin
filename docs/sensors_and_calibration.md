@@ -1,47 +1,38 @@
 # Multisensory Physics & Real-to-Sim Calibration
 
-## 0. Resolved Sensor-Block Provenance
+A SenseTwin sensor is a statement in a task sheet, resolved against measured hardware: two RealSense models with different stereo baselines, two optical tactile pads with their own calibration LUTs, eight closed-form lens projections, and a physically synthesised `48 kHz` acoustic channel. All four families are driven by the same physics step and published through one observation contract, which is what lets a policy be trained on any subset of them.
 
-Collection snapshots the effective sensor block after task defaults, CLI overrides, renderer selection, entry construction, and modality roles have been resolved. The snapshot is stored under `source.sensor_config` in the dataset manifest and travels into the checkpoint's dataset provenance. Evaluation restores that block before building the environment, then uses the task `spec_hash` to verify that the reconstruction describes the same observation contract.
+| Modality | Physical counterpart | Calibrated against | Published as |
+|---|---|---|---|
+| Vision | Franka-mounted scene and wrist cameras | two measured mounts, eight projections, Brown-Conrady and Kannala-Brandt distortion | RGB-D frame, pose, acquisition time |
+| Geometry | Intel RealSense D435i (`50 mm` baseline) and D405 (`18 mm` baseline) | tracked hand-eye extrinsics, workspace crop | coloured point cloud, `10 mm` / `8 mm` voxel grid |
+| Touch | GelSight Mini (`640×480`) and XenseWS (`400×700`) | zero-load illumination, LED azimuths, marker displacement, `85 kPa` silicone | one `(H, W, 3)` optical image per pad |
+| Audio | contact microphone at `48 kHz` | SI material priors and measured friction strips | `64`-bin Log-Mel patch per control step |
 
-Snapshots contain sensor entries and the block-level recording settings; they do not contain rendered samples. Empty optional settings are omitted so the typed config builder restores their declared defaults. This keeps camera resolution, mounts, tactile pads, audio policy, and observation roles attached to the checkpoint without changing HDF5, Zarr, LeRobot, `Episode`, or `Row` schemas.
+## 1. 2D Multi-Lens Cameras
 
-## 1. 2D Multi-Lens Camera Optics (`sensetwin.sensors.vision`)
-
-SenseTwin models both camera extrinsics (world-fixed studio mounts and eye-in-hand wrist brackets) and full closed-form lens projections (`perspective`, `fisheye_equidistant`, `fisheye_equisolid`, `fisheye_stereographic`, `fisheye_orthographic`, `panoramic`, `cylindrical`, and `orthographic`) with Brown-Conrady and Kannala-Brandt radial distortion coefficients:
+Cameras carry both extrinsics — world-fixed studio mounts and eye-in-hand wrist brackets — and a whole lens: the projection mode, the focal length over the sensor width, the principal point and the distortion. All eight modes are closed-form (`perspective`, four fisheyes, `panoramic`, `cylindrical`, `orthographic`), so a fisheye is rendered by its own projection rather than approximated by a pinhole, and a lens with no direction for a pixel leaves that pixel black rather than filling it.
 
 ![2D Multi-Lens Camera Optics](media/demos/capability_2d_lenses.gif)
 
-Consumers that need selected environments can request them before the device-to-host copy. RGB-D pixels, acquisition timing and camera pose stay tied to the same rendered snapshot; only the number of environments crossing into host memory changes.
+RGB and metric depth describe the same instant, whichever backend draws them, so a camera's pose, its colour and its depth are one snapshot. An optional image-signal pipeline turns renderer radiance into the LDR signal a camera provides; it is off unless a run asks for it, so existing datasets and calibrations keep their path.
 
-RGB cameras support an optional physically plausible image-signal pipeline through IsaacLab PPISP. It converts renderer HDR radiance into the LDR RGB signal a camera provides by applying exposure, responsivity, per-channel vignetting and a camera response curve. A camera entry enables it explicitly with `auto_camera` or `auto_any` USD discovery, or with a concrete `PpispCfg`. PPISP is off by default so existing RGB calibration and datasets retain their current path.
+Further reading: [vision tier](sensors/vision/README.md).
 
-The OVRTX backend requests metric depth directly with RGB from the same render product. The Warp and OVRTX paths therefore both publish the camera tier's RGB-D pair without a separate depth reconstruction inside a normal recording.
+## 2. Calibrated 3D Geometry
 
-A camera on a backend that snapshots the USD stage is rebuilt on that backend's new export after a stage edit; the reload protocol, and which cameras it rebuilds, belong to `docs/sim/rendering.md` and `sensetwin.sensors.vision.stage_reload`.
-
-`record_hdr=True` retains the pre-ISP float32 radiance for that camera as an RRD diagnostic. This is useful for diagnosis and future camera calibration, but it is not a real camera observation and is excluded from training datasets. The lens used for HDR is the same one used for RGB, including prim-renderer resampling and pixels outside a ray grid.
-
-semantic and instance segmentation are ground-truth labels, not default camera signals. albedo, normals and motion vectors are renderer intermediates. None is collected by the current sensor ingestion path.
-
----
-
-## 2. Calibrated 3D Geometry: RealSense Stereo Depth, Point Clouds & Voxels (`sensetwin.sensors.geometry`)
-
-Tracked hand-eye extrinsics (`assets/franka_fr3/handeye/`) fuse third-person **RealSense D435i** (`50 mm` stereo baseline) and wrist **RealSense D405** (`18 mm` stereo baseline) depth streams into workspace-cropped colored **3D Point Clouds** (`XYZ+RGB`, `.ply` / `.npz` / HDF5) and **`10 mm` / `8 mm` 3D Volumetric Voxel Grids**:
+Tracked hand-eye extrinsics fuse the third-person and wrist depth streams into workspace-cropped coloured point clouds (`XYZ+RGB`) and into `10 mm` and `8 mm` volumetric grids. Fusion, farthest-point sampling to a fixed point budget and voxelisation are pure functions over the RGB-D pair, so a cloud can be reproduced from a recording without a simulator attached.
 
 ![3D Multi-Representation Geometry Exports](media/demos/capability_3d_exports.gif)
 
-Collection and live policy observation build environment point clouds through a bounded worker pool, then restore environment order before returning the batch. FPS groups up to 64 padded clouds into one GPU pass and returns all selected indices together. The camera snapshot, fusion parameters, FPS seed and output coordinate frame remain unchanged.
+Further reading: [geometry tier](sensors/geometry/README.md).
 
----
+## 3. Optical Visuo-Tactile Calibration
 
-## 3. Optical Visuo-Tactile Calibration: `GelSight Mini` & `XenseWS` (`sensetwin.sensors.tactile`)
+Each finger pad is coupled to physical contact mechanics — an `85 kPa` silicone elastomer — and rendered into hardware-aligned optical RGB streams from calibration LUTs shipped with the assets:
 
-Each tactile finger pad is coupled to physical contact mechanics (`85 kPa` silicone elastomer) and rendered into pure hardware-aligned optical **Visuo-Tactile RGB** streams using physical calibration LUTs under `assets/tactile/`:
-
-- **GelSight Mini (`assets/tactile/gelsight_mini/calibs/640x480/`)**: Calibrated against physical Franka recordings, matching Left (`0_clean.png`) and Right (`0_clean_right.png`) zero-load illumination, tricolor LED azimuths, and `7×9` black marker displacement.
-- **XenseWS (`assets/tactile/xense_ws/{OG000846,OG001512}/calibs/400x700/`)**: Dual-sensor polynomial LUTs (`OG000846` Left, `OG001512` Right) with dome thickness maps (`gelmap.npy`) and `20×11` FOTS wedge marker shear.
+- **GelSight Mini** (`assets/tactile/gelsight_mini/calibs/640x480/`): left and right zero-load illumination (`0_clean.png`, `0_clean_right.png`), tricolor LED azimuths, and a `7×9` black marker displacement.
+- **XenseWS** (`assets/tactile/xense_ws/{OG000846,OG001512}/calibs/400x700/`): a polynomial LUT per unit (`OG000846` left, `OG001512` right), a dome thickness map, and a `20×11` FOTS wedge marker shear.
 
 ![Franka Visuo-Tactile RGB](media/demos/tactile_franka_scarlett.gif)
 
@@ -51,16 +42,20 @@ Each tactile finger pad is coupled to physical contact mechanics (`85 kPa` silic
 | :---: | :---: |
 | ![GelSight Calibration](media/figures/calib_gelsight_real_vs_sim.png) | ![XenseWS Calibration](media/figures/calib_xense_rgb_and_shear.png) |
 
----
+`TactileFrame` is the boundary both sides meet at: one RGB image per pad, because that is all either sensor exposes. Simulation derives depth, marker flow and contact metrics from the same captured state as that image, so a diagnostic is always attributable to the frame beside it; the real path produces the image and no diagnostics.
 
-`TactileFrame` is the common image boundary: real sensors return one RGB image per pad because the hardware exposes no independent depth or marker channel. Simulation additionally returns `TactileDiagnostics` from the same captured pad state and optical evaluation. Those diagnostics may contain depth, marker flow, and measured metrics, but they are not real-sensor observations and are not synthesized on hardware.
+Further reading: [tactile tier](sensors/tactile/README.md).
 
-One cached `SimTactileRead` serves all RGB, depth, marker, and metric consumers in a physics step. This keeps the final image and every diagnostic value attributable to one state snapshot and avoids repeating the calibrated optical render.
+## 4. Real-Time Physics-Driven Contact Audio
 
-Taxim frame recording groups environments by marker-flow shape and submits each compatible group to one `render_batch` call. Results are restored to environment order before the existing `TactileFrame` adapter runs, so RGB, depth, marker flow, and metrics keep their single-environment contracts.
-
-## 4. Real-Time Physics-Driven Contact Audio (`sensetwin.sensors.audio`)
-
-Normal forces, tangential slip velocities, discrete contact impulses, granular collisions, and fluid fill levels stream directly from the physics step into causal `48 kHz` acoustic synthesis and `64-bin` Log-Mel spectrograms:
+Normal forces, tangential slip velocities, discrete contact impulses, granular collisions and fluid fill levels stream from the physics step into causal `48 kHz` acoustic synthesis and `64`-bin Log-Mel spectrograms, at under `0.4 ms` of CPU per control step. No sound is drawn from a task label: the engine has no task identifiers and no per-variant branches, so the same robot on the same material sounds the same in any task.
 
 ![Real-Time Physics-Driven Audio Streaming](media/demos/capability_audio_streaming.gif)
+
+Further reading: [audio tier](sensors/audio/README.md) and the [acoustic engine](sensors/audio/pbr_engine/README.md).
+
+## 5. Provenance
+
+Collection snapshots the sensor block it actually resolved — after task defaults, CLI overrides, renderer selection and role assignment — into the dataset manifest under `source.sensor_config`, and evaluation restores that block and checks it against the task's `spec_hash` before building an environment. A checkpoint therefore carries the cameras, pads, audio policy and roles it was trained under, and a reconstruction that describes a different observation contract is refused rather than silently applied. The snapshot holds statements only, never rendered samples, and does not change the HDF5, Zarr or LeRobot schema.
+
+Further reading: [sensors module](sensors/README.md).

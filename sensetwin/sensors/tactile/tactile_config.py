@@ -41,7 +41,7 @@ def tactile_renderer(name: str) -> str:
             f"is not a renderer a pad can be drawn by ({wanted!r}); a pad's renderers are "
             f"{list(TACTILE_RENDERERS)}. The tier's three camera backends are not among them: a pad is drawn by a ray "
             f"cast this tier owns and not by a backend handed the model's shape BVH — what those rays are *cast at* is "
-            f"`cast_at` (`docs/sensors_and_calibration.md`)"
+            f"`cast_at` (`docs/sensors/tactile/README.md`)"
         )
     return wanted
 
@@ -65,7 +65,7 @@ def tactile_cast(name: str) -> str:
     if wanted not in PAD_CASTS:
         raise ValueError(
             f"is not a surface a pad's rays can be cast at ({wanted!r}); this tier casts at {list(PAD_CASTS)} — its own "
-            f"coat, or the model's shapes (`docs/sensors_and_calibration.md`)"
+            f"coat, or the model's shapes (`docs/sensors/tactile/README.md`)"
         )
     return wanted
 
@@ -153,7 +153,7 @@ def pad_spec(entry: SensorCfg) -> PadSpec:
     # at the gel's own the coat is still flowing when the press is taken, since the relaxation time is the viscosity over
     # the shear modulus. A **grasp** needs it because VBD adds the tet damping to the Hessian as a penalty of stiffness
     # ``k_damp / dt`` on one sub-step's change of metric, so a gel at the material's own is 600x its own elasticity over a
-    # sub-step — a coat that cannot follow its frame, and an object that slides in the hand (`docs/sensors_and_calibration.md`).
+    # sub-step — a coat that cannot follow its frame, and an object that slides in the hand (`docs/sensors/tactile/README.md`).
     viscosity = None if entry.gel_viscosity is None else float(entry.gel_viscosity)
     if viscosity is not None and not (viscosity > 0.0 and np.isfinite(viscosity)):
         raise ValueError(
@@ -198,7 +198,7 @@ class TactileSensorData:
     """What one read of a pad holds: the deformed body, and where it was in the world.
 
     Deliberately the solver's output and not the renderer's: the vertices are what an *integrated* gel state is, and a
-    depth plane, a normal or a colour is what a *renderer* makes of them (``docs/sensors_and_calibration.md``). A study that
+    depth plane, a normal or a colour is what a *renderer* makes of them (``docs/sensors/tactile/README.md``). A study that
     records this can draw the same trajectory through a second renderer; one that recorded the picture could not.
     """
 
@@ -281,7 +281,7 @@ class TactileSensorCfg(SensorBaseCfg):
     """The colour network's checkpoint, or ``""`` for a sensor that reads the depth plane alone.
 
     Empty by default because the file is **not in this repository**: Taccel's weights are a download, so a run that has
-    them states the path and a run that does not still has a sensor (`docs/sensors_and_calibration.md`).
+    them states the path and a run that does not still has a sensor (`docs/sensors/tactile/README.md`).
     """
 
     reference: str = ""

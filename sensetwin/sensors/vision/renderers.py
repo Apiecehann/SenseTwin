@@ -4,7 +4,7 @@ Module 04's renderer half, next to :mod:`sensetwin.sensors.camera` and :mod:`sen
 and a lens; **what turns that into pixels is a renderer**, and upstream's own field selects it —
 ``CameraCfg.renderer_cfg``, whose ``renderer_type`` upstream's factory maps to a backend package
 (``isaaclab.renderers.renderer``). This module is the one place that says which of those backends this framework
-carries, what each is *given*, and what each can therefore draw (``docs/sensors_and_calibration.md``).
+carries, what each is *given*, and what each can therefore draw (``docs/sensors/vision/README.md``).
 
 **A name is the contract, and no caller branches on one.** A :class:`RendererSpec` is what a caller reads instead: the
 config the backend is built from, **how a stated lens reaches it**, **which** appearance it draws — the tracer's arrays,
@@ -20,7 +20,7 @@ row here plus its declaration in ``docs/installation.md`` — never an ``if`` in
 * ``ovrtx`` — ``isaaclab_ov``'s RTX backend: Omniverse RTX as a **library**, with no app in the path. It reads the
   **camera prim**, so its optics are the prim's pinhole and a re-lensed mount is a lens it cannot be *told* about — it is
   delivered as **pixels** instead: the prim is authored with the covering pinhole that contains the mount's frame and the
-  frame is resampled into the mount's lens before anything reads it (:data:`LENS_RESAMPLE`, ``docs/sensors_and_calibration.md``). It
+  frame is resampled into the mount's lens before anything reads it (:data:`LENS_RESAMPLE`, ``docs/sensors/vision/README.md``). It
   shades from the USD's own materials and lights, so there is no tracer state to write an appearance into.
 
 **The published output kinds are the backend contract.** ``newton_warp`` and
@@ -81,7 +81,7 @@ __all__ = [
 RENDERER_NEWTON_WARP: str = "newton_warp"
 """The Warp ray tracer's ``RendererCfg.renderer_type``: the default, and the one whose frames carry depth [-].
 
-It is the backend every number in this repository was measured with, and the one ``docs/sensors_and_calibration.md`` is
+It is the backend every number in this repository was measured with, and the one ``docs/sensors/vision/README.md`` is
 written against — a frame is drawn through the mount's own rays, and the light rig and per-shape paint are written into
 its model.
 """
@@ -93,7 +93,7 @@ RENDERER_OVRTX: str = "ovrtx"
 the USD's materials, its lights, its dome. A stated lens it is *not* told about: the
 prim renders a covering pinhole wide enough to contain the mount's frame and the frame is resampled into the mount's
 lens, so the picture is the mount's at the cost of sampling the mount's centre from fewer rendered pixels
-(``docs/sensors_and_calibration.md``).
+(``docs/sensors/vision/README.md``).
 **It draws every view through IsaacLab's native multi-camera renderer**, one render product per camera, submitted in
 one native batch. :attr:`RendererSpec.install` selects a lifecycle adapter around that renderer rather than a second
 product implementation. It is also the backend a mount's own near plane exists for: it draws the body the mount is
@@ -163,12 +163,12 @@ class RendererSpec:
             *covering pinhole* the prim can state and the frame is resampled into the mount's lens,
             :func:`sensetwin.sensors.camera.install_resample`), or :data:`LENS_NONE` for a backend that can be told
             neither — a statement is then refused rather than drawn and ignored
-            (``docs/sensors_and_calibration.md``).
+            (``docs/sensors/vision/README.md``).
         draws_appearance: **Where** this backend reads the light rig and the per-shape paint a run states, one of
             :data:`APPEARANCE_TRACER` (the tracer's own arrays, :mod:`sensetwin.sensors.appearance`),
             :data:`APPEARANCE_STAGE` (the stage's own lights and materials,
             :mod:`sensetwin.sensors.stage_appearance`), or :data:`APPEARANCE_NONE` for a backend that reads neither — a
-            statement is then refused rather than drawn and ignored (``docs/sensors_and_calibration.md``).
+            statement is then refused rather than drawn and ignored (``docs/sensors/vision/README.md``).
         install: The ``deps`` symbol that configures this backend's config, or ``None`` when the upstream config is
             sufficient. For ``ovrtx`` it selects the SenseTwin lifecycle adapter through ``class_type``.
         data_types: The output kinds this backend produces for one view [-], in the order a frame is asked for them.
@@ -215,7 +215,7 @@ the mount's lens in the buffer it lives in [-].
 
 The route :mod:`sensetwin.sensors.camera` implements for ``ovrtx`` — a lens the prim cannot state is delivered as pixels
 rather than refused — and the one this field is a name for, so a caller asks the backend instead of testing its name
-(``docs/sensors_and_calibration.md``).
+(``docs/sensors/vision/README.md``).
 """
 
 LENS_NONE: str = ""
@@ -246,7 +246,7 @@ APPEARANCE_NONE: str = ""
 
 No backend of :data:`RENDERERS` declares it today. It stays named because the question `draws_appearance` answers is
 three-valued — a backend that reads neither exists as a possibility, and a run that states a rig, a paint or a sky beside
-one is refused rather than silently drawn with the asset's own look (``docs/sensors_and_calibration.md``)."""
+one is refused rather than silently drawn with the asset's own look (``docs/sensors/vision/README.md``)."""
 
 
 RENDERERS: Mapping[str, RendererSpec] = {
@@ -479,6 +479,6 @@ def check_data_types(name: str, data_types: Sequence[str]) -> tuple[str, ...]:
         raise ValueError(
             f"renderer {name!r} cannot produce {', '.join(unsupported)}: it produces {', '.join(spec.data_types)} for "
             f"one view. This tier's backends produce {with_depth} — and a frame with depth in it is what "
-            f"{RENDERER_ISAAC_SIM} and the default {RENDERER_NEWTON_WARP} are for (docs/sensors_and_calibration.md)"
+            f"{RENDERER_ISAAC_SIM} and the default {RENDERER_NEWTON_WARP} are for (docs/sensors/vision/README.md)"
         )
     return asked

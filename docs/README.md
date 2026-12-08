@@ -3,7 +3,7 @@
 Welcome to the SenseTwin technical documentation:
 
 1. **[Installation & Verification (`installation.md`)](installation.md)** — System prerequisites, `uv` environment provisioning, headless / raytraced GPU setup, and SHA-256 asset management.
-2. **[Multisensory Physics & Calibration (`sensors_and_calibration.md`)](sensors_and_calibration.md)** — 2D pinhole & fisheye optics, RealSense stereo depth & 3D point-cloud / voxel exports, calibrated GelSight Mini (`640×480`) and XenseWS (`400×700`) optical LUTs, and real-time physics-driven contact audio.
+2. **[Multisensory Physics & Calibration (`sensors_and_calibration.md`)](sensors_and_calibration.md)** — the reviewer-facing tour: 2D pinhole & fisheye optics, RealSense stereo depth & 3D point-cloud / voxel exports, calibrated GelSight Mini (`640×480`) and XenseWS (`400×700`) optical LUTs, real-time physics-driven contact audio, and how a run records the sensor block it resolved.
 3. **[Multimodal Encoder & Representation Analysis (`encoder_analysis.md`)](encoder_analysis.md)** — Spatiotemporal feature probing, Cross-Encoder CKA / Mutual $k$-NN alignment, and AJIVE cumulative modality scaling across vision, 3D, tactile, and audio backbones.
 4. **[System Architecture (`architecture.md`)](architecture.md)** - Ownership-based modules, dependency direction, and execution flow.
 5. **[Usage, Python API & Dataset Schema (`usage_and_data.md`)](usage_and_data.md)** — `scripts/bench.py` & `scripts/collect.py` workflows, Python `env.reset()/step()` API, HDF5 / Zarr / LeRobot dataset schema, and multimodal policy YAML configs.
@@ -22,6 +22,8 @@ Welcome to the SenseTwin technical documentation:
 - [Policies](learning/policies/README.md)
 - [Runs](runs/README.md)
 - [Math](math/README.md)
-- [Acoustic Engine](sensors/audio/pbr_engine/README.md)
-  - [Core](sensors/audio/pbr_engine/core/README.md) · [Material](sensors/audio/pbr_engine/material/README.md) · [Evidence](sensors/audio/pbr_engine/evidence/README.md)
-  - [Physics](sensors/audio/pbr_engine/physics/README.md) · [Extraction](sensors/audio/pbr_engine/extraction/README.md) · [Render](sensors/audio/pbr_engine/render/README.md)
+- [Sensors](sensors/README.md)
+  - [Vision](sensors/vision/README.md) · [Geometry](sensors/geometry/README.md) · [Tactile](sensors/tactile/README.md) · [Audio](sensors/audio/README.md)
+  - [Acoustic Engine](sensors/audio/pbr_engine/README.md)
+    - [Core](sensors/audio/pbr_engine/core/README.md) · [Material](sensors/audio/pbr_engine/material/README.md) · [Evidence](sensors/audio/pbr_engine/evidence/README.md)
+    - [Physics](sensors/audio/pbr_engine/physics/README.md) · [Extraction](sensors/audio/pbr_engine/extraction/README.md) · [Render](sensors/audio/pbr_engine/render/README.md)

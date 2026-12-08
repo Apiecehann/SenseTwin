@@ -88,7 +88,7 @@ press a pad can be given — a flat **16 mm** square indenter, square on a pinne
 in the plane — the plane's **0.0444 mm** peak is stepped across that edge by **0.000485 mm**, *less* than the
 **0.000514 mm** it steps anywhere, while the press's extent is the object's own (**23.36 %** of pixels above half the peak
 against a **25.52 %** footprint). What a picture carries is the object's *print* (`tools.diag_tactile`, measured on the
-40 mm reference pad; `docs/sensors_and_calibration.md` has the numbers).
+40 mm reference pad; `docs/sensors/README.md` has the numbers).
 
 **Why a die and not just a smaller cube.** Both are named objects with their own grasp, and two different things size
 them: :data:`CUBE_SIDE` is sized by the *hand* — the fingers' 40 mm range, the gel's standoff inside it — while the die is

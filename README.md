@@ -230,7 +230,7 @@ SenseTwin/
 ```
 
 - **[Installation Guide](docs/installation.md)** — Driver prerequisites, `uv` environment setup, and asset fetching.
-- **[Multisensory Physics & Calibration](docs/sensors_and_calibration.md)** — 2D multi-lens optics, RealSense 3D point clouds & voxels, GelSight Mini & XenseWS optical LUTs, and streaming contact audio.
+- **[Multisensory Physics & Calibration](docs/sensors_and_calibration.md)** — 2D multi-lens optics, RealSense 3D point clouds & voxels, GelSight Mini & XenseWS optical LUTs, and streaming contact audio; the [sensors module docs](docs/sensors/README.md) carry the tier-level contracts, extension points and failure modes.
 - **[Multimodal Encoder Analysis](docs/encoder_analysis.md)** — Representation probing, CKA / Mutual $k$-NN alignment, and AJIVE modality scaling across vision, 3D, tactile, and audio encoders.
 - **[System Architecture](docs/architecture.md)** - Module ownership, dependency direction, and execution flow.
 - **[Usage & Dataset Schema](docs/usage_and_data.md)** — Python `env` API, CLI reference, HDF5 / Zarr / LeRobot export, and multimodal policy configs.

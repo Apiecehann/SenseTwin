@@ -328,7 +328,7 @@ def prim_frame(sensor: Any) -> Any:
 
     :func:`frame_buffer` is the frame a **reader** is handed; this is the frame the **renderer wrote**, and the two are
     the same buffer until a resample plan is installed (:func:`install_resample`). A plan exists because a prim-reading
-    backend draws the *covering pinhole* where the mount states a lens the prim cannot carry (``docs/sensors_and_calibration.md``),
+    backend draws the *covering pinhole* where the mount states a lens the prim cannot carry (``docs/sensors/vision/README.md``),
     and the gather that turns one into the other reads this buffer and never writes it — the delivered frame is a scratch
     of this tier's own (:func:`_resample_lens`). So this is the frame a plan's map is *about*: the plan's source lens is
     the prim's, and these are the pixels it samples.

@@ -11,7 +11,7 @@ manager a task's physics block derives (``CouplerProxyCfg``/``CouplerAdmmCfg`` â
 builds the rigid entry, the VBD entry and the coupling between them. What was missing is the *body* â€” a task could name
 the coupler but had no way to put a gel pad in it. That is this tier: ``builder.add_soft_mesh`` from the asset, and the
 masks turned into material and attachment. The call that does it is
-:func:`sensetwin.sensors.gel.add_gel_pad` (`docs/sensors_and_calibration.md`).
+:func:`sensetwin.sensors.gel.add_gel_pad` (`docs/sensors/tactile/README.md`).
 """
 
 from __future__ import annotations

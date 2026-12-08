@@ -1,0 +1,71 @@
+# Sensors
+
+One-sentence responsibility: turn a task's `sensors:` entries into per-step readings — camera RGB-D, fused 3D geometry, tactile frames and contact audio — and publish them as values, leaving the choice of who records them to `envs`.
+
+`robots` is what a task commands; this module is what it can observe about the robot beyond its own joint state. An entry names a **kind**, the kind declares the fields an entry of it may state and turns one into a scene entity, and a **tier** beside the registry produces the reading that entity publishes. The registry and the tiers are different things: four kinds are registered, three tiers plus the derived-geometry layer serve them, and the tactile tier owns two kinds (`tactile` for a pad, `contact` for jaw forces).
+
+```mermaid
+flowchart TB
+  SHEET["task config — `sensors:` entries"] --> REG["kinds — registry, declared fields, entity build"]
+  STUDY["sensor concern file — roles"] --> ROLE["views — observe / record, panel order"]
+  REG --> CAM["vision — kind: camera"]
+  REG --> PAD["tactile — kind: tactile, kind: contact"]
+  REG --> AUD["audio — kind: audio"]
+  CAM --> RGBD["RGB-D frame, pose, acquisition time"]
+  RGBD --> GEO["geometry — unproject, fuse, voxels, FPS"]
+  PAD --> TAC["TactileFrame + simulation-only diagnostics"]
+  AUD --> WAVE["causal Log-Mel patch + contact driver"]
+  RGBD --> OBS["observations and recorded views"]
+  GEO --> OBS
+  TAC --> OBS
+  WAVE --> OBS
+  OBS --> ENVS["envs — observation contract, recording rows"]
+```
+
+## Source ownership
+
+| Concern | Files |
+|---|---|
+| The registry, an entry's identity, the roles it offers | `kinds.py` |
+| The role file a study writes | `views.py` |
+| The resolved block a run stores and restores | `config_snapshot.py` |
+| Measured device presets shipped as data (mounts, pads, audio policy) | `presets/` |
+| The four tiers | `vision/`, `geometry/`, `tactile/`, `audio/` |
+
+## Contracts
+
+**A sensor is a statement, not an inheritance.** An entry names a kind, a name and the fields its kind declares; a field belonging to another kind is refused by name. Nothing in the tier is a calibration a task inherits — the two camera mounts, both tactile pads and the audio policy are measured data in a shipped preset, a sheet or `assets/` — so resizing a pad or moving a camera is an edit to a statement rather than to code.
+
+**A kind answers three questions.** What an entry of it becomes in a scene, which field of the scene carries it, and what a per-step read of it is when a recording stores a view of it. A kind added later answers those three itself instead of being branched on in the runner — including kinds a study cannot decline, which declare no roles and are therefore always built (`kind: contact` is one, because the controller reads its forces).
+
+**A study decides roles; the task decides sensors.** The task config says which sensors exist on the robot and in the scene. A separate sensor concern file says what a particular run does with each of them — observe, record, or neither — and the order of those entries is the panel order of a recording and the axis order of the observation group.
+
+**The module publishes readings and does not know who records them.** Nothing here imports a recorder, a run or a policy; `envs` turns a reading into an observation and a recorded row.
+
+**A run stores the block it resolved.** Collection snapshots the effective sensor block after task defaults, CLI overrides, renderer selection, entry construction and role resolution, and stores it in the dataset manifest under `source.sensor_config`. The snapshot carries entries and block-level recording settings only — never rendered samples — and omits empty optional settings so the typed builder restores their declared defaults. Keeping this provenance means a checkpoint carries the camera resolution, mounts, pads, audio policy and roles it was trained under, without changing the HDF5, Zarr, LeRobot, `Episode` or `Row` schema. Evaluation restores the block before building the environment and verifies the reconstruction against the task `spec_hash`, so a block that describes a different observation contract is caught rather than silently applied.
+
+## Connections
+
+**Incoming.** `envs` states the entries, the roles and the update period; `sim` provides the stage, model and backend lifecycle a reading is produced on.
+
+**Outgoing.** The module depends on typed settings from `config`, numerical primitives from `math`, path resolution from `paths` and the asset cache, and publishes readings to `envs`, which is the only consumer.
+
+The acoustic engine inside `audio/pbr_engine` is organized into six domains whose import graph is enforced by test. Its own README is the authority for those boundaries; this page is only the tier's contract with the rest of the framework.
+
+## Documents
+
+- [Vision tier](vision/README.md) — mounts, lenses, renderers, RGB-D products.
+- [Geometry tier](geometry/README.md) — depth to point cloud, voxels, FPS, exports.
+- [Tactile tier](tactile/README.md) — pads, gel, optical render, `TactileFrame`, contact forces.
+- [Audio tier](audio/README.md) — contact telemetry to `48 kHz` observation and driver export.
+- [Acoustic engine](audio/pbr_engine/README.md) — the physical synthesis behind the audio tier.
+
+## Extending
+
+A new kind is a `SensorKind` subclass implemented beside its subject, its instance added to the registry tuple, and its fields, roles and frame read stated on the class. That is the whole extension path: the runner, the binder and the recorder resolve a kind through the registry rather than through a name test.
+
+A new measured device is data — a mount, a pad grid, a calibration LUT, a network file — plus an entry that points at it. A new *model* of a device is a tier change, and belongs in that tier's own document.
+
+## Failure modes
+
+A kind no registry entry carries is refused with the list of kinds that do exist, so a misspelt kind is a message rather than a sensor a scene quietly does not have. A field or a role a kind does not offer is refused by name. A restored snapshot whose `spec_hash` disagrees with the task is refused before an environment is built, because a recovered sensor block that describes another observation contract is worse than a missing one.

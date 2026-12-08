@@ -69,7 +69,7 @@ def install_lens(camera: object, mount: CameraMount) -> RayGrid:
             f"from the camera prim: its image is a pinhole whatever this mount's lens says, so the lens is not "
             f"installed and {type(renderer).__name__} keeps drawing the prim. A mount with a lens other than a centred, "
             f"undistorted pinhole needs Newton's Warp ray tracer, or a backend that is *resampled* into the mount's lens "
-            f"instead (`sensetwin.sensors.camera.install_resample`, docs/sensors_and_calibration.md)"
+            f"instead (`sensetwin.sensors.camera.install_resample`, docs/sensors/vision/README.md)"
         )
     rays = getattr(render_data, "camera_rays", None)
     if rays is None or tuple(rays.shape) != (1, mount.height, mount.width, 2):
