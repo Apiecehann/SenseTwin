@@ -1,19 +1,21 @@
-// Exact principled modal impact kernel: Hunt-Crossley contact pulses,
-// causal linear-phase decimation and the complex Rayleigh modal bank.
-// Independent of SDT (no external SDK, no global sample-rate state).
+// Orchestration of the SDT-free principled impact kernel: validate one impact
+// plan, render its contact pulses, then drive both modal banks.
+//
+// The kernel owns no state and reads no globals, so it can be called from any
+// thread; see principled_exports.cpp for the C ABI built on top of it.
 #pragma once
 
-#include <cstddef>
-
-#if defined(_WIN32)
-#  define PBR_ABI extern "C" __declspec(dllexport)
-#else
-#  define PBR_ABI extern "C" __attribute__((visibility("default")))
-#endif
+#include "pbr_common.h"
 
 namespace pbr {
-// Render both modal banks for one plan. Returns 0 on success, negative on
-// rejected input. See principled_exports.cpp for the C ABI of this kernel.
+
+// Render both modal banks for one plan. Returns 0 on success and a negative
+// code on rejected input.
+//
+// Each mode row is `{frequency Hz, RT60 s, modal mass kg, radiation gain}`.
+// Event rows are `{time s, approach velocity m/s, effective mass kg,
+// Hunt-Crossley stiffness, Hunt-Crossley dissipation, contact duration s}`.
+// `quad_a`/`quad_b` optionally supply the quadrature radiation gain per mode.
 int render_principled_impacts_impl(
     const double *modes_a, int n_modes_a, const double *quad_a,
     const double *ev_pickup_a,

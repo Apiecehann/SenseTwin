@@ -28,7 +28,8 @@ from test_v6_principled_layer2 import renderer
 def test_m5_cpp_contracts_quad_export_mutex_and_radius_order():
     exports = (ENGINE_DIR / "native" / "principled_exports.cpp").read_text(
         encoding="utf-8")
-    cpp = (ENGINE_DIR / "native" / "sdt_bridge.cpp").read_text(encoding="utf-8")
+    native = "\n".join(path.read_text(encoding="utf-8") for path in
+                       sorted((ENGINE_DIR / "native").glob("*.cpp")))
     # Versioned quadrature export matches Python ctypes signature (19 params).
     m = re.search(
         r'PBR_ABI int sdt_pbr_render_principled_impacts_quad\((.*?)\)',
@@ -42,20 +43,27 @@ def test_m5_cpp_contracts_quad_export_mutex_and_radius_order():
         "out_audio", "out_force", "out_dforce_dt",
         "event_force", "event_dforce_dt", "pulse_stride", "n_samples",
     ]
-    # Thread safety mutex protecting global SDT_setSampleRate.
-    assert "std::mutex g_sdt_mutex" in cpp
-    assert cpp.count("std::lock_guard<std::mutex>") >= 3
+    # One process-global sample rate, so every SDT-backed entry point takes the
+    # session that owns the lock and sets that rate.
+    assert "std::mutex g_sdt_mutex" in native
+    for source in ("sdt_fluid.cpp", "sdt_friction.cpp"):
+        text = (ENGINE_DIR / "native" / source).read_text(encoding="utf-8")
+        assert "SdtSession session(" in text, source
     # MaxRadius configured strictly BEFORE MinRadius in fluid configure lambda.
-    pos_max = cpp.index("SDTFluidFlow_setMaxRadius(flow, hi)")
-    pos_min = cpp.index("SDTFluidFlow_setMinRadius(flow, lo)")
+    pos_max = native.index("SDTFluidFlow_setMaxRadius(flow, hi)")
+    pos_min = native.index("SDTFluidFlow_setMinRadius(flow, lo)")
     assert pos_max < pos_min
     # LuGre unloaded separation calls SDTInteractor_computeForce to clear bristle displacement z.
-    lugre_body = cpp[cpp.index("sdt_pbr_render_lugre_friction("):cpp.index("sdt_pbr_render_coupled_impacts(")]
-    assert "if (fn <= 1.0e-7)" in lugre_body
-    sep_block = lugre_body[lugre_body.index("if (fn <= 1.0e-7)"):lugre_body.index("} else {")]
-    assert "SDTInteractor_computeForce(fric)" in sep_block
+    friction = (ENGINE_DIR / "native" / "sdt_friction.cpp").read_text(
+        encoding="utf-8")
+    sep_block = friction[friction.index("void FrictionVoice::separate()"):
+                         friction.index("void FrictionVoice::load(")]
+    assert "if (normal <= kSeparationFloor)" in friction
+    assert "SDTInteractor_computeForce(contact_.get())" in sep_block
     # C++ exceptions caught at every extern "C" boundary.
-    assert (cpp + exports).count("catch (...)") >= 5
+    entry_points = re.findall(r"PBR_ABI int (sdt_pbr_render_\w+)\(", native)
+    assert len(entry_points) == 4
+    assert native.count("catch (...)") >= len(entry_points)
 
 
 def test_m5_principled_native_shape_validation_and_reversing_drawer(renderer):

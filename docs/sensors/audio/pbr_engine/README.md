@@ -98,7 +98,44 @@ A few function-local imports remain for lazy registry lookups and optional heavy
 
 `core/flow.py` carries `StageFinished`. A staged computation raises it instead of returning early, so a coordinator can turn the tail of a computation back into a normal return without threading a sentinel through every stage.
 
-`native/principled_exports.cpp` is the single C ABI of the principled impact kernel. `native/principled_kernel.cpp` holds the SDT-free implementation, `native/sdt_bridge.cpp` holds the optional SDT-backed fluid, friction and coupled-impact voices, and `native/CMakeLists.txt` builds the kernel as `pbr_principled`. `scripts/build_native.py` drives CMake on MSVC and gcc.
+## Native libraries
+
+Two libraries share one C ABI style. Only the first is required by the engine.
+
+```mermaid
+flowchart TD
+    subgraph KERNEL["pbr_principled — always built"]
+        EXPORTS[principled_exports.cpp<br/>C ABI] --> ORCH[principled_kernel.cpp<br/>plan requirements and order]
+        ORCH --> PULSE[contact_pulse.cpp<br/>contact pulse and decimation]
+        ORCH --> BANK[modal_bank.cpp<br/>damped poles and radiation]
+    end
+    subgraph SDT["pbr_sdt — needs the external SDT sources"]
+        FLUID_API[sdt_fluid.cpp<br/>C ABI] --> VOICE[fluid_voice.cpp<br/>state and droplet schedule]
+        VOICE --> BANDS[fluid_bands.cpp<br/>stream, cup and droplet bands]
+        FRICTION_API[sdt_friction.cpp<br/>C ABI and LuGre pair]
+        SHARED[sdt_runtime.cpp<br/>sample-rate session and owners]
+        VOICE --> SHARED
+        FRICTION_API --> SHARED
+    end
+    COMMON["pbr_common.h · pbr_dsp.h"]
+    KERNEL --> COMMON
+    SDT --> COMMON
+```
+
+| File group | Owns |
+|---|---|
+| `principled_exports.cpp` | The two impact exports; the only place the kernel is called from C. |
+| `principled_kernel.cpp` | The requirements a plan must satisfy and the order in which pulses and banks render. |
+| `contact_pulse.cpp` | One impact event as a band-limited force pulse and its derivative. |
+| `modal_bank.cpp` | One body's damped poles driven by the event pulse trains. |
+| `sdt_fluid.cpp`, `sdt_friction.cpp` | The two SDT exports: argument requirements, the session and the clip buffer. |
+| `fluid_voice.cpp`, `fluid_bands.cpp` | The liquid voice's state, droplet schedule and spectral bands. |
+| `sdt_runtime.cpp` | The process-global SDT session and the RAII owners for the SDT heap types. |
+| `pbr_common.h`, `pbr_dsp.h` | Physical constants, requirement-list predicates and the filter primitives. |
+
+The impact kernel is SDT-free and keeps no state, so any thread may render with it. The SDT bridge cannot: SDT holds the sample rate and its generator state in process globals, so every SDT-backed entry point takes one session for the whole render and concurrent renders serialise on it.
+
+`native/CMakeLists.txt` builds the kernel as `pbr_principled`, and with `PBR_BUILD_SDT_BRIDGE=ON` the bridge as `pbr_sdt`. `scripts/build_native.py` drives CMake on MSVC and gcc.
 
 ## Compatibility facades
 

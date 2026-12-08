@@ -206,7 +206,7 @@ def test_water_entry_preserves_dry_grains_and_native_liquid_balance(renderer, mo
 
 
 def test_fluid_abi_and_engine_dispatch_inputs():
-    source = (ENGINE_DIR/"native"/"sdt_bridge.cpp").read_text(encoding="utf8")
+    source = (ENGINE_DIR/"native"/"sdt_fluid.cpp").read_text(encoding="utf8")
     prototype = re.search(r'PBR_ABI int sdt_pbr_render_fluid_stir\(([^)]*)\)', source).group(1)
     params = [" ".join(param.split()) for param in prototype.split(",")]
     assert params == [

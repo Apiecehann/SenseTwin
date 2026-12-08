@@ -188,8 +188,15 @@ def test_unified_dispatch_calibration_and_native_contract():
         "modes_a", "n_modes_a", "ev_pickup_a", "modes_b", "n_modes_b", "ev_pickup_b",
         "events", "n_events", "seating_decay", "sample_rate", "out_audio", "out_force",
         "out_dforce_dt", "event_force", "event_dforce_dt", "pulse_stride", "n_samples"]
-    bridge = (ENGINE_DIR/"native/sdt_bridge.cpp").read_text(encoding="utf-8")
-    assert 'PBR_ABI int sdt_pbr_render_coupled_impacts(' in bridge
+    # The complete C ABI surface of the two native libraries, in one place.
+    native = "\n".join(path.read_text(encoding="utf-8")
+                       for path in sorted((ENGINE_DIR / "native").glob("*.cpp")))
+    assert sorted(re.findall(r"PBR_ABI int (sdt_pbr_render_\w+)\(", native)) == [
+        "sdt_pbr_render_fluid_stir",
+        "sdt_pbr_render_lugre_friction",
+        "sdt_pbr_render_principled_impacts",
+        "sdt_pbr_render_principled_impacts_quad",
+    ]
 
 
 def test_materials_and_exact_si_outside_knob_range():

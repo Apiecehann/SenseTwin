@@ -71,7 +71,6 @@ REQUIRED_SDT_OBJECTS = ("SDTCommon.o", "SDTLiquids.o", "SDTResonators.o", "SDTIn
 REQUIRED_NATIVE_EXPORTS = (
     "sdt_pbr_render_fluid_stir",
     "sdt_pbr_render_lugre_friction",
-    "sdt_pbr_render_coupled_impacts",
     "sdt_pbr_render_principled_impacts",
     "sdt_pbr_render_principled_impacts_quad",
 )
