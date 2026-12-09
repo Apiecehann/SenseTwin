@@ -6,6 +6,7 @@ import numpy as np
 from dataclasses import replace
 
 from ..physics.bodies import BodyGeometrySpec
+from ..physics.sided_kernel import FREE
 from ..material.si.catalog import resolve_si_material
 from ..evidence.materials import tabletop_material_name
 
@@ -75,9 +76,12 @@ def _body_volume(obs, shape, dims, boundary):
 
 def _support_table(obs, span):
     """Resolve the bench tabletop carried by an observation."""
-    bench = resolve_si_material(tabletop_material_name(obs.support_table_material))
+    bench = resolve_si_material(
+        tabletop_material_name(obs.support_table_material))
     dims = obs.table_dims_m or (span, .65*span, .035*span)
-    return BodyGeometrySpec(bench.name, "flat_table", bench.density_kg_m3*math.prod(dims), dims, material_prior=bench)
+    mass = bench.density_kg_m3*math.prod(dims)
+    return BodyGeometrySpec(bench.name, "flat_table", mass, dims,
+                            material_prior=bench, environment=FREE)
 
 
 def _pair_geometry(obs, primary, secondary, span):
@@ -120,7 +124,9 @@ def _unshaped_geometry(obs, primary, secondary, span):
     table = _unshaped_table(obs, surface, span)
     if (guided or rolling) and obs.support_dims_m:
         dims = obs.support_dims_m
-        table = BodyGeometrySpec(surface.name, "flat_table", surface.density_kg_m3*math.prod(dims), dims, material_prior=surface)
+        mass = surface.density_kg_m3*math.prod(dims)
+        table = BodyGeometrySpec(surface.name, "flat_table", mass, dims,
+                                 material_prior=surface, environment=FREE)
     if guided:
         return _guided_pair(obs, primary, span, table)
     if rolling:
@@ -139,7 +145,8 @@ def _unshaped_geometry(obs, primary, secondary, span):
 def _unshaped_table(obs, surface, span):
     table_dims = obs.table_dims_m or (span, .65*span, .035*span)
     return BodyGeometrySpec(surface.name, "flat_table", surface.density_kg_m3*np.prod(table_dims),
-                            table_dims, support_boundary="table_resting", material_prior=surface)
+                            table_dims, support_boundary="table_resting",
+                            material_prior=surface, environment=FREE)
 
 
 def _sphere(mat, mass, radius=None):

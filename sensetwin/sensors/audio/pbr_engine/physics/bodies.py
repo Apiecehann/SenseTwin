@@ -8,6 +8,7 @@ from ..material.si.prior import SIMaterialPrior
 from dataclasses import dataclass, field
 from ..material.si.catalog import resolve_si_material
 from ..core.shapes import SUPPORT_BOUNDARIES
+from .sided_kernel import ENVIRONMENTS
 
 @dataclass(frozen=True)
 class BodyGeometrySpec:
@@ -33,6 +34,8 @@ class BodyGeometrySpec:
     fixture_mass_kg: float = field(default=0., repr=False)
     flexural_modulus_pa: float | None = field(default=None, repr=False)
     material_prior: SIMaterialPrior | None = field(default=None, repr=False, compare=False)
+    environment: str = field(default="", repr=False)
+    """The air this body's faces radiate into, or empty when it states none."""
 
     def __post_init__(self):
         if isinstance(self.material, SIMaterialPrior):
@@ -61,6 +64,8 @@ class BodyGeometrySpec:
             raise ValueError("Invalid flexural modulus")
         if not math.isfinite(self.mount_damping_ns_m) or self.mount_damping_ns_m < 0:
             raise ValueError("Invalid mount damping")
+        if self.environment and self.environment not in ENVIRONMENTS:
+            raise ValueError(f"Unknown face environment {self.environment!r}")
 
     @property
     def area_m2(self):

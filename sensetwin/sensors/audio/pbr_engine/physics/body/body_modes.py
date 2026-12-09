@@ -32,6 +32,7 @@ from ..modal.rail import _rail_resonator, _wall_resonator
 from ..modal.shell import _shear_patch
 from ...core.flow import StageFinished
 from .body_modes_shapes import _add_hollow_box, _add_shell
+from .environment import stated_face
 from .mode_row import ModeRow
 
 
@@ -238,7 +239,7 @@ def _add_table_plate(state, add):
     """Add generic table-top bending modes with explicit wavenumbers."""
     for m, n, hz in _table_modes(state.mat, state.geom):
         add("plate", hz, inertia=state.body_mass/4, wavenumbers=(m*PI/state.x, n*PI/state.y),
-            face=panel(state.geom.dims_m, (m, n)))
+            face=panel(state.geom.dims_m, (m, n), back=stated_face(state.geom)))
 
 
 def _add_table_coupling(state, add):
@@ -270,9 +271,8 @@ def _add_table_coupling(state, add):
             # RMS of sin(m*pi*x/L) sin(n*pi*y/W) for an unknown
             # tabletop location. One point cannot excite every antinode.
             pickup=.5*foot, extra_eta=edge_loss, area=state.support_table.area_m2/(4*m*n),
-            # The bench's own mounting is not in the observation. A free
-            # top costs 17 dB at the lowest bench mode and 0 dB by 2 kHz;
-            # a blocked one adds 6 dB. Both are scene statements, so the
-            # bench keeps the one-sided face until one states the support.
+            # The bench top states its own environment: open air above and
+            # below, because the legs, not the floor, carry the load.
             face=panel(state.support_table.dims_m, (m, n),
-                       receiver=TABLE_RECEIVER))
+                       receiver=TABLE_RECEIVER,
+                       back=stated_face(state.support_table)))
