@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from sensetwin.sensors.audio.pbr_engine.physics.body.bench_modes import (
+    bench_object,
     bench_rows,
     edge_loss,
 )
@@ -105,3 +106,19 @@ def test_the_bench_material_resolves_from_the_body():
     rows = bench_rows(state, _COUPLING)
     assert rows
     assert float(np.max([row.hz for row in rows])) > 0.0
+
+
+def test_the_object_and_its_rows_are_separate_jobs():
+    state = _state()
+    compiled = bench_object(state)
+    assert compiled is not None
+    assert compiled is bench_object(state)
+    np.testing.assert_allclose(
+        compiled.bank.frequency_hz,
+        [row.hz for row in bench_rows(state, _COUPLING)],
+        rtol=1.0e-12,
+    )
+
+
+def test_a_body_with_no_bench_has_no_object():
+    assert bench_object(SimpleNamespace(support_table=None)) is None

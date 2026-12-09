@@ -36,7 +36,7 @@ flowchart TD
 | `assumption_audit.py` | The one radiation assumption (A1), its allowed inputs, the removed second assumptions and the phase-free statistical-source registry. |
 | `contact.py` | The pair-level contact law: Hertz coefficient, Hunt–Crossley coefficient and elastic contact time for two materials and bodies. |
 | `modal/` | Kirchhoff plate and shell eigenmodes, the mode-shape vocabulary in `shapes.py` that both compilers radiate (panel, beam, disk, one-dimensional cosine, shell lobe), the Ritz wall and orthotropic rail models, rail aperture radiation and support coupling, plus the weighted quadrature helper. |
-| `body/` | Body resonator compilation: geometry stages, mode families, structural loss and the one per-mode gain. Every compiled mode carries the face it radiates from. `body/bench_modes.py` expresses the table object's assembled modes as rows of the body resting on it. |
+| `body/` | Body resonator compilation: geometry stages, mode families, structural loss and the one per-mode gain. Every compiled mode carries the face it radiates from. `body/bench_modes.py` compiles the table object behind a resting body and expresses its assembled modes as rows of that body. |
 | `body/mode_row.py` | `ModeRow`: one mode's label, frequency, pickup, mass, loss and radiating face. |
 | `body/gains.py` | The one complex modal gain and the one radiated power, grouped by the face surface they share. |
 | `body/environment.py` | The scene statement of which environment a body's faces radiate into: the cavity behind a closed panel, and the open air on both sides of the tabletop. |

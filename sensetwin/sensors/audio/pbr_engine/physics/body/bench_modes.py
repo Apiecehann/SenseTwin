@@ -89,20 +89,33 @@ def _row(state, hz: float, face, table_mass: float, scale: float,
     )
 
 
-def bench_rows(state, coupling: float,
-               drive: float = 1.0) -> tuple[ModeRow, ...]:
-    """One row per assembled bench mode, or none when the bench has none."""
+def bench_object(state):
+    """The table object behind a resting body, or None when it has no modes.
+
+    Compiling the object and projecting it to rows are two jobs: the object is
+    the table's own bank, and the rows are that bank re-referenced to the
+    resting body's drive and loss. The object is cached by its spec, so both
+    banks of one plan share one compile.
+    """
     bench = state.support_table
-    if not any(_table_modes(state.table_mat, bench)):
-        return ()
+    if bench is None or not any(_table_modes(state.table_mat, bench)):
+        return None
     from ..graph import compile_assembly
     from ..graph.scene_table import table_scene
 
     spec = table_scene(material=state.table_mat.name, dims_m=bench.dims_m,
                        thickness_m=bench.dims_m[2])
-    compiled = compile_assembly(spec)
+    return compile_assembly(spec)
+
+
+def bench_rows(state, coupling: float,
+               drive: float = 1.0) -> tuple[ModeRow, ...]:
+    """One row per assembled bench mode, or none when the bench has none."""
+    compiled = bench_object(state)
+    if compiled is None:
+        return ()
     scale = math.sqrt(coupling)
-    table_mass = bench.mass_kg / 4.0
+    table_mass = state.support_table.mass_kg / 4.0
     loss = edge_loss(state)
     return tuple(
         _row(state, hz, face, table_mass, scale, drive, loss)
