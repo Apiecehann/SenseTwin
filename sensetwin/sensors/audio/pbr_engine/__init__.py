@@ -36,6 +36,7 @@ _EXPORTS = {
     "wall_scene": "physics.graph",
     "backed_rubber_scene": "physics.graph",
     "loaded_porous_scene": "physics.graph",
+    "rail_scene": "physics.graph",
 }
 __all__ = list(_EXPORTS)
 

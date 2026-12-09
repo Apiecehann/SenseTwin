@@ -89,6 +89,19 @@ The model resolves the wall's ring/axial families, two axisymmetric floor modes,
 
 A cavity's cross-section is not an element kind. The `air_volume` element needs only an equivalent area and height: circular, regular N-gon and general N-gon sections all reduce to that pair in the low-frequency Ritz model, and an oblique cut reduces to a volume and an effective height. The scene computes the equivalent dimensions; a future section shape does not add a new element type.
 
+## Rail-supported plate
+
+`rail_scene` builds one free `plate` with two `line` ports across its width and one `line_support` per rail. The line stiffness is the legacy Hertz line stiffness from the plate mass, rail radius, radial modulus and board thickness. The supports are elastic foundations, so the plate settles rather than being grounded.
+
+```mermaid
+flowchart LR
+  PLATE["free plate"] -->|"line: left"| LEFT["line_support"]
+  PLATE -->|"line: right"| RIGHT["line_support"]
+  PLATE -.->|"point"| STRIKE["contact port"]
+```
+
+The scene is graph-native: it does not include the baseplate or the bench, which are separate objects. It therefore tests the line-support topology and frequency shift, not the legacy rail aperture or rendered-pressure parity.
+
 ## Thin bowl
 
 `bowl_scene` builds one `cap` element: a spherical-cap shell. Its least audible modes are the lip ring family, the axial family and the lowest axisymmetric cap mode. The cap surface area follows from the lip radius and the depth, so a shallow dish and a deep bowl are the same element with different dimensions. The lip is free or clamped; a bowl resting on a table is the free cap plus a `support` junction at the foot.
