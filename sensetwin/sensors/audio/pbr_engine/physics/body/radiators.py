@@ -8,6 +8,7 @@ from ..face_value import value as face_value
 from ..modal.plate import _participating_mass, _wood_axes
 from ...core.flow import StageFinished
 from .gains import aperture_radiation
+from .families import TABLE_LABELS
 from .loss import _nested_shell, _resting_cylinder, _structural_loss
 
 # A coherent mode whose pickup is its own face shape at the contact. The
@@ -53,7 +54,8 @@ def _stage_mode_radiation(state):
     if state.geom.is_static and state.contact_load:
         state.local_mass = max(state.local_mass, state.contact_load[0].mass_kg)
     state.pickup = state.phi * .5*np.sqrt(state.weights*state.mass/state.local_mass) if state.modes else state.phi
-    state.tabletop = np.asarray(state.labels, dtype=str) == "table"
+    state.tabletop = np.isin(
+        np.asarray(state.labels, dtype=str), TABLE_LABELS)
     state.mouth = np.asarray(state.labels, dtype=str) == "air_column"
 
 

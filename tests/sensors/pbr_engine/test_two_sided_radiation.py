@@ -135,8 +135,8 @@ def test_a_cavity_back_keeps_the_outer_side():
 
 
 def test_a_face_kind_without_a_back_cannot_carry_one():
-    face = faces.piston((0.05, 0.04))
-    sided = faces.Face("piston", (0.05, 0.04),
+    face = faces.disk_piston(0.05)
+    sided = faces.Face("disk_piston", (0.05,),
                        back=faces.back_free(0.004))
     with pytest.raises(ValueError):
         faces.aperture(sided, [((), 500.0, 0.1)])

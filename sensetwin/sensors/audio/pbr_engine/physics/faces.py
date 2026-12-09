@@ -64,9 +64,9 @@ def panel(dims, order=(), boundary="supported", receiver=ON_AXIS, back=None):
                 back=back)
 
 
-def piston(dims, receiver=ON_AXIS):
+def piston(dims, receiver=ON_AXIS, back=None):
     """A rigid rectangular face."""
-    return Face("piston", tuple(dims), receiver)
+    return Face("piston", tuple(dims), receiver, back=back)
 
 
 def piston_pair(dims, separation):
@@ -74,9 +74,9 @@ def piston_pair(dims, separation):
     return Face("piston_pair", (*tuple(dims), float(separation)))
 
 
-def tilt(dims, axis, receiver=ON_AXIS):
+def tilt(dims, axis, receiver=ON_AXIS, back=None):
     """A rigid face rocking about one axis."""
-    return Face("tilt", tuple(dims), receiver, axis=axis)
+    return Face("tilt", tuple(dims), receiver, axis=axis, back=back)
 
 
 def wall(radius, height, order=()):

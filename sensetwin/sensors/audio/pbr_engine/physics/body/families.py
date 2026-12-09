@@ -36,6 +36,8 @@ FAMILIES = {
     "rod_axial": ("disk_pair", COHERENT),
     "spheroidal": ("sphere", COHERENT),
     "table": ("panel", COHERENT),
+    "table_heave": ("piston", COHERENT),
+    "table_rock": ("tilt", COHERENT),
     "bending": ("beam", COHERENT),
     "contact_compliance": ("disk_piston", COHERENT),
     "compression": ("piston", COHERENT),
@@ -44,6 +46,11 @@ FAMILIES = {
 
 # Higher box panels are emitted as plate_<m><n>, so they share one row.
 PLATE_PREFIX = "plate_"
+
+# The bench modes a resting body carries: the table's bending modes and the
+# two rigid motions its legs give it. They are the table's loss and the
+# table's drive, not the resting body's.
+TABLE_LABELS = ("table", "table_heave", "table_rock")
 
 
 def family_of(label: str) -> tuple[str | None, str]:

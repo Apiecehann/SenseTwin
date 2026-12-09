@@ -31,6 +31,7 @@ _EXPORTS = {
     "solid_cylinder_scene": "physics.graph",
     "solid_sphere_scene": "physics.graph",
     "stair_tread_scene": "physics.graph",
+    "table_scene": "physics.graph",
     "wire_rack_scene": "physics.graph",
     "porous_pad_scene": "physics.graph",
     "wall_scene": "physics.graph",

@@ -702,19 +702,16 @@ def test_slide_miss_keeps_listening_bands(renderer):
     assert -56 < active < -47 and -40 < peak < -32
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="the 600-1400 Hz band of a struck block was the bench top's "
-           "plate modes: a 12.4 cm hardwood block has nothing below 3.4 kHz "
-           "of its own, and the only content the bench can supply that deep "
-           "is the rocking family, which a body built from its envelope does "
-           "not reach. The low thud belongs to the table's frame",
-)
 def test_wood_strike_keeps_listening_bands(renderer):
+    # The table object's frame gives the struck block its low content: the
+    # top heaves at 562 Hz and rocks at 863/884 Hz on the workcell legs, so
+    # the band starts below the heave instead of at the old plate family's
+    # first mode. Measured 0.38 / 0.13 in 400-1400 Hz and 0.53 / 0.82 above
+    # 2 kHz, against 0.10 / 0.04 and 0.83 / 0.93 for the legless bench.
     cases = canary_observations()
     for key in ("wood_light", "wood_strong"):
         _, _, fraction, _ = listen_metrics(renderer.render_mono_48k(cases[key])[0])
-        assert fraction(600, 1400) > .07 and fraction(2000, np.inf) > .08
+        assert fraction(400, 1400) > .07 and fraction(2000, np.inf) > .08
 
 
 def test_support_change_stays_local_to_strike(renderer):
@@ -959,10 +956,11 @@ def test_sphere_collision_gain_is_causal(renderer):
     # measures ~7.48 dB against a silent coast. The coasting panel radiates
     # through its coherent aperture, and the bench the two banks share is now
     # summed once as a phasor, so the ratio measures ~8.0 dB; the band still
-    # guards the cancellation. The bench top is a free panel, so it adds less
-    # to the coasting ring: the strike reads 2.2 dB above it, 1.5 dB before.
+    # guards the cancellation. The table's frame adds a coherent low transient
+    # to the strike: it reads 4.0 dB above the coasting ring, 2.2 dB before
+    # the top carried its rigid modes, so the cap follows the new measurement.
     gain_db = 20 * np.log10(np.max(abs(full)) / np.max(abs(coast)))
-    assert 0.3 <= gain_db <= 2.6
+    assert 0.3 <= gain_db <= 4.5
 
 
 def test_coasting_sphere_stays_in_band(renderer):

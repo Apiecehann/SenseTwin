@@ -46,7 +46,7 @@ def _piston(face, rows):
     return PlateAperture(
         face.dims, _plate_rows(rows),
         lambda points, m, n: np.ones(len(points)),
-        receiver=face.receiver,
+        receiver=face.receiver, sides=sides_for(face.back),
     )
 
 
@@ -58,7 +58,7 @@ def _tilt(face, rows):
 
     return PlateAperture(
         face.dims, _plate_rows(rows), shape,
-        receiver=face.receiver,
+        receiver=face.receiver, sides=sides_for(face.back),
     )
 
 
@@ -261,9 +261,12 @@ _BUILDERS = {
 
 
 # The face kinds that can carry a second side: a thin sheet with a known
-# thickness and something behind it. A closed surface, a pair of ends or a
-# lumped piston either already integrates its whole boundary or has no back.
-_SIDED_KINDS = frozenset({"panel", "block", "cosine_tread"})
+# thickness and something behind it, or one rigid face of a panel that has
+# the same air on both sides. A closed surface, a pair of ends or a lumped
+# port either already integrates its whole boundary or has no back.
+_SIDED_KINDS = frozenset(
+    {"panel", "block", "cosine_tread", "piston", "tilt"}
+)
 
 
 def aperture(face, rows):

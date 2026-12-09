@@ -7,8 +7,7 @@ import numpy as np
 
 from ...core.constants import PI
 from ..faces import aperture as face_aperture
-from ..faces import panel
-from ..modal.plate import _plate_area_mean, _plate_is_clamped, _plate_phi
+from ..modal.plate import _plate_area_mean, _plate_phi
 from .element_plate import (
     _radiation,
     _ring_points,
@@ -114,7 +113,7 @@ def _calibrated_coupling(rows, weights: np.ndarray, profile: PlateProfile,
 
 
 def build_calibrated_plate(mat, geom, rows, spec: ElementSpec,
-                           body_mass: float) -> ComponentModel:
+                           body_mass: float, face, faces) -> ComponentModel:
     """Compile a plate with the scene's calibration profile."""
     profile = spec.profile
     eta, weights = _calibrated_eta(
@@ -127,8 +126,6 @@ def build_calibrated_plate(mat, geom, rows, spec: ElementSpec,
         for port in spec.ports
     }
     frequencies = np.asarray([hz for _, _, hz, _ in rows])
-    boundary = "clamped" if _plate_is_clamped(geom) else "supported"
-    face = panel(geom.dims_m, (), boundary)
     aperture = face_aperture(
         face, [((m, n), hz, mass) for m, n, hz, mass in rows])
     return ComponentModel(
@@ -143,4 +140,5 @@ def build_calibrated_plate(mat, geom, rows, spec: ElementSpec,
         material=mat,
         total_mass_kg=body_mass,
         aperture=aperture,
+        faces=faces,
     )

@@ -9,7 +9,7 @@ from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
 from ...material.si.prior import SIMaterialPrior
 from ..bodies import BodyGeometrySpec
-from ..faces import aperture as face_aperture
+from ..faces import ON_AXIS, aperture as face_aperture
 from ..faces import panel
 from ..modal.plate import (
     _plate_area_mean,
@@ -19,6 +19,7 @@ from ..modal.plate import (
     _plate_phi,
     _table_modes,
 )
+from ..sided_kernel import BackSide
 from .model import ComponentModel
 from .spec import ElementSpec
 from .element_circular_plate import build_circular_plate
@@ -51,6 +52,7 @@ def _geometry(mat: SIMaterialPrior, spec: ElementSpec, thickness: float,
     a, b, _ = spec.dims_m
     return BodyGeometrySpec(
         mat.name, shape, body_mass, (a, b, thickness), thickness, support,
+        environment=spec.environment,
     )
 
 
@@ -146,28 +148,32 @@ def _material_damping(mat, frequencies: np.ndarray) -> np.ndarray:
     return np.maximum(damping, 1.0e-5)
 
 
-def build_plate(spec: ElementSpec) -> ComponentModel:
-    """Compile a plate into unit-modal-mass coordinates."""
-    if spec.planform == "circular":
-        return build_circular_plate(spec)
-    mat = resolve_si_material(spec.material)
-    thickness = spec.thickness_m or spec.dims_m[2]
-    body_mass = _body_mass(mat, spec, thickness)
-    geom = _geometry(mat, spec, thickness, body_mass)
-    rows = [(m, n, hz, _plate_modal_mass(geom, body_mass, m, n))
-            for m, n, hz in _table_modes(mat, geom, spec.max_modes)]
-    if not rows:
-        raise ValueError(f"plate {spec.id!r} produced no modes")
-    if spec.profile is not None:
-        from .plate_calibration import build_calibrated_plate
+def _back(spec: ElementSpec, geom: BodyGeometrySpec) -> BackSide | None:
+    """The second side the plate states, as its body would state it."""
+    if not spec.environment:
+        return None
+    return BackSide(geom.dims_m[2], spec.environment)
 
-        return build_calibrated_plate(mat, geom, rows, spec, body_mass)
+
+def _radiating_faces(spec: ElementSpec, geom, rows):
+    """The plate's shared face and the face of every bending mode."""
+    boundary = "clamped" if _plate_is_clamped(geom) else "supported"
+    receiver = spec.face_receiver or ON_AXIS
+    back = _back(spec, geom)
+    shared = panel(geom.dims_m, (), boundary, receiver=receiver, back=back)
+    faces = tuple(
+        panel(geom.dims_m, (m, n), boundary, receiver=receiver, back=back)
+        for m, n, _, _ in rows
+    )
+    return shared, faces
+
+
+def _plain_plate(spec: ElementSpec, mat, geom, rows, face, faces):
+    """A plate with no scene calibration: material loss and physical ports."""
     frequencies = np.asarray([hz for _, _, hz, _ in rows])
     port_maps = {
         port.id: _port_map(port, geom, rows) for port in spec.ports
     }
-    boundary = "clamped" if _plate_is_clamped(geom) else "supported"
-    face = panel(geom.dims_m, (), boundary)
     aperture = face_aperture(
         face, [((m, n), hz, mass) for m, n, hz, mass in rows])
     return ComponentModel(
@@ -180,6 +186,42 @@ def build_plate(spec: ElementSpec) -> ComponentModel:
         radiation_resistance=_radiation(geom, rows),
         labels=tuple(f"plate_{m}{n}" for m, n, _, _ in rows),
         material=mat,
-        total_mass_kg=body_mass,
+        total_mass_kg=geom.mass_kg,
         aperture=aperture,
+        faces=faces,
     )
+
+
+def _with_frame(spec: ElementSpec, component: ComponentModel, geom,
+                body_mass: float) -> ComponentModel:
+    """Add the plate's rigid-body coordinates when its scene asks for them."""
+    if not spec.rigid_body:
+        return component
+    from .plate_rigid import with_rigid_body
+
+    return with_rigid_body(spec, component, geom.dims_m, body_mass,
+                           spec.face_receiver or ON_AXIS, _back(spec, geom))
+
+
+def build_plate(spec: ElementSpec) -> ComponentModel:
+    """Compile a plate into unit-modal-mass coordinates."""
+    if spec.planform == "circular":
+        return build_circular_plate(spec)
+    mat = resolve_si_material(spec.material)
+    thickness = spec.thickness_m or spec.dims_m[2]
+    body_mass = _body_mass(mat, spec, thickness)
+    geom = _geometry(mat, spec, thickness, body_mass)
+    rows = [(m, n, hz, _plate_modal_mass(geom, body_mass, m, n))
+            for m, n, hz in _table_modes(mat, geom, spec.max_modes)]
+    if not rows:
+        raise ValueError(f"plate {spec.id!r} produced no modes")
+    face, faces = _radiating_faces(spec, geom, rows)
+    if spec.profile is not None:
+        from .plate_calibration import build_calibrated_plate
+
+        component = build_calibrated_plate(
+            mat, geom, rows, spec, body_mass, face, faces)
+    else:
+        component = _plain_plate(spec, mat, geom, rows, face, faces)
+    return _with_frame(spec, component, geom, body_mass)
+

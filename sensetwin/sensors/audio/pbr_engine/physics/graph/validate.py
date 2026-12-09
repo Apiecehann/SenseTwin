@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 
+from ..sided_kernel import ENVIRONMENTS
 from .spec import (
     AssemblySpec,
     AssemblySpecError,
@@ -210,11 +211,43 @@ def _validate_profile(element: ElementSpec) -> None:
     )
 
 
+def _is_vector(value) -> bool:
+    """Whether a face statement is three finite components."""
+    return (len(value) == 3
+            and all(math.isfinite(float(v)) for v in value))
+
+
+def _validate_face(element: ElementSpec) -> None:
+    """A face that states its air and its receiver states them once."""
+    if element.environment and element.environment not in ENVIRONMENTS:
+        raise AssemblySpecError(
+            f"element {element.id!r}: unknown environment "
+            f"{element.environment!r}"
+        )
+    if (element.face_receiver is not None
+            and not _is_vector(element.face_receiver)):
+        raise AssemblySpecError(
+            f"element {element.id!r}: face_receiver must be three finite "
+            "numbers"
+        )
+
+
+def _validate_basis_owner(element: ElementSpec) -> None:
+    """The rigid-body coordinates belong to a plate's Ritz basis."""
+    if element.rigid_body and element.kind != "plate":
+        raise AssemblySpecError(
+            f"element {element.id!r}: only a plate carries rigid-body "
+            "coordinates"
+        )
+
+
 def _validate_element(element: ElementSpec) -> None:
     _validate_element_identity(element)
     _validate_element_geometry(element)
     _validate_element_ports(element)
     _validate_profile(element)
+    _validate_face(element)
+    _validate_basis_owner(element)
 
 
 def validate_spec(spec: AssemblySpec) -> None:

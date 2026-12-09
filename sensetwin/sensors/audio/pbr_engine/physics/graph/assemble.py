@@ -8,6 +8,7 @@ import numpy as np
 from ...core.constants import AIR_IMPEDANCE, PI
 from ...material.si.prior import SIMaterialPrior
 from ..bank import ModalBank
+from ..faces import Face
 from .elements import build_component
 from .junctions import build_junctions
 from .model import ComponentModel
@@ -41,6 +42,7 @@ class CompiledAssembly:
     diagnostics: AssemblyDiagnostics
     spec: AssemblySpec
     primary_material: SIMaterialPrior | None
+    mode_faces: tuple[Face | None, ...] = ()
 
 
 def _offsets(components: list[ComponentModel]) -> dict[str, int]:
@@ -79,21 +81,42 @@ def _damping_blocks(components: list[ComponentModel], total: int) -> np.ndarray:
     return out
 
 
-def _labels(components: list[ComponentModel], offsets: dict[str, int],
-            vectors: np.ndarray) -> tuple[str, ...]:
-    names = []
-    for column in range(vectors.shape[1]):
-        best = ("assembly", -1.0)
-        for component in components:
-            start = offsets[component.element_id]
-            block = vectors[start:start + component.M.shape[0], column]
-            index = int(np.argmax(np.abs(block)))
-            value = float(np.abs(block[index]))
-            if value > best[1]:
-                label = f"{component.element_id}:{component.labels[index]}"
-                best = (label, value)
-        names.append(best[0])
-    return tuple(names)
+def _cores(components: list[ComponentModel], offsets: dict[str, int],
+           vectors: np.ndarray, column: int) -> list[tuple]:
+    """Each component's strongest coordinate in one assembled mode."""
+    found = []
+    for component in components:
+        start = offsets[component.element_id]
+        block = vectors[start:start + component.M.shape[0], column]
+        index = int(np.argmax(np.abs(block)))
+        found.append((component, index, float(np.abs(block[index]))))
+    return found
+
+
+def _dominant(components: list[ComponentModel], offsets: dict[str, int],
+              vectors: np.ndarray) -> tuple[tuple[ComponentModel, int], ...]:
+    """The component and coordinate carrying most of each assembled mode."""
+    return tuple(
+        max(_cores(components, offsets, vectors, column),
+            key=lambda core: core[2])[:2]
+        for column in range(vectors.shape[1])
+    )
+
+
+def _labels(dominant) -> tuple[str, ...]:
+    """One readable label per assembled mode, naming its dominant part."""
+    return tuple(
+        f"{component.element_id}:{component.labels[index]}"
+        for component, index in dominant
+    )
+
+
+def _mode_faces(dominant) -> tuple[Face | None, ...]:
+    """The face of each mode's dominant coordinate, when it names one."""
+    return tuple(
+        component.faces[index] if 0 <= index < len(component.faces) else None
+        for component, index in dominant
+    )
 
 
 def _mode_damping(vectors: np.ndarray, damping: np.ndarray,
@@ -187,7 +210,9 @@ def _compile(spec: AssemblySpec) -> CompiledAssembly:
     eta = eta_struct + r_eff / (2.0 * PI * frequencies)
     rt60 = np.log(1000.0) / (PI * frequencies * eta)
     pickups = _pickups(spec, components, offsets, vectors)
-    labels = _labels(components, offsets, vectors)
+    dominant = _dominant(components, offsets, vectors)
+    labels = _labels(dominant)
+    faces = _mode_faces(dominant)
     bank = ModalBank(frequencies, rt60, np.ones_like(frequencies), gain,
                      pickups, labels, eta)
     port_rows = {ref: index for index, ref in enumerate(spec.contact_ports)}
@@ -195,4 +220,5 @@ def _compile(spec: AssemblySpec) -> CompiledAssembly:
                     None)
     diagnostics = _diagnostics(spec, reduction, modes, int(np.sum(keep)),
                                frequencies)
-    return CompiledAssembly(bank, port_rows, diagnostics, spec, material)
+    return CompiledAssembly(bank, port_rows, diagnostics, spec, material,
+                            faces)

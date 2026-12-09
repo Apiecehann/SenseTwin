@@ -58,6 +58,9 @@ class ElementSpec:
     beam_basis: str = "bending"
     layer_basis: str = "shear"
     duct_mouths: tuple[float, float] = (-1.0, 1.0)
+    face_receiver: tuple[float, float, float] | None = None
+    environment: str = ""
+    rigid_body: bool = False
 
 
 @dataclass(frozen=True)

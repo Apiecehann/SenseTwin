@@ -58,8 +58,7 @@ An element contributes generalized coordinates with a mass matrix, a stiffness m
 
 | Element | Basis | Ports |
 |---|---|---|
-| `plate` | Kirchhoff bending modes; rectangular or circular planform | point, area mean, ring |
-| `shell` | open-cylinder ring and axial wave families | point, ring |
+| `plate` | Kirchhoff bending modes; rectangular or circular planform | point, area mean, ring || `shell` | open-cylinder ring and axial wave families | point, ring |
 | `cap` | spherical-cap shell: lip ring, axial and axisymmetric cap families | point, ring |
 | `solid` | bulk modes of a block (orthotropic standing modes plus a statistical Weyl branch) or a sphere (spheroidal family) | point, area mean |
 | `rod` | thin circular rod: four bending modes and one axial mode | point |
@@ -85,6 +84,14 @@ The calibrated plate path reproduces the legacy flat-plate bank in the mass-norm
 A multi-element scene cannot reuse the legacy single-plate port weighting for its ports: that convention folds radiation weights into every port map, which would also rescale an area port used by a cavity junction. `PlateProfile.physical_ports` keeps port maps tied to modal mass. Radiation is never a profile choice: every plate carries the aperture from `physics/radiation.py`, and the profile contributes structural loss and port coupling only. `box_scene` uses the physical port mode, so its cavity coupling is not modulated by output weighting.
 
 A layer's load footprint, mobilized depth, boundary loss and port normalization are also scene data. `LayerProfile` supplies them; the framework's `layer` element chooses the shear family and never reads the load body's name.
+
+### A plate can carry its rigid-body motion
+
+A plate whose edges are its own bending basis cannot heave or rock: its edges are nodal, so a point near an edge carries almost no modal displacement, and a leg attached there cannot load the top. A scene may enable the plate's three rigid-body coordinates — a heave and a rock about each in-plane axis — which complete the basis with the motions every point of the plate shares. A `support` junction at a leg then couples the frame to the bending modes; a plate with no support keeps the coordinates at zero stiffness and the assembler drops them as zero-frequency modes, so an element that does not enable them keeps its exact bank.
+
+Each coordinate is peak-normalized like a bending mode, carries the face its motion moves — a piston for the heave, a tilt for a rock — and states the plate's second side, so a top with air on both faces radiates as a dipole. `assemble.py` reports the face of each mode's dominant coordinate, which lets a scene label a rigid mode after the motion it carries instead of after a bending order. `graph/scene_table.py` is the object that enables all of this; [the scene definitions](scene_definitions.md) state its leg data and why a support junction is enough.
+
+The element vocabulary carries the rest of the statement: `ElementSpec.face_receiver` and `ElementSpec.environment` let a scene say where its face is listened to and what stands behind it, so a family of symmetric modes can be listened to off its normal and a resting top can state open air. The framework applies the statement; it does not choose one.
 
 ## Junctions are constraints or energy blocks
 

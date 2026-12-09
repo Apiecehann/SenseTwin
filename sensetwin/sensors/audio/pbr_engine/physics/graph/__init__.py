@@ -16,6 +16,7 @@ from .scene_porous import loaded_porous_scene, porous_pad_scene
 from .scene_rail import rail_scene
 from .scene_rod import solid_cylinder_scene, wire_rack_scene
 from .scene_solid import solid_block_scene, solid_sphere_scene
+from .scene_table import table_scene
 from .scene_tread import stair_tread_scene
 from .scene_vessel import vessel_scene
 from .scene_wall import wall_scene
@@ -58,6 +59,7 @@ __all__ = [
     "solid_cylinder_scene",
     "solid_sphere_scene",
     "stair_tread_scene",
+    "table_scene",
     "vessel_scene",
     "wall_scene",
     "wire_rack_scene",

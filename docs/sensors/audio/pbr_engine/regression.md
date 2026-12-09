@@ -32,11 +32,13 @@ The canaries a stage does move are listed in `tests/sensors/pbr_engine/golden_le
 | `cup` | S1 | -1.7 | -4.4 | 2910 | exact 4 pi wall aperture + true rim/floor lobe pickups |
 | `box_center` | S1/S2 | -6.0 | -5.2 | 652 | lid and frame on the 4 pi aperture |
 | `box_edge` | S1/S2 | -3.6 | -3.7 | 651 | lid and frame on the 4 pi aperture |
-| `wood_light` | S1 | -3.2 | -1.7 | 2289 | block bulk families get physical faces |
-| `wood_strong` | S1 | +1.5 | +1.7 | 2997 | block bulk families get physical faces |
-| `nest` | S1 | -6.6 | -4.5 | 4424 | nested shells through the one aperture |
-| `slide_hit` | S1 | -2.7 | -0.6 | 1018 | the sliding block's own bank is coherent |
+| `wood_light` | S1 | -1.8 | -1.3 | 2094 | block bulk families get physical faces; the table object's frame carries the low band |
+| `wood_strong` | S1 | +1.7 | +1.5 | 3010 | block bulk families get physical faces; the table object's frame carries the low band |
+| `nest` | S1 | -4.6 | -4.5 | 4374 | nested shells through the one aperture, resting on the table object |
+| `slide_hit` | S1 | -1.6 | -0.5 | 934 | the sliding block's own bank is coherent, resting on the table object |
 | `mat` | S1/S2 | -5.3 | -5.4 | 206 | pad compression piston over the loaded footprint |
+
+The table object moved the two struck-block canaries into the low band. The body resting on the table now carries the table's frame as well as its top: the canary bench heaves at 562 Hz and rocks at 863 and 884 Hz on four 27 mm aluminium posts, and the blocked 400–1400 Hz share rises from 0.10 to 0.38 (`wood_light`) and from 0.04 to 0.13 (`wood_strong`) while the share above 2 kHz stays above 0.53 and 0.81. Two bands were re-centred on that measurement rather than on the legless bench: the struck-block listening band's lower edge moved from 600 to 400 Hz, because the frame's own heave is the thud and the old edge excluded it, and the sphere-collision strike-over-coast ratio widened from 2.6 to 4.5 dB because the frame adds a coherent low transient to the strike. `wood_light` and `nest` left the exception list, since their centroid ratios returned inside the reality envelope.
 
 `golden_v4` is recorded from the unified surface paths. Fluid shear/bubble, pore jets, granular beds and fracture cascades are registered phase-free statistical sources in `physics/assumption_audit.py`; they are not part of the ten canaries, and the audit has no pending second assumption.
 
@@ -45,6 +47,8 @@ The canaries a stage does move are listed in `tests/sensors/pbr_engine/golden_le
 The constrained-node-graph compiler is validated by analytic equivalence and property tests in `tests/sensors/pbr_engine/test_graph_*.py`, not by a new golden set. The sealed lid is compared with `_sealed_lid_modes`, the double panel with its two-degree-of-freedom formula, the guitar preset's lowest mode with the Helmholtz A0 limit, and the modal bank must satisfy port reciprocity and the radiation/damping bound. Re-recording the canaries is therefore not required for the graph path; the ten canaries remain the audible baseline for the legacy `shape` path.
 
 The first two migrated scenes are `flat_plate_scene` and `flat_table_scene`. Their tests keep the mass-normalized graph bank's frequencies and port normalization equal to the legacy bank, but the gain, RT60 and rendered-pressure comparisons against the legacy real bank are retired: a plate element now carries a coherent Rayleigh gain (see [complex radiation](physics/radiation.md)), which is a different radiation model from the legacy `sqrt(Z0 R/4π)` amplitude. The new gain is checked against the aperture itself, opposite-sign cancellation, the even-mode low-frequency limit and the complex readout. Both scene families cover steel and wood and all four legacy support boundaries. A scene profile no longer normalizes pressure at all: it sets boundary loss and port coupling, `test_graph_plate_scene.py` pins the bank's loss factor to that structural part plus the aperture's radiated share, and the legacy `pressure_norm` branch is gone.
+
+The table object is `table_scene`, tested by `test_graph_table_object.py` and used by the bench family through `test_bench_modes.py`: its three rigid-body coordinates appear only with legs, each mode keeps the face of the motion it carries, the tilt faces radiate off their normal, and a bench with no audio-band mode contributes no rows. The rows a resting body receives are the object's assembled modes, so the test compares them against the table's own bank rather than against the removed plate family.
 
 The legacy `shape` path has since moved its rectangular panel bodies onto the same aperture, which is why the baseline moved to `golden_v2`. The change is deliberate and confined to panel radiation:
 

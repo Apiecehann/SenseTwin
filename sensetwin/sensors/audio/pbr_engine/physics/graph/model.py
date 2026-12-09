@@ -7,6 +7,7 @@ from typing import Mapping
 import numpy as np
 
 from ...material.si.prior import SIMaterialPrior
+from ..faces import Face
 
 
 @dataclass(frozen=True)
@@ -16,7 +17,9 @@ class ComponentModel:
     ``q`` is a vector of generalized coordinates. A port map ``B`` maps a
     physical port force to ``B f`` and a physical port displacement to
     ``B.T q``. The maps are mass-normalized, so a single free element's bank
-    is the element's own modal bank.
+    is the element's own modal bank. ``faces`` names the surface each
+    coordinate moves, when the element resolves one; an assembled mode
+    inherits the face of its dominant coordinate.
     """
 
     element_id: str
@@ -30,6 +33,7 @@ class ComponentModel:
     material: SIMaterialPrior | None
     total_mass_kg: float
     aperture: object | None = None
+    faces: tuple[Face | None, ...] = ()
 
     def __post_init__(self) -> None:
         n = np.shape(self.M)[0]
@@ -59,6 +63,8 @@ class ComponentModel:
             raise ValueError("ComponentModel damping_eta must be positive")
         if len(self.labels) != n:
             raise ValueError("ComponentModel labels must match the coordinates")
+        if self.faces and len(self.faces) != n:
+            raise ValueError("ComponentModel faces must match the coordinates")
         for port_id, mapping in self.port_maps.items():
             if np.ndim(mapping) != 2 or np.shape(mapping)[0] != n:
                 raise ValueError(

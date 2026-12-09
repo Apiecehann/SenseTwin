@@ -4,6 +4,7 @@ import math
 import numpy as np
 from ...core.constants import PI
 from ...core.shapes import SHELLS
+from .families import TABLE_LABELS
 
 
 def _resting_cylinder(state) -> bool:
@@ -85,7 +86,7 @@ def _structural_loss(state):
     _foot_loss(state, eta, non_table)
     _bowl_joint_loss(state, eta, non_table)
     _seam_loss(state, eta, non_table)
-    structural = ~np.isin(state.labels, ("table", "air_column"))
+    structural = ~np.isin(state.labels, (*TABLE_LABELS, "air_column"))
     if state.geom.support_boundary != "free":
         eta[structural] *= state.structural_damping_scale
     if _resting_cylinder(state):

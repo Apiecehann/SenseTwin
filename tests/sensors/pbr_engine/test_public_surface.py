@@ -57,7 +57,8 @@ ROOT_EXPORTS = (
     "flat_plate_scene", "flat_table_scene", "box_scene",
     "hollow_box_scene", "vessel_scene",
     "bowl_scene", "solid_block_scene", "solid_cylinder_scene",
-    "solid_sphere_scene", "stair_tread_scene", "wire_rack_scene",
+    "solid_sphere_scene", "stair_tread_scene", "table_scene",
+    "wire_rack_scene",
     "porous_pad_scene", "wall_scene", "backed_rubber_scene",
     "loaded_porous_scene", "rail_scene",
 )

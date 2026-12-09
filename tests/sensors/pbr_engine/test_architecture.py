@@ -290,14 +290,16 @@ def test_import_breadth_budget():
         # through the slide package, which the soft kernels import for
         # panel_radiation. The two-sided operator adds three modules inside
         # physics: the surface grids, the side/environment vocabulary and the
-        # environment each built face states.
-        "render.soft": 59,
+        # environment each built face states. The bench family reads the
+        # label registry, so the loss stage can name the table's rigid modes.
+        "render.soft": 60,
         "extraction.granular.solver": 40,
         # The plan orchestrator reaches contact law, radiation and assembly
         # steps. The one-assumption migration adds the face value, aperture
-        # and body gain modules to that path, and the two-sided operator the
-        # surface-grid, side/environment and face-environment modules.
-        "physics.impact.plan": 50,
+        # and body gain modules to that path, the two-sided operator the
+        # surface-grid, side/environment and face-environment modules, and
+        # the bench composition the table's mode-label registry.
+        "physics.impact.plan": 51,
         "evidence.apply": 30,
     }
     observed = {module: _import_breadth(module) for module in budgets}

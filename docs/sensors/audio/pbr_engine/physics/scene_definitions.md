@@ -32,17 +32,28 @@ The framework's `plate` element knows none of these as a shape; it applies the p
 
 ## Flat table
 
-`flat_table_scene` is the second migrated object. It uses the same `plate` element with a table calibration: an isotropic bending basis, a constant radiating area per mode, a flat pickup and the legacy table weighting.
+The table is an object like the others, and `table_scene` builds its graph.
 
 ```mermaid
 flowchart LR
-  TOP["tabletop<br/>plate"] -->|"support (one per leg)"| FLOOR["rigid floor"]
-  BODY["another element's<br/>contact port"] -.->|"contact"| TOP
+  TOP["tabletop<br/>plate: 12 bending + 3 rigid"] -->|"support at each leg"| LEGS["four legs<br/>axial stiffness · damping"]
+  LEGS -->|"foot"| FLOOR["rigid floor"]
+  BODY["a body resting on it"] -.->|"mode rows"| TOP
 ```
 
-With no leg points the scene is one plate and reproduces the legacy flat-table bank and rendered pressure. Each supplied leg point adds a `support` junction whose axial stiffness comes from the leg section and length. A `contact` junction is supplied by the scene that composes the table with another element; it is not built into the table template.
+The scene enables the plate's three rigid-body coordinates, states the top's face off its normal with open air on both sides, and grounds the top through four `support` junctions at the leg attachment points. Each junction is the post's axial stiffness `E A / L` and a dashpot from a damping ratio, so the top's heave and two rocks are the frame's own modes instead of a plate the legs cannot load. The leg geometry is the workcell asset's: four corner posts measured at 27 by 27 mm and 737 mm tall, attached at 0.41 of each span from the centre, in the aluminium the frame beside them is made of.
 
-The plate basis has nodal lines on its edges, so a support exactly on an edge sees no modal motion. Leg attachment points belong inside the edge, where both the basis and the support stiffness have an effect. This is a limitation of the legacy plate basis, not of the support junction.
+A support junction rather than a beam leg is deliberate. Measured on the canary bench, replacing the four supports with four axial `beam` elements keeps the peak within 0.1 dB and moves the frame modes by 5 to 10 percent, at the cost of four elements and eight junctions. What a beam would add is the leg's own bending, and a point port is one scalar channel with no rotation, so a vertical leg can only be attached axially; the legs' bending is outside the port vocabulary, not outside the physics.
+
+The top's bending modes are those of a plate supported at four points, not of a free panel: the legs hold points near the edge, which raises the higher bending modes and lowers their net radiated gain. That is the model's answer for a top attached to a frame.
+
+`flat_table_scene` remains the legless parity reference. It is the same `plate` element with the legacy table calibration, one plate and one `support` junction per supplied leg point, and it is what the parity tests compare against the legacy `flat_table` shape. It is not the object.
+
+The scene's plate basis has nodal lines on its edges, so a support exactly on an edge sees no modal motion. Leg attachment points belong inside the edge, where both the basis and the support stiffness have an effect. This is a limitation of the plate basis, not of the support junction.
+
+The struck-table role still compiles through the legacy `flat_table` shape: the slide receiver looks for the label `plate` and reads the bank's plate wavenumbers, while a graph bank labels a mode by the coordinate that carries it. Moving that role to the same object needs its own change.
+
+A `contact` junction is supplied by the scene that composes the table with another element; it is not built into the table template.
 
 ## Closed box
 

@@ -6,7 +6,6 @@ from ...core.constants import AUDIO_BAND_HZ, PI
 from ...core.shapes import SHELLS
 from ..bodies import _body_material
 from ..faces import (
-    TABLE_RECEIVER,
     block,
     cosine_rod,
     cosine_tread,
@@ -242,10 +241,10 @@ def _add_table_plate(state, add):
             face=panel(state.geom.dims_m, (m, n), back=stated_face(state.geom)))
 
 
-def _add_table_coupling(state, add):
-    """Add modes of the bench tabletop coupled to the body."""
-    table_modal_mass = state.support_table.mass_kg/4
-    coupling = state.body_mass/(state.body_mass+table_modal_mass)
+def _bench_coupling(state):
+    """The share of the strike that reaches the bench."""
+    table_mass = state.support_table.mass_kg/4
+    coupling = state.body_mass/(state.body_mass+table_mass)
     if state.geom.shape == "thin_bowl_shell":
         # A cap transfers normal work to its base over a narrow foot ring.
         coupling *= min(1., 2*state.geom.dims_m[2]/state.geom.radius_m)
@@ -254,25 +253,21 @@ def _add_table_coupling(state, add):
         z1 = state.mat.density_kg_m3*state.mat.wave_speed_m_s
         z2 = state.table_mat.density_kg_m3*state.table_mat.wave_speed_m_s
         coupling *= 4*z1*z2/(z1+z2)**2
-    state.length, width, thickness = state.support_table.dims_m
-    edge_share = min(1., 2*thickness*(1/state.length+1/width))
-    # The edge joint is loaded in shear by flexure in the grain direction.
-    shear_ratio = _wood_axes(state.table_mat)[1][0]
-    edge_loss = edge_share*math.sqrt(state.table_mat.loss_factor_eta/shear_ratio)
-    for m, n, state.f in _table_modes(state.table_mat, state.support_table):
-        # The coupled receiver radiates from a tabletop lobe. Average
-        # the mode shape over the block's contact face.
-        foot = np.prod(np.sinc(np.array([m*state.x, n*state.y])/(2*np.array(state.support_table.dims_m[:2]))))
-        if state.geom.shape == "solid_sphere":
-            # Tangential impulse of a rolling solid sphere, I=2mR^2/5,
-            # is limited by both contact friction and tangential inertia.
-            foot *= min(state.mat.mu_dynamic, 2/7)
-        add("table", state.f, inertia=table_modal_mass, weight=math.sqrt(coupling),
-            # RMS of sin(m*pi*x/L) sin(n*pi*y/W) for an unknown
-            # tabletop location. One point cannot excite every antinode.
-            pickup=.5*foot, extra_eta=edge_loss, area=state.support_table.area_m2/(4*m*n),
-            # The bench top states its own environment: open air above and
-            # below, because the legs, not the floor, carry the load.
-            face=panel(state.support_table.dims_m, (m, n),
-                       receiver=TABLE_RECEIVER,
-                       back=stated_face(state.support_table)))
+    return coupling
+
+
+def _bench_drive(state):
+    """Tangential impulse a rolling sphere can transfer to the bench."""
+    if state.geom.shape == "solid_sphere":
+        return min(state.mat.mu_dynamic, 2/7)
+    return 1.
+
+
+def _add_table_coupling(state, add):
+    """Add the bench object's assembled modes to the body resting on it."""
+    from .bench_modes import bench_rows
+
+    for row in bench_rows(state, _bench_coupling(state), _bench_drive(state)):
+        add(row.label, row.hz, pickup=row.pickup, inertia=row.mass,
+            weight=row.weight, extra_eta=row.extra_eta, area=row.area,
+            face=row.face)
