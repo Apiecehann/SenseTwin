@@ -28,12 +28,12 @@ BEFORE = {
     'fixed_wall': {
         "modes": 12,
         "labels": {'plate': 12},
-        "first_hz": 439.849807,
-        "last_hz": 6962.842197,
+        "first_hz": 81.961172,
+        "last_hz": 1297.449039,
         "first_mass": 1.0,
-        "max_rt60": 0.033816247,
-        "pickup_max": 5.600785049,
-        "gain_max": 131.157675109,
+        "max_rt60": 1.694418206,
+        "pickup_max": 1.043644675,
+        "gain_max": 27.798193023,
     },
     'flat_plate': {
         "modes": 12,
@@ -166,13 +166,30 @@ AFTER: dict[str, dict] = {
     "wire_rack": BEFORE["wire_rack"],
     "solid_cylinder": BEFORE["solid_cylinder"],
     "thin_bowl_shell": BEFORE["thin_bowl_shell"],
+    "fixed_wall": {
+        "modes": 12,
+        "labels": {'plate': 12},
+        "first_hz": 81.961172,
+        "last_hz": 1297.449039,
+        "first_mass": 1.0,
+        "max_rt60": 1.672140029,
+        "pickup_max": 1.043644675,
+        "gain_max": 27.798193023,
+    },
 }
 
 # shape -> why the scene's answer differs from the legacy body bank.
-REASON: dict[str, str] = {}
+REASON: dict[str, str] = {
+    "fixed_wall": (
+        "the wall scene assembles its decay from the element's material loss "
+        "and its face radiation; the legacy resonator normalized the gain "
+        "after adding a foot-transmission term. Frequencies, mass and drive "
+        "match; only the decay differs, by 1.3 percent."
+    ),
+}
 
 # shape -> the stage whose binding work must repay the difference.
-REPAY: dict[str, str] = {}
+REPAY: dict[str, str] = {"fixed_wall": "S2"}
 
 
 def fingerprint(bank) -> dict:
@@ -194,6 +211,7 @@ def fingerprint(bank) -> dict:
         "gain_max": round(float(np.max(np.abs(bank.radiation_gain))), 9)
         if bank.radiation_gain.size else 0.0,
     }
+
 
 
 

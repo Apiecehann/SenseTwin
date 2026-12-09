@@ -10,9 +10,10 @@ LOAD = BodyGeometrySpec(
 )
 
 
-def make_body(shape, material, dims, wall=0.0, boundary="free", **extra):
+def make_body(shape, material, dims, wall=0.0, boundary="free", mass=0.12,
+              **extra):
     return BodyGeometrySpec(
-        material, shape, 0.12, dims, wall, boundary, **extra,
+        material, shape, mass, dims, wall, boundary, **extra,
     )
 
 
@@ -47,7 +48,8 @@ CASES = {
     "solid_cylinder": make_body("solid_cylinder", "steel",
                                 (0.004, 0.30, 0.004), wall=0.004),
     "fixed_wall": make_body("fixed_wall", "hardwood", (0.60, 0.40, 0.02),
-                            wall=0.02, boundary="fixed_static"),
+                            wall=0.02, boundary="fixed_static",
+                            mass=3.456),
 }
 
 BACKED = make_body(
@@ -59,3 +61,4 @@ RAIL = make_body(
     "flat_plate", "hardwood", (0.24, 0.16, 0.018), wall=0.018,
     boundary="rail_supported", rail_spacing_m=0.17, rail_radius_m=0.008,
 )
+
