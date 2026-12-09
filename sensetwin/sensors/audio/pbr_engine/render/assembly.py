@@ -7,6 +7,7 @@ import numpy as np
 
 from ..material.si.catalog import resolve_si_material
 from ..physics.graph import compile_assembly
+from ..physics.graph.port_signal import contact_row
 
 
 class AssemblyMixin:
@@ -25,15 +26,10 @@ class AssemblyMixin:
             }
         rows = []
         for event in obs.events:
-            if not event.port_id:
-                raise ValueError("Every assembly event needs a port_id")
-            try:
-                row = compiled.port_rows[event.port_id]
-            except KeyError:
-                raise ValueError(
-                    f"Unknown assembly contact port {event.port_id!r}"
-                ) from None
-            rows.append(compiled.bank.per_event_pickup_gains[row])
+            if event.contact is None or not event.port_id:
+                raise ValueError("Every assembly event needs a contact port")
+            row, sign = contact_row(compiled, event.contact)
+            rows.append(compiled.bank.per_event_pickup_gains[row] * sign)
         bank = replace(compiled.bank, per_event_pickup_gains=np.asarray(rows))
         material = resolve_si_material(obs.primary_material)
         receiver = compiled.primary_material or material

@@ -6,6 +6,7 @@ _EXPORTS = {
     "PBRMaterialPreset": "material.preset.material_preset",
     "CausalSceneObservation": "core.observation",
     "DiscreteStrikeEvent": "core.observation",
+    "ContactRecord": "core.contact_record",
     "compile_generic_channels": "extraction.channels",
     "extract_scene_observation": "extraction.extract",
     "PBRPhysicalRenderer": "render.renderer",

@@ -15,6 +15,9 @@ from sensetwin.sensors.audio.pbr_engine.physics.bank import ModalBank
 from sensetwin.sensors.audio.pbr_engine.physics.body import (
     compile_body_resonator,
 )
+from sensetwin.sensors.audio.pbr_engine.core.contact_record import (
+    ContactRecord,
+)
 from sensetwin.sensors.audio.pbr_engine.core.observation import (
     CausalSceneObservation,
     DiscreteStrikeEvent,
@@ -100,7 +103,8 @@ def test_late_strike_preserves_earlier_samples(renderer):
         fixture_offset_m=(0.0, 0.1), reduced_contact_radius_m=0.018,
     )
     ev0 = replace(obs_base.events[0], time_s=0.012)
-    ev1 = replace(ev0, time_s=0.070, load_intervals=((0.0, 0.0035, 19.53, 2.45e-6),))
+    ev1 = replace(ev0, time_s=0.070, contact=ContactRecord(
+        time_s=0.070, intervals=((0.0, 0.0035, 19.53, 2.45e-6),)))
     o_free = replace(obs_base, primary_material="aluminum", secondary_material="hardwood", events=[ev0])
     o_both = replace(o_free, events=[ev0, ev1])
     y_free, _ = renderer.render_mono_48k(o_free)

@@ -11,6 +11,7 @@ from ....material.si.catalog import resolve_si_material
 
 from ...context import SceneFinished
 from ...dsp import _causal_hold_to_48k
+from ....core.contact_record import ContactRecord
 from ....core.observation import DiscreteStrikeEvent
 
 
@@ -36,9 +37,8 @@ def _parse_event_packet(ctx, event):
     if event_kd is None and step_index is not None:
         event_kd = _tread_contact_kd(ctx, step_index)
     load_rec, intervals = _event_load_intervals(ctx, event)
-    measured = None
-    if load_rec and load_rec[3] <= ctx.te:
-        measured = load_rec[:3]
+    summary = load_rec[:3] if load_rec and load_rec[3] <= ctx.te else ()
+    contact = ContactRecord.measured(ctx.te, summary, tuple(intervals))
     ctx.parsed_events.append(
         DiscreteStrikeEvent(
             time_s=ctx.te,
@@ -48,8 +48,7 @@ def _parse_event_packet(ctx, event):
             rel_r_xy_m=r_xy,
             event_role=event.get("kind", "primary"),
             contact_kd=event_kd,
-            measured_load=measured,
-            load_intervals=tuple(intervals),
+            contact=contact,
             rel_dz_m=dz_rel,
             rel_dx_m=dx_rel,
             rel_dy_m=dy_rel,

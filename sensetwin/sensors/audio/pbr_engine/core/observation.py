@@ -4,9 +4,13 @@ from __future__ import annotations
 import numpy as np
 from dataclasses import dataclass, field
 
+from .contact_record import ContactRecord
+
 
 @dataclass
 class DiscreteStrikeEvent:
+    """One strike and the contact it caused, when one was measured."""
+
     time_s: float
     energy_j: float
     v_impact_m_s: float | None = None
@@ -17,9 +21,22 @@ class DiscreteStrikeEvent:
     rel_dy_m: float = 0.0
     event_role: str = "primary"
     contact_kd: float | None = None
-    measured_load: tuple[float, float, float] | None = None
-    load_intervals: tuple[tuple[float, float, float, float], ...] = ()
-    port_id: str = ""
+    contact: ContactRecord | None = None
+
+    @property
+    def measured_load(self) -> tuple[float, float, float] | None:
+        """The measured contact as the legacy (impulse, duration, peak)."""
+        return self.contact.measured_load if self.contact else None
+
+    @property
+    def load_intervals(self) -> tuple[tuple[float, ...], ...]:
+        """The measured contact as legacy load intervals."""
+        return self.contact.load_intervals if self.contact else ()
+
+    @property
+    def port_id(self) -> str:
+        """The ported body's place, when the contact names one."""
+        return self.contact.port_b if self.contact else ""
 
 
 @dataclass

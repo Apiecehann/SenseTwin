@@ -13,6 +13,9 @@ from sensetwin.sensors.audio.pbr_engine.physics.impact import (
     ImpactEvent,
     compile_two_body_impact_plan,
 )
+from sensetwin.sensors.audio.pbr_engine.core.contact_record import (
+    ContactRecord,
+)
 from sensetwin.sensors.audio.pbr_engine.core.constants import RHO_AIR
 from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
     _block_frequencies,
@@ -368,10 +371,13 @@ def _single_tap_hit(renderer):
         fixture_footprint_m=(.3, .23), fixture_thickness_m=.008,
         fixture_offset_m=(0., .1), reduced_contact_radius_m=.018)
     event = replace(
-        obs.events[0], time_s=.02, measured_load=(.06836, .0035, 37.25),
-        load_intervals=((0., .0035, 19.53, 2.45e-6),
-                        (.00417, .005, 14.14, 2.45e-6),
-                        (.01250, .0005, 16.14, 2.45e-6)))
+        obs.events[0], time_s=.02,
+        contact=ContactRecord(
+            time_s=.02, impulse_ns=.06836, duration_s=.0035,
+            peak_force_n=37.25,
+            intervals=((0., .0035, 19.53, 2.45e-6),
+                       (.00417, .005, 14.14, 2.45e-6),
+                       (.01250, .0005, 16.14, 2.45e-6))))
     obs = replace(obs, primary_material="aluminum",
                   secondary_material="hardwood", events=[event])
     y, _ = renderer.render_mono_48k(obs)

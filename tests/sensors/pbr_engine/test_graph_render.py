@@ -5,6 +5,9 @@ import numpy as np
 import pytest
 
 from fixtures import make_renderer
+from sensetwin.sensors.audio.pbr_engine.core.contact_record import (
+    ContactRecord,
+)
 from sensetwin.sensors.audio.pbr_engine.core.constants import SR
 from sensetwin.sensors.audio.pbr_engine.core.observation import (
     CausalSceneObservation,
@@ -13,7 +16,11 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
 from sensetwin.sensors.audio.pbr_engine.physics.graph import sealed_box_lid
 
 
-def _observation(spec, port_id="lid.center", n_samples=4800, energy=0.01):
+def _observation(spec, port_id="lid.center", n_samples=4800, energy=0.01,
+                 normal=(0.0, 0.0, -1.0)):
+    contact = ContactRecord(
+        time_s=0.005, port_b=port_id, normal=normal,
+    )
     return CausalSceneObservation(
         mechanism_kind="assembly_impact",
         duration_s=n_samples / SR,
@@ -23,7 +30,7 @@ def _observation(spec, port_id="lid.center", n_samples=4800, energy=0.01):
         mass_kg=0.05,
         assembly_spec=spec,
         events=[DiscreteStrikeEvent(
-            0.005, energy, 1.0, 0.0003, port_id=port_id,
+            0.005, energy, 1.0, 0.0003, contact=contact,
         )],
     )
 

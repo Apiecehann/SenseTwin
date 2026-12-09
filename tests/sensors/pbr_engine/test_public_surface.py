@@ -48,7 +48,7 @@ FACADES = {
 }
 ROOT_EXPORTS = (
     "PBRAcousticLibrary", "PBRMaterialPreset", "CausalSceneObservation",
-    "DiscreteStrikeEvent", "compile_generic_channels",
+    "DiscreteStrikeEvent", "ContactRecord", "compile_generic_channels",
     "extract_scene_observation", "PBRPhysicalRenderer",
     "WorldSonusFluidSupplement", "select_fluid_supplement_prompt",
     "SIMaterialPrior", "PrincipledAcousticKnobs", "SI_MATERIALS",
