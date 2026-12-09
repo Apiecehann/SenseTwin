@@ -85,7 +85,7 @@ so the radiated share can never exceed the modal damping budget. The aperture's 
 
 ## Adding radiated pressures
 
-Every pressure that belongs to one source is added as a complex number. A magnitude sum is only correct where the sources are independent, and the engine keeps exactly two of those.
+Every pressure that belongs to one source is added as a complex number. A magnitude sum is only correct where the sources are independent or where the summed quantity is a power; the table lists every such site.
 
 | Sum | Rule | Where |
 |---|---|---|
@@ -115,6 +115,12 @@ p_{\mathrm{bench},m}=p_a\frac{g_a}{m_a}+p_b\frac{g_b}{m_b}.
 `impact/stages.py` carries that sum on the first bank and clears the second, so the surface renders once. A pickup is real, so the fold is only possible while the two banks describe the bench with the same phase; a phase difference is rejected instead of silently dropped.
 
 The bench's own modal gain still comes from the legacy area-efficiency estimate, like the other body families the legacy compiler owns. Moving it onto the aperture is a separate change: on the panel axis a symmetric bench loses every even mode, so the bench would sound different rather than only more coherent.
+
+### The pluck's mount
+
+A plucked cantilever radiates from its own bending modes and, through the root force, from the bench it is clamped to. Both paths are driven by the same modal velocity, so they are one source: `render/joint` sums the bank's gain and the mount's pressure as complex numbers and reads the sum on the sine and cosine channels.
+
+The mount's level stays on its power calibration, because that calibration is the interface-coupling estimate and not an aperture magnitude. Its phase is the bench's own aperture phase at each modal frequency, which is what makes the two paths addable. When the observation gives the specimen's dimensions, its base is a second such face and adds the same way.
 
 ## Coverage
 
@@ -147,3 +153,4 @@ The bench's own modal gain still comes from the legacy area-efficiency estimate,
 - **Even modes.** A symmetric panel's antisymmetric mode has zero net volume velocity, so its aperture integral is exactly zero at every frequency on the panel axis. That is the intended physical result, not a missing mode: the mode radiates as a multipole that does not reach the on-axis microphone.
 - **Degenerate modes.** A repeated eigenvalue leaves the mode basis inside the subspace non-unique, so the per-mode complex gain can rotate within it. The total radiated power is the stable quantity; a symmetric assembly must not assume a unique per-mode phase.
 - **Signed gains.** The native kernel accepts a negative real or imaginary gain. The old non-negative validation was a velocity-only convention, not a physical constraint.
+- **A face without a bank.** The pluck's mount and base are non-resonant faces with no modal bank, so their level comes from the interface-coupling estimate and the aperture supplies only the phase. A synthetic click built directly in a render kernel (`_seated_face`) has neither a bank nor an aperture and stays an energy-consistent monopole.

@@ -7,11 +7,69 @@ from ...core.constants import AIR_IMPEDANCE, C_AIR, SR
 from ...physics.bodies import BodyGeometrySpec
 from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
 from ...physics.body import compile_body_resonator
+from ...physics.radiation import PlateAperture
 from ...physics.slide.fields import panel_radiation
 from ...core.contact_law import reduced_modulus
 from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
 from ..native_buffer import float64_buffer_address
+
+
+def _piston(points, m, n):
+    """A rigid face: every point moves together."""
+    return np.ones(len(points))
+
+
+def _surface_phase(dims, frequencies):
+    """Aperture phase of a face whose level is calibrated as a power.
+
+    The mount path is calibrated by the radiated share of the root power, not
+    by the aperture magnitude, so the aperture contributes its retarded phase
+    only. That phase is what lets the mount and the panel add as pressures.
+    """
+    phases = []
+    for frequency in frequencies:
+        aperture = PlateAperture(dims, [(1, 1, float(frequency), 1.0)],
+                                 _piston)
+        gain = complex(aperture.gain_at(float(frequency))[0])
+        phases.append(gain/abs(gain) if abs(gain) > 0.0 else 0.0j)
+    return np.array(phases, dtype=complex)
+
+
+def _pluck_mount(obs, bank, material, length, width, gauge):
+    """Complex mount pressure and its loss, for the bench and the base."""
+    omega = 2*math.pi*bank.frequency_hz
+    bench = resolve_si_material(obs.table_material or "hardwood")
+    a, b, h = obs.table_dims_m or (
+        obs.support_length_m, obs.support_length_m, width)
+    flex = h*bench.wave_speed_m_s/math.sqrt(12*(1-bench.poisson**2))
+    impedance = 8*bench.density_kg_m3*h*flex
+    beta = length*np.sqrt(omega/(gauge*material.wave_speed_m_s/math.sqrt(12)))
+    root_ratio = (4*(np.sinh(beta)-np.sin(beta))
+                  /(beta*(np.cosh(beta)+np.cos(beta))))
+    force_per_speed = bank.mass_kg*omega*root_ratio
+    root_loss = force_per_speed**2/impedance
+    bench_efficiency = np.array([panel_radiation(bench, (a, b, h),
+                                bench.density_kg_m3*a*b*h, f)
+                                for f in bank.frequency_hz])
+    magnitude = np.sqrt(AIR_IMPEDANCE*root_loss*bench_efficiency/(2*math.pi))
+    mount = magnitude*_surface_phase((a, b, h), bank.frequency_hz)
+    if not obs.specimen_dims_m:
+        return mount, root_loss
+    u, v, _ = sorted(obs.specimen_dims_m, reverse=True)
+    thickness = min(obs.specimen_dims_m[2],
+                    obs.mass_kg/(material.density_kg_m3*u*v))
+    flex_base = thickness*material.wave_speed_m_s/math.sqrt(
+        12*(1-material.poisson**2))
+    base_f = math.pi*flex_base*(u**-2+v**-2)/2
+    base_z = 8*material.density_kg_m3*thickness*flex_base
+    base_loss = force_per_speed**2/(base_z*(1+(base_f/bank.frequency_hz)**2))
+    base_efficiency = np.array([panel_radiation(material, (u, v, thickness),
+                                 obs.mass_kg, f)
+                                for f in bank.frequency_hz])
+    base = (np.sqrt(AIR_IMPEDANCE*base_loss*base_efficiency/(2*math.pi))
+            *_surface_phase((u, v, thickness), bank.frequency_hz))
+    return mount + base, root_loss + base_loss
 
 
 class JointPartsMixin:
@@ -133,30 +191,12 @@ class JointPartsMixin:
             compliance = 1/(bank.mass_kg*omega**2)
             share = compliance/compliance.sum()
             kw = omega*width/C_AIR
-            pickup = bank.radiation_magnitude*kw/np.sqrt(1+kw**2)
-            bench = resolve_si_material(obs.table_material or "hardwood")
-            a,b,h = obs.table_dims_m or (obs.support_length_m,obs.support_length_m,width)
-            flex = h*bench.wave_speed_m_s/math.sqrt(12*(1-bench.poisson**2))
-            impedance = 8*bench.density_kg_m3*h*flex
-            beta = length*np.sqrt(omega/(gauge*material.wave_speed_m_s/math.sqrt(12)))
-            root_ratio = 4*(np.sinh(beta)-np.sin(beta))/(beta*(np.cosh(beta)+np.cos(beta)))
-            force_per_speed = bank.mass_kg*omega*root_ratio
-            root_loss = force_per_speed**2/impedance
-            bench_efficiency = np.array([panel_radiation(bench,(a,b,h),bench.density_kg_m3*a*b*h,f)
-                                         for f in bank.frequency_hz])
-            mount_gain = np.sqrt(AIR_IMPEDANCE*root_loss*bench_efficiency/(2*math.pi))
-            if obs.specimen_dims_m:
-                u,v,_ = sorted(obs.specimen_dims_m,reverse=True)
-                thickness = min(obs.specimen_dims_m[2],obs.mass_kg/(material.density_kg_m3*u*v))
-                flex_base = thickness*material.wave_speed_m_s/math.sqrt(12*(1-material.poisson**2))
-                base_f = math.pi*flex_base*(u**-2+v**-2)/2
-                base_z = 8*material.density_kg_m3*thickness*flex_base
-                base_loss = force_per_speed**2/(base_z*(1+(base_f/bank.frequency_hz)**2))
-                base_eff = np.array([panel_radiation(material,(u,v,thickness),obs.mass_kg,f)
-                                     for f in bank.frequency_hz])
-                mount_gain = np.hypot(mount_gain,np.sqrt(AIR_IMPEDANCE*base_loss*base_eff/(2*math.pi)))
-                root_loss += base_loss
-            pickup = np.hypot(pickup,mount_gain)
+            # Both radiation paths are driven by the same modal velocity, so
+            # they add as complex pressures instead of in power.
+            body = bank.radiation_gain*kw/np.sqrt(1+kw**2)
+            mount, root_loss = _pluck_mount(obs, bank, material, length,
+                                            width, gauge)
+            pickup = body + mount
             decay = math.log(1000)/bank.rt60_s + root_loss/(2*bank.mass_kg)
         stiffness = material.youngs_pa*width*gauge**3/(4*length**3)
         clip_end = min(obs.duration_s, len(y) / float(SR))
@@ -174,7 +214,9 @@ class JointPartsMixin:
                 weights = (1-tip_work)*share + tip_work*impulse_share/impulse_share.sum()
                 pressure = np.sqrt(2*event.energy_j*weights/bank.mass_kg)*pickup
                 for w,rate,amplitude in zip(omega,decay,pressure):
-                    y[at:] += amplitude*np.sin(w*t)*np.exp(-rate*t)
+                    envelope = np.exp(-rate*t)
+                    y[at:] += envelope*(amplitude.real*np.sin(w*t)
+                                       + amplitude.imag*np.cos(w*t))
             # Independent fingertip/root release front runs even if all bending modes exceed 20 kHz.
             flex = gauge*material.wave_speed_m_s/math.sqrt(12)
             duration = max(3.0 / SR, length*width/(math.pi*flex))
