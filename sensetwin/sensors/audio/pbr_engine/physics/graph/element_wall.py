@@ -16,6 +16,7 @@ from ..modal.rail import (
 )
 from .model import ComponentModel
 from .spec import ElementSpec
+from .aperture import PresetAperture
 
 _MIN_ETA = 1.0e-5
 
@@ -69,8 +70,12 @@ def build_wall(spec: ElementSpec) -> ComponentModel:
                ** mat.eta_freq_exp)
     maps = {
         port_id: mapping[order]
-        for port_id, mapping in _port_maps(spec, drive, sign).items()
+        for port_id, mapping in _port_maps(
+            spec, drive, np.ones_like(sign)
+        ).items()
     }
+    # Canonical complex gain: old p = Re(g) a/omega - Im(g) v.
+    canonical = (-gain.imag + 1j * gain.real)[order]
     return ComponentModel(
         element_id=spec.id,
         kind="wall",
@@ -84,4 +89,5 @@ def build_wall(spec: ElementSpec) -> ComponentModel:
         labels=tuple("plate" for _ in range(count)),
         material=mat,
         total_mass_kg=geom.mass_kg,
+        aperture=PresetAperture(frequencies[order], canonical),
     )

@@ -16,6 +16,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.bodies import BodyGeometrySpec
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     box_scene,
     compile_assembly,
+    wall_scene,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph.aperture import (
     CircularPlateAperture,
@@ -96,6 +97,12 @@ def test_circular_plate_aperture_is_complex_and_finite():
     assert np.iscomplexobj(gain)
     assert abs(gain[0]) > 0.0
     assert np.all(np.isfinite(gain))
+
+
+def test_wall_bank_uses_its_complex_aperture():
+    bank = compile_assembly(wall_scene()).bank
+    assert np.iscomplexobj(bank.radiation_gain)
+    assert np.any(np.abs(bank.radiation_gain.imag) > 1.0e-12)
 
 
 def test_modal_bank_exposes_signed_complex_components():

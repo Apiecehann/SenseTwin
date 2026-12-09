@@ -70,6 +70,25 @@ class PlateAperture:
         ])
 
 
+class PresetAperture:
+    """A modal gain already evaluated by a shape-specific aperture.
+
+    A single element's assembled mode frequency equals its own modal
+    frequency, so the nearest preset row is exact. A mixed assembly that
+    needs an arbitrary-frequency projection should use a live aperture.
+    """
+
+    def __init__(self, frequencies, gains):
+        self.frequencies = np.asarray(frequencies, dtype=float)
+        self.gains = np.asarray(gains, dtype=complex)
+
+    def gain_at(self, frequency_hz: float) -> np.ndarray:
+        index = int(np.argmin(np.abs(self.frequencies - frequency_hz)))
+        out = np.zeros(len(self.gains), dtype=complex)
+        out[index] = self.gains[index]
+        return out
+
+
 class CircularPlateAperture:
     """Axisymmetric circular plate projected to the one-metre microphone.
 
