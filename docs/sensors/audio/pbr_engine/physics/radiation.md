@@ -93,9 +93,16 @@ Every pressure that belongs to one source is added as a complex number. A magnit
 | A body and its mount | phasors | the pluck's own panel and its bench path, `render/joint` |
 | Independent pore jets | power | `VolumeRadiator.puff_pa_per_n`, `math.hypot` |
 | Independent sliding mechanisms | power | `p_tang` and `p_norm`, which merge the edge and rolling paths |
-| Radiated fraction of a loss budget | energy | the slide plan's structural share and the box lid's passivity bound |
+| An interface-coupling calibration | power | the slide plan's structural share |
+| A passivity bound | power | the box lid's Cauchy–Schwarz scale |
 
 The sliding texture and the pore jet are random processes: a roughness patch and a pore exhaust have no phase to carry, so their contributions are calibrated as powers at the same one-metre reference. A passivity bound is also phase-free by construction. Every other sum in the plan compilers is complex.
+
+### The slide share is a coupling calibration, not a gain
+
+The slide plan's structural share comes from `panel_radiation`, which is not a second radiation model for the receiver's modes. It answers a different question: how much of the interface work reaches the radiating face at all. The receiver's modal pressure already uses the bank's complex gain, and its RT60 already includes that gain's radiation loss.
+
+Reading the modal damping ratio \(R_{\mathrm{rad}}/(R_{\mathrm{rad}}+R_{\mathrm{struct}})\) in place of the coupling efficiency therefore corrects nothing. On the guided-slide cases it is ten to twenty times larger, which lifts the calibrated pressure by about \(3.6\) and spends up to `18.5%` of the friction credit as sound where the previous calibration spent about `1%`. The two quantities are different, so the share stays on its own calibration.
 
 ### The doubled bench
 
@@ -132,8 +139,6 @@ The bench's own modal gain still comes from the legacy area-efficiency estimate,
 | `air_volume` (sealed cavity) | graph | no radiating surface; gain is exactly zero |
 
 `tests/sensors/pbr_engine/test_radiation_coverage.py` pins the element table: a new element either gets an aperture or is added to the documented fallback list. The panel-body row is pinned by `test_radiation_math.py`, which compares a compiled panel bank with an independent Rayleigh quadrature. `test_radiation_surfaces.py` does the same for a cylinder wall and a cap, and pins the on-axis ring null that sets the cap's receiver direction. `test_air_radiation.py` pins the open mouth as a piston at the pipe's own quarter-wave frequency.
-
-The slide plan's structural share uses `panel_radiation`, an area-efficiency estimate for how much flexural energy a face loses into air. It decides the split between texture and body pressure; it does not set a modal pressure, so it is not part of the modal radiation sum. It is the next family to move onto the aperture.
 
 ## Boundaries and failure modes
 
