@@ -7,29 +7,53 @@ shape names and their numeric conventions.
 from __future__ import annotations
 
 import math
+from typing import NamedTuple
 
 from ...material.si.catalog import resolve_si_material
 from .plate_profile import PlateProfile
 from .spec import AssemblySpec, ElementSpec, JunctionSpec, PortSpec
 
 
-def _plate_edge(support: str) -> str:
-    if support in {"fixed_static", "edge_clamped"}:
-        return "clamped"
-    if support in {"free", "table_resting"}:
-        return "free"
-    raise ValueError(f"flat_plate support {support!r} is not supported")
+class _PlateSupport(NamedTuple):
+    """How a body boundary holds a plate: its edge and the foot loss."""
+
+    edge: str
+    loss: str
 
 
-def _plate_boundary_eta(mat, dims, thickness: float,
-                        support: str) -> float:
-    if support == "free":
-        return 0.0
-    if support in {"table_resting", "edge_clamped"}:
+_PLATE_SUPPORT = {
+    "free": _PlateSupport("free", "none"),
+    "nested_in_vessel": _PlateSupport("free", "none"),
+    "table_resting": _PlateSupport("free", "resting"),
+    "edge_clamped": _PlateSupport("clamped", "resting"),
+    "fixed_static": _PlateSupport("clamped", "gauge"),
+    "wire_rack": _PlateSupport("free", "gauge"),
+    "rail_supported": _PlateSupport("free", "gauge"),
+}
+
+
+def _plate_support(support: str) -> _PlateSupport:
+    """The edge and foot loss a body boundary means to a plate.
+
+    The legacy loss stage is the source: a resting or clamped foot adds the
+    material loss, a gauge-held boundary adds the thickness share, and a free
+    or nested boundary adds nothing. The edge follows the legacy clamp test,
+    which holds only a fixed or clamped boundary to a clamped edge.
+    """
+    try:
+        return _PLATE_SUPPORT[support]
+    except KeyError:
+        raise ValueError(
+            f"flat_plate support {support!r} is not supported"
+        ) from None
+
+
+def _plate_boundary_eta(mat, dims, thickness: float, loss: str) -> float:
+    if loss == "resting":
         return mat.loss_factor_eta + 0.004
-    if support == "fixed_static":
+    if loss == "gauge":
         return min(0.15, thickness / max(dims[0], dims[1]))
-    raise ValueError(f"flat_plate support {support!r} is not supported")
+    return 0.0
 
 
 def flat_plate_scene(material: str = "hardwood",
@@ -46,8 +70,9 @@ def flat_plate_scene(material: str = "hardwood",
     mat = resolve_si_material(material)
     thickness = thickness_m or dims_m[2]
     body_mass = mat.density_kg_m3 * dims_m[0] * dims_m[1] * thickness
-    edge = _plate_edge(support)
-    boundary_eta = _plate_boundary_eta(mat, dims_m, thickness, support)
+    support_rule = _plate_support(support)
+    boundary_eta = _plate_boundary_eta(
+        mat, dims_m, thickness, support_rule.loss)
     scale = 1.0 if support == "free" else structural_damping_scale
     profile = PlateProfile(
         boundary_eta=boundary_eta,
@@ -63,7 +88,7 @@ def flat_plate_scene(material: str = "hardwood",
         for index, point in enumerate(points)
     )
     element = ElementSpec(
-        "plate", "plate", material, dims_m, boundary=edge,
+        "plate", "plate", material, dims_m, boundary=support_rule.edge,
         thickness_m=thickness, ports=ports, max_modes=max_modes,
         profile=profile,
     )
@@ -76,7 +101,8 @@ def flat_plate_scene(material: str = "hardwood",
 def _table_profile(mat, dims, thickness: float, support: str,
                    structural_damping_scale: float,
                    body_mass: float) -> PlateProfile:
-    boundary_eta = _plate_boundary_eta(mat, dims, thickness, support)
+    support_rule = _plate_support(support)
+    boundary_eta = _plate_boundary_eta(mat, dims, thickness, support_rule.loss)
     scale = 1.0 if support == "free" else structural_damping_scale
     return PlateProfile(
         boundary_eta=boundary_eta,

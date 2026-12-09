@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE
+from sensetwin.sensors.audio.pbr_engine.core.shapes import SUPPORT_BOUNDARIES
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
 )
@@ -61,6 +62,9 @@ def _event():
     ("table_resting", False),
     ("fixed_static", True),
     ("edge_clamped", True),
+    ("wire_rack", False),
+    ("rail_supported", False),
+    ("nested_in_vessel", False),
 ])
 def test_flat_plate_scene_keeps_legacy_modes_and_ports(support, resolved):
     """The graph plate keeps the legacy frequencies and port normalization.
@@ -131,6 +135,22 @@ def test_flat_plate_scene_damping_is_structural_plus_the_aperture():
     np.testing.assert_allclose(
         bank.loss_eta - radiated, structural, rtol=1.0e-12, atol=1.0e-14
     )
+
+
+def test_every_body_boundary_has_a_plate_rule():
+    """The plate template accepts the whole boundary vocabulary of a body."""
+    for support in sorted(SUPPORT_BOUNDARIES):
+        spec = flat_plate_scene(
+            material="steel", dims_m=(_A, _B, _T), thickness_m=_T,
+            support=support,
+        )
+        assert spec.elements[0].boundary in {"clamped", "free"}
+        assert compile_assembly(spec).bank.frequency_hz.size > 0
+
+
+def test_flat_plate_scene_rejects_an_unknown_boundary():
+    with pytest.raises(ValueError, match="not supported"):
+        flat_plate_scene(support="floating")
 
 
 def test_flat_plate_scene_is_one_plate_node():

@@ -30,6 +30,16 @@ An `AssemblySpec` describes one object. Its elements are permanently joined: a p
 
 The framework's `plate` element knows none of these as a shape; it applies the profile to its Kirchhoff modes. Radiation is not a profile choice: every plate radiates through the coherent aperture, and the scene profile never rescales the radiated pressure. The resulting bank uses unit modal mass, and its pickups and gains are scaled so the existing kernels see the same physical products as the legacy bank. The parity test compares rendered pressure, not bank field names.
 
+A body names its support with one boundary from the shape vocabulary, and the plate template turns every name into an edge and a foot loss. The classification is the legacy loss stage's, so a body the legacy compiler accepted reaches its parity test as the same plate.
+
+| boundary | edge | foot loss |
+|---|---|---|
+| `free`, `nested_in_vessel` | free | none |
+| `table_resting` | free | material loss |
+| `edge_clamped` | clamped | material loss |
+| `fixed_static` | clamped | thickness share of the gauge |
+| `rail_supported`, `wire_rack` | free | thickness share of the gauge |
+
 ## Flat table
 
 The table is an object like the others, and `table_scene` builds its graph.
@@ -225,6 +235,13 @@ compiler routes a body to the graph exactly when its rule is listed there, so
 each family moves in one commit and its legacy branch is deleted rather than
 shadowed. Every rule exists from the first commit, so no shape bucket can be
 forgotten when the legacy chain is finally removed.
+
+A rule reads the whole body description, not the shape alone: the rail rule
+fires only for a `rail_supported` boundary with a resolved contact, which is
+why it sits before the plate rule. The plate rule then accepts every other
+boundary in the vocabulary and maps it to the legacy edge and foot loss, so a
+plate template needs no boundary of its own and a body cannot fall through the
+table because of the surface it rests on.
 
 ## Migration rule
 
