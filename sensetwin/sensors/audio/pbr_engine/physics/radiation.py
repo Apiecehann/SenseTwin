@@ -6,12 +6,13 @@ import math
 import numpy as np
 
 from ..core.constants import C_AIR, PI, RHO_AIR
-
-
-def _quadrature_order(span_m: float, max_hz: float) -> int:
-    """Gauss order that resolves the retarded phase across the plate."""
-    k_span = 2.0 * PI * max_hz * span_m / C_AIR
-    return int(min(64, max(12, math.ceil(k_span / PI) + 8)))
+from .radiation_grids import (  # noqa: F401  (re-exported for callers)
+    _quadrature_order,
+    cylinder_surface,
+    sphere_surface,
+    spherical_cap_surface,
+    tube_mouths,
+)
 
 
 _ON_AXIS = np.array([0.0, 0.0, 1.0])
@@ -21,7 +22,20 @@ _ON_AXIS = np.array([0.0, 0.0, 1.0])
 # same g then gives R_rad = 4 pi |g|^2 / Z0 for the power crossing the 1 m
 # sphere, so pressure and damping stay one operator.
 _FREE_FIELD = 0.5
+# One side at the face plane. A face with a known back adds one entry per
+# side, so a face without one keeps exactly the arithmetic it had.
+_ONE_SIDE = ((0.0, 1.0),)
 
+
+def _kernel(z_positions, weights, distances, frequency_hz) -> np.ndarray:
+    """Sum of the retarded kernels over a face's sides, one vector per node."""
+    k = 2.0 * PI * float(frequency_hz) / C_AIR
+    total = None
+    for (_, weight), distance in zip(z_positions, distances):
+        term = weight * weights * np.exp(
+            -1j * k * (distance - 1.0)) / distance
+        total = term if total is None else total + term
+    return np.zeros(np.shape(weights), dtype=complex) if total is None else total
 
 
 class PlateAperture:
@@ -36,23 +50,32 @@ class PlateAperture:
     The receiver defaults to one metre along the plate normal. A face whose
     symmetric modes must not cancel moves it off axis, which is why the
     distance is measured from the receiver rather than from ``(0, 0, 1)``.
+
+    ``sides`` lists the planes the face radiates from as ``(z_m, weight)``.
+    The default is the face itself; a thin face adds its back side, whose
+    opposite normal is carried by a negative weight.
     """
 
     def __init__(self, dims_m, rows, shape, normal_sign: float = 1.0,
-                 receiver=(0.0, 0.0, 1.0)):
+                 receiver=(0.0, 0.0, 1.0), sides=_ONE_SIDE):
         self.dims_m = tuple(float(value) for value in dims_m)
         self.rows = tuple(rows)
         self.shape = shape
         self.normal_sign = float(normal_sign)
         self.receiver = np.asarray(receiver, dtype=float)
+        self.sides = tuple(sides)
         self._grid = self._make_grid()
 
-    def _distance(self, points):
-        """Distance from the receiver to every surface point."""
+    def _distances(self, z_m: float) -> np.ndarray:
+        """Distance from the receiver to every surface point on one side."""
+        points, _ = self._grid
         if np.array_equal(self.receiver, _ON_AXIS):
             # Keep the on-axis expression exact for the existing scenes.
-            return np.sqrt(1.0 + points[:, 0] ** 2 + points[:, 1] ** 2)
-        offset = points - self.receiver
+            return np.sqrt((1.0 - z_m) ** 2
+                           + points[:, 0] ** 2 + points[:, 1] ** 2)
+        shifted = points.copy()
+        shifted[:, 2] += z_m
+        offset = shifted - self.receiver
         return np.sqrt(np.sum(offset * offset, axis=1))
 
     def _make_grid(self):
@@ -71,13 +94,14 @@ class PlateAperture:
             yy.ravel(),
             np.zeros(xx.size),
         ))
-        return points, area_weight, self._distance(points)
+        return points, area_weight
 
     def gain_at(self, frequency_hz: float) -> np.ndarray:
         """Complex gain of every coordinate at one frequency."""
-        points, weights, distance = self._grid
-        k = 2.0 * PI * float(frequency_hz) / C_AIR
-        kernel = weights * np.exp(-1j * k * (distance - 1.0)) / distance
+        points, area_weight = self._grid
+        kernel = _kernel(self.sides, area_weight,
+                         [self._distances(z_m) for z_m, _ in self.sides],
+                         frequency_hz)
         out = np.empty(len(self.rows), dtype=complex)
         for index, (m, n, _, mass) in enumerate(self.rows):
             shape = self.shape(points, int(m), int(n))
@@ -120,10 +144,11 @@ class CircularPlateAperture:
     ``(index, radius_ratio)`` to the mass-normalized mode shape.
     """
 
-    def __init__(self, radius_m, rows, shape):
+    def __init__(self, radius_m, rows, shape, sides=_ONE_SIDE):
         self.radius_m = float(radius_m)
         self.rows = tuple(rows)
         self.shape = shape
+        self.sides = tuple(sides)
         self._grid = self._make_grid()
 
     def _make_grid(self):
@@ -142,10 +167,17 @@ class CircularPlateAperture:
         weight = (radius * radial_weight)[:, None] * angular_weight
         return ratio, xx, yy, distance, weight
 
+    def _distances(self, z_m: float) -> np.ndarray:
+        ratio, xx, yy, distance, weight = self._grid
+        if z_m == 0.0:
+            return distance
+        return np.sqrt((1.0 - z_m) ** 2 + xx ** 2 + yy ** 2)
+
     def gain_at(self, frequency_hz: float) -> np.ndarray:
         ratio, xx, yy, distance, weight = self._grid
-        k = 2.0 * PI * float(frequency_hz) / C_AIR
-        kernel = weight * np.exp(-1j * k * (distance - 1.0)) / distance
+        kernel = _kernel(self.sides, weight,
+                         [self._distances(z_m) for z_m, _ in self.sides],
+                         frequency_hz)
         out = np.empty(len(self.rows), dtype=complex)
         for index, (_, mass) in enumerate(self.rows):
             values = np.asarray([
@@ -177,19 +209,24 @@ class SurfaceAperture:
     """
 
     def __init__(self, points, weights, rows, shape,
-                 receiver=(0.0, 0.0, 1.0)):
+                 receiver=(0.0, 0.0, 1.0), sides=_ONE_SIDE):
         self.points = np.asarray(points, dtype=float)
         self.weights = np.asarray(weights, dtype=float)
         self.rows = tuple(rows)
         self.shape = shape
         self.receiver = np.asarray(receiver, dtype=float)
-        offset = self.points - self.receiver
-        self._distance = np.sqrt(np.sum(offset * offset, axis=1))
+        self.sides = tuple(sides)
+
+    def _distances(self, z_m: float) -> np.ndarray:
+        shifted = self.points.copy()
+        shifted[:, 2] += z_m
+        offset = shifted - self.receiver
+        return np.sqrt(np.sum(offset * offset, axis=1))
 
     def _kernel(self, frequency_hz: float) -> np.ndarray:
-        k = 2.0 * PI * float(frequency_hz) / C_AIR
-        return (self.weights * np.exp(-1j * k * (self._distance - 1.0))
-                / self._distance)
+        return _kernel(self.sides, self.weights,
+                       [self._distances(z_m) for z_m, _ in self.sides],
+                       frequency_hz)
 
     def gain_at(self, frequency_hz: float) -> np.ndarray:
         """Complex gain of every coordinate at one frequency."""
@@ -207,91 +244,3 @@ class SurfaceAperture:
             self.gain_at(float(row[0]))[index]
             for index, row in enumerate(self.rows)
         ])
-
-
-def cylinder_surface(radius_m: float, height_m: float,
-                     max_hz: float) -> tuple[np.ndarray, np.ndarray]:
-    """Gauss-Legendre nodes on an open cylinder's lateral surface."""
-    order = _quadrature_order(max(2.0 * PI * radius_m, height_m), max_hz)
-    nodes, weights = np.polynomial.legendre.leggauss(order)
-    count = max(16, 2 * order)
-    theta = 2.0 * PI * (np.arange(count) + 0.5) / count
-    z = (nodes + 1.0) * height_m / 2.0
-    cos_t = np.broadcast_to(np.cos(theta)[:, None], (count, order))
-    sin_t = np.broadcast_to(np.sin(theta)[:, None], (count, order))
-    zz = np.broadcast_to(z[None, :], (count, order))
-    points = np.column_stack((
-        (radius_m * cos_t).ravel(),
-        (radius_m * sin_t).ravel(),
-        zz.ravel(),
-    ))
-    weight = np.outer(np.full(count, 2.0 * PI / count),
-                      weights * height_m / 2.0).ravel()
-    return points, weight * radius_m
-
-
-def spherical_cap_surface(radius_m: float, height_m: float,
-                          max_hz: float) -> tuple[np.ndarray, np.ndarray]:
-    """Gauss-Legendre nodes on a spherical cap between its apex and lip."""
-    cap = (radius_m ** 2 + height_m ** 2) / (2.0 * height_m)
-    lip = 2.0 * math.atan(height_m / radius_m)
-    order = _quadrature_order(2.0 * cap * math.sin(lip), max_hz)
-    nodes, weights = np.polynomial.legendre.leggauss(order)
-    count = max(16, 2 * order)
-    phi = (nodes + 1.0) * lip / 2.0
-    theta = 2.0 * PI * (np.arange(count) + 0.5) / count
-    sin_phi = np.sin(phi)
-    xx = cap * np.outer(np.cos(theta), sin_phi)
-    yy = cap * np.outer(np.sin(theta), sin_phi)
-    zz = np.broadcast_to(cap * (1.0 - np.cos(phi)), (count, order))
-    points = np.column_stack((xx.ravel(), yy.ravel(), zz.ravel()))
-    radial = weights * lip / 2.0 * cap ** 2 * sin_phi
-    weight = np.outer(np.full(count, 2.0 * PI / count), radial).ravel()
-    return points, weight
-
-
-def sphere_surface(radius_m: float,
-                   max_hz: float) -> tuple[np.ndarray, np.ndarray]:
-    """Gauss nodes on a full sphere, weighted by its surface area."""
-    order = _quadrature_order(2.0 * PI * radius_m, max_hz)
-    nodes, weights = np.polynomial.legendre.leggauss(order)
-    count = max(16, 2 * order)
-    theta = np.arccos(nodes)
-    phi = 2.0 * PI * (np.arange(count) + 0.5) / count
-    sin_theta = np.sin(theta)
-    xx = radius_m * np.outer(sin_theta, np.cos(phi))
-    yy = radius_m * np.outer(sin_theta, np.sin(phi))
-    zz = np.broadcast_to(radius_m * np.cos(theta)[:, None], (order, count))
-    points = np.column_stack((xx.ravel(), yy.ravel(), zz.ravel()))
-    weight = ((weights * radius_m ** 2)[:, None]
-              * np.full(count, 2.0 * PI / count))
-    return points, weight.ravel()
-
-
-def tube_mouths(length_m: float, width_m: float, height_m: float,
-                max_hz: float,
-                mouths=(-1.0, 1.0)) -> tuple[np.ndarray, np.ndarray]:
-    """Gauss-Legendre nodes on a rectangular tube's two mouths.
-
-    The weights integrate to ``mouths[0]`` on the -x face and ``mouths[1]``
-    on the +x face, each face normalized by its area. A shape of one then
-    describes unit volume velocity at a mouth, with positive flow leaving
-    the +x face: a free plug takes ``(-1, 1)`` and cancels into a dipole, a
-    port-fed neck takes ``(0, 1)`` and radiates as a monopole from its open
-    end.
-    """
-    area = width_m * height_m
-    order = _quadrature_order(max(width_m, height_m), max_hz)
-    nodes, weights = np.polynomial.legendre.leggauss(order)
-    yy, zz = np.meshgrid(nodes * width_m / 2.0, nodes * height_m / 2.0,
-                         indexing="ij")
-    cell = np.outer(weights * width_m / 2.0,
-                    weights * height_m / 2.0).ravel()
-    points = []
-    signs = []
-    for offset, mouth in zip((0.0, length_m), mouths):
-        points.append(np.column_stack((
-            np.full(yy.size, offset), yy.ravel(), zz.ravel(),
-        )))
-        signs.append(np.full(yy.size, float(mouth) / area))
-    return np.vstack(points), np.concatenate(signs) * np.tile(cell, 2)

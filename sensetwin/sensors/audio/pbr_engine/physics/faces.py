@@ -10,6 +10,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from .sided_kernel import BLOCKED, BackSide
+
 ON_AXIS = (0.0, 0.0, 1.0)
 # A bench is listened to off its normal: every symmetric lobe cancels on the
 # axis, so an on-axis receiver would drop every even bench mode.
@@ -30,12 +32,13 @@ class Face:
     boundary: str = ""
     basis: str = ""
     axis: int = 0
+    back: BackSide | None = None
 
     @property
     def surface(self) -> tuple:
         """The part of a face that several modes can share."""
         return (self.kind, self.dims, self.receiver,
-                self.boundary, self.basis, self.axis)
+                self.boundary, self.basis, self.axis, self.back)
 
 
 def _order(order) -> tuple[int, ...]:
@@ -45,9 +48,20 @@ def _order(order) -> tuple[int, ...]:
     return (int(order),)
 
 
-def panel(dims, order=(), boundary="supported", receiver=ON_AXIS):
+def back_free(thickness_m):
+    """A thin face whose second side radiates into open air."""
+    return BackSide(float(thickness_m), "free")
+
+
+def back_blocked(thickness_m, fraction=1.0):
+    """A thin face whose second side rests on a rigid plane."""
+    return BackSide(float(thickness_m), BLOCKED, float(fraction))
+
+
+def panel(dims, order=(), boundary="supported", receiver=ON_AXIS, back=None):
     """A rectangular plate or tabletop mode."""
-    return Face("panel", tuple(dims), receiver, _order(order), boundary)
+    return Face("panel", tuple(dims), receiver, _order(order), boundary,
+                back=back)
 
 
 def piston(dims, receiver=ON_AXIS):
@@ -103,14 +117,16 @@ def cosine_rod(length, diameter, order=()):
     return Face("cosine_rod", (length, diameter), ON_AXIS, _order(order))
 
 
-def cosine_tread(length, width, order=()):
+def cosine_tread(length, width, order=(), back=None):
     """A thick plate's tread bending envelope."""
-    return Face("cosine_tread", (length, width), ON_AXIS, _order(order))
+    return Face("cosine_tread", (length, width), ON_AXIS, _order(order),
+                back=back)
 
 
-def block(dims, basis="bend", order=()):
+def block(dims, basis="bend", order=(), back=None):
     """A block face: a bending cosine, an axial pair or a torsion warp."""
-    return Face("block", tuple(dims), ON_AXIS, _order(order), basis=basis)
+    return Face("block", tuple(dims), ON_AXIS, _order(order), basis=basis,
+                back=back)
 
 
 def torsion(dims, axis):

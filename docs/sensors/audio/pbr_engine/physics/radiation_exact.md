@@ -13,6 +13,7 @@ flowchart TD
   end
   subgraph OP["one radiation operator A1"]
     S["surface normal velocity<br/>or volume velocity"]
+    E["second side<br/>+ its environment"]
     A["Rayleigh integral<br/>g = rho0 f integral phi exp(-jk(R-1))/R dS"]
     P["1 m pressure<br/>p = Re g v + Im g a / omega"]
   end
@@ -38,11 +39,11 @@ The engine therefore uses one model for every voice, not one model per family or
 
 1. **One pressure operator.** Every one-metre pressure is
    \(p=\operatorname{Re}(g)v+\operatorname{Im}(g)a/\omega\) with
-   \(g=\tfrac{\rho_0 f}{4\pi}\int_S\phi\,e^{-jk(R-1)}/R\,dS\), evaluated on the true radiating surface with the face's receiver direction.
+   \(g=\tfrac{\rho_0 f}{4\pi}\int_S\phi\,e^{-jk(R-1)}/R\,dS\), evaluated on the true radiating surface with the face's receiver direction and, where the face has a second side, on that side at its own retarded distance.
 2. **One modal normalization.** Modes are unit-mass; the legacy bank stores physical inertia and scales the aperture value by \(\sqrt m\). No family renormalizes its own gain.
 3. **One source convention.** A contact is a force on the surface, friction is a tangential force, and a fluid, pore or granular event is a volume or surface normal velocity. Source amplitudes are physical (N, N·s, m³/s), never a fitted pressure.
-4. **One loss derivation.** \(R_{\mathrm{rad}}=4\pi\lvert g\rvert^2/Z_0\), the power crossing the one-metre sphere of the same free-field \(g\), and \(\eta=\eta_{\mathrm{struct}}+R_{\mathrm{rad}}/(2\pi f m)\). There is no second radiated-share normalization.
-5. **One receiver convention.** One metre, free field, direction defined by the face. There is no per-path solid angle, interference or focusing factor.
+4. **One loss derivation.** \(R_{\mathrm{rad}}=4\pi\,\overline{\lvert g\rvert^2}/Z_0\), the solid-angle mean of the same \(g\) taken in the far field, with \(\eta=\eta_{\mathrm{struct}}+R_{\mathrm{rad}}/(2\pi f m)\). A one-sided face has no direction set, so its mean is its receiving value squared. There is no second radiated-share normalization.
+5. **One receiver convention.** One metre, free field, direction defined by the face. A side's environment is a boundary condition of that face — a rigid plane in contact images it, a cavity suppresses it — not a per-path gain or solid-angle factor.
 6. **One unit conversion.** `GLOBAL_MIC_GAIN` converts pascal at the one-metre microphone to digital full scale. It is the only free level, and every voice shares it.
 
 A measured material property, a measured source spectrum, a measured boundary condition and a single global calibration of the conversion are inputs to this model, not alternative models. A number that rescales a predicted pressure until it matches a recording is a second assumption and is removed.
@@ -64,8 +65,9 @@ A measured material property, a measured source spectrum, a measured boundary co
 | S2 (done) | Contact, direct wave, volume sources, slide and joint sources are expressed as physical sources through the same operator. The slide edge/rolling share, the joint mount, the joint mechanism, the granular bed, the patch and the captive paths all read the receiver aperture on the one free-field 4 pi scale. | The direct, pore and skin field names are physical amplitudes, not fitted gains. Fluid voice gains are the S3 target. |
 | S3 (landed) | Fluid, granular and soft sources keep their statistical nature: pore jets, fluid shear/bubble streams, granular beds and fracture cascades are registered phase-free sources at the same one-metre receiver. | These sources cannot be resolved from Navier-Stokes or contact equations, so they are a statistical class, like a porous layer, not a second radiation model. |
 | S4 (landed) | `golden_v4.npz` is recorded from the unified surface paths and verified by the independent face quadratics, cross-path tests and the v3 movement ledger. | The golden validates the one formula; the fluid/granular statistical sources are outside the ten canaries. |
+| S5 (landed) | A thin face carries a second side and one environment per side; the kernel sums the sides, the power is a solid-angle mean in the far field, and a face without a back keeps its exact arithmetic. A compiled face states an environment only where the scene fixes it: an enclosed panel states the cavity behind it, and a resting face keeps the one-sided value until a scene names the supporting surface. | The operator can express the \(2\pi\) image and the free dipole without a global constant; the assignment itself is a scene statement, not a geometric inference. |
 
-The solid angle is part of the operator, not a calibration. A face that is not mounted in an infinite rigid plane radiates into full space, so its one-metre pressure is the \(4\pi\) integral; the \(2\pi\) Rayleigh form is the half-space special case for a baffled piston and nothing in this engine is an infinite baffle. Using \(2\pi\) pressure with \(4\pi\lvert g\rvert^2/Z_0\) damping was the one place where the operator was not self-consistent.
+The solid angle is part of the operator, not a calibration. A face that is not mounted in an infinite rigid plane radiates into full space, so its one-metre pressure is the \(4\pi\) integral; the \(2\pi\) Rayleigh form is the half-space special case, which the `blocked` environment now states explicitly as an image source. Using \(2\pi\) pressure with \(4\pi\lvert g\rvert^2/Z_0\) damping was the one place where the operator was not self-consistent; the environment resolves it per side instead of per engine.
 
 A resolved surface that cannot be given a defensible physical shape is modelled as a physical basis or source, or removed; it is not kept as an independent magnitude with a unit phase. A phase-free process is registered in `STATISTICAL_SOURCES` with its reason instead of being forced into a per-event model the engine cannot solve.
 
@@ -80,6 +82,7 @@ Formula validation does not rely on the golden alone. Each face family has an in
 - `physics/assumption_audit.py` — the allowed inputs, the removed second assumptions and the statistical-source registry.
 - `tests/sensors/pbr_engine/test_single_assumption.py` — the guard and the single registered conversion.
 - `tests/sensors/pbr_engine/test_body_gains.py` — a compiled bank against an independent quadrature for every face family.
+- `tests/sensors/pbr_engine/test_two_sided_radiation.py` — the second side, the environments, the solid-angle weights and the far-field power.
 - `scripts/acoustic_shift.py` — per-canary peak, RMS and centroid movement before a re-record.
 - `scripts/acoustic_golden.py` — record or check the canary baseline.
 

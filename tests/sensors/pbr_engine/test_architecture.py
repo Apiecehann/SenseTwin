@@ -288,13 +288,16 @@ def test_import_breadth_budget():
     budgets = {
         # The shared face vocabulary and its shape module are reachable
         # through the slide package, which the soft kernels import for
-        # panel_radiation.
-        "render.soft": 56,
+        # panel_radiation. The two-sided operator adds three modules inside
+        # physics: the surface grids, the side/environment vocabulary and the
+        # environment each built face states.
+        "render.soft": 59,
         "extraction.granular.solver": 40,
         # The plan orchestrator reaches contact law, radiation and assembly
         # steps. The one-assumption migration adds the face value, aperture
-        # and body gain modules to that path.
-        "physics.impact.plan": 47,
+        # and body gain modules to that path, and the two-sided operator the
+        # surface-grid, side/environment and face-environment modules.
+        "physics.impact.plan": 50,
         "evidence.apply": 30,
     }
     observed = {module: _import_breadth(module) for module in budgets}

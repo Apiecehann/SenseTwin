@@ -5,13 +5,15 @@ One-sentence responsibility: define the one complex radiation gain a modal bank 
 ```mermaid
 flowchart LR
   S[radiating surface · mode shape] --> A[physics/radiation.py<br/>Rayleigh aperture]
+  E[physics/sided_kernel.py<br/>second side · environment] --> A
   A --> C[complex g per coordinate]
   C --> G[graph assemble<br/>Σ φ_im g_i]
   C --> P[panel bodies<br/>g_i · √m_i]
   G --> B[ModalBank.radiation_gain]
   P --> B
   B --> R[Re g · velocity + Im g · acceleration/omega]
-  B --> D[R = 4π|g|²/Z0 → eta → RT60]
+  A --> W[solid-angle mean of |g|²]
+  W --> D[R_rad = 4π·mean/Z0 → eta → RT60]
 ```
 
 ## One complex value per mode
@@ -43,6 +45,23 @@ The mode shape itself lives in `modal/shapes.py` (panel, beam, disk and one-dime
 
 Which surface a mode radiates from is stated once in `physics/faces.py`: a face is a kind, a geometry, a one-metre receiver and the mode index on it, and it builds one aperture. The receiver conventions therefore live in the same place as the faces that use them — a wall is listened to broadside at mid-height, a cap off its axis, and a bench off its normal. `PlateAperture` measures the retarded distance from the receiver, so an off-axis face is a configuration of the same integral rather than a second aperture.
 
+## The second side and its environment
+
+A thin face is one surface with two sides. `physics/sided_kernel.py` names the second side — its thickness and the environment behind it — and the aperture integrates each side at its own retarded distance with its own weight:
+
+| environment | sides | power directions | one-metre pressure | compact limit |
+|---|---|---|---|---|
+| `free` | front \(+1\), back \(-1\) | full sphere | \(\tfrac12(g_f-g_b)\) | dipole, \(\propto k h\) |
+| `blocked(f)` | front \(1+f\), back \(-(1-f)\) | front half-space, doubled | front only | \(f=1\): the \(2\pi\) baffled value |
+| `cavity` | none | none | zero | the assembly's fluid junction owns it |
+| no back | front only | full sphere | \(\tfrac12 g_f\) | the one-sided free field |
+
+The weights are relative and the one free-field constant still multiplies the sum, so a face without a back keeps its exact arithmetic. The environment is a boundary condition of the same integral, not a second gain: a `blocked` back doubles the front because the rigid plane images the source, while a `free` back carries the opposite normal, so two nearly coincident sides cancel to a dipole whose strength grows linearly with the thickness.
+
+The body compiler states an environment only where the scene fixes it. A closed box's panels state the cavity behind them, which is the one-sided value they already had. A resting face states none, because the observation does not say what holds it up: the two candidates for a bench top differ by up to 50 dB, and doubling a resting panel nulls a joint's mount against the body it radiates through. That assignment waits for a scene that names the supporting surface.
+
+The power that sets the modal damping is the same aperture over a solid angle, not the receiving pressure squared. A free plate's one-metre pressure is its near field below a few tens of hertz, where the reactive dipole term is far larger than the radiated one, so the power is the solid-angle mean of \(\lvert g\rvert^2\) taken beyond the face's Rayleigh distance. A `blocked` face averages over the half-space it radiates into, and a face without a back reports its receiving value squared, which is the single value it always had.
+
 ## Body families
 
 Every body family now radiates through the one aperture. The two compilers differ only in how a modal mass is stored:
@@ -60,7 +79,7 @@ A family whose surface is not a panel still names its face: a block's bending mo
 
 The box lid, pad, porous layer, elastomer skin and pore breath are volume sources rather than modal faces, so they state their own moving area and force transfer. They use the same one-metre free-field \(4\pi\) scale as the aperture. The bending-front pressure keeps its first-lobe geometric integral, which is a reduced description of the same outgoing wave rather than an independent level calibration.
 
-The solid angle is physical, not a per-path factor. \(4\pi\) is the full-space Green's function, the correct one for a free-standing surface; \(2\pi\) is the half-space form for a piston mounted in an infinite rigid baffle, and nothing in this engine is an infinite baffle. The aperture, the volume sources and the radiation resistance therefore all use \(4\pi\): with the same \(g\), \(R_{\mathrm{rad}}=4\pi\lvert g\rvert^2/Z_0\) is the power crossing the one-metre sphere, so pressure and damping are two uses of one number.
+The solid angle is physical, not a per-path factor. \(4\pi\) is the full-space Green's function, the correct one for a free-standing surface; \(2\pi\) is the half-space form for a piston mounted in an infinite rigid baffle, which is exactly the `blocked` environment: the image doubles the front pressure. A free-field face therefore uses \(4\pi\), and its \(R_{\mathrm{rad}}\) is the power crossing the one-metre sphere of the same \(g\).
 
 The audit now tracks only removed second assumptions; the remaining free numbers are measured inputs or the one conversion. The direct, pore, skin and slide pressure fields are physical source amplitudes under the one scale, not fitted pressure gains.
 
@@ -95,13 +114,13 @@ g_m=\sum_i \phi_{im}g_i(\omega_m).
 A single panel therefore keeps one gain per mode; a multi-panel assembly can cancel or reinforce. The radiation damping is derived from the same value,
 
 \[
-R_{\mathrm{rad},m}=4\pi\lvert g_m\rvert^2/Z_0,
+R_{\mathrm{rad},m}=4\pi\,\overline{\lvert g_m\rvert^2}/Z_0,
 \qquad
 \eta_m=\eta_{\mathrm{struct},m}
 +\frac{R_{\mathrm{rad},m}}{2\pi f_m m_m},
 \]
 
-so the radiated share can never exceed the modal damping budget. The aperture's absolute scale is pinned by the piston limit and the rendered regression.
+where the bar is the solid-angle mean over the directions the face radiates into, taken in the far field. A face without a back has no direction set, so the mean is its receiving value squared and the relation is the one it always had. The radiated share can never exceed the modal damping budget.
 
 ## Adding radiated pressures
 
@@ -163,13 +182,18 @@ The mount's level is now the bench or base bank's own aperture efficiency, and i
 | `porous`, `layer` | graph | fallback (graph path) |
 | `air_volume` (sealed cavity) | graph | no radiating surface; gain is exactly zero |
 
-`tests/sensors/pbr_engine/test_radiation_coverage.py` pins the graph element table: a new element either gets an aperture or is added to the documented fallback list. The body-family rows are pinned by `test_body_gains.py`, which compares a compiled bank with an independent Rayleigh quadrature. `test_radiation_surfaces.py` does the same for a cylinder wall and a cap, and pins the on-axis ring null that sets the cap's receiver direction. `test_air_radiation.py` pins the open mouth as a piston at the pipe's own quarter-wave frequency.
+`tests/sensors/pbr_engine/test_radiation_coverage.py` pins the graph element table: a new element either gets an aperture or is added to the documented fallback list. The body-family rows are pinned by `test_body_gains.py`, which compares a compiled bank with an independent Rayleigh quadrature. `test_radiation_surfaces.py` does the same for a cylinder wall and a cap, and pins the on-axis ring null that sets the cap's receiver direction. `test_air_radiation.py` pins the open mouth as a piston at the pipe's own quarter-wave frequency. `test_two_sided_radiation.py` pins the second side: both planes against a dense quadrature, the blocked image, the linear-in-thickness cancellation, the solid-angle weights and the far-field power.
+
+`panel`, `block` and `cosine_tread` are the face kinds that can carry a second side. Every other kind either integrates its whole closed boundary (a wall, a cap, a sphere), already states both of its faces (a piston pair, a disk pair) or has no known back. Asking a kind without a second side for one raises instead of silently dropping it.
 
 The legacy compiler's mode labels resolve through `physics/body/families.py`; every label now names a face, and [the one acoustic assumption](radiation_exact.md) records the contract and the statistical-source registry.
 
 ## Boundaries and failure modes
 
+- **Unstated environment.** A face with no stated back is the one-sided free field, which is the earlier four-pi value. Assigning one is a scene statement, not a geometric inference, and the canaries do not exercise it: their bodies are blocks, shells and pads, and the one thin panel they carry is a bench whose mounting the observation does not describe.
 - **Reduced block and sphere faces.** A block's continuum branch uses a representative cosine on one face and a pure torsion is silent; the sphere uses its axisymmetric harmonic. These are reduced surfaces of the same integral, not a statistical magnitude, and a future basis refinement changes the shape, not the radiation rule.
+- **Near-field receiver.** The one-metre pressure is the near field of a compact face below a few tens of hertz, which is the pressure the engine renders but not the power it radiates; the damping is therefore read from the far-field mean.
+- **Quadrature resolution.** The solid-angle mean uses four Gauss nodes in \(\cos\theta\) and eight azimuthal samples, exact for a monopole and a dipole. A large face whose far field is a narrow beam is a first-order estimate, and raising the resolution changes the damping, not the pressure.
 - **Compact assembly.** The apertures share the local one-metre microphone; cross-panel propagation delay needs a receiver pose that the element vocabulary does not carry yet.
 - **Even modes.** A symmetric panel's antisymmetric mode has zero net volume velocity, so its aperture integral is exactly zero at every frequency on the panel axis. That is the intended physical result, not a missing mode: the mode radiates as a multipole that does not reach the on-axis microphone.
 - **Degenerate modes.** A repeated eigenvalue leaves the mode basis inside the subspace non-unique, so the per-mode complex gain can rotate within it. The total radiated power is the stable quantity; a symmetric assembly must not assume a unique per-mode phase.

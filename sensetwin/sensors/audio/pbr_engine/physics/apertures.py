@@ -22,6 +22,7 @@ from .radiation import (
     sphere_surface,
     spherical_cap_surface,
 )
+from .sided_kernel import sides_for
 
 
 def _plate_rows(rows):
@@ -37,7 +38,7 @@ def _panel(face, rows):
         face.dims, _plate_rows(rows),
         lambda points, m, n: plate_shape(
             face.dims, clamped, points, m, n),
-        receiver=face.receiver,
+        receiver=face.receiver, sides=sides_for(face.back),
     )
 
 
@@ -77,7 +78,8 @@ def _cosine_tread(face, rows):
     def shape(points, order, _):
         return cosine_shape(order, points[:, 0] + length / 2.0, length)
 
-    return PlateAperture(face.dims, _plate_rows(rows), shape)
+    return PlateAperture(face.dims, _plate_rows(rows), shape,
+                         sides=sides_for(face.back))
 
 
 def _beam(face, rows):
@@ -220,7 +222,8 @@ def _block(face, rows):
     def shape(points, order, _):
         return np.cos((order + 0.5) * math.pi * points[:, 0] / length)
 
-    return PlateAperture(face.dims, _plate_rows(rows), shape)
+    return PlateAperture(face.dims, _plate_rows(rows), shape,
+                         sides=sides_for(face.back))
 
 
 def _sphere(face, rows):
@@ -257,12 +260,20 @@ _BUILDERS = {
 }
 
 
+# The face kinds that can carry a second side: a thin sheet with a known
+# thickness and something behind it. A closed surface, a pair of ends or a
+# lumped piston either already integrates its whole boundary or has no back.
+_SIDED_KINDS = frozenset({"panel", "block", "cosine_tread"})
+
+
 def aperture(face, rows):
     """Build one face's aperture from its modal rows.
 
     Each row is ``(order, frequency_hz, modal_mass_kg)``: the face supplies
     the surface, the row supplies the mode index on it.
     """
+    if face.back is not None and face.kind not in _SIDED_KINDS:
+        raise ValueError(f"face kind {face.kind!r} has no second side")
     return _BUILDERS[face.kind](face, tuple(rows))
 
 

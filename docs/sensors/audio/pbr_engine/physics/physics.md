@@ -78,7 +78,7 @@ truncated to \(0<f\le 20\) kHz. Volume velocity is projected to the one-metre mi
 V_m=\int_S \phi_m(\mathbf{x})\,\frac{e^{-ik(r_m(\mathbf{x})-1)}}{r_m(\mathbf{x})}\,dS,
 \]
 
-and the modal pressure gain is \(g_m=\rho_0 f_m V_m\). The radiation resistance follows \(R_{\mathrm{rad},m}=2\pi|g_m|^2/Z_0\), with \(\eta_{\mathrm{rad}}=R_{\mathrm{rad}}/\omega\).
+and the modal pressure gain is \(g_m=\tfrac12\rho_0 f_m V_m\), the free-field half of the baffled form. The radiation resistance follows \(R_{\mathrm{rad},m}=4\pi\overline{|g_m|^2}/Z_0\), with \(\eta_{\mathrm{rad}}=R_{\mathrm{rad}}/\omega\); a thin panel's second side and its environment decide whether the mean is over the full sphere or over a half-space, as [the complex radiation contract](radiation.md) records.
 
 The rail support loss integrates bending-wave leakage at the bearings and the bench,
 

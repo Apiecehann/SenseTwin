@@ -27,16 +27,19 @@ flowchart TD
 |---|---|
 | `bodies.py` | `BodyGeometrySpec` and material binding for a body. |
 | `bank.py` | `ModalBank` and its damping-load update. |
-| `radiation.py` | The retarded Rayleigh apertures: rectangular plate (with an optional off-axis receiver), circular plate, cylinder wall, spherical cap, solid sphere, tube mouths and preset gain, with the surface quadrature each one needs. |
+| `radiation.py` | The retarded Rayleigh apertures: rectangular plate (with an optional off-axis receiver and one plane per face side), circular plate, cylinder wall, spherical cap, solid sphere, tube mouths and preset gain. |
+| `radiation_grids.py` | Where a curved or tubular aperture's nodes sit and the area each one carries: the cylinder wall, spherical cap, sphere and tube-mouth quadratures. |
+| `sided_kernel.py` | A thin face's second side: its thickness and the environment behind it (`free`, `blocked`, `cavity`), the side weights the aperture sums, and the direction sets the radiated power averages over. |
 | `apertures.py` | The one aperture builder per face kind; it turns a face and its modal rows into the surface the gain stage integrates. |
 | `face_value.py` | The face shape at a contact, including the finite-contact patch average; the pickup and the aperture read the same shape. |
-| `faces.py` | The radiating-face vocabulary: a face's kind, geometry, receiver and mode index, and the one surface both compilers describe. |
+| `faces.py` | The radiating-face vocabulary: a face's kind, geometry, receiver, mode index and optional second side, and the one surface both compilers describe. |
 | `assumption_audit.py` | The one radiation assumption (A1), its allowed inputs, the removed second assumptions and the phase-free statistical-source registry. |
 | `contact.py` | The pair-level contact law: Hertz coefficient, Hunt–Crossley coefficient and elastic contact time for two materials and bodies. |
 | `modal/` | Kirchhoff plate and shell eigenmodes, the mode-shape vocabulary in `shapes.py` that both compilers radiate (panel, beam, disk, one-dimensional cosine, shell lobe), the Ritz wall and orthotropic rail models, rail aperture radiation and support coupling, plus the weighted quadrature helper. |
 | `body/` | Body resonator compilation: geometry stages, mode families, structural loss and the one per-mode gain. Every compiled mode carries the face it radiates from. |
 | `body/mode_row.py` | `ModeRow`: one mode's label, frequency, pickup, mass, loss and radiating face. |
-| `body/gains.py` | The one complex modal gain, grouped by the face surface it shares. |
+| `body/gains.py` | The one complex modal gain and the one radiated power, grouped by the face surface they share. |
+| `body/environment.py` | The scene statement of which environment a built face radiates into; today that is the cavity behind a closed panel. |
 | `body/families.py` | The emitted-label to physical-face contract: every label resolves to the face kind it radiates from. |
 | `graph/` | The framework vocabulary and compiler (element models, junction assembly, constraint reduction, assembled damping/radiation) plus scene templates that calibrate a generic graph to a legacy object. `graph/assemble.py` sums the elements' complex modal gains. Plate and contact calibration profiles are scene data; the compiler never reads an object name. |
 | `impact/`, `slide/` | Per-event contact law resolution, volume radiator terms, mode banks, assembled plans and their stage modules. |
@@ -45,7 +48,7 @@ flowchart TD
 
 ## Contracts
 
-- The engine has one radiation assumption: every resolved surface radiates through the same retarded Rayleigh operator, with one unit-mass normalization, one physical source convention, one one-metre receiver convention and `GLOBAL_MIC_GAIN` as the only free scale. Phase-free processes (pore jets, fluid shear/bubble streams, granular beds, fracture cascades) are registered statistical sources at the same receiver, not a second radiation model. `assumption_audit.py` registers the inputs and the statistical class; `test_single_assumption.py` fails on a new unregistered radiation assumption.
+- The engine has one radiation assumption: every resolved surface radiates through the same retarded Rayleigh operator, with one unit-mass normalization, one physical source convention, one one-metre receiver convention and `GLOBAL_MIC_GAIN` as the only free scale. A thin face can carry a second side and one environment per side (`free`, `blocked`, `cavity`), which is a boundary condition of the same integral rather than a second gain: a blocked back images the front, a free back cancels towards a dipole, and a cavity leaves the outer side only. A compiled face states an environment only where the scene fixes it; `body/environment.py` is where that statement is made. Phase-free processes (pore jets, fluid shear/bubble streams, granular beds, fracture cascades) are registered statistical sources at the same receiver, not a second radiation model. `assumption_audit.py` registers the inputs and the statistical class; `test_single_assumption.py` fails on a new unregistered radiation assumption.
 - Plans are immutable records consumed by render; physics does not read evidence or extraction.
 - `compile_body_resonator` normalizes modes to unit modal mass and exposes per-event force pickups.
 - `compile_assembly` reduces an authored element/junction graph to one `ModalBank`. Kinematic junctions become constraint rows and spring, fluid (compliance and optional air inertia), support and contact junctions become energy blocks at compile time; the runtime bank has no edge dimension.

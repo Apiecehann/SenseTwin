@@ -7,7 +7,7 @@ from ..bank import ModalBank
 from ..face_value import value as face_value
 from ..modal.plate import _participating_mass, _wood_axes
 from ...core.flow import StageFinished
-from .gains import aperture_gain
+from .gains import aperture_radiation
 from .loss import _nested_shell, _resting_cylinder, _structural_loss
 
 # A coherent mode whose pickup is its own face shape at the contact. The
@@ -112,8 +112,9 @@ def _radiating_resistance(state) -> None:
 
 def _radiation_loss(state) -> np.ndarray:
     """Radiated loss fraction of every mode, from the one aperture value."""
-    state.radiation_gain = aperture_gain(state)
-    resistance = (4*PI*np.abs(state.radiation_gain)**2/AIR_IMPEDANCE)
+    radiation = aperture_radiation(state)
+    state.radiation_gain = radiation.gain
+    resistance = (4*PI*radiation.power/AIR_IMPEDANCE)
     state.radiation_resistance = resistance
     return np.divide(resistance, 2*PI*state.f*state.mass,
                      out=np.zeros_like(state.f),

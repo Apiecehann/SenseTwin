@@ -14,6 +14,7 @@ from ..modal.plate import (
     _sealed_lid_modes,
 )
 from ..modal.shell import _shell_modes
+from .environment import enclosed_face
 
 
 def _add_hollow_box(state, add):
@@ -28,11 +29,13 @@ def _add_hollow_box(state, add):
     shares = panel_mass / modal_mass
     lid_idx = 0 if shares[0] >= shares[1] else 1
     boundary = "clamped" if _plate_is_clamped(state.geom) else "supported"
+    # The panels radiate outward; their other side is the box's own cavity.
+    back = enclosed_face(state.geom.dims_m[2])
     for k_c, (hz, inertia) in enumerate(zip(coupled_hz, modal_mass)):
         label = "plate_11" if k_c == lid_idx else "cavity"
         share = float(shares[k_c])
         add(label, hz, center, inertia, weight=share, extra_eta=share*joint_eta,
-            face=panel(state.geom.dims_m, (1, 1), boundary))
+            face=panel(state.geom.dims_m, (1, 1), boundary, back=back))
     orders = [(2,1), (1,2), (2,2), (3,1), (1,3), (3,2), (2,3)]
     if state.resolved_contact:
         # Include the next symmetric families, which a central point
@@ -41,7 +44,7 @@ def _add_hollow_box(state, add):
     for m, n in orders:
         add(f"plate_{m}{n}", _plate_f(state.mat, state.geom, m, n), _plate_phi(state.geom, state.points, m, n),
             _lid_modal_mass(state.mat, state.geom, m, n), extra_eta=joint_eta,
-            face=panel(state.geom.dims_m, (m, n), boundary))
+            face=panel(state.geom.dims_m, (m, n), boundary, back=back))
     # First lateral rail flexure about the thin axis of each perimeter wall.
     # In-plane braces constrain the half-wave between corners.
     for span in (state.x, state.y):
