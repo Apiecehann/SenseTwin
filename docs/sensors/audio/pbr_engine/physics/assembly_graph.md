@@ -64,6 +64,8 @@ An element contributes generalized coordinates with a mass matrix, a stiffness m
 | `solid` | bulk modes of a block (orthotropic standing modes plus a statistical Weyl branch) or a sphere (spheroidal family) | point, area mean |
 | `rod` | thin circular rod: four bending modes and one axial mode | point |
 | `thick_plate` | thick stock: tread bending and surface waves with shear and rotary inertia | point, area mean |
+| `porous` | resting fibrous layer: four drained-frame compression modes | point, area mean |
+| `wall` | clamped-free Mindlin panel: foot-clamped bending modes | point |
 | `air_volume` | two low-frequency Ritz coordinates: piston and first axial half-wave, using an equivalent area and height | area or volume |
 | `duct` | one air-plug inertance for a neck or soundhole | area or volume |
 

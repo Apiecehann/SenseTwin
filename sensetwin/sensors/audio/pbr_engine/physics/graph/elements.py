@@ -5,10 +5,12 @@ from .element_air import build_air
 from .element_cap import build_cap
 from .element_duct import build_duct
 from .element_plate import build_plate
+from .element_porous import build_porous
 from .element_rod import build_rod
 from .element_shell import build_shell
 from .element_solid import build_solid
 from .element_thick_plate import build_thick_plate
+from .element_wall import build_wall
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -19,6 +21,8 @@ _BUILDERS = {
     "solid": build_solid,
     "rod": build_rod,
     "thick_plate": build_thick_plate,
+    "porous": build_porous,
+    "wall": build_wall,
     "air_volume": build_air,
     "duct": build_duct,
 }

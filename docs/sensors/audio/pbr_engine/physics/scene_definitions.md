@@ -123,6 +123,28 @@ flowchart LR
 
 The scene is graph-native: it matches the legacy tread frequencies, but its ports are physical and it does not reproduce the legacy pressure weighting. The legacy `stair_tread` shape stays on the legacy path.
 
+## Porous pad
+
+`porous_pad_scene` builds one `porous` element for a fibrous layer resting on a rigid backing. It resolves four drained-frame compression modes. The mode frequencies, modal masses, weights, porous damping floor and radiation budget reproduce the legacy porous-mat calibration, so this scene is a full bank and rendered-pressure parity case rather than a new approximation.
+
+```mermaid
+flowchart LR
+  PAD["porous<br/>four compression modes"] -->|"point"| STRIKE["strike port"]
+```
+
+The scene is the unloaded pad. A loaded cushion depends on the contact load and the other body, which the element does not carry; that case and the backed-rubber shear layer stay on the legacy path.
+
+## Fixed wall
+
+`wall_scene` builds one `wall` element: a Mindlin panel clamped along its foot. It resolves up to twelve foot-clamped bending modes and reuses the legacy wall Ritz basis and aperture drive, so its mode frequencies and point drives match the legacy wall. Radiation is the graph's physical face radiation, not the legacy Rayleigh aperture with its quadrature phase, so the scene is graph-native and does not claim rendered-pressure parity.
+
+```mermaid
+flowchart LR
+  WALL["wall<br/>clamped-free Mindlin"] -->|"point"| STRIKE["strike port"]
+```
+
+The legacy `fixed_wall` stays on the legacy path until its Rayleigh and quadrature radiation is expressed as a graph term.
+
 ## Migration rule
 
 A scene moves from the legacy path to the graph only after its template passes a rendered-pressure parity test against the legacy model. Until then the legacy path remains the fallback. When every scene has moved and the external audit passes, the legacy shape dispatch can be removed.
