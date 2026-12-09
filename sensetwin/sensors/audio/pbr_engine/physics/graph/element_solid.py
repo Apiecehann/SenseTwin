@@ -10,6 +10,7 @@ from ...material.si.catalog import resolve_si_material
 from ..modal.plate import _block_frequencies
 from .model import ComponentModel
 from .spec import ElementSpec
+from .aperture import CircularPlateAperture, PlateAperture
 
 _MIN_ETA = 1.0e-5
 _SPHERE_ORDERS = np.arange(2, 6)
@@ -77,6 +78,20 @@ def build_solid(spec: ElementSpec) -> ComponentModel:
     maps = {
         port.id: _port_map(masses)[order] for port in spec.ports
     }
+    selected = [
+        (float(frequencies[index]), float(masses[index]))
+        for index in order
+    ]
+    if spec.solid_basis == "sphere":
+        aperture = CircularPlateAperture(
+            spec.dims_m[0], selected, lambda index, ratio: 1.0
+        )
+    else:
+        rows = [(0, 0, hz, modal_mass) for hz, modal_mass in selected]
+        aperture = PlateAperture(
+            spec.dims_m, rows,
+            lambda points, m, n: np.ones(points.shape[0]),
+        )
     return ComponentModel(
         element_id=spec.id,
         kind="solid",
@@ -88,4 +103,5 @@ def build_solid(spec: ElementSpec) -> ComponentModel:
         labels=tuple(labels[index] for index in order),
         material=mat,
         total_mass_kg=mass,
+        aperture=aperture,
     )
