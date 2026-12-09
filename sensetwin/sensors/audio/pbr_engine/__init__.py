@@ -20,6 +20,7 @@ _EXPORTS = {
     "compile_assembly": "physics.graph",
     "ContactProfile": "physics.graph",
     "PlateProfile": "physics.graph",
+    "LayerProfile": "physics.graph",
     "flat_plate_scene": "physics.graph",
     "flat_table_scene": "physics.graph",
     "box_scene": "physics.graph",
@@ -33,6 +34,7 @@ _EXPORTS = {
     "wire_rack_scene": "physics.graph",
     "porous_pad_scene": "physics.graph",
     "wall_scene": "physics.graph",
+    "backed_rubber_scene": "physics.graph",
 }
 __all__ = list(_EXPORTS)
 

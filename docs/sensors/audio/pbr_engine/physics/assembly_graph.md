@@ -66,6 +66,7 @@ An element contributes generalized coordinates with a mass matrix, a stiffness m
 | `beam` | rectangular one-dimensional member: bending or axial family | point |
 | `thick_plate` | thick stock: tread bending and surface waves with shear and rotary inertia | point, area mean |
 | `porous` | resting fibrous layer: four drained-frame compression modes | point, area mean |
+| `layer` | compliant layer: shear mode of a backed layer | point, area mean |
 | `wall` | clamped-free Mindlin panel: foot-clamped bending modes | point |
 | `air_volume` | two low-frequency Ritz coordinates: piston and first axial half-wave, using an equivalent area and height | area or volume |
 | `air_column` | one open-pipe quarter-wave coordinate with an end correction | area or volume |
@@ -82,6 +83,8 @@ A plate's frequencies, mode shapes and modal masses are physical plate quantitie
 The calibrated plate path reproduces the legacy flat-plate bank in the mass-normalized convention: frequencies and loss factors match, while the graph bank carries unit modal mass and pickups and radiation gains scaled by the square root of the legacy modal mass. The existing kernels use only the products `pickup / mass`, `gain * pickup / mass` and `gain / sqrt(mass)`, so the pair scaling preserves the rendered pressure. The pilot is checked at machine precision for all four legacy plate boundaries, for steel and wood, and for the flat table.
 
 A multi-element scene cannot reuse the legacy single-plate pressure calibration for its ports: that calibration folds radiation weights into every port map, which would also rescale an area port used by a cavity junction. `PlateProfile.physical_ports` keeps port maps tied to modal mass, and `PlateProfile.physical_radiation` keeps the plate's own radiation resistance; the profile then contributes structural loss only. `box_scene` uses that mode, so its cavity coupling is not modulated by output weighting.
+
+A layer's load footprint, mobilized depth, boundary loss and port normalization are also scene data. `LayerProfile` supplies them; the framework's `layer` element chooses the shear family and never reads the load body's name.
 
 ## Junctions are constraints or energy blocks
 

@@ -17,6 +17,8 @@ from .spec import (
     PortSpec,
     port_index,
 )
+from .layer_profile import LayerProfile
+from .plate_profile import PlateProfile
 from .validate_common import is_positive
 from .validate_junctions import validate_junction
 
@@ -29,6 +31,7 @@ _ELEMENT_PORT_KINDS = {
     "beam": frozenset({"point"}),
     "thick_plate": frozenset({"point", "area"}),
     "porous": frozenset({"point", "area"}),
+    "layer": frozenset({"point", "area"}),
     "wall": frozenset({"point"}),
     "air_volume": frozenset({"area", "volume"}),
     "air_column": frozenset({"area", "volume"}),
@@ -167,6 +170,15 @@ def _validate_element_geometry(element: ElementSpec) -> None:
         raise AssemblySpecError(
             f"element {element.id!r}: only a beam has a beam basis"
         )
+    if element.layer_basis not in {"shear", "compression"}:
+        raise AssemblySpecError(
+            f"element {element.id!r}: unknown layer basis "
+            f"{element.layer_basis!r}"
+        )
+    if element.kind != "layer" and element.layer_basis != "shear":
+        raise AssemblySpecError(
+            f"element {element.id!r}: only a layer has a layer basis"
+        )
 
 
 def _validate_element_ports(element: ElementSpec) -> None:
@@ -180,14 +192,29 @@ def _validate_element_ports(element: ElementSpec) -> None:
         _validate_port(element, port)
 
 
+def _validate_profile(element: ElementSpec) -> None:
+    profile = element.profile
+    if profile is None:
+        if element.kind == "layer":
+            raise AssemblySpecError(
+                f"element {element.id!r}: a layer needs a layer profile"
+            )
+        return
+    if element.kind == "plate" and isinstance(profile, PlateProfile):
+        return
+    if element.kind == "layer" and isinstance(profile, LayerProfile):
+        return
+    raise AssemblySpecError(
+        f"element {element.id!r}: profile does not belong to "
+        f"{element.kind}"
+    )
+
+
 def _validate_element(element: ElementSpec) -> None:
     _validate_element_identity(element)
     _validate_element_geometry(element)
     _validate_element_ports(element)
-    if element.profile is not None and element.kind != "plate":
-        raise AssemblySpecError(
-            f"element {element.id!r}: only a plate takes a plate profile"
-        )
+    _validate_profile(element)
 
 
 def validate_spec(spec: AssemblySpec) -> None:

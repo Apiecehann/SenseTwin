@@ -6,6 +6,7 @@ from .element_air_column import build_air_column
 from .element_beam import build_beam
 from .element_cap import build_cap
 from .element_duct import build_duct
+from .element_layer import build_layer
 from .element_plate import build_plate
 from .element_porous import build_porous
 from .element_rod import build_rod
@@ -25,6 +26,7 @@ _BUILDERS = {
     "beam": build_beam,
     "thick_plate": build_thick_plate,
     "porous": build_porous,
+    "layer": build_layer,
     "wall": build_wall,
     "air_volume": build_air,
     "air_column": build_air_column,

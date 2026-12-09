@@ -161,6 +161,7 @@ def test_framework_modules_do_not_import_scene_templates():
         assert "from .scene_porous" not in source
         assert "from .scene_wall" not in source
         assert "from .scene_hollow_box" not in source
+        assert "from .scene_layer" not in source
         assert "import .scenes" not in source
         assert "import .scene_box" not in source
         assert "import .scene_vessel" not in source
@@ -171,6 +172,7 @@ def test_framework_modules_do_not_import_scene_templates():
         assert "import .scene_porous" not in source
         assert "import .scene_wall" not in source
         assert "import .scene_hollow_box" not in source
+        assert "import .scene_layer" not in source
 
 
 def test_framework_modules_do_not_name_scene_templates():
@@ -182,11 +184,13 @@ def test_framework_modules_do_not_name_scene_templates():
         "element_circular_plate.py", "element_cap.py",
         "element_solid.py", "element_rod.py", "element_beam.py",
         "element_thick_plate.py", "element_porous.py", "element_wall.py",
-        "element_air_column.py",
+        "element_air_column.py", "element_layer.py",
+        "layer_profile.py",
     )
     scenes = ("flat_plate", "flat_table", "guitar_body",
               "sealed_box_lid", "double_panel", "box_scene", "closed_box",
               "hollow_box_scene", "closed_hollow_box",
+              "backed_rubber_scene", "backed_rubber",
               "vessel_scene", "open_vessel", "bowl_scene",
               "solid_block_scene", "solid_sphere_scene",
               "solid_block", "solid_sphere",

@@ -4,12 +4,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .contact_profile import ContactProfile
+from .layer_profile import LayerProfile
 from .plate_profile import PlateProfile
 
 
 ELEMENT_KINDS = frozenset(
     {"plate", "shell", "cap", "solid", "rod", "beam", "thick_plate",
-     "porous", "wall", "air_volume", "air_column", "duct"}
+     "porous", "layer", "wall", "air_volume", "air_column", "duct"}
 )
 JUNCTION_KINDS = frozenset(
     {"glue", "ground", "spring", "fluid", "support", "line_support",
@@ -51,10 +52,11 @@ class ElementSpec:
     modal_mass_kg: float | None = None
     ports: tuple[PortSpec, ...] = ()
     max_modes: int = 12
-    profile: PlateProfile | None = None
+    profile: PlateProfile | LayerProfile | None = None
     planform: str = "rectangular"
     solid_basis: str = "block"
     beam_basis: str = "bending"
+    layer_basis: str = "shear"
 
 
 @dataclass(frozen=True)

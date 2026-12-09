@@ -144,7 +144,19 @@ flowchart LR
   PAD["porous<br/>four compression modes"] -->|"point"| STRIKE["strike port"]
 ```
 
-The scene is the unloaded pad. A loaded cushion depends on the contact load and the other body, which the element does not carry; that case and the backed-rubber shear layer stay on the legacy path.
+The scene is the unloaded pad. A loaded cushion depends on the contact load and the other body, which the element does not carry; that case stays on the legacy path.
+
+## Backed rubber
+
+`backed_rubber_scene` builds one `layer` element with `layer_basis="shear"`. A `LayerProfile` supplies the load footprint radius, the boundary loss of a resting or fixed support, the local mass and the port normalization. The layer resolves one shear coordinate; its mobilized depth, span and area come from the same shear-patch formula as the legacy branch.
+
+```mermaid
+flowchart LR
+  LOAD["load footprint<br/>scene profile"] --> LAYER["layer<br/>shear"]
+  LAYER -->|"point"| STRIKE["contact port"]
+```
+
+The scene matches the legacy backed-rubber bank and rendered pressure for resting and fixed supports. The load body is not an element of the assembly; its footprint is scene data, because a body that can lift off is a different object.
 
 ## Fixed wall
 

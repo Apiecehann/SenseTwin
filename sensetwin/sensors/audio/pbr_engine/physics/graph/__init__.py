@@ -4,12 +4,14 @@ from __future__ import annotations
 from .assemble import AssemblyDiagnostics, CompiledAssembly
 from .cache import clear_cache, compile_assembly
 from .contact_profile import ContactProfile
+from .layer_profile import LayerProfile
 from .model import ComponentModel
 from .plate_profile import PlateProfile
 from .presets import double_panel, guitar_body, sealed_box_lid
 from .scene_bowl import bowl_scene
 from .scene_box import box_scene
 from .scene_hollow_box import hollow_box_scene
+from .scene_layer import backed_rubber_scene
 from .scene_porous import porous_pad_scene
 from .scene_rod import solid_cylinder_scene, wire_rack_scene
 from .scene_solid import solid_block_scene, solid_sphere_scene
@@ -34,8 +36,10 @@ __all__ = [
     "ContactProfile",
     "ElementSpec",
     "JunctionSpec",
+    "LayerProfile",
     "PlateProfile",
     "PortSpec",
+    "backed_rubber_scene",
     "bowl_scene",
     "box_scene",
     "clear_cache",
