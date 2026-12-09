@@ -117,6 +117,23 @@ def test_modal_bank_exposes_signed_complex_components():
     np.testing.assert_array_equal(bank.radiation_gain, [-1.0 + 2.0j])
 
 
+def test_a_negative_gain_flips_the_rendered_pressure():
+    mat = resolve_si_material("steel")
+    positive = ModalBank(
+        np.array([500.0]), np.array([0.2]), np.array([1.0]),
+        np.array([1.0 + 0.0j]), np.array([[1.0]]), ("plate",),
+        np.array([0.01]),
+    )
+    negative = replace(positive, radiation_gain=np.array([-1.0 + 0.0j]))
+    first = RigidPulseMixin._render_modal_impacts(
+        positive, [_event()], 4800, 0.05, mat, mat
+    )
+    second = RigidPulseMixin._render_modal_impacts(
+        negative, [_event()], 4800, 0.05, mat, mat
+    )
+    np.testing.assert_allclose(second, -first, atol=1.0e-12)
+
+
 def test_the_renderer_uses_the_imaginary_radiation_component():
     mat = resolve_si_material("steel")
     bank = ModalBank(
