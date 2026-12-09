@@ -163,6 +163,7 @@ AFTER: dict[str, dict] = {
     "porous_mat": BEFORE["porous_mat"],
     "solid_sphere": BEFORE["solid_sphere"],
     "stair_tread": BEFORE["stair_tread"],
+    "wire_rack": BEFORE["wire_rack"],
 }
 
 # shape -> why the scene's answer differs from the legacy body bank.
@@ -191,5 +192,6 @@ def fingerprint(bank) -> dict:
         "gain_max": round(float(np.max(np.abs(bank.radiation_gain))), 9)
         if bank.radiation_gain.size else 0.0,
     }
+
 
 
