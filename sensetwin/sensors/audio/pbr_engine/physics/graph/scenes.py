@@ -101,7 +101,8 @@ def flat_plate_scene(material: str | SIMaterialPrior = "hardwood",
 
 def _table_profile(mat, dims, thickness: float, support: str,
                    structural_damping_scale: float,
-                   body_mass: float) -> PlateProfile:
+                   body_mass: float,
+                   isotropic_basis: bool = True) -> PlateProfile:
     support_rule = _plate_support(support)
     boundary_eta = _plate_boundary_eta(mat, dims, thickness, support_rule.loss)
     scale = 1.0 if support == "free" else structural_damping_scale
@@ -112,7 +113,7 @@ def _table_profile(mat, dims, thickness: float, support: str,
         legacy_weights=False,
         corner_rolloff=False,
         port_factor=0.5,
-        isotropic_basis=True,
+        isotropic_basis=isotropic_basis,
         flat_pickup=True,
     )
 
@@ -162,6 +163,8 @@ def flat_table_scene(material: str | SIMaterialPrior = "hardwood",
                          0.04, 0.04, 0.7),
                      support_damping_ratio: float = 0.02,
                      structural_damping_scale: float = 1.0,
+                     isotropic_basis: bool = True,
+                     clamped: bool = False,
                      max_modes: int = 12) -> AssemblySpec:
     """A tabletop with optional compliant legs on a rigid floor.
 
@@ -170,13 +173,17 @@ def flat_table_scene(material: str | SIMaterialPrior = "hardwood",
     junction whose axial stiffness comes from the leg section and length.
     Support points belong inside the plate edge: the legacy plate basis is
     zero on the edge, so an edge support would carry no modal motion.
+
+    ``isotropic_basis`` and ``clamped`` reproduce the legacy table's two
+    plate variants: an isotropic top that is never edge-clamped, and an
+    orthotropic top that clamps a fixed or clamped boundary.
     """
     mat = resolve_si_material(material)
     thickness = thickness_m or dims_m[2]
     body_mass = mat.density_kg_m3 * dims_m[0] * dims_m[1] * thickness
     profile = _table_profile(
         mat, dims_m, thickness, support, structural_damping_scale,
-        body_mass,
+        body_mass, isotropic_basis,
     )
     point_ports = tuple(
         PortSpec(f"p{index}", "point", position=point)
@@ -187,7 +194,8 @@ def flat_table_scene(material: str | SIMaterialPrior = "hardwood",
         support_damping_ratio,
     )
     element = ElementSpec(
-        "plate", "plate", material, dims_m, boundary="free",
+        "plate", "plate", material, dims_m,
+        boundary="clamped" if clamped else "free",
         thickness_m=thickness, ports=point_ports + leg_ports,
         max_modes=max_modes, profile=profile,
     )

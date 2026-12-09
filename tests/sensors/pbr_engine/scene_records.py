@@ -166,6 +166,9 @@ AFTER: dict[str, dict] = {
     "wire_rack": BEFORE["wire_rack"],
     "solid_cylinder": BEFORE["solid_cylinder"],
     "thin_bowl_shell": BEFORE["thin_bowl_shell"],
+    "flat_table": BEFORE["flat_table"],
+    "isotropic_plate": BEFORE["isotropic_plate"],
+    "orthotropic_plate": BEFORE["orthotropic_plate"],
     "fixed_wall": {
         "modes": 12,
         "labels": {'plate': 12},
@@ -211,6 +214,7 @@ def fingerprint(bank) -> dict:
         "gain_max": round(float(np.max(np.abs(bank.radiation_gain))), 9)
         if bank.radiation_gain.size else 0.0,
     }
+
 
 
 

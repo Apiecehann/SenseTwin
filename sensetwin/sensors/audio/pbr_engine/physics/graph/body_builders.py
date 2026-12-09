@@ -16,7 +16,6 @@ from .scene_porous import loaded_porous_scene, porous_pad_scene
 from .scene_rail import rail_scene
 from .scene_rod import solid_cylinder_scene, wire_rack_scene
 from .scene_solid import solid_block_scene, solid_sphere_scene
-from .scene_table import table_scene
 from .scene_tread import stair_tread_scene
 from .scene_vessel import vessel_scene
 from .scene_wall import wall_scene
@@ -52,20 +51,20 @@ def build_plate(context: BodyContext) -> AssemblySpec:
 
 
 def build_table(context: BodyContext) -> AssemblySpec:
-    """The tabletop family: the object when it is a table, else a plate."""
-    if context.geom.shape == "flat_table":
-        return table_scene(
-            material=context.geom.material,
-            dims_m=context.geom.dims_m,
-            thickness_m=_thickness(context.geom),
-            points=context.points,
-        )
+    """The tabletop family's parity reference: one calibrated plate."""
+    orthotropic = context.geom.shape == "orthotropic_plate"
+    clamped = (orthotropic
+               and context.geom.support_boundary in {"fixed_static",
+                                                     "edge_clamped"})
     return flat_table_scene(
         material=context.geom.material,
         dims_m=context.geom.dims_m,
         thickness_m=_thickness(context.geom),
+        support=context.geom.support_boundary,
         points=context.points,
         structural_damping_scale=context.structural_damping_scale,
+        isotropic_basis=not orthotropic,
+        clamped=clamped,
     )
 
 
