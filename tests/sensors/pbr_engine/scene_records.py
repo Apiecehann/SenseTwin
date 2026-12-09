@@ -161,6 +161,7 @@ BEFORE = {
 # Filled by each family's migration commit when its fingerprint moves.
 AFTER: dict[str, dict] = {
     "porous_mat": BEFORE["porous_mat"],
+    "solid_block": BEFORE["solid_block"],
     "solid_sphere": BEFORE["solid_sphere"],
     "stair_tread": BEFORE["stair_tread"],
     "wire_rack": BEFORE["wire_rack"],
@@ -214,6 +215,7 @@ def fingerprint(bank) -> dict:
         "gain_max": round(float(np.max(np.abs(bank.radiation_gain))), 9)
         if bank.radiation_gain.size else 0.0,
     }
+
 
 
 
