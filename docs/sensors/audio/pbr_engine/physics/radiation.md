@@ -54,6 +54,22 @@ R_{\mathrm{rad},m}=4\pi\lvert g_m\rvert^2/Z_0,
 
 so the radiated share can never exceed the modal damping budget. The graph uses \(4\pi\) for every assembled mode; the aperture's absolute scale is pinned by the piston limit and the rendered regression.
 
+## Coverage
+
+| Element | Aperture | Notes |
+|---|---|---|
+| `plate` (rectangular) | `PlateAperture` | mode-shape Rayleigh integral |
+| `plate` (circular) | `CircularPlateAperture` | axisymmetric Bessel-family shapes |
+| `wall` | `PresetAperture` | reuses the legacy complex wall aperture |
+| `beam` | `PlateAperture` | 1-D bending/axial shape over the face |
+| `rod` | `PlateAperture` | four bending modes and one axial mode |
+| `thick_plate` | `PlateAperture` | tread bending and surface-wave shapes |
+| `solid` (block) | `PlateAperture` | lumped uniform piston |
+| `solid` (sphere) | `CircularPlateAperture` | lumped uniform piston |
+| `porous`, `layer`, `shell`, `cap`, air elements | fallback | diagonal radiation resistance until a shape-specific aperture lands |
+
+`tests/sensors/pbr_engine/test_radiation_coverage.py` pins this table: a new element either gets an aperture or is added to the documented fallback list.
+
 ## Boundaries and failure modes
 
 - **Plate elements only for now.** A non-plate element has no aperture and keeps the diagonal power fallback. A mixed assembly sums the aperture coordinates and the fallback coordinates in the same complex modal gain; the fallback contributes zero phase.
