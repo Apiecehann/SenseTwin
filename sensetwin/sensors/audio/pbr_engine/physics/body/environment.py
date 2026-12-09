@@ -7,9 +7,12 @@ it. That role *is* the environment, so it is stated where the face is built
 rather than inferred afterwards from geometry.
 
 Only the enclosed case is stated today. A resting face needs the scene to say
-what holds it up: the two candidates differ by up to 50 dB, and a doubled
-resting panel nulls the joint's mount against its own body, so assigning one
-without that statement would replace a measured level with a guess.
+what holds it up, because the two candidates are level steps the observation
+cannot choose between: a bench top loses 17 dB to the free dipole at its
+lowest mode and gains 6 dB against a rigid plane, and it carries about a
+quarter of an impact's radiated energy, so either statement moves a rendered
+canary by a decibel or three. Assigning one without that statement would
+replace a measured level with a guess.
 """
 from __future__ import annotations
 

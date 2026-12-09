@@ -270,9 +270,9 @@ def _add_table_coupling(state, add):
             # RMS of sin(m*pi*x/L) sin(n*pi*y/W) for an unknown
             # tabletop location. One point cannot excite every antinode.
             pickup=.5*foot, extra_eta=edge_loss, area=state.support_table.area_m2/(4*m*n),
-            # The bench's own mounting is not in the observation. A free top
-            # costs up to 50 dB and a blocked one doubles this path, which
-            # nulls a joint's mount against its body, so the bench keeps the
-            # one-sided face until a scene states how it is supported.
+            # The bench's own mounting is not in the observation. A free
+            # top costs 17 dB at the lowest bench mode and 0 dB by 2 kHz;
+            # a blocked one adds 6 dB. Both are scene statements, so the
+            # bench keeps the one-sided face until one states the support.
             face=panel(state.support_table.dims_m, (m, n),
                        receiver=TABLE_RECEIVER))
