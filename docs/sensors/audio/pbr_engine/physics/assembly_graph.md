@@ -180,7 +180,7 @@ The Helmholtz A0 is the low mode of the cavity compliance and the neck inertance
 - **Point, area, ring and line ports only.** A general surface interface is still represented by an area mean or a sampled boundary; a line interface is explicit, while an arbitrary curved contact is outside this vocabulary.
 - **Free-free assemblies.** A topology with no ground and no supported boundary can retain zero-frequency modes. These are dropped with a diagnostic rather than passed to a bank that requires positive frequencies.
 - **Degenerate modes.** A symmetric assembly has repeated eigenvalues, and the eigensolver's basis inside a repeated subspace is not unique. Per-mode radiation gains can rotate within that subspace; the total radiated power is the stable quantity.
-- **Truncation.** Modes above the audio band or beyond the mode cap are dropped and reported. A caller that needs the missing high-frequency energy must raise the cap rather than expect a residual correction.
+- **Truncation.** Modes above the audio band or beyond the mode cap are dropped and reported. A caller that needs the missing high-frequency energy must raise the cap rather than expect a residual correction. An element states every mode it computed; when none of them is audible the assembler reports an empty bank instead of discarding the element, and the diagnostics carry the discarded count. A graph that solves no positive frequency fails, so an empty bank always means a computed silence rather than a shape nobody built.
 
 ## Relationship to the legacy shape path
 

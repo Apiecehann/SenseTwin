@@ -217,14 +217,20 @@ def _plate_phi(geom, points, m, n):
     """Evaluate the panel shape on the body's boundary coordinates."""
     return plate_shape(geom.dims_m, _plate_is_clamped(geom), points, m, n)
 
-def _table_modes(mat, geom, max_modes: int = 12):
+def _table_modes(mat, geom, max_modes: int = 12, in_band: bool = True):
+    """The plate's computed modal table, in the audio band unless asked for all.
+
+    ``in_band=False`` states every computed mode, including the ones above the
+    band. An element uses it to say what it computed when none of its modes is
+    audible, so the assembler can report a silent body instead of a missing one.
+    """
     # Enumerate a rotation-invariant symmetric index set, sort by frequency,
     # and keep degenerate partners together at the truncation boundary.
     cands = []
     for m in range(1, 6):
         for n in range(1, 6):
             hz = _plate_f(mat, geom, m, n)
-            if 0.0 < hz <= AUDIO_BAND_HZ:
+            if 0.0 < hz and (not in_band or hz <= AUDIO_BAND_HZ):
                 cands.append((hz, min(m, n), max(m, n), m, n))
     cands.sort()
     if len(cands) > max_modes:

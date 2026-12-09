@@ -70,9 +70,10 @@ def build_beam(spec: ElementSpec) -> ComponentModel:
     masses = np.full(frequencies.size, mass / 2.0)
     count = min(spec.max_modes, frequencies.size)
     order = np.argsort(frequencies, kind="stable")[:count]
-    order = order[frequencies[order] <= AUDIO_BAND_HZ]
-    if not order.size:
-        raise ValueError(f"beam {spec.id!r} produced no modes")
+    audible = order[frequencies[order] <= AUDIO_BAND_HZ]
+    # A beam with no audible mode still states what it computed; the assembler
+    # decides which coordinates are in band and reports the rest.
+    order = audible if audible.size else order
     maps = {
         port.id: _point_map(
             port, length, spec.boundary, spec.beam_basis, masses

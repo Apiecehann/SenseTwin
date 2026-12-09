@@ -17,6 +17,11 @@ class ModalBank:
     part the acceleration/omega channel. The rendered modal pressure is
     ``Re(g) * v + Im(g) * a / omega``; a real gain is the legacy
     velocity-only readout.
+
+    A bank with no mode is an answer, not a placeholder: every mode the body
+    computed lies outside the audio band, so the body's rendered pressure is
+    exactly zero. A compile that skipped a shape, or that never solved a
+    positive frequency, must fail instead of returning one.
     """
 
     frequency_hz: np.ndarray

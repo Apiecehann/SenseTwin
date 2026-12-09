@@ -210,6 +210,15 @@ def _with_frame(spec: ElementSpec, component: ComponentModel, geom,
                            spec.face_receiver or ON_AXIS, _back(spec, geom))
 
 
+def _plate_rows(spec: ElementSpec, mat, geom, body_mass: float):
+    """The plate's computed modes, stating all of them when none is audible."""
+    table = list(_table_modes(mat, geom, spec.max_modes))
+    if not table:
+        table = list(_table_modes(mat, geom, spec.max_modes, in_band=False))
+    return [(m, n, hz, _plate_modal_mass(geom, body_mass, m, n))
+            for m, n, hz in table]
+
+
 def build_plate(spec: ElementSpec) -> ComponentModel:
     """Compile a plate into unit-modal-mass coordinates."""
     if spec.planform == "circular":
@@ -218,10 +227,9 @@ def build_plate(spec: ElementSpec) -> ComponentModel:
     thickness = spec.thickness_m or spec.dims_m[2]
     body_mass = _body_mass(mat, spec, thickness)
     geom = _geometry(mat, spec, thickness, body_mass)
-    rows = [(m, n, hz, _plate_modal_mass(geom, body_mass, m, n))
-            for m, n, hz in _table_modes(mat, geom, spec.max_modes)]
+    rows = _plate_rows(spec, mat, geom, body_mass)
     if not rows:
-        raise ValueError(f"plate {spec.id!r} produced no modes")
+        raise ValueError(f"plate {spec.id!r} computed no mode")
     face, faces = _radiating_faces(spec, geom, rows)
     if spec.profile is not None:
         from .plate_calibration import build_calibrated_plate
