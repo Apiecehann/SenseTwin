@@ -117,11 +117,13 @@ flowchart LR
 
 The compiler adds every energy block first, then reduces the constraints, then solves the symmetric eigenproblem. A linear topology therefore leaves no edge dimension in the runtime bank: the edges exist only during compilation.
 
-## Damping and radiation are explicit approximations
+## Damping and radiation are explicit models
 
 Each assembled mode receives a structural loss factor from the diagonal projection of the component and junction damping, plus a radiation loss derived from the mode's own radiation resistance. The two are added before the RT60 is formed, so the radiated share of the modal energy can never exceed the total damping budget. A mass-only air plug has no stiffness scale of its own; its dashpot is referred to a fixed low-frequency reference, and a cavity-absorption term is an explicit `fluid` junction damping rather than a measured material property. The guitar preset's A0 frequency is therefore principled, while its decay is a placeholder until a measured cavity loss is available.
 
-Radiation is combined incoherently across elements. This is exact for a single element, which the single-element test pins, and it deliberately ignores phase interference between different surfaces of one assembly. The validity domain is therefore low-frequency, multi-surface radiation where a coherent phase model would need per-surface geometry that the element abstraction does not carry.
+A plate element now supplies a **coherent Rayleigh aperture**: each of its modes is projected to the one-metre microphone with a complex gain whose phase comes from the retarded surface integral, and the assembled mode sums the participating coordinates' complex gains. The plate's gain and its radiation damping are two uses of the same complex value. A single plate therefore keeps one modal gain, while a multi-panel assembly can cancel or reinforce across its panels instead of adding their powers. Other element kinds still use the diagonal power fallback until their own aperture lands; a mixed assembly uses the aperture where it exists and the fallback elsewhere, which is explicit in `graph/assemble.py` rather than hidden in a scene flag.
+
+The compact-assembly approximation is the current validity boundary: panel apertures share the local one-metre microphone and do not model a cross-panel propagation delay. A scene that needs that delay must supply a receiver pose; the element vocabulary does not carry one yet. Inside one resolved surface the aperture includes the retarded phase across that surface, so lobe cancellation and the radiation efficiency of the modal shape are modeled.
 
 ## Presets and the guitar topology
 

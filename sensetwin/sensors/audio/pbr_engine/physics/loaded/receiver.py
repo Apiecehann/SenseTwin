@@ -25,12 +25,8 @@ def held_receiver(audio, plan, pulses, sr):
     inv_sqrt_m = 1.0 / np.sqrt(bank.mass_kg)
     stiffness = np.diag(np.r_[omega ** 2 + gamma ** 2, 0.0])
     damping = np.diag(np.r_[2.0 * gamma, 0.0])
-    readout = bank.gain_rad * inv_sqrt_m
-    quadrature = (
-        np.zeros(n_modes, dtype=float)
-        if bank.quadrature_gain is None
-        else bank.quadrature_gain * inv_sqrt_m
-    )
+    readout = bank.radiation_gain.real * inv_sqrt_m
+    quadrature = bank.radiation_gain.imag * inv_sqrt_m
     n = n_modes + 1
     inv_sqrt_punch = 1.0 / math.sqrt(plan.punch_mass_kg)
 

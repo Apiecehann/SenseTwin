@@ -103,7 +103,10 @@ def _render_joint_lugre(self, state, key, journal, radius, spacing, preload):
     """Render the LuGre bristle response and its normal-work fraction."""
     # Cap modes passed to SDT LuGre at its native 128-mode ceiling using strongest modes.
     if len(state.bank.frequency_hz) > 128:
-        idx128 = np.argsort(np.abs(state.bank.per_event_pickup_gains[0]) * state.bank.gain_rad)[::-1][:128]
+        idx128 = np.argsort(
+            np.abs(state.bank.per_event_pickup_gains[0])
+            * state.bank.radiation_magnitude
+        )[::-1][:128]
         idx128 = np.sort(idx128)
         lg_f, lg_rt, lg_m, lg_g = (
             state.bank.frequency_hz[idx128], state.bank.rt60_s[idx128],

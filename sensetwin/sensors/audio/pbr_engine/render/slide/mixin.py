@@ -53,7 +53,8 @@ class SlideMixin(SlideCaptiveMixin):
         # Consume the compiled receiver bank read-only (dashpot loading is
         # already closed by the physics compile).
         bank = plan.receiver
-        weights = bank.gain_rad/np.sqrt(1+(bank.frequency_hz/max(plan.cutoff_hz, 1.0))**8)
+        weights = bank.radiation_magnitude/np.sqrt(
+            1+(bank.frequency_hz/max(plan.cutoff_hz, 1.0))**8)
         norm = max(float(np.sum(weights)), 1.e-15)
         exc_drive = noise * drive
         for hz, rt, gain in zip(bank.frequency_hz, bank.rt60_s, weights):

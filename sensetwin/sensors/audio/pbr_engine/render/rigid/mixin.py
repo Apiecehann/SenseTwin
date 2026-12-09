@@ -58,19 +58,19 @@ class RigidMixin(RigidPulseMixin):
         # Same damped-velocity / complex Rayleigh Green function and signed pickup as the native solver.
         decay = np.log(1000.)/bank.rt60_s
         omega = 2*np.pi*bank.frequency_hz
-        readout = bank.per_event_pickup_gains[event_index]*bank.gain_rad/bank.mass_kg
-        has_quad = bank.quadrature_gain is not None
-        quad_read = (bank.per_event_pickup_gains[event_index]*bank.quadrature_gain/bank.mass_kg) if has_quad else np.zeros_like(readout)
+        gain = bank.radiation_gain
+        readout = bank.per_event_pickup_gains[event_index]*gain.real/bank.mass_kg
+        quad_read = bank.per_event_pickup_gains[event_index]*gain.imag/bank.mass_kg
         response = np.zeros(tail)
         for rate, w, gain, qg in zip(decay, omega, readout, quad_read):
             env = np.exp(-rate * t)
             c_wt = np.cos(w * t)
             s_wt = np.sin(w * t)
             q_r = rate / w
-            if has_quad:
-                response += env * (gain * (-2.0 * q_r * c_wt - (1.0 - q_r * q_r) * s_wt) - qg * (c_wt - q_r * s_wt))
-            else:
-                response += gain * env * (c_wt - q_r * s_wt)
+            response += env * (
+                gain * (c_wt - q_r * s_wt)
+                + qg * (-2.0 * q_r * c_wt - (1.0 - q_r * q_r) * s_wt)
+            )
         contribution = fftconvolve(impulses,response)
         count = min(len(audio)-start,len(contribution))
         audio[start:start+count] += contribution[:count]

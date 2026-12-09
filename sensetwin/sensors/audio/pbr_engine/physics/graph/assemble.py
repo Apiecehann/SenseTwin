@@ -104,15 +104,26 @@ def _mode_damping(vectors: np.ndarray, damping: np.ndarray,
 
 
 def _radiation(components: list[ComponentModel], offsets: dict[str, int],
-               vectors: np.ndarray) -> np.ndarray:
-    power = np.zeros(vectors.shape[1])
+               vectors: np.ndarray, frequencies: np.ndarray) -> np.ndarray:
+    """Coherent complex one-metre gain of every assembled mode."""
+    n_modes = vectors.shape[1]
+    gain = np.zeros(n_modes, dtype=complex)
     for component in components:
         start = offsets[component.element_id]
-        block = vectors[start:start + component.M.shape[0]]
-        power += np.einsum("ik,i,ik->k", block, component.radiation_resistance,
-                           block)
-    power = np.maximum(power, 0.0)
-    return np.sqrt(AIR_IMPEDANCE / (4.0 * PI) * power)
+        size = component.M.shape[0]
+        block = vectors[start:start + size]
+        aperture = getattr(component, "aperture", None)
+        if aperture is None:
+            amplitude = np.sqrt(
+                AIR_IMPEDANCE / (4.0 * PI)
+                * np.maximum(component.radiation_resistance, 0.0)
+            )
+            gain += block.T @ amplitude
+            continue
+        for index in range(n_modes):
+            local = aperture.gain_at(float(frequencies[index]))
+            gain[index] += np.dot(block[:, index], local)
+    return gain
 
 
 def _pickups(spec: AssemblySpec, components: list[ComponentModel],
@@ -171,8 +182,8 @@ def _compile(spec: AssemblySpec) -> CompiledAssembly:
     frequencies = modes.frequency_hz[keep]
     vectors = modes.vectors[:, keep]
     eta_struct = _mode_damping(vectors, damping, frequencies)
-    gain = _radiation(components, offsets, vectors)
-    r_eff = 4.0 * PI * gain * gain / AIR_IMPEDANCE
+    gain = _radiation(components, offsets, vectors, frequencies)
+    r_eff = 4.0 * PI * np.abs(gain) ** 2 / AIR_IMPEDANCE
     eta = eta_struct + r_eff / (2.0 * PI * frequencies)
     rt60 = np.log(1000.0) / (PI * frequencies * eta)
     pickups = _pickups(spec, components, offsets, vectors)

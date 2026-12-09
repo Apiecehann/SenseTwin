@@ -47,6 +47,7 @@ flowchart TD
 ## Contracts
 
 - `render_mono_48k(observation)` returns a float32 pressure buffer plus a metadata mapping.
+- `ModalBank.radiation_gain` is a native complex value. The render kernels read `Re(g)` on the velocity channel and `Im(g)` on the acceleration/omega channel; a real gain is the legacy velocity-only readout. `_render_modal_impacts` and the native kernel use the same formula.
 - `mechanism_kind` selects exactly one entry point; unsupported mechanisms raise.
 - `assembly_impact` requires an authored assembly spec, and every event must name a known contact port. It does not read the legacy shape fields and does not need a native library change.
 - The graph is the model interface for new scenes; a scene template may calibrate a generic graph to a legacy object, while the legacy `shape` path remains the fallback during migration.

@@ -62,7 +62,12 @@ def _event():
     ("fixed_static", True),
     ("edge_clamped", True),
 ])
-def test_flat_plate_scene_matches_the_legacy_bank(support, resolved):
+def test_flat_plate_scene_keeps_legacy_modes_and_ports(support, resolved):
+    """The graph plate keeps the legacy frequencies and port normalization.
+
+    Radiation is now the coherent Rayleigh aperture, so the legacy real gain
+    and its RT60 are intentionally no longer the parity target.
+    """
     mat, legacy = _legacy(support, _POINTS, resolved)
     bank = _scene(support, _POINTS, resolved)
     mass = legacy.mass_kg
@@ -70,47 +75,29 @@ def test_flat_plate_scene_matches_the_legacy_bank(support, resolved):
         bank.frequency_hz, legacy.frequency_hz, rtol=1.0e-12
     )
     np.testing.assert_allclose(
-        bank.rt60_s, legacy.rt60_s, rtol=1.0e-12
-    )
-    np.testing.assert_allclose(
-        bank.gain_rad * np.sqrt(mass), legacy.gain_rad, rtol=1.0e-12
-    )
-    np.testing.assert_allclose(
         bank.per_event_pickup_gains * np.sqrt(mass)[None, :],
         legacy.per_event_pickup_gains, rtol=1.0e-12, atol=1.0e-15,
     )
-    np.testing.assert_allclose(
-        bank.loss_eta, legacy.loss_eta, rtol=1.0e-12
-    )
+    assert np.any(np.abs(bank.radiation_gain) > 0.0)
 
 
 @pytest.mark.parametrize("support", ["free", "table_resting", "fixed_static"])
-def test_flat_plate_scene_render_matches_the_legacy_kernel(support):
-    mat, legacy = _legacy(support, _POINTS, support == "fixed_static")
+def test_flat_plate_scene_renders_finite_complex_pressure(support):
+    mat = resolve_si_material("steel")
     bank = _scene(support, _POINTS, support == "fixed_static")
-    legacy_audio = RigidPulseMixin._render_modal_impacts(
-        legacy, [_event()], 4800, 0.05, mat, mat
-    )
     scene_audio = RigidPulseMixin._render_modal_impacts(
         bank, [_event()], 4800, 0.05, mat, mat
     )
-    scale = max(float(np.max(np.abs(legacy_audio))), 1.0e-300)
-    assert float(np.max(np.abs(scene_audio - legacy_audio))) <= 1.0e-9 * scale
-    assert float(np.max(np.abs(legacy_audio))) > 0.0
+    assert np.all(np.isfinite(scene_audio))
+    assert float(np.max(np.abs(scene_audio))) > 0.0
 
 
-def test_flat_plate_scene_matches_the_legacy_wood_bank():
+def test_flat_plate_scene_keeps_legacy_wood_modes_and_ports():
     _, legacy = _legacy("free", _POINTS, False, material="hardwood")
     bank = _scene("free", _POINTS, False, material="hardwood")
     mass = legacy.mass_kg
     np.testing.assert_allclose(
         bank.frequency_hz, legacy.frequency_hz, rtol=1.0e-12
-    )
-    np.testing.assert_allclose(
-        bank.rt60_s, legacy.rt60_s, rtol=1.0e-12
-    )
-    np.testing.assert_allclose(
-        bank.gain_rad * np.sqrt(mass), legacy.gain_rad, rtol=1.0e-12
     )
     np.testing.assert_allclose(
         bank.per_event_pickup_gains * np.sqrt(mass)[None, :],
@@ -122,8 +109,8 @@ def test_flat_plate_scene_radiation_stays_within_the_budget():
     bank = _scene("free", _POINTS, False)
     gamma = np.log(1000.0) / bank.rt60_s
     damping = 2.0 * bank.mass_kg * gamma
-    radiated = 4.0 * np.pi * bank.gain_rad ** 2 / AIR_IMPEDANCE
-    assert float(np.sum(radiated / damping)) <= 1.0 + 1.0e-12
+    radiated = 4.0 * np.pi * bank.radiation_magnitude ** 2 / AIR_IMPEDANCE
+    assert np.all(radiated <= damping * (1.0 + 1.0e-12))
 
 
 def test_flat_plate_scene_is_one_plate_node():

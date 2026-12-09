@@ -64,8 +64,9 @@ def _slider_shape(state):
 def _slider_bank(state):
     """Equal traction at both ports, shared by average point mobility."""
     shape = _slider_shape(state)
-    gains = state.bank.gain_rad * abs(state.bank.per_event_pickup_gains[0])
-    state.bank = replace(state.bank, gain_rad=gains)
+    gains = (state.bank.radiation_gain
+             * abs(state.bank.per_event_pickup_gains[0]))
+    state.bank = replace(state.bank, radiation_gain=gains)
     state.stock = state.slider_material or state.mat_a
     state.slider_shape = replace(
         shape,
@@ -84,10 +85,9 @@ def _slider_bank(state):
 
 
 def _face_gains(face, efficiency):
-    return math.sqrt(efficiency) * face.gain_rad / max(
-        face.gain_rad.sum(),
-        1.0e-15,
-    )
+    magnitude = face.radiation_magnitude
+    return (math.sqrt(efficiency) * face.radiation_gain
+            / max(float(magnitude.sum()), 1.0e-15))
 
 
 def _is_guided_blade(state):
@@ -159,14 +159,14 @@ def _free_block_moment(state):
     wobble = np.hypot(state.slope, state.h * np.hypot(kx, ky) / math.sqrt(8))
     projection = np.minimum(1.0, footprint * wobble)
     detune = 1 + (state.bank.frequency_hz[plate] / state.cutoff) ** 8
-    weights = state.bank.gain_rad[plate] ** 2 / detune
+    weights = state.bank.radiation_magnitude[plate] ** 2 / detune
     if weights.any():
         state.flexural *= float(weights @ projection ** 2 / weights.sum())
     else:
         state.flexural *= 0.0
-    gains = state.bank.gain_rad.copy()
+    gains = state.bank.radiation_gain.copy()
     gains[plate] *= projection
-    state.bank = replace(state.bank, gain_rad=gains)
+    state.bank = replace(state.bank, radiation_gain=gains)
 
 
 def _elastic_shares(state):

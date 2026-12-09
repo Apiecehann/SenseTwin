@@ -83,7 +83,7 @@ def _shell_flexural(state):
     state.transmission = 4 * air * state.impedance
     state.transmission /= (air + state.impedance) ** 2
     detune = 1 + (state.bank.frequency_hz / state.cutoff) ** 4
-    weights = state.bank.gain_rad ** 2 / detune
+    weights = state.bank.radiation_magnitude ** 2 / detune
     weighted = float(np.dot(weights, state.transmission))
     total = max(float(weights.sum()), 1.0e-30)
     state.flexural = (1 - state.local) * weighted / total

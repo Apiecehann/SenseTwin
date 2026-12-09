@@ -183,10 +183,10 @@ def _wall_resonator(mat, geom, points, table, damping_scale):
         mat, geom, table, hz, gain, k, areal_mass, dz_bend)
     eta = eta*damping_scale + eta_air
     gain /= math.sqrt(max(1., np.sum(eta_air/eta)))
-    sign = np.where(gain.real < 0, -1., 1.)
+    # Preserve the legacy readout under the canonical complex convention.
     return ModalBank(hz, np.log(1000.)/(PI*hz*eta), np.ones_like(hz),
-                     abs(gain.real), drive*sign, ("plate",)*len(hz), eta,
-                     gain.imag*sign)
+                     -gain.imag + 1j*gain.real, drive, ("plate",)*len(hz),
+                     eta)
 
 
 __all__ = ["_rail_resonator", "_wall_resonator"]

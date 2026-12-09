@@ -16,6 +16,7 @@ from .element_plate import (
 from .model import ComponentModel
 from .plate_profile import PlateProfile
 from .spec import ElementSpec
+from .aperture import PlateAperture
 
 _MIN_ETA = 1.0e-5
 
@@ -158,6 +159,10 @@ def _physical_calibrated_plate(mat, geom, rows, spec: ElementSpec,
     port_maps = {
         port.id: _port_map(port, geom, rows) for port in spec.ports
     }
+    aperture = PlateAperture(
+        geom.dims_m, rows,
+        lambda points, m, n: _plate_phi(geom, points, m, n),
+    )
     return ComponentModel(
         element_id=spec.id,
         kind="plate",
@@ -169,6 +174,7 @@ def _physical_calibrated_plate(mat, geom, rows, spec: ElementSpec,
         labels=tuple(f"plate_{m}{n}" for m, n, _, _ in rows),
         material=mat,
         total_mass_kg=body_mass,
+        aperture=aperture,
     )
 
 
@@ -190,6 +196,10 @@ def build_calibrated_plate(mat, geom, rows, spec: ElementSpec,
         for port in spec.ports
     }
     frequencies = np.asarray([hz for _, _, hz, _ in rows])
+    aperture = PlateAperture(
+        geom.dims_m, rows,
+        lambda points, m, n: _plate_phi(geom, points, m, n),
+    )
     return ComponentModel(
         element_id=spec.id,
         kind="plate",
@@ -201,4 +211,5 @@ def build_calibrated_plate(mat, geom, rows, spec: ElementSpec,
         labels=tuple(f"plate_{m}{n}" for m, n, _, _ in rows),
         material=mat,
         total_mass_kg=body_mass,
+        aperture=aperture,
     )

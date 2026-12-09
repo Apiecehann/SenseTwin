@@ -78,17 +78,13 @@ def _modal_reference(modes, count, pickup, audio, pulses, starts, stride, n,
         gamma = np.log(1000.0) / rt
         pole = np.exp((-gamma + 2j * np.pi * hz) / sr)
         state = lfilter([1.0], [1.0, -pole], drive / envelope) * envelope
-        if quad is None:
-            audio += gain * (
-                state.real - gamma / (2 * np.pi * hz) * state.imag
-            )
-            continue
-        # p(t) = G_re * (a(t)/omega) - G_im * v(t) with
+        # p(t) = Re(g) * v(t) + Im(g) * a(t)/omega with
         # v = re - q*im and a/omega = -2*q*re - (1 - q^2)*im.
         q = gamma / (2.0 * np.pi * hz)
-        audio += gain * (
-            -2.0 * q * state.real - (1.0 - q * q) * state.imag
-        ) - quad[j] * (state.real - q * state.imag)
+        velocity = state.real - q * state.imag
+        accel = -2.0 * q * state.real - (1.0 - q * q) * state.imag
+        quad_gain = 0.0 if quad is None else quad[j]
+        audio += gain * velocity + quad_gain * accel
     return audio
 
 

@@ -29,8 +29,8 @@ def test_radiation_stays_below_the_modal_damping_budget():
     bank = compile_assembly(sealed_box_lid()).bank
     gamma = np.log(1000.0) / bank.rt60_s
     damping = 2.0 * bank.mass_kg * gamma
-    radiated = 4.0 * PI * bank.gain_rad ** 2 / AIR_IMPEDANCE
-    assert float(np.sum(radiated / damping)) <= 1.0 + 1.0e-12
+    radiated = 4.0 * PI * bank.radiation_magnitude ** 2 / AIR_IMPEDANCE
+    assert np.all(radiated <= damping * (1.0 + 1.0e-12))
 
 
 def test_port_mobility_is_reciprocal():

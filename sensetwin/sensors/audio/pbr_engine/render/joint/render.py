@@ -103,10 +103,15 @@ def _stage_joint_beams(self, state):
                 # The rail and fixture react together against the carriage.
                 rail = self._captive_bank(source)
                 state.bank = ModalBank(
-                    np.r_[rail.frequency_hz, state.bank.frequency_hz], np.r_[rail.rt60_s, state.bank.rt60_s],
-                    np.r_[rail.mass_kg, state.bank.mass_kg], np.r_[rail.gain_rad, state.bank.gain_rad],
-                    np.column_stack((rail.per_event_pickup_gains, state.bank.per_event_pickup_gains)),
-                    rail.labels + state.bank.labels, np.r_[rail.loss_eta, state.bank.loss_eta])
+                    np.r_[rail.frequency_hz, state.bank.frequency_hz],
+                    np.r_[rail.rt60_s, state.bank.rt60_s],
+                    np.r_[rail.mass_kg, state.bank.mass_kg],
+                    np.r_[rail.radiation_gain, state.bank.radiation_gain],
+                    np.column_stack(
+                        (rail.per_event_pickup_gains,
+                         state.bank.per_event_pickup_gains)),
+                    rail.labels + state.bank.labels,
+                    np.r_[rail.loss_eta, state.bank.loss_eta])
                 source = plate(travel["dims_m"], travel["mass_kg"])
             source = self._captive_bank(source, state.obs.spring_damping_ns_m or 0., state.obs.spring_stiffness_n_m or 0.)
         else:
@@ -115,11 +120,16 @@ def _stage_joint_beams(self, state):
             source = compile_body_resonator(state.moving, body)
         # Both contact ports receive the same impulse. Their opposite
         # tractions drive their respective modal masses and radiation.
-        state.bank = ModalBank(np.r_[source.frequency_hz,state.bank.frequency_hz],
-                np.r_[source.rt60_s,state.bank.rt60_s],np.r_[source.mass_kg,state.bank.mass_kg],
-                np.r_[source.gain_rad,state.bank.gain_rad],
-                np.column_stack((-source.per_event_pickup_gains,state.bank.per_event_pickup_gains)),
-                source.labels+state.bank.labels,np.r_[source.loss_eta,state.bank.loss_eta])
+        state.bank = ModalBank(
+            np.r_[source.frequency_hz, state.bank.frequency_hz],
+            np.r_[source.rt60_s, state.bank.rt60_s],
+            np.r_[source.mass_kg, state.bank.mass_kg],
+            np.r_[source.radiation_gain, state.bank.radiation_gain],
+            np.column_stack(
+                (-source.per_event_pickup_gains,
+                 state.bank.per_event_pickup_gains)),
+            source.labels + state.bank.labels,
+            np.r_[source.loss_eta, state.bank.loss_eta])
 
 
 def _stage_joint_modes(self, state):

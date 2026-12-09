@@ -7,10 +7,18 @@ This file records the formulas used by `render/` when it turns compiled plans an
 For a compiled bank the pressure is the modal superposition
 
 \[
-p[n]=\sum_m\left(g_m q_m[n]-q^Q_m v_m[n]\right),
+p[n]=\sum_m\left(\operatorname{Re}g_m\,v_m[n]
++\operatorname{Im}g_m\,a_m[n]/\omega_m\right),
 \]
 
-where \(q_m\) is modal displacement, \(v_m\) modal velocity and \(g_m\) the one-metre gain. Rigid impacts add the native Hertz/Hunt–Crossley pulse and the early panel-front terms from `physics/impact`; joint mechanisms add local rubbing and panel radiation.
+where \(v_m[n]\) is the modal velocity, \(a_m[n]\) the modal acceleration and
+\(g_m\) the complex one-metre radiation gain. On the native pole state
+\(z=re+j\,im\) the two channels are \(v=re-q\,im\) and
+\(a/\omega=-2q\,re-(1-q^2)im\) with \(q=\gamma/\omega\), so a real \(g_m\) is
+the legacy velocity-only readout and a complex \(g_m\) carries the coherent
+surface phase. Rigid impacts add the native Hertz/Hunt–Crossley pulse and the
+early panel-front terms from `physics/impact`; joint mechanisms add local
+rubbing and panel radiation.
 
 ## Rigid contact pulse
 

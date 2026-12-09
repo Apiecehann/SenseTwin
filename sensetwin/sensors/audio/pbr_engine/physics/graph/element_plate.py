@@ -19,6 +19,7 @@ from ..modal.plate import (
 from .model import ComponentModel
 from .spec import ElementSpec
 from .element_circular_plate import build_circular_plate
+from .aperture import PlateAperture
 
 _SUPPORT = {
     "clamped": "edge_clamped",
@@ -163,6 +164,10 @@ def build_plate(spec: ElementSpec) -> ComponentModel:
     port_maps = {
         port.id: _port_map(port, geom, rows) for port in spec.ports
     }
+    aperture = PlateAperture(
+        geom.dims_m, rows,
+        lambda points, m, n: _plate_phi(geom, points, m, n),
+    )
     return ComponentModel(
         element_id=spec.id,
         kind="plate",
@@ -174,4 +179,5 @@ def build_plate(spec: ElementSpec) -> ComponentModel:
         labels=tuple(f"plate_{m}{n}" for m, n, _, _ in rows),
         material=mat,
         total_mass_kg=body_mass,
+        aperture=aperture,
     )

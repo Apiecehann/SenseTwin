@@ -29,6 +29,7 @@ class ComponentModel:
     labels: tuple[str, ...]
     material: SIMaterialPrior | None
     total_mass_kg: float
+    aperture: object | None = None
 
     def __post_init__(self) -> None:
         n = np.shape(self.M)[0]

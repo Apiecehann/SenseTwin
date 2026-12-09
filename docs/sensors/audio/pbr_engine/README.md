@@ -137,7 +137,7 @@ flowchart TD
 | `principled_exports.cpp` | The two impact exports; the only place the kernel is called from C. |
 | `principled_kernel.cpp` | The requirements a plan must satisfy and the order in which pulses and banks render. |
 | `contact_pulse.cpp` | One impact event as a band-limited force pulse and its derivative. |
-| `modal_bank.cpp` | One body's damped poles driven by the event pulse trains. |
+| `modal_bank.cpp` | One body's damped poles driven by the event pulse trains; the pole state and the radiation gain are native complex values. |
 | `sdt_fluid.cpp`, `sdt_friction.cpp` | The two SDT exports: argument requirements, the session and the clip buffer. |
 | `fluid_voice.cpp`, `fluid_bands.cpp` | The liquid voice's state, droplet schedule and spectral bands. |
 | `sdt_runtime.cpp` | The process-global SDT session and the RAII owners for the SDT heap types. |

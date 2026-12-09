@@ -24,9 +24,14 @@ def _rail_resonator(mat, geom, points, table, contact_load, strike_radii, struct
     _rail_pickup(m)
     _rail_supports(m)
     if not _rail_radiate(m):
-        return ModalBank(m.f, m.f.copy(), m.f.copy(), m.f.copy(), np.empty((len(m.points),0)), (), m.f.copy(), m.f.copy())
+        return ModalBank(m.f, m.f.copy(), m.f.copy(), m.f.copy(),
+                         np.empty((len(m.points), 0)), (), m.f.copy())
     _rail_damp(m)
-    return ModalBank(m.f, m.rt, np.ones_like(m.f), abs(m.gain.real), m.drive*m.sign, m.labels, m.eta, m.gain.imag*m.sign)
+    # Preserve the legacy acceleration/velocity readout under the canonical
+    # complex convention: old p = Re(g) a/omega - Im(g) v.
+    gain = -m.gain.imag + 1j * m.gain.real
+    return ModalBank(m.f, m.rt, np.ones_like(m.f), gain, m.drive,
+                     m.labels, m.eta)
 
 
 def _rail_basis(m):

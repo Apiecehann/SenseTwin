@@ -131,7 +131,12 @@ def _stage_modal_banks(state):
             if not _plate_is_clamped(geom):
                 ports += ("plate_31", "plate_13")
             radiating = np.isin(state.bank.labels, ports)
-            state.bank = replace(state.bank, gain_rad=np.where(radiating, 0., state.bank.gain_rad))
+            state.bank = replace(
+                state.bank,
+                radiation_gain=np.where(
+                    radiating, 0j, state.bank.radiation_gain
+                ),
+            )
         if not state.banks and state.support_table and geom.shape == "solid_block" and geom.support_boundary == "free":
             seated = np.array([ev.a_on_support for ev in state.events], dtype=bool)
             if np.any(seated):
@@ -145,19 +150,26 @@ def _stage_modal_banks(state):
                     # Keep ringing states for both boundaries across lift-off.
                     # Each row excites only the bank supported at that instant.
                     state.bank = ModalBank(
-                        np.r_[state.bank.frequency_hz, resting.frequency_hz], np.r_[state.bank.rt60_s, resting.rt60_s],
-                        np.r_[state.bank.mass_kg, resting.mass_kg], np.r_[state.bank.gain_rad, resting.gain_rad],
-                        np.column_stack((state.bank.per_event_pickup_gains*(~seated[:, None]),
-                                         resting.per_event_pickup_gains*seated[:, None])),
-                        state.bank.labels+resting.labels, np.r_[state.bank.loss_eta, resting.loss_eta])
+                        np.r_[state.bank.frequency_hz, resting.frequency_hz],
+                        np.r_[state.bank.rt60_s, resting.rt60_s],
+                        np.r_[state.bank.mass_kg, resting.mass_kg],
+                        np.r_[state.bank.radiation_gain,
+                              resting.radiation_gain],
+                        np.column_stack(
+                            (state.bank.per_event_pickup_gains
+                             * (~seated[:, None]),
+                             resting.per_event_pickup_gains
+                             * seated[:, None])),
+                        state.bank.labels + resting.labels,
+                        np.r_[state.bank.loss_eta, resting.loss_eta])
         state.banks.append(state.bank)
     a_table = np.asarray(state.banks[0].labels) == "table"
     b_table = np.asarray(state.banks[1].labels) == "table"
     if a_table.any() and b_table.any() and np.sum(a_table) == np.sum(b_table):
         p_a = state.banks[0].per_event_pickup_gains.copy()
         p_b = state.banks[1].per_event_pickup_gains.copy()
-        g_a = state.banks[0].gain_rad[a_table]
-        g_b = state.banks[1].gain_rad[b_table]
+        g_a = state.banks[0].radiation_magnitude[a_table]
+        g_b = state.banks[1].radiation_magnitude[b_table]
         m_a = state.banks[0].mass_kg[a_table]
         m_b = state.banks[1].mass_kg[b_table]
         for state.i in range(len(state.events)):

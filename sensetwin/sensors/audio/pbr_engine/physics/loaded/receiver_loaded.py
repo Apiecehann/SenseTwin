@@ -90,7 +90,10 @@ def _sample_segment(state, audio, left, right, forcing_evs, event_specs, step, r
         # Physical board modal acceleration (NEVER mutated by acoustic front subtraction).
         phys_accel = (state[n:2 * n - 1] - previous_velocity) * sr
         modal_accel = phys_accel if front_sub is None else (phys_accel - front_sub)
-        audio[j] += (readout / omega) @ modal_accel - quadrature @ state[n:2 * n - 1]
+        audio[j] += (
+            readout @ state[n:2 * n - 1]
+            + (quadrature / omega) @ modal_accel
+        )
         if p_buf is not None:
             tip_accel = (float(state[2 * n - 1]) - tip_velocity) * sr * inv_sqrt_punch
             p_buf[j] = RHO_AIR * (engaged_r ** 2) / 2.0 * (tip_accel - float(port_hold @ phys_accel))

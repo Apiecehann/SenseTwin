@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <vector>
 
 namespace pbr {
@@ -25,14 +26,13 @@ struct BankContext {
     double *audio = nullptr;
 };
 
-// One mode row: frequency, RT60, modal mass, radiation gain and the optional
-// quadrature gain.
+// One mode row: frequency, RT60, modal mass and the native complex radiation
+// gain (real part on the velocity channel, imaginary part on acceleration).
 struct ModeRow {
     double hz = 0.0;
     double rt60 = 0.0;
     double mass = 0.0;
-    double gain = 0.0;
-    double quad_gain = 0.0;
+    std::complex<double> gain{0.0, 0.0};
 };
 
 // Optional per-mode value: absent means the model does not contribute it.
@@ -45,25 +45,10 @@ double seating_at(const double *seating, int index) {
     return seating ? seating[index] : 1.0;
 }
 
-// Linear combination of the complex pole state that produces the radiated
-// pressure of one mode. A velocity pickup reads `re - q im`; the complex
-// Rayleigh model reads the acceleration-proportional `-2 q re - (1 - q^2) im`
-// plus a quadrature velocity term. Both are linear in (re, im), so a single
-// recurrence serves both conventions.
-struct Radiation {
-    double re = 0.0;
-    double im = 0.0;
-};
-
-Radiation radiation_of(const ModeRow &row, double damp_ratio,
-                       bool complex_rayleigh) {
-    if (complex_rayleigh) {
-        return {-2.0 * damp_ratio * row.gain - row.quad_gain,
-                -(1.0 - damp_ratio * damp_ratio) * row.gain
-                    + row.quad_gain * damp_ratio};
-    }
-    return {row.gain, -row.gain * damp_ratio};
-}
+// The radiated pressure of one mode is
+//   p = Re(g) * v + Im(g) * (a / omega)
+// with v = re - q im and a/omega = -2 q re - (1 - q^2) im. The gain is one
+// native complex value; the same recurrence serves a real legacy gain.
 
 bool mode_rows_are_valid(const BankContext &bank) {
     for (int j = 0; j < bank.n_modes; ++j) {
@@ -75,7 +60,6 @@ bool mode_rows_are_valid(const BankContext &bank) {
             row[0] < 0.5 * bank.sample_rate,
             row[1] > 0.0,
             row[2] > 0.0,
-            row[3] >= 0.0,
         });
         if (!ok) return false;
     }
@@ -99,8 +83,8 @@ ModeRow read_mode(const BankContext &bank, int j) {
     mode.hz = row[0];
     mode.rt60 = row[1];
     mode.mass = row[2];
-    mode.gain = row[3];
-    mode.quad_gain = optional_gain(bank.quad, j);
+    mode.gain = std::complex<double>(
+        row[3], optional_gain(bank.quad, j));
     return mode;
 }
 
@@ -124,22 +108,27 @@ void accumulate_drive(const BankContext &bank, int mode_index, double mass,
 }
 
 // Rotates one complex pole pair per sample and adds the radiated pressure.
-void run_poles(const ModeRow &mode, const Radiation &out,
-               const std::vector<double> &drive, const BankContext &bank) {
+void run_poles(const ModeRow &mode, const std::vector<double> &drive,
+               const BankContext &bank) {
     const double angle = 2.0 * pi * mode.hz / bank.sample_rate;
     const double gamma = ln1000() / mode.rt60;
     const double radius = std::exp(-gamma / bank.sample_rate);
-    const double cosine = radius * std::cos(angle);
-    const double sine = radius * std::sin(angle);
-    double re = 0.0;
-    double im = 0.0;
+    const std::complex<double> pole(
+        radius * std::cos(angle), radius * std::sin(angle));
+    const double damp_ratio =
+        gamma / (2.0 * pi * mode.hz);
+    std::complex<double> state{0.0, 0.0};
     for (int i = 0; i < bank.n_samples; ++i) {
         const double decay = seating_at(bank.seating, i);
-        const double next =
-            (cosine * re - sine * im) * decay + drive[static_cast<size_t>(i)];
-        im = (sine * re + cosine * im) * decay;
-        re = next;
-        bank.audio[i] += out.re * re + out.im * im;
+        state = pole * state * decay
+            + drive[static_cast<size_t>(i)];
+        const double velocity =
+            state.real() - damp_ratio * state.imag();
+        const double accel =
+            -2.0 * damp_ratio * state.real()
+            - (1.0 - damp_ratio * damp_ratio) * state.imag();
+        bank.audio[i] += mode.gain.real() * velocity
+            + mode.gain.imag() * accel;
     }
 }
 
@@ -147,10 +136,7 @@ void render_mode(const BankContext &bank, int j, std::vector<double> &drive) {
     const ModeRow mode = read_mode(bank, j);
     std::fill(drive.begin(), drive.end(), 0.0);
     accumulate_drive(bank, j, mode.mass, drive.data());
-    const double damp_ratio = ln1000() / mode.rt60 / (2.0 * pi * mode.hz);
-    const Radiation out =
-        radiation_of(mode, damp_ratio, bank.quad != nullptr);
-    run_poles(mode, out, drive, bank);
+    run_poles(mode, drive, bank);
 }
 
 }  // namespace

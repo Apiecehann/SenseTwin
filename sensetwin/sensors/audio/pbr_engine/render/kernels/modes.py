@@ -68,7 +68,7 @@ def modal_overlap_factor(bank):
     """Normalize the summed variance of junction-driven damped modes."""
     if not len(bank.frequency_hz):
         return 1.
-    weights = bank.gain_rad/np.sqrt(bank.mass_kg)
+    weights = bank.radiation_magnitude/np.sqrt(bank.mass_kg)
     rate = math.log(1000.)/bank.rt60_s
     loss = rate[:, None]+rate
     separation = 2*math.pi*(bank.frequency_hz[:, None]-bank.frequency_hz)
@@ -79,7 +79,7 @@ def modal_overlap_factor(bank):
 def traction_modes(bank, force, renewal, cutoff, sr):
     """Velocity of damped modes under a common contact force."""
     pressure = np.zeros(len(force))
-    weights = bank.gain_rad / np.sqrt(bank.mass_kg)
+    weights = bank.radiation_magnitude / np.sqrt(bank.mass_kg)
     norm = max(np.sum(np.abs(weights)), 1.e-15)
     for hz, rt, weight in zip(bank.frequency_hz, bank.rt60_s, weights):
         if not (0 < hz < .495*sr and rt > 0):
@@ -101,7 +101,9 @@ def driven_modes(source, bank, sr):
     result = np.zeros(len(source))
     if norm == 0:
         return result
-    for hz, rt, mass, gain, overlap in zip(bank.frequency_hz,bank.rt60_s,bank.mass_kg,bank.gain_rad,mobility/norm):
+    for hz, rt, mass, gain, overlap in zip(
+            bank.frequency_hz, bank.rt60_s, bank.mass_kg,
+            bank.radiation_magnitude, mobility/norm):
         # Exact damped-velocity Green function v(t) = exp(-gamma*t)*(cos(w*t) - (gamma/w)*sin(w*t)),
         # whose displacement integral vanishes cleanly at zero forcing.
         gamma = math.log(1000.0) / rt

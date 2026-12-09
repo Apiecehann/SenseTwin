@@ -74,9 +74,7 @@ def test_a_single_free_element_reproduces_its_own_bank():
         rtol=1.0e-12,
     )
     np.testing.assert_allclose(
-        bank.gain_rad,
-        np.sqrt(AIR_IMPEDANCE / (4.0 * PI) * component.radiation_resistance),
-        rtol=1.0e-12,
+        bank.radiation_gain, component.aperture.gain_modal(), rtol=1.0e-12
     )
     np.testing.assert_allclose(
         np.abs(bank.per_event_pickup_gains[0]),

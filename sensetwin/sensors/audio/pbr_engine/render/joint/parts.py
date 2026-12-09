@@ -133,7 +133,7 @@ class JointPartsMixin:
             compliance = 1/(bank.mass_kg*omega**2)
             share = compliance/compliance.sum()
             kw = omega*width/C_AIR
-            pickup = bank.gain_rad*kw/np.sqrt(1+kw**2)
+            pickup = bank.radiation_magnitude*kw/np.sqrt(1+kw**2)
             bench = resolve_si_material(obs.table_material or "hardwood")
             a,b,h = obs.table_dims_m or (obs.support_length_m,obs.support_length_m,width)
             flex = h*bench.wave_speed_m_s/math.sqrt(12*(1-bench.poisson**2))

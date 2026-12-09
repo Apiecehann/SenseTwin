@@ -95,7 +95,7 @@ def test_tread_scene_is_passive_and_radiates():
     bank = compile_assembly(stair_tread_scene()).bank
     gamma = np.log(1000.0) / bank.rt60_s
     damping = 2.0 * bank.mass_kg * gamma
-    radiated = 4.0 * np.pi * bank.gain_rad ** 2 / AIR_IMPEDANCE
+    radiated = 4.0 * np.pi * bank.radiation_magnitude ** 2 / AIR_IMPEDANCE
     assert float(np.sum(radiated)) <= float(np.sum(damping))
     assert np.all(radiated <= damping)
     assert np.all(bank.rt60_s > 0.0)

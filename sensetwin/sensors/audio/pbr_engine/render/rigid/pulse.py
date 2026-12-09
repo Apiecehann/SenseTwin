@@ -52,17 +52,24 @@ class RigidPulseMixin:
             if eff_impulse <= 0.0:
                 continue
             pulse_norm = pulse / pulse.sum()
-            for hz, rt, mass, readout, pickup in zip(bank.frequency_hz, bank.rt60_s, bank.mass_kg,
-                                                      bank.gain_rad, row_p):
-                if pickup == 0.0 or readout == 0.0:
+            for hz, rt, mass, gain, pickup in zip(
+                    bank.frequency_hz, bank.rt60_s, bank.mass_kg,
+                    bank.radiation_gain, row_p):
+                if pickup == 0.0 or gain == 0.0:
                     continue
                 size = min(n_samples-at, math.ceil(rt*SR)+width)
                 t = np.arange(size)/SR
                 gamma = math.log(1000.0) / rt
                 w = 2.0 * math.pi * hz
-                # Exact damped-velocity Green function (zero displacement integral).
-                response = np.exp(-gamma * t) * (np.cos(w * t) - (gamma / w) * np.sin(w * t))
-                out[at:at+size] += (eff_impulse * readout * pickup / mass
+                q = gamma / w
+                env = np.exp(-gamma * t)
+                velocity = env * (np.cos(w * t) - q * np.sin(w * t))
+                accel = env * (
+                    -2.0 * q * np.cos(w * t)
+                    - (1.0 - q * q) * np.sin(w * t)
+                )
+                response = gain.real * velocity + gain.imag * accel
+                out[at:at+size] += (eff_impulse * pickup / mass
                                     * np.convolve(response, pulse_norm)[:size])
         return GLOBAL_MIC_GAIN*out
 
@@ -76,7 +83,8 @@ class RigidPulseMixin:
     def _principled_native(self, plan: CompiledImpactPlan, n, seating):
         def modes(bank):
             return np.column_stack((bank.frequency_hz, bank.rt60_s,
-                                    bank.mass_kg, bank.gain_rad))
+                                    bank.mass_kg,
+                                    bank.radiation_gain.real))
         a, b = plan.body_a, plan.body_b
         rows = np.array([(c.time_s, c.velocity_m_s, c.mass_eff_kg, c.law.k_hertz,
                           c.law.diss_hc, c.law.tau_c_s) for c in plan.contacts], dtype=np.float64)
@@ -99,18 +107,24 @@ class RigidPulseMixin:
             raise ValueError(f"ev_pickup_a shape mismatch: got {pickup_a.shape}, expected ({len(rows)}, {len(modes_a)})")
         if len(native_b) > 0 and native_pickup_b.shape != (len(rows), len(native_b)):
             raise ValueError(f"ev_pickup_b shape mismatch: got {native_pickup_b.shape}, expected ({len(rows)}, {len(native_b)})")
-        has_quad_a = a.quadrature_gain is not None and len(modes_a) > 0
-        has_quad_b = (not held) and b.quadrature_gain is not None and len(native_b) > 0
-        if has_quad_a and np.asarray(a.quadrature_gain).shape != (len(modes_a),):
-            raise ValueError(f"quad_a length mismatch: {np.asarray(a.quadrature_gain).shape} vs {len(modes_a)}")
-        if has_quad_b and np.asarray(b.quadrature_gain).shape != (len(native_b),):
-            raise ValueError(f"quad_b length mismatch: {np.asarray(b.quadrature_gain).shape} vs {len(native_b)}")
+        has_quad_a = len(modes_a) > 0
+        has_quad_b = (not held) and len(native_b) > 0
+        if has_quad_a and np.asarray(a.radiation_gain).shape != (len(modes_a),):
+            raise ValueError(
+                "radiation_gain length mismatch: "
+                f"{np.asarray(a.radiation_gain).shape} vs {len(modes_a)}"
+            )
+        if has_quad_b and np.asarray(b.radiation_gain).shape != (len(native_b),):
+            raise ValueError(
+                "radiation_gain length mismatch: "
+                f"{np.asarray(b.radiation_gain).shape} vs {len(native_b)}"
+            )
         if not hasattr(self.sdt_so, "sdt_pbr_render_principled_impacts_quad"):
             raise RuntimeError(
                 "Rigid contact requires the native principled impact kernel")
-        qa_arr = (np.ascontiguousarray(a.quadrature_gain, dtype=np.float64)
+        qa_arr = (np.ascontiguousarray(a.radiation_gain.imag)
                   if has_quad_a else None)
-        qb_arr = (np.ascontiguousarray(b.quadrature_gain, dtype=np.float64)
+        qb_arr = (np.ascontiguousarray(b.radiation_gain.imag)
                   if has_quad_b else None)
         p_qa = (float64_buffer_address(qa_arr)
                 if qa_arr is not None else C.POINTER(C.c_double)())

@@ -124,7 +124,7 @@ def _free_segment(state, origin, audio, left, right, omega, gamma, readout, quad
         sin_wt = np.sin(w * t)
         wave = (cosine * cos_wt + sine * sin_wt) / w
         vel_t = v0 * cos_wt - (g * v0 + (w * w + g * g) * x0) / w * sin_wt
-        audio[left:right] += exp_gt * (h * wave - qi * vel_t)
+        audio[left:right] += exp_gt * (h * vel_t + qi * wave)
         # Update slab state to exact terminal displacement & velocity at end of interval.
         e_end = float(exp_gt[-1])
         c_end = float(cos_wt[-1])
