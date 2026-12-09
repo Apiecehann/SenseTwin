@@ -10,6 +10,7 @@ import math
 from typing import NamedTuple
 
 from ...material.si.catalog import resolve_si_material
+from ...material.si.prior import SIMaterialPrior
 from .plate_profile import PlateProfile
 from .spec import AssemblySpec, ElementSpec, JunctionSpec, PortSpec
 
@@ -56,7 +57,7 @@ def _plate_boundary_eta(mat, dims, thickness: float, loss: str) -> float:
     return 0.0
 
 
-def flat_plate_scene(material: str = "hardwood",
+def flat_plate_scene(material: str | SIMaterialPrior = "hardwood",
                      dims_m: tuple[float, float, float] = (0.4, 0.2, 0.002),
                      thickness_m: float | None = None,
                      support: str = "free",
@@ -147,7 +148,7 @@ def _leg_junctions(supports, material: str, body_mass: float,
     return ports, junctions
 
 
-def flat_table_scene(material: str = "hardwood",
+def flat_table_scene(material: str | SIMaterialPrior = "hardwood",
                      dims_m: tuple[float, float, float] = (
                          0.6, 0.4, 0.005),
                      thickness_m: float | None = None,

@@ -163,8 +163,13 @@ def test_the_rule_names_are_unique():
     assert len(set(names)) == len(names)
 
 
-def test_no_rule_is_migrated_before_its_commit():
-    assert MIGRATED == frozenset()
+def test_the_migrated_set_names_only_rule_names():
+    assert MIGRATED <= {rule.name for rule in RULES}
+
+
+def test_the_plate_family_is_the_first_migrated_rule():
+    """A migration is deliberate: this list changes with each family's commit."""
+    assert MIGRATED == frozenset({"flat_plate"})
 
 
 def test_contact_points_leave_as_plain_tuples():

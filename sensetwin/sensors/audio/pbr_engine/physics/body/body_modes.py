@@ -32,6 +32,7 @@ from ..modal.shell import _shear_patch
 from ...core.flow import StageFinished
 from .body_modes_shapes import _add_hollow_box, _add_shell
 from .environment import stated_face
+from .graph_source import plate_orders, scene_assembly
 from .mode_row import ModeRow
 
 
@@ -223,12 +224,20 @@ def _add_sphere(state, add):
             weight=1/order, face=sphere(state.x, (order,)))
 
 
+def _plate_orders(state):
+    """The plate's modal orders: the scene's once the family has migrated."""
+    compiled = scene_assembly(state)
+    if compiled is None:
+        return _table_modes(state.mat, state.geom)
+    return plate_orders(compiled)
+
+
 def _add_plate(state, add):
     """Add point-loaded bending modes of a flat plate."""
     # Plate bending mobility is concentrated in the lowest spatial orders.
     # Apply the point load with its actual sign at each strike coordinate.
     boundary = "clamped" if _plate_is_clamped(state.geom) else "supported"
-    for m,n,hz in _table_modes(state.mat, state.geom):
+    for m, n, hz in _plate_orders(state):
         add("plate", hz, _plate_phi(state.geom, state.points, m, n), inertia=_plate_modal_mass(state.geom, state.body_mass, m, n),
             weight=1. if state.resolved_contact else 1/(m*n)**2, area=state.geom.area_m2/(m*n),
             wavenumbers=(m*PI/state.x, n*PI/state.y),

@@ -230,11 +230,15 @@ flowchart LR
 ```
 
 The table raises when nothing accepts a body instead of falling back, and
-`MIGRATED` names the rules whose template is already authoritative. The body
-compiler routes a body to the graph exactly when its rule is listed there, so
-each family moves in one commit and its legacy branch is deleted rather than
-shadowed. Every rule exists from the first commit, so no shape bucket can be
-forgotten when the legacy chain is finally removed.
+`MIGRATED` names the rules whose template is already authoritative. A
+migrated family takes its mode set from the scene — which frequencies exist,
+the surface each one moves and the wavenumber it carries — and keeps its
+drive, loss and pickup calibration in the body stage, so the move changes
+where the modes come from without changing what a mode costs. `flat_plate` is
+the first rule in that set; the body compiler reads the scene only for a rule
+listed there, so each family moves in one commit and its legacy branch is
+deleted rather than shadowed. Every rule exists from the first commit, so no
+shape bucket can be forgotten when the legacy chain is finally removed.
 
 A rule reads the whole body description, not the shape alone: the rail rule
 fires only for a `rail_supported` boundary with a resolved contact, which is

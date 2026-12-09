@@ -165,4 +165,4 @@ RULES: tuple[SceneRule, ...] = (
 # Rules whose template is already authoritative. The body compiler routes a
 # body to the graph exactly when its rule is listed here, so this set only
 # ever grows and the legacy chain only ever shrinks.
-MIGRATED: frozenset[str] = frozenset()
+MIGRATED: frozenset[str] = frozenset({"flat_plate"})

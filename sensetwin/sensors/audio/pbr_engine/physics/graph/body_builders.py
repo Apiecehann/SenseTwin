@@ -41,7 +41,7 @@ def _load_parts(context: BodyContext):
 
 def build_plate(context: BodyContext) -> AssemblySpec:
     return flat_plate_scene(
-        material=context.geom.material,
+        material=context.mat,
         dims_m=context.geom.dims_m,
         thickness_m=_thickness(context.geom),
         support=context.geom.support_boundary,

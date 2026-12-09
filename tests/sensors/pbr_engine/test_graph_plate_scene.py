@@ -1,6 +1,7 @@
 """The flat-plate scene reproduces the legacy bank and modal render."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -17,6 +18,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.bodies import BodyGeometrySpec
 from sensetwin.sensors.audio.pbr_engine.physics.body import (
     compile_body_resonator,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.graph import body_scene
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     AssemblySpec,
     AssemblySpecError,
@@ -33,15 +35,28 @@ _A, _B, _T = 0.4, 0.2, 0.002
 _POINTS = ((0.0, 0.0, 0.0), (0.1, 0.05, 0.0))
 
 
+@contextmanager
+def _legacy_path():
+    """Compile the body with the plate family still on the legacy chain."""
+    previous = body_scene.MIGRATED
+    body_scene.MIGRATED = frozenset()
+    try:
+        yield
+    finally:
+        body_scene.MIGRATED = previous
+
+
 def _legacy(support, points, resolved, material="steel"):
     mat = resolve_si_material(material)
     mass = mat.density_kg_m3 * _A * _B * _T
     geom = BodyGeometrySpec(
         mat.name, "flat_plate", mass, (_A, _B, _T), _T, support
     )
-    return mat, compile_body_resonator(
-        mat, geom, strike_points=list(points), resolved_contact=resolved
-    )
+    with _legacy_path():
+        return mat, compile_body_resonator(
+            mat, geom, strike_points=list(points),
+            resolved_contact=resolved,
+        )
 
 
 def _scene(support, points, resolved, material="steel"):
