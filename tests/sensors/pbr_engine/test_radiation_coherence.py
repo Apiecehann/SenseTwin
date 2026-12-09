@@ -18,6 +18,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     compile_assembly,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph.aperture import (
+    CircularPlateAperture,
     PlateAperture,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
@@ -79,6 +80,22 @@ def test_box_bank_carries_a_complex_gain():
     radiated = (4.0 * np.pi * bank.radiation_magnitude ** 2
                 / AIR_IMPEDANCE)
     assert np.all(radiated <= damping * (1.0 + 1.0e-12))
+
+
+def test_circular_plate_aperture_is_complex_and_finite():
+    aperture = CircularPlateAperture(
+        0.08,
+        ((150.0, 0.02), (420.0, 0.02)),
+        lambda index, ratio: (
+            (1.0 - ratio * ratio) if index == 0
+            else (1.0 - 5.0 * ratio ** 2 + 4.0 * ratio ** 4)
+        ),
+    )
+    gain = aperture.gain_at(150.0)
+    assert gain.shape == (2,)
+    assert np.iscomplexobj(gain)
+    assert abs(gain[0]) > 0.0
+    assert np.all(np.isfinite(gain))
 
 
 def test_modal_bank_exposes_signed_complex_components():

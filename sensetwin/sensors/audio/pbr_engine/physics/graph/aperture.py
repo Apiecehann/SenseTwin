@@ -68,3 +68,47 @@ class PlateAperture:
             self.gain_at(float(row[2]))[index]
             for index, row in enumerate(self.rows)
         ])
+
+
+class CircularPlateAperture:
+    """Axisymmetric circular plate projected to the one-metre microphone.
+
+    ``rows`` are ``(frequency_hz, modal_mass_kg)`` and ``shape`` maps
+    ``(index, radius_ratio)`` to the mass-normalized mode shape.
+    """
+
+    def __init__(self, radius_m, rows, shape):
+        self.radius_m = float(radius_m)
+        self.rows = tuple(rows)
+        self.shape = shape
+        self._grid = self._make_grid()
+
+    def _make_grid(self):
+        max_hz = max((row[0] for row in self.rows), default=1.0)
+        order = _quadrature_order(self.radius_m, max_hz)
+        nodes, weights = np.polynomial.legendre.leggauss(order)
+        ratio = (nodes + 1.0) / 2.0
+        radius = ratio * self.radius_m
+        radial_weight = weights / 2.0 * self.radius_m
+        count = max(16, 2 * order)
+        angle = 2.0 * PI * (np.arange(count) + 0.5) / count
+        angular_weight = 2.0 * PI / count
+        xx = np.outer(radius, np.cos(angle))
+        yy = np.outer(radius, np.sin(angle))
+        distance = np.sqrt(1.0 + xx ** 2 + yy ** 2)
+        weight = (radius * radial_weight)[:, None] * angular_weight
+        return ratio, xx, yy, distance, weight
+
+    def gain_at(self, frequency_hz: float) -> np.ndarray:
+        ratio, xx, yy, distance, weight = self._grid
+        k = 2.0 * PI * float(frequency_hz) / C_AIR
+        kernel = weight * np.exp(-1j * k * (distance - 1.0)) / distance
+        out = np.empty(len(self.rows), dtype=complex)
+        for index, (_, mass) in enumerate(self.rows):
+            values = np.asarray([
+                self.shape(index, float(r)) for r in ratio
+            ])
+            cells = np.outer(values, np.ones(weight.shape[1]))
+            out[index] = (RHO_AIR * float(frequency_hz)
+                          * np.sum(cells * kernel) / math.sqrt(float(mass)))
+        return out

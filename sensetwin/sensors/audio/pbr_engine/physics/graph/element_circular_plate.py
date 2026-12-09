@@ -10,6 +10,7 @@ from ...material.si.catalog import resolve_si_material
 from ..modal.plate import _plate_scale
 from .model import ComponentModel
 from .spec import ElementSpec
+from .aperture import CircularPlateAperture
 
 _ROOTS = {
     "simply_supported": (4.98, 13.94),
@@ -126,6 +127,11 @@ def build_circular_plate(spec: ElementSpec) -> ComponentModel:
         )
         for port in spec.ports
     }
+    aperture = CircularPlateAperture(
+        radius,
+        tuple((float(hz), float(mass)) for hz in frequencies),
+        lambda index, ratio: _shape(index, ratio, spec.boundary),
+    )
     return ComponentModel(
         element_id=spec.id,
         kind="plate",
@@ -139,4 +145,5 @@ def build_circular_plate(spec: ElementSpec) -> ComponentModel:
         ),
         material=mat,
         total_mass_kg=mat.density_kg_m3 * PI * radius * radius * thickness,
+        aperture=aperture,
     )
