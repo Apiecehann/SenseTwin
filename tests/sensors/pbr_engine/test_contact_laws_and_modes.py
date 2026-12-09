@@ -50,8 +50,8 @@ def test_damped_impact_plan_stays_passive():
     # Every mode's 4*pi spherical radiated energy ratio R_rad / (2*M*gamma) must be <= 1.0!
     gamma = np.log(1000.0) / bk.rt60_s
     damping = 2.0 * bk.mass_kg * gamma
-    r_eff = 4.0 * math.pi * (bk.gain_rad ** 2) / AIR_IMPEDANCE
-    assert float(np.sum(r_eff / damping)) <= 1.0 + 1.0e-12
+    r_eff = 4.0 * math.pi * (bk.radiation_magnitude ** 2) / AIR_IMPEDANCE
+    assert np.all(r_eff <= damping * (1.0 + 1.0e-12))
     # Analytical upper bound on total radiated energy from impulsive kinetic energy:
     e_in = 0.216
     j_max = 2.0 * plan.contacts[0].mass_eff_kg * plan.contacts[0].velocity_m_s
