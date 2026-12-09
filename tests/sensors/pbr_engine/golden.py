@@ -13,8 +13,8 @@ import subprocess
 
 import numpy as np
 
-GOLDEN_VERSION = "2"
-GOLDEN_PATH = Path(__file__).resolve().parent / "data" / "golden_v2.npz"
+GOLDEN_VERSION = "3"
+GOLDEN_PATH = Path(__file__).resolve().parent / "data" / "golden_v3.npz"
 ATOL = 1e-6
 RTOL = 1e-6
 

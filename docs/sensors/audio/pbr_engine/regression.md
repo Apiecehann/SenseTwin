@@ -6,7 +6,7 @@ The engine's audible output is pinned as reference PCM, not as a hash. A hash of
 
 | Item | Location | Content |
 |---|---|---|
-| Golden buffers | `tests/sensors/pbr_engine/data/golden_v2.npz` | Ten canary renders as float32 PCM plus a JSON metadata block. |
+| Golden buffers | `tests/sensors/pbr_engine/data/golden_v3.npz` | Ten canary renders as float32 PCM plus a JSON metadata block. |
 | Comparator | `tests/sensors/pbr_engine/golden.py` | `GOLDEN_VERSION`, `ATOL = RTOL = 1e-6`, `render_canaries`, `compare`, `assert_matches`. |
 | Canary definitions | `tests/sensors/pbr_engine/fixtures.py` | `canary_observations()` and `golden_observations()` build the observations the buffers come from. |
 | Dependency pins | `sensetwin/sensors/audio/pbr_engine/constraints.txt` | Exact `numpy`, `scipy` and `soundfile` versions used to record the baseline. |
@@ -15,13 +15,15 @@ Tolerance policy: the comparator checks `max |actual - want| <= atol + rtol * ma
 
 The golden metadata records `numpy`, `scipy` and `golden_version`, so a mismatch reports which environment produced the file. `tests/sensors/pbr_engine/test_dependency_pins.py` checks that the declared pins, the golden metadata and the tolerance constants agree; it does not compare the running interpreter's `numpy`/`scipy` versions, because a patch release may still render within tolerance. `golden_v2` was recorded under `numpy 2.5.5`, so the pin moved to that patch release. The previous baseline was recorded under `2.5.3` and rendered bit-identically under both, so the pin tracks the recorder rather than a compatibility floor.
 
+`golden_v3` is the baseline of the completed complex-radiation migration. Its first recording was made before any of that migration's remaining physics changed, and it is bit-identical to `golden_v2` under the same pins: the ten buffers were compared by the SHA-256 of their float32 bytes and every one matched. The version bump therefore records the recorder, not a physics change; the later commits of the migration re-record it, and each move is explained where it happens below.
+
 ## Assembly graph and scene path
 
 The constrained-node-graph compiler is validated by analytic equivalence and property tests in `tests/sensors/pbr_engine/test_graph_*.py`, not by a new golden set. The sealed lid is compared with `_sealed_lid_modes`, the double panel with its two-degree-of-freedom formula, the guitar preset's lowest mode with the Helmholtz A0 limit, and the modal bank must satisfy port reciprocity and the radiation/damping bound. Re-recording the canaries is therefore not required for the graph path; the ten canaries remain the audible baseline for the legacy `shape` path.
 
 The first two migrated scenes are `flat_plate_scene` and `flat_table_scene`. Their tests keep the mass-normalized graph bank's frequencies and port normalization equal to the legacy bank, but the gain, RT60 and rendered-pressure comparisons against the legacy real bank are retired: a plate element now carries a coherent Rayleigh gain (see [complex radiation](physics/radiation.md)), which is a different radiation model from the legacy `sqrt(Z0 R/4π)` amplitude. The new gain is checked against the aperture itself, opposite-sign cancellation, the even-mode low-frequency limit and the complex readout. Both scene families cover steel and wood and all four legacy support boundaries. A scene profile no longer normalizes pressure at all: it sets boundary loss and port coupling, `test_graph_plate_scene.py` pins the bank's loss factor to that structural part plus the aperture's radiated share, and the legacy `pressure_norm` branch is gone.
 
-The legacy `shape` path has since moved its rectangular panel bodies onto the same aperture, which is why the baseline is `golden_v2`. The change is deliberate and confined to panel radiation:
+The legacy `shape` path has since moved its rectangular panel bodies onto the same aperture, which is why the baseline moved to `golden_v2`. The change is deliberate and confined to panel radiation:
 
 - a `flat_plate`, `flat_table`, `isotropic_plate` or `orthotropic_plate` body now carries the retarded Rayleigh integral per mode instead of the area-efficiency sum \(\sigma(ka)\) over an effective radiating area;
 - the per-mode gain no longer includes the excitation partition weights, so a panel's radiation no longer depends on how many of its modes a strike excites;
