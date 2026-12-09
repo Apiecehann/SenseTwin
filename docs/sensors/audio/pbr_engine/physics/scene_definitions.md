@@ -61,6 +61,17 @@ flowchart LR
 
 The panel edges are held by the rigid frame implied by the simply supported plate basis; the template does not model edge rotation or in-plane wall coupling. The cavity junction resolves one lumped cavity mode, not the higher axial or three-dimensional cavity modes. `box_scene` is a graph-native prototype: the legacy `closed_hollow_box` stays on the legacy path until a template reproduces its rendered pressure.
 
+`hollow_box_scene` is the legacy-shaped variant. It reuses the six `box_scene` panels, replaces the top with a clamped lid over an `air_volume`, and adds two clamped `beam` elements for the perimeter frame. The cavity is glued to the lid's area mean only; the frame beams are structural coordinates of the same object and are not coupled to the panels by an extra spring. The lid/cavity and frame frequencies match the legacy families; the scene does not claim rendered-pressure parity.
+
+```mermaid
+flowchart LR
+  LID["lid<br/>clamped plate"] -->|"glue: area mean"| CAV{{"air volume<br/>piston + axial"}}
+  PANELS["five box panels"] --> BANK["modal bank"]
+  FX["frame_x<br/>clamped beam"] --> BANK
+  FY["frame_y<br/>clamped beam"] --> BANK
+  CAV --> BANK
+```
+
 ## Open vessel
 
 `vessel_scene` builds an open cylinder from a `shell` wall, a `plate` floor with the circular planform, an `air_column` and an axial `beam` for the wall-junction family. The floor is glued to the wall at the bottom ring; the floor's area mean is glued to the air column's volume coordinate. A weak `spring` lets the floor drive the wall-junction beam.

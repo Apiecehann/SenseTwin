@@ -160,6 +160,7 @@ def test_framework_modules_do_not_import_scene_templates():
         assert "from .scene_tread" not in source
         assert "from .scene_porous" not in source
         assert "from .scene_wall" not in source
+        assert "from .scene_hollow_box" not in source
         assert "import .scenes" not in source
         assert "import .scene_box" not in source
         assert "import .scene_vessel" not in source
@@ -169,6 +170,7 @@ def test_framework_modules_do_not_import_scene_templates():
         assert "import .scene_tread" not in source
         assert "import .scene_porous" not in source
         assert "import .scene_wall" not in source
+        assert "import .scene_hollow_box" not in source
 
 
 def test_framework_modules_do_not_name_scene_templates():
@@ -184,6 +186,7 @@ def test_framework_modules_do_not_name_scene_templates():
     )
     scenes = ("flat_plate", "flat_table", "guitar_body",
               "sealed_box_lid", "double_panel", "box_scene", "closed_box",
+              "hollow_box_scene", "closed_hollow_box",
               "vessel_scene", "open_vessel", "bowl_scene",
               "solid_block_scene", "solid_sphere_scene",
               "solid_block", "solid_sphere",
