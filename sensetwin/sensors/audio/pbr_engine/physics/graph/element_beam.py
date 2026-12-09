@@ -10,6 +10,7 @@ from ...material.si.catalog import resolve_si_material
 from ..modal.plate import _plate_scale
 from .model import ComponentModel
 from .spec import ElementSpec
+from .aperture import PlateAperture
 
 _BENDING_ROOTS = {
     "clamped": np.array([4.730040744862704, 7.853204624095838,
@@ -114,6 +115,24 @@ def build_beam(spec: ElementSpec) -> ComponentModel:
         for port in spec.ports
     }
     area = 2.0 * (width + height) * length
+    rows = [
+        (int(index), 0, float(frequencies[index]),
+         float(masses[index]))
+        for index in order
+    ]
+
+    def shape(points, mode_index, _):
+        x = np.clip(points[:, 0] / length, 0.0, 1.0)
+        return np.asarray([
+            _mode_shape(float(value), spec.boundary, spec.beam_basis,
+                        mode_index)
+            for value in x
+        ])
+
+    aperture = PlateAperture(
+        (length, width, height), rows,
+        lambda points, m, n: shape(points, m, n),
+    )
     return ComponentModel(
         element_id=spec.id,
         kind="beam",
@@ -127,4 +146,5 @@ def build_beam(spec: ElementSpec) -> ComponentModel:
         labels=tuple(labels[index] for index in order),
         material=mat,
         total_mass_kg=mass,
+        aperture=aperture,
     )
