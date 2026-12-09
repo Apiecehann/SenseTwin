@@ -1,20 +1,16 @@
-"""The legacy mode families, the face each radiates from, and its model class.
+"""The legacy mode families and the face each one radiates from.
 
-Every label a body compiler can emit is listed here exactly once. ``COHERENT``
-means the compiler tracks the mode's surface shape, so the exact Rayleigh
-integral can supply both its pickup and its gain. ``DIFFUSE`` means it does
-not: only a statistical magnitude is claimed, and the exact integral's phase
-must not be attached to it.
-
-The exact-integral migration reads this table; ``test_body_family_coverage``
-keeps it in step with what the compilers actually emit.
+Every label a body compiler can emit is listed here exactly once with the
+face kind it builds. The compiler tracks every listed mode's surface shape,
+so the exact Rayleigh integral supplies both its pickup and its gain.
+``test_body_family_coverage`` keeps the table in step with what the
+compilers actually emit.
 """
 from __future__ import annotations
 
 COHERENT = "coherent"
-DIFFUSE = "diffuse"
 
-# label -> (face kind used by physics.faces, model class)
+# label -> face kind used by physics.faces
 FAMILIES = {
     "plate": ("panel", COHERENT),
     "plate_11": ("panel", COHERENT),
@@ -22,28 +18,28 @@ FAMILIES = {
     "frame": ("cosine_tread", COHERENT),
     "shell": ("wall", COHERENT),
     "axial_shell": ("wall", COHERENT),
+    # A bowl's shell family radiates from the cap face of the same family:
+    # the label names the family, the body shape picks the surface.
     "axisymmetric": ("cap", COHERENT),
     "floor": ("disk", COHERENT),
     "wall_junction": ("wall", COHERENT),
     "air_column": ("disk_piston", COHERENT),
     "support_heave": ("piston", COHERENT),
     "support_rock": ("tilt", COHERENT),
-    "bend": ("piston", DIFFUSE),
-    "axial": ("piston", DIFFUSE),
-    "torsion": ("piston", DIFFUSE),
-    "weyl": ("piston", DIFFUSE),
+    "bend": ("block", COHERENT),
+    "axial": ("piston_pair", COHERENT),
+    "torsion": ("torsion", COHERENT),
+    "weyl": ("block", COHERENT),
     "tread_bend": ("cosine_tread", COHERENT),
-    "surface_wave": ("piston", DIFFUSE),
+    "surface_wave": ("cosine_tread", COHERENT),
     "rod_bend": ("cosine_rod", COHERENT),
-    "rod_axial": ("piston", COHERENT),
-    "spheroidal": ("disk_piston", DIFFUSE),
+    "rod_axial": ("disk_pair", COHERENT),
+    "spheroidal": ("sphere", COHERENT),
     "table": ("panel", COHERENT),
     "bending": ("beam", COHERENT),
     "contact_compliance": ("disk_piston", COHERENT),
-    # The porous pad has no coherent face at all; it stays a documented
-    # fallback in both compilers.
-    "compression": (None, DIFFUSE),
-    "pad_shear": (None, DIFFUSE),
+    "compression": ("piston", COHERENT),
+    "pad_shear": ("piston", COHERENT),
 }
 
 # Higher box panels are emitted as plate_<m><n>, so they share one row.

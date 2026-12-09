@@ -47,7 +47,7 @@ def test_the_mouth_is_a_piston_at_the_pipe_frequency():
     component = build_component(_air_column())
     frequency = float(np.sqrt(component.K[0, 0])) / (2.0 * PI)
     radius = 0.08
-    expected = RHO_AIR * frequency * PI * radius ** 2
+    expected = 0.5 * RHO_AIR * frequency * PI * radius ** 2
     assert component.aperture is not None
     gain = component.aperture.gain_modal()[0]
     assert gain.real == pytest.approx(expected, rel=2.0e-2)
@@ -66,7 +66,7 @@ def test_a_free_plug_is_a_dipole():
     length = _NECK[0]
     k = 2.0 * PI * frequency / C_AIR
     gain = build_component(_duct()).aperture.gain_at(frequency)[0]
-    expected = RHO_AIR * frequency * (
+    expected = 0.5 * RHO_AIR * frequency * (
         np.exp(1j * k * length / 2.0) / (1.0 - length / 2.0)
         - np.exp(-1j * k * length / 2.0) / (1.0 + length / 2.0)
     )
@@ -87,7 +87,7 @@ def test_a_port_fed_neck_radiates_from_one_mouth():
     neck = build_component(_duct(mouths=(0.0, 1.0)))
     gain = neck.aperture.gain_at(frequency)[0]
     k = 2.0 * PI * frequency / C_AIR
-    expected = (RHO_AIR * frequency * np.exp(1j * k * length / 2.0)
+    expected = (0.5 * RHO_AIR * frequency * np.exp(1j * k * length / 2.0)
                 / (1.0 - length / 2.0))
     assert gain == pytest.approx(expected, rel=5.0e-3)
     dipole = build_component(_duct()).aperture.gain_at(frequency)[0]
@@ -103,7 +103,7 @@ def test_the_vessel_air_mode_radiates_from_the_mouth():
     labels = [label.split(":", 1)[1] for label in bank.labels]
     air = labels.index("air_column")
     frequency = float(bank.frequency_hz[air])
-    expected = RHO_AIR * frequency * PI * 0.08 ** 2
+    expected = 0.5 * RHO_AIR * frequency * PI * 0.08 ** 2
     assert abs(bank.radiation_gain[air]) > 0.5 * expected
     gamma = math.log(1000.0) / float(bank.rt60_s[air])
     radiated = 4.0 * PI * abs(bank.radiation_gain[air]) ** 2 / AIR_IMPEDANCE
@@ -128,3 +128,4 @@ def test_the_soundhole_radiates_from_its_open_mouth():
     # A free plug's dipole is kL weaker, so capping the cavity side would
     # lengthen the Helmholtz decay.
     assert float(open_bank.rt60_s[0]) < float(free_bank.rt60_s[0])
+

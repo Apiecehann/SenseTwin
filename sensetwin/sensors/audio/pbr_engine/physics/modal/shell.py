@@ -81,6 +81,24 @@ def shell_lobe(order: int, axial: bool, height: float, points):
     return values
 
 
+def cap_lobe(order: int, axial: bool, radius: float, height: float, points):
+    """Spherical-cap lobe: the polar taper times the circumferential ring.
+
+    The apex is a single point where every azimuth meets, so a ring of
+    order ``n`` carries ``sin(theta)**n`` and vanishes there; a breathing
+    mode (``n=0``) is uniform.
+    """
+    cap = (radius ** 2 + height ** 2) / (2.0 * height)
+    z = np.clip(points[:, 2], 0.0, height)
+    cos_polar = np.clip(1.0 - z / cap, -1.0, 1.0)
+    sin_polar = np.sqrt(np.maximum(0.0, 1.0 - cos_polar ** 2))
+    theta = np.arctan2(points[:, 1], points[:, 0])
+    values = sin_polar ** order * np.cos(order * theta)
+    if axial:
+        values = values * np.sin(PI * z / height)
+    return values
+
+
 def _shear_patch(geom, load):
     # Saint-Venant decay limits the mobilized depth of thick stock to one
     # load radius. Thin facings instead mobilize their entire thickness.

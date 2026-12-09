@@ -8,8 +8,10 @@ from dataclasses import replace
 
 from ...core.constants import AIR_IMPEDANCE
 from ...material.si.catalog import resolve_si_material
+from ...physics.bodies import BodyGeometrySpec
+from ...physics.body import compile_body_resonator
 from ...physics.modal.plate import plate_work_fraction
-from ...physics.slide.fields import panel_radiation
+from ...physics.slide.fields import aperture_radiation
 from .grains import grain_response
 from .modes import band_filter
 from .tracks import _resolved_grain_tracks, grain_impacts
@@ -160,12 +162,11 @@ def _bed_efficiency(obs, wall, grain, gauge, span, aspect, bed_corner):
     mass_wall = obs.target_mass_kg
     if not mass_wall:
         mass_wall = wall.density_kg_m3 * span ** 2 * aspect * gauge
-    radiation = panel_radiation(
+    receiver = compile_body_resonator(
         wall,
-        (span, span * aspect, gauge),
-        mass_wall,
-        bed_corner,
-    )
+        BodyGeometrySpec(wall.name, "flat_table", mass_wall,
+                         (span, span * aspect, gauge), gauge, "free"))
+    radiation = aperture_radiation(receiver, bed_corner)
     return admittance * (grain_loss + (1.0 - grain_loss) * radiation)
 
 

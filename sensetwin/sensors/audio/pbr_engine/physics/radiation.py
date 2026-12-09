@@ -15,6 +15,13 @@ def _quadrature_order(span_m: float, max_hz: float) -> int:
 
 
 _ON_AXIS = np.array([0.0, 0.0, 1.0])
+# Free-field kernel: the 4 pi solid angle, not the 2 pi baffled one. A face
+# that is not mounted in an infinite rigid plane radiates into full space, so
+# the 1 m pressure is rho0 f / (4 pi) * integral, half the baffled value. The
+# same g then gives R_rad = 4 pi |g|^2 / Z0 for the power crossing the 1 m
+# sphere, so pressure and damping stay one operator.
+_FREE_FIELD = 0.5
+
 
 
 class PlateAperture:
@@ -74,7 +81,8 @@ class PlateAperture:
         out = np.empty(len(self.rows), dtype=complex)
         for index, (m, n, _, mass) in enumerate(self.rows):
             shape = self.shape(points, int(m), int(n))
-            out[index] = (self.normal_sign * RHO_AIR * float(frequency_hz)
+            out[index] = (self.normal_sign * _FREE_FIELD * RHO_AIR
+                          * float(frequency_hz)
                           * np.dot(shape / math.sqrt(float(mass)), kernel))
         return out
 
@@ -144,7 +152,7 @@ class CircularPlateAperture:
                 self.shape(index, float(r)) for r in ratio
             ])
             cells = np.outer(values, np.ones(weight.shape[1]))
-            out[index] = (RHO_AIR * float(frequency_hz)
+            out[index] = (_FREE_FIELD * RHO_AIR * float(frequency_hz)
                           * np.sum(cells * kernel) / math.sqrt(float(mass)))
         return out
 
@@ -189,7 +197,7 @@ class SurfaceAperture:
         out = np.empty(len(self.rows), dtype=complex)
         for index, (_, mass) in enumerate(self.rows):
             values = np.asarray(self.shape(index, self.points), dtype=float)
-            out[index] = (RHO_AIR * float(frequency_hz)
+            out[index] = (_FREE_FIELD * RHO_AIR * float(frequency_hz)
                           * np.dot(values, kernel) / math.sqrt(float(mass)))
         return out
 
@@ -240,6 +248,24 @@ def spherical_cap_surface(radius_m: float, height_m: float,
     radial = weights * lip / 2.0 * cap ** 2 * sin_phi
     weight = np.outer(np.full(count, 2.0 * PI / count), radial).ravel()
     return points, weight
+
+
+def sphere_surface(radius_m: float,
+                   max_hz: float) -> tuple[np.ndarray, np.ndarray]:
+    """Gauss nodes on a full sphere, weighted by its surface area."""
+    order = _quadrature_order(2.0 * PI * radius_m, max_hz)
+    nodes, weights = np.polynomial.legendre.leggauss(order)
+    count = max(16, 2 * order)
+    theta = np.arccos(nodes)
+    phi = 2.0 * PI * (np.arange(count) + 0.5) / count
+    sin_theta = np.sin(theta)
+    xx = radius_m * np.outer(sin_theta, np.cos(phi))
+    yy = radius_m * np.outer(sin_theta, np.sin(phi))
+    zz = np.broadcast_to(radius_m * np.cos(theta)[:, None], (order, count))
+    points = np.column_stack((xx.ravel(), yy.ravel(), zz.ravel()))
+    weight = ((weights * radius_m ** 2)[:, None]
+              * np.full(count, 2.0 * PI / count))
+    return points, weight.ravel()
 
 
 def tube_mouths(length_m: float, width_m: float, height_m: float,

@@ -48,10 +48,10 @@ T=\frac{4ZZ_0}{(Z+Z_0)^2},\quad Z=\sqrt{\rho E_c}.
 
 ## Spring latch
 
-A moving piston face of area \(A\) radiates as a compact baffled source,
+A moving piston face of area \(A\) radiates as a compact free-field source,
 
 \[
-p(t)=\frac{\rho_0 A}{2\pi r}a(t),
+p(t)=\frac{\rho_0 A}{4\pi r}a(t),
 \]
 
 with \(r=1\) m in the engine. The face acceleration is obtained from the observed travel speed through a first-order mechanical dashpot with resistance \(R=\sqrt{mk}+c_d\),
@@ -175,19 +175,7 @@ A free block's top-face traction is filtered by the footprint \(\mathrm{sinc}(k_
 
 ## Panel radiation
 
-For a rectangular face of dimensions \(L,W,h\) at frequency \(f\), the mean-square mode area is \(A=LW/4\), the acoustic wavenumber area is
-
-\[
-ka^2=\left(\frac{2\pi f}{c_0}\right)^2\frac{A}{\pi},
-\]
-
-and the radiation resistance is \(R_{\mathrm{rad}}=Z_0A\,ka^2/(1+ka^2)\). With modal mass \(m_m=\min(M,\rho LWh)/4\) and internal loss \(R_{\mathrm{int}}=2\pi f m_m\eta(f)\), the radiated share is
-
-\[
-\beta=\frac{R_{\mathrm{rad}}}{R_{\mathrm{rad}}+R_{\mathrm{int}}}.
-\]
-
-This is `physics/slide/fields.panel_radiation`, used by the joint stop and panel paths.
+An edge, joint, granular or captive path needs the fraction of a vibrating face's stored energy that leaves as sound. The renderer compiles the face as a flat-table modal bank and reads `physics/slide/fields.aperture_radiation`: each mode's aperture gain gives \(R_{\mathrm{rad}}=4\pi|g|^2/Z_0\), its structural loss gives \(R_{\mathrm{struct}}=2\pi f m\eta_{\mathrm{struct}}\), and the modes are weighted by the contact-corner patch filter. The old area-efficiency formula and its `panel_radiation` helper are gone, so these paths share the modal bank's own gain and loss instead of a second radiation estimate.
 
 ## Fluid basin
 
@@ -243,6 +231,8 @@ and a hemispherical radiator carries \(p=\sqrt{Z_0T/(4\pi)}\sqrt{P}\).
 Film drainage detaches Rayleigh–Plateau drops of radius \(r_d=1.89r_t\) from a thread of radius \(r_t\). With \(Oh=\nu\sqrt{\rho/(\sigma r_t)}\), the pinch time is \(t_p=\sqrt{\rho r_t^3/\sigma}(1+3Oh)\), the drop work is \(W=\rho(4\pi r_d^3/3)gH\), and the capillary-wave band is centred on \(f_{\mathrm{cap}}=\sqrt{\sigma/(\rho r_t^3)}/(2\pi)\).
 
 The diffuse bed is band-limited to \(120\) Hz and to \(650\) or \(850\) Hz scaled by \(\sqrt{2m}\), where \(m=1/(1+Oh)\) is the mobility. Slosh coupling is \(\sqrt{1-\mathrm{cup\_mix}+\mathrm{cup\_mix}\,w^2}\), and an object drop is attenuated by \(e^{-\pi d/R}\).
+
+The shear and bubble voices are phase-free statistical sources. The SDT flow and bubble stream carries the spectrum, and `SHEAR_SOURCE_AMP`/`BUBBLE_SOURCE_AMP` set its source strength; they are not per-voice microphone gains. The engine does not resolve individual vortices or bubbles, so their pressure is a statistical amplitude at the same one-metre receiver, in the same class as a porous layer.
 
 ## Soft deformation and fracture
 
@@ -350,3 +340,4 @@ r_{\mathrm{cav}}=\min(r,r_c)\left(\mathrm{Fr}\frac{\rho_g}{\rho_\ell}\right)^{1/
 \]
 
 by semitones around \(r_c\), so nearby cavities share one Minnaert mode.
+

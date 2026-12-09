@@ -8,7 +8,7 @@ from ...physics.bodies import BodyGeometrySpec
 from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
 from ...physics.body import compile_body_resonator
 from ...physics.radiation import PlateAperture
-from ...physics.slide.fields import panel_radiation
+from ...physics.slide.fields import aperture_radiation
 from ...core.contact_law import reduced_modulus
 from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
@@ -36,6 +36,13 @@ def _surface_phase(dims, frequencies):
     return np.array(phases, dtype=complex)
 
 
+def _face_bank(material, dims, mass):
+    """A panel bank for a face whose radiated share the mount needs."""
+    geom = BodyGeometrySpec(
+        material.name, "flat_table", float(mass), tuple(dims), dims[2], "free")
+    return compile_body_resonator(material, geom)
+
+
 def _pluck_mount(obs, bank, material, length, width, gauge):
     """Complex mount pressure and its loss, for the bench and the base."""
     omega = 2*math.pi*bank.frequency_hz
@@ -49,10 +56,11 @@ def _pluck_mount(obs, bank, material, length, width, gauge):
                   /(beta*(np.cosh(beta)+np.cos(beta))))
     force_per_speed = bank.mass_kg*omega*root_ratio
     root_loss = force_per_speed**2/impedance
-    bench_efficiency = np.array([panel_radiation(bench, (a, b, h),
-                                bench.density_kg_m3*a*b*h, f)
-                                for f in bank.frequency_hz])
-    magnitude = np.sqrt(AIR_IMPEDANCE*root_loss*bench_efficiency/(2*math.pi))
+    bench_bank = _face_bank(
+        bench, (a, b, h), bench.density_kg_m3*a*b*h)
+    bench_efficiency = np.array([
+        aperture_radiation(bench_bank, f) for f in bank.frequency_hz])
+    magnitude = np.sqrt(AIR_IMPEDANCE*root_loss*bench_efficiency/(4*math.pi))
     mount = magnitude*_surface_phase((a, b, h), bank.frequency_hz)
     if not obs.specimen_dims_m:
         return mount, root_loss
@@ -64,10 +72,10 @@ def _pluck_mount(obs, bank, material, length, width, gauge):
     base_f = math.pi*flex_base*(u**-2+v**-2)/2
     base_z = 8*material.density_kg_m3*thickness*flex_base
     base_loss = force_per_speed**2/(base_z*(1+(base_f/bank.frequency_hz)**2))
-    base_efficiency = np.array([panel_radiation(material, (u, v, thickness),
-                                 obs.mass_kg, f)
-                                for f in bank.frequency_hz])
-    base = (np.sqrt(AIR_IMPEDANCE*base_loss*base_efficiency/(2*math.pi))
+    base_bank = _face_bank(material, (u, v, thickness), obs.mass_kg)
+    base_efficiency = np.array([
+        aperture_radiation(base_bank, f) for f in bank.frequency_hz])
+    base = (np.sqrt(AIR_IMPEDANCE*base_loss*base_efficiency/(4*math.pi))
             *_surface_phase((u, v, thickness), bank.frequency_hz))
     return mount + base, root_loss + base_loss
 

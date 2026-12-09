@@ -22,7 +22,6 @@ from ..modal.plate import (
     _participating_mass,
     _plate_area_mean,
     _plate_f,
-    _plate_is_clamped,
     _plate_phi,
     _plate_scale,
     _sealed_lid_modes,
@@ -104,6 +103,8 @@ def _stage_event_kinematics(state):
 
 def _stage_modal_banks(state):
     """Build both mode banks, then fold the bench they share."""
+    pair_radius = (state.pair_contact_radius_m
+                   or _contact_radius(state.geom_a, state.geom_b))
     for state.mat, geom, points, load in (
         (state.mat_a, state.geom_a, state.points_a, (state.geom_b, state.mat_b)), (state.mat_b, state.geom_b, state.points_b, (state.geom_a, state.mat_a))
     ):
@@ -122,28 +123,22 @@ def _stage_modal_banks(state):
                     w_ev = state.ev.energy_j if state.ev.energy_j is not None else .5*state.reduced_mass*state.ev.v_impact_m_s**2
                     depth_ev = (2.5*max(w_ev, 0.)/kh)**.4
                     strike_radii[state.i] *= math.sqrt(depth_ev/(depth_ev+state.roughness))
-        state.bank = compile_body_resonator(state.mat, geom, state.support_table, points, contact_load=load,
-                                      resolved_contact=state.resolved, strike_radii=strike_radii,
-                                      structural_damping_scale=state.damping_scale)
-        if state.resolved and geom.shape == "closed_hollow_box":
-            # Both coupled lid-cavity modes and higher symmetric/frame modes radiate via volume velocity.
-            ports = ("plate_11", "cavity", "frame")
-            if not _plate_is_clamped(geom):
-                ports += ("plate_31", "plate_13")
-            radiating = np.isin(state.bank.labels, ports)
-            state.bank = replace(
-                state.bank,
-                radiation_gain=np.where(
-                    radiating, 0j, state.bank.radiation_gain
-                ),
-            )
+        state.bank = compile_body_resonator(
+            state.mat, geom, state.support_table, points, contact_load=load,
+            resolved_contact=state.resolved, strike_radii=strike_radii,
+            structural_damping_scale=state.damping_scale,
+            contact_radius_m=pair_radius,
+        )
         if not state.banks and state.support_table and geom.shape == "solid_block" and geom.support_boundary == "free":
             seated = np.array([ev.a_on_support for ev in state.events], dtype=bool)
             if np.any(seated):
-                resting = compile_body_resonator(state.mat, replace(geom, support_boundary="table_resting"),
-                                                 state.support_table, points, contact_load=load,
-                                                 resolved_contact=state.resolved,
-                                                 structural_damping_scale=state.damping_scale)
+                resting = compile_body_resonator(
+                    state.mat, replace(geom, support_boundary="table_resting"),
+                    state.support_table, points, contact_load=load,
+                    resolved_contact=state.resolved,
+                    structural_damping_scale=state.damping_scale,
+                    contact_radius_m=pair_radius,
+                )
                 if np.all(seated):
                     state.bank = resting
                 else:

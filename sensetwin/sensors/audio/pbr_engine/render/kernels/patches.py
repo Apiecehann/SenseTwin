@@ -4,7 +4,9 @@ from __future__ import annotations
 import math
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE, C_AIR
-from ...physics.slide.fields import panel_radiation
+from ...physics.bodies import BodyGeometrySpec
+from ...physics.body import compile_body_resonator
+from ...physics.slide.fields import aperture_radiation
 from ...physics.modal.plate import plate_work_fraction
 from scipy.signal import lfilter
 
@@ -73,11 +75,15 @@ def joint_panel_pressure(obs, moving, wall, work, sr):
     excitation = patch_excitation(obs.slip_speed_48k,spacing,width,sr,obs.seed)
     low = max(30.,min(fundamental,corner/math.sqrt(2)))
     texture = band_filter(excitation*np.sqrt(work),(low,min(.45*sr,2*corner)),sr)
-    efficiency = panel_radiation(moving,(length,width,gauge),obs.mass_kg,corner)
+    housing = compile_body_resonator(
+        moving,
+        BodyGeometrySpec(moving.name, "flat_table", obs.mass_kg,
+                         (length, width, gauge), gauge, "free"))
+    efficiency = aperture_radiation(housing, corner)
     # Work crossing the mating interface launches waves into both bodies.
     z1,z2 = moving.density_kg_m3*moving.wave_speed_m_s,wall.density_kg_m3*wall.wave_speed_m_s
     efficiency *= 4*z1*z2/(z1+z2)**2
     efficiency *= plate_work_fraction(moving,gauge,obs.contact_kd or 0.)
     # Static bristle strain released on transition to dynamic friction.
     recoverable = 1-(moving.mu_dynamic/moving.mu_static)**2
-    return texture*math.sqrt(AIR_IMPEDANCE*efficiency*recoverable/(2*math.pi))
+    return texture*math.sqrt(AIR_IMPEDANCE*efficiency*recoverable/(4*math.pi))

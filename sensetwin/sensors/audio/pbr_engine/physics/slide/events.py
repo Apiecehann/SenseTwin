@@ -15,8 +15,7 @@ from ...core.flow import StageFinished
 from .fields import (
     CompiledSlidePlan,
     _slide_plate_efficiency,
-    panel_radiation,
-    _panel_radiation_efficiency,
+    aperture_radiation,
 )
 
 def _stage_profile_shares(state):
@@ -24,8 +23,7 @@ def _stage_profile_shares(state):
     state.struct_share = (state.flexural+state.slider_eff) / state.transmission if state.transmission > 0.0 else 0.0
     state.edge_p = 0.0
     if state.edge_contact and len(state.bank.frequency_hz) > 0:
-        h_rec = state.geom_b.wall_thickness_m or min(state.geom_b.dims_m)
-        eff_edge = _panel_radiation_efficiency(state.mat_b, (state.geom_b.dims_m[0], state.geom_b.dims_m[1], h_rec), state.geom_b.mass_kg, state.cutoff)
+        eff_edge = aperture_radiation(state.bank, state.cutoff)
         angle = state.bump_slope if state.rolling else min(1.0, max(state.geom_a.dims_m) / max(state.geom_b.dims_m[:2])) / math.sqrt(6.0)
         state.edge_p = math.sqrt(AIR_IMPEDANCE * eff_edge / (2.0 * PI)) * angle
         p_tang_new = math.hypot(state.p_tang, state.edge_p)
@@ -43,7 +41,7 @@ def _stage_profile_shares(state):
         state.omega = 2*PI*state.cutoff
         inertance = state.geom_a.mass_kg*state.omega
         coupled = inertance**2/(math.hypot(inertance, z_panel, state.omega*state.fixture_mass_kg)**2)
-        efficiency = panel_radiation(state.mat_b, state.geom_b.dims_m, state.geom_b.mass_kg, state.cutoff)
+        efficiency = aperture_radiation(state.bank, state.cutoff)
         extra = (1-state.flexural)*coupled*efficiency/2  # two panel faces
         state.p_norm = math.hypot(state.p_norm, state.radiating_fraction*math.sqrt(AIR_IMPEDANCE*extra*state.normal_transfer/(2*PI)))
     elif state.rolling and state.geom_b.shape == "thin_bowl_shell" and len(state.bank.frequency_hz):

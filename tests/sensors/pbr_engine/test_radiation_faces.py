@@ -44,7 +44,7 @@ def _panel_integral(dims, receiver, m, n, frequency, count=600):
     k = 2.0 * PI * frequency / C_AIR
     kernel = np.exp(-1j * k * (distance - 1.0)) / distance
     cell = dims[0] * dims[1] / count ** 2
-    return RHO_AIR * frequency * np.sum(shape * kernel) * cell
+    return 0.5 * RHO_AIR * frequency * np.sum(shape * kernel) * cell
 
 
 def test_a_panel_face_is_the_rayleigh_integral():
@@ -64,7 +64,7 @@ def test_a_piston_face_has_the_volume_velocity_limit():
     ).gain_modal()[0]
     area = dims[0] * dims[1]
     assert abs(gain.imag) < 1.0e-6 * abs(gain)
-    assert gain.real == pytest.approx(RHO_AIR * 1.0 * area, rel=1.0e-3)
+    assert gain.real == pytest.approx(0.5 * RHO_AIR * 1.0 * area, rel=1.0e-3)
 
 
 def test_an_even_panel_mode_needs_an_off_axis_receiver():
@@ -169,5 +169,6 @@ def test_a_cantilever_gain_is_the_tip_normalized_integral():
     k = 2.0 * PI * frequency / C_AIR
     kernel = np.exp(-1j * k * (distance - 1.0)) / distance
     cell = span * width / (nx * ny)
-    expected = RHO_AIR * frequency * np.sum(shape[:, None] * kernel) * cell
+    expected = 0.5 * RHO_AIR * frequency * np.sum(shape[:, None] * kernel) * cell
     assert bank.radiation_gain[0] == pytest.approx(expected, rel=2.0e-3)
+

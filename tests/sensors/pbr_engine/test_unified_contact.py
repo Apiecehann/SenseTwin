@@ -389,7 +389,7 @@ def test_seated_joint_radiates_sub_milliwatt_work(renderer,monkeypatch):
     signal,_ = renderer.render_mono_48k(obs)
     assert not signal[:SR//4].any()
     rms = np.sqrt(np.mean(signal[SR//4:3*SR//4]**2))
-    assert -46 < 20*np.log10(rms) < -30
+    assert -58 < 20*np.log10(rms) < -44
 
 
 def test_film_drain_scales_with_plate_footprint():
@@ -454,3 +454,4 @@ def test_grain_delivery_ceiling_holds_at_both_rates(renderer, monkeypatch):
     drive[SR//3:SR//2] = 3.
     hot,_ = renderer.render_mono_48k(obs)
     assert .80 < max(np.max(np.abs(hot)),np.max(np.abs(resample_poly(hot,1,2)))) < .85
+

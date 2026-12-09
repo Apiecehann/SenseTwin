@@ -48,6 +48,7 @@ class BodyResonatorState:
     resolved_contact: Any
     strike_radii: Any
     structural_damping_scale: Any
+    contact_radius_m: Any
 
 
 def compile_body_resonator(mat: SIMaterialPrior, geom: BodyGeometrySpec,
@@ -55,13 +56,20 @@ def compile_body_resonator(mat: SIMaterialPrior, geom: BodyGeometrySpec,
                            strike_points: Sequence[tuple[float, float, float]] | None = None,
                            *, contact_load: tuple[BodyGeometrySpec, SIMaterialPrior] | None = None,
                            resolved_contact=False, strike_radii=None,
-                           structural_damping_scale: float = 1.0):
+                           structural_damping_scale: float = 1.0,
+                           contact_radius_m: float | None = None):
     """Compile modal pressure readout and force pickups at each strike.
 
     Vessels measure z from their floor. Upright walls use centre-relative
     world (dx, dy, dz), with their foot at dz = -height/2.
     """
-    state = BodyResonatorState(mat=mat, geom=geom, support_table=support_table, strike_points=strike_points, contact_load=contact_load, resolved_contact=resolved_contact, strike_radii=strike_radii, structural_damping_scale=structural_damping_scale)
+    state = BodyResonatorState(
+        mat=mat, geom=geom, support_table=support_table,
+        strike_points=strike_points, contact_load=contact_load,
+        resolved_contact=resolved_contact, strike_radii=strike_radii,
+        structural_damping_scale=structural_damping_scale,
+        contact_radius_m=contact_radius_m,
+    )
     try:
         _stage_geometry(state)
         _stage_body_modes(state)

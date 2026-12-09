@@ -12,7 +12,7 @@ from ...core.contact_law import reduced_modulus
 from ...physics.bodies import BodyGeometrySpec
 from ...physics.body import compile_body_resonator
 from ...physics.modal.plate import cantilever_bank
-from ...physics.slide.fields import panel_radiation
+from ...physics.slide.fields import aperture_radiation
 from ..constants import _CAPTIVE_RELAXATION_S
 from ..kernels.modes import band_filter, driven_modes
 from ..kernels.patches import spatial_renewal
@@ -151,8 +151,11 @@ def _captive_texture(obs, stock, journal, wall, radius, length, width, gauge,
     low = min(C_AIR/(2*math.pi*length), SR/8)
     high = min(C_AIR/(2*math.pi*radius), SR/3)
     high = max(2*low, high)
-    efficiency = panel_radiation(stock, (length, width, gauge), obs.mass_kg,
-                                 math.sqrt(low*high))
+    stock_bank = compile_body_resonator(
+        stock,
+        BodyGeometrySpec(stock.name, "flat_table", obs.mass_kg,
+                         (length, width, gauge), gauge, "free"))
+    efficiency = aperture_radiation(stock_bank, math.sqrt(low*high))
     t, pulse, texture = _captive_face_pulse(
         stock, length, width, gauge, radius, low, high, drive)
     summit_work = (8./15 * reduced_modulus(journal, wall)

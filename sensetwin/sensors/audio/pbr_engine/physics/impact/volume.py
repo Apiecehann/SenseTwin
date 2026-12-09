@@ -77,7 +77,7 @@ def _box_pressure_scale(bank, ports):
     for j, area, _ in ports:
         omega = 2*PI*bank.frequency_hz[j]
         loss = 2*math.log(1000)*bank.mass_kg[j]/bank.rt60_s[j]
-        ratio += RHO_AIR*(omega*area)**2/(2*PI*C_AIR*loss)
+        ratio += RHO_AIR*(omega*area)**2/(PI*C_AIR*loss)
     return 1/math.sqrt(max(1., ratio))
 
 
@@ -89,7 +89,7 @@ def _box_radiators(mat, geom, bank, event_index):
     return [
         VolumeRadiator(
             bank.frequency_hz[j], bank.rt60_s[j],
-            RHO_AIR*(pickup[j]*area/bank.mass_kg[j])/(2*PI)*scale,
+            RHO_AIR*(pickup[j]*area/bank.mass_kg[j])/(4*PI)*scale,
             coherent_bandwidth_hz=min(3.5*bank.frequency_hz[j],
                                       C_AIR/(2*span)))
         for j, area, span in ports if pickup[j]*area != 0.
@@ -104,7 +104,7 @@ def _pad_radiator(mat, geom, other, bank, patch):
     moving_area = (4/PI**2)*area*np.sinc(patch_share/2)**2
     aspect = depth/math.sqrt(area/PI)
     bulge = mat.poisson*aspect/math.hypot(1., aspect)
-    pressure = RHO_AIR*moving_area*bulge/(2*PI*bank.mass_kg[j])
+    pressure = RHO_AIR*moving_area*bulge/(4*PI*bank.mass_kg[j])
     freq = bank.frequency_hz[j]
     return VolumeRadiator(freq, bank.rt60_s[j], pressure,
                           coherent_bandwidth_hz=3.5*freq)
@@ -151,7 +151,7 @@ def _compression_radiator(mat, geom, other, local_mass, bank, patch,
     frame_mass = local_mass/3
     flow = _pore_flow(mat)
     vent_time, band, loss = _pore_traversal(mat, geom, area, flow)
-    pressure = RHO_AIR*area/(2*PI*frame_mass)
+    pressure = RHO_AIR*area/(4*PI*frame_mass)
     if geom.is_static:
         pressure *= _backed_layer_share(mat, geom, other, other_mat, patch,
                                         area, frame_mass)

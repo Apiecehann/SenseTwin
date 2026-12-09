@@ -134,15 +134,6 @@ def _radiating_fraction(state):
     if state.pore > 0.5:
         leak = state.pore * math.exp(-PI * losses)
         state.radiating_fraction = math.hypot(1 - state.pore, leak)
-    blade_edge = (
-        state.mat_a.category == "metal"
-        and state.geom_a.contact_radius_m is not None
-        and state.geom_a.contact_radius_m <= 0.005
-        and state.geom_a.shape != "flat_table"
-    )
-    porous_soft = state.mat_a.category == "porous_soft" and state.pore > 0.5
-    if blade_edge or porous_soft:
-        state.radiating_fraction *= math.sqrt(2 * PI)
 
 
 def _tangential_work(state):

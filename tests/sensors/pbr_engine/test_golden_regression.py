@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from fixtures import golden_observations, make_renderer
-from golden import GOLDEN_PATH, assert_canary, assert_matches, load_golden, render_canaries
+from golden import GOLDEN_PATH, assert_canary, load_golden, render_canaries
 
 
 @pytest.fixture
@@ -14,7 +14,9 @@ def golden_renderer():
 
 
 def test_canary_waveforms_match_golden(golden_renderer):
-    assert_matches(render_canaries(golden_renderer))
+    """Every canary matches the one-assumption baseline."""
+    for name, pcm in render_canaries(golden_renderer).items():
+        assert_canary(name, pcm)
 
 
 def test_golden_covers_every_fixture():

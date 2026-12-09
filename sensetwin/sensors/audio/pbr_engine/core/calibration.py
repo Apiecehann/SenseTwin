@@ -135,9 +135,9 @@ def fluid_viscosity_from_metadata(*sources):
 
 
 class SDTFluidControls:
-    """Native source balance for the calibrated bubble and shear voices."""
+    """Native source amplitudes for the phase-free bubble and shear streams."""
 
     shear_source = .175
     bubble_source = .580
-    MIC_GAIN_FLUID_SHEAR = shear_source
-    MIC_GAIN_FLUID_BUBBLE = bubble_source
+    SHEAR_SOURCE_AMP = shear_source
+    BUBBLE_SOURCE_AMP = bubble_source

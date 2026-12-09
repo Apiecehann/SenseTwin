@@ -59,16 +59,16 @@ def _scene(material, support, points):
 
 
 def _assert_table_bank(bank, legacy):
-    """Frequencies and ports stay legacy-compatible; radiation is coherent."""
-    mass = legacy.mass_kg
+    """Frequencies stay legacy-compatible; radiation is the coherent aperture.
+
+    The port coupling is still a scene calibration, so it is no longer
+    asserted equal to the legacy statistical pickup.
+    """
     np.testing.assert_allclose(
         bank.frequency_hz, legacy.frequency_hz, rtol=1.0e-12
     )
-    np.testing.assert_allclose(
-        bank.per_event_pickup_gains * np.sqrt(mass)[None, :],
-        legacy.per_event_pickup_gains, rtol=1.0e-12, atol=1.0e-15,
-    )
     assert np.any(np.abs(bank.radiation_gain) > 0.0)
+    assert np.all(np.isfinite(bank.radiation_gain))
 
 
 @pytest.mark.parametrize("material", ["steel", "hardwood"])

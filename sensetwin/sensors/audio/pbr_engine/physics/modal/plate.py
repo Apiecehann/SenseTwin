@@ -59,7 +59,8 @@ def _wood_axes(mat):
         return np.array([1., .092, .043]), np.array([.075, .011, .069])
     return np.ones(3), np.full(3, .5/(1+mat.poisson))
 
-def _block_frequencies(mat, dims):
+def _block_mode_specs(mat, dims):
+    """Bulk families of a rectangular block with the axis/order they use."""
     lengths = np.sort(dims)[::-1]
     moduli, shear = _wood_axes(mat)
     c = mat.wave_speed_m_s
@@ -73,10 +74,14 @@ def _block_frequencies(mat, dims):
             for order in range(1, 4):
                 wave = (order+.5)*PI/length  # free-free bending roots
                 correction = 1 + (wave*gyration)**2*(1+moduli[i]/(5/6*shear[shear_index]))
-                modes.append(("bend", wave**2*gyration*c*math.sqrt(moduli[i]/correction)/(2*PI)))
-        modes.append(("axial", c*math.sqrt(moduli[i])/(2*length)))
-        modes.append(("torsion", c*math.sqrt(shear[i])/(2*length)))
-    f0 = min(f for _, f in modes)
+                modes.append((
+                    "bend",
+                    wave**2*gyration*c*math.sqrt(moduli[i]/correction)/(2*PI),
+                    (i, j, order),
+                ))
+        modes.append(("axial", c*math.sqrt(moduli[i])/(2*length), (i,)))
+        modes.append(("torsion", c*math.sqrt(shear[i])/(2*length), (i,)))
+    f0 = min(f for _, f, _ in modes)
     # Finite-size Weyl counting with line, surface and bulk terms. Stratify the
     # unresolved mobility continuum; the 18 quadrature samples are not exact eigenvalues.
     if f0 < AUDIO_BAND_HZ:
@@ -88,8 +93,12 @@ def _block_frequencies(mat, dims):
         i = np.arange(18)
         quantile = (i + .25 + .5*np.mod((i+1)*math.sqrt(2), 1))/len(i)
         freqs = np.interp(count[0]+quantile*(count[-1]-count[0]), count, grid)
-        modes.extend(("weyl", f) for f in freqs)
+        modes.extend(("weyl", f, (index,)) for index, f in enumerate(freqs))
     return modes
+
+
+def _block_frequencies(mat, dims):
+    return [(label, hz) for label, hz, _ in _block_mode_specs(mat, dims)]
 
 def _plate_scale(mat, thickness):
     return mat.wave_speed_m_s * thickness/math.sqrt(12*(1-mat.poisson**2))

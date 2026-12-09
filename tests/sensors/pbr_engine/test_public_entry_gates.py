@@ -148,7 +148,7 @@ def test_low_traction_roll_matches_quiet_band(renderer, watts, speed):
 def test_low_load_guided_contact_stays_quiet(renderer, sub, a, b):
     obs = fixture("planar_guided_slide", primary_material=a, secondary_material=b, slide_submode=sub,
                   load_n_48k=3.*active(), slip_speed_48k=.03*active())
-    assert -42 < listen_metrics(renderer.render_mono_48k(obs)[0])[3][0] < -34
+    assert -48 < listen_metrics(renderer.render_mono_48k(obs)[0])[3][0] < -40
 
 
 def test_inference_sweeps_return_calibrated_values():
@@ -259,9 +259,9 @@ def _quiet_liquid(**_):
 def _graded_liquid(renderer):
     def liquid(**args):
         assert args["shear_g"] == pytest.approx(
-            .45*renderer.MIC_GAIN_FLUID_SHEAR)
+            .45*renderer.SHEAR_SOURCE_AMP)
         assert args["bub_g"] == pytest.approx(
-            1.40*renderer.MIC_GAIN_FLUID_BUBBLE)
+            1.40*renderer.BUBBLE_SOURCE_AMP)
         return np.zeros(2*SR)
     return liquid
 
@@ -331,3 +331,4 @@ def test_discrete_event_yields_confined_strike(renderer, kind, fields, role):
     y, _ = renderer.render_mono_48k(obs)
     assert len(y) == obs.n_samples and not np.any(y[:round(.3*SR)])
     assert np.max(abs(y)) > .001 and not np.any(y[SR:])
+

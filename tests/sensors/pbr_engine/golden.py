@@ -13,8 +13,13 @@ import subprocess
 
 import numpy as np
 
-GOLDEN_VERSION = "3"
-GOLDEN_PATH = Path(__file__).resolve().parent / "data" / "golden_v3.npz"
+GOLDEN_VERSION = "4"
+GOLDEN_PATH = Path(__file__).resolve().parent / "data" / "golden_v4.npz"
+# The first single-assumption baseline. It stays in the tree after the
+# migration: unchanged canaries must still match it, and a moved canary is
+# compared against the measured movement in ``golden_ledger``.
+GOLDEN_V3_VERSION = "3"
+GOLDEN_V3_PATH = Path(__file__).resolve().parent / "data" / "golden_v3.npz"
 ATOL = 1e-6
 RTOL = 1e-6
 

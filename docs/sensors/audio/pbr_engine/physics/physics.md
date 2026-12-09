@@ -229,19 +229,19 @@ The cross term is the coherence: at zero separation the two opposite displaced v
 
 ## Volume radiators
 
-A baffled moving area \(A\) with acceleration \(a\) radiates
+A free-field moving area \(A\) with acceleration \(a\) radiates
 
 \[
-p=\frac{\rho_0A}{2\pi}a.
+p=\frac{\rho_0A}{4\pi}a.
 \]
 
-`impact/volume.py` builds three sources. For a closed box the lid and frame ports use \(p/F=\rho_0A/(2\pi m_j)\) per mode, bounded by the Cauchy–Schwarz factor
+`impact/volume.py` builds three sources. For a closed box the lid and frame ports use \(p/F=\rho_0A/(4\pi m_j)\) per mode, bounded by the Cauchy–Schwarz factor
 
 \[
-s=\left[1+\sum_j\frac{\rho_0(\omega_jA_j)^2}{2\pi c_0R_{\mathrm{loss},j}}\right]^{-1/2}.
+s=\left[1+\sum_j\frac{\rho_0(\omega_jA_j)^2}{\pi c_0R_{\mathrm{loss},j}}\right]^{-1/2}.
 \]
 
-A compressed pad radiates from its perimeter with moving area \(A_m=(4/\pi^2)A\,\mathrm{sinc}^2(\xi/2)\) and Poisson bulge \(b=\nu(d/R)/\sqrt{1+(d/R)^2}\), giving \(p/F=\rho_0A_mb/(2\pi m)\). A porous layer uses the fast and slow pore-jet speeds
+A compressed pad radiates from its perimeter with moving area \(A_m=(4/\pi^2)A\,\mathrm{sinc}^2(\xi/2)\) and Poisson bulge \(b=\nu(d/R)/\sqrt{1+(d/R)^2}\), giving \(p/F=\rho_0A_mb/(4\pi m)\). A porous layer uses the fast and slow pore-jet speeds
 
 \[
 c_f=c\sqrt{\frac{2\phi}{1+\phi}},\qquad c_s=c_f\sqrt{1-\phi},
@@ -290,3 +290,5 @@ C=\phi^2\sum_j\frac{1}{m_j\left((2\pi f_j)^2+(2\pi/\tau)^2\right)}.
 \]
 
 This compliance is added in series with the Hertz contact in the impact compiler.
+
+

@@ -7,6 +7,8 @@ the diffuse class has a real unit phasor rather than the aperture's phase.
 """
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
@@ -14,11 +16,17 @@ from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
 )
 from sensetwin.sensors.audio.pbr_engine.physics import faces
 from sensetwin.sensors.audio.pbr_engine.physics.body import (
+    BodyResonatorState,
     compile_body_resonator,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.body.body_modes import (
+    _stage_body_modes,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.body.stages import (
+    _stage_geometry,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.body.families import (
     COHERENT,
-    DIFFUSE,
     FAMILIES,
     face_kinds,
     family_of,
@@ -98,8 +106,8 @@ def _emitted_labels() -> set[str]:
 def test_every_emitted_label_has_a_registered_family():
     for label in _emitted_labels():
         kind, model = family_of(label)
-        assert model in (COHERENT, DIFFUSE), label
-        assert kind is None or faces.supports(kind), label
+        assert model == COHERENT, label
+        assert kind is not None and faces.supports(kind), label
 
 
 def test_every_coherent_face_kind_has_an_aperture_builder():
@@ -108,31 +116,61 @@ def test_every_coherent_face_kind_has_an_aperture_builder():
         assert faces.supports(kind), kind
 
 
-def test_the_porous_pad_is_the_only_faceless_family():
+def test_every_family_has_a_physical_face():
     faceless = {label for label, (kind, _) in FAMILIES.items()
                 if kind is None}
-    assert faceless == {"compression", "pad_shear"}
+    assert not faceless
 
 
 def test_the_model_classes_are_exclusive_and_known():
     models = {model for _, model in FAMILIES.values()}
-    assert models == {COHERENT, DIFFUSE}
-    for label, (kind, model) in FAMILIES.items():
-        if kind is None:
-            assert model == DIFFUSE, label
-        if model == COHERENT:
-            assert kind is not None, label
+    assert models == {COHERENT}
+    for label, (kind, _) in FAMILIES.items():
+        assert kind is not None, label
 
 
 def test_the_bench_is_a_coherent_panel():
     assert family_of("table") == ("panel", COHERENT)
 
 
-@pytest.mark.parametrize("label", ["bend", "weyl", "spheroidal", "surface_wave"])
-def test_a_diffuse_mode_gets_a_unit_phasor_not_an_aperture_phase(label):
-    kind, model = family_of(label)
-    assert model == DIFFUSE
-    rotation = faces.diffuse_rotation(label, 420.0)
-    assert abs(rotation) == pytest.approx(1.0)
-    assert rotation == faces.diffuse_rotation(label, 420.0)
-    assert rotation != faces.diffuse_rotation(label, 421.0)
+def _mode_rows(geom, support=None, points=None):
+    state = BodyResonatorState(
+        mat=resolve_si_material(geom.material),
+        geom=geom,
+        support_table=support,
+        strike_points=points,
+        contact_load=None,
+        resolved_contact=False,
+        strike_radii=None,
+        structural_damping_scale=1.0,
+        contact_radius_m=None,
+    )
+    _stage_geometry(state)
+    _stage_body_modes(state)
+    return state.modes
+
+
+def test_every_compiled_mode_carries_its_registered_face():
+    for geom in _BODIES.values():
+        for row in _mode_rows(geom):
+            kind, model = family_of(row.label)
+            if kind is None:
+                assert row.face is None, row.label
+                continue
+            assert row.face is not None, row.label
+            # A shell label names the family; a bowl body picks the cap
+            # surface instead of the cylinder wall.
+            allowed = {kind}
+            if kind == "wall":
+                allowed.add("cap")
+            assert row.face.kind in allowed, row.label
+
+
+def test_a_seated_body_carries_the_bench_face_off_its_normal():
+    seated = replace(_BODIES["solid_block"], support_boundary="table_resting")
+    rows = _mode_rows(seated, _bench())
+    table = [row for row in rows if row.label == "table"]
+    assert table
+    for row in table:
+        assert row.face is not None and row.face.kind == "panel"
+        assert tuple(row.face.receiver) == faces.TABLE_RECEIVER

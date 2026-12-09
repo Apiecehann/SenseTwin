@@ -75,7 +75,7 @@ def _seam_loss(state, eta, non_table) -> None:
 
 def _structural_loss(state):
     """Structural damping of every mode before radiation is added."""
-    row_loss = np.array([row[5] for row in state.modes], dtype=float)
+    row_loss = np.array([row.extra_eta for row in state.modes], dtype=float)
     eta = (state.mat.loss_factor_eta
            * (np.maximum(state.f, 1.)/250.)**state.mat.eta_freq_exp
            + row_loss)

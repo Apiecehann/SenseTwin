@@ -6,7 +6,7 @@ The engine's audible output is pinned as reference PCM, not as a hash. A hash of
 
 | Item | Location | Content |
 |---|---|---|
-| Golden buffers | `tests/sensors/pbr_engine/data/golden_v3.npz` | Ten canary renders as float32 PCM plus a JSON metadata block. |
+| Golden buffers | `tests/sensors/pbr_engine/data/golden_v4.npz` | Ten one-assumption canary renders as float32 PCM plus a JSON metadata block. `golden_v3.npz` stays as the residual and movement reference. |
 | Comparator | `tests/sensors/pbr_engine/golden.py` | `GOLDEN_VERSION`, `ATOL = RTOL = 1e-6`, `render_canaries`, `compare`, `assert_matches`. |
 | Canary definitions | `tests/sensors/pbr_engine/fixtures.py` | `canary_observations()` and `golden_observations()` build the observations the buffers come from. |
 | Dependency pins | `sensetwin/sensors/audio/pbr_engine/constraints.txt` | Exact `numpy`, `scipy` and `soundfile` versions used to record the baseline. |
@@ -18,6 +18,27 @@ The golden metadata records `numpy`, `scipy` and `golden_version`, so a mismatch
 `golden_v3` is the baseline of the completed complex-radiation migration. Its first recording was made before any of that migration's remaining physics changed, and it is bit-identical to `golden_v2` under the same pins: the ten buffers were compared by the SHA-256 of their float32 bytes and every one matched. The version bump therefore records the recorder, not a physics change; the later commits of the migration re-record it, and each move is explained where it happens below.
 
 The migration's first re-record is `slide_hit`. A body that rests on the bench carries the bench's modes in its own bank, so when both colliding bodies are seated the surface is driven twice. Its two pressures are now summed as one phasor and rendered once (see [complex radiation](physics/radiation.md)); the previous code split their hypotenuse between the banks. The canary moves by `1.76e-2` on a `7.6e-2` peak, which is the bench's share added coherently instead of in power. The other canaries either have one seated body or no bench at all, so they are unchanged. The same re-record widened the sphere-collision ratio guard in `test_physical_plan_gates.py` from `7.8` to `8.4` dB: the impact now carries the coherent bench sum, and the band still guards the dipole cancellation.
+
+## Single-assumption migration
+
+The canary paths now radiate through the one aperture. `golden_v4.npz` is the current baseline: every canary is pinned to its one-assumption render, and `golden_v3.npz` stays in the tree as the residual and movement reference.
+
+The conversion does not move: `GLOBAL_MIC_GAIN` stays at `0.186` digital full scale per pascal. The operator changed instead. The aperture kernel is the free-field \(4\pi\) one, so every face pressure is half the baffled \(2\pi\) value and \(R_{\mathrm{rad}}=4\pi\lvert g\rvert^2/Z_0\) is the power of the same \(g\). The loudest canary (`wood_strong`) peaks at 0.87 and the strongest box dipole at 0.98 of full scale; there is no limiter, and a path the operator does not touch stays within 0.02 dB of `golden_v3`.
+
+The canaries a stage does move are listed in `tests/sensors/pbr_engine/golden_ledger.py` with the stage, the measured movement against the converted v3 and the physical reason. The residual test fails on an unlisted movement, on a stale ledger entry, or on a canary that leaves the reality envelope.
+
+| Canary | Stage | Peak dB | RMS dB | Centroid Hz | Note |
+|---|---|---|---|---|---|
+| `cup` | S1 | -1.7 | -4.4 | 2910 | exact 4 pi wall aperture + true rim/floor lobe pickups |
+| `box_center` | S1/S2 | -6.0 | -5.2 | 652 | lid and frame on the 4 pi aperture |
+| `box_edge` | S1/S2 | -3.6 | -3.7 | 651 | lid and frame on the 4 pi aperture |
+| `wood_light` | S1 | -3.2 | -1.7 | 2289 | block bulk families get physical faces |
+| `wood_strong` | S1 | +1.5 | +1.7 | 2997 | block bulk families get physical faces |
+| `nest` | S1 | -6.6 | -4.5 | 4424 | nested shells through the one aperture |
+| `slide_hit` | S1 | -2.7 | -0.6 | 1018 | the sliding block's own bank is coherent |
+| `mat` | S1/S2 | -5.3 | -5.4 | 206 | pad compression piston over the loaded footprint |
+
+`golden_v4` is recorded from the unified surface paths. Fluid shear/bubble, pore jets, granular beds and fracture cascades are registered phase-free statistical sources in `physics/assumption_audit.py`; they are not part of the ten canaries, and the audit has no pending second assumption.
 
 ## Assembly graph and scene path
 
@@ -57,6 +78,10 @@ pytest -q tests/sensors/pbr_engine/test_architecture.py
 
 # Baseline only
 python scripts/acoustic_golden.py --check
+
+# The one-assumption guard and the v3 residual ledger
+pytest -q tests/sensors/pbr_engine/test_single_assumption.py
+pytest -q tests/sensors/pbr_engine/test_golden_residuals.py
 
 # Per-canary movement against the baseline, before deciding a re-record
 python scripts/acoustic_shift.py

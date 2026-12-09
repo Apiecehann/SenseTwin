@@ -67,7 +67,7 @@ def _rayleigh(points, weights, values, frequency_hz, receiver):
     distance = np.sqrt(np.sum(offset * offset, axis=1))
     k = 2.0 * PI * frequency_hz / C_AIR
     kernel = np.exp(-1j * k * (distance - 1.0)) / distance
-    return RHO_AIR * frequency_hz * np.sum(values * kernel * weights)
+    return 0.5 * RHO_AIR * frequency_hz * np.sum(values * kernel * weights)
 
 
 def _ring(points, order):
@@ -149,7 +149,7 @@ def test_the_cap_breathing_mode_is_a_piston():
         nodes, weights, [(20.0, mass)],
         lambda index, points: np.ones(len(points), dtype=float),
     )
-    expected = RHO_AIR * 20.0 * area / math.sqrt(mass)
+    expected = 0.5 * RHO_AIR * 20.0 * area / math.sqrt(mass)
     # The 1/R and retarded-phase variation over the cap is a percent effect.
     assert aperture.gain_modal()[0] == pytest.approx(
         expected, rel=5.0e-2
@@ -181,3 +181,5 @@ def test_the_compiled_wall_and_bowl_carry_a_complex_gain():
         damping = 2.0 * bank.mass_kg * gamma
         radiated = 4.0 * PI * np.abs(bank.radiation_gain) ** 2 / AIR_IMPEDANCE
         assert np.all(radiated <= damping * (1.0 + 1.0e-12))
+
+

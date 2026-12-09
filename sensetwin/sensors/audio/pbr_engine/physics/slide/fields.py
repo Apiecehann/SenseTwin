@@ -1,5 +1,6 @@
 """Slide plan field helpers and the compiled slide record."""
 from __future__ import annotations
+import numpy as np
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from dataclasses import dataclass
 from ..bank import ModalBank
@@ -57,20 +58,34 @@ def _slide_plate_efficiency(mat, geom, cutoff):
         weight_sum += weight
     return total/weight_sum if weight_sum else 0.
 
-def panel_radiation(material, dimensions, mass, frequency):
-    """Fraction of stored flexural energy lost into air on a vibrating face."""
-    length, width, gauge = sorted((float(d) for d in dimensions), reverse=True)
-    if length <= 0.0 or width <= 0.0 or gauge <= 0.0 or mass <= 0.0 or frequency <= 0.0:
-        return 0.0
-    area = length * width / 4.0  # mean-square mode shape on a rectangular face
-    ka2 = (2.0 * PI * frequency / C_AIR) ** 2 * area / PI
-    radiation = AIR_IMPEDANCE * area * ka2 / (1.0 + ka2)
-    modal_mass = min(float(mass), material.density_kg_m3 * length * width * gauge) / 4.0
-    eta_eff = material.loss_factor_eta * (max(float(frequency), 1.0) / 250.0) ** material.eta_freq_exp
-    internal = 2.0 * PI * frequency * modal_mass * eta_eff
-    denom = radiation + internal
-    return radiation / denom if denom > 0.0 else 0.0
 
-def _panel_radiation_efficiency(mat, dims, mass, cutoff):
-    """Resonant stored-energy flexural panel radiation efficiency for edge/curved-track excitation."""
-    return panel_radiation(mat, dims, mass, cutoff)
+def aperture_radiation(bank, frequency):
+    """Band-averaged fraction of a bank's stored energy that leaves the face.
+
+    Every mode uses its own aperture gain and loss; the patch filter weights
+    the modes around the contact corner, so a single nodal mode cannot zero
+    the edge share.
+    """
+    if not len(bank.frequency_hz):
+        return 0.0
+    hz = np.asarray(bank.frequency_hz, dtype=float)
+    mass = np.asarray(bank.mass_kg, dtype=float)
+    gain = np.abs(np.asarray(bank.radiation_gain, dtype=complex))
+    eta = np.asarray(bank.loss_eta, dtype=float)
+    valid = (hz > 0.0) & (mass > 0.0)
+    if not np.any(valid):
+        return 0.0
+    radiated = np.zeros_like(hz)
+    radiated[valid] = 4.0 * PI * gain[valid] ** 2 / AIR_IMPEDANCE
+    eta_rad = np.divide(radiated, 2.0 * PI * hz * mass,
+                        out=np.zeros_like(hz), where=valid)
+    structural = np.maximum(eta - eta_rad, 1.0e-9)
+    resistance = 2.0 * PI * hz * mass * structural
+    total = radiated + resistance
+    efficiency = np.divide(radiated, total, out=np.zeros_like(hz),
+                           where=total > 0.0)
+    weight = 1.0 / (1.0 + (hz / max(float(frequency), 1.0)) ** 8)
+    weight = np.where(valid, weight, 0.0)
+    if weight.sum() <= 0.0:
+        return 0.0
+    return float(np.sum(weight * efficiency) / np.sum(weight))

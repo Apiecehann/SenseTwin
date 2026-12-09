@@ -105,7 +105,7 @@ def build_circular_plate(spec: ElementSpec) -> ComponentModel:
     }
     rows = [((index,), float(frequency), float(mass))
             for index, frequency in enumerate(frequencies)]
-    aperture = face_aperture(disk(radius, spec.boundary), rows)
+    aperture = face_aperture(disk(radius, 0, spec.boundary), rows)
     return ComponentModel(
         element_id=spec.id,
         kind="plate",

@@ -22,8 +22,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from fixtures import fixture_library, observation
-from golden import assert_matches, render_canaries
+from fixtures import fixture_library, make_renderer, observation
+from golden import assert_canary, render_canaries
 from sensetwin.sensors.audio.pbr_engine import (
     PBRAcousticLibrary,
     PBRPhysicalRenderer,
@@ -115,9 +115,14 @@ def test_renderer_renders_with_the_bridge_library(bridge_library):
 
 @needs_cmake
 def test_release_renderer_reproduces_the_golden_canaries(bridge_library):
-    """The path the release renders through must reproduce the baseline."""
+    """The release path agrees with Python and the one-assumption golden."""
     renderer = PBRPhysicalRenderer(fixture_library(), bridge_library)
-    assert_matches(render_canaries(renderer))
+    native = render_canaries(renderer)
+    reference = render_canaries(make_renderer())
+    for name in native:
+        np.testing.assert_allclose(
+            native[name], reference[name], atol=1.0e-6, rtol=1.0e-6)
+        assert_canary(name, native[name])
 
 
 def friction_observation() -> CausalSceneObservation:

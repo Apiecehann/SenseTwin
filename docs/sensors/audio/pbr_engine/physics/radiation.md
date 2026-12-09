@@ -30,7 +30,7 @@ A real gain is the legacy velocity-only readout; it is not a special case in the
 `physics/radiation.py` owns the aperture classes and is imported by both compilers, so the scattering surface is described once. A rectangular surface projects each mass-normalized mode shape to the one-metre microphone:
 
 \[
-g_i(\omega)=\rho_0 f\int_S \phi_i(\mathbf{x})\,
+g_i(\omega)=\frac{\rho_0 f}{4\pi}\int_S \phi_i(\mathbf{x})\,
 \frac{e^{-jk(R(\mathbf{x})-1)}}{R(\mathbf{x})}\,dS,
 \qquad R=\lvert \mathbf{r}_0-\mathbf{x}\rvert .
 \]
@@ -43,16 +43,32 @@ The mode shape itself lives in `modal/shapes.py` (panel, beam, disk and one-dime
 
 Which surface a mode radiates from is stated once in `physics/faces.py`: a face is a kind, a geometry, a one-metre receiver and the mode index on it, and it builds one aperture. The receiver conventions therefore live in the same place as the faces that use them — a wall is listened to broadside at mid-height, a cap off its axis, and a bench off its normal. `PlateAperture` measures the retarded distance from the receiver, so an off-axis face is a configuration of the same integral rather than a second aperture.
 
-## Panel bodies
+## Body families
 
-A body whose modes are rectangular panel modes (`flat_plate`, `flat_table`, `isotropic_plate`, `orthotropic_plate`) radiates through the same aperture. The two compilers differ only in how a modal mass is stored:
+Every body family now radiates through the one aperture. The two compilers differ only in how a modal mass is stored:
 
 - the graph assembly holds mass-normalized coordinates, so it stores the aperture value directly;
 - the legacy compiler holds physical modal inertia, so it stores the aperture value scaled by \(\sqrt{m_i}\), which is the pressure per unit physical modal velocity.
 
 Both then use the same damping relation, which is what makes the radiation resistance and the radiated pressure two uses of one number rather than two models.
 
-The legacy area-efficiency normalization is gone for these shapes. It divided every gain by the square root of the summed radiated share, so a panel's loudness depended on how many of its modes were excited. Radiation now only adds to the modal loss factor, so the radiated share is bounded per mode by construction and no global normalization is needed.
+The legacy area-efficiency normalization is gone for every shape. It divided every gain by the square root of the summed radiated share, so a body's loudness depended on how many of its modes were excited. Radiation now only adds to the modal loss factor, so the radiated share is bounded per mode by construction and no global normalization is needed.
+
+A family whose surface is not a panel still names its face: a block's bending mode is a cosine on the face it moves, its axial mode is a pair of end faces both moving outward (the pair's retarded phase is the free-free stretch), its torsion is the bilinear warp on the end face normal to the twist axis, and its continuum branch uses a representative cosine. A sphere carries the axisymmetric spherical harmonic of its order. A porous pad radiates its compression as a piston over the loaded footprint, not the whole pad.
+
+## One free-field scale for volume and contact sources
+
+The box lid, pad, porous layer, elastomer skin and pore breath are volume sources rather than modal faces, so they state their own moving area and force transfer. They use the same one-metre free-field \(4\pi\) scale as the aperture. The bending-front pressure keeps its first-lobe geometric integral, which is a reduced description of the same outgoing wave rather than an independent level calibration.
+
+The solid angle is physical, not a per-path factor. \(4\pi\) is the full-space Green's function, the correct one for a free-standing surface; \(2\pi\) is the half-space form for a piston mounted in an infinite rigid baffle, and nothing in this engine is an infinite baffle. The aperture, the volume sources and the radiation resistance therefore all use \(4\pi\): with the same \(g\), \(R_{\mathrm{rad}}=4\pi\lvert g\rvert^2/Z_0\) is the power crossing the one-metre sphere, so pressure and damping are two uses of one number.
+
+The audit now tracks only removed second assumptions; the remaining free numbers are measured inputs or the one conversion. The direct, pore, skin and slide pressure fields are physical source amplitudes under the one scale, not fitted pressure gains.
+
+## Phase-free statistical sources
+
+A pore jet, a fluid shear or bubble stream, a granular bed and a fracture cascade are not resolved surfaces. The engine does not solve the Navier-Stokes equations at the vortex scale, nor the contact equations at every grain or micro-crack, so refining one of these into individually sampled events would add detail without a defensible physical basis. They are modelled as phase-free statistical sources, exactly like a porous layer: their pressure is an amplitude at the same one-metre receiver, and independent events add in power.
+
+The fluid voice keeps its SDT bubble/flow spectral model and its `SHEAR_SOURCE_AMP`/`BUBBLE_SOURCE_AMP` source strengths. These are source amplitudes of that statistical model, not microphone gains and not a second radiation operator. The registry in `physics/assumption_audit.py` names the class and the reason for each member, so a later change can see what is statistical and why.
 
 ## Curved shells
 
@@ -102,11 +118,11 @@ Every pressure that belongs to one source is added as a complex number. A magnit
 
 The sliding texture and the pore jet are random processes: a roughness patch and a pore exhaust have no phase to carry, so their contributions are calibrated as powers at the same one-metre reference. A passivity bound is also phase-free by construction. Every other sum in the plan compilers is complex.
 
-### The slide share is a coupling calibration, not a gain
+### The slide share uses the receiver's own aperture
 
-The slide plan's structural share comes from `panel_radiation`, which is not a second radiation model for the receiver's modes. It answers a different question: how much of the interface work reaches the radiating face at all. The receiver's modal pressure already uses the bank's complex gain, and its RT60 already includes that gain's radiation loss.
+The guided slide's structural share still comes from the contact mobility partition, not from a radiation model. The edge and rolling pressure, however, now uses the receiver bank's own aperture efficiency: each mode contributes \(R_{\mathrm{rad}}/(R_{\mathrm{rad}}+R_{\mathrm{struct}})\) from its complex gain and its structural loss, band-weighted around the contact corner. The old area-efficiency estimate (`panel_radiation`) is gone; the slide events, joint mount, joint mechanism, granular bed, patch and captive paths all read the same aperture efficiency.
 
-Reading the modal damping ratio \(R_{\mathrm{rad}}/(R_{\mathrm{rad}}+R_{\mathrm{struct}})\) in place of the coupling efficiency therefore corrects nothing. On the guided-slide cases it is ten to twenty times larger, which lifts the calibrated pressure by about \(3.6\) and spends up to `18.5%` of the friction credit as sound where the previous calibration spent about `1%`. The two quantities are different, so the share stays on its own calibration.
+This does not replace the structural share with a damping ratio. The share answers how much interface work reaches the face at all; the efficiency answers how much of that face's stored energy leaves as sound. The two are different quantities, and the plan keeps both.
 
 ### The doubled bench
 
@@ -118,13 +134,13 @@ p_{\mathrm{bench},m}=p_a\frac{g_a}{m_a}+p_b\frac{g_b}{m_b}.
 
 `impact/stages.py` carries that sum on the first bank and clears the second, so the surface renders once. A pickup is real, so the fold is only possible while the two banks describe the bench with the same phase; a phase difference is rejected instead of silently dropped.
 
-The bench's own modal gain still comes from the legacy area-efficiency estimate, like the other body families the legacy compiler owns. Moving it onto the aperture is a separate change: on the panel axis a symmetric bench loses every even mode, so the bench would sound different rather than only more coherent.
+The bench's own modal gain is the same panel aperture, listened to off its normal so the symmetric lobes survive; the two banks therefore carry the same complex value and the fold is possible.
 
 ### The pluck's mount
 
 A plucked cantilever radiates from its own bending modes and, through the root force, from the bench it is clamped to. Both paths are driven by the same modal velocity, so they are one source: `render/joint` sums the bank's gain and the mount's pressure as complex numbers and reads the sum on the sine and cosine channels.
 
-The mount's level stays on its power calibration, because that calibration is the interface-coupling estimate and not an aperture magnitude. Its phase is the bench's own aperture phase at each modal frequency, which is what makes the two paths addable. When the observation gives the specimen's dimensions, its base is a second such face and adds the same way.
+The mount's level is now the bench or base bank's own aperture efficiency, and its pressure uses the one free-field \(4\pi\) scale; the phase is the same face's retarded aperture phase, which is what makes the two paths addable. When the observation gives the specimen's dimensions, its base is a second such face and adds the same way.
 
 ## Coverage
 
@@ -136,26 +152,25 @@ The mount's level stays on its power calibration, because that calibration is th
 | `beam` | graph | `PlateAperture` |
 | `rod` | graph | `PlateAperture` |
 | `thick_plate` | graph | `PlateAperture` |
-| `solid` block | graph | `PlateAperture` piston |
-| `solid` sphere | graph | `CircularPlateAperture` piston |
+| `solid` block | graph | `PlateAperture` piston (reduced face) |
+| `solid` sphere | graph | `CircularPlateAperture` piston (reduced face) |
 | `shell` (open cylinder) | graph | `SurfaceAperture` on the wall |
 | `cap` (spherical bowl) | graph | `SurfaceAperture` on the cap |
 | `air_column` (open pipe) | graph | `CircularPlateAperture` piston at the mouth |
 | `duct` (neck or soundhole) | graph | `SurfaceAperture` at its two mouths |
-| panel body (`flat_plate`, `flat_table`, `*_plate`) | shape | `PlateAperture` |
-| other body families: block, box, shell, bowl, mouth, pad | shape | area-efficiency fallback |
-| bench modes carried in a body bank (`table`) | shape | area-efficiency fallback |
-| `porous`, `layer` | graph | fallback |
+| body family: panel, box, shell, bowl, mouth, block, sphere, pad, rod, tread, frame | shape | the face's aperture |
+| bench modes carried in a body bank (`table`) | shape | `PlateAperture` off its normal |
+| `porous`, `layer` | graph | fallback (graph path) |
 | `air_volume` (sealed cavity) | graph | no radiating surface; gain is exactly zero |
 
-`tests/sensors/pbr_engine/test_radiation_coverage.py` pins the element table: a new element either gets an aperture or is added to the documented fallback list. The panel-body row is pinned by `test_radiation_math.py`, which compares a compiled panel bank with an independent Rayleigh quadrature. `test_radiation_surfaces.py` does the same for a cylinder wall and a cap, and pins the on-axis ring null that sets the cap's receiver direction. `test_air_radiation.py` pins the open mouth as a piston at the pipe's own quarter-wave frequency.
+`tests/sensors/pbr_engine/test_radiation_coverage.py` pins the graph element table: a new element either gets an aperture or is added to the documented fallback list. The body-family rows are pinned by `test_body_gains.py`, which compares a compiled bank with an independent Rayleigh quadrature. `test_radiation_surfaces.py` does the same for a cylinder wall and a cap, and pins the on-axis ring null that sets the cap's receiver direction. `test_air_radiation.py` pins the open mouth as a piston at the pipe's own quarter-wave frequency.
 
-The same coverage for the legacy compiler's mode labels lives in `physics/body/families.py`. It also states which families can take the exact integral and which can only claim a statistical magnitude; [the exact-integral target](radiation_exact.md) records that contract and what still blocks it.
+The legacy compiler's mode labels resolve through `physics/body/families.py`; every label now names a face, and [the one acoustic assumption](radiation_exact.md) records the contract and the statistical-source registry.
 
 ## Boundaries and failure modes
 
-- **Panel shapes only.** A body whose modes are not rectangular panel modes keeps the area-efficiency estimate. A body that mixes families keeps the fallback for the whole bank, so a bank never mixes the two rules within one panel family.
-- **Compact assembly.** Panel apertures share the local one-metre microphone; cross-panel propagation delay needs a receiver pose that the element vocabulary does not carry yet.
+- **Reduced block and sphere faces.** A block's continuum branch uses a representative cosine on one face and a pure torsion is silent; the sphere uses its axisymmetric harmonic. These are reduced surfaces of the same integral, not a statistical magnitude, and a future basis refinement changes the shape, not the radiation rule.
+- **Compact assembly.** The apertures share the local one-metre microphone; cross-panel propagation delay needs a receiver pose that the element vocabulary does not carry yet.
 - **Even modes.** A symmetric panel's antisymmetric mode has zero net volume velocity, so its aperture integral is exactly zero at every frequency on the panel axis. That is the intended physical result, not a missing mode: the mode radiates as a multipole that does not reach the on-axis microphone.
 - **Degenerate modes.** A repeated eigenvalue leaves the mode basis inside the subspace non-unique, so the per-mode complex gain can rotate within it. The total radiated power is the stable quantity; a symmetric assembly must not assume a unique per-mode phase.
 - **Signed gains.** The native kernel accepts a negative real or imaginary gain. The old non-negative validation was a velocity-only convention, not a physical constraint.

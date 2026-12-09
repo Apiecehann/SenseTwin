@@ -51,7 +51,7 @@ def _event_radiation(state, law, m, v, dynamic, indentation, peak_force, patch, 
         if g.shape == "solid_sphere" and mat.category == "elastomer":
             skin_patch = min(g.radius_m, patch)
             compliance_share = c_pair[idx_b] / c_total if c_total > 0.0 else 0.5
-            skin += RHO_AIR*g.radius_m*skin_patch*compliance_share/(2*g.mass_kg)
+            skin += RHO_AIR*g.radius_m*skin_patch*compliance_share/(4*g.mass_kg)
     # Pore jets are independent random sources, so their puffs add in power.
     # At most one layer radiator carries one; a box port never does.
     puff = math.hypot(*(port.puff_pa_per_n for port in radiators))

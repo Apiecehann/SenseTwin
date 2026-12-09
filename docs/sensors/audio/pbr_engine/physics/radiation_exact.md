@@ -1,83 +1,85 @@
-# The exact-integral target
+# The one acoustic assumption
 
-One-sentence responsibility: state the model the legacy compiler moves to when every mode's gain is its true Rayleigh integral, which families can supply it today, and what still blocks the switch.
+One-sentence responsibility: state the single acoustic model every voice in the engine uses, the inputs that are allowed to be measured rather than modelled, and the audit that removes every second assumption so the golden can validate a formula rather than a mixture of assumptions.
 
 ```mermaid
 flowchart TD
-  M[legacy mode] --> Q{is the radiating<br/>shape tracked?}
-  Q -->|yes| C["coherent<br/>pickup = the same shape at the contact<br/>gain = Rayleigh integral<br/>loss from 4π|g|²/Z0"]
-  Q -->|no| D["diffuse<br/>magnitude = area-efficiency estimate<br/>phase = independent realization"]
-  C --> G[one complex gain per mode]
-  D --> G
-  G --> B[ModalBank.radiation_gain]
-  B --> R[Re g · velocity + Im g · acceleration/ω]
+  subgraph SRC["one source convention — physical SI"]
+    C["contact force / impulse"]
+    T["tangential friction work"]
+    V["volume motion / pore flow"]
+    F["fluid bubble / jet"]
+    R["grain collision"]
+  end
+  subgraph OP["one radiation operator A1"]
+    S["surface normal velocity<br/>or volume velocity"]
+    A["Rayleigh integral<br/>g = rho0 f integral phi exp(-jk(R-1))/R dS"]
+    P["1 m pressure<br/>p = Re g v + Im g a / omega"]
+  end
+  C --> S
+  T --> S
+  V --> S
+  F --> S
+  R --> S
+  S --> A --> P
+  P --> M["GLOBAL_MIC_GAIN<br/>the one D/A conversion"]
+  M --> O["48 kHz pressure"]
+  O --> G["golden + independent integral<br/>+ cross-path consistency"]
+  G -.->|"a mismatch is formula or data"| A1["A1 is the only model"]
 ```
 
-## The criterion
+## Why one assumption
 
-The gain stage owns the radiation, so the split is decided by one question: does the compiler track the mode's radiating surface shape?
+If one part of the engine predicts a one-metre pressure from the Rayleigh integral and another part predicts the same kind of quantity from an area-efficiency estimate or a fitted microphone gain, then a golden comparison cannot tell a formula error from the assumption that produced the number. A single assumption makes the residual attributable: the golden and the independent solutions differ only because the formula or the measured input is wrong.
 
-- **Coherent**: yes. One shape supplies the pickup (its value at the contact) and the gain (its Rayleigh integral), so the mode's pressure is the exact integral of the motion that excited it.
-- **Diffuse**: no. The compiler knows a frequency and a modal mass but not the displacement field. Its magnitude stays on the area-efficiency estimate, and it must not borrow the aperture's phase, because no shape was integrated to produce that phase.
+The engine therefore uses one model for every voice, not one model per family or per mechanism.
 
-The split is not about the pickup's statistics alone. A coherent family may still carry an approximate contact coupling; what makes it coherent is that the same shape is integrated for the pressure.
+## The model
 
-## The family contract
+1. **One pressure operator.** Every one-metre pressure is
+   \(p=\operatorname{Re}(g)v+\operatorname{Im}(g)a/\omega\) with
+   \(g=\tfrac{\rho_0 f}{4\pi}\int_S\phi\,e^{-jk(R-1)}/R\,dS\), evaluated on the true radiating surface with the face's receiver direction.
+2. **One modal normalization.** Modes are unit-mass; the legacy bank stores physical inertia and scales the aperture value by \(\sqrt m\). No family renormalizes its own gain.
+3. **One source convention.** A contact is a force on the surface, friction is a tangential force, and a fluid, pore or granular event is a volume or surface normal velocity. Source amplitudes are physical (N, N·s, m³/s), never a fitted pressure.
+4. **One loss derivation.** \(R_{\mathrm{rad}}=4\pi\lvert g\rvert^2/Z_0\), the power crossing the one-metre sphere of the same free-field \(g\), and \(\eta=\eta_{\mathrm{struct}}+R_{\mathrm{rad}}/(2\pi f m)\). There is no second radiated-share normalization.
+5. **One receiver convention.** One metre, free field, direction defined by the face. There is no per-path solid angle, interference or focusing factor.
+6. **One unit conversion.** `GLOBAL_MIC_GAIN` converts pascal at the one-metre microphone to digital full scale. It is the only free level, and every voice shares it.
 
-`physics/body/families.py` is the machine-readable copy of this table. `test_body_family_coverage.py` fails when the compiler emits a label the table does not resolve, so the migration cannot silently skip a family.
+A measured material property, a measured source spectrum, a measured boundary condition and a single global calibration of the conversion are inputs to this model, not alternative models. A number that rescales a predicted pressure until it matches a recording is a second assumption and is removed.
 
-| Family labels | Face | Class |
+## Allowed inputs
+
+`physics/assumption_audit.py` is the machine-readable register. Each entry states the role and why it is not a second assumption: the one unit conversion, a physical time constant, a simulation-side rate, measured material data, a measured source spectrum and measured control inputs. A new free number must be registered there with a role and a provenance, or the guard test fails.
+
+## The audit
+
+`tests/sensors/pbr_engine/test_single_assumption.py` scans the engine for the tokens that identify a removed second radiation assumption. Every stage has landed, so `MIGRATION_ALLOWLIST` and the scan are empty: the two-class split, the fallback gain, its normalization, the port mask, the wall normalization, the area-efficiency estimate and the slide pressure calibration are gone. Phase-free processes (pore jets, fluid shear/bubble streams, granular beds, fracture cascades) are registered separately in `STATISTICAL_SOURCES`: they are a statistical source class at the same one-metre receiver, not a second radiation operator, because the engine does not solve the Navier-Stokes or contact equations at the vortex, bubble or grain scale.
+
+## Migration stages
+
+| Stage | Change | Result |
 |---|---|---|
-| `plate`, `plate_<mn>`, `table`, `plate_11`, `cavity` | rectangular panel | coherent |
-| `shell`, `axial_shell`, `wall_junction` | cylinder wall | coherent |
-| `axisymmetric` | spherical cap | coherent |
-| `floor` | circular plate | coherent |
-| `air_column` | mouth piston | coherent |
-| `support_heave` | rigid piston | coherent |
-| `support_rock` | rigid tilt | coherent |
-| `frame`, `tread_bend` | one-dimensional cosine | coherent |
-| `rod_bend` | rod cosine | coherent |
-| `rod_axial` | rod piston | coherent |
-| `bending` | clamped-free beam | coherent |
-| `contact_compliance` | contact-patch piston | coherent |
-| `bend`, `axial`, `torsion`, `weyl` | none tracked | diffuse |
-| `spheroidal` | none tracked | diffuse |
-| `surface_wave` | none tracked | diffuse |
-| `compression`, `pad_shear` | none | diffuse |
+| S0 | Register the assumption and the second assumptions still present. | A new second assumption cannot be added silently; the golden is untouched. |
+| S1 (landed) | Every code path in the body compiler carries a physical face and the one aperture gain; the two-class split, the fallback gain, the port mask and the wall normalization are gone. The kernel is the free-field \(4\pi\) one, not the baffled \(2\pi\) Rayleigh form. | The modal pressure is one formula for every family. |
+| S2 (done) | Contact, direct wave, volume sources, slide and joint sources are expressed as physical sources through the same operator. The slide edge/rolling share, the joint mount, the joint mechanism, the granular bed, the patch and the captive paths all read the receiver aperture on the one free-field 4 pi scale. | The direct, pore and skin field names are physical amplitudes, not fitted gains. Fluid voice gains are the S3 target. |
+| S3 (landed) | Fluid, granular and soft sources keep their statistical nature: pore jets, fluid shear/bubble streams, granular beds and fracture cascades are registered phase-free sources at the same one-metre receiver. | These sources cannot be resolved from Navier-Stokes or contact equations, so they are a statistical class, like a porous layer, not a second radiation model. |
+| S4 (landed) | `golden_v4.npz` is recorded from the unified surface paths and verified by the independent face quadratics, cross-path tests and the v3 movement ledger. | The golden validates the one formula; the fluid/granular statistical sources are outside the ten canaries. |
 
-## The exact contract
+The solid angle is part of the operator, not a calibration. A face that is not mounted in an infinite rigid plane radiates into full space, so its one-metre pressure is the \(4\pi\) integral; the \(2\pi\) Rayleigh form is the half-space special case for a baffled piston and nothing in this engine is an infinite baffle. Using \(2\pi\) pressure with \(4\pi\lvert g\rvert^2/Z_0\) damping was the one place where the operator was not self-consistent.
 
-For a coherent family the three uses of one mode are one number:
+A resolved surface that cannot be given a defensible physical shape is modelled as a physical basis or source, or removed; it is not kept as an independent magnitude with a unit phase. A phase-free process is registered in `STATISTICAL_SOURCES` with its reason instead of being forced into a per-event model the engine cannot solve.
 
-\[
-g=\rho_0 f\int_S\phi\,e^{-jk(R-1)}/R\,dS,\qquad
-R_{\mathrm{rad}}=4\pi\lvert g\rvert^2/Z_0,\qquad
-\eta_m=\eta_{\mathrm{struct},m}+R_{\mathrm{rad}}/(2\pi f_m m_m).
-\]
+## Golden policy
 
-The pickup is the same \(\phi\) evaluated at the contact, so `pickup · g / m` is the modal pressure for a unit impulse. Two legacy conventions do not survive: the global `pressure_norm`, and the participation weights inside the gain. They partition excitation and radiation in the statistical model and would double-count once the gain is the integral.
+The stored golden is a regression pin, not an anchor for the assumptions. It is recorded after the stages that feed its canaries have landed; the previous golden is a movement reference only. The conversion stays at its recorded value; when the operator changes, every voice moves by the same formula, and the canaries that the change does not touch stay within 0.02 dB of `golden_v3`. A later recalibration against a measured reference must scale every canary by the same factor; a per-path rescale is not allowed.
 
-The pickup's `0.5·sqrt(weight·m/local_mass)` factor is the engine's excitation scaling, not the radiation model. It is shared by every family and can stay until the excitation model is rewritten; what must not stay is a gain that encodes the same statistical partition the pickup already carries.
+Formula validation does not rely on the golden alone. Each face family has an independent dense quadrature, and equivalent physical paths must agree: the same contact work through an impact, a slide or a joint, and the same volume source through a direct and a dipole path.
 
-## What blocks the switch
+## Tools
 
-- **The shell and cap high-order balance.** With the exact gain and the true lobe pickup, a struck bowl moves from `1.8 kHz` to `10.1 kHz` spectral centroid and `+11 dB` RMS, and a dish to `6.6–6.7 kHz`. The bowl's `n=6` ring already sits at `9.7 kHz`, and a point contact on the symmetry axis couples to every lobe peak (`cos(nθ_s)=1`). The exact integral then gives each lobe its full multipole radiation. This is the model's answer for a point contact, not an arithmetic error; before it can become the reference it needs either a finite-contact (patch) pickup or a measured high-frequency loss anchor.
-- **The bulk block and sphere have no shape.** Substituting a piston face raises the block by `+28 dB`, which shows the assumption is wrong rather than the level. They need a real standing-wave shape or a separate incoherent render path before the exact integral can claim them.
-- **The absolute reference.** Once the pickup is the shape, the coherent pressure is physical, but the fluid, granular and sliding paths were calibrated against the legacy statistical modal level. A single global microphone gain cannot preserve that mix, so the re-record needs one loudness reference for the whole engine.
-- **Already migrated.** Panels, the bench and the box lid already run on the exact integral; their movement was measured and accepted in the earlier panel migration. The bench listens off its normal so its even modes survive; see [complex radiation](radiation.md).
+- `physics/assumption_audit.py` — the allowed inputs, the removed second assumptions and the statistical-source registry.
+- `tests/sensors/pbr_engine/test_single_assumption.py` — the guard and the single registered conversion.
+- `tests/sensors/pbr_engine/test_body_gains.py` — a compiled bank against an independent quadrature for every face family.
+- `scripts/acoustic_shift.py` — per-canary peak, RMS and centroid movement before a re-record.
+- `scripts/acoustic_golden.py` — record or check the canary baseline.
 
-## The migration checklist
-
-1. Annotate every compiled mode with its face from `families.py` (`ModeRow.face`), with the gain stages still reading the legacy path. The golden must stay bit-identical at this step.
-2. Replace the plate-only and area-efficiency gain stages with one face-driven stage.
-3. Give each coherent family a pickup that is the same shape the aperture integrates.
-4. Remove `pressure_norm` from the coherent path.
-5. Give the diffuse families the independent-realization gain; they must not receive the aperture phase.
-6. Run `scripts/acoustic_shift.py`, decide the re-record from the measured movement, then record the new golden.
-
-## Tools left for the migration
-
-- `physics/body/families.py` — the family table and its two model classes.
-- `tests/sensors/pbr_engine/test_body_family_coverage.py` — keeps the table and the compiler's emitted labels in step, and pins the diffuse phase as a unit realization.
-- `physics/faces.py` — the shared face vocabulary, the off-axis receiver, and `diffuse_rotation`.
-- `scripts/acoustic_shift.py` — the per-canary peak, RMS and centroid movement against the stored golden.

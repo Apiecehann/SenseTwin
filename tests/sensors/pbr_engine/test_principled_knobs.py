@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import numpy as np
 import pytest
+from dataclasses import replace
 
 import sensetwin.sensors.audio.pbr_engine as pbr_engine
 from sensetwin.sensors.audio.pbr_engine import (
@@ -24,8 +25,8 @@ from sensetwin.sensors.audio.pbr_engine.physics.body import (
     compile_body_resonator,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.slide import (
+    aperture_radiation,
     compile_two_body_slide_plan,
-    panel_radiation,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.contact import (
     hertz_duration,
@@ -337,7 +338,11 @@ def _probe_slide_plan(knobs, index):
 
 def _probe_panel_radiation(knobs, index):
     material, dims, mass, _ = _corner_body(knobs, index)
-    assert math.isfinite(panel_radiation(material, dims, mass, 500.0))
+    bank = compile_body_resonator(
+        material,
+        BodyGeometrySpec(material.name, "flat_table", mass, dims, dims[2],
+                         "free"))
+    assert math.isfinite(aperture_radiation(bank, 500.0))
 
 
 def _probe_plate_work_fraction(knobs, index):
@@ -606,9 +611,19 @@ def test_porous_impact_plan_has_finite_volume_radiators():
 
 def test_panel_radiation_follows_loss_exponent():
     hardwood = resolve_si_material("hardwood")
+    flat = replace(hardwood, eta_freq_exp=0.0)
+    mass = hardwood.density_kg_m3 * 0.2 * 0.2 * 0.01
 
-    rad_4k = panel_radiation(hardwood, (0.2, 0.2, 0.01), hardwood.density_kg_m3 * 0.2 * 0.2 * 0.01, 4000.0)
-    assert rad_4k < 0.10  # 0.08662 with eta_freq_exp=0.15 vs 0.12567 without
+    def efficiency(material):
+        bank = compile_body_resonator(
+            material,
+            BodyGeometrySpec(material.name, "flat_table", mass,
+                             (0.2, 0.2, 0.01), 0.01, "free"))
+        return aperture_radiation(bank, 4000.0)
+
+    # The rising loss exponent raises the 4 kHz structural loss, so less of
+    # the stored energy leaves through the aperture.
+    assert efficiency(hardwood) < efficiency(flat) < 0.30
 
 
 def test_empty_receiver_bank_gives_zero_edge_pressure():

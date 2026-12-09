@@ -6,7 +6,9 @@ from ...core.constants import AIR_IMPEDANCE, C_AIR, RHO_AIR, SR
 from ..constants import GLOBAL_MIC_GAIN
 from ..kernels.modes import band_filter
 from ...evidence.materials import material_name
-from ...physics.slide.fields import panel_radiation
+from ...physics.body import compile_body_resonator
+from ...physics.bodies import BodyGeometrySpec
+from ...physics.slide.fields import aperture_radiation
 from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
 
@@ -72,7 +74,12 @@ def _render_mortise_stop(self, state):
     f = min(f,SR/8)
     panel_mass = state.moving.density_kg_m3*state.length*state.width*state.gauge/4
     transfer = 4*state.mass*panel_mass/(state.mass+panel_mass)**2
-    efficiency = panel_radiation(state.moving,(state.length,state.width,state.gauge),state.obs.mass_kg,f)
+    housing = compile_body_resonator(
+        state.moving,
+        BodyGeometrySpec(state.moving.name, "flat_table", state.obs.mass_kg,
+                         (state.length, state.width, state.gauge),
+                         state.gauge, "free"))
+    efficiency = aperture_radiation(housing, f)
     impulse_j = np.zeros(state.n)
     clip_end = min(state.obs.duration_s, state.n / float(SR))
     for ev in state.events:
@@ -81,7 +88,7 @@ def _render_mortise_stop(self, state):
         at = min(state.n - 1, int(round(ev.time_s * SR)))
         impulse_j[at] += float(ev.energy_j) * transfer
     impulse = np.sqrt(SR * impulse_j)
-    state.y += GLOBAL_MIC_GAIN*math.sqrt(AIR_IMPEDANCE*efficiency/(2*math.pi))*band_filter(
+    state.y += GLOBAL_MIC_GAIN*math.sqrt(AIR_IMPEDANCE*efficiency/(4*math.pi))*band_filter(
         impulse,(max(20.,f/2),max(80.,2*f)),SR)
     state.events = [replace(ev,energy_j=ev.energy_j*(1-transfer)) for ev in state.events]
 

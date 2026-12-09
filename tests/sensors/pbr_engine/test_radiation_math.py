@@ -57,7 +57,7 @@ def _rayleigh(geom, m, n, frequency_hz, count=DENSE_COUNT):
     k = 2.0 * PI * frequency_hz / C_AIR
     kernel = np.exp(-1j * k * (distance - 1.0)) / distance
     cell = geom.dims_m[0] * geom.dims_m[1] / count ** 2
-    return RHO_AIR * frequency_hz * np.sum(shape * kernel) * cell
+    return 0.5 * RHO_AIR * frequency_hz * np.sum(shape * kernel) * cell
 
 
 def test_the_aperture_is_the_rayleigh_integral():
@@ -86,7 +86,7 @@ def test_low_frequency_gain_is_the_net_volume_velocity():
         lambda points, m, n: _plate_phi(geom, points, m, n),
     )
     area = geom.dims_m[0] * geom.dims_m[1]
-    expected = RHO_AIR * 1.0 * 4.0 * area / PI ** 2 / math.sqrt(mass)
+    expected = 0.5 * RHO_AIR * 1.0 * 4.0 * area / PI ** 2 / math.sqrt(mass)
     gain = aperture.gain_at(1.0)[0]
     assert abs(gain.imag) < 1.0e-6 * abs(gain)
     assert gain.real == pytest.approx(expected, rel=1.0e-3)
@@ -157,3 +157,4 @@ def test_a_panel_bank_stays_passive():
         bank.rt60_s,
         np.log(1000.0) / (PI * bank.frequency_hz * bank.loss_eta),
     )
+
