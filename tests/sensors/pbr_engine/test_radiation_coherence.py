@@ -126,10 +126,10 @@ def test_a_negative_gain_flips_the_rendered_pressure():
     )
     negative = replace(positive, radiation_gain=np.array([-1.0 + 0.0j]))
     first = RigidPulseMixin._render_modal_impacts(
-        positive, [_event()], 4800, 0.05, mat, mat
+        positive, [_event()], 4800, 0.05, mat, mat, include_direct=False
     )
     second = RigidPulseMixin._render_modal_impacts(
-        negative, [_event()], 4800, 0.05, mat, mat
+        negative, [_event()], 4800, 0.05, mat, mat, include_direct=False
     )
     np.testing.assert_allclose(second, -first, atol=1.0e-12)
 
