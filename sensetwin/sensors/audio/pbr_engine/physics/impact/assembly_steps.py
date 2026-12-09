@@ -52,6 +52,8 @@ def _event_radiation(state, law, m, v, dynamic, indentation, peak_force, patch, 
             skin_patch = min(g.radius_m, patch)
             compliance_share = c_pair[idx_b] / c_total if c_total > 0.0 else 0.5
             skin += RHO_AIR*g.radius_m*skin_patch*compliance_share/(2*g.mass_kg)
+    # Pore jets are independent random sources, so their puffs add in power.
+    # At most one layer radiator carries one; a box port never does.
     puff = math.hypot(*(port.puff_pa_per_n for port in radiators))
     return cutoff, direct, texture, puff, radiators, skin, fronts
 
@@ -67,6 +69,9 @@ def _dipole_amplitude(state, law):
              if state.geom_a.support_boundary == "nested_in_vessel"
              else (state.dipole_radii[0] + state.dipole_radii[1]))
     alpha_dip = PI * sep_m / max(C_AIR * law.tau_c_s, 1.0e-12)
+    # The cross term is the coherent interference of the two centres. The
+    # square root that follows is a broadband pulse average, not a magnitude
+    # sum: a contact pulse has no single phase to carry at one frequency.
     mean_sq_dip = max(0.0, (state.u_a*state.u_a + state.u_b*state.u_b)/3.0 - 2.0*state.u_a*state.u_b*_dipole_cross_integral(alpha_dip))
     direct = (RHO_AIR/(2*C_AIR) * 3/(4*PI)) * (1-state.pore)**2 * math.sqrt(mean_sq_dip)
     rolling_pair = state.geom_a.support_boundary == state.geom_b.support_boundary == "table_resting"

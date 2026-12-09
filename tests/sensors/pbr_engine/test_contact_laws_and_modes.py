@@ -14,7 +14,15 @@ from sensetwin.sensors.audio.pbr_engine.physics.bodies import (
 )
 from sensetwin.sensors.audio.pbr_engine.physics.impact import (
     ImpactEvent,
+    _dipole_cross_integral,
     compile_two_body_impact_plan,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.impact.stages import (
+    _carries_shared_table,
+    _fold_shared_table,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.impact.volume import (
+    _box_pressure_scale,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.bank import ModalBank
 from sensetwin.sensors.audio.pbr_engine.physics.contact import (
@@ -257,6 +265,105 @@ def test_shared_table_bank_is_swap_invariant():
     np.testing.assert_allclose(p_ws.body_a.frequency_hz[tw1], p_sw.body_a.frequency_hz[tw2], rtol=1.0e-12)
     np.testing.assert_allclose(p_ws.body_a.rt60_s[tw1], p_sw.body_a.rt60_s[tw2], rtol=1.0e-12)
     np.testing.assert_allclose(p_ws.body_a.gain_rad[tw1], p_sw.body_a.gain_rad[tw2], rtol=1.0e-12)
+
+
+def _table_pressure(bank, event_index):
+    """One-metre pressure one bank's bench modes deliver for one event."""
+    table = np.asarray(bank.labels) == "table"
+    return (bank.per_event_pickup_gains[event_index, table]
+            * bank.radiation_gain[table] / bank.mass_kg[table])
+
+
+def _bench_bank(pickups, gains, masses):
+    """A bank whose only modes are the shared bench."""
+    count = len(gains)
+    return ModalBank(
+        np.arange(1, count + 1) * 200.0,
+        np.full(count, 0.08),
+        np.asarray(masses, dtype=float),
+        np.asarray(gains, dtype=complex),
+        np.asarray(pickups, dtype=float)[None, :],
+        ("table",) * count,
+        np.full(count, 0.01),
+    )
+
+
+def test_shared_table_folds_two_drives_into_one_phasor():
+    # Both banks hold the same bench, so its two drives are coherent: the
+    # carried pressure must be their phasor sum, not a power split.
+    gains = np.array([40.0, 20.0])
+    bank_a = _bench_bank([0.10, 0.05], gains, [4.0, 4.0])
+    bank_b = _bench_bank([0.08, 0.04], gains, [4.0, 4.0])
+    a_table = np.asarray(bank_a.labels) == "table"
+    b_table = np.asarray(bank_b.labels) == "table"
+    folded_a, folded_b = _fold_shared_table(bank_a, bank_b, a_table, b_table)
+    expected = _table_pressure(bank_a, 0) + _table_pressure(bank_b, 0)
+    carried = _table_pressure(folded_a, 0)
+    np.testing.assert_allclose(carried, expected, rtol=1.0e-12)
+    # A power sum would have carried the hypotenuse of the two drives instead.
+    drive_a = np.abs(_table_pressure(bank_a, 0))
+    drive_b = np.abs(_table_pressure(bank_b, 0))
+    incoherent = np.sqrt(drive_a ** 2 + drive_b ** 2)
+    assert np.all(np.abs(carried) > incoherent + 0.1)
+    assert not np.any(folded_b.per_event_pickup_gains[:, b_table])
+
+
+def test_shared_table_fold_needs_both_banks():
+    bank_a = _bench_bank([0.10], [40.0], [4.0])
+    plain = ModalBank(np.array([900.0]), np.array([0.05]), np.array([0.3]),
+                      np.array([2.0 + 0j]), np.ones((1, 1)), ("plate",),
+                      np.array([0.01]))
+    _, _, shared = _carries_shared_table(bank_a, plain)
+    assert not shared
+
+
+def test_dipole_cross_term_is_the_coherent_interference():
+    # Zero centre separation: two opposite displaced volumes cancel to
+    # (u_a - u_b)^2/3, so the cross term carries the coherence, not a phase.
+    assert _dipole_cross_integral(0.0) == pytest.approx(1.0 / 3.0)
+    # Far apart: no interference is left at any pulse frequency.
+    assert _dipole_cross_integral(4.0) < 1.0e-2
+    assert _dipole_cross_integral(1.0) < _dipole_cross_integral(0.1)
+
+
+def _box_bank(rt60):
+    return ModalBank(
+        np.array([500.0]), np.array([rt60]), np.array([0.01]),
+        np.array([1.0 + 0j]), np.ones((1, 1)), ("plate_11",),
+        np.array([0.01]),
+    )
+
+
+def test_box_pressure_scale_is_a_passivity_bound():
+    # The coherent lid sum is bounded by the modes' dissipated power, which
+    # is a Cauchy-Schwarz factor and needs no phase.
+    ports = [(0, 0.3 * 0.2, 0.3)]
+    resonant = _box_pressure_scale(_box_bank(10.0), ports)
+    damped = _box_pressure_scale(_box_bank(1.0e-4), ports)
+    assert damped == pytest.approx(1.0)
+    # A lightly damped lid would over-radiate without the bound.
+    assert 0.0 < resonant < damped
+
+
+def test_shared_table_pressure_is_carried_once():
+    wood = resolve_si_material("hardwood")
+    steel = resolve_si_material("steel")
+    table = BodyGeometrySpec(wood.name, "flat_table", 25.0, (1.2, 0.8, 0.05))
+    block_w = BodyGeometrySpec(wood.name, "solid_block", 0.2,
+                               (0.08, 0.06, 0.04),
+                               support_boundary="table_resting")
+    block_s = BodyGeometrySpec(steel.name, "solid_block", 0.2,
+                               (0.04, 0.04, 0.04),
+                               support_boundary="table_resting")
+    plan = compile_two_body_impact_plan(
+        wood, steel, block_w, block_s, [ImpactEvent(0.01, 0.5)], table)
+    table_a = np.asarray(plan.body_a.labels) == "table"
+    table_b = np.asarray(plan.body_b.labels) == "table"
+    np.testing.assert_allclose(plan.body_a.frequency_hz[table_a],
+                               plan.body_b.frequency_hz[table_b], rtol=1.0e-12)
+    folded = plan.body_b.per_event_pickup_gains[0, table_b]
+    np.testing.assert_allclose(folded, 0.0)
+    assert np.any(np.abs(_table_pressure(plan.body_a, 0)) > 0.0)
 
 
 def test_rail_quadrature_suppresses_aliasing():

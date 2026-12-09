@@ -103,7 +103,7 @@ def _stage_event_kinematics(state):
 
 
 def _stage_modal_banks(state):
-    """Build the mode banks and the table dedupe."""
+    """Build both mode banks, then fold the bench they share."""
     for state.mat, geom, points, load in (
         (state.mat_a, state.geom_a, state.points_a, (state.geom_b, state.mat_b)), (state.mat_b, state.geom_b, state.points_b, (state.geom_a, state.mat_a))
     ):
@@ -163,25 +163,71 @@ def _stage_modal_banks(state):
                         state.bank.labels + resting.labels,
                         np.r_[state.bank.loss_eta, resting.loss_eta])
         state.banks.append(state.bank)
-    a_table = np.asarray(state.banks[0].labels) == "table"
-    b_table = np.asarray(state.banks[1].labels) == "table"
-    if a_table.any() and b_table.any() and np.sum(a_table) == np.sum(b_table):
-        p_a = state.banks[0].per_event_pickup_gains.copy()
-        p_b = state.banks[1].per_event_pickup_gains.copy()
-        g_a = state.banks[0].radiation_magnitude[a_table]
-        g_b = state.banks[1].radiation_magnitude[b_table]
-        m_a = state.banks[0].mass_kg[a_table]
-        m_b = state.banks[1].mass_kg[b_table]
-        for state.i in range(len(state.events)):
-            pa_i = p_a[state.i, a_table]
-            pb_i = p_b[state.i, b_table]
-            # Only combine when BOTH bodies are actually seated on the shared table on event i;
-            # single-body table drives remain untouched on their own bank (strictly causal across lift-off!).
-            if np.any(pa_i != 0.0) and np.any(pb_i != 0.0):
-                ra = pa_i * g_a / m_a
-                rb = pb_i * g_b / m_b
-                rtot = np.hypot(ra, rb)
-                p_a[state.i, a_table] = np.where(g_a > 0.0, 0.5 * rtot * m_a / np.maximum(g_a, 1.0e-30), 0.0)
-                p_b[state.i, b_table] = np.where(g_b > 0.0, 0.5 * rtot * m_b / np.maximum(g_b, 1.0e-30), 0.0)
-        state.banks[0] = replace(state.banks[0], per_event_pickup_gains=p_a)
-        state.banks[1] = replace(state.banks[1], per_event_pickup_gains=p_b)
+    _stage_shared_table(state)
+
+
+def _carries_shared_table(bank_a, bank_b):
+    """Both banks' bench masks, and whether they describe the same bench."""
+    a_table = np.asarray(bank_a.labels) == "table"
+    b_table = np.asarray(bank_b.labels) == "table"
+    same_size = np.sum(a_table) == np.sum(b_table)
+    both = a_table.any() and b_table.any()
+    return a_table, b_table, bool(both and same_size)
+
+
+def _both_seated(pickup_a, pickup_b):
+    """Both bodies drive the shared bench on one event."""
+    return bool(np.any(pickup_a != 0.0) and np.any(pickup_b != 0.0))
+
+
+def _relative_bench(gain_a, gain_b, mass_a, mass_b):
+    """Bank B's bench pressure per unit pickup, in units of bank A's.
+
+    Both banks read the same bench surface, so the two gains can differ only
+    by a real scalar (their host body's normalization). A phase difference
+    would mean the banks describe different surfaces, and a pickup cannot
+    carry it, so it is rejected instead of silently dropped.
+    """
+    usable = (np.abs(gain_a) > 0.0) & (np.abs(gain_b) > 0.0)
+    ratio = np.where(
+        usable,
+        (gain_b / np.where(usable, gain_a, 1.0)) * (mass_a / mass_b),
+        0.0,
+    )
+    if not np.allclose(ratio.imag, 0.0, atol=1.0e-12):
+        raise ValueError("The two banks describe the bench out of phase")
+    return np.where(usable, ratio.real, 0.0)
+
+
+def _fold_shared_table(bank_a, bank_b, a_table, b_table):
+    """Add both drives on the shared bench as one phasor on the first bank.
+
+    The two banks already carry the same bench modes, so the same physical
+    surface is driven twice. Its two pressures are coherent: they must add
+    as phasors and be rendered once, not split between the banks in power.
+    Folded events keep the drive on ``bank_a`` only; an event where one body
+    is not seated leaves that drive on its own bank untouched.
+    """
+    p_a = bank_a.per_event_pickup_gains.copy()
+    p_b = bank_b.per_event_pickup_gains.copy()
+    gains = (bank_a.radiation_gain[a_table], bank_b.radiation_gain[b_table])
+    masses = (bank_a.mass_kg[a_table], bank_b.mass_kg[b_table])
+    relative = _relative_bench(gains[0], gains[1], masses[0], masses[1])
+    for index in range(len(p_a)):
+        pickup_a = p_a[index, a_table]
+        pickup_b = p_b[index, b_table]
+        if not _both_seated(pickup_a, pickup_b):
+            continue
+        p_a[index, a_table] = pickup_a + pickup_b * relative
+        p_b[index, b_table] = 0.0
+    return (replace(bank_a, per_event_pickup_gains=p_a),
+            replace(bank_b, per_event_pickup_gains=p_b))
+
+
+def _stage_shared_table(state):
+    """Render the doubled bench once, as one coherent complex pressure."""
+    a_table, b_table, shared = _carries_shared_table(*state.banks)
+    if not shared:
+        return
+    state.banks[0], state.banks[1] = _fold_shared_table(
+        state.banks[0], state.banks[1], a_table, b_table)

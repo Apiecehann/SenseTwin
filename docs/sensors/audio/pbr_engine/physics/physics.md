@@ -225,6 +225,8 @@ I(\alpha)=\frac13e^{-0.3\alpha^2},
 
 which matches the leading quadrupole expansion \(1/3-\alpha^2/10\) as \(\alpha\to0\) and decays to the incoherent limit for large separation. A rolling sphere applies the long-wavelength aperture factor \(1+ka^2/(1+ka^2)\).
 
+The cross term is the coherence: at zero separation the two opposite displaced volumes cancel to \((u_a-u_b)^2/3\), and at large separation nothing interferes. The square root around the whole expression is a broadband pulse average, not a magnitude sum of two sources, because a Hertz contact pulse has no single frequency at which to carry a phase. The contact's other pressure channels are calibrated the same way: the pore puff of independent jets adds in power, and a box lid's coherent sum is bounded by its dissipated power.
+
 ## Volume radiators
 
 A baffled moving area \(A\) with acceleration \(a\) radiates

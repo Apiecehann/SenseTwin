@@ -83,6 +83,32 @@ R_{\mathrm{rad},m}=4\pi\lvert g_m\rvert^2/Z_0,
 
 so the radiated share can never exceed the modal damping budget. The aperture's absolute scale is pinned by the piston limit and the rendered regression.
 
+## Adding radiated pressures
+
+Every pressure that belongs to one source is added as a complex number. A magnitude sum is only correct where the sources are independent, and the engine keeps exactly two of those.
+
+| Sum | Rule | Where |
+|---|---|---|
+| Two drives on one surface | phasors | the bench shared by two seated bodies, `impact/stages.py` |
+| A body and its mount | phasors | the pluck's own panel and its bench path, `render/joint` |
+| Independent pore jets | power | `VolumeRadiator.puff_pa_per_n`, `math.hypot` |
+| Independent sliding mechanisms | power | `p_tang` and `p_norm`, which merge the edge and rolling paths |
+| Radiated fraction of a loss budget | energy | the slide plan's structural share and the box lid's passivity bound |
+
+The sliding texture and the pore jet are random processes: a roughness patch and a pore exhaust have no phase to carry, so their contributions are calibrated as powers at the same one-metre reference. A passivity bound is also phase-free by construction. Every other sum in the plan compilers is complex.
+
+### The doubled bench
+
+A body that rests on a bench carries the bench's modes in its own bank, so two seated bodies both carry the same surface. When both are excited by one impact those two drives are one source and must be summed as phasors:
+
+\[
+p_{\mathrm{bench},m}=p_a\frac{g_a}{m_a}+p_b\frac{g_b}{m_b}.
+\]
+
+`impact/stages.py` carries that sum on the first bank and clears the second, so the surface renders once. A pickup is real, so the fold is only possible while the two banks describe the bench with the same phase; a phase difference is rejected instead of silently dropped.
+
+The bench's own modal gain still comes from the legacy area-efficiency estimate, like the other body families the legacy compiler owns. Moving it onto the aperture is a separate change: on the panel axis a symmetric bench loses every even mode, so the bench would sound different rather than only more coherent.
+
 ## Coverage
 
 | Radiator | Compiler | Aperture |
@@ -101,6 +127,7 @@ so the radiated share can never exceed the modal damping budget. The aperture's 
 | `duct` (neck or soundhole) | graph | `SurfaceAperture` at its two mouths |
 | panel body (`flat_plate`, `flat_table`, `*_plate`) | shape | `PlateAperture` |
 | other body families: block, box, shell, bowl, mouth, pad | shape | area-efficiency fallback |
+| bench modes carried in a body bank (`table`) | shape | area-efficiency fallback |
 | `porous`, `layer` | graph | fallback |
 | `air_volume` (sealed cavity) | graph | no radiating surface; gain is exactly zero |
 

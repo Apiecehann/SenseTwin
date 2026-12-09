@@ -933,11 +933,12 @@ def test_sphere_collision_gain_is_causal(renderer):
     np.testing.assert_array_equal(full[:int(.27*SR)], coast[:int(.27*SR)])
     assert .004 < np.max(abs(coast)) and np.max(abs(full)) < 1.
     # Opposite-force dipole cancellation between identical nearby spheres
-    # measures ~7.48 dB against a silent coast. The coasting panel now
-    # radiates through its coherent aperture, so the measured ratio to the
-    # impact is lower; the band still guards the cancellation.
+    # measures ~7.48 dB against a silent coast. The coasting panel radiates
+    # through its coherent aperture, and the bench the two banks share is now
+    # summed once as a phasor, so the ratio measures ~8.0 dB; the band still
+    # guards the cancellation.
     gain_db = 20 * np.log10(np.max(abs(full)) / np.max(abs(coast)))
-    assert 5.4 <= gain_db <= 7.8
+    assert 5.4 <= gain_db <= 8.4
 
 
 def test_coasting_sphere_stays_in_band(renderer):
