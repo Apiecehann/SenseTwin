@@ -68,6 +68,7 @@ An element contributes generalized coordinates with a mass matrix, a stiffness m
 | `porous` | resting fibrous layer: four drained-frame compression modes | point, area mean |
 | `wall` | clamped-free Mindlin panel: foot-clamped bending modes | point |
 | `air_volume` | two low-frequency Ritz coordinates: piston and first axial half-wave, using an equivalent area and height | area or volume |
+| `air_column` | one open-pipe quarter-wave coordinate with an end correction | area or volume |
 | `duct` | one air-plug inertance for a neck or soundhole | area or volume |
 
 A port is explicitly typed. A point port is a single force/displacement channel, an area port is the area-weighted mean over a surface, a ring port is a sampled circumference, and a line port is a sampled straight interface with an explicit length and direction. A junction that needs a channel count it did not receive fails at compile time; it is never silently broadcast.

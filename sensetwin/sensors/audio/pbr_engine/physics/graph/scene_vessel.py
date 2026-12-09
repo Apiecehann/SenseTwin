@@ -1,7 +1,5 @@
-"""Open cylindrical vessel: shell wall, circular floor and air volume."""
+"""Open cylindrical vessel: wall, floor, air column and wall junction."""
 from __future__ import annotations
-
-import math
 
 from ...core.constants import PI
 from ...material.si.catalog import resolve_si_material
@@ -20,6 +18,64 @@ def _floor_points(points):
     )
 
 
+def _vessel_elements(mat, radius, height, thickness, floor_thickness,
+                     floor_boundary, points, max_modes):
+    area = PI * radius * radius
+    wall = ElementSpec(
+        "wall", "shell", mat.name, (radius, height, thickness),
+        boundary="free", thickness_m=thickness,
+        ports=(
+            PortSpec("bottom", "ring", position=(0.0, 0.0, 0.0),
+                     radius_m=radius),
+            PortSpec("top", "ring", position=(0.0, 0.0, height),
+                     radius_m=radius),
+            PortSpec("side", "point",
+                     position=(radius, 0.0, height / 2.0)),
+        ),
+        max_modes=max_modes,
+    )
+    floor = ElementSpec(
+        "floor", "plate", mat.name, (radius, radius, floor_thickness),
+        boundary=floor_boundary, thickness_m=floor_thickness,
+        planform="circular",
+        ports=(
+            PortSpec("ring", "ring", position=(0.0, 0.0, 0.0),
+                     radius_m=radius),
+            PortSpec("area", "area", area_m2=area),
+        ) + _floor_points(points),
+        max_modes=2,
+    )
+    air = ElementSpec(
+        "air", "air_column", mat.name,
+        (height, 2.0 * radius, 2.0 * radius),
+        ports=(PortSpec("volume", "volume"),), max_modes=1,
+    )
+    wall_junction = ElementSpec(
+        "wall_junction", "beam", mat.name,
+        (height, 2.0 * PI * radius, thickness),
+        boundary="clamped", beam_basis="axial", max_modes=1,
+        ports=(PortSpec("foot", "point",
+                        position=(height / 2.0, 0.0, 0.0)),),
+    )
+    return wall, floor, air, wall_junction
+
+
+def _vessel_junctions(coupling: float, points) -> tuple:
+    junctions = [
+        JunctionSpec("floor_wall", "glue",
+                     ("floor.ring", "wall.bottom")),
+        JunctionSpec("floor_air", "glue",
+                     ("floor.area", "air.volume")),
+    ]
+    if coupling > 0.0 and points:
+        junctions.append(
+            JunctionSpec("wall_foot", "spring",
+                         ("floor.p0", "wall_junction.foot"),
+                         stiffness_n_m=coupling)
+        )
+    return tuple(junctions)
+
+
 def vessel_scene(material: str = "hardwood",
                  radius_m: float = 0.08,
                  height_m: float = 0.12,
@@ -29,72 +85,43 @@ def vessel_scene(material: str = "hardwood",
                  points: tuple[tuple[float, float, float], ...] = (
                      (0.0, 0.0, 0.0),
                  ),
+                 wall_junction_coupling_n_m: float = 1.0e3,
                  max_modes: int = 6) -> AssemblySpec:
-    """An open cylinder with a circular floor and a coupled air column.
+    """An open cylinder with a floor, open air column and wall junction.
 
-    The floor is glued to the wall at the bottom rim. The air volume's
-    piston coordinate is glued to the floor's area mean, so the floor and
-    the cavity exchange volume velocity. The top is open; the air volume's
-    first axial mode is retained as an independent cavity coordinate.
+    The floor is glued to the wall at the bottom rim. The air column's
+    volume coordinate is glued to the floor's area mean, so the floor and
+    the open pipe exchange volume velocity. The wall-junction family is an
+    equivalent axial beam with the wall's mass and quarter-wave length.
 
-    The air element is the generic ``air_volume`` with an equivalent square
-    cross-section of the same area. Any cross-section — circular, regular
-    N-gon or general N-gon — reduces to an area and a height in this
-    low-frequency Ritz model; an oblique cut reduces to a volume and an
-    effective height. The cross-section is scene geometry, not an element
-    kind.
+    The air element is an open-pipe ``air_column``: a one-end-closed
+    quarter-wave mode with an end correction. It is not a cavity cross
+    section; a cavity remains an ``air_volume`` with an equivalent area and
+    height.
 
     ``points`` are floor contact points in the floor's local (x, y)
-    coordinates. The wall, floor and air are permanently joined; this is
-    one object, not an assembly of detachable parts.
+    coordinates. The wall, floor, air and wall-junction member are
+    permanently joined; this is one object, not an assembly of detachable
+    parts. The wall-junction spring is a weak scene calibration, not a
+    second object.
     """
     _positive("radius_m", radius_m)
     _positive("height_m", height_m)
     _positive("thickness_m", thickness_m)
     floor_thickness = floor_thickness_m or thickness_m
     _positive("floor_thickness_m", floor_thickness)
+    if wall_junction_coupling_n_m < 0.0:
+        raise ValueError("Vessel wall-junction coupling must be non-negative")
     mat = resolve_si_material(material)
-    area = PI * radius_m * radius_m
-    wall = ElementSpec(
-        "wall", "shell", mat.name, (radius_m, height_m, thickness_m),
-        boundary="free", thickness_m=thickness_m,
-        ports=(
-            PortSpec("bottom", "ring", position=(0.0, 0.0, 0.0),
-                     radius_m=radius_m),
-            PortSpec("top", "ring", position=(0.0, 0.0, height_m),
-                     radius_m=radius_m),
-            PortSpec("side", "point",
-                     position=(radius_m, 0.0, height_m / 2.0)),
-        ),
-        max_modes=max_modes,
+    elements = _vessel_elements(
+        mat, radius_m, height_m, thickness_m, floor_thickness,
+        floor_boundary, points, max_modes,
     )
-    floor = ElementSpec(
-        "floor", "plate", mat.name,
-        (radius_m, radius_m, floor_thickness),
-        boundary=floor_boundary, thickness_m=floor_thickness,
-        planform="circular",
-        ports=(
-            PortSpec("ring", "ring", position=(0.0, 0.0, 0.0),
-                     radius_m=radius_m),
-            PortSpec("area", "area", area_m2=area),
-        ) + _floor_points(points),
-        max_modes=2,
-    )
-    air = ElementSpec(
-        "air", "air_volume", mat.name,
-        (math.sqrt(area), math.sqrt(area), height_m),
-        ports=(PortSpec("volume", "volume"),), max_modes=2,
-    )
-    junctions = (
-        JunctionSpec("floor_wall", "glue",
-                     ("floor.ring", "wall.bottom")),
-        JunctionSpec("floor_air", "glue",
-                     ("floor.area", "air.volume")),
-    )
+    junctions = _vessel_junctions(wall_junction_coupling_n_m, points)
     contact_ports = tuple(
         f"floor.p{index}" for index in range(len(points))
     )
     return AssemblySpec(
-        (wall, floor, air), junctions, contact_ports=contact_ports,
+        elements, junctions, contact_ports=contact_ports,
         name="open_vessel",
     )

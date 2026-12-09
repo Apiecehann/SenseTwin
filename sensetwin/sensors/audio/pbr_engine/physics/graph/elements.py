@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from .element_air import build_air
+from .element_air_column import build_air_column
 from .element_beam import build_beam
 from .element_cap import build_cap
 from .element_duct import build_duct
@@ -26,6 +27,7 @@ _BUILDERS = {
     "porous": build_porous,
     "wall": build_wall,
     "air_volume": build_air,
+    "air_column": build_air_column,
     "duct": build_duct,
 }
 

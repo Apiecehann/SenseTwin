@@ -8,7 +8,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE
+from sensetwin.sensors.audio.pbr_engine.core.constants import (
+    AIR_IMPEDANCE, C_AIR,
+)
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
 )
@@ -44,10 +46,10 @@ def test_vessel_scene_builds_wall_floor_and_air():
     spec = vessel_scene()
     assert spec.name == "open_vessel"
     assert [element.kind for element in spec.elements] == [
-        "shell", "plate", "air_volume",
+        "shell", "plate", "air_column", "beam",
     ]
     assert [junction.kind for junction in spec.junctions] == [
-        "glue", "glue",
+        "glue", "glue", "spring",
     ]
     assert spec.contact_ports == ("floor.p0",)
 
@@ -57,11 +59,13 @@ def test_vessel_scene_floor_mode_matches_the_circular_plate():
     radius, thickness = 0.08, 0.003
     expected = (4.98 * _plate_scale(mat, thickness)
                 / (2.0 * math.pi * radius * radius))
-    bank = compile_assembly(vessel_scene()).bank
-    nearest = float(bank.frequency_hz[
-        np.argmin(np.abs(bank.frequency_hz - expected))
+    floor = vessel_scene().elements[1]
+    component = build_component(floor)
+    modes = solve_modes(component.M, component.K, np.eye(2))
+    nearest = float(modes.frequency_hz[
+        np.argmin(np.abs(modes.frequency_hz - expected))
     ])
-    assert nearest == pytest.approx(expected, rel=5.0e-2)
+    assert nearest == pytest.approx(expected, rel=1.0e-12)
 
 
 def test_vessel_scene_clamped_floor_uses_the_clamped_eigenvalue():
@@ -102,12 +106,33 @@ def test_vessel_scene_air_glue_removes_one_cavity_coordinate():
     assert sealed.frequency_hz[0] > open_bank.frequency_hz[0]
 
 
-def test_vessel_scene_air_volume_is_a_positive_two_mode_element():
+def test_vessel_scene_air_column_is_one_positive_mode():
     air = vessel_scene().elements[2]
     component = build_component(air)
-    modes = solve_modes(component.M, component.K, np.eye(2))
+    modes = solve_modes(component.M, component.K, np.eye(1))
+    assert modes.frequency_hz.size == 1
     assert np.all(modes.frequency_hz > 0.0)
     assert np.all(np.isfinite(modes.frequency_hz))
+
+
+def test_vessel_scene_air_column_frequency_uses_the_open_end():
+    height, radius = 0.12, 0.08
+    expected = C_AIR / (4.0 * (height + 0.61 * radius))
+    air = vessel_scene().elements[2]
+    component = build_component(air)
+    assert math.sqrt(component.K[0, 0]) / (2.0 * math.pi) == pytest.approx(
+        expected, rel=1.0e-12
+    )
+
+
+def test_vessel_scene_wall_junction_frequency_is_a_quarter_wave():
+    mat = resolve_si_material("hardwood")
+    expected = mat.wave_speed_m_s / (4.0 * 0.12)
+    bank = compile_assembly(vessel_scene()).bank
+    nearest = float(bank.frequency_hz[
+        np.argmin(np.abs(bank.frequency_hz - expected))
+    ])
+    assert nearest == pytest.approx(expected, rel=5.0e-2)
 
 
 def test_air_volume_depends_only_on_area_and_height():

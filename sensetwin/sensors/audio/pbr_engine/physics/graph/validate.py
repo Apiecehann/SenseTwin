@@ -31,6 +31,7 @@ _ELEMENT_PORT_KINDS = {
     "porous": frozenset({"point", "area"}),
     "wall": frozenset({"point"}),
     "air_volume": frozenset({"area", "volume"}),
+    "air_column": frozenset({"area", "volume"}),
     "duct": frozenset({"area", "volume"}),
 }
 

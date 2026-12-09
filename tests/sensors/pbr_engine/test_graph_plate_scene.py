@@ -180,6 +180,7 @@ def test_framework_modules_do_not_name_scene_templates():
         "element_circular_plate.py", "element_cap.py",
         "element_solid.py", "element_rod.py", "element_beam.py",
         "element_thick_plate.py", "element_porous.py", "element_wall.py",
+        "element_air_column.py",
     )
     scenes = ("flat_plate", "flat_table", "guitar_body",
               "sealed_box_lid", "double_panel", "box_scene", "closed_box",
