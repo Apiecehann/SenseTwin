@@ -66,7 +66,7 @@ An element contributes generalized coordinates with a mass matrix, a stiffness m
 | `beam` | rectangular one-dimensional member: bending or axial family | point |
 | `thick_plate` | thick stock: tread bending and surface waves with shear and rotary inertia | point, area mean |
 | `porous` | resting fibrous layer: four drained-frame compression modes | point, area mean |
-| `layer` | compliant layer: shear mode of a backed layer | point, area mean |
+| `layer` | compliant layer: shear of a backed layer or loaded compression of a cushion | point, area mean |
 | `wall` | clamped-free Mindlin panel: foot-clamped bending modes | point |
 | `air_volume` | two low-frequency Ritz coordinates: piston and first axial half-wave, using an equivalent area and height | area or volume |
 | `air_column` | one open-pipe quarter-wave coordinate with an end correction | area or volume |

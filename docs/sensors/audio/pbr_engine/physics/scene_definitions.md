@@ -144,7 +144,15 @@ flowchart LR
   PAD["porous<br/>four compression modes"] -->|"point"| STRIKE["strike port"]
 ```
 
-The scene is the unloaded pad. A loaded cushion depends on the contact load and the other body, which the element does not carry; that case stays on the legacy path.
+The scene is the unloaded pad. A loaded cushion is `loaded_porous_scene`: one `layer` element with `layer_basis="compression"` and a `LayerProfile` carrying the load footprint, depth, mass and material. The layer resolves the three loaded cushion compression modes and reuses the porous calibration, so its bank and rendered pressure match the legacy loaded-porous branch.
+
+```mermaid
+flowchart LR
+  LOAD["load footprint<br/>depth · mass · modulus"] --> LAYER["layer<br/>compression"]
+  LAYER -->|"point"| STRIKE["contact port"]
+```
+
+The load body is not an element of the assembly; its footprint is scene data, consistent with the rule that a detachable body is a different object.
 
 ## Backed rubber
 

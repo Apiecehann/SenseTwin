@@ -191,6 +191,7 @@ def test_framework_modules_do_not_name_scene_templates():
               "sealed_box_lid", "double_panel", "box_scene", "closed_box",
               "hollow_box_scene", "closed_hollow_box",
               "backed_rubber_scene", "backed_rubber",
+              "loaded_porous_scene", "loaded_porous",
               "vessel_scene", "open_vessel", "bowl_scene",
               "solid_block_scene", "solid_sphere_scene",
               "solid_block", "solid_sphere",
