@@ -58,6 +58,9 @@ pytest -q tests/sensors/pbr_engine/test_architecture.py
 # Baseline only
 python scripts/acoustic_golden.py --check
 
+# Per-canary movement against the baseline, before deciding a re-record
+python scripts/acoustic_shift.py
+
 # Re-record after an intentional physics change
 python scripts/acoustic_golden.py --update
 ```

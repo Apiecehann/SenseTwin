@@ -1,13 +1,14 @@
 """The radiating-face vocabulary shared by both body compilers.
 
 A face is the surface a mode radiates from: its kind, geometry, one-metre
-receiver and the mode index on it. Both compilers build their aperture here,
-so a surface is described once and the legacy compiler cannot drift from the
-graph.
+receiver, the mode index on it and the model class it belongs to. Both
+compilers build their aperture here, so a surface is described once and the
+legacy compiler cannot drift from the graph.
 """
 from __future__ import annotations
 
 import math
+import zlib
 from dataclasses import dataclass
 
 import numpy as np
@@ -26,11 +27,31 @@ ON_AXIS = (0.0, 0.0, 1.0)
 # A bench is listened to off its normal: every symmetric lobe cancels on the
 # axis, so an on-axis receiver would drop every even bench mode.
 TABLE_RECEIVER = (0.30, 0.20, math.sqrt(0.87))
+_TWO_PI = 2.0 * math.pi
+_PHASE_BUCKETS = 10007
+
+
+def diffuse_rotation(label: str, frequency_hz: float) -> complex:
+    """A deterministic independent phase for a diffuse mode.
+
+    A diffuse family claims no phase, so a render still needs one
+    representative. Deriving it from the mode's identity instead of the render
+    seed keeps a trace reproducible across runs.
+    """
+    key = f"{label}:{float(frequency_hz):.6f}".encode("utf-8")
+    bucket = zlib.crc32(key) % _PHASE_BUCKETS
+    angle = _TWO_PI * bucket / _PHASE_BUCKETS
+    return complex(math.cos(angle), math.sin(angle))
 
 
 @dataclass(frozen=True)
 class Face:
-    """One radiating surface and the mode index it carries."""
+    """One radiating surface and the mode index it carries.
+
+    ``diffuse`` marks a mode whose family has no tracked shape. Its aperture
+    may still be built for a phase reference, but its gain must keep the
+    area-efficiency magnitude and must not claim the aperture's phase.
+    """
 
     kind: str
     dims: tuple[float, ...]
@@ -39,12 +60,13 @@ class Face:
     boundary: str = ""
     basis: str = ""
     axis: int = 0
+    diffuse: bool = False
 
     @property
     def surface(self) -> tuple:
         """The part of a face that several modes can share."""
         return (self.kind, self.dims, self.receiver,
-                self.boundary, self.basis, self.axis)
+                self.boundary, self.basis, self.axis, self.diffuse)
 
 
 def panel(dims, order=(), boundary="supported", receiver=ON_AXIS):
@@ -234,3 +256,8 @@ def aperture(face, rows):
     the surface, the row supplies the mode index on it.
     """
     return _BUILDERS[face.kind](face, tuple(rows))
+
+
+def supports(kind: str) -> bool:
+    """Whether this face kind has an aperture builder."""
+    return kind in _BUILDERS

@@ -150,6 +150,8 @@ The mount's level stays on its power calibration, because that calibration is th
 
 `tests/sensors/pbr_engine/test_radiation_coverage.py` pins the element table: a new element either gets an aperture or is added to the documented fallback list. The panel-body row is pinned by `test_radiation_math.py`, which compares a compiled panel bank with an independent Rayleigh quadrature. `test_radiation_surfaces.py` does the same for a cylinder wall and a cap, and pins the on-axis ring null that sets the cap's receiver direction. `test_air_radiation.py` pins the open mouth as a piston at the pipe's own quarter-wave frequency.
 
+The same coverage for the legacy compiler's mode labels lives in `physics/body/families.py`. It also states which families can take the exact integral and which can only claim a statistical magnitude; [the exact-integral target](radiation_exact.md) records that contract and what still blocks it.
+
 ## Boundaries and failure modes
 
 - **Panel shapes only.** A body whose modes are not rectangular panel modes keeps the area-efficiency estimate. A body that mixes families keeps the fallback for the whole bank, so a bank never mixes the two rules within one panel family.

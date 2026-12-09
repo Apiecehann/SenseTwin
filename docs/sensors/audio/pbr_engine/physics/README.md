@@ -32,6 +32,7 @@ flowchart TD
 | `contact.py` | The pair-level contact law: Hertz coefficient, Hunt–Crossley coefficient and elastic contact time for two materials and bodies. |
 | `modal/` | Kirchhoff plate and shell eigenmodes, the mode-shape vocabulary in `shapes.py` that both compilers radiate (panel, beam, disk, one-dimensional cosine, shell lobe), the Ritz wall and orthotropic rail models, rail aperture radiation and support coupling, plus the weighted quadrature helper. |
 | `body/` | Body resonator compilation: geometry stages, mode families, structural loss and radiation resistance. A rectangular panel body takes its complex gain from `radiation.py`. |
+| `body/families.py` | The legacy compiler's family contract: every emitted mode label, the face it radiates from, and whether the compiler tracks its shape (coherent) or only its magnitude (diffuse). |
 | `graph/` | The framework vocabulary and compiler (element models, junction assembly, constraint reduction, assembled damping/radiation) plus scene templates that calibrate a generic graph to a legacy object. `graph/assemble.py` sums the elements' complex modal gains. Plate and contact calibration profiles are scene data; the compiler never reads an object name. |
 | `impact/`, `slide/` | Per-event contact law resolution, volume radiator terms, mode banks, assembled plans and their stage modules. |
 | `loaded/` | Held-receiver state stepping and disk-delay residual radiation. |
@@ -58,6 +59,7 @@ Incoming: render compiles plans from an observation, render's assembly entry com
 - [Engine architecture](../README.md)
 - [Physical models](physics.md)
 - [Complex radiation](radiation.md)
+- [Exact-integral target](radiation_exact.md)
 - [Assembly graph](assembly_graph.md)
 - [Scene definitions](scene_definitions.md)
 - [Render](../render/README.md)
