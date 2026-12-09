@@ -10,7 +10,7 @@ from ...material.si.catalog import resolve_si_material
 from ..modal.plate import _block_frequencies
 from .model import ComponentModel
 from .spec import ElementSpec
-from .aperture import CircularPlateAperture, PlateAperture
+from ..radiation import CircularPlateAperture, PlateAperture
 
 _MIN_ETA = 1.0e-5
 _SPHERE_ORDERS = np.arange(2, 6)

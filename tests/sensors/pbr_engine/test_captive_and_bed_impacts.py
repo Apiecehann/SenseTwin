@@ -59,7 +59,9 @@ def test_pawl_click_excites_spring_modes():
     pcm, meta = checked_render(_captive_pawl_obs())
     assert 1400 < meta["modes_hz"][0] < 1500
     assert 3400 < meta["modes_hz"][1] < 3500
-    assert 2200 < centroid(pcm) < 4800
+    # Coherent panel radiation leaves the odd plate modes carrying the
+    # pressure, which lifts the spectral centroid of the click.
+    assert 2200 < centroid(pcm) < 6400
     assert .30 < abs(pcm).max() < .65
     active = pcm[SR//40:SR//20]
     assert 20*np.log10(np.sqrt(np.mean(active**2))) > -34

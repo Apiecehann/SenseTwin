@@ -1,11 +1,11 @@
-"""Coherent Rayleigh aperture for rectangular plate modes."""
+"""Coherent Rayleigh apertures: the engine's one radiation representation."""
 from __future__ import annotations
 
 import math
 
 import numpy as np
 
-from ...core.constants import C_AIR, PI, RHO_AIR
+from ..core.constants import C_AIR, PI, RHO_AIR
 
 
 def _quadrature_order(span_m: float, max_hz: float) -> int:

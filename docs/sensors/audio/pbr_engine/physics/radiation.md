@@ -1,15 +1,17 @@
 # Complex radiation contract
 
-One-sentence responsibility: define the one complex radiation gain that a modal bank carries, how a plate surface produces it from a Rayleigh integral, and how the render kernels read it.
+One-sentence responsibility: define the one complex radiation gain a modal bank carries, the apertures that produce it from a radiating surface, and how both compilers and the render kernels read it.
 
 ```mermaid
 flowchart LR
-  G[geometry · mode shape · solid angle] --> A[PlateAperture<br/>Rayleigh integral]
+  S[radiating surface · mode shape] --> A[physics/radiation.py<br/>Rayleigh aperture]
   A --> C[complex g per coordinate]
-  C --> S[assemble: Σ φ_im g_i]
-  S --> B[ModalBank.radiation_gain]
+  C --> G[graph assemble<br/>Σ φ_im g_i]
+  C --> P[panel bodies<br/>g_i · √m_i]
+  G --> B[ModalBank.radiation_gain]
+  P --> B
   B --> R[Re g · velocity + Im g · acceleration/omega]
-  S --> D[R = 4π|g|²/Z0 → eta → RT60]
+  B --> D[R = 4π|g|²/Z0 → eta → RT60]
 ```
 
 ## One complex value per mode
@@ -23,9 +25,9 @@ p_m(t)=\operatorname{Re}(g_m)\,v_m(t)
 
 A real gain is the legacy velocity-only readout; it is not a special case in the kernel. A signed gain is valid: the sign belongs to the mode's radiation, not to the pickup. `ModalBank.gain_rad` and `quadrature_gain` are read-only real and imaginary views for old callers.
 
-## Plate aperture
+## The aperture
 
-A rectangular plate element projects each mass-normalized mode shape to the one-metre microphone:
+`physics/radiation.py` owns the aperture classes and is imported by both compilers, so the scattering surface is described once. A rectangular surface projects each mass-normalized mode shape to the one-metre microphone:
 
 \[
 g_i(\omega)=\rho_0 f\int_S \phi_i(\mathbf{x})\,
@@ -33,7 +35,18 @@ g_i(\omega)=\rho_0 f\int_S \phi_i(\mathbf{x})\,
 \qquad R=\lvert \mathbf{r}_0-\mathbf{x}\rvert .
 \]
 
-`graph/aperture.py` evaluates the integral on an adaptive Gauss–Legendre grid. The common 90-degree far-field phase is dropped, so a compact source at low \(kL\) stays in phase with the legacy model; the propagation phase across the plate is what makes the gain complex. The integral replaces the old scalar \(\sigma(ka)\) amplitude, so a mode whose net volume velocity cancels radiates much less at low frequency than an independent-lobe estimate.
+The integral is evaluated on an adaptive Gauss–Legendre grid whose order follows \(k\) times the surface span. The common 90-degree far-field phase is dropped, so a compact source stays in phase with the velocity readout; the propagation phase across the surface is what makes the gain complex. The integral replaces the scalar \(\sigma(ka)\) amplitude, so a mode whose net volume velocity cancels radiates far less than an independent-lobe estimate.
+
+## Panel bodies
+
+A body whose modes are rectangular panel modes (`flat_plate`, `flat_table`, `isotropic_plate`, `orthotropic_plate`) radiates through the same aperture. The two compilers differ only in how a modal mass is stored:
+
+- the graph assembly holds mass-normalized coordinates, so it stores the aperture value directly;
+- the legacy compiler holds physical modal inertia, so it stores the aperture value scaled by \(\sqrt{m_i}\), which is the pressure per unit physical modal velocity.
+
+Both then use the same damping relation, which is what makes the radiation resistance and the radiated pressure two uses of one number rather than two models.
+
+The legacy area-efficiency normalization is gone for these shapes. It divided every gain by the square root of the summed radiated share, so a panel's loudness depended on how many of its modes were excited. Radiation now only adds to the modal loss factor, so the radiated share is bounded per mode by construction and no global normalization is needed.
 
 ## Assembly and damping
 
@@ -43,7 +56,7 @@ g_i(\omega)=\rho_0 f\int_S \phi_i(\mathbf{x})\,
 g_m=\sum_i \phi_{im}g_i(\omega_m).
 \]
 
-A single plate therefore keeps one gain per mode; a multi-panel assembly can cancel or reinforce. The radiation damping is derived from the same value,
+A single panel therefore keeps one gain per mode; a multi-panel assembly can cancel or reinforce. The radiation damping is derived from the same value,
 
 \[
 R_{\mathrm{rad},m}=4\pi\lvert g_m\rvert^2/Z_0,
@@ -52,28 +65,32 @@ R_{\mathrm{rad},m}=4\pi\lvert g_m\rvert^2/Z_0,
 +\frac{R_{\mathrm{rad},m}}{2\pi f_m m_m},
 \]
 
-so the radiated share can never exceed the modal damping budget. The graph uses \(4\pi\) for every assembled mode; the aperture's absolute scale is pinned by the piston limit and the rendered regression.
+so the radiated share can never exceed the modal damping budget. The aperture's absolute scale is pinned by the piston limit and the rendered regression.
 
 ## Coverage
 
-| Element | Aperture | Notes |
+| Radiator | Compiler | Aperture |
 |---|---|---|
-| `plate` (rectangular) | `PlateAperture` | mode-shape Rayleigh integral |
-| `plate` (circular) | `CircularPlateAperture` | axisymmetric Bessel-family shapes |
-| `wall` | `PresetAperture` | reuses the legacy complex wall aperture |
-| `beam` | `PlateAperture` | 1-D bending/axial shape over the face |
-| `rod` | `PlateAperture` | four bending modes and one axial mode |
-| `thick_plate` | `PlateAperture` | tread bending and surface-wave shapes |
-| `solid` (block) | `PlateAperture` | lumped uniform piston |
-| `solid` (sphere) | `CircularPlateAperture` | lumped uniform piston |
-| `porous`, `layer`, `shell`, `cap`, air elements | fallback | diagonal radiation resistance until a shape-specific aperture lands |
+| `plate` (rectangular) | graph | `PlateAperture` |
+| `plate` (circular) | graph | `CircularPlateAperture` |
+| `wall` | graph | `PresetAperture` |
+| `beam` | graph | `PlateAperture` |
+| `rod` | graph | `PlateAperture` |
+| `thick_plate` | graph | `PlateAperture` |
+| `solid` block | graph | `PlateAperture` piston |
+| `solid` sphere | graph | `CircularPlateAperture` piston |
+| panel body (`flat_plate`, `flat_table`, `*_plate`) | shape | `PlateAperture` |
+| other body families: block, box, shell, bowl, mouth, pad | shape | area-efficiency fallback |
+| `porous`, `layer`, `shell`, `cap`, air elements | graph | fallback |
 
-`tests/sensors/pbr_engine/test_radiation_coverage.py` pins this table: a new element either gets an aperture or is added to the documented fallback list.
+`tests/sensors/pbr_engine/test_radiation_coverage.py` pins the element table: a new element either gets an aperture or is added to the documented fallback list. The panel-body row is pinned by `test_radiation_math.py`, which compares a compiled panel bank with an independent Rayleigh quadrature.
+
+The slide plan's structural share uses `panel_radiation`, an area-efficiency estimate for how much flexural energy a face loses into air. It decides the split between texture and body pressure; it does not set a modal pressure, so it is not part of the modal radiation sum. It is the next family to move onto the aperture.
 
 ## Boundaries and failure modes
 
-- **Plate elements only for now.** A non-plate element has no aperture and keeps the diagonal power fallback. A mixed assembly sums the aperture coordinates and the fallback coordinates in the same complex modal gain; the fallback contributes zero phase.
+- **Panel shapes only.** A body whose modes are not rectangular panel modes keeps the area-efficiency estimate. A body that mixes families keeps the fallback for the whole bank, so a bank never mixes the two rules within one panel family.
 - **Compact assembly.** Panel apertures share the local one-metre microphone; cross-panel propagation delay needs a receiver pose that the element vocabulary does not carry yet.
-- **Even modes.** A simply supported mode with an even order has zero net low-frequency volume velocity, so its aperture gain can be many orders below the odd modes. That is the intended physical result, not a missing mode; the mode still radiates through its local lobes at high \(kL\).
+- **Even modes.** A symmetric panel's antisymmetric mode has zero net volume velocity, so its aperture integral is exactly zero at every frequency on the panel axis. That is the intended physical result, not a missing mode: the mode radiates as a multipole that does not reach the on-axis microphone.
 - **Degenerate modes.** A repeated eigenvalue leaves the mode basis inside the subspace non-unique, so the per-mode complex gain can rotate within it. The total radiated power is the stable quantity; a symmetric assembly must not assume a unique per-mode phase.
 - **Signed gains.** The native kernel accepts a negative real or imaginary gain. The old non-negative validation was a velocity-only convention, not a physical constraint.

@@ -13,8 +13,8 @@ import subprocess
 
 import numpy as np
 
-GOLDEN_VERSION = "1"
-GOLDEN_PATH = Path(__file__).resolve().parent / "data" / "golden_v1.npz"
+GOLDEN_VERSION = "2"
+GOLDEN_PATH = Path(__file__).resolve().parent / "data" / "golden_v2.npz"
 ATOL = 1e-6
 RTOL = 1e-6
 
@@ -120,7 +120,8 @@ def compare(
             )
     if failures:
         raise AssertionError(
-            "canary PCM differs from golden_v1:\n  " + "\n  ".join(failures)
+            f"canary PCM differs from {GOLDEN_PATH.name}:\n  "
+            + "\n  ".join(failures)
         )
     return worst
 

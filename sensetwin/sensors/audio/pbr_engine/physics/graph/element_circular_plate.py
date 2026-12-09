@@ -10,7 +10,7 @@ from ...material.si.catalog import resolve_si_material
 from ..modal.plate import _plate_scale
 from .model import ComponentModel
 from .spec import ElementSpec
-from .aperture import CircularPlateAperture
+from ..radiation import CircularPlateAperture
 
 _ROOTS = {
     "simply_supported": (4.98, 13.94),

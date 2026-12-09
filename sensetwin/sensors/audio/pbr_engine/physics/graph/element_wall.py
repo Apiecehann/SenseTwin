@@ -16,7 +16,7 @@ from ..modal.rail import (
 )
 from .model import ComponentModel
 from .spec import ElementSpec
-from .aperture import PresetAperture
+from ..radiation import PresetAperture
 
 _MIN_ETA = 1.0e-5
 

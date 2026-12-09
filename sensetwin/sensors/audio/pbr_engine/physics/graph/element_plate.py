@@ -19,7 +19,7 @@ from ..modal.plate import (
 from .model import ComponentModel
 from .spec import ElementSpec
 from .element_circular_plate import build_circular_plate
-from .aperture import PlateAperture
+from ..radiation import PlateAperture
 
 _SUPPORT = {
     "clamped": "edge_clamped",

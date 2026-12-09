@@ -9,7 +9,7 @@ from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
 from .model import ComponentModel
 from .spec import ElementSpec
-from .aperture import PlateAperture
+from ..radiation import PlateAperture
 
 _ORDERS = np.arange(1, 5)
 _MIN_ETA = 1.0e-5

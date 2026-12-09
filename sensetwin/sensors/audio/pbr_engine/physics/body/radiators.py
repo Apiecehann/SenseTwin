@@ -1,32 +1,25 @@
-"""Body resonator stages: resistance and pickups."""
+"""Body resonator stages: radiation resistance, mouth and tabletop."""
 from __future__ import annotations
 import math
+from collections import defaultdict
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ..bank import ModalBank
-from ...core.shapes import SHELLS
-from ..bodies import BodyGeometrySpec, _body_material
 from ..modal.plate import (
-    _block_frequencies,
-    _lid_modal_mass,
-    _loaded_cushion_modes,
     _participating_mass,
-    _plate_area_mean,
-    _plate_f,
-    _plate_modal_mass,
     _plate_phi,
-    _plate_scale,
-    _sealed_lid_modes,
     _table_modes,
     _wood_axes,
-    cantilever_bank,
-    plate_work_fraction,
 )
-from ..modal.rail import _rail_resonator, _wall_resonator
-from ..modal.shell import _shell_modes, _shear_patch
-
+from ..radiation import PlateAperture
 from ...core.flow import StageFinished
+from .loss import _nested_shell, _resting_cylinder, _structural_loss
 
+# Panel bodies whose modes are simply supported or clamped rectangular
+# plates, so their radiation has an exact Rayleigh aperture.
+PLATE_BODIES = frozenset({
+    "flat_plate", "flat_table", "isotropic_plate", "orthotropic_plate",
+})
 
 
 def _stage_mode_radiation(state):
@@ -63,12 +56,6 @@ def _stage_mode_radiation(state):
         vf_table = 1. - state.table_mat.porosity_fibrous
         state.resistance[state.tabletop] = AIR_IMPEDANCE*areas[state.tabletop]*state.sigma[state.tabletop]*vf_table**2
     state.mouth = np.asarray(state.labels, dtype=str) == "air_column"
-
-
-def _resting_cylinder(state) -> bool:
-    """Upright vessel standing on its foot."""
-    return (state.geom.shape == "open_cyl_vessel"
-            and state.geom.support_boundary == "table_resting")
 
 
 def _mouth_piston_mass(state, floor_stock) -> float:
@@ -139,96 +126,6 @@ def _floor_radiation(state) -> None:
                             *state.weights[j])
 
 
-def _tabletop_loss(state, row_loss):
-    """The bench modes carry their own material loss plus their row loss."""
-    table = state.tabletop
-    return (state.table_mat.loss_factor_eta
-            *(np.maximum(state.f[table], 1.)/250.)**state.table_mat.eta_freq_exp
-            + row_loss[table] + state.table_mat.loss_factor_eta + .004)
-
-
-def _base_contact_loss(state, eta, non_table) -> None:
-    """Base contact samples the bending boundary layer of the upright wall."""
-    edge_length = (math.sqrt(state.x*state.z)
-                   /(3*(1-state.mat.poisson**2))**.25)
-    state.base_share = min(1., edge_length/state.y)
-    eta[non_table] += state.base_share*math.sqrt(2*state.mat.loss_factor_eta)
-    if state.table_mat is not None:
-        eta[non_table] += state.base_share*state.table_mat.loss_factor_eta
-
-
-def _boundary_loss(state, eta, non_table) -> None:
-    """Resting and clamped feet, and the gauge share of a fixed member."""
-    if state.geom.support_boundary in {"table_resting", "edge_clamped"}:
-        eta[non_table] += state.mat.loss_factor_eta + .004
-    if (state.geom.support_boundary
-            in {"fixed_static", "wire_rack", "rail_supported"}
-            and state.geom.shape not in SHELLS):
-        eta[non_table] += min(.15, state.geom.dims_m[2]
-                              /max(state.geom.dims_m))
-
-
-def _foot_loss(state, eta, non_table) -> None:
-    """Loss added by the foot contact, whichever boundary it is."""
-    if _resting_cylinder(state):
-        _base_contact_loss(state, eta, non_table)
-        return
-    _boundary_loss(state, eta, non_table)
-
-
-def _bowl_joint_loss(state, eta, non_table) -> None:
-    """Flexural strain near the foot of a ceramic or glass bowl."""
-    if not (state.geom.shape == "thin_bowl_shell"
-            and state.mat.category in {"ceramic", "glass"}):
-        return
-    state.joint_loss = {"table_resting": .025, "wire_rack": .014,
-                        "fixed_static": .025}.get(
-                            state.geom.support_boundary, 0.)
-    if state.joint_loss:
-        # The boundary layer width is sqrt(R*h).
-        eta[non_table] += state.joint_loss + math.sqrt(
-            state.mat.loss_factor_eta*state.geom.dims_m[2]
-            /state.geom.radius_m)
-
-
-def _seam_loss(state, eta, non_table) -> None:
-    """Glued edges return a bending wave that adds flexural work."""
-    if state.geom.shape != "closed_hollow_box" or state.backed_rubber:
-        return
-    eta[non_table] += 2*state.seam_share*math.sqrt(
-        2*state.mat.loss_factor_eta/state.shear_axes[-1])
-
-
-def _structural_loss(state):
-    """Structural damping of every mode before radiation is added."""
-    row_loss = np.array([row[5] for row in state.modes], dtype=float)
-    eta = (state.mat.loss_factor_eta
-           * (np.maximum(state.f, 1.)/250.)**state.mat.eta_freq_exp
-           + row_loss)
-    if np.any(state.tabletop) and state.table_mat is not None:
-        eta[state.tabletop] = _tabletop_loss(state, row_loss)
-    non_table = ~state.tabletop
-    _foot_loss(state, eta, non_table)
-    _bowl_joint_loss(state, eta, non_table)
-    _seam_loss(state, eta, non_table)
-    structural = ~np.isin(state.labels, ("table", "air_column"))
-    if state.geom.support_boundary != "free":
-        eta[structural] *= state.structural_damping_scale
-    if _resting_cylinder(state):
-        eta[non_table] += (state.base_share*state.geom.mount_damping_ns_m
-                           /(2*PI*state.f[non_table]*state.mass[non_table]))
-    return eta
-
-
-def _nested_shell(state) -> bool:
-    """Free shell whose rim rests inside another vessel."""
-    if state.geom.support_boundary == "nested_in_vessel":
-        return True
-    return bool(state.contact_load
-                and state.contact_load[0].support_boundary
-                == "nested_in_vessel")
-
-
 def _radiating_resistance(state) -> None:
     """Radiation resistance of the mouth, normal shell and floor."""
     if np.any(state.mouth):
@@ -243,6 +140,55 @@ def _radiating_resistance(state) -> None:
         _floor_radiation(state)
 
 
+def _orders_by_frequency(state):
+    """Panel modal indices, in the order the mode families were added."""
+    orders = defaultdict(list)
+    for m, n, hz in _table_modes(state.mat, state.geom):
+        orders[hz].append((m, n))
+    return orders
+
+
+def _plate_gain(state):
+    """Complex one-metre gain of a panel body per unit modal velocity.
+
+    The aperture is mass-normalized, while the bank stores physical modal
+    inertia, so the gain is scaled back by the square root of each mode's
+    inertia. ``None`` means this body is not a panel, or carries a mode family
+    without an aperture, and keeps the area-efficiency estimate.
+    """
+    if state.geom.shape not in PLATE_BODIES or not state.modes:
+        return None
+    if any(label != "plate" for label in state.labels):
+        return None
+    orders = _orders_by_frequency(state)
+    rows = []
+    for row in state.modes:
+        order = orders[row[1]].pop(0) if orders.get(row[1]) else None
+        if order is None:
+            return None
+        rows.append((order[0], order[1], row[1], row[3]))
+    aperture = PlateAperture(
+        state.geom.dims_m, rows,
+        lambda points, m, n: _plate_phi(state.geom, points, m, n),
+    )
+    return aperture.gain_modal()*np.sqrt(state.mass)
+
+
+def _radiation_loss(state) -> np.ndarray:
+    """Radiated loss fraction of every mode.
+
+    A panel body radiates through its complex aperture; every other family
+    keeps the area-efficiency estimate until it gains one.
+    """
+    state.radiation_gain = _plate_gain(state)
+    resistance = state.resistance_power
+    if state.radiation_gain is not None:
+        resistance = 4*PI*np.abs(state.radiation_gain)**2/AIR_IMPEDANCE
+    return np.divide(resistance, 2*PI*state.f*state.mass,
+                     out=np.zeros_like(state.f),
+                     where=(state.f > 0) & (state.mass > 0))
+
+
 def _stage_radiation_terms(state):
     """Resolve radiation area, resistance and wall terms."""
     _radiating_resistance(state)
@@ -255,15 +201,31 @@ def _stage_radiation_terms(state):
             0.0, 1.0 + np.sinc(4.0*state.f[state.wall]
                                *state.geom.dims_m[1]/C_AIR))
     eta_struct = _structural_loss(state)
-    eta_rad = np.divide(state.resistance_power, 2*PI*state.f*state.mass,
-                        out=np.zeros_like(state.f),
-                        where=(state.f > 0) & (state.mass > 0))
-    state.eta = eta_struct + eta_rad
+    state.eta = eta_struct + _radiation_loss(state)
     state.rt = (np.log(1000.)/(PI*state.eta*state.f)
                 if len(state.f) else np.zeros(0, dtype=float))
     if _nested_shell(state):
         # Leakage into air and rim support bounds the free shell lifetime.
         state.rt = np.minimum(state.rt, .26)
+
+
+def _pressure_gain(state) -> np.ndarray:
+    """Real area-efficiency gain of a body without a modal aperture."""
+    damping = (2*state.mass*np.log(1000.)/state.rt
+               if len(state.f) else np.zeros(0, dtype=float))
+    resistance_bounded = np.minimum(state.resistance_power, damping)
+    pressure_norm = max(1., float(np.sum(np.divide(resistance_bounded, damping, out=np.zeros_like(damping), where=damping > 0))))
+    gain = np.sqrt(AIR_IMPEDANCE/(4*PI)*resistance_bounded/pressure_norm)
+    if np.any(state.tabletop) and state.support_table is not None:
+        # Solid-angle focusing into upper hemisphere (2*pi) at high ka; total radiated power stays bounded.
+        ka_table = 2*PI*state.f[state.tabletop]*state.support_table.radius_m/C_AIR
+        gain[state.tabletop] *= np.sqrt(1. + ka_table**2/(1.+ka_table**2))
+    if state.geom.shape == "open_cyl_vessel" and state.geom.support_boundary == "table_resting":
+        # Upper-hemisphere solid-angle focusing factor (sqrt(2) for 2*pi vs 4*pi);
+        # interference factor (1 + sinc(4*f*H/c)) is already inside resistance_bounded!
+        state.wall = np.isin(state.labels, ("shell", "axial_shell", "wall_junction", "air_column", "floor"))
+        gain[state.wall] *= math.sqrt(2.0)
+    return gain
 
 
 def _stage_resistance(state):
@@ -281,19 +243,9 @@ def _stage_resistance(state):
         state.rt[state.mouth] = np.log(1000.)/rate
     if len(state.f):
         state.eta = np.log(1000.)/(PI*state.f*state.rt)
-    damping = 2*state.mass*np.log(1000.)/state.rt if len(state.f) else np.zeros(0, dtype=float)
-    resistance_bounded = np.minimum(state.resistance_power, damping)
-    pressure_norm = max(1., float(np.sum(np.divide(resistance_bounded, damping, out=np.zeros_like(damping), where=damping > 0))))
-    gain = np.sqrt(AIR_IMPEDANCE/(4*PI)*resistance_bounded/pressure_norm)
-    if np.any(state.tabletop) and state.support_table is not None:
-        # Solid-angle focusing into upper hemisphere (2*pi) at high ka; total radiated power stays bounded.
-        ka_table = 2*PI*state.f[state.tabletop]*state.support_table.radius_m/C_AIR
-        gain[state.tabletop] *= np.sqrt(1. + ka_table**2/(1.+ka_table**2))
-    if state.geom.shape == "open_cyl_vessel" and state.geom.support_boundary == "table_resting":
-        # Upper-hemisphere solid-angle focusing factor (sqrt(2) for 2*pi vs 4*pi);
-        # interference factor (1 + sinc(4*f*H/c)) is already inside resistance_bounded!
-        state.wall = np.isin(state.labels, ("shell", "axial_shell", "wall_junction", "air_column", "floor"))
-        gain[state.wall] *= math.sqrt(2.0)
+    gain = state.radiation_gain
+    if gain is None:
+        gain = _pressure_gain(state)
     wavevectors = (np.array([row[7] or (0., 0.) for row in state.modes])
                    if any(row[7] is not None for row in state.modes) else None)
     raise StageFinished((ModalBank(state.f, state.rt, state.mass, gain, state.pickup, state.labels, state.eta, plate_wavenumbers=wavevectors)))

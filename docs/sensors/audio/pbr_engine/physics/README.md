@@ -9,8 +9,10 @@ flowchart TD
     MODAL --> GRAPH[graph/ assembly compiler]
     SCENE[scene templates] --> SPEC[AssemblySpec]
     SPEC --> GRAPH
-    GRAPH --> BANK
     BODY[body/ legacy compiler] --> BANK
+    RAD[radiation.py] --> GRAPH
+    RAD --> BODY
+    GRAPH --> BANK
     BANK --> IMPACT[impact/ plan]
     BANK --> SLIDE[slide/ plan]
     LAW[contact law] --> IMPACT
@@ -25,10 +27,11 @@ flowchart TD
 |---|---|
 | `bodies.py` | `BodyGeometrySpec` and material binding for a body. |
 | `bank.py` | `ModalBank` and its damping-load update. |
+| `radiation.py` | The coherent Rayleigh apertures: rectangular plate, circular plate and preset gain. Both compilers read this module, so a radiating surface is described once. |
 | `contact.py` | The pair-level contact law: Hertz coefficient, Hunt–Crossley coefficient and elastic contact time for two materials and bodies. |
 | `modal/` | Kirchhoff plate and shell eigenmodes, the Ritz wall and orthotropic rail models, rail aperture radiation and support coupling, plus the weighted quadrature helper. |
-| `body/` | Body resonator compilation: geometry stages, mode families and radiation resistance. |
-| `graph/` | The framework vocabulary and compiler (element models, junction assembly, constraint reduction, assembled damping/radiation) plus scene templates that calibrate a generic graph to a legacy object. `graph/aperture.py` is the coherent Rayleigh aperture shared by plate elements; `graph/assemble.py` sums their complex modal gains. Plate and contact calibration profiles are scene data; the compiler never reads an object name. |
+| `body/` | Body resonator compilation: geometry stages, mode families, structural loss and radiation resistance. A rectangular panel body takes its complex gain from `radiation.py`. |
+| `graph/` | The framework vocabulary and compiler (element models, junction assembly, constraint reduction, assembled damping/radiation) plus scene templates that calibrate a generic graph to a legacy object. `graph/assemble.py` sums the elements' complex modal gains. Plate and contact calibration profiles are scene data; the compiler never reads an object name. |
 | `impact/`, `slide/` | Per-event contact law resolution, volume radiator terms, mode banks, assembled plans and their stage modules. |
 | `loaded/` | Held-receiver state stepping and disk-delay residual radiation. |
 | `strike.py` | Complete missing event speeds and contact times from the observation. |
@@ -38,7 +41,7 @@ flowchart TD
 - Plans are immutable records consumed by render; physics does not read evidence or extraction.
 - `compile_body_resonator` normalizes modes to unit modal mass and exposes per-event force pickups.
 - `compile_assembly` reduces an authored element/junction graph to one `ModalBank`. Kinematic junctions become constraint rows and spring, fluid (compliance and optional air inertia), support and contact junctions become energy blocks at compile time; the runtime bank has no edge dimension.
-- `ModalBank.radiation_gain` is one complex value per mode: its real part is the velocity-channel gain and its imaginary part the acceleration/omega channel. A plate element's `PlateAperture` supplies that value from a retarded Rayleigh integral; a non-plate element currently falls back to its diagonal radiation resistance.
+- `ModalBank.radiation_gain` is one complex value per mode: its real part is the velocity-channel gain and its imaginary part the acceleration/omega channel. Every aperture lives in `radiation.py`; a rectangular panel body and a graph plate element both take their gain from it, and the remaining families fall back to their diagonal radiation resistance.
 - The element vocabulary now includes a circular plate planform, a spherical-cap shell for bowls, solid bulk bases for blocks and spheres, thin rods and rectangular beams, thick plates for treads, a porous pad, a compliant layer and a clamped-free wall, plus open-cylinder shells, air volumes, open air columns and ducts. Line ports and `line_support` carry rail and edge bearings. Each is a reduced modal model, not a mesh. A cavity cross-section is an equivalent area and height, not an element kind.
 - The graph is the model interface for new scenes. A scene template chooses generic elements and calibration values; the framework compiler never reads a `shape` name and never imports a scene template.
 - Scene parity is measured on rendered pressure. A legacy `shape` scene moves to the graph only when its template passes the parity test; until then the legacy compiler remains the fallback.

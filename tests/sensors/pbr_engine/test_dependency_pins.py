@@ -36,7 +36,7 @@ def test_pyproject_declares_runtime_dependencies(package):
 
 def test_constraints_pin_acoustic_dependencies():
     pins = _pins()
-    assert pins["numpy"] == "2.5.3"
+    assert pins["numpy"] == "2.5.5"
     assert pins["scipy"] == "1.18.1"
     assert pins["soundfile"] == "0.14.0"
 
@@ -46,7 +46,7 @@ def test_golden_metadata_matches_declared_constants():
     pins = _pins()
     assert meta["numpy_version"] == pins["numpy"]
     assert meta["scipy_version"] == pins["scipy"]
-    assert meta["golden_version"] == "1"
+    assert meta["golden_version"] == "2"
     assert meta["atol"] == ATOL
     assert meta["rtol"] == RTOL
 

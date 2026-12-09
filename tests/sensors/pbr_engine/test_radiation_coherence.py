@@ -18,7 +18,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     compile_assembly,
     wall_scene,
 )
-from sensetwin.sensors.audio.pbr_engine.physics.graph.aperture import (
+from sensetwin.sensors.audio.pbr_engine.physics.radiation import (
     CircularPlateAperture,
     PlateAperture,
 )

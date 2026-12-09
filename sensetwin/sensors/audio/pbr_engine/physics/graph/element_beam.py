@@ -10,7 +10,7 @@ from ...material.si.catalog import resolve_si_material
 from ..modal.plate import _plate_scale
 from .model import ComponentModel
 from .spec import ElementSpec
-from .aperture import PlateAperture
+from ..radiation import PlateAperture
 
 _BENDING_ROOTS = {
     "clamped": np.array([4.730040744862704, 7.853204624095838,

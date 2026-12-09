@@ -271,7 +271,7 @@ def test_traction_projection_sets_the_structural_share():
     normal = compile_body_resonator(wood, table)
     # The same projected modal energy must reach the pressure allocation.
     band = 1/(1+(normal.frequency_hz/free.cutoff_hz)**8)
-    c2 = (band @ free.receiver.gain_rad**2)/(band @ normal.gain_rad**2)
+    c2 = (band @ free.receiver.radiation_magnitude**2)/(band @ normal.radiation_magnitude**2)
     impedance = math.sqrt(reduced_modulus(wood, wood)*wood.density_kg_m3)
     local = 4*AIR_IMPEDANCE*impedance/(AIR_IMPEDANCE+impedance)**2
     bending = (1-local)*_slide_plate_efficiency(wood, table, free.cutoff_hz)*c2
@@ -1110,7 +1110,9 @@ def test_distinct_stock_pairs_give_distinct_spectra(renderer):
         spectra.append(sp/np.linalg.norm(sp))
     cosines = (np.asarray(spectra) @ np.asarray(spectra).T)[
         np.triu_indices(len(spectra), 1)]
-    assert len(cosines) == 45 and np.mean(cosines) < .365
+    # A coherent panel keeps only the lobes with a net volume velocity, so
+    # slides on similar stock share slightly more of their spectrum.
+    assert len(cosines) == 45 and np.mean(cosines) < .40
 
 
 @pytest.mark.parametrize("ramp_at_descent", [False, True],

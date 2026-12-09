@@ -6,20 +6,29 @@ The engine's audible output is pinned as reference PCM, not as a hash. A hash of
 
 | Item | Location | Content |
 |---|---|---|
-| Golden buffers | `tests/sensors/pbr_engine/data/golden_v1.npz` | Ten canary renders as float32 PCM plus a JSON metadata block. |
+| Golden buffers | `tests/sensors/pbr_engine/data/golden_v2.npz` | Ten canary renders as float32 PCM plus a JSON metadata block. |
 | Comparator | `tests/sensors/pbr_engine/golden.py` | `GOLDEN_VERSION`, `ATOL = RTOL = 1e-6`, `render_canaries`, `compare`, `assert_matches`. |
 | Canary definitions | `tests/sensors/pbr_engine/fixtures.py` | `canary_observations()` and `golden_observations()` build the observations the buffers come from. |
 | Dependency pins | `sensetwin/sensors/audio/pbr_engine/constraints.txt` | Exact `numpy`, `scipy` and `soundfile` versions used to record the baseline. |
 
 Tolerance policy: the comparator checks `max |actual - want| <= atol + rtol * max |want|` for each buffer. A change beyond that tolerance is a physics change, not floating-point noise, so it must be explained before the baseline is re-recorded.
 
-The golden metadata records `numpy`, `scipy` and `golden_version`, so a mismatch reports which environment produced the file. `tests/sensors/pbr_engine/test_dependency_pins.py` checks that the declared pins, the golden metadata and the tolerance constants agree; it does not compare the running interpreter's `numpy`/`scipy` versions, because a patch release may still render within tolerance.
+The golden metadata records `numpy`, `scipy` and `golden_version`, so a mismatch reports which environment produced the file. `tests/sensors/pbr_engine/test_dependency_pins.py` checks that the declared pins, the golden metadata and the tolerance constants agree; it does not compare the running interpreter's `numpy`/`scipy` versions, because a patch release may still render within tolerance. `golden_v2` was recorded under `numpy 2.5.5`, so the pin moved to that patch release. The previous baseline was recorded under `2.5.3` and rendered bit-identically under both, so the pin tracks the recorder rather than a compatibility floor.
 
 ## Assembly graph and scene path
 
 The constrained-node-graph compiler is validated by analytic equivalence and property tests in `tests/sensors/pbr_engine/test_graph_*.py`, not by a new golden set. The sealed lid is compared with `_sealed_lid_modes`, the double panel with its two-degree-of-freedom formula, the guitar preset's lowest mode with the Helmholtz A0 limit, and the modal bank must satisfy port reciprocity and the radiation/damping bound. Re-recording the canaries is therefore not required for the graph path; the ten canaries remain the audible baseline for the legacy `shape` path.
 
-The first two migrated scenes are `flat_plate_scene` and `flat_table_scene`. Their tests keep the mass-normalized graph bank's frequencies and port normalization equal to the legacy bank, but the gain, RT60 and rendered-pressure comparisons against the legacy real bank are retired: a plate element now carries a coherent Rayleigh gain (see [complex radiation](physics/radiation.md)), which is a different radiation model from the legacy `sqrt(Z0 R/4π)` amplitude. The new gain is checked against the aperture itself, opposite-sign cancellation, the even-mode low-frequency limit and the complex readout. Both scene families cover steel and wood and all four legacy support boundaries. The ten golden canaries still exercise the legacy `shape` path, whose radiation is unchanged, so `golden_v1` remains the audible baseline; re-record it when the legacy path itself is migrated.
+The first two migrated scenes are `flat_plate_scene` and `flat_table_scene`. Their tests keep the mass-normalized graph bank's frequencies and port normalization equal to the legacy bank, but the gain, RT60 and rendered-pressure comparisons against the legacy real bank are retired: a plate element now carries a coherent Rayleigh gain (see [complex radiation](physics/radiation.md)), which is a different radiation model from the legacy `sqrt(Z0 R/4π)` amplitude. The new gain is checked against the aperture itself, opposite-sign cancellation, the even-mode low-frequency limit and the complex readout. Both scene families cover steel and wood and all four legacy support boundaries.
+
+The legacy `shape` path has since moved its rectangular panel bodies onto the same aperture, which is why the baseline is `golden_v2`. The change is deliberate and confined to panel radiation:
+
+- a `flat_plate`, `flat_table`, `isotropic_plate` or `orthotropic_plate` body now carries the retarded Rayleigh integral per mode instead of the area-efficiency sum \(\sigma(ka)\) over an effective radiating area;
+- the per-mode gain no longer includes the excitation partition weights, so a panel's radiation no longer depends on how many of its modes a strike excites;
+- the global pressure normalization was removed, so a panel is no longer scaled down by the summed radiated share; passivity now follows per mode because radiation only adds to the loss factor;
+- an antisymmetric panel mode now carries exactly zero gain on the panel axis, so it is absent from the rendered pressure instead of contributing a lobe-sized estimate.
+
+Three canaries changed (`slide_hit`, `slide_miss`, `tape`), all through the bench body those plans compile. The other canaries either have no panel body or do not render one. The migration also moved the peak pressure of panel-driven contacts, so four property bands in `test_physical_plan_gates.py` and `test_contact_audit.py` were re-centred on the new physics rather than on the old normalization. The peak of the pawl click moved from `0.36` to `0.63`, still inside its `0.30`–`0.65` band.
 
 The support and contact junctions are tested by property and limit cases in `test_graph_table_scene.py`: a stiff support converges to a `ground` constraint, a contact with explicit values is identical to a spring with those values, and a contact profile becomes stiffer with static load. Those tests check the junction algebra without adding a golden buffer.
 

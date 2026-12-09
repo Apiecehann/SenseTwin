@@ -16,7 +16,7 @@ from .element_plate import (
 from .model import ComponentModel
 from .plate_profile import PlateProfile
 from .spec import ElementSpec
-from .aperture import PlateAperture
+from ..radiation import PlateAperture
 
 _MIN_ETA = 1.0e-5
 

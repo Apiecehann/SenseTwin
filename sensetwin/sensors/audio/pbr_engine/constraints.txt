@@ -1,7 +1,7 @@
-# Exact pins for the acoustic regression baseline (tests/.../data/golden_v1.npz).
+# Exact pins for the acoustic regression baseline (tests/.../data/golden_v2.npz).
 # Recreate the baseline environment with:
 #   uv venv .venv-acoustic
 #   uv pip install -r sensetwin/sensors/audio/pbr_engine/constraints.txt
-numpy==2.5.3
+numpy==2.5.5
 scipy==1.18.1
 soundfile==0.14.0

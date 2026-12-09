@@ -289,8 +289,9 @@ def test_import_breadth_budget():
         "render.soft": 50,
         "extraction.granular.solver": 40,
         # The plan orchestrator reaches contact law, radiation and assembly
-        # steps; the split added two internal helper modules.
-        "physics.impact.plan": 40,
+        # steps. The size limit split the body radiator into radiation and
+        # structural-loss modules, which costs one more module here.
+        "physics.impact.plan": 42,
         "evidence.apply": 30,
     }
     observed = {module: _import_breadth(module) for module in budgets}
