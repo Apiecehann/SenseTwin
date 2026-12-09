@@ -8,6 +8,7 @@ import numpy as np
 
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
+from ..faces import piston
 from ..modal.shell import _shear_patch
 from .element_porous import _targets
 from .layer_profile import LayerProfile
@@ -148,6 +149,10 @@ def _build_compression(spec: ElementSpec, mat,
         labels=tuple("compression" for _ in range(count)),
         material=mat,
         total_mass_kg=mass,
+        faces=tuple(
+            piston((math.sqrt(area), math.sqrt(area))) for _ in range(count)
+        ),
+        modal_mass_kg=tuple(masses[index] for index in order),
     )
 
 
@@ -170,6 +175,8 @@ def _build_shear(spec: ElementSpec, mat,
         labels=("pad_shear",),
         material=mat,
         total_mass_kg=mass,
+        faces=(piston((math.sqrt(area), math.sqrt(area))),),
+        modal_mass_kg=(inertia,),
     )
 
 
@@ -182,21 +189,3 @@ def build_layer(spec: ElementSpec) -> ComponentModel:
     if spec.layer_basis == "shear":
         return _build_shear(spec, mat, profile)
     return _build_compression(spec, mat, profile)
-    length, width, thickness = spec.dims_m
-    mass = mat.density_kg_m3 * length * width * thickness
-    frequency, inertia, area = _shear_modes(mat, spec)
-    weight = _mode_weight(mat, spec, frequency, profile)
-    return ComponentModel(
-        element_id=spec.id,
-        kind="layer",
-        M=np.eye(1),
-        K=np.diag([(2.0 * PI * frequency) ** 2]),
-        damping_eta=np.asarray([_damping(mat, frequency, profile)]),
-        port_maps=_port_map(spec, profile, mass, weight),
-        radiation_resistance=np.asarray([
-            _radiation(mat, frequency, area, weight, inertia, profile)
-        ]),
-        labels=("pad_shear",),
-        material=mat,
-        total_mass_kg=mass,
-    )

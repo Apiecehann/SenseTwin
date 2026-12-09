@@ -85,4 +85,9 @@ def build_thick_plate(spec: ElementSpec) -> ComponentModel:
         material=mat,
         total_mass_kg=mass,
         aperture=aperture,
+        faces=tuple(
+            cosine_tread(length, width, int(index // 2 + 1))
+            for index in order
+        ),
+        modal_mass_kg=tuple(masses[index] for index in order),
     )

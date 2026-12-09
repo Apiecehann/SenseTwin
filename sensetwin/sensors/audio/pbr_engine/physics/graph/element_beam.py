@@ -100,4 +100,10 @@ def build_beam(spec: ElementSpec) -> ComponentModel:
         material=mat,
         total_mass_kg=mass,
         aperture=aperture,
+        faces=tuple(
+            beam((length, width, height), (int(index),), spec.boundary,
+                 spec.beam_basis)
+            for index in order
+        ),
+        modal_mass_kg=tuple(masses[index] for index in order),
     )

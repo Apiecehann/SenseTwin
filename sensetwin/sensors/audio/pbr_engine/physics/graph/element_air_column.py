@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI, RHO_AIR
+from ..faces import disk_piston
 from ..radiation import CircularPlateAperture
 from .model import ComponentModel
 from .spec import ElementSpec
@@ -55,4 +56,6 @@ def build_air_column(spec: ElementSpec) -> ComponentModel:
         material=None,
         total_mass_kg=RHO_AIR * area * length,
         aperture=_open_end_aperture(radius, frequency),
+        faces=(disk_piston(radius),),
+        modal_mass_kg=(_UNIT_MASS,),
     )

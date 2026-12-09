@@ -65,4 +65,5 @@ def build_duct(spec: ElementSpec) -> ComponentModel:
         material=None,
         total_mass_kg=RHO_AIR * area * length,
         aperture=_aperture(spec, length, width, height),
+        modal_mass_kg=(float(inertance),),
     )

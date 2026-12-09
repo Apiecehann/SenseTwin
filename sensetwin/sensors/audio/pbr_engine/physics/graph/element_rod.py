@@ -10,6 +10,7 @@ from ...material.si.catalog import resolve_si_material
 from ..modal.shapes import cosine_shape
 from .model import ComponentModel
 from .spec import ElementSpec
+from ..faces import cosine_rod, disk_pair
 from ..radiation import PlateAperture
 
 _BEND_ORDERS = np.arange(1, 5)
@@ -85,4 +86,11 @@ def build_rod(spec: ElementSpec) -> ComponentModel:
         material=mat,
         total_mass_kg=mass,
         aperture=aperture,
+        faces=tuple(
+            cosine_rod(length, diameter, int(index + 1))
+            if index < _BEND_ORDERS.size
+            else disk_pair(diameter / 2.0, length)
+            for index in order
+        ),
+        modal_mass_kg=tuple(masses[index] for index in order),
     )

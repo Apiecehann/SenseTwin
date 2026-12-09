@@ -7,6 +7,7 @@ import numpy as np
 
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
+from ..faces import piston
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -84,4 +85,8 @@ def build_porous(spec: ElementSpec) -> ComponentModel:
         labels=tuple("compression" for _ in range(count)),
         material=mat,
         total_mass_kg=mass,
+        faces=tuple(
+            piston((math.sqrt(area), math.sqrt(area))) for _ in range(count)
+        ),
+        modal_mass_kg=tuple(masses[index] for index in order),
     )

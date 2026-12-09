@@ -120,4 +120,8 @@ def build_circular_plate(spec: ElementSpec) -> ComponentModel:
         material=mat,
         total_mass_kg=mat.density_kg_m3 * PI * radius * radius * thickness,
         aperture=aperture,
+        faces=tuple(
+            disk(radius, index, spec.boundary) for index in range(count)
+        ),
+        modal_mass_kg=(mass,) * count,
     )

@@ -3,12 +3,25 @@
 A migrated family takes its mode set from the scene template and keeps its
 own drive, loss and pickup calibration in ``body_modes``. This module is the
 one place that turns a body's state into the scene layer's context and asks
-the ordered rule table whether the family has moved, so no body stage has to
-read a shape name or know which template builds it.
+the ordered rule table which template owns it, so no body stage has to read a
+shape name or know which template builds it.
 """
 from __future__ import annotations
 
+from typing import NamedTuple
+
 from ...core.constants import PI
+
+
+class SceneMode(NamedTuple):
+    """One compiled scene mode, in the coordinates a body row needs."""
+
+    element_id: str
+    label: str
+    hz: float
+    face: object
+    mass_kg: float
+    wavenumbers: tuple[float, float] | None
 
 
 def _context(state):
@@ -27,6 +40,13 @@ def _context(state):
     )
 
 
+def matched_rule(state):
+    """The bucket table's rule for this body."""
+    from ..graph import body_scene
+
+    return body_scene.match_rule(_context(state))
+
+
 def scene_assembly(state):
     """The compiled scene behind a migrated body, or None before migration.
 
@@ -40,6 +60,49 @@ def scene_assembly(state):
     if body_scene.match_rule(context).name not in body_scene.MIGRATED:
         return None
     return compile_assembly(body_scene.body_spec(context))
+
+
+def _mass_of(compiled, index: int, name: str) -> float:
+    masses = compiled.mode_mass_kg
+    if masses is None or index >= len(masses):
+        raise ValueError(f"scene mode {name!r} states no modal mass")
+    mass = float(masses[index])
+    if not mass > 0.0:
+        raise ValueError(f"scene mode {name!r} states no modal mass")
+    return mass
+
+
+def _split_label(name: str) -> tuple[str, str]:
+    """The element id and coordinate label of a compiled mode name."""
+    element, separator, label = name.partition(":")
+    if separator:
+        return element, label
+    return "", name
+
+
+def _record(compiled, index: int, name: str, hz: float) -> SceneMode:
+    faces = compiled.mode_faces
+    pairs = compiled.bank.plate_wavenumbers
+    element_id, label = _split_label(name)
+    face = faces[index] if index < len(faces) else None
+    pair = None if pairs is None else tuple(float(v) for v in pairs[index])
+    return SceneMode(
+        element_id, label, float(hz), face, _mass_of(compiled, index, name),
+        pair,
+    )
+
+
+def scene_records(state):
+    """The scene's modes, or None when the family has not migrated."""
+    compiled = scene_assembly(state)
+    if compiled is None:
+        return None
+    return tuple(
+        _record(compiled, index, name, hz)
+        for index, (name, hz) in enumerate(
+            zip(compiled.bank.labels, compiled.bank.frequency_hz)
+        )
+    )
 
 
 def plate_orders(compiled):

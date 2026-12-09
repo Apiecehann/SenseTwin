@@ -143,4 +143,5 @@ def build_calibrated_plate(mat, geom, rows, spec: ElementSpec,
         aperture=aperture,
         faces=faces,
         wavenumbers=_wavenumbers(geom, rows),
+        modal_mass_kg=tuple(mass for _, _, _, mass in rows),
     )

@@ -37,6 +37,11 @@ class ComponentModel:
     # (kx, ky) in rad/m per coordinate; None where a coordinate moves the
     # whole surface at once and therefore carries no bending wavenumber.
     wavenumbers: tuple[tuple[float, float] | None, ...] = ()
+    # The physical mass each generalized coordinate carries, in kg. The
+    # assembled bank is unit modal mass, so this is the only place a scene
+    # states what one mode weighs; a body adapter re-references its rows
+    # through it instead of recomputing a family's mass formula.
+    modal_mass_kg: tuple[float, ...] = ()
 
     def __post_init__(self) -> None:
         n = np.shape(self.M)[0]
@@ -71,6 +76,20 @@ class ComponentModel:
         if self.wavenumbers and len(self.wavenumbers) != n:
             raise ValueError(
                 "ComponentModel wavenumbers must match the coordinates"
+            )
+        if self.modal_mass_kg and len(self.modal_mass_kg) != n:
+            raise ValueError(
+                "ComponentModel modal_mass_kg must match the coordinates"
+            )
+        if self.modal_mass_kg and not np.all(
+                np.isfinite(self.modal_mass_kg)):
+            raise ValueError(
+                "ComponentModel modal_mass_kg must be finite"
+            )
+        if self.modal_mass_kg and np.any(
+                np.asarray(self.modal_mass_kg) <= 0.0):
+            raise ValueError(
+                "ComponentModel modal_mass_kg must be positive"
             )
         for port_id, mapping in self.port_maps.items():
             if np.ndim(mapping) != 2 or np.shape(mapping)[0] != n:

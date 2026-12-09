@@ -87,6 +87,7 @@ def build_shell(spec: ElementSpec) -> ComponentModel:
     sigma = ka * ka / (1.0 + ka * ka)
     port_maps = {port.id: _port_map(port, spec, ring_mass)
                  for port in spec.ports}
+    radius, height, _ = spec.dims_m
     return ComponentModel(
         element_id=spec.id,
         kind="shell",
@@ -99,4 +100,10 @@ def build_shell(spec: ElementSpec) -> ComponentModel:
         material=mat,
         total_mass_kg=geom.mass_kg,
         aperture=_aperture(spec, ring, axial, ring_mass),
+        faces=tuple(
+            wall(radius, height, (int(order), axial_family))
+            for axial_family in (0, 1)
+            for order in _ORDERS
+        ),
+        modal_mass_kg=(ring_mass,) * len(frequencies),
     )

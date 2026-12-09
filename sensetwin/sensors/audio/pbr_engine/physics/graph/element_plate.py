@@ -196,6 +196,7 @@ def _plain_plate(spec: ElementSpec, mat, geom, rows, face, faces):
         aperture=aperture,
         faces=faces,
         wavenumbers=_wavenumbers(geom, rows),
+        modal_mass_kg=tuple(mass for _, _, _, mass in rows),
     )
 
 

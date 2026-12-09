@@ -60,11 +60,21 @@ class BodyContext:
 
 @dataclass(frozen=True)
 class SceneRule:
-    """One shape bucket: what it accepts and which template builds it."""
+    """One shape bucket: what it accepts and which template builds it.
+
+    ``bench_coupled`` states that a body of this family borrows the table
+    object's modes when it rests on one. ``whole_bank`` states that the
+    scene's compiled bank is the body's final bank, because the family's
+    legacy compiler was itself a whole resonator rather than a row list.
+    Both are facts about the family, so the body can ask its matched rule
+    instead of reading a shape name.
+    """
 
     name: str
     accepts: Callable[[BodyContext], bool]
     build: Callable[[BodyContext], AssemblySpec]
+    bench_coupled: bool = False
+    whole_bank: bool = False
 
 
 def contact_points(geom, strike_points) -> tuple[tuple[float, ...], ...]:
@@ -142,7 +152,8 @@ RULES: tuple[SceneRule, ...] = (
     SceneRule("backed_rubber", _is_backed_rubber,
               builders.build_backed_rubber),
     SceneRule("porous", _is_porous, builders.build_porous),
-    SceneRule("solid_block", _of_shape("solid_block"), builders.build_block),
+    SceneRule("solid_block", _of_shape("solid_block"), builders.build_block,
+              bench_coupled=True),
     SceneRule("stair_tread", _of_shape("stair_tread"), builders.build_tread),
     SceneRule("wire_rack", _of_shape("wire_rack"),
               builders.build_wire_rack),
@@ -153,11 +164,13 @@ RULES: tuple[SceneRule, ...] = (
     SceneRule("open_cyl_vessel", _of_shape("open_cyl_vessel"),
               builders.build_vessel),
     SceneRule("thin_bowl_shell", _of_shape("thin_bowl_shell"),
-              builders.build_bowl),
+              builders.build_bowl, bench_coupled=True),
     SceneRule("solid_sphere", _of_shape("solid_sphere"),
-              builders.build_sphere),
-    SceneRule("rail_supported", _is_rail, builders.build_rail),
-    SceneRule("fixed_wall", _of_shape("fixed_wall"), builders.build_wall),
+              builders.build_sphere, bench_coupled=True),
+    SceneRule("rail_supported", _is_rail, builders.build_rail,
+              whole_bank=True),
+    SceneRule("fixed_wall", _of_shape("fixed_wall"), builders.build_wall,
+              whole_bank=True),
     SceneRule("flat_plate", _of_shape("flat_plate"), builders.build_plate),
     SceneRule("table", _of_shape(*_TABLE_SHAPES), builders.build_table),
 )

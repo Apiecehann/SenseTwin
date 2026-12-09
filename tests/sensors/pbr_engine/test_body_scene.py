@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from sensetwin.sensors.audio.pbr_engine.core.shapes import SHAPES
@@ -170,6 +171,27 @@ def test_the_migrated_set_names_only_rule_names():
 def test_the_plate_family_is_the_first_migrated_rule():
     """A migration is deliberate: this list changes with each family's commit."""
     assert MIGRATED == frozenset({"flat_plate"})
+
+
+def test_every_row_scene_states_a_face_and_a_mass():
+    """A row-calibrated family cannot leave the body a faceless mode."""
+    load = (_LOAD, resolve_si_material(_LOAD.material))
+    contexts = [_context(geom) for geom in _CASES.values()]
+    backed = _body(
+        "flat_plate", "silicone", (0.10, 0.10, 0.005),
+        wall=0.005, boundary="table_resting",
+    )
+    contexts.append(_context(backed, load=load))
+    for context in contexts:
+        rule = match_rule(context)
+        compiled = compile_assembly(rule.build(context))
+        assert compiled.mode_mass_kg is not None, rule.name
+        assert np.all(np.isfinite(compiled.mode_mass_kg)), rule.name
+        assert np.all(compiled.mode_mass_kg > 0.0), rule.name
+        if not rule.whole_bank:
+            assert all(face is not None for face in compiled.mode_faces), (
+                rule.name
+            )
 
 
 def test_contact_points_leave_as_plain_tuples():

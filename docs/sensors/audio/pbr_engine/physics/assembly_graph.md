@@ -134,6 +134,8 @@ A plate, wall, beam, rod, thick-plate, solid, shell, cap, open air column or nec
 
 A plate element also states the surface wavenumber each bending coordinate carries, and a rigid-body coordinate states the pair zero. The assembled bank carries those pairs when every mode names one, and `ModalBank.bending_modes` turns them into the mask a consumer asks for: bending means non-zero in both surface directions. A bank with no stated surface reports no bending mode, so a code path cannot mistake "this bank has no plate" for "this plate does not bend".
 
+Every element that feeds a body row list also states the face each coordinate moves and the physical mass it carries. An assembled mode inherits the face and mass of its dominant coordinate, so a compiled scene can hand a body adapter a mode record — frequency, surface, wavenumber and mass — without the adapter recomputing a family's own formulas. The bank itself keeps unit modal mass; the per-mode mass is metadata for a caller that re-references the mode into another convention. A whole-resonator family (the wall and the rail) states no per-mode faces because its compiled bank is the final answer and is never re-referenced.
+
 The compact-assembly approximation is the current validity boundary: panel apertures share the local one-metre microphone and do not model a cross-panel propagation delay. A scene that needs that delay must supply a receiver pose; the element vocabulary does not carry one yet. Inside one resolved surface the aperture includes the retarded phase across that surface, so lobe cancellation and the radiation efficiency of the modal shape are modeled.
 
 ## Presets and the guitar topology

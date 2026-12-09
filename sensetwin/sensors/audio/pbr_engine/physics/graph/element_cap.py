@@ -141,6 +141,12 @@ def build_cap(spec: ElementSpec) -> ComponentModel:
         port.id: _port_map(port, spec, masses)[order]
         for port in spec.ports
     }
+    radius, height, _ = spec.dims_m
+    faces = tuple(
+        cap(radius, height,
+            (int(shapes[index][0]), int(shapes[index][1] == "axial_shell")))
+        for index in order
+    )
     return ComponentModel(
         element_id=spec.id,
         kind="cap",
@@ -156,4 +162,6 @@ def build_cap(spec: ElementSpec) -> ComponentModel:
             spec, frequencies[order], masses[order],
             tuple(shapes[index] for index in order),
         ),
+        faces=faces,
+        modal_mass_kg=tuple(masses[index] for index in order),
     )

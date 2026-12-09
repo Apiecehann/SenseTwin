@@ -90,4 +90,5 @@ def build_wall(spec: ElementSpec) -> ComponentModel:
         material=mat,
         total_mass_kg=geom.mass_kg,
         aperture=PresetAperture(frequencies[order], canonical),
+        modal_mass_kg=(1.0,) * count,
     )

@@ -146,4 +146,9 @@ def with_rigid_body(spec, base: ComponentModel, dims, mass: float,
         ),
         faces=_rigid_faces(dims, receiver or ON_AXIS, back) + base.faces,
         wavenumbers=_rigid_wavenumbers(base),
+        modal_mass_kg=(
+            mass,
+            mass / TILT_MASS_SHARE,
+            mass / TILT_MASS_SHARE,
+        ) + (tuple(base.modal_mass_kg) or (1.0,) * count),
     )

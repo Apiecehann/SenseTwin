@@ -43,6 +43,7 @@ class CompiledAssembly:
     spec: AssemblySpec
     primary_material: SIMaterialPrior | None
     mode_faces: tuple[Face | None, ...] = ()
+    mode_mass_kg: np.ndarray | None = None
 
 
 def _offsets(components: list[ComponentModel]) -> dict[str, int]:
@@ -117,6 +118,20 @@ def _mode_faces(dominant) -> tuple[Face | None, ...]:
         component.faces[index] if 0 <= index < len(component.faces) else None
         for component, index in dominant
     )
+
+
+def _mode_mass(dominant) -> np.ndarray:
+    """The physical mass of each mode's dominant coordinate, in kg.
+
+    An element that states no mass leaves the bank's unit-modal-mass
+    convention in place; a row adapter that needs a physical mass then has
+    to reject the mode rather than invent one.
+    """
+    return np.asarray([
+        component.modal_mass_kg[index]
+        if 0 <= index < len(component.modal_mass_kg) else 1.0
+        for component, index in dominant
+    ], dtype=float)
 
 
 def _stated_pair(component, index: int):
@@ -237,6 +252,7 @@ def _compile(spec: AssemblySpec) -> CompiledAssembly:
     dominant = _dominant(components, offsets, vectors)
     labels = _labels(dominant)
     faces = _mode_faces(dominant)
+    mass = _mode_mass(dominant)
     bank = ModalBank(frequencies, rt60, np.ones_like(frequencies), gain,
                      pickups, labels, eta,
                      plate_wavenumbers=_mode_wavenumbers(dominant))
@@ -246,4 +262,4 @@ def _compile(spec: AssemblySpec) -> CompiledAssembly:
     diagnostics = _diagnostics(spec, reduction, modes, int(np.sum(keep)),
                                frequencies)
     return CompiledAssembly(bank, port_rows, diagnostics, spec, material,
-                            faces)
+                            faces, mass)

@@ -7,21 +7,44 @@ import numpy as np
 
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
-from ..modal.plate import _block_frequencies
+from ..faces import Face, aperture as face_aperture
+from ..faces import block, disk_piston, piston, piston_pair, sphere, torsion
+from ..modal.plate import _block_mode_specs
 from .model import ComponentModel
 from .spec import ElementSpec
-from ..faces import aperture as face_aperture
-from ..faces import disk_piston, piston
 
 _MIN_ETA = 1.0e-5
 _SPHERE_ORDERS = np.arange(2, 6)
 
 
+def _block_face(lengths, label: str, spec) -> Face:
+    """The face a block bulk mode actually moves."""
+    if label == "axial":
+        axis = spec[0]
+        others = [value for value in range(3) if value != axis]
+        # A free-free stretch moves both ends outward, so both end faces
+        # radiate and the separation sets their retarded phase.
+        return piston_pair(
+            (lengths[others[0]], lengths[others[1]]), lengths[axis]
+        )
+    if label == "torsion":
+        return torsion((lengths[0], lengths[1], lengths[2]), spec[0])
+    if label == "bend":
+        axis, polarization, order = spec
+        third = 3 - axis - polarization
+        return block((lengths[axis], lengths[third]), "bend", (order,))
+    return block((lengths[0], lengths[1]), "bend", (spec[0],))
+
+
 def _block_families(mat, dims):
-    modes = _block_frequencies(mat, dims)
-    frequencies = np.asarray([hz for _, hz in modes], dtype=float)
-    labels = tuple(label for label, _ in modes)
-    return frequencies, labels
+    lengths = np.sort(dims)[::-1]
+    modes = _block_mode_specs(mat, dims)
+    frequencies = np.asarray([hz for _, hz, _ in modes], dtype=float)
+    labels = tuple(label for label, _, _ in modes)
+    faces = tuple(
+        _block_face(lengths, label, spec) for label, _, spec in modes
+    )
+    return frequencies, labels, faces
 
 
 def _sphere_families(mat, radius):
@@ -29,7 +52,11 @@ def _sphere_families(mat, radius):
     frequencies = (shear * np.sqrt((_SPHERE_ORDERS - 1)
                                    * (_SPHERE_ORDERS + 2))
                    / (2.0 * PI * radius))
-    return frequencies, tuple("spheroidal" for _ in _SPHERE_ORDERS)
+    labels = tuple("spheroidal" for _ in _SPHERE_ORDERS)
+    faces = tuple(
+        sphere(radius, (int(order),)) for order in _SPHERE_ORDERS
+    )
+    return frequencies, labels, faces
 
 
 def _mass(mat, spec: ElementSpec) -> float:
@@ -67,9 +94,9 @@ def build_solid(spec: ElementSpec) -> ComponentModel:
     """Compile a solid body into its bulk mode coordinates."""
     mat = resolve_si_material(spec.material)
     if spec.solid_basis == "sphere":
-        frequencies, labels = _sphere_families(mat, spec.dims_m[0])
+        frequencies, labels, faces = _sphere_families(mat, spec.dims_m[0])
     else:
-        frequencies, labels = _block_families(mat, spec.dims_m)
+        frequencies, labels, faces = _block_families(mat, spec.dims_m)
     mass = _mass(mat, spec)
     masses = np.full(frequencies.size, mass / 2.0)
     damping = _damping(mat, frequencies)
@@ -97,4 +124,6 @@ def build_solid(spec: ElementSpec) -> ComponentModel:
         material=mat,
         total_mass_kg=mass,
         aperture=face_aperture(face, rows),
+        faces=tuple(faces[index] for index in order),
+        modal_mass_kg=tuple(masses[index] for index in order),
     )
