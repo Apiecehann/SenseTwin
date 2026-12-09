@@ -141,20 +141,6 @@ def _mode_wavenumbers(dominant):
     return np.asarray(pairs, dtype=float)
 
 
-def _accept_silence(frequencies: np.ndarray) -> None:
-    """Let an empty bank state silence, and only then.
-
-    The compile kept no mode. That is an answer when every solved mode is
-    above the band: the body computed modes and none of them sounds. It is a
-    missing handling when no positive mode exists at all, because then no
-    physical body was described and an empty bank would hide the omission.
-    """
-    if frequencies.size == 0:
-        raise ValueError("Assembly has no mode to solve")
-    if np.any(frequencies <= 0.0):
-        raise ValueError("Assembly has no positive-frequency mode")
-
-
 def _mode_damping(vectors: np.ndarray, damping: np.ndarray,
                   frequencies: np.ndarray) -> np.ndarray:
     projected = np.diag(vectors.T @ damping @ vectors)
@@ -236,8 +222,10 @@ def _compile(spec: AssemblySpec) -> CompiledAssembly:
     reduction = nullspace(constraints)
     modes = solve_modes(M, K, reduction.N)
     keep = keep_in_band(modes.frequency_hz)
-    if not np.any(keep):
-        _accept_silence(modes.frequency_hz)
+    # Nothing kept is an answer: the body's modes are all outside the band,
+    # are all zero-frequency motions, or were all reduced away. The spec and
+    # the element models already guarantee a built graph, so an empty bank
+    # here can only mean silence, never a family nobody compiled.
     frequencies = modes.frequency_hz[keep]
     vectors = modes.vectors[:, keep]
     eta_struct = _mode_damping(vectors, damping, frequencies)

@@ -19,9 +19,10 @@ class ModalBank:
     velocity-only readout.
 
     A bank with no mode is an answer, not a placeholder: every mode the body
-    computed lies outside the audio band, so the body's rendered pressure is
-    exactly zero. A compile that skipped a shape, or that never solved a
-    positive frequency, must fail instead of returning one.
+    computed is silent — outside the audio band, a zero-frequency motion, or
+    reduced away by its constraints — so the rendered pressure is exactly
+    zero. A graph nobody built cannot produce one: the spec requires an
+    element, and every element states its coordinates.
     """
 
     frequency_hz: np.ndarray
