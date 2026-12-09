@@ -7,10 +7,10 @@ import numpy as np
 
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
-from ..modal.plate import cosine_shape
+from ..faces import aperture as face_aperture
+from ..faces import cosine_tread
 from .model import ComponentModel
 from .spec import ElementSpec
-from ..radiation import PlateAperture
 
 _ORDERS = np.arange(1, 5)
 _MIN_ETA = 1.0e-5
@@ -66,19 +66,9 @@ def build_thick_plate(spec: ElementSpec) -> ComponentModel:
     mapping = np.ones((frequencies.size, 1)) / np.sqrt(masses)[:, None]
     maps = {port.id: mapping[order] for port in spec.ports}
 
-    def shape(points, mode_order, _):
-        x = points[:, 0] + length / 2.0
-        return cosine_shape(int(mode_order), x, length)
-
-    rows = [
-        (int(index // 2 + 1), 0, float(frequencies[index]),
-         float(masses[index]))
-        for index in order
-    ]
-    aperture = PlateAperture(
-        (length, width, thickness), rows,
-        lambda points, m, n: shape(points, m, n),
-    )
+    rows = [((int(index//2 + 1),), float(frequencies[index]),
+             float(masses[index])) for index in order]
+    aperture = face_aperture(cosine_tread(length, width), rows)
     return ComponentModel(
         element_id=spec.id,
         kind="thick_plate",

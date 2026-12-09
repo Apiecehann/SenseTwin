@@ -10,10 +10,10 @@ from ...core.constants import (
     AIR_IMPEDANCE,
     AUDIO_BAND_HZ,
     PI,
-    RHO_AIR,
 )
 from ..bank import ModalBank
 from ..body import compile_body_resonator
+from ..faces import aperture, disk_piston
 from ..modal.plate import _plate_scale
 from .fields import _slide_plate_efficiency
 
@@ -37,11 +37,14 @@ def _contact_compliance_bank(state):
     eta += (state.contact_kd or 0.0) / (state.geom_a.mass_kg * omega)
     if not (0 < hz < AUDIO_BAND_HZ and 0 < eta < 2):
         return state.slider
+    mass = state.geom_a.mass_kg
+    radius = math.sqrt(state.geom_a.area_m2 / PI)
+    gain = aperture(disk_piston(radius), [((), hz, mass)]).gain_modal()
     return ModalBank(
         np.array([hz]),
         np.array([math.log(1000) / (PI * hz * eta)]),
-        np.array([state.geom_a.mass_kg]),
-        np.array([RHO_AIR * state.geom_a.area_m2 * hz]),
+        np.array([mass]),
+        gain * math.sqrt(mass),
         np.ones((1, 1)),
         ("contact_compliance",),
         np.array([eta]),

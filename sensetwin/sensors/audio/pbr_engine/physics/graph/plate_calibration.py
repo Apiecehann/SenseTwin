@@ -6,8 +6,9 @@ import math
 import numpy as np
 
 from ...core.constants import PI
-from ..modal.plate import _plate_area_mean, _plate_phi
-from ..radiation import PlateAperture
+from ..faces import aperture as face_aperture
+from ..faces import panel
+from ..modal.plate import _plate_area_mean, _plate_is_clamped, _plate_phi
 from .element_plate import (
     _radiation,
     _ring_points,
@@ -126,10 +127,10 @@ def build_calibrated_plate(mat, geom, rows, spec: ElementSpec,
         for port in spec.ports
     }
     frequencies = np.asarray([hz for _, _, hz, _ in rows])
-    aperture = PlateAperture(
-        geom.dims_m, rows,
-        lambda points, m, n: _plate_phi(geom, points, m, n),
-    )
+    boundary = "clamped" if _plate_is_clamped(geom) else "supported"
+    face = panel(geom.dims_m, (), boundary)
+    aperture = face_aperture(
+        face, [((m, n), hz, mass) for m, n, hz, mass in rows])
     return ComponentModel(
         element_id=spec.id,
         kind="plate",

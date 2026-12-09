@@ -7,10 +7,12 @@ import numpy as np
 
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
-from ..modal.plate import DISK_ROOTS, _plate_scale, disk_shape
+from ..faces import aperture as face_aperture
+from ..faces import disk
+from ..modal.plate import _plate_scale
+from ..modal.shapes import DISK_ROOTS, disk_shape
 from .model import ComponentModel
 from .spec import ElementSpec
-from ..radiation import CircularPlateAperture
 
 _AREA_MEANS = {
     "simply_supported": (0.5, -1.0 / 6.0),
@@ -101,11 +103,9 @@ def build_circular_plate(spec: ElementSpec) -> ComponentModel:
         )
         for port in spec.ports
     }
-    aperture = CircularPlateAperture(
-        radius,
-        tuple((float(hz), float(mass)) for hz in frequencies),
-        lambda index, ratio: disk_shape(index, ratio, spec.boundary),
-    )
+    rows = [((index,), float(frequency), float(mass))
+            for index, frequency in enumerate(frequencies)]
+    aperture = face_aperture(disk(radius, spec.boundary), rows)
     return ComponentModel(
         element_id=spec.id,
         kind="plate",

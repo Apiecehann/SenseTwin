@@ -6,87 +6,23 @@ import numpy as np
 from ...core.constants import AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR, PI, RHO_AIR
 from ...core.shapes import SHELLS
 from ..bank import ModalBank
-
-# One mode-shape vocabulary: a graph element and the legacy body compiler
-# describe the same radiating face with these functions.
-BENDING_ROOTS = {
-    "clamped": np.array([4.730040744862704, 7.853204624095838,
-                         10.995607838001671]),
-    "free": np.array([4.730040744862704, 7.853204624095838,
-                      10.995607838001671]),
-    "simply_supported": np.array([PI, 2.0 * PI, 3.0 * PI]),
-}
-AXIAL_FACTOR = {"clamped": 4.0, "free": 2.0, "simply_supported": 2.0}
-DISK_ROOTS = {
-    "simply_supported": (4.98, 13.94),
-    "clamped": (10.22, 21.26),
-}
+from ..radiation import PlateAperture
+from .shapes import clamped_free_shape, plate_shape
 
 
-def _clamped_shape(x: float, beta: float) -> float:
-    b = beta * x
-    denominator = math.sinh(beta) - math.sin(beta)
-    if abs(denominator) < 1.0e-12:
-        return math.sin(PI * x)
-    sigma = (math.cosh(beta) - math.cos(beta)) / denominator
-    return (math.cosh(b) - math.cos(b)
-            - sigma * (math.sinh(b) - math.sin(b)))
 
+def _cantilever_gain(span, width, gauge, hz, roots):
+    """One-metre complex gain per unit tip velocity."""
+    tip = np.asarray([clamped_free_shape(1.0, root) for root in roots])
+    rows = [(index, 0, float(hz[index]), 1.0)
+            for index in range(len(hz))]
 
-def _axial_clamped(x: float) -> float:
-    return math.sin(PI * x / 2.0)
+    def shape(points, index, _):
+        u = np.clip(0.5 + points[:, 0] / span, 0.0, 1.0)
+        return np.asarray([clamped_free_shape(float(value), roots[index])
+                           for value in u]) / tip[index]
 
-
-def _axial_free(x: float) -> float:
-    return math.cos(PI * x)
-
-
-AXIAL_SHAPES = {
-    "clamped": _axial_clamped,
-    "free": _axial_free,
-    "simply_supported": _axial_free,
-}
-
-
-def _bending_shape(x: float, boundary: str, order: int) -> float:
-    if boundary == "clamped":
-        return _clamped_shape(x, BENDING_ROOTS[boundary][order])
-    return math.sin((order + 1) * PI * x)
-
-
-def beam_shape(x: float, boundary: str, basis: str, order: int) -> float:
-    """Bending or axial displacement at a normalized beam position."""
-    if basis == "axial":
-        return AXIAL_SHAPES[boundary](x)
-    return _bending_shape(x, boundary, order)
-
-
-def _clamped_disk(index: int, x: float) -> float:
-    base = (1.0 - x * x) ** 2
-    return base if index == 0 else base * (1.0 - 4.0 * x * x)
-
-
-def _simply_disk(index: int, x: float) -> float:
-    if index == 0:
-        return 1.0 - x * x
-    return 1.0 - 5.0 * x * x + 4.0 * x ** 4
-
-
-_DISK_SHAPES = {
-    "clamped": _clamped_disk,
-    "simply_supported": _simply_disk,
-}
-
-
-def disk_shape(index: int, radius_ratio: float, boundary: str) -> float:
-    """Simply supported or clamped circular-plate radial shape."""
-    x = min(max(radius_ratio, 0.0), 1.0)
-    return _DISK_SHAPES[boundary](index, x)
-
-
-def cosine_shape(order: int, position, span: float):
-    """Half-wave envelope of a free-ended or tread-like member."""
-    return np.cos((order + 0.5) * PI * position / span)
+    return PlateAperture((span, width, gauge), rows, shape).gain_modal()
 
 
 def cantilever_bank(material, dimensions, span, mass, dashpot):
@@ -107,14 +43,14 @@ def cantilever_bank(material, dimensions, span, mass, dashpot):
     for _ in range(6):
         beta -= (np.cos(beta)+1/np.cosh(beta))/(-np.sin(beta)-np.tanh(beta)/np.cosh(beta))
     hz = beta**2*material.wave_speed_m_s*gauge/(2*PI*math.sqrt(12)*span**2)
-    hz = hz[hz < AUDIO_BAND_HZ]
+    keep = hz < AUDIO_BAND_HZ
+    hz, roots = hz[keep], beta[keep]
     inertia = np.full(len(hz),material.density_kg_m3*span*width*gauge/4)
-    area = span*width/(2*np.arange(len(hz))+1)
-    ka = 2*PI*hz*np.sqrt(area/PI)/C_AIR
-    resistance = AIR_IMPEDANCE*area*ka**2/(1+ka**2)
+    gain = _cantilever_gain(span, width, gauge, hz, roots)
+    resistance = 4*PI*np.abs(gain)**2/AIR_IMPEDANCE
     loss = material.loss_factor_eta+(resistance+(dashpot or 0.))/(2*PI*hz*inertia)
     # Modes are normalized to unit tip displacement (M_j = M/4), so generalized tip force is F_j = F.
-    return ModalBank(hz,np.log(1000)/(PI*hz*loss),inertia,np.sqrt(resistance*AIR_IMPEDANCE/(4*PI)),
+    return ModalBank(hz,np.log(1000)/(PI*hz*loss),inertia,gain,
                      np.ones((1,len(hz))),("bending",)*len(hz),loss)
 
 def _wood_axes(mat):
@@ -269,12 +205,8 @@ def _loaded_cushion_modes(mat, geom, load, load_mat):
     return np.sqrt(stiffness/areal_mass)/(2*PI), areal_mass*area
 
 def _plate_phi(geom, points, m, n):
-    # Evaluate actual boundary coordinates on [0, 1] so supported/clamped edges vanish identically.
-    uv = np.clip(.5 + points[:, :2]/np.asarray(geom.dims_m[:2]), 0., 1.)
-    if _plate_is_clamped(geom):
-        return (np.sin(PI*uv[:, 0])*np.sin(m*PI*uv[:, 0])
-                * np.sin(PI*uv[:, 1])*np.sin(n*PI*uv[:, 1]))
-    return np.sin(m*PI*uv[:, 0])*np.sin(n*PI*uv[:, 1])
+    """Evaluate the panel shape on the body's boundary coordinates."""
+    return plate_shape(geom.dims_m, _plate_is_clamped(geom), points, m, n)
 
 def _table_modes(mat, geom, max_modes: int = 12):
     # Enumerate a rotation-invariant symmetric index set, sort by frequency,

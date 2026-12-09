@@ -286,7 +286,10 @@ def _import_breadth(module):
 
 def test_import_breadth_budget():
     budgets = {
-        "render.soft": 50,
+        # The shared face vocabulary and its shape module are reachable
+        # through the slide package, which the soft kernels import for
+        # panel_radiation.
+        "render.soft": 52,
         "extraction.granular.solver": 40,
         # The plan orchestrator reaches contact law, radiation and assembly
         # steps. The size limit split the body radiator into radiation and

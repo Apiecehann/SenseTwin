@@ -9,9 +9,12 @@ from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
 from ...material.si.prior import SIMaterialPrior
 from ..bodies import BodyGeometrySpec
+from ..faces import aperture as face_aperture
+from ..faces import panel
 from ..modal.plate import (
     _plate_area_mean,
     _plate_f,
+    _plate_is_clamped,
     _plate_modal_mass,
     _plate_phi,
     _table_modes,
@@ -19,7 +22,6 @@ from ..modal.plate import (
 from .model import ComponentModel
 from .spec import ElementSpec
 from .element_circular_plate import build_circular_plate
-from ..radiation import PlateAperture
 
 _SUPPORT = {
     "clamped": "edge_clamped",
@@ -164,10 +166,10 @@ def build_plate(spec: ElementSpec) -> ComponentModel:
     port_maps = {
         port.id: _port_map(port, geom, rows) for port in spec.ports
     }
-    aperture = PlateAperture(
-        geom.dims_m, rows,
-        lambda points, m, n: _plate_phi(geom, points, m, n),
-    )
+    boundary = "clamped" if _plate_is_clamped(geom) else "supported"
+    face = panel(geom.dims_m, (), boundary)
+    aperture = face_aperture(
+        face, [((m, n), hz, mass) for m, n, hz, mass in rows])
     return ComponentModel(
         element_id=spec.id,
         kind="plate",

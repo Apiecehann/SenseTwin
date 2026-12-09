@@ -27,9 +27,10 @@ flowchart TD
 |---|---|
 | `bodies.py` | `BodyGeometrySpec` and material binding for a body. |
 | `bank.py` | `ModalBank` and its damping-load update. |
-| `radiation.py` | The coherent Rayleigh apertures: rectangular plate, circular plate, cylinder wall, spherical cap, tube mouths and preset gain, with the surface quadrature each one needs. Both compilers read this module, so a radiating surface is described once. |
+| `radiation.py` | The coherent Rayleigh apertures: rectangular plate (with an optional off-axis receiver), circular plate, cylinder wall, spherical cap, tube mouths and preset gain, with the surface quadrature each one needs. |
+| `faces.py` | The radiating-face vocabulary: a face's kind, geometry, receiver and mode index, and the one aperture it builds. Both compilers read it, so a radiating surface is described once. |
 | `contact.py` | The pair-level contact law: Hertz coefficient, Hunt–Crossley coefficient and elastic contact time for two materials and bodies. |
-| `modal/` | Kirchhoff plate and shell eigenmodes, the mode-shape vocabulary both compilers radiate (panel, beam, disk, one-dimensional cosine, shell lobe), the Ritz wall and orthotropic rail models, rail aperture radiation and support coupling, plus the weighted quadrature helper. |
+| `modal/` | Kirchhoff plate and shell eigenmodes, the mode-shape vocabulary in `shapes.py` that both compilers radiate (panel, beam, disk, one-dimensional cosine, shell lobe), the Ritz wall and orthotropic rail models, rail aperture radiation and support coupling, plus the weighted quadrature helper. |
 | `body/` | Body resonator compilation: geometry stages, mode families, structural loss and radiation resistance. A rectangular panel body takes its complex gain from `radiation.py`. |
 | `graph/` | The framework vocabulary and compiler (element models, junction assembly, constraint reduction, assembled damping/radiation) plus scene templates that calibrate a generic graph to a legacy object. `graph/assemble.py` sums the elements' complex modal gains. Plate and contact calibration profiles are scene data; the compiler never reads an object name. |
 | `impact/`, `slide/` | Per-event contact law resolution, volume radiator terms, mode banks, assembled plans and their stage modules. |

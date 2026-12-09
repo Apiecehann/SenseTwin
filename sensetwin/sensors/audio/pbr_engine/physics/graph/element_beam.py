@@ -7,15 +7,12 @@ import numpy as np
 
 from ...core.constants import AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
-from ..modal.plate import (
-    AXIAL_FACTOR,
-    BENDING_ROOTS,
-    _plate_scale,
-    beam_shape,
-)
+from ..faces import aperture as face_aperture
+from ..faces import beam
+from ..modal.plate import _plate_scale
+from ..modal.shapes import AXIAL_FACTOR, BENDING_ROOTS, beam_shape
 from .model import ComponentModel
 from .spec import ElementSpec
-from ..radiation import PlateAperture
 
 _CLAMPED_BEND_LOSS = 0.04
 _MIN_ETA = 1.0e-5
@@ -83,24 +80,11 @@ def build_beam(spec: ElementSpec) -> ComponentModel:
         for port in spec.ports
     }
     area = 2.0 * (width + height) * length
-    rows = [
-        (int(index), 0, float(frequencies[index]),
-         float(masses[index]))
-        for index in order
-    ]
-
-    def shape(points, mode_index, _):
-        x = np.clip(points[:, 0] / length, 0.0, 1.0)
-        return np.asarray([
-            beam_shape(float(value), spec.boundary, spec.beam_basis,
-                       mode_index)
-            for value in x
-        ])
-
-    aperture = PlateAperture(
-        (length, width, height), rows,
-        lambda points, m, n: shape(points, m, n),
-    )
+    rows = [((int(index),), float(frequencies[index]),
+             float(masses[index])) for index in order]
+    face = beam((length, width, height), (), spec.boundary,
+                spec.beam_basis)
+    aperture = face_aperture(face, rows)
     return ComponentModel(
         element_id=spec.id,
         kind="beam",

@@ -7,7 +7,7 @@ import numpy as np
 
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
-from ..modal.plate import cosine_shape
+from ..modal.shapes import cosine_shape
 from .model import ComponentModel
 from .spec import ElementSpec
 from ..radiation import PlateAperture
@@ -60,7 +60,9 @@ def build_rod(spec: ElementSpec) -> ComponentModel:
     ]
 
     def shape(points, mode_index, _):
-        x = np.clip(points[:, 0] / length, 0.0, 1.0)
+        # The aperture grid is centred on the rod, so the normalized position
+        # is 1/2 + x/L rather than a clipped x/L.
+        x = np.clip(0.5 + points[:, 0] / length, 0.0, 1.0)
         if mode_index < _BEND_ORDERS.size:
             return cosine_shape(int(mode_index), x, 1.0)
         return np.cos(PI * x)

@@ -14,6 +14,9 @@ def _quadrature_order(span_m: float, max_hz: float) -> int:
     return int(min(64, max(12, math.ceil(k_span / PI) + 8)))
 
 
+_ON_AXIS = np.array([0.0, 0.0, 1.0])
+
+
 class PlateAperture:
     """One rectangular plate's modes projected to a one-metre microphone.
 
@@ -22,14 +25,28 @@ class PlateAperture:
     modal frequency. ``phi_i`` is the mass-normalized mode shape, so ``g_i``
     is the complex pressure per unit modal velocity. The common 90-degree
     far-field phase is dropped, matching the engine's velocity convention.
+
+    The receiver defaults to one metre along the plate normal. A face whose
+    symmetric modes must not cancel moves it off axis, which is why the
+    distance is measured from the receiver rather than from ``(0, 0, 1)``.
     """
 
-    def __init__(self, dims_m, rows, shape, normal_sign: float = 1.0):
+    def __init__(self, dims_m, rows, shape, normal_sign: float = 1.0,
+                 receiver=(0.0, 0.0, 1.0)):
         self.dims_m = tuple(float(value) for value in dims_m)
         self.rows = tuple(rows)
         self.shape = shape
         self.normal_sign = float(normal_sign)
+        self.receiver = np.asarray(receiver, dtype=float)
         self._grid = self._make_grid()
+
+    def _distance(self, points):
+        """Distance from the receiver to every surface point."""
+        if np.array_equal(self.receiver, _ON_AXIS):
+            # Keep the on-axis expression exact for the existing scenes.
+            return np.sqrt(1.0 + points[:, 0] ** 2 + points[:, 1] ** 2)
+        offset = points - self.receiver
+        return np.sqrt(np.sum(offset * offset, axis=1))
 
     def _make_grid(self):
         span = max(self.dims_m[0], self.dims_m[1])
@@ -47,8 +64,7 @@ class PlateAperture:
             yy.ravel(),
             np.zeros(xx.size),
         ))
-        distance = np.sqrt(1.0 + xx.ravel() ** 2 + yy.ravel() ** 2)
-        return points, area_weight, distance
+        return points, area_weight, self._distance(points)
 
     def gain_at(self, frequency_hz: float) -> np.ndarray:
         """Complex gain of every coordinate at one frequency."""

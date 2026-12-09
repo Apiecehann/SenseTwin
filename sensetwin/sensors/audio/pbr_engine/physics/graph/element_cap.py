@@ -8,9 +8,10 @@ import numpy as np
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
 from ..bodies import BodyGeometrySpec
+from ..faces import aperture, cap
 from ..modal.plate import _plate_scale
-from ..modal.shell import _shell_modes, shell_lobe
-from ..radiation import SurfaceAperture, spherical_cap_surface
+from ..modal.shell import _shell_modes
+from ..radiation import SurfaceAperture
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -107,22 +108,11 @@ def _aperture(spec: ElementSpec, frequencies: np.ndarray,
               masses: np.ndarray, shapes: tuple) -> SurfaceAperture:
     """Project the cap's three mode families onto its curved surface."""
     radius, height, _ = spec.dims_m
-    mid = math.atan(height / radius)
-    # The cap is listened to off its axis: every ring lobe cancels exactly on
-    # the axis, so an axial receiver would silence all but the breathing mode.
-    receiver = (math.sin(mid), 0.0, 0.5 * height - math.cos(mid))
-    nodes, weights = spherical_cap_surface(
-        radius, height, float(np.max(frequencies))
-    )
-
-    def shape(index: int, points: np.ndarray) -> np.ndarray:
-        order, family = shapes[index]
-        if family == "axisymmetric":
-            return np.ones(len(points), dtype=float)
-        return shell_lobe(order, family == "axial_shell", height, points)
-
-    rows = [(float(f), float(m)) for f, m in zip(frequencies, masses)]
-    return SurfaceAperture(nodes, weights, rows, shape, receiver=receiver)
+    rows = [((int(order), int(family == "axial_shell")),
+             float(frequency), float(mass))
+            for (order, family), frequency, mass
+            in zip(shapes, frequencies, masses)]
+    return aperture(cap(radius, height), rows)
 
 
 _PORT_MAPS = {"point": _point_map, "ring": _ring_map}
