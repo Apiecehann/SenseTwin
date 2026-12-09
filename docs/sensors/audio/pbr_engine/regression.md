@@ -25,7 +25,13 @@ The support and contact junctions are tested by property and limit cases in `tes
 
 The closed-box prototype in `test_graph_box_scene.py` checks six-panel topology, cavity/spectrum coupling, the fluid inertance against a two-panel formula, passivity, finite rendered pressure, edge-loss decay, and that its physical area ports and radiation are not rescaled by the legacy single-plate pressure calibration. It is not a legacy parity gate; `closed_hollow_box` remains on the legacy path.
 
-The open-vessel prototype in `test_graph_vessel_scene.py` checks wall/floor/air topology, the circular floor mode against the simply supported circular-plate eigenvalue, the air-glue constraint removing one cavity coordinate, passivity, finite rendered pressure and port reciprocity. It is likewise a graph-native object, not a legacy `open_cyl_vessel` parity gate.
+The open-vessel prototype in `test_graph_vessel_scene.py` checks wall/floor/air topology, the circular floor mode against the simply supported circular-plate eigenvalue, the air-glue constraint removing one cavity coordinate, the open air-column frequency, the wall-junction quarter wave, passivity, finite rendered pressure and port reciprocity. It is a graph-native object with mode parity, not a legacy `open_cyl_vessel` rendered-pressure gate.
+
+The closed hollow-box scene in `test_graph_hollow_box_scene.py` reuses the box panels, adds a clamped lid over an air volume and two frame beams. It checks the lid/cavity modes against `_sealed_lid_modes`, the frame frequencies against the legacy beam formula, the contact port, passivity and finite rendered pressure; it does not claim rendered-pressure parity.
+
+The rail scene in `test_graph_rail_scene.py` checks two line ports, a line support that raises the free-plate frequencies, passivity and finite rendered pressure. It is graph-native and excludes the baseplate and bench.
+
+The backed-rubber and loaded-porous scenes are full parity gates: `test_graph_backed_rubber_scene.py` and `test_graph_loaded_porous_scene.py` compare the mass-normalized bank (frequencies, RT60, scaled gains and pickups, loss factors) and the rendered modal pressure against the legacy branches.
 
 ## Running the checks
 
