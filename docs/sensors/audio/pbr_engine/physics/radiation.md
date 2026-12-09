@@ -37,6 +37,8 @@ g_i(\omega)=\rho_0 f\int_S \phi_i(\mathbf{x})\,
 
 The integral is evaluated on an adaptive Gauss–Legendre grid whose order follows \(k\) times the surface span. The common 90-degree far-field phase is dropped, so a compact source stays in phase with the velocity readout; the propagation phase across the surface is what makes the gain complex. The integral replaces the scalar \(\sigma(ka)\) amplitude, so a mode whose net volume velocity cancels radiates far less than an independent-lobe estimate.
 
+The same integral over a curved surface describes a wall or a bowl. `physics/radiation.py` supplies the quadrature nodes of a cylinder's lateral surface and of a spherical cap, so a shell element only states its mode shapes and its receiver direction.
+
 ## Panel bodies
 
 A body whose modes are rectangular panel modes (`flat_plate`, `flat_table`, `isotropic_plate`, `orthotropic_plate`) radiates through the same aperture. The two compilers differ only in how a modal mass is stored:
@@ -47,6 +49,12 @@ A body whose modes are rectangular panel modes (`flat_plate`, `flat_table`, `iso
 Both then use the same damping relation, which is what makes the radiation resistance and the radiated pressure two uses of one number rather than two models.
 
 The legacy area-efficiency normalization is gone for these shapes. It divided every gain by the square root of the summed radiated share, so a panel's loudness depended on how many of its modes were excited. Radiation now only adds to the modal loss factor, so the radiated share is bounded per mode by construction and no global normalization is needed.
+
+## Curved shells
+
+An open cylinder and a spherical cap reuse the aperture integral on their own surface. A wall's ring family is \(\cos(n\theta)\) on the lateral surface and its longitudinal family adds the first axial half-wave; a cap carries the same two families over its curved area plus a breathing mode whose normal displacement is uniform.
+
+The one-metre receiver sits at a fixed direction in the element frame, which is the element's only directivity choice: a wall is listened to broadside at mid-height, and a cap is listened to off its axis. The offset is not cosmetic. Every \(\cos(n\theta)\) lobe integrates to exactly zero when the receiver lies on an axisymmetric body's axis, at any frequency, so an axial receiver would report that a bowl hardly radiates. Off the axis the same integral returns the mode's true multipole strength: very small in the compact limit, growing with \(k\) until the lobes radiate in their own right.
 
 ## Assembly and damping
 
@@ -79,11 +87,13 @@ so the radiated share can never exceed the modal damping budget. The aperture's 
 | `thick_plate` | graph | `PlateAperture` |
 | `solid` block | graph | `PlateAperture` piston |
 | `solid` sphere | graph | `CircularPlateAperture` piston |
+| `shell` (open cylinder) | graph | `SurfaceAperture` on the wall |
+| `cap` (spherical bowl) | graph | `SurfaceAperture` on the cap |
 | panel body (`flat_plate`, `flat_table`, `*_plate`) | shape | `PlateAperture` |
 | other body families: block, box, shell, bowl, mouth, pad | shape | area-efficiency fallback |
-| `porous`, `layer`, `shell`, `cap`, air elements | graph | fallback |
+| `porous`, `layer`, air elements | graph | fallback |
 
-`tests/sensors/pbr_engine/test_radiation_coverage.py` pins the element table: a new element either gets an aperture or is added to the documented fallback list. The panel-body row is pinned by `test_radiation_math.py`, which compares a compiled panel bank with an independent Rayleigh quadrature.
+`tests/sensors/pbr_engine/test_radiation_coverage.py` pins the element table: a new element either gets an aperture or is added to the documented fallback list. The panel-body row is pinned by `test_radiation_math.py`, which compares a compiled panel bank with an independent Rayleigh quadrature. `test_radiation_surfaces.py` does the same for a cylinder wall and a cap, and pins the on-axis ring null that sets the cap's receiver direction.
 
 The slide plan's structural share uses `panel_radiation`, an area-efficiency estimate for how much flexural energy a face loses into air. It decides the split between texture and body pressure; it does not set a modal pressure, so it is not part of the modal radiation sum. It is the next family to move onto the aperture.
 

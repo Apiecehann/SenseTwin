@@ -50,6 +50,19 @@ def test_wall_beam_rod_and_solid_are_coherent():
     assert all(item.aperture is not None for item in (wall, beam, rod, solid))
 
 
+def test_shell_and_cap_are_coherent():
+    shell = build_component(_element(
+        "shell", (0.08, 0.12, 0.003), boundary="free",
+        thickness_m=0.003,
+    ))
+    cap = build_component(_element(
+        "cap", (0.08, 0.04, 0.004), boundary="free",
+        thickness_m=0.004,
+    ))
+    assert shell.aperture is not None
+    assert cap.aperture is not None
+
+
 def test_porous_is_a_documented_fallback():
     porous = build_component(_element(
         "porous", (0.20, 0.20, 0.012), material="open_cell_foam",

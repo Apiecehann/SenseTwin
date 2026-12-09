@@ -9,6 +9,7 @@ from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
 from ..bodies import BodyGeometrySpec
 from ..modal.shell import _shell_modes
+from ..radiation import SurfaceAperture, cylinder_surface
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -58,6 +59,32 @@ def _port_map(port, spec: ElementSpec, ring_mass: float) -> np.ndarray:
     raise ValueError(f"shell port {port.id!r} must be point or ring")
 
 
+def _aperture(spec: ElementSpec, ring: np.ndarray, axial: np.ndarray,
+              ring_mass: float) -> SurfaceAperture:
+    """Project the ring and axial families onto the cylinder's wall."""
+    radius, height, _ = spec.dims_m
+    families = ([(order, False) for order in _ORDERS]
+                + [(order, True) for order in _ORDERS])
+    frequencies = np.concatenate((ring, axial))
+
+    def shape(index: int, points: np.ndarray) -> np.ndarray:
+        order, axial_family = families[index]
+        theta = np.arctan2(points[:, 1], points[:, 0])
+        values = np.cos(order * theta)
+        if axial_family:
+            z = np.clip(points[:, 2] / height, 0.0, 1.0)
+            values = values * np.sin(PI * z)
+        return values
+
+    max_hz = float(frequencies.max())
+    nodes, weights = cylinder_surface(radius, height, max_hz)
+    rows = [(float(f), ring_mass) for f in frequencies]
+    # A wall is listened to broadside, at the middle of its height.
+    return SurfaceAperture(
+        nodes, weights, rows, shape, receiver=(1.0, 0.0, 0.5 * height),
+    )
+
+
 def build_shell(spec: ElementSpec) -> ComponentModel:
     """Compile an open cylinder into ring and axial wave coordinates."""
     mat = resolve_si_material(spec.material)
@@ -83,4 +110,5 @@ def build_shell(spec: ElementSpec) -> ComponentModel:
         labels=tuple(["shell"] * len(ring) + ["axial_shell"] * len(axial)),
         material=mat,
         total_mass_kg=geom.mass_kg,
+        aperture=_aperture(spec, ring, axial, ring_mass),
     )

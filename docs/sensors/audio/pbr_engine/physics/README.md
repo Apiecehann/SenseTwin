@@ -27,7 +27,7 @@ flowchart TD
 |---|---|
 | `bodies.py` | `BodyGeometrySpec` and material binding for a body. |
 | `bank.py` | `ModalBank` and its damping-load update. |
-| `radiation.py` | The coherent Rayleigh apertures: rectangular plate, circular plate and preset gain. Both compilers read this module, so a radiating surface is described once. |
+| `radiation.py` | The coherent Rayleigh apertures: rectangular plate, circular plate, cylinder wall, spherical cap and preset gain, with the surface quadrature each one needs. Both compilers read this module, so a radiating surface is described once. |
 | `contact.py` | The pair-level contact law: Hertz coefficient, Hunt–Crossley coefficient and elastic contact time for two materials and bodies. |
 | `modal/` | Kirchhoff plate and shell eigenmodes, the Ritz wall and orthotropic rail models, rail aperture radiation and support coupling, plus the weighted quadrature helper. |
 | `body/` | Body resonator compilation: geometry stages, mode families, structural loss and radiation resistance. A rectangular panel body takes its complex gain from `radiation.py`. |

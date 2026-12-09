@@ -10,6 +10,7 @@ from ...material.si.catalog import resolve_si_material
 from ..bodies import BodyGeometrySpec
 from ..modal.plate import _plate_scale
 from ..modal.shell import _shell_modes
+from ..radiation import SurfaceAperture, spherical_cap_surface
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -56,7 +57,10 @@ def _families(mat, geom: BodyGeometrySpec,
     ))
     labels = (("shell",) * ring.size + ("axial_shell",) * axial.size
               + ("axisymmetric",))
-    return frequencies, masses, labels, normal
+    shapes = ([(n, "shell") for n in _ORDERS]
+              + [(n, "axial_shell") for n in _ORDERS]
+              + [(0, "axisymmetric")])
+    return frequencies, masses, labels, normal, shapes
 
 
 def _damping(mat, frequencies: np.ndarray) -> np.ndarray:
@@ -99,6 +103,33 @@ def _ring_map(port, spec: ElementSpec,
     return np.asarray(values) / np.sqrt(masses)[:, None]
 
 
+def _aperture(spec: ElementSpec, frequencies: np.ndarray,
+              masses: np.ndarray, shapes: tuple) -> SurfaceAperture:
+    """Project the cap's three mode families onto its curved surface."""
+    radius, height, _ = spec.dims_m
+    mid = math.atan(height / radius)
+    # The cap is listened to off its axis: every ring lobe cancels exactly on
+    # the axis, so an axial receiver would silence all but the breathing mode.
+    receiver = (math.sin(mid), 0.0, 0.5 * height - math.cos(mid))
+    nodes, weights = spherical_cap_surface(
+        radius, height, float(np.max(frequencies))
+    )
+
+    def shape(index: int, points: np.ndarray) -> np.ndarray:
+        order, family = shapes[index]
+        if family == "axisymmetric":
+            return np.ones(len(points), dtype=float)
+        theta = np.arctan2(points[:, 1], points[:, 0])
+        values = np.cos(order * theta)
+        if family == "axial_shell":
+            z = np.clip(points[:, 2] / height, 0.0, 1.0)
+            values = values * np.sin(PI * z)
+        return values
+
+    rows = [(float(f), float(m)) for f, m in zip(frequencies, masses)]
+    return SurfaceAperture(nodes, weights, rows, shape, receiver=receiver)
+
+
 _PORT_MAPS = {"point": _point_map, "ring": _ring_map}
 
 
@@ -116,7 +147,7 @@ def build_cap(spec: ElementSpec) -> ComponentModel:
     """Compile a spherical cap into ring, axial and cap coordinates."""
     mat = resolve_si_material(spec.material)
     geom, area = _geometry(mat, spec)
-    frequencies, masses, labels, normal = _families(mat, geom, spec)
+    frequencies, masses, labels, normal, shapes = _families(mat, geom, spec)
     damping = _damping(mat, frequencies)
     resistance = _radiation(frequencies, masses, normal, area)
     count = min(spec.max_modes, frequencies.size)
@@ -136,4 +167,8 @@ def build_cap(spec: ElementSpec) -> ComponentModel:
         labels=tuple(labels[index] for index in order),
         material=mat,
         total_mass_kg=geom.mass_kg,
+        aperture=_aperture(
+            spec, frequencies[order], masses[order],
+            tuple(shapes[index] for index in order),
+        ),
     )
