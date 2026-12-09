@@ -165,6 +165,7 @@ AFTER: dict[str, dict] = {
     "stair_tread": BEFORE["stair_tread"],
     "wire_rack": BEFORE["wire_rack"],
     "solid_cylinder": BEFORE["solid_cylinder"],
+    "thin_bowl_shell": BEFORE["thin_bowl_shell"],
 }
 
 # shape -> why the scene's answer differs from the legacy body bank.
@@ -193,6 +194,7 @@ def fingerprint(bank) -> dict:
         "gain_max": round(float(np.max(np.abs(bank.radiation_gain))), 9)
         if bank.radiation_gain.size else 0.0,
     }
+
 
 
 

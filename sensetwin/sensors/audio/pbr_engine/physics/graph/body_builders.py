@@ -172,12 +172,13 @@ def build_vessel(context: BodyContext) -> AssemblySpec:
 
 def build_bowl(context: BodyContext) -> AssemblySpec:
     radius, height, gauge = context.geom.dims_m
+    clamped = context.geom.support_boundary == "edge_clamped"
     return bowl_scene(
         material=context.geom.material,
         radius_m=radius,
         height_m=height,
         thickness_m=gauge,
-        boundary="free",
+        boundary="clamped" if clamped else "free",
         points=context.points,
     )
 
