@@ -100,6 +100,18 @@ class ModalBank:
         """Magnitude of the complex radiation gain (never negative)."""
         return np.abs(np.asarray(self.radiation_gain, dtype=complex))
 
+    @property
+    def bending_modes(self) -> np.ndarray:
+        """The modes whose surface carries a bending wavenumber.
+
+        A bending mode varies across its surface in both directions. A rigid
+        body motion states the pair zero, and a bank that states no surface at
+        all has no bending mode to report.
+        """
+        if self.plate_wavenumbers is None:
+            return np.zeros(len(self.frequency_hz), dtype=bool)
+        return np.all(np.asarray(self.plate_wavenumbers) > 0.0, axis=1)
+
     def with_radiation_scale(self, scale: float) -> "ModalBank":
         """Scale the complex radiation gain by one factor."""
         return replace(

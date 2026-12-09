@@ -11,6 +11,7 @@ from ..modal.plate import _plate_area_mean, _plate_phi
 from .element_plate import (
     _radiation,
     _ring_points,
+    _wavenumbers,
 )
 from .model import ComponentModel
 from .plate_profile import PlateProfile
@@ -141,4 +142,5 @@ def build_calibrated_plate(mat, geom, rows, spec: ElementSpec,
         total_mass_kg=body_mass,
         aperture=aperture,
         faces=faces,
+        wavenumbers=_wavenumbers(geom, rows),
     )

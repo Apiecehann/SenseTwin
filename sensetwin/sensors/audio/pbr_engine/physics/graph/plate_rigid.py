@@ -110,6 +110,13 @@ def _band_hint(component: ComponentModel) -> float:
     return max(highest, 1.0)
 
 
+def _rigid_wavenumbers(base: ComponentModel):
+    """The bending wavenumbers behind three rigid coordinates, or none."""
+    if not base.wavenumbers:
+        return ()
+    return ((0.0, 0.0),) * 3 + tuple(base.wavenumbers)
+
+
 def with_rigid_body(spec, base: ComponentModel, dims, mass: float,
                     receiver, back) -> ComponentModel:
     """Prepend a plate's three rigid-body coordinates to its component."""
@@ -138,4 +145,5 @@ def with_rigid_body(spec, base: ComponentModel, dims, mass: float,
             base.aperture,
         ),
         faces=_rigid_faces(dims, receiver or ON_AXIS, back) + base.faces,
+        wavenumbers=_rigid_wavenumbers(base),
     )

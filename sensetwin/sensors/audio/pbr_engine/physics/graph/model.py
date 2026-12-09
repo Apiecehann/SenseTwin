@@ -34,6 +34,9 @@ class ComponentModel:
     total_mass_kg: float
     aperture: object | None = None
     faces: tuple[Face | None, ...] = ()
+    # (kx, ky) in rad/m per coordinate; None where a coordinate moves the
+    # whole surface at once and therefore carries no bending wavenumber.
+    wavenumbers: tuple[tuple[float, float] | None, ...] = ()
 
     def __post_init__(self) -> None:
         n = np.shape(self.M)[0]
@@ -65,6 +68,10 @@ class ComponentModel:
             raise ValueError("ComponentModel labels must match the coordinates")
         if self.faces and len(self.faces) != n:
             raise ValueError("ComponentModel faces must match the coordinates")
+        if self.wavenumbers and len(self.wavenumbers) != n:
+            raise ValueError(
+                "ComponentModel wavenumbers must match the coordinates"
+            )
         for port_id, mapping in self.port_maps.items():
             if np.ndim(mapping) != 2 or np.shape(mapping)[0] != n:
                 raise ValueError(

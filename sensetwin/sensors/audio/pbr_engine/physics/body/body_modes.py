@@ -231,6 +231,7 @@ def _add_plate(state, add):
     for m,n,hz in _table_modes(state.mat, state.geom):
         add("plate", hz, _plate_phi(state.geom, state.points, m, n), inertia=_plate_modal_mass(state.geom, state.body_mass, m, n),
             weight=1. if state.resolved_contact else 1/(m*n)**2, area=state.geom.area_m2/(m*n),
+            wavenumbers=(m*PI/state.x, n*PI/state.y),
             face=panel(state.geom.dims_m, (m, n), boundary))
 
 

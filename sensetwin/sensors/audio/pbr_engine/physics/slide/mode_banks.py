@@ -102,7 +102,7 @@ def _receiver_bank(state):
     )
     state.flexural = 0.0
     labels = state.bank.labels
-    radiates = "plate" in labels
+    radiates = bool(state.bank.bending_modes.any())
     shears = state.rolling and "pad_shear" in labels
     if state.is_flat_receiver and (radiates or shears):
         state.flexural = (1 - state.local) * _slide_plate_efficiency(

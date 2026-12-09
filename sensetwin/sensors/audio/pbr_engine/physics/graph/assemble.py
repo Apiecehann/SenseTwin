@@ -119,6 +119,28 @@ def _mode_faces(dominant) -> tuple[Face | None, ...]:
     )
 
 
+def _stated_pair(component, index: int):
+    """The wavenumber a coordinate states, or None when it states none."""
+    stated = component.wavenumbers
+    if not stated or index >= len(stated):
+        return None
+    return stated[index]
+
+
+def _mode_wavenumbers(dominant):
+    """One surface wavenumber per assembled mode, or none for the bank.
+
+    A bank states wavenumbers only when every mode names one: a partial array
+    would let a consumer read a surface on a mode that has none, and the
+    bending mask is exactly that question.
+    """
+    pairs = [_stated_pair(component, index)
+             for component, index in dominant]
+    if any(pair is None for pair in pairs):
+        return None
+    return np.asarray(pairs, dtype=float)
+
+
 def _mode_damping(vectors: np.ndarray, damping: np.ndarray,
                   frequencies: np.ndarray) -> np.ndarray:
     projected = np.diag(vectors.T @ damping @ vectors)
@@ -214,7 +236,8 @@ def _compile(spec: AssemblySpec) -> CompiledAssembly:
     labels = _labels(dominant)
     faces = _mode_faces(dominant)
     bank = ModalBank(frequencies, rt60, np.ones_like(frequencies), gain,
-                     pickups, labels, eta)
+                     pickups, labels, eta,
+                     plate_wavenumbers=_mode_wavenumbers(dominant))
     port_rows = {ref: index for index, ref in enumerate(spec.contact_ports)}
     material = next((c.material for c in components if c.material is not None),
                     None)

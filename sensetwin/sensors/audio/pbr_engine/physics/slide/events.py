@@ -32,7 +32,7 @@ def _stage_profile_shares(state):
         state.p_tang = p_tang_new
         state.p_norm = math.hypot(state.p_norm, state.edge_p*math.sqrt(state.normal_transfer)) if state.rolling else 0.0
     if (state.rolling and state.is_flat_receiver and state.geom_b.support_boundary == "table_resting"
-            and not state.geom_b.is_static and "plate" in state.bank.labels):
+            and not state.geom_b.is_static and state.bank.bending_modes.any()):
         # Normal rolling work already enters the panel mechanically. The ball
         # and panel mobilities divide that work before internal and air losses
         # compete. The thin wall's bending impedance scales as gauge squared.

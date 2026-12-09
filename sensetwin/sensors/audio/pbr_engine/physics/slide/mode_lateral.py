@@ -103,7 +103,7 @@ def _is_guided_blade(state):
 
 def _blade_bank(state):
     """A guided metal blade radiates through its own plate modes."""
-    blade = replace(state.geom_a, shape="flat_table")
+    blade = replace(state.geom_a, shape="flat_plate")
     blade_bank = compile_body_resonator(state.mat_a, blade)
     available = 1 - state.local - state.flexural
     blade_eff = available * _slide_plate_efficiency(
@@ -151,7 +151,7 @@ def _free_block_moment(state):
     )
     if not (state.free_block and state.bank.plate_wavenumbers is not None):
         return
-    plate = np.asarray(state.bank.labels) == "plate"
+    plate = state.bank.bending_modes
     kx, ky = state.bank.plate_wavenumbers[plate].T
     length, width = state.geom_a.dims_m[:2]
     state.h = state.geom_b.wall_thickness_m or state.geom_b.dims_m[2]

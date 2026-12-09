@@ -168,6 +168,12 @@ def _radiating_faces(spec: ElementSpec, geom, rows):
     return shared, faces
 
 
+def _wavenumbers(geom, rows) -> tuple[tuple[float, float], ...]:
+    """The surface wavenumber each bending coordinate carries."""
+    a, b, _ = geom.dims_m
+    return tuple((m * PI / a, n * PI / b) for m, n, _, _ in rows)
+
+
 def _plain_plate(spec: ElementSpec, mat, geom, rows, face, faces):
     """A plate with no scene calibration: material loss and physical ports."""
     frequencies = np.asarray([hz for _, _, hz, _ in rows])
@@ -189,6 +195,7 @@ def _plain_plate(spec: ElementSpec, mat, geom, rows, face, faces):
         total_mass_kg=geom.mass_kg,
         aperture=aperture,
         faces=faces,
+        wavenumbers=_wavenumbers(geom, rows),
     )
 
 
