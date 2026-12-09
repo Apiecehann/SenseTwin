@@ -21,7 +21,7 @@ from .validate_common import is_positive
 from .validate_junctions import validate_junction
 
 _ELEMENT_PORT_KINDS = {
-    "plate": frozenset({"point", "area", "ring"}),
+    "plate": frozenset({"point", "area", "ring", "line"}),
     "shell": frozenset({"point", "ring"}),
     "cap": frozenset({"point", "ring"}),
     "solid": frozenset({"point", "area"}),
@@ -36,7 +36,9 @@ _ELEMENT_PORT_KINDS = {
 
 
 def _validate_port_position(port: PortSpec, where: str) -> None:
-    for name, value in (("position", port.position), ("normal", port.normal)):
+    vectors = (("position", port.position), ("normal", port.normal),
+               ("direction", port.direction))
+    for name, value in vectors:
         if len(value) != 3 or not all(math.isfinite(float(v)) for v in value):
             raise AssemblySpecError(
                 f"{where}: {name} must be three finite numbers"
@@ -62,6 +64,25 @@ def _validate_ring_port(port: PortSpec, where: str) -> None:
         )
 
 
+def _validate_line_port(element: ElementSpec, port: PortSpec,
+                        where: str) -> None:
+    if port.kind != "line":
+        return
+    if not is_positive(port.length_m):
+        raise AssemblySpecError(f"{where}: a line port needs length_m")
+    if port.samples < 2:
+        raise AssemblySpecError(
+            f"{where}: a line port needs at least 2 samples"
+        )
+    norm = math.hypot(*(float(v) for v in port.direction))
+    if norm <= 0.0:
+        raise AssemblySpecError(f"{where}: line direction must be non-zero")
+    if element.kind == "plate" and abs(float(port.direction[2])) > 1.0e-12:
+        raise AssemblySpecError(
+            f"{where}: a plate line port must lie in its plane"
+        )
+
+
 def _validate_port(element: ElementSpec, port: PortSpec) -> None:
     where = f"element {element.id!r} port {port.id!r}"
     if port.kind not in PORT_KINDS:
@@ -72,6 +93,7 @@ def _validate_port(element: ElementSpec, port: PortSpec) -> None:
         )
     _validate_port_position(port, where)
     _validate_ring_port(port, where)
+    _validate_line_port(element, port, where)
 
 
 def _validate_element_identity(element: ElementSpec) -> None:

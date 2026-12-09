@@ -88,10 +88,33 @@ def _ring_map(port, geom, rows):
     return np.asarray(columns, dtype=float)
 
 
+def _line_points(port) -> np.ndarray:
+    direction = np.asarray(port.direction[:2], dtype=float)
+    norm = float(np.linalg.norm(direction))
+    if norm <= 0.0:
+        raise ValueError(f"plate line port {port.id!r} needs a direction")
+    if port.length_m is None:
+        raise ValueError(f"plate line port {port.id!r} needs length_m")
+    unit = direction / norm
+    offsets = ((np.arange(port.samples) + 0.5) / port.samples - 0.5)
+    offsets = offsets[:, None] * float(port.length_m) * unit
+    xy = np.asarray(port.position[:2], dtype=float) + offsets
+    z = np.full(port.samples, port.position[2])
+    return np.column_stack((xy, z))
+
+
+def _line_map(port, geom, rows):
+    points = _line_points(port)
+    columns = [_plate_phi(geom, points, m, n) / math.sqrt(mass)
+               for m, n, _, mass in rows]
+    return np.asarray(columns, dtype=float)
+
+
 _PORT_MAPS = {
     "point": _point_map,
     "area": _area_map,
     "ring": _ring_map,
+    "line": _line_map,
 }
 
 

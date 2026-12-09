@@ -70,7 +70,7 @@ An element contributes generalized coordinates with a mass matrix, a stiffness m
 | `air_volume` | two low-frequency Ritz coordinates: piston and first axial half-wave, using an equivalent area and height | area or volume |
 | `duct` | one air-plug inertance for a neck or soundhole | area or volume |
 
-A port is explicitly typed. A point port is a single force/displacement channel, an area port is the area-weighted mean over a surface, and a ring port is a sampled circumference. A junction that needs a channel count it did not receive fails at compile time; it is never silently broadcast.
+A port is explicitly typed. A point port is a single force/displacement channel, an area port is the area-weighted mean over a surface, a ring port is a sampled circumference, and a line port is a sampled straight interface with an explicit length and direction. A junction that needs a channel count it did not receive fails at compile time; it is never silently broadcast.
 
 A solid's bulk basis follows its geometry: a rectangular block and a sphere have different eigenfamilies, so `solid_basis` chooses `block` or `sphere` and is not a new element kind. A solid port is a lumped drive: every bulk mode is excited equally because the legacy model resolves no mode shape. A cylinder would add a basis only if its own eigenfamily enters; the legacy `solid_cylinder` is a rod model and stays outside this element.
 
@@ -108,6 +108,7 @@ flowchart LR
 - `spring` is a rank-one stiffness and damping block between two ports.
 - `fluid` is a lumped cavity compliance, optionally with a lumped air inertance. Signed area-weighted port motions form one volume-change direction; the junction adds that direction's potential energy and, when an inertance is supplied, its kinetic energy. It is an energy block, not a constraint, because the wall may move and the cavity pressure responds.
 - `support` is a finite elastic foundation from one port to ground. It adds the same rank-one stiffness and damping as a spring, but with a fixed far end. Unlike `ground`, it lets the supported point move, so a leg, foot or compliant mount has a finite impedance instead of a rigid boundary condition.
+- `line_support` is the distributed form of `support`: one line port contributes its sampled channels with a stiffness and damping per unit length. It is an energy block, not a constraint, so a rail or edge bearing has finite settlement and the runtime bank still carries no edge dimension.
 - `contact` is a permanent two-port normal contact linearized at a static load. A scene supplies the load and contact curvature; the framework derives the tangent stiffness from the two element materials and the Hertz relation, and derives a default damping from a damping ratio and the two participating masses. Explicit stiffness or damping overrides the derived value. It is an energy block because the contact is a linear spring between the two ports rather than a kinematic tie; the model is bilateral, so opening and unilateral contact are outside this compiler.
 
 The compiler adds every energy block first, then reduces the constraints, then solves the symmetric eigenproblem. A linear topology therefore leaves no edge dimension in the runtime bank: the edges exist only during compilation.
@@ -159,7 +160,7 @@ The Helmholtz A0 is the low mode of the cavity compliance and the neck inertance
 
 - **Linear, permanent junctions.** Contact that opens, friction, gaps and per-sample port forces are out of scope. A `contact` junction is a linearization at one static load and does not model lift-off. They would need a state integrator that the current event-pulse kernel does not expose.
 - **Low-frequency air.** The air element is a two-coordinate Ritz model, and the `fluid` junction is a lumped compliance plus an optional lumped inertance. A `fluid` junction resolves one cavity mode; neither model resolves higher cavity modes.
-- **Point, area and ring ports only.** A line or arbitrary surface interface is approximated by sampled ring points or an area mean.
+- **Point, area, ring and line ports only.** A general surface interface is still represented by an area mean or a sampled boundary; a line interface is explicit, while an arbitrary curved contact is outside this vocabulary.
 - **Free-free assemblies.** A topology with no ground and no supported boundary can retain zero-frequency modes. These are dropped with a diagnostic rather than passed to a bank that requires positive frequencies.
 - **Degenerate modes.** A symmetric assembly has repeated eigenvalues, and the eigensolver's basis inside a repeated subspace is not unique. Per-mode radiation gains can rotate within that subspace; the total radiated power is the stable quantity.
 - **Truncation.** Modes above the audio band or beyond the mode cap are dropped and reported. A caller that needs the missing high-frequency energy must raise the cap rather than expect a residual correction.

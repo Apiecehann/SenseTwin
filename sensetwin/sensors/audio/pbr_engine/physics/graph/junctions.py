@@ -139,6 +139,35 @@ def _support(junction: JunctionSpec,
     return out
 
 
+def _line_weight(junction: JunctionSpec, context: JunctionContext,
+                 channels: int) -> float:
+    element_id, port_id = split_port_ref(junction.ports[0])
+    element = context.elements[element_id]
+    port = next(p for p in element.ports if p.id == port_id)
+    if port.length_m is None:
+        raise ValueError(
+            f"junction {junction.id!r}: line port needs length_m"
+        )
+    return float(port.length_m) / channels
+
+
+def _line_support(junction: JunctionSpec,
+                  context: JunctionContext) -> JunctionMatrices:
+    mapping = _global_map(junction.ports[0], context)
+    if mapping.shape[1] < 2:
+        raise ValueError(
+            f"junction {junction.id!r}: line_support needs sampled channels"
+        )
+    weight = _line_weight(junction, context, mapping.shape[1])
+    product = weight * (mapping @ mapping.T)
+    out = _empty(context.size)
+    if junction.line_stiffness_n_m2:
+        out.K = junction.line_stiffness_n_m2 * product
+    if junction.line_damping_ns_m2:
+        out.D = junction.line_damping_ns_m2 * product
+    return out
+
+
 def _series_modulus(context: JunctionContext,
                     junction: JunctionSpec) -> float:
     inverse = 0.0
@@ -222,6 +251,7 @@ _HANDLERS = {
     "spring": _spring,
     "fluid": _fluid,
     "support": _support,
+    "line_support": _line_support,
     "contact": _contact,
 }
 

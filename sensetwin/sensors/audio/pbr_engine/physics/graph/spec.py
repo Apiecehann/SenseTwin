@@ -12,9 +12,10 @@ ELEMENT_KINDS = frozenset(
      "porous", "wall", "air_volume", "duct"}
 )
 JUNCTION_KINDS = frozenset(
-    {"glue", "ground", "spring", "fluid", "support", "contact"}
+    {"glue", "ground", "spring", "fluid", "support", "line_support",
+     "contact"}
 )
-PORT_KINDS = frozenset({"point", "area", "ring", "volume"})
+PORT_KINDS = frozenset({"point", "area", "ring", "line", "volume"})
 BOUNDARIES = frozenset({"simply_supported", "clamped", "free", "rigid"})
 
 
@@ -33,6 +34,8 @@ class PortSpec:
     radius_m: float | None = None
     area_m2: float | None = None
     samples: int = 8
+    direction: tuple[float, float, float] = (1.0, 0.0, 0.0)
+    length_m: float | None = None
 
 
 @dataclass(frozen=True)
@@ -67,6 +70,8 @@ class JunctionSpec:
     signs: tuple[float, ...] = ()
     contact_profile: ContactProfile | None = None
     inertance_kg_m4: float | None = None
+    line_stiffness_n_m2: float | None = None
+    line_damping_ns_m2: float | None = None
 
 
 @dataclass(frozen=True)
