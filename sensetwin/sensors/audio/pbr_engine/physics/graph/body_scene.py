@@ -1,0 +1,168 @@
+"""Scene layer: the ordered table that maps a body description to a template.
+
+The legacy compiler resolves a body with a chain of shape conditions. This
+module is that chain's successor and its only legal reader of a shape name.
+It walks the same conditions in the same order, so a body that satisfies two
+of them resolves to the earlier one exactly as before, and it answers with a
+scene template and a calibration value instead of a mode list.
+
+Two properties are deliberate:
+
+- A rule is matched, not guessed. ``body_spec`` raises when nothing matches,
+  because a silent fallback is how a second shape bucket starts.
+- ``MIGRATED`` names the rules whose template is already authoritative. The
+  body compiler consults it, so a family moves in one commit and the legacy
+  branch for it can be deleted rather than shadowed.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable
+
+import numpy as np
+
+from ...core.shapes import SHELLS
+from . import body_builders as builders
+from .spec import AssemblySpec
+
+_ELASTOMER = "elastomer"
+_BACKED_MODULUS_PA = 30.0e6
+_BACKED_FRACTION = 0.5
+_BACKED_LOSS = 0.35
+_BACKED_SHAPES = frozenset({
+    "flat_plate", "flat_table", "porous_mat", "solid_block", "stair_tread",
+})
+_BACKED_BOUNDARIES = frozenset({"table_resting", "fixed_static"})
+_POROUS_SHAPES = frozenset({"flat_table", "porous_mat"})
+_RAIL_SHAPES = frozenset({"flat_plate", "flat_table"})
+_TABLE_SHAPES = frozenset({
+    "flat_table", "isotropic_plate", "orthotropic_plate",
+})
+
+
+class SceneUnavailable(LookupError):
+    """A body description no scene rule accepts."""
+
+
+@dataclass(frozen=True)
+class BodyContext:
+    """Everything a scene rule may read about one body."""
+
+    geom: object
+    mat: object
+    points: tuple[tuple[float, float, float], ...]
+    support_table: object = None
+    contact_load: object = None
+    resolved_contact: bool = False
+    strike_radii: object = None
+    structural_damping_scale: float = 1.0
+
+
+@dataclass(frozen=True)
+class SceneRule:
+    """One shape bucket: what it accepts and which template builds it."""
+
+    name: str
+    accepts: Callable[[BodyContext], bool]
+    build: Callable[[BodyContext], AssemblySpec]
+
+
+def contact_points(geom, strike_points) -> tuple[tuple[float, ...], ...]:
+    """The contact points a body compiles for, as hashable triples.
+
+    An assembly spec is a cache key, so a point must leave here as plain
+    floats: a numpy row would make the spec unhashable. A body with no stated
+    strike points keeps the legacy default, which for a shell is a point on
+    its lip.
+    """
+    if strike_points is None:
+        if geom.shape in SHELLS:
+            return ((geom.radius_m, 0.0, geom.dims_m[1]),)
+        return ((0.0, 0.0, 0.0),)
+    rows = np.asarray(strike_points, dtype=float).reshape(-1, 3)
+    return tuple(tuple(float(v) for v in row) for row in rows)
+
+
+def match_rule(context: BodyContext) -> SceneRule:
+    """The first rule that accepts this body."""
+    for rule in RULES:
+        if rule.accepts(context):
+            return rule
+    raise SceneUnavailable(
+        f"No scene for shape {context.geom.shape!r} with boundary "
+        f"{context.geom.support_boundary!r}"
+    )
+
+
+def body_spec(context: BodyContext) -> AssemblySpec:
+    """The assembly spec a body description compiles from."""
+    return match_rule(context).build(context)
+
+
+def _is_backed_rubber(context: BodyContext) -> bool:
+    if not _on_backing(context):
+        return False
+    return _is_soft_elastomer(context.mat) and context.contact_load
+
+
+def _on_backing(context: BodyContext) -> bool:
+    return (context.geom.shape in _BACKED_SHAPES
+            and context.geom.support_boundary in _BACKED_BOUNDARIES)
+
+
+def _is_soft_elastomer(mat) -> bool:
+    return (mat.category == _ELASTOMER
+            and mat.contact_modulus_pa < _BACKED_MODULUS_PA)
+
+
+def _is_porous(context: BodyContext) -> bool:
+    if context.geom.shape not in _POROUS_SHAPES:
+        return False
+    return (context.mat.porosity_fibrous > _BACKED_FRACTION
+            and context.mat.loss_factor_eta > _BACKED_LOSS)
+
+
+def _is_rail(context: BodyContext) -> bool:
+    if context.geom.support_boundary != "rail_supported":
+        return False
+    return bool(context.resolved_contact
+                and context.geom.shape in _RAIL_SHAPES)
+
+
+def _of_shape(*names: str):
+    """A rule that accepts one of the named shapes."""
+
+    def accepts(context: BodyContext) -> bool:
+        return context.geom.shape in names
+
+    return accepts
+
+
+RULES: tuple[SceneRule, ...] = (
+    SceneRule("backed_rubber", _is_backed_rubber,
+              builders.build_backed_rubber),
+    SceneRule("porous", _is_porous, builders.build_porous),
+    SceneRule("solid_block", _of_shape("solid_block"), builders.build_block),
+    SceneRule("stair_tread", _of_shape("stair_tread"), builders.build_tread),
+    SceneRule("wire_rack", _of_shape("wire_rack"),
+              builders.build_wire_rack),
+    SceneRule("solid_cylinder", _of_shape("solid_cylinder"),
+              builders.build_cylinder),
+    SceneRule("closed_hollow_box", _of_shape("closed_hollow_box"),
+              builders.build_box),
+    SceneRule("open_cyl_vessel", _of_shape("open_cyl_vessel"),
+              builders.build_vessel),
+    SceneRule("thin_bowl_shell", _of_shape("thin_bowl_shell"),
+              builders.build_bowl),
+    SceneRule("solid_sphere", _of_shape("solid_sphere"),
+              builders.build_sphere),
+    SceneRule("rail_supported", _is_rail, builders.build_rail),
+    SceneRule("fixed_wall", _of_shape("fixed_wall"), builders.build_wall),
+    SceneRule("flat_plate", _of_shape("flat_plate"), builders.build_plate),
+    SceneRule("table", _of_shape(*_TABLE_SHAPES), builders.build_table),
+)
+
+# Rules whose template is already authoritative. The body compiler routes a
+# body to the graph exactly when its rule is listed here, so this set only
+# ever grows and the legacy chain only ever shrinks.
+MIGRATED: frozenset[str] = frozenset()

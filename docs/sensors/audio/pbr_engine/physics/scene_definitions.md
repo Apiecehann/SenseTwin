@@ -200,6 +200,32 @@ flowchart LR
 
 The legacy `fixed_wall` stays on the legacy path until its Rayleigh and quadrature radiation is expressed as a graph term.
 
+## One shape bucket, one scene
+
+`graph/body_scene.py` is the ordered table that turns a body description into
+one of these templates. It walks the legacy shape conditions in the legacy
+order — a compliant layer on a backing, a porous pad, a bulk solid, a tread, a
+rod, a hollow box, a shell, a sphere, a rail-supported plate, a wall, a plate,
+and the tabletop family — so a body that satisfies two of them resolves to the
+earlier one exactly as it did before. `graph/body_builders.py` holds the call
+each bucket makes.
+
+```mermaid
+flowchart LR
+  BODY["body description<br/>shape · dims · material · boundary · load"] --> TABLE["body_scene<br/>ordered rules"]
+  TABLE -->|"first match"| BUILD["body_builders<br/>one template call"]
+  BUILD --> SPEC["AssemblySpec"]
+  MISS["no rule accepts"] -->|"SceneUnavailable"| STOP["raise"]
+  TABLE -.->|"no match"| MISS
+```
+
+The table raises when nothing accepts a body instead of falling back, and
+`MIGRATED` names the rules whose template is already authoritative. The body
+compiler routes a body to the graph exactly when its rule is listed there, so
+each family moves in one commit and its legacy branch is deleted rather than
+shadowed. Every rule exists from the first commit, so no shape bucket can be
+forgotten when the legacy chain is finally removed.
+
 ## Migration rule
 
 A scene moves from the legacy path to the graph only after its template passes a rendered-pressure parity test against the legacy model. Until then the legacy path remains the fallback. When every scene has moved and the external audit passes, the legacy shape dispatch can be removed.
