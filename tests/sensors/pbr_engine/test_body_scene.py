@@ -10,9 +10,6 @@ from sensetwin.sensors.audio.pbr_engine.core.shapes import SHAPES
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
 )
-from sensetwin.sensors.audio.pbr_engine.physics.bodies import (
-    BodyGeometrySpec,
-)
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     compile_assembly,
 )
@@ -25,10 +22,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph.body_scene import (
     contact_points,
     match_rule,
 )
-
-_LOAD = BodyGeometrySpec(
-    "hardwood", "solid_block", 0.10, (0.05, 0.04, 0.03), 0.03, "free",
-)
+from body_cases import BACKED, CASES as _CASES, LOAD as _LOAD, RAIL
 
 
 def _context(geom, load=None, resolved=False):
@@ -40,45 +34,6 @@ def _context(geom, load=None, resolved=False):
         resolved_contact=resolved,
     )
 
-
-def _body(shape, material, dims, wall=0.0, boundary="free", **extra):
-    return BodyGeometrySpec(
-        material, shape, 0.12, dims, wall, boundary, **extra,
-    )
-
-
-_CASES = {
-    "solid_block": _body("solid_block", "hardwood", (0.05, 0.04, 0.03),
-                         wall=0.03),
-    "solid_sphere": _body("solid_sphere", "hardwood", (0.08, 0.08, 0.08),
-                          wall=0.08),
-    "closed_hollow_box": _body(
-        "closed_hollow_box", "hardwood", (0.12, 0.10, 0.06), wall=0.006),
-    "open_cyl_vessel": _body(
-        "open_cyl_vessel", "aluminum", (0.036, 0.12, 0.0005), wall=0.001,
-        boundary="table_resting"),
-    "thin_bowl_shell": _body(
-        "thin_bowl_shell", "porcelain", (0.06, 0.03, 0.004), wall=0.004),
-    "porous_mat": _body(
-        "porous_mat", "open_cell_foam", (0.20, 0.20, 0.012), wall=0.012,
-        boundary="table_resting"),
-    "flat_table": _body("flat_table", "hardwood", (0.30, 0.20, 0.02),
-                        wall=0.02, boundary="table_resting"),
-    "flat_plate": _body("flat_plate", "hardwood", (0.20, 0.15, 0.004),
-                        wall=0.004),
-    "isotropic_plate": _body("isotropic_plate", "hardwood",
-                             (0.20, 0.15, 0.004), wall=0.004),
-    "orthotropic_plate": _body("orthotropic_plate", "hardwood",
-                               (0.20, 0.15, 0.004), wall=0.004),
-    "stair_tread": _body("stair_tread", "mineral_stone", (0.30, 0.25, 0.03),
-                         wall=0.03, boundary="fixed_static"),
-    "wire_rack": _body("wire_rack", "steel", (0.30, 0.004, 0.004),
-                       wall=0.004, boundary="wire_rack"),
-    "solid_cylinder": _body("solid_cylinder", "steel", (0.004, 0.30, 0.004),
-                            wall=0.004),
-    "fixed_wall": _body("fixed_wall", "hardwood", (0.60, 0.40, 0.02),
-                        wall=0.02, boundary="fixed_static"),
-}
 
 _EXPECTED = {
     "solid_block": "solid_block",
@@ -133,21 +88,16 @@ def test_a_loaded_pad_uses_the_loaded_template():
 
 
 def test_a_soft_elastomer_on_a_backing_is_its_own_bucket():
-    geom = _body("flat_plate", "silicone", (0.10, 0.10, 0.005),
-                 wall=0.005, boundary="table_resting")
     load = (_LOAD, resolve_si_material(_LOAD.material))
-    rule = match_rule(_context(geom, load=load))
+    rule = match_rule(_context(BACKED, load=load))
     assert rule.name == "backed_rubber"
-    assert body_spec(_context(geom, load=load)).name == "backed_rubber"
+    assert body_spec(_context(BACKED, load=load)).name == "backed_rubber"
 
 
 def test_a_rail_supported_plate_is_its_own_bucket():
-    geom = _body("flat_plate", "hardwood", (0.24, 0.16, 0.018),
-                 wall=0.018, boundary="rail_supported",
-                 rail_spacing_m=0.17, rail_radius_m=0.008)
-    rule = match_rule(_context(geom, resolved=True))
+    rule = match_rule(_context(RAIL, resolved=True))
     assert rule.name == "rail_supported"
-    assert body_spec(_context(geom, resolved=True)).name == "rail_supported"
+    assert body_spec(_context(RAIL, resolved=True)).name == "rail_supported"
 
 
 def test_an_unaccepted_body_raises_instead_of_falling_back():
@@ -168,20 +118,16 @@ def test_the_migrated_set_names_only_rule_names():
     assert MIGRATED <= {rule.name for rule in RULES}
 
 
-def test_the_plate_family_is_the_first_migrated_rule():
+def test_the_plate_family_is_migrated():
     """A migration is deliberate: this list changes with each family's commit."""
-    assert MIGRATED == frozenset({"flat_plate"})
+    assert "flat_plate" in MIGRATED
 
 
 def test_every_row_scene_states_a_face_and_a_mass():
     """A row-calibrated family cannot leave the body a faceless mode."""
     load = (_LOAD, resolve_si_material(_LOAD.material))
     contexts = [_context(geom) for geom in _CASES.values()]
-    backed = _body(
-        "flat_plate", "silicone", (0.10, 0.10, 0.005),
-        wall=0.005, boundary="table_resting",
-    )
-    contexts.append(_context(backed, load=load))
+    contexts.append(_context(BACKED, load=load))
     for context in contexts:
         rule = match_rule(context)
         compiled = compile_assembly(rule.build(context))

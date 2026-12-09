@@ -1,0 +1,189 @@
+"""The bank fingerprint of every shape, before and after its scene move.
+
+``BEFORE`` is the legacy body compiler's answer at the commit that starts the
+scene migration. A parity family must reproduce it exactly; a family that
+moves must record its new fingerprint in ``AFTER`` together with the physical
+reason and the stage that repays the difference. A moved fingerprint is a
+debt, not a new standard: ``golden_v4`` remains the intended sound.
+"""
+from __future__ import annotations
+
+from collections import Counter
+
+import numpy as np
+
+BEFORE = {
+    'closed_hollow_box': {
+        "modes": 11,
+        "labels": {'cavity': 1, 'frame': 2, 'plate_11': 1, 'plate_12': 1,
+                   'plate_13': 1, 'plate_21': 1, 'plate_22': 1, 'plate_23': 1,
+                   'plate_31': 1, 'plate_32': 1},
+        "first_hz": 958.795502,
+        "last_hz": 7664.575033,
+        "first_mass": 0.013015244,
+        "max_rt60": 0.007077164,
+        "pickup_max": 0.05196525,
+        "gain_max": 8.371841256,
+    },
+    'fixed_wall': {
+        "modes": 12,
+        "labels": {'plate': 12},
+        "first_hz": 439.849807,
+        "last_hz": 6962.842197,
+        "first_mass": 1.0,
+        "max_rt60": 0.033816247,
+        "pickup_max": 5.600785049,
+        "gain_max": 131.157675109,
+    },
+    'flat_plate': {
+        "modes": 12,
+        "labels": {'plate': 12},
+        "first_hz": 239.44136,
+        "last_hz": 2089.598051,
+        "first_mass": 0.03,
+        "max_rt60": 0.54120293,
+        "pickup_max": 0.179233278,
+        "gain_max": 4.092459658,
+    },
+    'flat_table': {
+        "modes": 12,
+        "labels": {'plate': 12},
+        "first_hz": 1427.252832,
+        "last_hz": 12845.275489,
+        "first_mass": 0.03,
+        "max_rt60": 0.019786746,
+        "pickup_max": 0.072168784,
+        "gain_max": 47.223198639,
+    },
+    'isotropic_plate': {
+        "modes": 12,
+        "labels": {'plate': 12},
+        "first_hz": 548.943397,
+        "last_hz": 5291.814347,
+        "first_mass": 0.03,
+        "max_rt60": 0.185344564,
+        "pickup_max": 0.072168784,
+        "gain_max": 8.190567277,
+    },
+    'open_cyl_vessel': {
+        "modes": 14,
+        "labels": {'air_column': 1, 'axial_shell': 5, 'floor': 2,
+                   'shell': 5, 'wall_junction': 1},
+        "first_hz": 254.706601,
+        "last_hz": 10531.77145,
+        "first_mass": 0.011451105,
+        "max_rt60": 7.978784122,
+        "pickup_max": 0.056483457,
+        "gain_max": 32.712845536,
+    },
+    'orthotropic_plate': {
+        "modes": 12,
+        "labels": {'plate': 12},
+        "first_hz": 239.44136,
+        "last_hz": 2089.598051,
+        "first_mass": 0.03,
+        "max_rt60": 0.54120293,
+        "pickup_max": 0.072168784,
+        "gain_max": 4.092459658,
+    },
+    'porous_mat': {
+        "modes": 4,
+        "labels": {'compression': 4},
+        "first_hz": 92.311498,
+        "last_hz": 184.622997,
+        "first_mass": 0.06,
+        "max_rt60": 0.012117122,
+        "pickup_max": 0.244948974,
+        "gain_max": 4.430893815,
+    },
+    'solid_block': {
+        "modes": 32,
+        "labels": {'axial': 2, 'bend': 9, 'torsion': 3, 'weyl': 18},
+        "first_hz": 5352.180241,
+        "last_hz": 17873.008825,
+        "first_mass": 0.06,
+        "max_rt60": 0.01729553,
+        "pickup_max": 0.082218756,
+        "gain_max": 25.205512148,
+    },
+    'solid_cylinder': {
+        "modes": 5,
+        "labels": {'rod_axial': 1, 'rod_bend': 4},
+        "first_hz": 397.505707,
+        "last_hz": 8439.494726,
+        "first_mass": 0.06,
+        "max_rt60": 10.996258009,
+        "pickup_max": 0.201346817,
+        "gain_max": 0.386120937,
+    },
+    'solid_sphere': {
+        "modes": 2,
+        "labels": {'spheroidal': 2},
+        "first_hz": 9885.590881,
+        "last_hz": 15630.4916,
+        "first_mass": 0.06,
+        "max_rt60": 0.00683198,
+        "pickup_max": 0.25,
+        "gain_max": 28.249484029,
+    },
+    'stair_tread': {
+        "modes": 8,
+        "labels": {'surface_wave': 4, 'tread_bend': 4},
+        "first_hz": 1509.310498,
+        "last_hz": 17841.083866,
+        "first_mass": 0.06,
+        "max_rt60": 0.006462406,
+        "pickup_max": 0.181873992,
+        "gain_max": 113.23831545,
+    },
+    'thin_bowl_shell': {
+        "modes": 11,
+        "labels": {'axial_shell': 5, 'axisymmetric': 1, 'shell': 5},
+        "first_hz": 792.301157,
+        "last_hz": 13921.658906,
+        "first_mass": 0.06,
+        "max_rt60": 3.699835119,
+        "pickup_max": 0.147599759,
+        "gain_max": 17.133012209,
+    },
+    'wire_rack': {
+        "modes": 5,
+        "labels": {'rod_axial': 1, 'rod_bend': 4},
+        "first_hz": 198.826382,
+        "last_hz": 8439.494726,
+        "first_mass": 0.06,
+        "max_rt60": 0.799418728,
+        "pickup_max": 0.164213428,
+        "gain_max": 0.091776515,
+    },
+}
+
+# Filled by each family's migration commit when its fingerprint moves.
+AFTER: dict[str, dict] = {}
+
+# shape -> why the scene's answer differs from the legacy body bank.
+REASON: dict[str, str] = {}
+
+# shape -> the stage whose binding work must repay the difference.
+REPAY: dict[str, str] = {}
+
+
+def fingerprint(bank) -> dict:
+    """The stable observables of one body bank, for a migration record."""
+    return {
+        "modes": int(len(bank.frequency_hz)),
+        "labels": dict(sorted(Counter(bank.labels).items())),
+        "first_hz": round(float(bank.frequency_hz[0]), 6)
+        if len(bank.frequency_hz) else 0.0,
+        "last_hz": round(float(bank.frequency_hz[-1]), 6)
+        if len(bank.frequency_hz) else 0.0,
+        "first_mass": round(float(bank.mass_kg[0]), 9)
+        if len(bank.mass_kg) else 0.0,
+        "max_rt60": round(float(np.max(bank.rt60_s)), 9)
+        if len(bank.rt60_s) else 0.0,
+        "pickup_max": round(
+            float(np.max(np.abs(bank.per_event_pickup_gains))), 9
+        ) if bank.per_event_pickup_gains.size else 0.0,
+        "gain_max": round(float(np.max(np.abs(bank.radiation_gain))), 9)
+        if bank.radiation_gain.size else 0.0,
+    }
