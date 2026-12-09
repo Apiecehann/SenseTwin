@@ -7,42 +7,16 @@ import numpy as np
 
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
-from ..modal.plate import _plate_scale
+from ..modal.plate import DISK_ROOTS, _plate_scale, disk_shape
 from .model import ComponentModel
 from .spec import ElementSpec
 from ..radiation import CircularPlateAperture
 
-_ROOTS = {
-    "simply_supported": (4.98, 13.94),
-    "clamped": (10.22, 21.26),
-}
 _AREA_MEANS = {
     "simply_supported": (0.5, -1.0 / 6.0),
     "clamped": (1.0 / 3.0, 0.0),
 }
 _MIN_ETA = 1.0e-5
-
-
-def _clamped_shape(index: int, x: float) -> float:
-    base = (1.0 - x * x) ** 2
-    return base if index == 0 else base * (1.0 - 4.0 * x * x)
-
-
-def _simply_shape(index: int, x: float) -> float:
-    if index == 0:
-        return 1.0 - x * x
-    return 1.0 - 5.0 * x * x + 4.0 * x ** 4
-
-
-_SHAPES = {
-    "clamped": _clamped_shape,
-    "simply_supported": _simply_shape,
-}
-
-
-def _shape(index: int, radius_ratio: float, boundary: str) -> float:
-    x = min(max(radius_ratio, 0.0), 1.0)
-    return _SHAPES[boundary](index, x)
 
 
 def _modal_mass(mat, radius: float, thickness: float) -> float:
@@ -52,7 +26,7 @@ def _modal_mass(mat, radius: float, thickness: float) -> float:
 def _point_map(port, radius: float, mass: float, count: int,
                boundary: str):
     radial = math.hypot(port.position[0], port.position[1]) / radius
-    column = [_shape(index, radial, boundary) / math.sqrt(mass)
+    column = [disk_shape(index, radial, boundary) / math.sqrt(mass)
               for index in range(count)]
     return np.asarray(column, dtype=float)[:, None]
 
@@ -67,7 +41,7 @@ def _area_map(port, radius: float, mass: float, count: int,
 def _ring_map(port, radius: float, mass: float, count: int,
               boundary: str):
     radial = port.radius_m / radius
-    column = [_shape(index, radial, boundary) for index in range(count)]
+    column = [disk_shape(index, radial, boundary) for index in range(count)]
     return np.repeat(
         np.asarray(column, dtype=float)[:, None], port.samples, axis=1
     ) / math.sqrt(mass)
@@ -105,7 +79,7 @@ def _radiation(radius: float, frequencies: np.ndarray) -> np.ndarray:
 
 def build_circular_plate(spec: ElementSpec) -> ComponentModel:
     """Compile the circular planform of a plate element."""
-    roots = _ROOTS.get(spec.boundary)
+    roots = DISK_ROOTS.get(spec.boundary)
     if roots is None:
         raise ValueError(
             f"circular plate {spec.id!r} does not support "
@@ -130,7 +104,7 @@ def build_circular_plate(spec: ElementSpec) -> ComponentModel:
     aperture = CircularPlateAperture(
         radius,
         tuple((float(hz), float(mass)) for hz in frequencies),
-        lambda index, ratio: _shape(index, ratio, spec.boundary),
+        lambda index, ratio: disk_shape(index, ratio, spec.boundary),
     )
     return ComponentModel(
         element_id=spec.id,

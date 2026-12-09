@@ -39,6 +39,8 @@ The integral is evaluated on an adaptive Gauss–Legendre grid whose order follo
 
 The same integral over a curved surface describes a wall or a bowl. `physics/radiation.py` supplies the quadrature nodes of a cylinder's lateral surface and of a spherical cap, so a shell element only states its mode shapes and its receiver direction.
 
+The mode shape itself lives in `modal/plate.py` (panel, beam, disk and one-dimensional cosine) and `modal/shell.py` (cylinder and cap lobes). A graph element and the legacy compiler call the same function, so a radiating face has one shape definition; `radiation.py` owns only the integral and its quadrature.
+
 ## Panel bodies
 
 A body whose modes are rectangular panel modes (`flat_plate`, `flat_table`, `isotropic_plate`, `orthotropic_plate`) radiates through the same aperture. The two compilers differ only in how a modal mass is stored:

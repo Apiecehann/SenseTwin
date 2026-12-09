@@ -8,7 +8,7 @@ import numpy as np
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
 from ..bodies import BodyGeometrySpec
-from ..modal.shell import _shell_modes
+from ..modal.shell import _shell_modes, shell_lobe
 from ..radiation import SurfaceAperture, cylinder_surface
 from .model import ComponentModel
 from .spec import ElementSpec
@@ -69,12 +69,7 @@ def _aperture(spec: ElementSpec, ring: np.ndarray, axial: np.ndarray,
 
     def shape(index: int, points: np.ndarray) -> np.ndarray:
         order, axial_family = families[index]
-        theta = np.arctan2(points[:, 1], points[:, 0])
-        values = np.cos(order * theta)
-        if axial_family:
-            z = np.clip(points[:, 2] / height, 0.0, 1.0)
-            values = values * np.sin(PI * z)
-        return values
+        return shell_lobe(order, axial_family, height, points)
 
     max_hz = float(frequencies.max())
     nodes, weights = cylinder_surface(radius, height, max_hz)

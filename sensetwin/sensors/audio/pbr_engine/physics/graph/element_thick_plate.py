@@ -7,6 +7,7 @@ import numpy as np
 
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
+from ..modal.plate import cosine_shape
 from .model import ComponentModel
 from .spec import ElementSpec
 from ..radiation import PlateAperture
@@ -67,7 +68,7 @@ def build_thick_plate(spec: ElementSpec) -> ComponentModel:
 
     def shape(points, mode_order, _):
         x = points[:, 0] + length / 2.0
-        return np.cos((mode_order + 0.5) * PI * x / length)
+        return cosine_shape(int(mode_order), x, length)
 
     rows = [
         (int(index // 2 + 1), 0, float(frequencies[index]),

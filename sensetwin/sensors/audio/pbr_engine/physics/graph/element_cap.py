@@ -9,7 +9,7 @@ from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
 from ..bodies import BodyGeometrySpec
 from ..modal.plate import _plate_scale
-from ..modal.shell import _shell_modes
+from ..modal.shell import _shell_modes, shell_lobe
 from ..radiation import SurfaceAperture, spherical_cap_surface
 from .model import ComponentModel
 from .spec import ElementSpec
@@ -119,12 +119,7 @@ def _aperture(spec: ElementSpec, frequencies: np.ndarray,
         order, family = shapes[index]
         if family == "axisymmetric":
             return np.ones(len(points), dtype=float)
-        theta = np.arctan2(points[:, 1], points[:, 0])
-        values = np.cos(order * theta)
-        if family == "axial_shell":
-            z = np.clip(points[:, 2] / height, 0.0, 1.0)
-            values = values * np.sin(PI * z)
-        return values
+        return shell_lobe(order, family == "axial_shell", height, points)
 
     rows = [(float(f), float(m)) for f, m in zip(frequencies, masses)]
     return SurfaceAperture(nodes, weights, rows, shape, receiver=receiver)

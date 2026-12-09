@@ -71,6 +71,16 @@ def _shell_modes(mat, geom, support):
     axial_family = np.hypot(flex*(axial**2+n*n), membrane)
     return ring, axial_family, ring_mass, normal_area_ratio
 
+def shell_lobe(order: int, axial: bool, height: float, points):
+    """Circumferential lobe with an optional axial half-wave."""
+    theta = np.arctan2(points[:, 1], points[:, 0])
+    values = np.cos(order * theta)
+    if axial:
+        z = np.clip(points[:, 2] / height, 0.0, 1.0)
+        values = values * np.sin(PI * z)
+    return values
+
+
 def _shear_patch(geom, load):
     # Saint-Venant decay limits the mobilized depth of thick stock to one
     # load radius. Thin facings instead mobilize their entire thickness.

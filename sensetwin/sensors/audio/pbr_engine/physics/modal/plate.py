@@ -7,6 +7,88 @@ from ...core.constants import AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR, PI, RHO_AIR
 from ...core.shapes import SHELLS
 from ..bank import ModalBank
 
+# One mode-shape vocabulary: a graph element and the legacy body compiler
+# describe the same radiating face with these functions.
+BENDING_ROOTS = {
+    "clamped": np.array([4.730040744862704, 7.853204624095838,
+                         10.995607838001671]),
+    "free": np.array([4.730040744862704, 7.853204624095838,
+                      10.995607838001671]),
+    "simply_supported": np.array([PI, 2.0 * PI, 3.0 * PI]),
+}
+AXIAL_FACTOR = {"clamped": 4.0, "free": 2.0, "simply_supported": 2.0}
+DISK_ROOTS = {
+    "simply_supported": (4.98, 13.94),
+    "clamped": (10.22, 21.26),
+}
+
+
+def _clamped_shape(x: float, beta: float) -> float:
+    b = beta * x
+    denominator = math.sinh(beta) - math.sin(beta)
+    if abs(denominator) < 1.0e-12:
+        return math.sin(PI * x)
+    sigma = (math.cosh(beta) - math.cos(beta)) / denominator
+    return (math.cosh(b) - math.cos(b)
+            - sigma * (math.sinh(b) - math.sin(b)))
+
+
+def _axial_clamped(x: float) -> float:
+    return math.sin(PI * x / 2.0)
+
+
+def _axial_free(x: float) -> float:
+    return math.cos(PI * x)
+
+
+AXIAL_SHAPES = {
+    "clamped": _axial_clamped,
+    "free": _axial_free,
+    "simply_supported": _axial_free,
+}
+
+
+def _bending_shape(x: float, boundary: str, order: int) -> float:
+    if boundary == "clamped":
+        return _clamped_shape(x, BENDING_ROOTS[boundary][order])
+    return math.sin((order + 1) * PI * x)
+
+
+def beam_shape(x: float, boundary: str, basis: str, order: int) -> float:
+    """Bending or axial displacement at a normalized beam position."""
+    if basis == "axial":
+        return AXIAL_SHAPES[boundary](x)
+    return _bending_shape(x, boundary, order)
+
+
+def _clamped_disk(index: int, x: float) -> float:
+    base = (1.0 - x * x) ** 2
+    return base if index == 0 else base * (1.0 - 4.0 * x * x)
+
+
+def _simply_disk(index: int, x: float) -> float:
+    if index == 0:
+        return 1.0 - x * x
+    return 1.0 - 5.0 * x * x + 4.0 * x ** 4
+
+
+_DISK_SHAPES = {
+    "clamped": _clamped_disk,
+    "simply_supported": _simply_disk,
+}
+
+
+def disk_shape(index: int, radius_ratio: float, boundary: str) -> float:
+    """Simply supported or clamped circular-plate radial shape."""
+    x = min(max(radius_ratio, 0.0), 1.0)
+    return _DISK_SHAPES[boundary](index, x)
+
+
+def cosine_shape(order: int, position, span: float):
+    """Half-wave envelope of a free-ended or tread-like member."""
+    return np.cos((order + 0.5) * PI * position / span)
+
+
 def cantilever_bank(material, dimensions, span, mass, dashpot):
     """Euler-Bernoulli clamped-free bending modes referred to tip velocity."""
     if dashpot is not None and (not math.isfinite(dashpot) or dashpot < 0):
