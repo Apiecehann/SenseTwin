@@ -57,6 +57,7 @@ class ElementSpec:
     solid_basis: str = "block"
     beam_basis: str = "bending"
     layer_basis: str = "shear"
+    duct_mouths: tuple[float, float] = (-1.0, 1.0)
 
 
 @dataclass(frozen=True)

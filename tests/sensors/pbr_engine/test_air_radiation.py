@@ -1,7 +1,8 @@
-"""The open pipe mouth radiates through the engine's aperture."""
+"""The pipe mouth and the neck's mouths radiate through the engine aperture."""
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -14,6 +15,7 @@ from sensetwin.sensors.audio.pbr_engine.core.constants import (
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     compile_assembly,
+    guitar_body,
     vessel_scene,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph.elements import (
@@ -24,11 +26,20 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph.spec import (
     PortSpec,
 )
 
+_NECK = (0.03, 0.02, 0.02)
 
-def _air_column(length=0.12, diameter=0.16, modes=1):
+
+def _air_column(length=0.12, diameter=0.16):
     return ElementSpec(
         "air", "air_column", "air", (length, diameter, 0.0),
-        ports=(PortSpec("volume", "volume"),), max_modes=modes,
+        ports=(PortSpec("volume", "volume"),),
+    )
+
+
+def _duct(mouths=(-1.0, 1.0), dims=_NECK):
+    return ElementSpec(
+        "neck", "duct", "air", dims,
+        ports=(PortSpec("volume", "volume"),), duct_mouths=mouths,
     )
 
 
@@ -36,8 +47,7 @@ def test_the_mouth_is_a_piston_at_the_pipe_frequency():
     component = build_component(_air_column())
     frequency = float(np.sqrt(component.K[0, 0])) / (2.0 * PI)
     radius = 0.08
-    area = PI * radius ** 2
-    expected = RHO_AIR * frequency * area
+    expected = RHO_AIR * frequency * PI * radius ** 2
     assert component.aperture is not None
     gain = component.aperture.gain_modal()[0]
     assert gain.real == pytest.approx(expected, rel=2.0e-2)
@@ -51,17 +61,41 @@ def test_the_quarter_wave_frequency_keeps_the_open_end_correction():
             == pytest.approx(expected, rel=1.0e-12))
 
 
-def test_the_sealed_cavity_and_the_duct_stay_unprojected():
-    cavity = ElementSpec(
-        "air", "air_volume", "air", (0.10, 0.10, 0.12),
-        ports=(PortSpec("volume", "volume"),), max_modes=2,
+def test_a_free_plug_is_a_dipole():
+    frequency = 300.0
+    length = _NECK[0]
+    k = 2.0 * PI * frequency / C_AIR
+    gain = build_component(_duct()).aperture.gain_at(frequency)[0]
+    expected = RHO_AIR * frequency * (
+        np.exp(1j * k * length / 2.0) / (1.0 - length / 2.0)
+        - np.exp(-1j * k * length / 2.0) / (1.0 + length / 2.0)
     )
-    duct = ElementSpec(
-        "neck", "duct", "air", (0.03, 0.02, 0.02),
-        ports=(PortSpec("volume", "volume"),),
+    # A point-mouth limit: the quadrated face differs by a fraction of a
+    # percent at one metre.
+    assert gain == pytest.approx(expected, rel=5.0e-3, abs=1.0e-12)
+    # The two mouths cancel: a dipole is far weaker than one open mouth and
+    # leads it by about a quarter cycle.
+    single = build_component(_duct(mouths=(0.0, 1.0)))
+    loud = single.aperture.gain_at(frequency)[0]
+    assert abs(gain) < 0.2 * abs(loud)
+    assert gain.imag > 4.0 * abs(gain.real)
+
+
+def test_a_port_fed_neck_radiates_from_one_mouth():
+    frequency = 300.0
+    length = _NECK[0]
+    neck = build_component(_duct(mouths=(0.0, 1.0)))
+    gain = neck.aperture.gain_at(frequency)[0]
+    k = 2.0 * PI * frequency / C_AIR
+    expected = (RHO_AIR * frequency * np.exp(1j * k * length / 2.0)
+                / (1.0 - length / 2.0))
+    assert gain == pytest.approx(expected, rel=5.0e-3)
+    dipole = build_component(_duct()).aperture.gain_at(frequency)[0]
+    k = 2.0 * PI * frequency / C_AIR
+    assert abs(gain) / abs(dipole) == pytest.approx(
+        1.0 / (k * length), rel=0.1
     )
-    assert build_component(cavity).aperture is None
-    assert build_component(duct).aperture is None
+
 
 
 def test_the_vessel_air_mode_radiates_from_the_mouth():
@@ -74,3 +108,23 @@ def test_the_vessel_air_mode_radiates_from_the_mouth():
     gamma = math.log(1000.0) / float(bank.rt60_s[air])
     radiated = 4.0 * PI * abs(bank.radiation_gain[air]) ** 2 / AIR_IMPEDANCE
     assert radiated <= 2.0 * bank.mass_kg[air] * gamma
+
+
+def _guitar(mouths):
+    spec = guitar_body()
+    elements = tuple(
+        replace(element, duct_mouths=mouths) if element.kind == "duct"
+        else element
+        for element in spec.elements
+    )
+    return compile_assembly(replace(spec, elements=elements)).bank
+
+
+def test_the_soundhole_radiates_from_its_open_mouth():
+    open_bank = _guitar((0.0, 1.0))
+    free_bank = _guitar((-1.0, 1.0))
+    assert np.all(np.isfinite(open_bank.radiation_gain))
+    assert abs(open_bank.radiation_gain[0]) > 0.0
+    # A free plug's dipole is kL weaker, so capping the cavity side would
+    # lengthen the Helmholtz decay.
+    assert float(open_bank.rt60_s[0]) < float(free_bank.rt60_s[0])

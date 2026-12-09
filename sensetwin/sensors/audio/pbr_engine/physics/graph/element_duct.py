@@ -6,11 +6,44 @@ import math
 import numpy as np
 
 from ...core.constants import PI, RHO_AIR
+from ..radiation import SurfaceAperture, tube_mouths
 from .model import ComponentModel
 from .spec import ElementSpec
 
 _END_CORRECTION = 1.7
 _DUCT_DAMPING = 0.05
+# A lumped plug has no mode of its own; this only fixes a single-element read.
+_LUMPED_REFERENCE_HZ = 100.0
+
+
+def _piston(index: int, points: np.ndarray) -> np.ndarray:
+    return np.ones(len(points), dtype=float)
+
+
+def _mouths(spec: ElementSpec) -> tuple[float, float]:
+    values = tuple(float(value) for value in spec.duct_mouths)
+    if len(values) != 2 or not all(math.isfinite(v) for v in values):
+        raise ValueError(f"duct {spec.id!r} needs two finite mouths")
+    if values[0] == 0.0 and values[1] == 0.0:
+        raise ValueError(f"duct {spec.id!r} needs a radiating mouth")
+    return values
+
+
+def _aperture(spec: ElementSpec, length: float, width: float,
+              height: float) -> SurfaceAperture:
+    """Project the mouths onto the free field.
+
+    The plug's coordinate already carries its physical inertance as the modal
+    mass, so the aperture is the pressure per unit coordinate velocity: the
+    weights are normalized by area and the row mass is one.
+    """
+    points, weights = tube_mouths(
+        length, width, height, _LUMPED_REFERENCE_HZ, _mouths(spec)
+    )
+    return SurfaceAperture(
+        points, weights, [(_LUMPED_REFERENCE_HZ, 1.0)], _piston,
+        receiver=(0.5 * length + 1.0, 0.0, 0.0),
+    )
 
 
 def build_duct(spec: ElementSpec) -> ComponentModel:
@@ -31,4 +64,5 @@ def build_duct(spec: ElementSpec) -> ComponentModel:
         labels=("air_plug",),
         material=None,
         total_mass_kg=RHO_AIR * area * length,
+        aperture=_aperture(spec, length, width, height),
     )

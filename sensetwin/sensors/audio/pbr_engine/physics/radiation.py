@@ -141,13 +141,15 @@ class CircularPlateAperture:
 
 
 class SurfaceAperture:
-    """A curved shell surface projected to one local microphone.
+    """A mode's radiating surface projected to one local microphone.
 
     ``rows`` are ``(frequency_hz, modal_mass_kg)`` and ``shape(index, points)``
     returns the raw mode value at each surface point, normalized here by the
-    modal mass. ``receiver`` is the one-metre microphone in the element frame;
-    an axisymmetric body uses an oblique direction so that no ring mode falls
-    on the axis, where every ``cos(n theta)`` lobe cancels exactly.
+    modal mass. ``weights`` are the surface weights, so a caller can fold a
+    mouth's sign and its ``1/area`` into them. ``receiver`` is the one-metre
+    microphone in the element frame; an axisymmetric body uses an oblique
+    direction so that no ring mode falls on the axis, where every
+    ``cos(n theta)`` lobe cancels exactly.
     """
 
     def __init__(self, points, weights, rows, shape,
@@ -222,3 +224,32 @@ def spherical_cap_surface(radius_m: float, height_m: float,
     radial = weights * lip / 2.0 * cap ** 2 * sin_phi
     weight = np.outer(np.full(count, 2.0 * PI / count), radial).ravel()
     return points, weight
+
+
+def tube_mouths(length_m: float, width_m: float, height_m: float,
+                max_hz: float,
+                mouths=(-1.0, 1.0)) -> tuple[np.ndarray, np.ndarray]:
+    """Gauss-Legendre nodes on a rectangular tube's two mouths.
+
+    The weights integrate to ``mouths[0]`` on the -x face and ``mouths[1]``
+    on the +x face, each face normalized by its area. A shape of one then
+    describes unit volume velocity at a mouth, with positive flow leaving
+    the +x face: a free plug takes ``(-1, 1)`` and cancels into a dipole, a
+    port-fed neck takes ``(0, 1)`` and radiates as a monopole from its open
+    end.
+    """
+    area = width_m * height_m
+    order = _quadrature_order(max(width_m, height_m), max_hz)
+    nodes, weights = np.polynomial.legendre.leggauss(order)
+    yy, zz = np.meshgrid(nodes * width_m / 2.0, nodes * height_m / 2.0,
+                         indexing="ij")
+    cell = np.outer(weights * width_m / 2.0,
+                    weights * height_m / 2.0).ravel()
+    points = []
+    signs = []
+    for offset, mouth in zip((0.0, length_m), mouths):
+        points.append(np.column_stack((
+            np.full(yy.size, offset), yy.ravel(), zz.ravel(),
+        )))
+        signs.append(np.full(yy.size, float(mouth) / area))
+    return np.vstack(points), np.concatenate(signs) * np.tile(cell, 2)

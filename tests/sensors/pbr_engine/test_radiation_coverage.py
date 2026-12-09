@@ -79,14 +79,17 @@ def test_the_open_pipe_mouth_is_coherent():
     assert column.aperture is not None
 
 
-def test_the_cavity_and_the_plug_are_documented_fallbacks():
+def test_the_sealed_cavity_has_no_radiating_surface():
     cavity = build_component(ElementSpec(
         "air", "air_volume", "air", (0.10, 0.10, 0.12),
         ports=(PortSpec("volume", "volume"),), max_modes=2,
     ))
+    assert cavity.aperture is None
+
+
+def test_the_plug_radiates_through_its_mouths():
     duct = build_component(ElementSpec(
         "neck", "duct", "air", (0.03, 0.02, 0.02),
         ports=(PortSpec("volume", "volume"),),
     ))
-    assert cavity.aperture is None
-    assert duct.aperture is None
+    assert duct.aperture is not None

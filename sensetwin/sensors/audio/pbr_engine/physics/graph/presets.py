@@ -111,6 +111,9 @@ def guitar_body(top_material: str = "hardwood",
     neck = ElementSpec(
         "neck_air", "duct", "air", neck_dims_m,
         ports=(PortSpec("cavity", "volume"),),
+        # The cavity side is a pressure boundary, so only the outer mouth
+        # radiates; a free plug would take the default (1, -1) dipole.
+        duct_mouths=(0.0, 1.0),
     )
     junctions = (
         JunctionSpec("top_rim", "glue", ("top.edge", "rim.top_edge")),

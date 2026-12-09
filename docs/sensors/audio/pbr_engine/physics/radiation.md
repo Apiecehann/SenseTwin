@@ -60,7 +60,9 @@ The one-metre receiver sits at a fixed direction in the element frame, which is 
 
 An open pipe's quarter-wave mode radiates from its mouth. The mode puts the mouth at its velocity maximum, so the mouth moves as a piston whose phase is the mode's own phase: a strike leaves the mode ringing with a definite phase, and the radiated pressure inherits it. That is why the mouth needs no separate travelling-wave model — the standing wave is the mode, and the aperture only has to say that the mouth is the radiating surface.
 
-A sealed cavity has no opening to project, and a duct's two ends move in opposite directions, so their monopoles cancel and a neck behaves as a dipole that a one-metre aperture does not describe. Both keep the fallback.
+A sealed cavity has no radiating surface at all: its walls belong to the panels and shell that enclose it, and those already carry their own apertures. Its gain is therefore exactly zero by construction, not an approximation.
+
+A neck is two mouths. When both open into the field, the plug takes `(-1, 1)`: equal and opposite volume velocities, so the mouths cancel into a dipole that radiates roughly \(kL\) weaker than a single mouth and leads it by a quarter cycle. When one side faces a cavity that the graph already models, the plug takes `(0, 1)` and radiates as a monopole from its open mouth only. The two mouths are separate faces of one aperture, so the delay between them is the retarded phase, not a hand-set sign.
 
 ## Assembly and damping
 
@@ -96,9 +98,11 @@ so the radiated share can never exceed the modal damping budget. The aperture's 
 | `shell` (open cylinder) | graph | `SurfaceAperture` on the wall |
 | `cap` (spherical bowl) | graph | `SurfaceAperture` on the cap |
 | `air_column` (open pipe) | graph | `CircularPlateAperture` piston at the mouth |
+| `duct` (neck or soundhole) | graph | `SurfaceAperture` at its two mouths |
 | panel body (`flat_plate`, `flat_table`, `*_plate`) | shape | `PlateAperture` |
 | other body families: block, box, shell, bowl, mouth, pad | shape | area-efficiency fallback |
-| `porous`, `layer`, `air_volume`, `duct` | graph | fallback |
+| `porous`, `layer` | graph | fallback |
+| `air_volume` (sealed cavity) | graph | no radiating surface; gain is exactly zero |
 
 `tests/sensors/pbr_engine/test_radiation_coverage.py` pins the element table: a new element either gets an aperture or is added to the documented fallback list. The panel-body row is pinned by `test_radiation_math.py`, which compares a compiled panel bank with an independent Rayleigh quadrature. `test_radiation_surfaces.py` does the same for a cylinder wall and a cap, and pins the on-axis ring null that sets the cap's receiver direction. `test_air_radiation.py` pins the open mouth as a piston at the pipe's own quarter-wave frequency.
 
