@@ -9,6 +9,7 @@ from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
 from .model import ComponentModel
 from .spec import ElementSpec
+from .aperture import PlateAperture
 
 _ORDERS = np.arange(1, 5)
 _MIN_ETA = 1.0e-5
@@ -63,6 +64,20 @@ def build_thick_plate(spec: ElementSpec) -> ComponentModel:
     order = np.argsort(frequencies, kind="stable")[:count]
     mapping = np.ones((frequencies.size, 1)) / np.sqrt(masses)[:, None]
     maps = {port.id: mapping[order] for port in spec.ports}
+
+    def shape(points, mode_order, _):
+        x = points[:, 0] + length / 2.0
+        return np.cos((mode_order + 0.5) * PI * x / length)
+
+    rows = [
+        (int(index // 2 + 1), 0, float(frequencies[index]),
+         float(masses[index]))
+        for index in order
+    ]
+    aperture = PlateAperture(
+        (length, width, thickness), rows,
+        lambda points, m, n: shape(points, m, n),
+    )
     return ComponentModel(
         element_id=spec.id,
         kind="thick_plate",
@@ -78,4 +93,5 @@ def build_thick_plate(spec: ElementSpec) -> ComponentModel:
         labels=tuple(labels[index] for index in order),
         material=mat,
         total_mass_kg=mass,
+        aperture=aperture,
     )
