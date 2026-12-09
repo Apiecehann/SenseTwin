@@ -19,7 +19,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.body import (
     BodyResonatorState,
     compile_body_resonator,
 )
-from sensetwin.sensors.audio.pbr_engine.physics.body.body_modes import (
+from sensetwin.sensors.audio.pbr_engine.physics.body.pipeline import (
     _stage_body_modes,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.body.stages import (

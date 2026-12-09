@@ -3,8 +3,6 @@ from __future__ import annotations
 import math
 import numpy as np
 from ...core.constants import AUDIO_BAND_HZ, PI
-from ...core.shapes import SHELLS
-from ..bodies import _body_material
 from ..faces import (
     block,
     cosine_rod,
@@ -25,66 +23,22 @@ from ..modal.plate import (
     _plate_modal_mass,
     _plate_phi,
     _table_modes,
-    _wood_axes,
 )
-from ..modal.rail import _rail_resonator, _wall_resonator
 from ..modal.shell import _shear_patch
-from ...core.flow import StageFinished
 from .body_modes_shapes import _add_hollow_box, _add_shell
 from .environment import stated_face
 from .graph_source import plate_orders, scene_assembly
 from .mode_row import ModeRow
 
 
-def _stage_body_modes(state):
-    """Resolve body mode frequencies and modal mass."""
-    add = _mode_adder(state)
-    _, state.shear_axes = _wood_axes(state.mat)
-    state.floor_area = state.radiation_area
-    state.table_mat = _body_material(state.support_table) if state.support_table is not None else None
-    state.porous = state.geom.shape in {"flat_table", "porous_mat"} and state.mat.porosity_fibrous > .5 and state.mat.loss_factor_eta > .35
-    state.backed_rubber = (state.geom.shape in {"flat_plate", "flat_table", "porous_mat", "solid_block", "stair_tread"}
-                     and state.geom.support_boundary in {"table_resting", "fixed_static"}
-                     and state.mat.category == "elastomer"
-                     and state.mat.contact_modulus_pa < 30e6 and state.contact_load is not None)
-    if state.backed_rubber:
-        _add_backed_rubber(state, add)
-    elif state.porous:
-        _add_porous(state, add)
-    elif state.geom.shape == "solid_block":
-        _add_block(state, add)
-    elif state.geom.shape == "stair_tread":
-        _add_tread(state, add)
-    elif state.geom.shape in {"wire_rack", "solid_cylinder"}:
-        _add_rod(state, add)
-    elif state.geom.shape == "closed_hollow_box":
-        _add_hollow_box(state, add)
-    elif state.geom.shape in SHELLS:
-        _add_shell(state, add)
-    elif state.geom.shape == "solid_sphere":
-        _add_sphere(state, add)
-    elif state.geom.support_boundary == "rail_supported" and state.resolved_contact and state.geom.shape in {"flat_plate", "flat_table"}:
-        raise StageFinished((_rail_resonator(state.mat, state.geom, state.points, state.support_table, state.contact_load, state.strike_radii,
-                               structural_damping_scale=state.structural_damping_scale)))
-    elif state.geom.shape == "fixed_wall":
-        raise StageFinished((_wall_resonator(state.mat, state.geom, state.points, state.support_table, state.structural_damping_scale)))
-    elif state.geom.shape == "flat_plate":
-        _add_plate(state, add)
-    else:
-        _add_table_plate(state, add)
-    if (state.support_table and state.geom.support_boundary == "table_resting"
-            and state.geom.shape in {"solid_sphere", "solid_block", "thin_bowl_shell"} and not state.backed_rubber):
-        _add_table_coupling(state, add)
-    state.modes.sort(key=lambda row: row.hz)
-    state.labels = tuple(row.label for row in state.modes)
-
-
-def _mode_adder(state):
+def _mode_adder(state, target=None):
     """Build the audited mode appender for this body."""
+    sink = state.modes if target is None else target
+
     def add(label, hz, pickup=1., inertia=None, weight=1., extra_eta=0.,
             area=None, wavenumbers=None, face=None):
         if 0 < hz <= AUDIO_BAND_HZ:
-            state.modes.append(ModeRow(
+            sink.append(ModeRow(
                 label, hz, np.broadcast_to(pickup, (len(state.points),)),
                 inertia or state.body_mass/2, weight, extra_eta,
                 area or state.radiation_area, wavenumbers, face))
@@ -204,13 +158,27 @@ def _add_tread(state, add):
             face=cosine_tread(state.x, state.y, order))
 
 
-def _add_rod(state, add):
-    """Add bending and axial modes of a thin rod or wire rack."""
-    state.length, diameter = (state.x, state.y) if state.geom.shape == "wire_rack" else (state.y, 2*state.x)
+def _add_wire(state, add):
+    """Add bending and axial modes of a fixed wire rack."""
+    _add_rod(state, add, wire=True)
+
+
+def _add_cylinder(state, add):
+    """Add bending and axial modes of a free cylinder."""
+    _add_rod(state, add, wire=False)
+
+
+def _add_rod(state, add, wire):
+    """Add bending and axial modes of a thin rod."""
+    if wire:
+        state.length, diameter = state.x, state.y
+    else:
+        state.length, diameter = state.y, 2 * state.x
     for order in range(1, 5):
         k = (order+.5)*PI/state.length
         freq = k*k*diameter*state.mat.wave_speed_m_s/(8*PI*math.sqrt(1+(k*diameter/4)**2))
-        add("rod_bend", freq, weight=1/order, extra_eta=.035 if state.geom.is_static else 0.,
+        fixed = .035 if wire and state.geom.is_static else 0.
+        add("rod_bend", freq, weight=1/order, extra_eta=fixed,
             face=cosine_rod(state.length, diameter, order))
     add("rod_axial", state.mat.wave_speed_m_s/(2*state.length),
         face=disk_pair(diameter/2.0, state.length))
@@ -222,6 +190,16 @@ def _add_sphere(state, add):
     for order in range(2, 6):
         add("spheroidal", cs*math.sqrt((order-1)*(order+2))/(2*PI*state.x),
             weight=1/order, face=sphere(state.x, (order,)))
+
+
+def _add_vessel(state, add):
+    """Add the open-cylinder shell and floor families."""
+    _add_shell(state, add, bowl=False)
+
+
+def _add_bowl(state, add):
+    """Add the spherical-cap shell and axisymmetric families."""
+    _add_shell(state, add, bowl=True)
 
 
 def _plate_orders(state):
@@ -244,40 +222,32 @@ def _add_plate(state, add):
             face=panel(state.geom.dims_m, (m, n), boundary))
 
 
+def _table_orders(state):
+    """The table plate's orders: the scene's once the family has migrated."""
+    compiled = scene_assembly(state)
+    if compiled is None:
+        return _table_modes(state.mat, state.geom)
+    return plate_orders(compiled)
+
+
 def _add_table_plate(state, add):
     """Add generic table-top bending modes with explicit wavenumbers."""
-    for m, n, hz in _table_modes(state.mat, state.geom):
+    for m, n, hz in _table_orders(state):
         add("plate", hz, inertia=state.body_mass/4, wavenumbers=(m*PI/state.x, n*PI/state.y),
             face=panel(state.geom.dims_m, (m, n), back=stated_face(state.geom)))
 
 
-def _bench_coupling(state):
-    """The share of the strike that reaches the bench."""
-    table_mass = state.support_table.mass_kg/4
-    coupling = state.body_mass/(state.body_mass+table_mass)
-    if state.geom.shape == "thin_bowl_shell":
-        # A cap transfers normal work to its base over a narrow foot ring.
-        coupling *= min(1., 2*state.geom.dims_m[2]/state.geom.radius_m)
-    if state.mat != state.table_mat:
-        # Transmitted work across a dissimilar stock/bench interface.
-        z1 = state.mat.density_kg_m3*state.mat.wave_speed_m_s
-        z2 = state.table_mat.density_kg_m3*state.table_mat.wave_speed_m_s
-        coupling *= 4*z1*z2/(z1+z2)**2
-    return coupling
-
-
-def _bench_drive(state):
-    """Tangential impulse a rolling sphere can transfer to the bench."""
-    if state.geom.shape == "solid_sphere":
-        return min(state.mat.mu_dynamic, 2/7)
-    return 1.
-
-
-def _add_table_coupling(state, add):
-    """Add the bench object's assembled modes to the body resting on it."""
-    from .bench_modes import bench_rows
-
-    for row in bench_rows(state, _bench_coupling(state), _bench_drive(state)):
-        add(row.label, row.hz, pickup=row.pickup, inertia=row.mass,
-            weight=row.weight, extra_eta=row.extra_eta, area=row.area,
-            face=row.face)
+ROW_BUILDERS = {
+    "backed_rubber": _add_backed_rubber,
+    "porous": _add_porous,
+    "solid_block": _add_block,
+    "stair_tread": _add_tread,
+    "wire_rack": _add_wire,
+    "solid_cylinder": _add_cylinder,
+    "closed_hollow_box": _add_hollow_box,
+    "open_cyl_vessel": _add_vessel,
+    "thin_bowl_shell": _add_bowl,
+    "solid_sphere": _add_sphere,
+    "flat_plate": _add_plate,
+    "table": _add_table_plate,
+}

@@ -72,7 +72,7 @@ def _mass_of(compiled, index: int, name: str) -> float:
     return mass
 
 
-def _split_label(name: str) -> tuple[str, str]:
+def split_label(name: str) -> tuple[str, str]:
     """The element id and coordinate label of a compiled mode name."""
     element, separator, label = name.partition(":")
     if separator:
@@ -83,7 +83,7 @@ def _split_label(name: str) -> tuple[str, str]:
 def _record(compiled, index: int, name: str, hz: float) -> SceneMode:
     faces = compiled.mode_faces
     pairs = compiled.bank.plate_wavenumbers
-    element_id, label = _split_label(name)
+    element_id, label = split_label(name)
     face = faces[index] if index < len(faces) else None
     pair = None if pairs is None else tuple(float(v) for v in pairs[index])
     return SceneMode(
@@ -123,3 +123,4 @@ def plate_orders(compiled):
              round(float(ky) * dims[1] / PI), float(hz))
             for (kx, ky), hz in zip(pairs, frequencies)
             if kx > 0.0 and ky > 0.0]
+

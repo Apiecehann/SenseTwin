@@ -121,3 +121,33 @@ def bench_rows(state, coupling: float,
         _row(state, hz, face, table_mass, scale, drive, loss)
         for hz, face in zip(compiled.bank.frequency_hz, compiled.mode_faces)
     )
+
+
+def bench_coupling(state) -> float:
+    """The share of the strike that reaches the bench."""
+    table_mass = state.support_table.mass_kg/4
+    coupling = state.body_mass/(state.body_mass+table_mass)
+    if state.bowl:
+        # A cap transfers normal work to its base over a narrow foot ring.
+        coupling *= min(1., 2*state.geom.dims_m[2]/state.geom.radius_m)
+    if state.mat != state.table_mat:
+        # Transmitted work across a dissimilar stock/bench interface.
+        z1 = state.mat.density_kg_m3*state.mat.wave_speed_m_s
+        z2 = state.table_mat.density_kg_m3*state.table_mat.wave_speed_m_s
+        coupling *= 4*z1*z2/(z1+z2)**2
+    return coupling
+
+
+def bench_drive(state) -> float:
+    """Tangential impulse a rolling sphere can transfer to the bench."""
+    if state.sphere:
+        return min(state.mat.mu_dynamic, 2/7)
+    return 1.
+
+
+def add_bench_rows(state, add) -> None:
+    """Append the table object's rows to a resting body's row list."""
+    for row in bench_rows(state, bench_coupling(state), bench_drive(state)):
+        add(row.label, row.hz, pickup=row.pickup, inertia=row.mass,
+            weight=row.weight, extra_eta=row.extra_eta, area=row.area,
+            face=row.face)

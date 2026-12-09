@@ -54,11 +54,10 @@ def _add_hollow_box(state, add):
             face=cosine_tread(span, state.z, 0))
 
 
-def _add_shell(state, add):
+def _add_shell(state, add, bowl: bool):
     """Add ring, axial and vessel-floor families of a shell body."""
     r, height, gauge = state.geom.dims_m
     ring, axial, ring_mass, state.normal_area_ratio = _shell_modes(state.mat, state.geom, state.support_table)
-    bowl = state.geom.shape == "thin_bowl_shell"
 
     def shell_face(order, axial_mode):
         if bowl:
@@ -68,7 +67,7 @@ def _add_shell(state, add):
     r_norm = np.linalg.norm(state.points[:, :2], axis=1)/r
     z_norm = np.abs(state.points[:, 2])/height
     floor = (r_norm < .45) & (z_norm < .35)
-    exposed_wall = state.geom.shape == "open_cyl_vessel" and state.geom.support_boundary != "nested_in_vessel"
+    exposed_wall = not bowl and state.geom.support_boundary != "nested_in_vessel"
     for order, (fr, fa) in enumerate(zip(ring, axial), start=2):
         # Magnitude envelope of the degenerate sin/cos circumferential pair;
         # centered axisymmetric floor loads have zero projection onto n >= 2.
@@ -98,7 +97,7 @@ def _add_shell(state, add):
         breath = state.mat.wave_speed_m_s*curvature/(2*PI*math.sqrt(1-state.mat.poisson**2))
         add("axisymmetric", math.hypot(breath, _plate_scale(state.mat, gauge)/r**2),
             weight=gauge/r, face=cap(r, height, (0, 0)))
-    if state.geom.shape == "open_cyl_vessel":
+    if not bowl:
         _add_vessel_floor(state, add, r, height, gauge, floor)
 
 

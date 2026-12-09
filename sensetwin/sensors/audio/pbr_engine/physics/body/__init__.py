@@ -22,7 +22,7 @@ from ..modal.plate import (
 )
 from ..modal.rail import _rail_resonator, _wall_resonator
 from ..modal.shell import _shell_modes, _shear_patch
-from .body_modes import _stage_body_modes
+from .pipeline import _stage_body_modes
 from .stages import _stage_geometry
 from .radiators import (
     _stage_mode_radiation,
