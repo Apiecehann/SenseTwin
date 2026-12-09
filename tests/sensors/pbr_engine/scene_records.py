@@ -159,7 +159,9 @@ BEFORE = {
 }
 
 # Filled by each family's migration commit when its fingerprint moves.
-AFTER: dict[str, dict] = {}
+AFTER: dict[str, dict] = {
+    "porous_mat": BEFORE["porous_mat"],
+}
 
 # shape -> why the scene's answer differs from the legacy body bank.
 REASON: dict[str, str] = {}
