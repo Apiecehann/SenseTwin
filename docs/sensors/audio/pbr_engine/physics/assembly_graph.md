@@ -63,6 +63,7 @@ An element contributes generalized coordinates with a mass matrix, a stiffness m
 | `cap` | spherical-cap shell: lip ring, axial and axisymmetric cap families | point, ring |
 | `solid` | bulk modes of a block (orthotropic standing modes plus a statistical Weyl branch) or a sphere (spheroidal family) | point, area mean |
 | `rod` | thin circular rod: four bending modes and one axial mode | point |
+| `beam` | rectangular one-dimensional member: bending or axial family | point |
 | `thick_plate` | thick stock: tread bending and surface waves with shear and rotary inertia | point, area mean |
 | `porous` | resting fibrous layer: four drained-frame compression modes | point, area mean |
 | `wall` | clamped-free Mindlin panel: foot-clamped bending modes | point |

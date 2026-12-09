@@ -26,6 +26,7 @@ _ELEMENT_PORT_KINDS = {
     "cap": frozenset({"point", "ring"}),
     "solid": frozenset({"point", "area"}),
     "rod": frozenset({"point"}),
+    "beam": frozenset({"point"}),
     "thick_plate": frozenset({"point", "area"}),
     "porous": frozenset({"point", "area"}),
     "wall": frozenset({"point"}),
@@ -128,6 +129,20 @@ def _validate_element_geometry(element: ElementSpec) -> None:
     if element.solid_basis != "block" and element.kind != "solid":
         raise AssemblySpecError(
             f"element {element.id!r}: only a solid has a solid basis"
+        )
+    if element.beam_basis not in {"bending", "axial"}:
+        raise AssemblySpecError(
+            f"element {element.id!r}: unknown beam basis "
+            f"{element.beam_basis!r}"
+        )
+    if element.kind == "beam":
+        if element.boundary == "rigid":
+            raise AssemblySpecError(
+                f"element {element.id!r}: a beam needs a bending boundary"
+            )
+    elif element.beam_basis != "bending":
+        raise AssemblySpecError(
+            f"element {element.id!r}: only a beam has a beam basis"
         )
 
 
