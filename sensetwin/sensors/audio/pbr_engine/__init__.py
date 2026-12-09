@@ -26,7 +26,10 @@ _EXPORTS = {
     "vessel_scene": "physics.graph",
     "bowl_scene": "physics.graph",
     "solid_block_scene": "physics.graph",
+    "solid_cylinder_scene": "physics.graph",
     "solid_sphere_scene": "physics.graph",
+    "stair_tread_scene": "physics.graph",
+    "wire_rack_scene": "physics.graph",
 }
 __all__ = list(_EXPORTS)
 

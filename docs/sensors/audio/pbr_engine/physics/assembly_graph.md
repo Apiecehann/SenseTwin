@@ -62,6 +62,8 @@ An element contributes generalized coordinates with a mass matrix, a stiffness m
 | `shell` | open-cylinder ring and axial wave families | point, ring |
 | `cap` | spherical-cap shell: lip ring, axial and axisymmetric cap families | point, ring |
 | `solid` | bulk modes of a block (orthotropic standing modes plus a statistical Weyl branch) or a sphere (spheroidal family) | point, area mean |
+| `rod` | thin circular rod: four bending modes and one axial mode | point |
+| `thick_plate` | thick stock: tread bending and surface waves with shear and rotary inertia | point, area mean |
 | `air_volume` | two low-frequency Ritz coordinates: piston and first axial half-wave, using an equivalent area and height | area or volume |
 | `duct` | one air-plug inertance for a neck or soundhole | area or volume |
 

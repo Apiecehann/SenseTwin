@@ -1,0 +1,67 @@
+"""Thin rod element: bending and axial modes of a wire or cylinder."""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
+from ...material.si.catalog import resolve_si_material
+from .model import ComponentModel
+from .spec import ElementSpec
+
+_BEND_ORDERS = np.arange(1, 5)
+_MIN_ETA = 1.0e-5
+_FIXED_END_LOSS = 0.035
+
+
+def _frequencies(mat, length: float, diameter: float) -> np.ndarray:
+    wave = (_BEND_ORDERS + 0.5) * PI / length
+    correction = np.sqrt(1.0 + (wave * diameter / 4.0) ** 2)
+    bend = (wave ** 2 * diameter * mat.wave_speed_m_s
+            / (8.0 * PI * correction))
+    axial = mat.wave_speed_m_s / (2.0 * length)
+    return np.concatenate((bend, [axial]))
+
+
+def _damping(mat, frequencies: np.ndarray, boundary: str) -> np.ndarray:
+    eta = (mat.loss_factor_eta
+           * (np.maximum(frequencies, 1.0) / 250.0) ** mat.eta_freq_exp)
+    if boundary == "clamped":
+        eta = eta + _FIXED_END_LOSS
+    return np.maximum(eta, _MIN_ETA)
+
+
+def _radiation(frequencies: np.ndarray, masses: np.ndarray,
+               area: float) -> np.ndarray:
+    ka = 2.0 * PI * frequencies * math.sqrt(area / PI) / C_AIR
+    sigma = ka * ka / (1.0 + ka * ka)
+    return AIR_IMPEDANCE * area * sigma / masses
+
+
+def build_rod(spec: ElementSpec) -> ComponentModel:
+    """Compile a thin rod into four bending modes and one axial mode."""
+    mat = resolve_si_material(spec.material)
+    length, diameter, _ = spec.dims_m
+    mass = mat.density_kg_m3 * PI * (diameter / 2.0) ** 2 * length
+    frequencies = _frequencies(mat, length, diameter)
+    masses = np.full(frequencies.size, mass / 2.0)
+    labels = (("rod_bend",) * _BEND_ORDERS.size + ("rod_axial",))
+    count = min(spec.max_modes, frequencies.size)
+    order = np.argsort(frequencies, kind="stable")[:count]
+    mapping = np.ones((frequencies.size, 1)) / np.sqrt(masses)[:, None]
+    maps = {port.id: mapping[order] for port in spec.ports}
+    return ComponentModel(
+        element_id=spec.id,
+        kind="rod",
+        M=np.eye(count),
+        K=np.diag((2.0 * PI * frequencies[order]) ** 2),
+        damping_eta=_damping(mat, frequencies, spec.boundary)[order],
+        port_maps=maps,
+        radiation_resistance=_radiation(
+            frequencies, masses, PI * diameter * length
+        )[order],
+        labels=tuple(labels[index] for index in order),
+        material=mat,
+        total_mass_kg=mass,
+    )

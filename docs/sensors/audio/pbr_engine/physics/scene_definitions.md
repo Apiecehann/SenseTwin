@@ -101,6 +101,28 @@ flowchart LR
 
 The solid element is a lumped reduced model: its ports drive every bulk mode equally, because the legacy block and sphere models carry no resolved mode shape. The scenes are graph-native and do not claim legacy pressure parity; the legacy `solid_block` and `solid_sphere` shapes stay on the legacy path. A block resting on a table is the free block plus `support` junctions at its feet, not a separate shape.
 
+## Wire rack and cylinder
+
+`wire_rack_scene` and `solid_cylinder_scene` each build one `rod` element. The rod resolves four bending modes and one axial mode. The cylinder uses the legacy rod approximation, so it is not a three-dimensional solid. The wire rack fixes both ends and adds a fixed-end loss; the cylinder is free.
+
+```mermaid
+flowchart LR
+  ROD["rod<br/>bend · axial"] -->|"point"| STRIKE["strike port"]
+```
+
+The rod assumes a circular section and a free-free bending root. Its port is a lumped drive, because the legacy rod model resolves no mode shape. The scene matches the legacy rod frequencies, not its pressure weighting.
+
+## Stair tread
+
+`stair_tread_scene` builds one `thick_plate` element. It resolves four bending modes and four surface-wave modes, with the shear and rotary-inertia correction of thick stock; the fixed-end condition adds a boundary loss. The plate's top face is the radiating area.
+
+```mermaid
+flowchart LR
+  TREAD["thick_plate<br/>tread bend · surface wave"] -->|"point"| STRIKE["strike port"]
+```
+
+The scene is graph-native: it matches the legacy tread frequencies, but its ports are physical and it does not reproduce the legacy pressure weighting. The legacy `stair_tread` shape stays on the legacy path.
+
 ## Migration rule
 
 A scene moves from the legacy path to the graph only after its template passes a rendered-pressure parity test against the legacy model. Until then the legacy path remains the fallback. When every scene has moved and the external audit passes, the legacy shape dispatch can be removed.

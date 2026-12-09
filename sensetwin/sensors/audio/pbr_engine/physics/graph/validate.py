@@ -25,6 +25,8 @@ _ELEMENT_PORT_KINDS = {
     "shell": frozenset({"point", "ring"}),
     "cap": frozenset({"point", "ring"}),
     "solid": frozenset({"point", "area"}),
+    "rod": frozenset({"point"}),
+    "thick_plate": frozenset({"point", "area"}),
     "air_volume": frozenset({"area", "volume"}),
     "duct": frozenset({"area", "volume"}),
 }
@@ -103,7 +105,7 @@ def _validate_element_geometry(element: ElementSpec) -> None:
             raise AssemblySpecError(
                 f"element {element.id!r}: {name} must be positive and finite"
             )
-    if (element.kind in {"plate", "shell", "cap"}
+    if (element.kind in {"plate", "shell", "cap", "thick_plate"}
             and element.thickness_m is None):
         raise AssemblySpecError(
             f"element {element.id!r}: a {element.kind} needs thickness_m"

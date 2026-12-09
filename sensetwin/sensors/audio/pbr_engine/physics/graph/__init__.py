@@ -9,7 +9,9 @@ from .plate_profile import PlateProfile
 from .presets import double_panel, guitar_body, sealed_box_lid
 from .scene_bowl import bowl_scene
 from .scene_box import box_scene
+from .scene_rod import solid_cylinder_scene, wire_rack_scene
 from .scene_solid import solid_block_scene, solid_sphere_scene
+from .scene_tread import stair_tread_scene
 from .scene_vessel import vessel_scene
 from .scenes import flat_plate_scene, flat_table_scene
 from .spec import (
@@ -41,6 +43,9 @@ __all__ = [
     "guitar_body",
     "sealed_box_lid",
     "solid_block_scene",
+    "solid_cylinder_scene",
     "solid_sphere_scene",
+    "stair_tread_scene",
     "vessel_scene",
+    "wire_rack_scene",
 ]

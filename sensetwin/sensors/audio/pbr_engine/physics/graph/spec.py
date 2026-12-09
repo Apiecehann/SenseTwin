@@ -8,7 +8,8 @@ from .plate_profile import PlateProfile
 
 
 ELEMENT_KINDS = frozenset(
-    {"plate", "shell", "cap", "solid", "air_volume", "duct"}
+    {"plate", "shell", "cap", "solid", "rod", "thick_plate",
+     "air_volume", "duct"}
 )
 JUNCTION_KINDS = frozenset(
     {"glue", "ground", "spring", "fluid", "support", "contact"}
