@@ -9,6 +9,7 @@ from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
 from .model import ComponentModel
 from .spec import ElementSpec
+from .aperture import PlateAperture
 
 _BEND_ORDERS = np.arange(1, 5)
 _MIN_ETA = 1.0e-5
@@ -51,6 +52,23 @@ def build_rod(spec: ElementSpec) -> ComponentModel:
     order = np.argsort(frequencies, kind="stable")[:count]
     mapping = np.ones((frequencies.size, 1)) / np.sqrt(masses)[:, None]
     maps = {port.id: mapping[order] for port in spec.ports}
+    rows = [
+        (int(index), 0, float(frequencies[index]),
+         float(masses[index]))
+        for index in order
+    ]
+
+    def shape(points, mode_index, _):
+        x = np.clip(points[:, 0] / length, 0.0, 1.0)
+        if mode_index < _BEND_ORDERS.size:
+            wave = (mode_index + 0.5) * PI
+            return np.cos(wave * x)
+        return np.cos(PI * x)
+
+    aperture = PlateAperture(
+        (length, diameter, diameter), rows,
+        lambda points, m, n: shape(points, m, n),
+    )
     return ComponentModel(
         element_id=spec.id,
         kind="rod",
@@ -64,4 +82,5 @@ def build_rod(spec: ElementSpec) -> ComponentModel:
         labels=tuple(labels[index] for index in order),
         material=mat,
         total_mass_kg=mass,
+        aperture=aperture,
     )
