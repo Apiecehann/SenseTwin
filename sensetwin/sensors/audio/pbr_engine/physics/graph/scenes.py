@@ -52,12 +52,10 @@ def flat_plate_scene(material: str = "hardwood",
     profile = PlateProfile(
         boundary_eta=boundary_eta,
         damping_scale=scale,
-        velocity_fraction=1.0 - mat.porosity_fibrous,
         local_mass_kg=body_mass,
         resolved_contact=resolved_contact,
         legacy_weights=True,
         corner_rolloff=True,
-        pressure_norm=True,
         port_factor=0.5,
     )
     ports = tuple(
@@ -83,15 +81,11 @@ def _table_profile(mat, dims, thickness: float, support: str,
     return PlateProfile(
         boundary_eta=boundary_eta,
         damping_scale=scale,
-        velocity_fraction=1.0 - mat.porosity_fibrous,
         local_mass_kg=body_mass,
         legacy_weights=False,
         corner_rolloff=False,
-        pressure_norm=True,
         port_factor=0.5,
         isotropic_basis=True,
-        lobe_area=False,
-        weighted_resistance=True,
         flat_pickup=True,
     )
 

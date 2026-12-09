@@ -25,11 +25,10 @@ An `AssemblySpec` describes one object. Its elements are permanently joined: a p
 
 - the edge condition (free or clamped);
 - the support loss added to the material loss;
-- the velocity fraction and radiation efficiency of the surface;
-- the legacy weighting and pressure normalization used by the scene;
-- the port normalization factor.
+- the port weighting and normalization factor;
+- whether ports keep the physical modal-mass convention.
 
-The framework's `plate` element knows none of these as a shape; it applies the profile to its Kirchhoff modes. The resulting bank uses unit modal mass, and its pickups and gains are scaled so the existing kernels see the same physical products as the legacy bank. The parity test compares rendered pressure, not bank field names.
+The framework's `plate` element knows none of these as a shape; it applies the profile to its Kirchhoff modes. Radiation is not a profile choice: every plate radiates through the coherent aperture, and the scene profile never rescales the radiated pressure. The resulting bank uses unit modal mass, and its pickups and gains are scaled so the existing kernels see the same physical products as the legacy bank. The parity test compares rendered pressure, not bank field names.
 
 ## Flat table
 

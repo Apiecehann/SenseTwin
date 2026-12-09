@@ -69,3 +69,24 @@ def test_porous_is_a_documented_fallback():
         boundary="table_resting", max_modes=2,
     ))
     assert porous.aperture is None
+
+
+def test_the_open_pipe_mouth_is_coherent():
+    column = build_component(ElementSpec(
+        "air", "air_column", "air", (0.12, 0.16, 0.0),
+        ports=(PortSpec("volume", "volume"),),
+    ))
+    assert column.aperture is not None
+
+
+def test_the_cavity_and_the_plug_are_documented_fallbacks():
+    cavity = build_component(ElementSpec(
+        "air", "air_volume", "air", (0.10, 0.10, 0.12),
+        ports=(PortSpec("volume", "volume"),), max_modes=2,
+    ))
+    duct = build_component(ElementSpec(
+        "neck", "duct", "air", (0.03, 0.02, 0.02),
+        ports=(PortSpec("volume", "volume"),),
+    ))
+    assert cavity.aperture is None
+    assert duct.aperture is None

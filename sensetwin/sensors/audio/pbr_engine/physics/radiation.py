@@ -132,6 +132,13 @@ class CircularPlateAperture:
                           * np.sum(cells * kernel) / math.sqrt(float(mass)))
         return out
 
+    def gain_modal(self) -> np.ndarray:
+        """Complex gain of every coordinate at its own modal frequency."""
+        return np.asarray([
+            self.gain_at(float(row[0]))[index]
+            for index, row in enumerate(self.rows)
+        ])
+
 
 class SurfaceAperture:
     """A curved shell surface projected to one local microphone.

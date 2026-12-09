@@ -113,6 +113,26 @@ def test_flat_plate_scene_radiation_stays_within_the_budget():
     assert np.all(radiated <= damping * (1.0 + 1.0e-12))
 
 
+def test_flat_plate_scene_damping_is_structural_plus_the_aperture():
+    """The profile sets boundary loss; the aperture sets the radiated share."""
+    spec = flat_plate_scene(
+        material="steel", dims_m=(_A, _B, _T), thickness_m=_T,
+        support="free", points=_POINTS,
+    )
+    profile = spec.elements[0].profile
+    mat = resolve_si_material("steel")
+    bank = compile_assembly(spec).bank
+    material_eta = (mat.loss_factor_eta
+                    * (np.maximum(bank.frequency_hz, 1.0) / 250.0)
+                    ** mat.eta_freq_exp)
+    structural = (material_eta + profile.boundary_eta) * profile.damping_scale
+    radiated = (2.0 * np.abs(bank.radiation_gain) ** 2
+                / (AIR_IMPEDANCE * bank.frequency_hz))
+    np.testing.assert_allclose(
+        bank.loss_eta - radiated, structural, rtol=1.0e-12, atol=1.0e-14
+    )
+
+
 def test_flat_plate_scene_is_one_plate_node():
     spec = flat_plate_scene()
     assert len(spec.elements) == 1

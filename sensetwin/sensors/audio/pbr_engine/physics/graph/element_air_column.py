@@ -4,15 +4,33 @@ from __future__ import annotations
 import numpy as np
 
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI, RHO_AIR
+from ..radiation import CircularPlateAperture
 from .model import ComponentModel
 from .spec import ElementSpec
 
 _AIR_DAMPING = 0.002
+_UNIT_MASS = 1.0
 
 
 def _effective_length(length: float, radius: float) -> float:
     # Open-end radiation adds 0.61 radii to the acoustic length.
     return length + 0.61 * radius
+
+
+def _piston(index: int, radius_ratio: float) -> float:
+    return 1.0
+
+
+def _open_end_aperture(radius: float, frequency: float):
+    """The mouth as a piston at the quarter-wave velocity antinode.
+
+    The mode's phase is the pipe mode's own phase: the standing wave puts the
+    open end at its velocity maximum, so the radiated pressure is the mouth
+    velocity through the same aperture the panels use.
+    """
+    return CircularPlateAperture(
+        radius, [(frequency, _UNIT_MASS)], _piston
+    )
 
 
 def build_air_column(spec: ElementSpec) -> ComponentModel:
@@ -36,4 +54,5 @@ def build_air_column(spec: ElementSpec) -> ComponentModel:
         labels=("air_column",),
         material=None,
         total_mass_kg=RHO_AIR * area * length,
+        aperture=_open_end_aperture(radius, frequency),
     )

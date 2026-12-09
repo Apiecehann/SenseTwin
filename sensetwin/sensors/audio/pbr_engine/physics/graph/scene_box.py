@@ -35,13 +35,10 @@ def _panel_profile(mat, span_a: float, span_b: float,
     return PlateProfile(
         boundary_eta=0.004 + _seam_loss(mat, span_a, span_b, thickness),
         damping_scale=1.0,
-        velocity_fraction=1.0 - mat.porosity_fibrous,
         legacy_weights=False,
         corner_rolloff=False,
-        pressure_norm=True,
         port_factor=1.0,
         physical_ports=True,
-        physical_radiation=True,
     )
 
 

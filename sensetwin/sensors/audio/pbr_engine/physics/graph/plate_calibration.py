@@ -1,22 +1,20 @@
-"""Scene-calibrated plate model: loss, radiation and port normalization."""
+"""Scene-calibrated plate model: boundary loss and port coupling."""
 from __future__ import annotations
 
 import math
 
 import numpy as np
 
-from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
+from ...core.constants import PI
 from ..modal.plate import _plate_area_mean, _plate_phi
+from ..radiation import PlateAperture
 from .element_plate import (
-    _material_damping,
-    _port_map,
     _radiation,
     _ring_points,
 )
 from .model import ComponentModel
 from .plate_profile import PlateProfile
 from .spec import ElementSpec
-from ..radiation import PlateAperture
 
 _MIN_ETA = 1.0e-5
 
@@ -49,57 +47,21 @@ def _calibrated_weights(rows, mat, geom, profile: PlateProfile) -> np.ndarray:
     return weights / max(total, 1.0)
 
 
-def _scaled_gain(resistance: np.ndarray, damping: np.ndarray,
-                 pressure_norm: bool) -> np.ndarray:
-    if pressure_norm:
-        norm = max(1.0, float(np.sum(np.minimum(resistance, damping)
-                                    / damping)))
-        return np.sqrt(AIR_IMPEDANCE / (4.0 * PI)
-                       * np.minimum(resistance, damping) / norm)
-    return np.sqrt(AIR_IMPEDANCE / (4.0 * PI) * resistance)
+def _calibrated_eta(mat, geom, rows, profile: PlateProfile):
+    """Structural loss and port weights; radiation is the aperture's.
 
-
-def _eta_and_radiation(eta_total: np.ndarray, gain: np.ndarray,
-                       frequencies: np.ndarray,
-                       modal_mass: np.ndarray):
-    gain_x = gain / np.sqrt(modal_mass)
-    radiation = 4.0 * PI * gain_x * gain_x / AIR_IMPEDANCE
-    eta = eta_total - radiation / (2.0 * PI * frequencies)
-    below = eta < _MIN_ETA
-    if np.any(below):
-        radiation[below] = ((eta_total[below] - _MIN_ETA)
-                            * 2.0 * PI * frequencies[below])
-        radiation = np.maximum(radiation, 0.0)
-        eta = np.maximum(eta, _MIN_ETA)
-    return eta, radiation
-
-
-def _calibrated_scalars(mat, geom, rows, profile: PlateProfile):
+    The plate's own radiation damping and radiated pressure are the same
+    complex aperture value, so the profile has nothing left to say about
+    them and the legacy pressure normalization is gone.
+    """
     frequencies = np.asarray([hz for _, _, hz, _ in rows])
-    modal_mass = np.asarray([mass for _, _, _, mass in rows])
-    orders = np.asarray([m * n for m, n, _, _ in rows], dtype=float)
-    areas = (geom.area_m2 / orders if profile.lobe_area
-             else np.full(len(rows), geom.area_m2))
-    ka = 2.0 * PI * frequencies * np.sqrt(areas / PI) / C_AIR
-    sigma = ka * ka / (1.0 + ka * ka)
-    resistance = (AIR_IMPEDANCE * areas * sigma
-                  * profile.velocity_fraction ** 2)
     weights = _calibrated_weights(rows, mat, geom, profile)
-    if profile.weighted_resistance:
-        resistance = resistance * weights
     material_eta = (mat.loss_factor_eta
                     * (np.maximum(frequencies, 1.0) / 250.0)
                     ** mat.eta_freq_exp)
-    eta_struct = ((material_eta + profile.boundary_eta)
-                  * profile.damping_scale)
-    eta_total = eta_struct + resistance / (2.0 * PI * frequencies
-                                           * modal_mass)
-    damping = 2.0 * PI * frequencies * modal_mass * eta_total
-    gain = _scaled_gain(resistance, damping, profile.pressure_norm)
-    eta, radiation = _eta_and_radiation(
-        eta_total, gain, frequencies, modal_mass
-    )
-    return eta, radiation, weights
+    eta = ((material_eta + profile.boundary_eta)
+           * profile.damping_scale)
+    return np.maximum(eta, _MIN_ETA), weights
 
 
 def _calibrated_point(port, geom, rows, coupling: np.ndarray,
@@ -150,43 +112,11 @@ def _calibrated_coupling(rows, weights: np.ndarray, profile: PlateProfile,
     return profile.port_factor * np.sqrt(weights / local_mass)
 
 
-def _physical_calibrated_plate(mat, geom, rows, spec: ElementSpec,
-                               body_mass: float) -> ComponentModel:
-    profile = spec.profile
-    frequencies = np.asarray([hz for _, _, hz, _ in rows])
-    eta = (_material_damping(mat, frequencies)
-           + profile.boundary_eta * profile.damping_scale)
-    port_maps = {
-        port.id: _port_map(port, geom, rows) for port in spec.ports
-    }
-    aperture = PlateAperture(
-        geom.dims_m, rows,
-        lambda points, m, n: _plate_phi(geom, points, m, n),
-    )
-    return ComponentModel(
-        element_id=spec.id,
-        kind="plate",
-        M=np.eye(len(rows)),
-        K=np.diag((2.0 * PI * frequencies) ** 2),
-        damping_eta=eta,
-        port_maps=port_maps,
-        radiation_resistance=_radiation(geom, rows),
-        labels=tuple(f"plate_{m}{n}" for m, n, _, _ in rows),
-        material=mat,
-        total_mass_kg=body_mass,
-        aperture=aperture,
-    )
-
-
 def build_calibrated_plate(mat, geom, rows, spec: ElementSpec,
                            body_mass: float) -> ComponentModel:
     """Compile a plate with the scene's calibration profile."""
     profile = spec.profile
-    if profile.physical_radiation:
-        return _physical_calibrated_plate(
-            mat, geom, rows, spec, body_mass
-        )
-    eta, radiation, weights = _calibrated_scalars(
+    eta, weights = _calibrated_eta(
         mat, geom, rows, profile
     )
     local_mass = profile.local_mass_kg or body_mass
@@ -207,7 +137,7 @@ def build_calibrated_plate(mat, geom, rows, spec: ElementSpec,
         K=np.diag((2.0 * PI * frequencies) ** 2),
         damping_eta=eta,
         port_maps=port_maps,
-        radiation_resistance=radiation,
+        radiation_resistance=_radiation(geom, rows),
         labels=tuple(f"plate_{m}{n}" for m, n, _, _ in rows),
         material=mat,
         total_mass_kg=body_mass,

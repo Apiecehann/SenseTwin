@@ -56,6 +56,12 @@ An open cylinder and a spherical cap reuse the aperture integral on their own su
 
 The one-metre receiver sits at a fixed direction in the element frame, which is the element's only directivity choice: a wall is listened to broadside at mid-height, and a cap is listened to off its axis. The offset is not cosmetic. Every \(\cos(n\theta)\) lobe integrates to exactly zero when the receiver lies on an axisymmetric body's axis, at any frequency, so an axial receiver would report that a bowl hardly radiates. Off the axis the same integral returns the mode's true multipole strength: very small in the compact limit, growing with \(k\) until the lobes radiate in their own right.
 
+## The open mouth
+
+An open pipe's quarter-wave mode radiates from its mouth. The mode puts the mouth at its velocity maximum, so the mouth moves as a piston whose phase is the mode's own phase: a strike leaves the mode ringing with a definite phase, and the radiated pressure inherits it. That is why the mouth needs no separate travelling-wave model — the standing wave is the mode, and the aperture only has to say that the mouth is the radiating surface.
+
+A sealed cavity has no opening to project, and a duct's two ends move in opposite directions, so their monopoles cancel and a neck behaves as a dipole that a one-metre aperture does not describe. Both keep the fallback.
+
 ## Assembly and damping
 
 `graph/assemble.py` evaluates each participating coordinate's aperture at the assembled mode frequency and sums
@@ -89,11 +95,12 @@ so the radiated share can never exceed the modal damping budget. The aperture's 
 | `solid` sphere | graph | `CircularPlateAperture` piston |
 | `shell` (open cylinder) | graph | `SurfaceAperture` on the wall |
 | `cap` (spherical bowl) | graph | `SurfaceAperture` on the cap |
+| `air_column` (open pipe) | graph | `CircularPlateAperture` piston at the mouth |
 | panel body (`flat_plate`, `flat_table`, `*_plate`) | shape | `PlateAperture` |
 | other body families: block, box, shell, bowl, mouth, pad | shape | area-efficiency fallback |
-| `porous`, `layer`, air elements | graph | fallback |
+| `porous`, `layer`, `air_volume`, `duct` | graph | fallback |
 
-`tests/sensors/pbr_engine/test_radiation_coverage.py` pins the element table: a new element either gets an aperture or is added to the documented fallback list. The panel-body row is pinned by `test_radiation_math.py`, which compares a compiled panel bank with an independent Rayleigh quadrature. `test_radiation_surfaces.py` does the same for a cylinder wall and a cap, and pins the on-axis ring null that sets the cap's receiver direction.
+`tests/sensors/pbr_engine/test_radiation_coverage.py` pins the element table: a new element either gets an aperture or is added to the documented fallback list. The panel-body row is pinned by `test_radiation_math.py`, which compares a compiled panel bank with an independent Rayleigh quadrature. `test_radiation_surfaces.py` does the same for a cylinder wall and a cap, and pins the on-axis ring null that sets the cap's receiver direction. `test_air_radiation.py` pins the open mouth as a piston at the pipe's own quarter-wave frequency.
 
 The slide plan's structural share uses `panel_radiation`, an area-efficiency estimate for how much flexural energy a face loses into air. It decides the split between texture and body pressure; it does not set a modal pressure, so it is not part of the modal radiation sum. It is the next family to move onto the aperture.
 
