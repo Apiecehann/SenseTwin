@@ -43,9 +43,15 @@ def _panel_profile(mat, span_a: float, span_b: float,
     )
 
 
+def _point_port(index, point, footprints):
+    radius = footprints[index] if index < len(footprints) else None
+    return PortSpec(f"p{index}", "point", position=point,
+                    footprint_radius_m=radius)
+
+
 def _panel(element_id: str, material: str, dims, thickness: float,
            area: float, max_modes: int, profile: PlateProfile,
-           position, normal, boundary: str, points=(),
+           position, normal, boundary: str, points=(), point_footprints=(),
            modal_mass_kg: float | None = None) -> ElementSpec:
     """One panel with the box's own cavity behind it.
 
@@ -56,7 +62,7 @@ def _panel(element_id: str, material: str, dims, thickness: float,
     """
     ports = [PortSpec("area", "area", area_m2=area)]
     ports.extend(
-        PortSpec(f"p{index}", "point", position=point)
+        _point_port(index, point, point_footprints)
         for index, point in enumerate(points)
     )
     return ElementSpec(
@@ -69,31 +75,32 @@ def _panel(element_id: str, material: str, dims, thickness: float,
 
 
 def _panels(mat, dims, thickness: float, points, max_modes: int,
-            boundary: str, modal_mass_kg: float | None = None):
+            boundary: str, point_footprints=(),
+            modal_mass_kg: float | None = None):
     x, y, z = dims
     top = _panel_profile(mat, x, y, thickness)
     side_x = _panel_profile(mat, y, z, thickness)
     side_y = _panel_profile(mat, x, z, thickness)
     faces = (
         ("top", (x, y, thickness), x * y, top,
-         (0.0, 0.0, z / 2.0), (0.0, 0.0, 1.0), points),
+         (0.0, 0.0, z / 2.0), (0.0, 0.0, 1.0), points, point_footprints),
         ("bottom", (x, y, thickness), x * y, top,
-         (0.0, 0.0, -z / 2.0), (0.0, 0.0, -1.0), ()),
+         (0.0, 0.0, -z / 2.0), (0.0, 0.0, -1.0), (), ()),
         ("left", (y, z, thickness), y * z, side_x,
-         (-x / 2.0, 0.0, 0.0), (-1.0, 0.0, 0.0), ()),
+         (-x / 2.0, 0.0, 0.0), (-1.0, 0.0, 0.0), (), ()),
         ("right", (y, z, thickness), y * z, side_x,
-         (x / 2.0, 0.0, 0.0), (1.0, 0.0, 0.0), ()),
+         (x / 2.0, 0.0, 0.0), (1.0, 0.0, 0.0), (), ()),
         ("front", (x, z, thickness), x * z, side_y,
-         (0.0, -y / 2.0, 0.0), (0.0, -1.0, 0.0), ()),
+         (0.0, -y / 2.0, 0.0), (0.0, -1.0, 0.0), (), ()),
         ("back", (x, z, thickness), x * z, side_y,
-         (0.0, y / 2.0, 0.0), (0.0, 1.0, 0.0), ()),
+         (0.0, y / 2.0, 0.0), (0.0, 1.0, 0.0), (), ()),
     )
     return tuple(
         _panel(element_id, mat.name, dims_m, thickness, area, max_modes,
-               profile, position, normal, boundary, ports,
+               profile, position, normal, boundary, ports, footprints,
                modal_mass_kg=modal_mass_kg)
-        for element_id, dims_m, area, profile, position, normal, ports
-        in faces
+        for (element_id, dims_m, area, profile, position, normal,
+             ports, footprints) in faces
     )
 
 
@@ -109,7 +116,8 @@ def box_scene(material: str = "hardwood",
               max_modes: int = 6,
               cavity_damping_ns_m: float = 0.0,
               panel_mass_kg: float | None = None,
-              panel_boundary: str = "simply_supported") -> AssemblySpec:
+              panel_boundary: str = "simply_supported",
+              point_footprints_m: tuple[float, ...] = ()) -> AssemblySpec:
     """A sealed rectangular box: six supported panels, one cavity.
 
     Each panel uses a plate profile with an edge and seam loss, so the
@@ -131,12 +139,14 @@ def box_scene(material: str = "hardwood",
     if panel_boundary not in _PANEL_BOUNDARIES:
         raise ValueError(
             f"box panel boundary {panel_boundary!r} is not supported")
+    if point_footprints_m and len(point_footprints_m) != len(points):
+        raise ValueError("Box point footprints must match the contact points")
     mat = resolve_si_material(material)
     inner = _inner_dims(dims_m, thickness_m)
     volume = inner[0] * inner[1] * inner[2]
     panels = _panels(
         mat, dims_m, thickness_m, points, max_modes, panel_boundary,
-        panel_mass_kg)
+        point_footprints_m, panel_mass_kg)
     ports = tuple(f"{element.id}.area" for element in panels)
     junction = JunctionSpec(
         "cavity", "fluid", ports, volume_m3=volume,

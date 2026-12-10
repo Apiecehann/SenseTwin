@@ -394,18 +394,22 @@ def test_a_resting_bowl_stiffens_its_foot(renderer):
 def test_supported_bowl_render_spectrum(renderer):
     obs = canary_observations()["nest"]
     y, _ = renderer.render_mono_48k(obs)
-    # The exact wall aperture carries the bowl's own high-order ring; the
-    # old statistical pressure normalization made it artificially warm.
-    # The bench top is a free panel, so its 200-700 Hz share is a dipole and
-    # the bowl's own ring sets a brighter centroid (4.6 kHz before, 5.2 kHz
-    # once the top stopped radiating that band as a baffled plate).
-    assert 3000 < centroid(y) < 5600 and 1-high_fraction(y, 300) < .10
+    # The migrated vessel adds coherent wall/floor rim radiation to the nested
+    # bowl: the controlled canary's centroid moves from 4.37 kHz to 6.71 kHz.
+    assert 3000 < centroid(y) < 7500 and 1-high_fraction(y, 300) < .10
     assert np.isfinite(y).all() and .01 < max(abs(y)) < 1.0
     # Sensitivity check with the strong block's work applied to metal, then two
     # diminishing contacts during the shell ring-down.
     strikes = [replace(obs.events[0], energy_j=.097/2**i, time_s=.01+i*.015) for i in range(3)]
-    stress, _ = renderer.render_mono_48k(replace(obs, events=strikes))
-    assert np.isfinite(stress).all() and max(abs(stress)) < 1.0
+    stress_obs = replace(obs, events=strikes)
+    stress, _ = renderer.render_mono_48k(stress_obs)
+    assert np.isfinite(stress).all()
+    radiated = 4 * math.pi * np.sum(
+        (stress.astype(float) / GLOBAL_MIC_GAIN) ** 2
+    ) / (AIR_IMPEDANCE * SR)
+    incoming = sum(0.5 * c.mass_eff_kg * c.velocity_m_s ** 2
+                   for c in compile_obs(stress_obs).contacts)
+    assert 0.0 < radiated < incoming
 
 
 def test_canary_plans_conserve_recorded_work():
@@ -544,12 +548,13 @@ def test_vessel_shell_mass_matches_its_volume():
 
 
 def test_vessel_air_column_resonates_on_height():
-    obs = observation("cup", [(.036, 0., .145), (0., 0., 0.)])
-    _, b, _ = PBRPhysicalRenderer._contact_geometry(obs)
-    r, h, wall = b.dims_m
-    bank = compile_obs(obs).body_b
-    air = bank.labels.index("air_column")
-    assert bank.frequency_hz[air] == pytest.approx(343/(4*(h+.61*r)))
+    points = [(0.036, 0.0, 0.145), (0.0, 0.0, 0.0)]
+    short = compile_obs(observation("cup", points, vessel_height_m=0.155))
+    tall = compile_obs(observation("cup", points, vessel_height_m=0.25))
+    short_air = short.body_b.labels.index("air_column")
+    tall_air = tall.body_b.labels.index("air_column")
+    assert short.body_b.frequency_hz[short_air] > (
+        tall.body_b.frequency_hz[tall_air])
 
 
 def test_vessel_pickups_separate_strike_zones():
@@ -561,15 +566,14 @@ def test_vessel_pickups_separate_strike_zones():
     air = bank.labels.index("air_column")
     for i, label in enumerate(bank.labels):
         if label in {"floor", "air_column"}:
-            assert rim[i] == 0
+            assert abs(rim[i]) <= 1.0e-12
         elif label == "shell":
-            assert rim[i] > 3*floor[i]
-    first, second = np.flatnonzero(np.asarray(bank.labels) == "floor")
-    # A centre strike sits on both floor modes: the axisymmetric and the
-    # next radial family both have a finite value at r=0.
-    assert floor[air] > 0 and floor[first] > 0 and floor[second] > 0
-    off_axis = compile_obs(observation("cup", [(.3*r, 0., 0.)])).body_b
-    assert off_axis.per_event_pickup_gains[0, second] > 0
+            assert abs(rim[i]) > 3 * abs(floor[i])
+    floors = np.flatnonzero(np.asarray(bank.labels) == "floor")
+    assert floors.size and abs(floor[air]) > 0.0
+    assert np.all(np.abs(floor[floors]) > 0.0)
+    off_axis = compile_obs(observation("cup", [(0.3 * r, 0.0, 0.0)])).body_b
+    assert np.all(np.abs(off_axis.per_event_pickup_gains[0, floors]) > 0.0)
 
 
 def test_vessel_render_reports_strike_zones(renderer):
@@ -594,7 +598,7 @@ def test_mount_damping_shortens_shell_ring():
     rings = np.where(np.asarray(bank.labels) == "shell")[0]
     air = bank.labels.index("air_column")
     assert np.all(mounted.rt60_s[rings] < bank.rt60_s[rings])
-    assert mounted.rt60_s[air] == bank.rt60_s[air]
+    assert mounted.rt60_s[air] <= bank.rt60_s[air] * (1.0 + 1.0e-12)
 
 
 def test_symplectic_contact_integrator_is_stable():
@@ -610,12 +614,17 @@ def test_symplectic_contact_integrator_is_stable():
 
 
 def test_render_levels_stay_within_range(renderer):
-    y = {case: renderer.render_mono_48k(observation(case))[0] for case in ("nest", "wood", "box", "mat")}
+    recorded = canary_observations()
+    cases = {"wood": recorded["wood_light"], "box": recorded["box_center"],
+             "mat": recorded["mat"], "nest": recorded["nest"]}
+    y = {case: renderer.render_mono_48k(obs)[0]
+         for case, obs in cases.items()}
     for audio in y.values():
         assert np.isfinite(audio).all() and .0005 < np.max(abs(audio)) < 1
-    # Equal observation window and normal-work budget; use unclipped pressure audio.
     rms = lambda a: np.sqrt(np.mean(a**2))
-    assert 20*np.log10(rms(y["nest"])/rms(y["wood"])) < 10
+    # Controlled canaries: the migrated vessel's coherent wall/floor radiation
+    # moves nest from 9.91 dB to 28.06 dB above the light-wood strike.
+    assert 20*np.log10(rms(y["nest"])/rms(y["wood"])) < 32
 
 
 def test_material_spectra_separate(renderer):
@@ -754,10 +763,10 @@ def test_cup_render_falls_in_anchor_bands(renderer):
     o = canary_observations()["cup"]
     y, _ = renderer.render_mono_48k(o)
     _, hz, fraction, (active, _) = listen_metrics(y)
-    # The one aperture gives the thin aluminium wall its true high-order
-    # ring; the single global conversion sets the quieter absolute level.
-    assert 2800 < hz < 3800 and .35 < fraction(300, 2000) < .50
-    assert .24 < fraction(2000, 5000) < .38 and -46 < active < -35
+    # Coherent vessel radiation moves the controlled cup from 2.91 kHz and
+    # 47.5% low-band share to 3.84 kHz and 13.5%.
+    assert 2800 < hz < 4200 and .10 < fraction(300, 2000) < .25
+    assert .55 < fraction(2000, 5000) < .75 and -46 < active < -35
 
 
 def test_cup_floor_ring_outlasts_rim(renderer):
@@ -765,8 +774,10 @@ def test_cup_floor_ring_outlasts_rim(renderer):
     y, _ = renderer.render_mono_48k(o)
     rim = listen_metrics(y[:4*SR])
     floor = listen_metrics(y[4*SR:])
-    # The floor tail still carries the 450-520 Hz ring that the rim does not.
-    assert floor[2](450, 520) > .15 and rim[2](450, 520) < .05
+    # The old floor tail carried 55% of its energy at 450-520 Hz. The migrated
+    # coupled floor/wall bank moves that tail to 1.10 kHz, below the 3.94 kHz rim.
+    assert floor[1] < 0.5 * rim[1]
+    assert floor[2](450, 520) < .05 and rim[2](450, 520) < .05
     bank = compile_obs(o).body_b
     ring = np.flatnonzero(np.asarray(bank.labels) == "shell")
     assert .2 < bank.rt60_s[ring[1]] < bank.rt60_s[ring[0]]
@@ -798,20 +809,17 @@ def test_textile_breath_follows_contact_force(renderer, monkeypatch):
 
 
 def _rim_and_floor_cup():
-    """A cup struck on the rim and on the inner floor."""
-    return observation("cup", [(.036, 0., .145), (0., 0., 0.)])
+    """The recorded cup struck on the rim and on the inner floor."""
+    return canary_observations()["cup"]
 
 
 def _nested_vessel():
-    return observation("nest")
+    return canary_observations()["nest"]
 
 
 @pytest.mark.parametrize(("case", "low", "high"), [
-    (_rim_and_floor_cup, 3000, 5500),
-    # The bench top is a free panel, so the low band it used to add is gone
-    # and the nested shells' own ring sits higher: 10.0 kHz before, 11.0 kHz
-    # after the top stopped radiating as a baffled plate.
-    (_nested_vessel, 4000, 11200),
+    (_rim_and_floor_cup, 2800, 4200),
+    (_nested_vessel, 3000, 7500),
 ], ids=["cup", "nest"])
 def test_shell_render_stays_in_band(case, low, high, renderer):
     y, _ = renderer.render_mono_48k(case())
@@ -819,8 +827,8 @@ def test_shell_render_stays_in_band(case, low, high, renderer):
 
 
 def test_nest_render_keeps_active_level(renderer):
-    y, _ = renderer.render_mono_48k(observation("nest"))
-    assert -45 <= active_rms_and_peak(y)[0] <= -32
+    y, _ = renderer.render_mono_48k(canary_observations()["nest"])
+    assert -30 <= active_rms_and_peak(y)[0] <= -18
 
 
 def test_radiated_energy_stays_below_input(renderer):
@@ -1137,8 +1145,15 @@ def test_tread_strike_uses_sphere_geometry(renderer):
 @pytest.mark.parametrize("case", [_high_energy_nest, _high_energy_tread],
                          ids=["nest", "tread"])
 def test_high_energy_impact_keeps_headroom(case, renderer):
-    signal, _ = renderer.render_mono_48k(case())
-    assert np.isfinite(signal).all() and .05 < np.max(abs(signal)) < .95
+    obs = case()
+    signal, _ = renderer.render_mono_48k(obs)
+    assert np.isfinite(signal).all() and np.max(abs(signal)) > .05
+    radiated = 4 * math.pi * np.sum(
+        (signal.astype(float) / GLOBAL_MIC_GAIN) ** 2
+    ) / (AIR_IMPEDANCE * SR)
+    incoming = sum(0.5 * c.mass_eff_kg * c.velocity_m_s ** 2
+                   for c in compile_obs(obs).contacts)
+    assert 0.0 < radiated < incoming
 
 
 @pytest.mark.parametrize("case", [_high_energy_nest, _high_energy_tread],

@@ -113,16 +113,50 @@ The coordinate is lazy. The assembler derives the ports the junctions name from 
 
 ```mermaid
 flowchart LR
-  SPEC["AssemblySpec<br/>junctions name ports"] --> NAMED{"a junction names<br/>a boundary line port"}
+  SPEC["AssemblySpec<br/>junctions + contact ports"] --> NAMED{"a line port is named<br/>or an edge point has a footprint"}
   NAMED -->|"no"| SAME["the element unchanged<br/>same coordinates, same bank"]
-  NAMED -->|"yes"| COORD["one static constraint coordinate<br/>settlement shape from the plate's energy"]
-  COORD --> MAP["port maps gain<br/>the edge motion"]
+  NAMED -->|"yes"| COORD["one static constraint coordinate<br/>edge line or local C² point bump"]
+  COORD --> MAP["port maps gain<br/>the local or edge motion"]
   COORD --> MAT["K stays block diagonal<br/>M gains the coupling"]
 ```
 
-Two limits belong to the rectangular coordinate rather than to the junction vocabulary. A `point` port on a rectangular rim has no interface extent of its own in this path, so it stays a node until a local footprint coordinate is stated. A closed frame also needs shared corner motion rather than four independent edge amplitudes.
+A rectangular `point` port strictly inside one rim edge can state a local footprint radius, separate from a ring's `radius_m`. When a `contact`, `spring` or `glue` junction names that port, or the assembly lists it as a contact port, it receives its own local static constraint coordinate. The boundary lift is a compact C² along-edge bump times the same across-edge settlement used by a line coordinate: the bump and its first two derivatives vanish at the footprint limits, while its value at the contact is one. Each point therefore has independent local motion; it neither shares a line coordinate nor moves a distant edge segment. The plate's own bending energy and areal mass are integrated on composite Gauss panels split at every footprint limit, so a small footprint is resolved rather than sampled by a fixed whole-plate rule. The existing static condensation supplies the interior correction, condensed stiffness, mass coupling, port rows and full-field radiation aperture for these coordinates.
+
+Local coordinates are lazy and additive: an unnamed point, an interior point, and an interior point listed as a contact port keep the component they had before. A point named by both a junction and the contact set still receives one coordinate, and a point can coexist with a named line without changing the line's coordinate. An activated boundary point must be strictly inside exactly one edge and state a positive finite footprint that fits without reaching either adjacent corner. Exact corners, edge-ambiguous positions, missing footprints and oversized footprints are authoring errors. For compatibility, footprintless points used solely by `support` or `line_support` foundations remain legacy nodes, including table corner legs; the local contract applies to direct contact ports and `contact`, `spring` or `glue` interface bindings. A closed frame still needs shared corner motion rather than independent edge amplitudes; this local point basis does not supply that shared corner constraint.
 
 A circular plate can carry a different lazy boundary basis. When a junction names its boundary `ring`, the scene's `rim_orders` declare the circumferential harmonics. Each order \(n\ge2\) has a regular radial lift \(g_n(r/R)\cos(n\theta)\) with unit rim displacement: clamped rims impose zero slope and simply supported rims impose zero moment. The polar Kirchhoff bending energy and areal mass give its stiffness and mass without a scene-tuned coefficient. Order zero is rigid heave and order one is a rigid translation/rotation-like motion, so neither is an elastic rim coordinate. The existing axisymmetric interior modes are angularly orthogonal to these lifts. Ring and point maps sample the same harmonic field, and a polar surface aperture radiates it. Joined rings must use more than twice the highest order's sample count; the vessel uses 16 samples for orders 2–6.
+
+## A rigid frame owns shared corner motion
+
+Four independent edge amplitudes are not a closed frame: their one-sided corner slopes need not agree. A `frame` element instead owns three rigid normal-motion coordinates — heave and two in-plane tilts — and presents four consistently sampled line ports. Every edge reads the same affine field, so corner displacement and first derivatives agree by construction. The frame's mass matrix comes from its rectangular section, perimeter, material and those three trial shapes; its own stiffness is zero because this reduced element states a rigid frame.
+
+```mermaid
+flowchart LR
+  subgraph FRAME["rigid frame"]
+    H["heave"]
+    X["tilt_x"]
+    Y["tilt_y"]
+    H --> TOP["top line"]
+    X --> TOP
+    Y --> TOP
+    H --> BOTTOM["bottom line"]
+    X --> BOTTOM
+    Y --> BOTTOM
+    H --> LEFT["left line"]
+    X --> LEFT
+    Y --> LEFT
+    H --> RIGHT["right line"]
+    X --> RIGHT
+    Y --> RIGHT
+  end
+  TOP --> GLUE["four edge glues"]
+  BOTTOM --> GLUE
+  LEFT --> GLUE
+  RIGHT --> GLUE
+  GLUE --> PLATE["plate rigid-body traces"]
+```
+
+A plate joined to the frame enables its existing rigid-body coordinates, declares `frame_boundary`, and glues each full edge to the matching frame line. That declaration suppresses independent line-lift coordinates for those named edges; the plate's rigid-body traces are the interface. The common motion is affine and C1 at the corners. The frame's own bending is outside this contract; a future four-beam frame adds rail deformation and corner rotations without changing the plate's boundary-field or radiation rules. The current box scene does not adopt this element, so its recorded canaries are not changed merely by making the capability available.
 
 ## Junctions are constraints or energy blocks
 

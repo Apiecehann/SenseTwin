@@ -64,6 +64,7 @@ def test_a_vessel_stands_on_its_rim_and_carries_on_its_lip():
     assert "floor.ring" in spec.support_ports
     assert "wall.top" in spec.support_ports
     assert "floor.ring" not in spec.contact_ports
+    assert "floor.p0" not in spec.support_ports
 
 
 def test_a_bowl_carries_on_its_lip():

@@ -272,7 +272,7 @@ def _contact_meta(state):
         column = state.plan.body_b.labels.index("air_column")
         gains = state.plan.body_b.per_event_pickup_gains[:, column]
         meta["strike_zones"] = [
-            "inner_floor" if g > 0 else "rim" for g in gains]
+            "inner_floor" if abs(g) > 1.0e-12 else "rim" for g in gains]
     return meta
 
 

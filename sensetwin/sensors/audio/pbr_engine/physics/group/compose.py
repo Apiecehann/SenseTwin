@@ -39,6 +39,7 @@ class ContactPair(NamedTuple):
     position_m: tuple[float, float, float]
     radius_m: float
     line_stiffness_n_m2: float | None = None
+    kind: str = "contact"
 
 
 def contacts(part) -> tuple[ContactPair, ...]:
@@ -86,6 +87,7 @@ def _contact(members, port_a: str, port_b: str) -> ContactPair:
         port_a, port_b, _placed(member_b, face_b),
         contact_radius(face_a, face_b),
         _line_series(face_a, face_b),
+        _contact_kind(face_a, face_b),
     )
 
 
@@ -138,7 +140,18 @@ def _placed(member: GroupObject, port):
 
 
 def _curvature(port) -> float:
+    if port.kind == "ring":
+        return 0.0
     return 0.0 if port.radius_m is None else 1.0 / float(port.radius_m)
+
+
+def _contact_kind(face_a, face_b) -> str:
+    if face_a.kind != "ring" and face_b.kind != "ring":
+        return "contact"
+    other = face_b if face_a.kind == "ring" else face_a
+    if other.kind not in {"point", "area"}:
+        raise GroupObjectError("A ring needs one point or area face")
+    return "ring_contact"
 
 
 def _line_series(face_a, face_b) -> float | None:
@@ -171,7 +184,7 @@ def _contact_junctions(entries) -> tuple[JunctionSpec, ...]:
 def _junction(index: int, entry) -> JunctionSpec:
     if entry.line_stiffness_n_m2 is None:
         return JunctionSpec(
-            f"contact{index}", "contact", (entry.port_a, entry.port_b),
+            f"contact{index}", entry.kind, (entry.port_a, entry.port_b),
             contact_profile=ContactProfile(entry.load_n, entry.radius_m),
         )
     return JunctionSpec(

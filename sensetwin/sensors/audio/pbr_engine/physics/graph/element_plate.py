@@ -227,9 +227,9 @@ def build_plate(spec: ElementSpec,
                 named: frozenset[str] = frozenset()) -> ComponentModel:
     """Compile a plate into unit-modal-mass coordinates.
 
-    ``named`` is the set of this element's ports a junction names. A named
-    port on the plate's edge receives a static constraint coordinate; with no
-    such port the component is exactly the one the plate always built.
+    ``named`` is the set of active boundary ports. A named edge line or
+    rectangular edge point with a local footprint receives a static constraint
+    coordinate; with no such port the component is exactly the one it built.
     """
     if spec.planform == "circular":
         return build_circular_plate(spec, named)

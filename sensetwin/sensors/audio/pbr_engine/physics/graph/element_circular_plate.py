@@ -18,6 +18,7 @@ from .circular_boundary import (
     port_values,
 )
 from .model import ComponentModel
+from .parallel_damping import with_parallel_damping
 from .spec import ElementSpec
 
 _AREA_MEANS = {
@@ -115,7 +116,8 @@ def _with_rim(spec, mat, component, rows, named):
         kind=component.kind,
         M=mass,
         K=stiffness,
-        damping_eta=np.r_[component.damping_eta, _damping(mat, frequencies)],
+        damping_eta=np.r_[component.damping_eta, with_parallel_damping(
+            spec, _damping(mat, frequencies), frequencies, rim.mass)],
         port_maps=maps,
         radiation_resistance=np.r_[component.radiation_resistance,
                                    np.zeros(count)],
@@ -163,7 +165,8 @@ def build_circular_plate(spec: ElementSpec,
         kind="plate",
         M=np.eye(count),
         K=np.diag((2.0 * PI * frequencies) ** 2),
-        damping_eta=_damping(mat, frequencies),
+        damping_eta=with_parallel_damping(
+            spec, _damping(mat, frequencies), frequencies, (mass,) * count),
         port_maps=port_maps,
         radiation_resistance=_radiation(radius, frequencies),
         labels=tuple(

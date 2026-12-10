@@ -7,6 +7,7 @@ from ...core.constants import AIR_IMPEDANCE, C_AIR, PI, RHO_AIR
 from ..faces import disk_piston
 from ..radiation import CircularPlateAperture
 from .model import ComponentModel
+from .parallel_damping import with_parallel_damping
 from .spec import ElementSpec
 
 _AIR_DAMPING = 0.002
@@ -49,7 +50,10 @@ def build_air_column(spec: ElementSpec) -> ComponentModel:
         kind="air_column",
         M=np.eye(1),
         K=np.diag([(2.0 * PI * frequency) ** 2]),
-        damping_eta=np.full(1, _AIR_DAMPING),
+        damping_eta=with_parallel_damping(
+            spec, np.full(1, _AIR_DAMPING), np.asarray([frequency]),
+            np.asarray([_UNIT_MASS]),
+        ),
         port_maps=maps,
         radiation_resistance=np.asarray([resistance]),
         labels=("air_column",),

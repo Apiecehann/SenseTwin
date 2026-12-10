@@ -27,7 +27,8 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph.elements import (
 
 _EDGE = PortSpec("edge", "line", position=(0.0, 0.10, 0.0),
                  direction=(1.0, 0.0, 0.0), length_m=0.30)
-_RIM = PortSpec("rim", "point", position=(0.15, 0.0, 0.0))
+_RIM = PortSpec("rim", "point", position=(0.15, 0.0, 0.0),
+                footprint_radius_m=0.02)
 
 
 def _plate(*ports: PortSpec, boundary: str = "simply_supported"):
@@ -119,9 +120,10 @@ def test_a_clamped_edge_wave_also_moves():
     np.testing.assert_allclose(free.port_maps["edge"], 0.0, atol=1.0e-12)
 
 
-def test_a_point_port_on_the_edge_stays_a_node():
-    """A point port has no interface extent, so this step gives it none."""
+def test_a_local_point_port_on_the_edge_moves():
+    """A stated local footprint gives a rim point its own coordinate."""
     free = build_component(_plate(_RIM))
     named = build_component(_plate(_RIM), frozenset({"rim"}))
-    assert named.M.shape[0] == free.M.shape[0]
-    np.testing.assert_allclose(named.port_maps["rim"], 0.0, atol=1.0e-12)
+    assert named.M.shape[0] == free.M.shape[0] + 1
+    assert named.port_maps["rim"][-1, 0] > 0.0
+    np.testing.assert_allclose(free.port_maps["rim"], 0.0, atol=1.0e-12)

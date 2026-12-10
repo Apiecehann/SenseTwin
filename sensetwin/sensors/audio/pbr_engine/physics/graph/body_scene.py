@@ -58,6 +58,7 @@ class BodyContext:
     contact_load: object = None
     resolved_contact: bool = False
     strike_radii: object = None
+    contact_radius_m: float | None = None
     structural_damping_scale: float = 1.0
     bound: bool = False
     """The object is a member of a group, so the group's contacts, not its own
@@ -209,7 +210,7 @@ RULES: tuple[SceneRule, ...] = (
               builders.build_box, whole_bank=True),
     SceneRule("open_cyl_vessel", _of_shape("open_cyl_vessel"),
               builders.build_vessel, shell_section=True,
-              wall_base_foot=True),
+              wall_base_foot=True, whole_bank=True),
     SceneRule("thin_bowl_shell", _of_shape("thin_bowl_shell"),
               builders.build_bowl, bench_coupled=True,
               shell_section=True),
@@ -235,4 +236,5 @@ MIGRATED: frozenset[str] = frozenset({
     "flat_plate", "porous", "backed_rubber", "solid_sphere", "stair_tread",
     "wire_rack", "solid_cylinder", "thin_bowl_shell", "fixed_wall", "table",
     "solid_block", "closed_hollow_box", "rail_supported",
+    "open_cyl_vessel",
 })

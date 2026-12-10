@@ -1,6 +1,8 @@
 """Open cylindrical vessel: wall, floor, air column and wall junction."""
 from __future__ import annotations
 
+import math
+
 from ...core.constants import PI
 from ...material.si.catalog import resolve_si_material
 from .spec import AssemblySpec, ElementSpec, JunctionSpec, PortSpec
@@ -18,8 +20,17 @@ def _floor_points(points):
     )
 
 
+def _mount_share(mat, radius, height, thickness):
+    edge = math.sqrt(radius * thickness) / (
+        3.0 * (1.0 - mat.poisson ** 2)
+    ) ** 0.25
+    return min(1.0, edge / height)
+
+
 def _vessel_elements(mat, radius, height, thickness, floor_thickness,
-                     floor_boundary, points, max_modes):
+                     floor_boundary, points, max_modes, mount_damping):
+    share = _mount_share(mat, radius, height, thickness)
+    damping = share * mount_damping
     area = PI * radius * radius
     wall = ElementSpec(
         "wall", "shell", mat.name, (radius, height, thickness),
@@ -32,7 +43,7 @@ def _vessel_elements(mat, radius, height, thickness, floor_thickness,
             PortSpec("side", "point",
                      position=(radius, 0.0, height / 2.0)),
         ),
-        max_modes=max_modes,
+        max_modes=max_modes, parallel_damping_ns_m=damping,
     )
     floor = ElementSpec(
         "floor", "plate", mat.name, (radius, radius, floor_thickness),
@@ -44,6 +55,7 @@ def _vessel_elements(mat, radius, height, thickness, floor_thickness,
             PortSpec("area", "area", area_m2=area),
         ) + _floor_points(points),
         max_modes=2, rim_orders=(2, 3, 4, 5, 6),
+        parallel_damping_ns_m=damping,
     )
     air = ElementSpec(
         "air", "air_column", mat.name,
@@ -54,6 +66,7 @@ def _vessel_elements(mat, radius, height, thickness, floor_thickness,
         "wall_junction", "beam", mat.name,
         (height, 2.0 * PI * radius, thickness),
         boundary="clamped", beam_basis="axial", max_modes=1,
+        parallel_damping_ns_m=damping,
         ports=(PortSpec("foot", "point",
                         position=(height / 2.0, 0.0, 0.0)),),
     )
@@ -86,6 +99,7 @@ def vessel_scene(material: str = "hardwood",
                      (0.0, 0.0, 0.0),
                  ),
                  wall_junction_coupling_n_m: float = 1.0e3,
+                 mount_damping_ns_m: float = 0.0,
                  max_modes: int = 6) -> AssemblySpec:
     """An open cylinder with a floor, open air column and wall junction.
 
@@ -112,18 +126,20 @@ def vessel_scene(material: str = "hardwood",
     _positive("floor_thickness_m", floor_thickness)
     if wall_junction_coupling_n_m < 0.0:
         raise ValueError("Vessel wall-junction coupling must be non-negative")
+    if mount_damping_ns_m < 0.0:
+        raise ValueError("Vessel mount damping must be non-negative")
     mat = resolve_si_material(material)
     elements = _vessel_elements(
         mat, radius_m, height_m, thickness_m, floor_thickness,
-        floor_boundary, points, max_modes,
+        floor_boundary, points, max_modes, mount_damping_ns_m,
     )
     junctions = _vessel_junctions(wall_junction_coupling_n_m, points)
     contact_ports = tuple(
         f"floor.p{index}" for index in range(len(points))
     )
     # The floor's rim is what the vessel stands on, and the wall's lip is
-    # what a nested object can rest against. Neither is a strike port.
-    support_ports = contact_ports + ("floor.ring", "wall.top")
+    # what a nested object can rest against. Strike points are not supports.
+    support_ports = ("floor.ring", "wall.top")
     return AssemblySpec(
         elements, junctions, contact_ports=contact_ports,
         support_ports=support_ports,

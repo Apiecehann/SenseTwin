@@ -78,7 +78,8 @@ def _rail(box) -> AssemblySpec:
     span = _BOX_DIMS[1]
     width = _BOX_DIMS[2] / 2.0
     thickness = _THICKNESS
-    rim = PortSpec("rim", "point", position=(_BOX_DIMS[0] / 2.0, 0.0, 0.0))
+    rim = PortSpec("rim", "point", position=(_BOX_DIMS[0] / 2.0, 0.0, 0.0),
+                   footprint_radius_m=thickness / 2.0)
     rail = ElementSpec(
         "rail", "beam", _MATERIAL, (span, width, thickness),
         boundary="clamped", max_modes=1,
@@ -98,7 +99,7 @@ def _rail(box) -> AssemblySpec:
                    junctions=box.junctions + (joint,))
 
 
-def test_a_frame_rail_tied_to_the_rim_compiles_silent():
+def test_a_frame_rail_tied_to_a_local_rim_contact_carries_work():
     box = box_scene(dims_m=_BOX_DIMS, thickness_m=_THICKNESS)
     bank = compile_assembly(_rail(box)).bank
     labels = list(bank.labels)
@@ -106,5 +107,5 @@ def test_a_frame_rail_tied_to_the_rim_compiles_silent():
     rail = [index for index, label in enumerate(labels)
             if label.endswith("beam_bend")]
     assert len(rail) == 1
-    assert abs(float(pickup[rail[0]])) <= 1.0e-12
+    assert abs(float(pickup[rail[0]])) > 1.0e-12
     assert np.max(np.abs(pickup)) > 0.0

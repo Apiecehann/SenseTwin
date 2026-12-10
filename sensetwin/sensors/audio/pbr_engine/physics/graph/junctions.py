@@ -224,6 +224,29 @@ def _contact(junction: JunctionSpec,
     return out
 
 
+def _ring_contact(junction: JunctionSpec,
+                  context: JunctionContext) -> JunctionMatrices:
+    """A sampled ring meeting one scalar face at the pair's total stiffness."""
+    maps = [_global_map(ref, context) for ref in junction.ports]
+    ring = max(maps, key=lambda mapping: mapping.shape[1])
+    scalar = min(maps, key=lambda mapping: mapping.shape[1])
+    channels = ring.shape[1]
+    if channels < 2 or scalar.shape[1] != 1:
+        raise ValueError(
+            f"junction {junction.id!r}: ring_contact needs one ring and "
+            "one scalar port"
+        )
+    direction = ring - scalar
+    product = direction @ direction.T / channels
+    stiffness, damping = contact_values(junction, context)
+    out = _empty(context.size)
+    if stiffness:
+        out.K = stiffness * product
+    if damping:
+        out.D = damping * product
+    return out
+
+
 _HANDLERS = {
     "glue": _glue,
     "ground": _ground,
@@ -233,6 +256,7 @@ _HANDLERS = {
     "line_support": _line_support,
     "line_contact": _line_contact,
     "contact": _contact,
+    "ring_contact": _ring_contact,
 }
 
 

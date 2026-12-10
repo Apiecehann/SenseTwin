@@ -9,6 +9,7 @@ from .validate_common import is_positive
 _ELEMENT_PORT_MIN = {
     "glue": 2, "ground": 1, "spring": 2, "fluid": 2,
     "support": 1, "line_support": 1, "line_contact": 2, "contact": 2,
+    "ring_contact": 2,
 }
 _LINE_KINDS = frozenset({"line_support", "line_contact"})
 
@@ -157,6 +158,19 @@ def _check_line_contact(junction: JunctionSpec,
         )
 
 
+def _check_ring_contact(junction: JunctionSpec,
+                        refs: dict[str, str]) -> None:
+    _check_port_count(junction, 2, "ring_contact")
+    _check_profile_or_values(junction)
+    kinds = [refs[ref] for ref in junction.ports]
+    if kinds.count("ring") != 1 or any(
+            kind not in {"ring", "point", "area"} for kind in kinds):
+        raise AssemblySpecError(
+            f"junction {junction.id!r}: ring_contact needs one ring and "
+            "one point or area port"
+        )
+
+
 _JUNCTION_CHECKS = {
     "ground": _check_ground,
     "spring": _check_spring,
@@ -165,6 +179,7 @@ _JUNCTION_CHECKS = {
     "line_support": _check_line_support,
     "line_contact": _check_line_contact,
     "contact": _check_contact,
+    "ring_contact": _check_ring_contact,
 }
 
 
@@ -178,10 +193,10 @@ def validate_junction(junction: JunctionSpec,
             f"junction {junction.id!r}: unknown kind {junction.kind!r}"
         )
     if (junction.contact_profile is not None
-            and junction.kind not in {"contact", "support"}):
+            and junction.kind not in {"contact", "support", "ring_contact"}):
         raise AssemblySpecError(
-            f"junction {junction.id!r}: only a contact or a support takes a "
-            "contact profile"
+            f"junction {junction.id!r}: only a contact, ring contact or "
+            "support takes a contact profile"
         )
     if ((junction.line_stiffness_n_m2 is not None
          or junction.line_damping_ns_m2 is not None)

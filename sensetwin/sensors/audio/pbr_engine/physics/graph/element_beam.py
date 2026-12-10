@@ -12,6 +12,7 @@ from ..faces import beam
 from ..modal.plate import _plate_scale
 from ..modal.shapes import AXIAL_FACTOR, BENDING_ROOTS, beam_shape
 from .model import ComponentModel
+from .parallel_damping import with_parallel_damping
 from .spec import ElementSpec
 
 _CLAMPED_BEND_LOSS = 0.04
@@ -91,8 +92,10 @@ def build_beam(spec: ElementSpec) -> ComponentModel:
         kind="beam",
         M=np.eye(order.size),
         K=np.diag((2.0 * PI * frequencies[order]) ** 2),
-        damping_eta=_damping(
-            mat, frequencies[order], spec.beam_basis, spec.boundary
+        damping_eta=with_parallel_damping(
+            spec, _damping(mat, frequencies[order], spec.beam_basis,
+                           spec.boundary),
+            frequencies[order], masses[order],
         ),
         port_maps=maps,
         radiation_resistance=_radiation(frequencies[order], area),

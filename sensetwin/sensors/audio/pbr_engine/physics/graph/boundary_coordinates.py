@@ -57,7 +57,7 @@ def _port_row(port, geom, dims, clamped, edge, correction, rows, column,
     """One boundary coordinate's motion at one existing port."""
     U, V, weights = grid
     if port.kind == "area":
-        value = settlement_mean(edge, clamped, U, V, weights)
+        value = settlement_mean(edge, clamped, dims, U, V, weights)
         value += _interior(geom, rows, correction, column, lambda index:
                            _plate_area_mean(geom, rows[index][0],
                                             rows[index][1]))
@@ -109,6 +109,12 @@ def _maps(component: ComponentModel, spec: ElementSpec, geom,
     }
 
 
+def _boundary_label(port: PortSpec) -> str:
+    """A readable coordinate label distinguishing local points from lines."""
+    prefix = "plate_contact" if port.kind == "point" else "plate_edge"
+    return f"{prefix}_{port.id}"
+
+
 def _extended(values, extra):
     """A per-coordinate tuple with the boundary coordinates appended.
 
@@ -144,7 +150,7 @@ def _aperture(component, spec, geom, clamped, modes, rows, scale):
 def with_boundary_coordinates(spec: ElementSpec, component: ComponentModel,
                               geom: BodyGeometrySpec, mat: SIMaterialPrior,
                               rows, named: frozenset[str]) -> ComponentModel:
-    """Append one static constraint coordinate per named boundary line port."""
+    """Append static coordinates for named edge lines and local edge points."""
     ports = named_ports(spec, named)
     if not ports:
         return component
@@ -166,7 +172,7 @@ def with_boundary_coordinates(spec: ElementSpec, component: ComponentModel,
         radiation_resistance=np.r_[component.radiation_resistance,
                                    np.zeros(count)],
         labels=component.labels + tuple(
-            f"plate_edge_{port.id}" for port in ports),
+            _boundary_label(port) for port in ports),
         material=component.material,
         total_mass_kg=component.total_mass_kg,
         aperture=_aperture(component, spec, geom, clamped, modes, rows, scale),

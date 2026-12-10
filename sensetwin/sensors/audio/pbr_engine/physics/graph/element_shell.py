@@ -13,6 +13,7 @@ from ..modal.shell import _shell_modes
 from ..radiation import SurfaceAperture
 from .drive_calibration import mode_weights, point_coupling, point_maps
 from .model import ComponentModel
+from .parallel_damping import with_parallel_damping
 from .spec import ElementSpec
 
 _SUPPORT = {
@@ -117,7 +118,8 @@ def build_shell(spec: ElementSpec) -> ComponentModel:
         kind="shell",
         M=np.eye(len(frequencies)),
         K=np.diag((2.0 * PI * frequencies) ** 2),
-        damping_eta=damping,
+        damping_eta=with_parallel_damping(
+            spec, damping, frequencies, (ring_mass,) * len(frequencies)),
         port_maps=port_maps,
         radiation_resistance=AIR_IMPEDANCE * area * sigma,
         labels=labels,

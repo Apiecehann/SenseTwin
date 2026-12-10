@@ -11,11 +11,11 @@ from .plate_profile import PlateProfile
 
 ELEMENT_KINDS = frozenset(
     {"plate", "shell", "cap", "solid", "rod", "beam", "thick_plate",
-     "porous", "layer", "wall", "air_volume", "air_column", "duct"}
+     "porous", "layer", "wall", "air_volume", "air_column", "duct", "frame"}
 )
 JUNCTION_KINDS = frozenset(
     {"glue", "ground", "spring", "fluid", "support", "line_support",
-     "line_contact", "contact"}
+     "line_contact", "contact", "ring_contact"}
 )
 PORT_KINDS = frozenset({"point", "area", "ring", "line", "volume"})
 BOUNDARIES = frozenset({"simply_supported", "clamped", "free", "rigid"})
@@ -44,6 +44,8 @@ class PortSpec:
     footing: bool = False
     """A support-only port: it carries the body's rigid footing, not its bulk
     motion, because the family's own support rows are a lumped foundation."""
+    footprint_radius_m: float | None = None
+    """Half-width of a rectangular boundary point's local C2 contact mode."""
 
 
 @dataclass(frozen=True)
@@ -78,6 +80,10 @@ class ElementSpec:
     support_areal_mass_kg_m2: float | None = None
     rim_orders: tuple[int, ...] = ()
     """Circumferential harmonics a named boundary ring may carry."""
+    frame_boundary: bool = False
+    """Named edges use the plate's shared rigid-body traces, not line lifts."""
+    parallel_damping_ns_m: float = 0.0
+    """Parallel dashpot referred to each physical modal coordinate."""
 
 
 @dataclass(frozen=True)
@@ -111,6 +117,9 @@ class AssemblySpec:
         from .validate import validate_spec
 
         validate_spec(self)
+        from .contact_patch import validate_spec_contacts
+
+        validate_spec_contacts(self)
 
 
 def split_port_ref(ref: str) -> tuple[str, str]:

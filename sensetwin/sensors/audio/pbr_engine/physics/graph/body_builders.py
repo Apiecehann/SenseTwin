@@ -180,6 +180,14 @@ def build_tread(context: BodyContext) -> AssemblySpec:
 _CLAMPED = frozenset({"edge_clamped", "fixed_static"})
 
 
+def _point_footprints(context: BodyContext) -> tuple[float, ...]:
+    if context.strike_radii is not None:
+        return tuple(float(value) for value in context.strike_radii)
+    if context.contact_radius_m is not None:
+        return (float(context.contact_radius_m),) * len(context.points)
+    return ()
+
+
 def build_box(context: BodyContext) -> AssemblySpec:
     """The box is six panels sharing one air cavity, not a lid alone.
 
@@ -196,6 +204,7 @@ def build_box(context: BodyContext) -> AssemblySpec:
         points=context.points,
         panel_mass_kg=context.geom.modal_mass_kg,
         panel_boundary="clamped" if clamped else "simply_supported",
+        point_footprints_m=_point_footprints(context),
     )
 
 
@@ -208,6 +217,7 @@ def build_vessel(context: BodyContext) -> AssemblySpec:
         thickness_m=gauge,
         floor_thickness_m=context.geom.wall_thickness_m or None,
         points=context.points,
+        mount_damping_ns_m=context.geom.mount_damping_ns_m,
     )
 
 

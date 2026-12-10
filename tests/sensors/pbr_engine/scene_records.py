@@ -192,6 +192,17 @@ AFTER: dict[str, dict] = {
         "pickup_max": 1.043644675,
         "gain_max": 27.798193023,
     },
+    "open_cyl_vessel": {
+        "modes": 13,
+        "labels": {'air_column': 1, 'axial_shell': 5, 'floor': 1,
+                   'shell': 5, 'wall_junction': 1},
+        "first_hz": 351.034663,
+        "last_hz": 10531.80427,
+        "first_mass": 1.0,
+        "max_rt60": 20.308673361,
+        "pickup_max": 7.207824286,
+        "gain_max": 750.607803575,
+    },
 }
 
 # shape -> why the scene's answer differs from the legacy body bank.
@@ -213,11 +224,19 @@ REASON: dict[str, str] = {
         "partition of the strike force, not a member: the plate element's "
         "bases vanish on the rim, so no junction there can carry work."
     ),
+    "open_cyl_vessel": (
+        "the scene is the whole bank: five non-axisymmetric floor rim "
+        "harmonics restore the wall ring family, the polar floor aperture and "
+        "coherent wall/air gains replace the legacy radiation normalization, "
+        "and the bank keeps unit modal mass with physical port rows."
+    ),
 }
 
 # shape -> the stage whose work settles the difference: it repays the binding
 # or carries the move into that stage's baseline.
-REPAY: dict[str, str] = {"fixed_wall": "S2", "closed_hollow_box": "S2"}
+REPAY: dict[str, str] = {
+    "fixed_wall": "S2", "closed_hollow_box": "S2", "open_cyl_vessel": "S2",
+}
 
 
 def fingerprint(bank) -> dict:

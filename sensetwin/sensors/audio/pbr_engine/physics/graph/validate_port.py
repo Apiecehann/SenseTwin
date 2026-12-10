@@ -28,6 +28,7 @@ _ELEMENT_PORT_KINDS = {
     "air_volume": frozenset({"area", "volume"}),
     "air_column": frozenset({"area", "volume"}),
     "duct": frozenset({"area", "volume"}),
+    "frame": frozenset({"line"}),
 }
 
 
@@ -79,6 +80,34 @@ def _validate_line_port(element: ElementSpec, port: PortSpec,
         )
 
 
+def _footprint_owner(element: ElementSpec, port: PortSpec) -> bool:
+    """Whether the element can interpret a point's local footprint."""
+    if port.kind != "point":
+        return False
+    return element.kind == "plate" and element.planform == "rectangular"
+
+
+def _validate_footprint_shape(element: ElementSpec, port: PortSpec,
+                              where: str) -> None:
+    if port.footprint_radius_m is None:
+        return
+    if _footprint_owner(element, port):
+        return
+    raise AssemblySpecError(
+        f"{where}: footprint_radius_m needs a rectangular plate point"
+    )
+
+
+def _validate_footprint_size(port: PortSpec, where: str) -> None:
+    if port.footprint_radius_m is None:
+        return
+    if is_positive(port.footprint_radius_m):
+        return
+    raise AssemblySpecError(
+        f"{where}: footprint_radius_m must be positive and finite"
+    )
+
+
 def _validate_footing(port: PortSpec, where: str) -> None:
     if port.footing and port.kind != "point":
         raise AssemblySpecError(
@@ -98,4 +127,6 @@ def validate_port(element: ElementSpec, port: PortSpec) -> None:
     _validate_port_position(port, where)
     _validate_ring_port(port, where)
     _validate_line_port(element, port, where)
+    _validate_footprint_shape(element, port, where)
+    _validate_footprint_size(port, where)
     _validate_footing(port, where)

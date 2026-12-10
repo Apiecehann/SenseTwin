@@ -217,6 +217,23 @@ def _validate_basis_owner(element: ElementSpec) -> None:
             )
 
 
+def _validate_parallel_damping(element: ElementSpec) -> None:
+    value = element.parallel_damping_ns_m
+    if not math.isfinite(value) or value < 0.0:
+        raise AssemblySpecError(
+            f"element {element.id!r}: parallel damping must be non-negative"
+        )
+
+
+def _validate_frame_boundary(element: ElementSpec) -> None:
+    if not element.frame_boundary:
+        return
+    if element.kind != "plate" or not element.rigid_body:
+        raise AssemblySpecError(
+            f"element {element.id!r}: a frame boundary needs a rigid plate"
+        )
+
+
 def _valid_rim_order(order) -> bool:
     return (isinstance(order, int) and not isinstance(order, bool)
             and order >= 2)
@@ -250,3 +267,5 @@ def validate_element(element: ElementSpec) -> None:
     _validate_basis_owner(element)
     _validate_support(element)
     _validate_rim_orders(element)
+    _validate_frame_boundary(element)
+    _validate_parallel_damping(element)

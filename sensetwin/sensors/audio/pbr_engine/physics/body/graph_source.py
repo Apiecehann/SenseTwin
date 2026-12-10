@@ -36,6 +36,7 @@ def _context(state):
         contact_load=state.contact_load,
         resolved_contact=state.resolved_contact,
         strike_radii=state.strike_radii,
+        contact_radius_m=state.contact_radius_m,
         structural_damping_scale=state.structural_damping_scale,
     )
 

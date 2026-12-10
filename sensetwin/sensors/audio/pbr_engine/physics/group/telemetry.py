@@ -25,8 +25,8 @@ from ..graph.spec import PortSpec
 from .model import GroupObject, ObjectPose
 from .rail import rail_binding
 
-# The rules whose scenes cannot yet be bound to another object.
-LEGACY_RULES = frozenset({"open_cyl_vessel"})
+# Every current scene can bind another object through its support ports.
+LEGACY_RULES = frozenset()
 _IDENT = ObjectPose()
 
 
@@ -127,6 +127,7 @@ def _context(geom, mat, other, other_mat, table, points, contact_radius_m):
         points=body_scene.contact_points(geom, points),
         support_table=table, contact_load=(other, other_mat),
         resolved_contact=contact_radius_m is not None,
+        contact_radius_m=contact_radius_m,
         bound=True,
     )
 

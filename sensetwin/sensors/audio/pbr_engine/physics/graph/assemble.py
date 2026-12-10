@@ -11,6 +11,7 @@ from ..bank import ModalBank
 from ..faces import Face
 from .elements import build_component
 from .junctions import build_junctions
+from .contact_patch import boundary_names
 from .model import ComponentModel
 from .reduce import keep_in_band, nullspace, solve_modes
 from .spec import AssemblySpec, split_port_ref
@@ -222,18 +223,13 @@ def _diagnostics(spec: AssemblySpec, reduction, modes, kept: int,
 
 
 def _named_ports(spec: AssemblySpec) -> dict[str, frozenset[str]]:
-    """Every port a junction names, per element, before a component is built.
+    """Boundary-capable ports active before a component is built.
 
-    A boundary constraint coordinate exists only for a port some junction
-    binds, so the assembler has to know the named ports before it builds an
-    element. The spec is the cache key, so the derived set is stable.
+    Line ports keep their junction-driven activation. Point ports activate
+    through binding junctions or the contact set; support-only foundation
+    points remain legacy nodes. The immutable spec is the cache key.
     """
-    named: dict[str, set[str]] = {}
-    for junction in spec.junctions:
-        for ref in junction.ports:
-            element_id, port_id = split_port_ref(ref)
-            named.setdefault(element_id, set()).add(port_id)
-    return {key: frozenset(value) for key, value in named.items()}
+    return boundary_names(spec)
 
 
 def _compile(spec: AssemblySpec) -> CompiledAssembly:
