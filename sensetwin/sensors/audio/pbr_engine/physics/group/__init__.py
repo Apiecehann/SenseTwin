@@ -22,6 +22,7 @@ from .plan import (
     GroupDiagnostics,
     compile_group_plan,
 )
+from .rail import rail_binding
 from .routing import RoutedStrike, route_strikes, strike_record
 from .statics import (
     AppliedLoad,
@@ -61,6 +62,7 @@ __all__ = [
     "merge",
     "namespaced",
     "object_of",
+    "rail_binding",
     "route_strikes",
     "shared_members",
     "solve_statics",

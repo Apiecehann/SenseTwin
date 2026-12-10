@@ -182,6 +182,46 @@ def canary_observations():
     }
 
 
+def rail_observation():
+    """The rail family's canary: a punch on the slab of the guide fixture.
+
+    The slab stands on two interior lines, those lines are cut into the
+    measured steel baseplate, and the baseplate stands on the bench. The
+    observation carries the fixture's own measured footprint, gauge and
+    placement, so the three objects are the family's own and not a canvas.
+    """
+    base = observation("guide")
+    return replace(
+        base,
+        primary_material="aluminum",
+        secondary_material="hardwood",
+        mass_kg=0.318086,
+        target_mass_kg=0.44928,
+        events=[
+            replace(event, time_s=0.02, energy_j=0.0029426,
+                    v_impact_m_s=0.04001)
+            for event in base.events
+        ],
+        primary_shape="solid_cylinder",
+        secondary_shape="flat_plate",
+        primary_dims_m=(0.025, 0.06, 0.025),
+        secondary_dims_m=(0.24, 0.16, 0.018),
+        support_boundary_b="rail_supported",
+        support_table_material="hardwood",
+        table_dims_m=(1.2, 0.8, 0.05),
+        primary_geometry_basis="physical_spec",
+        secondary_geometry_basis="physical_spec",
+        support_flexural_modulus_pa=1.2e9,
+        rail_spacing_m=0.17,
+        rail_radius_m=0.008,
+        fixture_mass_kg=4.87,
+        fixture_footprint_m=(0.3, 0.23),
+        fixture_thickness_m=0.008,
+        fixture_offset_m=(0.0, 0.1),
+        reduced_contact_radius_m=0.018,
+    )
+
+
 def tape_observation():
     return replace(
         observation("wood", []),

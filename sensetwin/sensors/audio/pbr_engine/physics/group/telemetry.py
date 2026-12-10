@@ -8,9 +8,10 @@ its own object's scene opens. Member poses are the identity, because a
 telemetry observation states no relative placement.
 
 The families that have not migrated keep the two-body plan. ``LEGACY_RULES``
-names that remaining fallback rather than guessing at it: a rail plate and
-an open vessel need objects their own scenes cannot bind yet, which is the
-work of their migration rounds.
+names that remaining fallback rather than guessing at it: an open vessel
+needs an object its own scene cannot bind yet, which is the work of its
+migration round. The rail map is the third object: the slab, its baseplate
+and the bench are one group bound by the fixture's own measured lines.
 """
 from __future__ import annotations
 
@@ -22,9 +23,10 @@ from ..graph import body_scene
 from ..graph.scene_table import table_scene
 from ..graph.spec import PortSpec
 from .model import GroupObject, ObjectPose
+from .rail import rail_binding
 
 # The rules whose scenes cannot yet be bound to another object.
-LEGACY_RULES = frozenset({"rail_supported", "open_cyl_vessel"})
+LEGACY_RULES = frozenset({"open_cyl_vessel"})
 # The table object is a plate on legs; another planform is a different object.
 _TABLE_SHAPES = frozenset({"flat_table", "isotropic_plate",
                            "orthotropic_plate"})
@@ -61,6 +63,9 @@ def bind_groups(a, b, table, events, *, mat_a, mat_b, table_material,
         _record(event, spec_a, spec_b, point_a, point_b)
         for event, point_a, point_b in zip(events, points_a, points_b)
     )
+    if b.support_boundary == "rail_supported":
+        return _rail(spec_a, spec_b, a, b, table, table_material, records,
+                     duration_s)
     objects = [GroupObject("a", spec_a, a.mass_kg, _IDENT),
                GroupObject("b", spec_b, b.mass_kg, _IDENT)]
     holds = ()
@@ -68,6 +73,18 @@ def bind_groups(a, b, table, events, *, mat_a, mat_b, table_material,
         holds, spec_t = _holds(b, table, spec_b, duration_s)
         objects.append(GroupObject("table", spec_t, table.mass_kg, _IDENT))
     return TelemetryBinding(tuple(objects), holds, records)
+
+
+def _rail(spec_a, spec_b, a, b, table, table_material, records,
+          duration_s) -> TelemetryBinding:
+    """The slab, its measured baseplate and the bench as one group."""
+    binding = rail_binding(spec_b, b, table, table_material, duration_s)
+    if binding is None:
+        return TelemetryBinding(legacy=("rail_fixture_absent",))
+    objects, holds = binding
+    return TelemetryBinding(
+        (GroupObject("a", spec_a, a.mass_kg, _IDENT),) + tuple(objects),
+        holds, records)
 
 
 def _points(events, geom, attribute: str):

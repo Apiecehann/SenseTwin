@@ -205,30 +205,10 @@ def _punch_seat_law(state, dynamic, law, v, m, radius, kd):
         equivalent = max(hertz.k_hertz,1.25*mass*speed**2/punch_travel**2.5)
         return hertz._replace(k_hertz=equivalent,tau_c_s=hertz.tau_c_s*(hertz.k_hertz/equivalent)**.4)
 
-    law = punch_law(m,v)
-    if geom_b.support_boundary == "rail_supported" and not geom_b.is_static:
-        # The slab does not recoil as a rigid lump. Match the final
-        # kinetic energy of its driven modes to J^2/(2*M_drive).
-        # A finite half-sine pulse weights each mobility by |F(f)/J|^2.
-        state.bank = state.banks[1]
-        mobility = state.bank.per_event_pickup_gains[state.i]**2/state.bank.mass_kg
-        # The incoming approach speed is fixed before collision.
-        # Only the relative degree of freedom accepts rebound work.
-        incident_mass = m
-        for _ in range(8):
-            ft = state.bank.frequency_hz*law.tau_c_s
-            spectrum = PI/4*(np.sinc(ft+.5)+np.sinc(ft-.5))
-            inv = (0. if geom_a.is_static else 1/state.ma) + mobility @ spectrum**2
-            if inv <= 0.:
-                break
-            m = min(incident_mass,1/inv)
-            if state.ev.measured_load and state.ev.energy_j is not None and state.ev.measured_load[0] > 0:
-                # An actuator can continue to do normal work during
-                # loading. The elastic pulse is bounded by both the
-                # recorded work and the integrated normal reaction.
-                impulse = state.ev.measured_load[0]
-                v = min(math.sqrt(2*state.ev.energy_j/m),impulse/(2*m))
-            law = punch_law(m,v)
+    # The pad's own modes carry the slab's recoil once it is a group member,
+    # so the contact keeps the incident reduced mass instead of pre-shrinking
+    # it from a coupled Ritz bank.
+    law = punch_law(m, v)
     return law, m, v
 
 

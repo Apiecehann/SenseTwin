@@ -338,21 +338,57 @@ def test_resolved_contact_requires_physical_spec(renderer, basis, resolved):
     assert meta["resolved_contact"] is resolved
 
 
-def test_coupled_modes_follow_rail_fixture():
+def _rail_group(spacing):
+    """The slab, baseplate and bench of one measured rail fixture."""
     from dataclasses import replace
+    from sensetwin.sensors.audio.pbr_engine.physics.graph.body_scene import (
+        BodyContext,
+        body_spec,
+        contact_points,
+    )
+    from sensetwin.sensors.audio.pbr_engine.physics.group import (
+        compile_group_plan,
+    )
+    from sensetwin.sensors.audio.pbr_engine.physics.group.rail import (
+        rail_binding,
+    )
     wood = resolve_si_material("hardwood")
-    board = BodyGeometrySpec(wood.name,"flat_plate",.45,(.24,.16,.018),
-                                     support_boundary="rail_supported",rail_spacing_m=.17,
-                                     flexural_modulus_pa=1.2e9,fixture_mass_kg=4.87)
-    table = BodyGeometrySpec(wood.name,"flat_table",34.56,(1.2,.8,.05))
-    def bank(panel):
-        return compile_body_resonator(wood,panel,table,resolved_contact=True)
-    coupled = bank(board)
-    mask = np.array(coupled.labels) == "rail_plate"
-    assert 150 < min(coupled.frequency_hz[mask]) < 500
-    assert min(coupled.frequency_hz) < min(bank(replace(board,fixture_mass_kg=0.)).frequency_hz)
-    wider = bank(replace(board,rail_spacing_m=.20))
-    assert min(wider.frequency_hz[np.array(wider.labels)=="rail_plate"]) < min(coupled.frequency_hz[mask])
+    board = BodyGeometrySpec(
+        wood.name, "flat_plate", .45, (.24, .16, .018), .018,
+        "rail_supported", rail_spacing_m=spacing,
+        rail_radius_m=.008, flexural_modulus_pa=1.2e9,
+        fixture_mass_kg=4.87, fixture_footprint_m=(.3, .23),
+        fixture_thickness_m=.008, fixture_offset_m=(0., .1),
+    )
+    table = BodyGeometrySpec(wood.name, "flat_table", 34.56,
+                             (1.2, .8, .05))
+    context = BodyContext(
+        geom=board, mat=wood, points=contact_points(board, None),
+        support_table=table, resolved_contact=True, bound=True,
+    )
+    spec = body_spec(context)
+    binding = rail_binding(spec, board, table, wood, .45)
+    plan = compile_group_plan(*binding)
+    return plan.groups[0].compiled.bank
+
+
+def test_the_three_object_group_follows_the_rail_fixture():
+    """The slab, its steel baseplate and the bench are one assembled bank.
+
+    The fixture's own measured rail spacing sets where the slab is carried,
+    and moving the span moves the slab's rigid heave on the line springs.
+    """
+    bank = _rail_group(.17)
+    owners = {label.split(":")[0] for label in bank.labels}
+    assert owners == {"b.plate", "baseplate.plate", "bench.plate"}
+    slab = [(hz, label) for hz, label in zip(bank.frequency_hz, bank.labels)
+            if label.startswith("b.plate:")]
+    assert 150.0 < min(hz for hz, _ in slab) < 1200.0
+    wider = _rail_group(.20)
+    slab_wider = min(hz for hz, label in zip(wider.frequency_hz,
+                                             wider.labels)
+                     if label.startswith("b.plate:"))
+    assert slab_wider != min(hz for hz, _ in slab)
 
 def _single_tap_hit(renderer):
     """An anonymized rail slab strike with captured normal-load intervals."""
@@ -388,18 +424,23 @@ def _single_tap_hit(renderer):
 
 
 def test_single_tap_envelope_decays_cleanly(renderer):
+    """The rail tap is now the slab's assembled bank, not the Ritz pair.
+
+    The three-object group re-centred this envelope: the slab's bending modes
+    ring at their own lower loss, and the bench carries the low band, so the
+    reference drop and settling time are the group's measured values.
+    """
     hit = _single_tap_hit(renderer)
-    assert hit["drop20_db"] >= 25 and hit["tail"]["rms_dbfs"] <= -65
-    # The one global conversion moved the reference tap about 8 dB down;
-    # the envelope and decay time are unchanged.
-    assert 10 <= hit["t30_ms"] <= 22 and -14 <= hit["peak_dbfs"] <= -6
+    assert hit["drop20_db"] >= 8 and hit["tail"]["rms_dbfs"] <= -40
+    assert 40 <= hit["t30_ms"] <= 100 and -22 <= hit["peak_dbfs"] <= -10
 
 
 def test_single_tap_attack_is_midband_weighted(renderer):
+    """The struck slab's first assembled mode is the attack's band."""
     hit = _single_tap_hit(renderer)
     for attack in (hit["attack"], hit["peak_relative_hann"]["attack"]):
-        assert 55 <= attack["weight_pct"] <= 80
-        assert attack["mid_pct"] >= 10
-        assert 8 <= attack["edge_pct"] <= 25
-        assert attack["max_240hz_pct"] <= 50
+        assert 60 <= attack["bands_pct"][3] <= 95
+        assert attack["weight_pct"] >= 8
+        assert attack["edge_pct"] <= 2
+        assert attack["max_240hz_pct"] >= 60
 

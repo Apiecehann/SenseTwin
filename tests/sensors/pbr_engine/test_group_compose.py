@@ -101,6 +101,28 @@ def test_the_pair_radius_is_the_series_of_the_two_radii():
     assert contacts(part)[0].radius_m == pytest.approx(0.0075)
 
 
+def test_a_line_pair_uses_the_series_line_stiffness():
+    supported = cases.member("A", cases.line_scene(stiffness=1000.0))
+    bench = cases.member("B", cases.line_scene(stiffness=3000.0))
+    part = ContactComponent(
+        "A+B", (supported, bench),
+        (("A.plate.rail", "B.plate.rail"),),
+    )
+    pair = contacts(part)[0]
+    assert pair.line_stiffness_n_m2 == pytest.approx(750.0)
+
+
+def test_a_line_pair_with_no_stiffness_is_rejected():
+    supported = cases.member("A", cases.line_scene())
+    bench = cases.member("B", cases.line_scene())
+    part = ContactComponent(
+        "A+B", (supported, bench),
+        (("A.plate.rail", "B.plate.rail"),),
+    )
+    with pytest.raises(GroupObjectError, match="line stiffness"):
+        contacts(part)
+
+
 def test_one_flat_face_states_the_other_radius():
     bench = cases.member("bench", cases.port_scene(radius_m=0.02))
     block = cases.member("A", cases.port_scene(radius_m=None))

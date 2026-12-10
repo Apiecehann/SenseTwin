@@ -164,10 +164,10 @@ def test_the_legacy_route_serves_exactly_the_unmigrated_rules():
     """The legacy chain is a phase-1 boundary, not a quiet second table.
 
     Moving a family must delete its legacy route and update this line; the
-    rail and the vessel stay because their inputs are object bindings.
+    vessel stays because its table contact needs a moving edge.
     """
     unmigrated = {rule.name for rule in RULES} - MIGRATED
-    assert unmigrated == {"rail_supported", "open_cyl_vessel"}
+    assert unmigrated == {"open_cyl_vessel"}
 
 
 def test_a_migrated_rule_can_not_take_the_legacy_route():

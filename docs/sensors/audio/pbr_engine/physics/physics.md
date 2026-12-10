@@ -49,46 +49,22 @@ f_{mn}=\frac{1}{2\pi}\sqrt{\frac{D_{11}k_x^4+2(D_{12}+2D_{66})k_x^2k_y^2+D_{22}k
 
 with \(k_x=m\pi/a\), \(k_y=n\pi/b\), and the shear correction \(\epsilon_{mn}\) used for open plates in `_plate_f`. Clamped panels replace the sine products with clamped trial functions and evaluate the corresponding curvature moments.
 
-`modal/rail_model.py` uses a two-dimensional Ritz expansion \(\phi(x,y)\) with Legendre trial functions. Its stiffness and mass are
-
-\[
-K=A\left[D_{11}G_{xx,xx}+a_2D_{11}G_{yy,yy}+\nu a_2D_{11}(G_{xx,yy}+G_{yy,xx})+\frac{E_La_3h^3}{3}G_{xy,xy}\right],
-\]
-
-\[
-M=m\left[G_{\phi\phi}+\frac{h^2}{12}\left(\left(1+\frac{1}{(5/6)a_1}\right)G_{xx}+\left(1+\frac{a_2}{(5/6)a_3}\right)G_{yy}\right)\right],
-\]
-
-where \(G_{uv}=\int \partial u\,\partial v\,dA\) is the weighted Gram matrix and \(a_1,a_3\) are the shear ratios. The rail bearings add a line spring,
+`graph/scene_rail.py` states the rail family as three graph objects. The slab is a `plate` element with two interior `line` ports; the steel baseplate is a plate whose top lines meet the slab and whose foot lines meet the bench; the bench is the table object with the same lines on its top. The bearing stiffness is the legacy resonator's line spring,
 
 \[
 k_l=\frac{\pi w E_r}{2\ln\left(1+4h/a_H\right)},\qquad
 a_H=\sqrt{\frac{4PR}{\pi E_rw}},
 \]
 
-with \(E_r=E_La_2/(1-\nu^2a_2)\), preload \(P=mg/2\), and the bearing shape functions sampled at the two rail lines. The coupled eigenproblem is
+with \(E_r=E_La_2/(1-\nu^2a_2)\), preload \(P=mg/2\) of the member the line carries, and \(w\) the line length. The scene states \(k_l\) on the line port; a group binds two line ports with a `line_contact` junction, whose stiffness is the series of the two faces' and whose energy is \(k_l\,\Delta G\Delta^T\) with the line weight \(w/N\) per sampled channel.
 
-\[
-K\phi=\omega^2M\phi,
-\]
-
-truncated to \(0<f\le 20\) kHz. Volume velocity is projected to the one-metre microphone by
+The slab's three rigid coordinates are the settlement and rocks the legacy trial space carried as its first Legendre functions; its bending coordinates are the plate element's, and the plate basis's nodal rim is the limit [the scene definitions](scene_definitions.md#rail-supported-plate) record. There is no separate rail aperture or support-loss model: each member radiates through its own plate aperture and adds its own structural loss, and the lines add no damping of their own. Volume velocity is projected to the one-metre microphone by
 
 \[
 V_m=\int_S \phi_m(\mathbf{x})\,\frac{e^{-ik(r_m(\mathbf{x})-1)}}{r_m(\mathbf{x})}\,dS,
 \]
 
 and the modal pressure gain is \(g_m=\tfrac12\rho_0 f_m V_m\), the free-field half of the baffled form. The radiation resistance follows \(R_{\mathrm{rad},m}=4\pi\overline{|g_m|^2}/Z_0\), with \(\eta_{\mathrm{rad}}=R_{\mathrm{rad}}/\omega\); a thin panel's second side and its environment decide whether the mean is over the full sphere or over a half-space, as [the complex radiation contract](radiation.md) records.
-
-The rail support loss integrates bending-wave leakage at the bearings and the bench,
-
-\[
-\eta_{\mathrm{support}}=\frac{2\gamma}{\omega},
-\qquad
-T_{60}=\frac{\ln 1000}{\pi f\eta},
-\]
-
-where the leakage rate \(\gamma\) is assembled from the baseplate and table bending-wave impedances in `rail_radiation._rail_damp`.
 
 ## Cantilever and clamped plates
 

@@ -12,7 +12,7 @@ from .scene_bowl import bowl_scene
 from .scene_box import box_scene
 from .scene_layer import backed_rubber_scene
 from .scene_porous import loaded_porous_scene, porous_pad_scene
-from .scene_rail import rail_scene
+from .scene_rail import baseplate_scene, rail_bench_scene, rail_scene
 from .scene_rod import solid_cylinder_scene, wire_rack_scene
 from .scene_solid import solid_block_scene, solid_sphere_scene
 from .scene_table import table_scene
@@ -41,6 +41,7 @@ __all__ = [
     "PlateProfile",
     "PortSpec",
     "backed_rubber_scene",
+    "baseplate_scene",
     "bowl_scene",
     "box_scene",
     "clear_cache",
@@ -51,6 +52,7 @@ __all__ = [
     "guitar_body",
     "loaded_porous_scene",
     "porous_pad_scene",
+    "rail_bench_scene",
     "rail_scene",
     "sealed_box_lid",
     "solid_block_scene",

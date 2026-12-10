@@ -55,6 +55,20 @@ def port_scene(radius_m=RADIUS_M, support=True):
     )
 
 
+def line_scene(stiffness=None, length=0.2):
+    """One free plate with a single rail line, at a stated stiffness."""
+    port = PortSpec("rail", "line", direction=(0.0, 1.0, 0.0),
+                    length_m=length, radius_m=RADIUS_M,
+                    line_stiffness_n_m2=stiffness)
+    element = ElementSpec(
+        "plate", "plate", "hardwood", _DIMS, boundary="free",
+        thickness_m=_DIMS[2], ports=(port,),
+    )
+    return AssemblySpec(
+        (element,), (), support_ports=("plate.rail",),
+    )
+
+
 def block_scene(dims=(0.1, 0.08, 0.04), material="hardwood"):
     """A solid block with a port at each end, so a chain can bind both."""
     ports = tuple(

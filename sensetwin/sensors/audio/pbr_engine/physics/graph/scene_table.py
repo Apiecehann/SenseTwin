@@ -44,8 +44,14 @@ def table_scene(material: str = "hardwood",
                 points: tuple[tuple[float, float, float], ...] = (
                     (0.0, 0.0, 0.0),
                 ),
+                rails: tuple[PortSpec, ...] = (),
                 max_modes: int = 12) -> AssemblySpec:
-    """A tabletop with its three rigid-body coordinates on four legs."""
+    """A tabletop with its three rigid-body coordinates on four legs.
+
+    ``rails`` is empty for a plain bench. A rail fixture resting on the top
+    states its two interior lines here, so the baseplate has a face to meet
+    away from the plate's nodal rim.
+    """
     mat = resolve_si_material(material)
     thickness = thickness_m or dims_m[2]
     body_mass = mat.density_kg_m3 * dims_m[0] * dims_m[1] * thickness
@@ -65,10 +71,12 @@ def table_scene(material: str = "hardwood",
     )
     element = ElementSpec(
         "plate", "plate", material, dims_m, boundary="free",
-        thickness_m=thickness, ports=strike_ports + leg_ports,
+        thickness_m=thickness, ports=strike_ports + leg_ports + rails,
         max_modes=max_modes, profile=profile,
         face_receiver=TABLE_RECEIVER, environment=FREE, rigid_body=True,
     )
     contact_ports = tuple(f"plate.{port.id}" for port in strike_ports)
+    rail_ports = tuple(f"plate.{port.id}" for port in rails)
     return AssemblySpec((element,), junctions, contact_ports=contact_ports,
-                        support_ports=contact_ports, name="table")
+                        support_ports=contact_ports + rail_ports,
+                        name="table")

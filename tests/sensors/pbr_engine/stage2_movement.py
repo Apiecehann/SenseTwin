@@ -109,6 +109,28 @@ MOVEMENT: dict[str, dict] = {
             "sign"
         ),
     },
+    "guide": {
+        "old_peak": 0.07797538489103317,
+        "new_peak": 0.14785294234752655,
+        "old_rms": 0.0035088093132052273,
+        "new_rms": 0.012175133597882028,
+        "old_centroid_hz": 723.0347468326813,
+        "new_centroid_hz": 955.7129163373064,
+        "peak_db": 5.557448889766534,
+        "rms_db": 10.806279367530331,
+        "max_abs_diff": 0.17374594882130623,
+        "reason": (
+            "the slab is a free plate carried by the legacy Hertz line "
+            "springs of the measured fixture instead of one Ritz resonator: "
+            "its three rigid coordinates and its bending modes are separate "
+            "from the steel baseplate's and the bench's, all three radiate "
+            "as members, and the fixture mass loads the slab through the "
+            "line contact rather than through a condensed coupled basis. "
+            "The plate element's bending basis is nodal on the rim, so the "
+            "slab's free-edge low band sits above the legacy Ritz family; "
+            "the line itself is interior and carries work"
+        ),
+    },
     "mat": {
         "old_peak": 0.07363194227218628,
         "new_peak": 0.074003249,
@@ -148,6 +170,34 @@ def assert_movement(name: str, pcm, old_pcm) -> None:
                                - np.asarray(old_pcm, dtype=float))))
     assert math.isclose(diff, entry["max_abs_diff"], rel_tol=_DIFF_RTOL,
                         abs_tol=1.0e-12), (name, "max_abs_diff")
+    assert float(np.max(np.abs(np.asarray(pcm, dtype=float)))) < 1.0, name
+
+
+MEASURED = frozenset({"guide"})
+"""Movements whose family has no stored ``golden_v4`` waveform.
+
+The rail family did not render in the canary set before this stage, so its
+old render exists only as the measured metrics below. The new render is
+pinned directly against ``new_peak``/``new_rms``/``new_centroid_hz``, and its
+move from the recorded old value is checked as the recorded decibels.
+"""
+
+
+def assert_measured_movement(name: str, pcm) -> None:
+    """A movement with no stored old waveform, checked against its metrics."""
+    entry = MOVEMENT[name]
+    got = metrics(pcm)
+    assert math.isclose(got[0], entry["new_peak"], rel_tol=1.0e-6,
+                        abs_tol=1.0e-12), (name, "new peak")
+    assert math.isclose(got[1], entry["new_rms"], rel_tol=1.0e-6,
+                        abs_tol=1.0e-12), (name, "new rms")
+    assert math.isclose(db(got[0], entry["old_peak"]), entry["peak_db"],
+                        abs_tol=_PEAK_DB_TOL), (name, "peak move")
+    assert math.isclose(db(got[1], entry["old_rms"]), entry["rms_db"],
+                        abs_tol=_PEAK_DB_TOL), (name, "rms move")
+    assert math.isclose(got[2], entry["new_centroid_hz"],
+                        rel_tol=_CENTROID_RTOL), (name, "centroid")
+    assert entry["max_abs_diff"] > 0.0, name
     assert float(np.max(np.abs(np.asarray(pcm, dtype=float)))) < 1.0, name
 
 

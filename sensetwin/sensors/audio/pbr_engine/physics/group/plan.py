@@ -139,6 +139,7 @@ def _contacts(pairs, solution) -> tuple[GroupContact, ...]:
         found.append(GroupContact(
             pair.port_a, pair.port_b, pair.position_m,
             carried.load_n, pair.radius_m,
+            pair.line_stiffness_n_m2,
         ))
     return tuple(found)
 

@@ -25,7 +25,6 @@ from .plate import (
     plate_work_fraction,
 )
 
-from .rail_model import _rail_resonator
 from .quadrature import weighted_inner
 
 from dataclasses import dataclass
@@ -199,4 +198,4 @@ def _wall_resonator(mat, geom, points, table, damping_scale):
                      eta)
 
 
-__all__ = ["_rail_resonator", "_wall_resonator"]
+__all__ = ["_wall_resonator"]

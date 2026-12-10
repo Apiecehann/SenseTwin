@@ -9,6 +9,7 @@ from ...core.constants import PI
 from ..faces import aperture as face_aperture
 from ..modal.plate import _plate_area_mean, _plate_phi
 from .element_plate import (
+    _line_points,
     _radiation,
     _ring_points,
     _wavenumbers,
@@ -88,10 +89,25 @@ def _calibrated_ring(port, geom, rows, coupling: np.ndarray,
     return np.asarray(columns, dtype=float)
 
 
+def _calibrated_line(port, geom, rows, coupling: np.ndarray,
+                     profile: PlateProfile):
+    """A line port samples its line, as the uncalibrated plate does.
+
+    A scene states a line on a calibrated plate when another object meets it
+    there (the rail fixture on the bench). The calibration is the per-mode
+    coupling; the line's own sampling rule is the element's.
+    """
+    points = _line_points(port)
+    columns = [_plate_phi(geom, points, m, n) * coupling[index]
+               for index, (m, n, _, _) in enumerate(rows)]
+    return np.asarray(columns, dtype=float)
+
+
 _CALIBRATED_PORTS = {
     "point": _calibrated_point,
     "area": _calibrated_area,
     "ring": _calibrated_ring,
+    "line": _calibrated_line,
 }
 
 

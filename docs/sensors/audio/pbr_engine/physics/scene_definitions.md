@@ -33,6 +33,8 @@ Every template states its support ports: the places where another object may mee
 | vessel | `floor.ring`, `wall.top` | the rim it stands on and the lip a nested object rests against |
 | bowl | `bowl.rim` | the lip, which carries; a resting bowl states its foot through the cap's resting boundary, not as a port |
 | rail slab | its two `line` ports and its points | the lines carry the slab, and a point is where it can still be met |
+| rail baseplate | its two `top` and two `foot` line ports | the faces the slab and the bench meet |
+| bench | its strike points and the fixture's two rail lines | the top's face and the lines the fixture stands on |
 
 The box states the points on its top panel, so something can rest on the box; the binding its frame would give its underside is outside the plate element's vocabulary, as the [closed box](#closed-box) section states. A scene that declares no support port cannot be bound at all, which is why the field is stated rather than inferred from the contact ports.
 
@@ -135,16 +137,20 @@ A cavity's cross-section is not an element kind. The `air_volume` element needs 
 
 ## Rail-supported plate
 
-`rail_scene` builds one free `plate` with two `line` ports across its width and one `line_support` per rail. The line stiffness is the legacy Hertz line stiffness from the plate mass, rail radius, radial modulus and board thickness. The supports are elastic foundations, so the plate settles rather than being grounded.
+The family is three objects: a free slab, the steel baseplate its rails are cut into, and the bench the fixture stands on. `rail_scene` builds the slab with two `line` ports across its width and its strike points. `baseplate_scene` builds the steel plate from the fixture's measured footprint and gauge; its top lines meet the slab and its foot lines meet the bench. `rail_bench_scene` is the table object with the fixture's two lines on its top.
+
+The line stiffness is the legacy Hertz line stiffness from the pre-load, rail radius, radial modulus and board thickness. The scene states it on the line port, and the group composer binds two line ports with a `line_contact` junction whose stiffness is the series of the two faces'. A face that states no stiffness is rigid on that side.
 
 ```mermaid
 flowchart LR
-  PLATE["free plate"] -->|"line: left"| LEFT["line_support"]
-  PLATE -->|"line: right"| RIGHT["line_support"]
-  PLATE -.->|"point"| STRIKE["contact port"]
+  SLAB["slab<br/>free plate + two interior line ports"] ==>|"line_contact: rail"| TOP["baseplate top lines"]
+  TOP --- BASE["baseplate<br/>steel plate, measured footprint and gauge"]
+  BASE ==>|"line_contact: foot"| RAIL["bench rail lines"]
+  RAIL --- BENCH["bench<br/>table_scene, four legs"]
+  SLAB -.->|"point"| STRIKE["strike port"]
 ```
 
-The scene is graph-native: it does not include the baseplate or the bench, which are separate objects. That is why the family keeps its resonator: the Ritz model couples the slab to rail lines, an optional steel baseplate and the bench's plate modes in one eigenproblem, and the fixture mass loads those lines. The scene tests the line-support topology and its frequency shift; it cannot carry the bench's low band, so it is not the family's template until objects can be bound to each other.
+The lines are inside the plate, not on its rim, so they are not the nodal line that keeps a frame out of the box. The plate basis is nodal on the rim, however: the slab's own free-edge low band is not resolved, and its first compiled bending mode is that of a simply supported panel. The three rigid coordinates the slab states are the settlement and rocks the legacy Ritz basis carried as its lowest trial functions, and the line springs couple them to the baseplate. The group's static pre-solve gives every line a positive pre-load; the line stiffness itself is the scene's legacy formula, so it needs no solved load to be stated.
 
 ## Thin bowl
 
@@ -313,7 +319,7 @@ the property it removes is an expected failure rather than a deleted test.
 | stair tread | `stair_tread` | yes | none |
 | thin bowl | `thin_bowl_shell` | yes | none; a resting cap states its foot and the table it stands on |
 | fixed wall | `fixed_wall` | yes | none; a wall on a stated table carries that table's foot transmission |
-| rail plate | `rail_supported` | no | rail lines, baseplate and bench are three coupled objects |
+| rail plate | `rail_supported` | yes | the slab's free-edge bending band is not resolved: the plate basis is nodal on the rim, so its compiled bending modes are the simply supported family's and the slab's low band is the rigid settlement the line springs carry |
 | open vessel | `open_cyl_vessel` | no | the floor rim stands in for the table contact (pins the wall's bottom ring); the wall-junction row is not support-dependent |
 | closed box | `closed_hollow_box` | yes | the frame cannot be a member: the plate basis makes the rim a node, so a rim strike reaches the panels only through the cavity air and is 12.8 dB below the legacy drive partition |
 

@@ -638,7 +638,10 @@ def test_rail_hold_after_impact_stays_future(renderer):
     delayed = plan(((.0006, .01, 20., 2e-6),))
     seated = plan(((0., .01, 20., 2e-6),))
     assert free.contacts[0].law == delayed.contacts[0].law
-    assert seated.contacts[0].law.tau_c_s != free.contacts[0].law.tau_c_s
+    # A hold at the strike's onset is the group's sustained contact (it
+    # changes the modes), not a change to the impact pulse. The rail
+    # family's Ritz seat is gone with its coupled bank.
+    assert seated.contacts[0].law == free.contacts[0].law
     np.testing.assert_array_equal(free.body_b.per_event_pickup_gains, delayed.body_b.per_event_pickup_gains)
     cut = math.ceil((hit.time_s+.0006)*SR)
     full = impact_pressure(renderer, delayed, 2400)

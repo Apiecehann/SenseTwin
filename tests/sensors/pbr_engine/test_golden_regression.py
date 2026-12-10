@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from debt_metrics import assert_entry
-from fixtures import golden_observations, make_renderer
+from fixtures import golden_observations, make_renderer, rail_observation
 from golden import (
     GOLDEN_PATH,
     assert_canary,
@@ -21,7 +21,13 @@ from golden import (
     render_canaries,
 )
 from golden_ledger import DEBT
-from stage2_movement import MOVEMENT, assert_movement, entries_complete
+from stage2_movement import (
+    MEASURED,
+    MOVEMENT,
+    assert_measured_movement,
+    assert_movement,
+    entries_complete,
+)
 
 
 @pytest.fixture(scope="module")
@@ -64,6 +70,14 @@ def test_movement_entries_are_complete():
     entries_complete()
     assert MOVEMENT, "the stage moved canaries and records none"
     assert set(MOVEMENT) & set(DEBT) == set()
+
+
+def test_the_guide_canary_moves_with_its_three_objects():
+    """The rail family's canary renders as a group, not as two banks."""
+    pcm, meta = make_renderer().render_mono_48k(rail_observation())
+    assert "two_bank_reason" not in meta
+    assert "guide" in MEASURED
+    assert_measured_movement("guide", pcm)
 
 
 def test_a_recorded_movement_is_not_a_pass():

@@ -115,6 +115,7 @@ class GroupContact:
     position_m: Point
     load_n: float
     radius_m: float
+    line_stiffness_n_m2: float | None = None
 
     def __post_init__(self) -> None:
         _check_id(self.port_a)

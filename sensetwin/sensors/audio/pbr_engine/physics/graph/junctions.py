@@ -169,6 +169,46 @@ def _line_support(junction: JunctionSpec,
     return out
 
 
+def _check_line_lengths(junction: JunctionSpec,
+                        context: JunctionContext) -> None:
+    """Both line ports state one length for one relative motion."""
+    lengths = []
+    for ref in junction.ports:
+        element_id, port_id = split_port_ref(ref)
+        element = context.elements[element_id]
+        port = next(p for p in element.ports if p.id == port_id)
+        if port.length_m is None:
+            raise ValueError(
+                f"junction {junction.id!r}: line port needs length_m"
+            )
+        lengths.append(float(port.length_m))
+    if abs(lengths[0] - lengths[1]) > 1.0e-12:
+        raise ValueError(
+            f"junction {junction.id!r}: line ports need one length"
+        )
+
+
+def _line_contact(junction: JunctionSpec,
+                  context: JunctionContext) -> JunctionMatrices:
+    """A two-ended line spring: the relative motion of two sampled lines."""
+    maps = [_global_map(ref, context) for ref in junction.ports]
+    _require_channels(junction, maps)
+    _check_line_lengths(junction, context)
+    if maps[0].shape[1] < 2:
+        raise ValueError(
+            f"junction {junction.id!r}: line_contact needs sampled channels"
+        )
+    weight = _line_weight(junction, context, maps[0].shape[1])
+    direction = maps[0] - maps[1]
+    product = weight * (direction @ direction.T)
+    out = _empty(context.size)
+    if junction.line_stiffness_n_m2:
+        out.K = junction.line_stiffness_n_m2 * product
+    if junction.line_damping_ns_m2:
+        out.D = junction.line_damping_ns_m2 * product
+    return out
+
+
 def _contact(junction: JunctionSpec,
              context: JunctionContext) -> JunctionMatrices:
     maps = [_global_map(ref, context) for ref in junction.ports]
@@ -191,6 +231,7 @@ _HANDLERS = {
     "fluid": _fluid,
     "support": _support,
     "line_support": _line_support,
+    "line_contact": _line_contact,
     "contact": _contact,
 }
 

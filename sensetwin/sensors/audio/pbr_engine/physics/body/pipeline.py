@@ -6,7 +6,6 @@ from dataclasses import replace
 from ...core.flow import StageFinished
 from ..bodies import _body_material
 from ..modal.plate import _wood_axes
-from ..modal.rail import _rail_resonator
 from .bench_modes import add_bench_rows
 from .body_modes import ROW_BUILDERS, _mode_adder
 from .graph_source import (
@@ -87,17 +86,7 @@ def _legacy_modes(state, add, rule):
     if rule.name in body_scene.MIGRATED:
         raise AssertionError(
             f"migrated rule {rule.name!r} reached the legacy route")
-    if rule.name == "rail_supported":
-        raise StageFinished(_rail_bank(state))
     ROW_BUILDERS[rule.name](state, add)
-
-
-def _rail_bank(state):
-    return _rail_resonator(
-        state.mat, state.geom, state.points, state.support_table,
-        state.contact_load, state.strike_radii,
-        structural_damping_scale=state.structural_damping_scale,
-    )
 
 
 def _add_bench(state, add, rule):

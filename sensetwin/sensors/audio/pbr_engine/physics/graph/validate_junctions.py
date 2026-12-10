@@ -8,8 +8,9 @@ from .validate_common import is_positive
 
 _ELEMENT_PORT_MIN = {
     "glue": 2, "ground": 1, "spring": 2, "fluid": 2,
-    "support": 1, "line_support": 1, "contact": 2,
+    "support": 1, "line_support": 1, "line_contact": 2, "contact": 2,
 }
+_LINE_KINDS = frozenset({"line_support", "line_contact"})
 
 
 def _check_port_count(junction: JunctionSpec, count: int,
@@ -139,12 +140,30 @@ def _check_contact(junction: JunctionSpec, refs: dict[str, str]) -> None:
     _check_profile_or_values(junction)
 
 
+def _check_line_contact(junction: JunctionSpec,
+                        refs: dict[str, str]) -> None:
+    _check_port_count(junction, 2, "line_contact")
+    stiffness = junction.line_stiffness_n_m2 or 0.0
+    damping = junction.line_damping_ns_m2 or 0.0
+    _check_positive_pair(junction, stiffness, damping)
+    if stiffness == 0.0 and damping == 0.0:
+        raise AssemblySpecError(
+            f"junction {junction.id!r}: line_contact needs positive "
+            "stiffness or damping"
+        )
+    if any(refs[ref] != "line" for ref in junction.ports):
+        raise AssemblySpecError(
+            f"junction {junction.id!r}: line_contact needs two line ports"
+        )
+
+
 _JUNCTION_CHECKS = {
     "ground": _check_ground,
     "spring": _check_spring,
     "fluid": _check_fluid,
     "support": _check_support,
     "line_support": _check_line_support,
+    "line_contact": _check_line_contact,
     "contact": _check_contact,
 }
 
@@ -166,9 +185,9 @@ def validate_junction(junction: JunctionSpec,
         )
     if ((junction.line_stiffness_n_m2 is not None
          or junction.line_damping_ns_m2 is not None)
-            and junction.kind != "line_support"):
+            and junction.kind not in _LINE_KINDS):
         raise AssemblySpecError(
-            f"junction {junction.id!r}: only a line_support takes line "
+            f"junction {junction.id!r}: only a line junction takes line "
             "stiffness or damping"
         )
     minimum = _ELEMENT_PORT_MIN[junction.kind]

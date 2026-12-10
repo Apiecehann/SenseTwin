@@ -7,11 +7,12 @@ group and the bench appears once; the striker is its own group because no
 sustained contact joins it.
 
 Three things keep the two-body plan, and each says why in the render
-metadata rather than falling back silently: the rail plate and the open
-vessel (their scenes cannot bind another object yet), and the two bank-level
-calibrations that act on both banks at once (a captive pawl and a ridged
-scrape). A pair whose events merged onto one sample also stays two-body,
-because the group plan aligns one record per compiled contact.
+metadata rather than falling back silently: the open vessel (its scene
+cannot bind another object yet), the rail slab whose fixture is not measured
+(so it states no baseplate or bench), and the two bank-level calibrations
+that act on both banks at once (a captive pawl and a ridged scrape). A pair
+whose events merged onto one sample also stays two-body, because the group
+plan aligns one record per compiled contact.
 """
 from __future__ import annotations
 

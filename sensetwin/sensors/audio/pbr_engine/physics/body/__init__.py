@@ -20,7 +20,7 @@ from ..modal.plate import (
     cantilever_bank,
     plate_work_fraction,
 )
-from ..modal.rail import _rail_resonator, _wall_resonator
+from ..modal.rail import _wall_resonator
 from ..modal.shell import _shell_modes, _shear_patch
 from .pipeline import _stage_body_modes
 from .stages import _stage_geometry

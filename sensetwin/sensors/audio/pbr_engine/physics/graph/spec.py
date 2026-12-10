@@ -15,7 +15,7 @@ ELEMENT_KINDS = frozenset(
 )
 JUNCTION_KINDS = frozenset(
     {"glue", "ground", "spring", "fluid", "support", "line_support",
-     "contact"}
+     "line_contact", "contact"}
 )
 PORT_KINDS = frozenset({"point", "area", "ring", "line", "volume"})
 BOUNDARIES = frozenset({"simply_supported", "clamped", "free", "rigid"})
@@ -38,6 +38,9 @@ class PortSpec:
     samples: int = 8
     direction: tuple[float, float, float] = (1.0, 0.0, 0.0)
     length_m: float | None = None
+    line_stiffness_n_m2: float | None = None
+    """A line port's foundation stiffness per unit length, stated by the
+    scene from its own bearing formula. ``None`` is a rigid far side."""
     footing: bool = False
     """A support-only port: it carries the body's rigid footing, not its bulk
     motion, because the family's own support rows are a lumped foundation."""

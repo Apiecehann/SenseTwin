@@ -352,16 +352,6 @@ def test_the_group_states_the_bench_member_once():
     ]
     assert len(bench_elements) == 1
 
-def test_rail_quadrature_suppresses_aliasing():
-    wood = resolve_si_material("hardwood")
-    slab = BodyGeometrySpec(wood.name, "flat_plate", 13.0, (0.85, 0.48, 0.043), 0.043, "rail_supported", rail_spacing_m=0.66)
-    bk_rail = compile_body_resonator(wood, slab, resolved_contact=True)
-    idx_13k = int(np.argmin(np.abs(bk_rail.frequency_hz - 13674.51)))
-    assert abs(bk_rail.frequency_hz[idx_13k] - 13674.51) < 1.0
-    mag_13k = float(math.hypot(bk_rail.gain_rad[idx_13k], bk_rail.quadrature_gain[idx_13k]))
-    assert mag_13k == pytest.approx(0.2104461, rel=1.0e-3)
-
-
 def _held_strike_pair():
     """A punch strike and the same strike followed by a 100 N hold."""
     wood = resolve_si_material("hardwood")

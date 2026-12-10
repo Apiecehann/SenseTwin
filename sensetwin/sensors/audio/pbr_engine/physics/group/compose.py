@@ -27,12 +27,18 @@ from .statics import AppliedLoad, ContactPoint
 
 
 class ContactPair(NamedTuple):
-    """One bindable place in the group frame, before it carries a load."""
+    """One bindable place in the group frame, before it carries a load.
+
+    ``line_stiffness_n_m2`` is set when both faces are lines: the pair is then
+    a distributed spring whose stiffness per unit length is the series of the
+    two faces' own line stiffnesses, not a point Hertz contact.
+    """
 
     port_a: str
     port_b: str
     position_m: tuple[float, float, float]
     radius_m: float
+    line_stiffness_n_m2: float | None = None
 
 
 def contacts(part) -> tuple[ContactPair, ...]:
@@ -79,6 +85,7 @@ def _contact(members, port_a: str, port_b: str) -> ContactPair:
     return ContactPair(
         port_a, port_b, _placed(member_b, face_b),
         contact_radius(face_a, face_b),
+        _line_series(face_a, face_b),
     )
 
 
@@ -134,11 +141,40 @@ def _curvature(port) -> float:
     return 0.0 if port.radius_m is None else 1.0 / float(port.radius_m)
 
 
+def _line_series(face_a, face_b) -> float | None:
+    """The series line stiffness of a line pair, or None for any other pair.
+
+    A face that states no line stiffness is rigid on that side, so it adds no
+    compliance. A pair that states none at all is rejected by the junction
+    validator instead of being given a guessed line stiffness.
+    """
+    if face_a.kind != "line" or face_b.kind != "line":
+        return None
+    inverse = _line_compliance(face_a) + _line_compliance(face_b)
+    if inverse <= 0.0:
+        raise GroupObjectError(
+            "A line contact needs a line stiffness on one of its ports"
+        )
+    return 1.0 / inverse
+
+
+def _line_compliance(port) -> float:
+    stiffness = port.line_stiffness_n_m2
+    return 0.0 if stiffness is None else 1.0 / float(stiffness)
+
+
 def _contact_junctions(entries) -> tuple[JunctionSpec, ...]:
-    return tuple(
-        JunctionSpec(
+    return tuple(_junction(index, entry)
+                 for index, entry in enumerate(entries))
+
+
+def _junction(index: int, entry) -> JunctionSpec:
+    if entry.line_stiffness_n_m2 is None:
+        return JunctionSpec(
             f"contact{index}", "contact", (entry.port_a, entry.port_b),
             contact_profile=ContactProfile(entry.load_n, entry.radius_m),
         )
-        for index, entry in enumerate(entries)
+    return JunctionSpec(
+        f"contact{index}", "line_contact", (entry.port_a, entry.port_b),
+        line_stiffness_n_m2=entry.line_stiffness_n_m2,
     )
