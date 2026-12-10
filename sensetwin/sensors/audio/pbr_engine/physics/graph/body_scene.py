@@ -38,6 +38,9 @@ _RAIL_SHAPES = frozenset({"flat_plate", "flat_table"})
 _TABLE_SHAPES = frozenset({
     "flat_table", "isotropic_plate", "orthotropic_plate",
 })
+_TRANSIT_SHAPES = frozenset({
+    "solid_block", "flat_plate", "stair_tread", "wire_rack",
+})
 
 
 class SceneUnavailable(LookupError):
@@ -66,8 +69,11 @@ class SceneRule:
     object's modes when it rests on one. ``whole_bank`` states that the
     scene's compiled bank is the body's final bank, because the family's
     legacy compiler was itself a whole resonator rather than a row list.
-    Both are facts about the family, so the body can ask its matched rule
-    instead of reading a shape name.
+    ``shell_section`` states a closed section, whose thickness is not a
+    bending gauge. ``wall_base_foot`` states an upright wall standing on its
+    own floor, which meets the bench through a boundary layer. Both are facts
+    about the family, so the body can ask its matched rule instead of reading
+    a shape name.
     """
 
     name: str
@@ -75,6 +81,29 @@ class SceneRule:
     build: Callable[[BodyContext], AssemblySpec]
     bench_coupled: bool = False
     whole_bank: bool = False
+    shell_section: bool = False
+    wall_base_foot: bool = False
+
+
+def default_strike_point(geom) -> tuple[float, float, float]:
+    """Where a body with no stated strike point is hit.
+
+    A shell is tapped on its lip, where a finger meets the rim. A body with
+    no rim is tapped at its own origin.
+    """
+    if geom.shape in SHELLS:
+        return (geom.radius_m, 0.0, geom.dims_m[1])
+    return (0.0, 0.0, 0.0)
+
+
+def has_transit_band(geom) -> bool:
+    """True when the body's form carries a transverse transit band.
+
+    A block, plate, tread or rack is thin across its section, so its local
+    mobility falls away above the shear transit band. The shape family is
+    the one place that fact is stated.
+    """
+    return geom.shape in _TRANSIT_SHAPES
 
 
 def contact_points(geom, strike_points) -> tuple[tuple[float, ...], ...]:
@@ -82,13 +111,10 @@ def contact_points(geom, strike_points) -> tuple[tuple[float, ...], ...]:
 
     An assembly spec is a cache key, so a point must leave here as plain
     floats: a numpy row would make the spec unhashable. A body with no stated
-    strike points keeps the legacy default, which for a shell is a point on
-    its lip.
+    strike points keeps the default above.
     """
     if strike_points is None:
-        if geom.shape in SHELLS:
-            return ((geom.radius_m, 0.0, geom.dims_m[1]),)
-        return ((0.0, 0.0, 0.0),)
+        return (default_strike_point(geom),)
     rows = np.asarray(strike_points, dtype=float).reshape(-1, 3)
     return tuple(tuple(float(v) for v in row) for row in rows)
 
@@ -168,9 +194,11 @@ RULES: tuple[SceneRule, ...] = (
     SceneRule("closed_hollow_box", _of_shape("closed_hollow_box"),
               builders.build_box, whole_bank=True),
     SceneRule("open_cyl_vessel", _of_shape("open_cyl_vessel"),
-              builders.build_vessel),
+              builders.build_vessel, shell_section=True,
+              wall_base_foot=True),
     SceneRule("thin_bowl_shell", _of_shape("thin_bowl_shell"),
-              builders.build_bowl, bench_coupled=True),
+              builders.build_bowl, bench_coupled=True,
+              shell_section=True),
     SceneRule("solid_sphere", _of_shape("solid_sphere"),
               builders.build_sphere, bench_coupled=True),
     SceneRule("rail_supported", _is_rail, builders.build_rail,

@@ -2,7 +2,8 @@
 from __future__ import annotations
 import math
 import numpy as np
-from ...core.shapes import SHELLS
+
+from .graph_source import default_strike_point
 
 
 def _stage_geometry(state):
@@ -10,7 +11,7 @@ def _stage_geometry(state):
     if not math.isfinite(state.structural_damping_scale) or state.structural_damping_scale <= 0.0:
         raise ValueError("Invalid structural damping scale")
     if state.strike_points is None:
-        state.strike_points = [(state.geom.radius_m, 0., state.geom.dims_m[1])] if state.geom.shape in SHELLS else [(0., 0., 0.)]
+        state.strike_points = [default_strike_point(state.geom)]
     state.points = np.asarray(state.strike_points, dtype=float).reshape(-1, 3)
     if not np.all(np.isfinite(state.points)):
         raise ValueError("Nonfinite contact position")
@@ -19,3 +20,4 @@ def _stage_geometry(state):
     state.body_mass = state.geom.mass_kg
     state.radiation_area = state.geom.area_m2
     state.normal_area_ratio = 1.
+    state.heave = 0.

@@ -9,7 +9,7 @@ from ..modal.plate import _participating_mass, _wood_axes
 from ...core.flow import StageFinished
 from .gains import aperture_radiation
 from .families import TABLE_LABELS
-from .loss import _nested_shell, _resting_cylinder, _structural_loss
+from .loss import _nested_shell, _structural_loss
 
 # A coherent mode whose pickup is its own face shape at the contact. The
 # bench keeps its footprint average, and the wall junction and frame keep
@@ -40,10 +40,10 @@ def _stage_mode_radiation(state):
     state.f = np.array([row.hz for row in state.modes], dtype=float)
     state.mass = np.array([row.mass for row in state.modes], dtype=float)
     state.weights = np.array([row.weight for row in state.modes], dtype=float)
-    if state.geom.shape in {"solid_block", "flat_plate", "stair_tread", "wire_rack"} and state.f.size:
+    if state.transit_band and state.f.size:
         # Local mobility weakens above the first transverse transit band.
         corner = state.mat.wave_speed_m_s/(2*max(state.geom.dims_m)*math.sqrt(2*(1+state.mat.poisson)))
-        if "support_heave" in state.labels and not state.resolved_contact:
+        if state.heave and not state.resolved_contact:
             shear_band = state.mat.wave_speed_m_s*math.sqrt(min(_wood_axes(state.mat)[1]))/(2*PI*max(state.geom.dims_m))
             corner = math.hypot(state.heave, shear_band)
         state.weights /= 1+(state.f/corner)**2
@@ -155,4 +155,7 @@ def _stage_resistance(state):
     gain = state.radiation_gain
     wavevectors = (np.array([row.wavenumbers or (0., 0.) for row in state.modes])
                    if any(row.wavenumbers is not None for row in state.modes) else None)
-    raise StageFinished((ModalBank(state.f, state.rt, state.mass, gain, state.pickup, state.labels, state.eta, plate_wavenumbers=wavevectors)))
+    bank = ModalBank(state.f, state.rt, state.mass, gain, state.pickup,
+                     state.labels, state.eta, plate_wavenumbers=wavevectors,
+                     encloses_air=state.enclosed)
+    raise StageFinished(bank)

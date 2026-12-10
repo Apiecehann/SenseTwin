@@ -573,6 +573,22 @@ def test_coherent_box_panels_share_incident_work(renderer):
         assert 2*math.pi*np.sum(trace**2)/(AIR_IMPEDANCE*SR) <= budget*(1+1e-14)
 
 
+def test_an_enclosing_body_states_its_own_air():
+    """The enclosure budget follows the scene, not the body's name."""
+    wood, steel = material("thin_wood_shell"), material("steel")
+    box = BodyGeometrySpec(wood, "closed_hollow_box", .06,
+                           (.04, .04, 1.2), .0005, "edge_clamped")
+    ball = BodyGeometrySpec(steel, "solid_sphere", .1, (.015,)*3)
+    hit = ImpactEvent(.005, 1., (.018, 0., 0.))
+    assert compile_body_resonator(wood, box).encloses_air
+    assert not compile_body_resonator(steel, ball).encloses_air
+    plan = compile_two_body_impact_plan(
+        steel, wood, ball, box, [hit], resolved_geometry=True)
+    assert len(plan.enclosure_work_j) == 1
+    assert plan.enclosure_work_j[0] > 0.0
+    assert not plan.body_a.encloses_air
+
+
 def test_guided_dashpot_prefix_is_exact_before_landing(renderer):
     n = 4800
     hit = DiscreteStrikeEvent(.060, .001, .4, event_role="catchplate_landing")

@@ -1,6 +1,8 @@
 """The scene-rule table covers every shape bucket in the legacy order."""
 from __future__ import annotations
 
+import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -165,3 +167,30 @@ def test_a_shell_with_no_strike_point_defaults_to_its_lip():
     geom = _CASES["thin_bowl_shell"]
     assert contact_points(geom, None) == ((geom.radius_m, 0.0,
                                            geom.dims_m[1]),)
+
+
+def test_a_shell_rule_states_its_closed_section_and_foot():
+    """The loss stages ask the matched rule, not the shape name."""
+    vessel = match_rule(_context(_CASES["open_cyl_vessel"]))
+    bowl = match_rule(_context(_CASES["thin_bowl_shell"]))
+    plate = match_rule(_context(_CASES["flat_plate"]))
+    assert vessel.shell_section and vessel.wall_base_foot
+    assert bowl.shell_section and not bowl.wall_base_foot
+    assert not plate.shell_section and not plate.wall_base_foot
+
+
+_BODY_DIR = (Path(__file__).resolve().parents[3] / "sensetwin" / "sensors"
+             / "audio" / "pbr_engine" / "physics" / "body")
+# The coherence weight of a circumferential half-wave still asks what the
+# *other* body is. That is an object-to-object binding, and it is recorded
+# debt rather than a fact the body may read about itself.
+_SHAPE_READER = "body_modes_shapes.py"
+
+
+def test_the_body_stages_never_read_a_shape_name():
+    for path in sorted(_BODY_DIR.glob("*.py")):
+        if path.name == _SHAPE_READER:
+            continue
+        source = path.read_text(encoding="utf-8")
+        assert not re.search(r"\.shape\b", source), path.name
+        assert "SHELLS" not in source, path.name

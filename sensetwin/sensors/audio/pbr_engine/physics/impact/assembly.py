@@ -26,6 +26,9 @@ def _stage_plan_assembly(state):
                                         state.banks[1].per_event_pickup_gains[state.i] if state.rail_punch else None))
     if state.events and state.rail_punch:
         state.bound_pickups()
-    box_work = tuple(kin[2] for kin in state.ev_kin) if "closed_hollow_box" in (state.geom_a.shape, state.geom_b.shape) else ()
-    return CompiledImpactPlan(*state.banks, tuple(state.contacts), state.transit, state.resolved,
-                              state.geom_a.mass_kg if state.rail_punch else 0., box_work)
+    enclosure = (tuple(kin[2] for kin in state.ev_kin)
+                 if any(bank.encloses_air for bank in state.banks) else ())
+    punch = state.geom_a.mass_kg if state.rail_punch else 0.
+    return CompiledImpactPlan(*state.banks, tuple(state.contacts),
+                              state.transit, state.resolved, punch,
+                              enclosure)

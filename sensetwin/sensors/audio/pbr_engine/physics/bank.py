@@ -34,6 +34,8 @@ class ModalBank:
     loss_eta: np.ndarray
     # (kx, ky) in rad/m, aligned with the sorted modes.
     plate_wavenumbers: np.ndarray | None = None
+    # True when this body's radiating surface bounds a sealed air volume.
+    encloses_air: bool = False
 
     def __post_init__(self):
         f = np.asarray(self.frequency_hz, dtype=float)

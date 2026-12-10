@@ -105,6 +105,33 @@ def scene_records(state):
     )
 
 
+def default_strike_point(geom) -> tuple[float, float, float]:
+    """Where a body with no stated strike point is hit."""
+    from ..graph import body_scene
+
+    return body_scene.default_strike_point(geom)
+
+
+def transit_band(geom) -> bool:
+    """True when the body's form carries a transverse transit band."""
+    from ..graph import body_scene
+
+    return body_scene.has_transit_band(geom)
+
+
+def encloses_air(compiled) -> bool:
+    """True when the scene's elements bound a sealed air volume.
+
+    A panel states the medium behind it, so the scene already says whether
+    the body holds air. Nothing downstream needs to recognise the body by
+    name to learn it.
+    """
+    from ..sided_kernel import CAVITY
+
+    return any(element.environment == CAVITY
+               for element in compiled.spec.elements)
+
+
 def plate_orders(compiled):
     """The Kirchhoff orders a compiled plate states through its wavenumbers.
 

@@ -10,10 +10,12 @@ from ..modal.rail import _rail_resonator, _wall_resonator
 from .bench_modes import add_bench_rows
 from .body_modes import ROW_BUILDERS, _mode_adder
 from .graph_source import (
+    encloses_air,
     matched_rule,
     scene_assembly,
     scene_records,
     split_label,
+    transit_band,
 )
 from .scene_rows import relabel, select
 
@@ -46,6 +48,11 @@ def _prepare(state, rule):
     state.backed_rubber = rule.name == "backed_rubber"
     state.bowl = rule.name == "thin_bowl_shell"
     state.sphere = rule.name == "solid_sphere"
+    state.shell_section = rule.shell_section
+    state.wall_base_foot = rule.wall_base_foot
+    state.transit_band = transit_band(state.geom)
+    compiled = scene_assembly(state)
+    state.enclosed = compiled is not None and encloses_air(compiled)
 
 
 def _scene_modes(state, add, rule, records):
@@ -63,7 +70,7 @@ def _scene_bank(state):
     return replace(bank, labels=tuple(
         relabel(state.rule_name, split_label(name)[1])
         for name in bank.labels
-    ))
+    ), encloses_air=state.enclosed)
 
 
 def _legacy_modes(state, add):

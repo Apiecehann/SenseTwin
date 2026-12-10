@@ -3,13 +3,12 @@ from __future__ import annotations
 import math
 import numpy as np
 from ...core.constants import PI
-from ...core.shapes import SHELLS
 from .families import TABLE_LABELS
 
 
-def _resting_cylinder(state) -> bool:
-    """Upright vessel standing on its foot."""
-    return (state.geom.shape == "open_cyl_vessel"
+def _wall_base_foot(state) -> bool:
+    """Upright wall standing on its own floor, resting on the bench."""
+    return (state.wall_base_foot
             and state.geom.support_boundary == "table_resting")
 
 
@@ -38,14 +37,14 @@ def _boundary_loss(state, eta, non_table) -> None:
         eta[non_table] += state.mat.loss_factor_eta + .004
     if (state.geom.support_boundary
             in {"fixed_static", "wire_rack", "rail_supported"}
-            and state.geom.shape not in SHELLS):
+            and not state.shell_section):
         eta[non_table] += min(.15, state.geom.dims_m[2]
                               /max(state.geom.dims_m))
 
 
 def _foot_loss(state, eta, non_table) -> None:
     """Loss added by the foot contact, whichever boundary it is."""
-    if _resting_cylinder(state):
+    if _wall_base_foot(state):
         _base_contact_loss(state, eta, non_table)
         return
     _boundary_loss(state, eta, non_table)
@@ -53,8 +52,7 @@ def _foot_loss(state, eta, non_table) -> None:
 
 def _bowl_joint_loss(state, eta, non_table) -> None:
     """Flexural strain near the foot of a ceramic or glass bowl."""
-    if not (state.geom.shape == "thin_bowl_shell"
-            and state.mat.category in {"ceramic", "glass"}):
+    if not (state.bowl and state.mat.category in {"ceramic", "glass"}):
         return
     state.joint_loss = {"table_resting": .025, "wire_rack": .014,
                         "fixed_static": .025}.get(
@@ -80,7 +78,7 @@ def _structural_loss(state):
     structural = ~np.isin(state.labels, (*TABLE_LABELS, "air_column"))
     if state.geom.support_boundary != "free":
         eta[structural] *= state.structural_damping_scale
-    if _resting_cylinder(state):
+    if _wall_base_foot(state):
         eta[non_table] += (state.base_share*state.geom.mount_damping_ns_m
                            /(2*PI*state.f[non_table]*state.mass[non_table]))
     return eta
