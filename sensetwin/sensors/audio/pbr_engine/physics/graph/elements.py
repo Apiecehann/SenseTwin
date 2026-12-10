@@ -33,11 +33,22 @@ _BUILDERS = {
     "duct": build_duct,
 }
 
+# The builders that can add a coordinate for a port a junction names.
+_NAMED_BUILDERS = {"plate": build_plate}
 
-def build_component(spec: ElementSpec) -> ComponentModel:
-    """Build one element's reduced component model."""
+
+def build_component(spec: ElementSpec,
+                    named: frozenset[str] = frozenset()) -> ComponentModel:
+    """Build one element's reduced component model.
+
+    ``named`` is the set of the element's ports some junction names. Only a
+    builder that can carry a boundary coordinate reads it, so an element
+    nobody binds compiles exactly as it did.
+    """
     try:
         builder = _BUILDERS[spec.kind]
     except KeyError:
         raise ValueError(f"Unknown element kind {spec.kind!r}") from None
+    if named and spec.kind in _NAMED_BUILDERS:
+        return _NAMED_BUILDERS[spec.kind](spec, named)
     return builder(spec)

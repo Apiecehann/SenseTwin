@@ -223,8 +223,14 @@ def _plate_rows(spec: ElementSpec, mat, geom, body_mass: float):
             for m, n, hz in table]
 
 
-def build_plate(spec: ElementSpec) -> ComponentModel:
-    """Compile a plate into unit-modal-mass coordinates."""
+def build_plate(spec: ElementSpec,
+                named: frozenset[str] = frozenset()) -> ComponentModel:
+    """Compile a plate into unit-modal-mass coordinates.
+
+    ``named`` is the set of this element's ports a junction names. A named
+    port on the plate's edge receives a static constraint coordinate; with no
+    such port the component is exactly the one the plate always built.
+    """
     if spec.planform == "circular":
         return build_circular_plate(spec)
     mat = resolve_si_material(spec.material)
@@ -242,5 +248,11 @@ def build_plate(spec: ElementSpec) -> ComponentModel:
             mat, geom, rows, spec, body_mass, face, faces)
     else:
         component = _plain_plate(spec, mat, geom, rows, face, faces)
-    return _with_frame(spec, component, geom, body_mass)
+    component = _with_frame(spec, component, geom, body_mass)
+    if not named:
+        return component
+    from .boundary_coordinates import with_boundary_coordinates
+
+    return with_boundary_coordinates(
+        spec, component, geom, mat, rows, named)
 

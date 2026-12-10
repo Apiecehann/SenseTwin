@@ -221,8 +221,27 @@ def _diagnostics(spec: AssemblySpec, reduction, modes, kept: int,
     )
 
 
+def _named_ports(spec: AssemblySpec) -> dict[str, frozenset[str]]:
+    """Every port a junction names, per element, before a component is built.
+
+    A boundary constraint coordinate exists only for a port some junction
+    binds, so the assembler has to know the named ports before it builds an
+    element. The spec is the cache key, so the derived set is stable.
+    """
+    named: dict[str, set[str]] = {}
+    for junction in spec.junctions:
+        for ref in junction.ports:
+            element_id, port_id = split_port_ref(ref)
+            named.setdefault(element_id, set()).add(port_id)
+    return {key: frozenset(value) for key, value in named.items()}
+
+
 def _compile(spec: AssemblySpec) -> CompiledAssembly:
-    components = [build_component(element) for element in spec.elements]
+    named = _named_ports(spec)
+    components = [
+        build_component(element, named.get(element.id, frozenset()))
+        for element in spec.elements
+    ]
     offsets = _offsets(components)
     total = sum(component.M.shape[0] for component in components)
     M = _block_diagonal(components, "M", total)

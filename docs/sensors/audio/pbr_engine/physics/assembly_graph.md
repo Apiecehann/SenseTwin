@@ -99,6 +99,25 @@ Each coordinate is peak-normalized like a bending mode, carries the face its mot
 
 The element vocabulary carries the rest of the statement: `ElementSpec.face_receiver`, `ElementSpec.face_position`, `ElementSpec.face_normal` and `ElementSpec.environment` let a scene say where its face sits, which way it faces, where it is listened to and what stands behind it, so a face is measured from its own plane and a resting top can state open air. The framework applies the statement; it does not choose one.
 
+### A named boundary port carries a static constraint coordinate
+
+A supported plate is `sin(m pi u)` and a clamped one `sin(pi u) sin(m pi u)`: both vanish on the rim, so every bending coordinate is a node there and a junction placed on the edge exchanges no work with the plate. A scene that binds a frame rail or a ring to an edge therefore needs a coordinate that moves the edge itself, and the element states one only where a junction asks for it.
+
+A boundary `line` port that a junction names receives one **Craig–Bampton static constraint coordinate**: the plate's settlement when the port's own edge wave moves by one, the other boundary ports hold zero and every interior coordinate is free. The interface wave is the plate's first factor along the edge, the settlement across the plate is the lowest function that carries that edge from one to the held opposite edge, and the interior follows by static condensation of the plate's own modal coordinates onto the moving edge. The shape, its condensed stiffness and its mass coupling are therefore fixed by the plate's bending energy and boundary conditions; no damping, mass scaling or tuning coefficient enters. `graph/constraint_modes.py` states the mode and `graph/boundary_coordinates.py` appends the coordinate to the component: the element's stiffness stays block diagonal and its mass gains the condensed coupling, and every port map gains the coordinate's motion at that port. The coordinate states no surface of its own, so it adds no radiation; the edge motion it carries reaches the bank through the bending coordinates it is condensed against.
+
+The coordinate is lazy. The assembler derives the ports the junctions name from the spec before it builds a component, so an element with no named boundary line port is built by the same code path as before, and only a port a junction names can add a coordinate:
+
+```mermaid
+flowchart LR
+  SPEC["AssemblySpec<br/>junctions name ports"] --> NAMED{"a junction names<br/>a boundary line port"}
+  NAMED -->|"no"| SAME["the element unchanged<br/>same coordinates, same bank"]
+  NAMED -->|"yes"| COORD["one static constraint coordinate<br/>settlement shape from the plate's energy"]
+  COORD --> MAP["port maps gain<br/>the edge motion"]
+  COORD --> MAT["K stays block diagonal<br/>M gains the coupling"]
+```
+
+Two limits belong to this coordinate rather than to the junction vocabulary. It is stated for a rectangular plate's `line` ports: a `point` port on the rim has no interface extent of its own, so it stays a node, and the circular planform models axisymmetric modes only, for which a uniform ring motion is a rigid heave of the floor rather than a settlement. A binding that needs either — the vessel's floor ring, a rim strike — still has to state the interface shape the element should move.
+
 ## Junctions are constraints or energy blocks
 
 The graph has two junction classes, and the distinction is the reason the runtime bank does not grow with the edge count.
