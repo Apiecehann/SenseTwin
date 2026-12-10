@@ -42,13 +42,16 @@ def _port(compiled: CompiledAssembly, ref: str) -> PortSpec:
 
 def _drive_sign(normal, port: PortSpec) -> float:
     """How a contact along ``normal`` drives the port's outward normal."""
+    from .pose import port_group_normal
+
+    face_normal = port_group_normal(port)
     alignment = sum(
-        float(a) * float(b) for a, b in zip(normal, port.normal)
+        float(a) * float(b) for a, b in zip(normal, face_normal)
     )
     if abs(abs(alignment) - 1.0) > NORMAL_TOLERANCE:
         raise AssemblySpecError(
             f"Contact on port {port.id!r} is not normal to its face: "
-            f"contact {tuple(normal)} against face {port.normal}"
+            f"contact {tuple(normal)} against face {face_normal}"
         )
     return -math.copysign(1.0, alignment)
 

@@ -164,10 +164,17 @@ def _back(spec: ElementSpec, geom: BodyGeometrySpec) -> BackSide | None:
 
 def _radiating_faces(spec: ElementSpec, geom, rows):
     """The plate's shared face and the face of every bending mode."""
+    from .pose import (
+        face_group_normal,
+        face_group_position,
+        face_group_receiver,
+    )
+
     boundary = "clamped" if _plate_is_clamped(geom) else "supported"
-    receiver = spec.face_receiver or ON_AXIS
+    receiver = face_group_receiver(spec) or ON_AXIS
     back = _back(spec, geom)
-    pose = {"position": spec.face_position, "normal": spec.face_normal}
+    pose = {"position": face_group_position(spec),
+            "normal": face_group_normal(spec)}
     shared = panel(geom.dims_m, (), boundary, receiver=receiver, back=back,
                    **pose)
     faces = tuple(
@@ -216,10 +223,13 @@ def _with_frame(spec: ElementSpec, component: ComponentModel, geom,
     if not spec.rigid_body:
         return component
     from .plate_rigid import with_rigid_body
+    from .pose import face_group_receiver
 
     rigid_mass = spec.rigid_mass_kg or body_mass
-    return with_rigid_body(spec, component, geom.dims_m, rigid_mass,
-                           spec.face_receiver or ON_AXIS, _back(spec, geom))
+    return with_rigid_body(
+        spec, component, geom.dims_m, rigid_mass,
+        face_group_receiver(spec) or ON_AXIS, _back(spec, geom),
+    )
 
 
 def _plate_rows(spec: ElementSpec, mat, geom, body_mass: float):

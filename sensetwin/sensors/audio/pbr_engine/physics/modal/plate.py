@@ -6,7 +6,7 @@ from typing import NamedTuple
 
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR, PI, RHO_AIR
-from ..contact import SHELL_CONTACT_MODELS
+from ..contact import is_shell_contact_model
 from ..bank import ModalBank
 from ..radiation import PlateAperture
 from .shapes import clamped_free_shape, plate_shape
@@ -177,7 +177,7 @@ def _participating_mass(mat, geom, other):
 
 
 def _participating_share(model, mass):
-    return mass/2 if model in SHELL_CONTACT_MODELS else mass
+    return mass/2 if is_shell_contact_model(model) else mass
 
 def _plate_f(mat, geom, m, n):
     a, b, _ = geom.dims_m

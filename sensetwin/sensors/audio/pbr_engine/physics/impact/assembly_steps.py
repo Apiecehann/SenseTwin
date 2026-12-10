@@ -4,11 +4,11 @@ import math
 from dataclasses import replace
 
 from ...core.constants import PI
-from ..contact import SHELL_CONTACT_MODELS
 from ..contact import (
     _hc_b_from_restitution,
     _restitution_from_hc_b,
     compute_two_body_contact_law,
+    is_shell_contact_model,
 )
 from .fields import _receptance, _surface_compliance
 from .radiation_steps import _event_radiation
@@ -149,7 +149,7 @@ def _contact_compliance(state, law, m, v, point_a):
 
 
 def _both_shells(state):
-    return all(g.contact_model in SHELL_CONTACT_MODELS
+    return all(is_shell_contact_model(g.contact_model)
                for g in (state.geom_a, state.geom_b))
 
 

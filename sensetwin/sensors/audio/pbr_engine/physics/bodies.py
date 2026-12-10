@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 from ..material.si.catalog import resolve_si_material
 from ..core.shapes import SUPPORT_BOUNDARIES
 from .sided_kernel import ENVIRONMENTS
-from .contact_models import contact_model_for_shape
 
 @dataclass(frozen=True)
 class BodyGeometrySpec:
@@ -71,6 +70,7 @@ class BodyGeometrySpec:
     @property
     def contact_model(self) -> str:
         """The body's shape in the neutral contact-model vocabulary."""
+        from .contact_models import contact_model_for_shape
         return contact_model_for_shape(self.shape)
 
     @property

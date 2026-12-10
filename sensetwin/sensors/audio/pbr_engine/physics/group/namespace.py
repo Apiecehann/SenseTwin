@@ -63,8 +63,9 @@ def namespaced(object_id: str, spec: AssemblySpec,
                pose: ObjectPose | None = None) -> AssemblySpec:
     """Place one object's spec under its id, optionally transforming its ports.
 
-    With no pose the original port records are retained bit for bit. A stated
-    pose moves positions and turns normals and directions exactly once.
+    With no pose the original records are retained bit for bit. A stated pose
+    fills derived group-frame coordinates while local modal geometry stays
+    unchanged; the receiver remains fixed in the group frame.
     """
     _check_object_id(object_id)
     _check_port_ids(spec)
@@ -120,17 +121,25 @@ def _check_unique(parts) -> None:
 
 
 def _element(object_id: str, element, pose: ObjectPose | None):
-    ports = element.ports if pose is None else _placed_ports(element, pose)
-    return replace(element, id=f"{object_id}.{element.id}", ports=ports)
+    if pose is None:
+        return replace(element, id=f"{object_id}.{element.id}")
+    return replace(
+        element,
+        id=f"{object_id}.{element.id}",
+        ports=_group_ports(element, pose),
+        group_face_position=pose.apply(element.face_position),
+        group_face_normal=pose.apply_normal(element.face_normal),
+        group_face_receiver=element.face_receiver,
+    )
 
 
-def _placed_ports(element, pose: ObjectPose):
+def _group_ports(element, pose: ObjectPose):
     return tuple(
         replace(
             port,
-            position=pose.apply(port.position),
-            normal=pose.apply_normal(port.normal),
-            direction=pose.apply_normal(port.direction),
+            group_position=pose.apply(port.position),
+            group_normal=pose.apply_normal(port.normal),
+            group_direction=pose.apply_normal(port.direction),
         )
         for port in element.ports
     )

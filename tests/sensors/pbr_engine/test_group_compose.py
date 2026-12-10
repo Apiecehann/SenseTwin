@@ -238,7 +238,9 @@ def test_composition_and_boundary_loads_apply_a_pose_only_once():
     block = cases.member("A", scene, pose=pose)
     spec = compose_group(_group(block))
     applied = boundary_load(block, BoundaryLoad("A.plate.p0", (0.0, 0.0, -5.0)))
-    assert spec.elements[0].ports[0].position == pytest.approx((0.0, 1.0, 0.2))
+    port = spec.elements[0].ports[0]
+    assert port.position == (1.0, 0.0, 0.0)
+    assert port.group_position == pytest.approx((0.0, 1.0, 0.2))
     assert applied.position_m == pytest.approx((0.0, 1.0, 0.2))
 
 

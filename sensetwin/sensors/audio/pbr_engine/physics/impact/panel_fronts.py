@@ -6,14 +6,14 @@ import math
 import numpy as np
 
 from ...core.constants import C_AIR, PI, RHO_AIR
-from ..contact import SHELL_CONTACT_MODELS
+from ..contact import is_shell_contact_model
 from ..modal.plate import _plate_scale, _wood_axes
 
 
 def _front_eligible(state, g, other):
     return (state.resolved
             and g.contact_model in {"plate", "box", "bowl"}
-            and other.contact_model not in SHELL_CONTACT_MODELS)
+            and not is_shell_contact_model(other.contact_model))
 
 
 def _front_geometry(mat, g):
@@ -25,7 +25,7 @@ def _front_geometry(mat, g):
 
 
 def _front_span(g):
-    if g.contact_model in SHELL_CONTACT_MODELS:
+    if is_shell_contact_model(g.contact_model):
         return 2*g.radius_m
     return min(g.dims_m[:2])
 
@@ -39,7 +39,7 @@ def _front_areal_mass(mat, g, h):
 def _front_pressure(g, law, h, areal_mass, beta, peak_force, v):
     transmission = 8*areal_mass*beta/(8*areal_mass*beta + peak_force/v)
     pressure = 1.24846*RHO_AIR*transmission/(8*areal_mass)
-    if g.contact_model in SHELL_CONTACT_MODELS:
+    if is_shell_contact_model(g.contact_model):
         return _shell_front_pressure(g, pressure, depth=g.dims_m[1])
     return pressure*_plate_front_factor(g, law, h)
 

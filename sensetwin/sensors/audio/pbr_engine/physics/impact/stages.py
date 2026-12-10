@@ -3,7 +3,6 @@ from __future__ import annotations
 import math
 import numpy as np
 from ...core.constants import C_AIR, PI
-from ..contact import SHELL_CONTACT_MODELS
 from dataclasses import replace
 from ..bank import ModalBank
 from ..bodies import BodyGeometrySpec, _body_material
@@ -15,6 +14,7 @@ from ..contact import (
     _restitution_from_hc_b,
     compute_two_body_contact_law,
     hertz_duration,
+    is_shell_contact_model,
     reduced_modulus,
 )
 from ..modal.plate import (
@@ -176,7 +176,7 @@ def _rail_punch(state):
 def _point_a(state, event):
     if event.point_a is not None:
         return event.point_a
-    if state.geom_a.contact_model in SHELL_CONTACT_MODELS:
+    if is_shell_contact_model(state.geom_a.contact_model):
         return state.geom_a.radius_m, 0., state.geom_a.dims_m[1]
     return 0., 0., 0.
 

@@ -95,9 +95,11 @@ def test_no_pose_keeps_the_original_port_records_bit_for_bit():
     placed = namespaced("cup", scene)
     assert placed.elements[0].ports is scene.elements[0].ports
     assert placed.elements[0].ports[0] is scene.elements[0].ports[0]
+    assert placed.elements[0].ports[0].group_position is None
+    assert placed.elements[0].group_face_position is None
 
 
-def test_a_pose_moves_positions_and_turns_port_directions():
+def test_a_pose_fills_group_coordinates_and_keeps_local_geometry():
     port = PortSpec("p0", "point", position=(1.0, 2.0, 3.0),
                     normal=(1.0, 0.0, 0.0), direction=(0.0, 0.0, 1.0))
     element = ElementSpec("plate", "plate", "hardwood", (0.4, 0.2, 0.002),
@@ -108,9 +110,12 @@ def test_a_pose_moves_positions_and_turns_port_directions():
     )
     placed = namespaced("cup", AssemblySpec((element,), ()), pose)
     placed_port = placed.elements[0].ports[0]
-    assert placed_port.position == pytest.approx((8.0, 1.0, 3.0))
-    assert placed_port.normal == pytest.approx((0.0, 1.0, 0.0))
-    assert placed_port.direction == pytest.approx((0.0, 0.0, 1.0))
+    assert placed_port.position == (1.0, 2.0, 3.0)
+    assert placed_port.normal == (1.0, 0.0, 0.0)
+    assert placed_port.direction == (0.0, 0.0, 1.0)
+    assert placed_port.group_position == pytest.approx((8.0, 1.0, 3.0))
+    assert placed_port.group_normal == pytest.approx((0.0, 1.0, 0.0))
+    assert placed_port.group_direction == pytest.approx((0.0, 0.0, 1.0))
 
 
 def test_display_ids_escape_plus_and_backslash_reversibly():

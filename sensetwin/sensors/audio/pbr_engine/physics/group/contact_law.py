@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from ...core.contact_record import ContactRecord
 from ...material.si.catalog import resolve_si_material
 from ..bank import ModalBank
-from ..contact import contact_model_for_element
+from ..contact_models import contact_model_for_element
 from ..graph.port_signal import drive_row
 from ..graph.spec import PortSpec, split_port_ref
 from ..impact.contact_plan import compile_contact_plan
@@ -90,6 +90,8 @@ def compile_group_contact_law(plan: CompiledGroupPlan, events, *,
 def resolve_contact_body(plan: CompiledGroupPlan,
                          ref: str) -> GroupContactBody:
     """Resolve a namespaced port to its member, element and group-bank row."""
+    from ..graph.pose import port_group_position
+
     owner = _owner(plan, ref)
     element_id, port_id = split_port_ref(ref)
     element = _element(owner.compiled.spec, element_id)
@@ -110,7 +112,7 @@ def resolve_contact_body(plan: CompiledGroupPlan,
         resolve_si_material(element.material), _member(plan, ref).mass_kg,
         _dims(element, thickness), thickness, port.radius_m,
         _member(plan, ref).is_static, element.environment, model, bank,
-        tuple(port.position), _BOUNDARIES[element.boundary],
+        tuple(port_group_position(port)), _BOUNDARIES[element.boundary],
     )
 
 

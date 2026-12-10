@@ -3,13 +3,6 @@ from __future__ import annotations
 
 import math
 from ..core.constants import PI
-from .contact_models import (  # noqa: F401
-    ELEMENT_CONTACT_MODELS,
-    SHAPE_CONTACT_MODELS,
-    SHELL_CONTACT_MODELS,
-    contact_model_for_element,
-    contact_model_for_shape,
-)
 from ..core.contact_law import (
     ContactLaw,
     _contact_radius,
@@ -19,6 +12,12 @@ from ..core.contact_law import (
     hertz_duration,
     reduced_modulus,
 )
+
+
+def is_shell_contact_model(model: str) -> bool:
+    """Whether a neutral contact model describes a curved shell."""
+    from .contact_models import SHELL_CONTACT_MODELS
+    return model in SHELL_CONTACT_MODELS
 
 
 def support_compliance(mat, face_indentation: bool, support_mat=None) -> float:

@@ -3,10 +3,9 @@ from __future__ import annotations
 import math
 import numpy as np
 from ...core.constants import PI
-from ..contact import SHELL_CONTACT_MODELS
 from dataclasses import dataclass, field
 from ..bank import ModalBank
-from ..contact import ContactLaw
+from ..contact import ContactLaw, is_shell_contact_model
 from .volume import VolumeRadiator, _volume_radiators  # noqa: F401
 
 
@@ -85,7 +84,7 @@ def _displaced_volume_per_kg(geom, material):
     if geom.is_static:
         return 0.
     model = geom.contact_model
-    if model in SHELL_CONTACT_MODELS:
+    if is_shell_contact_model(model):
         share, volume = _shell_displacement(geom, model)
     else:
         share, volume = 1., _solid_displacement(geom, material, model)

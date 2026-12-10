@@ -48,6 +48,7 @@ def _piston(face, rows):
         face.dims, _plate_rows(rows),
         lambda points, m, n: np.ones(len(points)),
         receiver=face.receiver, sides=sides_for(face.back),
+        position=face.position, normal=face.normal,
     )
 
 
@@ -60,6 +61,7 @@ def _tilt(face, rows):
     return PlateAperture(
         face.dims, _plate_rows(rows), shape,
         receiver=face.receiver, sides=sides_for(face.back),
+        position=face.position, normal=face.normal,
     )
 
 
@@ -268,9 +270,8 @@ _BUILDERS = {
 _SIDED_KINDS = frozenset(
     {"panel", "block", "cosine_tread", "piston", "tilt"}
 )
-# The face kinds that state where they sit. A single-face object has no use
-# for a pose, so only a panel carries one until a surface kind needs it.
-_POSED_KINDS = frozenset({"panel"})
+# The face kinds that state where they sit in the assembly or group frame.
+_POSED_KINDS = frozenset({"panel", "piston", "tilt"})
 
 
 def aperture(face, rows):

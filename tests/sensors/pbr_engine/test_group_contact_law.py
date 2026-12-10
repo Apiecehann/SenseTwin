@@ -14,7 +14,7 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
 from sensetwin.sensors.audio.pbr_engine.physics.bodies import (
     BodyGeometrySpec,
 )
-from sensetwin.sensors.audio.pbr_engine.physics.contact import (
+from sensetwin.sensors.audio.pbr_engine.physics.contact_models import (
     contact_model_for_element,
     contact_model_for_shape,
 )
@@ -30,6 +30,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.group.contact_law import (
 )
 from sensetwin.sensors.audio.pbr_engine.physics.group.model import (
     GroupObjectError,
+    ObjectPose,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.group.plan import (
     compile_group_plan,
@@ -103,6 +104,20 @@ def test_static_endpoint_uses_the_other_members_mass():
     assert contact.mass_eff_kg == pytest.approx(cases.MASS_KG)
     assert impact.contacts[0].mass_eff_kg == pytest.approx(cases.MASS_KG / 2)
     assert record.port_a == "A.block.p0"
+
+
+def test_contact_body_position_uses_the_group_frame_port():
+    record = cases.strike("A.plate.p0", "B.plate.p0")
+    pose = ObjectPose(position=(1.0, 2.0, 3.0))
+    objects = (
+        cases.member("A", cases.plate_scene(points=((0.1, 0.0, 0.0),)),
+                     pose=pose),
+        cases.member("B", cases.plate_scene()),
+    )
+    plan = compile_group_plan(objects, (), (record,))
+    body = resolve_contact_body(plan, record.port_a)
+    assert body.position_m == pytest.approx((1.1, 2.0, 3.0))
+    assert body.dims_m == objects[0].spec.elements[0].dims_m
 
 
 def test_port_curvatures_are_in_series():

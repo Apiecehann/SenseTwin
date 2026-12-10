@@ -89,8 +89,10 @@ def compose_group(group: Group) -> AssemblySpec:
 
 def boundary_load(member: GroupObject, load) -> AppliedLoad:
     """A declared force, at its port's place in the group frame."""
+    from ..graph.pose import port_group_position
+
     port = _any_port(member, load.port)
-    return AppliedLoad(tuple(load.force_n), port.position)
+    return AppliedLoad(tuple(load.force_n), port_group_position(port))
 
 
 def contact_radius(face_a, face_b) -> float:

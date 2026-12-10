@@ -234,12 +234,13 @@ def test_the_group_contacts_are_line_springs():
     assert "line_support" not in kinds
 
 
-def test_the_line_springs_raise_the_assembled_modes():
+def test_the_line_springs_add_and_extend_the_assembled_modes():
     objects, holds = _binding()
     supported = compile_group_plan(objects, holds).groups[0].compiled.bank
     free = compile_assembly(compose_group(Group(
         "rail", objects, ()))).bank
-    assert supported.frequency_hz[0] > free.frequency_hz[0]
+    assert supported.frequency_hz.size > free.frequency_hz.size
+    assert supported.frequency_hz[-1] > free.frequency_hz[-1]
 
 
 def test_the_group_bank_renders_finite_pressure():

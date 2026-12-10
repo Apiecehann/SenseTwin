@@ -32,6 +32,11 @@ from .element_plate import (
     _ring_points,
 )
 from .model import ComponentModel
+from .pose import (
+    face_group_normal,
+    face_group_position,
+    face_group_receiver,
+)
 from .spec import AssemblySpecError, ElementSpec, PortSpec
 
 
@@ -130,8 +135,8 @@ def _boundary_face(spec, geom, clamped):
     """The panel surface every boundary coordinate moves."""
     return panel(
         geom.dims_m, (), "clamped" if clamped else "supported",
-        receiver=spec.face_receiver or ON_AXIS, back=_back(spec, geom),
-        position=spec.face_position, normal=spec.face_normal,
+        receiver=face_group_receiver(spec) or ON_AXIS, back=_back(spec, geom),
+        position=face_group_position(spec), normal=face_group_normal(spec),
     )
 
 
@@ -143,8 +148,9 @@ def _aperture(component, spec, geom, clamped, modes, rows, scale):
                  / (2.0 * math.pi))
     return boundary_aperture(
         component.aperture, spec.dims_m, modes.edges, modes.correction,
-        rows, np.diag(modes.mass), hint, spec.face_receiver or ON_AXIS,
-        _back(spec, geom), spec.face_position, spec.face_normal, clamped,
+        rows, np.diag(modes.mass), hint,
+        face_group_receiver(spec) or ON_AXIS, _back(spec, geom),
+        face_group_position(spec), face_group_normal(spec), clamped,
     )
 
 

@@ -48,6 +48,9 @@ class PortSpec:
     motion, because the family's own support rows are a lumped foundation."""
     footprint_radius_m: float | None = None
     """Half-width of a rectangular boundary point's local C2 contact mode."""
+    group_position: tuple[float, float, float] | None = None
+    group_normal: tuple[float, float, float] | None = None
+    group_direction: tuple[float, float, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -94,6 +97,9 @@ class ElementSpec:
     """A frame3d's rectangular section width and height."""
     elastic_frame: bool = False
     """Whether a frame3d carries elastic rail coordinates or only rigidity."""
+    group_face_position: tuple[float, float, float] | None = None
+    group_face_normal: tuple[float, float, float] | None = None
+    group_face_receiver: tuple[float, float, float] | None = None
 
 
 @dataclass(frozen=True)

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import math
 
-from ..sided_kernel import ENVIRONMENTS
 from .drive_profile import DriveProfile
 from .layer_profile import LayerProfile
 from .plate_profile import PlateProfile
@@ -176,22 +175,6 @@ def _validate_drive(element: ElementSpec) -> None:
     _validate_drive_kind(element)
 
 
-def _is_vector(value) -> bool:
-    """Whether a face statement is three finite components."""
-    return (len(value) == 3
-            and all(math.isfinite(float(v)) for v in value))
-
-
-def _validate_face(element: ElementSpec) -> None:
-    """A face that states its air and its receiver states them once."""
-    valid = not element.environment or element.environment in ENVIRONMENTS
-    _require(valid, element,
-             f"unknown environment {element.environment!r}")
-    receiver = element.face_receiver
-    _require(receiver is None or _is_vector(receiver), element,
-             "face_receiver must be three finite numbers")
-
-
 def _validate_resting(element: ElementSpec) -> None:
     owned = not element.resting or element.kind in {"cap", "shell"}
     _require(owned, element,
@@ -281,6 +264,8 @@ def _validate_section_area(element: ElementSpec) -> None:
 
 def validate_element(element: ElementSpec) -> None:
     """Run every element-level check in one place."""
+    from .validate_face import validate_face
+
     _validate_element_id(element)
     _validate_element_properties(element)
     _require(element.max_modes >= 1, element, "max_modes must be >= 1")
@@ -288,7 +273,7 @@ def validate_element(element: ElementSpec) -> None:
     _validate_element_ports(element)
     _validate_profile(element)
     _validate_drive(element)
-    _validate_face(element)
+    validate_face(element)
     _validate_basis_owner(element)
     _validate_support(element)
     _validate_rim_orders(element)

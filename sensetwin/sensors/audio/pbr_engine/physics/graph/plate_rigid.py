@@ -15,6 +15,7 @@ motion moves: a piston or a tilt, each with the plate's second side.
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 
@@ -22,6 +23,7 @@ from ...core.constants import PI
 from ..faces import ON_AXIS, Face, aperture as face_aperture, piston, tilt
 from .element_plate import _line_points, _ring_points
 from .model import ComponentModel
+from .pose import face_group_normal, face_group_position
 
 RIGID_LABELS = ("plate_heave", "plate_tilt_x", "plate_tilt_y")
 TILT_MASS_SHARE = 3.0
@@ -71,21 +73,25 @@ def _port_head(port, dims, mass) -> np.ndarray:
     ))
 
 
-def _rigid_faces(dims, receiver, back) -> tuple[Face, Face, Face]:
+def _rigid_faces(dims, receiver, back, position,
+                 normal) -> tuple[Face, Face, Face]:
     """The surface each rigid coordinate moves: a piston and two tilts."""
-    return (
+    faces = (
         piston(dims, receiver=receiver, back=back),
         tilt(dims, 0, receiver=receiver, back=back),
         tilt(dims, 1, receiver=receiver, back=back),
     )
+    return tuple(replace(face, position=position, normal=normal)
+                 for face in faces)
 
 
-def _rigid_apertures(dims, receiver, back, mass, hint_hz):
+def _rigid_apertures(dims, receiver, back, mass, hint_hz, position, normal):
     """One aperture per rigid coordinate, sampled on the plate's band."""
     masses = (mass, mass / TILT_MASS_SHARE, mass / TILT_MASS_SHARE)
+    faces = _rigid_faces(dims, receiver, back, position, normal)
     return [
         face_aperture(face, [((), hint_hz, own_mass)])
-        for face, own_mass in zip(_rigid_faces(dims, receiver, back), masses)
+        for face, own_mass in zip(faces, masses)
     ]
 
 
@@ -132,6 +138,8 @@ def with_rigid_body(spec, base: ComponentModel, dims, mass: float,
     }
     stiffness = np.zeros((count + 3, count + 3))
     stiffness[3:, 3:] = base.K
+    position = face_group_position(spec)
+    normal = face_group_normal(spec)
     return ComponentModel(
         element_id=base.element_id,
         kind=base.kind,
@@ -145,10 +153,11 @@ def with_rigid_body(spec, base: ComponentModel, dims, mass: float,
         total_mass_kg=base.total_mass_kg,
         aperture=_Coordinates(
             _rigid_apertures(dims, receiver or ON_AXIS, back, mass,
-                             _band_hint(base)),
+                             _band_hint(base), position, normal),
             base.aperture,
         ),
-        faces=_rigid_faces(dims, receiver or ON_AXIS, back) + base.faces,
+        faces=_rigid_faces(dims, receiver or ON_AXIS, back,
+                           position, normal) + base.faces,
         wavenumbers=_rigid_wavenumbers(base),
         modal_mass_kg=(
             mass,
