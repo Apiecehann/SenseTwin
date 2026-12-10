@@ -123,7 +123,7 @@ def bench_objects():
         member("bench", plate_scene(points=((0.0, 0.0, 0.0),
                                             (0.1, 0.0, 0.0)))),
         member("A"),
-        member("B"),
+        member("B", position=(0.1, 0.0, 0.0)),
     )
 
 

@@ -29,14 +29,12 @@ def expected():
 
 
 def test_no_canary_moves_from_the_recorded_baseline(rendered, expected):
-    moved = set()
-    for name in expected:
-        got = np.asarray(rendered[name], dtype=np.float64)
-        want = np.asarray(expected[name], dtype=np.float64)
-        if got.shape != want.shape or not np.allclose(
-                got, want, atol=1.0e-6, rtol=1.0e-6):
-            moved.add(name)
-    assert moved == set(DEBT)
+    moved = {
+        name for name in expected
+        if not np.array_equal(rendered[name], expected[name])
+    }
+    assert moved == set(), f"canaries moved from golden_v8: {sorted(moved)}"
+    assert DEBT == {}, f"unresolved canary debt: {sorted(DEBT)}"
 
 
 def test_the_previous_baseline_is_kept():

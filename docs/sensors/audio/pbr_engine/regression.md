@@ -1,17 +1,21 @@
 # Acoustic Engine Regression Baseline
 
-The engine's audible output is pinned as reference PCM, not as a hash. A hash of the rendered buffer changes when numpy or BLAS changes floating-point association order, which made the previous SHA-256 canaries fail on unchanged physics. The baseline is therefore a small set of rendered buffers compared with an absolute tolerance, plus a same-process determinism check.
+The engine's audible output is pinned as reference PCM, not as a hash. A hash of the rendered buffer changes when numpy or BLAS changes floating-point association order, which made the previous SHA-256 canaries fail on unchanged physics. The current baseline is therefore a small set of rendered float32 buffers compared sample-for-sample, plus a same-process determinism check.
+
+Ordinary canaries must match `golden_v8` exactly and retain their existing strict peak-headroom gates. The authored `group_impact` path has a separate final representation contract: after all complete interval clips are summed, one pressure budget enforces `radiated ≤ input`, finite float32 samples and a final normalized PCM bound of `[-1, 1]`. That representation bound does not relax, clip or normalize ordinary canary output.
+
+Pending physical correction: applying the rail telemetry pose to its radiating faces changes `guide` while the other ten canaries remain exact. Modal frequencies, mode counts, port maps, pickups and contact-law inputs remain in their local object coordinates; only the group-frame face position and normal move. The measured drift is `max_abs_diff = 0.009151862934`. `golden_v8` is intentionally unchanged until the next static-analysis round decides the final baseline; the exact-regression tests therefore continue to fail `guide` rather than hiding the movement in debt or an expected failure.
 
 ## What is pinned
 
 | Item | Location | Content |
 |---|---|---|
 | Golden buffers | `tests/sensors/pbr_engine/data/golden_v8.npz` | Eleven one-assumption canary renders as float32 PCM plus a JSON metadata block. `golden_v7.npz` stays as the immediate movement reference, `golden_v6.npz` as the wood shear-axis reference, `golden_v5.npz` as the historical boundary/vessel migration reference, and `golden_v4.npz` as stage 2's reference. |
-| Comparator | `tests/sensors/pbr_engine/golden.py` | `GOLDEN_VERSION`, `ATOL = RTOL = 1e-6`, `render_canaries`, `compare`, `assert_matches`. |
+| Comparator | `tests/sensors/pbr_engine/golden.py` | `GOLDEN_VERSION`, `ATOL = RTOL = 1e-6`, `render_canaries`, `compare`, `assert_matches`. The ordinary-canary gate in `test_golden_regression.py` additionally requires exact float32 sample equality. |
 | Canary definitions | `tests/sensors/pbr_engine/fixtures.py` | `canary_observations()` and `golden_observations()` build the observations the buffers come from. |
 | Dependency pins | `sensetwin/sensors/audio/pbr_engine/constraints.txt` | Exact `numpy`, `scipy` and `soundfile` versions used to record the baseline. |
 
-Tolerance policy: the comparator checks `max |actual - want| <= atol + rtol * max |want|` for each buffer. A change beyond that tolerance is a physics change, not floating-point noise, so it must be explained before the baseline is re-recorded.
+Tolerance policy: the shared comparator checks `max |actual - want| <= atol + rtol * max |want|` for each buffer and remains available for diagnostic and historical movement checks. Ordinary-canary acceptance is stricter: `test_golden_regression.py` requires exact float32 sample equality against `golden_v8`, so even a difference inside the comparator tolerance is a regression. Any intentional physics change must be measured and explained before the baseline is re-recorded.
 
 WP0 changes documentation only. The dependency constraints baseline stays untouched; any constraints update belongs to the code phase after the implementation and its verification environment are known.
 
@@ -25,7 +29,7 @@ The migration's first re-record is `slide_hit`. A body that rests on the bench c
 
 The canary paths now radiate through the one aperture. `golden_v8.npz` is the current baseline: every canary is pinned to its one-assumption render under the corrected wood shear-axis convention with the rail slab's free-edge coordinates activated. `golden_v7.npz` stays in the tree as the immediate movement reference, `golden_v6.npz` as the wood shear-axis reference, `golden_v5.npz` as the historical boundary/vessel migration reference, and `golden_v4.npz` as stage 2's reference.
 
-The conversion does not move: `GLOBAL_MIC_GAIN` stays at `0.186` digital full scale per pascal. The operator changed instead. The aperture kernel is the free-field \(4\pi\) one, so every face pressure is half the baffled \(2\pi\) value and \(R_{\mathrm{rad}}=4\pi\lvert g\rvert^2/Z_0\) is the power of the same \(g\). The loudest canary (`wood_strong`) peaks at 0.87 and the strongest box dipole at 0.98 of full scale; there is no limiter, and a path the operator does not touch stays within 0.02 dB of `golden_v3`.
+The conversion does not move: `GLOBAL_MIC_GAIN` stays at `0.186` digital full scale per pascal. The operator changed instead. The aperture kernel is the free-field \(4\pi\) one, so every face pressure is half the baffled \(2\pi\) value and \(R_{\mathrm{rad}}=4\pi\lvert g\rvert^2/Z_0\) is the power of the same \(g\). The loudest canary (`wood_strong`) peaks at 0.87 and the strongest box dipole at 0.98 of full scale; ordinary canary paths have no final limiter, and a path the operator does not touch stays within 0.02 dB of `golden_v3`.
 
 The canaries each stage moved are in the table below. The stage-movement ledger that recorded them (`golden_ledger.MOVED_BY`) was retired once `golden_v4` became the baseline; the table stays as the history of how v4 was reached, and `golden_v3.npz` keeps the residual comparison.
 
@@ -55,7 +59,7 @@ The movement was measured against aligned `golden_v5` inputs and recorded in `te
 | `cup` | 0.172792 | 0.338112 | +5.83 | 0.00358029 | 0.00444615 | +1.88 | 2910.1 | 3838.7 | the floor rim carries the wall ring family and distributed support replaces a pinned floor edge |
 | `nest` | 0.173039 | 0.481123 | +8.88 | 0.00489245 | 0.0395554 | +18.15 | 4373.8 | 6707.4 | the nested vessel binds at its lip and the moving floor rim restores wall/floor coupling |
 
-The other nine canaries are unchanged. The default box keeps its recorded baseline values: the rigid-frame element is available, and `box_scene(frame_section_area_m2=...)` can opt the top panel into a planar rigid rim, but the default scene deliberately does not adopt it. The approved stage-end re-record writes `golden_v6.npz`; `golden_v5.npz` remains in the tree and the movement test checks both files against the record. High-energy intentional stress tests use finite PCM and radiated energy below incoming energy rather than an arbitrary peak ceiling; ordinary canaries retain their peak headroom gate.
+The other nine canaries are unchanged. The default box keeps its recorded baseline values: the rigid-frame element is available, and `box_scene(frame_section_area_m2=...)` can opt the top panel into a planar rigid rim, but the default scene deliberately does not adopt it. The approved stage-end re-record writes `golden_v6.npz`; `golden_v5.npz` remains in the tree and the movement test checks both files against the record. High-energy intentional stress tests on non-authored-group paths use finite PCM and radiated energy below incoming energy rather than an arbitrary peak ceiling; ordinary canaries retain both exact golden equality and their peak headroom gate. The authored `group_impact` representation bound stated above applies only to that group path.
 
 ## Wood shear-axis revision
 
@@ -120,14 +124,14 @@ A family's move is a change of source, not of sound, so it is not allowed to re-
 | Bank fingerprint | `tests/sensors/pbr_engine/scene_records.py` | Per shape, the mode count, label counts, first and last frequency, first modal mass, longest RT60, pickup and gain maxima, as measured before the move and as decided after it. A move that changes a fingerprint must name its physical reason and the stage that settles it, by repaying it or by carrying it into that stage's baseline. |
 | Canary debt | `tests/sensors/pbr_engine/golden_ledger.py` | Per canary that moved while a family is knowingly incomplete, the measured peak, RMS and centroid movement, the physical reason and the remedy. An entry is debt against the recorded baseline, never a new standard. |
 
-The debt is against the current baseline. `--update` is not used while a family is knowingly incomplete, so `--check-known` accepts exactly the ledger and nothing else. A canary in the ledger reports as an expected failure in `test_golden_regression.py` instead of passing quietly, and `test_golden_debt.py` fails if the ledger and the actual movement disagree in either direction — an unlisted move or a stale entry. A later stage repays an entry by bringing the binding back or carries it into that stage's baseline.
+The debt is against the current `golden_v8` baseline and must be empty at acceptance. A canary in the ledger is an unresolved regression: `test_golden_regression.py` fails it directly, never as an expected failure. `test_golden_debt.py` requires both zero movement from the recorded baseline and an empty ledger, so it rejects an unlisted move or a stale entry. `--update` is not used while a family is knowingly incomplete; `--check-known` remains a historical movement-inspection tool and does not turn a debt entry into a passing test.
 
 ## Stage 2: a movement table first, then one re-record
 
 Stage 2 changed the physics on purpose: a sustained contact sets the group's modes, so a canary that holds a body on the bench has to move, and a per-commit re-record would have erased which change moved it. The stage therefore kept the no-re-record rule per commit and relaxed it once, at its end.
 
 - Every move was recorded with the work package that caused it, the old and new peak, RMS and centroid, and the reason. The checks accepted `golden_ledger.DEBT` plus that table and nothing else, so an unrecorded move still failed.
-- A canary with a recorded move reported as an expected movement rather than a pass, exactly as a ledger entry does.
+- During that historical stage, a canary with a recorded move reported as an expected movement rather than a pass. Current debt entries do not receive that treatment: they fail the regression suite.
 - The stage's end re-record wrote `golden_v5.npz` and set `GOLDEN_VERSION` to `5`. The table was retired with it: its entries are the history below, and the code that read it is gone.
 - `golden_v4.npz` stays in the tree as the reference every movement was measured against. It is not deleted when a baseline supersedes it.
 
@@ -157,7 +161,7 @@ The recorded values, in the order the stage produced them:
 
 The box moved from `golden_v4`'s peak 0.0373, RMS 0.00175 and 652 Hz centroid (`box_center`) and 0.0657, 0.00288 and 651 Hz (`box_edge`) to the values in the table. `box_center` is louder and lower because every panel radiates and the enclosed air moves with them instead of acting as a source of its own. `box_edge` is quieter because the legacy family split the strike force between the struck panel and two frame rows (`1 - centre`), and the stage-2 scene had no frame member to take that share. The historical migration added local edge-point coordinates and a rigid frame element. The default box scene deliberately adopts neither; `box_scene(frame_section_area_m2=...)` provides an explicit opt-in planar lid rim with a stated section area, so both default canaries remain baseline values. `test_box_frame_limit.py` pins the unbound-rim behavior of this scene.
 
-The six expected failures of the stage-1 baseline are settled: block rocking, bowl foot and wall foot are stated by their own scenes, the vessel ring is restored by the historical migration's floor rim harmonics, and the two golden debts were carried into stage 2's baseline as explained movements. The expected-failure tests remain as historical guards and may not be deleted to make the suite green.
+The six expected failures of the stage-1 baseline are settled: block rocking, bowl foot and wall foot are stated by their own scenes, the vessel ring is restored by the historical migration's floor rim harmonics, and the two golden debts were carried into stage 2's baseline as explained movements. Those historical movement records remain as regression guards; current debt entries are hard failures rather than expected-failure tests.
 
 `golden_ledger.REALITY` keeps its 16 dB reach, which the box's unbound rim set as the widest move a scene could state and still describe the same object. It bounds any future debt entry; with the ledger empty nothing reads it today.
 
@@ -194,9 +198,9 @@ The three-stage outline's stage 3 is end-to-end arbitrary-action acceptance, not
 - Authored N-object `group_impact`; `assembly_impact` remains the single-object, no-direct-radiation special case.
 - Half-open hold intervals with boundary events routed to the new interval, complete-clip rendering for every interval group, samplewise old/new summing, and one final pressure budget.
 - Per-event collision laws from both endpoint ports' materials, dimensions, `GroupObject` mass, curvature and static flag, with explicit unsupported-capability errors and no guessed shape.
-- Escaped group-id pairs; pose-transformed port positions, normals and directions; coincident point/area contact positions with the record normal collinear with both face normals; immutable cached `port_rows`; rejection of duplicate `contact_ports` and self-references.
+- Escaped group-id joins; pose-transformed port positions, normals and directions; coincident authored point/area contact positions with the record normal collinear with both face normals; immutable cached `port_rows`; rejection of duplicate `contact_ports` and self-references. Telemetry keeps its historical abstract port pairing through an explicit compatibility switch because it states no relative placement.
 - Optional all-or-none contact summaries, summary-free strikes energized by `DiscreteStrikeEvent`, and two endpoint identities on every group strike.
-- `radiated ≤ input`, finite float32 pressure and absolute normalized PCM at most one; silent banks suppress modal pressure only, never direct radiation.
+- For authored `group_impact` output, `radiated ≤ input`, finite float32 pressure and a final normalized PCM representation bound of `[-1, 1]` after all interval clips are summed; silent banks suppress modal pressure only, never direct radiation. Ordinary canaries remain exactly pinned to `golden_v8` and keep their existing strict headroom gates.
 - A provenance-only `RobotSourceSlot` that records source/object/port/time provenance and produces no sound this round.
 - Static pre-resolution for horizontal force/moment balance, side-gripper friction and eccentric A-on-B support pre-load, plus the formal measurement of load removal's effect on the desktop's 562 Hz decay. These remain next-round work; WP0 records the gate without claiming results.
 
@@ -208,7 +212,7 @@ flowchart LR
     EVENTS["event endpoint collision law"] --> DIRECT["direct radiation once"]
     SUM --> TOTAL["modal + direct pressure"]
     DIRECT --> TOTAL
-    TOTAL --> GATE["energy · float32 · PCM bounds"]
+    TOTAL --> GATE["energy · finite float32<br/>authored-group PCM [-1, 1]"]
     STATIC["next-round static pre-solve<br/>+ formal 562 Hz measurement"] -.-> GATE
 ```
 
@@ -223,7 +227,7 @@ pytest -q tests/sensors/pbr_engine/
 # Architecture only: dependency matrix, cycles, import breadth, file sizes
 pytest -q tests/sensors/pbr_engine/test_architecture.py
 
-# Baseline: bit-for-bit against golden_v8, approved movements and debt
+# Baseline: exact float32 samples against golden_v8; debt must be empty
 python scripts/acoustic_golden.py --check
 python scripts/acoustic_golden.py --check-known
 
@@ -241,7 +245,7 @@ python scripts/acoustic_shift.py
 python scripts/acoustic_golden.py --update
 ```
 
-`--check` is expected to be red while an approved movement is not yet recorded or debt remains; acceptance uses `--check-known` in either case. The historical migration used `--check-known` against v5 to accept exactly `cup` and `nest`, then recorded v6 once. The wood shear-axis revision measured its four movements against v6 and recorded v7 after approval. The rail free-edge revision measured its one movement against v7 and recorded v8 after approval. `--update` is not part of a per-commit migration: it is allowed once per stage after the movement table and physical reasons are recorded. Earlier golden versions remain in the tree.
+`--check` is red for any unrecorded movement, and the pytest gates also fail whenever debt remains. `--check-known` reports approved historical movement; it does not waive a current debt failure. The historical migration used `--check-known` against v5 to inspect exactly `cup` and `nest`, then recorded v6 once. The wood shear-axis revision measured its four movements against v6 and recorded v7 after approval. The rail free-edge revision measured its one movement against v7 and recorded v8 after approval. `--update` is not part of a per-commit migration: it is allowed once per stage after the movement table and physical reasons are recorded. Earlier golden versions remain in the tree.
 
 `test_architecture.py` reads the module-level import graph and fails on a forbidden domain edge, an import cycle, a wildcard import, an eager domain package initializer, a root-facade import inside a domain, an import-breadth overrun, or an engine file at 300 lines. `material/preset/catalog.py` is exempt from the size limit: it is one authored data table, and a line-count split would invent a boundary the data does not have.
 
