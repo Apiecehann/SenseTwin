@@ -236,10 +236,29 @@ def test_solid_cylinder_area_ignores_height():
     assert c1.area_m2 == pytest.approx(c2.area_m2)
 
 
-def test_antisymmetric_strikes_flip_rocking_gain():
+def _rocking_block():
     wood = resolve_si_material("hardwood")
-    blk = BodyGeometrySpec(wood.name, "solid_block", 0.3, (0.10, 0.08, 0.04), support_boundary="table_resting", face_indentation=True)
-    bk_rock = compile_body_resonator(wood, blk, strike_points=[(0.03, 0.0, 0.0), (-0.03, 0.0, 0.0)])
+    return wood, BodyGeometrySpec(
+        wood.name, "solid_block", 0.3, (0.10, 0.08, 0.04),
+        support_boundary="table_resting", face_indentation=True)
+
+
+def test_the_block_has_no_support_rows_yet():
+    """Stage 1 drops the block's support heave and rock rows."""
+    wood, blk = _rocking_block()
+    bank = compile_body_resonator(wood, blk)
+    assert not {"support_heave", "support_rock"} & set(bank.labels)
+
+
+@pytest.mark.xfail(strict=True, reason=(
+    "a block rocking on its support is a contact group: stage 1 drops the "
+    "support heave and rock rows and stage 2 rebuilds them from the contact "
+    "geometry, which is also what makes an antisymmetric strike pair flip "
+    "the rocking gain"))
+def test_antisymmetric_strikes_flip_rocking_gain():
+    wood, blk = _rocking_block()
+    bk_rock = compile_body_resonator(
+        wood, blk, strike_points=[(0.03, 0.0, 0.0), (-0.03, 0.0, 0.0)])
     i_rock = bk_rock.labels.index("support_rock")
     assert bk_rock.per_event_pickup_gains[0, i_rock] == pytest.approx(-bk_rock.per_event_pickup_gains[1, i_rock])
 

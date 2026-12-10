@@ -357,21 +357,42 @@ def test_strong_hardwood_strike_keeps_headroom(renderer):
     assert np.isfinite(y).all() and .01 < max(abs(y)) < 1.0
 
 
+def _bowl_ring(renderer, boundary, support):
+    """The bowl's own shell-ring frequencies for one lip condition."""
+    obs = canary_observations()["nest"]
+    _, bowl, _ = renderer._contact_geometry(obs)
+    bank = compile_body_resonator(
+        material(bowl.material), replace(bowl, support_boundary=boundary),
+        support_table=support)
+    return bank.frequency_hz[np.asarray(bank.labels) == "shell"]
+
+
 def test_support_boundary_sets_shell_ring(renderer):
     obs = canary_observations()["nest"]
     cup, bowl, table = renderer._contact_geometry(obs)
     assert cup.support_boundary == "nested_in_vessel" and bowl.support_boundary == "table_resting"
     assert (table.shape, table.material) == ("flat_table", "hardwood")
-    def ring(boundary, support):
-        bank = compile_body_resonator(material(bowl.material), replace(bowl, support_boundary=boundary),
-                                            support_table=support)
-        return bank.frequency_hz[np.asarray(bank.labels) == "shell"]
+    free = _bowl_ring(renderer, "free", table)
+    clamped = _bowl_ring(renderer, "edge_clamped", table)
+    assert min(free) < 300
+    assert np.all(free < clamped)
 
-    free = ring("free", table)
-    held = ring("table_resting", table)
-    assert min(free) < 300 < min(held)
-    assert np.all(free < held) and np.all(held < ring("edge_clamped", table))
-    assert np.all(ring("table_resting", replace(table, material="open_cell_foam")) < held)
+
+@pytest.mark.xfail(strict=True, reason=(
+    "a bowl resting on a table is held by a local foot contact; the bowl "
+    "scene has no foot junction yet, so the resting stiffening returns in "
+    "stage 2 as a contact group"))
+def test_a_resting_bowl_stiffens_its_foot(renderer):
+    obs = canary_observations()["nest"]
+    _, _, table = renderer._contact_geometry(obs)
+    free = _bowl_ring(renderer, "free", table)
+    held = _bowl_ring(renderer, "table_resting", table)
+    assert min(held) > 300
+    assert np.all(free < held)
+    assert np.all(held < _bowl_ring(renderer, "edge_clamped", table))
+    assert np.all(
+        _bowl_ring(renderer, "table_resting",
+                   replace(table, material="open_cell_foam")) < held)
 
 
 def test_supported_bowl_render_spectrum(renderer):
