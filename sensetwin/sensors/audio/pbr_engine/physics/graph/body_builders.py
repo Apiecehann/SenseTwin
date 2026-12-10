@@ -57,7 +57,7 @@ def build_table(context: BodyContext) -> AssemblySpec:
                and context.geom.support_boundary in {"fixed_static",
                                                      "edge_clamped"})
     return flat_table_scene(
-        material=context.geom.material,
+        material=context.mat,
         dims_m=context.geom.dims_m,
         thickness_m=_thickness(context.geom),
         support=context.geom.support_boundary,
@@ -71,7 +71,7 @@ def build_table(context: BodyContext) -> AssemblySpec:
 def build_backed_rubber(context: BodyContext) -> AssemblySpec:
     load, _ = _load_parts(context)
     return backed_rubber_scene(
-        material=context.geom.material,
+        material=context.mat,
         dims_m=context.geom.dims_m,
         thickness_m=_thickness(context.geom),
         support=context.geom.support_boundary,
@@ -85,16 +85,16 @@ def build_porous(context: BodyContext) -> AssemblySpec:
             context.geom.support_boundary == "table_resting"):
         load, mat = _load_parts(context)
         return loaded_porous_scene(
-            material=context.geom.material,
+            material=context.mat,
             dims_m=context.geom.dims_m,
             thickness_m=_thickness(context.geom),
-            load_material=mat.name,
+            load_material=mat,
             load_radius_m=load.radius_m,
             load_mass_kg=load.mass_kg,
             points=context.points,
         )
     return porous_pad_scene(
-        material=context.geom.material,
+        material=context.mat,
         dims_m=context.geom.dims_m,
         points=context.points,
     )
@@ -102,7 +102,7 @@ def build_porous(context: BodyContext) -> AssemblySpec:
 
 def build_block(context: BodyContext) -> AssemblySpec:
     return solid_block_scene(
-        material=context.geom.material,
+        material=context.mat,
         dims_m=context.geom.dims_m,
         points=context.points,
     )
@@ -110,7 +110,7 @@ def build_block(context: BodyContext) -> AssemblySpec:
 
 def build_sphere(context: BodyContext) -> AssemblySpec:
     return solid_sphere_scene(
-        material=context.geom.material,
+        material=context.mat,
         radius_m=context.geom.dims_m[0],
         points=context.points,
     )
@@ -119,7 +119,7 @@ def build_sphere(context: BodyContext) -> AssemblySpec:
 def build_wire_rack(context: BodyContext) -> AssemblySpec:
     length, diameter, _ = context.geom.dims_m
     return wire_rack_scene(
-        material=context.geom.material,
+        material=context.mat,
         length_m=length,
         diameter_m=diameter,
         points=context.points,
@@ -129,7 +129,7 @@ def build_wire_rack(context: BodyContext) -> AssemblySpec:
 def build_cylinder(context: BodyContext) -> AssemblySpec:
     radius, length, _ = context.geom.dims_m
     return solid_cylinder_scene(
-        material=context.geom.material,
+        material=context.mat,
         radius_m=radius,
         length_m=length,
         points=context.points,
@@ -139,7 +139,7 @@ def build_cylinder(context: BodyContext) -> AssemblySpec:
 def build_tread(context: BodyContext) -> AssemblySpec:
     length, width, thickness = context.geom.dims_m
     return stair_tread_scene(
-        material=context.geom.material,
+        material=context.mat,
         length_m=length,
         width_m=width,
         thickness_m=thickness,
@@ -150,7 +150,7 @@ def build_tread(context: BodyContext) -> AssemblySpec:
 
 def build_box(context: BodyContext) -> AssemblySpec:
     return hollow_box_scene(
-        material=context.geom.material,
+        material=context.mat,
         dims_m=context.geom.dims_m,
         thickness_m=_thickness(context.geom),
         points=context.points,
@@ -160,7 +160,7 @@ def build_box(context: BodyContext) -> AssemblySpec:
 def build_vessel(context: BodyContext) -> AssemblySpec:
     radius, height, gauge = context.geom.dims_m
     return vessel_scene(
-        material=context.geom.material,
+        material=context.mat,
         radius_m=radius,
         height_m=height,
         thickness_m=gauge,
@@ -173,7 +173,7 @@ def build_bowl(context: BodyContext) -> AssemblySpec:
     radius, height, gauge = context.geom.dims_m
     clamped = context.geom.support_boundary == "edge_clamped"
     return bowl_scene(
-        material=context.geom.material,
+        material=context.mat,
         radius_m=radius,
         height_m=height,
         thickness_m=gauge,
@@ -185,7 +185,7 @@ def build_bowl(context: BodyContext) -> AssemblySpec:
 def build_wall(context: BodyContext) -> AssemblySpec:
     width, height, thickness = context.geom.dims_m
     return wall_scene(
-        material=context.geom.material,
+        material=context.mat,
         width_m=width,
         height_m=height,
         thickness_m=thickness,
@@ -195,7 +195,7 @@ def build_wall(context: BodyContext) -> AssemblySpec:
 
 def build_rail(context: BodyContext) -> AssemblySpec:
     return rail_scene(
-        material=context.geom.material,
+        material=context.mat,
         dims_m=context.geom.dims_m,
         thickness_m=_thickness(context.geom),
         rail_spacing_m=context.geom.rail_spacing_m,
