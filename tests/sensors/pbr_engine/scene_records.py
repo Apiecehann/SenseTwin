@@ -209,12 +209,14 @@ REASON: dict[str, str] = {
         "simply supported set instead of the family's one struck panel with "
         "eight orders, one sealed-lid/cavity pair and two frame beams. The "
         "mass is the graph's unit modal mass because the scene's bank is the "
-        "body's bank, and the frame that would carry an off-centre tap into "
-        "the panels is not bound to them yet."
+        "body's bank. The frame is absent because the legacy rows were a "
+        "partition of the strike force, not a member: the plate element's "
+        "bases vanish on the rim, so no junction there can carry work."
     ),
 }
 
-# shape -> the stage whose binding work must repay the difference.
+# shape -> the stage whose work settles the difference: it repays the binding
+# or carries the move into that stage's baseline.
 REPAY: dict[str, str] = {"fixed_wall": "S2", "closed_hollow_box": "S2"}
 
 

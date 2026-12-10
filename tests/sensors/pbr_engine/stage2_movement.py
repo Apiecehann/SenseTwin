@@ -1,11 +1,17 @@
-"""The stage's canary movements against ``golden_v4``.
+"""The canaries that moved against ``golden_v4`` and why.
 
-A canary moves when a sustained contact changes the physics the stage owns:
-the receiver and the bench it rests on are one contact group, so the strike's
-work reaches the bench through the contact junction, the bench's surface
-radiates once as a member, and the striker's reaction drives its own group
-with the opposite sign. The bench's old rows carried a calibrated coupling
-factor instead, which is the level that moves here.
+A canary moves when the stage changes the physics it owns. Most entries are a
+binding change: the receiver and the bench it rests on are one contact group,
+so the strike's work reaches the bench through the contact junction, the bench
+radiates once as a member, and the striker's reaction drives its own group with
+the opposite sign.
+
+An entry can also state a limit. The closed box is six panels sharing one
+cavity, and the legacy family's two frame rows were a partition of the strike
+force at the tap rather than a joint. The graph's plate element makes the rim
+a node of every mode it compiles, so no junction at the rim can carry work and
+the frame cannot become a member: the rim strike keeps the scene's quieter
+answer.
 
 The stage keeps the no-re-record rule: every movement is stated with its old
 and new peak, RMS and spectral centroid and the reason it moved, and
@@ -28,6 +34,46 @@ _CENTROID_RTOL = 5.0e-3
 _DIFF_RTOL = 1.0e-3
 
 MOVEMENT: dict[str, dict] = {
+    "box_center": {
+        "old_peak": 0.037261757999658585,
+        "new_peak": 0.07597948610782623,
+        "old_rms": 0.001754215898242759,
+        "new_rms": 0.0031698865329315867,
+        "old_centroid_hz": 652.1113589006177,
+        "new_centroid_hz": 562.1419960003651,
+        "peak_db": 6.188660218201354,
+        "rms_db": 5.139213482861588,
+        "max_abs_diff": 0.03895273804664612,
+        "reason": (
+            "six panels share one cavity instead of the family's one struck "
+            "panel with a sealed-lid pair and two frame beams: every panel "
+            "radiates, the enclosed air is no longer a source of its own "
+            "because its motion is the panels', and the contact's series "
+            "compliance is the struck panel's assembled modes rather than a "
+            "one-lid Ritz pair"
+        ),
+    },
+    "box_edge": {
+        "old_peak": 0.06569405645132065,
+        "new_peak": 0.015023896470665932,
+        "old_rms": 0.002881709262592314,
+        "new_rms": 0.0006711710297663645,
+        "old_centroid_hz": 650.8158064466177,
+        "new_centroid_hz": 605.2735814199463,
+        "peak_db": -12.814869942509794,
+        "rms_db": -12.656339199794477,
+        "max_abs_diff": 0.06281438539735973,
+        "reason": (
+            "the legacy frame rows carried a pickup of 1 - centre, a "
+            "partition of the strike force at the tap, and the scene cannot "
+            "restate them as members: the plate element compiles both edge "
+            "conditions on bases that vanish on the rim, so a rim port is a "
+            "node of every mode and a contact, support or glue junction "
+            "there carries no work. A rail tied to the rim compiles silent "
+            "(pickup below 1e-12), so a rim strike reaches the panels only "
+            "through the cavity air"
+        ),
+    },
     "wood_light": {
         "old_peak": 0.08170175552368164,
         "new_peak": 0.062046722,

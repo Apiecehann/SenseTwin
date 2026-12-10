@@ -7,7 +7,8 @@ Run this with the pinned acoustic environment:
     python scripts/acoustic_golden.py --check-known
 
 ``--check-known`` accepts the stage-1 debt recorded in
-``tests/sensors/pbr_engine/golden_ledger.py`` and nothing else; it never
+``tests/sensors/pbr_engine/golden_ledger.py`` plus the stage's movement table
+in ``tests/sensors/pbr_engine/stage2_movement.py``, and nothing else; it never
 writes a baseline. ``--update`` is not used during the scene migration:
 ``golden_v4`` remains the intended sound.
 """

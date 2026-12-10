@@ -1,4 +1,4 @@
-"""Metric checks for a stage-1 debt entry against golden_v4."""
+"""The metrics and bounds both canary records are measured with."""
 from __future__ import annotations
 
 import math

@@ -15,7 +15,7 @@ flowchart TD
   FRAME --> BANK["ModalBank"]
   ROUTE --> DEBT{"golden canary moved?"}
   DEBT -->|"no"| DONE["parity"]
-  DEBT -->|"yes, and explainable"| LEDGER["recorded debt, repaid in S2"]
+  DEBT -->|"yes, and explainable"| LEDGER["recorded against golden_v4<br/>debt repaid later, or movement carried forward"]
 ```
 
 ## One assembly is one object
@@ -34,7 +34,7 @@ Every template states its support ports: the places where another object may mee
 | bowl | `bowl.rim` | the lip, which carries; a resting bowl states its foot through the cap's resting boundary, not as a port |
 | rail slab | its two `line` ports and its points | the lines carry the slab, and a point is where it can still be met |
 
-The box states the points on its top panel, so something can rest on the box; its underside binding arrives with the frame that binds its panels. A scene that declares no support port cannot be bound at all, which is why the field is stated rather than inferred from the contact ports.
+The box states the points on its top panel, so something can rest on the box; the binding its frame would give its underside is outside the plate element's vocabulary, as the [closed box](#closed-box) section states. A scene that declares no support port cannot be bound at all, which is why the field is stated rather than inferred from the contact ports.
 
 ## Flat plate
 
@@ -98,7 +98,23 @@ flowchart LR
 
 No panel is privileged. The lid is a panel like the four walls and the bottom, and the perimeter frame exists only as the boundary condition of the simply supported plate basis, not as a member of its own. Each panel states where it sits and which way it faces, so the one-metre microphone measures its retarded phase from that panel: without a pose the six faces were coincident, and a mode whose panels moved together cancelled to zero gain. The panel also states the box's own cavity behind it, so its outer side is the one that radiates, and a stated panel mass is the stock all six are cut from. The cavity junction resolves one lumped cavity mode, not the higher axial or three-dimensional cavity modes.
 
-The family has moved and its bank is this scene's bank, so the body keeps no rows of its own. The frame is the one part of the object the assembly cannot state yet: the panels share the cavity air but their edges are not bound to a frame member, so a rim strike reaches them far more weakly than a centre strike. That asymmetry is the canary debt in [the regression record](../regression.md).
+The family has moved and its bank is this scene's bank, so the body keeps no rows of its own. The frame is not a member and the graph cannot make it one:
+
+```mermaid
+flowchart TB
+  subgraph V4["legacy family"]
+    F4["tap force"] -->|"centre share"| LID4["one lid coordinate"]
+    F4 -->|"1 - centre share"| RAIL4["two frame rows<br/>never coupled to the lid"]
+  end
+  subgraph SCENE["this scene"]
+    F["tap force"] -->|"point row"| PANEL["top panel modes<br/>the rim is a node"]
+    PANEL -->|"area mean"| CAV{{"cavity air"}}
+    CAV --> WALLS["five panels"]
+    RAIL["frame rail at the rim"] -.->|"no junction carries work"| PANEL
+  end
+```
+
+The legacy family's two `frame` rows carried a pickup of `1 - centre`: that is a partition of the strike force at the tap, not a joint, and the rows were never coupled to the lid. Restating the partition would need the strike force to reach a second element, and a port names one element. It cannot restate the joint either: the plate element compiles both of its edge conditions on bases that vanish on the rim, so a rim port is a node of every mode and a `contact`, `support` or `glue` junction there receives and delivers no work. A rail tied to the rim compiles as a silent mode with a pickup below `1e-12`, and the rendered pressure does not change. A rim strike therefore reaches the panels only through the cavity air, which is why it is 12.8 dB below the legacy partition. The frame becomes expressible when the plate element can state a moving edge — a basis with an edge or rotation coordinate — and until then both box canaries are recorded as movements in [the regression record](../regression.md) rather than repaid as debt.
 
 ## Open vessel
 
@@ -272,18 +288,19 @@ body is, or the table raises.
 A family moves in one commit: its rule joins `MIGRATED`, the body stage takes
 the mode set from the scene, and its legacy branch stops being reachable. The
 move must reproduce the family's recorded bank fingerprint, and the golden
-canaries are the audible check: a canary that moves needs a debt entry, and it
-may only move for the reason below.
+canaries are the audible check: a canary that moves is recorded in the stage's
+movement table with its old and new values, and it may only move for the
+reason below.
 
-A deviation is allowed when the scene cannot yet express one of the family's
-inputs, and only that kind of deviation: a box whose panels are bound to its
-frame, or an object that must be bound to another object the scene cannot
-compose. A bowl on a table, a wall pumping its foot into a table and a
-resting block's heave and rock are no longer such deviations: their scenes
-state the foot, the table or the resting boundary themselves. A remaining
-deviation is recorded as debt against `golden_v4` with its measured move
-and the stage that repays it, never as a new baseline, and the property it
-removes is an expected failure rather than a deleted test.
+A deviation is allowed when the scene cannot express one of the family's
+inputs, and only that kind of deviation: a box whose panels cannot be bound to
+its frame, or an object that must be bound to another object the scene cannot
+compose. A bowl on a table, a wall pumping its foot into a table and a resting
+block's heave and rock are no longer such deviations: their scenes state the
+foot, the table or the resting boundary themselves. A remaining deviation is
+recorded against `golden_v4` with its measured move and either the stage that
+repays it or the movement table that carries it, never as a new baseline, and
+the property it removes is an expected failure rather than a deleted test.
 
 | family | rule | scene is the template | deviation |
 |---|---|---|---|
@@ -298,14 +315,17 @@ removes is an expected failure rather than a deleted test.
 | fixed wall | `fixed_wall` | yes | none; a wall on a stated table carries that table's foot transmission |
 | rail plate | `rail_supported` | no | rail lines, baseplate and bench are three coupled objects |
 | open vessel | `open_cyl_vessel` | no | the floor rim stands in for the table contact (pins the wall's bottom ring); the wall-junction row is not support-dependent |
-| closed box | `closed_hollow_box` | yes | the panels are not bound to the frame, so a rim strike is 12.7 dB quieter |
+| closed box | `closed_hollow_box` | yes | the frame cannot be a member: the plate basis makes the rim a node, so a rim strike reaches the panels only through the cavity air and is 12.8 dB below the legacy drive partition |
 
 The closed box is the one family whose scene states more of the object than the
 body did: six panels sharing one cavity, each panel placed and faced, instead of
 one struck panel with a sealed-lid pair and two frame beams. Its bank is the
 scene's bank, and so is the series compliance a strike sees, because the contact
-point sits on a plate the scene compiles. The frame it cannot bind is what the
-canary debt records.
+point sits on a plate the scene compiles. The frame is the part of the legacy
+model the assembly cannot restate as a member: its rows partitioned the strike
+force at the tap, and a plate's rim is a node of every mode the element can
+compile, so a joint there carries no work. Both box canaries are carried into
+the movement table rather than repaid.
 
 When every rule is a template, the legacy shape chain, `MIGRATED` and the
 residual shape reads in the loss, radiation and strike stages can be deleted.
