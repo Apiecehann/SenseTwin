@@ -25,7 +25,7 @@ The canary paths now radiate through the one aperture. `golden_v4.npz` is the cu
 
 The conversion does not move: `GLOBAL_MIC_GAIN` stays at `0.186` digital full scale per pascal. The operator changed instead. The aperture kernel is the free-field \(4\pi\) one, so every face pressure is half the baffled \(2\pi\) value and \(R_{\mathrm{rad}}=4\pi\lvert g\rvert^2/Z_0\) is the power of the same \(g\). The loudest canary (`wood_strong`) peaks at 0.87 and the strongest box dipole at 0.98 of full scale; there is no limiter, and a path the operator does not touch stays within 0.02 dB of `golden_v3`.
 
-The canaries a stage does move are listed in `tests/sensors/pbr_engine/golden_ledger.py` with the stage, the measured movement against the converted v3 and the physical reason. The residual test fails on an unlisted movement, on a stale ledger entry, or on a canary that leaves the reality envelope.
+The canaries each stage moved are in the table below. The stage-movement ledger that recorded them (`golden_ledger.MOVED_BY`) was retired once `golden_v4` became the baseline; the table stays as the history of how v4 was reached, and `golden_v3.npz` keeps the residual comparison.
 
 | Canary | Stage | Peak dB | RMS dB | Centroid Hz | Note |
 |---|---|---|---|---|---|
@@ -44,7 +44,20 @@ The table object moved the two struck-block canaries into the low band. The body
 
 ## Assembly graph and scene path
 
-The constrained-node-graph compiler is validated by analytic equivalence and property tests in `tests/sensors/pbr_engine/test_graph_*.py`, not by a new golden set. The sealed lid is compared with `_sealed_lid_modes`, the double panel with its two-degree-of-freedom formula, the guitar preset's lowest mode with the Helmholtz A0 limit, and the modal bank must satisfy port reciprocity and the radiation/damping bound. Re-recording the canaries is therefore not required for the graph path; the ten canaries remain the audible baseline for the legacy `shape` path.
+The constrained-node-graph compiler is validated by analytic equivalence and property tests in `tests/sensors/pbr_engine/test_graph_*.py`, not by a new golden set. The sealed lid is compared with `_sealed_lid_modes`, the double panel with its two-degree-of-freedom formula, the guitar preset's lowest mode with the Helmholtz A0 limit, and the modal bank must satisfy port reciprocity and the radiation/damping bound. The ten canaries are still the audible baseline, but they no longer exercise only the legacy `shape` path: a family that has moved renders through its scene.
+
+## Scene debt against golden_v4
+
+A family's move is a change of source, not of sound, so it is not allowed to re-baseline the canaries. Two records enforce that:
+
+| Record | Location | What it holds |
+|---|---|---|
+| Bank fingerprint | `tests/sensors/pbr_engine/scene_records.py` | Per shape, the mode count, label counts, first and last frequency, first modal mass, longest RT60, pickup and gain maxima, as measured before the move and as decided after it. A move that changes a fingerprint must name its physical reason and the stage that repays it. |
+| Canary debt | `tests/sensors/pbr_engine/golden_ledger.py` | Per canary that moved, the measured peak, RMS and centroid movement, the physical reason and the repayment stage. Empty means every canary is bit-identical to `golden_v4`. |
+
+The debt is against `golden_v4` only. `--update` is not used while a family is knowingly incomplete, so no `golden_v5` exists, and `--check-known` accepts exactly the ledger and nothing else. A canary in the ledger reports as an expected failure in `test_golden_regression.py` instead of passing quietly, and `test_golden_debt.py` fails if the ledger and the actual movement disagree in either direction — an unlisted move or a stale entry. Stage 2 repays each entry by bringing the binding back, and the ledger empties.
+
+A deviation is only allowed for a missing binding between objects: a body on a bench, a bowl on a table, a wall's foot in a table. A family whose scene simply lacks one of its own inputs does not move; the rail plate is the case, and `test_scene_migration.py` states that boundary.
 
 The first two migrated scenes are `flat_plate_scene` and `flat_table_scene`. Their tests keep the mass-normalized graph bank's frequencies and port normalization equal to the legacy bank, but the gain, RT60 and rendered-pressure comparisons against the legacy real bank are retired: a plate element now carries a coherent Rayleigh gain (see [complex radiation](physics/radiation.md)), which is a different radiation model from the legacy `sqrt(Z0 R/4π)` amplitude. The new gain is checked against the aperture itself, opposite-sign cancellation, the even-mode low-frequency limit and the complex readout. Both scene families cover steel and wood and all four legacy support boundaries. A scene profile no longer normalizes pressure at all: it sets boundary loss and port coupling, `test_graph_plate_scene.py` pins the bank's loss factor to that structural part plus the aperture's radiated share, and the legacy `pressure_norm` branch is gone.
 
@@ -80,19 +93,25 @@ pytest -q tests/sensors/pbr_engine/
 # Architecture only: dependency matrix, cycles, import breadth, file sizes
 pytest -q tests/sensors/pbr_engine/test_architecture.py
 
-# Baseline only
+# Baseline: bit-for-bit against golden_v4, and the debt ledger
 python scripts/acoustic_golden.py --check
+python scripts/acoustic_golden.py --check-known
 
-# The one-assumption guard and the v3 residual ledger
+# Scene fingerprints and the debt ledger
+pytest -q tests/sensors/pbr_engine/test_scene_migration.py
+pytest -q tests/sensors/pbr_engine/test_golden_debt.py
+
+# The one-assumption guard
 pytest -q tests/sensors/pbr_engine/test_single_assumption.py
-pytest -q tests/sensors/pbr_engine/test_golden_residuals.py
 
 # Per-canary movement against the baseline, before deciding a re-record
 python scripts/acoustic_shift.py
 
-# Re-record after an intentional physics change
+# Re-record after an intentional physics change outside the migration
 python scripts/acoustic_golden.py --update
 ```
+
+`--check` is expected to be red only while `golden_ledger.DEBT` is non-empty; with the ledger empty it must pass, and acceptance uses `--check-known` in either case. `--update` re-records the baseline and is not part of the migration: a scene move that needs a new baseline is a move that changed the sound.
 
 `test_architecture.py` reads the module-level import graph and fails on a forbidden domain edge, an import cycle, a wildcard import, an eager domain package initializer, a root-facade import inside a domain, an import-breadth overrun, or an engine file at 300 lines. `material/preset/catalog.py` is exempt from the size limit: it is one authored data table, and a line-count split would invent a boundary the data does not have.
 

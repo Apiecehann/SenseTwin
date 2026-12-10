@@ -4,12 +4,13 @@ One-sentence responsibility: compile body geometry, material pairs, scene defini
 
 ```mermaid
 flowchart TD
-    BODIES[bodies] --> BANK[bank]
-    MODAL[modal/ plate · rail · shell] --> BANK
-    MODAL --> GRAPH[graph/ assembly compiler]
+    BODIES[bodies] --> BODY[body/ mode stage]
+    BODY -->|"rule in MIGRATED"| GRAPH[graph/ assembly compiler]
     SCENE[scene templates] --> SPEC[AssemblySpec]
     SPEC --> GRAPH
-    BODY[body/ legacy compiler] --> BANK
+    BODY -->|"rule not migrated"| BANK[bank]
+    MODAL[modal/ plate · rail · shell] --> BANK
+    MODAL --> GRAPH
     RAD[radiation.py] --> GRAPH
     RAD --> BODY
     GRAPH --> BANK
@@ -59,9 +60,9 @@ flowchart TD
 - The element vocabulary now includes a circular plate planform, a spherical-cap shell for bowls, solid bulk bases for blocks and spheres, thin rods and rectangular beams, thick plates for treads, a porous pad, a compliant layer and a clamped-free wall, plus open-cylinder shells, air volumes, open air columns and ducts. Line ports and `line_support` carry rail and edge bearings. Each is a reduced modal model, not a mesh. A cavity cross-section is an equivalent area and height, not an element kind.
 - The graph is the model interface for new scenes. A scene template chooses generic elements and calibration values; the framework compiler never reads a `shape` name and never imports a scene template.
 - A body that rests on the table carries the table object's modes in its own bank, because the impact plan holds one bank per body. The scene decides which modes exist and what each one radiates; the legacy table calibration keeps the drive and the loss. The bench is therefore the table's top and frame inside the resting body's mode list, not a second bank and not a fixed plate family.
-- Scene parity is measured on rendered pressure. A legacy `shape` scene moves to the graph only when its template passes the parity test; until then the legacy compiler remains the fallback.
-- A migrated family takes its mode set from its scene template — which frequencies exist, the surface each mode moves and the wavenumber it carries — and keeps its drive, loss and pickup calibration in the body stage. The body asks `body/graph_source.py` for the compiled scene and reads it only when the matched rule is in `MIGRATED`, so a family moves in one commit and no body stage names a template. `flat_plate` is the first migrated family; its bank, labels and rendered pressure are unchanged by the move.
-- The legacy path is quarantined: a `shape` observation still compiles through `compile_body_resonator`, and the two paths share `ModalBank` rather than implementation.
+- A scene becomes a family's template when its bank reproduces the family's recorded fingerprint. A canary that moves because the scene cannot yet bind two objects is recorded as debt against the current baseline with the stage that repays it, never as a new baseline; until then the family's own resonator remains the fallback.
+- A migrated family takes its mode set from its scene template — which frequencies exist, the surface each mode moves and the wavenumber it carries — and keeps its drive, loss and pickup calibration in the body stage. A family whose resonator is one whole bank rather than a row list sets `whole_bank` and takes the compiled scene bank as its bank. The body asks `body/graph_source.py` for the compiled scene and reads it only when the matched rule is in `MIGRATED`, so a family moves in one commit and no body stage names a template.
+- The legacy path is a shrinking fallback: the families still on it are the rail plate, the open vessel and the closed box, each because one of its inputs is a coupling between objects that the assembly layer does not bind yet. It is deleted, not kept in parallel, once the last rule leaves `MIGRATED`.
 - `ModalBank.with_damping_load` is the single RT60/loss re-derivation for a parallel damping load.
 
 ## Incoming and outgoing connections

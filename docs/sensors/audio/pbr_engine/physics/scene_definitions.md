@@ -6,13 +6,16 @@ The framework owns physics; the scene owns the object. A scene definition is an 
 
 ```mermaid
 flowchart TD
-  SHAPE["evidence: shape · dims · material"] --> TEMPLATE["scene template"]
-  TEMPLATE --> SPEC["AssemblySpec"]
+  SHAPE["body description<br/>shape · dims · material · boundary · load"] --> TABLE["body_scene: ordered rules"]
+  TABLE -->|"first match"| RULE["the family's scene"]
+  RULE -.->|"rule in MIGRATED"| ROUTE["body takes this bank"]
+  RULE -.->|"rule not in MIGRATED"| LEGACY["body keeps its own resonator"]
+  RULE --> SPEC["AssemblySpec"]
   SPEC --> FRAME["framework compiler"]
   FRAME --> BANK["ModalBank"]
-  BANK --> PARITY{"pressure parity?"}
-  PARITY -->|pass| ROUTE["scene uses the graph"]
-  PARITY -->|fail| LEGACY["scene stays on the legacy path"]
+  ROUTE --> DEBT{"golden canary moved?"}
+  DEBT -->|"no"| DONE["parity"]
+  DEBT -->|"yes, and explainable"| LEDGER["recorded debt, repaid in S2"]
 ```
 
 ## One assembly is one object
@@ -28,7 +31,7 @@ An `AssemblySpec` describes one object. Its elements are permanently joined: a p
 - the port weighting and normalization factor;
 - whether ports keep the physical modal-mass convention.
 
-The framework's `plate` element knows none of these as a shape; it applies the profile to its Kirchhoff modes. Radiation is not a profile choice: every plate radiates through the coherent aperture, and the scene profile never rescales the radiated pressure. The resulting bank uses unit modal mass, and its pickups and gains are scaled so the existing kernels see the same physical products as the legacy bank. The parity test compares rendered pressure, not bank field names.
+The framework's `plate` element knows none of these as a shape; it applies the profile to its Kirchhoff modes. Radiation is not a profile choice: every plate radiates through the coherent aperture, and the scene profile never rescales the radiated pressure. The resulting bank uses unit modal mass, and its pickups and gains are scaled so the existing kernels see the same physical products as the legacy bank. A parity check compares the bank's recorded fingerprint and the golden canaries, not field names.
 
 A body names its support with one boundary from the shape vocabulary, and the plate template turns every name into an edge and a foot loss. The classification is the legacy loss stage's, so a body the legacy compiler accepted reaches its parity test as the same plate.
 
@@ -61,7 +64,7 @@ The top's bending modes are those of a plate supported at four points, not of a 
 
 The scene's plate basis has nodal lines on its edges, so a support exactly on an edge sees no modal motion. Leg attachment points belong inside the edge, where both the basis and the support stiffness have an effect. This is a limitation of the plate basis, not of the support junction.
 
-The struck-table role still compiles through the legacy `flat_table` shape: the slide receiver looks for the label `plate` and reads the bank's plate wavenumbers, while a graph bank labels a mode by the coordinate that carries it. Moving that role to the same object needs its own change.
+The struck-table role reads the same object. The slide receiver looks for the label `plate` and reads the bank's plate wavenumbers; the table family's rule maps each scene coordinate onto that label and keeps the wavenumber the mode carries, so a struck table needs no separate shape.
 
 A `contact` junction is supplied by the scene that composes the table with another element; it is not built into the table template.
 
@@ -79,7 +82,7 @@ flowchart LR
   TOP -.->|"point"| CONTACT["contact port"]
 ```
 
-The panel edges are held by the rigid frame implied by the simply supported plate basis; the template does not model edge rotation or in-plane wall coupling. The cavity junction resolves one lumped cavity mode, not the higher axial or three-dimensional cavity modes. `box_scene` is a graph-native prototype: the legacy `closed_hollow_box` stays on the legacy path until a template reproduces its rendered pressure.
+The panel edges are held by the rigid frame implied by the simply supported plate basis; the template does not model edge rotation or in-plane wall coupling. The cavity junction resolves one lumped cavity mode, not the higher axial or three-dimensional cavity modes. `box_scene` is a graph-native prototype and is not the family's template: `closed_hollow_box` has not moved, because the box's lid, frame and air are one resonator whose rendered pressure no scene reproduces yet.
 
 `hollow_box_scene` is the legacy-shaped variant. It reuses the six `box_scene` panels, replaces the top with a clamped lid over an `air_volume`, and adds two clamped `beam` elements for the perimeter frame. The cavity is glued to the lid's area mean only; the frame beams are structural coordinates of the same object and are not coupled to the panels by an extra spring. The lid/cavity and frame frequencies match the legacy families; the scene does not claim rendered-pressure parity.
 
@@ -105,7 +108,7 @@ flowchart LR
   FLOOR -.->|"point"| CONTACT["contact port"]
 ```
 
-The model resolves the wall's ring/axial families, two axisymmetric floor modes, the open air column and the wall-junction quarter wave. The air column is an open-pipe basis, not a cavity cross-section: a cavity remains an `air_volume` with an equivalent area and height. The wall-junction beam matches the legacy quarter-wave frequency and modal mass; the floor coupling is a weak scene calibration, so the scene does not claim rendered-pressure parity. Pressure loading on the wall and higher cavity modes remain outside this model.
+The model resolves the wall's ring/axial families, two axisymmetric floor modes, the open air column and the wall-junction quarter wave. The air column is an open-pipe basis, not a cavity cross-section: a cavity remains an `air_volume` with an equivalent area and height. The wall-junction beam matches the legacy quarter-wave frequency and modal mass; the floor coupling is a weak scene calibration, so the scene does not claim rendered-pressure parity. Pressure loading on the wall and higher cavity modes remain outside this model. The family has not moved: the scene is a subset of the vessel's resonator, missing the table-support correction of the shell and the mouth's pressure pickup.
 
 A cavity's cross-section is not an element kind. The `air_volume` element needs only an equivalent area and height: circular, regular N-gon and general N-gon sections all reduce to that pair in the low-frequency Ritz model, and an oblique cut reduces to a volume and an effective height. The scene computes the equivalent dimensions; a future section shape does not add a new element type.
 
@@ -120,7 +123,7 @@ flowchart LR
   PLATE -.->|"point"| STRIKE["contact port"]
 ```
 
-The scene is graph-native: it does not include the baseplate or the bench, which are separate objects. It therefore tests the line-support topology and frequency shift, not the legacy rail aperture or rendered-pressure parity.
+The scene is graph-native: it does not include the baseplate or the bench, which are separate objects. That is why the family keeps its resonator: the Ritz model couples the slab to rail lines, an optional steel baseplate and the bench's plate modes in one eigenproblem, and the fixture mass loads those lines. The scene tests the line-support topology and its frequency shift; it cannot carry the bench's low band, so it is not the family's template until objects can be bound to each other.
 
 ## Thin bowl
 
@@ -132,7 +135,7 @@ flowchart LR
   BOWL -.->|"ring"| RIM["rim / support"]
 ```
 
-The cap reuses the shell ring/axial kernel and adds the axisymmetric cap frequency from the meridional curvature. Its ports are physical, so the legacy pressure weighting and the ceramic joint loss of `thin_bowl_shell` are not reproduced; that scene therefore stays on the legacy path. The legacy `thin_bowl_shell` shape and the cap element must name that shape to call the shared shell kernel.
+The cap reuses the shell ring/axial kernel and adds the axisymmetric cap frequency from the meridional curvature. Its ports are physical, so the legacy pressure weighting and the ceramic joint loss of `thin_bowl_shell` are not reproduced; the family has moved anyway, because the scene reproduces the family's bank for a free or clamped lip and its deviation is confined to the resting foot. A bowl resting on a table is held by a local contact that stiffens the shell, and the free cap cannot express it: with the foot dropped, a resting bowl's own ring sits at the free-lip frequency, which a contact group repays. The legacy `thin_bowl_shell` shape and the cap element must name that shape to call the shared shell kernel.
 
 ## Solid block and sphere
 
@@ -144,7 +147,7 @@ flowchart LR
   SOLID -.->|"point / area"| CONTACT["contact port"]
 ```
 
-The solid element is a lumped reduced model: its ports drive every bulk mode equally, because the legacy block and sphere models carry no resolved mode shape. The scenes are graph-native and do not claim legacy pressure parity; the legacy `solid_block` and `solid_sphere` shapes stay on the legacy path. A block resting on a table is the free block plus `support` junctions at its feet, not a separate shape.
+The solid element is a lumped reduced model: its ports drive every bulk mode equally, because the legacy block and sphere models carry no resolved mode shape. Both families have moved: the scene reproduces their banks because the lumped drive is the same drive the resonator applied. A block resting on a table is the free block plus `support` junctions at its feet, not a separate shape, so the block's own heave and rock rows are gone until a contact group rebuilds them.
 
 ## Wire rack and cylinder
 
@@ -155,7 +158,7 @@ flowchart LR
   ROD["rod<br/>bend · axial"] -->|"point"| STRIKE["strike port"]
 ```
 
-The rod assumes a circular section and a free-free bending root. Its port is a lumped drive, because the legacy rod model resolves no mode shape. The scene matches the legacy rod frequencies, not its pressure weighting.
+The rod assumes a circular section and a free-free bending root. Its port is a lumped drive, because the legacy rod model resolves no mode shape. Both families have moved: the scene matches the legacy rod frequencies, and the lumped drive reproduces the bank they fed.
 
 ## Stair tread
 
@@ -166,7 +169,7 @@ flowchart LR
   TREAD["thick_plate<br/>tread bend · surface wave"] -->|"point"| STRIKE["strike port"]
 ```
 
-The scene is graph-native: it matches the legacy tread frequencies, but its ports are physical and it does not reproduce the legacy pressure weighting. The legacy `stair_tread` shape stays on the legacy path.
+The scene has moved: it matches the legacy tread frequencies and drives, so the family's bank is the same bank.
 
 ## Porous pad
 
@@ -201,14 +204,14 @@ The scene matches the legacy backed-rubber bank and rendered pressure for restin
 
 ## Fixed wall
 
-`wall_scene` builds one `wall` element: a Mindlin panel clamped along its foot. It resolves up to twelve foot-clamped bending modes and reuses the legacy wall Ritz basis and aperture drive, so its mode frequencies and point drives match the legacy wall. Radiation is the graph's physical face radiation, not the legacy Rayleigh aperture with its quadrature phase, so the scene is graph-native and does not claim rendered-pressure parity.
+`wall_scene` builds one `wall` element: a Mindlin panel clamped along its foot. It resolves up to twelve foot-clamped bending modes and reuses the legacy wall Ritz basis and aperture drive, so its mode frequencies and point drives match the legacy wall. Radiation is the graph's physical face radiation, not the legacy Rayleigh aperture with its quadrature phase.
 
 ```mermaid
 flowchart LR
   WALL["wall<br/>clamped-free Mindlin"] -->|"point"| STRIKE["strike port"]
 ```
 
-The legacy `fixed_wall` stays on the legacy path until its Rayleigh and quadrature radiation is expressed as a graph term.
+The family has moved, and its bank's decay is the one deviation the ledger records: the wall scene assembles decay from the element's loss and its face radiation, while the resonator normalised the gain after adding a foot-transmission term. That term is a wall standing on a table pumping the table at its foot, which is a binding, so the decay difference is debt until a contact group carries it.
 
 ## One shape bucket, one scene
 
@@ -230,25 +233,66 @@ flowchart LR
 ```
 
 The table raises when nothing accepts a body instead of falling back, and
-`MIGRATED` names the rules whose template is already authoritative. A
-migrated family takes its mode set from the scene — which frequencies exist,
-the surface each one moves and the wavenumber it carries — and keeps its
-drive, loss and pickup calibration in the body stage, so the move changes
-where the modes come from without changing what a mode costs. `flat_plate` is
-the first rule in that set; the body compiler reads the scene only for a rule
-listed there, so each family moves in one commit and its legacy branch is
-deleted rather than shadowed. Every rule exists from the first commit, so no
-shape bucket can be forgotten when the legacy chain is finally removed.
+`MIGRATED` names the rules whose scene is already the family's template. A
+migrated row family takes its mode set from the scene — which frequencies exist,
+the surface each one moves and the wavenumber it carries — and keeps its drive,
+loss and pickup calibration in the body stage, so the move changes where the
+modes come from without changing what a mode costs. A family whose resonator is
+one whole bank rather than a row list sets `whole_bank`: its compiled scene bank
+is then the body's bank, so the scene must reproduce the resonator outright. The
+body compiler reads a scene only for a rule in that set, so each family moves in
+one commit and its legacy branch is deleted rather than shadowed. Every rule
+exists from the first commit, so no shape bucket can be forgotten when the
+legacy chain is removed.
 
 A rule reads the whole body description, not the shape alone: the rail rule
 fires only for a `rail_supported` boundary with a resolved contact, which is
-why it sits before the plate rule. The plate rule then accepts every other
-boundary in the vocabulary and maps it to the legacy edge and foot loss, so a
-plate template needs no boundary of its own and a body cannot fall through the
-table because of the surface it rests on.
+why it sits before the plate rule. The plate rule then accepts the remaining
+plate-shaped bodies and maps each boundary to the legacy edge and foot loss, so
+a plate template needs no boundary of its own and a body cannot fall through
+the table because of the surface it rests on.
 
-## Migration rule
+A rule also states the material a family needs, because the table must answer
+for every body it is handed. A pad is a fibrous frame carrying slow compression
+waves, so a body with no skeleton stiffness or no solid fraction is not a pad
+even when its shape says mat; it reaches the plate or table rule by its shape
+instead. A mat described with a stiff material is a thin panel for the same
+reason. No body falls through to a silent default: either a rule states what the
+body is, or the table raises.
 
-A scene moves from the legacy path to the graph only after its template passes a rendered-pressure parity test against the legacy model. Until then the legacy path remains the fallback. When every scene has moved and the external audit passes, the legacy shape dispatch can be removed.
+## Migration and debt
 
-A scene template may be calibrated to a specific object; that is expected. The framework must stay free of object names, object-specific conditionals and scene-specific constants.
+A family moves in one commit: its rule joins `MIGRATED`, the body stage takes
+the mode set from the scene, and its legacy branch stops being reachable. The
+move must reproduce the family's recorded bank fingerprint, and the golden
+canaries are the audible check: a canary that moves needs a debt entry, and it
+may only move for the reason below.
+
+A deviation is allowed when the scene cannot yet express one of the family's
+inputs, and only that kind of deviation: a body on a bench, a bowl on a table,
+a wall pumping its foot into a table, a box whose panels are bound to its frame.
+Those are bindings between objects, and the assembly layer binds nothing yet.
+Such a deviation is recorded as debt against `golden_v4` with its measured move
+and the stage that repays it, never as a new baseline, and the property it
+removes is an expected failure rather than a deleted test.
+
+| family | rule | scene is the template | deviation |
+|---|---|---|---|
+| flat plate | `flat_plate` | yes | none |
+| tabletop | `table` | yes | none |
+| porous pad | `porous` | yes | none |
+| backed rubber | `backed_rubber` | yes | none |
+| block, sphere | `solid_block`, `solid_sphere` | yes | the block's support heave and rock are contact groups |
+| wire rack, cylinder | `wire_rack`, `solid_cylinder` | yes | none |
+| stair tread | `stair_tread` | yes | none |
+| thin bowl | `thin_bowl_shell` | yes | the resting foot's contact stiffening |
+| fixed wall | `fixed_wall` | yes | the foot's transmission into the table |
+| rail plate | `rail_supported` | no | rail lines, baseplate and bench are three coupled objects |
+| open vessel | `open_cyl_vessel` | no | table-support shell correction, mouth pickup |
+| closed box | `closed_hollow_box` | no | lid, frame and air are one resonator |
+
+When every rule is a template, the legacy shape chain, `MIGRATED` and the
+residual shape reads in the loss, radiation and strike stages can be deleted.
+A scene template may be calibrated to a specific object; that is expected. The
+framework must stay free of object names, object-specific conditionals and
+scene-specific constants.
