@@ -93,7 +93,7 @@ A plate whose edges are its own bending basis cannot heave or rock: its edges ar
 
 Each coordinate is peak-normalized like a bending mode, carries the face its motion moves — a piston for the heave, a tilt for a rock — and states the plate's second side, so a top with air on both faces radiates as a dipole. `assemble.py` reports the face of each mode's dominant coordinate, which lets a scene label a rigid mode after the motion it carries instead of after a bending order. `graph/scene_table.py` is the object that enables all of this; [the scene definitions](scene_definitions.md) state its leg data and why a support junction is enough.
 
-The element vocabulary carries the rest of the statement: `ElementSpec.face_receiver` and `ElementSpec.environment` let a scene say where its face is listened to and what stands behind it, so a family of symmetric modes can be listened to off its normal and a resting top can state open air. The framework applies the statement; it does not choose one.
+The element vocabulary carries the rest of the statement: `ElementSpec.face_receiver`, `ElementSpec.face_position`, `ElementSpec.face_normal` and `ElementSpec.environment` let a scene say where its face sits, which way it faces, where it is listened to and what stands behind it, so a face is measured from its own plane and a resting top can state open air. The framework applies the statement; it does not choose one.
 
 ## Junctions are constraints or energy blocks
 
@@ -136,7 +136,7 @@ A plate element also states the surface wavenumber each bending coordinate carri
 
 Every element that feeds a body row list also states the face each coordinate moves and the physical mass it carries. An assembled mode inherits the face and mass of its dominant coordinate, so a compiled scene can hand a body adapter a mode record — frequency, surface, wavenumber and mass — without the adapter recomputing a family's own formulas. The bank itself keeps unit modal mass; the per-mode mass is metadata for a caller that re-references the mode into another convention. A whole-resonator family (the wall and the rail) states no per-mode faces because its compiled bank is the final answer and is never re-referenced.
 
-The compact-assembly approximation is the current validity boundary: panel apertures share the local one-metre microphone and do not model a cross-panel propagation delay. A scene that needs that delay must supply a receiver pose; the element vocabulary does not carry one yet. Inside one resolved surface the aperture includes the retarded phase across that surface, so lobe cancellation and the radiation efficiency of the modal shape are modeled.
+The compact-assembly approximation is the current validity boundary: one face's aperture carries the retarded phase across that surface, including lobe cancellation and the radiation efficiency of the modal shape. A face states where it sits and which way it faces (`Face.position` and `Face.normal`), so a multi-panel object's faces no longer share one origin and one plane; a body with several faces is measured panel by panel. The receiver stays the local one-metre microphone of the element frame, so a scene that needs a stated listening geometry must still place its own faces.
 
 ## Presets and the guitar topology
 

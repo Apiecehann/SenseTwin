@@ -160,9 +160,12 @@ def _radiating_faces(spec: ElementSpec, geom, rows):
     boundary = "clamped" if _plate_is_clamped(geom) else "supported"
     receiver = spec.face_receiver or ON_AXIS
     back = _back(spec, geom)
-    shared = panel(geom.dims_m, (), boundary, receiver=receiver, back=back)
+    pose = {"position": spec.face_position, "normal": spec.face_normal}
+    shared = panel(geom.dims_m, (), boundary, receiver=receiver, back=back,
+                   **pose)
     faces = tuple(
-        panel(geom.dims_m, (m, n), boundary, receiver=receiver, back=back)
+        panel(geom.dims_m, (m, n), boundary, receiver=receiver, back=back,
+              **pose)
         for m, n, _, _ in rows
     )
     return shared, faces

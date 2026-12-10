@@ -38,6 +38,25 @@ def _kernel(z_positions, weights, distances, frequency_hz) -> np.ndarray:
     return np.zeros(np.shape(weights), dtype=complex) if total is None else total
 
 
+def _unit(vector) -> np.ndarray:
+    """A unit vector, rejecting one with no direction."""
+    value = np.asarray(vector, dtype=float)
+    norm = float(np.linalg.norm(value))
+    if norm <= 0.0:
+        raise ValueError("A face normal needs a direction")
+    return value / norm
+
+
+def _plane_axes(normal) -> tuple[np.ndarray, np.ndarray]:
+    """A right-handed in-plane frame whose third axis is the outward normal."""
+    outward = _unit(normal)
+    helper = np.array([0.0, 0.0, 1.0]) if abs(outward[2]) < 0.9 else (
+        np.array([0.0, 1.0, 0.0]))
+    first = np.cross(helper, outward)
+    first = first / np.linalg.norm(first)
+    return first, np.cross(outward, first)
+
+
 class PlateAperture:
     """One rectangular plate's modes projected to a one-metre microphone.
 
@@ -51,31 +70,51 @@ class PlateAperture:
     symmetric modes must not cancel moves it off axis, which is why the
     distance is measured from the receiver rather than from ``(0, 0, 1)``.
 
+    ``position`` and ``normal`` place the surface in the body's frame. A face
+    at the origin facing +z keeps the identity frame, so a single-face object
+    computes exactly what it did before; a body with several faces states
+    where each one is, and then the microphone measures the retarded phase
+    from that face instead of from a shared origin.
+
     ``sides`` lists the planes the face radiates from as ``(z_m, weight)``.
     The default is the face itself; a thin face adds its back side, whose
     opposite normal is carried by a negative weight.
     """
 
     def __init__(self, dims_m, rows, shape, normal_sign: float = 1.0,
-                 receiver=(0.0, 0.0, 1.0), sides=_ONE_SIDE):
+                 receiver=(0.0, 0.0, 1.0), sides=_ONE_SIDE,
+                 position=(0.0, 0.0, 0.0), normal=(0.0, 0.0, 1.0)):
         self.dims_m = tuple(float(value) for value in dims_m)
         self.rows = tuple(rows)
         self.shape = shape
         self.normal_sign = float(normal_sign)
         self.receiver = np.asarray(receiver, dtype=float)
         self.sides = tuple(sides)
+        self.position = np.asarray(position, dtype=float)
+        self.normal = _unit(normal)
+        self._flat = (not np.any(self.position)
+                      and np.array_equal(self.normal, _ON_AXIS))
         self._grid = self._make_grid()
+
+    def _world(self, z_m: float) -> np.ndarray:
+        """The surface points of one side, placed in the body's frame."""
+        points, _ = self._grid
+        if self._flat:
+            shifted = points.copy()
+            shifted[:, 2] += z_m
+            return shifted
+        first, second = _plane_axes(self.normal)
+        return (self.position + np.outer(points[:, 0], first)
+                + np.outer(points[:, 1], second) + z_m * self.normal)
 
     def _distances(self, z_m: float) -> np.ndarray:
         """Distance from the receiver to every surface point on one side."""
-        points, _ = self._grid
-        if np.array_equal(self.receiver, _ON_AXIS):
+        if self._flat and np.array_equal(self.receiver, _ON_AXIS):
             # Keep the on-axis expression exact for the existing scenes.
+            points, _ = self._grid
             return np.sqrt((1.0 - z_m) ** 2
                            + points[:, 0] ** 2 + points[:, 1] ** 2)
-        shifted = points.copy()
-        shifted[:, 2] += z_m
-        offset = shifted - self.receiver
+        offset = self._world(z_m) - self.receiver
         return np.sqrt(np.sum(offset * offset, axis=1))
 
     def _make_grid(self):

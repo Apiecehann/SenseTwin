@@ -23,7 +23,15 @@ TORSION_RECEIVER = (0.5, 0.5, math.sqrt(0.5))
 
 @dataclass(frozen=True)
 class Face:
-    """One radiating surface and the mode index it carries."""
+    """One radiating surface and the mode index it carries.
+
+    ``position`` is the surface centre and ``normal`` its outward direction,
+    both in the body's frame. A face that does not state them sits at the
+    body origin facing +z, which is the only placement the single-face
+    objects ever needed. An object with several faces states both, so the
+    one-metre microphone sees each face's retarded phase from where it
+    actually is instead of from a shared origin.
+    """
 
     kind: str
     dims: tuple[float, ...]
@@ -33,12 +41,19 @@ class Face:
     basis: str = ""
     axis: int = 0
     back: BackSide | None = None
+    position: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    normal: tuple[float, float, float] = ON_AXIS
 
     @property
     def surface(self) -> tuple:
         """The part of a face that several modes can share."""
-        return (self.kind, self.dims, self.receiver,
-                self.boundary, self.basis, self.axis, self.back)
+        return (self.kind, self.dims, self.receiver, self.boundary,
+                self.basis, self.axis, self.back, self.position, self.normal)
+
+    @property
+    def posed(self) -> bool:
+        """Whether the face states a place of its own instead of the origin."""
+        return self.position != (0.0, 0.0, 0.0) or self.normal != ON_AXIS
 
 
 def _order(order) -> tuple[int, ...]:
@@ -58,10 +73,11 @@ def back_blocked(thickness_m, fraction=1.0):
     return BackSide(float(thickness_m), BLOCKED, float(fraction))
 
 
-def panel(dims, order=(), boundary="supported", receiver=ON_AXIS, back=None):
+def panel(dims, order=(), boundary="supported", receiver=ON_AXIS, back=None,
+          position=(0.0, 0.0, 0.0), normal=ON_AXIS):
     """A rectangular plate or tabletop mode."""
     return Face("panel", tuple(dims), receiver, _order(order), boundary,
-                back=back)
+                back=back, position=tuple(position), normal=tuple(normal))
 
 
 def piston(dims, receiver=ON_AXIS, back=None):

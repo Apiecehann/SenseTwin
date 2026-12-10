@@ -59,6 +59,8 @@ class ElementSpec:
     layer_basis: str = "shear"
     duct_mouths: tuple[float, float] = (-1.0, 1.0)
     face_receiver: tuple[float, float, float] | None = None
+    face_position: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    face_normal: tuple[float, float, float] = (0.0, 0.0, 1.0)
     environment: str = ""
     rigid_body: bool = False
 

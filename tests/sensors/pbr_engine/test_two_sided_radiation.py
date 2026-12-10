@@ -187,6 +187,28 @@ def test_the_direction_weights_are_a_solid_angle_mean():
     assert sum(UPPER_WEIGHTS) == pytest.approx(0.5, rel=1.0e-15)
 
 
+def test_a_face_pose_sets_the_retarded_phase():
+    """Two placements of one surface are half a metre apart, not coincident."""
+    dims, rows = (0.20, 0.15, 0.004), [((1, 1), 400.0, 0.02)]
+    up = faces.panel(dims, (1, 1), "supported", position=(0.0, 0.0, 0.3))
+    down = faces.panel(dims, (1, 1), "supported", position=(0.0, 0.0, -0.3))
+    assert up.posed and down.posed
+    pair = [faces.aperture(face, rows).gain_modal()[0]
+            for face in (up, down)]
+    k = 2.0 * PI * 400.0 / C_AIR
+    # Every surface point moves 0.6 m closer or further, so the relative
+    # phase is k times that path, within the face's own extent.
+    assert np.angle(pair[0] / pair[1]) == pytest.approx(
+        np.angle(np.exp(1j * k * 0.6)), abs=2.0e-2)
+    assert abs(pair[0]) != pytest.approx(abs(pair[1]))
+
+
+def test_an_unposed_face_keeps_the_origin_microphone():
+    face = faces.panel((0.20, 0.15, 0.004), (1, 1), "supported")
+    assert not face.posed
+    assert faces.aperture(face, [((1, 1), 400.0, 0.02)])._flat
+
+
 def _faces_of(monkeypatch, material, geom):
     """Every panel face the body compiler builds, in order."""
     from sensetwin.sensors.audio.pbr_engine.physics.body import (
@@ -198,7 +220,9 @@ def _faces_of(monkeypatch, material, geom):
     seen = []
 
     def _spy(module):
-        original = module.panel
+        original = getattr(module, "panel", None)
+        if original is None:
+            return
 
         def spy(*args, **kwargs):
             face = original(*args, **kwargs)

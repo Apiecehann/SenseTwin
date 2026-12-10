@@ -33,7 +33,7 @@ flowchart TD
 | `sided_kernel.py` | A thin face's second side: its thickness and the environment behind it (`free`, `blocked`, `cavity`), the side weights the aperture sums, and the direction sets the radiated power averages over. |
 | `apertures.py` | The one aperture builder per face kind; it turns a face and its modal rows into the surface the gain stage integrates. |
 | `face_value.py` | The face shape at a contact, including the finite-contact patch average; the pickup and the aperture read the same shape. |
-| `faces.py` | The radiating-face vocabulary: a face's kind, geometry, receiver, mode index and optional second side, and the one surface both compilers describe. |
+| `faces.py` | The radiating-face vocabulary: a face's kind, geometry, place and normal, receiver, mode index and optional second side, and the one surface both compilers describe. |
 | `assumption_audit.py` | The one radiation assumption (A1), its allowed inputs, the removed second assumptions and the phase-free statistical-source registry. |
 | `contact.py` | The pair-level contact law: Hertz coefficient, Hunt–Crossley coefficient and elastic contact time for two materials and bodies. |
 | `modal/` | Kirchhoff plate and shell eigenmodes, the mode-shape vocabulary in `shapes.py` that both compilers radiate (panel, beam, disk, one-dimensional cosine, shell lobe), the Ritz wall and orthotropic rail models, rail aperture radiation and support coupling, plus the weighted quadrature helper. |

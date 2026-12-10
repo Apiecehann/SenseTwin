@@ -39,6 +39,7 @@ def _panel(face, rows):
         lambda points, m, n: plate_shape(
             face.dims, clamped, points, m, n),
         receiver=face.receiver, sides=sides_for(face.back),
+        position=face.position, normal=face.normal,
     )
 
 
@@ -267,6 +268,9 @@ _BUILDERS = {
 _SIDED_KINDS = frozenset(
     {"panel", "block", "cosine_tread", "piston", "tilt"}
 )
+# The face kinds that state where they sit. A single-face object has no use
+# for a pose, so only a panel carries one until a surface kind needs it.
+_POSED_KINDS = frozenset({"panel"})
 
 
 def aperture(face, rows):
@@ -277,6 +281,8 @@ def aperture(face, rows):
     """
     if face.back is not None and face.kind not in _SIDED_KINDS:
         raise ValueError(f"face kind {face.kind!r} has no second side")
+    if face.posed and face.kind not in _POSED_KINDS:
+        raise ValueError(f"face kind {face.kind!r} states no pose")
     return _BUILDERS[face.kind](face, tuple(rows))
 
 
