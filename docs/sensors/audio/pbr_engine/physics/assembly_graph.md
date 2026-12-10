@@ -116,7 +116,7 @@ flowchart LR
   COORD --> MAT["K stays block diagonal<br/>M gains the coupling"]
 ```
 
-Two limits belong to this coordinate rather than to the junction vocabulary. It is stated for a rectangular plate's `line` ports: a `point` port on the rim has no interface extent of its own, so it stays a node, and the circular planform models axisymmetric modes only, for which a uniform ring motion is a rigid heave of the floor rather than a settlement. A binding that needs either — the vessel's floor ring, a rim strike — still has to state the interface shape the element should move.
+Two limits belong to this coordinate rather than to the junction vocabulary. It is stated for a rectangular plate's `line` ports: a `point` port on the rim has no interface extent of its own, so it stays a node, and the circular planform models axisymmetric modes only, for which a uniform ring motion is a rigid heave of the floor rather than a settlement. A binding that needs either — the vessel's floor ring, a rim strike — still has to state the interface shape the element should move. That is also the capability boundary: the coordinate states normal motion along a rectangular plate's boundary line and nothing else. It does not provide the non-axisymmetric edge waves (`cos n theta`) a circular floor would need, so the vessel's ring family stays unreachable; it states no point contact on an edge; and it says nothing about the corner compatibility a closed frame needs when all four of its edges move together.
 
 ## Junctions are constraints or energy blocks
 
