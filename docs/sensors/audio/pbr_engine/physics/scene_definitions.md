@@ -82,7 +82,7 @@ flowchart LR
   TOP -.->|"point"| CONTACT["contact port"]
 ```
 
-No panel is privileged. The lid is a panel like the four walls and the bottom, and the perimeter frame exists only as the boundary condition of the simply supported plate basis, not as a member of its own. The cavity junction resolves one lumped cavity mode, not the higher axial or three-dimensional cavity modes.
+No panel is privileged. The lid is a panel like the four walls and the bottom, and the perimeter frame exists only as the boundary condition of the simply supported plate basis, not as a member of its own. Each panel states the box's own cavity behind it, so its outer side is the one that radiates, and a stated panel mass is the stock all six are cut from. The cavity junction resolves one lumped cavity mode, not the higher axial or three-dimensional cavity modes.
 
 The family has not moved, and what stands in the way is the calibration rather than the template. `_add_hollow_box` states eleven rows: the top panel's bending orders, one sealed-lid/cavity pair, and two frame rows. The scene states thirty-six coordinates, six per panel, and names the panel each one belongs to. Two things are therefore missing in the body: a row formula for the five panels the family never enumerated, and a pairing that can tell `bottom:plate_11` from `top:plate_11`. The scene already carries the element of every mode, so a calibration written against element identity can pair them; pairing by label and nearest frequency cannot.
 

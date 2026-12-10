@@ -32,6 +32,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
     _plate_f,
     _plate_modal_mass,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.sided_kernel import CAVITY
 from sensetwin.sensors.audio.pbr_engine.render.rigid.pulse import (
     RigidPulseMixin,
 )
@@ -189,6 +190,23 @@ def test_box_scene_has_one_contact_port_per_top_point():
     assert spec.contact_ports == ("top.p0", "top.p1")
     compiled = compile_assembly(spec)
     assert compiled.bank.per_event_pickup_gains.shape[0] == 2
+
+
+def test_every_box_panel_states_the_cavity_behind_it():
+    for element in box_scene().elements:
+        assert element.environment == CAVITY, element.id
+        component = build_component(element)
+        assert all(face.back is not None for face in component.faces), element.id
+
+
+def test_a_stated_panel_mass_sets_every_panel():
+    stock = 0.052
+    compiled = compile_assembly(box_scene(panel_mass_kg=stock))
+    labels = compiled.bank.labels
+    modal = compiled.mode_mass_kg
+    for panel in ("top", "bottom", "left", "right", "front", "back"):
+        index = labels.index(f"{panel}:plate_11")
+        assert modal[index] == pytest.approx(stock, rel=1.0e-12), panel
 
 
 def _cube_geometry(side: float, thickness: float):

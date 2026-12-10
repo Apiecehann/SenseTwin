@@ -160,6 +160,7 @@ def build_box(context: BodyContext) -> AssemblySpec:
         dims_m=context.geom.dims_m,
         thickness_m=_thickness(context.geom),
         points=context.points,
+        panel_mass_kg=context.geom.modal_mass_kg,
     )
 
 

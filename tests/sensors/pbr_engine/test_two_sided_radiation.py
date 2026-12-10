@@ -213,18 +213,28 @@ def _faces_of(monkeypatch, material, geom):
     return seen
 
 
-def test_a_box_panel_states_the_cavity_behind_it(monkeypatch):
+def test_a_box_panel_states_the_cavity_behind_it():
+    """The scene states the box's own cavity as the back of every panel."""
     from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
         resolve_si_material,
     )
     from sensetwin.sensors.audio.pbr_engine.physics.bodies import (
         BodyGeometrySpec,
     )
+    from sensetwin.sensors.audio.pbr_engine.physics.graph import (
+        compile_assembly,
+    )
+    from sensetwin.sensors.audio.pbr_engine.physics.graph import body_scene
 
     material = resolve_si_material("hardwood")
     geom = BodyGeometrySpec(material.name, "closed_hollow_box", 0.4,
                             (0.20, 0.15, 0.10), 0.006, "free")
-    faces_built = _faces_of(monkeypatch, material, geom)
+    context = body_scene.BodyContext(
+        geom=geom, mat=material,
+        points=body_scene.contact_points(geom, None))
+    spec = body_scene.body_spec(context)
+    assert all(element.environment == CAVITY for element in spec.elements)
+    faces_built = compile_assembly(spec).mode_faces
     assert faces_built
     assert all(face.back is not None for face in faces_built)
     assert {face.back.environment for face in faces_built} == {CAVITY}
