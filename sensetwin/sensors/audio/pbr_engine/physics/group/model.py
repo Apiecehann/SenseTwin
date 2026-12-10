@@ -1,8 +1,11 @@
-"""Group vocabulary: one member, and the pose that places it.
+"""Group vocabulary: a member, its pose, and the contact set around it.
 
-A group is several objects solved together. This module owns the two records
-that statement needs before any contact is built: the pose that places a
-member in the group frame, and the member itself. It carries no physics.
+A group is several objects solved together. This module owns the records
+that statement needs before any mode is solved: the pose that places a
+member in the group frame, the member itself, a load declared at its
+boundary, one sustained contact with the load its pre-solve found, and the
+contact set that groups several members. It carries no physics beyond
+weighing a member and placing a point.
 """
 from __future__ import annotations
 
@@ -11,6 +14,7 @@ from dataclasses import dataclass, field
 
 from ...core.constants import STANDARD_GRAVITY
 from ..graph.spec import AssemblySpec
+from .statics import AppliedLoad
 
 Point = tuple[float, float, float]
 Rotation = tuple[Point, Point, Point]
@@ -97,9 +101,62 @@ class BoundaryLoad:
         _check_point(self.force_n, "boundary load force")
 
 
+@dataclass(frozen=True)
+class GroupContact:
+    """One sustained contact, with the load its pre-solve found.
+
+    The load is the normal force the contact carries and the radius is the
+    pair curvature its two faces state. Together they linearize the contact
+    into the junction that changes the group's modes.
+    """
+
+    port_a: str
+    port_b: str
+    position_m: Point
+    load_n: float
+    radius_m: float
+
+    def __post_init__(self) -> None:
+        _check_id(self.port_a)
+        _check_id(self.port_b)
+        _check_point(self.position_m, "contact position")
+        _check_positive(self.load_n, "contact load")
+        _check_positive(self.radius_m, "contact radius")
+
+
+@dataclass(frozen=True)
+class Group:
+    """One contact set: its members, the contacts between them, its loads.
+
+    ``sliding`` records that the pre-solve's friction budget was outrun, so
+    the group states that it does not hold instead of pretending it does.
+    """
+
+    id: str
+    members: tuple[GroupObject, ...]
+    contacts: tuple[GroupContact, ...] = ()
+    loads: tuple[AppliedLoad, ...] = ()
+    sliding: bool = False
+
+    def __post_init__(self) -> None:
+        _check_id(self.id)
+        if not self.members:
+            raise GroupObjectError("A group needs at least one member")
+        names = [member.id for member in self.members]
+        if len(set(names)) != len(names):
+            raise GroupObjectError("A group's members need unique ids")
+
+
+def _check_positive(value: float, where: str) -> None:
+    if not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise GroupObjectError(f"A {where} must be a finite number")
+    if value <= 0.0:
+        raise GroupObjectError(f"A {where} must be positive")
+
+
 def _check_id(value: str) -> None:
     if not isinstance(value, str) or not value:
-        raise GroupObjectError("Every group member needs a non-empty id")
+        raise GroupObjectError("An id must be a non-empty string")
 
 
 def _check_mass(value: float) -> None:

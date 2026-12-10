@@ -1,6 +1,28 @@
 """Contact groups: several objects solved together."""
-from .model import BoundaryLoad, GroupObject, GroupObjectError, ObjectPose
+from .components import (
+    ContactComponent,
+    components,
+    local_ref,
+    object_of,
+    shared_members,
+)
+from .compose import ContactPair, boundary_load, compose_group, contacts
+from .model import (
+    BoundaryLoad,
+    Group,
+    GroupContact,
+    GroupObject,
+    GroupObjectError,
+    ObjectPose,
+)
 from .namespace import merge, namespaced
+from .plan import (
+    CompiledGroup,
+    CompiledGroupPlan,
+    GroupDiagnostics,
+    compile_group_plan,
+)
+from .routing import RoutedStrike, route_strikes, strike_record
 from .statics import (
     AppliedLoad,
     BodyLoad,
@@ -15,14 +37,32 @@ __all__ = [
     "AppliedLoad",
     "BodyLoad",
     "BoundaryLoad",
+    "CompiledGroup",
+    "CompiledGroupPlan",
+    "ContactComponent",
     "ContactLoad",
+    "ContactPair",
     "ContactPoint",
+    "Group",
+    "GroupContact",
+    "GroupDiagnostics",
     "GroupObject",
     "GroupObjectError",
     "GroupStaticsError",
     "ObjectPose",
+    "RoutedStrike",
     "StaticSolution",
+    "boundary_load",
+    "compile_group_plan",
+    "components",
+    "compose_group",
+    "contacts",
+    "local_ref",
     "merge",
     "namespaced",
+    "object_of",
+    "route_strikes",
+    "shared_members",
     "solve_statics",
+    "strike_record",
 ]

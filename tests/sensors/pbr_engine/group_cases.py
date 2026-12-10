@@ -1,0 +1,143 @@
+"""Authored scenes and members shared by the contact-group tests.
+
+The scenes are deliberately small: a plate with one or more point support
+ports and a solid block with two, so a chain can use a distinct port at each
+end. Every point port states a curvature radius, because a group refuses a
+contact whose two faces state none.
+"""
+from __future__ import annotations
+
+from sensetwin.sensors.audio.pbr_engine.core.contact_record import (
+    ContactRecord,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.graph import (
+    AssemblySpec,
+    ElementSpec,
+    PortSpec,
+    flat_plate_scene,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.group import (
+    GroupObject,
+    ObjectPose,
+)
+
+RADIUS_M = 0.01
+MASS_KG = 0.2
+_DIMS = (0.4, 0.3, 0.005)
+
+
+def plate_scene(points=((0.0, 0.0, 0.0),), dims=_DIMS):
+    """A free plate whose top face opens one point port per entry."""
+    ports = tuple(
+        PortSpec(f"p{index}", "point", position=point, radius_m=RADIUS_M)
+        for index, point in enumerate(points)
+    )
+    element = ElementSpec(
+        "plate", "plate", "hardwood", dims, boundary="free",
+        thickness_m=dims[2], ports=ports,
+    )
+    refs = tuple(f"plate.{port.id}" for port in ports)
+    return AssemblySpec(
+        (element,), (), contact_ports=refs, support_ports=refs,
+    )
+
+
+def port_scene(radius_m=RADIUS_M, support=True):
+    """One free plate with a single point port, sized or flat at will."""
+    port = PortSpec("p0", "point", radius_m=radius_m)
+    element = ElementSpec(
+        "plate", "plate", "hardwood", _DIMS, boundary="free",
+        thickness_m=_DIMS[2], ports=(port,),
+    )
+    refs = ("plate.p0",) if support else ()
+    return AssemblySpec(
+        (element,), (), contact_ports=("plate.p0",), support_ports=refs,
+    )
+
+
+def block_scene(dims=(0.1, 0.08, 0.04), material="hardwood"):
+    """A solid block with a port at each end, so a chain can bind both."""
+    ports = tuple(
+        PortSpec(f"p{index}", "point", radius_m=RADIUS_M)
+        for index in range(2)
+    )
+    element = ElementSpec(
+        "block", "solid", material, dims, boundary="free",
+        ports=ports, max_modes=6,
+    )
+    refs = tuple(f"block.{port.id}" for port in ports)
+    return AssemblySpec(
+        (element,), (), contact_ports=refs, support_ports=refs,
+    )
+
+
+def member(object_id, scene=None, mass_kg=MASS_KG, position=(0.0, 0.0, 0.0)):
+    return GroupObject(
+        object_id, scene or block_scene(), mass_kg=mass_kg,
+        pose=ObjectPose(position=position),
+    )
+
+
+def hold(support, ported, time_s=0.0, duration_s=0.5):
+    return ContactRecord.sustained(
+        time_s, duration_s, 1.0, port_a=support, port_b=ported,
+    )
+
+
+def strike(port_a, port_b, time_s=0.01):
+    return ContactRecord(
+        time_s=time_s, port_a=port_a, port_b=port_b,
+        normal=(0.0, 0.0, -1.0),
+    )
+
+
+def chain_objects():
+    return (member("A"), member("B"), member("C"))
+
+
+def chain_holds():
+    return (
+        hold("B.block.p0", "A.block.p0"),
+        hold("C.block.p0", "B.block.p1"),
+    )
+
+
+def bench_objects():
+    """One bench with two ports and a block resting on each."""
+    return (
+        member("bench", plate_scene(points=((0.0, 0.0, 0.0),
+                                            (0.1, 0.0, 0.0)))),
+        member("A"),
+        member("B"),
+    )
+
+
+def bench_holds():
+    return (
+        hold("bench.plate.p0", "A.block.p0"),
+        hold("bench.plate.p1", "B.block.p0"),
+    )
+
+
+def split_objects():
+    """Two disconnected bench-and-block pairs."""
+    return (
+        member("bench_a", plate_scene()),
+        member("A"),
+        member("bench_b", plate_scene()),
+        member("B"),
+    )
+
+
+def split_holds():
+    return (
+        hold("bench_a.plate.p0", "A.block.p0"),
+        hold("bench_b.plate.p0", "B.block.p0"),
+    )
+
+
+def silent_member(object_id="silent"):
+    scene = flat_plate_scene(
+        material="steel", dims_m=(0.05, 0.05, 0.03), thickness_m=0.03,
+    )
+    return GroupObject(object_id, scene, mass_kg=0.05)

@@ -36,11 +36,11 @@ flowchart LR
 
 ## A group is one contact set, assembled whole
 
-The sustained records of one interval form a graph on the objects they name. Each connected component is one group: its members, the contacts between them, and the boundary loads acting on them. Two objects that both rest on a bench but not on each other are two groups that share the bench.
+The sustained records of one interval form an undirected graph on the objects they name, and each connected component is one group: its members, the contacts between them and the boundary loads acting on them. A chain is one group, and two blocks resting on one table are one group too, with the table as a single member. A contact record's direction says which face an event drives; it does not decide which group a member joins.
 
 Every member contributes the elements of its own scene. Composition rewrites each element and port reference into the group's namespace — object, then element, then port — so a port name is unique across objects and a contact can name its two ends without a lookup table. A duplicate object id, a repeated port reference, a reference to a port the scene does not declare, and a contact that names a port the scene has not opened for binding are all rejected, never resolved by nearest match.
 
-A scene states its support ports in its own frame: the places where another object may meet it. The group places every member at its pose before it pairs those ports, and a member with no pose sits at the identity. A scene that declares no support port cannot be bound to anything: it stays a single-object group instead of having a contact point guessed for it. The telemetry adapter gives its members the identity pose, because a telemetry observation states no relative placement, while an authored group states one. A single object with no contact is therefore the degenerate group, and it is what `assembly_impact` renders today.
+A scene states its support ports in its own frame: the places where another object may meet it. The group places every member at its pose before it pairs those ports, and a member with no pose sits at the identity. A contact point is the ported member's face, and its curvature radius is the series combination of the radii the two support ports state: a flat port contributes none, and a pair that states no radius is rejected rather than given a guessed contact size. A scene that declares no support port cannot be bound to anything: it stays a single-object group instead of having a contact point guessed for it. The telemetry adapter gives its members the identity pose, because a telemetry observation states no relative placement, while an authored group states one. A single object with no contact is therefore the degenerate group, and it is what `assembly_impact` renders today.
 
 Inside a group, a member's own supports stay supports, a sustained contact between two members becomes a `contact` junction linearized at the pre-solved load, and a member resting on a body that is only a kinematic obstacle becomes a `support` junction with the same contact profile. One group produces one assembly, one bank, and one entry in the spec-keyed cache. Time is not part of that key: the members, their poses, the contact set and the solved pre-loads decide it, so an interval that keeps its contact set compiles once and the number of eigensolves is bounded by the number of distinct contact sets rather than by the number of events.
 
@@ -93,13 +93,13 @@ A port row is one-ended: it answers a force on one face with that face's motion.
 
 A strike whose two ports belong to different groups is the other case: each side is driven in its own group with its own sign, and both pressures come from the same event, so they stay coherent at the receiver. A record that names one port only has no internal pair, and the group path rejects it for an internal strike rather than inventing the far end. The legacy single-ended path keeps today's behaviour for as long as it exists.
 
-## Shared members render once
+## A member belongs to one group per interval
 
-A member belongs to more than one group when the interval's contacts do not connect it to everything it touches: two blocks resting on the same bench are two groups, and the bench is a member of both. That surface must render once, so one group owns it. The owner is explicit; the default is the first group by id.
+A group is a connected component, so a member belongs to exactly one group in an interval. Two blocks resting on the same bench are one group, the bench is one member of it, and the bench's surface is rendered once because it exists once. There is no member to fold at one instant.
 
-The owner keeps the member's rows and is the one driven. Every other group's rows for that member are converted into the owner's convention by the ratio of their `gain/mass` values, added to the owner's rows and then zeroed. A ratio that is not real means the two banks describe different surfaces, which is an error rather than a phase a pickup could carry. This is the same algebra as the two-bank bench fold, stated for one member instead of for the table by name.
+A member that moves between contact sets over time is the group switch, not a shared member: each interval's contacts compile their own group, and no state crosses between them.
 
-Members that are shared across time rather than at one instant — an object put down and later picked up — are not folded. They are the group switch.
+The old two-bank plan needed a numeric bench fold because its skeleton forced two banks, one per body, even when both rested on the same table. The group model does not: the table is in the one group its contacts connect, so its modes and its surface occur once. The fold's purpose — the table renders once — is met directly, and the `gain/mass` conversion goes with the skeleton it belonged to.
 
 ## A group switch is a stated approximation
 

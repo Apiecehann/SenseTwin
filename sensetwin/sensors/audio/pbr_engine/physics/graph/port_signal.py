@@ -6,8 +6,11 @@ that comparison: a contact along the port's outward normal pulls, and one
 against it presses. Both are drivable; a contact that is not normal to the
 declared face is not, because a face port has no tangential channel.
 
-The row lookup is the same one the assembly renderer uses, so a record and a
-hand-written port reference cannot disagree about which row they mean.
+A contact whose two faces are in one assembly is a relative drive: both
+rows apply, the ported face with its sign and the reaction face with the
+opposite one. The row lookup is the same one the assembly renderer uses, so
+a record and a hand-written port reference cannot disagree about which row
+they mean.
 """
 from __future__ import annotations
 
@@ -63,3 +66,39 @@ def contact_row(compiled: CompiledAssembly,
             f"Contact on port {record.port_b!r} states no direction"
         )
     return row, _drive_sign(record.normal, _port(compiled, record.port_b))
+
+
+def drive_row(compiled: CompiledAssembly, record: ContactRecord,
+              ref: str) -> tuple[int, float]:
+    """One face of a contact: its bank row and its signed drive.
+
+    A contact presses the ported body (``port_b``) and its reaction presses
+    the other face (``port_a``), so the ported face keeps the sign its
+    normal gives and the reaction face takes the opposite one. Both faces
+    then add up to the relative drive a contact inside one assembly applies.
+    """
+    if record.normal is None:
+        raise AssemblySpecError(f"Contact on {ref!r} states no direction")
+    row = compiled.port_rows.get(ref)
+    if row is None:
+        raise AssemblySpecError(f"Unknown assembly contact port {ref!r}")
+    sign = _drive_sign(record.normal, _port(compiled, ref))
+    return row, sign if ref == record.port_b else -sign
+
+
+def pair_rows(compiled: CompiledAssembly,
+              record: ContactRecord) -> tuple[tuple[int, float], ...]:
+    """The two drives an internal contact applies to one assembly.
+
+    The pair is the reaction of the two rows: the ported face's drive plus
+    the opposite face's drive. Driving one side alone would drop the
+    reaction and load the group with a one-sided force.
+    """
+    if not record.port_a or not record.port_b:
+        raise AssemblySpecError(
+            "An internal contact needs both of its ports"
+        )
+    return (
+        drive_row(compiled, record, record.port_a),
+        drive_row(compiled, record, record.port_b),
+    )
