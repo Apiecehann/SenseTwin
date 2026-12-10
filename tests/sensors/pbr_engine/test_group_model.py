@@ -18,7 +18,8 @@ def _quarter_turn():
 
 
 def _plate_member(object_id="cup", pose=None):
-    return GroupObject(object_id, flat_plate_scene(), pose or ObjectPose())
+    return GroupObject(object_id, flat_plate_scene(), mass_kg=0.1,
+                       pose=pose or ObjectPose())
 
 
 def test_an_unstated_pose_is_the_identity():
@@ -74,7 +75,22 @@ def test_a_member_needs_an_id():
 
 def test_a_member_needs_a_scene_spec():
     with pytest.raises(GroupObjectError):
-        GroupObject("cup", object())  # type: ignore[arg-type]
+        GroupObject("cup", object(), mass_kg=0.1)  # type: ignore[arg-type]
+
+
+def test_a_member_needs_a_positive_mass():
+    with pytest.raises(GroupObjectError):
+        GroupObject("cup", flat_plate_scene(), mass_kg=0.0)
+
+
+def test_a_member_weighs_its_own_mass():
+    assert _plate_member().weight_n == pytest.approx(0.1 * 9.81)
+
+
+def test_a_member_centre_moves_with_its_pose():
+    member = GroupObject("cup", flat_plate_scene(), mass_kg=0.1,
+                         pose=ObjectPose(position=(0.0, 0.0, 0.05)))
+    assert member.centre_in_group() == (0.0, 0.0, 0.05)
 
 
 def test_a_pose_is_hashable_so_a_group_can_be_a_cache_key():

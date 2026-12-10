@@ -100,16 +100,21 @@ def _check_fluid(junction: JunctionSpec, refs: dict[str, str]) -> None:
     _check_fluid_ports(junction, refs)
 
 
-def _check_support(junction: JunctionSpec, refs: dict[str, str]) -> None:
-    _check_port_count(junction, 1, "support")
+def _check_profile_or_values(junction: JunctionSpec) -> None:
+    """A contact or a support states a profile, or explicit values."""
     stiffness = junction.stiffness_n_m or 0.0
     damping = junction.damping_ns_m or 0.0
     _check_positive_pair(junction, stiffness, damping)
-    if stiffness == 0.0 and damping == 0.0:
+    if junction.contact_profile is None and not (stiffness or damping):
         raise AssemblySpecError(
-            f"junction {junction.id!r}: support needs positive stiffness "
-            "or damping"
+            f"junction {junction.id!r}: {junction.kind} needs a profile or "
+            "explicit stiffness/damping"
         )
+
+
+def _check_support(junction: JunctionSpec, refs: dict[str, str]) -> None:
+    _check_port_count(junction, 1, "support")
+    _check_profile_or_values(junction)
 
 
 def _check_line_support(junction: JunctionSpec,
@@ -129,22 +134,9 @@ def _check_line_support(junction: JunctionSpec,
         )
 
 
-def _check_contact_values(junction: JunctionSpec) -> tuple[float, float]:
-    stiffness = junction.stiffness_n_m
-    damping = junction.damping_ns_m
-    if stiffness is not None or damping is not None:
-        _check_positive_pair(junction, stiffness or 0.0, damping or 0.0)
-    return stiffness or 0.0, damping or 0.0
-
-
 def _check_contact(junction: JunctionSpec, refs: dict[str, str]) -> None:
     _check_port_count(junction, 2, "contact")
-    stiffness, damping = _check_contact_values(junction)
-    if junction.contact_profile is None and not (stiffness or damping):
-        raise AssemblySpecError(
-            f"junction {junction.id!r}: contact needs a profile or "
-            "explicit stiffness/damping"
-        )
+    _check_profile_or_values(junction)
 
 
 _JUNCTION_CHECKS = {
@@ -167,10 +159,10 @@ def validate_junction(junction: JunctionSpec,
             f"junction {junction.id!r}: unknown kind {junction.kind!r}"
         )
     if (junction.contact_profile is not None
-            and junction.kind != "contact"):
+            and junction.kind not in {"contact", "support"}):
         raise AssemblySpecError(
-            f"junction {junction.id!r}: only a contact takes a contact "
-            "profile"
+            f"junction {junction.id!r}: only a contact or a support takes a "
+            "contact profile"
         )
     if ((junction.line_stiffness_n_m2 is not None
          or junction.line_damping_ns_m2 is not None)

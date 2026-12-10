@@ -287,4 +287,25 @@ C=\sum_j\frac{\psi_j^2}{(2\pi f_j)^2+(2\pi/\tau)^2}.
 
 The modes are the assembled ones, so the panels' coupling through the cavity is included rather than assumed. The same rule holds for any body whose scene states the contact as a plate point port; a body whose scene states none falls back to the local model above, or to no series compliance when it has no local model either. This compliance is added in series with the Hertz contact in the impact compiler.
 
+## Static pre-solve
+
+A contact's tangent stiffness follows from the load it carries, and that load is not the collision. The two force histories are separate inputs:
+
+| | Collision force | Static load |
+|---|---|---|
+| Source | impulse divided by duration | the balance of the members' weights and the declared boundary loads |
+| Duration | a few milliseconds | the whole sustained contact |
+| Used for | the contact law and the pulse shape of the strike | the linearized stiffness of the sustained contact, and therefore the modes |
+| Magnitude | tens of times the weight | the weight |
+
+Hertz gives \(k\propto N^{1/3}\), so substituting a collision's average force for the static load would raise the stiffness severalfold and the modes with them, by more than 60 percent. The pre-solve therefore reads weights and declared loads only, and never an impulse.
+
+The normal loads come from one rigid settling plane over the contact points. With \(w\) the heave and \(\theta_x,\theta_y\) the two tilts, and with \((c_x,c_y)\) the point the resultant load acts through,
+
+\[
+N_i = w + \theta_x (y_i-c_y) - \theta_y (x_i-c_x),
+\]
+
+and the three equations \(\sum_i N_i = W\), \(\sum_i N_i (y_i-c_y) = 0\) and \(\sum_i N_i (x_i-c_x) = 0\) fix the three unknowns. One contact point, a symmetric set and an eccentric load all follow from the same three equations: the first gives \(N=W\), the second \(N_i=W/n\), and the third puts more load on the corner nearer the resultant. A contact the solve would have to pull is dropped and the system solved once more; one that still pulls is reported as not supporting, never given a pre-load of zero. Tangential load is compared with \(\mu W\) once: a group whose horizontal load outruns its friction budget is reported as sliding, and its contacts are not linearized as static friction.
+
 

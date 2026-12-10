@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from ...core.constants import STANDARD_GRAVITY
 from ..graph.spec import AssemblySpec
 
 Point = tuple[float, float, float]
@@ -50,21 +51,62 @@ class ObjectPose:
 
 @dataclass(frozen=True)
 class GroupObject:
-    """One member: its identity, its scene and its place in the group."""
+    """One member: its identity, its scene, its mass and its place.
+
+    The mass is what the pre-solve weighs; the centre is where that weight
+    acts in the member's own frame, and the pose moves it into the group.
+    """
 
     id: str
     spec: AssemblySpec
+    mass_kg: float
     pose: ObjectPose = field(default_factory=ObjectPose)
+    center_m: Point = (0.0, 0.0, 0.0)
 
     def __post_init__(self) -> None:
         _check_id(self.id)
         if not isinstance(self.spec, AssemblySpec):
             raise GroupObjectError("A group member needs an assembly spec")
+        _check_mass(self.mass_kg)
+        _check_point(self.center_m, "member centre of mass")
+
+    @property
+    def weight_n(self) -> float:
+        """The member's weight, as the pre-solve weighs it."""
+        return self.mass_kg * STANDARD_GRAVITY
+
+    def centre_in_group(self) -> Point:
+        """The member's centre of mass in the group frame."""
+        return self.pose.apply(self.center_m)
+
+
+@dataclass(frozen=True)
+class BoundaryLoad:
+    """A declared force on one member port, in the group frame.
+
+    A gripper, a rope or a spring is an input to the pre-solve, never an
+    unknown: the contact reactions are what the solve finds.
+    """
+
+    port: str
+    force_n: Point
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.port, str) or not self.port:
+            raise GroupObjectError("A boundary load needs a port")
+        _check_point(self.force_n, "boundary load force")
 
 
 def _check_id(value: str) -> None:
     if not isinstance(value, str) or not value:
         raise GroupObjectError("Every group member needs a non-empty id")
+
+
+def _check_mass(value: float) -> None:
+    if not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise GroupObjectError("A group member needs a finite mass")
+    if value <= 0.0:
+        raise GroupObjectError("A group member needs a positive mass")
 
 
 def _check_point(point, where: str) -> None:

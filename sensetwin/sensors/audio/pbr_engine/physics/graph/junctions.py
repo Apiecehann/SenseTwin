@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ...core.constants import C_AIR, RHO_AIR
-from .contact_profile import ContactProfile
+from .contact_linear import contact_values, support_values
 from .model import ComponentModel
 from .spec import AssemblySpec, ElementSpec, JunctionSpec, split_port_ref
 
@@ -131,11 +131,12 @@ def _support(junction: JunctionSpec,
              context: JunctionContext) -> JunctionMatrices:
     mapping = _global_map(junction.ports[0], context)
     product = mapping @ mapping.T
+    stiffness, damping = support_values(junction, context)
     out = _empty(context.size)
-    if junction.stiffness_n_m:
-        out.K = junction.stiffness_n_m * product
-    if junction.damping_ns_m:
-        out.D = junction.damping_ns_m * product
+    if stiffness:
+        out.K = stiffness * product
+    if damping:
+        out.D = damping * product
     return out
 
 
@@ -168,75 +169,13 @@ def _line_support(junction: JunctionSpec,
     return out
 
 
-def _series_modulus(context: JunctionContext,
-                    junction: JunctionSpec) -> float:
-    inverse = 0.0
-    for ref in junction.ports:
-        element_id, _ = split_port_ref(ref)
-        material = context.components[element_id].material
-        if material is None:
-            raise ValueError(
-                f"junction {junction.id!r}: contact needs a solid element"
-            )
-        inverse += (1.0 - material.poisson ** 2) / material.contact_modulus_pa
-    return 1.0 / inverse
-
-
-def _contact_stiffness(profile: ContactProfile,
-                       context: JunctionContext,
-                       junction: JunctionSpec) -> float:
-    modulus = (profile.effective_modulus_pa
-               or _series_modulus(context, junction))
-    hertz = 4.0 / 3.0 * modulus * np.sqrt(profile.radius_m)
-    indentation = (profile.load_n / hertz) ** (2.0 / 3.0)
-    return 1.5 * hertz * np.sqrt(indentation)
-
-
-def _contact_mass(context: JunctionContext,
-                  junction: JunctionSpec) -> float:
-    masses = [
-        context.components[split_port_ref(ref)[0]].total_mass_kg
-        for ref in junction.ports
-    ]
-    return masses[0] * masses[1] / (masses[0] + masses[1])
-
-
-def _profile_stiffness(junction: JunctionSpec, context: JunctionContext,
-                       profile: ContactProfile) -> float:
-    if junction.stiffness_n_m is not None:
-        return junction.stiffness_n_m
-    return _contact_stiffness(profile, context, junction)
-
-
-def _profile_damping(junction: JunctionSpec, context: JunctionContext,
-                     profile: ContactProfile, stiffness: float) -> float:
-    if junction.damping_ns_m is not None:
-        return junction.damping_ns_m
-    return (2.0 * profile.damping_ratio
-            * np.sqrt(stiffness * _contact_mass(context, junction)))
-
-
-def _contact_values(junction: JunctionSpec,
-                    context: JunctionContext) -> tuple[float, float]:
-    profile = junction.contact_profile
-    if profile is None:
-        if junction.stiffness_n_m is None:
-            raise ValueError(
-                f"junction {junction.id!r}: contact needs a stiffness"
-            )
-        return junction.stiffness_n_m, junction.damping_ns_m or 0.0
-    stiffness = _profile_stiffness(junction, context, profile)
-    damping = _profile_damping(junction, context, profile, stiffness)
-    return stiffness, damping
-
-
 def _contact(junction: JunctionSpec,
              context: JunctionContext) -> JunctionMatrices:
     maps = [_global_map(ref, context) for ref in junction.ports]
     _require_channels(junction, maps)
     direction = maps[0] - maps[1]
     product = direction @ direction.T
-    stiffness, damping = _contact_values(junction, context)
+    stiffness, damping = contact_values(junction, context)
     out = _empty(context.size)
     if stiffness:
         out.K = stiffness * product

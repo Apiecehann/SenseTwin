@@ -252,13 +252,13 @@ def test_a_support_needs_stiffness_or_damping():
         )
 
 
-def test_a_contact_profile_is_rejected_on_a_support():
+def test_a_contact_profile_is_rejected_on_a_spring():
     base = flat_plate_scene(points=((0.0, 0.0, 0.0),))
     with pytest.raises(AssemblySpecError):
         AssemblySpec(
             base.elements,
             (JunctionSpec(
-                "leg", "support", ("plate.p0",),
+                "leg", "spring", ("plate.p0", "plate.p0"),
                 stiffness_n_m=1.0,
                 contact_profile=ContactProfile(load_n=1.0, radius_m=0.01),
             ),),
