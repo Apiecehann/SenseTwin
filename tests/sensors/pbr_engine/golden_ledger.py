@@ -11,23 +11,24 @@ from __future__ import annotations
 
 DEBT: dict[str, dict] = {
     "box_center": {
-        "peak_db": 6.62,
-        "rms_db": 5.68,
-        "centroid_hz": 573.6,
-        "max_abs_diff": 0.042613,
+        "peak_db": 6.63,
+        "rms_db": 5.70,
+        "centroid_hz": 574.0,
+        "max_abs_diff": 0.042681,
         "reason": (
             "the closed box is six panels sharing one cavity instead of one "
             "struck panel with a sealed-lid pair and two frame beams; all six "
-            "radiate, and the panel edges are held by the frame's boundary "
-            "condition rather than by a frame member"
+            "radiate, the enclosed air is no longer a source of its own "
+            "because its motion is the panels', and the panel edges are held "
+            "by the frame's boundary condition rather than by a frame member"
         ),
         "repay_in": "S2",
     },
     "box_edge": {
-        "peak_db": -12.82,
-        "rms_db": -12.68,
-        "centroid_hz": 605.1,
-        "max_abs_diff": 0.062808,
+        "peak_db": -12.81,
+        "rms_db": -12.65,
+        "centroid_hz": 605.4,
+        "max_abs_diff": 0.062810,
         "reason": (
             "an off-centre tap reaches the panels through the frame, which "
             "the assembly does not bind to the panel edges yet, so the six "

@@ -16,7 +16,6 @@ from sensetwin.sensors.audio.pbr_engine.physics.impact import (
 from sensetwin.sensors.audio.pbr_engine.core.contact_record import (
     ContactRecord,
 )
-from sensetwin.sensors.audio.pbr_engine.core.constants import RHO_AIR
 from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
     _block_frequencies,
 )
@@ -277,23 +276,19 @@ def _box_plan(panel_mass_kg):
         pair_contact_radius_m=.026)
 
 
-def test_box_ports_derive_from_the_panel_stock():
-    plan = _box_plan(.052)
-    bank = plan.body_b
-    ports = {p.frequency_hz: p for p in plan.contacts[0].volume_radiators}
-    assert ports
-    area = .20*.16/4
-    for frequency, port in ports.items():
-        i = int(np.argmin(np.abs(bank.frequency_hz - frequency)))
-        expected = (RHO_AIR*area*bank.per_event_pickup_gains[0, i]
-                    / (4*math.pi*bank.mass_kg[i]))
-        assert port.pressure_per_n == pytest.approx(expected)
-    # The authored panel stock is consumed: the same box answers differently.
+def test_the_authored_panel_stock_reaches_the_box_bank():
+    """A stated panel mass sets each panel's stiffness, not just a label.
+
+    The bank normalizes every mode to unit modal mass, so the authored stock
+    shows up where it is physical: the panels' frequencies, which follow
+    their stiffness at the stated mass, and the drive each one accepts.
+    """
+    stocked = _box_plan(.052).body_b
     plain = _box_plan(None).body_b
-    assert np.shape(plain.per_event_pickup_gains) == np.shape(
-        bank.per_event_pickup_gains)
-    assert not np.allclose(plain.per_event_pickup_gains,
-                           bank.per_event_pickup_gains)
+    assert np.array_equal(stocked.labels, plain.labels)
+    assert not np.allclose(stocked.frequency_hz, plain.frequency_hz)
+    assert not np.allclose(stocked.per_event_pickup_gains,
+                           plain.per_event_pickup_gains)
 
 
 def _backed_pad_plan():

@@ -77,7 +77,7 @@ A family whose surface is not a panel still names its face: a block's bending mo
 
 ## One free-field scale for volume and contact sources
 
-The box lid, pad, porous layer, elastomer skin and pore breath are volume sources rather than modal faces, so they state their own moving area and force transfer. They use the same one-metre free-field \(4\pi\) scale as the aperture. The bending-front pressure keeps its first-lobe geometric integral, which is a reduced description of the same outgoing wave rather than an independent level calibration.
+The pad, porous layer, elastomer skin and pore breath are volume sources rather than modal faces, so they state their own moving area and force transfer. They use the same one-metre free-field \(4\pi\) scale as the aperture. The bending-front pressure keeps its first-lobe geometric integral, which is a reduced description of the same outgoing wave rather than an independent level calibration.
 
 The solid angle is physical, not a per-path factor. \(4\pi\) is the full-space Green's function, the correct one for a free-standing surface; \(2\pi\) is the half-space form for a piston mounted in an infinite rigid baffle, which is exactly the `blocked` environment: the image doubles the front pressure. A free-field face therefore uses \(4\pi\), and its \(R_{\mathrm{rad}}\) is the power crossing the one-metre sphere of the same \(g\).
 
@@ -133,9 +133,11 @@ Every pressure that belongs to one source is added as a complex number. A magnit
 | Independent pore jets | power | `VolumeRadiator.puff_pa_per_n`, `math.hypot` |
 | Independent sliding mechanisms | power | `p_tang` and `p_norm`, which merge the edge and rolling paths |
 | An interface-coupling calibration | power | the slide plan's structural share |
-| A passivity bound | power | the box lid's Cauchy–Schwarz scale |
+| A passivity bound | power | the enclosure's work budget, `render/rigid/mixin.py` |
 
 The sliding texture and the pore jet are random processes: a roughness patch and a pore exhaust have no phase to carry, so their contributions are calibrated as powers at the same one-metre reference. A passivity bound is also phase-free by construction. Every other sum in the plan compilers is complex.
+
+A sealed cavity is not a source at all. Its air moves with the walls that enclose it, those walls carry the apertures, and the cavity already entered their modal mass and stiffness; a volume source for the air would emit the panels' own motion a second time. What the enclosure needs is the bound, not a source: the whole closed surface may not emit more than the strike's kinetic work, and `CompiledImpactPlan.enclosure_work_j` carries that credit per event. A scene states it by enclosing air at all — one element with a `cavity` environment — so the plan asks the compiled bank instead of recognising a body by name.
 
 ### The slide share uses the receiver's own aperture
 

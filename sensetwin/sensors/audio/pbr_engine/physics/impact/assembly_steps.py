@@ -44,7 +44,7 @@ def _event_radiation(state, law, m, v, dynamic, indentation, peak_force, patch, 
         # Footprint follows indentation geometry, not half-space force alone.
         acoustic_patch = min(patch, math.sqrt(radius*indentation)) if g.is_static and g.shape == "porous_mat" else patch
         other_mat = state.mat_b if mat is state.mat_a else state.mat_a
-        radiators.extend(_volume_radiators(mat, g, other, local_mass, bank, state.i, acoustic_patch, other_mat=other_mat))
+        radiators.extend(_volume_radiators(mat, g, other, local_mass, bank, acoustic_patch, other_mat=other_mat))
         front = _bending_front(state, mat, g, other, law, v, peak_force, patch)
         if front is not None:
             fronts.append(front)
