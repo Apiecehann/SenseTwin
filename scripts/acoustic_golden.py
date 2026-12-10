@@ -4,6 +4,12 @@
 Run this with the pinned acoustic environment:
     python scripts/acoustic_golden.py --update
     python scripts/acoustic_golden.py --check
+    python scripts/acoustic_golden.py --check-known
+
+``--check-known`` accepts the stage-1 debt recorded in
+``tests/sensors/pbr_engine/golden_ledger.py`` and nothing else; it never
+writes a baseline. ``--update`` is not used during the scene migration:
+``golden_v4`` remains the intended sound.
 """
 from __future__ import annotations
 
@@ -17,6 +23,7 @@ for entry in (ROOT, ROOT / "tests" / "sensors" / "pbr_engine"):
         sys.path.insert(0, str(entry))
 
 from fixtures import make_renderer  # noqa: E402
+from debt_metrics import assert_entry  # noqa: E402
 from golden import (  # noqa: E402
     GOLDEN_PATH,
     compare,
@@ -24,6 +31,29 @@ from golden import (  # noqa: E402
     render_canaries,
     save_golden,
 )
+from golden_ledger import DEBT  # noqa: E402
+
+
+def _check_known(actual, expected, meta) -> int:
+    """Accept only the deviations the stage-1 debt records."""
+    known = []
+    try:
+        for name in sorted(expected):
+            try:
+                compare({name: actual[name]}, {name: expected[name]})
+            except AssertionError:
+                if name not in DEBT:
+                    raise
+                assert_entry(name, actual[name], expected[name])
+                known.append(name)
+    except AssertionError as exc:
+        print(f"[GOLDEN DEBT MISMATCH] {exc}", file=sys.stderr)
+        return 1
+    print(
+        f"[GOLDEN KNOWN] {len(expected) - len(known)} unchanged, "
+        f"{len(known)} recorded debt: {', '.join(known) or 'none'}"
+    )
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -31,6 +61,7 @@ def main(argv: list[str] | None = None) -> int:
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--update", action="store_true")
     action.add_argument("--check", action="store_true")
+    action.add_argument("--check-known", action="store_true")
     parser.add_argument("--path", type=Path, default=GOLDEN_PATH)
     args = parser.parse_args(argv)
 
@@ -42,6 +73,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     expected, meta = load_golden(args.path)
+    if args.check_known:
+        return _check_known(actual, expected, meta)
     try:
         worst = compare(actual, expected)
     except AssertionError as exc:
