@@ -100,11 +100,27 @@ def build_porous(context: BodyContext) -> AssemblySpec:
     )
 
 
+def _drive_mass(context: BodyContext) -> float:
+    """The local mass a family refers its point drive to.
+
+    A body with a pressing partner states the partner's participating mass;
+    a free body refers the drive to its own mass. Both are the same rule the
+    body resonator's pickup uses, so the scene and the body agree.
+    """
+    load = context.contact_load
+    if not load:
+        return float(context.geom.mass_kg)
+    from ..modal.plate import _participating_mass
+
+    return float(_participating_mass(context.mat, context.geom, load[0]))
+
+
 def build_block(context: BodyContext) -> AssemblySpec:
     return solid_block_scene(
         material=context.mat,
         dims_m=context.geom.dims_m,
         points=context.points,
+        local_mass_kg=_drive_mass(context),
     )
 
 
@@ -113,6 +129,7 @@ def build_sphere(context: BodyContext) -> AssemblySpec:
         material=context.mat,
         radius_m=context.geom.dims_m[0],
         points=context.points,
+        local_mass_kg=_drive_mass(context),
     )
 
 
@@ -192,6 +209,8 @@ def build_bowl(context: BodyContext) -> AssemblySpec:
         thickness_m=gauge,
         boundary="clamped" if clamped else "free",
         points=context.points,
+        local_mass_kg=_drive_mass(context),
+        resolved_contact=context.resolved_contact,
     )
 
 

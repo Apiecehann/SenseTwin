@@ -12,6 +12,7 @@ from ..faces import aperture, cap
 from ..modal.plate import _plate_scale
 from ..modal.shell import _shell_modes
 from ..radiation import SurfaceAperture
+from .drive_calibration import mode_weights, point_coupling, point_maps
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -137,25 +138,24 @@ def build_cap(spec: ElementSpec) -> ComponentModel:
     resistance = _radiation(frequencies, masses, normal, area)
     count = min(spec.max_modes, frequencies.size)
     order = np.argsort(frequencies, kind="stable")[:count]
-    maps = {
-        port.id: _port_map(port, spec, masses)[order]
-        for port in spec.ports
-    }
+    kept_labels = tuple(labels[index] for index in order)
     radius, height, _ = spec.dims_m
     faces = tuple(
         cap(radius, height,
             (int(shapes[index][0]), int(shapes[index][1] == "axial_shell")))
         for index in order
     )
+    port_maps = _driven_maps(spec, faces, kept_labels, frequencies[order],
+                           masses[order])
     return ComponentModel(
         element_id=spec.id,
         kind="cap",
         M=np.eye(count),
         K=np.diag((2.0 * PI * frequencies[order]) ** 2),
         damping_eta=damping[order],
-        port_maps=maps,
+        port_maps=port_maps,
         radiation_resistance=resistance[order],
-        labels=tuple(labels[index] for index in order),
+        labels=kept_labels,
         material=mat,
         total_mass_kg=geom.mass_kg,
         aperture=_aperture(
@@ -165,3 +165,20 @@ def build_cap(spec: ElementSpec) -> ComponentModel:
         faces=faces,
         modal_mass_kg=tuple(masses[index] for index in order),
     )
+
+
+def _driven_maps(spec: ElementSpec, faces, labels, frequencies,
+                 masses) -> dict:
+    """Point rows as the family's pickup, ring rows as their own average."""
+    if spec.drive is None:
+        return {
+            port.id: _port_map(port, spec, masses) for port in spec.ports
+        }
+    weights = mode_weights(spec.drive, labels, faces, frequencies)
+    coupling = point_coupling(spec.drive, weights)
+    calibrated = point_maps(spec.ports, faces, coupling)
+    return {
+        port.id: (calibrated[port.id] if port.kind == "point"
+                  else _port_map(port, spec, masses))
+        for port in spec.ports
+    }

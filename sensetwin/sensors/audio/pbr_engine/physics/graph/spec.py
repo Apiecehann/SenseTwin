@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .contact_profile import ContactProfile
+from .drive_profile import DriveProfile
 from .layer_profile import LayerProfile
 from .plate_profile import PlateProfile
 
@@ -53,6 +54,7 @@ class ElementSpec:
     ports: tuple[PortSpec, ...] = ()
     max_modes: int = 12
     profile: PlateProfile | LayerProfile | None = None
+    drive: DriveProfile | None = None
     planform: str = "rectangular"
     solid_basis: str = "block"
     beam_basis: str = "bending"

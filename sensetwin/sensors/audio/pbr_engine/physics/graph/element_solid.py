@@ -10,6 +10,13 @@ from ...material.si.catalog import resolve_si_material
 from ..faces import Face, aperture as face_aperture
 from ..faces import block, disk_piston, piston, piston_pair, sphere, torsion
 from ..modal.plate import _block_mode_specs
+from .drive_calibration import (
+    aperture_rows,
+    grouped_aperture,
+    mode_weights,
+    point_coupling,
+    point_maps,
+)
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -90,6 +97,17 @@ def _port_map(masses: np.ndarray) -> np.ndarray:
     return np.ones((masses.size, 1)) / np.sqrt(masses)[:, None]
 
 
+def _kept_port_maps(spec: ElementSpec, faces, labels, frequencies,
+                    masses) -> dict:
+    """Point rows: the family's coupling when the scene states one."""
+    drive = spec.drive
+    if drive is None:
+        return {port.id: _port_map(masses) for port in spec.ports}
+    weights = mode_weights(drive, labels, faces, frequencies)
+    coupling = point_coupling(drive, weights)
+    return point_maps(spec.ports, faces, coupling)
+
+
 def build_solid(spec: ElementSpec) -> ComponentModel:
     """Compile a solid body into its bulk mode coordinates."""
     mat = resolve_si_material(spec.material)
@@ -103,15 +121,18 @@ def build_solid(spec: ElementSpec) -> ComponentModel:
     resistance = _radiation(frequencies, masses, _area(spec))
     count = min(spec.max_modes, frequencies.size)
     order = np.argsort(frequencies, kind="stable")[:count]
-    maps = {
-        port.id: _port_map(masses)[order] for port in spec.ports
-    }
-    rows = [((), float(frequencies[index]), float(masses[index]))
-            for index in order]
-    if spec.solid_basis == "sphere":
-        face = disk_piston(spec.dims_m[0])
+    kept_labels = tuple(labels[index] for index in order)
+    kept_faces = tuple(faces[index] for index in order)
+    maps = _kept_port_maps(spec, kept_faces, kept_labels,
+                           frequencies[order], masses[order])
+    rows = aperture_rows(kept_faces, frequencies[order], masses[order])
+    if spec.drive is not None:
+        aperture = grouped_aperture(kept_faces, frequencies[order],
+                                    masses[order])
+    elif spec.solid_basis == "sphere":
+        aperture = face_aperture(disk_piston(spec.dims_m[0]), rows)
     else:
-        face = piston(spec.dims_m)
+        aperture = face_aperture(piston(spec.dims_m), rows)
     return ComponentModel(
         element_id=spec.id,
         kind="solid",
@@ -120,10 +141,10 @@ def build_solid(spec: ElementSpec) -> ComponentModel:
         damping_eta=damping[order],
         port_maps=maps,
         radiation_resistance=resistance[order],
-        labels=tuple(labels[index] for index in order),
+        labels=kept_labels,
         material=mat,
         total_mass_kg=mass,
-        aperture=face_aperture(face, rows),
-        faces=tuple(faces[index] for index in order),
+        aperture=aperture,
+        faces=kept_faces,
         modal_mass_kg=tuple(masses[index] for index in order),
     )

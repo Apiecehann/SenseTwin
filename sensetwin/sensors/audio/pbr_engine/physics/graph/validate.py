@@ -20,6 +20,7 @@ from .spec import (
 )
 from .layer_profile import LayerProfile
 from .plate_profile import PlateProfile
+from .drive_profile import DriveProfile
 from .validate_common import is_positive
 from .validate_junctions import validate_junction
 from .validate_support import validate_support_ports
@@ -39,6 +40,9 @@ _ELEMENT_PORT_KINDS = {
     "air_column": frozenset({"area", "volume"}),
     "duct": frozenset({"area", "volume"}),
 }
+
+# The families whose point drive is stated by a DriveProfile.
+_DRIVE_KINDS = frozenset({"solid", "shell", "cap"})
 
 
 def _validate_port_position(port: PortSpec, where: str) -> None:
@@ -212,6 +216,26 @@ def _validate_profile(element: ElementSpec) -> None:
     )
 
 
+def _validate_drive(element: ElementSpec) -> None:
+    """A point-drive profile belongs to the families that read it."""
+    drive = element.drive
+    if drive is None:
+        return
+    if not isinstance(drive, DriveProfile):
+        raise AssemblySpecError(
+            f"element {element.id!r}: drive is not a DriveProfile"
+        )
+    if element.kind not in _DRIVE_KINDS:
+        raise AssemblySpecError(
+            f"element {element.id!r}: a {element.kind} has no point drive"
+        )
+    if element.planform != "rectangular":
+        raise AssemblySpecError(
+            f"element {element.id!r}: a drive profile needs a rectangular "
+            "planform"
+        )
+
+
 def _is_vector(value) -> bool:
     """Whether a face statement is three finite components."""
     return (len(value) == 3
@@ -247,6 +271,7 @@ def _validate_element(element: ElementSpec) -> None:
     _validate_element_geometry(element)
     _validate_element_ports(element)
     _validate_profile(element)
+    _validate_drive(element)
     _validate_face(element)
     _validate_basis_owner(element)
 

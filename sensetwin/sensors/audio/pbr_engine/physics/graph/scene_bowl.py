@@ -1,7 +1,23 @@
 """Bowl scene: one spherical-cap shell with strike and rim ports."""
 from __future__ import annotations
 
+import math
+
+from ...material.si.catalog import resolve_si_material
+from .drive_profile import DriveProfile
 from .spec import AssemblySpec, ElementSpec, PortSpec
+
+
+def _cap_mass(mat, radius_m: float, height_m: float,
+              thickness_m: float) -> float:
+    """The cap's wall mass, the local mass a free body refers its drive to."""
+    for name, value in (("radius_m", radius_m), ("height_m", height_m),
+                        ("thickness_m", thickness_m)):
+        if not math.isfinite(value) or value <= 0.0:
+            raise ValueError(f"Bowl {name} must be positive")
+    cap_radius = (radius_m * radius_m + height_m * height_m) / (2.0 * height_m)
+    area = 2.0 * math.pi * cap_radius * height_m
+    return mat.density_kg_m3 * area * thickness_m
 
 
 def bowl_scene(material: str = "ceramic",
@@ -12,7 +28,9 @@ def bowl_scene(material: str = "ceramic",
                points: tuple[tuple[float, float, float], ...] = (
                    (0.08, 0.0, 0.04),
                ),
-               max_modes: int = 12) -> AssemblySpec:
+               max_modes: int = 12,
+               local_mass_kg: float | None = None,
+               resolved_contact: bool = False) -> AssemblySpec:
     """A thin-walled bowl expressed as one spherical-cap shell.
 
     The point positions are in bowl coordinates: the lip is at
@@ -20,7 +38,13 @@ def bowl_scene(material: str = "ceramic",
     legacy free-lip model; ``clamped`` imposes a node at the lip. A bowl
     resting on a table is the free cap plus a ``support`` junction at
     the foot, not a separate boundary.
+
+    The cap states the shell family's point drive: the circumferential
+    coherence of each ring family, half of it on the axial family, and the
+    gauge share of the axisymmetric breath.
     """
+    mat = resolve_si_material(material)
+    mass = _cap_mass(mat, radius_m, height_m, thickness_m)
     ports = tuple(
         PortSpec(f"p{index}", "point", position=point)
         for index, point in enumerate(points)
@@ -29,11 +53,17 @@ def bowl_scene(material: str = "ceramic",
         PortSpec("rim", "ring", position=(0.0, 0.0, height_m),
                  radius_m=radius_m, samples=8),
     )
+    drive = DriveProfile(
+        local_mass_kg=mass if local_mass_kg is None else local_mass_kg,
+        weight_rule="shell",
+        resolved_contact=resolved_contact,
+        axisymmetric_weight=thickness_m / radius_m,
+    )
     element = ElementSpec(
         "bowl", "cap", material,
         (radius_m, height_m, thickness_m),
         boundary=boundary, thickness_m=thickness_m,
-        ports=ports, max_modes=max_modes,
+        ports=ports, max_modes=max_modes, drive=drive,
     )
     contact_ports = tuple(
         f"bowl.p{index}" for index in range(len(points))

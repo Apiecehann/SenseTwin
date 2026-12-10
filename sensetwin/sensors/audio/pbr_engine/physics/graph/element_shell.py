@@ -11,6 +11,7 @@ from ..bodies import BodyGeometrySpec
 from ..faces import aperture, wall
 from ..modal.shell import _shell_modes
 from ..radiation import SurfaceAperture
+from .drive_calibration import mode_weights, point_coupling, point_maps
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -73,6 +74,19 @@ def _aperture(spec: ElementSpec, ring: np.ndarray, axial: np.ndarray,
     return aperture(wall(radius, height), rows)
 
 
+def _driven_maps(spec: ElementSpec, faces, labels, frequencies,
+                 ring_mass: float) -> dict:
+    """Point rows as the family's pickup, ring rows as their own average."""
+    weights = mode_weights(spec.drive, labels, faces, frequencies)
+    coupling = point_coupling(spec.drive, weights)
+    calibrated = point_maps(spec.ports, faces, coupling)
+    return {
+        port.id: (calibrated[port.id] if port.kind == "point"
+                  else _port_map(port, spec, ring_mass))
+        for port in spec.ports
+    }
+
+
 def build_shell(spec: ElementSpec) -> ComponentModel:
     """Compile an open cylinder into ring and axial wave coordinates."""
     mat = resolve_si_material(spec.material)
@@ -85,9 +99,19 @@ def build_shell(spec: ElementSpec) -> ComponentModel:
     area = 2.0 * PI * spec.dims_m[0] * spec.dims_m[1] / 4.0
     ka = 2.0 * PI * frequencies * math.sqrt(area / PI) / C_AIR
     sigma = ka * ka / (1.0 + ka * ka)
-    port_maps = {port.id: _port_map(port, spec, ring_mass)
-                 for port in spec.ports}
     radius, height, _ = spec.dims_m
+    labels = tuple(["shell"] * len(ring) + ["axial_shell"] * len(axial))
+    faces = tuple(
+        wall(radius, height, (int(order), axial_family))
+        for axial_family in (0, 1)
+        for order in _ORDERS
+    )
+    if spec.drive is None:
+        port_maps = {port.id: _port_map(port, spec, ring_mass)
+                     for port in spec.ports}
+    else:
+        port_maps = _driven_maps(spec, faces, labels, frequencies,
+                                 ring_mass)
     return ComponentModel(
         element_id=spec.id,
         kind="shell",
@@ -96,14 +120,10 @@ def build_shell(spec: ElementSpec) -> ComponentModel:
         damping_eta=damping,
         port_maps=port_maps,
         radiation_resistance=AIR_IMPEDANCE * area * sigma,
-        labels=tuple(["shell"] * len(ring) + ["axial_shell"] * len(axial)),
+        labels=labels,
         material=mat,
         total_mass_kg=geom.mass_kg,
         aperture=_aperture(spec, ring, axial, ring_mass),
-        faces=tuple(
-            wall(radius, height, (int(order), axial_family))
-            for axial_family in (0, 1)
-            for order in _ORDERS
-        ),
+        faces=faces,
         modal_mass_kg=(ring_mass,) * len(frequencies),
     )

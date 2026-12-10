@@ -140,7 +140,7 @@ flowchart LR
   BOWL -.->|"ring"| RIM["rim / support"]
 ```
 
-The cap reuses the shell ring/axial kernel and adds the axisymmetric cap frequency from the meridional curvature. Its ports are physical, so the legacy pressure weighting and the ceramic joint loss of `thin_bowl_shell` are not reproduced; the family has moved anyway, because the scene reproduces the family's bank for a free or clamped lip and its deviation is confined to the resting foot. A bowl resting on a table is held by a local contact that stiffens the shell, and the free cap cannot express it: with the foot dropped, a resting bowl's own ring sits at the free-lip frequency, which a contact group repays. The legacy `thin_bowl_shell` shape and the cap element must name that shape to call the shared shell kernel.
+The cap reuses the shell ring/axial kernel and adds the axisymmetric cap frequency from the meridional curvature. Its ports state the shell family's point drive, so the legacy pickup is reproduced while the ceramic joint loss of `thin_bowl_shell` is not; the family has moved anyway, because the scene reproduces the family's bank for a free or clamped lip and its deviation is confined to the resting foot. A bowl resting on a table is held by a local contact that stiffens the shell, and the free cap cannot express it: with the foot dropped, a resting bowl's own ring sits at the free-lip frequency, which a contact group repays. The legacy `thin_bowl_shell` shape and the cap element must name that shape to call the shared shell kernel.
 
 ## Solid block and sphere
 
@@ -152,7 +152,7 @@ flowchart LR
   SOLID -.->|"point / area"| CONTACT["contact port"]
 ```
 
-The solid element is a lumped reduced model: its ports drive every bulk mode equally, because the legacy block and sphere models carry no resolved mode shape. Both families have moved: the scene reproduces their banks because the lumped drive is the same drive the resonator applied. A block resting on a table is the free block plus `support` junctions at its feet, not a separate shape, so the block's own heave and rock rows are gone until a contact group rebuilds them.
+The solid element is a lumped reduced model of the bulk modes: the block resolves no nodal shape of its own, so the scene states the family's point drive instead — the face value at the port, weighted by the block's Weyl taper and transit band or the sphere's `1/order` rule and referred to the body's local mass. Both families have moved: the scene reproduces their banks because that drive is the pickup the resonator applied, which is a drive calibration and not a frequency one. A block resting on a table is the free block plus `support` junctions at its feet, not a separate shape, so the block's own heave and rock rows are gone until a contact group rebuilds them.
 
 ## Wire rack and cylinder
 
@@ -236,6 +236,8 @@ flowchart LR
   MISS["no rule accepts"] -->|"SceneUnavailable"| STOP["raise"]
   TABLE -.->|"no match"| MISS
 ```
+
+A scene template also carries its family's point-drive convention: the pickup a port applies to each mode, stated as the local mass, the family's per-mode weight rule and the half factor of the contact. That is a drive calibration, not a frequency one. The mode set still comes from the element, while the drive is the same expression `body/body_modes.py` states for the family, so the assembled bank's pressure `pickup * gain` is the body bank's `pickup * gain / mass` for every mode and every strike port. The solid, shell and cap elements read it; a family that states no drive keeps the element's own port normalization.
 
 The table raises when nothing accepts a body instead of falling back, and
 `MIGRATED` names the rules whose scene is already the family's template. A
