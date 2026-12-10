@@ -21,19 +21,23 @@ _BOX_LABELS = {
 }
 
 
-def map_label(rule_name: str, record) -> str:
+def relabel(rule_name: str, label: str) -> str:
     """The body family label a scene coordinate belongs to."""
-    if rule_name in {"flat_plate", "table"} and record.label.startswith(
-            "plate_"):
+    if label.startswith("plate_") and rule_name in {"flat_plate", "table"}:
         return "plate"
     if rule_name == "closed_hollow_box":
-        return _BOX_LABELS.get(record.label, record.label)
+        return _BOX_LABELS.get(label, label)
     if rule_name == "open_cyl_vessel":
-        if record.label.startswith("floor_axisymmetric"):
+        if label.startswith("floor_axisymmetric"):
             return "floor"
-        if record.label == "beam_axial":
+        if label == "beam_axial":
             return "wall_junction"
-    return record.label
+    return label
+
+
+def map_label(rule_name: str, record) -> str:
+    """The body family label a scene mode belongs to."""
+    return relabel(rule_name, record.label)
 
 
 def _nearest(candidates: list, label: str, hz: float):

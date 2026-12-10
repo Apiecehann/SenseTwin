@@ -15,7 +15,7 @@ from .graph_source import (
     scene_records,
     split_label,
 )
-from .scene_rows import generic_row, select
+from .scene_rows import generic_row, relabel, select
 
 
 def _stage_body_modes(state):
@@ -64,7 +64,8 @@ def _scene_bank(state):
     """The compiled scene bank with its coordinate labels made plain."""
     bank = scene_assembly(state).bank
     return replace(bank, labels=tuple(
-        split_label(name)[1] for name in bank.labels
+        relabel(state.rule_name, split_label(name)[1])
+        for name in bank.labels
     ))
 
 
