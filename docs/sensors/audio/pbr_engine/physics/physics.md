@@ -32,7 +32,7 @@ which is the discrete readout in `_sample_segment`.
 
 ## Plates and rails
 
-For a wood-like orthotropic plate the code uses the principal ratios \(a_2=E_R/E_L\), \(a_3=G_{LT}/E_L\) from `_wood_axes`, and the Kirchhoff rigidities
+For a wood-like orthotropic plate the code uses the principal ratios \(a_2=E_T/E_L\), \(a_3=G_{LT}/E_L\) from `_wood_axes`, and the Kirchhoff rigidities
 
 \[
 D_{11}=\frac{E_L h^3}{12(1-\nu^2a_2)},\quad
@@ -40,6 +40,8 @@ D_{22}=a_2D_{11},\quad
 D_{12}=\nu D_{22},\quad
 D_{66}=\frac{E_La_3h^3}{12}.
 \]
+
+`_wood_axes` states the three principal moduli in `(L, R, T)` order. A plate cut with its grain along its first in-plane dimension spans the L–T plane, so the ratio across the grain is the tangential one: \(a_2=E_T/E_L\), which is 0.043 for the yellow-poplar surrogate, not the radial 0.092. The radial modulus does not enter Kirchhoff bending at all; it states the through-thickness compliance and appears only where a contact presses into an edge, as the rail's Hertz line stiffness does.
 
 For a simply supported rectangular plate the natural frequency is
 
