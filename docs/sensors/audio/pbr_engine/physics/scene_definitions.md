@@ -22,6 +22,20 @@ flowchart TD
 
 An `AssemblySpec` describes one object. Its elements are permanently joined: a panel glued to a rim, a lid over its cavity, a leg under a tabletop. A part that can lift off, slide away or be separated is a different object and therefore a different assembly. This is why a `contact` junction is bilateral and why an assembly has no detach transition. Composition between objects happens above the graph, at the scene or event layer.
 
+A group is that statement one level up: several object specs, each still authored as one object, placed at their poses and solved as one assembly ([contact groups](contact_groups.md)). Each member keeps its own scene; the group's assembly places every id under the member's name, so a reference reads `object.element.port`.
+
+## Where an object may be bound
+
+Every template states its support ports: the places where another object may meet it. For most families they are the same point ports the object is struck at, because the element has one set of face points and the plate element carries no thickness coordinate at all. Three families separate the two sets:
+
+| template | support ports | what they are |
+|---|---|---|
+| vessel | `floor.ring`, `wall.top` | the rim it stands on and the lip a nested object rests against |
+| bowl | `bowl.rim` | the lip, which carries; the resting foot arrives with the contact that builds it |
+| rail slab | its two `line` ports and its points | the lines carry the slab, and a point is where it can still be met |
+
+The box states the points on its top panel, so something can rest on the box; its underside binding arrives with the frame that binds its panels. A scene that declares no support port cannot be bound at all, which is why the field is stated rather than inferred from the contact ports.
+
 ## Flat plate
 
 `flat_plate_scene` is the first migrated object. It builds one `plate` element and sets a `PlateProfile`:

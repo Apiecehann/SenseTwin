@@ -27,5 +27,6 @@ def wall_scene(material: str = "hardwood",
         f"wall.p{index}" for index in range(len(points))
     )
     return AssemblySpec(
-        (element,), (), contact_ports=contact_ports, name="fixed_wall"
+        (element,), (), contact_ports=contact_ports,
+        support_ports=contact_ports, name="fixed_wall",
     )

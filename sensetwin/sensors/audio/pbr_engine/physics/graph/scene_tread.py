@@ -28,5 +28,6 @@ def stair_tread_scene(material: str = "hardwood",
         f"tread.p{index}" for index in range(len(points))
     )
     return AssemblySpec(
-        (element,), (), contact_ports=contact_ports, name="stair_tread"
+        (element,), (), contact_ports=contact_ports,
+        support_ports=contact_ports, name="stair_tread",
     )

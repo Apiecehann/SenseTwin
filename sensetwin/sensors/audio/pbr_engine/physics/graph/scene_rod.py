@@ -29,7 +29,8 @@ def wire_rack_scene(material: str = "steel",
         f"wire.p{index}" for index in range(len(points))
     )
     return AssemblySpec(
-        (element,), (), contact_ports=contact_ports, name="wire_rack"
+        (element,), (), contact_ports=contact_ports,
+        support_ports=contact_ports, name="wire_rack",
     )
 
 
@@ -53,5 +54,6 @@ def solid_cylinder_scene(material: str = "hardwood",
     )
     return AssemblySpec(
         (element,), (), contact_ports=contact_ports,
+        support_ports=contact_ports,
         name="solid_cylinder",
     )

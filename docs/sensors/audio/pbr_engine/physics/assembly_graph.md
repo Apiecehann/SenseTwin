@@ -4,6 +4,8 @@ One-sentence responsibility: turn an authored graph of physical elements and jun
 
 The compiler is the framework layer. It knows a finite vocabulary of physical elements and constraints, never an object name or a scene name. A scene template chooses elements, dimensions, materials, ports and calibration values; the template is the only place that knows a legacy shape. The compiler does not import the scene templates.
 
+A spec describes one object. A group of objects is those specs placed at their poses and named under their member's name, compiled by this same compiler: the group layer sits above it rather than beside it, so a group adds no second eigensolver and no second vocabulary. [Contact groups](contact_groups.md) states that layer.
+
 ```mermaid
 flowchart LR
   subgraph SCENE["Scene layer — object definitions"]
@@ -74,6 +76,8 @@ An element contributes generalized coordinates with a mass matrix, a stiffness m
 A port is explicitly typed. A point port is a single force/displacement channel, an area port is the area-weighted mean over a surface, a ring port is a sampled circumference, and a line port is a sampled straight interface with an explicit length and direction. A junction that needs a channel count it did not receive fails at compile time; it is never silently broadcast.
 
 A port also states the outward normal of the face it sits on. That normal is the surface, not the force: a contact record carries the direction it drives the ported body, and `graph/port_signal.py` compares the two to give the port's scalar row a sign. A contact along the outward normal pulls the face, one against it presses, and a contact that is not normal to the declared face is rejected. A thin plate can therefore port both faces at the same coordinate, and the two rows differ by that sign rather than by a second mode shape.
+
+A spec states a second port set beside its contact ports: the support ports, the places where another object may meet it. The two sets are separate because the questions are separate — a place can be struck without being a place something rests on, and the vessel's floor rim is exactly that, while its lip carries a nested object and is never struck. A member of a group also has a pose, so the same port reaches the group frame through one transform instead of a per-object convention.
 
 A solid's bulk basis follows its geometry: a rectangular block and a sphere have different eigenfamilies, so `solid_basis` chooses `block` or `sphere` and is not a new element kind. A solid port is a lumped drive: every bulk mode is excited equally because the legacy model resolves no mode shape. A cylinder would add a basis only if its own eigenfamily enters; the legacy `solid_cylinder` is a rod model and stays outside this element.
 

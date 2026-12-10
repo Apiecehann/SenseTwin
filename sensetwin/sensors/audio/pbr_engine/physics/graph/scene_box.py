@@ -147,5 +147,6 @@ def box_scene(material: str = "hardwood",
         f"top.p{index}" for index in range(len(points))
     )
     return AssemblySpec(
-        panels, (junction,), contact_ports=contact_ports, name="closed_box"
+        panels, (junction,), contact_ports=contact_ports,
+        support_ports=contact_ports, name="closed_box",
     )

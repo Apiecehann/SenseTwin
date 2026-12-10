@@ -92,5 +92,8 @@ def rail_scene(material: str = "hardwood",
     )
     return AssemblySpec(
         (plate,), junctions, contact_ports=contact_ports,
+        support_ports=contact_ports + tuple(
+            f"plate.rail_{side}" for side in ("left", "right")
+        ),
         name="rail_supported",
     )

@@ -121,7 +121,11 @@ def vessel_scene(material: str = "hardwood",
     contact_ports = tuple(
         f"floor.p{index}" for index in range(len(points))
     )
+    # The floor's rim is what the vessel stands on, and the wall's lip is
+    # what a nested object can rest against. Neither is a strike port.
+    support_ports = contact_ports + ("floor.ring", "wall.top")
     return AssemblySpec(
         elements, junctions, contact_ports=contact_ports,
+        support_ports=support_ports,
         name="open_vessel",
     )

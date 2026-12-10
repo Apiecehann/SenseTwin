@@ -22,6 +22,7 @@ from .layer_profile import LayerProfile
 from .plate_profile import PlateProfile
 from .validate_common import is_positive
 from .validate_junctions import validate_junction
+from .validate_support import validate_support_ports
 
 _ELEMENT_PORT_KINDS = {
     "plate": frozenset({"point", "area", "ring", "line"}),
@@ -268,3 +269,4 @@ def validate_spec(spec: AssemblySpec) -> None:
     for ref in spec.contact_ports:
         if ref not in refs:
             raise AssemblySpecError(f"Unknown contact port {ref!r}")
+    validate_support_ports(spec, refs)

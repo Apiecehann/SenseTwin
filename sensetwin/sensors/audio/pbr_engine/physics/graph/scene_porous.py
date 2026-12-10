@@ -27,7 +27,8 @@ def porous_pad_scene(material: str = "open_cell_foam",
         f"pad.p{index}" for index in range(len(points))
     )
     return AssemblySpec(
-        (element,), (), contact_ports=contact_ports, name="porous_pad"
+        (element,), (), contact_ports=contact_ports,
+        support_ports=contact_ports, name="porous_pad",
     )
 
 
@@ -76,5 +77,6 @@ def loaded_porous_scene(material: str = "open_cell_foam",
     )
     return AssemblySpec(
         (element,), (), contact_ports=contact_ports,
+        support_ports=contact_ports,
         name="loaded_porous",
     )

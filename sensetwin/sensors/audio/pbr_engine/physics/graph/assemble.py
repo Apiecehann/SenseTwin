@@ -13,7 +13,7 @@ from .elements import build_component
 from .junctions import build_junctions
 from .model import ComponentModel
 from .reduce import keep_in_band, nullspace, solve_modes
-from .spec import AssemblySpec
+from .spec import AssemblySpec, split_port_ref
 
 _MASS_ONLY_REFERENCE_HZ = 100.0
 
@@ -191,7 +191,7 @@ def _pickups(spec: AssemblySpec, components: list[ComponentModel],
     by_id = {component.element_id: component for component in components}
     rows = []
     for ref in spec.contact_ports:
-        element_id, port_id = ref.split(".", 1)
+        element_id, port_id = split_port_ref(ref)
         component = by_id[element_id]
         block = component.port_maps[port_id]
         start = offsets[element_id]

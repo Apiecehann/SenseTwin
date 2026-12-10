@@ -38,6 +38,10 @@ def bowl_scene(material: str = "ceramic",
     contact_ports = tuple(
         f"bowl.p{index}" for index in range(len(points))
     )
+    # The lip is what another object can rest against. The foot is not a
+    # declared port yet: a resting bowl's contact is the stage that adds it.
     return AssemblySpec(
-        (element,), (), contact_ports=contact_ports, name="thin_bowl"
+        (element,), (), contact_ports=contact_ports,
+        support_ports=contact_ports + ("bowl.rim",),
+        name="thin_bowl",
     )

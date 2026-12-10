@@ -1,0 +1,81 @@
+"""A member is placed in the group frame by a pose, not by its own axes."""
+from __future__ import annotations
+
+import math
+
+import pytest
+
+from sensetwin.sensors.audio.pbr_engine.physics.graph import flat_plate_scene
+from sensetwin.sensors.audio.pbr_engine.physics.group import (
+    GroupObject,
+    GroupObjectError,
+    ObjectPose,
+)
+
+
+def _quarter_turn():
+    return ((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+
+
+def _plate_member(object_id="cup", pose=None):
+    return GroupObject(object_id, flat_plate_scene(), pose or ObjectPose())
+
+
+def test_an_unstated_pose_is_the_identity():
+    pose = ObjectPose()
+    assert pose.apply((0.1, -0.2, 0.3)) == (0.1, -0.2, 0.3)
+    assert pose.apply_normal((0.0, 0.0, 1.0)) == (0.0, 0.0, 1.0)
+
+
+def test_a_translation_moves_points_and_leaves_directions():
+    pose = ObjectPose(position=(0.0, 0.0, -0.02))
+    assert pose.apply((0.1, 0.0, 0.0)) == (0.1, 0.0, -0.02)
+    assert pose.apply_normal((0.0, 0.0, 1.0)) == (0.0, 0.0, 1.0)
+
+
+def test_a_rotation_turns_points_and_directions():
+    pose = ObjectPose(rotation=_quarter_turn())
+    x, y, z = pose.apply((1.0, 0.0, 0.0))
+    assert (x, y, z) == pytest.approx((0.0, 1.0, 0.0))
+    assert pose.apply_normal((1.0, 0.0, 0.0)) == pytest.approx((0.0, 1.0, 0.0))
+
+
+def test_a_rotation_then_a_translation():
+    pose = ObjectPose(position=(1.0, 0.0, 0.0), rotation=_quarter_turn())
+    assert pose.apply((1.0, 0.0, 0.0)) == pytest.approx((1.0, 1.0, 0.0))
+
+
+def test_a_mirrored_rotation_is_rejected():
+    mirrored = ((-1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+    with pytest.raises(GroupObjectError):
+        ObjectPose(rotation=mirrored)
+
+
+def test_a_scaled_rotation_is_rejected():
+    scaled = ((2.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+    with pytest.raises(GroupObjectError):
+        ObjectPose(rotation=scaled)
+
+
+def test_a_rotation_row_of_the_wrong_width_is_rejected():
+    with pytest.raises(GroupObjectError):
+        ObjectPose(rotation=((1.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
+
+
+def test_a_non_finite_position_is_rejected():
+    with pytest.raises(GroupObjectError):
+        ObjectPose(position=(0.0, 0.0, math.inf))
+
+
+def test_a_member_needs_an_id():
+    with pytest.raises(GroupObjectError):
+        _plate_member(object_id="")
+
+
+def test_a_member_needs_a_scene_spec():
+    with pytest.raises(GroupObjectError):
+        GroupObject("cup", object())  # type: ignore[arg-type]
+
+
+def test_a_pose_is_hashable_so_a_group_can_be_a_cache_key():
+    assert isinstance(hash(ObjectPose(position=(0.0, 0.0, 0.01))), int)

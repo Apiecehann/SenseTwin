@@ -25,7 +25,7 @@ flowchart TD
     subgraph PHY["physics/ — compilation"]
         P1[bodies · bank]
         P2[modal]
-        P3[body · impact · slide]
+        P3[body · group · impact · slide]
         P4[loaded · strike]
     end
     subgraph EXT["extraction/ — observation"]

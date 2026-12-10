@@ -28,7 +28,8 @@ def solid_block_scene(material: str = "hardwood",
         f"block.p{index}" for index in range(len(points))
     )
     return AssemblySpec(
-        (element,), (), contact_ports=contact_ports, name="solid_block"
+        (element,), (), contact_ports=contact_ports,
+        support_ports=contact_ports, name="solid_block",
     )
 
 
@@ -50,5 +51,6 @@ def solid_sphere_scene(material: str = "hardwood",
     )
     return AssemblySpec(
         (element,), (), contact_ports=contact_ports,
+        support_ports=contact_ports,
         name="solid_sphere",
     )

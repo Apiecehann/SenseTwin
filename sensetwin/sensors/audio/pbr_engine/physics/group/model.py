@@ -1,0 +1,132 @@
+"""Group vocabulary: one member, and the pose that places it.
+
+A group is several objects solved together. This module owns the two records
+that statement needs before any contact is built: the pose that places a
+member in the group frame, and the member itself. It carries no physics.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+from ..graph.spec import AssemblySpec
+
+Point = tuple[float, float, float]
+Rotation = tuple[Point, Point, Point]
+
+_ORTHONORMAL_TOLERANCE = 1.0e-9
+
+
+class GroupObjectError(ValueError):
+    """A member that cannot be placed in a group."""
+
+
+@dataclass(frozen=True)
+class ObjectPose:
+    """Where a member sits in the group frame: a translation and a rotation.
+
+    The rotation is a row-major 3x3 matrix in the member's own axes, so a
+    scene can state an upright object, a turned one or a tilted one, and the
+    group measures every port through the same transform. No rotation means
+    the member's axes are the group's.
+    """
+
+    position: Point = (0.0, 0.0, 0.0)
+    rotation: Rotation | None = None
+
+    def __post_init__(self) -> None:
+        _check_point(self.position, "pose position")
+        if self.rotation is not None:
+            _check_rotation(self.rotation)
+
+    def apply(self, point: Point) -> Point:
+        """A member point in the group frame."""
+        return _translated(_rotated(self.rotation, point), self.position)
+
+    def apply_normal(self, normal: Point) -> Point:
+        """A member direction in the group frame."""
+        return _rotated(self.rotation, normal)
+
+
+@dataclass(frozen=True)
+class GroupObject:
+    """One member: its identity, its scene and its place in the group."""
+
+    id: str
+    spec: AssemblySpec
+    pose: ObjectPose = field(default_factory=ObjectPose)
+
+    def __post_init__(self) -> None:
+        _check_id(self.id)
+        if not isinstance(self.spec, AssemblySpec):
+            raise GroupObjectError("A group member needs an assembly spec")
+
+
+def _check_id(value: str) -> None:
+    if not isinstance(value, str) or not value:
+        raise GroupObjectError("Every group member needs a non-empty id")
+
+
+def _check_point(point, where: str) -> None:
+    values = _floats(point, where)
+    if len(values) != 3:
+        raise GroupObjectError(f"A {where} needs three finite numbers")
+
+
+def _floats(values, where: str) -> tuple[float, ...]:
+    try:
+        out = tuple(float(value) for value in values)
+    except (TypeError, ValueError) as error:
+        raise GroupObjectError(
+            f"A {where} needs finite numbers"
+        ) from error
+    if not all(math.isfinite(value) for value in out):
+        raise GroupObjectError(f"A {where} needs finite numbers")
+    return out
+
+
+def _check_rotation(rotation: Rotation) -> None:
+    rows = _rows(rotation)
+    for first in range(3):
+        for second in range(3):
+            _check_pair(rows[first], rows[second], first == second)
+    if _determinant(rows) <= 0.0:
+        raise GroupObjectError("A pose rotation must not mirror the member")
+
+
+def _rows(rotation) -> tuple[Point, ...]:
+    if len(rotation) != 3:
+        raise GroupObjectError("A pose rotation needs three rows")
+    rows = tuple(_floats(row, "pose rotation row") for row in rotation)
+    for row in rows:
+        if len(row) != 3:
+            raise GroupObjectError("A pose rotation row needs three numbers")
+    return rows
+
+
+def _check_pair(first: Point, second: Point, same: bool) -> None:
+    wanted = 1.0 if same else 0.0
+    dot = sum(a * b for a, b in zip(first, second))
+    if abs(dot - wanted) > _ORTHONORMAL_TOLERANCE:
+        raise GroupObjectError("A pose rotation must be orthonormal")
+
+
+def _determinant(rows: tuple[Point, ...]) -> float:
+    (a, b, c), (d, e, f), (g, h, i) = rows
+    return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+
+
+def _rotated(rotation: Rotation | None, vector: Point) -> Point:
+    values = _floats(vector, "vector")
+    if len(values) != 3:
+        raise GroupObjectError("A vector needs three finite numbers")
+    if rotation is None:
+        return values
+    return tuple(
+        sum(rotation[row][column] * values[column] for column in range(3))
+        for row in range(3)
+    )
+
+
+def _translated(point: Point, offset: Point) -> Point:
+    return tuple(value + shift for value, shift in zip(point, offset))

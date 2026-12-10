@@ -95,7 +95,8 @@ def flat_plate_scene(material: str | SIMaterialPrior = "hardwood",
     )
     contact_ports = tuple(f"plate.{port.id}" for port in ports)
     return AssemblySpec(
-        (element,), (), contact_ports=contact_ports, name="flat_plate"
+        (element,), (), contact_ports=contact_ports,
+        support_ports=contact_ports, name="flat_plate",
     )
 
 
@@ -204,5 +205,6 @@ def flat_table_scene(material: str | SIMaterialPrior = "hardwood",
     )
     return AssemblySpec(
         (element,), junctions, contact_ports=contact_ports,
+        support_ports=contact_ports,
         name="flat_table",
     )

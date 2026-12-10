@@ -89,6 +89,7 @@ class AssemblySpec:
     elements: tuple[ElementSpec, ...]
     junctions: tuple[JunctionSpec, ...]
     contact_ports: tuple[str, ...] = ()
+    support_ports: tuple[str, ...] = ()
     name: str = ""
 
     def __post_init__(self) -> None:
@@ -98,8 +99,13 @@ class AssemblySpec:
 
 
 def split_port_ref(ref: str) -> tuple[str, str]:
-    """Split ``element.port`` into its two identifiers."""
-    element_id, separator, port_id = ref.partition(".")
+    """Split ``element.port`` into its two identifiers.
+
+    The split is at the last separator, because a group member's element is
+    named ``object.element``: its reference ``object.element.port`` carries
+    one more level than a single object's.
+    """
+    element_id, separator, port_id = ref.rpartition(".")
     if not separator or not element_id or not port_id:
         raise AssemblySpecError(
             f"Port reference must be 'element.port', got {ref!r}"

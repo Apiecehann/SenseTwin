@@ -71,4 +71,4 @@ def table_scene(material: str = "hardwood",
     )
     contact_ports = tuple(f"plate.{port.id}" for port in strike_ports)
     return AssemblySpec((element,), junctions, contact_ports=contact_ports,
-                        name="table")
+                        support_ports=contact_ports, name="table")

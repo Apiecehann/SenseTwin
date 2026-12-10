@@ -57,5 +57,6 @@ def backed_rubber_scene(material: str = "silicone",
     contact_ports = tuple(f"pad.p{index}" for index in range(len(points)))
     return AssemblySpec(
         (element,), (), contact_ports=contact_ports,
+        support_ports=contact_ports,
         name="backed_rubber",
     )
