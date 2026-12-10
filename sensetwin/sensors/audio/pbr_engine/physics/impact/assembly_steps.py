@@ -10,13 +10,13 @@ from ..contact import (
     _restitution_from_hc_b,
     compute_two_body_contact_law,
 )
-from ..modal.plate import _plate_scale, _wood_axes
 from .fields import (
     _receptance,
     _surface_compliance,
     _volume_radiators,
     _dipole_cross_integral,
 )
+from .panel_fronts import _bending_front
 
 
 def _event_radiation(state, law, m, v, dynamic, indentation, peak_force, patch, radius):
@@ -48,7 +48,7 @@ def _event_radiation(state, law, m, v, dynamic, indentation, peak_force, patch, 
         radiators.extend(_volume_radiators(mat, g, other, local_mass, bank, acoustic_patch, other_mat=other_mat))
         front = _bending_front(state, mat, g, other, law, v, peak_force, patch)
         if front is not None:
-            fronts.append(front)
+            fronts.extend(front)
         if g.shape == "solid_sphere" and mat.category == "elastomer":
             skin_patch = min(g.radius_m, patch)
             compliance_share = c_pair[idx_b] / c_total if c_total > 0.0 else 0.5
@@ -82,58 +82,6 @@ def _dipole_amplitude(state, law):
         ka = 2*PI*cutoff*aperture/C_AIR
         direct *= 1+ka**2/(1+ka**2)
     return direct
-
-
-def _bending_front(state, mat, g, other, law, v, peak_force, patch):
-    """Early outgoing bending-wave pressure band for a panel-like body."""
-    if not (state.resolved and g.shape in {"flat_plate","closed_hollow_box","thin_bowl_shell"} and other.shape not in SHELLS):
-        return None
-    # Early outgoing bending wave. The first J0 lobe sweeps
-    # 2*pi*j01*J1(j01)/k_b^2 of surface, k_b^2 = omega/beta.
-    # Rayleigh pressure rho_air*dU/dt/(2*pi*r), divided by the
-    # point impedance 8*rho*h*beta, gives Pa/N at one metre.
-    h = g.wall_thickness_m or g.dims_m[2]
-    beta = _plate_scale(mat,h)
-    span = 2*g.radius_m if g.shape in SHELLS else min(g.dims_m[:2])
-    if h >= span/4:
-        return None
-    areal_mass = mat.density_kg_m3*h
-    ex = g.flexural_modulus_pa or mat.youngs_pa
-    if g.support_boundary == "rail_supported":
-        areal_mass = g.mass_kg/g.area_m2
-        axes,shear = _wood_axes(mat)
-        et = axes[2]
-        d11 = ex*h**3/(12*(1-mat.poisson**2*et))
-        theta = (np.arange(32)+.5)*PI/64
-        cx,sy = np.cos(theta)**2,np.sin(theta)**2
-        cross = mat.poisson*et+2*shear[2]*(1-mat.poisson**2*et)
-        rigidity = d11*(cx**2+2*cross*cx*sy+et*sy**2)
-        beta = 1/np.mean(np.sqrt(areal_mass/rigidity))
-    impedance = 8*areal_mass*beta
-    transmission = impedance/(impedance + peak_force/v)
-    pressure = 1.24846*RHO_AIR*transmission/(8*areal_mass)
-    if g.shape in SHELLS:
-        r, depth, _ = g.dims_m
-        pressure *= math.sin(2*math.atan(depth/r))
-    elif g.shape == "flat_plate" and g.is_static:
-        pressure *= min(1., 2*PI*h/(C_AIR*law.tau_c_s))
-    elif g.shape == "flat_plate":
-        pressure /= math.sqrt(3)  # angle-averaged free-panel dipole
-    low = beta*(PI/span)**2/(2*PI)
-    footprint = max(patch,h)
-    high = min(beta/(2*PI*footprint**2), C_AIR/(2*footprint))
-    if g.support_boundary == "rail_supported":
-        cs = math.sqrt(5/6*ex*math.sqrt(shear[0]*shear[1])*h/areal_mass)
-        high = min(beta/(2*PI*patch**2*math.hypot(1.,beta/(cs*patch))),
-                   C_AIR/(2*patch))
-    if g.shape == "flat_plate":
-        aperture = span
-        if g.support_boundary == "rail_supported":
-            aperture = min(span,2*math.sqrt(beta*law.tau_c_s))
-        high = min(high,C_AIR/aperture)
-    if high > low:
-        return pressure, low, high
-    return None
 
 
 def _event_law(state, radius, hardness):

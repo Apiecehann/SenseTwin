@@ -24,7 +24,7 @@ def edge_loss(state) -> float:
     """The legacy bench edge-joint loss of the top's frame."""
     length, width, thickness = state.support_table.dims_m
     edge_share = min(1.0, 2.0 * thickness * (1.0 / length + 1.0 / width))
-    shear_ratio = _wood_axes(state.table_mat)[1][0]
+    shear_ratio = _wood_axes(state.table_mat)[1].lr
     return edge_share * math.sqrt(state.table_mat.loss_factor_eta / shear_ratio)
 
 

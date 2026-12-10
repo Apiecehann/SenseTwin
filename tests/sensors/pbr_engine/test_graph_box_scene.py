@@ -201,7 +201,7 @@ def test_every_box_panel_states_the_cavity_behind_it():
 
 def test_a_stated_panel_mass_sets_every_panel():
     stock = 0.052
-    compiled = compile_assembly(box_scene(panel_mass_kg=stock))
+    compiled = compile_assembly(box_scene(panel_mass_kg=stock, max_modes=12))
     labels = compiled.bank.labels
     modal = compiled.mode_mass_kg
     for panel in ("top", "bottom", "left", "right", "front", "back"):

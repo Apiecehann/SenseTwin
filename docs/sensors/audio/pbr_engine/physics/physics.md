@@ -41,7 +41,7 @@ D_{12}=\nu D_{22},\quad
 D_{66}=\frac{E_La_3h^3}{12}.
 \]
 
-`_wood_axes` states the three principal moduli in `(L, R, T)` order. A plate cut with its grain along its first in-plane dimension spans the L–T plane, so the ratio across the grain is the tangential one: \(a_2=E_T/E_L\), which is 0.043 for the yellow-poplar surrogate, not the radial 0.092. The radial modulus does not enter Kirchhoff bending at all; it states the through-thickness compliance and appears only where a contact presses into an edge, as the rail's Hertz line stiffness does.
+`_wood_axes` states the three principal moduli in `(L, R, T)` order and the shear moduli as the named planes `(G_LR, G_RT, G_LT)`, with yellow-poplar ratios `(0.075, 0.011, 0.069)`. A plate cut with its grain along its first in-plane dimension spans the L–T plane, so the ratio across the grain is the tangential one: \(a_2=E_T/E_L\), which is 0.043 for the yellow-poplar surrogate, not the radial 0.092. The radial modulus does not enter Kirchhoff bending at all; it states the through-thickness compliance and appears only where a contact presses into an edge, as the rail's Hertz line stiffness does. L–T Kirchhoff twisting uses \(G_{LT}\), transverse displacement along T uses \(G_{LT}\), and transverse displacement along L uses \(G_{LR}\).
 
 For a simply supported rectangular plate the natural frequency is
 
@@ -49,7 +49,15 @@ For a simply supported rectangular plate the natural frequency is
 f_{mn}=\frac{1}{2\pi}\sqrt{\frac{D_{11}k_x^4+2(D_{12}+2D_{66})k_x^2k_y^2+D_{22}k_y^4}{\rho h\left(1+\epsilon_{mn}\right)}},
 \]
 
-with \(k_x=m\pi/a\), \(k_y=n\pi/b\), and the shear correction \(\epsilon_{mn}\) used for open plates in `_plate_f`. Clamped panels replace the sine products with clamped trial functions and evaluate the corresponding curvature moments.
+with \(k_x=m\pi/a\), \(k_y=n\pi/b\), and the open-plate shear correction
+
+\[
+\epsilon_{mn}=1+\frac{h^2}{12(5/6)}
+\left(\frac{k_x^2}{G_{LT}/E_L}
++\frac{k_y^2(E_T/E_L)}{G_{LR}/E_L}\right).
+\]
+
+Clamped panels replace the sine products with clamped trial functions and evaluate the corresponding curvature moments.
 
 A plate that enables rigid-body coordinates may state a rigid mass \(M_r\) independently of its bending stock. The heave coordinate then carries \(M_r\), and each rock carries \(M_r/3\); without the override, the plate's physical mass supplies those values. This changes the supported rigid modes without changing the bending basis.
 
@@ -62,7 +70,7 @@ a_H=\sqrt{\frac{4PR}{\pi E_rw}},
 
 with \(E_r=E_La_R/(1-\nu^2a_R)\), \(a_R=E_R/E_L\), preload \(P=mg/2\) of the member the line carries, and \(w\) the line length. The scene states \(k_l\) on the line port; a group binds two line ports with a `line_contact` junction, whose stiffness is the series of the two faces' and whose energy is \(k_l\,\Delta G\Delta^T\) with the line weight \(w/N\) per sampled channel.
 
-The slab's three rigid coordinates are the settlement and rocks the legacy trial space carried as its first Legendre functions; its bending coordinates are the plate element's, and the plate basis's nodal rim is the limit [the scene definitions](scene_definitions.md#rail-supported-plate) record. There is no separate rail aperture or support-loss model: each member radiates through its own plate aperture and adds its own structural loss, and the lines add no damping of their own. Volume velocity is projected to the one-metre microphone by
+The slab's three rigid coordinates are the settlement and rocks the legacy trial space carried as its first Legendre functions; its bending coordinates are the plate element's, and the plate basis's nodal rim is the limit [the scene definitions](scene_definitions.md#rail-supported-plate) record. The impact front travels along L towards the rails, so its Mindlin shear reference uses \(G_{LT}\) alone rather than a geometric mean of unrelated planes; the same contact pulse is rendered once. There is no separate rail aperture or support-loss model: each member radiates through its own plate aperture and adds its own structural loss, and the lines add no damping of their own. Volume velocity is projected to the one-metre microphone by
 
 \[
 V_m=\int_S \phi_m(\mathbf{x})\,\frac{e^{-ik(r_m(\mathbf{x})-1)}}{r_m(\mathbf{x})}\,dS,
@@ -204,7 +212,7 @@ f_{n}=\frac{\beta_n^2 r_g c}{2\pi L^2}\sqrt{\frac{a_i}{1+(\beta_n r_g/L)^2\left(
 \qquad r_g=\frac{L_j}{\sqrt{12}},
 \]
 
-where \(a_i\) is the modulus ratio on the propagation axis and \(a_s\) the relevant shear ratio. Axial and torsional families use \(c\sqrt{a_i}/(2L)\) and \(c\sqrt{a_s}/(2L)\). The finite-size Weyl tail fills the unresolved high-frequency mobility with a line–surface–bulk mode count.
+where \(a_i\) is the modulus ratio on the propagation axis and \(a_s=G_{ij}/E_L\) is the shear ratio in the plane containing the propagation axis \(i\) and transverse displacement axis \(j\). A torsional family about axis \(i\) uses the other two principal axes for its shear plane: torsion about L, R and T uses \(G_{RT}\), \(G_{LT}\) and \(G_{LR}\), respectively. Axial and torsional families use \(c\sqrt{a_i}/(2L)\) and \(c\sqrt{a_s}/(2L)\). The finite-size Weyl tail fills the unresolved high-frequency mobility with a line–surface–bulk mode count.
 
 ## Slide plan
 

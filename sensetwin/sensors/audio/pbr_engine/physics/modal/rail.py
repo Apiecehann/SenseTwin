@@ -76,8 +76,8 @@ def _wall_stiffness(mat, geom, basis):
     young = geom.flexural_modulus_pa or mat.youngs_pa
     dz_bend = young*gauge**3/(12*(1-mat.poisson**2*axes[2]))
     dx_bend = axes[2]*dz_bend
-    twist = young*shear[2]*gauge**3/12
-    sx, sz = (5/6)*young*gauge*shear[[1, 0]]
+    twist = young*shear.lt*gauge**3/12
+    sx, sz = (5/6)*young*gauge*np.array([shear.lr, shear.lt])
 
     def integral(a, b):
         return weighted_inner(a, b, basis.quad)

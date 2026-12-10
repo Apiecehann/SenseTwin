@@ -14,7 +14,7 @@ from scipy.linalg import eigh
 
 WOOD = dict(youngs_pa=12.e9, density_kg_m3=720., poisson=.35,
             axial_ratio=1., radial_ratio=.092, tangential_ratio=.043,
-            shear_lt=.075, shear_lr=.011, shear_rt=.069)
+            shear_lt=.069, shear_lr=.075, shear_rt=.011)
 STEEL = dict(youngs_pa=200.e9, density_kg_m3=7800., poisson=.3,
              axial_ratio=1., radial_ratio=1., tangential_ratio=1.,
              shear_lt=.5/(1-.3), shear_lr=.5/(1-.3), shear_rt=.5/(1-.3))
@@ -55,8 +55,8 @@ class Plate:
                                         * mat["tangential_ratio"]))
         d22 = mat["tangential_ratio"]*d11
         d12 = mat["poisson"]*d22
-        # Kirchhoff twisting uses the R/T shear ratio in the rail basis.
-        d66 = mat["youngs_pa"]*mat["shear_rt"]*h**3/12
+        # Kirchhoff twisting uses the L/T shear ratio in the rail basis.
+        d66 = mat["youngs_pa"]*mat["shear_lt"]*h**3/12
         kx, ky = m*math.pi/a, n*math.pi/b
         bending = d11*kx**4+2*(d12+2*d66)*kx**2*ky**2+d22*ky**4
         transverse = (kx*kx/mat["shear_lt"]

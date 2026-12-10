@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import math
+from typing import NamedTuple
+
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR, PI, RHO_AIR
 from ...core.shapes import SHELLS
@@ -53,11 +55,30 @@ def cantilever_bank(material, dimensions, span, mass, dashpot):
     return ModalBank(hz,np.log(1000)/(PI*hz*loss),inertia,gain,
                      np.ones((1,len(hz))),("bending",)*len(hz),loss)
 
+class WoodShear(NamedTuple):
+    """Dimensionless shear moduli on the L-R, R-T and L-T planes."""
+
+    lr: float
+    rt: float
+    lt: float
+
+
 def _wood_axes(mat):
-    # USDA Wood Handbook, table 5-1, yellow-poplar surrogate: L, R, T.
+    # USDA Wood Handbook, table 5-1, yellow-poplar surrogate.
     if mat.category == "wood":
-        return np.array([1., .092, .043]), np.array([.075, .011, .069])
-    return np.ones(3), np.full(3, .5/(1+mat.poisson))
+        return (np.array([1., .092, .043]),
+                WoodShear(.075, .011, .069))
+    shear = .5/(1+mat.poisson)
+    return np.ones(3), WoodShear(shear, shear, shear)
+
+
+def _wood_shear_between(shear, first, second):
+    """Shear ratio for two distinct principal axes numbered L, R, T."""
+    if {first, second} == {0, 1}:
+        return shear.lr
+    if {first, second} == {1, 2}:
+        return shear.rt
+    return shear.lt
 
 def _block_mode_specs(mat, dims):
     """Bulk families of a rectangular block with the axis/order they use."""
@@ -70,31 +91,41 @@ def _block_mode_specs(mat, dims):
     for i, length in enumerate(lengths):
         for j in ((i+1) % 3, (i+2) % 3):
             gyration = lengths[j]/math.sqrt(12)
-            shear_index = (i if j == (i+1) % 3 else j)
+            shear_ratio = _wood_shear_between(shear, i, j)
             for order in range(1, 4):
                 wave = (order+.5)*PI/length  # free-free bending roots
-                correction = 1 + (wave*gyration)**2*(1+moduli[i]/(5/6*shear[shear_index]))
+                modulus_ratio = moduli[i]/(5/6*shear_ratio)
+                correction = 1 + (wave*gyration)**2*(1+modulus_ratio)
                 modes.append((
                     "bend",
                     wave**2*gyration*c*math.sqrt(moduli[i]/correction)/(2*PI),
                     (i, j, order),
                 ))
         modes.append(("axial", c*math.sqrt(moduli[i])/(2*length), (i,)))
-        modes.append(("torsion", c*math.sqrt(shear[i])/(2*length), (i,)))
-    f0 = min(f for _, f, _ in modes)
-    # Finite-size Weyl counting with line, surface and bulk terms. Stratify the
-    # unresolved mobility continuum; the 18 quadrature samples are not exact eigenvalues.
-    if f0 < AUDIO_BAND_HZ:
-        # Smoothly extend the unresolved branch through the short-stock crossover.
-        upper = min(AUDIO_BAND_HZ, math.hypot(5800., f0))
-        grid = np.linspace(f0, upper, 128)
-        q = grid/(c*math.sqrt(float(np.min(shear))))
-        count = sum(lengths)*q + sum(lengths*np.roll(lengths, 1))*PI*q**2 + (4*PI/3)*np.prod(lengths)*q**3
-        i = np.arange(18)
-        quantile = (i + .25 + .5*np.mod((i+1)*math.sqrt(2), 1))/len(i)
-        freqs = np.interp(count[0]+quantile*(count[-1]-count[0]), count, grid)
-        modes.extend(("weyl", f, (index,)) for index, f in enumerate(freqs))
-    return modes
+        torsion_shear = _wood_shear_between(
+            shear, (i+1) % 3, (i+2) % 3,
+        )
+        modes.append(("torsion", c*math.sqrt(torsion_shear)/(2*length), (i,)))
+    return modes + _weyl_modes(c, lengths, shear, min(f for _, f, _ in modes))
+
+
+def _weyl_modes(c, lengths, shear, f0):
+    """Stratify the unresolved finite-size mobility continuum."""
+    # Finite-size Weyl counting with line, surface and bulk terms. The 18
+    # quadrature samples are statistical, not exact eigenvalues.
+    if f0 >= AUDIO_BAND_HZ:
+        return []
+    # Smoothly extend the unresolved branch through the short-stock crossover.
+    upper = min(AUDIO_BAND_HZ, math.hypot(5800., f0))
+    grid = np.linspace(f0, upper, 128)
+    q = grid/(c*math.sqrt(float(np.min(shear))))
+    count = (sum(lengths)*q
+             + sum(lengths*np.roll(lengths, 1))*PI*q**2
+             + (4*PI/3)*np.prod(lengths)*q**3)
+    i = np.arange(18)
+    quantile = (i + .25 + .5*np.mod((i+1)*math.sqrt(2), 1))/len(i)
+    freqs = np.interp(count[0]+quantile*(count[-1]-count[0]), count, grid)
+    return [("weyl", f, (index,)) for index, f in enumerate(freqs)]
 
 
 def _block_frequencies(mat, dims):
@@ -156,7 +187,7 @@ def _plate_f(mat, geom, m, n):
         sx, bx = moments(m,a)
         sy, by = moments(n,b)
         axes, shear = _wood_axes(mat)
-        cross = mat.poisson*axes[2]+2*shear[2]*(1-mat.poisson**2*axes[2])
+        cross = mat.poisson*axes[2]+2*shear.lt*(1-mat.poisson**2*axes[2])
         bending = mat.youngs_pa*h**3/(12*(1-mat.poisson**2*axes[2]))
         return math.sqrt(bending*(bx+axes[2]*by+2*cross*sx*sy)/(mat.density_kg_m3*h))/(2*PI)
     if (geom.shape in {"closed_hollow_box", "flat_plate",
@@ -167,12 +198,13 @@ def _plate_f(mat, geom, m, n):
         d11 = mat.youngs_pa*h**3/(12*(1-mat.poisson**2*axes[2]))
         d22 = axes[2]*d11
         d12 = mat.poisson*d22
-        d66 = mat.youngs_pa*shear[2]*h**3/12
+        d66 = mat.youngs_pa*shear.lt*h**3/12
         kx, ky = m*PI/a, n*PI/b
         stiffness = d11*kx**4 + 2*(d12+2*d66)*kx**2*ky**2 + d22*ky**4
         shear_correction = 1.
         if geom.shape != "closed_hollow_box":
-            shear_correction += h*h*(kx*kx/shear[0]+ky*ky*axes[2]/shear[1])/(12*(5/6))
+            transverse = kx*kx/shear.lt+ky*ky*axes[2]/shear.lr
+            shear_correction += h*h*transverse/(12*(5/6))
         return math.sqrt(stiffness/(mat.density_kg_m3*h*shear_correction))/(2*PI)
     return PI/2*_plate_scale(mat, h)*((m/a)**2+(n/b)**2)
 

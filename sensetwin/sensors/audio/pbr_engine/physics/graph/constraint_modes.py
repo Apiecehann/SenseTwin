@@ -208,7 +208,7 @@ def _rigidities(mat: SIMaterialPrior, thickness: float):
     plate = mat.youngs_pa * thickness ** 3
     d11 = plate / (12.0 * (1.0 - mat.poisson ** 2 * axes[2]))
     d22 = axes[2] * d11
-    return d11, d22, mat.poisson * d22, plate * shear[2] / 12.0
+    return d11, d22, mat.poisson * d22, plate * shear.lt / 12.0
 
 
 def _mass(areal: float, dims, weights, chi, psi) -> float:

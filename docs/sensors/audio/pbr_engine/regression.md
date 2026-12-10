@@ -6,7 +6,7 @@ The engine's audible output is pinned as reference PCM, not as a hash. A hash of
 
 | Item | Location | Content |
 |---|---|---|
-| Golden buffers | `tests/sensors/pbr_engine/data/golden_v6.npz` | Eleven one-assumption canary renders as float32 PCM plus a JSON metadata block. `golden_v5.npz` stays as the immediate movement reference, `golden_v4.npz` as stage 2's reference, and `golden_v3.npz` as the residual one. |
+| Golden buffers | `tests/sensors/pbr_engine/data/golden_v7.npz` | Eleven one-assumption canary renders as float32 PCM plus a JSON metadata block. `golden_v6.npz` stays as the immediate movement reference, `golden_v5.npz` as stage 3's reference, and `golden_v4.npz` as stage 2's reference. |
 | Comparator | `tests/sensors/pbr_engine/golden.py` | `GOLDEN_VERSION`, `ATOL = RTOL = 1e-6`, `render_canaries`, `compare`, `assert_matches`. |
 | Canary definitions | `tests/sensors/pbr_engine/fixtures.py` | `canary_observations()` and `golden_observations()` build the observations the buffers come from. |
 | Dependency pins | `sensetwin/sensors/audio/pbr_engine/constraints.txt` | Exact `numpy`, `scipy` and `soundfile` versions used to record the baseline. |
@@ -21,7 +21,7 @@ The migration's first re-record is `slide_hit`. A body that rests on the bench c
 
 ## Single-assumption migration
 
-The canary paths now radiate through the one aperture. `golden_v6.npz` is the current baseline: every canary is pinned to its one-assumption render. `golden_v5.npz` stays in the tree as the immediate movement reference, `golden_v4.npz` as stage 2's reference, and `golden_v3.npz` as the residual one.
+The canary paths now radiate through the one aperture. `golden_v7.npz` is the current baseline: every canary is pinned to its one-assumption render under the corrected wood shear-axis convention. `golden_v6.npz` stays in the tree as the immediate movement reference, `golden_v5.npz` as stage 3's reference, and `golden_v4.npz` as stage 2's reference.
 
 The conversion does not move: `GLOBAL_MIC_GAIN` stays at `0.186` digital full scale per pascal. The operator changed instead. The aperture kernel is the free-field \(4\pi\) one, so every face pressure is half the baffled \(2\pi\) value and \(R_{\mathrm{rad}}=4\pi\lvert g\rvert^2/Z_0\) is the power of the same \(g\). The loudest canary (`wood_strong`) peaks at 0.87 and the strongest box dipole at 0.98 of full scale; there is no limiter, and a path the operator does not touch stays within 0.02 dB of `golden_v3`.
 
@@ -55,13 +55,28 @@ The movement was measured against aligned `golden_v5` inputs and recorded in `te
 
 The other nine canaries are unchanged. The default box keeps its recorded baseline values: the rigid-frame element is available, and `box_scene(frame_section_area_m2=...)` can opt the top panel into a planar rigid rim, but the default scene deliberately does not adopt it. The approved stage-end re-record writes `golden_v6.npz`; `golden_v5.npz` remains in the tree and the movement test checks both files against the record. High-energy intentional stress tests use finite PCM and radiated energy below incoming energy rather than an arbitrary peak ceiling; ordinary canaries retain their peak headroom gate.
 
+## Wood shear-axis revision
+
+`_wood_axes` now names its shear ratios as `(G_LR, G_RT, G_LT)`. Kirchhoff twisting and L-directed transverse shear use `G_LT`, T-directed transverse shear uses `G_LR`, wall transverse shear follows its displacement gradient, and block torsion uses the plane normal to its propagation axis. The rail-supported impact front travels along L towards its bearings and uses `G_LT` alone; it does not average unrelated shear planes or render the same pulse once per direction. The independent rail reference uses the same three values, and the 75% attack-energy gate is unchanged.
+
+The movement was measured against `golden_v6` before recording `golden_v7`. Exactly four canaries move; the other seven are unchanged. The comparator tolerance remains `1e-6`, and no global gain or contact input changed.
+
+| Canary | Old peak | New peak | Peak dB | Old RMS | New RMS | RMS dB | Old centroid Hz | New centroid Hz | Reason |
+|---|---|---|---|---|---|---|---|---|---|
+| `guide` | 0.147853 | 0.185747 | +1.98 | 0.01217513 | 0.01412774 | +1.29 | 955.7 | 937.9 | the rail slab's L-T shear correction and L-directed front use the named shear plane |
+| `slide_hit` | 0.072762 | 0.084969 | +1.35 | 0.00191760 | 0.00205690 | +0.61 | 933.7 | 1087.1 | the struck wood block's bending and torsional families use their physical shear planes |
+| `wood_light` | 0.062047 | 0.062231 | +0.03 | 0.00156338 | 0.00156661 | +0.02 | 1422.1 | 1425.9 | the same block-family correction |
+| `wood_strong` | 0.525933 | 0.528719 | +0.05 | 0.01152136 | 0.01156489 | +0.03 | 1834.3 | 1839.6 | the same block-family correction |
+
+The five moved bank fingerprints are recorded in `scene_records.py`: `closed_hollow_box`, `fixed_wall`, `flat_plate`, `orthotropic_plate` and `solid_block`. The two rail-spacing attack checks retain their independent frequency and energy thresholds.
+
 ## Assembly graph and scene path
 
 The constrained-node-graph compiler is validated by analytic equivalence and property tests in `tests/sensors/pbr_engine/test_graph_*.py`, not by a new golden set. The sealed lid is compared with `_sealed_lid_modes`, the double panel with its two-degree-of-freedom formula, the guitar preset's lowest mode with the Helmholtz A0 limit, and the modal bank must satisfy port reciprocity and the radiation/damping bound. The eleven canaries are the audible baseline, and every family now renders through its scene.
 
 ## Independent acceptance references
 
-The backed-pad and rail-tap bands specify physical behavior rather than the current render's measured value. Their test references import no production graph or group compiler, and the rendered PCM is the cross-check. Exact PCM regression remains the responsibility of `golden_v6`.
+The backed-pad and rail-tap bands specify physical behavior rather than the current render's measured value. Their test references import no production graph or group compiler, and the rendered PCM is the cross-check. Exact PCM regression remains the responsibility of `golden_v7`.
 
 ```mermaid
 flowchart LR
@@ -70,7 +85,7 @@ flowchart LR
     REF --> PAD["pad shear · pressure · landing"]
     RAIL --> CHECK["PCM cross-check"]
     PAD --> CHECK
-    CHECK --> GOLDEN["golden_v6 exact PCM"]
+    CHECK --> GOLDEN["golden_v7 exact PCM"]
     MUT["synthetic mutation gates"] --> CHECK
 ```
 
@@ -164,7 +179,7 @@ pytest -q tests/sensors/pbr_engine/
 # Architecture only: dependency matrix, cycles, import breadth, file sizes
 pytest -q tests/sensors/pbr_engine/test_architecture.py
 
-# Baseline: bit-for-bit against golden_v6, approved movements and debt
+# Baseline: bit-for-bit against golden_v7, approved movements and debt
 python scripts/acoustic_golden.py --check
 python scripts/acoustic_golden.py --check-known
 
@@ -182,7 +197,7 @@ python scripts/acoustic_shift.py
 python scripts/acoustic_golden.py --update
 ```
 
-`--check` is expected to be red while an approved movement is not yet recorded or debt remains; acceptance uses `--check-known` in either case. Stage 3 used `--check-known` against v5 to accept exactly `cup` and `nest`, then recorded v6 once. `--update` is not part of a per-commit migration: it is allowed once per stage after the movement table and physical reasons are recorded. Earlier golden versions remain in the tree.
+`--check` is expected to be red while an approved movement is not yet recorded or debt remains; acceptance uses `--check-known` in either case. Stage 3 used `--check-known` against v5 to accept exactly `cup` and `nest`, then recorded v6 once. The wood shear-axis revision measured its four movements against v6 and recorded v7 after approval. `--update` is not part of a per-commit migration: it is allowed once per stage after the movement table and physical reasons are recorded. Earlier golden versions remain in the tree.
 
 `test_architecture.py` reads the module-level import graph and fails on a forbidden domain edge, an import cycle, a wildcard import, an eager domain package initializer, a root-facade import inside a domain, an import-breadth overrun, or an engine file at 300 lines. `material/preset/catalog.py` is exempt from the size limit: it is one authored data table, and a line-count split would invent a boundary the data does not have.
 

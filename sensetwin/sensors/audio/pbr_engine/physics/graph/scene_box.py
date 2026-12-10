@@ -30,7 +30,7 @@ def _cavity_inertance(volume: float, inner) -> float:
 def _seam_loss(mat, span_a: float, span_b: float,
                thickness: float) -> float:
     share = min(1.0, 2.0 * thickness * (1.0 / span_a + 1.0 / span_b))
-    shear = _wood_axes(mat)[1][-1]
+    shear = _wood_axes(mat)[1].lt
     return 2.0 * share * math.sqrt(2.0 * mat.loss_factor_eta / shear)
 
 

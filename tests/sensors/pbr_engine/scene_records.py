@@ -161,7 +161,13 @@ BEFORE = {
 # Filled by each family's migration commit when its fingerprint moves.
 AFTER: dict[str, dict] = {
     "porous_mat": BEFORE["porous_mat"],
-    "solid_block": BEFORE["solid_block"],
+    "solid_block": {
+        "modes": 32,
+        "labels": {'axial': 2, 'bend': 9, 'torsion': 3, 'weyl': 18},
+        "first_hz": 4281.744193, "last_hz": 18633.899812,
+        "first_mass": 0.06, "max_rt60": 0.022357107,
+        "pickup_max": 0.077381245, "gain_max": 25.205512148,
+    },
     "solid_sphere": BEFORE["solid_sphere"],
     "stair_tread": BEFORE["stair_tread"],
     "wire_rack": BEFORE["wire_rack"],
@@ -169,28 +175,35 @@ AFTER: dict[str, dict] = {
     "thin_bowl_shell": BEFORE["thin_bowl_shell"],
     "flat_table": BEFORE["flat_table"],
     "isotropic_plate": BEFORE["isotropic_plate"],
-    "orthotropic_plate": BEFORE["orthotropic_plate"],
+    "orthotropic_plate": {
+        "modes": 12,
+        "labels": {'plate': 12},
+        "first_hz": 239.66537, "last_hz": 2106.31642,
+        "first_mass": 0.03, "max_rt60": 0.540568943,
+        "pickup_max": 0.072168784, "gain_max": 4.088973959,
+    },
+    "flat_plate": {
+        "modes": 12,
+        "labels": {'plate': 12},
+        "first_hz": 239.66537, "last_hz": 2106.31642,
+        "first_mass": 0.03, "max_rt60": 0.540568943,
+        "pickup_max": 0.179249976, "gain_max": 4.088973959,
+    },
     "closed_hollow_box": {
         "modes": 36,
         "labels": {'plate_11': 6, 'plate_12': 6, 'plate_13': 6,
                    'plate_14': 2, 'plate_21': 6, 'plate_22': 6,
                    'plate_23': 2, 'plate_31': 2},
-        "first_hz": 934.33151,
-        "last_hz": 7693.477337,
-        "first_mass": 1.0,
-        "max_rt60": 0.007498201,
-        "pickup_max": 6.215527704,
-        "gain_max": 83.152775863,
+        "first_hz": 938.370267, "last_hz": 8506.882222,
+        "first_mass": 1.0, "max_rt60": 0.007465227,
+        "pickup_max": 6.216398516, "gain_max": 113.228272285,
     },
     "fixed_wall": {
         "modes": 12,
         "labels": {'plate': 12},
-        "first_hz": 81.961172,
-        "last_hz": 1297.449039,
-        "first_mass": 1.0,
-        "max_rt60": 1.672140029,
-        "pickup_max": 1.043644675,
-        "gain_max": 27.798193023,
+        "first_hz": 81.909274, "last_hz": 1285.756358,
+        "first_mass": 1.0, "max_rt60": 1.659400904,
+        "pickup_max": 1.056891225, "gain_max": 27.77575088,
     },
     "open_cyl_vessel": {
         "modes": 13,
@@ -212,7 +225,9 @@ REASON: dict[str, str] = {
         "and its face radiation; a wall with no stated table has no foot to "
         "pump, while the legacy resonator normalized the gain after adding a "
         "foot-transmission term to every wall. Frequencies, mass and drive "
-        "match; only the decay differs, by 1.3 percent."
+        "match; only the decay differs, by 1.3 percent. The shear-axis "
+        "revision also corrects the wall's L-R and L-T transverse-shear "
+        "consumers."
     ),
     "closed_hollow_box": (
         "the scene states six panels sharing one cavity, so every panel has "
@@ -222,7 +237,9 @@ REASON: dict[str, str] = {
         "mass is the graph's unit modal mass because the scene's bank is the "
         "body's bank. The frame is absent because the legacy rows were a "
         "partition of the strike force, not a member: the plate element's "
-        "bases vanish on the rim, so no junction there can carry work."
+        "bases vanish on the rim, so no junction there can carry work. The "
+        "shear-axis revision corrects each panel's L-T twisting and its L-T "
+        "and L-R transverse-shear corrections."
     ),
     "open_cyl_vessel": (
         "the scene is the whole bank: five non-axisymmetric floor rim "
@@ -230,12 +247,25 @@ REASON: dict[str, str] = {
         "coherent wall/air gains replace the legacy radiation normalization, "
         "and the bank keeps unit modal mass with physical port rows."
     ),
+    "flat_plate": (
+        "the shear-axis revision uses G_LT for x-direction transverse shear "
+        "and G_LR for y-direction transverse shear in the Mindlin correction."
+    ),
+    "orthotropic_plate": (
+        "the shear-axis revision uses G_LT for x-direction transverse shear "
+        "and G_LR for y-direction transverse shear in the Mindlin correction."
+    ),
+    "solid_block": (
+        "the shear-axis revision selects each bending polarization's shear "
+        "plane and the plane normal to each torsional propagation axis."
+    ),
 }
 
 # shape -> the stage whose work settles the difference: it repays the binding
 # or carries the move into that stage's baseline.
 REPAY: dict[str, str] = {
     "fixed_wall": "S2", "closed_hollow_box": "S2", "open_cyl_vessel": "S2",
+    "flat_plate": "S2", "orthotropic_plate": "S2", "solid_block": "S2",
 }
 
 
