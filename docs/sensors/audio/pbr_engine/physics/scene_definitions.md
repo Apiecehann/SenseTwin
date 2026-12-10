@@ -99,7 +99,7 @@ flowchart LR
   FLOOR -.->|"point"| CONTACT["contact port"]
 ```
 
-The model resolves the wall's ring/axial families, two axisymmetric floor modes, the open air column and the wall-junction quarter wave. The air column is an open-pipe basis, not a cavity cross-section: a cavity remains an `air_volume` with an equivalent area and height. The wall-junction beam matches the legacy quarter-wave frequency and modal mass; the floor coupling is a weak scene calibration, so the scene does not claim rendered-pressure parity. Pressure loading on the wall and higher cavity modes remain outside this model. The family has not moved: the scene is a subset of the vessel's resonator, missing the table-support correction of the shell and the mouth's pressure pickup.
+The model resolves the wall's ring/axial families, two axisymmetric floor modes, the open air column and the wall-junction quarter wave. The air column is an open-pipe basis, not a cavity cross-section: a cavity remains an `air_volume` with an equivalent area and height. The wall-junction beam matches the legacy quarter-wave frequency and modal mass; the floor coupling is a weak scene calibration, so the scene does not claim rendered-pressure parity. Pressure loading on the wall and higher cavity modes remain outside this model. The family has not moved: the floor's rim support stands in for the missing table contact, so the `floor_wall` glue pins the wall's bottom ring and the ring family is lost; the wall-junction row is also always present rather than following the support boundary. The mouth pickup is already carried by the body's row calibration; the stage-2 table contact, which lets the floor edge move, is the repair.
 
 A cavity's cross-section is not an element kind. The `air_volume` element needs only an equivalent area and height: circular, regular N-gon and general N-gon sections all reduce to that pair in the low-frequency Ritz model, and an oblique cut reduces to a volume and an effective height. The scene computes the equivalent dimensions; a future section shape does not add a new element type.
 
@@ -279,7 +279,7 @@ removes is an expected failure rather than a deleted test.
 | thin bowl | `thin_bowl_shell` | yes | the resting foot's contact stiffening |
 | fixed wall | `fixed_wall` | yes | the foot's transmission into the table |
 | rail plate | `rail_supported` | no | rail lines, baseplate and bench are three coupled objects |
-| open vessel | `open_cyl_vessel` | no | table-support shell correction, mouth pickup |
+| open vessel | `open_cyl_vessel` | no | the floor rim stands in for the table contact (pins the wall's bottom ring); the wall-junction row is not support-dependent |
 | closed box | `closed_hollow_box` | yes | the panels are not bound to the frame, so a rim strike is 12.7 dB quieter |
 
 The closed box is the one family whose scene states more of the object than the

@@ -6,7 +6,7 @@ from dataclasses import replace
 from ...core.flow import StageFinished
 from ..bodies import _body_material
 from ..modal.plate import _wood_axes
-from ..modal.rail import _rail_resonator, _wall_resonator
+from ..modal.rail import _rail_resonator
 from .bench_modes import add_bench_rows
 from .body_modes import ROW_BUILDERS, _mode_adder
 from .graph_source import (
@@ -28,7 +28,7 @@ def _stage_body_modes(state):
     _prepare(state, rule)
     records = scene_records(state)
     if records is None:
-        _legacy_modes(state, add)
+        _legacy_modes(state, add, rule)
     else:
         _scene_modes(state, add, rule, records)
     _add_bench(state, add, rule)
@@ -75,13 +75,21 @@ def _scene_bank(state):
         mass_normalized_drives=plate_contact(compiled))
 
 
-def _legacy_modes(state, add):
-    """The family's own mode enumeration, until its bucket moves."""
-    if state.rule_name == "rail_supported":
+def _legacy_modes(state, add, rule):
+    """The family's own mode enumeration, until its bucket moves.
+
+    A migrated rule must never arrive here: its legacy branch is deleted,
+    not shadowed. The guard reads ``body_scene.MIGRATED`` at call time so a
+    test that moves the boundary by monkeypatching the set still works.
+    """
+    from ..graph import body_scene
+
+    if rule.name in body_scene.MIGRATED:
+        raise AssertionError(
+            f"migrated rule {rule.name!r} reached the legacy route")
+    if rule.name == "rail_supported":
         raise StageFinished(_rail_bank(state))
-    if state.rule_name == "fixed_wall":
-        raise StageFinished(_wall_bank(state))
-    ROW_BUILDERS[state.rule_name](state, add)
+    ROW_BUILDERS[rule.name](state, add)
 
 
 def _rail_bank(state):
@@ -89,13 +97,6 @@ def _rail_bank(state):
         state.mat, state.geom, state.points, state.support_table,
         state.contact_load, state.strike_radii,
         structural_damping_scale=state.structural_damping_scale,
-    )
-
-
-def _wall_bank(state):
-    return _wall_resonator(
-        state.mat, state.geom, state.points, state.support_table,
-        state.structural_damping_scale,
     )
 
 

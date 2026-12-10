@@ -3,8 +3,8 @@
 A migrated family takes its mode set from the scene template and keeps its
 own drive, loss and pickup calibration in ``body_modes``. This module is the
 one place that turns a body's state into the scene layer's context and asks
-the ordered rule table which template owns it, so no body stage has to read a
-shape name or know which template builds it.
+the ordered rule table which template owns it, so no body stage has to read
+this body's shape name or know which template builds it.
 """
 from __future__ import annotations
 

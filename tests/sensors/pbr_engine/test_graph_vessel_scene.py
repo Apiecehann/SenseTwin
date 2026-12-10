@@ -194,3 +194,33 @@ def test_vessel_scene_port_mobility_is_reciprocal():
 def test_vessel_scene_rejects_non_positive_dimensions(name):
     with pytest.raises(ValueError):
         vessel_scene(**{name: 0.0})
+
+
+_ALUMINUM_VESSEL = (0.036, 0.12, 0.0005)
+
+
+def _free_ring_frequencies():
+    """The free-shell ring family of the aluminum vessel canary."""
+    mat = resolve_si_material("aluminum")
+    radius, _, thickness = _ALUMINUM_VESSEL
+    scale = _plate_scale(mat, thickness) / (2.0 * math.pi * radius * radius)
+    n = np.arange(2, 7)
+    return scale * n * (n * n - 1.0) / np.sqrt(n * n + 1.0)
+
+
+@pytest.mark.xfail(strict=True, reason=(
+    "the floor's rim port is identically zero in the simply supported "
+    "basis, so the floor_wall glue pins the wall's bottom ring; the "
+    "stage-2 table contact lets the floor edge move and restores the ring "
+    "family"))
+def test_the_floor_joint_does_not_pin_the_wall_ring():
+    """The floor is joined to the wall, it does not nail the wall down."""
+    radius, height, thickness = _ALUMINUM_VESSEL
+    bank = compile_assembly(vessel_scene(
+        material="aluminum", radius_m=radius, height_m=height,
+        thickness_m=thickness)).bank
+    ring = [hz for label, hz in zip(bank.labels, bank.frequency_hz)
+            if label == "wall:shell"]
+    assert len(ring) == 5
+    assert min(ring) == pytest.approx(
+        float(_free_ring_frequencies()[0]), rel=5.0e-2)
