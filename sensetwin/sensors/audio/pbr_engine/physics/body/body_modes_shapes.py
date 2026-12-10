@@ -1,57 +1,12 @@
-"""Body resonator mode families for hollow boxes and shells."""
+"""Body resonator mode families for shells."""
 from __future__ import annotations
 import math
 import numpy as np
 from ...core.constants import C_AIR, PI, RHO_AIR
 from ...core.shapes import SHELLS
-from ..faces import cap, cosine_tread, disk, disk_piston, panel, wall
-from ..modal.plate import (
-    _lid_modal_mass,
-    _plate_f,
-    _plate_is_clamped,
-    _plate_phi,
-    _plate_scale,
-    _sealed_lid_modes,
-)
+from ..faces import cap, disk, disk_piston, wall
+from ..modal.plate import _plate_scale
 from ..modal.shell import _shell_modes
-from .environment import enclosed_face
-
-
-def _add_hollow_box(state, add):
-    """Add sealed-lid, panel and frame families of a closed box."""
-    panel_mass = _lid_modal_mass(state.mat, state.geom)
-    # Perimeter seam shear samples a strip one panel thickness wide.
-    # Refer its loss impedance to panel bending using c_L/c_shear.
-    state.seam_share = min(1., 2*state.geom.wall_thickness_m*(1/state.x+1/state.y))
-    joint_eta = state.mat.loss_factor_eta*state.seam_share/math.sqrt(state.shear_axes[-1])
-    center = _plate_phi(state.geom, state.points, 1, 1)
-    coupled_hz, modal_mass = _sealed_lid_modes(state.mat, state.geom, panel_mass)
-    shares = panel_mass / modal_mass
-    lid_idx = 0 if shares[0] >= shares[1] else 1
-    boundary = "clamped" if _plate_is_clamped(state.geom) else "supported"
-    # The panels radiate outward; their other side is the box's own cavity.
-    back = enclosed_face(state.geom.dims_m[2])
-    for k_c, (hz, inertia) in enumerate(zip(coupled_hz, modal_mass)):
-        label = "plate_11" if k_c == lid_idx else "cavity"
-        share = float(shares[k_c])
-        add(label, hz, center, inertia, weight=share, extra_eta=share*joint_eta,
-            face=panel(state.geom.dims_m, (1, 1), boundary, back=back))
-    orders = [(2,1), (1,2), (2,2), (3,1), (1,3), (3,2), (2,3)]
-    if state.resolved_contact:
-        # Include the next symmetric families, which a central point
-        # excites even with perfectly aligned bodies.
-        orders.extend(((3,3),(1,5),(5,1),(3,5),(5,3),(1,7),(7,1)))
-    for m, n in orders:
-        add(f"plate_{m}{n}", _plate_f(state.mat, state.geom, m, n), _plate_phi(state.geom, state.points, m, n),
-            _lid_modal_mass(state.mat, state.geom, m, n), extra_eta=joint_eta,
-            face=panel(state.geom.dims_m, (m, n), boundary, back=back))
-    # First lateral rail flexure about the thin axis of each perimeter wall.
-    # In-plane braces constrain the half-wave between corners.
-    for span in (state.x, state.y):
-        f_frame = _plate_scale(state.mat, state.geom.wall_thickness_m)*(4.73/span)**2/(2*PI)
-        rail_mass = state.mat.density_kg_m3*span*state.z*state.geom.wall_thickness_m/2
-        add("frame", f_frame, 1-center, rail_mass, extra_eta=.04,
-            face=cosine_tread(span, state.z, 0))
 
 
 def _add_shell(state, add, bowl: bool):

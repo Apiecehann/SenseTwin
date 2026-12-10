@@ -148,19 +148,25 @@ def build_tread(context: BodyContext) -> AssemblySpec:
     )
 
 
+_CLAMPED = frozenset({"edge_clamped", "fixed_static"})
+
+
 def build_box(context: BodyContext) -> AssemblySpec:
     """The box is six panels sharing one air cavity, not a lid alone.
 
     Every panel is struck through the top panel's contact ports while all six
     radiate, so the scene states the object rather than the family's old
-    single-panel stand-in.
+    single-panel stand-in. A body whose boundary says its edges are held
+    rigidly gives every panel a clamped edge.
     """
+    clamped = context.geom.support_boundary in _CLAMPED
     return box_scene(
         material=context.mat,
         dims_m=context.geom.dims_m,
         thickness_m=_thickness(context.geom),
         points=context.points,
         panel_mass_kg=context.geom.modal_mass_kg,
+        panel_boundary="clamped" if clamped else "simply_supported",
     )
 
 

@@ -45,11 +45,14 @@ def _panel_profile(mat, span_a: float, span_b: float,
 
 def _panel(element_id: str, material: str, dims, thickness: float,
            area: float, max_modes: int, profile: PlateProfile,
-           points=(), modal_mass_kg: float | None = None) -> ElementSpec:
+           position, normal, boundary: str, points=(),
+           modal_mass_kg: float | None = None) -> ElementSpec:
     """One panel with the box's own cavity behind it.
 
     A panel radiates into the room on its outer side only; the inner side is
     the enclosed air the fluid junction already carries as a compliance.
+    ``position`` and ``normal`` put the panel on the box's own surface, so
+    the microphone measures its retarded phase from where it is.
     """
     ports = [PortSpec("area", "area", area_m2=area)]
     ports.extend(
@@ -58,32 +61,43 @@ def _panel(element_id: str, material: str, dims, thickness: float,
     )
     return ElementSpec(
         element_id, "plate", material, dims,
-        boundary="simply_supported", thickness_m=thickness,
+        boundary=boundary, thickness_m=thickness,
         modal_mass_kg=modal_mass_kg, ports=tuple(ports),
         max_modes=max_modes, profile=profile, environment=CAVITY,
+        face_position=position, face_normal=normal,
     )
 
 
 def _panels(mat, dims, thickness: float, points, max_modes: int,
-            modal_mass_kg: float | None = None):
+            boundary: str, modal_mass_kg: float | None = None):
     x, y, z = dims
     top = _panel_profile(mat, x, y, thickness)
     side_x = _panel_profile(mat, y, z, thickness)
     side_y = _panel_profile(mat, x, z, thickness)
-    return (
-        _panel("top", mat.name, (x, y, thickness), thickness,
-               x * y, max_modes, top, points, modal_mass_kg),
-        _panel("bottom", mat.name, (x, y, thickness), thickness,
-               x * y, max_modes, top, modal_mass_kg=modal_mass_kg),
-        _panel("left", mat.name, (y, z, thickness), thickness,
-               y * z, max_modes, side_x, modal_mass_kg=modal_mass_kg),
-        _panel("right", mat.name, (y, z, thickness), thickness,
-               y * z, max_modes, side_x, modal_mass_kg=modal_mass_kg),
-        _panel("front", mat.name, (x, z, thickness), thickness,
-               x * z, max_modes, side_y, modal_mass_kg=modal_mass_kg),
-        _panel("back", mat.name, (x, z, thickness), thickness,
-               x * z, max_modes, side_y, modal_mass_kg=modal_mass_kg),
+    faces = (
+        ("top", (x, y, thickness), x * y, top,
+         (0.0, 0.0, z / 2.0), (0.0, 0.0, 1.0), points),
+        ("bottom", (x, y, thickness), x * y, top,
+         (0.0, 0.0, -z / 2.0), (0.0, 0.0, -1.0), ()),
+        ("left", (y, z, thickness), y * z, side_x,
+         (-x / 2.0, 0.0, 0.0), (-1.0, 0.0, 0.0), ()),
+        ("right", (y, z, thickness), y * z, side_x,
+         (x / 2.0, 0.0, 0.0), (1.0, 0.0, 0.0), ()),
+        ("front", (x, z, thickness), x * z, side_y,
+         (0.0, -y / 2.0, 0.0), (0.0, -1.0, 0.0), ()),
+        ("back", (x, z, thickness), x * z, side_y,
+         (0.0, y / 2.0, 0.0), (0.0, 1.0, 0.0), ()),
     )
+    return tuple(
+        _panel(element_id, mat.name, dims_m, thickness, area, max_modes,
+               profile, position, normal, boundary, ports,
+               modal_mass_kg=modal_mass_kg)
+        for element_id, dims_m, area, profile, position, normal, ports
+        in faces
+    )
+
+
+_PANEL_BOUNDARIES = frozenset({"simply_supported", "clamped"})
 
 
 def box_scene(material: str = "hardwood",
@@ -94,29 +108,35 @@ def box_scene(material: str = "hardwood",
               ),
               max_modes: int = 6,
               cavity_damping_ns_m: float = 0.0,
-              panel_mass_kg: float | None = None) -> AssemblySpec:
+              panel_mass_kg: float | None = None,
+              panel_boundary: str = "simply_supported") -> AssemblySpec:
     """A sealed rectangular box: six supported panels, one cavity.
 
     Each panel uses a plate profile with an edge and seam loss, so the
     assembly does not ring like a free plate. The panel edges are held by
-    the rigid frame implied by the simply supported plate basis, and the
-    panel states the box's own cavity behind it. The cavity is a lumped
-    compliance and inertance between the signed panel area motions; it
-    models the lowest cavity mode, not higher axial or three-dimensional
-    cavity modes.
+    the rigid frame implied by the plate basis, and the panel states the
+    box's own cavity behind it. The cavity is a lumped compliance and
+    inertance between the signed panel area motions; it models the lowest
+    cavity mode, not higher axial or three-dimensional cavity modes.
 
     ``points`` are top-panel contact points in the panel's local (x, y)
     coordinates. ``panel_mass_kg`` is the first bending modal mass of the
     panel stock, in kg, when a scene states one; all six panels are cut
-    from that stock. A part that can detach is a different object and
-    therefore a different assembly; this template describes only
-    permanently joined panels.
+    from that stock. ``panel_boundary`` says how the frame holds each
+    panel's edge: supported, or clamped when the box states that its stock
+    is pressed into the frame rather than resting on it. A part that can
+    detach is a different object and therefore a different assembly; this
+    template describes only permanently joined panels.
     """
+    if panel_boundary not in _PANEL_BOUNDARIES:
+        raise ValueError(
+            f"box panel boundary {panel_boundary!r} is not supported")
     mat = resolve_si_material(material)
     inner = _inner_dims(dims_m, thickness_m)
     volume = inner[0] * inner[1] * inner[2]
     panels = _panels(
-        mat, dims_m, thickness_m, points, max_modes, panel_mass_kg)
+        mat, dims_m, thickness_m, points, max_modes, panel_boundary,
+        panel_mass_kg)
     ports = tuple(f"{element.id}.area" for element in panels)
     junction = JunctionSpec(
         "cavity", "fluid", ports, volume_m3=volume,

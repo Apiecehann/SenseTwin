@@ -264,27 +264,36 @@ def test_unmetered_roll_renders_collision_audio(tmp_path, renderer):
     assert np.any(audio[:int(.39*SR)])
 
 
-def test_lid_ports_derive_from_modal_mass():
+def _box_plan(panel_mass_kg):
     mat = resolve_si_material("thin_wood_shell")
-    box = BodyGeometrySpec(mat.name,"closed_hollow_box",.260827,(.20,.16,.07),
-                                  .003,"edge_clamped",modal_mass_kg=.052)
-    ball = BodyGeometrySpec("vulcanized_rubber","solid_sphere",.104555,(.026,)*3)
-    plan = compile_two_body_impact_plan(resolve_si_material(ball.material),mat,ball,box,
-                [ImpactEvent(.02,.72,energy_j=.00335)],pair_contact_radius_m=.026)
-    # Authored modal_mass_kg=0.052 is now consumed consistently for closed_hollow_box lid modes.
-    m_lid = box.modal_mass_kg
+    box = BodyGeometrySpec(mat.name, "closed_hollow_box", .260827,
+                           (.20, .16, .07), .003, "edge_clamped",
+                           modal_mass_kg=panel_mass_kg)
+    ball = BodyGeometrySpec("vulcanized_rubber", "solid_sphere", .104555,
+                            (.026,)*3)
+    return compile_two_body_impact_plan(
+        resolve_si_material(ball.material), mat, ball, box,
+        [ImpactEvent(.02, .72, energy_j=.00335)],
+        pair_contact_radius_m=.026)
+
+
+def test_box_ports_derive_from_the_panel_stock():
+    plan = _box_plan(.052)
     bank = plan.body_b
-    ports = {p.frequency_hz:p for p in plan.contacts[0].volume_radiators}
-    for label in ("plate_11", "cavity"):
-        i = bank.labels.index(label)
-        area = .20*.16/4
-        expected = RHO_AIR*area*bank.per_event_pickup_gains[0,i]/(4*math.pi*bank.mass_kg[i])
-        assert ports[bank.frequency_hz[i]].pressure_per_n == pytest.approx(expected)
-    for label in ("plate_31", "plate_13"):
-        i = bank.labels.index(label)
-        assert bank.frequency_hz[i] not in ports
-        assert bank.mass_kg[i] == pytest.approx(m_lid*2/3)
-    assert bank.frequency_hz[bank.labels.index("plate_21")] not in ports
+    ports = {p.frequency_hz: p for p in plan.contacts[0].volume_radiators}
+    assert ports
+    area = .20*.16/4
+    for frequency, port in ports.items():
+        i = int(np.argmin(np.abs(bank.frequency_hz - frequency)))
+        expected = (RHO_AIR*area*bank.per_event_pickup_gains[0, i]
+                    / (4*math.pi*bank.mass_kg[i]))
+        assert port.pressure_per_n == pytest.approx(expected)
+    # The authored panel stock is consumed: the same box answers differently.
+    plain = _box_plan(None).body_b
+    assert np.shape(plain.per_event_pickup_gains) == np.shape(
+        bank.per_event_pickup_gains)
+    assert not np.allclose(plain.per_event_pickup_gains,
+                           bank.per_event_pickup_gains)
 
 
 def _backed_pad_plan():

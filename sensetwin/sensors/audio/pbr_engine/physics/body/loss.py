@@ -66,14 +66,6 @@ def _bowl_joint_loss(state, eta, non_table) -> None:
             /state.geom.radius_m)
 
 
-def _seam_loss(state, eta, non_table) -> None:
-    """Glued edges return a bending wave that adds flexural work."""
-    if state.geom.shape != "closed_hollow_box" or state.backed_rubber:
-        return
-    eta[non_table] += 2*state.seam_share*math.sqrt(
-        2*state.mat.loss_factor_eta/state.shear_axes[-1])
-
-
 def _structural_loss(state):
     """Structural damping of every mode before radiation is added."""
     row_loss = np.array([row.extra_eta for row in state.modes], dtype=float)
@@ -85,7 +77,6 @@ def _structural_loss(state):
     non_table = ~state.tabletop
     _foot_loss(state, eta, non_table)
     _bowl_joint_loss(state, eta, non_table)
-    _seam_loss(state, eta, non_table)
     structural = ~np.isin(state.labels, (*TABLE_LABELS, "air_column"))
     if state.geom.support_boundary != "free":
         eta[structural] *= state.structural_damping_scale

@@ -82,9 +82,9 @@ flowchart LR
   TOP -.->|"point"| CONTACT["contact port"]
 ```
 
-No panel is privileged. The lid is a panel like the four walls and the bottom, and the perimeter frame exists only as the boundary condition of the simply supported plate basis, not as a member of its own. Each panel states the box's own cavity behind it, so its outer side is the one that radiates, and a stated panel mass is the stock all six are cut from. The cavity junction resolves one lumped cavity mode, not the higher axial or three-dimensional cavity modes.
+No panel is privileged. The lid is a panel like the four walls and the bottom, and the perimeter frame exists only as the boundary condition of the simply supported plate basis, not as a member of its own. Each panel states where it sits and which way it faces, so the one-metre microphone measures its retarded phase from that panel: without a pose the six faces were coincident, and a mode whose panels moved together cancelled to zero gain. The panel also states the box's own cavity behind it, so its outer side is the one that radiates, and a stated panel mass is the stock all six are cut from. The cavity junction resolves one lumped cavity mode, not the higher axial or three-dimensional cavity modes.
 
-The family has not moved, and what stands in the way is the calibration rather than the template. `_add_hollow_box` states eleven rows: the top panel's bending orders, one sealed-lid/cavity pair, and two frame rows. The scene states thirty-six coordinates, six per panel, and names the panel each one belongs to. Two things are therefore missing in the body: a row formula for the five panels the family never enumerated, and a pairing that can tell `bottom:plate_11` from `top:plate_11`. The scene already carries the element of every mode, so a calibration written against element identity can pair them; pairing by label and nearest frequency cannot.
+The family has moved and its bank is this scene's bank, so the body keeps no rows of its own. The frame is the one part of the object the assembly cannot state yet: the panels share the cavity air but their edges are not bound to a frame member, so a rim strike reaches them far more weakly than a centre strike. That asymmetry is the canary debt in [the regression record](../regression.md).
 
 ## Open vessel
 
@@ -280,14 +280,12 @@ removes is an expected failure rather than a deleted test.
 | fixed wall | `fixed_wall` | yes | the foot's transmission into the table |
 | rail plate | `rail_supported` | no | rail lines, baseplate and bench are three coupled objects |
 | open vessel | `open_cyl_vessel` | no | table-support shell correction, mouth pickup |
-| closed box | `closed_hollow_box` | the template, not yet the body | the calibration covers one panel of six; the body pairs by label, not by element |
+| closed box | `closed_hollow_box` | yes | the panels are not bound to the frame, so a rim strike is 12.7 dB quieter |
 
-The closed box is the one family whose scene moved without its body. Its
-template is settled (six panels sharing the cavity), so what remains is the
-calibration: row formulas for the five panels the family never enumerated, and a
-pairing that selects by element. That work moves the box's canaries, which is a
-model replacement rather than a missing binding, so it is not a stage-1
-migration.
+The closed box is the one family whose scene states more of the object than the
+body did: six panels sharing one cavity, each panel placed and faced, instead of
+one struck panel with a sealed-lid pair and two frame beams. Its bank is the
+scene's bank, and the frame it cannot bind is what the canary debt records.
 
 When every rule is a template, the legacy shape chain, `MIGRATED` and the
 residual shape reads in the loss, radiation and strike stages can be deleted.

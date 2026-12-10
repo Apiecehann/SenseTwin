@@ -15,7 +15,7 @@ from .graph_source import (
     scene_records,
     split_label,
 )
-from .scene_rows import generic_row, relabel, select
+from .scene_rows import relabel, select
 
 
 def _stage_body_modes(state):
@@ -54,10 +54,7 @@ def _scene_modes(state, add, rule, records):
         raise StageFinished(_scene_bank(state))
     candidates = []
     ROW_BUILDERS[rule.name](state, _mode_adder(state, candidates))
-    fallback = generic_row if rule.name == "closed_hollow_box" else None
-    state.modes.extend(
-        select(candidates, records, rule.name, state, fallback)
-    )
+    state.modes.extend(select(candidates, records, rule.name, state))
 
 
 def _scene_bank(state):

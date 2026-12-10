@@ -14,6 +14,7 @@ import pytest
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
 )
+from sensetwin.sensors.audio.pbr_engine.core.flow import StageFinished
 from sensetwin.sensors.audio.pbr_engine.physics import faces
 from sensetwin.sensors.audio.pbr_engine.physics.body import (
     BodyResonatorState,
@@ -146,13 +147,37 @@ def _mode_rows(geom, support=None, points=None):
         contact_radius_m=None,
     )
     _stage_geometry(state)
-    _stage_body_modes(state)
+    try:
+        _stage_body_modes(state)
+    except StageFinished:
+        # A family whose scene bank is the whole answer carries no rows.
+        return None
     return state.modes
+
+
+def _scene_faces(geom):
+    """The face of every mode a whole-bank family takes from its scene."""
+    from sensetwin.sensors.audio.pbr_engine.physics.graph import (
+        compile_assembly,
+    )
+    from sensetwin.sensors.audio.pbr_engine.physics.graph import body_scene
+
+    context = body_scene.BodyContext(
+        geom=geom, mat=resolve_si_material(geom.material),
+        points=body_scene.contact_points(geom, None),
+    )
+    return compile_assembly(body_scene.body_spec(context)).mode_faces
 
 
 def test_every_compiled_mode_carries_its_registered_face():
     for geom in _BODIES.values():
-        for row in _mode_rows(geom):
+        rows = _mode_rows(geom)
+        if rows is None:
+            assert all(face is not None for face in _scene_faces(geom)), (
+                geom.shape
+            )
+            continue
+        for row in rows:
             kind, model = family_of(row.label)
             if kind is None:
                 assert row.face is None, row.label

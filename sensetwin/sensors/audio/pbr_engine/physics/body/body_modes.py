@@ -25,7 +25,7 @@ from ..modal.plate import (
     _table_modes,
 )
 from ..modal.shell import _shear_patch
-from .body_modes_shapes import _add_hollow_box, _add_shell
+from .body_modes_shapes import _add_shell
 from .environment import stated_face
 from .graph_source import plate_orders, scene_assembly
 from .mode_row import ModeRow
@@ -244,7 +244,6 @@ ROW_BUILDERS = {
     "stair_tread": _add_tread,
     "wire_rack": _add_wire,
     "solid_cylinder": _add_cylinder,
-    "closed_hollow_box": _add_hollow_box,
     "open_cyl_vessel": _add_vessel,
     "thin_bowl_shell": _add_bowl,
     "solid_sphere": _add_sphere,

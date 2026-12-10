@@ -19,4 +19,3 @@ def _stage_geometry(state):
     state.body_mass = state.geom.mass_kg
     state.radiation_area = state.geom.area_m2
     state.normal_area_ratio = 1.
-    state.seam_share = 0.0

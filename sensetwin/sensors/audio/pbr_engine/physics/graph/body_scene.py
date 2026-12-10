@@ -166,7 +166,7 @@ RULES: tuple[SceneRule, ...] = (
     SceneRule("solid_cylinder", _of_shape("solid_cylinder"),
               builders.build_cylinder),
     SceneRule("closed_hollow_box", _of_shape("closed_hollow_box"),
-              builders.build_box),
+              builders.build_box, whole_bank=True),
     SceneRule("open_cyl_vessel", _of_shape("open_cyl_vessel"),
               builders.build_vessel),
     SceneRule("thin_bowl_shell", _of_shape("thin_bowl_shell"),
@@ -193,5 +193,5 @@ RULES: tuple[SceneRule, ...] = (
 MIGRATED: frozenset[str] = frozenset({
     "flat_plate", "porous", "backed_rubber", "solid_sphere", "stair_tread",
     "wire_rack", "solid_cylinder", "thin_bowl_shell", "fixed_wall", "table",
-    "solid_block",
+    "solid_block", "closed_hollow_box",
 })

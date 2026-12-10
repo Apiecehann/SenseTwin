@@ -24,6 +24,9 @@ from sensetwin.sensors.audio.pbr_engine.physics.impact.stages import (
 from sensetwin.sensors.audio.pbr_engine.physics.impact.volume import (
     _box_pressure_scale,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
+    _plate_f,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.bank import ModalBank
 from sensetwin.sensors.audio.pbr_engine.physics.contact import (
     _hc_b_from_restitution,
@@ -189,16 +192,29 @@ def test_isotropic_plate_ignores_dimension_swap():
     )
 
 
-def test_sealed_box_radiates_lid_and_cavity_modes():
+def test_sealed_box_radiates_its_panel_modes():
+    """A sealed box radiates the panels its cavity loads.
+
+    The box has no separate air row any more: the cavity is the panels'
+    stiffness, so the lowest modes of the bank are the panels' own and they
+    are the ones the enclosure's volume radiators carry.
+    """
     steel = resolve_si_material("steel")
-    s_box = BodyGeometrySpec(steel.name, "closed_hollow_box", 1.5, (0.12, 0.10, 0.20), 0.004, "edge_clamped")
-    ball = BodyGeometrySpec(steel.name, "solid_sphere", 0.05, (0.015, 0.015, 0.015))
-    plan_sbox = compile_two_body_impact_plan(steel, steel, ball, s_box, [ImpactEvent(0.01, 0.5)], resolved_geometry=True)
-    i_lid = plan_sbox.body_b.labels.index("plate_11")
-    i_cav = plan_sbox.body_b.labels.index("cavity")
-    assert plan_sbox.body_b.frequency_hz[i_lid] > plan_sbox.body_b.frequency_hz[i_cav]
+    s_box = BodyGeometrySpec(steel.name, "closed_hollow_box", 1.5,
+                             (0.12, 0.10, 0.20), 0.004, "edge_clamped")
+    ball = BodyGeometrySpec(steel.name, "solid_sphere", 0.05,
+                            (0.015, 0.015, 0.015))
+    plan_sbox = compile_two_body_impact_plan(
+        steel, steel, ball, s_box, [ImpactEvent(0.01, 0.5)],
+        resolved_geometry=True)
+    bank = plan_sbox.body_b
+    assert len(bank.labels) >= 24
+    assert set(bank.labels) <= {"plate_11", "plate_12", "plate_13",
+                                "plate_14", "plate_21", "plate_22",
+                                "plate_23", "plate_31"}
     rad_hz = {r.frequency_hz for r in plan_sbox.contacts[0].volume_radiators}
-    assert plan_sbox.body_b.frequency_hz[i_lid] in rad_hz and plan_sbox.body_b.frequency_hz[i_cav] in rad_hz
+    assert rad_hz
+    assert min(rad_hz) == pytest.approx(bank.frequency_hz[0], rel=1.0e-12)
 
 
 def _rubber_hollow_box():

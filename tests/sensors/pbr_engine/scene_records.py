@@ -170,6 +170,18 @@ AFTER: dict[str, dict] = {
     "flat_table": BEFORE["flat_table"],
     "isotropic_plate": BEFORE["isotropic_plate"],
     "orthotropic_plate": BEFORE["orthotropic_plate"],
+    "closed_hollow_box": {
+        "modes": 36,
+        "labels": {'plate_11': 6, 'plate_12': 6, 'plate_13': 6,
+                   'plate_14': 2, 'plate_21': 6, 'plate_22': 6,
+                   'plate_23': 2, 'plate_31': 2},
+        "first_hz": 934.33151,
+        "last_hz": 7693.477337,
+        "first_mass": 1.0,
+        "max_rt60": 0.007498201,
+        "pickup_max": 6.215527704,
+        "gain_max": 83.152775863,
+    },
     "fixed_wall": {
         "modes": 12,
         "labels": {'plate': 12},
@@ -190,10 +202,19 @@ REASON: dict[str, str] = {
         "after adding a foot-transmission term. Frequencies, mass and drive "
         "match; only the decay differs, by 1.3 percent."
     ),
+    "closed_hollow_box": (
+        "the scene states six panels sharing one cavity, so every panel has "
+        "its own bending families: 36 coordinates at one clamped-edge or "
+        "simply supported set instead of the family's one struck panel with "
+        "eight orders, one sealed-lid/cavity pair and two frame beams. The "
+        "mass is the graph's unit modal mass because the scene's bank is the "
+        "body's bank, and the frame that would carry an off-centre tap into "
+        "the panels is not bound to them yet."
+    ),
 }
 
 # shape -> the stage whose binding work must repay the difference.
-REPAY: dict[str, str] = {"fixed_wall": "S2"}
+REPAY: dict[str, str] = {"fixed_wall": "S2", "closed_hollow_box": "S2"}
 
 
 def fingerprint(bank) -> dict:

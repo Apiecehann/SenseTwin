@@ -209,6 +209,26 @@ def test_a_stated_panel_mass_sets_every_panel():
         assert modal[index] == pytest.approx(stock, rel=1.0e-12), panel
 
 
+def test_the_cavity_splits_the_opposed_panel_pair():
+    """The two opposed panels' fundamental is a pair.
+
+    Without the cavity both sit on the dry panel frequency; with it the
+    volume-changing partner carries the trapped air's compliance and rises,
+    while the volume-preserving one keeps the dry frequency.
+    """
+    spec = box_scene()
+    opened = compile_assembly(replace(spec, junctions=())).bank
+    sealed = compile_assembly(spec).bank
+    names = ("top:plate_11", "bottom:plate_11")
+    free = [opened.frequency_hz[opened.labels.index(name)]
+            for name in names]
+    loaded = sorted(sealed.frequency_hz[sealed.labels.index(name)]
+                    for name in names)
+    assert free[0] == pytest.approx(free[1], rel=1.0e-12)
+    assert loaded[0] == pytest.approx(free[0], rel=1.0e-9)
+    assert loaded[1] > loaded[0]
+
+
 def _cube_geometry(side: float, thickness: float):
     mat = resolve_si_material("hardwood")
     body = mat.density_kg_m3 * side * side * thickness
