@@ -20,6 +20,19 @@ surface phase. Rigid impacts add the native Hertz/Hunt–Crossley pulse and the
 early panel-front terms from `physics/impact`; joint mechanisms add local
 rubbing and panel radiation.
 
+## Group render
+
+A group plan carries one contact set per group, and the plan's pressure is the sum of their modal superpositions,
+
+\[
+p[n]=\sum_g\sum_m\left(\operatorname{Re}g_m^{g}\,v_m^{g}[n]
++\operatorname{Im}g_m^{g}\,a_m^{g}[n]/\omega_m^{g}\right).
+\]
+
+Each group contributes exactly one native kernel call: its assembled bank drives the first slot, an empty bank the second, and the pickups are the rows the plan routed to that group. An event whose two ports are in one group drives the signed difference of the pair rows; an event split across two groups drives each side in its own group with its own sign, so the two contributions stay coherent because they come from one contact. A group with no in-band mode has an empty inner sum, so an empty bank is silent rather than a special case.
+
+The direct term is a property of the contact and its force history, not of the bank reading it, so it is evaluated once over the plan's events rather than once per group. A group with no in-band mode irradiates nothing, so a contact that only silent groups carry contributes no direct pressure; that is the empty-bank contract applied to the whole path.
+
 ## Rigid contact pulse
 
 The Python modal path excites each bank with a half-sine contact force over \(N=\lceil\tau_cf_s\rceil\) samples,

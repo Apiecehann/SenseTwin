@@ -1,45 +1,23 @@
-"""Render an authored assembly through the existing modal impulse kernel."""
+"""The authored ``assembly_impact`` entry: the single-group special case.
+
+An authored assembly is one object with no sustained contact, so its plan is
+the degenerate group: one member, one bank, and each event drives the port it
+names. The group renderer owns the pressure, the empty second bank and the
+once-per-clip direct radiation; this module only names that case at the
+dispatch table.
+
+One difference stays on purpose: this entry renders its modes and no direct
+term, which is the pressure it has always stated. An authored assembly names
+one body's faces, so the direct terms have no second contact to be coherent
+with; the entry that gives them to every group is the one that retires the
+two-bank skeleton.
+"""
 from __future__ import annotations
-
-from dataclasses import replace
-
-import numpy as np
-
-from ..material.si.catalog import resolve_si_material
-from ..physics.graph import compile_assembly
-from ..physics.graph.port_signal import contact_row
 
 
 class AssemblyMixin:
     """Mechanism entry point for ``assembly_impact`` observations."""
 
     def _render_assembly_impact(self, obs):
-        spec = obs.assembly_spec
-        if spec is None:
-            raise ValueError("assembly_impact requires an assembly_spec")
-        compiled = compile_assembly(spec)
-        n = obs.n_samples
-        if not obs.events:
-            return np.zeros(n, dtype=np.float32), {
-                "active": True, "mechanism": obs.mechanism_kind,
-                "modes": len(compiled.bank.frequency_hz),
-            }
-        rows = []
-        for event in obs.events:
-            if event.contact is None or not event.port_id:
-                raise ValueError("Every assembly event needs a contact port")
-            row, sign = contact_row(compiled, event.contact)
-            rows.append(compiled.bank.per_event_pickup_gains[row] * sign)
-        bank = replace(compiled.bank, per_event_pickup_gains=np.asarray(rows))
-        material = resolve_si_material(obs.primary_material)
-        receiver = compiled.primary_material or material
-        audio = self._render_modal_impacts(
-            bank, obs.events, n, obs.mass_kg, material, receiver,
-            include_direct=False,
-        )
-        return audio.astype(np.float32), {
-            "active": True,
-            "mechanism": obs.mechanism_kind,
-            "modes": len(bank.frequency_hz),
-            "assembly_rank": compiled.diagnostics.rank,
-        }
+        """Render the spec as its one degenerate group, modes alone."""
+        return self._render_group_impact(obs, direct=False)

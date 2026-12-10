@@ -15,6 +15,7 @@ from .assembly import AssemblyMixin
 from .fluid.mixin import FluidMixin
 from .geometry import GeometryMixin
 from .granular import GranularMixin
+from .group import GroupRenderMixin
 from .joint.mixin import JointMixin
 from .pressure_budget import PressureBudgetMixin
 from .rigid.mixin import RigidMixin
@@ -26,6 +27,7 @@ class PBRPhysicalRenderer(
     RigidMixin,
     SlideMixin,
     JointMixin,
+    GroupRenderMixin,
     SoftMixin,
     FluidMixin,
     GranularMixin,
@@ -142,6 +144,7 @@ class PBRPhysicalRenderer(
             "fluid_basin_stir": self._render_fluid_basin_stir,
             "granular_flow": self._render_granular_flow,
             "assembly_impact": self._render_assembly_impact,
+            "group_impact": self._render_group_impact,
         }
         fn = dispatch.get(obs.mechanism_kind)
         if fn is None:
