@@ -1,15 +1,18 @@
-"""Why the box's frame cannot be a member of its assembly.
+"""What a plate's rim can and cannot do, and why the box's frame is not one.
 
 The legacy family carried two ``frame`` rows whose pickup was ``1 - centre``.
 That is a partition of the strike force at the tap, not a joint: the frame
 rows were never coupled to the panel.
 
-The graph's plate element compiles both of its edge conditions on bases that
-vanish on the rim, so a rim port is a node of every mode. A contact, support
-or glue junction at that port therefore receives and delivers no work, and a
-frame rail tied to the rim compiles as a silent mode. These tests pin the
-limit, because it is why the box canaries are recorded as movements instead
-of repaid as debt. The vessel's pinned floor ring is the same limit.
+The plate element's own basis vanishes on the rim, so an element compiled on
+its own has a node at every edge port. That is what the first test pins, and
+it is why a scene has to ask for a boundary coordinate before an edge can
+carry work. Two things follow, and both are stated here rather than assumed:
+a rail tied to a *local* rim contact does carry work, because the contact
+states a footprint and the edge gains a coordinate that moves it; and a
+frame that would couple all four lid edges still has no expression, because
+that needs corner compatibility rather than four independent edges. The box
+canary stays at its recorded level for the second reason, not the first.
 """
 from __future__ import annotations
 

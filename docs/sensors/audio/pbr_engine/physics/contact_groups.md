@@ -133,7 +133,7 @@ A real body would carry its state across the change. This model cannot express a
 
 The two-bank plan is this contract at one member pair with one shared bench, so it is the case the group layer had to reproduce before it could be used everywhere. It now is the implementation for every family whose scene can bind another object; the bench fold helpers are deleted with the skeleton they belonged to, and `assembly_impact` is the single-group case.
 
-The open vessel keeps the two-bank plan, because its scene cannot state the contact yet: its floor rim is a node of the plate basis its floor is built from. A render of that family records the reason its events were not grouped (`two_bank_reason` in its metadata), so the remaining fallback is stated where it happens rather than inferred from the family. The rail slab has left this list: its three objects are one group, bound by the fixture's measured lines.
+No family is left on the two-bank plan for want of a scene: every rule can now state the contact, so the vessels and the rail slab are groups like the rested bodies. What still keeps a render on it is a property of the clip rather than of the family — a support that is metered (the body seats and lifts within the clip, which a single compiled set cannot express), a bank-level calibration that acts on both banks at once, a striker that is itself seated, or events that merged onto one sample. Each render records the reason its events were not grouped (`two_bank_reason` in its metadata), so the remaining fallback is stated where it happens rather than inferred from the family.
 
 ## Documents
 
