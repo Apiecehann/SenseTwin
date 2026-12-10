@@ -15,7 +15,7 @@ flowchart TD
   FRAME --> BANK["ModalBank"]
   ROUTE --> DEBT{"golden canary moved?"}
   DEBT -->|"no"| DONE["parity"]
-  DEBT -->|"yes, and explainable"| LEDGER["recorded against golden_v4<br/>debt repaid later, or movement carried forward"]
+  DEBT -->|"yes, and explainable"| LEDGER["recorded against the baseline<br/>debt repaid later, or movement carried forward"]
 ```
 
 ## One assembly is one object
@@ -304,7 +304,7 @@ its frame, or an object that must be bound to another object the scene cannot
 compose. A bowl on a table, a wall pumping its foot into a table and a resting
 block's heave and rock are no longer such deviations: their scenes state the
 foot, the table or the resting boundary themselves. A remaining deviation is
-recorded against `golden_v4` with its measured move and either the stage that
+recorded against the recorded baseline with its measured move and either the stage that
 repays it or the movement table that carries it, never as a new baseline, and
 the property it removes is an expected failure rather than a deleted test.
 

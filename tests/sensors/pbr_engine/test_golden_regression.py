@@ -1,11 +1,11 @@
 """PCM regression gates for the physical canary set.
 
-Canaries that have not moved must still match ``golden_v4`` bit-for-bit. A
-canary that moved is either a scene debt or a movement the stage records: its
-measured move must be the one its ledger states, and an unlisted move fails.
-A debt reports as an expected failure until its binding is repaid; a recorded
-movement passes, because this stage owns the movement and the next baseline
-will carry it. No new baseline is written.
+Every canary must match ``golden_v5`` bit-for-bit. The baseline was recorded
+once, at the end of the stage that changed the physics on purpose, so a canary
+that moves afterwards is a regression rather than a recorded movement: the
+stage's movement table and its debt ledger are both empty, and an unlisted
+move fails. A debt still reports as an expected failure until its binding is
+repaid, so the ledger can carry one without hiding it.
 """
 from __future__ import annotations
 
@@ -21,13 +21,6 @@ from golden import (
     render_canaries,
 )
 from golden_ledger import DEBT
-from stage2_movement import (
-    MEASURED,
-    MOVEMENT,
-    assert_measured_movement,
-    assert_movement,
-    entries_complete,
-)
 
 
 @pytest.fixture(scope="module")
@@ -46,9 +39,6 @@ def test_canary_waveforms_match_golden(name, rendered, expected):
     if name in DEBT:
         assert_entry(name, rendered[name], expected[name])
         pytest.xfail(f"scene debt, repay in S2: {DEBT[name]['reason']}")
-    if name in MOVEMENT:
-        assert_movement(name, rendered[name], expected[name])
-        return
     assert_canary(name, rendered[name])
 
 
@@ -66,26 +56,13 @@ def test_debt_entries_are_complete():
         }, name
 
 
-def test_movement_entries_are_complete():
-    entries_complete()
-    assert MOVEMENT, "the stage moved canaries and records none"
-    assert set(MOVEMENT) & set(DEBT) == set()
-
-
-def test_the_guide_canary_moves_with_its_three_objects():
+def test_the_guide_canary_renders_its_three_objects():
     """The rail family's canary renders as a group, not as two banks."""
     pcm, meta = make_renderer().render_mono_48k(rail_observation())
     assert "two_bank_reason" not in meta
-    assert "guide" in MEASURED
-    assert_measured_movement("guide", pcm)
-
-
-def test_a_recorded_movement_is_not_a_pass():
-    """An unlisted move still fails, so the table cannot hide a change."""
-    arrays, _ = load_golden()
-    moved = arrays["wood_light"] * 1.1
-    with pytest.raises(AssertionError):
-        assert_movement("wood_light", moved, arrays["wood_light"])
+    assert meta["contact_plan"] == "group"
+    assert np.all(np.isfinite(pcm))
+    assert float(np.max(np.abs(pcm))) < 1.0
 
 
 def test_render_is_deterministic():

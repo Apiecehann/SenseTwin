@@ -25,7 +25,6 @@ import pytest
 from fixtures import fixture_library, make_renderer, observation
 from golden import assert_canary, render_canaries
 from golden_ledger import DEBT
-from stage2_movement import MOVEMENT
 from sensetwin.sensors.audio.pbr_engine import (
     PBRAcousticLibrary,
     PBRPhysicalRenderer,
@@ -124,7 +123,7 @@ def test_release_renderer_reproduces_the_golden_canaries(bridge_library):
     for name in native:
         np.testing.assert_allclose(
             native[name], reference[name], atol=1.0e-6, rtol=1.0e-6)
-        if name in DEBT or name in MOVEMENT:
+        if name in DEBT:
             # A canary a ledger states is that ledger's business, not the
             # gate's: this test answers whether the release path agrees with
             # the Python path, and the comparison above already did.

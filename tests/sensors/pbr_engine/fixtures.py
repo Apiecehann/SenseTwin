@@ -239,6 +239,10 @@ def tape_observation():
 def golden_observations():
     observations = dict(canary_observations())
     observations["tape"] = tape_observation()
+    # The rail canary joined the set with the baseline that first stored it.
+    # Before that its render was pinned by its own movement entry, because
+    # golden_v4 held no buffer for a family that had not migrated.
+    observations["guide"] = rail_observation()
     return observations
 
 
