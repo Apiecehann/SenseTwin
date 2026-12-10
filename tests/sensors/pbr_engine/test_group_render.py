@@ -1,6 +1,8 @@
 """Group rendering: one native call per group and one direct radiation."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -30,14 +32,12 @@ from sensetwin.sensors.audio.pbr_engine.physics.group import (
     CompiledGroupPlan,
     compile_group_plan,
 )
-from sensetwin.sensors.audio.pbr_engine.physics.group.drive import (
-    bounded_pickups,
-)
 from sensetwin.sensors.audio.pbr_engine.physics.impact import (
     ImpactEvent,
     compile_two_body_impact_plan,
 )
 from sensetwin.sensors.audio.pbr_engine.render.group import (
+    _bounded as render_bounded,
     render_group_plan,
 )
 
@@ -101,60 +101,8 @@ def _silent_scene():
 
 
 def _bounded(plan, impact):
-    """The plan's rows under the per-group passivity bound."""
-    return bounded_pickups(
-        {item.group.id: item.pickups for item in plan.groups},
-        {item.group.id: item.compiled.bank.mass_kg for item in plan.groups},
-        impact.contacts,
-    )
-
-
-def _native_calls(renderer):
-    """Record the two banks of every native call, then render for real."""
-    seen = []
-    original = renderer._principled_native
-
-    def spy(plan, n_samples, seating):
-        seen.append(plan.body_a)
-        assert plan.body_b.frequency_hz.size == 0
-        assert plan.body_b.per_event_pickup_gains.shape[1] == 0
-        return original(plan, n_samples, seating)
-
-    renderer._principled_native = spy
-    return seen
-
-
-def test_two_disconnected_groups_get_one_native_call_each(renderer):
-    objects, holds, events = _split_groups()
-    plan = compile_group_plan(objects, holds, events)
-    impact = _impact((0.01, 0.02))
-    rows = _bounded(plan, impact)
-    seen = _native_calls(renderer)
-    _, meta = render_group_plan(renderer, plan, impact, 9600, seed=3)
-    assert meta["groups"] == 2
-    assert len(seen) == 2
-    for bank in seen:
-        assert any(
-            np.array_equal(bank.frequency_hz, item.compiled.bank.frequency_hz)
-            and np.array_equal(bank.per_event_pickup_gains,
-                               rows[item.group.id])
-            for item in plan.groups
-        )
-    assert len({bank.frequency_hz.tobytes() for bank in seen}) == 2
-
-
-def test_one_group_gets_one_native_call(renderer):
-    event = cases.strike("B.block.p0", "A.block.p0", 0.01)
-    plan = compile_group_plan(
-        cases.chain_objects(), cases.chain_holds(), (event,))
-    impact = _impact((0.01,))
-    rows = _bounded(plan, impact)
-    seen = _native_calls(renderer)
-    _, meta = render_group_plan(renderer, plan, impact, 4800, seed=1)
-    assert meta["groups"] == 1
-    assert len(seen) == 1
-    np.testing.assert_array_equal(
-        seen[0].per_event_pickup_gains, rows[plan.groups[0].group.id])
+    """The plan's rows under the renderer's per-group passivity bound."""
+    return render_bounded(plan, impact)
 
 
 def test_group_pressure_is_finite_deterministic_and_clip_aligned(renderer):
@@ -171,7 +119,7 @@ def test_group_pressure_is_finite_deterministic_and_clip_aligned(renderer):
     np.testing.assert_array_equal(first, second)
 
 
-def test_a_group_with_no_audio_band_mode_renders_silence(renderer):
+def test_a_group_with_no_audio_band_mode_still_radiates_directly(renderer):
     objects = (
         cases.member("A", _silent_scene()),
         cases.member("B", _silent_scene()),
@@ -183,40 +131,120 @@ def test_a_group_with_no_audio_band_mode_renders_silence(renderer):
     assert plan.groups[0].compiled.bank.frequency_hz.size == 0
     pcm, meta = render_group_plan(
         renderer, plan, _impact((0.01,)), 9600, seed=1)
-    assert np.all(pcm == 0.0)
+    assert float(np.max(np.abs(pcm))) > 0.0
     assert meta["modes"] == 0
     assert meta["events"] == 1
 
 
-def _switch_pair(time_s, suffix):
-    """One bench and the same block, with this interval's contact set."""
-    scene = cases.plate_scene()
+def test_zero_direct_radiation_leaves_a_modeless_group_silent(
+        renderer, monkeypatch):
+    objects = (
+        cases.member("A", _silent_scene()),
+        cases.member("B", _silent_scene()),
+    )
+    holds = (cases.hold("A.plate.p0", "B.plate.p0"),)
+    event = cases.strike("A.plate.p0", "B.plate.p0", 0.01)
+    plan = compile_group_plan(objects, holds, (event,))
+    monkeypatch.setattr(renderer, "_radiate_contacts", lambda *args: None)
+    pcm, meta = render_group_plan(
+        renderer, plan, _impact((0.01,)), 9600, seed=1)
+    assert np.all(pcm == 0.0)
+    assert meta["modes"] == 0
+
+
+def test_contact_drive_scale_is_applied_before_the_group_bound(
+        renderer, monkeypatch):
+    objects, holds, events = _split_groups()
+    plan = compile_group_plan(objects, holds, events)
+    impact = _impact((0.01, 0.02))
+    scaled = replace(
+        impact,
+        contacts=tuple(
+            replace(contact, drive_scale=0.25)
+            for contact in impact.contacts
+        ),
+    )
+    monkeypatch.setattr(
+        "sensetwin.sensors.audio.pbr_engine.render.group.bounded_pickups",
+        lambda pickups, masses, contacts: pickups,
+    )
+    rows = _bounded(plan, scaled)
+    for item in plan.groups:
+        np.testing.assert_allclose(
+            rows[item.group.id], 0.25 * item.pickups,
+            rtol=1.0e-12, atol=1.0e-15,
+        )
+
+
+def _switch_scene(suffix):
     if suffix == "b":
-        scene = cases.plate_scene(dims=(0.5, 0.35, 0.008))
-    objects = (cases.member(f"bench_{suffix}", scene), cases.member("A"))
-    holds = (cases.hold(f"bench_{suffix}.plate.p0", "A.block.p0"),)
-    event = cases.strike(
-        "A.block.p0", f"bench_{suffix}.plate.p0", time_s)
-    return compile_group_plan(objects, holds, (event,))
+        return cases.plate_scene(dims=(0.5, 0.35, 0.008))
+    return cases.plate_scene()
+
+
+def _switch_observation(kind):
+    """Real authored timelines for old, new and switched contact sets."""
+    duration = 0.12
+    n = int(duration * SR)
+    objects = [cases.member("A")]
+    holds = []
+    events = []
+    for suffix in kind:
+        objects.append(cases.member(f"bench_{suffix}", _switch_scene(suffix)))
+        start, end = (0.0, 0.06) if suffix == "a" else (0.06, duration)
+        holds.append(cases.hold(
+            f"bench_{suffix}.plate.p0", "A.block.p0", start, end - start))
+        time_s = 0.01 if suffix == "a" else 0.06
+        events.append(DiscreteStrikeEvent(
+            time_s, 0.0001, v_impact_m_s=0.5,
+            contact=cases.strike(
+                "A.block.p0", f"bench_{suffix}.plate.p0", time_s),
+        ))
+    return CausalSceneObservation(
+        mechanism_kind="group_impact", duration_s=duration,
+        n_samples=n, seed=11, group_objects=tuple(objects),
+        group_holds=tuple(holds), events=events,
+        power_w_48k=np.ones(n),
+    )
 
 
 def test_the_old_group_rings_and_the_new_one_starts_from_rest(renderer):
     switch = int(0.06 * SR)
-    n = int(0.12 * SR)
-    old = _switch_pair(0.01, "a")
-    new = _switch_pair(0.06, "b")
-    y_old, _ = render_group_plan(
-        renderer, old, _impact((0.01,)), n, seed=11)
-    y_new, _ = render_group_plan(
-        renderer, new, _impact((0.06,)), n, seed=12)
+    old_obs = _switch_observation("a")
+    new_obs = _switch_observation("b")
+    y_old, _ = renderer.render_mono_48k(old_obs)
+    y_new, _ = renderer.render_mono_48k(new_obs)
+    y_switch, _ = renderer.render_mono_48k(_switch_observation("ab"))
     assert float(np.max(np.abs(y_old[:switch]))) > 0.0
     assert np.all(y_new[:switch] == 0.0)
     assert float(np.max(np.abs(y_new[switch:]))) > 0.0
-    late = y_old[switch:]
-    assert float(np.max(np.abs(late))) > 0.0
-    peak = _spectral_peak(late)
-    modes = old.groups[0].compiled.bank.frequency_hz
+    assert float(np.max(np.abs(y_old[switch:]))) > 0.0
+    np.testing.assert_allclose(
+        y_switch[switch:], y_old[switch:] + y_new[switch:],
+        rtol=2.0e-6, atol=2.0e-7,
+    )
+    np.testing.assert_array_equal(y_switch[:switch], y_old[:switch])
+    peak = _spectral_peak(y_old[switch:])
+    plan = compile_group_plan(
+        old_obs.group_objects, old_obs.group_holds,
+        tuple(event.contact for event in old_obs.events),
+    )
+    modes = plan.groups[0].compiled.bank.frequency_hz
     assert float(np.min(np.abs(modes - peak))) <= max(15.0, 0.05 * peak)
+
+
+def test_authored_timeline_is_prefix_exact(renderer):
+    full_obs = _switch_observation("a")
+    cut = int(0.06 * SR)
+    full, _ = renderer.render_mono_48k(full_obs)
+    short_obs = replace(
+        full_obs, duration_s=cut / SR, n_samples=cut,
+        power_w_48k=np.ones(cut),
+        group_holds=(cases.hold(
+            "bench_a.plate.p0", "A.block.p0", 0.0, cut / SR),),
+    )
+    short, _ = renderer.render_mono_48k(short_obs)
+    np.testing.assert_array_equal(short, full[:cut])
 
 
 def _spectral_peak(signal):

@@ -9,8 +9,8 @@ cross-group strike still sums coherently at the receiver.
 
 Direct radiation is a fact about a contact, not about the group carrying it:
 the volume, dipole and patch terms run once over the plan's events, not once
-per group. A group whose bank has no audio-band mode irradiates nothing, so a
-contact that only silent groups carry adds no direct pressure either.
+per group. A group whose bank has no audio-band mode still carries contacts,
+and those contacts radiate directly.
 
 The authored observation path is the degenerate single-group case: one spec,
 one member, one group. Its event drives come from the assembly's own port
@@ -104,18 +104,45 @@ def _modal_pressure(renderer, plan, impact, n: int, seating):
 
 
 def _bounded(plan, impact) -> dict:
-    """The plan's pickups under the per-group passivity bound."""
+    """The plan's driven pickups under the per-group passivity bound."""
+    pickups = {item.group.id: item.pickups for item in plan.groups}
+    scales = _drive_scales(plan, impact)
+    driven = {
+        name: rows * scales[name][:, None]
+        for name, rows in pickups.items()
+    }
     return bounded_pickups(
-        {item.group.id: item.pickups for item in plan.groups},
+        driven,
         {item.group.id: item.compiled.bank.mass_kg for item in plan.groups},
         impact.contacts,
     )
+
+
+def _drive_scales(plan, impact) -> dict:
+    """Apply each contact's law scale once to every group it drives."""
+    scales = {
+        item.group.id: np.ones(len(impact.contacts))
+        for item in plan.groups
+    }
+    for strike in plan.routed:
+        if strike.group in scales:
+            scales[strike.group][strike.event] = (
+                impact.contacts[strike.event].drive_scale
+            )
+    return scales
 
 
 class GroupRenderMixin:
     """Mechanism entry point for ``group_impact`` observations."""
 
     def _render_group_impact(self, obs, *, direct: bool = True):
+        if obs.group_objects:
+            from .group_timeline import render_group_timeline
+            return render_group_timeline(self, obs, direct=direct)
+        if obs.group_holds or obs.group_loads:
+            raise ValueError(
+                "group_holds and group_loads require non-empty group_objects"
+            )
         events = _renderable(obs)
         plan = group_plan(obs, events)
         impact = impact_plan(self, obs, events)
@@ -152,11 +179,10 @@ def _seating(seating, n: int) -> np.ndarray:
 
 def _radiate_once(renderer, plan, impact, audio, pulses, derivatives,
                   seed) -> None:
-    """The direct terms of every audible group's contacts, one pass."""
-    carried = _audible_events(plan)
-    if not carried or pulses is None:
+    """Every carried contact's direct terms, regardless of modal silence."""
+    rows = list(_carried_events(plan))
+    if not rows or pulses is None:
         return
-    rows = list(carried)
     radiation = CompiledImpactPlan(
         empty_bank(),
         empty_bank(),
@@ -194,6 +220,10 @@ def _owner(plan, record):
             "record names none"
         )
     owner = object_of(ref)
+    return _find_owner(plan, owner, ref)
+
+
+def _find_owner(plan, owner: str, ref: str):
     for item in plan.groups:
         if owner in [member.id for member in item.group.members]:
             return item
@@ -202,15 +232,11 @@ def _owner(plan, record):
     )
 
 
-def _audible_events(plan) -> tuple[int, ...]:
-    """Events a group with an audio-band mode carries, in event order."""
-    audible = {
-        group.group.id for group in plan.groups
-        if group.compiled.bank.frequency_hz.size > 0
-    }
+def _carried_events(plan) -> tuple[int, ...]:
+    """Events routed to groups in this plan, including modeless groups."""
+    groups = {item.group.id for item in plan.groups}
     return tuple(sorted({
-        strike.event for strike in plan.routed
-        if strike.group in audible
+        strike.event for strike in plan.routed if strike.group in groups
     }))
 
 

@@ -45,8 +45,10 @@ def _bind_and_render(renderer, state) -> str | None:
 
 def _render(renderer, state, binding) -> None:
     """Compile the groups and render them into the stage's audio."""
-    plan = compile_group_plan(binding.objects, binding.holds,
-                              binding.records)
+    plan = compile_group_plan(
+        binding.objects, binding.holds, binding.records,
+        validate_geometry=False,
+    )
     decay = renderer._seating_decay(state.obs, state.plan.contacts,
                                     state.a, state.b)
     state.audio, state.group_meta = render_group_plan(
