@@ -4,14 +4,15 @@ One-sentence responsibility: state one contact — its two ports, the direction 
 
 ```mermaid
 flowchart LR
-    EXT["extraction<br/>measured load packet<br/>split into strike + holds"] --> REC["ContactRecord<br/>time · ports · direction · kind · force history"]
+    EXT["extraction<br/>measured load packet<br/>optional summary + holds"] --> REC["ContactRecord<br/>time · ports · direction · kind · force history"]
     SCENE["authored scene<br/>assembly port + face"] --> REC
     REC --> VIEWS["legacy views<br/>measured_load · load_intervals · port_id"]
     REC --> ROW["port row and drive sign"]
     REC --> KIND["kind<br/>strike · hold · measurement"]
     VIEWS --> PLAN["impact and loaded plans"]
-    ROW --> RENDER["assembly render"]
+    ROW --> RENDER["assembly and group render"]
     KIND --> GROUP["contact groups"]
+    EVENT["DiscreteStrikeEvent<br/>energy for a summary-free strike"] --> PLAN
 ```
 
 ## Identity is two ports and a direction
@@ -19,6 +20,8 @@ flowchart LR
 A contact names each end as an `element.port` reference. The reference is the identity: it carries the object and the place on it, so a top face and a bottom face at the same coordinate are different ports because their references and their declared face normals differ.
 
 The port's normal belongs to the face it sits on. The contact's direction belongs to the force, and a contact that names a port must state it. Mixing the two up is the failure this separation prevents: a scene that leaves the direction out cannot silently press on the wrong side, because the resolver rejects the record instead of guessing a sign.
+
+For a group, a point or area hold must place both endpoints at the same contact position in the group frame. The record's contact normal must be collinear with both face normals; the two authored face normals need not use opposite signs, because existing support-port conventions differ. Member poses transform port positions, port normals and the record's direction together before this check. These are boundary validations, not a requirement for core to import physics.
 
 A contact pressed against the port's face drives that port with a positive sign; the same force against the opposite face drives it negatively. Both are physical, and which one applies follows from the record, not from the caller's convention. A contact that is not normal to the declared face is rejected: a face port carries one channel, so a tangential contact has nowhere to go.
 
@@ -28,11 +31,13 @@ The record states whether the contact is a strike, a hold or a measurement. The 
 
 | Kind | Payload | What it is |
 |---|---|---|
-| `strike` | one impulse — impulse, duration and peak force — and no force history | a transient contact: it changes one event's excitation, never a mode |
+| `strike` | an optional all-or-none impulse summary — impulse, duration and peak force together — and no force history | a transient contact: it changes one event's excitation, never a mode |
 | `hold` | a force history over a span, and no impulse summary | a sustained contact: it becomes a junction, so it changes the modes of whatever holds it |
 | `measurement` | a load with no impulse and no port pair | a reading, not a contact: the legacy path may read its force, and a contact group refuses it |
 
-The kinds exist because the same measured packet used to carry both roles. A telemetry packet is a strike plus the load intervals that follow it, and a single record holding both leaves each consumer to guess which half it is looking at. The producer therefore splits the packet where it is built, so the strike record states the impulse and the hold records state the spans that follow. A strike of the extraction path owns those holds: each is a record of its own kind with its own time, and the strike's load-interval view projects them back into the rows a render already reads, each start measured from the strike. The split therefore changes no consumer — the summary stays on the strike and the spans stay where the kernel expects them.
+The kinds exist because the same measured packet used to carry both roles. A telemetry packet is a strike plus the load intervals that follow it, and a single record holding both leaves each consumer to guess which half it is looking at. The producer therefore splits the packet where it is built, so the strike record states any impulse summary and the hold records state the spans that follow. A strike of the extraction path owns those holds: each is a record of its own kind with its own time, and the strike's load-interval view projects them back into the rows a render already reads, each start measured from the strike. The summary stays on the strike and the spans stay where the kernel expects them.
+
+The impulse, duration and peak force are one all-or-none measurement summary. A summary-free strike is legal; its event energy may come from `DiscreteStrikeEvent` rather than from a contact measurement. The group path additionally requires both endpoint identities, whether or not the strike has a summary.
 
 A record whose kind disagrees with its payload is rejected: a strike with a force history, a hold with an impulse summary, a hold that names no ends, or a measurement that names both. Each of those is a record that cannot say what it is, and a consumer that accepted it would have to re-derive the classification the kind was meant to state.
 

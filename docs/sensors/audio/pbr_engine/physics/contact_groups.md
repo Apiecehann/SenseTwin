@@ -1,16 +1,16 @@
 # Contact groups
 
-One-sentence responsibility: turn the sustained contacts of one interval into the assembled groups a render listens to, solve each group's static pre-load before its modes, and state what a group cannot express.
+One-sentence responsibility: turn an authored N-object contact timeline into assembled groups, route events at half-open interval boundaries, and define the static pre-resolution and group-switch limits.
 
-A render used to hold two banks: the struck body's, and the bank of whatever it rests on, with the bench folded in as rows the two banks share. That plan answers one contact pair. It cannot answer a third object, an object put down mid-clip, or two objects that touch the same bench without touching each other. This page is the stage-2 contract for the layer that replaced it. A group is compiled by the same `compile_assembly` the scene templates already use, so every statement about a bank carries over unchanged: silence is an answer, a negative eigenvalue is an error, and radiated power cannot exceed the credited input.
+`group_impact` handles any number of authored objects. Each connected component of sustained contacts becomes one assembly compiled by `compile_assembly`, so every existing bank contract still applies: silence is an answer, a negative eigenvalue is an error, and radiated power cannot exceed credited input. `assembly_impact` is the single-object, no-sustained-contact special case and has no direct radiation term. WP0 records this design; static pre-resolution cases and the formal 562 Hz measurement are next-round implementation and acceptance work.
 
 ```mermaid
 flowchart LR
     subgraph IN["Inputs"]
-        OBJ["object<br/>id · scene · pose"]
-        HOLD["hold record"]
-        STRIKE["strike record"]
-        LOAD["declared boundary load"]
+        OBJ["authored objects<br/>id · scene · mass · pose"]
+        HOLD["group_holds<br/>half-open intervals"]
+        STRIKE["strike record<br/>both endpoint identities"]
+        LOAD["group_loads<br/>declared boundary loads"]
     end
     subgraph BUILD["Group construction"]
         CC["sustained-contact graph<br/>connected components"]
@@ -24,23 +24,26 @@ flowchart LR
         LOAD --> STAT
     end
     subgraph RUN["Compile and route"]
-        BANK["compile_assembly<br/>spec-keyed cache"]
-        ROUTE["event → group + port or port pair"]
-        PLAN["group plan"]
+        BANK["compile_assembly<br/>state-keyed cache · immutable port_rows"]
+        ROUTE["event → interval group + port or port pair"]
+        PLAN["group plan<br/>one full-clip render per group"]
         COMP --> BANK --> PLAN
         STRIKE --> ROUTE --> PLAN
     end
-    OUT["one native call per group<br/>pressure summed"]
+    DIRECT["direct radiation<br/>once per clip · independent of bank silence"] --> OUT
+    OUT["sum all group clips<br/>then one pressure budget"]
     PLAN --> OUT
 ```
 
 ## A group is one contact set, assembled whole
 
-The sustained records of one interval form an undirected graph on the objects they name, and each connected component is one group: its members, the contacts between them and the boundary loads acting on them. A chain is one group, and two blocks resting on one table are one group too, with the table as a single member. A contact record's direction says which face an event drives; it does not decide which group a member joins.
+The sustained records of one interval form an undirected graph on the objects they name, and each connected component is one group: its members, the contacts between them and the declared boundary loads acting on them. A chain is one group, and two blocks resting on one table are one group too, with the table as a single member. A contact record's direction says which face an event drives; it does not decide which group a member joins.
 
-Every member contributes the elements of its own scene. Composition rewrites each element and port reference into the group's namespace — object, then element, then port — so a port name is unique across objects and a contact can name its two ends without a lookup table. A duplicate object id, a repeated port reference, a reference to a port the scene does not declare, and a contact that names a port the scene has not opened for binding are all rejected, never resolved by nearest match.
+Every member contributes the elements of its own scene. Composition rewrites each element and port reference into the group's namespace — object, then element, then port. A group's identity is the escaped pair of endpoint object ids, so an id containing a separator cannot alias a different pair. Duplicate object ids, repeated `contact_ports`, self-referential contacts, undeclared ports and contacts on ports the scene has not opened for binding are rejected, never resolved by nearest match.
 
-A scene states its support ports in its own frame: the places where another object may meet it. The group places every member at its pose before it pairs those ports, and a member with no pose sits at the identity. A contact point is the ported member's face, and its curvature radius is the series combination of the radii the two support ports state: a flat port contributes none, and a pair that states no radius is rejected rather than given a guessed contact size. A scene that declares no support port cannot be bound to anything: it stays a single-object group instead of having a contact point guessed for it. The telemetry adapter gives its members the identity pose, because a telemetry observation states no relative placement, while an authored group states one. A single object with no contact is therefore the degenerate group, and it is what `assembly_impact` renders today.
+A scene states its support ports in its own frame: the places where another object may meet it. The group places every member at its pose before it pairs those ports, and a member with no pose sits at the identity. Pose transforms port positions, port normals and record directions together. A point or area hold must have coincident endpoint positions in the group frame, and the record's contact normal must be collinear with both face normals. The authored face normals need not use opposite signs, because existing support-port conventions differ. A single object with no contact is the degenerate group and is what `assembly_impact` renders without direct radiation. The telemetry adapter uses identity poses because it states no relative placement; an authored group states one.
+
+Each strike derives its collision law from the two endpoint ports: element materials and dimensions, the `GroupObject` mass, contact curvature and static flag. These are event-specific inputs, not a shape inferred from an object name. If the endpoint model cannot support a required capability, the group path raises an explicit unsupported-capability error. Missing curvature or contact geometry is not replaced by a guessed shape or size.
 
 Inside a group, a member's own supports stay supports, a sustained contact between two members becomes a `contact` junction linearized at the pre-solved load, and a member resting on a body that is only a kinematic obstacle becomes a `support` junction with the same contact profile. A support on a rectangular rim point must state its local footprint; a footprintless rim point is rejected before compilation rather than left with a zero nodal map. Interior point and area foundations keep their existing forms. A pair of `line` support ports becomes a `line_contact` junction instead: a distributed spring whose stiffness per unit length is the series of the two faces' stated line stiffnesses, sampled at the line's own points. The line contact is what binds the rail slab to its baseplate and the baseplate to the bench, and it is not a point Hertz contact: the pre-load changes the modes only through the scene's own bearing formula.
 
@@ -54,15 +57,15 @@ A contact record declares its kind, and the constructor checks the kind against 
 
 | Kind | Payload | Role |
 |---|---|---|
-| `strike` | one impulse: impulse, duration and peak force, with no force history | transient — changes one event's excitation, never a mode |
+| `strike` | optional all-or-none impulse summary, with no force history | transient — changes one event's excitation, never a mode; energy may come from `DiscreteStrikeEvent` when the summary is absent |
 | `hold` | a force history over a span, with no impulse summary | sustained — makes a contact junction, so it changes the group's modes |
 | `measurement` | a load with no port identity | evidence, not a contact: the legacy single-body path reads it, and a group refuses it because a junction needs two named ports |
 
 The producer splits the measured packet at its source into the strike and the holds that follow it, instead of leaving one record to carry both roles and asking each consumer to guess which half of it applies. A strike that also states a force history and a hold that also states an impulse are both contradictions, and the record rejects them.
 
-## The static pre-solve runs before the modes
+## Static pre-resolution is next-round acceptance
 
-A contact's tangent stiffness depends on the load it carries, so the load has to be known before the modes are solved. The pre-solve takes the group's free body — every member's weight at its pose, plus the declared boundary loads: a gripper preload, a rope or spring preload, an external push — and solves the contact reactions and the friction that balances it. Those reactions are unknowns, not inputs.
+The next implementation round completes the static pre-solve and verifies horizontal force/moment balance, side-gripper friction, and A-resting-on-B support pre-load. A contact's tangent stiffness depends on the load it carries, so the intended pre-solve takes the group's free body — every member's weight at its pose plus declared gripper, rope, spring and external loads — and solves contact reactions and friction as unknowns. It never reads a strike impulse. The cases below are design acceptance targets, not measurements claimed by WP0.
 
 | | Collision force | Static load |
 |---|---|---|
@@ -88,9 +91,9 @@ flowchart TD
     IMP["strike impulse"] -. "never enters" .-> K
 ```
 
-Three cases are exact, so the pre-solve adds no calibration where one contact carries everything. One contact point carries the weight plus the normal component of the declared loads, which is the `mg` today's support heave already uses. A symmetric set of equal-stiffness points splits it evenly, which is the mean the bench uses. Those two reproduce today's arithmetic. An eccentric load puts more on the corner nearer the load, and that is the only case the pre-solve has to distribute.
+Three cases provide exact acceptance references without new calibration constants. One contact point carries the weight plus the normal component of declared loads, matching the support-heave arithmetic. A symmetric set of equal-stiffness points splits it evenly. An eccentric A-on-B load must distribute pre-load to the supporting contacts instead of inheriting an even split.
 
-The pre-solve uses direct force-and-moment least squares and removes a pulling contact at most once per remaining contact. Every candidate set must balance the group within load-scaled force and moment tolerances; near-zero reactions are clamped to zero. A compatible rank-deficient support set is valid, but a load outside the support hull, or any set that cannot balance the group, raises `GroupStaticsError` instead of returning an impossible pre-load. Friction that cannot hold the tangential load reports the group as sliding. A sliding contact is not linearized as static friction, so the group states that it does not hold rather than pretending it does.
+Next-round acceptance requires force-and-moment balance within load-scaled tolerances, removal of pulling contacts until a feasible compression set remains, and an explicit sliding result when friction cannot hold the tangential load. A compatible rank-deficient support set is valid; a load outside the support hull or an unbalanced group raises `GroupStaticsError`. A sliding contact is not linearized as static friction.
 
 ## A strike between two members is a relative drive
 
@@ -98,43 +101,36 @@ A port row is one-ended: it answers a force on one face with that face's motion.
 
 A strike whose two ports belong to different groups is the other case: each side is driven in its own group with its own sign, and both pressures come from the same event, so they stay coherent at the receiver. A record that names one port only has no internal pair, and the group path rejects it for an internal strike rather than inventing the far end. The legacy single-ended path keeps today's behaviour for as long as it exists.
 
-## A member belongs to one group per interval
+## Hold boundaries define half-open intervals
 
-A group is a connected component, so a member belongs to exactly one group in an interval. Two blocks resting on the same bench are one group, the bench is one member of it, and the bench's surface is rendered once because it exists once. There is no member to fold at one instant.
+Hold start and end times automatically partition the clip into half-open intervals. An event exactly on a boundary belongs to the interval beginning at that boundary. Routing therefore selects the group that owns the event's port in the new interval, without a duration threshold or a per-event classification guess.
 
-A member that moves between contact sets over time is the group switch, not a shared member: each interval's contacts compile their own group, and no state crosses between them.
-
-The old two-bank plan needed a numeric bench fold because its skeleton forced two banks, one per body, even when both rested on the same table. The group model does not: the table is in the one group its contacts connect, so its modes and its surface occur once. The fold's purpose — the table renders once — is met directly, and the `gain/mass` conversion goes with the skeleton it belonged to.
-
-## A group switch is a stated approximation
-
-Routing sends each event to the group that owns its port at the event's time. A group's modes are those of its contact set: when an object is put down, the group that held it keeps ringing with the modes it was compiled with, and the group that now holds it starts from rest. Energy does not cross.
+Every distinct interval group renders a complete clip buffer, including its decaying tail. The old group's complete clip and the new group's complete clip are added sample by sample; neither is truncated at the boundary. This makes a group switch audible as the old modes continuing while new excitation enters the new modes.
 
 ```mermaid
 flowchart LR
-    T0["t < t1<br/>group {A, bench}"] -->|"t1: the contact set changes"| T1["t ≥ t1<br/>group {A, gripper}"]
-    T0 -.->|"old bank keeps its old modes"| RING["ring"]
-    T1 -.->|"new bank starts from rest"| NEW["new excitation"]
-    RING -. "no cross-group energy" .-> NEW
+    T0["interval [t0, t1)<br/>old group"] -->|"boundary t1"| T1["interval [t1, t2)<br/>new group"]
+    T0 --> OLD["old group<br/>complete clip + tail"]
+    T1 --> NEW["new group<br/>complete clip + excitation"]
+    OLD --> SUM["samplewise sum"]
+    NEW --> SUM
+    SUM --> BUDGET["one pressure budget"]
 ```
-
-A real body would carry its state across the change. This model cannot express a mid-clip change of modes without a stateful bridge, and it states the gap instead of hiding it: the old mode's frequency is still observable after the switch and the new one only appears from the new excitation. The render test pins exactly that, so the approximation is a recorded behaviour rather than an accident.
 
 ## Failure modes and limits
 
 - Contacts inside a group are linear and permanent, like the `contact` junction they are built from. Lift-off dynamics, opening, and per-sample friction stay out of scope.
 - A contact that loses compression within an interval is a new interval the scene states, not a runtime branch. The group is compiled for one contact set.
-- Cost is one eigensolve per distinct contact set, so sharing depends on identical members, poses, contact sets and pre-loads. A scene that moves a pose per frame invalidates the key; that is recorded rather than worked around with a time key that would hide the compile.
+- Cost is one eigensolve per distinct group state, so sharing depends on identical members, poses, contact sets and pre-loads. A scene that moves a pose per frame invalidates the cache; a time key must not hide the compile.
 - A load-carrying contact with no declared pre-load is reported instead of defaulted, and a non-positive pre-load is reported instead of zeroed.
-- A group with no audio-band mode is silent and legal, which is the empty-bank contract. A group that was never built is an error.
-- A `measurement` record has no port identity, so a group rejects it. It remains readable on the legacy path.
-- Slide's receiver bank is still a single calibrated body. Stage 2 replaces the impact pair and its bench fold, not the slide path.
+- A group with no audio-band mode is silent and legal, which is the empty-bank contract. That silence suppresses only the group's modal pressure; direct radiation from its events still renders. A group that was never built is an error.
+- A `measurement` record has no port identity, so a group rejects it. A summary-free strike is legal when both endpoint identities are present and its energy comes from `DiscreteStrikeEvent`.
+- After all full-clip group renders are summed, one pressure budget enforces `radiated ≤ input`, finite float32 samples and absolute normalized PCM at most one.
+- The group switch is an explicit approximation: no state crosses between old and new groups, but both complete clips are summed, so the old tail remains audible.
 
-## Relation to the two-body plan
+## Relation to the single-object assembly
 
-The two-bank plan is this contract at one member pair with one shared bench, so it is the case the group layer had to reproduce before it could be used everywhere. It now is the implementation for every family whose scene can bind another object; the bench fold helpers are deleted with the skeleton they belonged to, and `assembly_impact` is the single-group case.
-
-No family is left on the two-bank plan for want of a scene: every rule can now state the contact, so the vessels and the rail slab are groups like the rested bodies. What still keeps a render on it is a property of the clip rather than of the family — a support that is metered (the body seats and lifts within the clip, which a single compiled set cannot express), a bank-level calibration that acts on both banks at once, a striker that is itself seated, or events that merged onto one sample. Each render records the reason its events were not grouped (`two_bank_reason` in its metadata), so the remaining fallback is stated where it happens rather than inferred from the family.
+The single-object assembly is the degenerate group with no sustained contact and no direct radiation. `group_impact` extends that same compilation and routing model to authored N-object timelines; it does not add a second modal vocabulary or infer contact geometry from family names.
 
 ## Documents
 

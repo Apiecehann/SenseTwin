@@ -4,7 +4,7 @@ One-sentence responsibility: turn an authored graph of physical elements and jun
 
 The compiler is the framework layer. It knows a finite vocabulary of physical elements and constraints, never an object name or a scene name. A scene template chooses elements, dimensions, materials, ports and calibration values; the template is the only place that knows a legacy shape. The compiler does not import the scene templates.
 
-A spec describes one object. A group of objects is those specs placed at their poses and named under their member's name, compiled by this same compiler: the group layer sits above it rather than beside it, so a group adds no second eigensolver and no second vocabulary. [Contact groups](contact_groups.md) states that layer.
+A spec describes one object. A group of objects is those specs placed at their poses and named under their escaped member identity, compiled by this same compiler: the group layer sits above it rather than beside it, so a group adds no second eigensolver and no second vocabulary. Poses transform port positions, port normals and record directions together. Point and area holds require coincident endpoint positions and a contact normal collinear with both face normals, without requiring opposite authored face-normal signs. Repeated `contact_ports` and self-referential contacts are rejected before compilation. [Contact groups](contact_groups.md) states the timeline and identity layer.
 
 ```mermaid
 flowchart LR
@@ -43,8 +43,8 @@ flowchart TD
   end
 
   subgraph RUNTIME["Run time — existing engine"]
-    OBS[CausalSceneObservation<br/>assembly_spec · event port_id]
-    DISP[render/assembly]
+    OBS[CausalSceneObservation<br/>authored objects · holds · loads · event]
+    DISP[render/ group or single-object assembly]
     KERN[modal impulse kernel]
     PCM[48 kHz PCM]
   end
@@ -60,7 +60,8 @@ An element contributes generalized coordinates with a mass matrix, a stiffness m
 
 | Element | Basis | Ports |
 |---|---|---|
-| `plate` | Kirchhoff bending modes; rectangular or circular planform | point, area mean, ring || `shell` | open-cylinder ring and axial wave families | point, ring |
+| `plate` | Kirchhoff bending modes; rectangular or circular planform | point, area mean, ring |
+| `shell` | open-cylinder ring and axial wave families | point, ring |
 | `cap` | spherical-cap shell: lip ring, axial and axisymmetric cap families | point, ring |
 | `solid` | bulk modes of a block (orthotropic standing modes plus a statistical Weyl branch) or a sphere (spheroidal family) | point, area mean |
 | `rod` | thin circular rod: four bending modes and one axial mode | point |
@@ -77,7 +78,7 @@ An element contributes generalized coordinates with a mass matrix, a stiffness m
 
 A port is explicitly typed. A point port is a single force/displacement channel, an area port is the area-weighted mean over a surface, a ring port is a sampled circumference, and a line port is a sampled straight interface with an explicit length and direction. An elastic frame's `frame_line` is a sampled straight interface with three channels per sample: normal displacement \(w\), its along-edge slope \(dw/ds\), and twist \(\theta\) about the edge axis. A junction that needs a channel count it did not receive fails at compile time; it is never silently broadcast.
 
-A port also states the outward normal of the face it sits on. That normal is the surface, not the force: a contact record carries the direction it drives the ported body, and `graph/port_signal.py` compares the two to give the port's scalar row a sign. A contact along the outward normal pulls the face, one against it presses, and a contact that is not normal to the declared face is rejected. A thin plate can therefore port both faces at the same coordinate, and the two rows differ by that sign rather than by a second mode shape.
+A port also states the outward normal of the face it sits on. That normal is the surface, not the force: a contact record carries the direction it drives the ported body, and `graph/port_signal.py` compares the two to give the port's scalar row a sign. A contact along the outward normal pulls the face, one against it presses, and a contact that is not normal to the declared face is rejected. A thin plate can therefore port both faces at the same coordinate, and the two rows differ by that sign rather than by a second mode shape. At a group hold, the record normal is checked for collinearity with both face normals; their authored signs are not required to be opposite.
 
 A spec states a second port set beside its contact ports: the support ports, the places where another object may meet it. The two sets are separate because the questions are separate — a place can be struck without being a place something rests on, and the vessel's floor rim is exactly that, while its lip carries a nested object and is never struck. A member of a group also has a pose, so the same port reaches the group frame through one transform instead of a per-object convention.
 
@@ -294,9 +295,9 @@ The Helmholtz A0 is the low mode of the cavity compliance and the neck inertance
 
 ## Compilation safeguards
 
-The spec is validated before any component is built. Element and junction kinds, port ownership, channel geometry, finite positive dimensions and stiffnesses, unit face normals, and fields belonging to another junction kind are checked at the authoring boundary. A `frame3d` requires a rectangular rail section, the elastic flag belongs only to that element, and `frame_line` is restricted to two-port kinematic glue. These checks reject malformed graphs before they can become an apparently valid but inert assembly.
+The spec is validated before any component is built. Element and junction kinds, port ownership, channel geometry, finite positive dimensions and stiffnesses, unit face normals, and fields belonging to another junction kind are checked at the authoring boundary. Group composition additionally rejects repeated `contact_ports`, self-referential contacts, ambiguous escaped identities and inconsistent posed contact geometry. A `frame3d` requires a rectangular rail section, the elastic flag belongs only to that element, and `frame_line` is restricted to two-port kinematic glue. These checks reject malformed graphs before they can become an apparently valid but inert assembly.
 
-The immutable spec keys the compile cache. Repeated compiles share the same `CompiledAssembly`, its bank and its numeric arrays, and every cached NumPy array is read-only so one consumer cannot alter later consumers' modes, gains, pickups or metadata. Clearing the cache preserves values while replacing the shared objects.
+The immutable spec keys the compile cache. Repeated compiles share the same `CompiledAssembly`, its bank and its numeric arrays, and every cached NumPy array is read-only so one consumer cannot alter later consumers' modes, gains, pickups or metadata. Cached `port_rows` and their backing arrays are immutable as well. Clearing the cache preserves values while replacing the shared objects.
 
 Reduction remains rank-revealing, and the eigensolve applies a spectrum-scale numerical-zero threshold before audio-band selection. Eigenvalues at or below \(n\epsilon\max|\lambda|\) are treated as numerical zero; a negative eigenvalue beyond that tolerance is rejected. This keeps unconstrained rigid motion and roundoff-scale poles out of the positive-frequency bank without discarding ordinary low-frequency modes.
 
@@ -310,8 +311,8 @@ Reduction remains rank-revealing, and the eigensolve applies a spectrum-scale nu
 - **Truncation.** Modes above the audio band or beyond the mode cap are dropped and reported. A caller that needs the missing high-frequency energy must raise the cap rather than expect a residual correction.
 - **Silence.** An element states every mode it computed; when nothing survives the band and cap selection the assembler reports an empty bank instead of discarding the element, and the diagnostics carry the discarded count. Any solved frequency may end there — above the band, zero, or reduced away by constraints — because silence is the compiled answer, not an error. A graph nobody built fails before a bank exists.
 
-## Relationship to the legacy shape path
+## Relationship to scene and group paths
 
-Every legacy body family now has an authoritative scene template. The closed box moved whole; its legacy frame rows were a force partition rather than a joint, and the default box scene deliberately keeps its recorded canaries while the opt-in planar and three-dimensional frames are separate physical choices. The rail plate moved as three graph objects bound by two `line_contact` junctions. The open vessel moved as a whole bank with five non-axisymmetric floor rim harmonics, distributed `ring_contact` support and shared structural mount damping. The scene layer owns the mapping from a legacy `shape` to a graph template; the framework never reads an object's `shape`. Both interfaces share `ModalBank`, the observation payload and the render kernel, and the golden canaries remain the audible baseline. An assembly spec is absent from every telemetry observation; when present it selects `assembly_impact` and the legacy shape fields are not read.
+Every body family has an authoritative scene template. The closed box moved whole; its recorded frame rows were a force partition rather than a joint, and the default box scene deliberately keeps its recorded canaries while opt-in planar and three-dimensional frames are separate physical choices. The rail plate is three graph objects bound by two `line_contact` junctions. The open vessel is a whole bank with five non-axisymmetric floor rim harmonics, distributed `ring_contact` support and shared structural mount damping. The scene layer owns the mapping from a body description to a graph template; the framework never reads an object's shape. `group_impact` composes authored N-object timelines through this compiler, while `assembly_impact` remains the single-object, no-direct-radiation special case.
 
-The migration target is a graph-first interface: new scenes are authored as `AssemblySpec` graphs, and a family switches when its scene template reproduces the family's recorded bank fingerprint. A deviation is only allowed when the scene is missing a binding between two objects, because the assembly layer binds nothing yet; such a deviation is recorded as debt against the current baseline with the stage that repays it, and the family still moves. A scene template may carry calibration constants that look shape-specific; that is the intended boundary, not a framework branch.
+The migration target is a graph-first interface: new scenes are authored as `AssemblySpec` graphs, and a family switches when its scene template reproduces the family's recorded bank fingerprint. A deviation is allowed only for a missing binding between objects and is recorded as debt against the current baseline with the stage that repays it. A scene template may carry calibration constants that look shape-specific; that is the intended boundary, not a framework branch. Constraints-baseline changes are deferred to the code phase.

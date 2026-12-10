@@ -8,7 +8,7 @@ The engine is organized by domain, not by historical layer number. Each domain m
 flowchart TD
     subgraph CORE["core/ — contracts"]
         C1[constants · shapes · flow]
-        C2[observation payload]
+        C2[observation payload<br/>objects · hold timeline · loads · robot slot]
         C3[contact law]
         C4[calibration]
     end
@@ -25,7 +25,7 @@ flowchart TD
     subgraph PHY["physics/ — compilation"]
         P1[bodies · bank]
         P2[modal]
-        P3[body · group · impact · slide]
+        P3[body · group timeline · impact · slide]
         P4[loaded · strike]
     end
     subgraph EXT["extraction/ — observation"]
@@ -35,7 +35,7 @@ flowchart TD
     end
     subgraph REN["render/ — pressure"]
         R1[dispatch]
-        R2[rigid · slide · joint · soft · fluid · granular]
+        R2[rigid · slide · joint · soft · fluid · granular · assembly · group]
         R3[kernels]
     end
     NATIVE["native/ C ABI"]
@@ -97,11 +97,35 @@ A few function-local imports remain for lazy registry lookups and optional heavy
 
 ## Contracts
 
-`core/observation.py` defines the payload crossing from extraction into physics and render. It is the only object those modules read, and it carries the geometry provenance fields (`primary_shape_source`, `secondary_shape_source`, `audit_geometry`, `geometry_audit`) that `evidence/warnings.py` documents.
+`core/observation.py` defines the payload crossing from extraction into physics and render. It carries authored `group_objects`, `group_holds` and `group_loads`, geometry provenance fields, and the minimal `RobotSourceSlot` (`source_id`, `object_id`, `port`, `time_s`, `provenance`). The slot records provenance only and produces no sound this round. Core declares these contracts and does not depend on physics; render validates group identities, intervals and posed contact geometry at the boundary before dispatch.
+
+A contact's impulse, duration and peak force form an optional all-or-none measurement summary. A summary-free strike is legal and may take energy from `DiscreteStrikeEvent`; the group path still requires both endpoint identities. The contact record remains the single statement of contact kind, ports and direction.
 
 `core/flow.py` carries `StageFinished`. A staged computation raises it instead of returning early, so a coordinator can turn the tail of a computation back into a normal return without threading a sentinel through every stage.
 
-`physics/graph` is the framework's model interface: generic elements and junctions, compiled to a `ModalBank`. Scene templates calibrate a generic graph to a specific object and are the only layer that may know a legacy `shape` name. The scene-first interface is complete: every accepted body resolves through `body_scene.RULES`, and an unmatched description raises `SceneUnavailable` rather than falling back to a legacy bank.
+`physics/graph` is the framework's model interface: generic elements and junctions, compiled to a `ModalBank`. Scene templates calibrate a generic graph to a specific object and are the only layer that may know a legacy `shape` name. The scene-first interface is complete: every accepted body resolves through `body_scene.RULES`, and an unmatched description raises `SceneUnavailable`.
+
+## Contact-group timeline
+
+`group_impact` composes authored N-object contact sets. Hold boundaries automatically partition time into half-open intervals, and an event on a boundary belongs to the new interval. Every interval group renders a complete clip; old and new group clips are summed so the old decay tail remains audible. `assembly_impact` is the single-object, no-sustained-contact special case with no direct radiation.
+
+```mermaid
+flowchart LR
+    OBS["CausalSceneObservation<br/>objects · holds · loads · events"] --> BOUNDARY["render boundary<br/>identity · interval · posed contact validation"]
+    BOUNDARY --> GROUPS["physics group plans<br/>escaped ids · immutable port rows"]
+    GROUPS --> OLD["old interval group<br/>complete clip"]
+    GROUPS --> NEW["new interval group<br/>complete clip"]
+    OLD --> SUM["samplewise modal sum"]
+    NEW --> SUM
+    OBS --> DIRECT["event endpoint collision law<br/>direct radiation once"]
+    SUM --> PRESSURE["modal + direct pressure"]
+    DIRECT --> PRESSURE
+    PRESSURE --> BUDGET["one pressure budget<br/>radiated ≤ input · finite float32 · |PCM| ≤ 1"]
+```
+
+Each event derives its collision law from both endpoint ports' element materials and dimensions, `GroupObject` mass, curvature and static flag. Unsupported capabilities raise explicitly; the group path never guesses a shape. A silent bank suppresses only its modal contribution, not direct radiation. The [contact-group contract](physics/contact_groups.md) owns the detailed identity and timeline rules.
+
+Static pre-resolution for horizontal force/moment balance, side-gripper friction and eccentric A-on-B support pre-load, together with the formal desktop 562 Hz load-removal measurement, is next-round implementation and acceptance work. The outline's stage 3 remains arbitrary-action acceptance; the earlier boundary/vessel migration is recorded only as history in [regression.md](regression.md).
 
 ## Native libraries
 

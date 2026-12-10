@@ -6,12 +6,14 @@ The engine's audible output is pinned as reference PCM, not as a hash. A hash of
 
 | Item | Location | Content |
 |---|---|---|
-| Golden buffers | `tests/sensors/pbr_engine/data/golden_v8.npz` | Eleven one-assumption canary renders as float32 PCM plus a JSON metadata block. `golden_v7.npz` stays as the immediate movement reference, `golden_v6.npz` as the wood shear-axis reference, `golden_v5.npz` as stage 3's reference, and `golden_v4.npz` as stage 2's reference. |
+| Golden buffers | `tests/sensors/pbr_engine/data/golden_v8.npz` | Eleven one-assumption canary renders as float32 PCM plus a JSON metadata block. `golden_v7.npz` stays as the immediate movement reference, `golden_v6.npz` as the wood shear-axis reference, `golden_v5.npz` as the historical boundary/vessel migration reference, and `golden_v4.npz` as stage 2's reference. |
 | Comparator | `tests/sensors/pbr_engine/golden.py` | `GOLDEN_VERSION`, `ATOL = RTOL = 1e-6`, `render_canaries`, `compare`, `assert_matches`. |
 | Canary definitions | `tests/sensors/pbr_engine/fixtures.py` | `canary_observations()` and `golden_observations()` build the observations the buffers come from. |
 | Dependency pins | `sensetwin/sensors/audio/pbr_engine/constraints.txt` | Exact `numpy`, `scipy` and `soundfile` versions used to record the baseline. |
 
 Tolerance policy: the comparator checks `max |actual - want| <= atol + rtol * max |want|` for each buffer. A change beyond that tolerance is a physics change, not floating-point noise, so it must be explained before the baseline is re-recorded.
+
+WP0 changes documentation only. The dependency constraints baseline stays untouched; any constraints update belongs to the code phase after the implementation and its verification environment are known.
 
 The golden metadata records `numpy`, `scipy` and `golden_version`, so a mismatch reports which environment produced the file. `tests/sensors/pbr_engine/test_dependency_pins.py` checks that the declared pins, the golden metadata and the tolerance constants agree; it does not compare the running interpreter's `numpy`/`scipy` versions, because a patch release may still render within tolerance. `golden_v2` was recorded under `numpy 2.5.5`, so the pin moved to that patch release. The previous baseline was recorded under `2.5.3` and rendered bit-identically under both, so the pin tracks the recorder rather than a compatibility floor.
 
@@ -21,7 +23,7 @@ The migration's first re-record is `slide_hit`. A body that rests on the bench c
 
 ## Single-assumption migration
 
-The canary paths now radiate through the one aperture. `golden_v8.npz` is the current baseline: every canary is pinned to its one-assumption render under the corrected wood shear-axis convention with the rail slab's free-edge coordinates activated. `golden_v7.npz` stays in the tree as the immediate movement reference, `golden_v6.npz` as the wood shear-axis reference, `golden_v5.npz` as stage 3's reference, and `golden_v4.npz` as stage 2's reference.
+The canary paths now radiate through the one aperture. `golden_v8.npz` is the current baseline: every canary is pinned to its one-assumption render under the corrected wood shear-axis convention with the rail slab's free-edge coordinates activated. `golden_v7.npz` stays in the tree as the immediate movement reference, `golden_v6.npz` as the wood shear-axis reference, `golden_v5.npz` as the historical boundary/vessel migration reference, and `golden_v4.npz` as stage 2's reference.
 
 The conversion does not move: `GLOBAL_MIC_GAIN` stays at `0.186` digital full scale per pascal. The operator changed instead. The aperture kernel is the free-field \(4\pi\) one, so every face pressure is half the baffled \(2\pi\) value and \(R_{\mathrm{rad}}=4\pi\lvert g\rvert^2/Z_0\) is the power of the same \(g\). The loudest canary (`wood_strong`) peaks at 0.87 and the strongest box dipole at 0.98 of full scale; there is no limiter, and a path the operator does not touch stays within 0.02 dB of `golden_v3`.
 
@@ -42,9 +44,9 @@ The table object moved the two struck-block canaries into the low band. The body
 
 `golden_v5` inherits the unified surface paths `golden_v4` was recorded from. Fluid shear/bubble, pore jets, granular beds and fracture cascades are registered phase-free statistical sources in `physics/assumption_audit.py`; they are not part of the ten canaries, and the audit has no pending second assumption.
 
-## Stage 3: boundary interfaces and vessel migration
+## Historical migration record: boundary interfaces and vessel migration
 
-Stage 3 completes the scene migration. Rectangular boundary coordinates now radiate their full static-condensed plate field, circular floors carry independent rim harmonics, rectangular edge points can carry local contact footprints, and a rigid frame element states shared corner motion. An explicit footprint also activates a support-only boundary point; a footprintless exact-rim support is rejected because its nodal map would exchange no work. Interior and area foundations retain their existing behavior. The open vessel moves whole: five floor rim harmonics meet the wall's five ring families, a distributed `ring_contact` carries its support, and scene-owned parallel damping keeps body and group paths consistent. The `MIGRATED` gate and legacy bank fallback are removed.
+This section records an earlier migration work package; it is not the three-stage outline's stage 3 acceptance. Rectangular boundary coordinates radiate their full static-condensed plate field, circular floors carry independent rim harmonics, rectangular edge points can carry local contact footprints, and a rigid frame element states shared corner motion. An explicit footprint also activates a support-only boundary point; a footprintless exact-rim support is rejected because its nodal map would exchange no work. Interior and area foundations retain their existing behavior. The open vessel moved whole: five floor rim harmonics meet the wall's five ring families, a distributed `ring_contact` carries its support, and scene-owned parallel damping keeps body and group paths consistent. The `MIGRATED` gate and retired bank route were removed.
 
 The movement was measured against aligned `golden_v5` inputs and recorded in `tests/sensors/pbr_engine/stage3_movement.py` before re-recording. `--check-known` accepted exactly the two vessel canaries and nine unchanged renders. No global gain, contact input or peak gate was changed to hide the movement.
 
@@ -153,13 +155,13 @@ The recorded values, in the order the stage produced them:
 
 `guide` is the rail family's canary. It had no buffer in `golden_v4`, so its old render is the legacy resonator's measured values (peak 0.0780, RMS 0.00351, 723 Hz centroid) and its new render is what `golden_v5` stores; from v5 on it is an ordinary canary. The rail tap's envelope and attack bands in `test_metadata_projection.py` were re-centred on that movement for the same reason: the three members now carry the tap, the slab's first assembled bending mode is the attack band, and the tail is the group's own decay.
 
-The box moved from `golden_v4`'s peak 0.0373, RMS 0.00175 and 652 Hz centroid (`box_center`) and 0.0657, 0.00288 and 651 Hz (`box_edge`) to the values in the table. `box_center` is louder and lower because every panel radiates and the enclosed air moves with them instead of acting as a source of its own. `box_edge` is quieter because the legacy family split the strike force between the struck panel and two frame rows (`1 - centre`), and the stage-2 scene had no frame member to take that share. Stage 3 adds local edge-point coordinates and a rigid frame element. The default box scene deliberately adopts neither; `box_scene(frame_section_area_m2=...)` provides an explicit opt-in planar lid rim with a stated section area, so both default canaries remain baseline values. `test_box_frame_limit.py` pins the unbound-rim behavior of this scene.
+The box moved from `golden_v4`'s peak 0.0373, RMS 0.00175 and 652 Hz centroid (`box_center`) and 0.0657, 0.00288 and 651 Hz (`box_edge`) to the values in the table. `box_center` is louder and lower because every panel radiates and the enclosed air moves with them instead of acting as a source of its own. `box_edge` is quieter because the legacy family split the strike force between the struck panel and two frame rows (`1 - centre`), and the stage-2 scene had no frame member to take that share. The historical migration added local edge-point coordinates and a rigid frame element. The default box scene deliberately adopts neither; `box_scene(frame_section_area_m2=...)` provides an explicit opt-in planar lid rim with a stated section area, so both default canaries remain baseline values. `test_box_frame_limit.py` pins the unbound-rim behavior of this scene.
 
-The six expected failures of the stage-1 baseline are settled: block rocking, bowl foot and wall foot are stated by their own scenes, the vessel ring is restored by stage 3's floor rim harmonics, and the two golden debts were carried into stage 2's baseline as explained movements. The expected-failure tests remain as historical guards and may not be deleted to make the suite green.
+The six expected failures of the stage-1 baseline are settled: block rocking, bowl foot and wall foot are stated by their own scenes, the vessel ring is restored by the historical migration's floor rim harmonics, and the two golden debts were carried into stage 2's baseline as explained movements. The expected-failure tests remain as historical guards and may not be deleted to make the suite green.
 
 `golden_ledger.REALITY` keeps its 16 dB reach, which the box's unbound rim set as the widest move a scene could state and still describe the same object. It bounds any future debt entry; with the ledger empty nothing reads it today.
 
-A deviation is allowed only for a missing binding between objects. Stage 3 completes the open vessel's floor, wall and support bindings, so no family remains on a legacy bank fallback. The box is the deliberate limit case: its current scene binds no frame, and adopting the new rigid-frame element would be a separate sound change rather than migration debt.
+A deviation is allowed only for a missing binding between objects. The historical migration completed the open vessel's floor, wall and support bindings, and every family now has a scene. The box is the deliberate limit case: its current scene binds no frame, and adopting the new rigid-frame element would be a separate sound change rather than migration debt.
 
 The first two migrated scenes are `flat_plate_scene` and `flat_table_scene`. Their tests keep the mass-normalized graph bank's frequencies and port normalization equal to the legacy bank, but the gain, RT60 and rendered-pressure comparisons against the legacy real bank are retired: a plate element now carries a coherent Rayleigh gain (see [complex radiation](physics/radiation.md)), which is a different radiation model from the legacy `sqrt(Z0 R/4π)` amplitude. The new gain is checked against the aperture itself, opposite-sign cancellation, the even-mode low-frequency limit and the complex readout. Both scene families cover steel and wood and all four legacy support boundaries. A scene profile no longer normalizes pressure at all: it sets boundary loss and port coupling, `test_graph_plate_scene.py` pins the bank's loss factor to that structural part plus the aperture's radiated share, and the legacy `pressure_norm` branch is gone.
 
@@ -178,11 +180,39 @@ The support and contact junctions are tested by property and limit cases in `tes
 
 The closed-box scene in `test_graph_box_scene.py` is the box's template and the family's bank: it checks six-panel topology, cavity/spectrum coupling, the fluid inertance against a two-panel formula, the cavity splitting the opposed panel pair, passivity, finite rendered pressure, edge-loss decay, and that its physical area ports and radiation are not rescaled by the legacy single-plate pressure calibration. The panels state where they sit, so their retarded phases differ across the box instead of cancelling as coincident faces. `test_body_scene.py` pins the family's rule to this template and `test_scene_migration.py` to its bank. The family moved whole: the six panels are the mode set and the body has no rows of its own. The current default scene binds no frame, which is why both box canaries remain recorded baseline values. `test_box_frame_limit.py` states the unbound-rim behavior of this default; `test_frame_element.py` covers the opt-in planar rim.
 
-The open-vessel scene in `test_graph_vessel_scene.py` checks wall/floor/air topology, the circular floor mode against the simply supported circular-plate eigenvalue, the air-glue constraint removing one cavity coordinate, the open air-column frequency, the wall-junction quarter wave, passivity, finite rendered pressure and port reciprocity. Stage 3 adds five independent non-axisymmetric floor rim coordinates and 16-sample ring joins, so the former `floor.ring = 0` limitation and its expected failure are settled. Its wall and the `cap` of `test_graph_bowl_scene.py` radiate through curved-surface apertures. The air column radiates from its mouth as a piston at the quarter-wave velocity maximum. `test_ring_contact.py` checks the distributed interface's scalar-load broadcast and sampling-independent total stiffness and damping.
+The open-vessel scene in `test_graph_vessel_scene.py` checks wall/floor/air topology, the circular floor mode against the simply supported circular-plate eigenvalue, the air-glue constraint removing one cavity coordinate, the open air-column frequency, the wall-junction quarter wave, passivity, finite rendered pressure and port reciprocity. The historical migration added five independent non-axisymmetric floor rim coordinates and 16-sample ring joins, settling the former `floor.ring = 0` limitation and its expected failure. Its wall and the `cap` of `test_graph_bowl_scene.py` radiate through curved-surface apertures. The air column radiates from its mouth as a piston at the quarter-wave velocity maximum. `test_ring_contact.py` checks the distributed interface's scalar-load broadcast and sampling-independent total stiffness and damping.
 
 The rail scenes in `test_graph_rail_scene.py` check the slab's two interior line ports, the baseplate's stiff top lines and compliant foot lines, the bench's rail lines, and the three-object group: its `line_contact` junctions, its four line pre-loads, a bank whose first assembled mode is above the unbound members', passivity and finite rendered pressure. The group's bank is the family's bank; the slab scene alone is the free plate the body stage keeps when no fixture is measured. The family's line contact and its pre-load are also pinned by the group tests above.
 
 The backed-rubber and loaded-porous scenes are full parity gates: `test_graph_backed_rubber_scene.py` and `test_graph_loaded_porous_scene.py` compare the mass-normalized bank (frequencies, RT60, scaled gains and pickups, loss factors) and the rendered modal pressure against the legacy branches.
+
+## Stage 3 acceptance: arbitrary actions and interface reservation
+
+The three-stage outline's stage 3 is end-to-end arbitrary-action acceptance, not the historical migration above. The next implementation and acceptance rounds must cover:
+
+- The full sequence “place A on B → offset it and strike its side → side-grip B and lift with A still on top → put down”, compared segment by segment with independently calculated expectations.
+- Authored N-object `group_impact`; `assembly_impact` remains the single-object, no-direct-radiation special case.
+- Half-open hold intervals with boundary events routed to the new interval, complete-clip rendering for every interval group, samplewise old/new summing, and one final pressure budget.
+- Per-event collision laws from both endpoint ports' materials, dimensions, `GroupObject` mass, curvature and static flag, with explicit unsupported-capability errors and no guessed shape.
+- Escaped group-id pairs; pose-transformed port positions, normals and directions; coincident point/area contact positions with the record normal collinear with both face normals; immutable cached `port_rows`; rejection of duplicate `contact_ports` and self-references.
+- Optional all-or-none contact summaries, summary-free strikes energized by `DiscreteStrikeEvent`, and two endpoint identities on every group strike.
+- `radiated ≤ input`, finite float32 pressure and absolute normalized PCM at most one; silent banks suppress modal pressure only, never direct radiation.
+- A provenance-only `RobotSourceSlot` that records source/object/port/time provenance and produces no sound this round.
+- Static pre-resolution for horizontal force/moment balance, side-gripper friction and eccentric A-on-B support pre-load, plus the formal measurement of load removal's effect on the desktop's 562 Hz decay. These remain next-round work; WP0 records the gate without claiming results.
+
+```mermaid
+flowchart LR
+    INPUT["authored objects · holds · loads · events"] --> GROUPS["half-open interval groups"]
+    GROUPS --> CLIPS["complete clip per group"]
+    CLIPS --> SUM["samplewise sum"]
+    EVENTS["event endpoint collision law"] --> DIRECT["direct radiation once"]
+    SUM --> TOTAL["modal + direct pressure"]
+    DIRECT --> TOTAL
+    TOTAL --> GATE["energy · float32 · PCM bounds"]
+    STATIC["next-round static pre-solve<br/>+ formal 562 Hz measurement"] -.-> GATE
+```
+
+The constraints baseline is not changed by this documentation work; it is reconsidered in the code phase with the implementation's verified environment.
 
 ## Running the checks
 
@@ -211,7 +241,7 @@ python scripts/acoustic_shift.py
 python scripts/acoustic_golden.py --update
 ```
 
-`--check` is expected to be red while an approved movement is not yet recorded or debt remains; acceptance uses `--check-known` in either case. Stage 3 used `--check-known` against v5 to accept exactly `cup` and `nest`, then recorded v6 once. The wood shear-axis revision measured its four movements against v6 and recorded v7 after approval. The rail free-edge revision measured its one movement against v7 and recorded v8 after approval. `--update` is not part of a per-commit migration: it is allowed once per stage after the movement table and physical reasons are recorded. Earlier golden versions remain in the tree.
+`--check` is expected to be red while an approved movement is not yet recorded or debt remains; acceptance uses `--check-known` in either case. The historical migration used `--check-known` against v5 to accept exactly `cup` and `nest`, then recorded v6 once. The wood shear-axis revision measured its four movements against v6 and recorded v7 after approval. The rail free-edge revision measured its one movement against v7 and recorded v8 after approval. `--update` is not part of a per-commit migration: it is allowed once per stage after the movement table and physical reasons are recorded. Earlier golden versions remain in the tree.
 
 `test_architecture.py` reads the module-level import graph and fails on a forbidden domain edge, an import cycle, a wildcard import, an eager domain package initializer, a root-facade import inside a domain, an import-breadth overrun, or an engine file at 300 lines. `material/preset/catalog.py` is exempt from the size limit: it is one authored data table, and a line-count split would invent a boundary the data does not have.
 

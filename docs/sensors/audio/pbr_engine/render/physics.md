@@ -22,16 +22,31 @@ rubbing and panel radiation.
 
 ## Group render
 
-A group plan carries one contact set per group, and the plan's pressure is the sum of their modal superpositions,
+A group plan carries one contact set per interval group, and its pressure is the sum of their complete-clip modal superpositions,
 
 \[
 p[n]=\sum_g\sum_m\left(\operatorname{Re}g_m^{g}\,v_m^{g}[n]
 +\operatorname{Im}g_m^{g}\,a_m^{g}[n]/\omega_m^{g}\right).
 \]
 
-Each group contributes exactly one native kernel call: its assembled bank drives the first slot, an empty bank the second, and the pickups are the rows the plan routed to that group. An event whose two ports are in one group drives the signed difference of the pair rows; an event split across two groups drives each side in its own group with its own sign, so the two contributions stay coherent because they come from one contact. A group with no in-band mode has an empty inner sum, so an empty bank is silent rather than a special case.
+Each group contributes one native kernel call: its assembled bank drives the first slot, an empty bank the second, and the pickups are the rows routed to that group. An event whose two ports are in one group drives the signed difference of the pair rows; an event split across two groups drives each side with its own sign. A group with no in-band mode has an empty modal sum. That silence suppresses only the group's modal pressure, not the event's direct radiation.
 
-The direct term is a property of the contact and its force history, not of the bank reading it, so it is evaluated once over the plan's events rather than once per group. A group with no in-band mode irradiates nothing, so a contact that only silent groups carry contributes no direct pressure; that is the empty-bank contract applied to the whole path.
+The direct term is a property of the contact and its force history, not of the bank reading it, so it is evaluated once over the clip's events rather than once per group. It therefore remains present when every group bank is silent. Per-event collision inputs come from both endpoint ports' element materials and dimensions, `GroupObject` mass, curvature and static flag; an unsupported capability raises explicitly instead of inferring a contact shape.
+
+## Interval boundaries and complete-clip summing
+
+Hold start and end times partition the clip into half-open intervals. An event at a boundary belongs to the interval beginning there. Each interval group renders a complete clip; the renderer sums those complete buffers sample by sample, preserving the old group's decaying tail alongside the new group's excitation.
+
+```mermaid
+flowchart LR
+    OLD["old interval group<br/>complete clip"] --> SUM["samplewise group sum"]
+    NEW["new interval group<br/>complete clip"] --> SUM
+    EV["boundary event"] -->|"belongs to new interval"| NEW
+    SUM --> DIRECT["+ direct radiation once per clip"]
+    DIRECT --> BUDGET["one pressure budget<br/>radiated ≤ input · finite float32 · |PCM| ≤ 1"]
+```
+
+Only after this sum does the pressure budget run. It bounds credited radiated energy by input energy and requires finite float32 output with absolute normalized PCM no greater than one. The group switch transfers no modal state between intervals; complete-clip summing is what keeps the old tail audible.
 
 ## Rigid contact pulse
 
@@ -155,7 +170,7 @@ A fixture bank loaded by a joint uses the Hertz tangent stiffness
 k_t=\left(6E^{*2}Rmg\right)^{1/3}
 \]
 
-and adds the mounting impedance \(Z/(1+(2\pi fZ/k_t)^2)\) to the modal damping, with \(Z=8\rho hc_f\).
+and adds the mounting impedance \(Z/(1+(2\pi fZ/k_t)^2)\) to the modal damping, with \(Z=8\rho hc_f\). This is the single-load reference. The next implementation round completes static pre-resolution for horizontal force/moment balance, side-gripper friction and eccentric A-on-B support pre-load, then performs the formal measurement of how removing a desktop load changes the 562 Hz decay. WP0 does not claim those measurements or change the baseline from them.
 
 A metered joint radiates through its housing face. The face area is \(A=2(LW+d(L+W))\), its gauge is \(h=\min(d,m/(\rho A))\), and its fundamental is \(f_b=\pi c_f(L^{-2}+W^{-2})/2\). The panel efficiency is multiplied by the interface transmission \(4Z_1Z_2/(Z_1+Z_2)^2\), the plate work share \(\beta_p\), and the recoverable friction share \(1-(\mu_d/\mu_s)^2\).
 
@@ -286,7 +301,9 @@ The sheet gauge is \(h=0.080/\rho\) when no through-thickness dimension is resol
 
 ## Contact geometry inference
 
-When an observation omits dimensions, `render/geometry_parts.py` infers volume from mass and material density:
+The authored group path does not infer a contact shape from an object or family name. It uses the two endpoint ports and event data, and raises an explicit unsupported-capability error when the declared model cannot supply the required geometry or material response.
+
+For existing telemetry mechanisms only, when an observation omits dimensions, `render/geometry_parts.py` infers volume from mass and material density:
 
 \[
 m=\rho V,
