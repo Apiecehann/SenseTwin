@@ -86,6 +86,8 @@ class ElementSpec:
     """Parallel dashpot referred to each physical modal coordinate."""
     structural_damping_scale: float = 1.0
     """Scale material/boundary loss before adding parallel dashpot loss."""
+    section_area_m2: float | None = None
+    """A frame's physical section area; None keeps its square default."""
 
 
 @dataclass(frozen=True)

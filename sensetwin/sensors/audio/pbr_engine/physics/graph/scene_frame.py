@@ -6,6 +6,7 @@ from .spec import ElementSpec, PortSpec
 
 def frame_element(material: str, width_m: float, height_m: float,
                   section_m: float, *, samples: int = 8,
+                  section_area_m2: float | None = None,
                   element_id: str = "frame") -> ElementSpec:
     """One rigid frame with matching sampled lines on all four edges."""
     ports = (
@@ -25,4 +26,5 @@ def frame_element(material: str, width_m: float, height_m: float,
     return ElementSpec(
         element_id, "frame", material, (width_m, height_m, section_m),
         thickness_m=section_m, ports=ports, max_modes=3,
+        section_area_m2=section_area_m2,
     )

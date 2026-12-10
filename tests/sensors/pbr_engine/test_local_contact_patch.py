@@ -147,6 +147,45 @@ def test_binding_junctions_activate_the_same_point_coordinate(kind):
         built.M.shape[0])
 
 
+def test_support_activates_an_explicit_edge_footprint():
+    port = _point()
+    junction = JunctionSpec("foot", "support", ("panel.hit",),
+                            stiffness_n_m=1.0e5)
+    spec = AssemblySpec((_plate(port),), (junction,))
+    built = build_component(spec.elements[0], frozenset({"hit"}))
+    assert built.M.shape[0] == build_component(_plate(port)).M.shape[0] + 1
+    assert np.max(np.abs(built.port_maps["hit"])) > 1.0e-12
+    compiled = compile_assembly(spec)
+    assert compiled.diagnostics.n_coordinates == built.M.shape[0]
+    assert np.all(np.isfinite(compiled.bank.frequency_hz))
+    assert np.all(compiled.bank.frequency_hz > 0.0)
+
+
+def test_footprintless_rim_support_is_an_actionable_error():
+    port = _point(radius=None)
+    junction = JunctionSpec("foot", "support", ("panel.hit",),
+                            stiffness_n_m=1.0e5)
+    with pytest.raises(
+            ValueError,
+            match="element 'panel', port 'hit'.*footprint_radius_m"):
+        AssemblySpec((_plate(port),), (junction,))
+
+
+def test_area_support_keeps_its_area_mean_coordinate():
+    area = PortSpec("foundation", "area", area_m2=.12)
+    spec = _plate(area)
+    plain = build_component(spec)
+    supported = build_component(spec, frozenset({"foundation"}))
+    np.testing.assert_array_equal(supported.M, plain.M)
+    np.testing.assert_array_equal(supported.K, plain.K)
+    np.testing.assert_array_equal(supported.port_maps["foundation"],
+                                  plain.port_maps["foundation"])
+    junction = JunctionSpec("foot", "support", ("panel.foundation",),
+                            stiffness_n_m=1.0e5)
+    assert np.all(np.isfinite(compile_assembly(
+        AssemblySpec((spec,), (junction,))).bank.frequency_hz))
+
+
 def test_multiple_points_and_point_line_co_naming_add_no_duplicates():
     first = _point("first", _EDGES["right"])
     second = _point("second", _EDGES["top"])

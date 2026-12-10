@@ -1063,14 +1063,25 @@ def test_free_pad_drops_its_pressure_port(renderer, striker, work):
 @pytest.mark.parametrize(("striker", "work"), [("hardwood", .055), ("steel", .022)],
                          ids=["hardwood", "steel"])
 def test_backed_pad_landing_stays_in_band(renderer, striker, work):
-    obs = extracted_contact([["impact", [striker, "vulcanized_rubber"]]], work=work, speed=1., mass=.10)
+    from pad_reference import (
+        PORT_TOLERANCE, landing_predicate, predicted_landing_dbfs,
+        shear_reference,
+    )
+
+    obs = extracted_contact([["impact", [striker, "vulcanized_rubber"]]],
+                            work=work, speed=1., mass=.10)
+    plan = compile_obs(obs)
     signal, _ = renderer.render_mono_48k(obs)
     _, center, band, (active, _) = listen_metrics(signal)
-    # A pad resting on its bench is a contact group now, so the bench's low
-    # modes join a landing the pad's own bank alone used to answer. The stored
-    # level measured -37.9 dB (hardwood) instead of the -38.1 dB the two-bank
-    # rows gave; the band keeps the pad's quiet landing regime around it.
-    assert -52 < active < -37 and 180 < center < 420 and band(1500, 12000) < .01
+    a, b, _ = renderer._contact_geometry(obs)
+    frequency, inertia, pressure = shear_reference(b, a, work)
+    expected = predicted_landing_dbfs(striker, work, frequency, inertia)
+    port, = plan.contacts[0].volume_radiators
+    assert abs(port.frequency_hz/frequency-1) <= PORT_TOLERANCE
+    assert abs(port.pressure_per_n/pressure-1) <= PORT_TOLERANCE
+    assert abs(center/frequency-1) <= .15
+    assert landing_predicate(active, expected)
+    assert band(1500, 12000) < .01
 
 
 def test_mount_damping_persists(renderer):

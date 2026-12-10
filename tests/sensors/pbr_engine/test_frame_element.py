@@ -12,6 +12,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     ElementSpec,
     JunctionSpec,
     PortSpec,
+    box_scene,
     compile_assembly,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph.element_frame import (
@@ -80,6 +81,64 @@ def test_four_edge_glues_share_one_affine_motion():
     assert compiled.diagnostics.n_coordinates == built.M.shape[0] + 3
     assert np.all(np.isfinite(compiled.bank.frequency_hz))
     assert np.all(compiled.bank.frequency_hz > 0.0)
+
+
+def test_frame_section_area_sets_its_physical_mass():
+    frame = frame_element("aluminum", .30, .20, .004,
+                          section_area_m2=8.0e-6)
+    component = build_frame(frame)
+    mat = resolve_si_material("aluminum")
+    expected = mat.density_kg_m3 * 2.0 * (.30 + .20) * 8.0e-6
+    assert component.total_mass_kg == pytest.approx(expected, rel=1.0e-14)
+
+
+@pytest.mark.parametrize("area", [0.0, -1.0, float("nan"), float("inf")])
+def test_frame_section_area_must_be_positive_and_finite(area):
+    with pytest.raises(ValueError, match="section_area_m2"):
+        AssemblySpec((frame_element(
+            "aluminum", .30, .20, .004, section_area_m2=area),), ())
+
+
+def test_section_area_belongs_only_to_a_frame():
+    plate = ElementSpec("panel", "plate", "hardwood", (.3, .2, .004),
+                        thickness_m=.004, section_area_m2=8.0e-6)
+    with pytest.raises(ValueError, match="only a frame"):
+        AssemblySpec((plate,), ())
+
+
+def test_box_frame_is_opt_in_and_preserves_the_default_bank():
+    plain = box_scene()
+    explicit_default = box_scene(frame_section_area_m2=None)
+    assert explicit_default == plain
+    framed = box_scene(frame_section_area_m2=8.0e-6)
+    assert len(framed.elements) == len(plain.elements) + 1
+    assert len(framed.junctions) == len(plain.junctions) + 4
+    top = next(element for element in framed.elements if element.id == "top")
+    assert top.rigid_body and top.frame_boundary
+    default_bank = compile_assembly(plain).bank
+    framed_bank = compile_assembly(framed).bank
+    assert not np.array_equal(default_bank.frequency_hz,
+                              framed_bank.frequency_hz)
+    explicit_bank = compile_assembly(explicit_default).bank
+    np.testing.assert_array_equal(default_bank.frequency_hz,
+                                  explicit_bank.frequency_hz)
+
+
+def test_a_supported_planar_frame_loads_the_top_panel():
+    framed = box_scene(frame_section_area_m2=8.0e-6)
+    supported = AssemblySpec(
+        framed.elements,
+        framed.junctions + (JunctionSpec(
+            "foot", "line_support", ("frame.top",),
+            line_stiffness_n_m2=1.0e7),),
+        contact_ports=framed.contact_ports,
+    )
+    free = compile_assembly(framed)
+    loaded = compile_assembly(supported)
+    assert not np.array_equal(free.bank.frequency_hz,
+                              loaded.bank.frequency_hz)
+    assert np.max(np.abs(loaded.bank.per_event_pickup_gains)) > 1.0e-12
+    assert np.all(np.isfinite(loaded.bank.radiation_gain))
 
 
 def test_a_frame_requires_all_four_matching_edges():

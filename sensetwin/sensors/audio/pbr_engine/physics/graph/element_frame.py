@@ -32,7 +32,9 @@ def _shapes(points, dims):
 
 def _mass_matrix(spec, mat):
     nodes, weights = np.polynomial.legendre.leggauss(16)
-    section = spec.dims_m[2] ** 2
+    section = spec.section_area_m2
+    if section is None:
+        section = spec.dims_m[2] ** 2
     mass = np.zeros((3, 3))
     for origin, (length, direction) in _segments(spec):
         offset = (nodes[:, None] * direction) * length / 2.0

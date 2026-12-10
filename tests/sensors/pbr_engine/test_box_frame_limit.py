@@ -9,10 +9,10 @@ its own has a node at every edge port. That is what the first test pins, and
 it is why a scene has to ask for a boundary coordinate before an edge can
 carry work. Two things follow, and both are stated here rather than assumed:
 a rail tied to a *local* rim contact does carry work, because the contact
-states a footprint and the edge gains a coordinate that moves it; and a
-frame that would couple all four lid edges still has no expression, because
-that needs corner compatibility rather than four independent edges. The box
-canary stays at its recorded level for the second reason, not the first.
+states a footprint and the edge gains a coordinate that moves it. A planar
+rigid frame can also couple four lid edges through shared affine motion, but
+it is opt-in and does not close the box in 3D. The default box canary stays
+at its recorded level because its scene does not adopt that frame.
 """
 from __future__ import annotations
 

@@ -54,7 +54,8 @@ def _validate_element_geometry(element: ElementSpec) -> None:
             f"element {element.id!r}: unknown boundary {element.boundary!r}"
         )
     for name, value in (("thickness_m", element.thickness_m),
-                        ("modal_mass_kg", element.modal_mass_kg)):
+                        ("modal_mass_kg", element.modal_mass_kg),
+                        ("section_area_m2", element.section_area_m2)):
         if value is not None and not is_positive(value):
             raise AssemblySpecError(
                 f"element {element.id!r}: {name} must be positive and finite"
@@ -265,6 +266,14 @@ def _validate_rim_orders(element: ElementSpec) -> None:
         )
 
 
+def _validate_section_area(element: ElementSpec) -> None:
+    if (element.section_area_m2 is not None
+            and element.kind != "frame"):
+        raise AssemblySpecError(
+            f"element {element.id!r}: only a frame has a section area"
+        )
+
+
 def validate_element(element: ElementSpec) -> None:
     """Run every element-level check in one place."""
     _validate_element_identity(element)
@@ -277,5 +286,6 @@ def validate_element(element: ElementSpec) -> None:
     _validate_support(element)
     _validate_rim_orders(element)
     _validate_frame_boundary(element)
+    _validate_section_area(element)
     _validate_parallel_damping(element)
     _validate_structural_scale(element)

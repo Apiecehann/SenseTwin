@@ -1,6 +1,7 @@
 """Graph-native closed box: six supported panels and one lumped cavity."""
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 
 from ...core.constants import RHO_AIR
@@ -8,6 +9,7 @@ from ...material.si.catalog import resolve_si_material
 from ..modal.plate import _wood_axes
 from ..sided_kernel import CAVITY
 from .plate_profile import PlateProfile
+from .scene_frame import frame_element
 from .spec import AssemblySpec, ElementSpec, JunctionSpec, PortSpec
 
 
@@ -104,6 +106,34 @@ def _panels(mat, dims, thickness: float, points, max_modes: int,
     )
 
 
+def _with_planar_frame(panels, material, dims, thickness, area):
+    """Opt the top panel into one rigid planar rim, leaving others whole."""
+    frame = frame_element(
+        material, dims[0], dims[1], thickness,
+        section_area_m2=area,
+    )
+    top, *others = panels
+    top = replace(
+        top, rigid_body=True, frame_boundary=True,
+        ports=top.ports + frame.ports,
+    )
+    joints = tuple(
+        JunctionSpec(f"frame_{port.id}", "glue",
+                     (f"top.{port.id}", f"frame.{port.id}"))
+        for port in frame.ports
+    )
+    return (top, *others, frame), joints
+
+
+def _frame_option(panels, material, dims, thickness, area):
+    """Validate the opt-in section area and add its planar assembly."""
+    if area is None:
+        return panels, ()
+    if not math.isfinite(area) or area <= 0.0:
+        raise ValueError("frame_section_area_m2 must be positive and finite")
+    return _with_planar_frame(panels, material, dims, thickness, area)
+
+
 _PANEL_BOUNDARIES = frozenset({"simply_supported", "clamped"})
 
 
@@ -117,7 +147,8 @@ def box_scene(material: str = "hardwood",
               cavity_damping_ns_m: float = 0.0,
               panel_mass_kg: float | None = None,
               panel_boundary: str = "simply_supported",
-              point_footprints_m: tuple[float, ...] = ()) -> AssemblySpec:
+              point_footprints_m: tuple[float, ...] = (),
+              frame_section_area_m2: float | None = None) -> AssemblySpec:
     """A sealed rectangular box: six supported panels, one cavity.
 
     Each panel uses a plate profile with an edge and seam loss, so the
@@ -135,6 +166,11 @@ def box_scene(material: str = "hardwood",
     is pressed into the frame rather than resting on it. A part that can
     detach is a different object and therefore a different assembly; this
     template describes only permanently joined panels.
+
+    ``frame_section_area_m2`` opts the top panel into a planar rigid rim.
+    It is unset by default, which preserves the six-panel bank and canaries.
+    The frame shares normal motion at all four corners; it does not close
+    the box in 3D or model rail bending and torsion.
     """
     if panel_boundary not in _PANEL_BOUNDARIES:
         raise ValueError(
@@ -147,16 +183,19 @@ def box_scene(material: str = "hardwood",
     panels = _panels(
         mat, dims_m, thickness_m, points, max_modes, panel_boundary,
         point_footprints_m, panel_mass_kg)
-    ports = tuple(f"{element.id}.area" for element in panels)
-    junction = JunctionSpec(
+    panels, frame_junctions = _frame_option(
+        panels, material, dims_m, thickness_m, frame_section_area_m2)
+    junctions = list(frame_junctions)
+    ports = tuple(f"{element.id}.area" for element in panels[:6])
+    junctions.append(JunctionSpec(
         "cavity", "fluid", ports, volume_m3=volume,
         damping_ns_m=cavity_damping_ns_m,
         inertance_kg_m4=_cavity_inertance(volume, inner),
-    )
+    ))
     contact_ports = tuple(
         f"top.p{index}" for index in range(len(points))
     )
     return AssemblySpec(
-        panels, (junction,), contact_ports=contact_ports,
+        panels, tuple(junctions), contact_ports=contact_ports,
         support_ports=contact_ports, name="closed_box",
     )

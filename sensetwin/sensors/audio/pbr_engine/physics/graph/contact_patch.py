@@ -22,7 +22,7 @@ from .spec import (
 
 _EDGE_TOLERANCE = 1.0e-9
 _GAUSS_ORDER = 16
-_BINDING_JUNCTIONS = frozenset({"contact", "spring", "glue"})
+_BINDING_JUNCTIONS = frozenset({"contact", "spring", "glue", "support"})
 
 
 def _edge_side(points: np.ndarray, axis: int, half: float):
@@ -48,7 +48,8 @@ def _footprint(port) -> float:
     if radius is None:
         raise AssemblySpecError(
             f"element port {port.id!r}: a boundary point needs "
-            "footprint_radius_m"
+            "footprint_radius_m; state the contact geometry or use an "
+            "area, line or frame boundary"
         )
     if not math.isfinite(float(radius)) or radius <= 0.0:
         raise AssemblySpecError(
@@ -99,12 +100,21 @@ def _activated_points(element: ElementSpec, named: frozenset[str]):
     """The local point ports an assembly activates, if it is rectangular."""
     if not _rectangular_plate(element):
         return ()
-    return tuple(port for port in element.ports if _active_point(port, named))
+    return tuple(
+        port for port in element.ports
+        if _active_point(port, named) and point_edges(port, element.dims_m)
+    )
 
 
 def validate_element(element: ElementSpec, named: frozenset[str]) -> None:
     """Reject invalid local footprints on activated rectangular edge points."""
     for port in _activated_points(element, named):
+        if port.footprint_radius_m is None:
+            raise AssemblySpecError(
+                f"element {element.id!r}, port {port.id!r}: a boundary "
+                "point needs footprint_radius_m; state the contact geometry "
+                "or use an area, line or frame boundary"
+            )
         boundary_edge(port, element.dims_m)
 
 
@@ -121,8 +131,9 @@ def boundary_names(spec: AssemblySpec) -> dict[str, frozenset[str]]:
     """Ports that can activate a boundary coordinate in this assembly.
 
     Every junction-named line keeps its existing coordinate. A point activates
-    through a binding junction or the contact set; footprintless support-only
-    foundation points retain their legacy nodal behavior.
+    through a binding junction or the contact set; a support must state its
+    footprint when its point lies on the rim. Interior and area foundations
+    keep their existing nodal or area-mean behavior.
     """
     kinds = port_index(spec)
     refs = [ref for junction in spec.junctions

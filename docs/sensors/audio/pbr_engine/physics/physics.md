@@ -58,7 +58,7 @@ k_l=\frac{\pi w E_r}{2\ln\left(1+4h/a_H\right)},\qquad
 a_H=\sqrt{\frac{4PR}{\pi E_rw}},
 \]
 
-with \(E_r=E_La_2/(1-\nu^2a_2)\), preload \(P=mg/2\) of the member the line carries, and \(w\) the line length. The scene states \(k_l\) on the line port; a group binds two line ports with a `line_contact` junction, whose stiffness is the series of the two faces' and whose energy is \(k_l\,\Delta G\Delta^T\) with the line weight \(w/N\) per sampled channel.
+with \(E_r=E_La_R/(1-\nu^2a_R)\), \(a_R=E_R/E_L\), preload \(P=mg/2\) of the member the line carries, and \(w\) the line length. The scene states \(k_l\) on the line port; a group binds two line ports with a `line_contact` junction, whose stiffness is the series of the two faces' and whose energy is \(k_l\,\Delta G\Delta^T\) with the line weight \(w/N\) per sampled channel.
 
 The slab's three rigid coordinates are the settlement and rocks the legacy trial space carried as its first Legendre functions; its bending coordinates are the plate element's, and the plate basis's nodal rim is the limit [the scene definitions](scene_definitions.md#rail-supported-plate) record. There is no separate rail aperture or support-loss model: each member radiates through its own plate aperture and adds its own structural loss, and the lines add no damping of their own. Volume velocity is projected to the one-metre microphone by
 
