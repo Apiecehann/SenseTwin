@@ -1,10 +1,45 @@
 """Causal observation payload produced by extraction and consumed by physics."""
 from __future__ import annotations
 
+import math
+
 import numpy as np
 from dataclasses import dataclass, field
 
 from .contact_record import ContactRecord
+
+
+@dataclass(frozen=True)
+class RobotSourceSlot:
+    """Provenance for a robot source, without resolving it into a contact."""
+
+    source_id: str
+    object_id: str
+    port: str
+    time_s: float
+    provenance: str
+
+    def __post_init__(self) -> None:
+        _check_source_identity(self)
+        if not math.isfinite(self.time_s) or self.time_s < 0.0:
+            raise ValueError(
+                "Robot source time must be finite and non-negative"
+            )
+
+
+def _check_source_identity(source: RobotSourceSlot) -> None:
+    for name, value in (
+        ("source_id", source.source_id),
+        ("object_id", source.object_id),
+        ("port", source.port),
+        ("provenance", source.provenance),
+    ):
+        _check_source_name(name, value)
+
+
+def _check_source_name(name: str, value: str) -> None:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"Robot source {name} must be a non-empty string")
 
 
 @dataclass
@@ -164,3 +199,7 @@ class CausalSceneObservation:
     geometry_audit: tuple[str, ...] = ()
     # Authored assembly graph; absent on every telemetry-driven observation.
     assembly_spec: object | None = None
+    group_objects: tuple[object, ...] = ()
+    group_holds: tuple[object, ...] = ()
+    group_loads: tuple[object, ...] = ()
+    robot_source: RobotSourceSlot | None = None
