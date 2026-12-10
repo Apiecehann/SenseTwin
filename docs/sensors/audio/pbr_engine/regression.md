@@ -75,6 +75,14 @@ The movements the stage expects, each recorded when its own work package lands:
 | The vessel's table contact | `cup`, `nest` | the floor edge moves instead of being pinned, so the ring family returns |
 | The rail's three objects | `guide` | the slab, baseplate and bench are one assembly rather than a free plate on two line supports |
 
+The first of those movements is recorded in `tests/sensors/pbr_engine/stage2_movement.py`, which is also what `--check-known` reads beside `golden_ledger.DEBT`:
+
+| Canary | Peak dB | RMS dB | Centroid Hz | Reason |
+|---|---|---|---|---|
+| `wood_light` | −2.4 | −4.0 | 1422 | the receiver and the bench are one contact group: the strike's work reaches the table through the contact junction, the bench radiates as a member, and the striker's reaction drives its own group with the opposite sign |
+| `wood_strong` | −4.6 | −5.8 | 1834 | the same binding; the block's high band gives level to the bench's low band |
+| `mat` | +0.04 | +0.08 | 207 | the pad's scene drive differs from the body calibration by 0.2%, and its bench is a coupled member rather than rows |
+
 The six expected failures of the stage-1 baseline are settled here: the four `strict=True` entries — block rocking, bowl foot, wall foot and the vessel ring — become passing tests when the group layer binds them, and the two golden debts are either repaid or carried into v5 as an explained movement. None of them may be deleted to make the suite green.
 
 | Canary | Peak dB | RMS dB | Centroid Hz | Reason |

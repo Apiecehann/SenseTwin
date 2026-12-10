@@ -49,6 +49,9 @@ class CompiledImpactPlan:
     resolved_contact: bool = False
     punch_mass_kg: float = 0.
     enclosure_work_j: tuple[float, ...] = ()
+    # The bank each event's measured-load tail acts on, when the events are
+    # rendered as separate groups instead of one second bank.
+    receiver_banks: tuple[ModalBank, ...] = field(default=(), repr=False)
 
 def _receptance(hz, drive, tau: float) -> float:
     """A body's driving-point receptance at the pulse bandwidth.

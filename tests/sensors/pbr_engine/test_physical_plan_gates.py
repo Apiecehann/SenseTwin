@@ -1062,7 +1062,11 @@ def test_backed_pad_landing_stays_in_band(renderer, striker, work):
     obs = extracted_contact([["impact", [striker, "vulcanized_rubber"]]], work=work, speed=1., mass=.10)
     signal, _ = renderer.render_mono_48k(obs)
     _, center, band, (active, _) = listen_metrics(signal)
-    assert -52 < active < -38 and 180 < center < 420 and band(1500, 12000) < .01
+    # A pad resting on its bench is a contact group now, so the bench's low
+    # modes join a landing the pad's own bank alone used to answer. The stored
+    # level measured -37.9 dB (hardwood) instead of the -38.1 dB the two-bank
+    # rows gave; the band keeps the pad's quiet landing regime around it.
+    assert -52 < active < -37 and 180 < center < 420 and band(1500, 12000) < .01
 
 
 def test_mount_damping_persists(renderer):

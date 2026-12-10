@@ -32,28 +32,41 @@ from golden import (  # noqa: E402
     save_golden,
 )
 from golden_ledger import DEBT  # noqa: E402
+from stage2_movement import MOVEMENT, assert_movement  # noqa: E402
 
 
 def _check_known(actual, expected, meta) -> int:
-    """Accept only the deviations the stage-1 debt records."""
-    known = []
+    """Accept only the deviations the debt and the movement table record."""
+    known: dict[str, list[str]] = {"debt": [], "movement": []}
     try:
         for name in sorted(expected):
             try:
                 compare({name: actual[name]}, {name: expected[name]})
             except AssertionError:
-                if name not in DEBT:
-                    raise
-                assert_entry(name, actual[name], expected[name])
-                known.append(name)
+                _check_recorded(name, actual[name], expected[name], known)
     except AssertionError as exc:
-        print(f"[GOLDEN DEBT MISMATCH] {exc}", file=sys.stderr)
+        print(f"[GOLDEN KNOWN MISMATCH] {exc}", file=sys.stderr)
         return 1
     print(
-        f"[GOLDEN KNOWN] {len(expected) - len(known)} unchanged, "
-        f"{len(known)} recorded debt: {', '.join(known) or 'none'}"
+        f"[GOLDEN KNOWN] {len(expected) - sum(map(len, known.values()))} "
+        f"unchanged, {len(known['debt'])} recorded debt: "
+        f"{', '.join(known['debt']) or 'none'}; "
+        f"{len(known['movement'])} recorded movement: "
+        f"{', '.join(known['movement']) or 'none'}"
     )
     return 0
+
+
+def _check_recorded(name, pcm, old, known: dict) -> None:
+    if name in DEBT:
+        assert_entry(name, pcm, old)
+        known["debt"].append(name)
+        return
+    if name in MOVEMENT:
+        assert_movement(name, pcm, old)
+        known["movement"].append(name)
+        return
+    raise AssertionError(f"{name} moved without a recorded reason")
 
 
 def main(argv: list[str] | None = None) -> int:

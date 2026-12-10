@@ -12,6 +12,7 @@ from ...evidence.selectors import contact_pair_names
 from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
 from ...physics.strike import resolve_strike_kinematics
+from .telemetry import render_groups
 
 
 def _stage_contact_inputs(self, state):
@@ -83,7 +84,7 @@ def _stage_contact_inputs(self, state):
 
 
 def _stage_impact_plan(self, state):
-    """Compile the impact plan and radiate contacts."""
+    """Compile the impact plan and render it as groups or two banks."""
     state.plan = compile_two_body_impact_plan(state.mat_a, state.mat_b, state.a, state.b, state.events,
                                                         state.table, state.obs.contact_kd, pair_contact_radius_m=state.obs.reduced_contact_radius_m,
                                                         pair_damping_scale=state.obs.source_damping_scale,
@@ -91,6 +92,18 @@ def _stage_impact_plan(self, state):
     state.n = state.obs.n_samples
     state.audio = np.zeros(state.n)
     state.seed = zlib.crc32(repr((state.a, state.surface)).encode())
+    state.groups = None
+    state.group_meta = {}
+    state.group_reason = None
+    _stage_bank_calibration(self, state)
+    state.group_reason = render_groups(self, state)
+    if state.groups is None and state.plan.contacts:
+        _render_two_banks(self, state)
+    _render_landing(self, state)
+
+
+def _stage_bank_calibration(self, state):
+    """The two-bank calibrations: a captive pawl and a ridged scrape."""
     if state.obs.joint_submode == "tape_measure" and state.plan.contacts:
         state.plan = replace(state.plan, body_a=self._captive_bank(state.plan.body_a),
                        body_b=self._captive_bank(state.plan.body_b))
@@ -104,13 +117,21 @@ def _stage_impact_plan(self, state):
             body_a=state.plan.body_a.with_damping_load(load),
             body_b=state.plan.body_b.with_damping_load(load),
         )
-    if state.plan.contacts:
-        decay = self._seating_decay(state.obs, state.plan.contacts, state.a, state.b)
-        state.audio, state._, state._, state.pulses, state.derivatives = self._principled_native(state.plan, state.n, decay)
-        self._radiate_contacts(state.audio, state.plan, state.pulses, state.derivatives, state.seed)
-    if state.landing_events:
-        tabletop = state.table.material_prior or resolve_si_material(state.table.material)
-        landing_plan = compile_two_body_impact_plan(state.mat_a, tabletop, state.a, state.table, state.landing_events)
-        landing_audio, state._, state._, state.pulses, state.derivatives = self._principled_native(landing_plan, state.n, np.ones(state.n))
-        self._radiate_contacts(landing_audio, landing_plan, state.pulses, state.derivatives, state.seed)
-        state.audio += landing_audio
+
+
+def _render_two_banks(self, state):
+    """The remaining fallback: one native call with both banks."""
+    decay = self._seating_decay(state.obs, state.plan.contacts, state.a, state.b)
+    state.audio, state._, state._, state.pulses, state.derivatives = self._principled_native(state.plan, state.n, decay)
+    self._radiate_contacts(state.audio, state.plan, state.pulses, state.derivatives, state.seed)
+
+
+def _render_landing(self, state):
+    """A landing strike keeps its own two-body plan."""
+    if not state.landing_events:
+        return
+    tabletop = state.table.material_prior or resolve_si_material(state.table.material)
+    landing_plan = compile_two_body_impact_plan(state.mat_a, tabletop, state.a, state.table, state.landing_events)
+    landing_audio, state._, state._, state.pulses, state.derivatives = self._principled_native(landing_plan, state.n, np.ones(state.n))
+    self._radiate_contacts(landing_audio, landing_plan, state.pulses, state.derivatives, state.seed)
+    state.audio += landing_audio

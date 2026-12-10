@@ -1,4 +1,4 @@
-"""The stage-1 debt is exactly the set of canaries that moved from v4."""
+"""The debt and the movement table are exactly the canaries that moved."""
 from __future__ import annotations
 
 import numpy as np
@@ -7,6 +7,7 @@ import pytest
 from fixtures import golden_observations, make_renderer
 from golden import GOLDEN_PATH, load_golden, render_canaries
 from golden_ledger import DEBT
+from stage2_movement import MOVEMENT
 
 
 @pytest.fixture(scope="module")
@@ -20,7 +21,7 @@ def expected():
     return arrays
 
 
-def test_debt_covers_every_moved_canary(rendered, expected):
+def test_the_ledgers_cover_every_moved_canary(rendered, expected):
     moved = set()
     for name in expected:
         got = np.asarray(rendered[name], dtype=np.float64)
@@ -28,7 +29,7 @@ def test_debt_covers_every_moved_canary(rendered, expected):
         if got.shape != want.shape or not np.allclose(
                 got, want, atol=1.0e-6, rtol=1.0e-6):
             moved.add(name)
-    assert moved == set(DEBT)
+    assert moved == set(DEBT) | set(MOVEMENT)
 
 
 def test_no_new_golden_baseline_was_written():

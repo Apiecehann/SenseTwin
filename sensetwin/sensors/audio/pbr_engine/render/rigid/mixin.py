@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 from .contact import _stage_contact_inputs, _stage_impact_plan
 from .slide import _stage_slide_fields, _stage_slide_render
+from .receiver import _receiver
 from .finalize import _stage_contact_finalize
 from .pulse import RigidPulseMixin
 
@@ -85,7 +86,8 @@ class RigidMixin(RigidPulseMixin):
         for index,(c, force, df) in enumerate(zip(plan.contacts, pulses, derivatives)):
             start = math.floor(c.time_s*SR)
             if c.measured_load and plan.punch_mass_kg <= 0.0:
-                self._driven_load(audio,start,plan.body_b,index,c,force)
+                self._driven_load(audio,start,_receiver(plan, index),
+                                  index,c,force)
             stride = self._contact_pulse_stride(c)
             force, df = force[:stride], df[:stride]
             # Include the causal low-pass ring-down even for an isolated short pulse.

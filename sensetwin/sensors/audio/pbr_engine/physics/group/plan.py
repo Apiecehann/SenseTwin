@@ -85,10 +85,7 @@ def compile_group_plan(objects, holds=(), events=(), loads=(), *,
 
 def _group(part, applied, friction: float) -> Group:
     pairs = contacts(part)
-    weights = tuple(
-        BodyLoad(member.weight_n, member.centre_in_group())
-        for member in part.members
-    )
+    weights = _free_body(part)
     loads = tuple(
         item for member in part.members for item in applied.get(member.id, ())
     )
@@ -101,6 +98,28 @@ def _group(part, applied, friction: float) -> Group:
         part.id, part.members, _contacts(pairs, solution), loads,
         solution.slip,
     )
+
+
+_GROUND_PATHS = frozenset({"support", "ground", "line_support"})
+
+
+def _free_body(part) -> tuple:
+    """The member weights the group's contacts carry.
+
+    A member that already stands on its own ground path — a table on its
+    legs, a fixed fixture — is not part of the free body: its weight is
+    balanced outside the group, so it does not pre-load the contacts. Only
+    the free members' weights travel through the contacts.
+    """
+    return tuple(
+        BodyLoad(member.weight_n, member.centre_in_group())
+        for member in part.members if not _grounded(member)
+    )
+
+
+def _grounded(member) -> bool:
+    return any(junction.kind in _GROUND_PATHS
+               for junction in member.spec.junctions)
 
 
 def _points(pairs) -> tuple[ContactPoint, ...]:

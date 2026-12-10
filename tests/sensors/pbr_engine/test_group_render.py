@@ -30,6 +30,9 @@ from sensetwin.sensors.audio.pbr_engine.physics.group import (
     CompiledGroupPlan,
     compile_group_plan,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.group.drive import (
+    bounded_pickups,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.impact import (
     ImpactEvent,
     compile_two_body_impact_plan,
@@ -97,6 +100,15 @@ def _silent_scene():
     )
 
 
+def _bounded(plan, impact):
+    """The plan's rows under the per-group passivity bound."""
+    return bounded_pickups(
+        {item.group.id: item.pickups for item in plan.groups},
+        {item.group.id: item.compiled.bank.mass_kg for item in plan.groups},
+        impact.contacts,
+    )
+
+
 def _native_calls(renderer):
     """Record the two banks of every native call, then render for real."""
     seen = []
@@ -115,18 +127,19 @@ def _native_calls(renderer):
 def test_two_disconnected_groups_get_one_native_call_each(renderer):
     objects, holds, events = _split_groups()
     plan = compile_group_plan(objects, holds, events)
+    impact = _impact((0.01, 0.02))
+    rows = _bounded(plan, impact)
     seen = _native_calls(renderer)
-    _, meta = render_group_plan(
-        renderer, plan, _impact((0.01, 0.02)), 9600, seed=3)
+    _, meta = render_group_plan(renderer, plan, impact, 9600, seed=3)
     assert meta["groups"] == 2
     assert len(seen) == 2
     for bank in seen:
         assert any(
             np.array_equal(bank.frequency_hz, item.compiled.bank.frequency_hz)
+            and np.array_equal(bank.per_event_pickup_gains,
+                               rows[item.group.id])
             for item in plan.groups
         )
-        assert any(bank.per_event_pickup_gains is item.pickups
-                   for item in plan.groups)
     assert len({bank.frequency_hz.tobytes() for bank in seen}) == 2
 
 
@@ -134,12 +147,14 @@ def test_one_group_gets_one_native_call(renderer):
     event = cases.strike("B.block.p0", "A.block.p0", 0.01)
     plan = compile_group_plan(
         cases.chain_objects(), cases.chain_holds(), (event,))
+    impact = _impact((0.01,))
+    rows = _bounded(plan, impact)
     seen = _native_calls(renderer)
-    _, meta = render_group_plan(
-        renderer, plan, _impact((0.01,)), 4800, seed=1)
+    _, meta = render_group_plan(renderer, plan, impact, 4800, seed=1)
     assert meta["groups"] == 1
     assert len(seen) == 1
-    assert seen[0].per_event_pickup_gains is plan.groups[0].pickups
+    np.testing.assert_array_equal(
+        seen[0].per_event_pickup_gains, rows[plan.groups[0].group.id])
 
 
 def test_group_pressure_is_finite_deterministic_and_clip_aligned(renderer):

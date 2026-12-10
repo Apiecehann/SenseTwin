@@ -25,28 +25,16 @@ path reads it, and the group path refuses it instead of inventing the far end.
 """
 from __future__ import annotations
 
-import math
 from dataclasses import replace
 
 import numpy as np
 
-from ..material.si.catalog import resolve_si_material
 from ..physics.bank import ModalBank
-from ..physics.graph.cache import compile_assembly
-from ..physics.graph.port_signal import contact_row
-from ..physics.group import (
-    CompiledGroup,
-    CompiledGroupPlan,
-    Group,
-    GroupDiagnostics,
-    GroupObject,
-    RoutedStrike,
-)
-from ..physics.impact import (
-    CompiledImpactPlan,
-    ImpactEvent,
-    compile_two_body_impact_plan,
-)
+from ..physics.group import CompiledGroup, CompiledGroupPlan
+from ..physics.group.components import object_of
+from ..physics.group.drive import bounded_pickups
+from ..physics.impact import CompiledImpactPlan
+from .assembly import group_plan, impact_plan
 from .constants import GLOBAL_MIC_GAIN
 
 
@@ -64,10 +52,11 @@ def empty_bank(n_events: int = 0) -> ModalBank:
 
 
 def render_group(renderer, group: CompiledGroup, impact, n_samples: int,
-                 seating) -> tuple:
+                 seating, pickups=None) -> tuple:
     """One group's modal pressure from exactly one native kernel call."""
     bank = replace(group.compiled.bank,
-                   per_event_pickup_gains=group.pickups)
+                   per_event_pickup_gains=(
+                       group.pickups if pickups is None else pickups))
     plan = CompiledImpactPlan(
         bank,
         empty_bank(len(impact.contacts)),
@@ -79,15 +68,21 @@ def render_group(renderer, group: CompiledGroup, impact, n_samples: int,
 
 
 def render_group_plan(renderer, plan: CompiledGroupPlan, impact,
-                      n_samples: int, *, seed: int,
-                      seating=None, direct: bool = True) -> tuple:
-    """Sum one native call per group, then radiate each contact once."""
+                      n_samples: int, *, seed: int, seating=None,
+                      direct: bool = True, gain: bool = True) -> tuple:
+    """Sum one native call per group, then radiate each contact once.
+
+    ``gain=False`` returns the pre-microphone pressure as float64, which is
+    the form the rigid stages assemble before their own final scaling.
+    """
     n = int(n_samples)
     audio, pulses, derivatives = _modal_pressure(
         renderer, plan, impact, n, seating)
     if direct:
         _radiate_once(renderer, plan, impact, audio, pulses, derivatives,
                       seed)
+    if not gain:
+        return audio, _meta(plan)
     return (GLOBAL_MIC_GAIN * audio).astype(np.float32), _meta(plan)
 
 
@@ -99,47 +94,21 @@ def _modal_pressure(renderer, plan, impact, n: int, seating):
         return audio, pulses, derivatives
     _check_contacts(plan, impact)
     seating = _seating(seating, n)
+    pickups = _bounded(plan, impact)
     for group in plan.groups:
         group_audio, _, _, group_pulses, group_derivs = render_group(
-            renderer, group, impact, n, seating)
+            renderer, group, impact, n, seating, pickups.get(group.group.id))
         audio += group_audio
         pulses, derivatives = group_pulses, group_derivs
     return audio, pulses, derivatives
 
 
-def group_plan(obs, events) -> CompiledGroupPlan:
-    """The single group an authored assembly-spec observation states."""
-    spec = obs.assembly_spec
-    if spec is None:
-        raise ValueError("group_impact requires an assembly_spec")
-    compiled = compile_assembly(spec)
-    member = GroupObject(spec.name or "body", spec, obs.mass_kg)
-    records = tuple(_contact(event) for event in events)
-    pickups, routed = _drives(compiled, member.id, records)
-    group = Group(member.id, (member,))
-    return CompiledGroupPlan(
-        (CompiledGroup(group, compiled, pickups),),
-        records,
-        routed,
-        GroupDiagnostics(1, 0, len(records), (), ()),
-    )
-
-
-def impact_plan(renderer, obs, events) -> CompiledImpactPlan:
-    """The per-event contact law of an authored observation's strikes."""
-    a, b, _ = renderer._contact_geometry(obs)
-    mat_a = a.material_prior or resolve_si_material(a.material)
-    mat_b = b.material_prior or resolve_si_material(b.material)
-    impacts = [_impact_event(event, obs.mass_kg) for event in events]
-    return compile_two_body_impact_plan(
-        mat_a,
-        mat_b,
-        a,
-        b,
-        impacts,
-        contact_kd=obs.contact_kd,
-        pair_contact_radius_m=obs.reduced_contact_radius_m,
-        pair_damping_scale=obs.source_damping_scale,
+def _bounded(plan, impact) -> dict:
+    """The plan's pickups under the per-group passivity bound."""
+    return bounded_pickups(
+        {item.group.id: item.pickups for item in plan.groups},
+        {item.group.id: item.compiled.bank.mass_kg for item in plan.groups},
+        impact.contacts,
     )
 
 
@@ -196,9 +165,41 @@ def _radiate_once(renderer, plan, impact, audio, pulses, derivatives,
         impact.resolved_contact,
         0.0,
         _work(impact, rows),
+        _receiver_banks(plan, impact, tuple(rows)),
     )
     renderer._radiate_contacts(audio, radiation, pulses[rows],
                                derivatives[rows], seed)
+
+
+def _receiver_banks(plan, impact, rows) -> tuple:
+    """Each event's measured-load tail lands on its ported face's group."""
+    if not any(impact.contacts[index].measured_load for index in rows):
+        return ()
+    banks = []
+    for index in rows:
+        item = _owner(plan, plan.events[index])
+        banks.append(replace(
+            item.compiled.bank,
+            per_event_pickup_gains=item.pickups[list(rows)],
+        ))
+    return tuple(banks)
+
+
+def _owner(plan, record):
+    """The compiled group that owns a record's ported face."""
+    ref = record.port_b
+    if not ref:
+        raise ValueError(
+            "A measured-load tail needs the ported face's port, and the "
+            "record names none"
+        )
+    owner = object_of(ref)
+    for item in plan.groups:
+        if owner in [member.id for member in item.group.members]:
+            return item
+    raise ValueError(
+        f"The ported face {ref!r} belongs to no compiled group"
+    )
 
 
 def _audible_events(plan) -> tuple[int, ...]:
@@ -233,41 +234,3 @@ def _meta(plan) -> dict:
     return meta
 
 
-def _contact(event) -> object:
-    if event.contact is None:
-        raise ValueError("Every group event needs a contact record")
-    return event.contact
-
-
-def _drives(compiled, group_id: str, records) -> tuple:
-    """The rows each event drives and the group's per-event pickups."""
-    pickups = np.zeros((len(records), compiled.bank.frequency_hz.size))
-    routed = []
-    for index, record in enumerate(records):
-        row, sign = contact_row(compiled, record)
-        pickups[index] = sign * compiled.bank.per_event_pickup_gains[row]
-        routed.append(
-            RoutedStrike(index, group_id, ((row, sign),))
-        )
-    return pickups, tuple(routed)
-
-
-def _impact_event(event, mass_kg: float) -> ImpactEvent:
-    speed = event.v_impact_m_s or 0.0
-    if speed <= 0.0 and event.energy_j > 0.0:
-        speed = _approach_speed(event.energy_j, mass_kg)
-    return ImpactEvent(
-        event.time_s,
-        speed,
-        (event.rel_dx_m, event.rel_dy_m, event.rel_dz_m),
-        event.energy_j,
-        contact_kd=event.contact_kd,
-        measured_load=event.measured_load,
-        load_intervals=event.load_intervals,
-    )
-
-
-def _approach_speed(energy_j, mass_kg: float) -> float:
-    if energy_j <= 0.0 or mass_kg <= 0.0:
-        return 0.0
-    return math.sqrt(2.0 * energy_j / mass_kg)

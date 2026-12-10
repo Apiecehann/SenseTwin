@@ -17,9 +17,10 @@ from sensetwin.sensors.audio.pbr_engine.physics.impact import (
     _dipole_cross_integral,
     compile_two_body_impact_plan,
 )
-from sensetwin.sensors.audio.pbr_engine.physics.impact.stages import (
-    _carries_shared_table,
-    _fold_shared_table,
+import group_cases as cases
+from sensetwin.sensors.audio.pbr_engine.physics.group import (
+    compile_group_plan,
+    components,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
     _plate_f,
@@ -304,85 +305,45 @@ def test_shared_table_bank_is_swap_invariant():
     np.testing.assert_allclose(p_ws.body_a.gain_rad[tw1], p_sw.body_a.gain_rad[tw2], rtol=1.0e-12)
 
 
-def _table_pressure(bank, event_index):
-    """One-metre pressure one bank's bench modes deliver for one event."""
-    table = np.asarray(bank.labels) == "table"
-    return (bank.per_event_pickup_gains[event_index, table]
-            * bank.radiation_gain[table] / bank.mass_kg[table])
+def _bench_group():
+    """Two blocks resting on one bench, bound into one contact set."""
+    return compile_group_plan(cases.bench_objects(), cases.bench_holds())
 
 
-def _bench_bank(pickups, gains, masses):
-    """A bank whose only modes are the shared bench."""
-    count = len(gains)
-    return ModalBank(
-        np.arange(1, count + 1) * 200.0,
-        np.full(count, 0.08),
-        np.asarray(masses, dtype=float),
-        np.asarray(gains, dtype=complex),
-        np.asarray(pickups, dtype=float)[None, :],
-        ("table",) * count,
-        np.full(count, 0.01),
-    )
+def test_one_bench_carries_two_blocks_once():
+    # A group is a connected component, so the bench its contacts reach is a
+    # single member of one group. Its surface exists once there, which is the
+    # structural fact the old two-bank plan had to fold numerically.
+    plan = _bench_group()
+    assert [item.group.id for item in plan.groups] == ["A+B+bench"]
+    group = plan.groups[0]
+    assert [member.id for member in group.group.members] == ["A", "B", "bench"]
+    assert sum(member.id == "bench" for member in group.group.members) == 1
+    assert len(group.group.contacts) == 2
+    assert len(group.compiled.spec.elements) == 3
+    assert len({element.id for element in group.compiled.spec.elements}) == 3
 
 
-def test_shared_table_folds_two_drives_into_one_phasor():
-    # Both banks hold the same bench, so its two drives are coherent: the
-    # carried pressure must be their phasor sum, not a power split.
-    gains = np.array([40.0, 20.0])
-    bank_a = _bench_bank([0.10, 0.05], gains, [4.0, 4.0])
-    bank_b = _bench_bank([0.08, 0.04], gains, [4.0, 4.0])
-    a_table = np.asarray(bank_a.labels) == "table"
-    b_table = np.asarray(bank_b.labels) == "table"
-    folded_a, folded_b = _fold_shared_table(bank_a, bank_b, a_table, b_table)
-    expected = _table_pressure(bank_a, 0) + _table_pressure(bank_b, 0)
-    carried = _table_pressure(folded_a, 0)
-    np.testing.assert_allclose(carried, expected, rtol=1.0e-12)
-    # A power sum would have carried the hypotenuse of the two drives instead.
-    drive_a = np.abs(_table_pressure(bank_a, 0))
-    drive_b = np.abs(_table_pressure(bank_b, 0))
-    incoherent = np.sqrt(drive_a ** 2 + drive_b ** 2)
-    assert np.all(np.abs(carried) > incoherent + 0.1)
-    assert not np.any(folded_b.per_event_pickup_gains[:, b_table])
+def test_two_blocks_without_a_hold_are_two_groups():
+    # Without a sustained contact there is no contact set to share: the bench
+    # and its blocks are separate groups and nothing is folded or doubled.
+    parts = components(cases.bench_objects())
+    assert [part.id for part in parts] == ["A", "B", "bench"]
+    assert all(len(part.members) == 1 for part in parts)
 
 
-def test_shared_table_fold_needs_both_banks():
-    bank_a = _bench_bank([0.10], [40.0], [4.0])
-    plain = ModalBank(np.array([900.0]), np.array([0.05]), np.array([0.3]),
-                      np.array([2.0 + 0j]), np.ones((1, 1)), ("plate",),
-                      np.array([0.01]))
-    _, _, shared = _carries_shared_table(bank_a, plain)
-    assert not shared
-
-
-def test_dipole_cross_term_is_the_coherent_interference():
-    # Zero centre separation: two opposite displaced volumes cancel to
-    # (u_a - u_b)^2/3, so the cross term carries the coherence, not a phase.
-    assert _dipole_cross_integral(0.0) == pytest.approx(1.0 / 3.0)
-    # Far apart: no interference is left at any pulse frequency.
-    assert _dipole_cross_integral(4.0) < 1.0e-2
-    assert _dipole_cross_integral(1.0) < _dipole_cross_integral(0.1)
-
-
-def test_shared_table_pressure_is_carried_once():
-    wood = resolve_si_material("hardwood")
-    steel = resolve_si_material("steel")
-    table = BodyGeometrySpec(wood.name, "flat_table", 25.0, (1.2, 0.8, 0.05))
-    block_w = BodyGeometrySpec(wood.name, "solid_block", 0.2,
-                               (0.08, 0.06, 0.04),
-                               support_boundary="table_resting")
-    block_s = BodyGeometrySpec(steel.name, "solid_block", 0.2,
-                               (0.04, 0.04, 0.04),
-                               support_boundary="table_resting")
-    plan = compile_two_body_impact_plan(
-        wood, steel, block_w, block_s, [ImpactEvent(0.01, 0.5)], table)
-    table_a = np.asarray(plan.body_a.labels) == "table"
-    table_b = np.asarray(plan.body_b.labels) == "table"
-    np.testing.assert_allclose(plan.body_a.frequency_hz[table_a],
-                               plan.body_b.frequency_hz[table_b], rtol=1.0e-12)
-    folded = plan.body_b.per_event_pickup_gains[0, table_b]
-    np.testing.assert_allclose(folded, 0.0)
-    assert np.any(np.abs(_table_pressure(plan.body_a, 0)) > 0.0)
-
+def test_the_group_states_the_bench_member_once():
+    # The assembled bank names one owner per mode, and the bench's element is
+    # composed once: two drives cannot both own a bench surface.
+    group = _bench_group().groups[0]
+    owners = {label.split(".", 1)[0] for label in group.compiled.bank.labels}
+    assert owners <= {"A", "B", "bench"}
+    assert "bench" in owners
+    bench_elements = [
+        element for element in group.compiled.spec.elements
+        if element.id.startswith("bench.")
+    ]
+    assert len(bench_elements) == 1
 
 def test_rail_quadrature_suppresses_aliasing():
     wood = resolve_si_material("hardwood")

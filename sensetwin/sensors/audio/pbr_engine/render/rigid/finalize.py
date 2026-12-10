@@ -265,6 +265,7 @@ def _contact_meta(state):
         "contact_kd": state.obs.contact_kd,
         "tau_c_s": [c.law.tau_c_s for c in state.plan.contacts],
     }
+    meta.update(_plan_meta(state))
     if state.guided:
         meta["mechanism"] = f"planar_slide_{state.obs.slide_submode}"
     if "air_column" in state.plan.body_b.labels:
@@ -273,3 +274,14 @@ def _contact_meta(state):
         meta["strike_zones"] = [
             "inner_floor" if g > 0 else "rim" for g in gains]
     return meta
+
+
+def _plan_meta(state) -> dict:
+    """How the events were rendered, and why when they were not grouped."""
+    if state.groups is None:
+        meta = {"contact_plan": "two_bank"}
+        if state.group_reason:
+            meta["two_bank_reason"] = state.group_reason
+        return meta
+    return {"contact_plan": "group",
+            "groups": state.group_meta.get("groups")}

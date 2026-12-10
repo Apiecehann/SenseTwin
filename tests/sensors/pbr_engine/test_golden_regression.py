@@ -1,9 +1,11 @@
 """PCM regression gates for the physical canary set.
 
 Canaries that have not moved must still match ``golden_v4`` bit-for-bit. A
-canary that moved is a stage-1 debt: its measured move must be the one the
-ledger records, and the test reports as an expected failure until stage 2
-repays it. No new baseline is written.
+canary that moved is either a scene debt or a movement the stage records: its
+measured move must be the one its ledger states, and an unlisted move fails.
+A debt reports as an expected failure until its binding is repaid; a recorded
+movement passes, because this stage owns the movement and the next baseline
+will carry it. No new baseline is written.
 """
 from __future__ import annotations
 
@@ -19,6 +21,7 @@ from golden import (
     render_canaries,
 )
 from golden_ledger import DEBT
+from stage2_movement import MOVEMENT, assert_movement, entries_complete
 
 
 @pytest.fixture(scope="module")
@@ -36,7 +39,10 @@ def expected():
 def test_canary_waveforms_match_golden(name, rendered, expected):
     if name in DEBT:
         assert_entry(name, rendered[name], expected[name])
-        pytest.xfail(f"stage-1 debt, repay in S2: {DEBT[name]['reason']}")
+        pytest.xfail(f"scene debt, repay in S2: {DEBT[name]['reason']}")
+    if name in MOVEMENT:
+        assert_movement(name, rendered[name], expected[name])
+        return
     assert_canary(name, rendered[name])
 
 
@@ -52,6 +58,20 @@ def test_debt_entries_are_complete():
             "peak_db", "rms_db", "centroid_hz", "max_abs_diff",
             "reason", "repay_in",
         }, name
+
+
+def test_movement_entries_are_complete():
+    entries_complete()
+    assert MOVEMENT, "the stage moved canaries and records none"
+    assert set(MOVEMENT) & set(DEBT) == set()
+
+
+def test_a_recorded_movement_is_not_a_pass():
+    """An unlisted move still fails, so the table cannot hide a change."""
+    arrays, _ = load_golden()
+    moved = arrays["wood_light"] * 1.1
+    with pytest.raises(AssertionError):
+        assert_movement("wood_light", moved, arrays["wood_light"])
 
 
 def test_render_is_deterministic():

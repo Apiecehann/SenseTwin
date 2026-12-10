@@ -2,7 +2,7 @@
 
 One-sentence responsibility: turn the sustained contacts of one interval into the assembled groups a render listens to, solve each group's static pre-load before its modes, and state what a group cannot express.
 
-A render today holds two banks: the struck body's, and the bank of whatever it rests on, with the bench folded in as rows the two banks share. That plan answers one contact pair. It cannot answer a third object, an object put down mid-clip, or two objects that touch the same bench without touching each other. This page is the stage-2 contract for the layer that replaces it. A group is compiled by the same `compile_assembly` the scene templates already use, so every statement about a bank carries over unchanged: silence is an answer, a negative eigenvalue is an error, and radiated power cannot exceed the credited input.
+A render used to hold two banks: the struck body's, and the bank of whatever it rests on, with the bench folded in as rows the two banks share. That plan answers one contact pair. It cannot answer a third object, an object put down mid-clip, or two objects that touch the same bench without touching each other. This page is the stage-2 contract for the layer that replaced it. A group is compiled by the same `compile_assembly` the scene templates already use, so every statement about a bank carries over unchanged: silence is an answer, a negative eigenvalue is an error, and radiated power cannot exceed the credited input.
 
 ```mermaid
 flowchart LR
@@ -127,7 +127,9 @@ A real body would carry its state across the change. This model cannot express a
 
 ## Relation to the two-body plan
 
-The two-bank plan is this contract at one member pair with one shared bench, so it is the case the group layer must reproduce before the group layer is used everywhere. The group plan replaces `CompiledImpactPlan.body_a`/`body_b`, `assembly_impact` becomes a single-group plan, and the bench fold helpers are deleted together with the skeleton they belong to. Until that commit lands, the two-bank plan is the implementation and this page is the contract it is being moved to.
+The two-bank plan is this contract at one member pair with one shared bench, so it is the case the group layer had to reproduce before it could be used everywhere. It now is the implementation for every family whose scene can bind another object; the bench fold helpers are deleted with the skeleton they belonged to, and `assembly_impact` is the single-group case.
+
+The rail plate and the open vessel keep the two-bank plan, because neither scene can state the contact yet: the rail states no baseplate or bench port, and the vessel pins its floor ring in the plate basis its floor is built from. A render of those families records the reason its events were not grouped (`two_bank_reason` in its metadata), so the remaining fallback is stated where it happens rather than inferred from the family. Their migrations delete it.
 
 ## Documents
 

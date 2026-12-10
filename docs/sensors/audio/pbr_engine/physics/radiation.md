@@ -147,15 +147,13 @@ This does not replace the structural share with a damping ratio. The share answe
 
 ### The doubled bench
 
-A body that rests on a bench carries the bench's modes in its own bank, so two seated bodies both carry the same surface. When both are excited by one impact those two drives are one source and must be summed as phasors:
+A body that rests on a bench carries the bench's modes in its own bank, so two seated bodies both carry the same surface. When one impact excites both, those two drives are one source and must be summed as phasors:
 
 \[
 p_{\mathrm{bench},m}=p_a\frac{g_a}{m_a}+p_b\frac{g_b}{m_b}.
 \]
 
-`impact/stages.py` carries that sum on the first bank and clears the second, so the surface renders once. A pickup is real, so the fold is only possible while the two banks describe the bench with the same phase; a phase difference is rejected instead of silently dropped.
-
-The bench's own modal gain is the same panel aperture, listened to off its normal so the symmetric lobes survive; the two banks therefore carry the same complex value and the fold is possible.
+The two-bank plan did that sum numerically: it left it on the first bank and cleared the second. The group plan does not need the sum, and no longer performs it. A bench is a member of the one contact group its contacts connect, so its modes are compiled once and its surface is driven once by them. The formula stays as what the two banks used to add, and as the reason the fold was exact only while both banks described the bench with one phase — two different bodies on one bench do not, which is why the group replaced the sum instead of generalizing it.
 
 ### The pluck's mount
 
