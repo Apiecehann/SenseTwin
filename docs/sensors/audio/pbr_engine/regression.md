@@ -6,7 +6,7 @@ The engine's audible output is pinned as reference PCM, not as a hash. A hash of
 
 | Item | Location | Content |
 |---|---|---|
-| Golden buffers | `tests/sensors/pbr_engine/data/golden_v4.npz` | Ten one-assumption canary renders as float32 PCM plus a JSON metadata block. `golden_v3.npz` stays as the residual and movement reference. |
+| Golden buffers | `tests/sensors/pbr_engine/data/golden_v4.npz` | Ten one-assumption canary renders as float32 PCM plus a JSON metadata block. `golden_v3.npz` stays as the residual reference. `golden_v4.npz` becomes the movement reference once stage 2 re-records `golden_v5.npz`. |
 | Comparator | `tests/sensors/pbr_engine/golden.py` | `GOLDEN_VERSION`, `ATOL = RTOL = 1e-6`, `render_canaries`, `compare`, `assert_matches`. |
 | Canary definitions | `tests/sensors/pbr_engine/fixtures.py` | `canary_observations()` and `golden_observations()` build the observations the buffers come from. |
 | Dependency pins | `sensetwin/sensors/audio/pbr_engine/constraints.txt` | Exact `numpy`, `scipy` and `soundfile` versions used to record the baseline. |
@@ -55,7 +55,27 @@ A family's move is a change of source, not of sound, so it is not allowed to re-
 | Bank fingerprint | `tests/sensors/pbr_engine/scene_records.py` | Per shape, the mode count, label counts, first and last frequency, first modal mass, longest RT60, pickup and gain maxima, as measured before the move and as decided after it. A move that changes a fingerprint must name its physical reason and the stage that repays it. |
 | Canary debt | `tests/sensors/pbr_engine/golden_ledger.py` | Per canary that moved, the measured peak, RMS and centroid movement, the physical reason and the repayment stage. Empty means every canary is bit-identical to `golden_v4`. |
 
-The debt is against `golden_v4` only. `--update` is not used while a family is knowingly incomplete, so no `golden_v5` exists, and `--check-known` accepts exactly the ledger and nothing else. A canary in the ledger reports as an expected failure in `test_golden_regression.py` instead of passing quietly, and `test_golden_debt.py` fails if the ledger and the actual movement disagree in either direction — an unlisted move or a stale entry. Stage 2 repays each entry by bringing the binding back, and the ledger empties.
+The debt is against `golden_v4` only. `--update` is not used while a family is knowingly incomplete, so `--check-known` accepts exactly the ledger and nothing else. A canary in the ledger reports as an expected failure in `test_golden_regression.py` instead of passing quietly, and `test_golden_debt.py` fails if the ledger and the actual movement disagree in either direction — an unlisted move or a stale entry. Stage 2 repays each entry by bringing the binding back, and the ledger empties.
+
+## Stage 2: a movement table first, then one re-record
+
+Stage 2 changes the physics on purpose: a sustained contact sets the group's modes, so a canary that holds a body on the bench has to move, and a per-commit re-record would erase which change moved it. The stage therefore keeps the no-re-record rule per commit and relaxes it per stage.
+
+- Every move is recorded in the stage-2 movement table with the work package that caused it, the old and new peak, RMS and centroid, and the reason. The checks accept `golden_ledger.DEBT` plus that table and nothing else.
+- A canary with a recorded move reports as an expected movement rather than a pass, exactly as a ledger entry does today, so an unrecorded move still fails.
+- At the stage's end one re-record writes `golden_v5.npz` and `GOLDEN_VERSION` becomes `5`; the ledger empties, the movement table becomes the history of how v5 was reached, and `--check` passes against the new baseline.
+- `golden_v4.npz` stays in the tree as the reference every movement was measured against. It is not deleted when v5 becomes the baseline.
+
+The movements the stage expects, each recorded when its own work package lands:
+
+| Source | Canaries | Why the sound moves |
+|---|---|---|
+| A held body's modes | whichever canary holds a member on the bench | the contact carries the body's weight, so the bench's stiffness is that of the loaded contact rather than of an unloaded one |
+| The box's frame binding | `box_center`, `box_edge` | the frame joins the panels, so a rim strike reaches the panels and a centre strike sees the frame's mass |
+| The vessel's table contact | `cup`, `nest` | the floor edge moves instead of being pinned, so the ring family returns |
+| The rail's three objects | `guide` | the slab, baseplate and bench are one assembly rather than a free plate on two line supports |
+
+The six expected failures of the stage-1 baseline are settled here: the four `strict=True` entries — block rocking, bowl foot, wall foot and the vessel ring — become passing tests when the group layer binds them, and the two golden debts are either repaid or carried into v5 as an explained movement. None of them may be deleted to make the suite green.
 
 | Canary | Peak dB | RMS dB | Centroid Hz | Reason |
 |---|---|---|---|---|
@@ -116,7 +136,7 @@ python scripts/acoustic_shift.py
 python scripts/acoustic_golden.py --update
 ```
 
-`--check` is expected to be red only while `golden_ledger.DEBT` is non-empty; with the ledger empty it must pass, and acceptance uses `--check-known` in either case. `--update` re-records the baseline and is not part of the migration: a scene move that needs a new baseline is a move that changed the sound.
+`--check` is expected to be red only while `golden_ledger.DEBT` is non-empty or the stage-2 movement table has entries; with both empty it must pass, and acceptance uses `--check-known` in either case. `--update` re-records the baseline and is not part of a per-commit migration: a scene move that needs a new baseline is a move that changed the sound. It is allowed once per stage, at the stage's end, as [the stage-2 policy](#stage-2-a-movement-table-first-then-one-re-record) states.
 
 `test_architecture.py` reads the module-level import graph and fails on a forbidden domain edge, an import cycle, a wildcard import, an eager domain package initializer, a root-facade import inside a domain, an import-breadth overrun, or an engine file at 300 lines. `material/preset/catalog.py` is exempt from the size limit: it is one authored data table, and a line-count split would invent a boundary the data does not have.
 

@@ -12,14 +12,17 @@ flowchart TD
     DISP --> FLUID[fluid/]
     DISP --> GRAN[granular]
     DISP --> ASM[assembly]
+    DISP --> GRP[group]
     KERN[kernels/] --> RIGID
     KERN --> SLIDE
     KERN --> JOINT
     KERN --> SOFT
     KERN --> FLUID
+    KERN --> GRP
     NATIVE[native C ABI] --> RIGID
     NATIVE --> JOINT
     NATIVE --> FLUID
+    NATIVE --> GRP
     RIGID --> OUT[float32 pressure + metadata]
     SLIDE --> OUT
     JOINT --> OUT
@@ -27,6 +30,7 @@ flowchart TD
     FLUID --> OUT
     GRAN --> OUT
     ASM --> OUT
+    GRP --> OUT
 ```
 
 ## Source ownership
@@ -37,6 +41,7 @@ flowchart TD
 | `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Inside `rigid/`, `contact.py` resolves contact inputs, `slide.py` builds the slide fields and their render, `finalize.py` closes the seam, rolling share, surfaces and rail, and `pulse.py` drives the native kernel. |
 | `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
 | `assembly.py` | The `assembly_impact` entry point: resolves each event's contact record to a port row and drive sign, maps it onto one compiled modal bank, then reuses the modal impulse kernel. |
+| `group.py` | The `group_impact` entry point: renders each compiled contact group with one native call, routes each event to the group and ports that own it at its time, runs direct radiation once for all events, and folds a shared member onto the group that owns it. |
 | `kernels/` | Modal, patch, friction, fluid, grain and deformation radiation kernels. |
 | `geometry.py`, `geometry_parts.py` | Contact geometry resolution for declared and undeclared shapes. |
 | `container_contact.py` | The rigid contact a body makes with its container, rendered for the liquid and grain voices that cannot own it. |
@@ -51,6 +56,9 @@ flowchart TD
 - The pluck sums its two radiation paths before reading them: the bank's gain plus the mount's aperture phase, read as `Re(g)` on the sine channel and `Im(g)` on the cosine channel. A stochastic slide or joint texture instead weights its modes by `|g|`, because a random process has no phase to carry and only its power spectrum matters.
 - `mechanism_kind` selects exactly one entry point; unsupported mechanisms raise.
 - `assembly_impact` requires an authored assembly spec, and every event must carry a contact record naming a known port and the direction it drives it. It does not read the legacy shape fields and does not need a native library change.
+- `group_impact` renders a compiled group plan: one native call per group, whose first bank is the group's assembled bank and whose second is the empty bank, so the kernel and its ABI stay as they are. Direct radiation (volume, dipole, patch) runs once for all events rather than once per group, because it is one fact about the contact, not about the group that carries it.
+- A strike between two members of one group drives their pair row. A strike whose ends are in different groups drives each side in its own group, and the two pressures still sum coherently because they come from the same event. A member that two groups share at one instant is folded onto its owner group before the call, so its surface renders once.
+- The group render carries the group-switch limit: a group that loses its contact set keeps ringing with the modes it was compiled with, the new group starts from rest, and no energy crosses between them. The render test pins that behaviour instead of leaving it implicit.
 - The graph is the model interface for new scenes; a scene template may calibrate a generic graph to a legacy object, while the legacy `shape` path remains the fallback during migration.
 - The native principled impact kernel is mandatory; a library without it is rejected at construction.
 - Render depends on physics for plans, evidence for contact-pair data, material for priors and core for the observation.
@@ -63,4 +71,5 @@ Incoming: `sensetwin.sensors.audio` renderer constructors and WorldSonus scripts
 
 - [Engine architecture](../README.md)
 - [Rendering physics](physics.md)
+- [Contact groups](../physics/contact_groups.md)
 - [Regression baseline](../regression.md)

@@ -1,6 +1,6 @@
 # Physics compilation
 
-One-sentence responsibility: compile body geometry, material pairs, scene definitions and authored assemblies into modal banks, contact laws, impact/slide plans and the held-receiver response.
+One-sentence responsibility: compile body geometry, material pairs, scene definitions and authored assemblies into modal banks, contact laws, per-event impact and slide plans, contact groups and the held-receiver response.
 
 ```mermaid
 flowchart TD
@@ -16,10 +16,14 @@ flowchart TD
     GRAPH --> BANK
     BANK --> IMPACT[impact/ plan]
     BANK --> SLIDE[slide/ plan]
+    BANK --> GROUP[group/ contact set]
+    SPEC --> GROUP
+    IMPACT --> GROUP
     LAW[contact law] --> IMPACT
     LAW --> SLIDE
     LOADED[loaded/ receiver] --> RENDER[render]
     STRIKE[strike] --> RENDER
+    GROUP --> RENDER
 ```
 
 ## Source ownership
@@ -43,6 +47,7 @@ flowchart TD
 | `body/environment.py` | The scene statement of which environment a body's faces radiate into: the cavity behind a closed panel, and the open air on both sides of the tabletop. |
 | `body/families.py` | The emitted-label to physical-face contract: every label resolves to the face kind it radiates from. |
 | `graph/` | The framework vocabulary and compiler (element models, junction assembly, constraint reduction, assembled damping/radiation) plus scene templates that calibrate a generic graph to a legacy object. Each row-calibrated element states the face and physical mass of every coordinate; `CompiledAssembly` carries them per assembled mode. `graph/assemble.py` sums the elements' complex modal gains. `graph/port_signal.py` turns a contact record into a port row and its drive sign. `graph/body_scene.py` is the ordered table from a body description to the template that owns it, including the family facts the body used to read off a shape name (`bench_coupled`, `whole_bank`, `shell_section`, `wall_base_foot`) and the two facts that stay geometric (a body's default strike point and whether its section carries a transverse transit band), so no body stage reads the shape of the body it compiles. Two cross-object reads remain: `body/body_modes_shapes.py` asks the contact's other body for the circumferential coherence weight, and `body/bench_modes.py` reaches the table family's shape through `modal/plate._table_modes`. Both are object-to-object calibration debt for the stage that owns the binding. `graph/body_builders.py` is the template call each bucket makes. Plate and contact calibration profiles are scene data; the compiler never reads an object name. `graph/scene_table.py` is the table object: one plate that may carry its three rigid-body coordinates, four leg supports, and the top's stated environment and receiver. |
+| `group/` | The contact set above the assembly compiler: object identity and pose, the connected components of one interval's sustained contacts, the static pre-solve that turns member weights and declared boundary loads into a per-contact pre-load and its Hertz tangent stiffness, the namespaced elements and unique ports of a group assembly, the pair row an internal strike drives, the per-event routing, and the rule that a shared member's surface renders once. It never reads a `shape` name and never imports render. |
 | `impact/`, `slide/` | Per-event contact law resolution, volume radiator terms, mode banks, assembled plans and their stage modules. |
 | `loaded/` | Held-receiver state stepping and disk-delay residual radiation. |
 | `strike.py` | Complete missing event speeds and contact times from the observation. |
@@ -59,7 +64,9 @@ flowchart TD
 - A bank states each mode's surface wavenumber when every mode names one, and `ModalBank.bending_modes` is the mask of modes whose pair is non-zero in both directions. A rigid body motion states the pair zero, and a bank with no stated surface reports no bending mode. Consumers ask this mask instead of reading a mode label, so a plate and a table top with prefixed labels are both recognized as bending surfaces.
 - The element vocabulary now includes a circular plate planform, a spherical-cap shell for bowls, solid bulk bases for blocks and spheres, thin rods and rectangular beams, thick plates for treads, a porous pad, a compliant layer and a clamped-free wall, plus open-cylinder shells, air volumes, open air columns and ducts. Line ports and `line_support` carry rail and edge bearings. Each is a reduced modal model, not a mesh. A cavity cross-section is an equivalent area and height, not an element kind.
 - The graph is the model interface for new scenes. A scene template chooses generic elements and calibration values; the framework compiler never reads a `shape` name and never imports a scene template.
-- A body that rests on the table carries the table object's modes in its own bank, because the impact plan holds one bank per body. The scene decides which modes exist and what each one radiates; the legacy table calibration keeps the drive and the loss. The bench is therefore the table's top and frame inside the resting body's mode list, not a second bank and not a fixed plate family.
+- A contact record declares its kind — a strike, a hold or a measurement — and the constructor checks the kind against the payload instead of deriving it from a force or a duration, so no threshold can reclassify a contact. A strike carries one impulse, a hold a force history over a span, and a measurement a load with no port identity. The first two are what a group reads; the last is evidence for the legacy single-body path, because a junction needs two named ends.
+- The sustained contacts of one interval become contact groups: the connected components of the contact graph, each composed into one assembly, pre-solved for its contact loads, compiled once per spec and rendered once per group. A strike between two members drives the pair row — the difference of their two port rows. A strike whose ends are in different groups drives each side in its own group. A member that two groups share at one instant is owned by one of them, so its surface renders once. [Contact groups](contact_groups.md) states the contract, including the static pre-solve that reads weights and declared loads and never an impulse.
+- A body that rests on the table carries the table object's modes in its own bank, because the impact plan holds one bank per body. The scene decides which modes exist and what each one radiates; the legacy table calibration keeps the drive and the loss. The bench is therefore the table's top and frame inside the resting body's mode list, not a second bank and not a fixed plate family. Stage 2 replaces this with a group whose members are the body and the table it rests on, so the table's modes become the group's modes rather than rows inside one body's bank.
 - A scene becomes a family's template when its bank reproduces the family's recorded fingerprint. A canary that moves because the scene cannot yet bind two objects is recorded as debt against the current baseline with the stage that repays it, never as a new baseline; until then the family's own resonator remains the fallback.
 - A migrated family takes its mode set from its scene template — which frequencies exist, the surface each mode moves and the wavenumber it carries — and keeps its drive, loss and pickup calibration in the body stage. A family whose resonator is one whole bank rather than a row list sets `whole_bank` and takes the compiled scene bank as its bank. The body asks `body/graph_source.py` for the compiled scene and reads it only when the matched rule is in `MIGRATED`, so a family moves in one commit and no body stage names a template.
 - A scene that puts the contact on a plate point port also states the body's own series compliance: a plate reports each point drive as a mass-normalized mode amplitude, so the assembled bank answers a force at the point with the sum of its modes at the pulse bandwidth. The impact layer adds that sum as the series compliance instead of recognizing a panel model, and a family whose contact the scene does not resolve this way keeps its local compliance.
@@ -77,5 +84,6 @@ Incoming: render compiles plans from an observation, render's assembly entry com
 - [Complex radiation](radiation.md)
 - [One acoustic assumption](radiation_exact.md)
 - [Assembly graph](assembly_graph.md)
+- [Contact groups](contact_groups.md)
 - [Scene definitions](scene_definitions.md)
 - [Render](../render/README.md)
