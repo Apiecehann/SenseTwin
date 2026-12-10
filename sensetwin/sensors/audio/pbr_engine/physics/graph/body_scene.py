@@ -128,7 +128,13 @@ def _is_soft_elastomer(mat) -> bool:
 def _is_porous(context: BodyContext) -> bool:
     if context.geom.shape not in _POROUS_SHAPES:
         return False
-    return (context.mat.porosity_fibrous > _BACKED_FRACTION
+    # A pad is a fibrous frame that carries slow compression waves. The
+    # frame occupies the solid fraction of the volume, so a material with no
+    # stiffness or no solid fraction has no wave to compress: the body is a
+    # panel that happens to describe its material as porous, not a pad.
+    return (context.mat.wave_speed_m_s > 0.0
+            and context.mat.porosity_fibrous < 1.0
+            and context.mat.porosity_fibrous > _BACKED_FRACTION
             and context.mat.loss_factor_eta > _BACKED_LOSS)
 
 
@@ -171,7 +177,10 @@ RULES: tuple[SceneRule, ...] = (
               whole_bank=True),
     SceneRule("fixed_wall", _of_shape("fixed_wall"), builders.build_wall,
               whole_bank=True),
-    SceneRule("flat_plate", _of_shape("flat_plate"), builders.build_plate),
+    # A mat described with a stiff material is a thin panel: the porous rule
+    # above declines it, and a plate is what that description physically is.
+    SceneRule("flat_plate", _of_shape("flat_plate", "porous_mat"),
+              builders.build_plate),
     SceneRule("table", _of_shape(*_TABLE_SHAPES), builders.build_table),
 )
 
