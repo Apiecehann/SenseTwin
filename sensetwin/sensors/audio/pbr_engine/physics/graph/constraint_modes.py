@@ -25,6 +25,7 @@ import numpy as np
 from ...material.si.prior import SIMaterialPrior
 from ..bodies import BodyGeometrySpec
 from ..modal.plate import _plate_is_clamped, _wood_axes
+from ..modal.shapes import plate_shape
 from .spec import ElementSpec, PortSpec
 from .element_plate import _line_points
 
@@ -41,14 +42,18 @@ class BoundaryModes:
 
     ``stiffness`` is the condensed boundary block in N/m, ``mass`` the
     boundary mass in kg and ``coupling`` the mass coupling to the element's
-    own modal coordinates. ``grid`` is the quadrature the shapes were
-    integrated on, so a port that samples an area mean can reuse it.
+    own modal coordinates. ``correction`` is only the static interior
+    displacement caused by each lift; physical ports and radiation read it,
+    while the mass matrix reads ``coupling = correction + inertia``.
+    ``grid`` is the quadrature the shapes were integrated on, so a port that
+    samples an area mean can reuse it.
     """
 
     edges: tuple
     stiffness: np.ndarray
     mass: np.ndarray
     coupling: np.ndarray
+    correction: np.ndarray
     grid: tuple
 
 
@@ -147,6 +152,17 @@ def settlement_mean(edge, clamped, U, V, weights) -> float:
     return float(np.sum(weights * _settlement(edge, clamped, U, V)[0]))
 
 
+def constraint_value(edge, clamped, dims, points, correction, rows,
+                     column: int) -> np.ndarray:
+    """The full static-condensed field of one boundary coordinate."""
+    points = np.asarray(points, dtype=float)
+    value = settlement_value(edge, clamped, dims, points)
+    for index, row in enumerate(rows):
+        shape = plate_shape(dims, clamped, points, row[0], row[1])
+        value = value + correction[index, column] * shape / math.sqrt(row[3])
+    return value
+
+
 def _grid():
     """Gauss nodes on the plate's normalized coordinates."""
     nodes, weights = np.polynomial.legendre.leggauss(_QUADRATURE)
@@ -223,7 +239,7 @@ def _condense(rigidity, areal, dims, weights, lifts, modes, rows):
     stiffness = stiffness + load.T @ correction
     mass = (mass + inertia.T @ correction + correction.T @ inertia
             + correction.T @ correction)
-    return stiffness, mass, correction + inertia
+    return stiffness, mass, correction, correction + inertia
 
 
 def boundary_modes(spec: ElementSpec, geom: BodyGeometrySpec,
@@ -239,7 +255,7 @@ def boundary_modes(spec: ElementSpec, geom: BodyGeometrySpec,
     lifts = [_settlement(edge, clamped, U, V) for edge in edges]
     modes = [_mode(rows, index, clamped, U, V)
              for index in range(len(rows))]
-    stiffness, mass, coupling = _condense(
+    stiffness, mass, correction, coupling = _condense(
         rigidity, areal, dims, weights, lifts, modes, rows)
     return BoundaryModes(tuple(edges), stiffness, mass, coupling,
-                         (U, V, weights))
+                         correction, (U, V, weights))

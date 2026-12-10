@@ -122,6 +122,8 @@ R_{\mathrm{rad},m}=4\pi\,\overline{\lvert g_m\rvert^2}/Z_0,
 
 where the bar is the solid-angle mean over the directions the face radiates into, taken in the far field. A face without a back has no direction set, so the mean is its receiving value squared and the relation is the one it always had. The radiated share can never exceed the modal damping budget.
 
+A graph boundary constraint coordinate radiates through the same plate aperture as the bending coordinates. Its source is the complete static-condensed displacement field, not the one-dimensional boundary line: the interface lift carries the edge motion and the static correction carries the interior settlement it induces. The port evaluator and the aperture therefore read the same field. Only the mass matrix adds the modal inertia cross-term to that correction.
+
 ## Adding radiated pressures
 
 Every pressure that belongs to one source is added as a complex number. A magnitude sum is only correct where the sources are independent or where the summed quantity is a power; the table lists every such site.

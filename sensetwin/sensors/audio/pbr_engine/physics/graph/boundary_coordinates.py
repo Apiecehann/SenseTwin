@@ -15,7 +15,9 @@ import numpy as np
 
 from ...material.si.prior import SIMaterialPrior
 from ..bodies import BodyGeometrySpec
+from ..faces import ON_AXIS, panel
 from ..modal.plate import _plate_area_mean, _plate_is_clamped
+from .boundary_aperture import boundary_aperture
 from .constraint_modes import (
     boundary_modes,
     named_ports,
@@ -23,6 +25,7 @@ from .constraint_modes import (
     settlement_value,
 )
 from .element_plate import (
+    _back,
     _line_points,
     _material_damping,
     _plate_phi,
@@ -30,28 +33,6 @@ from .element_plate import (
 )
 from .model import ComponentModel
 from .spec import ElementSpec, PortSpec
-
-
-class _Quiet:
-    """A plate aperture with a boundary coordinate that does not radiate.
-
-    The boundary coordinate is the edge wave a junction drives. Its own
-    surface motion is a boundary layer this module does not project onto the
-    microphone, so it is quiet here; the radiation it does carry reaches the
-    bank through the bending coordinates it is condensed against.
-    """
-
-    def __init__(self, base, count: int):
-        self.base = base
-        self.count = count
-
-    def gain_at(self, frequency_hz: float) -> np.ndarray:
-        return np.r_[self.base.gain_at(frequency_hz),
-                     np.zeros(self.count, dtype=complex)]
-
-    def gain_modal(self) -> np.ndarray:
-        return np.r_[self.base.gain_modal(),
-                     np.zeros(self.count, dtype=complex)]
 
 
 def _sample_points(port: PortSpec) -> np.ndarray:
@@ -71,19 +52,19 @@ def _interior(geom, rows, coupling, column, shape_at) -> float:
     )
 
 
-def _port_row(port, geom, dims, clamped, edge, coupling, rows, column,
+def _port_row(port, geom, dims, clamped, edge, correction, rows, column,
               scale, grid) -> np.ndarray:
     """One boundary coordinate's motion at one existing port."""
     U, V, weights = grid
     if port.kind == "area":
         value = settlement_mean(edge, clamped, U, V, weights)
-        value += _interior(geom, rows, coupling, column, lambda index:
+        value += _interior(geom, rows, correction, column, lambda index:
                            _plate_area_mean(geom, rows[index][0],
                                             rows[index][1]))
         return np.asarray([[value / scale]])
     points = _sample_points(port)
     value = settlement_value(edge, clamped, dims, points)
-    value += _interior(geom, rows, coupling, column, lambda index:
+    value += _interior(geom, rows, correction, column, lambda index:
                        _plate_phi(geom, points, rows[index][0],
                                   rows[index][1]))
     return (value / scale)[None, :]
@@ -119,7 +100,7 @@ def _maps(component: ComponentModel, spec: ElementSpec, geom,
             component.port_maps[port.id],
             np.vstack([
                 _port_row(port, geom, spec.dims_m, clamped,
-                          modes.edges[column], modes.coupling, rows,
+                          modes.edges[column], modes.correction, rows,
                           column, scale[column], modes.grid)
                 for column in range(len(ports))
             ]),
@@ -138,6 +119,28 @@ def _extended(values, extra):
     return values + extra if values else ()
 
 
+def _boundary_face(spec, geom, clamped):
+    """The panel surface every boundary coordinate moves."""
+    return panel(
+        geom.dims_m, (), "clamped" if clamped else "supported",
+        receiver=spec.face_receiver or ON_AXIS, back=_back(spec, geom),
+        position=spec.face_position, normal=spec.face_normal,
+    )
+
+
+def _aperture(component, spec, geom, clamped, modes, rows, scale):
+    """The original plate aperture extended by the condensed boundary fields."""
+    if component.aperture is None:
+        return None
+    hint = float(np.max(np.sqrt(np.diag(modes.stiffness)) / scale)
+                 / (2.0 * math.pi))
+    return boundary_aperture(
+        component.aperture, spec.dims_m, modes.edges, modes.correction,
+        rows, np.diag(modes.mass), hint, spec.face_receiver or ON_AXIS,
+        _back(spec, geom), spec.face_position, spec.face_normal, clamped,
+    )
+
+
 def with_boundary_coordinates(spec: ElementSpec, component: ComponentModel,
                               geom: BodyGeometrySpec, mat: SIMaterialPrior,
                               rows, named: frozenset[str]) -> ComponentModel:
@@ -150,6 +153,7 @@ def with_boundary_coordinates(spec: ElementSpec, component: ComponentModel,
     M, K, scale = _matrices(component, modes, rows, modes.coupling)
     maps = _maps(component, spec, geom, clamped, modes, ports, rows, scale)
     count = len(ports)
+    face = _boundary_face(spec, geom, clamped)
     damping = _material_damping(mat, np.sqrt(np.diag(K))[-count:]
                                / (2.0 * math.pi))
     return ComponentModel(
@@ -165,10 +169,9 @@ def with_boundary_coordinates(spec: ElementSpec, component: ComponentModel,
             f"plate_edge_{port.id}" for port in ports),
         material=component.material,
         total_mass_kg=component.total_mass_kg,
-        aperture=(_Quiet(component.aperture, count)
-                  if component.aperture is not None else None),
-        faces=_extended(component.faces, (None,) * count),
-        wavenumbers=_extended(component.wavenumbers, ((0.0, 0.0),) * count),
+        aperture=_aperture(component, spec, geom, clamped, modes, rows, scale),
+        faces=_extended(component.faces, (face,) * count),
+        wavenumbers=_extended(component.wavenumbers, (None,) * count),
         modal_mass_kg=_extended(component.modal_mass_kg,
                                 tuple(np.diag(modes.mass))),
     )
