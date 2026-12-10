@@ -19,9 +19,32 @@ from ...core.constants import PI, STANDARD_GRAVITY
 from ...material.si.catalog import resolve_si_material
 from ..modal.plate import _wood_axes
 from .scene_table import table_scene
-from .spec import AssemblySpec, ElementSpec, PortSpec
+from .spec import AssemblySpec, ElementSpec, JunctionSpec, PortSpec
 
 _SIDES = (("left", -1.0), ("right", 1.0))
+
+
+def _rim_lines(length: float, width: float) -> tuple[PortSpec, ...]:
+    """Four sampled rim lines for the slab's free-edge coordinates."""
+    return (
+        PortSpec("rim_left", "line", (-length / 2.0, 0.0, 0.0),
+                 direction=(0.0, 1.0, 0.0), length_m=width),
+        PortSpec("rim_right", "line", (length / 2.0, 0.0, 0.0),
+                 direction=(0.0, 1.0, 0.0), length_m=width),
+        PortSpec("rim_bottom", "line", (0.0, -width / 2.0, 0.0),
+                 direction=(1.0, 0.0, 0.0), length_m=length),
+        PortSpec("rim_top", "line", (0.0, width / 2.0, 0.0),
+                 direction=(1.0, 0.0, 0.0), length_m=length),
+    )
+
+
+def _free_edge_junctions(rims: tuple[PortSpec, ...]):
+    """Name each rim line without constraining or loading its motion."""
+    return tuple(
+        JunctionSpec(f"free_{port.id}", "glue",
+                     (f"plate.{port.id}", f"plate.{port.id}"))
+        for port in rims
+    )
 
 
 def _validate(rail_radius: float, rail_spacing: float | None) -> None:
@@ -89,12 +112,13 @@ def rail_scene(material: str = "hardwood",
                    (0.0, 0.0, 0.0),
                ),
                max_modes: int = 12) -> AssemblySpec:
-    """The free slab: two interior line ports and its strike points.
+    """The free slab: two bearings, four named rims and its strike points.
 
-    The lines are the slab's only support, and they are inside the plate, so
-    they are not the rim the plate basis makes a node. The stiffness a line
-    states is the legacy bearing stiffness at half the slab's weight; the
-    baseplate is what the line is bound to, not part of this object.
+    The bearings are inside the plate, where its nodal basis carries motion.
+    Self-glues name the rim lines so the compiler adds their condensed free-
+    edge coordinates without adding a support. The stiffness a bearing states
+    is the legacy value at half the slab's weight; the baseplate is what the
+    bearing is bound to, not part of this object.
     """
     _validate(rail_radius_m, rail_spacing_m)
     mat = resolve_si_material(material)
@@ -111,14 +135,15 @@ def rail_scene(material: str = "hardwood",
         for index, point in enumerate(points)
     )
     rails = _rail_lines("rail", span, width, rail_radius_m, stiffness)
+    rims = _rim_lines(length, width)
     plate = ElementSpec(
         "plate", "plate", mat.name, dims_m, boundary="free",
-        thickness_m=thickness, ports=strike_ports + rails,
+        thickness_m=thickness, ports=strike_ports + rails + rims,
         max_modes=max_modes, rigid_body=True,
     )
     contact_ports = tuple(f"plate.p{index}" for index in range(len(points)))
     return AssemblySpec(
-        (plate,), (), contact_ports=contact_ports,
+        (plate,), _free_edge_junctions(rims), contact_ports=contact_ports,
         support_ports=contact_ports + tuple(
             f"plate.{port.id}" for port in rails),
         name="rail_supported",

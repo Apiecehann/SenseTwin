@@ -1,11 +1,11 @@
 """PCM regression gates for the physical canary set.
 
-Every canary must match ``golden_v5`` bit-for-bit. The baseline was recorded
-once, at the end of the stage that changed the physics on purpose, so a canary
-that moves afterwards is a regression rather than a recorded movement: the
-stage's movement table and its debt ledger are both empty, and an unlisted
-move fails. A debt still reports as an expected failure until its binding is
-repaid, so the ledger can carry one without hiding it.
+Every canary must match ``golden_v8`` bit-for-bit. The baseline was recorded
+once, after the rail slab's free-edge activation was measured against v7, so
+a canary that moves afterwards is a regression rather than a recorded
+movement: the stage's movement table and its debt ledger are both empty, and
+an unlisted move fails. A debt still reports as an expected failure until its
+binding is repaid, so the ledger can carry one without hiding it.
 """
 from __future__ import annotations
 

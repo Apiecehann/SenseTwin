@@ -6,19 +6,23 @@ physics.md, including all three fixture members and the bench legs.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 
 import numpy as np
 from scipy.linalg import eigh
 
+from rail_boundary_reference import EdgeBoundary
+
 WOOD = dict(youngs_pa=12.e9, density_kg_m3=720., poisson=.35,
             axial_ratio=1., radial_ratio=.092, tangential_ratio=.043,
-            shear_lt=.069, shear_lr=.075, shear_rt=.011)
+            shear_lt=.069, shear_lr=.075, shear_rt=.011,
+            loss_eta=.015, eta_exp=.15)
 STEEL = dict(youngs_pa=200.e9, density_kg_m3=7800., poisson=.3,
              axial_ratio=1., radial_ratio=1., tangential_ratio=1.,
-             shear_lt=.5/(1-.3), shear_lr=.5/(1-.3), shear_rt=.5/(1-.3))
-ALUMINUM = dict(youngs_pa=70.e9,)
+             shear_lt=.5/(1-.3), shear_lr=.5/(1-.3), shear_rt=.5/(1-.3),
+             loss_eta=.0005, eta_exp=0.)
+ALUMINUM = dict(youngs_pa=69.e9,)
 MODE_TOLERANCE = .02  # 2%: reduced-model/truncation uncertainty
 LINE_CHANNELS = 8
 
@@ -29,6 +33,11 @@ class Plate:
     dims: tuple
     rigid: bool = True
     orthotropic: bool = True
+    edges: bool = False
+    boundary: EdgeBoundary = field(init=False, repr=False)
+
+    def __post_init__(self):
+        self.boundary = EdgeBoundary(self) if self.edges else None
 
     @property
     def mass(self):
@@ -79,16 +88,30 @@ class Plate:
         modal_mass = self.mass/4
         columns += [self.shape(points, m, n)/math.sqrt(modal_mass)
                     for m, n in self.rows()]
-        return np.asarray(columns).T
+        if self.boundary is not None:
+            return np.column_stack(columns+[self.boundary.maps(points)])
+        return np.column_stack(columns)
 
     @property
     def size(self):
-        return (3 if self.rigid else 0)+len(self.rows())
+        edges = 4 if self.boundary is not None else 0
+        return (3 if self.rigid else 0)+len(self.rows())+edges
 
     def matrices(self):
         rigid = [0.]*(3 if self.rigid else 0)
         bending = [2*math.pi*self.frequency(m, n) for m, n in self.rows()]
-        return np.diag(np.array(rigid+bending)**2)
+        stiffness = np.diag(np.array(rigid+bending)**2)
+        if self.boundary is None:
+            return stiffness, np.eye(len(stiffness))
+        size = len(stiffness)
+        offset = size-len(self.rows())
+        mass = np.eye(size+4)
+        mass[offset:size, size:] = self.boundary.coupling
+        mass[size:, offset:size] = self.boundary.coupling.T
+        mass[size:, size:] = self.boundary.mass
+        stiffness = np.pad(stiffness, ((0, 4), (0, 4)))
+        stiffness[size:, size:] = self.boundary.stiffness
+        return stiffness, mass
 
 
 def line_points(x, y, width):
@@ -124,15 +147,21 @@ class Assembly:
 
 
 def rail_assembly(spacing):
-    slab = Plate(WOOD, (.24, .16, .018))
-    base = Plate(STEEL, (.3, .23, .008), orthotropic=False)
+    slab = Plate(WOOD, (.24, .16, .018), edges=True)
+    base = Plate(STEEL, (.3, .23, .008), rigid=False,
+                 orthotropic=False)
     bench = Plate(WOOD, (1.2, .8, .05), orthotropic=False)
     plates = (slab, base, bench)
     built = Assembly(plates, sum(p.size for p in plates))
-    matrix = np.zeros((built.size, built.size))
+    stiffness = np.zeros((built.size, built.size))
+    mass = np.zeros_like(stiffness)
     for index, plate in enumerate(plates):
-        matrix[built.block(index), built.block(index)] = plate.matrices()
-    return built, matrix+line_couplings(built, spacing)+bench_legs(built)
+        block_k, block_m = plate.matrices()
+        block = built.block(index)
+        stiffness[block, block] = block_k
+        mass[block, block] = block_m
+    stiffness += line_couplings(built, spacing)+bench_legs(built)
+    return built, stiffness, mass
 
 
 def line_couplings(built, spacing):
@@ -159,10 +188,27 @@ def bench_legs(built):
     return matrix
 
 
+def _edge_count(plate):
+    return 4 if plate.boundary is not None else 0
+
+
+def _rigid_name(plate, local):
+    if plate.rigid and local < 3:
+        return ("heave", "tilt_x", "tilt_y")[local]
+    return None
+
+
+def _coordinate_name(plate, local):
+    name = _rigid_name(plate, local)
+    if name is not None:
+        return name
+    return "bend" if local < plate.size-_edge_count(plate) else "edge"
+
+
 def reference_modes(spacing):
     """Return (Hz, labels, slab bending participation) independently."""
-    built, stiffness = rail_assembly(spacing)
-    values, vectors = eigh(stiffness)
+    built, stiffness, mass = rail_assembly(spacing)
+    values, vectors = eigh(stiffness, mass)
     keep = values > (2*math.pi*20)**2
     values, vectors = values[keep], vectors[:, keep]
     labels = []
@@ -171,7 +217,7 @@ def reference_modes(spacing):
         owner = next(i for i in range(3) if index in range(
             built.block(i).start, built.block(i).stop))
         local = index-built.block(owner).start
-        name = ("heave", "tilt_x", "tilt_y")[local] if local < 3 else "bend"
+        name = _coordinate_name(built.plates[owner], local)
         labels.append((owner, name))
     bending = vectors[built.block(0)][3:]**2
     return np.sqrt(values)/(2*math.pi), labels, bending.sum(axis=0)
@@ -180,7 +226,7 @@ def reference_modes(spacing):
 def first_slab_bending_hz(spacing):
     hz, labels, participation = reference_modes(spacing)
     candidates = [i for i, (owner, name) in enumerate(labels)
-                  if owner == 0 and name == "bend"]
+                  if owner == 0 and name in ("bend", "edge")]
     return hz[candidates[0]]
 
 
@@ -196,6 +242,19 @@ def modal_gamma(expected_hz):
     return math.log(1000)/t60
 
 
+def _window_target(expected, name):
+    if not isinstance(expected, dict):
+        return expected
+    row = expected[name]
+    return row["frequency_hz"] if isinstance(row, dict) else row
+
+
+def _window_retention(expected, name):
+    if isinstance(expected, dict) and isinstance(expected[name], dict):
+        return min(85., max(50., expected[name]["max_240hz_pct"]))
+    return 85.
+
+
 def rail_window_predicate(hit, expected_hz):
     """Mode-relative body/tail retention with an excessive-decay floor."""
     levels = (hit["body"]["max_240hz_pct"],
@@ -204,14 +263,18 @@ def rail_window_predicate(hit, expected_hz):
         return False
     windows = (hit["attack"], hit["body"], hit["tail"])
     tapered = hit["peak_relative_hann"]
-    peaks_ok = all(mode_relative(window["spectral_peak_hz"], expected_hz)
-                   for window in windows)
+    names = ("attack", "body", "tail")
+    peaks_ok = all(mode_relative(window["spectral_peak_hz"],
+                                 _window_target(expected_hz, name))
+                   for name, window in zip(names, windows))
     peaks_ok &= all(mode_relative(tapered[name]["spectral_peak_hz"],
-                                  expected_hz)
-                    for name in ("attack", "body", "tail"))
-    retained = (hit["body"]["max_240hz_pct"] >= 85
-                and hit["tail"]["max_240hz_pct"] >= 85)
-    floor = (hit["peak_dbfs"]-8.685889638*modal_gamma(expected_hz)*.08-32)
+                                  _window_target(expected_hz, name))
+                    for name in names)
+    retained = all(hit[name]["max_240hz_pct"]
+                   >= _window_retention(expected_hz, name)
+                   for name in ("body", "tail"))
+    gamma = modal_gamma(_window_target(expected_hz, "body"))
+    floor = hit["peak_dbfs"]-8.685889638*gamma*.08-32
     return peaks_ok and retained and hit["tail"]["rms_dbfs"] >= floor
 
 

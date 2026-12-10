@@ -67,7 +67,9 @@ def test_the_rail_slab_scene_no_longer_grounds_its_own_lines():
     rule = body_scene.match_rule(context)
     assert rule.name == "rail_supported"
     spec = body_scene.body_spec(context)
-    assert spec.junctions == ()
+    assert all(junction.kind == "glue" for junction in spec.junctions)
+    assert all(junction.ports[0] == junction.ports[1]
+               for junction in spec.junctions)
     assert spec.name == "rail_supported"
     bank = compile_assembly(spec).bank
     assert bank.frequency_hz.size > 0

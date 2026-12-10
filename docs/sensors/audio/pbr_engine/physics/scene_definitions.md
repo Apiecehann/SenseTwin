@@ -30,7 +30,7 @@ Every template states its support ports: the places where another object may mee
 |---|---|---|
 | vessel | `floor.ring`, `wall.top` | the rim it stands on and the lip a nested object rests against |
 | bowl | `bowl.rim` | the lip, which carries; a resting bowl states its foot through the cap's resting boundary, not as a port |
-| rail slab | its two `line` ports and its points | the lines carry the slab, and a point is where it can still be met |
+| rail slab | its two bearing `line` ports and its points | the bearings carry the slab, a point is where it can still be met, and the four rim lines only activate its free-edge coordinates |
 | rail baseplate | its two `top` and two `foot` line ports | the faces the slab and the bench meet |
 | bench | its strike points and the fixture's two rail lines | the top's face and the lines the fixture stands on |
 
@@ -163,7 +163,7 @@ A cavity's cross-section is not an element kind. The `air_volume` element needs 
 
 ## Rail-supported plate
 
-The family is three objects: a free slab, the steel baseplate its rails are cut into, and the bench the fixture stands on. `rail_scene` builds the slab with two `line` ports across its width and its strike points. `baseplate_scene` builds the steel plate from the fixture's measured footprint and gauge; its top lines meet the slab and its foot lines meet the bench. `rail_bench_scene` is the table object with the fixture's two lines on its top.
+The family is three objects: a free slab, the steel baseplate its rails are cut into, and the bench the fixture stands on. `rail_scene` builds the slab with two interior `line` ports across its width, four rim `line` ports and its strike points. The rim ports are named by self-glue junctions: each junction equates one sampled line with itself, so it activates the plate's static-condensed boundary coordinates without adding stiffness, damping or a kinematic constraint. `baseplate_scene` builds the steel plate from the fixture's measured footprint and gauge; its top lines meet the slab and its foot lines meet the bench. `rail_bench_scene` is the table object with the fixture's two lines on its top.
 
 The line stiffness is the legacy Hertz line stiffness from the pre-load, rail radius, radial modulus and board thickness. The scene states it on the line port, and the group composer binds two line ports with a `line_contact` junction whose stiffness is the series of the two faces'. A face that states no stiffness is rigid on that side.
 
@@ -176,7 +176,7 @@ flowchart LR
   SLAB -.->|"point"| STRIKE["strike port"]
 ```
 
-The lines are inside the plate, not on its rim, so they are not the nodal line that keeps a frame out of the box. The plate basis is nodal on the rim, however: the slab's own free-edge low band is not resolved, and its first compiled bending mode is that of a simply supported panel. The three rigid coordinates the slab states are the settlement and rocks the legacy Ritz basis carried as its lowest trial functions, and the line springs couple them to the baseplate. The group's static pre-solve gives every line a positive pre-load; the line stiffness itself is the scene's legacy formula, so it needs no solved load to be stated.
+The rail lines are inside the plate, not on its rim. The four named rim lines add independent static-condensed coordinates to the slab's nodal Kirchhoff basis, so its own free-edge bending band is present instead of leaving the low band to simply supported modes and rigid settlement. The three rigid coordinates the slab states remain the settlement and rocks the legacy Ritz basis carried as its lowest trial functions, and the line springs couple them to the baseplate. The group's static pre-solve gives every line a positive pre-load; the line stiffness itself is the scene's legacy formula, so it needs no solved load to be stated.
 
 ## Thin bowl
 
@@ -321,7 +321,7 @@ A deviation is allowed when the scene cannot express one of the family's inputs,
 | stair tread | `stair_tread` | yes | none |
 | thin bowl | `thin_bowl_shell` | yes | none; a resting cap states its foot and the table it stands on |
 | fixed wall | `fixed_wall` | yes | none; a wall on a stated table carries that table's foot transmission |
-| rail plate | `rail_supported` | yes | the slab's free-edge bending band is not resolved: the plate basis is nodal on the rim, so its compiled bending modes are the simply supported family's and the slab's low band is the rigid settlement the line springs carry |
+| rail plate | `rail_supported` | yes | none; the slab names its four rim lines to activate the free-edge bending coordinates |
 | open vessel | `open_cyl_vessel` | yes | five independent floor rim harmonics meet the wall's five ring families; mount damping is shared by body and group paths |
 | closed box | `closed_hollow_box` | yes | the default scene binds no frame; opt-in planar and three-dimensional rigid/elastic cages share the panel edges without changing the default canaries |
 

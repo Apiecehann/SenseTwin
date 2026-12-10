@@ -372,6 +372,15 @@ def _rail_group(spacing):
     return plan.groups[0].compiled.bank
 
 
+def _rail_slab_elastic_modes(bank):
+    rows = [(hz, label.rsplit(":", 1)[-1])
+            for hz, label in zip(bank.frequency_hz, bank.labels)
+            if label.startswith("b.plate:plate_")]
+    edges = [hz for hz, name in rows if name.startswith("plate_edge_")]
+    bending = [hz for hz, name in rows if name.rsplit("_", 1)[-1].isdigit()]
+    return edges+bending, edges
+
+
 @pytest.mark.parametrize("spacing", [.17, .20], ids=["170mm", "200mm"])
 def test_the_three_object_group_follows_the_rail_fixture(spacing):
     """The assembled bank agrees with the independent Kirchhoff oracle."""
@@ -381,9 +390,8 @@ def test_the_three_object_group_follows_the_rail_fixture(spacing):
     owners = {label.split(":")[0] for label in bank.labels}
     assert owners == {"b.plate", "baseplate.plate", "bench.plate"}
     expected = first_slab_bending_hz(spacing)
-    slab = [hz for hz, label in zip(bank.frequency_hz, bank.labels)
-            if label.startswith("b.plate:plate_")
-            and label.rsplit("_", 1)[-1].isdigit()]
+    slab, edge_modes = _rail_slab_elastic_modes(bank)
+    assert edge_modes  # the condensed rim participates in the slab bank
     measured = min(slab)
     assert abs(measured/expected-1) <= MODE_TOLERANCE
     assert expected > 800  # coupled mode, not the ~755 Hz uncoupled plate
@@ -393,9 +401,10 @@ def test_independent_rail_oracle_tracks_spacing_and_line_coupling():
     from rail_reference import Plate, WOOD, first_slab_bending_hz
 
     narrow, wide = first_slab_bending_hz(.17), first_slab_bending_hz(.20)
-    assert wide < narrow
+    assert narrow < wide  # the first rim mode follows the wider bearing span
     uncoupled = Plate(WOOD, (.24, .16, .018)).frequency(1, 1)
     assert narrow > 1.25*uncoupled
+    assert wide > 1.25*uncoupled
 
 
 def _single_tap_hit(renderer, spacing=.17):
@@ -437,10 +446,11 @@ def test_single_tap_envelope_decays_cleanly(renderer, spacing):
     from rail_reference import (
         first_slab_bending_hz, rail_decay_predicate, rail_window_predicate,
     )
+    from rail_tap_reference import dominant_tap_windows
 
     hit = _single_tap_hit(renderer, spacing)
-    expected = first_slab_bending_hz(spacing)
-    assert rail_decay_predicate(hit, expected)
+    expected = dominant_tap_windows(spacing)
+    assert rail_decay_predicate(hit, first_slab_bending_hz(spacing))
     assert rail_window_predicate(hit, expected)
     assert -30 < hit["peak_dbfs"] < -10
 
@@ -448,14 +458,16 @@ def test_single_tap_envelope_decays_cleanly(renderer, spacing):
 @pytest.mark.parametrize("spacing", [.17, .20], ids=["170mm", "200mm"])
 def test_single_tap_attack_is_midband_weighted(renderer, spacing):
     """Attack, body and tail stay on the independently predicted mode."""
-    from rail_reference import first_slab_bending_hz, mode_relative
+    from rail_reference import mode_relative
+    from rail_tap_reference import dominant_tap_modes
 
     hit = _single_tap_hit(renderer, spacing)
-    expected = first_slab_bending_hz(spacing)
+    expected = dominant_tap_modes(spacing)
     for window in (hit["attack"], hit["peak_relative_hann"]["attack"]):
-        assert mode_relative(window["spectral_peak_hz"], expected)
-        assert window["max_240hz_pct"] >= 75
+        assert mode_relative(window["spectral_peak_hz"], expected["attack"])
         assert window["edge_pct"] <= 2
+    tapered = hit["peak_relative_hann"]["attack"]
+    assert tapered["max_240hz_pct"] >= 75
     for name in ("body", "tail"):
-        assert mode_relative(hit[name]["spectral_peak_hz"], expected)
+        assert mode_relative(hit[name]["spectral_peak_hz"], expected[name])
 

@@ -24,6 +24,15 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph.body_scene import (
     BodyContext,
     contact_points,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.graph.contact_patch import (
+    boundary_names,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.graph.elements import (
+    build_component,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.graph.junctions import (
+    build_junctions,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.group import (
     Group,
     compile_group_plan,
@@ -79,12 +88,68 @@ def _binding():
 def test_the_slab_is_a_free_plate_with_two_interior_lines():
     spec = rail_scene()
     assert spec.name == "rail_supported"
-    assert spec.junctions == ()
-    rail = [port for port in spec.elements[0].ports if port.kind == "line"]
+    rail = [port for port in spec.elements[0].ports
+            if port.id.startswith("rail_")]
     assert [port.id for port in rail] == ["rail_left", "rail_right"]
     assert all(port.length_m == pytest.approx(0.30) for port in rail)
     assert all(port.line_stiffness_n_m2 > 0.0 for port in rail)
     assert spec.contact_ports == ("plate.p0",)
+
+
+def test_the_slab_names_four_free_edge_coordinates():
+    spec = rail_scene()
+    element = spec.elements[0]
+    rims = {port.id: port for port in element.ports
+            if port.id.startswith("rim_")}
+    assert set(rims) == {
+        "rim_left", "rim_right", "rim_bottom", "rim_top",
+    }
+    half_l, half_w = np.asarray(element.dims_m[:2]) / 2.0
+    assert rims["rim_left"].position[0] == pytest.approx(-half_l)
+    assert rims["rim_right"].position[0] == pytest.approx(half_l)
+    assert rims["rim_bottom"].position[1] == pytest.approx(-half_w)
+    assert rims["rim_top"].position[1] == pytest.approx(half_w)
+    assert all(port.kind == "line" for port in rims.values())
+    named = boundary_names(spec)["plate"]
+    assert frozenset(rims) <= named
+    component = build_component(element, named)
+    assert component.labels[-4:] == tuple(
+        f"plate_edge_{port.id}" for port in element.ports
+        if port.id.startswith("rim_")
+    )
+
+
+def test_independent_boundary_coordinates_carry_mass_and_port_motion():
+    from rail_reference import Plate, WOOD
+
+    slab = Plate(WOOD, (.24, .16, .018), edges=True)
+    stiffness, mass = slab.matrices()
+    assert slab.size == 19
+    np.testing.assert_allclose(mass, mass.T)
+    np.testing.assert_allclose(stiffness, stiffness.T)
+    assert np.all(np.linalg.eigvalsh(mass) > 0.)
+    assert np.count_nonzero(mass[:3, -4:]) == 0.
+    assert np.any(mass[3:-4, -4:] != 0.)
+    np.testing.assert_allclose(stiffness[:-4, -4:], 0.)
+    points = np.array([[.12, 0., 0.], [0., -.08, 0.]])
+    maps = slab.coordinate_map(points)
+    assert maps.shape == (2, 19)
+    scale = slab.boundary.scale
+    np.testing.assert_allclose(maps[0, -4:-2], [0., 1/scale[1]],
+                               atol=1.e-12)
+    np.testing.assert_allclose(maps[1, -2:], [1/scale[2], 0.], atol=1.e-12)
+
+
+def test_the_free_edge_junctions_add_no_physical_matrices():
+    spec = rail_scene()
+    element = spec.elements[0]
+    named = boundary_names(spec)["plate"]
+    component = build_component(element, named)
+    block = build_junctions(spec, [component], {element.id: 0})
+    assert len(block.rows) == 4
+    assert all(np.count_nonzero(row) == 0 for row in block.rows)
+    for matrix in (block.M, block.K, block.D):
+        assert np.count_nonzero(matrix) == 0
 
 
 def test_the_slab_lines_are_inside_the_plate_not_on_its_rim():

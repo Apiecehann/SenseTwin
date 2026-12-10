@@ -6,7 +6,7 @@ The engine's audible output is pinned as reference PCM, not as a hash. A hash of
 
 | Item | Location | Content |
 |---|---|---|
-| Golden buffers | `tests/sensors/pbr_engine/data/golden_v7.npz` | Eleven one-assumption canary renders as float32 PCM plus a JSON metadata block. `golden_v6.npz` stays as the immediate movement reference, `golden_v5.npz` as stage 3's reference, and `golden_v4.npz` as stage 2's reference. |
+| Golden buffers | `tests/sensors/pbr_engine/data/golden_v8.npz` | Eleven one-assumption canary renders as float32 PCM plus a JSON metadata block. `golden_v7.npz` stays as the immediate movement reference, `golden_v6.npz` as the wood shear-axis reference, `golden_v5.npz` as stage 3's reference, and `golden_v4.npz` as stage 2's reference. |
 | Comparator | `tests/sensors/pbr_engine/golden.py` | `GOLDEN_VERSION`, `ATOL = RTOL = 1e-6`, `render_canaries`, `compare`, `assert_matches`. |
 | Canary definitions | `tests/sensors/pbr_engine/fixtures.py` | `canary_observations()` and `golden_observations()` build the observations the buffers come from. |
 | Dependency pins | `sensetwin/sensors/audio/pbr_engine/constraints.txt` | Exact `numpy`, `scipy` and `soundfile` versions used to record the baseline. |
@@ -21,7 +21,7 @@ The migration's first re-record is `slide_hit`. A body that rests on the bench c
 
 ## Single-assumption migration
 
-The canary paths now radiate through the one aperture. `golden_v7.npz` is the current baseline: every canary is pinned to its one-assumption render under the corrected wood shear-axis convention. `golden_v6.npz` stays in the tree as the immediate movement reference, `golden_v5.npz` as stage 3's reference, and `golden_v4.npz` as stage 2's reference.
+The canary paths now radiate through the one aperture. `golden_v8.npz` is the current baseline: every canary is pinned to its one-assumption render under the corrected wood shear-axis convention with the rail slab's free-edge coordinates activated. `golden_v7.npz` stays in the tree as the immediate movement reference, `golden_v6.npz` as the wood shear-axis reference, `golden_v5.npz` as stage 3's reference, and `golden_v4.npz` as stage 2's reference.
 
 The conversion does not move: `GLOBAL_MIC_GAIN` stays at `0.186` digital full scale per pascal. The operator changed instead. The aperture kernel is the free-field \(4\pi\) one, so every face pressure is half the baffled \(2\pi\) value and \(R_{\mathrm{rad}}=4\pi\lvert g\rvert^2/Z_0\) is the power of the same \(g\). The loudest canary (`wood_strong`) peaks at 0.87 and the strongest box dipole at 0.98 of full scale; there is no limiter, and a path the operator does not touch stays within 0.02 dB of `golden_v3`.
 
@@ -70,13 +70,27 @@ The movement was measured against `golden_v6` before recording `golden_v7`. Exac
 
 The five moved bank fingerprints are recorded in `scene_records.py`: `closed_hollow_box`, `fixed_wall`, `flat_plate`, `orthotropic_plate` and `solid_block`. The two rail-spacing attack checks retain their independent frequency and energy thresholds.
 
+## Rail slab free-edge activation
+
+`rail_scene` now declares four sampled rim lines and names each through a self-glue junction. The junction equates a line with itself: it activates the plate's static-condensed boundary coordinate without adding stiffness, damping or a kinematic constraint. The slab therefore carries its own free-edge bending band in addition to its nodal Kirchhoff modes and three rigid coordinates. No framework compiler, material, contact input or global gain changed.
+
+The movement was measured against `golden_v7` before recording `golden_v8`. Exactly one canary moves; the other ten are unchanged. The comparator tolerance remains `1e-6`. The independent rail reference now includes the same four-edge static condensation and a generalized eigenproblem, preserving the 2% first-bending-mode and rail-spacing acceptance checks. Its baseplate has no rigid coordinates and its bench keeps the legacy isotropic calibrated basis used by `table_scene`.
+
+| Canary | Old peak | New peak | Peak dB | Old RMS | New RMS | RMS dB | Old centroid Hz | New centroid Hz | Reason |
+|---|---|---|---|---|---|---|---|---|---|
+| `guide` | 0.185747 | 0.196483 | +0.49 | 0.01412774 | 0.01209407 | -1.35 | 937.9 | 853.2 | the slab's named free edges add its missing low bending band; the maximum sample movement is 0.174512 |
+
+The first free-edge mode is not necessarily the dominant mode of a centre strike. Structural acceptance therefore checks its assembled frequency directly, while PCM acceptance uses the reference's strike excitation and coherent area-mean radiation to follow the dominant tap response. The two questions stay separate: a mode can be present and correctly frequency-shifted without carrying the largest rendered peak.
+
+The independent tap reference predicts 918.24 Hz for all three 170 mm windows and 788.83 Hz for the 200 mm attack/body with a 508.92 Hz late tail; production measures 918.24 Hz and 788.83/508.92 Hz without changing the 2% tolerance. `rail_aperture_reference.py` supplies the coherent Rayleigh gain and `rail_damping_reference.py` supplies the material, boundary and leg-dashpot losses. The 200 mm response is genuinely multiphase: its body and tail retain 76.0% and 74.1% within ±240 Hz, below the historical single-mode 85% floor. The retention gate therefore uses the independently predicted window retention with a 50% lower bound; the measured values are 91.5%/93.0% at 170 mm and 76.0%/74.1% at 200 mm. The -30 dB settling-time, tail-level and synthetic mutation gates remain in force.
+
 ## Assembly graph and scene path
 
 The constrained-node-graph compiler is validated by analytic equivalence and property tests in `tests/sensors/pbr_engine/test_graph_*.py`, not by a new golden set. The sealed lid is compared with `_sealed_lid_modes`, the double panel with its two-degree-of-freedom formula, the guitar preset's lowest mode with the Helmholtz A0 limit, and the modal bank must satisfy port reciprocity and the radiation/damping bound. The eleven canaries are the audible baseline, and every family now renders through its scene.
 
 ## Independent acceptance references
 
-The backed-pad and rail-tap bands specify physical behavior rather than the current render's measured value. Their test references import no production graph or group compiler, and the rendered PCM is the cross-check. Exact PCM regression remains the responsibility of `golden_v7`.
+The backed-pad and rail-tap bands specify physical behavior rather than the current render's measured value. Their test references import no production graph or group compiler, and the rendered PCM is the cross-check. Exact PCM regression remains the responsibility of `golden_v8`.
 
 ```mermaid
 flowchart LR
@@ -85,11 +99,11 @@ flowchart LR
     REF --> PAD["pad shear · pressure · landing"]
     RAIL --> CHECK["PCM cross-check"]
     PAD --> CHECK
-    CHECK --> GOLDEN["golden_v7 exact PCM"]
+    CHECK --> GOLDEN["golden_v8 exact PCM"]
     MUT["synthetic mutation gates"] --> CHECK
 ```
 
-`tests/sensors/pbr_engine/rail_reference.py` assembles the documented Kirchhoff/shear plate basis, rigid coordinates, both Hertz line faces and the bench-leg springs independently. The first coupled slab bending mode is the attack/body/tail reference at both 170 mm and 200 mm rail spacing, with a 2% reduced-model tolerance. The uncoupled 755 Hz plate mode is not an acceptable substitute for the coupled mode. Body and tail must retain that mode, the -30 dB settling time must agree with the independent material-loss decay within 25 ms, and an excessive-decay floor prevents a silent tail from passing. The rail basis follows the recorded L–T plate convention documented in [physical models](physics/physics.md); the radial modulus remains the Hertz edge-contact quantity.
+`tests/sensors/pbr_engine/rail_reference.py` assembles the documented Kirchhoff/shear plate basis, rigid coordinates, both Hertz line faces and the bench-leg springs independently. `rail_boundary_reference.py` adds the slab's four static-condensed free-edge coordinates without importing the production graph compiler. The first coupled slab bending or free-edge mode is the structural bank reference at both 170 mm and 200 mm rail spacing, with a 2% reduced-model tolerance. The uncoupled 755 Hz plate mode is not an acceptable substitute for the coupled mode. `rail_tap_reference.py` combines center-strike pickup, the independent coherent aperture and damped-oscillator energy to predict the dominant attack, body and tail frequencies and their retention. Single-tap PCM follows those window-specific predictions rather than assuming that the first elastic mode dominates every window; the -30 dB settling-time agreement within 25 ms and the excessive-decay floor remain enforced. The rail basis follows the recorded L–T plate convention documented in [physical models](physics/physics.md); the radial modulus remains the Hertz edge-contact quantity.
 
 `tests/sensors/pbr_engine/pad_reference.py` derives the pad shear frequency, modal inertia, Hertz patch and perimeter pressure from material and geometry. Its absolute landing anchor is the independently recorded pre-migration -38.1 dBFS hardwood calibration, corrected by predicted work, striker modulus and the bench's incoherent power share. The landing tolerance is 2 dB for both strikers; port frequency and pressure have 5% tolerance, and the low-frequency centroid has 15% tolerance to admit the bench's added low modes. These are explicit modeling allowances, not intervals centered on the current -37.9 dB measurement.
 
@@ -179,7 +193,7 @@ pytest -q tests/sensors/pbr_engine/
 # Architecture only: dependency matrix, cycles, import breadth, file sizes
 pytest -q tests/sensors/pbr_engine/test_architecture.py
 
-# Baseline: bit-for-bit against golden_v7, approved movements and debt
+# Baseline: bit-for-bit against golden_v8, approved movements and debt
 python scripts/acoustic_golden.py --check
 python scripts/acoustic_golden.py --check-known
 
@@ -197,7 +211,7 @@ python scripts/acoustic_shift.py
 python scripts/acoustic_golden.py --update
 ```
 
-`--check` is expected to be red while an approved movement is not yet recorded or debt remains; acceptance uses `--check-known` in either case. Stage 3 used `--check-known` against v5 to accept exactly `cup` and `nest`, then recorded v6 once. The wood shear-axis revision measured its four movements against v6 and recorded v7 after approval. `--update` is not part of a per-commit migration: it is allowed once per stage after the movement table and physical reasons are recorded. Earlier golden versions remain in the tree.
+`--check` is expected to be red while an approved movement is not yet recorded or debt remains; acceptance uses `--check-known` in either case. Stage 3 used `--check-known` against v5 to accept exactly `cup` and `nest`, then recorded v6 once. The wood shear-axis revision measured its four movements against v6 and recorded v7 after approval. The rail free-edge revision measured its one movement against v7 and recorded v8 after approval. `--update` is not part of a per-commit migration: it is allowed once per stage after the movement table and physical reasons are recorded. Earlier golden versions remain in the tree.
 
 `test_architecture.py` reads the module-level import graph and fails on a forbidden domain edge, an import cycle, a wildcard import, an eager domain package initializer, a root-facade import inside a domain, an import-breadth overrun, or an engine file at 300 lines. `material/preset/catalog.py` is exempt from the size limit: it is one authored data table, and a line-count split would invent a boundary the data does not have.
 
@@ -215,7 +229,7 @@ and point `PBR_NATIVE_LIB` at a specific library to test another build. Parity i
 
 ## SDT bridge gate
 
-`tests/sensors/pbr_engine/test_native_bridge_gate.py` builds the optional bridge against the stub SDK in `tests/sensors/pbr_engine/sdt_stub/`, checks that the built library exports every symbol Python binds, and constructs `PBRPhysicalRenderer` from it so the renderer opens one handle. It then renders the ten golden canaries through that renderer, so the path the release uses is compared against the baseline and not only the Python oracle. The bridge compiles only when `PBR_BUILD_SDT_BRIDGE=ON`, so without this gate it has neither a build nor a test. The stub declares the API the bridge calls and nothing more: the gate covers the bridge's own code and its agreement with Python, not compatibility with a particular SDT revision.
+`tests/sensors/pbr_engine/test_native_bridge_gate.py` builds the optional bridge against the stub SDK in `tests/sensors/pbr_engine/sdt_stub/`, checks that the built library exports every symbol Python binds, and constructs `PBRPhysicalRenderer` from it so the renderer opens one handle. It then renders the eleven golden canaries through that renderer, so the path the release uses is compared against the baseline and not only the Python oracle. The bridge compiles only when `PBR_BUILD_SDT_BRIDGE=ON`, so without this gate it has neither a build nor a test. The stub declares the API the bridge calls and nothing more: the gate covers the bridge's own code and its agreement with Python, not compatibility with a particular SDT revision.
 
 ## Relationship to the release audit
 

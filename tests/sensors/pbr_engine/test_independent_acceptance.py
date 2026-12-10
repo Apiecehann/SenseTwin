@@ -7,7 +7,7 @@ import pytest
 
 from pad_reference import landing_predicate
 from rail_reference import (
-    first_slab_bending_hz, mode_relative, rail_decay_predicate,
+    first_slab_bending_hz, modal_gamma, mode_relative, rail_decay_predicate,
     rail_window_predicate,
 )
 from scripts.measure_single_tap import measure, window_bands
@@ -65,31 +65,34 @@ def test_measure_rejects_an_onset_outside_capture():
         measure(np.ones(100), 1000, 1.)
 
 
-def synthetic_hit():
+def synthetic_hit(hz):
+    settling_ms = 1000*math.log(10**1.5)/modal_gamma(hz)
     return dict(
-        peak_dbfs=-16., drop20_from_peak_db=10., t30_ms=65.,
-        attack={"spectral_peak_hz": 1000., "max_240hz_pct": 90.},
-        body={"spectral_peak_hz": 1000., "max_240hz_pct": 95.,
+        peak_dbfs=-16., drop20_from_peak_db=10., t30_ms=settling_ms,
+        attack={"spectral_peak_hz": hz, "max_240hz_pct": 90.},
+        body={"spectral_peak_hz": hz, "max_240hz_pct": 95.,
               "rms_dbfs": -30.},
-        tail={"spectral_peak_hz": 1000., "max_240hz_pct": 93.,
+        tail={"spectral_peak_hz": hz, "max_240hz_pct": 93.,
               "rms_dbfs": -47.},
-        peak_relative_hann={name: {"spectral_peak_hz": 1000.}
+        peak_relative_hann={name: {"spectral_peak_hz": hz}
                             for name in ("attack", "body", "tail")},
     )
 
 
-def test_mode_movement_mutation_is_rejected():
-    expected = first_slab_bending_hz(.17)
-    hit = synthetic_hit()
+@pytest.mark.parametrize("spacing", [.17, .20], ids=["170mm", "200mm"])
+def test_mode_movement_mutation_is_rejected(spacing):
+    expected = first_slab_bending_hz(spacing)
+    hit = synthetic_hit(expected)
     assert rail_window_predicate(hit, expected)
     hit["body"]["spectral_peak_hz"] = expected*1.2
     assert not rail_window_predicate(hit, expected)
     assert not mode_relative(expected*1.2, expected)
 
 
-def test_excessive_decay_mutations_are_rejected():
-    expected = first_slab_bending_hz(.17)
-    hit = synthetic_hit()
+@pytest.mark.parametrize("spacing", [.17, .20], ids=["170mm", "200mm"])
+def test_excessive_decay_mutations_are_rejected(spacing):
+    expected = first_slab_bending_hz(spacing)
+    hit = synthetic_hit(expected)
     assert rail_decay_predicate(hit, expected)
     fast = deepcopy(hit)
     fast["t30_ms"] = 1.
@@ -105,6 +108,16 @@ def test_pad_level_drift_mutation_is_rejected():
     assert landing_predicate(expected-1., expected)
     assert not landing_predicate(expected+2.1, expected)
     assert not landing_predicate(expected-2.1, expected)
+
+
+def test_tap_prediction_tracks_window_specific_decay():
+    from rail_tap_reference import dominant_tap_modes
+
+    narrow = dominant_tap_modes(.17)
+    wide = dominant_tap_modes(.20)
+    assert narrow["attack"] == pytest.approx(narrow["tail"])
+    assert wide["tail"] < .7*wide["body"]
+    assert wide["attack"] == pytest.approx(wide["body"])
 
 
 def test_uncoupled_plate_is_not_accepted_as_the_coupled_mode():
