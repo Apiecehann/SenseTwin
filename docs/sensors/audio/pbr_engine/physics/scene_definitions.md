@@ -70,7 +70,7 @@ A `contact` junction is supplied by the scene that composes the table with anoth
 
 ## Closed box
 
-`box_scene` is the first multi-panel object on the graph. It builds six `plate` elements — top, bottom, two x-walls and two y-walls — and one `fluid` junction whose signed area motions form the cavity volume change. The junction carries both the cavity compliance and a lumped air inertance, so the lowest cavity/panel coupled mode exists without an `air_volume` element.
+`box_scene` is the box's scene: six `plate` elements — top, bottom, two x-walls and two y-walls — and one `fluid` junction whose signed area motions form the cavity volume change. The junction carries both the cavity compliance and a lumped air inertance, so the lowest cavity/panel coupled mode exists without an `air_volume` element.
 
 Each panel uses a loss-only `PlateProfile`: the profile adds edge and seam loss, while its area ports and radiation stay physical. The legacy single-plate pressure calibration is deliberately not used here, because it folds radiation weights into every port map and would rescale the cavity coupling.
 
@@ -82,18 +82,9 @@ flowchart LR
   TOP -.->|"point"| CONTACT["contact port"]
 ```
 
-The panel edges are held by the rigid frame implied by the simply supported plate basis; the template does not model edge rotation or in-plane wall coupling. The cavity junction resolves one lumped cavity mode, not the higher axial or three-dimensional cavity modes. `box_scene` is a graph-native prototype and is not the family's template: `closed_hollow_box` has not moved, because the box's lid, frame and air are one resonator whose rendered pressure no scene reproduces yet.
+No panel is privileged. The lid is a panel like the four walls and the bottom, and the perimeter frame exists only as the boundary condition of the simply supported plate basis, not as a member of its own. The cavity junction resolves one lumped cavity mode, not the higher axial or three-dimensional cavity modes.
 
-`hollow_box_scene` is the legacy-shaped variant. It reuses the six `box_scene` panels, replaces the top with a clamped lid over an `air_volume`, and adds two clamped `beam` elements for the perimeter frame. The cavity is glued to the lid's area mean only; the frame beams are structural coordinates of the same object and are not coupled to the panels by an extra spring. The lid/cavity and frame frequencies match the legacy families; the scene does not claim rendered-pressure parity.
-
-```mermaid
-flowchart LR
-  LID["lid<br/>clamped plate"] -->|"glue: area mean"| CAV{{"air volume<br/>piston + axial"}}
-  PANELS["five box panels"] --> BANK["modal bank"]
-  FX["frame_x<br/>clamped beam"] --> BANK
-  FY["frame_y<br/>clamped beam"] --> BANK
-  CAV --> BANK
-```
+The family has not moved, and what stands in the way is the calibration rather than the template. `_add_hollow_box` states eleven rows: the top panel's bending orders, one sealed-lid/cavity pair, and two frame rows. The scene states thirty-six coordinates, six per panel, and names the panel each one belongs to. Two things are therefore missing in the body: a row formula for the five panels the family never enumerated, and a pairing that can tell `bottom:plate_11` from `top:plate_11`. The scene already carries the element of every mode, so a calibration written against element identity can pair them; pairing by label and nearest frequency cannot.
 
 ## Open vessel
 
@@ -289,7 +280,14 @@ removes is an expected failure rather than a deleted test.
 | fixed wall | `fixed_wall` | yes | the foot's transmission into the table |
 | rail plate | `rail_supported` | no | rail lines, baseplate and bench are three coupled objects |
 | open vessel | `open_cyl_vessel` | no | table-support shell correction, mouth pickup |
-| closed box | `closed_hollow_box` | no | lid, frame and air are one resonator |
+| closed box | `closed_hollow_box` | the template, not yet the body | the calibration covers one panel of six; the body pairs by label, not by element |
+
+The closed box is the one family whose scene moved without its body. Its
+template is settled (six panels sharing the cavity), so what remains is the
+calibration: row formulas for the five panels the family never enumerated, and a
+pairing that selects by element. That work moves the box's canaries, which is a
+model replacement rather than a missing binding, so it is not a stage-1
+migration.
 
 When every rule is a template, the legacy shape chain, `MIGRATED` and the
 residual shape reads in the loss, radiation and strike stages can be deleted.

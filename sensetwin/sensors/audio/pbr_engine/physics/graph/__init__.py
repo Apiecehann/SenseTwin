@@ -10,7 +10,6 @@ from .plate_profile import PlateProfile
 from .presets import double_panel, guitar_body, sealed_box_lid
 from .scene_bowl import bowl_scene
 from .scene_box import box_scene
-from .scene_hollow_box import hollow_box_scene
 from .scene_layer import backed_rubber_scene
 from .scene_porous import loaded_porous_scene, porous_pad_scene
 from .scene_rail import rail_scene
@@ -50,7 +49,6 @@ __all__ = [
     "flat_plate_scene",
     "flat_table_scene",
     "guitar_body",
-    "hollow_box_scene",
     "loaded_porous_scene",
     "porous_pad_scene",
     "rail_scene",

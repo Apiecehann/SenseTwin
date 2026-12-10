@@ -100,6 +100,21 @@ def test_a_rail_supported_plate_is_its_own_bucket():
     assert body_spec(_context(RAIL, resolved=True)).name == "rail_supported"
 
 
+def test_the_box_bucket_is_the_six_panel_scene():
+    """The box is six panels sharing one cavity, not a lid with a frame.
+
+    Every panel radiates and the trapped air joins them; a strike enters
+    through the top panel's contact ports.
+    """
+    spec = body_spec(_context(_CASES["closed_hollow_box"]))
+    assert spec.name == "closed_box"
+    assert [element.id for element in spec.elements] == [
+        "top", "bottom", "left", "right", "front", "back",
+    ]
+    assert [junction.kind for junction in spec.junctions] == ["fluid"]
+    assert spec.contact_ports == ("top.p0",)
+
+
 def test_an_unaccepted_body_raises_instead_of_falling_back():
     unknown = SimpleNamespace(shape="unknown_body", support_boundary="free")
     context = BodyContext(

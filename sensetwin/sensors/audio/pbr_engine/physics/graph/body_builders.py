@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from .scene_bowl import bowl_scene
-from .scene_hollow_box import hollow_box_scene
+from .scene_box import box_scene
 from .scene_layer import backed_rubber_scene
 from .scene_porous import loaded_porous_scene, porous_pad_scene
 from .scene_rail import rail_scene
@@ -149,7 +149,13 @@ def build_tread(context: BodyContext) -> AssemblySpec:
 
 
 def build_box(context: BodyContext) -> AssemblySpec:
-    return hollow_box_scene(
+    """The box is six panels sharing one air cavity, not a lid alone.
+
+    Every panel is struck through the top panel's contact ports while all six
+    radiate, so the scene states the object rather than the family's old
+    single-panel stand-in.
+    """
+    return box_scene(
         material=context.mat,
         dims_m=context.geom.dims_m,
         thickness_m=_thickness(context.geom),
