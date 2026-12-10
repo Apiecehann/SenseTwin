@@ -16,14 +16,8 @@ from ..contact import (
     reduced_modulus,
 )
 from ..modal.plate import (
-    _lid_modal_mass,
     _participating_mass,
-    _plate_area_mean,
-    _plate_f,
     _plate_is_clamped,
-    _plate_phi,
-    _plate_scale,
-    _sealed_lid_modes,
     _wood_axes,
 )
 from ..modal.shell import _shear_patch
@@ -40,6 +34,13 @@ from .fields import (
 def _stage_event_banks(state):
     """Populate per event contact and radiation fields."""
     state.ev_kin = []
+    # The passivity bounds below scale the excitation the plan will render.
+    # They say nothing about how a body's surface yields to a force, so the
+    # contact law keeps the drives exactly as each body stated them.
+    state.contact_drives = tuple(
+        bank.per_event_pickup_gains.copy()
+        if bank.mass_normalized_drives else None
+        for bank in state.banks)
     for state.ev in state.events:
         m_e = state.reduced_mass
         v_e = state.ev.v_impact_m_s

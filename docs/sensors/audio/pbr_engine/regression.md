@@ -59,7 +59,7 @@ The debt is against `golden_v4` only. `--update` is not used while a family is k
 
 | Canary | Peak dB | RMS dB | Centroid Hz | Reason |
 |---|---|---|---|---|
-| `box_center` | +6.6 | +5.7 | 574 | six panels share the cavity instead of one panel carrying a sealed-lid pair and two frame beams |
+| `box_center` | +6.2 | +5.1 | 562 | six panels share the cavity instead of one panel carrying a sealed-lid pair and two frame beams, and the contact reads its series compliance from those panels |
 | `box_edge` | -12.8 | -12.7 | 605 | a rim strike reaches the panels through the frame, which the assembly does not bind to their edges yet |
 
 The box's move is the one debt that is larger on one strike than the other, and the asymmetry is the point: a centre tap drives the top panel, which the scene states in full, while a rim tap is carried by the frame the scene does not bind. The reality envelope's `max_abs_db` therefore reaches 16 dB; it still catches a runaway model, and the entry is repaid when the panels can be joined to the frame.

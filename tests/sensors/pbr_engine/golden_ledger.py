@@ -11,16 +11,18 @@ from __future__ import annotations
 
 DEBT: dict[str, dict] = {
     "box_center": {
-        "peak_db": 6.63,
-        "rms_db": 5.70,
-        "centroid_hz": 574.0,
-        "max_abs_diff": 0.042681,
+        "peak_db": 6.19,
+        "rms_db": 5.14,
+        "centroid_hz": 562.1,
+        "max_abs_diff": 0.038953,
         "reason": (
             "the closed box is six panels sharing one cavity instead of one "
             "struck panel with a sealed-lid pair and two frame beams; all six "
             "radiate, the enclosed air is no longer a source of its own "
-            "because its motion is the panels', and the panel edges are held "
-            "by the frame's boundary condition rather than by a frame member"
+            "because its motion is the panels', the panel edges are held "
+            "by the frame's boundary condition rather than by a frame member, "
+            "and the contact's series compliance is the struck panel's own "
+            "assembled mode set rather than a one-lid Ritz pair"
         ),
         "repay_in": "S2",
     },

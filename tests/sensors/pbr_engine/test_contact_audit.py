@@ -15,13 +15,13 @@ from sensetwin.sensors.audio.pbr_engine.physics.bodies import (
 )
 from sensetwin.sensors.audio.pbr_engine.physics.impact import (
     ImpactEvent,
+    _receptance,
     _surface_compliance,
     compile_two_body_impact_plan,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
     _lid_modal_mass,
     _plate_area_mean,
-    _plate_f,
     _plate_phi,
     _table_modes,
     cantilever_bank,
@@ -32,6 +32,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.slide import (
 )
 from sensetwin.sensors.audio.pbr_engine.physics.body import (
     compile_body_resonator,
+    pipeline,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.contact import (
     reduced_modulus,
@@ -93,13 +94,34 @@ def test_lid_modal_mass_matches_shape_quadrature(m, n):
         stock*np.mean(phi**2))
 
 
-def test_static_receptance_inverts_lid_stiffness():
-    mat, box, _ = _thin_wood_lid()
-    k = _lid_modal_mass(mat, box)*(2*math.pi*_plate_f(mat, box, 1, 1))**2
-    k += RHO_AIR*C_AIR**2*box.area_m2*.25**2/.07
-    assert _surface_compliance(mat, box, (0, 0, 0), 1e6, True) == pytest.approx(
-        1/k)
+def test_a_plate_contact_states_its_own_receptance():
+    """The struck panel's own mode set is the series compliance.
 
+    A plate states each point port as a mass-normalized mode amplitude, so
+    the bank answers a force at the contact with the sum of its modes at the
+    pulse bandwidth. A box whose bank states no such drive keeps no local
+    flexure model of its own.
+    """
+    mat, box, _ = _thin_wood_lid()
+    bank = compile_body_resonator(mat, box, strike_points=[(0., 0., 0.)])
+    omega = 2*math.pi*bank.frequency_hz
+    drive = bank.per_event_pickup_gains[0]
+    assert bank.mass_normalized_drives
+    assert _receptance(bank.frequency_hz, drive, 1e6) == pytest.approx(
+        float(np.sum(drive**2/omega**2)))
+    assert _surface_compliance(mat, box, (0, 0, 0), 1e6, True) == 0.0
+
+
+def test_the_stated_receptance_softens_the_contact_pulse(monkeypatch):
+    mat, box, _ = _thin_wood_lid()
+    rider = BodyGeometrySpec(mat, "solid_sphere", .02, (.02, .02, .02))
+    events = [ImpactEvent(.1, .3)]
+    scene = compile_two_body_impact_plan(mat, mat, rider, box, events)
+    monkeypatch.setattr(pipeline, "plate_contact", lambda compiled: False)
+    rigid = compile_two_body_impact_plan(mat, mat, rider, box, events)
+    assert not rigid.body_b.mass_normalized_drives
+    assert (scene.contacts[0].law.tau_c_s
+            > rigid.contacts[0].law.tau_c_s)
 
 def test_across_grain_measurement_spares_longitudinal():
     case = CASES[0]

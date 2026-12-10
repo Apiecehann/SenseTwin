@@ -12,6 +12,7 @@ from ..contact import (
 )
 from ..modal.plate import _plate_scale, _wood_axes
 from .fields import (
+    _receptance,
     _surface_compliance,
     _volume_radiators,
     _dipole_cross_integral,
@@ -231,12 +232,32 @@ def _punch_seat_law(state, dynamic, law, v, m, radius, kd):
     return law, m, v
 
 
+def _body_compliance(state, side, geom, mat, point, tau):
+    """The series compliance of one body's struck surface.
+
+    A body whose bank states mass-normalized point drives answers with those
+    drives, because the sum over its modes at the pulse bandwidth is the
+    surface's receptance. The plan bounds its own excitation for passivity
+    before it assembles; a bound on what the plan may radiate is not a
+    statement about the body, so the contact keeps the drives the body
+    stated.
+    """
+    drive = state.contact_drives[side]
+    if drive is not None:
+        return _receptance(state.banks[side].frequency_hz, drive[state.i],
+                           tau)
+    return _surface_compliance(mat, geom, point, tau, state.resolved)
+
+
 def _contact_compliance(state, law, m, v, point_a):
     """Resolve surface and shell series compliance for this event."""
     compliance = 0.
     if not (state.geom_a.shape in SHELLS and state.geom_b.shape in SHELLS):
-        compliance = (_surface_compliance(state.mat_a, state.geom_a, point_a, law.tau_c_s, state.resolved)
-                      + _surface_compliance(state.mat_b, state.geom_b, state.ev.point_b, law.tau_c_s, state.resolved))
+        compliance = (
+            _body_compliance(state, 0, state.geom_a, state.mat_a, point_a,
+                             law.tau_c_s)
+            + _body_compliance(state, 1, state.geom_b, state.mat_b,
+                               state.ev.point_b, law.tau_c_s))
     if state.geom_a.shape in SHELLS and state.geom_b.shape in SHELLS:
         # Beyond one wall gauge of local indentation the shell flexes in series.
         force = law.k_hertz**.4*(1.25*m*v*v)**.6

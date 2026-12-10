@@ -18,13 +18,7 @@ from ..contact import (
     reduced_modulus,
 )
 from ..modal.plate import (
-    _lid_modal_mass,
     _participating_mass,
-    _plate_area_mean,
-    _plate_f,
-    _plate_phi,
-    _plate_scale,
-    _sealed_lid_modes,
     _wood_axes,
 )
 from ..modal.shell import _shear_patch

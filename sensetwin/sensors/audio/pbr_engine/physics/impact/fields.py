@@ -7,11 +7,6 @@ from ...core.shapes import SHELLS
 from dataclasses import dataclass, field
 from ..bank import ModalBank
 from ..contact import ContactLaw
-from ..modal.plate import (
-    _lid_modal_mass,
-    _plate_phi,
-    _sealed_lid_modes,
-)
 from .volume import VolumeRadiator, _volume_radiators  # noqa: F401
 
 
@@ -55,6 +50,18 @@ class CompiledImpactPlan:
     punch_mass_kg: float = 0.
     enclosure_work_j: tuple[float, ...] = ()
 
+def _receptance(hz, drive, tau: float) -> float:
+    """A body's driving-point receptance at the pulse bandwidth.
+
+    A bank states, for every mode, how strongly a force at a contact point
+    excites it. A short pulse cannot wait for the whole body, so each mode
+    answers at ``2 pi / tau`` and the sum is the surface's series compliance.
+    """
+    omega = 2 * PI * np.asarray(hz, dtype=float)
+    return float(np.sum(np.asarray(drive, dtype=float)**2
+                        / (omega**2 + (2 * PI / tau) ** 2)))
+
+
 def _surface_compliance(mat, geom, point, tau, resolved):
     if geom.shape == "thin_bowl_shell" and geom.support_boundary != "nested_in_vessel":
         # A shallow cap deflects under a local transverse force. Opposed
@@ -67,13 +74,7 @@ def _surface_compliance(mat, geom, point, tau, resolved):
         spring = 8*math.sqrt(bending*mat.youngs_pa*gauge)/curvature_radius
         impedance = 8*math.sqrt(bending*mat.density_kg_m3*gauge)
         return 1/(spring + impedance*2*PI/tau) if resolved else 1/spring
-    if geom.shape != "closed_hollow_box":
-        return 0.
-    phi = _plate_phi(geom, np.asarray([point]), 1, 1)[0]
-    mass = _lid_modal_mass(mat, geom)
-    # Positive dynamic receptance at the pulse bandwidth (Laplace s=2pi/tau).
-    hz, inertia = _sealed_lid_modes(mat, geom, mass)
-    return float(phi**2 * np.sum(1/(inertia*((2*PI*hz)**2+(2*PI/tau)**2))))
+    return 0.
 
 def _displaced_volume_per_kg(geom, material):
     if geom.is_static:

@@ -12,6 +12,7 @@ from .body_modes import ROW_BUILDERS, _mode_adder
 from .graph_source import (
     encloses_air,
     matched_rule,
+    plate_contact,
     scene_assembly,
     scene_records,
     split_label,
@@ -66,11 +67,12 @@ def _scene_modes(state, add, rule, records):
 
 def _scene_bank(state):
     """The compiled scene bank with its coordinate labels made plain."""
-    bank = scene_assembly(state).bank
-    return replace(bank, labels=tuple(
+    compiled = scene_assembly(state)
+    return replace(compiled.bank, labels=tuple(
         relabel(state.rule_name, split_label(name)[1])
-        for name in bank.labels
-    ), encloses_air=state.enclosed)
+        for name in compiled.bank.labels
+    ), encloses_air=state.enclosed,
+        mass_normalized_drives=plate_contact(compiled))
 
 
 def _legacy_modes(state, add):

@@ -120,11 +120,11 @@ Z_p=8\rho h c_f,
 
 The same impedance appears in `_slide_plate_efficiency`, where each receiver mode contributes \(4Z_{\mathrm{air},mn}Z_p/(Z_{\mathrm{air},mn}+Z_p)^2\) before the patch filter is applied.
 
-`_participating_mass` bounds the mass that follows a local contact: a closed box uses its lid modal mass, a porous mat uses \(\rho\) times the loaded footprint and thickness, and a shell uses half its mass.
+`_participating_mass` bounds the mass that follows a local contact: a closed box uses the modal mass of the struck panel's first bending mode, a porous mat uses \(\rho\) times the loaded footprint and thickness, and a shell uses half its mass.
 
 ## Sealed cavity and loaded cushion
 
-`_sealed_lid_modes` treats a closed box as a two-coordinate Rayleigh–Ritz system: lid displacement and an air displacement that is linear in \(z\) plus a sine term. With lid area \(A\), height \(H\), air mass \(m_a=\rho_0AH\), lid modal mass \(M_\ell\), and the lid's piston area fraction \(\alpha\), the mass and stiffness matrices are
+`_sealed_lid_modes` is the independent two-coordinate Rayleigh–Ritz oracle for a flexible lid over a sealed cavity: lid displacement and an air displacement that is linear in \(z\) plus a sine term. With lid area \(A\), height \(H\), air mass \(m_a=\rho_0AH\), lid modal mass \(M_\ell\), and the lid's piston area fraction \(\alpha\), the mass and stiffness matrices are
 
 \[
 M=\begin{bmatrix}m_a\alpha^2/3+M_\ell & m_a\alpha/\pi\\ m_a\alpha/\pi & m_a/2\end{bmatrix},
@@ -279,12 +279,12 @@ C=\frac{1}{k_c+2\pi Z_c/\tau}
 
 when the pulse is resolved, otherwise \(C=1/k_c\).
 
-For a closed box the lid receptance is
+A closed box adds no flexure model of its own: its contact point sits on a plate element of its scene, so the compiled bank's event drive is the mass-normalized amplitude \(\psi_j\) of every mode at that point and the series compliance is the bank itself,
 
 \[
-C=\phi^2\sum_j\frac{1}{m_j\left((2\pi f_j)^2+(2\pi/\tau)^2\right)}.
+C=\sum_j\frac{\psi_j^2}{(2\pi f_j)^2+(2\pi/\tau)^2}.
 \]
 
-This compliance is added in series with the Hertz contact in the impact compiler.
+The modes are the assembled ones, so the panels' coupling through the cavity is included rather than assumed. The same rule holds for any body whose scene states the contact as a plate point port; a body whose scene states none falls back to the local model above, or to no series compliance when it has no local model either. This compliance is added in series with the Hertz contact in the impact compiler.
 
 

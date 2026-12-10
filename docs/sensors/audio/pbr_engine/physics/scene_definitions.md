@@ -285,7 +285,9 @@ removes is an expected failure rather than a deleted test.
 The closed box is the one family whose scene states more of the object than the
 body did: six panels sharing one cavity, each panel placed and faced, instead of
 one struck panel with a sealed-lid pair and two frame beams. Its bank is the
-scene's bank, and the frame it cannot bind is what the canary debt records.
+scene's bank, and so is the series compliance a strike sees, because the contact
+point sits on a plate the scene compiles. The frame it cannot bind is what the
+canary debt records.
 
 When every rule is a template, the legacy shape chain, `MIGRATED` and the
 residual shape reads in the loss, radiation and strike stages can be deleted.

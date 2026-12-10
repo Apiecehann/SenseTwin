@@ -12,6 +12,9 @@ from sensetwin.sensors.audio.pbr_engine.core.shapes import SHAPES
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.body.graph_source import (
+    plate_contact,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     compile_assembly,
 )
@@ -115,6 +118,20 @@ def test_the_box_bucket_is_the_six_panel_scene():
     ]
     assert [junction.kind for junction in spec.junctions] == ["fluid"]
     assert spec.contact_ports == ("top.p0",)
+
+
+def test_the_box_bucket_states_its_own_contact_receptance():
+    """A plate point port states the body's drive at that point.
+
+    The box's panels are plate elements of its own scene, so a strike needs
+    no second flexure model: the compiled bank already says how strongly the
+    point drives each mode, and the contact reads the compliance from it. A
+    wall states its contact on a wall element, which carries no such port.
+    """
+    box = compile_assembly(body_spec(_context(_CASES["closed_hollow_box"])))
+    wall = compile_assembly(body_spec(_context(_CASES["fixed_wall"])))
+    assert plate_contact(box)
+    assert not plate_contact(wall)
 
 
 def test_an_unaccepted_body_raises_instead_of_falling_back():

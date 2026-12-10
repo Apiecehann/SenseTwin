@@ -36,6 +36,11 @@ class ModalBank:
     plate_wavenumbers: np.ndarray | None = None
     # True when this body's radiating surface bounds a sealed air volume.
     encloses_air: bool = False
+    # True when each event drive is the mass-normalized amplitude of every
+    # mode at that event's contact point. Such a bank answers a force at the
+    # point with the body's own receptance, so a contact need not re-derive
+    # which part of the body flexes.
+    mass_normalized_drives: bool = False
 
     def __post_init__(self):
         f = np.asarray(self.frequency_hz, dtype=float)

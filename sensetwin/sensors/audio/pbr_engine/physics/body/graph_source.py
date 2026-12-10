@@ -132,6 +132,29 @@ def encloses_air(compiled) -> bool:
                for element in compiled.spec.elements)
 
 
+def plate_contact(compiled) -> bool:
+    """True when a plate's point port carries every contact of this body.
+
+    A plate states each point port as a mass-normalized mode amplitude, so
+    the compiled bank is the body's own receptance at those points: a force
+    there drives each mode by exactly the drive the bank carries, and the sum
+    over modes is the surface's compliance. A contact the scene does not
+    resolve that way keeps its own local model.
+    """
+    from ..graph.spec import port_index, split_port_ref
+
+    refs = compiled.spec.contact_ports
+    if not refs:
+        return False
+    kinds = {element.id: element.kind for element in compiled.spec.elements}
+    ports = port_index(compiled.spec)
+    return all(
+        ports.get(ref) == "point"
+        and kinds.get(split_port_ref(ref)[0]) == "plate"
+        for ref in refs
+    )
+
+
 def plate_orders(compiled):
     """The Kirchhoff orders a compiled plate states through its wavenumbers.
 
