@@ -7,10 +7,16 @@ import numpy as np
 
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
-from ..faces import aperture as face_aperture
+from ..faces import ON_AXIS, aperture as face_aperture
 from ..faces import disk
 from ..modal.plate import _plate_scale
 from ..modal.shapes import DISK_ROOTS, disk_shape
+from .circular_boundary import (
+    boundary_ring,
+    circular_aperture,
+    circular_boundary,
+    port_values,
+)
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -79,7 +85,53 @@ def _radiation(radius: float, frequencies: np.ndarray) -> np.ndarray:
     return AIR_IMPEDANCE * area * sigma
 
 
-def build_circular_plate(spec: ElementSpec) -> ComponentModel:
+def _with_rim(spec, mat, component, rows, named):
+    """Append the named boundary ring's non-axisymmetric coordinates."""
+    if boundary_ring(spec, named) is None:
+        return component
+    rim = circular_boundary(spec, mat)
+    count = len(rim.orders)
+    total = component.M.shape[0]
+    scale = np.sqrt(rim.mass)
+    frequencies = np.sqrt(rim.stiffness / rim.mass) / (2.0 * PI)
+    maps = {
+        port.id: np.vstack((
+            component.port_maps[port.id],
+            port_values(port, spec, mat, rim) / scale[:, None],
+        ))
+        for port in spec.ports
+    }
+    mass = np.eye(total + count)
+    stiffness = np.zeros_like(mass)
+    stiffness[:total, :total] = component.K
+    stiffness[total:, total:] = np.diag(rim.stiffness / rim.mass)
+    aperture = circular_aperture(
+        spec.dims_m[0], spec.boundary, rows, rim,
+        float(np.max(frequencies)), spec.face_receiver or ON_AXIS,
+        mat.poisson,
+    )
+    return ComponentModel(
+        element_id=component.element_id,
+        kind=component.kind,
+        M=mass,
+        K=stiffness,
+        damping_eta=np.r_[component.damping_eta, _damping(mat, frequencies)],
+        port_maps=maps,
+        radiation_resistance=np.r_[component.radiation_resistance,
+                                   np.zeros(count)],
+        labels=component.labels + tuple(
+            f"floor_rim_{order}" for order in rim.orders),
+        material=component.material,
+        total_mass_kg=component.total_mass_kg,
+        aperture=aperture,
+        faces=component.faces + (None,) * count,
+        modal_mass_kg=component.modal_mass_kg + tuple(rim.mass),
+    )
+
+
+def build_circular_plate(spec: ElementSpec,
+                         named: frozenset[str] = frozenset()
+                         ) -> ComponentModel:
     """Compile the circular planform of a plate element."""
     roots = DISK_ROOTS.get(spec.boundary)
     if roots is None:
@@ -106,7 +158,7 @@ def build_circular_plate(spec: ElementSpec) -> ComponentModel:
     rows = [((index,), float(frequency), float(mass))
             for index, frequency in enumerate(frequencies)]
     aperture = face_aperture(disk(radius, 0, spec.boundary), rows)
-    return ComponentModel(
+    component = ComponentModel(
         element_id=spec.id,
         kind="plate",
         M=np.eye(count),
@@ -125,3 +177,4 @@ def build_circular_plate(spec: ElementSpec) -> ComponentModel:
         ),
         modal_mass_kg=(mass,) * count,
     )
+    return _with_rim(spec, mat, component, rows, named)

@@ -232,7 +232,7 @@ def build_plate(spec: ElementSpec,
     such port the component is exactly the one the plate always built.
     """
     if spec.planform == "circular":
-        return build_circular_plate(spec)
+        return build_circular_plate(spec, named)
     mat = resolve_si_material(spec.material)
     thickness = spec.thickness_m or spec.dims_m[2]
     body_mass = _body_mass(mat, spec, thickness)

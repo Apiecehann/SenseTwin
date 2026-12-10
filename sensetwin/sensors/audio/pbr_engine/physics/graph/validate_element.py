@@ -217,6 +217,28 @@ def _validate_basis_owner(element: ElementSpec) -> None:
             )
 
 
+def _valid_rim_order(order) -> bool:
+    return (isinstance(order, int) and not isinstance(order, bool)
+            and order >= 2)
+
+
+def _validate_rim_orders(element: ElementSpec) -> None:
+    if not element.rim_orders:
+        return
+    if element.kind != "plate" or element.planform != "circular":
+        raise AssemblySpecError(
+            f"element {element.id!r}: only a circular plate has rim orders"
+        )
+    if not all(_valid_rim_order(order) for order in element.rim_orders):
+        raise AssemblySpecError(
+            f"element {element.id!r}: rim orders must be integers >= 2"
+        )
+    if len(set(element.rim_orders)) != len(element.rim_orders):
+        raise AssemblySpecError(
+            f"element {element.id!r}: rim orders must be unique"
+        )
+
+
 def validate_element(element: ElementSpec) -> None:
     """Run every element-level check in one place."""
     _validate_element_identity(element)
@@ -227,3 +249,4 @@ def validate_element(element: ElementSpec) -> None:
     _validate_face(element)
     _validate_basis_owner(element)
     _validate_support(element)
+    _validate_rim_orders(element)

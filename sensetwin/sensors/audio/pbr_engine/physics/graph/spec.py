@@ -76,6 +76,8 @@ class ElementSpec:
     support_material: str = ""
     support_bending_n_m: float | None = None
     support_areal_mass_kg_m2: float | None = None
+    rim_orders: tuple[int, ...] = ()
+    """Circumferential harmonics a named boundary ring may carry."""
 
 
 @dataclass(frozen=True)

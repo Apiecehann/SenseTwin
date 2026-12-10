@@ -59,13 +59,21 @@ def test_an_unnamed_boundary_port_keeps_the_plate_bank():
             == build_component(_plate()).M.shape[0])
 
 
-def test_the_box_and_vessel_scenes_add_no_boundary_coordinate():
-    """No scene names a plate line port, so no coordinate is added to them."""
-    for scene in (box_scene(), vessel_scene()):
-        compiled = compile_assembly(scene)
-        built = sum(build_component(element).M.shape[0]
-                    for element in scene.elements)
-        assert compiled.diagnostics.n_coordinates == built
+def test_the_box_adds_no_boundary_coordinate():
+    """No box junction names a plate line port, so none is added."""
+    scene = box_scene()
+    compiled = compile_assembly(scene)
+    built = sum(build_component(element).M.shape[0]
+                for element in scene.elements)
+    assert compiled.diagnostics.n_coordinates == built
+
+
+def test_the_vessel_adds_only_its_five_named_rim_coordinates():
+    scene = vessel_scene()
+    compiled = compile_assembly(scene)
+    built = sum(build_component(element).M.shape[0]
+                for element in scene.elements)
+    assert compiled.diagnostics.n_coordinates == built + 5
 
 
 def test_a_named_boundary_port_moves_the_edge_and_the_modes():
