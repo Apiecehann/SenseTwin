@@ -9,6 +9,7 @@ from scene_records import AFTER, BEFORE, REASON, REPAY, fingerprint
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.bodies import BodyGeometrySpec
 from sensetwin.sensors.audio.pbr_engine.physics.body import (
     compile_body_resonator,
 )
@@ -56,23 +57,24 @@ def test_every_after_entry_is_a_recorded_decision():
         assert REPAY.get(shape) == "S2", shape
 
 
-def test_a_rail_body_bank_is_its_scene_bank():
-    """A whole-resonator family returns the compiled scene unchanged."""
-    geom = RAIL
-    mat = resolve_si_material(geom.material)
+def test_the_rail_family_stays_on_its_coupled_resonator():
+    """A rail slab is carried by rail lines, a baseplate and a bench.
+
+    Those are separate objects, and the assembly layer does not bind objects
+    to each other yet. The scene resolves one free plate on line supports,
+    which cannot carry the bench coordinates the family's resonator couples
+    into the slab. The family therefore keeps its resonator until the
+    coupling is expressible as an assembly.
+    """
+    mat = resolve_si_material(RAIL.material)
     context = BodyContext(
-        geom=geom, mat=mat, points=contact_points(geom, None),
+        geom=RAIL, mat=mat, points=contact_points(RAIL, None),
         resolved_contact=True,
     )
-    compiled = compile_assembly(body_scene.body_spec(context))
-    bank = compile_body_resonator(
-        mat, geom, strike_points=[(0.0, 0.0, 0.0)],
-        resolved_contact=True,
-    )
-    np.testing.assert_array_equal(bank.frequency_hz, compiled.bank.frequency_hz)
-    assert bank.labels == tuple(
-        name.split(":", 1)[1] for name in compiled.bank.labels
-    )
-    np.testing.assert_array_equal(
-        bank.per_event_pickup_gains, compiled.bank.per_event_pickup_gains
-    )
+    rule = body_scene.match_rule(context)
+    assert rule.name == "rail_supported" and rule.name not in body_scene.MIGRATED
+    table = BodyGeometrySpec(mat.name, "flat_table", 34.56, (1.2, .8, .05))
+    coupled = compile_body_resonator(mat, RAIL, table, resolved_contact=True)
+    scene = compile_assembly(body_scene.body_spec(context)).bank
+    assert "rail_bench" in coupled.labels
+    assert len(coupled.labels) > len(scene.labels)

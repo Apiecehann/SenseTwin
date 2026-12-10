@@ -292,16 +292,18 @@ def test_import_breadth_budget():
         # physics: the surface grids, the side/environment vocabulary and the
         # environment each built face states. The bench family reads the
         # label registry, so the loss stage can name the table's rigid modes.
-        # The migrated plate family adds the body compiler's scene source.
-        "render.soft": 61,
+        # The migrated families add the body compiler's scene source and the
+        # scene-to-row bridge the compiler pairs records through.
+        "render.soft": 64,
         "extraction.granular.solver": 40,
         # The plan orchestrator reaches contact law, radiation and assembly
         # steps. The one-assumption migration adds the face value, aperture
         # and body gain modules to that path, the two-sided operator the
         # surface-grid, side/environment and face-environment modules, and
-        # the bench composition the table's mode-label registry. The plate
-        # family adds the scene source the body compiler reads.
-        "physics.impact.plan": 52,
+        # the bench composition the table's mode-label registry. The migrated
+        # families add the scene source the body compiler reads and the
+        # scene-to-row bridge it pairs records through.
+        "physics.impact.plan": 55,
         "evidence.apply": 30,
     }
     observed = {module: _import_breadth(module) for module in budgets}
