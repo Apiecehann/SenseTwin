@@ -133,7 +133,7 @@ def build_solid(spec: ElementSpec) -> ComponentModel:
         aperture = face_aperture(disk_piston(spec.dims_m[0]), rows)
     else:
         aperture = face_aperture(piston(spec.dims_m), rows)
-    return ComponentModel(
+    component = ComponentModel(
         element_id=spec.id,
         kind="solid",
         M=np.eye(count),
@@ -148,3 +148,16 @@ def build_solid(spec: ElementSpec) -> ComponentModel:
         faces=kept_faces,
         modal_mass_kg=tuple(masses[index] for index in order),
     )
+    return _with_rigid_body(spec, component, mat, mass)
+
+
+def _with_rigid_body(spec: ElementSpec, component: ComponentModel, mat,
+                     mass: float) -> ComponentModel:
+    """Add a solid's heave and rock coordinates when its scene asks."""
+    if not spec.rigid_body:
+        return component
+    from .solid_rigid import with_rigid_body
+
+    rigid_mass = spec.rigid_mass_kg or mass
+    return with_rigid_body(component, spec, spec.dims_m, rigid_mass,
+                           math.sqrt(mat.loss_factor_eta))

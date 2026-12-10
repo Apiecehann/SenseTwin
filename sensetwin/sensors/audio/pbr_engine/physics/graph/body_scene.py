@@ -59,6 +59,9 @@ class BodyContext:
     resolved_contact: bool = False
     strike_radii: object = None
     structural_damping_scale: float = 1.0
+    bound: bool = False
+    """The object is a member of a group, so the group's contacts, not its own
+    ground, carry it: a scene states its foot but does not bind it itself."""
 
 
 @dataclass(frozen=True)

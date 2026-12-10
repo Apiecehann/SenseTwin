@@ -198,8 +198,9 @@ AFTER: dict[str, dict] = {
 REASON: dict[str, str] = {
     "fixed_wall": (
         "the wall scene assembles its decay from the element's material loss "
-        "and its face radiation; the legacy resonator normalized the gain "
-        "after adding a foot-transmission term. Frequencies, mass and drive "
+        "and its face radiation; a wall with no stated table has no foot to "
+        "pump, while the legacy resonator normalized the gain after adding a "
+        "foot-transmission term to every wall. Frequencies, mass and drive "
         "match; only the decay differs, by 1.3 percent."
     ),
     "closed_hollow_box": (

@@ -16,7 +16,8 @@ from .drive_calibration import mode_weights, point_coupling, point_maps
 from .model import ComponentModel
 from .spec import ElementSpec
 
-_SUPPORT = {"free": "free", "clamped": "edge_clamped"}
+_SUPPORT = {"free": "free", "clamped": "edge_clamped",
+            "table_resting": "table_resting"}
 _ORDERS = np.arange(2, 7)
 _MIN_ETA = 1.0e-5
 
@@ -32,6 +33,8 @@ def _geometry(mat, spec: ElementSpec) -> tuple[BodyGeometrySpec, float]:
         raise ValueError(
             f"cap {spec.id!r} does not support {spec.boundary!r}"
         )
+    if spec.resting and support == "free":
+        support = "table_resting"
     area = 2.0 * PI * _cap_radius(radius, height) * height
     mass = mat.density_kg_m3 * area * thickness
     geom = BodyGeometrySpec(
@@ -44,7 +47,8 @@ def _geometry(mat, spec: ElementSpec) -> tuple[BodyGeometrySpec, float]:
 def _families(mat, geom: BodyGeometrySpec,
               spec: ElementSpec) -> tuple:
     radius, height, thickness = spec.dims_m
-    ring, axial, ring_mass, normal = _shell_modes(mat, geom, None)
+    ring, axial, ring_mass, normal = _shell_modes(
+        mat, geom, spec.support_material or None)
     breath = (mat.wave_speed_m_s
               / (2.0 * PI * _cap_radius(radius, height)
                  * math.sqrt(1.0 - mat.poisson ** 2)))

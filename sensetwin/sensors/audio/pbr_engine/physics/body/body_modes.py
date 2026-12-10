@@ -25,6 +25,7 @@ from ..modal.plate import (
     _table_modes,
 )
 from ..modal.shell import _shear_patch
+from ..contact import support_compliance
 from .body_modes_shapes import _add_shell
 from .environment import stated_face
 from .graph_source import plate_orders, scene_assembly
@@ -99,10 +100,8 @@ def _add_block(state, add):
         # asperities even when the bench envelope has not been measured.
         footprint = min(state.x, state.y)
         corner_r = math.sqrt(footprint*state.mat.surface_roughness_m)
-        compliance = (1-state.mat.poisson**2)/state.mat.contact_modulus_perp_pa
-        if state.support_table:
-            bench = state.table_mat
-            compliance += (1-bench.poisson**2)/(bench.contact_modulus_perp_pa or bench.contact_modulus_pa)
+        compliance = support_compliance(
+            state.mat, state.geom.face_indentation, state.table_mat)
         kh = 4*math.sqrt(corner_r)/(3*compliance)
         stiffness = 4*1.5*kh**(2/3)*(state.body_mass*9.81/4)**(1/3)
         state.heave = math.sqrt(stiffness/state.body_mass)/(2*PI)

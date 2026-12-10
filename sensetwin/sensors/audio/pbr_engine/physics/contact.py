@@ -14,6 +14,23 @@ from ..core.contact_law import (
 )
 
 
+def support_compliance(mat, face_indentation: bool, support_mat=None) -> float:
+    """Series compliance of a body resting on a support surface.
+
+    The body contributes its own contact modulus, transverse when its face
+    indents, and the support contributes its bending-free indentation
+    modulus when the scene states one.
+    """
+    own = (1 - mat.poisson**2) / (
+        mat.contact_modulus_perp_pa if face_indentation
+        else mat.contact_modulus_pa)
+    if support_mat is None:
+        return own
+    return own + (1 - support_mat.poisson**2) / (
+        support_mat.contact_modulus_perp_pa
+        or support_mat.contact_modulus_pa)
+
+
 def compute_two_body_contact_law(mat_a, mat_b, geom_a, geom_b, v_impact_m_s,
                                  m_eff_kg, contact_kd=None,
                                  local_flex_compliance_m_n=0.0, *,

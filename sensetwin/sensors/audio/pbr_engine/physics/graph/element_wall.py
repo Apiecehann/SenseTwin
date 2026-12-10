@@ -11,6 +11,7 @@ from ..bodies import BodyGeometrySpec
 from ..modal.rail import (
     _wall_aperture,
     _wall_basis,
+    _wall_foot_transmission,
     _wall_modes,
     _wall_stiffness,
 )
@@ -48,12 +49,29 @@ def _radiation(frequencies: np.ndarray, area: float) -> np.ndarray:
     return AIR_IMPEDANCE * area * sigma
 
 
+def _foot_loss(spec: ElementSpec, frequencies: np.ndarray,
+               height: float, dz_bend: float,
+               areal_mass: float) -> np.ndarray:
+    """Loss the table absorbs through the rotational impedance at the foot.
+
+    A clamped foot has no junction translation, so the wall pumps the table
+    by its rotation. The scene states the table's bending stiffness and
+    areal mass; the transmission is the calibrated line-impedance result.
+    """
+    omega = 2.0 * PI * frequencies
+    transmission, k_wall = _wall_foot_transmission(
+        spec.support_bending_n_m, spec.support_areal_mass_kg_m2,
+        omega, dz_bend, areal_mass)
+    # Diffuse incident flux c_group*E/pi across the bottom edge.
+    return 2.0 * transmission / (PI * k_wall * height)
+
+
 def build_wall(spec: ElementSpec) -> ComponentModel:
     """Compile an upright panel clamped along its foot."""
     mat = resolve_si_material(spec.material)
     geom = _geometry(mat, spec)
     basis = _wall_basis(geom)
-    stiffness, inertia, _, _ = _wall_stiffness(mat, geom, basis)
+    stiffness, inertia, dz_bend, _ = _wall_stiffness(mat, geom, basis)
     frequencies, modes = _wall_modes(stiffness, inertia, basis.order)
     positions = (
         np.asarray([port.position for port in spec.ports])
@@ -68,6 +86,10 @@ def build_wall(spec: ElementSpec) -> ComponentModel:
     damping = (mat.loss_factor_eta
                * (np.maximum(frequencies, 1.0) / 250.0)
                ** mat.eta_freq_exp)
+    if spec.support_bending_n_m is not None:
+        damping = damping + _foot_loss(
+            spec, frequencies, geom.dims_m[1], dz_bend,
+            geom.mass_kg / geom.area_m2)
     maps = {
         port_id: mapping[order]
         for port_id, mapping in _port_maps(

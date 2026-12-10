@@ -14,6 +14,10 @@ def relabel(rule_name: str, label: str) -> str:
     """The body family label a scene coordinate belongs to."""
     if label.startswith("plate_") and rule_name in {"flat_plate", "table"}:
         return "plate"
+    if rule_name == "solid_block" and label.startswith("block_"):
+        if label == "block_heave":
+            return "support_heave"
+        return "support_rock"
     if rule_name == "open_cyl_vessel":
         if label.startswith("floor_axisymmetric"):
             return "floor"

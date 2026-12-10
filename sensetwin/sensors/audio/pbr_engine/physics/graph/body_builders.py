@@ -116,11 +116,23 @@ def _drive_mass(context: BodyContext) -> float:
 
 
 def build_block(context: BodyContext) -> AssemblySpec:
+    """A block that states its indenting face and its rest states its foot.
+
+    A member of a group is compiled on its own: the group's contact carries
+    it, so the block does not bind four feet to the ground itself.
+    """
+    resting = (not context.bound
+               and context.geom.face_indentation
+               and context.geom.support_boundary == "table_resting")
     return solid_block_scene(
         material=context.mat,
         dims_m=context.geom.dims_m,
         points=context.points,
         local_mass_kg=_drive_mass(context),
+        resting=resting,
+        table_material=(_material_name(context.support_table)
+                        if resting else ""),
+        body_mass_kg=context.geom.mass_kg,
     )
 
 
@@ -199,29 +211,61 @@ def build_vessel(context: BodyContext) -> AssemblySpec:
     )
 
 
+def _material_name(table) -> str:
+    """The table material a resting scene states, when it rests on one."""
+    if table is None:
+        return ""
+    prior = getattr(table, "material_prior", None)
+    return prior.name if prior is not None else table.material
+
+
+def _bowl_boundary(context: BodyContext) -> str:
+    """The lip condition a bowl's own scene states.
+
+    A bowl that is a member of a group is compiled alone: the group's
+    contact binds it, so its own scene stays a free lip.
+    """
+    if context.bound:
+        return "free"
+    boundary = context.geom.support_boundary
+    if boundary == "edge_clamped":
+        return "clamped"
+    if boundary == "table_resting":
+        return "table_resting"
+    return "free"
+
+
 def build_bowl(context: BodyContext) -> AssemblySpec:
     radius, height, gauge = context.geom.dims_m
-    clamped = context.geom.support_boundary == "edge_clamped"
+    boundary = _bowl_boundary(context)
     return bowl_scene(
         material=context.mat,
         radius_m=radius,
         height_m=height,
         thickness_m=gauge,
-        boundary="clamped" if clamped else "free",
+        boundary=boundary,
         points=context.points,
         local_mass_kg=_drive_mass(context),
         resolved_contact=context.resolved_contact,
+        support_material=(_material_name(context.support_table)
+                          if boundary == "table_resting" else ""),
     )
 
 
 def build_wall(context: BodyContext) -> AssemblySpec:
     width, height, thickness = context.geom.dims_m
+    table = context.support_table
     return wall_scene(
         material=context.mat,
         width_m=width,
         height_m=height,
         thickness_m=thickness,
         points=context.points,
+        support_material=_material_name(table),
+        support_thickness_m=None if table is None else (
+            table.wall_thickness_m or table.dims_m[2]),
+        support_areal_mass_kg_m2=None if table is None else (
+            table.mass_kg / table.area_m2),
     )
 
 

@@ -83,7 +83,7 @@ The first of those movements is recorded in `tests/sensors/pbr_engine/stage2_mov
 | `wood_strong` | −4.6 | −5.8 | 1834 | the same binding; the block's high band gives level to the bench's low band |
 | `mat` | +0.04 | +0.08 | 207 | the pad's scene drive differs from the body calibration by 0.2%, and its bench is a coupled member rather than rows |
 
-The six expected failures of the stage-1 baseline are settled here: the four `strict=True` entries — block rocking, bowl foot, wall foot and the vessel ring — become passing tests when the group layer binds them, and the two golden debts are either repaid or carried into v5 as an explained movement. None of them may be deleted to make the suite green.
+The six expected failures of the stage-1 baseline are settled here: block rocking, bowl foot and wall foot are now stated by their own scenes (a resting block's four foot supports, a resting cap's foot, a stated table's foot transmission into the wall), the vessel ring stays an expected failure until its table contact lets the floor edge move, and the two golden debts are either repaid or carried into v5 as an explained movement. None of them may be deleted to make the suite green.
 
 | Canary | Peak dB | RMS dB | Centroid Hz | Reason |
 |---|---|---|---|---|
@@ -92,7 +92,7 @@ The six expected failures of the stage-1 baseline are settled here: the four `st
 
 The box's move is the one debt that is larger on one strike than the other, and the asymmetry is the point: a centre tap drives the top panel, which the scene states in full, while a rim tap is carried by the frame the scene does not bind. The reality envelope's `max_abs_db` therefore reaches 16 dB; it still catches a runaway model, and the entry is repaid when the panels can be joined to the frame.
 
-A deviation is only allowed for a missing binding between objects: a body on a bench, a bowl on a table, a wall's foot in a table, a box's panels to its frame. A family whose scene simply lacks one of its own inputs does not move; the rail plate and the open vessel are the cases, and `test_scene_migration.py` states that boundary.
+A deviation is only allowed for a missing binding between objects: a box's panels to its frame, or an object the scene cannot compose with another. A family whose scene simply lacks one of its own inputs does not move; the rail plate and the open vessel are the cases, and `test_scene_migration.py` states that boundary.
 
 The first two migrated scenes are `flat_plate_scene` and `flat_table_scene`. Their tests keep the mass-normalized graph bank's frequencies and port normalization equal to the legacy bank, but the gain, RT60 and rendered-pressure comparisons against the legacy real bank are retired: a plate element now carries a coherent Rayleigh gain (see [complex radiation](physics/radiation.md)), which is a different radiation model from the legacy `sqrt(Z0 R/4π)` amplitude. The new gain is checked against the aperture itself, opposite-sign cancellation, the even-mode low-frequency limit and the complex readout. Both scene families cover steel and wood and all four legacy support boundaries. A scene profile no longer normalizes pressure at all: it sets boundary loss and port coupling, `test_graph_plate_scene.py` pins the bank's loss factor to that structural part plus the aperture's radiated share, and the legacy `pressure_norm` branch is gone.
 

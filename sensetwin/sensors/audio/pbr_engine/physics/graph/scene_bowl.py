@@ -30,20 +30,23 @@ def bowl_scene(material: str = "ceramic",
                ),
                max_modes: int = 12,
                local_mass_kg: float | None = None,
-               resolved_contact: bool = False) -> AssemblySpec:
+               resolved_contact: bool = False,
+               support_material: str = "") -> AssemblySpec:
     """A thin-walled bowl expressed as one spherical-cap shell.
 
     The point positions are in bowl coordinates: the lip is at
     ``z = height_m`` and the pole at ``z = 0``. A free cap keeps the
-    legacy free-lip model; ``clamped`` imposes a node at the lip. A bowl
-    resting on a table is the free cap plus a ``support`` junction at
-    the foot, not a separate boundary.
+    legacy free-lip model; ``clamped`` imposes a node at the lip. A cap
+    whose scene says it rests is the free lip plus the foot the resting
+    base forms, and ``support_material`` is the table that foot stands on.
 
     The cap states the shell family's point drive: the circumferential
     coherence of each ring family, half of it on the axial family, and the
     gauge share of the axisymmetric breath.
     """
     mat = resolve_si_material(material)
+    if boundary not in {"free", "clamped", "table_resting"}:
+        raise ValueError(f"Bowl boundary {boundary!r} is not supported")
     mass = _cap_mass(mat, radius_m, height_m, thickness_m)
     ports = tuple(
         PortSpec(f"p{index}", "point", position=point)
@@ -59,17 +62,20 @@ def bowl_scene(material: str = "ceramic",
         resolved_contact=resolved_contact,
         axisymmetric_weight=thickness_m / radius_m,
     )
+    resting = boundary == "table_resting"
     element = ElementSpec(
         "bowl", "cap", material,
         (radius_m, height_m, thickness_m),
-        boundary=boundary, thickness_m=thickness_m,
+        boundary="clamped" if boundary == "clamped" else "free",
+        thickness_m=thickness_m, resting=resting,
+        support_material=support_material,
         ports=ports, max_modes=max_modes, drive=drive,
     )
     contact_ports = tuple(
         f"bowl.p{index}" for index in range(len(points))
     )
-    # The lip is what another object can rest against. The foot is not a
-    # declared port yet: a resting bowl's contact is the stage that adds it.
+    # The lip is what another object can rest against. A bowl that rests on
+    # a table states that foot through its own shell model, not as a port.
     return AssemblySpec(
         (element,), (), contact_ports=contact_ports,
         support_ports=contact_ports + ("bowl.rim",),

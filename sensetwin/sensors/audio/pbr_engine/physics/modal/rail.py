@@ -144,19 +144,29 @@ def _wall_aperture(geom, basis, hz, modes, points):
     return drive, gain, k
 
 
+def _wall_foot_transmission(d_table, table_areal_mass, omega, dz_bend,
+                            areal_mass):
+    """Power transmission through the rotational line impedance at the foot.
+
+    ``d_table`` is the table's bending stiffness per unit width and
+    ``table_areal_mass`` its mass per unit area. Rotational line impedance
+    at zero junction translation is (1+i)*D*k/omega; both sides of the
+    bench absorb work at the same angular velocity, and the evanescent wave
+    at each root gives 2*R1*R2/(R1+R2)^2.
+    """
+    k_wall = (areal_mass*omega**2/dz_bend)**.25
+    k_table = (table_areal_mass*omega**2/d_table)**.25
+    r_wall, r_table = dz_bend*k_wall, 2*d_table*k_table
+    return 2*r_wall*r_table/(r_wall+r_table)**2, k_wall
+
+
 def _wall_table_transmission(table, omega, dz_bend, areal_mass):
-    """Power transmission through the rotational line impedance at the foot."""
-    # Rotational line impedance at zero junction translation is
-    # (1+i)*D*k/omega. Both sides of the bench absorb work at the same
-    # angular velocity. Including the evanescent wave at each root gives
-    # power transmission 2*R1*R2/(R1+R2)^2.
+    """The same transmission, from the bench description it states."""
     bench = _body_material(table)
     h = table.wall_thickness_m or table.dims_m[2]
     d_table = bench.density_kg_m3*h*_plate_scale(bench, h)**2
-    k_wall = (areal_mass*omega**2/dz_bend)**.25
-    k_table = (table.mass_kg/table.area_m2*omega**2/d_table)**.25
-    r_wall, r_table = dz_bend*k_wall, 2*d_table*k_table
-    return 2*r_wall*r_table/(r_wall+r_table)**2, k_wall
+    return _wall_foot_transmission(
+        d_table, table.mass_kg/table.area_m2, omega, dz_bend, areal_mass)
 
 
 def _wall_loss(mat, geom, table, hz, gain, k, areal_mass, dz_bend):

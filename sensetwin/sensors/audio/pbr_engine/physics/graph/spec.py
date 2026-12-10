@@ -38,6 +38,9 @@ class PortSpec:
     samples: int = 8
     direction: tuple[float, float, float] = (1.0, 0.0, 0.0)
     length_m: float | None = None
+    footing: bool = False
+    """A support-only port: it carries the body's rigid footing, not its bulk
+    motion, because the family's own support rows are a lumped foundation."""
 
 
 @dataclass(frozen=True)
@@ -65,6 +68,11 @@ class ElementSpec:
     face_normal: tuple[float, float, float] = (0.0, 0.0, 1.0)
     environment: str = ""
     rigid_body: bool = False
+    rigid_mass_kg: float | None = None
+    resting: bool = False
+    support_material: str = ""
+    support_bending_n_m: float | None = None
+    support_areal_mass_kg_m2: float | None = None
 
 
 @dataclass(frozen=True)

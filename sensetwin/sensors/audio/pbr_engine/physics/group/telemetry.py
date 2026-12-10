@@ -101,6 +101,7 @@ def _context(geom, mat, other, other_mat, table, points, contact_radius_m):
         points=body_scene.contact_points(geom, points),
         support_table=table, contact_load=(other, other_mat),
         resolved_contact=contact_radius_m is not None,
+        bound=True,
     )
 
 

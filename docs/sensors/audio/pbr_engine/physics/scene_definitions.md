@@ -31,7 +31,7 @@ Every template states its support ports: the places where another object may mee
 | template | support ports | what they are |
 |---|---|---|
 | vessel | `floor.ring`, `wall.top` | the rim it stands on and the lip a nested object rests against |
-| bowl | `bowl.rim` | the lip, which carries; the resting foot arrives with the contact that builds it |
+| bowl | `bowl.rim` | the lip, which carries; a resting bowl states its foot through the cap's resting boundary, not as a port |
 | rail slab | its two `line` ports and its points | the lines carry the slab, and a point is where it can still be met |
 
 The box states the points on its top panel, so something can rest on the box; its underside binding arrives with the frame that binds its panels. A scene that declares no support port cannot be bound at all, which is why the field is stated rather than inferred from the contact ports.
@@ -132,7 +132,7 @@ The scene is graph-native: it does not include the baseplate or the bench, which
 
 ## Thin bowl
 
-`bowl_scene` builds one `cap` element: a spherical-cap shell. Its least audible modes are the lip ring family, the axial family and the lowest axisymmetric cap mode. The cap surface area follows from the lip radius and the depth, so a shallow dish and a deep bowl are the same element with different dimensions. The lip is free or clamped; a bowl resting on a table is the free cap plus a `support` junction at the foot.
+`bowl_scene` builds one `cap` element: a spherical-cap shell. Its least audible modes are the lip ring family, the axial family and the lowest axisymmetric cap mode. The cap surface area follows from the lip radius and the depth, so a shallow dish and a deep bowl are the same element with different dimensions. The lip is free or clamped; a bowl resting on a table states a resting boundary and the material of the table it stands on, and the shell kernel adds that foot's indentation and Hertz stiffnesses in series.
 
 ```mermaid
 flowchart LR
@@ -140,7 +140,7 @@ flowchart LR
   BOWL -.->|"ring"| RIM["rim / support"]
 ```
 
-The cap reuses the shell ring/axial kernel and adds the axisymmetric cap frequency from the meridional curvature. Its ports state the shell family's point drive, so the legacy pickup is reproduced while the ceramic joint loss of `thin_bowl_shell` is not; the family has moved anyway, because the scene reproduces the family's bank for a free or clamped lip and its deviation is confined to the resting foot. A bowl resting on a table is held by a local contact that stiffens the shell, and the free cap cannot express it: with the foot dropped, a resting bowl's own ring sits at the free-lip frequency, which a contact group repays. The legacy `thin_bowl_shell` shape and the cap element must name that shape to call the shared shell kernel.
+The cap reuses the shell ring/axial kernel and adds the axisymmetric cap frequency from the meridional curvature. Its ports state the shell family's point drive, so the legacy pickup is reproduced while the ceramic joint loss of `thin_bowl_shell` is not. A bowl resting on a table is held by a local foot contact that stiffens the shell: the cap's resting boundary states that foot and the table it stands on, so the ring family is stiffened between the free lip and a clamped edge, and a softer table leaves it nearer the free frequency. The legacy `thin_bowl_shell` shape and the cap element must name that shape to call the shared shell kernel.
 
 ## Solid block and sphere
 
@@ -152,7 +152,7 @@ flowchart LR
   SOLID -.->|"point / area"| CONTACT["contact port"]
 ```
 
-The solid element is a lumped reduced model of the bulk modes: the block resolves no nodal shape of its own, so the scene states the family's point drive instead — the face value at the port, weighted by the block's Weyl taper and transit band or the sphere's `1/order` rule and referred to the body's local mass. Both families have moved: the scene reproduces their banks because that drive is the pickup the resonator applied, which is a drive calibration and not a frequency one. A block resting on a table is the free block plus `support` junctions at its feet, not a separate shape, so the block's own heave and rock rows are gone until a contact group rebuilds them.
+The solid element is a lumped reduced model of the bulk modes: the block resolves no nodal shape of its own, so the scene states the family's point drive instead — the face value at the port, weighted by the block's Weyl taper and transit band or the sphere's `1/order` rule and referred to the body's local mass. Both families have moved: the scene reproduces their banks because that drive is the pickup the resonator applied, which is a drive calibration and not a frequency one. A block whose description says its face indents and that it rests on a table states four foot points at its footprint corners, each bound by the Hertz profile its quarter-weight pre-loads, and enables the element's heave and two rocks; the family's own rows then price those modes at the legacy stiffness. A block that is only a member of a group leaves its foot to the group's contact, so the group composes the member alone.
 
 ## Wire rack and cylinder
 
@@ -216,7 +216,7 @@ flowchart LR
   WALL["wall<br/>clamped-free Mindlin"] -->|"point"| STRIKE["strike port"]
 ```
 
-The family has moved, and its bank's decay is the one deviation the ledger records: the wall scene assembles decay from the element's loss and its face radiation, while the resonator normalised the gain after adding a foot-transmission term. That term is a wall standing on a table pumping the table at its foot, which is a binding, so the decay difference is debt until a contact group carries it.
+The wall's bank matches the legacy wall's frequencies and point drives; its radiation is the graph's physical face radiation rather than the legacy Rayleigh aperture with its quadrature phase. A wall that stands on a stated table also carries the table's foot transmission: the clamped foot has no junction translation, so it pumps the table by its rotation, and the scene states the table's bending stiffness and areal mass for the calibrated line impedance. The remaining difference from the legacy resonator is the gain normalization it applied, which the graph applies through the physical aperture instead.
 
 ## One shape bucket, one scene
 
@@ -276,10 +276,12 @@ canaries are the audible check: a canary that moves needs a debt entry, and it
 may only move for the reason below.
 
 A deviation is allowed when the scene cannot yet express one of the family's
-inputs, and only that kind of deviation: a body on a bench, a bowl on a table,
-a wall pumping its foot into a table, a box whose panels are bound to its frame.
-Those are bindings between objects, and the assembly layer binds nothing yet.
-Such a deviation is recorded as debt against `golden_v4` with its measured move
+inputs, and only that kind of deviation: a box whose panels are bound to its
+frame, or an object that must be bound to another object the scene cannot
+compose. A bowl on a table, a wall pumping its foot into a table and a
+resting block's heave and rock are no longer such deviations: their scenes
+state the foot, the table or the resting boundary themselves. A remaining
+deviation is recorded as debt against `golden_v4` with its measured move
 and the stage that repays it, never as a new baseline, and the property it
 removes is an expected failure rather than a deleted test.
 
@@ -289,11 +291,11 @@ removes is an expected failure rather than a deleted test.
 | tabletop | `table` | yes | none |
 | porous pad | `porous` | yes | none |
 | backed rubber | `backed_rubber` | yes | none |
-| block, sphere | `solid_block`, `solid_sphere` | yes | the block's support heave and rock are contact groups |
+| block, sphere | `solid_block`, `solid_sphere` | yes | none; a resting indenting block states its own four feet and their heave and rocks |
 | wire rack, cylinder | `wire_rack`, `solid_cylinder` | yes | none |
 | stair tread | `stair_tread` | yes | none |
-| thin bowl | `thin_bowl_shell` | yes | the resting foot's contact stiffening |
-| fixed wall | `fixed_wall` | yes | the foot's transmission into the table |
+| thin bowl | `thin_bowl_shell` | yes | none; a resting cap states its foot and the table it stands on |
+| fixed wall | `fixed_wall` | yes | none; a wall on a stated table carries that table's foot transmission |
 | rail plate | `rail_supported` | no | rail lines, baseplate and bench are three coupled objects |
 | open vessel | `open_cyl_vessel` | no | the floor rim stands in for the table contact (pins the wall's bottom ring); the wall-junction row is not support-dependent |
 | closed box | `closed_hollow_box` | yes | the panels are not bound to the frame, so a rim strike is 12.7 dB quieter |

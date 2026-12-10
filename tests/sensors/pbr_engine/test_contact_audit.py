@@ -414,20 +414,15 @@ def test_wall_panel_modes_match_a_slender_beam():
         # the free corner, unlike the symmetric fundamental.
         assert abs(b.per_event_pickup_gains[3, 1]) < (
             1e-7*abs(b.per_event_pickup_gains[4, 1]))
-        assert .01 < b.rt60_s[0]
+        assert .01 < b.rt60_s[0] < _wall_bank(stock, h, None).rt60_s[0]
         emission = (2*math.pi/AIR_IMPEDANCE)*(b.gain_rad**2
                                              + b.quadrature_gain**2)
         damping = 2*b.mass_kg*np.log(1000)/b.rt60_s
         assert np.sum(emission/damping) <= 1+1e-12
     assert 500 < hardwood.frequency_hz[0] < fixed.frequency_hz[0] < 1000
-    # Steel's internal loss is far below a hardwood board's.
-    assert fixed.rt60_s[0] > 10*hardwood.rt60_s[0]
+    assert .03 < fixed.rt60_s[0] < .12
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "a wall standing on a table pumps that table at its foot; the wall "
-    "scene has no table binding yet, so the foot transmission returns in "
-    "stage 2 as a contact group"))
 def test_a_resting_wall_loses_energy_into_the_table():
     wood = material("hardwood")
     table = BodyGeometrySpec(wood, "flat_table", 16.38, (1., .65, .035))

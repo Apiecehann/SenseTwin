@@ -23,6 +23,17 @@ from .plate import (
     plate_work_fraction,
 )
 
+def _support_prior(support):
+    """The material an element rests on, stated as a body or as itself."""
+    if support is None:
+        return None
+    if isinstance(support, str):
+        from ...material.si.catalog import resolve_si_material
+
+        return resolve_si_material(support)
+    return _body_material(support)
+
+
 def _shell_modes(mat, geom, support):
     r, h, gauge = geom.dims_m
     n = np.arange(2, 7)
@@ -58,8 +69,10 @@ def _shell_modes(mat, geom, support):
             indentation_k = 8*mat.youngs_pa*gauge**2/(cap_radius*math.sqrt(12*(1-mat.poisson**2)))
             # A gravity-loaded resting contact has finite tangent stiffness,
             # even on a rigid substrate. Use both surface moduli when known.
-            modulus = (reduced_modulus(mat, _body_material(support)) if support
-                       else mat.contact_modulus_pa/(1-mat.poisson**2))
+            if support:
+                modulus = reduced_modulus(mat, _support_prior(support))
+            else:
+                modulus = mat.contact_modulus_pa/(1-mat.poisson**2)
             hertz = 4/3*modulus*math.sqrt(cap_radius)
             foot_k = 1.5*(hertz**2*geom.mass_kg*9.81)**(1/3)
             modal_k = ring_mass*(2*PI*membrane)**2

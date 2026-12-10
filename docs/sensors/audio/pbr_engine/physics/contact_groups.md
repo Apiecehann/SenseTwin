@@ -44,6 +44,8 @@ A scene states its support ports in its own frame: the places where another obje
 
 Inside a group, a member's own supports stay supports, a sustained contact between two members becomes a `contact` junction linearized at the pre-solved load, and a member resting on a body that is only a kinematic obstacle becomes a `support` junction with the same contact profile. One group produces one assembly, one bank, and one entry in the spec-keyed cache. Time is not part of that key: the members, their poses, the contact set and the solved pre-loads decide it, so an interval that keeps its contact set compiles once and the number of eigensolves is bounded by the number of distinct contact sets rather than by the number of events.
 
+A degenerate single-object group keeps the support its own scene states. A block's four corner feet are `support` junctions with the same contact profile, each pre-loaded with its quarter of the weight. A cap keeps the indentation and Hertz foot its resting boundary already expresses in the shell kernel, because that foot is a boundary condition of the shell, not a port another object meets; the scene states the table it stands on and the kernel adds the two stiffnesses in series. A scene that is only a member of a group composes the object alone and leaves the foot to the group's contact.
+
 ## The record states which contact it is
 
 A contact record declares its kind, and the constructor checks the kind against the payload. Nothing is inferred from a force, a duration or an amplitude, so no threshold can silently reclassify a contact.

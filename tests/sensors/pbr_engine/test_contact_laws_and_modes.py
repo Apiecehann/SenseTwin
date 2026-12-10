@@ -262,24 +262,31 @@ def _rocking_block():
         support_boundary="table_resting", face_indentation=True)
 
 
-def test_the_block_has_no_support_rows_yet():
-    """Stage 1 drops the block's support heave and rock rows."""
+def test_the_support_boundary_states_the_block_rows():
+    """The support rows follow the boundary a block rests on, not its shape."""
     wood, blk = _rocking_block()
-    bank = compile_body_resonator(wood, blk)
-    assert not {"support_heave", "support_rock"} & set(bank.labels)
+    free = compile_body_resonator(
+        wood, replace(blk, support_boundary="free"))
+    assert not {"support_heave", "support_rock"} & set(free.labels)
+    resting = compile_body_resonator(wood, blk)
+    assert {"support_heave", "support_rock"} <= set(resting.labels)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "a block rocking on its support is a contact group: stage 1 drops the "
-    "support heave and rock rows and stage 2 rebuilds them from the contact "
-    "geometry, which is also what makes an antisymmetric strike pair flip "
-    "the rocking gain"))
 def test_antisymmetric_strikes_flip_rocking_gain():
     wood, blk = _rocking_block()
     bk_rock = compile_body_resonator(
         wood, blk, strike_points=[(0.03, 0.0, 0.0), (-0.03, 0.0, 0.0)])
-    i_rock = bk_rock.labels.index("support_rock")
-    assert bk_rock.per_event_pickup_gains[0, i_rock] == pytest.approx(-bk_rock.per_event_pickup_gains[1, i_rock])
+    gains = bk_rock.per_event_pickup_gains
+    rocks = [index for index, label in enumerate(bk_rock.labels)
+             if label == "support_rock"]
+    assert rocks, "a resting block states its rocking rows"
+    # The strikes rock the block about one horizontal axis. The other rock
+    # row has no moment arm for them, so its pickup is zero and a flip there
+    # would pass without any physics: read the row the strikes actually
+    # drive, and say so.
+    index = max(rocks, key=lambda row: abs(gains[0, row]))
+    assert abs(gains[0, index]) > 0.0
+    assert gains[0, index] == pytest.approx(-gains[1, index])
 
 
 def test_centered_floor_strike_has_no_shell_gain():

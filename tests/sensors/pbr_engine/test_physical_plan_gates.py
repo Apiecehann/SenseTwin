@@ -378,10 +378,6 @@ def test_support_boundary_sets_shell_ring(renderer):
     assert np.all(free < clamped)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "a bowl resting on a table is held by a local foot contact; the bowl "
-    "scene has no foot junction yet, so the resting stiffening returns in "
-    "stage 2 as a contact group"))
 def test_a_resting_bowl_stiffens_its_foot(renderer):
     obs = canary_observations()["nest"]
     _, _, table = renderer._contact_geometry(obs)
