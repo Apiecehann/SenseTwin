@@ -13,6 +13,7 @@ from ...context import SceneFinished
 from ...dsp import _causal_hold_to_48k
 from ....core.contact_record import ContactRecord
 from ....core.observation import DiscreteStrikeEvent
+from .loads import read_load_holds
 
 
 def _stage_event_packets(ctx):
@@ -36,9 +37,9 @@ def _parse_event_packet(ctx, event):
     dx_rel, dy_rel, r_xy, dz_rel, step_index = offset
     if event_kd is None and step_index is not None:
         event_kd = _tread_contact_kd(ctx, step_index)
-    load_rec, intervals = _event_load_intervals(ctx, event)
+    load_rec, holds = read_load_holds(ctx, event)
     summary = load_rec[:3] if load_rec and load_rec[3] <= ctx.te else ()
-    contact = ContactRecord.measured(ctx.te, summary, tuple(intervals))
+    contact = ContactRecord.measured(ctx.te, summary, holds)
     ctx.parsed_events.append(
         DiscreteStrikeEvent(
             time_s=ctx.te,
@@ -156,39 +157,6 @@ def _apply_rail_punch(ctx, rel, quat, frame):
     roughness = secondary.surface_roughness_m
     tilt = face[:2] * ctx.radius / max(roughness, 1e-12)
     rel[:2] += ctx.radius * tilt / (3.0 + np.linalg.norm(tilt))
-
-
-def _event_load_intervals(ctx, event):
-    """Read the measured load packet and its causal hold intervals."""
-    ctx.intervals = []
-    index = event.get("bin_120hz")
-    load_rec = None
-    if index is None or index not in ctx.loads or index in ctx.claimed_bins:
-        return load_rec, ctx.intervals
-    load_rec = ctx.loads[index]
-    seat_compliance = 0.0
-    cur_idx = index
-    while _is_load_bin(ctx, cur_idx):
-        ctx.impulse, duration, peak, ctx.stamp, ctx.depth = ctx.loads[cur_idx]
-        ctx.claimed_bins.add(cur_idx)
-        if ctx.depth > 0.0 and ctx.impulse > 0.0:
-            seat_compliance = ctx.depth * duration / ctx.impulse
-        # Intersect measured interval with [te, stamp + duration] so end time never shifts forward.
-        end_t = ctx.stamp + duration
-        rel_start = max(0.0, ctx.stamp - ctx.te)
-        eff_dur = max(0.0, end_t - max(ctx.stamp, ctx.te))
-        if eff_dur > 0.0:
-            force = ctx.impulse / duration
-            ctx.intervals.append((rel_start, eff_dur, force, seat_compliance))
-        cur_idx += 1
-    return load_rec, ctx.intervals
-
-
-def _is_load_bin(ctx, cur_idx):
-    """Check whether a load bin is available and not already consumed."""
-    if cur_idx not in ctx.loads or cur_idx in ctx.claimed_bins:
-        return False
-    return not ctx.intervals or cur_idx not in ctx.event_bins
 
 
 def _finish_event_scene(ctx):

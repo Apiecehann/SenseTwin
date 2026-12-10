@@ -51,15 +51,15 @@ def test_a_telemetry_contact_projects_its_measured_load():
     assert record.is_measured
 
 
-def test_an_unmeasured_contact_still_carries_its_intervals():
-    record = ContactRecord(time_s=0.5, intervals=_INTERVALS)
+def test_a_hold_still_carries_its_intervals():
+    record = ContactRecord(time_s=0.5, intervals=_INTERVALS, kind="hold")
     assert record.measured_load is None
     assert record.load_intervals == _INTERVALS
     assert not record.is_measured
 
 
 def test_the_intervals_are_typed_and_ordered():
-    record = ContactRecord(time_s=0.5, intervals=_INTERVALS)
+    record = ContactRecord(time_s=0.5, intervals=_INTERVALS, kind="hold")
     assert isinstance(record.intervals[0], LoadInterval)
     assert record.intervals[1].start_s == pytest.approx(0.00417)
 
@@ -81,12 +81,13 @@ def test_a_direction_without_a_port_is_rejected():
 
 def test_load_intervals_out_of_order_are_rejected():
     with pytest.raises(ContactRecordError):
-        ContactRecord(time_s=0.5, intervals=_INTERVALS[::-1])
+        ContactRecord(time_s=0.5, intervals=_INTERVALS[::-1], kind="hold")
 
 
 def test_a_negative_interval_is_rejected():
     with pytest.raises(ContactRecordError):
-        ContactRecord(time_s=0.5, intervals=((-0.001, 0.002, 1.0, 0.0),))
+        ContactRecord(time_s=0.5, intervals=((-0.001, 0.002, 1.0, 0.0),),
+                      kind="hold")
 
 
 def test_a_negative_time_is_rejected():

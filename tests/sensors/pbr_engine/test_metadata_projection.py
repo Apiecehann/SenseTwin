@@ -376,12 +376,11 @@ def _single_tap_hit(renderer):
         fixture_offset_m=(0., .1), reduced_contact_radius_m=.018)
     event = replace(
         obs.events[0], time_s=.02,
-        contact=ContactRecord(
-            time_s=.02, impulse_ns=.06836, duration_s=.0035,
-            peak_force_n=37.25,
-            intervals=((0., .0035, 19.53, 2.45e-6),
-                       (.00417, .005, 14.14, 2.45e-6),
-                       (.01250, .0005, 16.14, 2.45e-6))))
+        contact=ContactRecord.measured(
+            .02, (.06836, .0035, 37.25),
+            (ContactRecord.sustained(.02, .0035, 19.53, 2.45e-6),
+             ContactRecord.sustained(.02417, .005, 14.14, 2.45e-6),
+             ContactRecord.sustained(.03250, .0005, 16.14, 2.45e-6))))
     obs = replace(obs, primary_material="aluminum",
                   secondary_material="hardwood", events=[event])
     y, _ = renderer.render_mono_48k(obs)
