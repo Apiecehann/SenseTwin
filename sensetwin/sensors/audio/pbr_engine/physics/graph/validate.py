@@ -21,9 +21,15 @@ def _unique_ids(items, label: str) -> None:
 
 
 def _contact_refs(spec: AssemblySpec, refs: dict[str, str]) -> None:
+    _unique_contact_refs(spec)
     for ref in spec.contact_ports:
         if ref not in refs:
             raise AssemblySpecError(f"Unknown contact port {ref!r}")
+
+
+def _unique_contact_refs(spec: AssemblySpec) -> None:
+    if len(set(spec.contact_ports)) != len(spec.contact_ports):
+        raise AssemblySpecError("Contact port references must be unique")
 
 
 def _validate_elements(spec: AssemblySpec) -> None:

@@ -43,7 +43,8 @@ def test_two_different_blocks_on_one_bench_are_one_group():
             points=((0.0, 0.0, 0.0), (0.1, 0.0, 0.0)))),
         cases.member("A", cases.block_scene(dims=(0.08, 0.06, 0.03))),
         cases.member("B", cases.block_scene(
-            dims=(0.12, 0.09, 0.05), material="glass")),
+            dims=(0.12, 0.09, 0.05), material="glass"),
+            position=(0.1, 0.0, 0.0)),
     )
     plan = compile_group_plan(objects, cases.bench_holds())
     assert [item.group.id for item in plan.groups] == ["A+B+bench"]
@@ -173,6 +174,18 @@ def test_a_contact_with_no_stated_radius_is_rejected():
             (bench, block),
             (cases.hold("bench.plate.p0", "A.plate.p0"),),
         )
+
+
+def test_abstract_bindings_can_opt_out_of_geometry_validation():
+    bench = cases.member("bench", cases.plate_scene())
+    block = cases.member("A", position=(0.0, 0.0, 0.5))
+    holds = (cases.hold("bench.plate.p0", "A.block.p0"),)
+    with pytest.raises(GroupObjectError, match="coincide"):
+        compile_group_plan((bench, block), holds)
+    plan = compile_group_plan((bench, block), holds,
+                              validate_geometry=False)
+    assert len(plan.groups[0].group.contacts) == 1
+    assert np.all(np.isfinite(plan.groups[0].compiled.bank.frequency_hz))
 
 
 def test_a_boundary_load_reaches_the_pre_solve():

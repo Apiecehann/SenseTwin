@@ -15,7 +15,13 @@ from .model import (
     GroupObjectError,
     ObjectPose,
 )
-from .namespace import merge, namespaced
+from .namespace import (
+    decode_display_name,
+    display_id,
+    display_name,
+    merge,
+    namespaced,
+)
 from .plan import (
     CompiledGroup,
     CompiledGroupPlan,
@@ -58,6 +64,9 @@ __all__ = [
     "components",
     "compose_group",
     "contacts",
+    "decode_display_name",
+    "display_id",
+    "display_name",
     "local_ref",
     "merge",
     "namespaced",

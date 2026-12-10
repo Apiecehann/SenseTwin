@@ -15,7 +15,9 @@ from sensetwin.sensors.audio.pbr_engine.physics.group import (
     Group,
     GroupContact,
     GroupObjectError,
+    ObjectPose,
     boundary_load,
+    components,
     compose_group,
     contacts,
 )
@@ -80,15 +82,51 @@ def test_a_members_own_support_junction_survives():
         assert all(ref in refs for ref in junction.ports)
 
 
-def test_a_contact_point_sits_where_the_ported_face_was_placed():
+def test_a_separated_point_contact_is_rejected():
     bench = cases.member("bench", cases.plate_scene())
     block = cases.member("A", position=(0.25, 0.0, 0.5))
     part = ContactComponent(
         "A+bench", (block, bench),
         (("bench.plate.p0", "A.block.p0"),),
     )
-    pair = contacts(part)[0]
+    with pytest.raises(GroupObjectError, match="coincide"):
+        contacts(part)
+    pair = contacts(part, validate_geometry=False)[0]
     assert pair.position_m == pytest.approx((0.25, 0.0, 0.5))
+
+
+def test_a_coincident_point_contact_keeps_its_placed_position():
+    bench = cases.member("bench", cases.plate_scene(
+        points=((0.25, 0.0, 0.0),)))
+    block = cases.member("A", position=(0.25, 0.0, 0.0))
+    part = ContactComponent(
+        "A+bench", (block, bench),
+        (("bench.plate.p0", "A.block.p0"),),
+    )
+    pair = contacts(part)[0]
+    assert pair.position_m == pytest.approx((0.25, 0.0, 0.0))
+
+
+def test_a_contact_normal_follows_the_rotated_face_normals():
+    pose = ObjectPose(
+        rotation=((1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0)))
+    bench = cases.member("bench", cases.plate_scene(), pose=pose)
+    block = cases.member("A", pose=pose)
+    record = cases.hold("bench.plate.p0", "A.block.p0",
+                        normal=(0.0, -1.0, 0.0))
+    part = components((bench, block), (record,))[0]
+    assert contacts(part)[0].position_m == pytest.approx((0.0, 0.0, 0.0))
+
+
+def test_a_contact_normal_not_collinear_with_both_faces_is_rejected():
+    bench = cases.member("bench", cases.plate_scene())
+    block = cases.member("A")
+    record = cases.hold("bench.plate.p0", "A.block.p0",
+                        normal=(1.0, 0.0, 0.0))
+    part = components((bench, block), (record,))[0]
+    with pytest.raises(GroupObjectError, match="collinear"):
+        contacts(part)
+    assert contacts(part, validate_geometry=False)[0].kind == "contact"
 
 
 def test_the_pair_radius_is_the_series_of_the_two_radii():
@@ -189,6 +227,19 @@ def test_a_boundary_load_on_another_member_is_rejected():
     load = BoundaryLoad("B.block.p0", (0.0, 0.0, -5.0))
     with pytest.raises(GroupObjectError):
         boundary_load(block, load)
+
+
+def test_composition_and_boundary_loads_apply_a_pose_only_once():
+    scene = cases.plate_scene(points=((1.0, 0.0, 0.0),))
+    pose = ObjectPose(
+        position=(0.0, 0.0, 0.2),
+        rotation=((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
+    )
+    block = cases.member("A", scene, pose=pose)
+    spec = compose_group(_group(block))
+    applied = boundary_load(block, BoundaryLoad("A.plate.p0", (0.0, 0.0, -5.0)))
+    assert spec.elements[0].ports[0].position == pytest.approx((0.0, 1.0, 0.2))
+    assert applied.position_m == pytest.approx((0.0, 1.0, 0.2))
 
 
 def test_three_members_compose_one_assembly():

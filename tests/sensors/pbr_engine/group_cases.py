@@ -85,16 +85,17 @@ def block_scene(dims=(0.1, 0.08, 0.04), material="hardwood"):
     )
 
 
-def member(object_id, scene=None, mass_kg=MASS_KG, position=(0.0, 0.0, 0.0)):
+def member(object_id, scene=None, mass_kg=MASS_KG,
+           position=(0.0, 0.0, 0.0), pose=None):
     return GroupObject(
         object_id, scene or block_scene(), mass_kg=mass_kg,
-        pose=ObjectPose(position=position),
+        pose=pose or ObjectPose(position=position),
     )
 
 
-def hold(support, ported, time_s=0.0, duration_s=0.5):
+def hold(support, ported, time_s=0.0, duration_s=0.5, normal=None):
     return ContactRecord.sustained(
-        time_s, duration_s, 1.0, port_a=support, port_b=ported,
+        time_s, duration_s, 1.0, port_a=support, port_b=ported, normal=normal,
     )
 
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import fields
+from types import MappingProxyType
 
 import numpy as np
 import pytest
@@ -24,6 +25,10 @@ def test_cached_bank_and_metadata_arrays_are_read_only():
     assert second is first
     assert second.bank is first.bank
     assert second.mode_mass_kg is first.mode_mass_kg
+    assert isinstance(first.port_rows, MappingProxyType)
+    assert second.port_rows is first.port_rows
+    with pytest.raises(TypeError):
+        first.port_rows["new"] = 0
     arrays = _arrays(first.bank) + _arrays(first)
     assert arrays
     for array in arrays:

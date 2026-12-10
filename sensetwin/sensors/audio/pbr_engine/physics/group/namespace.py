@@ -8,21 +8,72 @@ reference is therefore at its last separator, which is the port's own.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import replace
+from typing import TYPE_CHECKING
 
 from ..graph.spec import AssemblySpec, AssemblySpecError
 
+if TYPE_CHECKING:
+    from .model import ObjectPose
 
-def namespaced(object_id: str, spec: AssemblySpec) -> AssemblySpec:
-    """One object's spec with every id and reference placed under its name."""
+
+def display_id(object_id: str) -> str:
+    """Escape one object id so a display name has one reversible spelling."""
+    return object_id.replace("\\", "\\\\").replace("+", "\\+")
+
+
+def display_name(object_ids) -> str:
+    """The joined display id of one group, with ordinary ``A+B`` unchanged."""
+    return "+".join(display_id(object_id) for object_id in object_ids)
+
+
+def decode_display_name(value: str) -> tuple[str, ...]:
+    """Recover the member ids from a display name produced by this module."""
+    _check_display_name(value)
+    parts = [""]
+    for token in re.findall(r"\\.|[^\\]+", value):
+        _decode_token(parts, token)
+    if not all(parts):
+        raise AssemblySpecError("A group display name has an empty member id")
+    return tuple(parts)
+
+
+def _check_display_name(value: str) -> None:
+    if not isinstance(value, str):
+        raise AssemblySpecError("A group display name must be a string")
+    if "\\" in re.sub(r"\\.", "", value):
+        raise AssemblySpecError("A group display name has a dangling escape")
+
+
+def _decode_token(parts: list[str], token: str) -> None:
+    if len(token) == 2 and token[0] == "\\":
+        if token[1] not in {"\\", "+"}:
+            raise AssemblySpecError(
+                "A group display name has an invalid escape"
+            )
+        parts[-1] += token[1]
+        return
+    chunks = token.split("+")
+    parts[-1] += chunks[0]
+    parts.extend(chunks[1:])
+
+
+def namespaced(object_id: str, spec: AssemblySpec,
+               pose: ObjectPose | None = None) -> AssemblySpec:
+    """Place one object's spec under its id, optionally transforming its ports.
+
+    With no pose the original port records are retained bit for bit. A stated
+    pose moves positions and turns normals and directions exactly once.
+    """
     _check_object_id(object_id)
     _check_port_ids(spec)
     return AssemblySpec(
-        tuple(_element(object_id, element) for element in spec.elements),
+        tuple(_element(object_id, element, pose) for element in spec.elements),
         tuple(_junction(object_id, item) for item in spec.junctions),
         contact_ports=_refs(object_id, spec.contact_ports),
         support_ports=_refs(object_id, spec.support_ports),
-        name=object_id,
+        name=display_id(object_id),
     )
 
 
@@ -68,8 +119,21 @@ def _check_unique(parts) -> None:
         raise AssemblySpecError("Group members need unique ids")
 
 
-def _element(object_id: str, element):
-    return replace(element, id=f"{object_id}.{element.id}")
+def _element(object_id: str, element, pose: ObjectPose | None):
+    ports = element.ports if pose is None else _placed_ports(element, pose)
+    return replace(element, id=f"{object_id}.{element.id}", ports=ports)
+
+
+def _placed_ports(element, pose: ObjectPose):
+    return tuple(
+        replace(
+            port,
+            position=pose.apply(port.position),
+            normal=pose.apply_normal(port.normal),
+            direction=pose.apply_normal(port.direction),
+        )
+        for port in element.ports
+    )
 
 
 def _junction(object_id: str, item):

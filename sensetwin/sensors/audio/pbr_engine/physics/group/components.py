@@ -23,6 +23,7 @@ from dataclasses import dataclass
 
 from ...core.contact_record import ContactRecord
 from .model import GroupObject, GroupObjectError
+from .namespace import display_name
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,8 @@ class ContactComponent:
     id: str
     members: tuple[GroupObject, ...]
     pairs: tuple[tuple[str, str], ...]
+    normals: tuple[tuple[float, float, float] | None, ...] = ()
+    """Optional contact normals, in the same order as ``pairs``."""
 
 
 def object_of(ref: str) -> str:
@@ -61,9 +64,9 @@ def local_ref(ref: str) -> str:
 def components(objects, holds=()) -> tuple[ContactComponent, ...]:
     """The contact sets one interval's sustained records form."""
     members = _members(objects)
-    pairs = _pairs(members, holds)
-    sets = _sets(members, _adjacency(pairs))
-    parts = tuple(_component(members, ids, pairs) for ids in sets)
+    bindings = _pairs(members, holds)
+    sets = _sets(members, _adjacency(bindings))
+    parts = tuple(_component(members, ids, bindings) for ids in sets)
     _check_bound_ports(parts)
     return tuple(sorted(parts, key=lambda part: part.id))
 
@@ -95,21 +98,22 @@ def _members(objects) -> dict[str, GroupObject]:
     return table
 
 
-def _pairs(members, holds) -> tuple[tuple[str, str], ...]:
-    pairs: list[tuple[str, str]] = []
+def _pairs(members, holds):
+    pairs = []
     seen: set[tuple[str, str]] = set()
     for hold in holds:
         pair = _pair_of(members, hold)
-        if pair in seen:
+        key = pair[:2]
+        if key in seen:
             raise GroupObjectError(
-                f"Contact {pair[0]!r} -> {pair[1]!r} is stated twice"
+                f"Contact {key[0]!r} -> {key[1]!r} is stated twice"
             )
-        seen.add(pair)
+        seen.add(key)
         pairs.append(pair)
     return tuple(pairs)
 
 
-def _pair_of(members, hold) -> tuple[str, str]:
+def _pair_of(members, hold):
     _check_record(hold)
     _check_bound_port(members, hold.port_a)
     _check_bound_port(members, hold.port_b)
@@ -117,7 +121,7 @@ def _pair_of(members, hold) -> tuple[str, str]:
         raise GroupObjectError("A contact needs two different ports")
     if object_of(hold.port_a) == object_of(hold.port_b):
         raise GroupObjectError("A contact needs two different members")
-    return hold.port_a, hold.port_b
+    return hold.port_a, hold.port_b, hold.normal
 
 
 def _check_record(hold) -> None:
@@ -149,7 +153,7 @@ def _member(members, ref: str) -> GroupObject:
 def _adjacency(pairs):
     """The undirected contact neighbours of every object, in order."""
     table: dict[str, list[str]] = {}
-    for support, ported in pairs:
+    for support, ported, _ in pairs:
         _append(table, object_of(support), object_of(ported))
         _append(table, object_of(ported), object_of(support))
     return table
@@ -186,19 +190,21 @@ def _reach(start: str, adjacency) -> frozenset[str]:
     return frozenset(seen)
 
 
-def _component(members, ids, pairs) -> ContactComponent:
+def _component(members, ids, bindings) -> ContactComponent:
     chosen = tuple(members[name] for name in sorted(ids))
+    within = _bindings_within(ids, bindings)
     return ContactComponent(
-        "+".join(member.id for member in chosen),
+        display_name(member.id for member in chosen),
         chosen,
-        _pairs_within(ids, pairs),
+        tuple(pair[:2] for pair in within),
+        tuple(pair[2] for pair in within),
     )
 
 
-def _pairs_within(ids, pairs) -> tuple[tuple[str, str], ...]:
+def _bindings_within(ids, bindings):
     return tuple(
-        pair for pair in pairs
-        if object_of(pair[0]) in ids and object_of(pair[1]) in ids
+        binding for binding in bindings
+        if object_of(binding[0]) in ids and object_of(binding[1]) in ids
     )
 
 

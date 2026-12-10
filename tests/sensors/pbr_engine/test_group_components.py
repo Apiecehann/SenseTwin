@@ -101,6 +101,15 @@ def test_an_object_with_no_contact_is_its_own_set():
     assert parts[0].pairs == ()
 
 
+def test_a_plus_in_one_object_id_cannot_collide_with_a_group_display():
+    single = components((cases.member("A+B"),))
+    pair = components((cases.member("A"), cases.member("B")),
+                      (cases.hold("B.block.p0", "A.block.p0"),))
+    assert single[0].id == r"A\+B"
+    assert pair[0].id == "A+B"
+    assert single[0].id != pair[0].id
+
+
 def test_a_duplicate_member_id_is_rejected():
     with pytest.raises(GroupObjectError):
         components((cases.member("A"), cases.member("A")))

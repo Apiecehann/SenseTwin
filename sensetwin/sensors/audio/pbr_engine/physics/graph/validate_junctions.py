@@ -5,6 +5,7 @@ import math
 
 from .spec import AssemblySpecError, JUNCTION_KINDS, JunctionSpec
 from .validate_common import is_positive
+from .validate_contact import validate_contact_junction
 from .validate_frame_line import validate_frame_line_junction
 
 _ELEMENT_PORT_MIN = {
@@ -287,6 +288,7 @@ def validate_junction(junction: JunctionSpec,
     _validate_allowed_fields(junction)
     _check_minimum_ports(junction)
     _validate_junction_refs(junction, refs)
+    validate_contact_junction(junction, refs)
     validate_frame_line_junction(junction, refs)
     check = _JUNCTION_CHECKS.get(junction.kind)
     if check is not None:

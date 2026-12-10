@@ -66,6 +66,7 @@ class GroupObject:
     mass_kg: float
     pose: ObjectPose = field(default_factory=ObjectPose)
     center_m: Point = (0.0, 0.0, 0.0)
+    is_static: bool = False
 
     def __post_init__(self) -> None:
         _check_id(self.id)
@@ -73,6 +74,7 @@ class GroupObject:
             raise GroupObjectError("A group member needs an assembly spec")
         _check_mass(self.mass_kg)
         _check_point(self.center_m, "member centre of mass")
+        _check_bool(self.is_static, "member is_static")
 
     @property
     def weight_n(self) -> float:
@@ -166,6 +168,11 @@ def _check_mass(value: float) -> None:
         raise GroupObjectError("A group member needs a finite mass")
     if value <= 0.0:
         raise GroupObjectError("A group member needs a positive mass")
+
+
+def _check_bool(value: bool, where: str) -> None:
+    if type(value) is not bool:
+        raise GroupObjectError(f"A {where} must be a bool")
 
 
 def _check_point(point, where: str) -> None:

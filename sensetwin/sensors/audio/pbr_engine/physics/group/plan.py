@@ -60,12 +60,19 @@ class CompiledGroupPlan:
 
 
 def compile_group_plan(objects, holds=(), events=(), loads=(), *,
-                       friction=0.0) -> CompiledGroupPlan:
-    """Compile one interval's contact sets and route its strikes."""
+                       friction=0.0,
+                       validate_geometry: bool = True) -> CompiledGroupPlan:
+    """Compile one interval's contact sets and route its strikes.
+
+    Authored contacts validate their geometry by default. Telemetry callers
+    may opt out when their abstract support ports do not meet physically.
+    """
     parts = components(objects, holds)
     members = {member.id: member for part in parts for member in part.members}
     applied = _applied_loads(members, loads)
-    built = tuple(_group(part, applied, friction) for part in parts)
+    built = tuple(
+        _group(part, applied, friction, validate_geometry) for part in parts
+    )
     compiled = {
         group.id: compile_assembly(compose_group(group))
         for group in built
@@ -83,8 +90,9 @@ def compile_group_plan(objects, holds=(), events=(), loads=(), *,
     )
 
 
-def _group(part, applied, friction: float) -> Group:
-    pairs = contacts(part)
+def _group(part, applied, friction: float,
+           validate_geometry: bool) -> Group:
+    pairs = contacts(part, validate_geometry=validate_geometry)
     weights = _free_body(part)
     loads = tuple(
         item for member in part.members for item in applied.get(member.id, ())

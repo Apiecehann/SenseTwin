@@ -83,6 +83,19 @@ def test_a_member_needs_a_positive_mass():
         GroupObject("cup", flat_plate_scene(), mass_kg=0.0)
 
 
+@pytest.mark.parametrize("value", [0, 1, "true", None])
+def test_a_member_static_flag_must_be_a_bool(value):
+    with pytest.raises(GroupObjectError, match="is_static"):
+        GroupObject("cup", flat_plate_scene(), mass_kg=0.1, is_static=value)
+
+
+def test_a_member_is_dynamic_unless_stated_static():
+    assert not _plate_member().is_static
+    static = GroupObject("cup", flat_plate_scene(), mass_kg=0.1,
+                         is_static=True)
+    assert static.is_static is True
+
+
 def test_a_member_weighs_its_own_mass():
     assert _plate_member().weight_n == pytest.approx(0.1 * 9.81)
 

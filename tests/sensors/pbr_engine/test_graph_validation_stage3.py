@@ -165,3 +165,46 @@ def test_frame_line_reuses_line_geometry_and_minimum_samples(owner):
     assert AssemblySpec((owner(port),), ()).elements[0].ports == (port,)
     with pytest.raises(AssemblySpecError, match="at least 4 samples"):
         AssemblySpec((owner(_line_port(kind="frame_line", samples=3)),), ())
+
+
+def test_duplicate_contact_port_references_are_rejected():
+    with pytest.raises(AssemblySpecError, match="unique"):
+        AssemblySpec((_plate(),), (),
+                     contact_ports=("plate.center", "plate.center"))
+
+
+def test_a_contact_cannot_reference_the_same_port_twice():
+    junction = JunctionSpec(
+        "touch", "contact", ("plate.center", "plate.center"),
+        stiffness_n_m=1.0,
+    )
+    with pytest.raises(AssemblySpecError, match="same port twice"):
+        AssemblySpec((_plate(),), (junction,))
+
+
+def test_a_contact_rejects_incompatible_port_kinds():
+    ports = (PortSpec("center", "point"), _line_port())
+    junction = JunctionSpec(
+        "touch", "contact", ("plate.center", "plate.edge"),
+        stiffness_n_m=1.0,
+    )
+    with pytest.raises(AssemblySpecError, match="point or area"):
+        AssemblySpec((_plate(ports=ports),), (junction,))
+
+
+def test_a_contact_between_distinct_ports_of_one_element_is_valid():
+    ports = (PortSpec("a", "point"), PortSpec("b", "area"))
+    junction = JunctionSpec(
+        "touch", "contact", ("plate.a", "plate.b"), stiffness_n_m=1.0,
+    )
+    assert AssemblySpec((_plate(ports=ports),), (junction,)).junctions == (
+        junction,
+    )
+
+
+def test_a_self_glue_between_distinct_ports_remains_valid():
+    ports = (PortSpec("a", "point"), PortSpec("b", "point"))
+    junction = JunctionSpec("weld", "glue", ("plate.a", "plate.b"))
+    assert AssemblySpec((_plate(ports=ports),), (junction,)).junctions == (
+        junction,
+    )

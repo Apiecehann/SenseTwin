@@ -17,8 +17,11 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph.spec import (
     split_port_ref,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.group import (
+    decode_display_name,
+    display_id,
     merge,
     namespaced,
+    ObjectPose,
 )
 
 
@@ -85,3 +88,43 @@ def test_a_port_id_with_a_dot_is_rejected():
 def test_a_reference_splits_at_its_port():
     assert split_port_ref("cup.plate.p0") == ("cup.plate", "p0")
     assert split_port_ref("plate.p0") == ("plate", "p0")
+
+
+def test_no_pose_keeps_the_original_port_records_bit_for_bit():
+    scene = flat_plate_scene()
+    placed = namespaced("cup", scene)
+    assert placed.elements[0].ports is scene.elements[0].ports
+    assert placed.elements[0].ports[0] is scene.elements[0].ports[0]
+
+
+def test_a_pose_moves_positions_and_turns_port_directions():
+    port = PortSpec("p0", "point", position=(1.0, 2.0, 3.0),
+                    normal=(1.0, 0.0, 0.0), direction=(0.0, 0.0, 1.0))
+    element = ElementSpec("plate", "plate", "hardwood", (0.4, 0.2, 0.002),
+                          thickness_m=0.002, ports=(port,))
+    pose = ObjectPose(
+        position=(10.0, 0.0, 0.0),
+        rotation=((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
+    )
+    placed = namespaced("cup", AssemblySpec((element,), ()), pose)
+    placed_port = placed.elements[0].ports[0]
+    assert placed_port.position == pytest.approx((8.0, 1.0, 3.0))
+    assert placed_port.normal == pytest.approx((0.0, 1.0, 0.0))
+    assert placed_port.direction == pytest.approx((0.0, 0.0, 1.0))
+
+
+def test_display_ids_escape_plus_and_backslash_reversibly():
+    assert display_id("A+B") == r"A\+B"
+    assert display_id(r"A\B") == r"A\\B"
+    assert decode_display_name(r"A\+B") == ("A+B",)
+    assert decode_display_name(r"A\\B") == (r"A\B",)
+
+
+def test_a_single_plus_id_cannot_collide_with_a_two_member_display():
+    single = namespaced("A+B", flat_plate_scene())
+    pair = merge((namespaced("A", flat_plate_scene()),
+                  namespaced("B", flat_plate_scene())))
+    assert single.name == r"A\+B"
+    assert pair.name == "A+B"
+    assert single.name != pair.name
+    assert decode_display_name(pair.name) == ("A", "B")

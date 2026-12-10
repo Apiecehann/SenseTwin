@@ -1,7 +1,9 @@
 """Assemble components and junctions into one mass-normalized modal bank."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 
 import numpy as np
 
@@ -40,12 +42,17 @@ class CompiledAssembly:
     """A modal bank plus the port rows that excite it."""
 
     bank: ModalBank
-    port_rows: dict[str, int]
+    port_rows: Mapping[str, int]
     diagnostics: AssemblyDiagnostics
     spec: AssemblySpec
     primary_material: SIMaterialPrior | None
     mode_faces: tuple[Face | None, ...] = ()
     mode_mass_kg: np.ndarray | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "port_rows", MappingProxyType(dict(self.port_rows))
+        )
 
 
 def _offsets(components: list[ComponentModel]) -> dict[str, int]:

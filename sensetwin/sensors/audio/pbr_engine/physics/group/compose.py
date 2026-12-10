@@ -16,6 +16,7 @@ rejected rather than given a guessed contact size.
 """
 from __future__ import annotations
 
+import math
 from typing import NamedTuple
 
 from ..graph.contact_profile import ContactProfile
@@ -24,6 +25,11 @@ from .components import local_ref, object_of
 from .model import Group, GroupObject, GroupObjectError
 from .namespace import merge, namespaced
 from .statics import AppliedLoad, ContactPoint
+
+# Point/area coincidence and normal collinearity share the engine's existing
+# 1e-9 geometric tolerance; positions are metres in the group frame.
+_CONTACT_TOLERANCE = 1.0e-9
+_POINT_FACE_KINDS = frozenset({"point", "area"})
 
 
 class ContactPair(NamedTuple):
@@ -42,16 +48,35 @@ class ContactPair(NamedTuple):
     kind: str = "contact"
 
 
-def contacts(part) -> tuple[ContactPair, ...]:
-    """Every sustained contact of one set, placed and sized."""
+def contacts(part, validate_geometry: bool = True) -> tuple[ContactPair, ...]:
+    """Every sustained contact of one set, placed, checked and sized.
+
+    Point and area faces must meet within 1e-9 m. When the source record
+    states a normal, it must be collinear with both rotated face normals.
+    Line and ring contacts keep their own specialized rules. Telemetry's
+    abstract bindings opt out when their support ports are not coincident.
+    """
     members = {member.id: member for member in part.members}
-    return tuple(_contact(members, a, b) for a, b in part.pairs)
+    normals = _contact_normals(part)
+    return tuple(
+        _contact(members, a, b, normal, validate_geometry)
+        for (a, b), normal in zip(part.pairs, normals)
+    )
+
+
+def _contact_normals(part):
+    if not part.normals:
+        return (None,) * len(part.pairs)
+    if len(part.normals) != len(part.pairs):
+        raise GroupObjectError("Contact normals must match the contact pairs")
+    return part.normals
 
 
 def compose_group(group: Group) -> AssemblySpec:
     """The group's namespaced assembly, with its contacts as junctions."""
     merged = merge(
-        tuple(namespaced(member.id, member.spec) for member in group.members)
+        tuple(namespaced(member.id, member.spec, member.pose)
+              for member in group.members)
     )
     return AssemblySpec(
         merged.elements,
@@ -65,7 +90,7 @@ def compose_group(group: Group) -> AssemblySpec:
 def boundary_load(member: GroupObject, load) -> AppliedLoad:
     """A declared force, at its port's place in the group frame."""
     port = _any_port(member, load.port)
-    return AppliedLoad(tuple(load.force_n), _placed(member, port))
+    return AppliedLoad(tuple(load.force_n), port.position)
 
 
 def contact_radius(face_a, face_b) -> float:
@@ -78,17 +103,63 @@ def contact_radius(face_a, face_b) -> float:
     return 1.0 / inverse
 
 
-def _contact(members, port_a: str, port_b: str) -> ContactPair:
+def _contact(members, port_a: str, port_b: str, normal,
+             validate_geometry: bool) -> ContactPair:
     member_a = _member(members, port_a)
     member_b = _member(members, port_b)
     face_a = _support_port(member_a, port_a)
     face_b = _support_port(member_b, port_b)
+    position_b = _placed(member_b, face_b)
+    if validate_geometry:
+        _check_contact_geometry(member_a, face_a, member_b, face_b,
+                                position_b, normal)
     return ContactPair(
-        port_a, port_b, _placed(member_b, face_b),
+        port_a, port_b, position_b,
         contact_radius(face_a, face_b),
         _line_series(face_a, face_b),
         _contact_kind(face_a, face_b),
     )
+
+
+def _check_contact_geometry(member_a, face_a, member_b, face_b,
+                            position_b, normal) -> None:
+    if not _point_pair(face_a, face_b):
+        return
+    _check_positions(member_a, face_a, position_b)
+    if normal is not None:
+        _check_contact_normal(member_a, face_a, member_b, face_b, normal)
+
+
+def _check_positions(member_a, face_a, position_b) -> None:
+    position_a = _placed(member_a, face_a)
+    if any(abs(a - b) > _CONTACT_TOLERANCE
+           for a, b in zip(position_a, position_b)):
+        raise GroupObjectError("Point or area contact faces must coincide")
+
+
+def _point_pair(face_a, face_b) -> bool:
+    return (face_a.kind in _POINT_FACE_KINDS
+            and face_b.kind in _POINT_FACE_KINDS)
+
+
+def _check_contact_normal(member_a, face_a, member_b, face_b, normal) -> None:
+    faces = (
+        (member_a, face_a.normal),
+        (member_b, face_b.normal),
+    )
+    if not all(_collinear(normal, member.pose.apply_normal(face))
+               for member, face in faces):
+        raise GroupObjectError(
+            "A contact normal must be collinear with both face normals"
+        )
+
+
+def _collinear(first, second) -> bool:
+    cross = (first[1] * second[2] - first[2] * second[1],
+             first[2] * second[0] - first[0] * second[2],
+             first[0] * second[1] - first[1] * second[0])
+    scale = math.hypot(*first) * math.hypot(*second)
+    return math.hypot(*cross) <= _CONTACT_TOLERANCE * scale
 
 
 def _member(members, ref: str) -> GroupObject:
@@ -114,12 +185,17 @@ def _any_port(member: GroupObject, ref: str):
         raise GroupObjectError(
             f"Boundary load port {ref!r} belongs to another member"
         )
-    return _port(member, ref)
+    placed = namespaced(member.id, member.spec, member.pose)
+    return _spec_port(placed, ref, prefix=f"{member.id}.")
 
 
 def _port(member: GroupObject, ref: str):
+    return _spec_port(member.spec, ref)
+
+
+def _spec_port(spec: AssemblySpec, ref: str, prefix: str = ""):
     element_id, port_id = split_port_ref(local_ref(ref))
-    element = _element(member, element_id)
+    element = _spec_element(spec, f"{prefix}{element_id}")
     port = next((item for item in element.ports if item.id == port_id), None)
     if port is None:
         raise GroupObjectError(f"Unknown port {ref!r}")
@@ -127,8 +203,12 @@ def _port(member: GroupObject, ref: str):
 
 
 def _element(member: GroupObject, element_id: str):
+    return _spec_element(member.spec, element_id)
+
+
+def _spec_element(spec: AssemblySpec, element_id: str):
     element = next(
-        (item for item in member.spec.elements if item.id == element_id), None
+        (item for item in spec.elements if item.id == element_id), None
     )
     if element is None:
         raise GroupObjectError(f"Unknown element {element_id!r}")
