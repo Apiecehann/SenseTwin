@@ -24,6 +24,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.group import (
 )
 from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
     _plate_f,
+    _plate_phi,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.bank import ModalBank
 from sensetwin.sensors.audio.pbr_engine.physics.contact import (
@@ -173,8 +174,11 @@ def test_free_spheres_cancel_the_leading_dipole():
 def test_clamped_plate_uses_a_clamped_mode_shape():
     steel = resolve_si_material("steel")
     plate = BodyGeometrySpec(steel.name, "flat_plate", 1.0, (0.4, 0.2, 0.002), 0.002, "fixed_static")
-    bk_edge = compile_body_resonator(steel, plate, strike_points=[(0.2, 0.0, 0.0)], resolved_contact=True)
-    np.testing.assert_allclose(bk_edge.per_event_pickup_gains[0], 0.0, atol=1.0e-12)
+    bk_edge = compile_body_resonator(steel, plate, strike_points=[(0.1, 0.05, 0.0)], resolved_contact=True)
+    edge = np.array([(0.2, 0.0, 0.0)])
+    np.testing.assert_allclose(_plate_phi(plate, edge, 1, 1), 0.0, atol=1e-12)
+    assert _plate_phi(plate, np.array([(0.0, 0.0, 0.0)]), 1, 1)[0] > 0.0
+    assert bk_edge.per_event_pickup_gains[0, 0] > 0.0
     assert bk_edge.mass_kg[0] == pytest.approx(9.0 / 64.0)
 
 

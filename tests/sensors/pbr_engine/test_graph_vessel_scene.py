@@ -156,6 +156,26 @@ def test_air_volume_depends_only_on_area_and_height():
     )
 
 
+def test_vessel_structural_scale_precedes_mount_loss():
+    plain = vessel_scene().elements[1]
+    mounted = replace(plain, parallel_damping_ns_m=80.0)
+    scaled = replace(plain, structural_damping_scale=6.0)
+    both = replace(mounted, structural_damping_scale=6.0)
+    base = build_component(plain)
+    load = build_component(mounted)
+    six = build_component(scaled)
+    combined = build_component(both)
+    np.testing.assert_allclose(six.damping_eta, 6.0*base.damping_eta)
+    np.testing.assert_allclose(load.damping_eta - base.damping_eta,
+                               combined.damping_eta - six.damping_eta)
+
+
+@pytest.mark.parametrize("scale", [0.0, -1.0, float("nan")])
+def test_vessel_rejects_an_invalid_structural_scale(scale):
+    with pytest.raises(AssemblySpecError):
+        vessel_scene(structural_damping_scale=scale)
+
+
 def test_vessel_scene_is_passive_and_radiates():
     bank = compile_assembly(vessel_scene()).bank
     gamma = np.log(1000.0) / bank.rt60_s

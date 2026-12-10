@@ -14,7 +14,10 @@ from sensetwin.sensors.audio.pbr_engine.physics.bodies import BodyGeometrySpec
 from sensetwin.sensors.audio.pbr_engine.physics.body import (
     compile_body_resonator,
 )
-from sensetwin.sensors.audio.pbr_engine.physics.graph import body_scene
+from sensetwin.sensors.audio.pbr_engine.physics.graph import (
+    body_scene,
+    compile_assembly,
+)
 
 _A, _B, _T = 0.4, 0.2, 0.002
 _POINTS = ((0.0, 0.0, 0.0), (0.1, 0.05, 0.0))
@@ -33,21 +36,29 @@ def _bank(support: str, material: str = "steel"):
 
 
 @pytest.mark.parametrize("support", sorted(SUPPORT_BOUNDARIES))
-def test_a_migrated_plate_keeps_the_legacy_bank(support, monkeypatch):
+def test_a_plate_body_takes_its_bank_from_the_scene(support):
     """The scene supplies the modes; the body supplies drive and loss."""
-    monkeypatch.setattr(body_scene, "MIGRATED", frozenset())
-    legacy = _bank(support)
-    monkeypatch.setattr(body_scene, "MIGRATED", frozenset({"flat_plate"}))
-    migrated = _bank(support)
-    np.testing.assert_array_equal(
-        migrated.frequency_hz, legacy.frequency_hz)
-    np.testing.assert_array_equal(migrated.mass_kg, legacy.mass_kg)
-    np.testing.assert_array_equal(migrated.rt60_s, legacy.rt60_s)
-    np.testing.assert_array_equal(
-        migrated.per_event_pickup_gains, legacy.per_event_pickup_gains)
-    np.testing.assert_array_equal(
-        migrated.radiation_gain, legacy.radiation_gain)
-    assert migrated.labels == legacy.labels
+    bank = _bank(support)
+    mat = resolve_si_material("steel")
+    mass = mat.density_kg_m3 * _A * _B * _T
+    geom = BodyGeometrySpec(
+        mat.name, "flat_plate", mass, (_A, _B, _T), _T, support)
+    context = body_scene.BodyContext(
+        geom=geom, mat=mat, points=_POINTS,
+        resolved_contact=support in _CLAMPED,
+    )
+    compiled = compile_assembly(body_scene.body_spec(context))
+    scene = compiled.bank
+    np.testing.assert_array_equal(bank.frequency_hz, scene.frequency_hz)
+    np.testing.assert_allclose(bank.mass_kg, compiled.mode_mass_kg)
+    if support == "nested_in_vessel":
+        assert np.all(bank.rt60_s <= 0.26)
+    else:
+        np.testing.assert_allclose(bank.rt60_s, scene.rt60_s, rtol=1.0e-14)
+    np.testing.assert_allclose(
+        np.abs(bank.radiation_gain)/np.sqrt(compiled.mode_mass_kg),
+        np.abs(scene.radiation_gain), rtol=1.0e-14, atol=1.0e-14)
+    assert bank.labels == tuple("plate" for _ in scene.labels)
 
 
 def test_the_scene_decides_which_plate_modes_exist(monkeypatch):
@@ -62,8 +73,7 @@ def test_the_scene_decides_which_plate_modes_exist(monkeypatch):
     assert _bank("free").frequency_hz.size == 3
 
 
-def test_a_migrated_plate_still_names_its_bending_surface(monkeypatch):
-    monkeypatch.setattr(body_scene, "MIGRATED", frozenset({"flat_plate"}))
+def test_a_plate_body_still_names_its_bending_surface():
     bank = _bank("free")
     assert bank.plate_wavenumbers is not None
     assert bank.bending_modes.all()

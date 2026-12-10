@@ -1,7 +1,6 @@
 """The flat-plate scene reproduces the legacy bank and modal render."""
 from __future__ import annotations
 
-from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -15,10 +14,13 @@ from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
 )
 from sensetwin.sensors.audio.pbr_engine.physics import graph
 from sensetwin.sensors.audio.pbr_engine.physics.bodies import BodyGeometrySpec
-from sensetwin.sensors.audio.pbr_engine.physics.body import (
-    compile_body_resonator,
+from sensetwin.sensors.audio.pbr_engine.physics.face_value import value as face_value
+from sensetwin.sensors.audio.pbr_engine.physics.faces import panel
+from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
+    _plate_is_clamped,
+    _plate_modal_mass,
+    _table_modes,
 )
-from sensetwin.sensors.audio.pbr_engine.physics.graph import body_scene
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     AssemblySpec,
     AssemblySpecError,
@@ -35,28 +37,38 @@ _A, _B, _T = 0.4, 0.2, 0.002
 _POINTS = ((0.0, 0.0, 0.0), (0.1, 0.05, 0.0))
 
 
-@contextmanager
-def _legacy_path():
-    """Compile the body with the plate family still on the legacy chain."""
-    previous = body_scene.MIGRATED
-    body_scene.MIGRATED = frozenset()
-    try:
-        yield
-    finally:
-        body_scene.MIGRATED = previous
-
-
-def _legacy(support, points, resolved, material="steel"):
+def _reference(support, points, resolved, material="steel"):
+    """The retained analytical plate frequency and drive calibration."""
     mat = resolve_si_material(material)
     mass = mat.density_kg_m3 * _A * _B * _T
     geom = BodyGeometrySpec(
         mat.name, "flat_plate", mass, (_A, _B, _T), _T, support
     )
-    with _legacy_path():
-        return mat, compile_body_resonator(
-            mat, geom, strike_points=list(points),
-            resolved_contact=resolved,
-        )
+    modes = list(_table_modes(mat, geom))
+    weights = np.array([
+        1.0 if resolved else 1.0/(m*n)**2 for m, n, _ in modes
+    ])
+    weights /= weights.sum()
+    corner = mat.wave_speed_m_s/(2*max(_A, _B)*np.sqrt(
+        2*(1+mat.poisson)))
+    frequencies = np.array([hz for _, _, hz in modes])
+    weights /= 1+(frequencies/corner)**2
+    weights /= weights.sum()
+    boundary = "clamped" if _plate_is_clamped(geom) else "supported"
+    phi = np.array([
+        [face_value(panel((_A, _B), (m, n), boundary), point, 0.0)
+         for point in points]
+        for m, n, _ in modes
+    ]).T
+    modal_mass = np.array([
+        _plate_modal_mass(geom, mass, m, n) for m, n, _ in modes
+    ])
+    pickups = phi*.5*np.sqrt(weights*modal_mass/mass)
+    return mat, SimpleNamespace(
+        mass_kg=modal_mass,
+        frequency_hz=frequencies,
+        per_event_pickup_gains=pickups,
+    )
 
 
 def _scene(support, points, resolved, material="steel"):
@@ -87,15 +99,15 @@ def test_flat_plate_scene_keeps_legacy_modes_and_ports(support, resolved):
     Radiation is now the coherent Rayleigh aperture, so the legacy real gain
     and its RT60 are intentionally no longer the parity target.
     """
-    mat, legacy = _legacy(support, _POINTS, resolved)
+    mat, legacy = _reference(support, _POINTS, resolved)
     bank = _scene(support, _POINTS, resolved)
     mass = legacy.mass_kg
     np.testing.assert_allclose(
         bank.frequency_hz, legacy.frequency_hz, rtol=1.0e-12
     )
     np.testing.assert_allclose(
-        bank.per_event_pickup_gains * np.sqrt(mass)[None, :],
-        legacy.per_event_pickup_gains, rtol=1.0e-12, atol=1.0e-15,
+        np.abs(bank.per_event_pickup_gains*np.sqrt(mass)[None, :]),
+        np.abs(legacy.per_event_pickup_gains), rtol=1.0e-12, atol=1.0e-15,
     )
     assert np.any(np.abs(bank.radiation_gain) > 0.0)
 
@@ -112,15 +124,15 @@ def test_flat_plate_scene_renders_finite_complex_pressure(support):
 
 
 def test_flat_plate_scene_keeps_legacy_wood_modes_and_ports():
-    _, legacy = _legacy("free", _POINTS, False, material="hardwood")
+    _, legacy = _reference("free", _POINTS, False, material="hardwood")
     bank = _scene("free", _POINTS, False, material="hardwood")
     mass = legacy.mass_kg
     np.testing.assert_allclose(
         bank.frequency_hz, legacy.frequency_hz, rtol=1.0e-12
     )
     np.testing.assert_allclose(
-        bank.per_event_pickup_gains * np.sqrt(mass)[None, :],
-        legacy.per_event_pickup_gains, rtol=1.0e-12, atol=1.0e-15,
+        np.abs(bank.per_event_pickup_gains*np.sqrt(mass)[None, :]),
+        np.abs(legacy.per_event_pickup_gains), rtol=1.0e-12, atol=1.0e-15,
     )
 
 

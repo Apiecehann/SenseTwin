@@ -28,7 +28,7 @@ _INTERVALS = ((0.0, 0.0035, 19.53, 2.45e-6),
 
 def _two_face_spec() -> AssemblySpec:
     """One point on a thin plate, ported on each of its two faces."""
-    point = (0.1, 0.1, 0.0)
+    point = (0.1, 0.05, 0.0)
     ports = (
         PortSpec("top", "point", position=point, normal=(0.0, 0.0, 1.0)),
         PortSpec("bottom", "point", position=point, normal=(0.0, 0.0, -1.0)),

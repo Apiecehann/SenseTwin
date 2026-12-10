@@ -28,7 +28,8 @@ def _mount_share(mat, radius, height, thickness):
 
 
 def _vessel_elements(mat, radius, height, thickness, floor_thickness,
-                     floor_boundary, points, max_modes, mount_damping):
+                     floor_boundary, points, max_modes, mount_damping,
+                     structural_scale):
     share = _mount_share(mat, radius, height, thickness)
     damping = share * mount_damping
     area = PI * radius * radius
@@ -44,6 +45,7 @@ def _vessel_elements(mat, radius, height, thickness, floor_thickness,
                      position=(radius, 0.0, height / 2.0)),
         ),
         max_modes=max_modes, parallel_damping_ns_m=damping,
+        structural_damping_scale=structural_scale,
     )
     floor = ElementSpec(
         "floor", "plate", mat.name, (radius, radius, floor_thickness),
@@ -56,6 +58,7 @@ def _vessel_elements(mat, radius, height, thickness, floor_thickness,
         ) + _floor_points(points),
         max_modes=2, rim_orders=(2, 3, 4, 5, 6),
         parallel_damping_ns_m=damping,
+        structural_damping_scale=structural_scale,
     )
     air = ElementSpec(
         "air", "air_column", mat.name,
@@ -67,6 +70,7 @@ def _vessel_elements(mat, radius, height, thickness, floor_thickness,
         (height, 2.0 * PI * radius, thickness),
         boundary="clamped", beam_basis="axial", max_modes=1,
         parallel_damping_ns_m=damping,
+        structural_damping_scale=structural_scale,
         ports=(PortSpec("foot", "point",
                         position=(height / 2.0, 0.0, 0.0)),),
     )
@@ -100,6 +104,7 @@ def vessel_scene(material: str = "hardwood",
                  ),
                  wall_junction_coupling_n_m: float = 1.0e3,
                  mount_damping_ns_m: float = 0.0,
+                 structural_damping_scale: float = 1.0,
                  max_modes: int = 6) -> AssemblySpec:
     """An open cylinder with a floor, open air column and wall junction.
 
@@ -132,6 +137,7 @@ def vessel_scene(material: str = "hardwood",
     elements = _vessel_elements(
         mat, radius_m, height_m, thickness_m, floor_thickness,
         floor_boundary, points, max_modes, mount_damping_ns_m,
+        structural_damping_scale,
     )
     junctions = _vessel_junctions(wall_junction_coupling_n_m, points)
     contact_ports = tuple(

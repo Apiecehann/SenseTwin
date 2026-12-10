@@ -218,6 +218,9 @@ def build_vessel(context: BodyContext) -> AssemblySpec:
         floor_thickness_m=context.geom.wall_thickness_m or None,
         points=context.points,
         mount_damping_ns_m=context.geom.mount_damping_ns_m,
+        structural_damping_scale=(
+            1.0 if context.geom.support_boundary == "free"
+            else context.structural_damping_scale),
     )
 
 

@@ -22,11 +22,10 @@ from ..modal.plate import (
     _plate_is_clamped,
     _plate_modal_mass,
     _plate_phi,
-    _table_modes,
 )
 from ..modal.shell import _shear_patch
 from ..contact import support_compliance
-from .body_modes_shapes import _add_shell
+from .body_modes_shapes import _add_bowl
 from .environment import stated_face
 from .graph_source import plate_orders, scene_assembly
 from .mode_row import ModeRow
@@ -191,22 +190,9 @@ def _add_sphere(state, add):
             weight=1/order, face=sphere(state.x, (order,)))
 
 
-def _add_vessel(state, add):
-    """Add the open-cylinder shell and floor families."""
-    _add_shell(state, add, bowl=False)
-
-
-def _add_bowl(state, add):
-    """Add the spherical-cap shell and axisymmetric families."""
-    _add_shell(state, add, bowl=True)
-
-
 def _plate_orders(state):
-    """The plate's modal orders: the scene's once the family has migrated."""
-    compiled = scene_assembly(state)
-    if compiled is None:
-        return _table_modes(state.mat, state.geom)
-    return plate_orders(compiled)
+    """The plate's modal orders, stated by its scene."""
+    return plate_orders(scene_assembly(state))
 
 
 def _add_plate(state, add):
@@ -222,11 +208,8 @@ def _add_plate(state, add):
 
 
 def _table_orders(state):
-    """The table plate's orders: the scene's once the family has migrated."""
-    compiled = scene_assembly(state)
-    if compiled is None:
-        return _table_modes(state.mat, state.geom)
-    return plate_orders(compiled)
+    """The table plate's modal orders, stated by its scene."""
+    return plate_orders(scene_assembly(state))
 
 
 def _add_table_plate(state, add):
@@ -243,7 +226,6 @@ ROW_BUILDERS = {
     "stair_tread": _add_tread,
     "wire_rack": _add_wire,
     "solid_cylinder": _add_cylinder,
-    "open_cyl_vessel": _add_vessel,
     "thin_bowl_shell": _add_bowl,
     "solid_sphere": _add_sphere,
     "flat_plate": _add_plate,

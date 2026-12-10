@@ -225,6 +225,15 @@ def _validate_parallel_damping(element: ElementSpec) -> None:
         )
 
 
+def _validate_structural_scale(element: ElementSpec) -> None:
+    scale = element.structural_damping_scale
+    if not math.isfinite(scale) or scale <= 0.0:
+        raise AssemblySpecError(
+            f"element {element.id!r}: structural damping scale must be "
+            "positive and finite"
+        )
+
+
 def _validate_frame_boundary(element: ElementSpec) -> None:
     if not element.frame_boundary:
         return
@@ -269,3 +278,4 @@ def validate_element(element: ElementSpec) -> None:
     _validate_rim_orders(element)
     _validate_frame_boundary(element)
     _validate_parallel_damping(element)
+    _validate_structural_scale(element)

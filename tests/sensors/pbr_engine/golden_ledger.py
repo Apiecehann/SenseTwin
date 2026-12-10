@@ -7,11 +7,10 @@ later stage must repay the entry or carry it into that stage's baseline.
 
 The box held the last two entries, and neither can be repaid by a binding.
 The legacy family's two ``frame`` rows partitioned the strike force at the
-tap (pickup ``1 - centre``); they were never coupled to a panel. The graph's
-plate element compiles both of its edge conditions on bases that vanish on
-the rim, so a rim port is a node of every mode and a contact, support or
-glue junction there carries no work. Both box canaries are therefore stated
-in the movement table, and this ledger is empty.
+tap (pickup ``1 - centre``); they were never coupled to a panel. Stage 3 adds
+local edge-point coordinates and a rigid frame element, but the current box
+scene deliberately adopts neither. Both box canaries are therefore recorded
+baseline values, and this ledger is empty.
 """
 from __future__ import annotations
 

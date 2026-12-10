@@ -26,10 +26,7 @@ def _stage_body_modes(state):
     rule = matched_rule(state)
     _prepare(state, rule)
     records = scene_records(state)
-    if records is None:
-        _legacy_modes(state, add, rule)
-    else:
-        _scene_modes(state, add, rule, records)
+    _scene_modes(state, add, rule, records)
     _add_bench(state, add, rule)
     state.modes.sort(key=lambda row: row.hz)
     state.labels = tuple(row.label for row in state.modes)
@@ -52,7 +49,7 @@ def _prepare(state, rule):
     state.wall_base_foot = rule.wall_base_foot
     state.transit_band = transit_band(state.geom)
     compiled = scene_assembly(state)
-    state.enclosed = compiled is not None and encloses_air(compiled)
+    state.enclosed = encloses_air(compiled)
 
 
 def _scene_modes(state, add, rule, records):
@@ -72,21 +69,6 @@ def _scene_bank(state):
         for name in compiled.bank.labels
     ), encloses_air=state.enclosed,
         mass_normalized_drives=plate_contact(compiled))
-
-
-def _legacy_modes(state, add, rule):
-    """The family's own mode enumeration, until its bucket moves.
-
-    A migrated rule must never arrive here: its legacy branch is deleted,
-    not shadowed. The guard reads ``body_scene.MIGRATED`` at call time so a
-    test that moves the boundary by monkeypatching the set still works.
-    """
-    from ..graph import body_scene
-
-    if rule.name in body_scene.MIGRATED:
-        raise AssertionError(
-            f"migrated rule {rule.name!r} reached the legacy route")
-    ROW_BUILDERS[rule.name](state, add)
 
 
 def _add_bench(state, add, rule):

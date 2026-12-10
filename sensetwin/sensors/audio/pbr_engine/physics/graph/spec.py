@@ -84,6 +84,8 @@ class ElementSpec:
     """Named edges use the plate's shared rigid-body traces, not line lifts."""
     parallel_damping_ns_m: float = 0.0
     """Parallel dashpot referred to each physical modal coordinate."""
+    structural_damping_scale: float = 1.0
+    """Scale material/boundary loss before adding parallel dashpot loss."""
 
 
 @dataclass(frozen=True)

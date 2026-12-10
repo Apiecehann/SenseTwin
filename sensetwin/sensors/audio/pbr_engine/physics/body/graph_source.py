@@ -1,10 +1,8 @@
-"""The scene a body compiles from, once its family has migrated.
+"""The authoritative scene a body compiles from.
 
-A migrated family takes its mode set from the scene template and keeps its
-own drive, loss and pickup calibration in ``body_modes``. This module is the
-one place that turns a body's state into the scene layer's context and asks
-the ordered rule table which template owns it, so no body stage has to read
-this body's shape name or know which template builds it.
+The scene layer owns the mode set. This module turns a body's state into its
+context and reads the facts the compiled scene states beyond its modes, so no
+body stage has to read this body's shape name or know which template builds it.
 """
 from __future__ import annotations
 
@@ -49,18 +47,10 @@ def matched_rule(state):
 
 
 def scene_assembly(state):
-    """The compiled scene behind a migrated body, or None before migration.
-
-    ``None`` means the legacy body stages own this family: the rule table
-    still matched, but the family has not moved yet, so the caller keeps its
-    own mode enumeration.
-    """
+    """The compiled scene that owns this body's mode set."""
     from ..graph import body_scene, compile_assembly
 
-    context = _context(state)
-    if body_scene.match_rule(context).name not in body_scene.MIGRATED:
-        return None
-    return compile_assembly(body_scene.body_spec(context))
+    return compile_assembly(body_scene.body_spec(_context(state)))
 
 
 def _mass_of(compiled, index: int, name: str) -> float:
@@ -94,10 +84,8 @@ def _record(compiled, index: int, name: str, hz: float) -> SceneMode:
 
 
 def scene_records(state):
-    """The scene's modes, or None when the family has not migrated."""
+    """The scene's modes in the coordinates a body row needs."""
     compiled = scene_assembly(state)
-    if compiled is None:
-        return None
     return tuple(
         _record(compiled, index, name, hz)
         for index, (name, hz) in enumerate(

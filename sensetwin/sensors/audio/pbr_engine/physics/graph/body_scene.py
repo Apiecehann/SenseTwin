@@ -1,18 +1,13 @@
 """Scene layer: the ordered table that maps a body description to a template.
 
-The legacy compiler resolves a body with a chain of shape conditions. This
-module is that chain's successor and its only legal reader of a shape name.
-It walks the same conditions in the same order, so a body that satisfies two
-of them resolves to the earlier one exactly as before, and it answers with a
-scene template and a calibration value instead of a mode list.
+This module is the shape-condition chain's successor and its only legal reader
+of a shape name. It walks the same conditions in the same order, so a body that
+satisfies two of them resolves to the earlier one exactly as before, and it
+answers with a scene template and a calibration value instead of a mode list.
 
-Two properties are deliberate:
-
-- A rule is matched, not guessed. ``body_spec`` raises when nothing matches,
-  because a silent fallback is how a second shape bucket starts.
-- ``MIGRATED`` names the rules whose template is already authoritative. The
-  body compiler consults it, so a family moves in one commit and the legacy
-  branch for it can be deleted rather than shadowed.
+A rule is matched, not guessed. ``body_spec`` raises when nothing matches,
+because a silent fallback is how a second shape bucket starts. Every accepted
+family takes its mode set from this table; there is no legacy bank fallback.
 """
 from __future__ import annotations
 
@@ -226,15 +221,3 @@ RULES: tuple[SceneRule, ...] = (
               builders.build_plate),
     SceneRule("table", _of_shape(*_TABLE_SHAPES), builders.build_table),
 )
-
-# Rules whose scene is already authoritative. The body compiler routes a body
-# to the graph exactly when its rule is listed here, so this set only ever
-# grows and the legacy chain only ever shrinks. A family whose scene cannot yet
-# express one of its inputs stays out until it can: the open vessel's floor rim
-# still stands in for the missing table contact.
-MIGRATED: frozenset[str] = frozenset({
-    "flat_plate", "porous", "backed_rubber", "solid_sphere", "stair_tread",
-    "wire_rack", "solid_cylinder", "thin_bowl_shell", "fixed_wall", "table",
-    "solid_block", "closed_hollow_box", "rail_supported",
-    "open_cyl_vessel",
-})

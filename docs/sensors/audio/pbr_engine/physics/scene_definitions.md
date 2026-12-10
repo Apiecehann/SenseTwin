@@ -8,12 +8,10 @@ The framework owns physics; the scene owns the object. A scene definition is an 
 flowchart TD
   SHAPE["body description<br/>shape · dims · material · boundary · load"] --> TABLE["body_scene: ordered rules"]
   TABLE -->|"first match"| RULE["the family's scene"]
-  RULE -.->|"rule in MIGRATED"| ROUTE["body takes this bank"]
-  RULE -.->|"rule not in MIGRATED"| LEGACY["body keeps its own resonator"]
   RULE --> SPEC["AssemblySpec"]
   SPEC --> FRAME["framework compiler"]
   FRAME --> BANK["ModalBank"]
-  ROUTE --> DEBT{"golden canary moved?"}
+  BANK --> DEBT{"golden canary moved?"}
   DEBT -->|"no"| DONE["parity"]
   DEBT -->|"yes, and explainable"| LEDGER["recorded against the baseline<br/>debt repaid later, or movement carried forward"]
 ```
@@ -116,7 +114,7 @@ flowchart TB
   end
 ```
 
-The legacy family's two `frame` rows carried a pickup of `1 - centre`: that is a partition of the strike force at the tap, not a joint, and the rows were never coupled to the lid. Restating the partition would need the strike force to reach a second element, and a port names one element. It cannot restate the joint either: the plate element compiles both of its edge conditions on bases that vanish on the rim, so a rim port is a node of every mode and a `contact`, `support` or `glue` junction there receives and delivers no work. A rail tied to the rim compiles as a silent mode with a pickup below `1e-12`, and the rendered pressure does not change. A rim strike therefore reaches the panels only through the cavity air, which is why it is 12.8 dB below the legacy partition. The plate element can now state a moving edge for a boundary `line` port a junction names, but this scene binds no such port, so both box canaries stay recorded as movements in [the regression record](../regression.md) rather than repaid as debt; binding the rails is the next use of that coordinate.
+The legacy family's two `frame` rows carried a pickup of `1 - centre`: that is a partition of the strike force at the tap, not a joint, and the rows were never coupled to the lid. Restating the partition would need the strike force to reach a second element, and a port names one element. Its panels also bind no edge ports: the plate's bending basis vanishes on the rim, so this scene receives no work through a rim junction. A rail tied to that unbound rim compiles as a silent mode with a pickup below `1e-12`, and the rendered pressure does not change. A rim strike therefore reaches the panels only through the cavity air, which is why it is 12.8 dB below the legacy partition. The element vocabulary now provides local edge-point coordinates and a rigid `frame` element, but this scene deliberately adopts neither; both box canaries remain recorded baseline values rather than migration debt.
 
 ## Open vessel
 
@@ -131,7 +129,7 @@ flowchart LR
   FLOOR -.->|"point"| CONTACT["contact port"]
 ```
 
-The model resolves the wall's ring/axial families, two axisymmetric floor modes, five lazy non-axisymmetric floor rim coordinates, the open air column and the wall-junction quarter wave. The floor declares rim orders 2–6 and both joined rings use 16 samples, so every wall harmonic has an independent floor interface instead of aliasing into three sampled directions. The air column is an open-pipe basis, not a cavity cross-section: a cavity remains an `air_volume` with an equivalent area and height. The wall-junction beam matches the legacy quarter-wave frequency and modal mass; the floor coupling is a weak scene calibration, so the scene does not claim rendered-pressure parity. Pressure loading on the wall and higher cavity modes remain outside this model. The family has not moved yet: its table contact is a separate group-binding contract, and the wall-junction row is still always present rather than following the support boundary. The mouth pickup is already carried by the body's row calibration. The moving floor rim restores the wall's ring family; [the assembly graph](assembly_graph.md) states the harmonic coordinate and its sampling invariant.
+The model resolves the wall's ring/axial families, two axisymmetric floor modes, five lazy non-axisymmetric floor rim coordinates, the open air column and the wall-junction quarter wave. The floor declares rim orders 2–6 and both joined rings use 16 samples, so every wall harmonic has an independent floor interface instead of aliasing into three sampled directions. The air column is an open-pipe basis, not a cavity cross-section: a cavity remains an `air_volume` with an equivalent area and height. The wall-junction beam matches the legacy quarter-wave frequency and modal mass; the floor coupling is a weak scene calibration, so the scene does not claim rendered-pressure parity. The wall-junction family remains present for every support boundary; making it support-dependent is outside this migration. Pressure loading on the wall and higher cavity modes remain outside this model. The family has moved whole: its compiled scene bank is the body's bank. Strike points no longer become support ports, and the floor rim and lip carry external bindings. A distributed `ring_contact` joins the floor rim to another object's ring, broadcasting a scalar load across the sampled channels and dividing the total stiffness and damping by the channel count so the interface is independent of angular sampling. Scene-owned parallel mount damping is structural loss shared by the body and group paths; the air column receives no mount loss. The body's structural damping scale is applied before mount loss, so changing structural calibration does not rescale the mount dashpot. The moving floor rim restores the wall's ring family; [the assembly graph](assembly_graph.md) states the harmonic coordinate and its sampling invariant.
 
 A cavity's cross-section is not an element kind. The `air_volume` element needs only an equivalent area and height: circular, regular N-gon and general N-gon sections all reduce to that pair in the low-frequency Ritz model, and an oblique cut reduces to a volume and an effective height. The scene computes the equivalent dimensions; a future section shape does not add a new element type.
 
@@ -261,18 +259,7 @@ flowchart LR
 
 A scene template also carries its family's point-drive convention: the pickup a port applies to each mode, stated as the local mass, the family's per-mode weight rule and the half factor of the contact. That is a drive calibration, not a frequency one. The mode set still comes from the element, while the drive is the same expression `body/body_modes.py` states for the family, so the assembled bank's pressure `pickup * gain` is the body bank's `pickup * gain / mass` for every mode and every strike port. The solid, shell and cap elements read it; a family that states no drive keeps the element's own port normalization.
 
-The table raises when nothing accepts a body instead of falling back, and
-`MIGRATED` names the rules whose scene is already the family's template. A
-migrated row family takes its mode set from the scene — which frequencies exist,
-the surface each one moves and the wavenumber it carries — and keeps its drive,
-loss and pickup calibration in the body stage, so the move changes where the
-modes come from without changing what a mode costs. A family whose resonator is
-one whole bank rather than a row list sets `whole_bank`: its compiled scene bank
-is then the body's bank, so the scene must reproduce the resonator outright. The
-body compiler reads a scene only for a rule in that set, so each family moves in
-one commit and its legacy branch is deleted rather than shadowed. Every rule
-exists from the first commit, so no shape bucket can be forgotten when the
-legacy chain is removed.
+The table raises when nothing accepts a body instead of falling back. Every accepted row family takes its mode set from the scene — which frequencies exist, the surface each one moves and the wavenumber it carries — and keeps its drive, loss and pickup calibration in the body stage. A family whose resonator is one whole bank rather than a row list sets `whole_bank`: its compiled scene bank is then the body's bank. There is no migration gate or legacy bank route; each family's retired mode-enumeration branch has been removed rather than shadowed.
 
 A rule reads the whole body description, not the shape alone: the rail rule
 fires only for a `rail_supported` boundary with a resolved contact, which is
@@ -291,12 +278,7 @@ body is, or the table raises.
 
 ## Migration and debt
 
-A family moves in one commit: its rule joins `MIGRATED`, the body stage takes
-the mode set from the scene, and its legacy branch stops being reachable. The
-move must reproduce the family's recorded bank fingerprint, and the golden
-canaries are the audible check: a canary that moves is recorded in the stage's
-movement table with its old and new values, and it may only move for the
-reason below.
+Every family now takes its mode set from its scene. Intentional physical changes are recorded in the stage's movement table with old and new values, then carried into one reviewed baseline re-record while earlier golden versions remain available as movement references.
 
 A deviation is allowed when the scene cannot express one of the family's
 inputs, and only that kind of deviation: a box whose panels cannot be bound to
@@ -320,21 +302,9 @@ the property it removes is an expected failure rather than a deleted test.
 | thin bowl | `thin_bowl_shell` | yes | none; a resting cap states its foot and the table it stands on |
 | fixed wall | `fixed_wall` | yes | none; a wall on a stated table carries that table's foot transmission |
 | rail plate | `rail_supported` | yes | the slab's free-edge bending band is not resolved: the plate basis is nodal on the rim, so its compiled bending modes are the simply supported family's and the slab's low band is the rigid settlement the line springs carry |
-| open vessel | `open_cyl_vessel` | no | the floor rim stands in for the table contact (pins the wall's bottom ring); the wall-junction row is not support-dependent |
-| closed box | `closed_hollow_box` | yes | the frame cannot be a member: the plate basis makes the rim a node, so a rim strike reaches the panels only through the cavity air and is 12.8 dB below the legacy drive partition |
+| open vessel | `open_cyl_vessel` | yes | five independent floor rim harmonics meet the wall's five ring families; mount damping is shared by body and group paths |
+| closed box | `closed_hollow_box` | yes | the current scene binds no frame; local edge-point and rigid-frame vocabulary exists but adopting it would be a separate sound change |
 
-The closed box is the one family whose scene states more of the object than the
-body did: six panels sharing one cavity, each panel placed and faced, instead of
-one struck panel with a sealed-lid pair and two frame beams. Its bank is the
-scene's bank, and so is the series compliance a strike sees, because the contact
-point sits on a plate the scene compiles. The frame is the part of the legacy
-model the assembly cannot restate as a member: its rows partitioned the strike
-force at the tap, and a plate's rim is a node of every mode the element can
-compile, so a joint there carries no work. Both box canaries are carried into
-the movement table rather than repaid.
+The frame is the part of the legacy model the current box scene deliberately does not restate as a member: its rows partitioned the strike force at the tap. Local edge-point coordinates and the rigid `frame` element now provide the vocabulary, but adopting them would change the recorded box canaries. Both box canaries therefore remain baseline values, not debt.
 
-When every rule is a template, the legacy shape chain, `MIGRATED` and the
-residual shape reads in the loss, radiation and strike stages can be deleted.
-A scene template may be calibrated to a specific object; that is expected. The
-framework must stay free of object names, object-specific conditionals and
-scene-specific constants.
+A scene template may be calibrated to a specific object; that is expected. The framework must stay free of object names, object-specific conditionals and scene-specific constants.

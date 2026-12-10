@@ -15,14 +15,11 @@ from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
 from sensetwin.sensors.audio.pbr_engine.physics.body.graph_source import (
     plate_contact,
 )
-from sensetwin.sensors.audio.pbr_engine.physics.body.pipeline import (
-    _legacy_modes,
-)
+from sensetwin.sensors.audio.pbr_engine.physics.body.body_modes import ROW_BUILDERS
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     compile_assembly,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph.body_scene import (
-    MIGRATED,
     RULES,
     BodyContext,
     SceneUnavailable,
@@ -151,26 +148,11 @@ def test_the_rule_names_are_unique():
     assert len(set(names)) == len(names)
 
 
-def test_the_migrated_set_names_only_rule_names():
-    assert MIGRATED <= {rule.name for rule in RULES}
-
-
-def test_the_plate_family_is_migrated():
-    """A migration is deliberate: this list changes with each family's commit."""
-    assert "flat_plate" in MIGRATED
-
-
-def test_the_legacy_route_serves_exactly_the_unmigrated_rules():
-    """Every current rule has an authoritative scene template."""
-    unmigrated = {rule.name for rule in RULES} - MIGRATED
-    assert unmigrated == set()
-
-
-def test_a_migrated_rule_can_not_take_the_legacy_route():
-    """The fixed wall's legacy branch was deleted, not shadowed."""
-    rule = next(rule for rule in RULES if rule.name == "fixed_wall")
-    with pytest.raises(AssertionError, match="legacy route"):
-        _legacy_modes(SimpleNamespace(rule_name=rule.name), None, rule)
+def test_every_row_rule_keeps_only_its_calibration_builder():
+    """Whole-bank families retain no legacy mode enumeration."""
+    row_rules = {rule.name for rule in RULES if not rule.whole_bank}
+    assert set(ROW_BUILDERS) == row_rules
+    assert "open_cyl_vessel" not in ROW_BUILDERS
 
 
 def test_every_row_scene_states_a_face_and_a_mass():

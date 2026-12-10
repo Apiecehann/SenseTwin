@@ -46,7 +46,7 @@ def test_golden_metadata_matches_declared_constants():
     pins = _pins()
     assert meta["numpy_version"] == pins["numpy"]
     assert meta["scipy_version"] == pins["scipy"]
-    assert meta["golden_version"] == "5"
+    assert meta["golden_version"] == "6"
     assert meta["atol"] == ATOL
     assert meta["rtol"] == RTOL
 

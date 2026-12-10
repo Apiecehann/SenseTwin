@@ -6,11 +6,10 @@ Run this with the pinned acoustic environment:
     python scripts/acoustic_golden.py --check
     python scripts/acoustic_golden.py --check-known
 
-``--check-known`` accepts the stage-1 debt recorded in
-``tests/sensors/pbr_engine/golden_ledger.py`` plus the stage's movement table
-in ``tests/sensors/pbr_engine/stage2_movement.py``, and nothing else; it never
-writes a baseline. ``--update`` is not used during the scene migration:
-``golden_v4`` remains the intended sound.
+``--check-known`` accepts recorded debt plus the approved stage-3 movement
+from ``golden_v5`` to ``golden_v6`` and nothing else; it never writes a
+baseline. ``--update`` records the reviewed stage baseline and retains the
+previous golden file as its movement reference.
 """
 from __future__ import annotations
 
@@ -33,29 +32,49 @@ from golden import (  # noqa: E402
     save_golden,
 )
 from golden_ledger import DEBT  # noqa: E402
+from stage3_movement import MOVED, assert_record  # noqa: E402
+
+
+def _known_entry(name: str, actual, expected) -> bool:
+    """Whether a moved canary has an approved measurement record."""
+    if name in DEBT:
+        assert_entry(name, actual, expected)
+        return True
+    if name in MOVED:
+        assert_record(name, actual, expected)
+        return True
+    return False
+
+
+def _check_one(name: str, actual, expected) -> bool:
+    """Whether one canary matches or has an approved movement record."""
+    try:
+        compare({name: actual}, {name: expected})
+    except AssertionError:
+        if not _known_entry(name, actual, expected):
+            raise AssertionError(f"{name} moved without a recorded reason")
+        return True
+    return False
 
 
 def _check_known(actual, expected, meta) -> int:
-    """Accept only the deviations the debt ledger records."""
-    known: list[str] = []
+    """Accept only the deviations the movement records approve."""
+    known = [name for name in sorted(expected)
+             if _check_one(name, actual[name], expected[name])]
+    print(
+        f"[GOLDEN KNOWN] {len(expected) - len(known)} unchanged, "
+        f"{len(known)} recorded movements: {', '.join(known) or 'none'}"
+    )
+    return 0
+
+
+def _report_known(actual, expected, meta) -> int:
+    """Report a known-movement mismatch without a traceback."""
     try:
-        for name in sorted(expected):
-            try:
-                compare({name: actual[name]}, {name: expected[name]})
-            except AssertionError:
-                if name not in DEBT:
-                    raise AssertionError(
-                        f"{name} moved without a recorded reason")
-                assert_entry(name, actual[name], expected[name])
-                known.append(name)
+        return _check_known(actual, expected, meta)
     except AssertionError as exc:
         print(f"[GOLDEN KNOWN MISMATCH] {exc}", file=sys.stderr)
         return 1
-    print(
-        f"[GOLDEN KNOWN] {len(expected) - len(known)} unchanged, "
-        f"{len(known)} recorded debt: {', '.join(known) or 'none'}"
-    )
-    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -76,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
 
     expected, meta = load_golden(args.path)
     if args.check_known:
-        return _check_known(actual, expected, meta)
+        return _report_known(actual, expected, meta)
     try:
         worst = compare(actual, expected)
     except AssertionError as exc:

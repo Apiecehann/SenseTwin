@@ -65,7 +65,7 @@ def test_the_rail_slab_scene_no_longer_grounds_its_own_lines():
         resolved_contact=True,
     )
     rule = body_scene.match_rule(context)
-    assert rule.name == "rail_supported" and rule.name in body_scene.MIGRATED
+    assert rule.name == "rail_supported"
     spec = body_scene.body_spec(context)
     assert spec.junctions == ()
     assert spec.name == "rail_supported"
