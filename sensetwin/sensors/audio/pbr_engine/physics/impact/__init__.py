@@ -1,6 +1,7 @@
 """Two body impact plan compilation."""
 from __future__ import annotations
 
+from .contact_plan import compile_contact_plan
 from .fields import (
     ImpactEvent,
     VolumeRadiator,
@@ -25,5 +26,6 @@ __all__ = [
     "_volume_radiators",
     "_displaced_volume_per_kg",
     "_dipole_cross_integral",
+    "compile_contact_plan",
     "compile_two_body_impact_plan",
 ]

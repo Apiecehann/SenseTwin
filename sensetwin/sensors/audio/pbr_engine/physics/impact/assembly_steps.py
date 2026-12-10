@@ -1,87 +1,17 @@
 """Impact plan assembly steps: per-event contact law and radiator resolution."""
 from __future__ import annotations
 import math
-import numpy as np
 from dataclasses import replace
-from ...core.constants import C_AIR, PI, RHO_AIR
-from ...core.shapes import SHELLS
+
+from ...core.constants import PI
+from ..contact import SHELL_CONTACT_MODELS
 from ..contact import (
     _hc_b_from_restitution,
     _restitution_from_hc_b,
     compute_two_body_contact_law,
 )
-from .fields import (
-    _receptance,
-    _surface_compliance,
-    _volume_radiators,
-    _dipole_cross_integral,
-)
-from .panel_fronts import _bending_front
-
-
-def _event_radiation(state, law, m, v, dynamic, indentation, peak_force, patch, radius):
-    """Resolve directivity, texture, radiators and bending fronts."""
-    cutoff = min(.8/law.tau_c_s, 8500.)
-    direct = _dipole_amplitude(state, law)
-    rough_fraction = min(1., state.roughness/radius)
-    texture = (direct/law.tau_c_s * math.sqrt(rough_fraction)*(1-state.pore)
-               / (1+(state.transit/law.tau_c_s)**2))
-    # Dynamic surface compliances matching law.e_star_pa identically so C_i/(C_a+C_b) in [0, 1].
-    c_pair = [
-        (1.0 - dm.poisson**2) / (dm.contact_modulus_perp_pa if gg.face_indentation else dm.contact_modulus_pa)
-        for dm, gg in zip(dynamic, (state.geom_a, state.geom_b))
-    ]
-    c_total = c_pair[0] + c_pair[1]
-    radiators = []
-    fronts = []
-    skin = 0.
-    for idx_b, (mat, g, other, local_mass, bank) in enumerate((
-        (state.mat_a, state.geom_a, state.geom_b, state.ma, state.banks[0]),
-        (state.mat_b, state.geom_b, state.geom_a, state.mb, state.banks[1]),
-    )):
-        state.mat = mat
-        state.bank = bank
-        # In a thin bonded layer the backing carries part of the force.
-        # Footprint follows indentation geometry, not half-space force alone.
-        acoustic_patch = min(patch, math.sqrt(radius*indentation)) if g.is_static and g.shape == "porous_mat" else patch
-        other_mat = state.mat_b if mat is state.mat_a else state.mat_a
-        radiators.extend(_volume_radiators(mat, g, other, local_mass, bank, acoustic_patch, other_mat=other_mat))
-        front = _bending_front(state, mat, g, other, law, v, peak_force, patch)
-        if front is not None:
-            fronts.extend(front)
-        if g.shape == "solid_sphere" and mat.category == "elastomer":
-            skin_patch = min(g.radius_m, patch)
-            compliance_share = c_pair[idx_b] / c_total if c_total > 0.0 else 0.5
-            skin += RHO_AIR*g.radius_m*skin_patch*compliance_share/(4*g.mass_kg)
-    # Pore jets are independent random sources, so their puffs add in power.
-    # At most one layer radiator carries one; a box port never does.
-    puff = math.hypot(*(port.puff_pa_per_n for port in radiators))
-    return cutoff, direct, texture, puff, radiators, skin, fronts
-
-
-def _dipole_amplitude(state, law):
-    """Signed compact dipole pressure at one metre."""
-    # Signed compact accelerating-body dipole at 1 m with equal-and-opposite
-    # forces (+F on A, -F on B) and center-to-center propagation phase delay.
-    # A shell reduces only its own displaced-volume contribution.
-    if state.rail_punch:
-        return RHO_AIR/(2*C_AIR)*3*state.u_a/(4*PI*math.sqrt(3))
-    sep_m = (abs(state.dipole_radii[1] - state.dipole_radii[0])
-             if state.geom_a.support_boundary == "nested_in_vessel"
-             else (state.dipole_radii[0] + state.dipole_radii[1]))
-    alpha_dip = PI * sep_m / max(C_AIR * law.tau_c_s, 1.0e-12)
-    # The cross term is the coherent interference of the two centres. The
-    # square root that follows is a broadband pulse average, not a magnitude
-    # sum: a contact pulse has no single phase to carry at one frequency.
-    mean_sq_dip = max(0.0, (state.u_a*state.u_a + state.u_b*state.u_b)/3.0 - 2.0*state.u_a*state.u_b*_dipole_cross_integral(alpha_dip))
-    direct = (RHO_AIR/(2*C_AIR) * 3/(4*PI)) * (1-state.pore)**2 * math.sqrt(mean_sq_dip)
-    rolling_pair = state.geom_a.support_boundary == state.geom_b.support_boundary == "table_resting"
-    if state.geom_a.shape == state.geom_b.shape == "solid_sphere" and (state.support_table or rolling_pair):
-        cutoff = min(.8/law.tau_c_s, 8500.)
-        aperture = state.support_table.radius_m if state.support_table else math.sqrt(2*C_AIR*state.geom_a.radius_m/cutoff)
-        ka = 2*PI*cutoff*aperture/C_AIR
-        direct *= 1+ka**2/(1+ka**2)
-    return direct
+from .fields import _receptance, _surface_compliance
+from .radiation_steps import _event_radiation
 
 
 def _event_law(state, radius, hardness):
@@ -98,46 +28,76 @@ def _event_law(state, radius, hardness):
 
 def _base_law(state, radius):
     """Resolve event mass, speed and the initial Hertz law."""
-    m = state.reduced_mass
-    v = state.ev.v_impact_m_s
-    if state.ev.energy_j is not None:
-        # Normal work includes the work of a drive between sampled frames.
-        # Keep the reduced mass for an undersampled approach. At higher
-        # measured speeds only a fraction of that mass participates.
-        state.work_speed = math.sqrt(2*state.ev.energy_j/m)
-        if v < state.work_speed:
-            v = state.work_speed
-        else:
-            m = 2*state.ev.energy_j/v**2
+    m, v = _work_kinematics(state)
     point_a = state.points_a[state.i]
-    kd = state.contact_kd if state.ev.contact_kd is None else state.ev.contact_kd
+    kd = _event_damping(state)
     dynamic = (state.mat_a, state.mat_b)
-    law = compute_two_body_contact_law(*dynamic, state.geom_a, state.geom_b, v, m, kd, pair_contact_radius_m=radius)
+    law = compute_two_body_contact_law(
+        *dynamic, state.geom_a, state.geom_b, v, m, kd,
+        pair_contact_radius_m=radius)
     return m, v, point_a, kd, dynamic, law
+
+
+def _work_kinematics(state):
+    m, v = state.reduced_mass, state.ev.v_impact_m_s
+    if state.ev.energy_j is None:
+        return m, v
+    # Normal work includes the work of a drive between sampled frames.
+    # Keep the reduced mass for an undersampled approach. At higher
+    # measured speeds only a fraction of that mass participates.
+    state.work_speed = math.sqrt(2*state.ev.energy_j/m)
+    if v < state.work_speed:
+        return m, state.work_speed
+    return 2*state.ev.energy_j/v**2, v
+
+
+def _event_damping(state):
+    if state.ev.contact_kd is None:
+        return state.contact_kd
+    return state.ev.contact_kd
 
 
 def _strain_rate_law(state, dynamic, law, v, m, kd, radius):
     """Adjust elastomer indentation modulus to the strain rate."""
-    if not (state.resolved and "porous_mat" not in (state.geom_a.shape,state.geom_b.shape)):
+    if not _strain_rate_eligible(state, dynamic):
         return dynamic, law
     # A constant-loss viscoelastic solid has E'(f) proportional to
     # f^alpha, tan(pi*alpha/2)=eta. Treat the elastomer indentation
     # prior as a low-rate (1 Hz) modulus; keep radiating-body moduli.
-    if not any(mat.category=="elastomer" for mat in dynamic):
-        return dynamic, law
     for _ in range(3):
         hz = max(1., .5/law.tau_c_s)
-        dynamic = tuple(replace(mat,contact_modulus_pa=mat.contact_modulus_pa*
-            hz**(2*math.atan(mat.loss_factor_eta)/PI)) if mat.category=="elastomer" else mat
-            for mat in (state.mat_a,state.mat_b))
-        law = compute_two_body_contact_law(*dynamic,state.geom_a,state.geom_b,v,m,kd,pair_contact_radius_m=radius)
+        dynamic = _rate_materials(state, hz)
+        law = compute_two_body_contact_law(
+            *dynamic, state.geom_a, state.geom_b, v, m, kd,
+            pair_contact_radius_m=radius)
     return dynamic, law
+
+
+def _strain_rate_eligible(state, dynamic):
+    porous = any(g.contact_model == "porous_layer"
+                 for g in (state.geom_a, state.geom_b))
+    elastomer = any(mat.category == "elastomer" for mat in dynamic)
+    return state.resolved and not porous and elastomer
+
+
+def _rate_materials(state, hz):
+    return tuple(
+        _rate_material(mat, hz) for mat in (state.mat_a, state.mat_b))
+
+
+def _rate_material(mat, hz):
+    if mat.category != "elastomer":
+        return mat
+    scale = hz**(2*math.atan(mat.loss_factor_eta)/PI)
+    return replace(mat, contact_modulus_pa=mat.contact_modulus_pa*scale)
 
 
 def _punch_seat_law(state, dynamic, law, v, m, radius, kd):
     """Seat an axial flat-ended punch on a plate and bound its rebound mass."""
     geom_a, geom_b = state.geom_a, state.geom_b
-    if not (state.resolved and geom_a.shape == "solid_cylinder" and geom_b.shape == "flat_plate"):
+    punch = (geom_a.contact_model == "cylinder"
+             and geom_b.contact_model == "plate")
+    if not (state.resolved and punch):
         return law, m, v
     # An axial flat-ended punch progressively seats on the face.
     # Roughness restricts the engaged fraction of the punch radius.
@@ -179,23 +139,37 @@ def _body_compliance(state, side, geom, mat, point, tau):
 
 def _contact_compliance(state, law, m, v, point_a):
     """Resolve surface and shell series compliance for this event."""
+    if _both_shells(state):
+        return _shell_compliance(state, law, m, v)
+    return (
+        _body_compliance(state, 0, state.geom_a, state.mat_a, point_a,
+                         law.tau_c_s)
+        + _body_compliance(state, 1, state.geom_b, state.mat_b,
+                           state.ev.point_b, law.tau_c_s))
+
+
+def _both_shells(state):
+    return all(g.contact_model in SHELL_CONTACT_MODELS
+               for g in (state.geom_a, state.geom_b))
+
+
+def _shell_compliance(state, law, m, v):
+    # Beyond one wall gauge of local indentation the shell flexes in series.
+    force = law.k_hertz**.4*(1.25*m*v*v)**.6
     compliance = 0.
-    if not (state.geom_a.shape in SHELLS and state.geom_b.shape in SHELLS):
-        compliance = (
-            _body_compliance(state, 0, state.geom_a, state.mat_a, point_a,
-                             law.tau_c_s)
-            + _body_compliance(state, 1, state.geom_b, state.mat_b,
-                               state.ev.point_b, law.tau_c_s))
-    if state.geom_a.shape in SHELLS and state.geom_b.shape in SHELLS:
-        # Beyond one wall gauge of local indentation the shell flexes in series.
-        force = law.k_hertz**.4*(1.25*m*v*v)**.6
-        for shell, stock in ((state.geom_a, state.mat_a), (state.geom_b, state.mat_b)):
-            r, _, gauge = shell.dims_m
-            bending_k = 8*stock.youngs_pa*gauge**2/(r*math.sqrt(12*(1-stock.poisson**2)))
-            # Average the yielded annular area over the growing indentation.
-            yield_fraction = max(0., 1-(bending_k*gauge/force)**2)
-            compliance += yield_fraction/bending_k
+    for shell, stock in ((state.geom_a, state.mat_a),
+                         (state.geom_b, state.mat_b)):
+        compliance += _shell_yield_compliance(shell, stock, force)
     return compliance
+
+
+def _shell_yield_compliance(shell, stock, force):
+    r, _, gauge = shell.dims_m
+    bending_k = (8*stock.youngs_pa*gauge**2
+                 / (r*math.sqrt(12*(1-stock.poisson**2))))
+    # Average the yielded annular area over the growing indentation.
+    yield_fraction = max(0., 1-(bending_k*gauge/force)**2)
+    return yield_fraction/bending_k
 
 
 def _plastic_law(state, dynamic, law, v, m, kd, radius, hardness, compliance):
@@ -203,23 +177,43 @@ def _plastic_law(state, dynamic, law, v, m, kd, radius, hardness, compliance):
     # Hertz trial pressure compared with mean indentation hardness at
     # gross plastic flow. Above onset the rebounding elastic contact
     # carries a smaller fraction of the work into coherent vibration.
+    indentation, force, patch, pressure = _trial_contact(law, v, m, radius)
+    if pressure <= hardness:
+        return law, indentation, force, patch
+    return _plastic_contact(state, dynamic, law, v, m, kd, radius, hardness,
+                            compliance, patch, pressure)
+
+
+def _trial_contact(law, v, m, radius):
     indentation = (1.25*m*v*v/law.k_hertz)**.4
-    peak_force = law.k_hertz*indentation**1.5
-    patch = (3*peak_force*radius/(4*law.e_star_pa))**(1/3)
-    mean_pressure = peak_force/(PI*patch**2)
-    if mean_pressure > hardness:
-        # A fully plastic impression supports F = H*pi*R*delta.
-        # Its additional local travel is in series with any panel flex.
-        extra_travel = patch**2/radius*(mean_pressure/hardness-1.)
-        law = compute_two_body_contact_law(*dynamic, state.geom_a, state.geom_b, v, m, kd,
-                                           compliance + extra_travel/peak_force, pair_contact_radius_m=radius)
-        recoil = (hardness/mean_pressure)**.625
-        restitution = _restitution_from_hc_b(law.diss_hc * v)
-        law = law._replace(diss_hc=_hc_b_from_restitution(restitution * recoil) / v)
-        for state.bank in state.banks:
-            state.bank.per_event_pickup_gains[state.i] *= recoil
-        # Derive post-plastic force and plastic contact footprint from final constitutive state.
-        indentation = (1.25*m*v*v/law.k_hertz)**.4
-        peak_force = law.k_hertz*indentation**1.5
-        patch = math.sqrt(peak_force/(PI*hardness))
-    return law, indentation, peak_force, patch
+    force = law.k_hertz*indentation**1.5
+    patch = (3*force*radius/(4*law.e_star_pa))**(1/3)
+    return indentation, force, patch, force/(PI*patch**2)
+
+
+def _plastic_contact(state, dynamic, law, v, m, kd, radius, hardness,
+                     compliance, patch, pressure):
+    # A fully plastic impression supports F = H*pi*R*delta.
+    # Its additional local travel is in series with any panel flex.
+    travel = patch**2/radius*(pressure/hardness-1.)
+    force = law.k_hertz*((1.25*m*v*v/law.k_hertz)**.4)**1.5
+    law = compute_two_body_contact_law(
+        *dynamic, state.geom_a, state.geom_b, v, m, kd,
+        compliance + travel/force, pair_contact_radius_m=radius)
+    recoil = (hardness/pressure)**.625
+    restitution = _restitution_from_hc_b(law.diss_hc * v)
+    law = law._replace(
+        diss_hc=_hc_b_from_restitution(restitution * recoil) / v)
+    _scale_plastic_drive(state, recoil)
+    # Derive post-plastic force and footprint from final constitutive state.
+    indentation = (1.25*m*v*v/law.k_hertz)**.4
+    force = law.k_hertz*indentation**1.5
+    return law, indentation, force, math.sqrt(force/(PI*hardness))
+
+
+def _scale_plastic_drive(state, recoil):
+    if state.scale_bank_pickups:
+        for bank in state.banks:
+            bank.per_event_pickup_gains[state.i] *= recoil
+        return
+    state.drive_scale *= recoil

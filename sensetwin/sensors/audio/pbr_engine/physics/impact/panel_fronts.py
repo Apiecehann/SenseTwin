@@ -6,39 +6,55 @@ import math
 import numpy as np
 
 from ...core.constants import C_AIR, PI, RHO_AIR
-from ...core.shapes import SHELLS
+from ..contact import SHELL_CONTACT_MODELS
 from ..modal.plate import _plate_scale, _wood_axes
 
 
 def _front_eligible(state, g, other):
     return (state.resolved
-            and g.shape in {"flat_plate", "closed_hollow_box",
-                            "thin_bowl_shell"}
-            and other.shape not in SHELLS)
+            and g.contact_model in {"plate", "box", "bowl"}
+            and other.contact_model not in SHELL_CONTACT_MODELS)
 
 
 def _front_geometry(mat, g):
     h = g.wall_thickness_m or g.dims_m[2]
-    span = 2*g.radius_m if g.shape in SHELLS else min(g.dims_m[:2])
+    span = _front_span(g)
     if h >= span/4:
         return None
-    areal_mass = mat.density_kg_m3*h
+    return h, span, _front_areal_mass(mat, g, h)
+
+
+def _front_span(g):
+    if g.contact_model in SHELL_CONTACT_MODELS:
+        return 2*g.radius_m
+    return min(g.dims_m[:2])
+
+
+def _front_areal_mass(mat, g, h):
     if g.support_boundary == "rail_supported":
-        areal_mass = g.mass_kg/g.area_m2
-    return h, span, areal_mass
+        return g.mass_kg/g.area_m2
+    return mat.density_kg_m3*h
 
 
 def _front_pressure(g, law, h, areal_mass, beta, peak_force, v):
     transmission = 8*areal_mass*beta/(8*areal_mass*beta + peak_force/v)
     pressure = 1.24846*RHO_AIR*transmission/(8*areal_mass)
-    if g.shape in SHELLS:
-        r, depth, _ = g.dims_m
-        pressure *= math.sin(2*math.atan(depth/r))
-    elif g.shape == "flat_plate" and g.is_static:
-        pressure *= min(1., 2*PI*h/(C_AIR*law.tau_c_s))
-    elif g.shape == "flat_plate":
-        pressure /= math.sqrt(3)  # angle-averaged free-panel dipole
-    return pressure
+    if g.contact_model in SHELL_CONTACT_MODELS:
+        return _shell_front_pressure(g, pressure, depth=g.dims_m[1])
+    return pressure*_plate_front_factor(g, law, h)
+
+
+def _shell_front_pressure(g, pressure, depth):
+    r, _, _ = g.dims_m
+    return pressure*math.sin(2*math.atan(depth/r))
+
+
+def _plate_front_factor(g, law, h):
+    if g.contact_model != "plate":
+        return 1.
+    if g.is_static:
+        return min(1., 2*PI*h/(C_AIR*law.tau_c_s))
+    return 1/math.sqrt(3)  # angle-averaged free-panel dipole
 
 
 def _panel_band(beta, span, h, patch):

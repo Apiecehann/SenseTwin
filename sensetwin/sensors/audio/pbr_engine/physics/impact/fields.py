@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import numpy as np
 from ...core.constants import PI
-from ...core.shapes import SHELLS
+from ..contact import SHELL_CONTACT_MODELS
 from dataclasses import dataclass, field
 from ..bank import ModalBank
 from ..contact import ContactLaw
@@ -39,6 +39,7 @@ class CompiledContact:
     load_intervals: tuple[tuple[float,float,float,float], ...] = ()
     engaged_radius_m: float = 0.
     slab_contact_shape: np.ndarray | None = field(default=None, repr=False, compare=False)
+    drive_scale: float = 1.0
 
 @dataclass(frozen=True)
 class CompiledImpactPlan:
@@ -66,7 +67,8 @@ def _receptance(hz, drive, tau: float) -> float:
 
 
 def _surface_compliance(mat, geom, point, tau, resolved):
-    if geom.shape == "thin_bowl_shell" and geom.support_boundary != "nested_in_vessel":
+    if (geom.contact_model == "bowl"
+            and geom.support_boundary != "nested_in_vessel"):
         # A shallow cap deflects under a local transverse force. Opposed
         # conformal shells are handled separately from a point on dishware.
         r, h, gauge = geom.dims_m
@@ -82,29 +84,68 @@ def _surface_compliance(mat, geom, point, tau, resolved):
 def _displaced_volume_per_kg(geom, material):
     if geom.is_static:
         return 0.
-    x, y, z = geom.dims_m
-    share = 1.
-    if geom.shape == "solid_sphere":
-        volume = 4*PI*x**3/3
-    elif geom.shape == "solid_cylinder":
-        volume = PI*x*x*y
-    elif geom.shape == "wire_rack":
-        volume = PI*(y/2)**2*x
-    elif geom.shape == "closed_hollow_box":
-        # Sum disjoint pairs of wall slabs, including the solid limit. Avoid
-        # subtracting nearly equal outer and inner volumes for very thin walls.
-        dx, dy, dz = (min(side, 2*geom.wall_thickness_m) for side in (x, y, z))
-        walls = dx*y*z + (x-dx)*dy*z + (x-dx)*(y-dy)*dz
-        volume = min(walls, geom.mass_kg/material.density_kg_m3)
-    elif geom.shape in SHELLS:
-        # The cavity is open to air. Use solid wall and floor displacement.
-        share = min(1., z/x)
-        volume = (PI*(x*x+y*y)*z if geom.shape == "thin_bowl_shell" else
-                  PI*(geom.floor_radius_m or x)**2*geom.wall_thickness_m + 2*PI*x*y*z)
+    model = geom.contact_model
+    if model in SHELL_CONTACT_MODELS:
+        share, volume = _shell_displacement(geom, model)
     else:
-        volume = x*y*z
-    specific = volume/geom.mass_kg if volume > 0 and geom.mass_kg > 0 else 1/material.density_kg_m3
-    return math.sqrt(share)*specific
+        share, volume = 1., _solid_displacement(geom, material, model)
+    return math.sqrt(share)*_specific_volume(geom, material, volume)
+
+
+def _specific_volume(geom, material, volume):
+    if volume > 0 and geom.mass_kg > 0:
+        return volume/geom.mass_kg
+    return 1/material.density_kg_m3
+
+
+def _solid_displacement(geom, material, model):
+    functions = {
+        "sphere": _sphere_volume,
+        "cylinder": _cylinder_volume,
+        "rack": _rack_volume,
+        "box": _box_volume,
+    }
+    function = functions.get(model, _block_volume)
+    return function(geom, material)
+
+
+def _sphere_volume(geom, material):
+    x, _, _ = geom.dims_m
+    return 4*PI*x**3/3
+
+
+def _cylinder_volume(geom, material):
+    x, y, _ = geom.dims_m
+    return PI*x*x*y
+
+
+def _rack_volume(geom, material):
+    x, y, _ = geom.dims_m
+    return PI*(y/2)**2*x
+
+
+def _box_volume(geom, material):
+    # Sum disjoint pairs of wall slabs, including the solid limit. Avoid
+    # subtracting nearly equal outer and inner volumes for very thin walls.
+    x, y, z = geom.dims_m
+    dx, dy, dz = (min(side, 2*geom.wall_thickness_m) for side in (x, y, z))
+    walls = dx*y*z + (x-dx)*dy*z + (x-dx)*(y-dy)*dz
+    return min(walls, geom.mass_kg/material.density_kg_m3)
+
+
+def _block_volume(geom, material):
+    x, y, z = geom.dims_m
+    return x*y*z
+
+
+def _shell_displacement(geom, model):
+    # The cavity is open to air. Use solid wall and floor displacement.
+    x, y, z = geom.dims_m
+    share = min(1., z/x)
+    volume = (PI*(x*x+y*y)*z if model == "bowl" else
+              PI*(geom.floor_radius_m or x)**2*geom.wall_thickness_m
+              + 2*PI*x*y*z)
+    return share, volume
 
 def _dipole_cross_integral(alpha: float) -> float:
     """Broadband pulse-averaged spherical dipole cross-term (1/3) * exp(-0.3 * alpha^2).

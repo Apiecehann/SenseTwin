@@ -35,7 +35,14 @@ class ImpactPlanState:
 def compile_two_body_impact_plan(mat_a, mat_b, geom_a, geom_b, events: Sequence[ImpactEvent],
                                  support_table=None, contact_kd=None, *, pair_contact_radius_m=None, resolved_geometry=False,
                                  pair_damping_scale=None):
-    state = ImpactPlanState(mat_a=mat_a, mat_b=mat_b, geom_a=geom_a, geom_b=geom_b, events=events, support_table=support_table, contact_kd=contact_kd, pair_contact_radius_m=pair_contact_radius_m, resolved_geometry=resolved_geometry, pair_damping_scale=pair_damping_scale)
+    state = ImpactPlanState(
+        mat_a=mat_a, mat_b=mat_b, geom_a=geom_a, geom_b=geom_b,
+        events=events, support_table=support_table, contact_kd=contact_kd,
+        pair_contact_radius_m=pair_contact_radius_m,
+        resolved_geometry=resolved_geometry,
+        pair_damping_scale=pair_damping_scale,
+    )
+    state.scale_bank_pickups = True
     _stage_contact_fields(state)
     _stage_event_kinematics(state)
     _stage_modal_banks(state)

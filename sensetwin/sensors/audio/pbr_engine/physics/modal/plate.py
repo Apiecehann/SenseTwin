@@ -6,7 +6,7 @@ from typing import NamedTuple
 
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR, PI, RHO_AIR
-from ...core.shapes import SHELLS
+from ..contact import SHELL_CONTACT_MODELS
 from ..bank import ModalBank
 from ..radiation import PlateAperture
 from .shapes import clamped_free_shape, plate_shape
@@ -167,12 +167,17 @@ def _lid_modal_mass(mat, geom, m=1, n=1) -> float:
     return min(geom.mass_kg, _plate_modal_mass(geom, panel, m, n))
 
 def _participating_mass(mat, geom, other):
-    if geom.shape == "closed_hollow_box":
+    model = geom.contact_model
+    if model == "box":
         return _lid_modal_mass(mat, geom)
-    if geom.shape == "porous_mat":
+    if model == "porous_layer":
         footprint = min(geom.area_m2, other.area_m2)
         return min(geom.mass_kg, mat.density_kg_m3*footprint*geom.dims_m[2])
-    return geom.mass_kg/2 if geom.shape in SHELLS else geom.mass_kg
+    return _participating_share(model, geom.mass_kg)
+
+
+def _participating_share(model, mass):
+    return mass/2 if model in SHELL_CONTACT_MODELS else mass
 
 def _plate_f(mat, geom, m, n):
     a, b, _ = geom.dims_m
