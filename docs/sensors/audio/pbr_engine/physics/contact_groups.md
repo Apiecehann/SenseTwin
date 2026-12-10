@@ -78,10 +78,11 @@ flowchart TD
     WEIGHT["member weights at their poses<br/>+ declared boundary loads"] --> EQ["group free body"]
     EQ --> UNK["contact reactions and friction<br/>unknown"]
     UNK --> SET["compression-only contact set"]
-    SET -->|"set unchanged"| PRE["pre-load per contact"]
-    SET -->|"one contact lost compression"| PASS["re-solve once<br/>with the new set"]
-    PASS --> PRE
-    PASS -->|"still inconsistent"| DIAG["load-carrying contact<br/>with no declared pre-load → report"]
+    SET --> CHECK{"force and moment<br/>balance in compression?"}
+    CHECK -->|"yes"| PRE["pre-load per contact"]
+    CHECK -->|"one contact loses compression"| DROP["remove that contact<br/>and re-solve"]
+    DROP --> CHECK
+    CHECK -->|"no feasible contact set"| ERROR["GroupStaticsError"]
     PRE --> K["k ∝ N^⅓"]
     K --> MODES["contact junctions<br/>→ group modes"]
     IMP["strike impulse"] -. "never enters" .-> K
@@ -89,7 +90,7 @@ flowchart TD
 
 Three cases are exact, so the pre-solve adds no calibration where one contact carries everything. One contact point carries the weight plus the normal component of the declared loads, which is the `mg` today's support heave already uses. A symmetric set of equal-stiffness points splits it evenly, which is the mean the bench uses. Those two reproduce today's arithmetic. An eccentric load puts more on the corner nearer the load, and that is the only case the pre-solve has to distribute.
 
-The contact set is re-solved at most once, after a contact that the first pass loaded loses compression. Two passes is the bound of this algorithm, not a tuning constant: a third pass would be a different solver with its own convergence claim, and the contract does not pretend to one. A contact the pre-solve cannot load is marked as not supporting and reported. It is never quietly given zero stiffness, because a zero-stiffness contact is a floating object with the modes of a free body. Friction that cannot hold the tangential load reports the group as sliding. A sliding contact is not linearized as static friction, so the group states that it does not hold rather than pretending it does.
+The pre-solve uses direct force-and-moment least squares and removes a pulling contact at most once per remaining contact. Every candidate set must balance the group within load-scaled force and moment tolerances; near-zero reactions are clamped to zero. A compatible rank-deficient support set is valid, but a load outside the support hull, or any set that cannot balance the group, raises `GroupStaticsError` instead of returning an impossible pre-load. Friction that cannot hold the tangential load reports the group as sliding. A sliding contact is not linearized as static friction, so the group states that it does not hold rather than pretending it does.
 
 ## A strike between two members is a relative drive
 

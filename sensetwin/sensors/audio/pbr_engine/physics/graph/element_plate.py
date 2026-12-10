@@ -23,6 +23,7 @@ from ..sided_kernel import BackSide
 from .model import ComponentModel
 from .spec import ElementSpec
 from .element_circular_plate import build_circular_plate
+from .plate_frame_line import bending_trace, frame_edge
 
 _SUPPORT = {
     "clamped": "edge_clamped",
@@ -115,11 +116,17 @@ def _line_map(port, geom, rows):
     return np.asarray(columns, dtype=float)
 
 
+def _frame_line_map(port, geom, rows):
+    edge = frame_edge(port, geom.dims_m)
+    return bending_trace(edge, geom.dims_m, _plate_is_clamped(geom), rows)
+
+
 _PORT_MAPS = {
     "point": _point_map,
     "area": _area_map,
     "ring": _ring_map,
     "line": _line_map,
+    "frame_line": _frame_line_map,
 }
 
 
@@ -210,7 +217,8 @@ def _with_frame(spec: ElementSpec, component: ComponentModel, geom,
         return component
     from .plate_rigid import with_rigid_body
 
-    return with_rigid_body(spec, component, geom.dims_m, body_mass,
+    rigid_mass = spec.rigid_mass_kg or body_mass
+    return with_rigid_body(spec, component, geom.dims_m, rigid_mass,
                            spec.face_receiver or ON_AXIS, _back(spec, geom))
 
 
@@ -223,16 +231,16 @@ def _plate_rows(spec: ElementSpec, mat, geom, body_mass: float):
             for m, n, hz in table]
 
 
-def build_plate(spec: ElementSpec,
-                named: frozenset[str] = frozenset()) -> ComponentModel:
-    """Compile a plate into unit-modal-mass coordinates.
+def _plate_component(spec, mat, geom, rows, body_mass, face, faces):
+    if spec.profile is not None:
+        from .plate_calibration import build_calibrated_plate
 
-    ``named`` is the set of active boundary ports. A named edge line or
-    rectangular edge point with a local footprint receives a static constraint
-    coordinate; with no such port the component is exactly the one it built.
-    """
-    if spec.planform == "circular":
-        return build_circular_plate(spec, named)
+        return build_calibrated_plate(
+            mat, geom, rows, spec, body_mass, face, faces)
+    return _plain_plate(spec, mat, geom, rows, face, faces)
+
+
+def _build_rectangular(spec: ElementSpec, named: frozenset[str]):
     mat = resolve_si_material(spec.material)
     thickness = spec.thickness_m or spec.dims_m[2]
     body_mass = _body_mass(mat, spec, thickness)
@@ -241,13 +249,8 @@ def build_plate(spec: ElementSpec,
     if not rows:
         raise ValueError(f"plate {spec.id!r} computed no mode")
     face, faces = _radiating_faces(spec, geom, rows)
-    if spec.profile is not None:
-        from .plate_calibration import build_calibrated_plate
-
-        component = build_calibrated_plate(
-            mat, geom, rows, spec, body_mass, face, faces)
-    else:
-        component = _plain_plate(spec, mat, geom, rows, face, faces)
+    component = _plate_component(
+        spec, mat, geom, rows, body_mass, face, faces)
     component = _with_frame(spec, component, geom, body_mass)
     if not named:
         return component
@@ -255,4 +258,16 @@ def build_plate(spec: ElementSpec,
 
     return with_boundary_coordinates(
         spec, component, geom, mat, rows, named)
+
+
+def build_plate(spec: ElementSpec,
+                named: frozenset[str] = frozenset()) -> ComponentModel:
+    """Compile a plate into unit-modal-mass coordinates.
+
+    ``named`` activates frame edge coordinates or legacy boundary coordinates.
+    With no such port the component is exactly the one it always built.
+    """
+    if spec.planform == "circular":
+        return build_circular_plate(spec, named)
+    return _build_rectangular(spec, named)
 

@@ -41,7 +41,7 @@ The integral is evaluated on an adaptive Gauss–Legendre grid whose order follo
 
 The same integral over a curved surface describes a wall or a bowl. `physics/radiation.py` supplies the quadrature nodes of a cylinder's lateral surface and of a spherical cap, so a shell element only states its mode shapes and its receiver direction.
 
-The mode shape itself lives in `modal/shapes.py` (panel, beam, disk and one-dimensional cosine) and `modal/shell.py` (cylinder and cap lobes). A graph element and the legacy compiler call the same function, so a radiating face has one shape definition; `radiation.py` owns only the integral and its quadrature.
+The mode shape itself lives in `modal/shapes.py` (panel, beam, disk and one-dimensional cosine), `modal/shell.py` (cylinder and cap lobes) and the frame modules' axial, Hermite bending and twist fields. A graph element and the legacy compiler call the same aperture operator, so a radiating face has one radiation definition; `radiation.py` owns the integral and its quadrature.
 
 Which surface a mode radiates from is stated once in `physics/faces.py`: a face is a kind, a geometry, a one-metre receiver and the mode index on it, and it builds one aperture. The receiver conventions therefore live in the same place as the faces that use them — a wall is listened to broadside at mid-height, a cap off its axis, and a bench off its normal. `PlateAperture` measures the retarded distance from the receiver, so an off-axis face is a configuration of the same integral rather than a second aperture.
 
@@ -95,6 +95,12 @@ An open cylinder and a spherical cap reuse the aperture integral on their own su
 
 The one-metre receiver sits at a fixed direction in the element frame, which is the element's only directivity choice: a wall is listened to broadside at mid-height, and a cap is listened to off its axis. The offset is not cosmetic. Every \(\cos(n\theta)\) lobe integrates to exactly zero when the receiver lies on an axisymmetric body's axis, at any frequency, so an axial receiver would report that a bowl hardly radiates. Off the axis the same integral returns the mode's true multipole strength: very small in the compact limit, growing with \(k\) until the lobes radiate in their own right.
 
+## Frame surfaces
+
+A `frame3d` aperture integrates the four lateral faces of each rectangular rail. The rigid cage projects its six rigid-body fields; the elastic cage projects the same axial, Hermite bending and twist fields used by its member matrices. The resulting complex coordinate gains are mass-normalized with the frame and summed by the assembler.
+
+In a framed box, rail and panel gains are added as phasors for each assembled mode before either the one-metre pressure or the radiation resistance is formed. The rail surface can therefore cancel or reinforce the panels, and the cavity contributes no separate source. The older planar `frame` element still has no aperture; this coherent rail radiation belongs to the opt-in `frame3d` path.
+
 ## The open mouth
 
 An open pipe's quarter-wave mode radiates from its mouth. The mode puts the mouth at its velocity maximum, so the mouth moves as a piston whose phase is the mode's own phase: a strike leaves the mode ringing with a definite phase, and the radiated pressure inherits it. That is why the mouth needs no separate travelling-wave model — the standing wave is the mode, and the aperture only has to say that the mouth is the radiating surface.
@@ -111,7 +117,7 @@ A neck is two mouths. When both open into the field, the plug takes `(-1, 1)`: e
 g_m=\sum_i \phi_{im}g_i(\omega_m).
 \]
 
-A single panel therefore keeps one gain per mode; a multi-panel assembly can cancel or reinforce. The radiation damping is derived from the same value,
+A single panel therefore keeps one gain per mode; a multi-panel or framed assembly can cancel or reinforce across its panels and rails. The radiation damping is derived from the same value,
 
 \[
 R_{\mathrm{rad},m}=4\pi\,\overline{\lvert g_m\rvert^2}/Z_0,
@@ -169,6 +175,7 @@ The mount's level is now the bench or base bank's own aperture efficiency, and i
 |---|---|---|
 | `plate` (rectangular) | graph | `PlateAperture` |
 | `plate` (circular) | graph | `CircularPlateAperture` |
+| `frame3d` (rigid or elastic cage) | graph | `SurfaceAperture` over the twelve rails' lateral faces |
 | `wall` | graph | `PresetAperture` |
 | `beam` | graph | `PlateAperture` |
 | `rod` | graph | `PlateAperture` |
@@ -196,7 +203,7 @@ The legacy compiler's mode labels resolve through `physics/body/families.py`; ev
 - **Reduced block and sphere faces.** A block's continuum branch uses a representative cosine on one face and a pure torsion is silent; the sphere uses its axisymmetric harmonic. These are reduced surfaces of the same integral, not a statistical magnitude, and a future basis refinement changes the shape, not the radiation rule.
 - **Near-field receiver.** The one-metre pressure is the near field of a compact face below a few tens of hertz, which is the pressure the engine renders but not the power it radiates; the damping is therefore read from the far-field mean.
 - **Quadrature resolution.** The solid-angle mean uses four Gauss nodes in \(\cos\theta\) and eight azimuthal samples, exact for a monopole and a dipole. A large face whose far field is a narrow beam is a first-order estimate, and raising the resolution changes the damping, not the pressure.
-- **Compact assembly.** The apertures share the local one-metre microphone; cross-panel propagation delay needs a receiver pose that the element vocabulary does not carry yet.
+- **Compact assembly.** The apertures share the local one-metre microphone convention. Each face states its own position and normal, so a framed box measures retarded phase from each panel and rail surface in the box frame; a different external listening geometry still needs a corresponding scene pose.
 - **Even modes.** A symmetric panel's antisymmetric mode has zero net volume velocity, so its aperture integral is exactly zero at every frequency on the panel axis. That is the intended physical result, not a missing mode: the mode radiates as a multipole that does not reach the on-axis microphone.
 - **Degenerate modes.** A repeated eigenvalue leaves the mode basis inside the subspace non-unique, so the per-mode complex gain can rotate within it. The total radiated power is the stable quantity; a symmetric assembly must not assume a unique per-mode phase.
 - **Signed gains.** The native kernel accepts a negative real or imaginary gain. The old non-negative validation was a velocity-only convention, not a physical constraint.

@@ -7,6 +7,7 @@ from .element_beam import build_beam
 from .element_cap import build_cap
 from .element_duct import build_duct
 from .element_frame import build_frame
+from .element_frame3d import build_frame3d
 from .element_layer import build_layer
 from .element_plate import build_plate
 from .element_porous import build_porous
@@ -33,6 +34,7 @@ _BUILDERS = {
     "air_column": build_air_column,
     "duct": build_duct,
     "frame": build_frame,
+    "frame3d": build_frame3d,
 }
 
 # The builders that can add a coordinate for a port a junction names.

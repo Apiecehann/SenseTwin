@@ -50,8 +50,8 @@ def test_two_dof_mass_spring_eigenvalues_are_analytic():
     K = np.asarray([[stiffness, -stiffness], [-stiffness, stiffness]])
     modes = solve_modes(M, K, np.eye(2))
     expected = math.sqrt(stiffness * (1.0 / m1 + 1.0 / m2)) / (2.0 * PI)
-    np.testing.assert_allclose(modes.frequency_hz[0], 0.0, atol=1.0e-12)
-    np.testing.assert_allclose(modes.frequency_hz[1], expected, rtol=1.0e-12)
+    assert modes.frequency_hz.size == 1
+    np.testing.assert_allclose(modes.frequency_hz[0], expected, rtol=1.0e-12)
 
 
 def _single_plate_spec() -> tuple[ElementSpec, AssemblySpec]:

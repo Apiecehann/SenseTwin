@@ -32,7 +32,7 @@ from .element_plate import (
     _ring_points,
 )
 from .model import ComponentModel
-from .spec import ElementSpec, PortSpec
+from .spec import AssemblySpecError, ElementSpec, PortSpec
 
 
 def _sample_points(port: PortSpec) -> np.ndarray:
@@ -70,14 +70,15 @@ def _port_row(port, geom, dims, clamped, edge, correction, rows, column,
     return (value / scale)[None, :]
 
 
-def _matrices(component: ComponentModel, modes, rows, coupling):
+def _matrices(component: ComponentModel, modes, rows, coupling,
+              require_stiffness: bool = True):
     """The component's matrices with the boundary block appended."""
     total = component.M.shape[0]
     offset = total - len(rows)
     scale = np.sqrt(np.diag(modes.mass))
     if np.any(~np.isfinite(scale)) or np.any(scale <= 0.0):
         raise ValueError("A boundary constraint coordinate has no mass")
-    if np.any(np.diag(modes.stiffness) <= 0.0):
+    if require_stiffness and np.any(np.diag(modes.stiffness) <= 0.0):
         raise ValueError("A boundary constraint coordinate has no stiffness")
     count = scale.size
     pair = np.outer(scale, scale)
@@ -147,11 +148,30 @@ def _aperture(component, spec, geom, clamped, modes, rows, scale):
     )
 
 
+def _boundary_ports(spec: ElementSpec, named: frozenset[str]):
+    ports = named_ports(spec, named)
+    frames = tuple(port for port in spec.ports
+                   if port.kind == "frame_line" and port.id in named)
+    if frames and ports:
+        raise AssemblySpecError(
+            f"plate {spec.id!r}: frame_line and legacy boundary line/point "
+            "coordinates cannot be mixed on one panel"
+        )
+    return ports, frames
+
+
 def with_boundary_coordinates(spec: ElementSpec, component: ComponentModel,
                               geom: BodyGeometrySpec, mat: SIMaterialPrior,
                               rows, named: frozenset[str]) -> ComponentModel:
-    """Append static coordinates for named edge lines and local edge points."""
-    ports = named_ports(spec, named)
+    """Append static coordinates for frame edges or legacy line/point ports."""
+    ports, frames = _boundary_ports(spec, named)
+    if frames:
+        from .frame_boundary_coordinates import (
+            with_frame_boundary_coordinates,
+        )
+
+        return with_frame_boundary_coordinates(
+            spec, component, geom, mat, rows, frames)
     if not ports:
         return component
     clamped = _plate_is_clamped(geom)

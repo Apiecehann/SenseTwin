@@ -138,8 +138,9 @@ def test_contact_ports_activate_a_direct_strike_without_a_junction():
 @pytest.mark.parametrize("kind", ["glue", "spring", "contact"])
 def test_binding_junctions_activate_the_same_point_coordinate(kind):
     port = _point()
+    stiffness = None if kind == "glue" else 1.0e5
     junction = JunctionSpec("bind", kind, ("panel.hit", "panel.middle"),
-                            stiffness_n_m=1.0e5)
+                            stiffness_n_m=stiffness)
     spec = AssemblySpec((_plate(port),), (junction,))
     built = build_component(spec.elements[0], frozenset({"hit"}))
     assert built.M.shape[0] == build_component(_plate(port)).M.shape[0] + 1

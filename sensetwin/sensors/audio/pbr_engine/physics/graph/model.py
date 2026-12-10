@@ -10,6 +10,84 @@ from ...material.si.prior import SIMaterialPrior
 from ..faces import Face
 
 
+def _matrix_size(owner) -> int:
+    size = np.shape(owner.M)[0]
+    if np.shape(owner.M) != (size, size) or np.shape(owner.K) != (size, size):
+        raise ValueError("ComponentModel M and K must be square and equal")
+    if size < 1:
+        raise ValueError("ComponentModel needs at least one coordinate")
+    return size
+
+
+def _finite_arrays(owner) -> None:
+    for name in ("M", "K", "damping_eta", "radiation_resistance"):
+        if not np.all(np.isfinite(getattr(owner, name))):
+            raise ValueError(f"ComponentModel {name} must be finite")
+
+
+def _vector_shape(value, size: int, name: str) -> None:
+    if np.shape(value) != (size,):
+        raise ValueError(
+            f"ComponentModel {name} must match the coordinates"
+        )
+
+
+def _optional_length(values, size: int, name: str) -> None:
+    if values and len(values) != size:
+        raise ValueError(
+            f"ComponentModel {name} must match the coordinates"
+        )
+
+
+def _modal_mass_values(values) -> None:
+    if not np.all(np.isfinite(values)):
+        raise ValueError("ComponentModel modal_mass_kg must be finite")
+    if np.any(np.asarray(values) <= 0.0):
+        raise ValueError("ComponentModel modal_mass_kg must be positive")
+
+
+def _modal_masses(owner, size: int) -> None:
+    values = owner.modal_mass_kg
+    _optional_length(values, size, "modal_mass_kg")
+    if values:
+        _modal_mass_values(values)
+
+
+def _damping_shape(damping, size: int) -> None:
+    if np.shape(damping) != (size, size):
+        raise ValueError("ComponentModel damping_matrix must be square")
+
+
+def _damping_values(damping) -> None:
+    if not np.all(np.isfinite(damping)):
+        raise ValueError("ComponentModel damping_matrix must be finite")
+    if not np.allclose(damping, np.asarray(damping).T,
+                       rtol=1.0e-12, atol=1.0e-12):
+        raise ValueError("ComponentModel damping_matrix must be symmetric")
+
+
+def _port_map(port_id, mapping, size: int) -> None:
+    if np.ndim(mapping) != 2 or np.shape(mapping)[0] != size:
+        raise ValueError(
+            f"ComponentModel port {port_id!r} must be "
+            "(n_coords, n_channels)"
+        )
+    if not np.all(np.isfinite(mapping)):
+        raise ValueError(f"ComponentModel port {port_id!r} must be finite")
+
+
+def _positive_arrays(owner) -> None:
+    if np.any(np.diag(owner.M) <= 0.0):
+        raise ValueError("ComponentModel diagonal mass must be positive")
+    if np.any(owner.damping_eta <= 0.0):
+        raise ValueError("ComponentModel damping_eta must be positive")
+
+
+def _port_maps(owner, size: int) -> None:
+    for port_id, mapping in owner.port_maps.items():
+        _port_map(port_id, mapping, size)
+
+
 @dataclass(frozen=True)
 class ComponentModel:
     """A component's generalized mass, stiffness, damping and port maps.
@@ -42,62 +120,21 @@ class ComponentModel:
     # states what one mode weighs; a body adapter re-references its rows
     # through it instead of recomputing a family's mass formula.
     modal_mass_kg: tuple[float, ...] = ()
+    # Full physical damping for coupled coordinates such as 3D rails.
+    damping_matrix: np.ndarray | None = None
 
     def __post_init__(self) -> None:
-        n = np.shape(self.M)[0]
-        if np.shape(self.M) != (n, n) or np.shape(self.K) != (n, n):
-            raise ValueError("ComponentModel M and K must be square and equal")
-        if n < 1:
-            raise ValueError("ComponentModel needs at least one coordinate")
-        for name, value in (
-            ("M", self.M),
-            ("K", self.K),
-            ("damping_eta", self.damping_eta),
-            ("radiation_resistance", self.radiation_resistance),
-        ):
-            if not np.all(np.isfinite(value)):
-                raise ValueError(f"ComponentModel {name} must be finite")
-        if np.shape(self.damping_eta) != (n,):
-            raise ValueError(
-                "ComponentModel damping_eta must match the coordinates"
-            )
-        if np.shape(self.radiation_resistance) != (n,):
-            raise ValueError(
-                "ComponentModel radiation_resistance must match the coordinates"
-            )
-        if np.any(np.diag(self.M) <= 0.0):
-            raise ValueError("ComponentModel diagonal mass must be positive")
-        if np.any(self.damping_eta <= 0.0):
-            raise ValueError("ComponentModel damping_eta must be positive")
-        if len(self.labels) != n:
-            raise ValueError("ComponentModel labels must match the coordinates")
-        if self.faces and len(self.faces) != n:
-            raise ValueError("ComponentModel faces must match the coordinates")
-        if self.wavenumbers and len(self.wavenumbers) != n:
-            raise ValueError(
-                "ComponentModel wavenumbers must match the coordinates"
-            )
-        if self.modal_mass_kg and len(self.modal_mass_kg) != n:
-            raise ValueError(
-                "ComponentModel modal_mass_kg must match the coordinates"
-            )
-        if self.modal_mass_kg and not np.all(
-                np.isfinite(self.modal_mass_kg)):
-            raise ValueError(
-                "ComponentModel modal_mass_kg must be finite"
-            )
-        if self.modal_mass_kg and np.any(
-                np.asarray(self.modal_mass_kg) <= 0.0):
-            raise ValueError(
-                "ComponentModel modal_mass_kg must be positive"
-            )
-        for port_id, mapping in self.port_maps.items():
-            if np.ndim(mapping) != 2 or np.shape(mapping)[0] != n:
-                raise ValueError(
-                    f"ComponentModel port {port_id!r} must be "
-                    "(n_coords, n_channels)"
-                )
-            if not np.all(np.isfinite(mapping)):
-                raise ValueError(
-                    f"ComponentModel port {port_id!r} must be finite"
-                )
+        size = _matrix_size(self)
+        _finite_arrays(self)
+        _vector_shape(self.damping_eta, size, "damping_eta")
+        _vector_shape(self.radiation_resistance, size,
+                      "radiation_resistance")
+        _positive_arrays(self)
+        _optional_length(self.labels, size, "labels")
+        _optional_length(self.faces, size, "faces")
+        _optional_length(self.wavenumbers, size, "wavenumbers")
+        _modal_masses(self, size)
+        if self.damping_matrix is not None:
+            _damping_shape(self.damping_matrix, size)
+            _damping_values(self.damping_matrix)
+        _port_maps(self, size)

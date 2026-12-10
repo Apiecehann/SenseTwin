@@ -9,6 +9,7 @@ from ...core.constants import AIR_IMPEDANCE, PI
 from ...material.si.prior import SIMaterialPrior
 from ..bank import ModalBank
 from ..faces import Face
+from .assembly_radiation import radiation_gain
 from .elements import build_component
 from .junctions import build_junctions
 from .contact_patch import boundary_names
@@ -73,6 +74,11 @@ def _damping_blocks(components: list[ComponentModel], total: int) -> np.ndarray:
     start = 0
     for component in components:
         size = component.M.shape[0]
+        if component.damping_matrix is not None:
+            out[start:start + size, start:start + size] = (
+                component.damping_matrix)
+            start += size
+            continue
         scale = np.sqrt(np.diag(component.M) * np.diag(component.K))
         scale = np.where(scale > 0.0, scale,
                          2.0 * PI * _MASS_ONLY_REFERENCE_HZ)
@@ -164,29 +170,6 @@ def _mode_damping(vectors: np.ndarray, damping: np.ndarray,
     return np.maximum(projected / omega, 1.0e-5)
 
 
-def _radiation(components: list[ComponentModel], offsets: dict[str, int],
-               vectors: np.ndarray, frequencies: np.ndarray) -> np.ndarray:
-    """Coherent complex one-metre gain of every assembled mode."""
-    n_modes = vectors.shape[1]
-    gain = np.zeros(n_modes, dtype=complex)
-    for component in components:
-        start = offsets[component.element_id]
-        size = component.M.shape[0]
-        block = vectors[start:start + size]
-        aperture = getattr(component, "aperture", None)
-        if aperture is None:
-            amplitude = np.sqrt(
-                AIR_IMPEDANCE / (4.0 * PI)
-                * np.maximum(component.radiation_resistance, 0.0)
-            )
-            gain += block.T @ amplitude
-            continue
-        for index in range(n_modes):
-            local = aperture.gain_at(float(frequencies[index]))
-            gain[index] += np.dot(block[:, index], local)
-    return gain
-
-
 def _pickups(spec: AssemblySpec, components: list[ComponentModel],
              offsets: dict[str, int], vectors: np.ndarray) -> np.ndarray:
     by_id = {component.element_id: component for component in components}
@@ -202,23 +185,34 @@ def _pickups(spec: AssemblySpec, components: list[ComponentModel],
     return np.vstack(rows)
 
 
-def _diagnostics(spec: AssemblySpec, reduction, modes, kept: int,
-                 frequencies: np.ndarray) -> AssemblyDiagnostics:
+def _constraint_condition(reduction) -> float:
     singular = reduction.singular_values
     rank = reduction.rank
-    condition = (float(singular[0] / singular[rank - 1])
-                 if rank > 0 and singular[rank - 1] > 0 else float("inf"))
+    if rank > 0 and singular[rank - 1] > 0:
+        return float(singular[0] / singular[rank - 1])
+    return float("inf")
+
+
+def _frequency_bounds(frequencies: np.ndarray, kept: int) -> tuple:
+    if not kept:
+        return 0.0, 0.0
+    return float(frequencies[0]), float(frequencies[-1])
+
+
+def _diagnostics(spec: AssemblySpec, reduction, modes, kept: int,
+                 frequencies: np.ndarray) -> AssemblyDiagnostics:
     total = int(modes.frequency_hz.size)
+    minimum, maximum = _frequency_bounds(frequencies, kept)
     return AssemblyDiagnostics(
-        rank=rank,
-        condition=condition,
+        rank=reduction.rank,
+        condition=_constraint_condition(reduction),
         n_coordinates=int(reduction.N.shape[0]),
         n_modes=kept,
         truncated_modes=int(total - kept),
         truncated_fraction=float((total - kept) / total) if total else 0.0,
         grounded=any(junction.kind == "ground" for junction in spec.junctions),
-        min_frequency_hz=float(frequencies[0]) if kept else 0.0,
-        max_frequency_hz=float(frequencies[-1]) if kept else 0.0,
+        min_frequency_hz=minimum,
+        max_frequency_hz=maximum,
     )
 
 
@@ -259,7 +253,7 @@ def _compile(spec: AssemblySpec) -> CompiledAssembly:
     frequencies = modes.frequency_hz[keep]
     vectors = modes.vectors[:, keep]
     eta_struct = _mode_damping(vectors, damping, frequencies)
-    gain = _radiation(components, offsets, vectors, frequencies)
+    gain = radiation_gain(components, offsets, vectors, frequencies)
     r_eff = 4.0 * PI * np.abs(gain) ** 2 / AIR_IMPEDANCE
     eta = eta_struct + r_eff / (2.0 * PI * frequencies)
     rt60 = np.log(1000.0) / (PI * frequencies * eta)

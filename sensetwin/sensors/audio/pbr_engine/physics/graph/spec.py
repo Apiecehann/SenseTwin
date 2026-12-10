@@ -11,13 +11,15 @@ from .plate_profile import PlateProfile
 
 ELEMENT_KINDS = frozenset(
     {"plate", "shell", "cap", "solid", "rod", "beam", "thick_plate",
-     "porous", "layer", "wall", "air_volume", "air_column", "duct", "frame"}
+     "porous", "layer", "wall", "air_volume", "air_column", "duct", "frame",
+     "frame3d"}
 )
 JUNCTION_KINDS = frozenset(
     {"glue", "ground", "spring", "fluid", "support", "line_support",
      "line_contact", "contact", "ring_contact"}
 )
-PORT_KINDS = frozenset({"point", "area", "ring", "line", "volume"})
+PORT_KINDS = frozenset({"point", "area", "ring", "line", "volume",
+                        "frame_line"})
 BOUNDARIES = frozenset({"simply_supported", "clamped", "free", "rigid"})
 
 
@@ -88,6 +90,10 @@ class ElementSpec:
     """Scale material/boundary loss before adding parallel dashpot loss."""
     section_area_m2: float | None = None
     """A frame's physical section area; None keeps its square default."""
+    section_dims_m: tuple[float, float] | None = None
+    """A frame3d's rectangular section width and height."""
+    elastic_frame: bool = False
+    """Whether a frame3d carries elastic rail coordinates or only rigidity."""
 
 
 @dataclass(frozen=True)

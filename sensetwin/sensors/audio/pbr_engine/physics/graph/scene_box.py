@@ -9,6 +9,7 @@ from ...material.si.catalog import resolve_si_material
 from ..modal.plate import _wood_axes
 from ..sided_kernel import CAVITY
 from .plate_profile import PlateProfile
+from .scene_box_frame import with_frame3d
 from .scene_frame import frame_element
 from .spec import AssemblySpec, ElementSpec, JunctionSpec, PortSpec
 
@@ -134,6 +135,32 @@ def _frame_option(panels, material, dims, thickness, area):
     return _with_planar_frame(panels, material, dims, thickness, area)
 
 
+def _valid_frame_section(section) -> bool:
+    return len(section) == 2 and all(
+        math.isfinite(value) and value > 0.0 for value in section)
+
+
+def _no_frame3d(panels, elastic):
+    if elastic:
+        raise ValueError("elastic_frame needs frame3d_section_m")
+    return panels, ()
+
+
+def _validate_frame3d_request(section, planar_area) -> None:
+    if planar_area is not None:
+        raise ValueError("Planar and three-dimensional frames are exclusive")
+    if not _valid_frame_section(section):
+        raise ValueError("frame3d_section_m needs two positive finite lengths")
+
+
+def _frame3d_option(panels, material, dims, section, elastic, planar_area):
+    """Validate the opt-in section and add its closed three-dimensional cage."""
+    if section is None:
+        return _no_frame3d(panels, elastic)
+    _validate_frame3d_request(section, planar_area)
+    return with_frame3d(panels, material, dims, section, elastic)
+
+
 _PANEL_BOUNDARIES = frozenset({"simply_supported", "clamped"})
 
 
@@ -148,7 +175,9 @@ def box_scene(material: str = "hardwood",
               panel_mass_kg: float | None = None,
               panel_boundary: str = "simply_supported",
               point_footprints_m: tuple[float, ...] = (),
-              frame_section_area_m2: float | None = None) -> AssemblySpec:
+              frame_section_area_m2: float | None = None,
+              frame3d_section_m: tuple[float, float] | None = None,
+              elastic_frame: bool = False) -> AssemblySpec:
     """A sealed rectangular box: six supported panels, one cavity.
 
     Each panel uses a plate profile with an edge and seam loss, so the
@@ -169,8 +198,9 @@ def box_scene(material: str = "hardwood",
 
     ``frame_section_area_m2`` opts the top panel into a planar rigid rim.
     It is unset by default, which preserves the six-panel bank and canaries.
-    The frame shares normal motion at all four corners; it does not close
-    the box in 3D or model rail bending and torsion.
+    ``frame3d_section_m`` instead binds all six panels to a rectangular cage;
+    ``elastic_frame`` selects its twelve axial/bending/torsional rails rather
+    than the six-rigid-coordinate cage. The two frame options are exclusive.
     """
     if panel_boundary not in _PANEL_BOUNDARIES:
         raise ValueError(
@@ -185,7 +215,10 @@ def box_scene(material: str = "hardwood",
         point_footprints_m, panel_mass_kg)
     panels, frame_junctions = _frame_option(
         panels, material, dims_m, thickness_m, frame_section_area_m2)
-    junctions = list(frame_junctions)
+    panels, cage_junctions = _frame3d_option(
+        panels, material, dims_m, frame3d_section_m, elastic_frame,
+        frame_section_area_m2)
+    junctions = list(frame_junctions + cage_junctions)
     ports = tuple(f"{element.id}.area" for element in panels[:6])
     junctions.append(JunctionSpec(
         "cavity", "fluid", ports, volume_m3=volume,

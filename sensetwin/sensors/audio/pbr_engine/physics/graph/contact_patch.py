@@ -137,7 +137,8 @@ def boundary_names(spec: AssemblySpec) -> dict[str, frozenset[str]]:
     """
     kinds = port_index(spec)
     refs = [ref for junction in spec.junctions
-            for ref in junction.ports if kinds[ref] == "line"]
+            for ref in junction.ports
+            if kinds[ref] in {"line", "frame_line"}]
     refs += _binding_refs(spec)
     named: dict[str, set[str]] = {}
     for ref in refs:

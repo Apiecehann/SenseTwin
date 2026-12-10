@@ -101,7 +101,7 @@ A few function-local imports remain for lazy registry lookups and optional heavy
 
 `core/flow.py` carries `StageFinished`. A staged computation raises it instead of returning early, so a coordinator can turn the tail of a computation back into a normal return without threading a sentinel through every stage.
 
-`physics/graph` is the framework's model interface: generic elements and junctions, compiled to a `ModalBank`. Scene templates calibrate a generic graph to a specific object and are the only layer that may know a legacy `shape` name. The engine is migrating scene by scene; the legacy `shape` compiler remains the fallback until a scene reproduces the family's recorded bank and the canary policy accepts its debt.
+`physics/graph` is the framework's model interface: generic elements and junctions, compiled to a `ModalBank`. Scene templates calibrate a generic graph to a specific object and are the only layer that may know a legacy `shape` name. The scene-first interface is complete: every accepted body resolves through `body_scene.RULES`, and an unmatched description raises `SceneUnavailable` rather than falling back to a legacy bank.
 
 ## Native libraries
 

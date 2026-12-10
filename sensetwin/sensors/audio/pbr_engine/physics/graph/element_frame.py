@@ -70,14 +70,18 @@ def _matches(port, expected) -> bool:
             and port.length_m == length and port.direction == direction)
 
 
+def _matching_ports(ports, expected) -> None:
+    for name, port in ports.items():
+        if not _matches(port, expected[name]):
+            raise ValueError(f"frame port {name!r} does not match its edge")
+
+
 def validate_frame(spec: ElementSpec) -> None:
     expected = _expected_ports(spec.dims_m)
     ports = {port.id: port for port in spec.ports}
     if set(ports) != set(expected):
         raise ValueError("A frame needs its four named full-edge line ports")
-    for name, port in ports.items():
-        if not _matches(port, expected[name]):
-            raise ValueError(f"frame port {name!r} does not match its edge")
+    _matching_ports(ports, expected)
 
 
 def build_frame(spec: ElementSpec) -> ComponentModel:

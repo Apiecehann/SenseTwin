@@ -46,6 +46,13 @@ def _global_map(ref: str, context: JunctionContext) -> np.ndarray:
     return mapping
 
 
+def _port(ref: str, context: JunctionContext):
+    element_id, port_id = split_port_ref(ref)
+    element = context.elements[element_id]
+    port = next(port for port in element.ports if port.id == port_id)
+    return element, port
+
+
 def _require_channels(junction: JunctionSpec,
                       maps: list[np.ndarray]) -> int:
     channels = maps[0].shape[1]
@@ -56,12 +63,28 @@ def _require_channels(junction: JunctionSpec,
     return channels
 
 
+def _normalized_rows(rows):
+    normalized = []
+    for row in rows:
+        norm = np.linalg.norm(row)
+        normalized.append(row / norm if norm > 0.0 else row)
+    return normalized
+
+
+def _frame_line_glue(junction: JunctionSpec, context: JunctionContext) -> bool:
+    return all(_port(ref, context)[1].kind == "frame_line"
+               for ref in junction.ports)
+
+
 def _glue(junction: JunctionSpec,
           context: JunctionContext) -> JunctionMatrices:
     maps = [_global_map(ref, context) for ref in junction.ports]
     _require_channels(junction, maps)
     out = _empty(context.size)
-    out.rows = [(maps[0] - other).T for other in maps[1:]]
+    rows = [(maps[0] - other).T for other in maps[1:]]
+    out.rows = rows
+    if _frame_line_glue(junction, context):
+        out.rows = _normalized_rows(rows)
     return out
 
 
@@ -92,13 +115,17 @@ def _port_weight(port, element: ElementSpec) -> float:
         )
     if port.area_m2 is not None:
         return float(port.area_m2)
+    return _default_port_weight(port, element)
+
+
+def _default_port_weight(port, element: ElementSpec) -> float:
     if port.kind == "volume":
         return 1.0
-    if element.kind == "plate":
-        return float(element.dims_m[0] * element.dims_m[1])
-    if element.kind == "air_volume":
-        return float(element.dims_m[0] * element.dims_m[1])
-    raise ValueError(f"Port {element.id}.{port.id} needs an explicit area_m2")
+    if element.kind not in {"plate", "air_volume"}:
+        raise ValueError(
+            f"Port {element.id}.{port.id} needs an explicit area_m2"
+        )
+    return float(element.dims_m[0] * element.dims_m[1])
 
 
 def _fluid(junction: JunctionSpec,
@@ -106,9 +133,7 @@ def _fluid(junction: JunctionSpec,
     signs = junction.signs or (1.0,) * len(junction.ports)
     direction = np.zeros((context.size, 1))
     for ref, sign in zip(junction.ports, signs):
-        element_id, port_id = split_port_ref(ref)
-        element = context.elements[element_id]
-        port = next(p for p in element.ports if p.id == port_id)
+        element, port = _port(ref, context)
         weight = _port_weight(port, element)
         mapping = _global_map(ref, context)
         if mapping.shape[1] != 1:
@@ -116,6 +141,11 @@ def _fluid(junction: JunctionSpec,
                 f"junction {junction.id!r}: fluid ports need one channel"
             )
         direction += sign * weight * mapping
+    return _fluid_matrices(junction, context, direction)
+
+
+def _fluid_matrices(junction: JunctionSpec, context: JunctionContext,
+                    direction: np.ndarray) -> JunctionMatrices:
     out = _empty(context.size)
     compliance = RHO_AIR * C_AIR ** 2 / junction.volume_m3
     direction_product = direction @ direction.T
@@ -127,11 +157,9 @@ def _fluid(junction: JunctionSpec,
     return out
 
 
-def _support(junction: JunctionSpec,
-             context: JunctionContext) -> JunctionMatrices:
-    mapping = _global_map(junction.ports[0], context)
-    product = mapping @ mapping.T
-    stiffness, damping = support_values(junction, context)
+def _product_matrices(context: JunctionContext, product: np.ndarray,
+                      stiffness: float | None,
+                      damping: float | None) -> JunctionMatrices:
     out = _empty(context.size)
     if stiffness:
         out.K = stiffness * product
@@ -140,16 +168,27 @@ def _support(junction: JunctionSpec,
     return out
 
 
-def _line_weight(junction: JunctionSpec, context: JunctionContext,
-                 channels: int) -> float:
-    element_id, port_id = split_port_ref(junction.ports[0])
-    element = context.elements[element_id]
-    port = next(p for p in element.ports if p.id == port_id)
+def _support(junction: JunctionSpec,
+             context: JunctionContext) -> JunctionMatrices:
+    mapping = _global_map(junction.ports[0], context)
+    product = mapping @ mapping.T
+    stiffness, damping = support_values(junction, context)
+    return _product_matrices(context, product, stiffness, damping)
+
+
+def _line_length(ref: str, junction: JunctionSpec,
+                 context: JunctionContext) -> float:
+    _, port = _port(ref, context)
     if port.length_m is None:
         raise ValueError(
             f"junction {junction.id!r}: line port needs length_m"
         )
-    return float(port.length_m) / channels
+    return float(port.length_m)
+
+
+def _line_weight(junction: JunctionSpec, context: JunctionContext,
+                 channels: int) -> float:
+    return _line_length(junction.ports[0], junction, context) / channels
 
 
 def _line_support(junction: JunctionSpec,
@@ -161,27 +200,16 @@ def _line_support(junction: JunctionSpec,
         )
     weight = _line_weight(junction, context, mapping.shape[1])
     product = weight * (mapping @ mapping.T)
-    out = _empty(context.size)
-    if junction.line_stiffness_n_m2:
-        out.K = junction.line_stiffness_n_m2 * product
-    if junction.line_damping_ns_m2:
-        out.D = junction.line_damping_ns_m2 * product
-    return out
+    return _product_matrices(
+        context, product, junction.line_stiffness_n_m2,
+        junction.line_damping_ns_m2,
+    )
 
 
 def _check_line_lengths(junction: JunctionSpec,
                         context: JunctionContext) -> None:
     """Both line ports state one length for one relative motion."""
-    lengths = []
-    for ref in junction.ports:
-        element_id, port_id = split_port_ref(ref)
-        element = context.elements[element_id]
-        port = next(p for p in element.ports if p.id == port_id)
-        if port.length_m is None:
-            raise ValueError(
-                f"junction {junction.id!r}: line port needs length_m"
-            )
-        lengths.append(float(port.length_m))
+    lengths = [_line_length(ref, junction, context) for ref in junction.ports]
     if abs(lengths[0] - lengths[1]) > 1.0e-12:
         raise ValueError(
             f"junction {junction.id!r}: line ports need one length"
@@ -201,12 +229,10 @@ def _line_contact(junction: JunctionSpec,
     weight = _line_weight(junction, context, maps[0].shape[1])
     direction = maps[0] - maps[1]
     product = weight * (direction @ direction.T)
-    out = _empty(context.size)
-    if junction.line_stiffness_n_m2:
-        out.K = junction.line_stiffness_n_m2 * product
-    if junction.line_damping_ns_m2:
-        out.D = junction.line_damping_ns_m2 * product
-    return out
+    return _product_matrices(
+        context, product, junction.line_stiffness_n_m2,
+        junction.line_damping_ns_m2,
+    )
 
 
 def _contact(junction: JunctionSpec,
@@ -216,12 +242,7 @@ def _contact(junction: JunctionSpec,
     direction = maps[0] - maps[1]
     product = direction @ direction.T
     stiffness, damping = contact_values(junction, context)
-    out = _empty(context.size)
-    if stiffness:
-        out.K = stiffness * product
-    if damping:
-        out.D = damping * product
-    return out
+    return _product_matrices(context, product, stiffness, damping)
 
 
 def _ring_contact(junction: JunctionSpec,
@@ -239,12 +260,7 @@ def _ring_contact(junction: JunctionSpec,
     direction = ring - scalar
     product = direction @ direction.T / channels
     stiffness, damping = contact_values(junction, context)
-    out = _empty(context.size)
-    if stiffness:
-        out.K = stiffness * product
-    if damping:
-        out.D = damping * product
-    return out
+    return _product_matrices(context, product, stiffness, damping)
 
 
 _HANDLERS = {

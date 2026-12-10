@@ -34,7 +34,7 @@ Every template states its support ports: the places where another object may mee
 | rail baseplate | its two `top` and two `foot` line ports | the faces the slab and the bench meet |
 | bench | its strike points and the fixture's two rail lines | the top's face and the lines the fixture stands on |
 
-The box states the points on its top panel, so something can rest on the box; the binding its frame would give its underside is outside the plate element's vocabulary, as the [closed box](#closed-box) section states. A scene that declares no support port cannot be bound at all, which is why the field is stated rather than inferred from the contact ports.
+The box states the points on its top panel, so something can rest on the box. Its frame options bind panel edges inside the assembly; they do not add underside support ports. A scene that declares no support port cannot be bound at all, which is why the field is stated rather than inferred from the contact ports.
 
 ## Flat plate
 
@@ -84,21 +84,49 @@ A `contact` junction is supplied by the scene that composes the table with anoth
 
 ## Closed box
 
-`box_scene` is the box's scene: six `plate` elements — top, bottom, two x-walls and two y-walls — and one `fluid` junction whose signed area motions form the cavity volume change. The junction carries both the cavity compliance and a lumped air inertance, so the lowest cavity/panel coupled mode exists without an `air_volume` element.
+`box_scene` is the box's scene: six `plate` elements — top, bottom, two x-walls and two y-walls — and one `fluid` junction whose signed area motions form the cavity volume change. The junction carries both the cavity compliance and a lumped air inertance, so the lowest cavity/panel coupled mode exists without an `air_volume` element. The default has no frame member: each panel's boundary condition remains the one its plate basis states.
 
 Each panel uses a loss-only `PlateProfile`: the profile adds edge and seam loss, while its area ports and radiation stay physical. The legacy single-plate pressure calibration is deliberately not used here, because it folds radiation weights into every port map and would rescale the cavity coupling.
 
+No panel is privileged. The lid is a panel like the four walls and the bottom. Each panel states where it sits and which way it faces, so the one-metre microphone measures its retarded phase from that panel: without a pose the six faces were coincident, and a mode whose panels moved together cancelled to zero gain. The panel also states the box's own cavity behind it, so its outer side is the one that radiates, and a stated panel mass is the stock all six are cut from. The cavity junction resolves one lumped cavity mode, not the higher axial or three-dimensional cavity modes.
+
+### Frame choices are explicit
+
+| option | structure | interface |
+|---|---|---|
+| unset | six panels and the cavity, unchanged | the plate basis's own boundary condition |
+| `frame_section_area_m2=...` | the top panel and one planar rigid `frame` | four scalar full-edge glues using the panel's rigid normal traces |
+| `frame3d_section_m=(width,height)` | all six panels and one rigid `frame3d` cage | 24 scalar full-edge glues; the cage shares three translations and three rotations |
+| `frame3d_section_m=(width,height), elastic_frame=True` | all six panels and one elastic `frame3d` cage | 24 `frame_line` glues with displacement, along-edge slope and axis twist |
+
+The planar option remains the earlier top-only rigid rim. The three-dimensional option adds twelve rails and eight shared corners around the whole box. Its rigid form has six DOFs; its elastic form gives every corner three translations and three rotations, for 48 DOFs. Each elastic rail uses one consistent axial/Euler–Bernoulli/torsion Hermite element, and the full rail damping matrix is proportional to stiffness. The two frame options are mutually exclusive, and the elastic flag requires a three-dimensional section.
+
 ```mermaid
-flowchart LR
-  TOP["top panel"] -->|"area"| CAV{{"cavity fluid<br/>compliance + inertance"}}
-  BOTTOM["bottom panel"] -->|"area"| CAV
-  SIDES["four side panels"] -->|"area"| CAV
-  TOP -.->|"point"| CONTACT["contact port"]
+flowchart TB
+  subgraph BOX["box_scene"]
+    OPTION{"frame option"}
+    PANELS["six plate panels"]
+    PLANAR["top + planar frame<br/>four edge glues"]
+    CAGE["frame3d cage<br/>24 edge glues"]
+    CAV{{"one lumped cavity"}}
+    OPTION -->|"unset"| PANELS
+    OPTION -->|"section area"| PLANAR --> PANELS
+    OPTION -->|"3D section"| CAGE --> PANELS
+    PANELS -->|"signed area motions"| CAV
+  end
+  PANELS --> PANELRAD["coherent panel apertures"]
+  CAGE --> RAILRAD["coherent rail-surface aperture"]
+  PANELRAD --> BANK["one complex gain per assembled mode"]
+  RAILRAD --> BANK
 ```
 
-No panel is privileged. The lid is a panel like the four walls and the bottom, and the perimeter frame exists only as the boundary condition of the simply supported plate basis, not as a member of its own. Each panel states where it sits and which way it faces, so the one-metre microphone measures its retarded phase from that panel: without a pose the six faces were coincident, and a mode whose panels moved together cancelled to zero gain. The panel also states the box's own cavity behind it, so its outer side is the one that radiates, and a stated panel mass is the stock all six are cut from. The cavity junction resolves one lumped cavity mode, not the higher axial or three-dimensional cavity modes.
+With the elastic cage, each named panel edge receives six statically condensed boundary coordinates: four Hermite displacement coordinates and two twist coordinates. Channel-dependent across-normal interior bubbles are fixed polynomial enrichments for independent multi-edge fields; their double endpoint zeros preserve the exact Hermite/linear port traces. The `frame_line` glue joins their `[w, dw/ds, theta_axis]` traces to the rail's matching field. Plate-side stiffness comes only from static condensation of the enriched Kirchhoff field, with no tuned twist coefficient; the rail's rectangular Saint-Venant torsion supplies the cage's physical torsional stiffness. Panels remain normal/slope joints with no membrane-transfer channel. [The assembly graph](assembly_graph.md#a-frame-line-carries-displacement-slope-and-twist) states the coordinate construction.
 
-The family has moved and its bank is this scene's bank, so the body keeps no rows of its own. The frame is not a member and the graph cannot make it one:
+Rail and panel motion radiate through their own coherent apertures and are summed as complex phasors in the assembled mode. The rail surface is therefore part of the same source as the six panels, not an independent power contribution. This is a reduced framed-plate/rail model, not a full three-dimensional shell, and the cavity remains the same single lumped mode.
+
+### Why the default keeps its canaries
+
+The family has moved and its bank is this scene's bank, so the body keeps no rows of its own. The legacy frame rows were a force partition rather than a joint:
 
 ```mermaid
 flowchart TB
@@ -106,7 +134,7 @@ flowchart TB
     F4["tap force"] -->|"centre share"| LID4["one lid coordinate"]
     F4 -->|"1 - centre share"| RAIL4["two frame rows<br/>never coupled to the lid"]
   end
-  subgraph SCENE["this scene"]
+  subgraph SCENE["default scene"]
     F["tap force"] -->|"point row"| PANEL["top panel modes<br/>the rim is a node"]
     PANEL -->|"area mean"| CAV{{"cavity air"}}
     CAV --> WALLS["five panels"]
@@ -114,7 +142,7 @@ flowchart TB
   end
 ```
 
-The legacy family's two `frame` rows carried a pickup of `1 - centre`: that is a partition of the strike force at the tap, not a joint, and the rows were never coupled to the lid. Restating the partition would need the strike force to reach a second element, and a port names one element. Its panels also bind no edge ports by default: the plate's bending basis vanishes on the rim, so this scene receives no work through a rim junction. A rail tied to that unbound rim compiles as a silent mode with a pickup below `1e-12`, and the rendered pressure does not change. A rim strike therefore reaches the panels only through the cavity air, which is why it is 12.8 dB below the legacy partition. `box_scene(frame_section_area_m2=...)` explicitly opts the top panel into the planar rigid rim: the panel enables its rigid traces, suppresses independent line lifts and glues four full edges to a frame of the stated section area. The option is off by default, so both box canaries remain unchanged. It supplies one affine normal-motion field and C1 planar corners, not three-dimensional corner compatibility or flexible rails. The `box_edge` canary is an interior strike 14.4 mm from the rim and remains distinct from a true local rim contact.
+The legacy family's two `frame` rows carried a pickup of `1 - centre`: that is a partition of the strike force at the tap, not a joint, and the rows were never coupled to the lid. Restating the partition would need the strike force to reach a second element, and a port names one element. In the default scene the panels bind no edge ports: the plate's bending basis vanishes on the rim, so this scene receives no work through a rim junction. A rail tied to that unbound rim compiles as a silent mode with a pickup below `1e-12`, and the rendered pressure does not change. A rim strike therefore reaches the panels only through the cavity air, which is why it is 12.8 dB below the legacy partition. Both default box canaries remain unchanged; the `box_edge` canary is an interior strike 14.4 mm from the rim and remains distinct from a true local rim contact.
 
 ## Open vessel
 
@@ -280,15 +308,7 @@ body is, or the table raises.
 
 Every family now takes its mode set from its scene. Intentional physical changes are recorded in the stage's movement table with old and new values, then carried into one reviewed baseline re-record while earlier golden versions remain available as movement references.
 
-A deviation is allowed when the scene cannot express one of the family's
-inputs, and only that kind of deviation: a box whose panels cannot be bound to
-its frame, or an object that must be bound to another object the scene cannot
-compose. A bowl on a table, a wall pumping its foot into a table and a resting
-block's heave and rock are no longer such deviations: their scenes state the
-foot, the table or the resting boundary themselves. A remaining deviation is
-recorded against the recorded baseline with its measured move and either the stage that
-repays it or the movement table that carries it, never as a new baseline, and
-the property it removes is an expected failure rather than a deleted test.
+A deviation is allowed when the scene cannot express one of the family's inputs, and only that kind of deviation: an object that must be bound to another object the scene cannot compose. The box's panels can now bind to a planar rim or to a rigid or elastic three-dimensional cage, so frame binding is no longer a missing capability. A bowl on a table, a wall pumping its foot into a table and a resting block's heave and rock are also no longer such deviations: their scenes state the foot, the table or the resting boundary themselves. A remaining deviation is recorded against the recorded baseline with its measured move and either the stage that repays it or the movement table that carries it, never as a new baseline, and the property it removes is an expected failure rather than a deleted test.
 
 | family | rule | scene is the template | deviation |
 |---|---|---|---|
@@ -303,8 +323,8 @@ the property it removes is an expected failure rather than a deleted test.
 | fixed wall | `fixed_wall` | yes | none; a wall on a stated table carries that table's foot transmission |
 | rail plate | `rail_supported` | yes | the slab's free-edge bending band is not resolved: the plate basis is nodal on the rim, so its compiled bending modes are the simply supported family's and the slab's low band is the rigid settlement the line springs carry |
 | open vessel | `open_cyl_vessel` | yes | five independent floor rim harmonics meet the wall's five ring families; mount damping is shared by body and group paths |
-| closed box | `closed_hollow_box` | yes | the default scene binds no frame; an opt-in planar rigid lid rim exists, while three-dimensional corner compatibility remains outside the current vocabulary |
+| closed box | `closed_hollow_box` | yes | the default scene binds no frame; opt-in planar and three-dimensional rigid/elastic cages share the panel edges without changing the default canaries |
 
-The frame is the part of the legacy model the default box scene deliberately does not restate as a member: its rows partitioned the strike force at the tap. Local edge-point coordinates and the rigid `frame` element provide the vocabulary, and `box_scene(frame_section_area_m2=...)` can adopt a planar rigid lid rim without changing the default. Both default box canaries therefore remain baseline values, not debt.
+The frame is the part of the legacy model the default box scene deliberately does not restate as a member: its rows partitioned the strike force at the tap. `box_scene(frame_section_area_m2=...)` adopts a planar rigid lid rim, and `box_scene(frame3d_section_m=(width,height), elastic_frame=False|True)` adopts a cage around all six panels. Both are explicit physical choices; both default box canaries therefore remain baseline values, not debt.
 
 A scene template may be calibrated to a specific object; that is expected. The framework must stay free of object names, object-specific conditionals and scene-specific constants.

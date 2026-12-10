@@ -37,6 +37,23 @@ def _canonical_columns(vectors: np.ndarray) -> np.ndarray:
     return out
 
 
+def _rank_tolerance(singular: np.ndarray, rows: int, columns: int,
+                    tol: float | None) -> float:
+    if tol is not None:
+        return tol
+    largest = float(singular[0]) if singular.size else 0.0
+    scale = max(largest, np.finfo(float).tiny)
+    return max(rows, columns) * np.finfo(float).eps * scale
+
+
+def _nullspace_result(matrix: np.ndarray, rank: int, singular: np.ndarray,
+                      vh: np.ndarray) -> Nullspace:
+    N = _canonical_columns(vh[rank:].T)
+    scale = max(float(np.linalg.norm(matrix)), np.finfo(float).tiny)
+    residual = float(np.linalg.norm(matrix @ N) / scale) if N.size else 0.0
+    return Nullspace(N, rank, singular, residual)
+
+
 def nullspace(matrix: np.ndarray, tol: float | None = None) -> Nullspace:
     """Return the right nullspace of ``matrix`` with a relative tolerance."""
     matrix = np.asarray(matrix, dtype=float)
@@ -46,35 +63,40 @@ def nullspace(matrix: np.ndarray, tol: float | None = None) -> Nullspace:
     if rows == 0:
         return Nullspace(np.eye(columns), 0, np.zeros(0), 0.0)
     _, singular, vh = np.linalg.svd(matrix, full_matrices=True)
-    largest = float(singular[0]) if singular.size else 0.0
-    if tol is None:
-        tol = (max(rows, columns) * np.finfo(float).eps
-               * max(largest, np.finfo(float).tiny))
-    rank = int(np.sum(singular > tol))
-    N = _canonical_columns(vh[rank:].T)
-    scale = max(float(np.linalg.norm(matrix)), np.finfo(float).tiny)
-    residual = float(np.linalg.norm(matrix @ N) / scale) if N.size else 0.0
-    return Nullspace(N, rank, singular, residual)
+    tolerance = _rank_tolerance(singular, rows, columns, tol)
+    rank = int(np.sum(singular > tolerance))
+    return _nullspace_result(matrix, rank, singular, vh)
+
+
+def _eigh_reduced(reduced_M: np.ndarray, reduced_K: np.ndarray):
+    try:
+        return eigh(reduced_K, reduced_M)
+    except np.linalg.LinAlgError as error:
+        raise ValueError(
+            f"Assembled eigenproblem is not positive definite: {error}"
+        ) from error
+
+
+def _positive_eigenvalues(values: np.ndarray) -> np.ndarray:
+    scale = float(np.max(np.abs(values)))
+    tolerance = len(values) * np.finfo(float).eps * scale
+    if np.any(values < -tolerance):
+        raise ValueError("Assembled system has a negative eigenvalue")
+    return values > tolerance
 
 
 def solve_modes(M: np.ndarray, K: np.ndarray, N: np.ndarray) -> Modes:
-    """Solve the reduced symmetric eigenproblem in the nullspace."""
+    """Solve the reduced eigenproblem, rejecting numerical zero modes."""
     reduced_M = N.T @ M @ N
     reduced_K = N.T @ K @ N
     reduced_M = 0.5 * (reduced_M + reduced_M.T)
     reduced_K = 0.5 * (reduced_K + reduced_K.T)
     if reduced_M.size == 0:
         return Modes(np.zeros(0), np.zeros((M.shape[0], 0)), np.zeros(0))
-    try:
-        values, vectors = eigh(reduced_K, reduced_M)
-    except np.linalg.LinAlgError as error:
-        raise ValueError(
-            f"Assembled eigenproblem is not positive definite: {error}"
-        ) from error
-    floor = -1.0e-9 * max(float(np.max(np.abs(values))), 1.0)
-    if np.any(values < floor):
-        raise ValueError("Assembled system has a negative eigenvalue")
-    values = np.maximum(values, 0.0)
+    values, vectors = _eigh_reduced(reduced_M, reduced_K)
+    positive = _positive_eigenvalues(values)
+    values = values[positive]
+    vectors = vectors[:, positive]
     frequencies = np.sqrt(values) / (2.0 * PI)
     order = np.lexsort((np.arange(len(frequencies)), frequencies))
     vectors = _canonical_columns(vectors[:, order])

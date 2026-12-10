@@ -1,7 +1,4 @@
-"""One port's checklist: kind, position and the shape it samples.
-
-Kept apart from the element checklist so both files stay readable.
-"""
+"""One port's checklist: kind, vectors and the shape it samples."""
 from __future__ import annotations
 
 import math
@@ -15,7 +12,8 @@ from .spec import (
 from .validate_common import is_positive
 
 _ELEMENT_PORT_KINDS = {
-    "plate": frozenset({"point", "area", "ring", "line"}),
+    "plate": frozenset({"point", "area", "ring", "line", "frame_line"}),
+    "frame3d": frozenset({"point", "area", "line", "frame_line"}),
     "shell": frozenset({"point", "ring"}),
     "cap": frozenset({"point", "ring"}),
     "solid": frozenset({"point", "area"}),
@@ -30,23 +28,50 @@ _ELEMENT_PORT_KINDS = {
     "duct": frozenset({"area", "volume"}),
     "frame": frozenset({"line"}),
 }
+_LINE_KINDS = frozenset({"line", "frame_line"})
+_MIN_SAMPLES = {"ring": 4, "line": 2, "frame_line": 4}
+
+
+def _three_finite(value) -> bool:
+    return len(value) == 3 and all(
+        math.isfinite(float(v)) for v in value
+    )
+
+
+def _validate_vector(value, name: str, where: str) -> None:
+    if not _three_finite(value):
+        raise AssemblySpecError(f"{where}: {name} must be three finite numbers")
+
+
+def _validate_optional_positive(port: PortSpec, name: str, where: str) -> None:
+    value = getattr(port, name)
+    if value is not None and not is_positive(value):
+        raise AssemblySpecError(f"{where}: {name} must be positive and finite")
+
+
+def _validate_unit_normal(port: PortSpec, where: str) -> None:
+    norm = math.hypot(*(float(v) for v in port.normal))
+    if not math.isclose(norm, 1.0, rel_tol=1.0e-12, abs_tol=1.0e-12):
+        raise AssemblySpecError(
+            f"{where}: normal must be a non-zero unit vector"
+        )
 
 
 def _validate_port_position(port: PortSpec, where: str) -> None:
-    vectors = (("position", port.position), ("normal", port.normal),
-               ("direction", port.direction))
-    for name, value in vectors:
-        if len(value) != 3 or not all(math.isfinite(float(v)) for v in value):
-            raise AssemblySpecError(
-                f"{where}: {name} must be three finite numbers"
-            )
-    if port.radius_m is not None and not is_positive(port.radius_m):
+    for name in ("position", "normal", "direction"):
+        _validate_vector(getattr(port, name), name, where)
+    _validate_unit_normal(port, where)
+    for name in ("radius_m", "area_m2"):
+        _validate_optional_positive(port, name, where)
+
+
+def _validate_sampled_port(port: PortSpec, where: str) -> None:
+    if port.kind not in _MIN_SAMPLES:
+        return
+    minimum = _MIN_SAMPLES[port.kind]
+    if port.samples < minimum:
         raise AssemblySpecError(
-            f"{where}: radius_m must be positive and finite"
-        )
-    if port.area_m2 is not None and not is_positive(port.area_m2):
-        raise AssemblySpecError(
-            f"{where}: area_m2 must be positive and finite"
+            f"{where}: a {port.kind} port needs at least {minimum} samples"
         )
 
 
@@ -55,28 +80,49 @@ def _validate_ring_port(port: PortSpec, where: str) -> None:
         return
     if port.radius_m is None:
         raise AssemblySpecError(f"{where}: a ring port needs radius_m")
-    if port.samples < 4:
+
+
+def _validate_direction(port: PortSpec, where: str) -> None:
+    norm = math.hypot(*(float(v) for v in port.direction))
+    if norm <= 0.0:
+        raise AssemblySpecError(f"{where}: line direction must be non-zero")
+
+
+def _validate_plate_line_direction(element: ElementSpec, port: PortSpec,
+                                   where: str) -> None:
+    if element.kind != "plate":
+        return
+    if abs(float(port.direction[2])) > 1.0e-12:
         raise AssemblySpecError(
-            f"{where}: a ring port needs at least 4 samples"
+            f"{where}: a plate line port must lie in its plane"
         )
 
 
 def _validate_line_port(element: ElementSpec, port: PortSpec,
                         where: str) -> None:
-    if port.kind != "line":
+    if port.kind not in _LINE_KINDS:
         return
     if not is_positive(port.length_m):
         raise AssemblySpecError(f"{where}: a line port needs length_m")
-    if port.samples < 2:
+    _validate_direction(port, where)
+    _validate_plate_line_direction(element, port, where)
+
+
+def _validate_line_stiffness_owner(port: PortSpec, where: str) -> None:
+    if port.line_stiffness_n_m2 is None:
+        return
+    if port.kind not in _LINE_KINDS:
         raise AssemblySpecError(
-            f"{where}: a line port needs at least 2 samples"
+            f"{where}: line_stiffness_n_m2 needs a line port"
         )
-    norm = math.hypot(*(float(v) for v in port.direction))
-    if norm <= 0.0:
-        raise AssemblySpecError(f"{where}: line direction must be non-zero")
-    if element.kind == "plate" and abs(float(port.direction[2])) > 1.0e-12:
+
+
+def _validate_line_stiffness(port: PortSpec, where: str) -> None:
+    _validate_line_stiffness_owner(port, where)
+    value = port.line_stiffness_n_m2
+    if value is not None and not is_positive(value):
         raise AssemblySpecError(
-            f"{where}: a plate line port must lie in its plane"
+            f"{where}: line_stiffness_n_m2 must be positive and finite"
         )
 
 
@@ -98,16 +144,6 @@ def _validate_footprint_shape(element: ElementSpec, port: PortSpec,
     )
 
 
-def _validate_footprint_size(port: PortSpec, where: str) -> None:
-    if port.footprint_radius_m is None:
-        return
-    if is_positive(port.footprint_radius_m):
-        return
-    raise AssemblySpecError(
-        f"{where}: footprint_radius_m must be positive and finite"
-    )
-
-
 def _validate_footing(port: PortSpec, where: str) -> None:
     if port.footing and port.kind != "point":
         raise AssemblySpecError(
@@ -125,8 +161,10 @@ def validate_port(element: ElementSpec, port: PortSpec) -> None:
             f"{where}: a {element.kind} cannot own a {port.kind} port"
         )
     _validate_port_position(port, where)
+    _validate_sampled_port(port, where)
     _validate_ring_port(port, where)
     _validate_line_port(element, port, where)
+    _validate_line_stiffness(port, where)
     _validate_footprint_shape(element, port, where)
-    _validate_footprint_size(port, where)
+    _validate_optional_positive(port, "footprint_radius_m", where)
     _validate_footing(port, where)

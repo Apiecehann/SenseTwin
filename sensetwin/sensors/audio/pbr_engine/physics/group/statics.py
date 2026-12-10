@@ -20,7 +20,6 @@ from typing import NamedTuple
 import numpy as np
 
 _LOAD_TOLERANCE = 1.0e-12
-_PASSES = 2
 
 
 class GroupStaticsError(ValueError):
@@ -93,12 +92,16 @@ def _checked_points(contacts) -> tuple[ContactPoint, ...]:
     points = tuple(contacts)
     if not points:
         raise GroupStaticsError("A group needs at least one contact")
-    pairs = [(point.port_a, point.port_b) for point in points]
-    if len(set(pairs)) != len(pairs):
-        raise GroupStaticsError("A group binds each port pair once")
+    _checked_unique(points)
     for point in points:
         _checked_pair(point)
     return points
+
+
+def _checked_unique(points) -> None:
+    pairs = [(point.port_a, point.port_b) for point in points]
+    if len(set(pairs)) != len(pairs):
+        raise GroupStaticsError("A group binds each port pair once")
 
 
 def _checked_pair(point: ContactPoint) -> None:
@@ -131,7 +134,9 @@ def _weight_pressure(weights) -> tuple[float, np.ndarray]:
     moment = np.zeros(2)
     for body in weights:
         if not math.isfinite(body.weight_n) or body.weight_n <= 0.0:
-            raise GroupStaticsError("A body weight must be finite and positive")
+            raise GroupStaticsError(
+                "A body weight must be finite and positive"
+            )
         total += body.weight_n
         moment += body.weight_n * _horizontal(body.position_m, "body weight")
     return total, moment
@@ -161,32 +166,55 @@ def _vector(vector, where: str) -> tuple[float, float, float]:
 
 
 def _settle(points, total_n: float, centre_m: np.ndarray):
-    """The loads, after dropping at most one contact that would pull."""
+    """Drop pulling contacts, with at most one removal per remaining point."""
     kept = list(points)
-    loads = _plane(kept, total_n, centre_m)
-    if loads.min() >= -_LOAD_TOLERANCE:
-        return kept, loads
-    kept.pop(int(np.argmin(loads)))
-    if not kept:
-        raise GroupStaticsError(
-            "No contact can carry the group's load in compression"
-        )
-    return kept, _plane(kept, total_n, centre_m)
+    tolerance = _LOAD_TOLERANCE * total_n
+    while kept:
+        loads = _plane(kept, total_n, centre_m)
+        if np.all(loads >= -tolerance):
+            clamped = np.where(np.abs(loads) <= tolerance, 0.0, loads)
+            return kept, _positive_loads(kept, clamped, total_n, centre_m)
+        kept.pop(int(np.argmin(loads)))
+    raise GroupStaticsError(
+        "No contact can carry the group's load in compression"
+    )
+
+
+def _positive_loads(points, loads, total_n, centre_m):
+    """Refine active preloads without clamped zero contacts."""
+    active = loads > 0.0
+    if np.all(active):
+        return loads
+    kept = [point for point, keep in zip(points, active) if keep]
+    loads[active] = _plane(kept, total_n, centre_m)
+    return loads
 
 
 def _plane(points, total_n: float, centre_m: np.ndarray) -> np.ndarray:
-    """Normal loads of one rigid settling plane over the contact points."""
-    design = np.array([_row(point, centre_m) for point in points])
-    demand = np.array([total_n, 0.0, 0.0])
-    unknowns = np.linalg.lstsq(design.T @ design, demand, rcond=None)[0]
-    return design @ unknowns
+    """Direct least-squares force and moment equilibrium in the group frame."""
+    design = np.array([_row(point) for point in points]).T
+    demand = np.array([total_n, *(total_n * centre_m)])
+    loads = np.linalg.lstsq(design, demand, rcond=None)[0]
+    _checked_equilibrium(design, demand, loads, total_n, centre_m)
+    return loads
 
 
-def _row(point: ContactPoint, centre_m: np.ndarray) -> tuple[float, ...]:
-    """One contact's normal load per unit heave and per unit tilt."""
-    dx = point.position_m[0] - centre_m[0]
-    dy = point.position_m[1] - centre_m[1]
-    return (1.0, dy, -dx)
+def _row(point: ContactPoint) -> tuple[float, ...]:
+    """One contact's force and moments per unit normal load."""
+    return (1.0, point.position_m[0], point.position_m[1])
+
+
+def _checked_equilibrium(design, demand, loads, total_n, centre_m) -> None:
+    """Reject unsupported demands with load-scaled force/moment limits."""
+    residual = design @ loads - demand
+    radius = np.max(np.hypot(design[1], design[2]))
+    moment_scale = total_n * max(radius, np.linalg.norm(centre_m))
+    scales = np.array([total_n, moment_scale, moment_scale])
+    finite = np.all(np.isfinite(residual))
+    if not finite or np.any(np.abs(residual) > _LOAD_TOLERANCE * scales):
+        raise GroupStaticsError(
+            "Contacts cannot balance the group's force and moment"
+        )
 
 
 def _rows(points, kept, loads) -> tuple[ContactLoad, ...]:

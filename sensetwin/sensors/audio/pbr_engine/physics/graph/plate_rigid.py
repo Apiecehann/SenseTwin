@@ -56,6 +56,10 @@ def _gauge(port):
 
 def _port_head(port, dims, mass) -> np.ndarray:
     """The three rigid coordinates' normalized motion at one port."""
+    if port.kind == "frame_line":
+        from .plate_frame_line import frame_edge, rigid_trace
+
+        return rigid_trace(frame_edge(port, dims), dims, mass)
     tilt_mass = math.sqrt(mass / TILT_MASS_SHARE)
     points = _gauge(port)
     if points is None:

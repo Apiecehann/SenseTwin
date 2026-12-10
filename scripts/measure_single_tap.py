@@ -15,6 +15,24 @@ _BOUNDS = (0, 250, 500, 900, 1800, 4000, 6000, 12000)
 _WINDOWS = (("attack", 0, 8), ("body", 8, 40), ("tail", 40, 120))
 
 
+def _normalized_samples(samples):
+    """Scale PCM to full scale, leaving floating-point amplitudes alone."""
+    values = np.asarray(samples)
+    if values.dtype.kind == "f":
+        return np.asarray(values, dtype=float)
+    if values.dtype == np.uint8:
+        return (values.astype(float) - 128.0) / 128.0
+    return _signed_pcm(values)
+
+
+def _signed_pcm(values):
+    if values.dtype.kind != "i":
+        raise ValueError("measure needs float or PCM samples")
+    # scipy left-justifies PCM24 in int32, just like other signed PCM.
+    scale = float(1 << (values.dtype.itemsize * 8 - 1))
+    return values.astype(float) / scale
+
+
 def db(amplitude):
     return (float(20*np.log10(amplitude))
             if amplitude > 0 else None)
@@ -101,7 +119,7 @@ def settling_time(y, sr, peak):
 
 def measure(y, sr, onset):
     """Return attack/body/tail metrics for one canonical onset in seconds."""
-    y = np.asarray(y, dtype=float)
+    y = _normalized_samples(y)
     if y.ndim != 1 or not len(y) or sr <= 0 or onset < 0:
         raise ValueError("measure needs mono samples, positive sr and onset")
     start = int(onset*sr)

@@ -51,6 +51,8 @@ f_{mn}=\frac{1}{2\pi}\sqrt{\frac{D_{11}k_x^4+2(D_{12}+2D_{66})k_x^2k_y^2+D_{22}k
 
 with \(k_x=m\pi/a\), \(k_y=n\pi/b\), and the shear correction \(\epsilon_{mn}\) used for open plates in `_plate_f`. Clamped panels replace the sine products with clamped trial functions and evaluate the corresponding curvature moments.
 
+A plate that enables rigid-body coordinates may state a rigid mass \(M_r\) independently of its bending stock. The heave coordinate then carries \(M_r\), and each rock carries \(M_r/3\); without the override, the plate's physical mass supplies those values. This changes the supported rigid modes without changing the bending basis.
+
 `graph/scene_rail.py` states the rail family as three graph objects. The slab is a `plate` element with two interior `line` ports; the steel baseplate is a plate whose top lines meet the slab and whose foot lines meet the bench; the bench is the table object with the same lines on its top. The bearing stiffness is the legacy resonator's line spring,
 
 \[
@@ -67,6 +69,56 @@ V_m=\int_S \phi_m(\mathbf{x})\,\frac{e^{-ik(r_m(\mathbf{x})-1)}}{r_m(\mathbf{x})
 \]
 
 and the modal pressure gain is \(g_m=\tfrac12\rho_0 f_m V_m\), the free-field half of the baffled form. The radiation resistance follows \(R_{\mathrm{rad},m}=4\pi\overline{|g_m|^2}/Z_0\), with \(\eta_{\mathrm{rad}}=R_{\mathrm{rad}}/\omega\); a thin panel's second side and its environment decide whether the mean is over the full sphere or over a half-space, as [the complex radiation contract](radiation.md) records.
+
+## Three-dimensional box frame
+
+The opt-in `frame3d` element is a rectangular cage of twelve axis-aligned rails. The rigid form keeps six generalized coordinates, three translations and three rotations, with the rails' consistent mass and zero own stiffness. The elastic form shares six coordinates — three translations and three rotations — at each of eight corners, giving 48 DOFs after the twelve member matrices are assembled.
+
+One consistent Hermite element represents each rail's axial field, its two cubic bending fields and its linear torsion field. For rail length \(L\), section area \(A\), bending inertia \(I\), density \(\rho\) and Young's modulus \(E\), the two reduced bending references in either plane are
+
+\[
+f_{\mathrm{bend},j}=\frac{\sqrt{\lambda_j}}{2\pi L^2}\sqrt{\frac{EI}{\rho A}},
+\qquad \lambda_j\in\{720,8400\}.
+\]
+
+The linear axial and torsional fields give the reduced references
+
+\[
+f_{\mathrm{axial}}=\frac{\sqrt{12}}{2\pi L}\sqrt{\frac{E}{\rho}},
+\qquad
+f_{\mathrm{torsion}}=\frac{\sqrt{12}}{2\pi L}\sqrt{\frac{G}{\rho}}.
+\]
+
+These are the eigenvalues of the chosen consistent Ritz element, not the continuum-exact beam roots. Increasing the rail's mode fidelity requires a richer member basis rather than reinterpreting these references as exact solutions.
+
+For a rectangular section with \(a\ge b\), the Saint-Venant torsion constant is the convergent odd series
+
+\[
+J=\frac{ab^3}{3}\left[1-\frac{192}{\pi^5}
+\sum_{k=0}^{\infty}
+\frac{\tanh\left((2k+1)\pi b/(2a)\right)}{(2k+1)^5}\right].
+\]
+
+The rail stiffness uses \(GJ/L\), and its consistent torsional mass uses the same reduced section inertia. The complete elastic-frame damping matrix is
+
+\[
+C=\beta K,\qquad \beta=\frac{\eta}{2\pi(250\ \mathrm{Hz})},
+\]
+
+so coupled rail coordinates retain their full damping coupling through constraint reduction and modal projection.
+
+### Plate boundary condensation
+
+Each named elastic-frame edge appends six plate coordinates: endpoint displacement, endpoint displacement slope and endpoint twist at each end. The displacement values and slopes use cubic Hermite endpoint functions; twist uses linear endpoint functions. Channel-dependent across-normal interior bubbles enrich the lifts for independent multi-edge fields. They are fixed polynomial multiples of \(n^2(1-n)^2\), with \(n\) measured inward from the edge and double endpoint zeros rather than tuned physics coefficients. Port samples therefore retain the exact Hermite displacement and linear twist traces while the condensed four-edge mass has full rank. The base displacement settlement is a smoothstep across the plate and the base twist is linear across that direction, with the channel-dependent bubbles added to both.
+
+For boundary lift \(b\) and interior Kirchhoff coordinates \(i\), static condensation gives
+
+\[
+q_i^*=-K_{ii}^{-1}K_{ib}q_b,\qquad
+K_{bb}^{*}=K_{bb}-K_{bi}K_{ii}^{-1}K_{ib}.
+\]
+
+The mass coupling uses the static correction plus the lift's inertia cross-term, while ports and radiation use only the physical displacement field. There is no separately tuned plate twist-stiffness coefficient: any plate-side boundary stiffness is the Schur-complement result of the enriched Kirchhoff energy, and the joined rail's Saint-Venant torsion supplies the physical torsional stiffness of the cage. The three `frame_line` channels remain \([w,dw/ds,\theta_{\mathrm{axis}}]\); no membrane-transfer coordinate is introduced.
 
 ## Cantilever and clamped plates
 
@@ -284,6 +336,12 @@ The normal loads come from one rigid settling plane over the contact points. Wit
 N_i = w + \theta_x (y_i-c_y) - \theta_y (x_i-c_x),
 \]
 
-and the three equations \(\sum_i N_i = W\), \(\sum_i N_i (y_i-c_y) = 0\) and \(\sum_i N_i (x_i-c_x) = 0\) fix the three unknowns. One contact point, a symmetric set and an eccentric load all follow from the same three equations: the first gives \(N=W\), the second \(N_i=W/n\), and the third puts more load on the corner nearer the resultant. A contact the solve would have to pull is dropped and the system solved once more; one that still pulls is reported as not supporting, never given a pre-load of zero. Tangential load is compared with \(\mu W\) once: a group whose horizontal load outruns its friction budget is reported as sliding, and its contacts are not linearized as static friction.
+and the three equations \(\sum_i N_i = W\), \(\sum_i N_i (y_i-c_y) = 0\) and \(\sum_i N_i (x_i-c_x) = 0\) fix the three unknowns. One contact point, a symmetric set and an eccentric load all follow from the same three equations: the first gives \(N=W\), the second \(N_i=W/n\), and the third puts more load on the corner nearer the resultant.
+
+The implementation solves the force/moment system directly by least squares and checks its residual with load-scaled force and moment limits. A demand that the contacts cannot balance is rejected instead of being returned as a plausible pre-load. A contact the solve would have to pull is removed and the remaining set is solved again, repeatedly if necessary; contacts left at zero are reported as not supporting. Near-zero active loads are clamped before the final active-set solve, so moving the resultant by one floating-point ulp past a support edge leaves the active preloads unchanged. Tangential load is compared with \(\mu W\) once: a group whose horizontal load outruns its friction budget is reported as sliding, and its contacts are not linearized as static friction.
+
+## Measurement normalization
+
+The single-tap measurement script converts samples to a common amplitude convention before computing windows or levels. Floating-point samples keep their amplitudes. Signed PCM is divided by the integer dtype's full-scale magnitude, which also handles SciPy's left-justified 24-bit samples stored in `int32`; unsigned 8-bit PCM is centred at its silent midpoint and divided by 128. Unsupported sample kinds are rejected rather than silently interpreted. The normalization makes PCM and equivalent floating-point captures produce the same measurement schema and values.
 
 

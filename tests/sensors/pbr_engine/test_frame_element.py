@@ -1,6 +1,8 @@
 """A rigid frame gives all four edges one affine normal-motion field."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -104,6 +106,25 @@ def test_section_area_belongs_only_to_a_frame():
                         thickness_m=.004, section_area_m2=8.0e-6)
     with pytest.raises(ValueError, match="only a frame"):
         AssemblySpec((plate,), ())
+
+
+def test_plate_rigid_mass_override_changes_supported_modes():
+    plate = ElementSpec(
+        "plate", "plate", "hardwood", (0.30, 0.20, 0.004),
+        thickness_m=0.004, rigid_body=True, max_modes=2,
+        ports=(PortSpec("foot", "point", position=(0.0, 0.0, 0.0)),),
+    )
+    joint = JunctionSpec("foot", "support", ("plate.foot",),
+                         stiffness_n_m=1.0e6)
+    light = compile_assembly(AssemblySpec(
+        (replace(plate, rigid_mass_kg=1.0),), (joint,)))
+    heavy = compile_assembly(AssemblySpec(
+        (replace(plate, rigid_mass_kg=4.0),), (joint,)))
+    assert heavy.bank.frequency_hz[0] == pytest.approx(
+        light.bank.frequency_hz[0] / 2, rel=.05)
+    built = build_component(replace(plate, rigid_mass_kg=4.0))
+    np.testing.assert_allclose(built.modal_mass_kg[:3],
+                               [4.0, 4.0 / 3.0, 4.0 / 3.0])
 
 
 def test_box_frame_is_opt_in_and_preserves_the_default_bank():

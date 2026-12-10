@@ -10,6 +10,7 @@ from ..faces import aperture as face_aperture
 from ..modal.plate import _plate_area_mean, _plate_phi
 from .element_plate import (
     _line_points,
+    _frame_line_map,
     _radiation,
     _ring_points,
     _wavenumbers,
@@ -103,11 +104,16 @@ def _calibrated_line(port, geom, rows, coupling: np.ndarray,
     return np.asarray(columns, dtype=float)
 
 
+def _calibrated_frame_line(port, geom, rows, coupling, profile):
+    return _frame_line_map(port, geom, rows) * coupling[:, None]
+
+
 _CALIBRATED_PORTS = {
     "point": _calibrated_point,
     "area": _calibrated_area,
     "ring": _calibrated_ring,
     "line": _calibrated_line,
+    "frame_line": _calibrated_frame_line,
 }
 
 

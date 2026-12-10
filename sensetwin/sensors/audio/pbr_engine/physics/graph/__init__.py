@@ -10,7 +10,7 @@ from .plate_profile import PlateProfile
 from .presets import double_panel, guitar_body, sealed_box_lid
 from .scene_bowl import bowl_scene
 from .scene_box import box_scene
-from .scene_frame import frame_element
+from .scene_frame import frame3d_element, frame_element
 from .scene_layer import backed_rubber_scene
 from .scene_porous import loaded_porous_scene, porous_pad_scene
 from .scene_rail import baseplate_scene, rail_bench_scene, rail_scene
@@ -48,6 +48,7 @@ __all__ = [
     "clear_cache",
     "compile_assembly",
     "double_panel",
+    "frame3d_element",
     "frame_element",
     "flat_plate_scene",
     "flat_table_scene",
