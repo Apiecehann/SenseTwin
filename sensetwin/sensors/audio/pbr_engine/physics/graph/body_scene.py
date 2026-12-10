@@ -138,6 +138,17 @@ def body_spec(context: BodyContext) -> AssemblySpec:
     return match_rule(context).build(context)
 
 
+def binds(context: BodyContext) -> bool:
+    """Whether this body's scene states a place another object may meet it.
+
+    The group layer asks this instead of knowing which shapes are tables: the
+    scene owns the shape knowledge, and a body that declares no support port
+    is one no group can bind, whatever it is called.
+    """
+    return bool(body_spec(context).support_ports)
+
+
+
 def _is_backed_rubber(context: BodyContext) -> bool:
     if not _on_backing(context):
         return False

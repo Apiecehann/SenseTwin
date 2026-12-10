@@ -27,9 +27,6 @@ from .rail import rail_binding
 
 # The rules whose scenes cannot yet be bound to another object.
 LEGACY_RULES = frozenset({"open_cyl_vessel"})
-# The table object is a plate on legs; another planform is a different object.
-_TABLE_SHAPES = frozenset({"flat_table", "isotropic_plate",
-                           "orthotropic_plate"})
 _IDENT = ObjectPose()
 
 
@@ -107,9 +104,21 @@ def _legacy_rules(a, b, table, mat_a, mat_b, table_material,
     for rule in rules:
         if rule is None or rule in LEGACY_RULES:
             found.add(rule or "no_scene")
-    if table is not None and table.shape not in _TABLE_SHAPES:
+    if table is not None and not _binds(table, table_material, b, mat_b,
+                                        contact_radius_m):
         found.add("table_shape")
     return tuple(sorted(found))
+
+
+def _binds(geom, mat, other, other_mat, contact_radius_m) -> bool:
+    """Whether the table's own scene states a place to be bound."""
+    context = _context(geom, mat, other, other_mat, None,
+                       [body_scene.default_strike_point(geom)],
+                       contact_radius_m)
+    try:
+        return body_scene.binds(context)
+    except body_scene.SceneUnavailable:
+        return False
 
 
 def _context(geom, mat, other, other_mat, table, points, contact_radius_m):

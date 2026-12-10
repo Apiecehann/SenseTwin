@@ -326,3 +326,30 @@ def test_engine_files_stay_under_the_size_limit():
         and _rel(path) not in exempt
     ]
     assert not offenders, offenders
+
+
+def test_the_group_layer_reads_no_shape_name():
+    """A group composes whatever its scene states; it never asks what it is.
+
+    A scene owns the shape knowledge, so a shape comparison in ``physics/group``
+    would be a second scene table growing where the first one was deleted. A
+    numpy ``array.shape`` compared with a number is not a shape name and stays.
+    """
+    offenders = []
+    for path in _engine_files():
+        if not _rel(path).startswith("physics/group/"):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Compare) and _compares_shape_name(node):
+                offenders.append((_rel(path), node.lineno))
+    assert not offenders, offenders
+
+
+def _compares_shape_name(node: ast.Compare) -> bool:
+    operands = [node.left, *node.comparators]
+    named = [item for item in operands if isinstance(item, ast.Constant)
+             and isinstance(item.value, str)]
+    shapes = [item for item in operands
+              if isinstance(item, ast.Attribute) and item.attr == "shape"]
+    return bool(named and shapes)
