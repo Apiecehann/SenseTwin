@@ -7,6 +7,7 @@ from .spec import AssemblySpecError, JUNCTION_KINDS, JunctionSpec
 from .validate_common import is_positive
 from .validate_contact import validate_contact_junction
 from .validate_frame_line import validate_frame_line_junction
+from .validate_fluid import validate_fluid
 
 _ELEMENT_PORT_MIN = {
     "glue": 2, "ground": 1, "spring": 2, "fluid": 2,
@@ -23,7 +24,7 @@ _ALLOWED_FIELDS = {
     "ground": frozenset(),
     "spring": frozenset({"stiffness_n_m", "damping_ns_m"}),
     "fluid": frozenset({"volume_m3", "signs", "damping_ns_m",
-                        "inertance_kg_m4"}),
+                        "inertance_kg_m4", "fluid_damping_pa_s_m3"}),
     "support": _CONTACT_FIELDS,
     "contact": _CONTACT_FIELDS,
     "ring_contact": _CONTACT_FIELDS,
@@ -37,7 +38,7 @@ _ALLOWED_FIELDS = {
 _OPTIONAL_FIELDS = frozenset({
     "stiffness_n_m", "damping_ns_m", "volume_m3", "signs",
     "contact_profile", "inertance_kg_m4", "line_stiffness_n_m2",
-    "line_damping_ns_m2",
+    "line_damping_ns_m2", "fluid_damping_pa_s_m3",
 })
 
 
@@ -81,56 +82,6 @@ def _check_spring(junction: JunctionSpec, refs: dict[str, str]) -> None:
             f"junction {junction.id!r}: spring needs positive stiffness "
             "or damping"
         )
-
-
-def _check_fluid_volume(junction: JunctionSpec) -> None:
-    if not is_positive(junction.volume_m3):
-        raise AssemblySpecError(
-            f"junction {junction.id!r}: fluid needs a positive volume_m3"
-        )
-
-
-def _check_optional_nonnegative(junction: JunctionSpec, name: str,
-                                label: str) -> None:
-    value = getattr(junction, name)
-    if value is None:
-        return
-    if not _nonnegative_finite(float(value)):
-        raise AssemblySpecError(
-            f"junction {junction.id!r}: fluid {label} must be finite "
-            "and non-negative"
-        )
-
-
-def _check_fluid_damping(junction: JunctionSpec) -> None:
-    _check_optional_nonnegative(junction, "damping_ns_m", "damping")
-
-
-def _check_fluid_inertance(junction: JunctionSpec) -> None:
-    _check_optional_nonnegative(junction, "inertance_kg_m4", "inertance")
-
-
-def _check_fluid_signs(junction: JunctionSpec) -> None:
-    if junction.signs and len(junction.signs) != len(junction.ports):
-        raise AssemblySpecError(
-            f"junction {junction.id!r}: signs must match the port count"
-        )
-
-
-def _check_fluid_ports(junction: JunctionSpec, refs: dict[str, str]) -> None:
-    kinds = {refs[ref] for ref in junction.ports}
-    if not kinds <= {"area", "volume"}:
-        raise AssemblySpecError(
-            f"junction {junction.id!r}: fluid ports must be area or volume"
-        )
-
-
-def _check_fluid(junction: JunctionSpec, refs: dict[str, str]) -> None:
-    _check_fluid_volume(junction)
-    _check_fluid_damping(junction)
-    _check_fluid_inertance(junction)
-    _check_fluid_signs(junction)
-    _check_fluid_ports(junction, refs)
 
 
 def _has_explicit_values(junction: JunctionSpec) -> bool:
@@ -227,7 +178,7 @@ def _check_ring_contact(junction: JunctionSpec,
 _JUNCTION_CHECKS = {
     "ground": _check_ground,
     "spring": _check_spring,
-    "fluid": _check_fluid,
+    "fluid": validate_fluid,
     "support": _check_support,
     "line_support": _check_line_support,
     "line_contact": _check_line_contact,

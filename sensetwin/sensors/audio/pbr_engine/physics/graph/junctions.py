@@ -5,8 +5,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ...core.constants import C_AIR, RHO_AIR
 from .contact_linear import contact_values, support_values
+from .fluid import fluid_blocks, port_weight
 from .model import ComponentModel
 from .spec import AssemblySpec, ElementSpec, JunctionSpec, split_port_ref
 
@@ -108,53 +108,21 @@ def _spring(junction: JunctionSpec,
     return out
 
 
-def _port_weight(port, element: ElementSpec) -> float:
-    if port.kind not in {"area", "volume"}:
-        raise ValueError(
-            f"Port {element.id}.{port.id} must be an area or volume port"
-        )
-    if port.area_m2 is not None:
-        return float(port.area_m2)
-    return _default_port_weight(port, element)
-
-
-def _default_port_weight(port, element: ElementSpec) -> float:
-    if port.kind == "volume":
-        return 1.0
-    if element.kind not in {"plate", "air_volume"}:
-        raise ValueError(
-            f"Port {element.id}.{port.id} needs an explicit area_m2"
-        )
-    return float(element.dims_m[0] * element.dims_m[1])
-
-
 def _fluid(junction: JunctionSpec,
            context: JunctionContext) -> JunctionMatrices:
     signs = junction.signs or (1.0,) * len(junction.ports)
     direction = np.zeros((context.size, 1))
     for ref, sign in zip(junction.ports, signs):
         element, port = _port(ref, context)
-        weight = _port_weight(port, element)
+        weight = port_weight(port, element)
         mapping = _global_map(ref, context)
         if mapping.shape[1] != 1:
             raise ValueError(
                 f"junction {junction.id!r}: fluid ports need one channel"
             )
         direction += sign * weight * mapping
-    return _fluid_matrices(junction, context, direction)
-
-
-def _fluid_matrices(junction: JunctionSpec, context: JunctionContext,
-                    direction: np.ndarray) -> JunctionMatrices:
-    out = _empty(context.size)
-    compliance = RHO_AIR * C_AIR ** 2 / junction.volume_m3
-    direction_product = direction @ direction.T
-    out.K = compliance * direction_product
-    if junction.inertance_kg_m4:
-        out.M = junction.inertance_kg_m4 * direction_product
-    if junction.damping_ns_m:
-        out.D = junction.damping_ns_m * direction_product
-    return out
+    mass, stiffness, damping = fluid_blocks(junction, context.size, direction)
+    return JunctionMatrices(mass, stiffness, damping)
 
 
 def _product_matrices(context: JunctionContext, product: np.ndarray,

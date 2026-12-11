@@ -119,6 +119,7 @@ class JunctionSpec:
     inertance_kg_m4: float | None = None
     line_stiffness_n_m2: float | None = None
     line_damping_ns_m2: float | None = None
+    fluid_damping_pa_s_m3: float | None = None
 
 
 @dataclass(frozen=True)
