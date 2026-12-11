@@ -181,8 +181,8 @@ AFTER: dict[str, dict] = {
         "modes": 9,
         "labels": {'axial_shell': 3, 'axisymmetric': 1, 'shell': 5},
         "first_hz": 792.301157, "last_hz": 19539.171004,
-        "first_mass": 0.06, "max_rt60": 3.697358122,
-        "pickup_max": 0.149212183, "gain_max": 17.133012209,
+        "first_mass": 0.0092672, "max_rt60": 3.681400983,
+        "pickup_max": 0.085132165, "gain_max": 17.133012209,
     },
     "flat_table": _h3_rt60("flat_table", 0.028997286),
     "isotropic_plate": _h3_rt60("isotropic_plate", 0.189138846),
@@ -220,9 +220,9 @@ AFTER: dict[str, dict] = {
         "modes": 13,
         "labels": {'air_column': 1, 'axial_shell': 5, 'floor': 1,
                    'shell': 5, 'wall_junction': 1},
-        "first_hz": 351.034663, "last_hz": 10531.80427,
-        "first_mass": 1.0, "max_rt60": 20.359851434,
-        "pickup_max": 7.207824286, "gain_max": 750.607803575,
+        "first_hz": 351.034652, "last_hz": 10531.83709,
+        "first_mass": 1.0, "max_rt60": 20.359851755,
+        "pickup_max": 7.20782426, "gain_max": 750.610268034,
     },
 }
 
@@ -252,11 +252,13 @@ REASON: dict[str, str] = {
     ),
     "open_cyl_vessel": (
         "the whole-bank floor rim and coherent wall/air aperture replace the "
-        "legacy normalization with physical port rows. " + _H3_RT60
+        "legacy normalization with physical port rows; axial shell inertia "
+        "uses its half-wave mean square. " + _H3_RT60
     ),
     "thin_bowl_shell": (
         "H2 axial=pi*r/H with sin(pi*z/H) and ring thickness removes two "
-        "axial_shell modes: 11->9, last_hz and pickup_max change. " + _H3_RT60
+        "axial_shell modes: 11->9; cap-lobe area integrals align body and "
+        "graph inertia, pickup and decay. " + _H3_RT60
     ),
     "flat_plate": _PLATE_H3,
     "orthotropic_plate": _PLATE_H3,

@@ -7,12 +7,12 @@ Run this with the pinned acoustic environment:
     python scripts/acoustic_golden.py --check-known
 
 ``--check-known`` accepts recorded debt plus approved movement records and
-nothing else; it never writes a baseline. The current baseline is v9,
-corrected in place for the H3 live-wrapper radiation repair; v8 remains the
-immediate movement reference. ``--update`` records the reviewed stage
-baseline and retains the previous golden file. Failure output labels the
-metadata commit as the original recorded commit; later in-place replacements
-are documented in regression.md.
+nothing else; it never writes a baseline. The current baseline is v10 after
+the reviewed modal-inertia corrections; v9 remains the immediate movement
+reference. ``--update`` records the reviewed stage baseline and retains the
+previous golden file. Failure output labels the metadata commit as the
+original recorded commit; documented historical in-place replacements are
+recorded in regression.md.
 """
 from __future__ import annotations
 
@@ -36,25 +36,30 @@ from golden import (  # noqa: E402
 )
 from golden_ledger import DEBT  # noqa: E402
 from stage3_movement import MOVED, assert_record  # noqa: E402
+from v10_movement import MOVED as V10_MOVED  # noqa: E402
+from v10_movement import assert_record as assert_v10_record  # noqa: E402
 
 
-def _known_entry(name: str, actual, expected) -> bool:
+def _known_entry(name: str, actual, expected, source_version) -> bool:
     """Whether a moved canary has an approved measurement record."""
     if name in DEBT:
         assert_entry(name, actual, expected)
         return True
-    if name in MOVED:
+    if source_version == "9" and name in V10_MOVED:
+        assert_v10_record(name, actual, expected)
+        return True
+    if source_version == "5" and name in MOVED:
         assert_record(name, actual, expected)
         return True
     return False
 
 
-def _check_one(name: str, actual, expected) -> bool:
+def _check_one(name: str, actual, expected, source_version) -> bool:
     """Whether one canary matches or has an approved movement record."""
     try:
         compare({name: actual}, {name: expected})
     except AssertionError:
-        if not _known_entry(name, actual, expected):
+        if not _known_entry(name, actual, expected, source_version):
             raise AssertionError(f"{name} moved without a recorded reason")
         return True
     return False
@@ -63,7 +68,8 @@ def _check_one(name: str, actual, expected) -> bool:
 def _check_known(actual, expected, meta) -> int:
     """Accept only the deviations the movement records approve."""
     known = [name for name in sorted(expected)
-             if _check_one(name, actual[name], expected[name])]
+             if _check_one(name, actual[name], expected[name],
+                           meta["golden_version"])]
     print(
         f"[GOLDEN KNOWN] {len(expected) - len(known)} unchanged, "
         f"{len(known)} recorded movements: {', '.join(known) or 'none'}"

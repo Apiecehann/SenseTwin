@@ -361,7 +361,7 @@ The same `contact − external` sign convention applies to force and moment. The
 
 ## Listener scope and status
 
-The approved stage-3 spatial listener is omnidirectional and free field. It adds no room reverb, occlusion or absorption. The online sensor's causal `64`-bin Log-Mel algorithm and observation shape are unchanged, `RobotSourceSlot` remains provenance-only and silent, and phase-free statistical sources keep their existing power-versus-coherence scheduler with required physical anchors. `golden_v9` remains the unchanged exact-float32 legacy baseline; the real desktop 562 Hz load-removal measurement remains pending by user decision. The native listener export is implemented with fixed-gain static and per-sample moving inputs and has focused listener coverage; this document does not claim full-suite success.
+The approved stage-3 spatial listener is omnidirectional and free field. It adds no room reverb, occlusion or absorption. The online sensor's causal `64`-bin Log-Mel algorithm and observation shape are unchanged, `RobotSourceSlot` remains provenance-only and silent, and phase-free statistical sources keep their existing power-versus-coherence scheduler with required physical anchors. The real desktop 562 Hz load-removal measurement remains pending by user decision. The native listener export is implemented with fixed-gain static and per-sample moving inputs and is covered by the full regression run. Later reviewed physics corrections upgrade the exact-float32 legacy baseline to `golden_v10` with v9 preserved.
 
 ## Measurement normalization
 

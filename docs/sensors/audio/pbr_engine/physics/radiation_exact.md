@@ -33,7 +33,7 @@ flowchart TD
   M --> O["48 kHz listener pressure"]
   A --> REF["1m reference gain<br/>independent source-domain power + regression"]
   REF --> META["budget metadata"]
-  REF --> G["golden_v9 unchanged<br/>+ independent integral + cross-path consistency"]
+  REF --> G["golden_v10 exact PCM<br/>+ independent integral + cross-path consistency"]
   O -.->|"a reference mismatch is formula or data"| A1["A1 is the only model"]
 ```
 
@@ -74,7 +74,7 @@ A measured material property, a measured source spectrum, a measured boundary co
 | S3 (landed) | Fluid, granular and soft sources keep their statistical nature: pore jets, fluid shear/bubble streams, granular beds and fracture cascades are registered phase-free sources using the same one-metre source-domain reference. | These sources cannot be resolved from Navier-Stokes or contact equations, so they are a statistical class, like a porous layer, not a second radiation model. Spatial listener projection requires physical anchors and is covered by the separate stage-3 plan below. |
 | S4 (landed) | `golden_v4.npz` is recorded from the unified surface paths and verified by the independent face quadratics, cross-path tests and the v3 movement ledger. | The golden validates the one formula; the fluid/granular statistical sources are outside the ten canaries. |
 | S5 (landed) | A thin face carries a second side and one environment per side; the kernel sums the sides, the power is a solid-angle mean in the far field, and a face without a back keeps its exact arithmetic. A compiled face states an environment where the object's role fixes it: an enclosed panel states the cavity behind it, and the table object states `free`, because its legs are support junctions rather than a baffle and both faces of its top see open air. | The operator can express the \(2\pi\) image and the free dipole without a global constant; the assignment is a statement about the object, not an inference from its geometry. |
-| Stage-3 spatial listener | Resolved modal surfaces retarget directly to true microphone poses through `sdt_pbr_render_principled_impacts_quad_listener`; static microphones pass fixed gains with stride `0`, and moving microphones pass per-sample gain tracks with stride equal to the sample count. Legacy no-listener exports are unchanged. Direct/compact sources use true source-to-microphone geometry, and statistical sources require anchors. | Listener audio is independent of the one-metre waveform. The native export is implemented and has focused listener coverage; this row does not claim full-suite success. |
+| Stage-3 spatial listener | Resolved modal surfaces retarget directly to true microphone poses through `sdt_pbr_render_principled_impacts_quad_listener`; static microphones pass fixed gains with stride `0`, and moving microphones pass per-sample gain tracks with stride equal to the sample count. Legacy no-listener exports are unchanged. Direct/compact sources use true source-to-microphone geometry, and statistical sources require anchors. | Listener audio is independent of the one-metre waveform. The native export is implemented and covered by the full regression run. |
 
 The full-space pressure scale \(\rho_0\omega/(4\pi)\) and full-space power credit \(Z_0/(4\pi)\) use the same \(4\pi\) convention. An authored event's credited work is \(\sum_iP_i/f_s+\sum_jE_j\), where discrete impacts contribute energy and sustained/continuous tracks contribute power divided by sample rate. Source-domain budget accounting and listener output are independent. Public group/assembly/timeline paths apply gain, float32 conversion, finite-value checking and final clipping to their own outputs; each listener channel uses its own energy/credit check with the same limiter.
 
@@ -84,7 +84,7 @@ A resolved surface that cannot be given a defensible physical shape is modelled 
 
 ## Golden policy
 
-The stored `golden_v9` is a regression pin, not an anchor for the assumptions. It remains unchanged by the approved stage-3 spatial-listener work. The conversion stays at its recorded value; when the operator changes, every voice moves by the same formula, and untouched canaries must remain unchanged. A later recalibration against a measured reference must scale every canary by the same factor; a per-path rescale is not allowed.
+The stored `golden_v10` is a regression pin, not an anchor for the assumptions. The spatial-listener work itself did not re-record it; later reviewed physics corrections measured the movement from v9 before upgrading. The conversion stays at its recorded value; when the operator changes, every voice moves by the same formula, and untouched canaries must remain unchanged. A later recalibration against a measured reference must scale every canary by the same factor; a per-path rescale is not allowed.
 
 Formula validation does not rely on the golden alone. Each face family has an independent dense quadrature, and equivalent physical paths must agree: the same contact work through an impact, a slide or a joint, and the same volume source through a direct and a dipole path. The spatial listener is omnidirectional and free field: it adds no room reverb, occlusion or absorption, leaves the online Log-Mel algorithm unchanged and gives `RobotSourceSlot` no sounding path. The real desktop 562 Hz load-removal measurement remains pending by user decision.
 

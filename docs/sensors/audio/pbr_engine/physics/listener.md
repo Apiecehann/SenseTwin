@@ -44,4 +44,4 @@ Phase-free statistical sources retain the existing power-versus-coherence schedu
 
 ## Scope
 
-The listener path models free-field propagation to omnidirectional microphones. It adds no room reverb, occlusion or absorption. It does not alter the online Log-Mel algorithm, re-record `golden_v9`, or give `RobotSourceSlot` a sounding path. The real desktop 562 Hz load-removal measurement remains pending by user decision. The native listener export is implemented and has focused listener coverage; this document does not claim full-suite success.
+The listener path models free-field propagation to omnidirectional microphones. It adds no room reverb, occlusion or absorption. It does not alter the online Log-Mel algorithm or give `RobotSourceSlot` a sounding path. The real desktop 562 Hz load-removal measurement remains pending by user decision. The native listener export is implemented and covered by the full regression run. Later reviewed physics corrections upgrade the baseline to `golden_v10` with v9 preserved.

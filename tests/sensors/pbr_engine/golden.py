@@ -13,8 +13,10 @@ import subprocess
 
 import numpy as np
 
-GOLDEN_VERSION = "9"
-GOLDEN_PATH = Path(__file__).resolve().parent / "data" / "golden_v9.npz"
+GOLDEN_VERSION = "10"
+GOLDEN_SUPERSEDES = "9"
+GOLDEN_PATH = Path(__file__).resolve().parent / "data" / "golden_v10.npz"
+GOLDEN_V9_PATH = Path(__file__).resolve().parent / "data" / "golden_v9.npz"
 GOLDEN_V8_VERSION = "8"
 GOLDEN_V8_PATH = Path(__file__).resolve().parent / "data" / "golden_v8.npz"
 GOLDEN_V7_VERSION = "7"
@@ -54,6 +56,7 @@ def render_canaries(renderer) -> dict[str, np.ndarray]:
 def metadata(arrays: dict[str, np.ndarray]) -> dict:
     return {
         "golden_version": GOLDEN_VERSION,
+        "supersedes_golden_version": GOLDEN_SUPERSEDES,
         "numpy_version": np.__version__,
         "scipy_version": _scipy_version(),
         "git_commit": _git_commit(),

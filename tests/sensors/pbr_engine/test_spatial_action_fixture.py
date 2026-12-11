@@ -218,9 +218,12 @@ def _hold_and_supports():
     )
     table = ExternalSupportRecord(
         0.0, "B.block.bottom", (0, 0, 1), RADIUS_M, None,
-        (LoadInterval(0.0, 0.10, 1.0, 0.0),),
+        (LoadInterval(0.0, 0.10, 1.0, 0.0),
+         LoadInterval(EVENT_TIMES_S[3]-WINDOW_S,
+                      DURATION_S-EVENT_TIMES_S[3]+WINDOW_S, 1.0, 0.0)),
     )
-    interval = LoadInterval(0.0, DURATION_S-0.10, 1.0, 0.0)
+    interval = LoadInterval(0.0, EVENT_TIMES_S[3]-0.10-WINDOW_S,
+                            1.0, 0.0)
     grips = tuple(
         ExternalSupportRecord(
             0.10, f"B.block.grip_{suffix}",
@@ -233,6 +236,7 @@ def _hold_and_supports():
 
 def _table_support_preload(index):
     time_s = EVENT_TIMES_S[index]
+    start_s = time_s-WINDOW_S
     position = _port_position(_objects_at(index), "B.block.bottom")
     force = (0.0, 0.0, TOTAL_WEIGHT_N)
     torque = (0.0, -A_WEIGHT_MOMENT_NM, 0.0)
@@ -240,12 +244,12 @@ def _table_support_preload(index):
         "B.block.bottom", position, (0, 0, 1),
         tuple(value*WINDOW_S for value in force),
         tuple(value*WINDOW_S for value in torque),
-        WINDOW_S, time_s-WINDOW_S, time_s,
+        WINDOW_S, start_s, start_s+WINDOW_S,
     )
 
 
 def _support_preloads(index):
-    if index < 2:
+    if index < 2 or index == 3:
         return (_table_support_preload(index),)
     return tuple(_support_preload(index, side) for side in (-1, 1))
 

@@ -11,6 +11,9 @@ import math
 import numpy as np
 import pytest
 
+from block_frequency_reference import (
+    spectral_peak_frequencies, torsion_frequency,
+)
 from fixtures import make_renderer
 from reference_kernel import ReferenceSymbol
 from sensetwin.sensors.audio.pbr_engine.core.constants import (
@@ -25,7 +28,8 @@ from sensetwin.sensors.audio.pbr_engine.render.spatial import (
     render_spatial_48k,
 )
 from test_spatial_action_fixture import (
-    A_ON_B_Z_M, DURATION_S, ENERGY_J, EVENT_TIMES_S, LIFT_M, scenario,
+    A_DIMS_M, A_ON_B_Z_M, B_DIMS_M, DURATION_S, ENERGY_J, EVENT_TIMES_S,
+    LIFT_M, WINDOW_S, scenario,
 )
 
 
@@ -67,7 +71,7 @@ def test_interval_boundaries_and_endpoint_identities(scenario):
         assert interval.plan.events[0].port_a == ports[0]
         assert interval.plan.events[0].port_b == ports[1]
     assert [item.end_s for item in intervals] == pytest.approx(
-        (0.06, 0.10, 0.18, DURATION_S))
+        (0.06, 0.10, EVENT_TIMES_S[3]-WINDOW_S, DURATION_S))
 
 
 def test_endpoint_positions_are_independent_authored_poses(scenario):
@@ -97,7 +101,7 @@ def test_lift_retains_a_and_side_grip_is_interval_local(scenario):
             members["A"].pose.position, members["B"].pose.position)
         assert relative == pytest.approx((0.01, 0, A_ON_B_Z_M))
     assert [len(item.plan.groups[0].group.supports)
-            for item in intervals] == [1, 1, 2, 2]
+            for item in intervals] == [1, 1, 2, 1]
     lifted = _members(intervals[2])
     assert lifted["B"].pose.position == pytest.approx((0, 0, LIFT_M))
     assert lifted["A"].pose.position == pytest.approx(
@@ -105,6 +109,8 @@ def test_lift_retains_a_and_side_grip_is_interval_local(scenario):
     grip_ports = {
         item.port for item in intervals[2].plan.groups[0].group.supports}
     assert grip_ports == {"B.block.grip_left", "B.block.grip_right"}
+    placed = intervals[3].plan.groups[0].group.supports
+    assert [item.port for item in placed] == ["B.block.bottom"]
 
 
 def test_each_interval_has_a_closed_measured_wrench(scenario):
@@ -167,10 +173,21 @@ def test_direct_events_radiate_once_without_early_leakage(
     assert np.all(pcm[:round(EVENT_TIMES_S[0] * SR)] == 0.0)
 
 
+def _assert_torsion_peak(pressure, start, length_m):
+    expected = torsion_frequency(length_m)
+    peaks = spectral_peak_frequencies(pressure[start:], SR)
+    assert np.any(np.abs(peaks-expected) <= 0.05*expected)
+
+
 def test_each_segment_adds_only_its_own_event_and_ringdown(
         scenario, renderer, monkeypatch):
     import sensetwin.sensors.audio.pbr_engine.render.group_timeline as view
+    from sensetwin.sensors.audio.pbr_engine.render.group import (
+        render_group_plan,
+    )
 
+    reference = make_renderer()
+    reference.sdt_so = _SpatialReferenceSymbol()
     pressures = []
     original = view.render_group_plan
 
@@ -184,12 +201,23 @@ def test_each_segment_adds_only_its_own_event_and_ringdown(
     pcm, meta = renderer.render_mono_48k(scenario.observation)
     assert len(pressures) == 4
     expected = np.zeros(scenario.observation.n_samples)
-    for pressure, time_s in zip(pressures, EVENT_TIMES_S):
+    for index, (pressure, interval) in enumerate(
+            zip(pressures, scenario.timeline.intervals)):
+        time_s = EVENT_TIMES_S[index]
         start = round(time_s * SR)
         assert np.all(pressure[:start] == 0.0)
         segment_energy = (4*math.pi*float(np.sum(pressure**2))
                           / (AIR_IMPEDANCE*SR))
         assert 0.0 < segment_energy <= ENERGY_J*(1.0+1.0e-12)
+        impact = compile_group_contact_law(interval.plan, interval.events)
+        reference_pressure, _ = render_group_plan(
+            reference, interval.plan, impact, scenario.observation.n_samples,
+            seed=scenario.observation.seed+index, gain=False)
+        np.testing.assert_allclose(
+            pressure, reference_pressure, rtol=1.0e-11, atol=1.0e-15)
+        _assert_torsion_peak(pressure, start, A_DIMS_M[0])
+        if index != 2:
+            _assert_torsion_peak(pressure, start, B_DIMS_M[0])
         expected += pressure
     np.testing.assert_array_equal(
         pcm, (GLOBAL_MIC_GAIN * expected).astype(np.float32))

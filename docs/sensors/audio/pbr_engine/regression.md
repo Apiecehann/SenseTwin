@@ -2,7 +2,7 @@
 
 The engine's audible output is pinned as reference PCM, not as a hash. A hash of the rendered buffer changes when numpy or BLAS changes floating-point association order, which made the previous SHA-256 canaries fail on unchanged physics. The current baseline is therefore a small set of rendered float32 buffers compared sample-for-sample, plus a same-process determinism check.
 
-Ordinary canaries must match `golden_v9` exactly and retain their existing strict peak-headroom gates. The authored `group_impact` path has a separate final representation contract: after all complete interval clips are summed, one pressure budget enforces `radiated ≤ input`, finite float32 samples and a final normalized PCM bound of `[-1, 1]`. That representation bound does not relax, clip or normalize ordinary canary output.
+Ordinary canaries must match `golden_v10` exactly and retain their existing strict peak-headroom gates. The authored `group_impact` path has a separate final representation contract: after all complete interval clips are summed, one pressure budget enforces `radiated ≤ input`, finite float32 samples and a final normalized PCM bound of `[-1, 1]`. That representation bound does not relax, clip or normalize ordinary canary output.
 
 Historical v8 → v9 telemetry correction: applying the rail telemetry pose to its radiating faces moved `guide` by `max_abs_diff = 0.147549` in the reviewed v8 → v9 record. The correction removes the unsupported sustained-contact path when measured preloads are missing, so the rail canary uses the two-body path. The former three `guide` failures against `golden_v8` are superseded by the corrected `golden_v9` baseline; they are not current failures or expected failures. The follow-up H3 correction replaces the reviewed v9 buffers in place and moves four canaries, as recorded below. Modal frequencies, mode counts, port maps, pickups and contact-law inputs remain in their local object coordinates; only the group-frame face position and normal move.
 
@@ -10,18 +10,18 @@ Historical v8 → v9 telemetry correction: applying the rail telemetry pose to i
 
 | Item | Location | Content |
 |---|---|---|
-| Golden buffers | `tests/sensors/pbr_engine/data/golden_v9.npz` | Eleven one-assumption canary renders as float32 PCM plus a JSON metadata block. The reviewed v9 buffers include the corrected H3 far-field-damping replacement recorded below. `golden_v8.npz` stays unchanged as the immediate v8 → v9 movement reference, `golden_v7.npz` as the wood shear-axis reference, `golden_v6.npz` as the historical boundary/vessel migration reference, and `golden_v4.npz` as stage 2's reference. |
+| Golden buffers | `tests/sensors/pbr_engine/data/golden_v10.npz` | Eleven one-assumption canary renders as float32 PCM plus a JSON metadata block. The reviewed v10 buffers incorporate the shape-aligned modal-inertia corrections recorded below and supersede v9. `golden_v9.npz` stays unchanged as the immediate v9 → v10 movement reference, `golden_v8.npz` as the v8 → v9 telemetry reference, `golden_v7.npz` as the wood shear-axis reference, `golden_v6.npz` as the historical boundary/vessel migration reference, and `golden_v4.npz` as stage 2's reference. |
 | Comparator | `tests/sensors/pbr_engine/golden.py` | `GOLDEN_VERSION`, `ATOL = RTOL = 1e-6`, `render_canaries`, `compare`, `assert_matches`. The ordinary-canary gate in `test_golden_regression.py` additionally requires exact float32 sample equality. |
 | Canary definitions | `tests/sensors/pbr_engine/fixtures.py` | `canary_observations()` and `golden_observations()` build the observations the buffers come from. |
 | Dependency pins | `sensetwin/sensors/audio/pbr_engine/constraints.txt` | Exact `numpy`, `scipy` and `soundfile` versions used to record the baseline. |
 
-Tolerance policy: the shared comparator checks `max |actual - want| <= atol + rtol * max |want|` for each buffer and remains available for diagnostic and historical movement checks. Ordinary-canary acceptance is stricter: `test_golden_regression.py` requires exact float32 sample equality against `golden_v9`, so even a difference inside the comparator tolerance is a regression. Any intentional physics change must be measured and explained before the baseline is re-recorded.
+Tolerance policy: the shared comparator checks `max |actual - want| <= atol + rtol * max |want|` for each buffer and remains available for diagnostic and historical movement checks. Ordinary-canary acceptance is stricter: `test_golden_regression.py` requires exact float32 sample equality against `golden_v10`, so even a difference inside the comparator tolerance is a regression. Any intentional physics change must be measured and explained before the baseline is re-recorded.
 
-WP0 changed documentation only. The automatic-contact implementation phases leave the dependency constraints and golden buffers untouched.
+WP0 changed documentation only. The automatic-contact implementation phases leave the dependency constraints and golden buffers untouched. The later reviewed physics repairs record their intentional canary movement before upgrading the baseline to v10.
 
 ## Approved spatial-listener architecture
 
-This subsection records the spatial-listener architecture and acceptance boundaries. The native direct listener export is implemented and has focused listener coverage; this subsection does not claim full-suite success. `golden_v9` is not re-recorded for this work, and the real desktop 562 Hz load-removal measurement remains pending by user decision.
+This subsection records the spatial-listener architecture and acceptance boundaries. The native direct listener export is implemented and covered by the full regression run. The later physics repairs intentionally upgrade the baseline from v9 to v10 with the movement recorded below; the real desktop 562 Hz load-removal measurement remains pending by user decision.
 
 ```mermaid
 flowchart LR
@@ -52,7 +52,7 @@ flowchart LR
 | Output and limiting | `render_spatial_48k` returns `(n_mics, n_samples)`; each channel is limited from its own energy and input credit with the same limiter. |
 | Reference isolation | The one-metre path supplies independent source-domain budget/regression metadata and is never converted into listener audio. |
 | Model scope | Omnidirectional free-field listeners only; no room reverb, occlusion or absorption; `RobotSourceSlot` stays silent. |
-| Baseline | `golden_v9` remains the existing exact-float32 regression baseline and is not re-recorded by this plan. |
+| Baseline | The spatial-listener work itself did not re-record the baseline; the subsequent reviewed physics corrections upgrade it to `golden_v10` with v9 preserved. |
 
 
 ## Automatic-contact implementation and acceptance
@@ -96,7 +96,7 @@ The migration's first re-record is `slide_hit`. A body that rests on the bench c
 
 ## Single-assumption migration
 
-The canary paths now radiate through the one aperture. `golden_v9.npz` is the current baseline: every canary is pinned to its one-assumption render under the corrected wood shear-axis convention with the rail slab's free-edge coordinates activated, after the reviewed v8 → v9 physics corrections and the in-place H3 far-field-damping replacement recorded below. `golden_v8.npz` stays unchanged in the tree as the immediate v8 → v9 movement reference, `golden_v7.npz` as the wood shear-axis reference, `golden_v6.npz` as the historical boundary/vessel migration reference, and `golden_v4.npz` as stage 2's reference.
+The canary paths now radiate through the one aperture. `golden_v10.npz` is the current baseline: every canary is pinned to its one-assumption render under the corrected wood shear-axis convention with the rail slab's free-edge coordinates activated, after the reviewed v8 → v9 physics corrections, the in-place H3 far-field-damping replacement and the v9 → v10 modal-inertia corrections recorded below. `golden_v9.npz` stays unchanged in the tree as the immediate v9 → v10 movement reference, `golden_v8.npz` as the v8 → v9 telemetry reference, `golden_v7.npz` as the wood shear-axis reference, `golden_v6.npz` as the historical boundary/vessel migration reference, and `golden_v4.npz` as stage 2's reference.
 
 The conversion did not change `GLOBAL_MIC_GAIN`: it stays at `0.186` digital full scale per pascal. The operator changed instead. The aperture kernel is the free-field \(4\pi\) one, so every face pressure is half the baffled \(2\pi\) value and \(R_{\mathrm{rad}}=4\pi\lvert g\rvert^2/Z_0\) is the power of the same \(g\). Ordinary canary paths have no final limiter. The reviewed v8 → v9 table below records the subsequent intentional level and spectrum changes; the earlier conversion's unaffected-path comparison with `golden_v3` is historical.
 
@@ -165,7 +165,7 @@ The constrained-node-graph compiler is validated by analytic equivalence and pro
 
 ## Independent acceptance references
 
-The backed-pad and rail-tap bands specify physical behavior rather than the current render's measured value. Their test references import no production graph or group compiler, and the rendered PCM is the cross-check. Exact PCM regression remains the responsibility of `golden_v9`.
+The backed-pad and rail-tap bands specify physical behavior rather than the current render's measured value. Their test references import no production graph or group compiler, and the rendered PCM is the cross-check. Exact PCM regression remains the responsibility of `golden_v10`.
 
 ```mermaid
 flowchart LR
@@ -174,7 +174,7 @@ flowchart LR
     REF --> PAD["pad shear · pressure · landing"]
     RAIL --> CHECK["PCM cross-check"]
     PAD --> CHECK
-    CHECK --> GOLDEN["golden_v9 exact PCM"]
+    CHECK --> GOLDEN["golden_v10 exact PCM"]
     MUT["synthetic mutation gates"] --> CHECK
 ```
 
@@ -193,7 +193,7 @@ A family's move is a change of source, not of sound, so it is not allowed to re-
 | Bank fingerprint | `tests/sensors/pbr_engine/scene_records.py` | Per shape, the mode count, label counts, first and last frequency, first modal mass, longest RT60, pickup and gain maxima, as measured before the move and as decided after it. A move that changes a fingerprint must name its physical reason and the stage that settles it, by repaying it or by carrying it into that stage's baseline. |
 | Canary debt | `tests/sensors/pbr_engine/golden_ledger.py` | Per canary that moved while a family is knowingly incomplete, the measured peak, RMS and centroid movement, the physical reason and the remedy. An entry is debt against the recorded baseline, never a new standard. |
 
-The debt is against the current `golden_v9` baseline and must be empty at acceptance. A canary in the ledger is an unresolved regression: `test_golden_regression.py` fails it directly, never as an expected failure. `test_golden_debt.py` requires both zero movement from the recorded baseline and an empty ledger, so it rejects an unlisted move or a stale entry. `--update` is not used while a family is knowingly incomplete; `--check-known` remains a historical movement-inspection tool and does not turn a debt entry into a passing test.
+The debt is against the current `golden_v10` baseline and must be empty at acceptance. A canary in the ledger is an unresolved regression: `test_golden_regression.py` fails it directly, never as an expected failure. `test_golden_debt.py` requires both zero movement from the recorded baseline and an empty ledger, so it rejects an unlisted move or a stale entry. `--update` is not used while a family is knowingly incomplete; `--check-known` remains a historical movement-inspection tool and does not turn a debt entry into a passing test.
 
 ## Stage 2: a movement table first, then one re-record
 
@@ -265,7 +265,7 @@ The three-stage outline's stage 3 is end-to-end arbitrary-action acceptance, dis
 
 Implemented and automatically verified:
 
-- The full sequence “place A on B → offset it and strike its side → side-grip B and lift with A still on top → put down”, with two eccentric A-on-B contacts, two side grips, independent load/moment closure, per-grip friction reserve, B-modal movement checks, a single-mode analytic acoustic canary and per-segment passivity bounds.
+- The full sequence “place A on B → offset it and strike its side → side-grip B and lift with A still on top → put down”, with two eccentric A-on-B contacts, two side grips, independent load/moment closure, per-grip friction reserve, B-modal movement checks and per-segment passivity bounds. Every actual segment is also checked against the independent free-free hardwood torsion frequencies calculated from the authored dimensions and wood moduli: A in all four segments and B in the three table-supported segments. Each requires a prominent Hann-FFT peak within 5% of the analytic frequency. Native-kernel parity separately uses independent Hunt–Crossley integration, damped complex-pole modal response and direct radiation.
 - Authored N-object `group_impact`; `assembly_impact` remains the single-object, no-direct-radiation special case.
 - Half-open hold intervals with boundary events routed to the new interval, complete-clip rendering for every interval group, samplewise old/new summing, and one final pressure budget.
 - Per-event collision laws from both endpoint ports' materials, dimensions, `GroupObject` mass, curvature and static flag, with explicit unsupported-capability errors and no guessed shape.
@@ -302,7 +302,7 @@ pytest -q tests/sensors/pbr_engine/
 # Architecture only: dependency matrix, cycles, import breadth, file sizes
 pytest -q tests/sensors/pbr_engine/test_architecture.py
 
-# Baseline: exact float32 samples against golden_v9; debt must be empty
+# Baseline: exact float32 samples against golden_v10; debt must be empty
 python scripts/acoustic_golden.py --check
 python scripts/acoustic_golden.py --check-known
 
@@ -320,7 +320,7 @@ python scripts/acoustic_shift.py
 python scripts/acoustic_golden.py --update
 ```
 
-`--check` is red for any unrecorded movement, and the pytest gates also fail whenever debt remains. `--check-known` reports approved historical movement; it does not waive a current debt failure. The historical migration used `--check-known` against v5 to inspect exactly `cup` and `nest`, then recorded v6 once. The wood shear-axis revision measured its four movements against v6 and recorded v7 after approval. The rail free-edge revision measured its one movement against v7 and recorded v8 after approval. The v8 → v9 physics corrections were reviewed against v8, and the follow-up H3 wrapper correction replaced the reviewed v9 buffers in place after recording the four-canary movement above. `--update` is not part of a per-commit migration: it is allowed once per stage after the movement table and physical reasons are recorded. Earlier golden versions remain in the tree.
+`--check` is red for any unrecorded movement, and the pytest gates also fail whenever debt remains. `--check-known` reports approved historical movement; it does not waive a current debt failure. The historical migration used `--check-known` against v5 to inspect exactly `cup` and `nest`, then recorded v6 once. The wood shear-axis revision measured its four movements against v6 and recorded v7 after approval. The rail free-edge revision measured its one movement against v7 and recorded v8 after approval. The v8 → v9 physics corrections were reviewed against v8, and the follow-up H3 wrapper correction replaced the reviewed v9 buffers in place after recording the four-canary movement above. The later modal-inertia corrections were measured against the reviewed v9 buffers and recorded as v10 after reviewing the two-canary movement below. `--update` is not part of a per-commit migration: it is allowed once per stage after the movement table and physical reasons are recorded. Earlier golden versions remain in the tree.
 
 `test_architecture.py` reads the module-level import graph and fails on a forbidden domain edge, an import cycle, a wildcard import, an eager domain package initializer, a root-facade import inside a domain, an import-breadth overrun, or an engine file at 300 lines. `material/preset/catalog.py` is exempt from the size limit: it is one authored data table, and a line-count split would invent a boundary the data does not have.
 
@@ -392,6 +392,18 @@ The follow-up H3 correction makes live aperture wrappers participate in the far-
 | `wood_light` | 5.7e-7 | H3 live wrapper far-field damping |
 | `wood_strong` | 3.3e-6 | H3 live wrapper far-field damping |
 
+### Reviewed v9 → v10 movement
+
+The reviewed physics repairs align generalized modal inertia with radiating shapes. Clamped and simply supported circular plates use their exact mean-square shape integrals; shell cap ring/axial modes use the real cap-lobe area integral in both body and graph compilers, and aperture pickups are sorted with their modes. The rail line-stiffness, listener-phase, independent-process power, source/listener budget, per-contact friction and fluid-damping-unit corrections remain covered by focused acceptance tests and leave these eleven canaries bit-identical.
+
+| Canary | Peak | RMS | Centroid Hz | Max absolute sample movement | Physical reason |
+|---|---|---|---|---:|---|
+| `cup` | 0.387394845486 → 0.387398034334 | 0.0190154598331 → 0.0190073166221 | 4299.99562894 → 4302.79839153 | 0.00964534422383 | Clamped/simply supported disk inertia matches the radiating mode shape |
+| `nest` | 0.482486099005 → 0.480673223734 | 0.0434187538976 → 0.0434163154541 | 6799.94013567 → 6800.30483588 | 0.00513613224030 | Shell cap area-integral inertia aligns body and graph with aperture pickups |
+| Other nine | unchanged | unchanged | unchanged | 0 | No affected shape-inertia path |
+
+`tests/sensors/pbr_engine/v10_movement.py` records the measured metrics, and `test_golden_debt.py` verifies both the recorded movement and that no other canary moves. The reviewed v9 file remains unchanged as the immediate movement reference; v10 metadata names v9 as its predecessor. No gain, contact input or peak gate was changed to hide this movement.
+
 ### Reviewed acceptance-anchor updates
 
 These are recorded calibration or headroom-anchor changes caused by the approved physics corrections; the measurement tolerances themselves were not relaxed.
@@ -430,7 +442,7 @@ The table identifies the implemented contracts and focused acceptance coverage f
 | L6 | Focused quaternion checks cover unit length for principal-axis 180° and arbitrary-axis round-trips. |
 | L7 | Focused legacy-adapter checks preserve raw contact couple, add the midpoint lever exactly once, and cover eccentric contact, shifted group origin and reversed endpoints. |
 
-The real desktop 562 Hz load-removal measurement remains pending. GPU runtime validation is recorded in [2026-12 verification](#2026-12-verification). The v8 → v9 movement and corrected v9 replacement above are the reviewed records for this correction round; future physics changes require the same measurement and explanation before another baseline replacement.
+The real desktop 562 Hz load-removal measurement remains pending. GPU runtime validation is recorded in [2026-12 verification](#2026-12-verification). The v8 → v9 movement, corrected v9 replacement and v9 → v10 movement above are the reviewed records for these correction rounds; future physics changes require the same measurement and explanation before another baseline replacement.
 
 ## 2026-12 verification
 
@@ -440,9 +452,13 @@ The earlier unified run covered `tests/sensors/pbr_engine`, `tests/sensors/audio
 
 At that earlier checkpoint, focused gates also passed: 79 H3 radiation tests before the final body one-sided alignment, 88 H3/body-graph tests after it, 191 modal-inertia tests, 65 vessel/solid/shell tests, 135 physical-plan gates, 36 golden/debt/dependency tests, 108 audio-layer tests and 21 Newton snapshot tests. New helper modules satisfied the function-length and cyclomatic-complexity limits; documentation links, math delimiters and `git diff --check` were validated.
 
-### Current correction-round status
+### Historical corrected-v9 status
 
-The corrected `golden_v9.npz` passes the complete acoustic engine suite: **1912 passed, 4 skipped**. The skips are the existing external-SDT and opt-in capture gates; the warnings are the existing geometry-fallback warnings. The audio sensor suite, Newton contact-force tests and Newton snapshot suite add **135 passed**. The exact golden check reports `max_abs_diff = 0` for all eleven canaries. The rail settling gate now uses the independent coherent multimodal decay reference with its 25 ms tolerance unchanged.
+The corrected `golden_v9.npz` passed the complete acoustic engine suite: **1912 passed, 4 skipped**. The skips are the existing external-SDT and opt-in capture gates; the warnings are the existing geometry-fallback warnings. The audio sensor suite, Newton contact-force tests and Newton snapshot suite add **135 passed**. The exact golden check reports `max_abs_diff = 0` for all eleven canaries. The rail settling gate now uses the independent coherent multimodal decay reference with its 25 ms tolerance unchanged.
+
+### Current v10 verification
+
+The final `golden_v10.npz` passes the complete acoustic engine suite: **2094 passed, 4 skipped**. The skips are the existing external-SDT and opt-in capture gates; the warnings are the existing geometry-fallback warnings. Newton contact-force, architecture and single-assumption gates add **28 passed**. The exact golden check reports `max_abs_diff = 0` for all eleven canaries. `--check-known` reports two approved v9 → v10 movements (`cup`, `nest`); all other canaries are unchanged. The first full run exposed eight connected regressions from the shape-inertia correction; body/graph cap inertia, absolute listener-phase expectations, the midspan frame-rail contact and the two affected scene fingerprints were corrected before this passing run.
 
 ### GPU automatic-contact runtime acceptance
 

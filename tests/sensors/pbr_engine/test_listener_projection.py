@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from body_cases import CASES
+from sensetwin.sensors.audio.pbr_engine.core.constants import C_AIR
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
 )
@@ -75,6 +76,11 @@ def _fixed(receiver):
         np.asarray(receiver, dtype=float), np.shape(times) + (3,))
 
 
+def _absolute_reference_gain(bank):
+    phase = np.exp(-2j*np.pi*bank.frequency_hz/C_AIR)
+    return bank.radiation_gain*phase
+
+
 def test_body_bank_attaches_a_grouped_live_source():
     geometry = CASES["flat_plate"]
     bank = compile_body_resonator(
@@ -83,23 +89,23 @@ def test_body_bank_attaches_a_grouped_live_source():
     assert isinstance(bank.radiation_source, RadiationSource)
     receiver = (0.0, 0.0, 1.0)
     np.testing.assert_allclose(
-        bank.radiation_source.gain(receiver), bank.radiation_gain,
+        bank.radiation_source.gain(receiver), _absolute_reference_gain(bank),
         rtol=1.0e-12, atol=1.0e-12)
     track = bank.radiation_source.gain_track(
         np.tile(receiver, (3, 1)), _fixed(receiver), 3.0)
     np.testing.assert_allclose(
-        track, np.repeat(bank.radiation_gain[:, None], 3, axis=1),
+        track, np.repeat(_absolute_reference_gain(bank)[:, None], 3, axis=1),
         rtol=1.0e-12, atol=1.0e-12)
 
 
-def test_cantilever_bank_retains_legacy_gain_and_source():
+def test_cantilever_bank_retains_reference_gain_and_absolute_source():
     material = resolve_si_material("steel")
     bank = cantilever_bank(
         material, (0.2, 0.02, 0.002), 0.2, 0.06, 0.0)
     assert isinstance(bank.radiation_source, BodyRadiationSource)
     np.testing.assert_allclose(
         bank.radiation_source.gain((0.0, 0.0, 1.0)),
-        bank.radiation_gain, rtol=1.0e-12, atol=1.0e-12)
+        _absolute_reference_gain(bank), rtol=1.0e-12, atol=1.0e-12)
 
 
 def test_graph_bank_and_assembly_attach_the_same_live_source():
@@ -110,7 +116,7 @@ def test_graph_bank_and_assembly_attach_the_same_live_source():
                       AssemblyRadiationSource)
     np.testing.assert_allclose(
         compiled.radiation_source.gain((0.0, 0.0, 1.0)),
-        bank.radiation_gain, rtol=1.0e-12, atol=1.0e-12)
+        _absolute_reference_gain(bank), rtol=1.0e-12, atol=1.0e-12)
 
 
 def test_graph_fallback_uses_the_element_position_as_its_anchor():

@@ -117,7 +117,7 @@ flowchart LR
     META --> LIMIT
 ```
 
-The one-metre path remains available to legacy callers and regression. It supplies independent source-domain radiated-power and budget metadata, not a coefficient or waveform from which listener audio is derived. The native listener export is implemented and has focused listener coverage; this architecture description does not claim full-suite success. The [microphone observation contract](core/microphone.md), [listener evaluation contract](physics/listener.md) and [render contract](render/README.md) own the detailed boundaries.
+The one-metre path remains available to legacy callers and regression. It supplies independent source-domain radiated-power and budget metadata, not a coefficient or waveform from which listener audio is derived. The native listener export is implemented and covered by the full regression run recorded in [regression.md](regression.md). The [microphone observation contract](core/microphone.md), [listener evaluation contract](physics/listener.md) and [render contract](render/README.md) own the detailed boundaries.
 
 ## Contracts
 
@@ -160,7 +160,7 @@ Sustained-contact compilation requires complete Newton-derived measured preloads
 
 The spatial path is omnidirectional and free field. It adds no room reverb, occlusion or absorption and does not change the online sensor's causal `64`-bin Log-Mel algorithm or observation shape. `RobotSourceSlot` remains provenance-only and silent. Phase-free statistical sources keep their existing power-versus-coherence scheduling and require physical anchors; independent random-event processes add expected power, while tracks sharing one event remain coherent. Missing anchors are errors rather than implicit receiver placements.
 
-`golden_v9` remains the unchanged exact-float32 legacy regression baseline and is not re-recorded for this work. The real desktop 562 Hz load-removal measurement remains pending by user decision. The direct listener export is implemented and covered by focused native-listener and spatial-render tests; this documentation does not claim full-suite success.
+The later reviewed modal-inertia correction upgrades the exact-float32 legacy baseline to `golden_v10` and preserves v9 as the movement reference. The real desktop 562 Hz load-removal measurement remains pending by user decision. The direct listener export is implemented and covered by the full regression run recorded in [regression.md](regression.md).
 
 ## Automatic-contact production boundary
 

@@ -86,7 +86,7 @@ def _rail(box) -> AssemblySpec:
     rail = ElementSpec(
         "rail", "beam", _MATERIAL, (span, width, thickness),
         boundary="clamped", max_modes=1,
-        ports=(PortSpec("c", "point", position=(span / 2.0, 0.0, 0.0)),),
+        ports=(PortSpec("c", "point", position=(0.0, 0.0, 0.0)),),
     )
     joint = JunctionSpec(
         "joint", "contact", ("top.rim", "rail.c"),

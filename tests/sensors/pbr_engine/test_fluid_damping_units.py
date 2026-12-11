@@ -15,11 +15,11 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph.junctions import (
 )
 
 
-def _volume_spec(**junction_fields):
+def _volume_spec(*, area_m2=None, **junction_fields):
     elements = tuple(
         ElementSpec(
             name, "duct", "air", (0.10, 0.02, 0.02),
-            ports=(PortSpec("port", "volume"),),
+            ports=(PortSpec("port", "volume", area_m2=area_m2),),
         )
         for name in ("a", "b")
     )
@@ -63,6 +63,14 @@ def test_length_coordinate_keeps_its_original_damping_field():
 
 def test_volume_damping_enters_the_coordinate_matrix_once():
     spec = _volume_spec(fluid_damping_pa_s_m3=3.0)
+    components = [build_component(element) for element in spec.elements]
+    block = build_junctions(spec, components, {"a": 0, "b": 1})
+    expected = np.array([[3.0, -3.0], [-3.0, 3.0]])
+    np.testing.assert_allclose(block.D, expected)
+
+
+def test_volume_weight_cannot_be_replaced_by_an_area():
+    spec = _volume_spec(area_m2=0.0004, fluid_damping_pa_s_m3=3.0)
     components = [build_component(element) for element in spec.elements]
     block = build_junctions(spec, components, {"a": 0, "b": 1})
     expected = np.array([[3.0, -3.0], [-3.0, 3.0]])

@@ -42,7 +42,7 @@ flowchart LR
     FAR --> DAMP["radiation damping"]
 ```
 
-Any active listener uses `sdt_pbr_render_principled_impacts_quad_listener`: static microphones pass one fixed retargeted complex gain per mode with stride `0`, and moving microphones pass per-sample gain tracks with stride equal to the sample count. The legacy no-listener exports remain unchanged. Radiation damping remains the far-field solid-angle mean in both cases, never the squared pressure at one listener. The native listener export is implemented and has focused listener coverage; this document does not claim full-suite success. The listener path is omnidirectional and free field, with no room reverb, occlusion or absorption; it leaves the online Log-Mel algorithm, `golden_v9` and silent `RobotSourceSlot` unchanged. The real desktop 562 Hz load-removal measurement remains pending.
+Any active listener uses `sdt_pbr_render_principled_impacts_quad_listener`: static microphones pass one fixed retargeted complex gain per mode with stride `0`, and moving microphones pass per-sample gain tracks with stride equal to the sample count. The legacy no-listener exports remain unchanged. Radiation damping remains the far-field solid-angle mean in both cases, never the squared pressure at one listener. The native listener export is implemented and covered by the full regression run. The listener path is omnidirectional and free field, with no room reverb, occlusion or absorption; it leaves the online Log-Mel algorithm and silent `RobotSourceSlot` unchanged. Later reviewed physics corrections upgrade the baseline to `golden_v10` with v9 preserved. The real desktop 562 Hz load-removal measurement remains pending.
 
 ## The aperture
 

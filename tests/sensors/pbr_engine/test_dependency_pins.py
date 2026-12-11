@@ -7,7 +7,9 @@ import tomllib
 import numpy as np
 import pytest
 
-from golden import ATOL, GOLDEN_PATH, RTOL, load_golden
+from golden import (
+    ATOL, GOLDEN_PATH, GOLDEN_SUPERSEDES, GOLDEN_VERSION, RTOL, load_golden,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 CONSTRAINTS = (
@@ -46,7 +48,8 @@ def test_golden_metadata_matches_declared_constants():
     pins = _pins()
     assert meta["numpy_version"] == pins["numpy"]
     assert meta["scipy_version"] == pins["scipy"]
-    assert meta["golden_version"] == "9"
+    assert meta["golden_version"] == GOLDEN_VERSION
+    assert meta["supersedes_golden_version"] == GOLDEN_SUPERSEDES
     assert meta["atol"] == ATOL
     assert meta["rtol"] == RTOL
 

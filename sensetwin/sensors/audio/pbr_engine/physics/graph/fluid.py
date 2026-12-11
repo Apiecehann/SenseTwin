@@ -24,6 +24,8 @@ def port_weight(port, element: ElementSpec) -> float:
         raise ValueError(
             f"Port {element.id}.{port.id} must be an area or volume port"
         )
+    if port.kind == "volume":
+        return 1.0
     if port.area_m2 is not None:
         return float(port.area_m2)
     return default_port_weight(port, element)
