@@ -168,7 +168,7 @@ def _holds(b, table, spec_b, duration_s):
     return (ContactRecord.sustained(
         0.0, duration_s, b.mass_kg * _gravity(),
         port_a=_namespaced("b", ref_b), port_b=_namespaced("table", ref_t),
-        normal=_press_normal(port_t),
+        normal=_press_normal(port_t), source="telemetry",
     ),), spec_t
 
 
@@ -184,7 +184,7 @@ def _record(event, spec_a, spec_b, point_a, point_b) -> ContactRecord:
     return ContactRecord(
         time_s=event.time_s, port_a=_namespaced("a", ref_a),
         port_b=_namespaced("b", ref_b),
-        normal=_press_normal(_port(spec_b, ref_b)),
+        normal=_press_normal(_port(spec_b, ref_b)), source="telemetry",
     )
 
 

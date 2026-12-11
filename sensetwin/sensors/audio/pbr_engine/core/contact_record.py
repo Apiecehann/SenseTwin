@@ -54,6 +54,7 @@ class ContactRecord:
     intervals: tuple[LoadInterval, ...] = ()
     kind: str = "strike"
     holds: tuple[ContactRecord, ...] = ()
+    source: str = "authored"
 
     def __post_init__(self) -> None:
         _check_time(self.time_s)
@@ -61,6 +62,7 @@ class ContactRecord:
         _check_summary(self.impulse_ns, self.duration_s, self.peak_force_n)
         object.__setattr__(self, "intervals", _intervals(self.intervals))
         object.__setattr__(self, "holds", _holds(self.holds))
+        _check_source(self.source)
         _check_kind(self)
 
     @classmethod
@@ -77,11 +79,12 @@ class ContactRecord:
                   compliance_m_n: float = 0.0, *, port_a: str = "",
                   port_b: str = "",
                   normal: tuple[float, float, float] | None = None,
+                  source: str = "authored",
                   ) -> ContactRecord:
         """A sustained contact: one force span and no impulse."""
         span = (0.0, duration_s, force_n, compliance_m_n)
         return cls(time_s=time_s, port_a=port_a, port_b=port_b,
-                   normal=normal, intervals=(span,), kind="hold")
+                   normal=normal, intervals=(span,), kind="hold", source=source)
 
     @property
     def measured_load(self) -> tuple[float, float, float] | None:
@@ -113,6 +116,10 @@ class ContactRecord:
         """Whether this contact is a sustained span rather than a strike."""
         return self.kind == "hold"
 
+
+def _check_source(source: str) -> None:
+    if not isinstance(source, str) or not source.strip():
+        raise ContactRecordError("Contact source must be a non-empty string")
 
 def _check_time(time_s: float) -> None:
     if not math.isfinite(time_s) or time_s < 0.0:
