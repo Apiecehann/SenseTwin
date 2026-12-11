@@ -100,15 +100,56 @@ class SenseTwinObservationAligner:
         *,
         image_size_wh: tuple[int, int] = (160, 120),
         tactile_size_wh: tuple[int, int] = (160, 120),
+        tactile_repr: str = "raw",
+        tactile_diff_gain: float = 2.0,
         fps_points: int = 1024,
         workspace_bounds: tuple[tuple[float, float, float], tuple[float, float, float]] = DEFAULT_WORKSPACE_BOUNDS,
         max_depth_m: float = 2.0,
     ) -> None:
         self.image_size_wh = image_size_wh
         self.tactile_size_wh = tactile_size_wh
+        self.tactile_repr = str(tactile_repr).lower().strip()
+        self.tactile_diff_gain = float(tactile_diff_gain)
         self.fps_points = fps_points
         self.workspace_bounds = workspace_bounds
         self.max_depth_m = max_depth_m
+        self._tactile_baselines: dict[str, np.ndarray] = {}
+
+    def reset_tactile_baseline(self) -> None:
+        """Clear stored per-pad unloaded baseline frames (re-captured on next align_frame call)."""
+        self._tactile_baselines.clear()
+
+    def set_tactile_baseline(self, tactile_rgb: dict[str, np.ndarray]) -> None:
+        """Register explicit unloaded baseline frames for Sim2Real baseline-subtracted tactile diff."""
+        for pad_name, rgb in tactile_rgb.items():
+            self._tactile_baselines[pad_name] = self._resize_rgb(rgb, self.tactile_size_wh)
+
+    @classmethod
+    def from_checkpoint_payload(
+        cls,
+        payload: dict[str, Any],
+        *,
+        tactile_repr: str | None = None,
+        tactile_diff_gain: float | None = None,
+    ) -> "SenseTwinObservationAligner":
+        """Build an aligner whose RGB, tactile size/repr, and point-cloud count match a trained checkpoint."""
+        contract = (
+            payload.get("sim2real_contract")
+            or payload.get("manifest", {}).get("sim2real_contract")
+            or {}
+        )
+        img_wh = tuple(contract.get("image_size_wh", (160, 120)))
+        tac_wh = tuple(contract.get("tactile_size_wh", (160, 120)))
+        fps_pts = int(contract.get("pc_points", 1024))
+        t_repr = str(tactile_repr or contract.get("tactile_repr", "raw")).lower().strip()
+        t_gain = float(tactile_diff_gain if tactile_diff_gain is not None else contract.get("tactile_diff_gain", 2.0))
+        return cls(
+            image_size_wh=(int(img_wh[0]), int(img_wh[1])),
+            tactile_size_wh=(int(tac_wh[0]), int(tac_wh[1])),
+            tactile_repr=t_repr,
+            tactile_diff_gain=t_gain,
+            fps_points=fps_pts,
+        )
 
     @staticmethod
     def load_franka_handeye_defaults(
@@ -257,10 +298,15 @@ class SenseTwinObservationAligner:
             aligned["images"][view] = self._resize_rgb(rgb, self.image_size_wh)
 
         for pad_name, tactile_frame in frame.tactile.items():
-            aligned["sensors"][f"tactile:{pad_name}"] = self._resize_rgb(
-                tactile_frame.rgb,
-                self.tactile_size_wh,
-            )
+            raw_u8 = self._resize_rgb(tactile_frame.rgb, self.tactile_size_wh)
+            if pad_name not in self._tactile_baselines:
+                self._tactile_baselines[pad_name] = raw_u8.copy()
+            base_u8 = self._tactile_baselines[pad_name]
+            diff_f = (raw_u8.astype(np.float32) - base_u8.astype(np.float32)) * self.tactile_diff_gain + 128.0
+            diff_u8 = np.clip(np.rint(diff_f), 0.0, 255.0).astype(np.uint8)
+            aligned["sensors"][f"tactile_raw:{pad_name}"] = raw_u8
+            aligned["sensors"][f"tactile_diff:{pad_name}"] = diff_u8
+            aligned["sensors"][f"tactile:{pad_name}"] = diff_u8 if self.tactile_repr == "diff" else raw_u8
 
         if calibrations and frame.depth_m:
             xyz_list, rgb_list = [], []

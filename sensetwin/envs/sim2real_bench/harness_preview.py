@@ -44,6 +44,7 @@ def run_preview(
     samples_per_iteration: int = 4,
     render_mode: str = "PathTracing",
     denoise: bool = True,
+    camera_profile: str = "auto",
     max_steps: int | None = None,
 ) -> dict[str, Any]:
     """Runs one scripted demonstration and writes its report and montage."""
@@ -62,6 +63,7 @@ def run_preview(
         samples_per_iteration,
         render_mode,
         denoise,
+        camera_profile,
     )
     layout = (
         None if headless else observer_layout(env, width, height)
@@ -72,7 +74,7 @@ def run_preview(
             task,
             output=output,
             headless=headless,
-            seed=seed,
+            seed=task.default_episode_seed if seed is None else seed,
             tactile_type=tactile_kind,
             observer=observer,
             layout=layout,
@@ -86,11 +88,11 @@ def run_preview(
         tactile_type=tactile_kind,
     )
     document["elapsed_s"] = round(time.monotonic() - started, 2)
+    (output / "metrics.json").write_text(
+        json.dumps(document, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
     if not headless:
-        (output / "metrics.json").write_text(
-            json.dumps(document, indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )
         write_presentation(
             output,
             task,

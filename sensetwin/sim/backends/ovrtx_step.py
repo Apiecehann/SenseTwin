@@ -7,6 +7,8 @@ every call but ``step``, and reports a stall as a value rather than waiting on i
 
 from __future__ import annotations
 
+import math
+import os
 import time
 from collections.abc import Mapping
 from typing import Any
@@ -60,7 +62,11 @@ class _BoundedStep:
         self._inner = inner
         self._log_path = log_path
         self._cameras = cameras
-        self._budget_s = budget_s
+        # Cold driver shader compilation can outlast the usual step budget.
+        # Keep the existing bound unless the operator requests a longer run.
+        self._budget_s = float(os.getenv("SENSETWIN_OVRTX_STEP_TIMEOUT_S", str(budget_s)))
+        if not math.isfinite(self._budget_s) or self._budget_s <= 0:
+            raise ValueError("SENSETWIN_OVRTX_STEP_TIMEOUT_S must be finite and positive")
         self.stalled: str | None = None
 
     def __getattr__(self, name: str) -> Any:

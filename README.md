@@ -66,8 +66,8 @@ List or run **SenseTwin-Bench** (`--suite manip`, 26 manipulation tasks) and **S
 .venv/bin/python scripts/bench.py --suite sonic eval --out-dir outputs/sonic_bench
 
 # Collect multisensory demonstrations on a SenseTwin-Bench task (XenseWS or GelSight Mini)
-PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/bench.py collect omni_01_scarlett_xlr \
-  --tactile-type xense --episodes 20 --out-dir outputs/scarlett_xlr
+PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/bench.py collect omni_01_power_drill_screw \
+  --tactile-type xense --episodes 20 --out-dir outputs/power_drill_screw
 
 # Or run batched GPU collection on core manipulation tasks (pass --num-envs 1 for single-instance Sonic tasks)
 PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/collect.py \
@@ -193,19 +193,27 @@ Subspace SVD probing, cross-sensor (`GelSight Mini ↔ XenseWS`) Linear CKA & Mu
 
 ### `SenseTwin-Bench`: All 26 Tasks Across Four Modality Tracks
 
-#### Geometric Track (7 Tasks)
+#### Geometric Track (8 Tasks: `3d_01`–`3d_08`)
 
-![Geometric Track — 7 Tasks](docs/media/demos/bench_track1_geometric.gif)
+`3d_01_stack_blocks_three` · `3d_02_hang_mug` · `3d_03_roofed_bookshelf` · `3d_04_cabinet_door_place` · `3d_05_tulip_vase` · `3d_06_bimanual_pen_capping` · `3d_07_bimanual_fold_glasses` · `3d_08_bimanual_hang_frame`
 
-#### Tactile Track (7 Tasks)
+![Geometric Track — 8 Tasks](docs/media/demos/bench_track1_geometric.gif)
 
-![Tactile Track — 7 Tasks](docs/media/demos/bench_track2_tactile.gif)
+#### Tactile Track (8 Tasks: `tac_01`–`tac_08`)
 
-#### Acoustic Track (7 Tasks)
+`tac_01_fragile_chip` · `tac_02_automotive_connector` · `tac_03_tilt_whiteboard_wipe` · `tac_04_lightbulb_screw` · `tac_05_card_swipe` · `tac_06_bimanual_zipper` · `tac_07_bimanual_damped_box` · `tac_08_bimanual_bottle_cap`
 
-![Acoustic Track — 7 Tasks](docs/media/demos/bench_track3_acoustic.gif)
+![Tactile Track — 8 Tasks](docs/media/demos/bench_track2_tactile.gif)
 
-#### Omni-Modal Track (5 Tasks)
+#### Acoustic Track (5 Tasks: `aud_01`–`aud_05`)
+
+`aud_01_blind_pouring` · `aud_02_pill_counting` · `aud_03_shake_classify_canister` · `aud_04_spatula_scrape` · `aud_05_bimanual_ukulele_tuning`
+
+![Acoustic Track — 5 Tasks](docs/media/demos/bench_track3_acoustic.gif)
+
+#### Omni-Modal Track (5 Tasks: `omni_01`–`omni_05`)
+
+`omni_01_power_drill_screw` · `omni_02_board_slot_insertion` · `omni_03_snap_lock_lunchbox` · `omni_04_bimanual_stapler` · `omni_05_bimanual_slot_battery`
 
 ![Omni-Modal Track — 5 Tasks](docs/media/demos/bench_track4_omni.gif)
 

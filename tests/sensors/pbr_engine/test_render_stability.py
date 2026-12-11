@@ -29,7 +29,7 @@ from sensetwin.sensors.audio.pbr_engine.supplement import (
     select_fluid_supplement_prompt,
 )
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material
-from test_physical_plan_gates import observation, renderer
+from test_physical_plan_gates import ROOT, observation, renderer
 
 
 def test_high_stiffness_guided_slide_stays_stable(renderer):
@@ -294,17 +294,15 @@ def test_fluid_buffer_length_mismatch_is_rejected():
 
 
 def test_native_fluid_starts_sorted_train_early(renderer):
-    from pathlib import Path
     n = 4800
     obs_fl = CausalSceneObservation(
         "fluid_basin_stir", 0.1, n, 9, fluid_submode="object_drop",
         primary_material="water", secondary_material="ceramic",
         droplet_events=[(0.075, 0.003, 0.2), (0.010, 0.002, 0.1)],
     )
-    root = Path(__file__).resolve().parents[1]
     candidates = (
-        root / "build" / "libsdt_pbr_fluid.so",
-        root / ".pytest_cache" / "native66" / "pbr.dll",
+        ROOT / "build" / "libsdt_pbr_fluid.so",
+        ROOT / ".pytest_cache" / "native66" / "pbr.dll",
     )
     library = next((path for path in candidates if path.is_file()), None)
     if library is None:

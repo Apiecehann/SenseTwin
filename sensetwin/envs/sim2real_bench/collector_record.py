@@ -80,6 +80,32 @@ def record_success(
         )
 
 
+        if capture.wrist:
+            _write_qa_card(capture, out_dir / "visuals" / f"ep_{index:04d}_sim2real_qa.jpg")
+
+
+def _write_qa_card(capture, path: Path) -> None:
+    """Save aligned scene, wrist, and peak-contact raw/difference tactile frames."""
+    from .multimodal_sensors import compute_tactile_diff_u8
+
+    idx = min(len(capture.scene) - 1, int(len(capture.scene) * 0.42))
+    pads = []
+    if capture.depth_left and capture.depth_right:
+        peaks = (max(float(l.max()), float(r.max())) for l, r in zip(capture.depth_left, capture.depth_right))
+        idx = int(np.argmax(list(peaks)))
+        fingers = (capture.tactile_left, capture.tactile_right)
+        pads = [f[idx] for f in fingers] + [
+            compute_tactile_diff_u8(f[idx], f[0], capture.contract.get("tactile_diff_gain", 2.0))
+            for f in fingers
+        ]
+    row = []
+    for frame in [capture.scene[idx], capture.wrist[idx], *pads]:
+        height, width = frame.shape[:2]
+        size = (max(1, round(240 * width / height)), 240)
+        row.append(np.asarray(Image.fromarray(frame).resize(size, Image.Resampling.BILINEAR)))
+    Image.fromarray(np.concatenate(row, axis=1)).save(path, quality=92)
+
+
 def _impact_events(
     times: np.ndarray,
     forces: np.ndarray,

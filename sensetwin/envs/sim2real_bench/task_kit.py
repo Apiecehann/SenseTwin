@@ -110,6 +110,69 @@ def _eval_float(v, ctx) -> float:
     return float(v(ctx) if callable(v) else v)
 
 
+def _entry_speed(speed: float, step: int) -> float:
+    if speed <= 0.004:
+        return speed
+    u = min(1.0, step / 7.0)
+    return speed * (0.35 + 0.65 * u * u * (3.0 - 2.0 * u))
+
+
+def poise_ready_joints(ctx, targets, steps=42):
+    """Reset to calibrated task-level arm joints plus episode noise and settle the open jaws."""
+    from sensetwin.robots.robotiq import angle_for_width
+
+    for name, arm, canonical_q, gap in targets:
+        robot = arm.robot
+        q = robot.data.default_joint_pos.torch.clone()
+        joints = q.new_tensor(canonical_q)
+        noise = ctx.ep_spec.robot_joint_noise.get(name)
+        if noise is not None:
+            joints = joints + q.new_tensor(noise)
+        q[:, arm.arm_ids] = joints
+        if hasattr(arm, "finger_ids"):
+            q[:, arm.finger_ids] = gap
+        else:
+            angle = float(angle_for_width(gap))
+            q[:, arm.driver_ids + arm.spring_ids] = angle
+            q[:, arm.coupler_ids + arm.follower_ids] = -angle
+        robot.write_joint_state_to_sim(q, torch.zeros_like(q))
+        robot.set_joint_position_target(q)
+        if hasattr(arm, "reset_filter"):
+            arm.reset_filter(gap)
+    ctx.scene.write_data_to_sim()
+    ctx.sim.forward()
+    ctx.scene.update(0.0)
+    substeps = round(ctx.dt / ctx.sim.get_physics_dt())
+    for _ in range(steps):
+        ctx.scene.write_data_to_sim()
+        for _ in range(substeps):
+            ctx.sim.step(render=False)
+            ctx.scene.update(ctx.dt / substeps)
+    ctx.tabletop_ready = True
+
+
+def poise_ready(ctx, targets, steps=72, *, franka_joint_noise=False, symmetric_jaws=True):
+    """Settle fixed task-level (arm, world TCP, rotation, jaw gap) targets before frame zero."""
+    targets = [(arm, _eval_vec(pos, ctx), _eval_rot(rot, ctx), gap)
+               for arm, pos, rot, gap in targets]
+    substeps = round(ctx.dt / ctx.sim.get_physics_dt())
+    for _ in range(steps):
+        for arm, pos, rot, gap in targets:
+            arm.command(pos, rot, gap, max_tool_step=0.008, symmetric_jaws=symmetric_jaws)
+        ctx.scene.write_data_to_sim()
+        for _ in range(substeps):
+            ctx.sim.step(render=False)
+            ctx.scene.update(ctx.dt / substeps)
+    if franka_joint_noise:
+        (arm, _, _, gap), = targets
+        q = arm.robot.data.joint_pos.torch[0, arm.arm_ids].tolist()
+        poise_ready_joints(ctx, [("robot", arm, q, gap)], steps=12)
+    for arm, _, _, gap in targets:
+        if hasattr(arm, "reset_filter"):
+            arm.reset_filter(gap)
+    ctx.tabletop_ready = True
+
+
 @dataclass
 class FrankaWaypoint:
     name: str
@@ -120,13 +183,14 @@ class FrankaWaypoint:
     ori_tol: float | None = None
     dwell: int = 0            # steps to hold after reaching tol
     max_steps: int = 55
-    speed: float = 0.018      # max_tool_step [m/control_step]
+    speed: float = 0.0085      # max_tool_step [m/control_step]
     ori_weight: float = 0.35
     symmetric_jaws: bool = True
     closing_weight: float = 0.65
     on_enter: Callable[[Any], None] | None = None
     on_step: Callable[[Any, int], None] | None = None
     on_exit: Callable[[Any], None] | None = None
+    finish_on: Callable[[Any], bool] | None = None
 
 
 class _WaypointSequence:
@@ -153,6 +217,17 @@ class _WaypointSequence:
             wp.on_enter(ctx)
 
     def _advance_phase(self, wp: Any, ctx: Any, reached: bool) -> None:
+        # Sim-26 contact phases have a fixed deadline and allow a partial dwell
+        # against an obstruction. The independent task predicate grades the result.
+        if getattr(getattr(ctx, "task", None), "timed_waypoints", False):
+            if reached or (wp.dwell and self.phase_steps >= wp.max_steps - wp.dwell):
+                self.dwell_count += 1
+            expired = self.phase_steps >= wp.max_steps
+            if self.idx < len(self.wps) - 1 and (expired or (reached and self._phase_complete(wp))):
+                if expired and not reached:
+                    ctx.__dict__.setdefault("waypoint_deadlines", []).append(wp.name)
+                self._finish_phase(wp, ctx)
+            return
         if not reached:
             self._fail_if_timed_out(wp)
             return
@@ -199,7 +274,7 @@ class FrankaWaypointController(_WaypointSequence):
         w = _eval_float(wp.width, ctx)
         ctx.servo.command(
             tgt, rot, w,
-            max_tool_step=wp.speed,
+            max_tool_step=_entry_speed(wp.speed, self.phase_steps),
             orientation_weight=wp.ori_weight,
             symmetric_jaws=wp.symmetric_jaws,
             closing_weight=wp.closing_weight,
@@ -207,6 +282,9 @@ class FrankaWaypointController(_WaypointSequence):
         if wp.on_step is not None:
             wp.on_step(ctx, self.phase_steps)
 
+        if wp.finish_on is not None and wp.finish_on(ctx) and self.idx < len(self.wps) - 1:
+            self._finish_phase(wp, ctx)
+            return
         reached = self._at_target(wp, ctx.servo, tgt, rot)
         self.phase_steps += 1
         self._advance_phase(wp, ctx, reached)
@@ -242,7 +320,7 @@ class BimanualWaypoint:
     ori_tol: float | None = None
     dwell: int = 0
     max_steps: int = 60
-    speed: float = 0.016
+    speed: float = 0.0080
     ori_weight: float = 0.28
     symmetric_jaws: bool = True
     on_enter: Callable[[Any], None] | None = None
@@ -272,13 +350,13 @@ class BimanualWaypointController(_WaypointSequence):
 
         ctx.servo.left.command(
             lp, lr, lg,
-            max_tool_step=wp.speed,
+            max_tool_step=_entry_speed(wp.speed, self.phase_steps),
             orientation_weight=wp.ori_weight,
             symmetric_jaws=wp.symmetric_jaws,
         )
         ctx.servo.right.command(
             rp, rr, rg,
-            max_tool_step=wp.speed,
+            max_tool_step=_entry_speed(wp.speed, self.phase_steps),
             orientation_weight=wp.ori_weight,
             symmetric_jaws=wp.symmetric_jaws,
         )

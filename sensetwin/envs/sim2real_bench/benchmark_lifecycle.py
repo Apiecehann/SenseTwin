@@ -49,8 +49,16 @@ class _LifecycleMixin:
     def advance(self, *, render: bool = False) -> dict[str, Any]:
         """Advances one control step after a controller wrote targets."""
         self.scene.write_data_to_sim()
-        self._advance_physics(int(self.cfg.decimation), render=render)
-        self._read_contact_peaks()
+        for values in (*self._last_pair_forces.values(), *self._last_pad_forces.values()):
+            values.zero_()
+        self._advance_physics(int(self.cfg.decimation), render=render, sample_contacts=True)
+        self._sync_context_forces()
+        for state in self._episodes:
+            ctx = state.context
+            if ctx.collision_gate is not None:
+                ctx.collision_gate.sample(ctx.step_idx, ctx.phase)
+            if ctx.on_post_physics is not None:
+                ctx.on_post_physics(ctx)
         return {
             "pair_forces": self._last_pair_forces,
             "pad_forces": self._last_pad_forces,
@@ -76,11 +84,23 @@ class _LifecycleMixin:
             totals = torch.maximum(totals, values)
         return totals
 
-    def _advance_physics(self, steps: int, *, render: bool) -> None:
+    def _advance_physics(self, steps: int, *, render: bool, sample_contacts: bool = False) -> None:
         count = max(0, int(steps))
         for sub in range(count):
             self.sim.step(render=bool(render and sub == count - 1))
             self.scene.update(float(self.cfg.sim.dt))
+            if sample_contacts:
+                self._read_contact_peaks()
+                for state in self._episodes:
+                    ctx = state.context
+                    if ctx.collision_gate is not None:
+                        ctx.collision_gate.contacts(ctx.step_idx)
+                    if ctx.on_contact_substep is not None:
+                        ctx.pair_forces.update({
+                            name: float(values[ctx.env_id].item())
+                            for name, values in self._last_pair_forces.items()
+                        })
+                        ctx.on_contact_substep(ctx, ctx.time_s + (sub + 1) * self.cfg.sim.dt)
 
     def _read_contact_peaks(self) -> None:
         self._read_monitor_peaks(
@@ -91,7 +111,6 @@ class _LifecycleMixin:
             self.pad_monitors,
             self._last_pad_forces,
         )
-        self._sync_context_forces()
 
     def _read_monitor_peaks(
         self,
@@ -100,7 +119,7 @@ class _LifecycleMixin:
     ) -> None:
         for name, monitor in monitors.items():
             values = torch.nan_to_num(monitor.read()).clamp_min(0.0)
-            target[name] = values
+            target[name] = torch.maximum(target[name], values)
 
     def _sync_context_forces(self) -> None:
         for env_id, state in enumerate(self._episodes):
@@ -108,6 +127,11 @@ class _LifecycleMixin:
                 name: float(values[env_id].item())
                 for name, values in self._last_pair_forces.items()
             }
+
+            state.context.pad_forces = {
+                name: float(values[env_id].item()) for name, values in self._last_pad_forces.items()
+            }
+            state.context.max_finger_force = max(state.context.pad_forces.values(), default=0.0)
 
     def drain_episodes(self) -> list[dict[str, Any]]:
         """Returns each completed environment once."""
@@ -155,7 +179,12 @@ class _LifecycleMixin:
             sim=self.sim,
             scene=self.scene,
             servo=self.servo,
-            pair_monitors={},
+            pair_monitors=self.pair_monitors,
+            pad_forces={name: 0.0 for name in self.pad_monitors},
+            max_finger_force=0.0,
+            on_contact_substep=None,
+            on_post_physics=None,
+            collision_gate=None,
             pair_forces={
                 name: 0.0 for name in self.pair_monitors
             },
@@ -179,6 +208,7 @@ class _LifecycleMixin:
         return episode, context
 
     def _write_reset(self, ids: torch.Tensor) -> None:
+        # Indexed writes mark the worlds for Newton to clear warm starts in forward().
         self._reset_robots(ids)
         self._reset_entities(ids)
 
@@ -217,7 +247,11 @@ class _LifecycleMixin:
                 dtype=positions.dtype,
                 device=positions.device,
             )
-            positions[row, self._arm_ids(name)] += values
+            arm_ids = self._arm_ids(name)
+            limits = self.scene[name].data.joint_pos_limits.torch[env_id, arm_ids]
+            positions[row, arm_ids] = (positions[row, arm_ids] + values).clamp(
+                limits[:, 0] + 0.05, limits[:, 1] - 0.05,
+            )
 
     def _arm_ids(self, name: str) -> list[int]:
         if self.task.robot_mode == "franka_robotiq":
@@ -250,12 +284,12 @@ class _LifecycleMixin:
         rows = []
         for row, env_id in enumerate(ids.tolist()):
             raw = self._episodes[env_id].spec.entity_poses.get(name)
-            values = torch.zeros(7, device=self.device)
+            values = self.scene[name].data.default_root_state.torch[env_id, :7].clone()
             if raw is not None:
                 values = torch.tensor(
                     raw, dtype=torch.float32, device=self.device
                 )
-                values[:3] += origins[row]
+            values[:3] += origins[row]
             rows.append(values)
         return torch.stack(rows)
 

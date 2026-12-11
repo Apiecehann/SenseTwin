@@ -17,6 +17,7 @@ def write_summary(
     headless: bool,
     episodes: list[dict[str, Any]],
     elapsed: float,
+    contract: dict | None = None,
 ) -> dict[str, Any]:
     """Writes and returns the established collection summary."""
     pass_rate = saved / max(1, attempts)
@@ -29,6 +30,8 @@ def write_summary(
         headless,
         pass_rate,
     )
+    if contract is not None:
+        summary["sim2real_contract"] = contract
     summary["elapsed_s"] = round(elapsed, 2)
     summary["episodes"] = episodes
     path = out_dir / "collection_summary.json"

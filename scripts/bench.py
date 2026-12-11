@@ -1,4 +1,4 @@
-"""Unified CLI for SenseTwin-Bench (26 manipulation tasks) and SenseTwin-SonicBench (91 physical-acoustic scenes)."""
+"""Unified CLI for SenseTwin-Bench (Sim-26: 26 manipulation tasks) and SenseTwin-SonicBench (91 physical-acoustic scenes)."""
 from __future__ import annotations
 
 import argparse
@@ -15,23 +15,20 @@ TRACK_PREFIXES = (
 
 
 def _load_manip_tasks():
-    from sensetwin.envs.sim2real_bench.tasks_3d import get_tasks as get_3d
-    from sensetwin.envs.sim2real_bench.tasks_audio import get_tasks as get_audio
-    from sensetwin.envs.sim2real_bench.tasks_omni import get_tasks as get_omni
-    from sensetwin.envs.sim2real_bench.tasks_tactile import get_tasks as get_tactile
+    from sensetwin.envs.sim2real_bench import all_tasks
 
-    return {t.task_id: t for t in (get_3d() + get_tactile() + get_audio() + get_omni())}
+    return all_tasks()
 
 
 def _print_manip_table() -> int:
     tasks = _load_manip_tasks()
-    print(f"SenseTwin-Bench: {len(tasks)} manipulation tasks across 4 modality tracks\n")
+    print(f"SenseTwin-Bench (Sim-26): {len(tasks)} manipulation tasks across 4 modality tracks\n")
     for track_name, prefix in TRACK_PREFIXES:
         matched = [t for tid, t in sorted(tasks.items()) if tid.startswith(prefix)]
         print(f"[{track_name} Track] ({len(matched)} tasks)")
         for t in matched:
-            emb = getattr(t, "robot", None) or ("aloha2_bimanual" if "bimanual" in t.task_id else "franka_fr3")
-            print(f"  - {t.task_id:<34s}  embodiment={emb}")
+            emb = "aloha2_bimanual" if getattr(t, "robot_mode", "") == "aloha_bimanual" else "franka_fr3"
+            print(f"  - {t.task_id:<36s}  embodiment={emb}")
         print()
     return 0
 
@@ -59,13 +56,13 @@ def _print_sonic_table() -> int:
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="scripts/bench.py",
-        description="Run or inspect SenseTwin-Bench (`--suite manip`, 26 tasks) and SenseTwin-SonicBench (`--suite sonic`, 91 scenes).",
+        description="Run or inspect SenseTwin-Bench (`--suite manip`, Sim-26) and SenseTwin-SonicBench (`--suite sonic`, 91 scenes).",
     )
     ap.add_argument(
         "--suite",
         choices=("manip", "sonic"),
         default="manip",
-        help="Benchmark suite: `manip` (SenseTwin-Bench, 26 tasks) or `sonic` (SenseTwin-SonicBench, 91 P1-P7 scenes)",
+        help="Benchmark suite: `manip` (SenseTwin-Bench Sim-26) or `sonic` (SenseTwin-SonicBench, 91 P1-P7 scenes)",
     )
     ap.add_argument("--list", action="store_true", help="List all tasks/scenes in the selected benchmark suite")
     ap.add_argument(
@@ -74,19 +71,33 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("run", "collect", "synth", "eval"),
         help="`run` / `collect` for `manip`; `synth` / `eval` for `sonic`",
     )
-    ap.add_argument("task_id", nargs="?", help="Task or scene ID (e.g. `3d_01_buzz_wire`, `omni_01_scarlett_xlr`, `P1/01_tap`)")
-    ap.add_argument(
-        "--tactile-type",
-        choices=("xense", "gelsight", "none"),
-        default="xense",
-        help="Visuo-tactile sensor (`xense`, `gelsight`, or `none` for stock default gripper without tactile sensors)",
-    )
+    ap.add_argument("task_id", nargs="?", help="Task or scene ID (e.g. `3d_01_stack_blocks_three`, `omni_01_power_drill_screw`, `P1/01_tap`)")
+    ap.add_argument("--tactile-type", choices=("xense", "gelsight", "none"), default=None, help="Visuo-tactile sensor (`xense` for Franka, `gelsight` for ALOHA 2, or `none` for stock bare gripper pads)")
     ap.add_argument("--episodes", type=int, default=10, help="Number of episodes for `collect` mode")
     ap.add_argument("--variant", type=int, default=0, help="Variant index for `manip` `run` mode")
     ap.add_argument("--variants", type=str, default=None, help="Comma-separated variants (`0,1,2` for manip or `A,B,C,D` for sonic)")
     ap.add_argument("--seed", type=int, default=None, help="Random seed")
     ap.add_argument("--headless", action="store_true", help="Run fast headless physics without raytraced rendering")
     ap.add_argument("--max-attempts", type=int, default=3, help="Max attempts per episode in `collect` mode")
+    ap.add_argument(
+        "--camera-profile",
+        choices=("auto", "lab_real2sim", "task_default"),
+        default="auto",
+        help="Scene camera extrinsics (`lab_real2sim` uses calibrated RealSense D435i hand-eye; `collect` defaults to `lab_real2sim`)",
+    )
+    ap.add_argument(
+        "--state-mode",
+        choices=("real8", "full22"),
+        default="real8",
+        help="Recorded state/action contract (`real8` = 8-D [q7, gripper_width_m] matching real_world/aligner.py)",
+    )
+    ap.add_argument(
+        "--tactile-repr",
+        choices=("diff", "raw"),
+        default="diff",
+        help="Primary tactile image stored in `tactile:pad_*` (`diff` = baseline-subtracted 128+gain*(I_t-I_0) for Sim2Real invariance)",
+    )
+    ap.add_argument("--tactile-diff-gain", type=float, default=2.0, help="Contrast gain for tactile diff images")
     ap.add_argument("--out-dir", type=Path, default=None, help="Output directory")
     ap.add_argument(
         "--width",
@@ -201,15 +212,18 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     tasks = _load_manip_tasks()
-    if args.task_id not in tasks:
+    try:
+        task = tasks[args.task_id]
+    except KeyError:
         print(f"Unknown task_id {args.task_id!r}. Run `--list` to inspect all {len(tasks)} tasks.", file=sys.stderr)
         return 2
-    task = tasks[args.task_id]
+    tt = args.tactile_type or ("gelsight" if getattr(task, "robot_mode", "") == "aloha_bimanual" else "xense")
 
     if args.mode == "collect":
         from sensetwin.envs.sim2real_bench.collector import collect_benchmark_dataset
 
         v_list = [int(x.strip()) for x in args.variants.split(",") if x.strip()] if args.variants else None
+        cam_prof = "lab_real2sim" if args.camera_profile == "auto" else args.camera_profile
         summary = collect_benchmark_dataset(
             task,
             num_episodes=args.episodes,
@@ -218,7 +232,11 @@ def main(argv: list[str] | None = None) -> int:
             out_dir=args.out_dir,
             max_attempts_per_ep=args.max_attempts,
             variant_ids=v_list,
-            tactile_type=args.tactile_type,
+            tactile_type=tt,
+            tactile_repr=args.tactile_repr,
+            tactile_diff_gain=args.tactile_diff_gain,
+            state_mode=args.state_mode,
+            camera_profile=cam_prof,
             camera_width=320 if args.width is None else args.width,
             camera_height=240 if args.height is None else args.height,
         )
@@ -233,7 +251,8 @@ def main(argv: list[str] | None = None) -> int:
         headless=args.headless,
         variant_id=args.variant,
         seed=args.seed,
-        tactile_type=args.tactile_type,
+        tactile_type=tt,
+        camera_profile=args.camera_profile,
         width=640 if args.width is None else args.width,
         height=480 if args.height is None else args.height,
         spp=args.spp,

@@ -247,8 +247,12 @@ def default_camera_calibrations(views: tuple[str, ...] = ("scene", "wrist")) -> 
     return {v: CameraCalibration(v, k.copy(), c2w.copy()) for v in views}
 
 
-def make_dry_run_arm(embodiment: str):
+def make_dry_run_arm(embodiment: str, *, state_dim: int | None = None):
+    """Create a loopback arm, optionally checking the expected joint-state width."""
     key = embodiment.lower()
+    spec = EMBODIMENT_SPECS.get("aloha2" if key == "aloha" else key)
+    if spec is not None and state_dim is not None and state_dim != spec.joint_dim + 1:
+        raise ValueError(f"{embodiment} provides {spec.joint_dim + 1}D joint state, got {state_dim}D")
     if key == "franka":
         return FrankaRealArm(dry_run=True)
     if key == "flexiv":

@@ -107,10 +107,7 @@ class RealWorldPolicyRunner:
         self.arm = arm
         self.cameras = _default(cameras, {})
         self.tactile_pads = _default(tactile_pads, {})
-        self.aligner = _default(
-            aligner,
-            SenseTwinObservationAligner(),
-        )
+        self.aligner = aligner if aligner is not None else SenseTwinObservationAligner.from_checkpoint_payload(payload)
         self.hz = float(hz)
         self.executor = ActionPrefixExecutor(
             execute_steps=execute_steps

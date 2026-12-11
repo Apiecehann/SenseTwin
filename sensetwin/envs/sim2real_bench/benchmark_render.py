@@ -188,9 +188,10 @@ def _backend_name(sensors: Any, view: str) -> str:
 def _tactile_metadata(cfg: Any, tactile_type: str | None) -> dict[str, Any]:
     """Returns the tactile hardware and grid a run carries."""
     enabled = getattr(cfg, "benchmark_tactile_enabled", None)
-    resolution = int(getattr(cfg, "benchmark_tactile_res", 0) or 0)
+    resolution = getattr(cfg, "benchmark_tactile_res", 0)
+    size = list(resolution) if isinstance(resolution, tuple) else [resolution, resolution]
     return {
         "type": None if tactile_type is None else str(tactile_type),
         "enabled": enabled,
-        "resolution": [resolution, resolution] if resolution else [],
+        "resolution": size if resolution else [],
     }

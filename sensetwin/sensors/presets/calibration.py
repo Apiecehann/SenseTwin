@@ -56,9 +56,9 @@ LAB_REAL2SIM_WRIST_UP: tuple[float, float, float] = (
 )
 
 # Official ALOHA 2 D405 wrist mount in the `aloha_gripper_base` frame.
-ALOHA_WRIST_EYE: tuple[float, float, float] = (0.0, -0.0825, -0.0096)
-ALOHA_WRIST_LOOKAT: tuple[float, float, float] = (0.0, 0.005, 0.115)
-ALOHA_WRIST_UP: tuple[float, float, float] = (0.0, -1.0, 0.0)
+ALOHA_WRIST_EYE: tuple[float, float, float] = (0.0, -0.078, 0.011)
+ALOHA_WRIST_LOOKAT: tuple[float, float, float] = (0.0, -0.006, 0.118)
+ALOHA_WRIST_UP: tuple[float, float, float] = (0.0, -0.8295, 0.5585)
 ALOHA_SCENE_EYE: tuple[float, float, float] = (1.30, 0.0, 0.56)
 ALOHA_SCENE_LOOKAT: tuple[float, float, float] = (0.44, 0.0, 0.10)
 ALOHA_SCENE_UP: tuple[float, float, float] = (0.0, 0.0, 1.0)

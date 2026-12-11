@@ -34,6 +34,7 @@ def build_env(
     samples_per_iteration: int,
     render_mode: str,
     denoise: bool,
+    camera_profile: str = "auto",
 ) -> tuple[BenchmarkEnv, Any | None]:
     """Builds the preview environment and its observer product layer.
 
@@ -60,6 +61,7 @@ def build_env(
         height=int(height),
         presentation_width=int(width),
         presentation_height=int(height),
+        camera_profile=camera_profile,
         render_mode=render_mode,
         spp=int(spp),
         samples_per_iteration=int(samples_per_iteration),

@@ -13,6 +13,7 @@ from sensetwin.envs.sim2real_bench.harness_assets import (
     make_aloha_cfg,
     make_franka_robotiq_cfg,
     make_ovrtx_camera,
+    make_wrist_ovrtx_camera,
 )
 from sensetwin.envs.sim2real_bench.harness_force import (
     build_per_pad_force_monitors,
@@ -20,6 +21,7 @@ from sensetwin.envs.sim2real_bench.harness_force import (
 from sensetwin.envs.sim2real_bench.harness_io import (
     Mp4PipeWriter,
     resolve_task_camera,
+    resolve_task_camera_with_up,
 )
 
 
@@ -38,6 +40,7 @@ def run_benchmark_task(
     samples_per_iteration: int = 4,
     render_mode: str = "PathTracing",
     denoise: bool = True,
+    camera_profile: str = "auto",
     max_steps: int | None = None,
 ) -> dict[str, Any]:
     """Runs one scripted preview on the native Bench environment."""
@@ -59,5 +62,6 @@ def run_benchmark_task(
         samples_per_iteration=samples_per_iteration,
         render_mode=render_mode,
         denoise=denoise,
+        camera_profile=camera_profile,
         max_steps=max_steps,
     )

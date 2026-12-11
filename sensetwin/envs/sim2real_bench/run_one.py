@@ -5,21 +5,20 @@ import argparse
 import sys
 from pathlib import Path
 
+from sensetwin.envs.sim2real_bench import all_tasks as sim26_tasks, legacy_all_tasks
 from sensetwin.envs.sim2real_bench.collector import collect_benchmark_dataset
 from sensetwin.envs.sim2real_bench.harness import run_benchmark_task
-from sensetwin.envs.sim2real_bench.tasks_3d import get_tasks as get_3d
-from sensetwin.envs.sim2real_bench.tasks_audio import get_tasks as get_audio
-from sensetwin.envs.sim2real_bench.tasks_omni import get_tasks as get_omni
-from sensetwin.envs.sim2real_bench.tasks_tactile import get_tasks as get_tactile
 
 
 def all_tasks():
-    return {t.task_id: t for t in (get_3d() + get_tactile() + get_audio() + get_omni())}
+    merged = legacy_all_tasks()
+    merged.update(sim26_tasks())
+    return merged
 
 
 def main():
     ap = argparse.ArgumentParser(description="Run or collect a Sim2Real benchmark task.")
-    ap.add_argument("task_id", help="Task identifier (e.g. tac_01_bimanual_cable_sliding)")
+    ap.add_argument("task_id", help="Task identifier (e.g. 3d_01_stack_blocks_three)")
     ap.add_argument("--headless", action="store_true", help="Disable OVRTX rendering for fast 240 Hz physics verification")
     ap.add_argument("--collect", action="store_true", help="Collect multi-episode randomized OSL HDF5 dataset")
     ap.add_argument("--episodes", type=int, default=0, help="Number of randomized episodes to run (enables collector)")

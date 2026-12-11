@@ -51,8 +51,12 @@ def _capture_keyframes(
     output: Path,
     step: int,
 ) -> None:
+    if step == 0 and getattr(state, "ready_frames", None) is None:
+        Image.fromarray(frame).save(output / "keyframe_start.png")
     if step == state.total_steps // 2:
         Image.fromarray(frame).save(output / "keyframe_mid.png")
+    pc_step = getattr(env.task, "pc_capture_step", None)
+    if step == (state.total_steps // 2 if pc_step is None else pc_step):
         _, cloud, _ = capture_multiview_3d(env, sensed=sensed)
         state.pointcloud_count = int(cloud.num_points)
         np.savez_compressed(

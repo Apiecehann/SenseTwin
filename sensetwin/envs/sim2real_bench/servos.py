@@ -154,7 +154,7 @@ class FrankaRobotiqServo:
         half_width: float,
         *,
         max_tool_step: float = 0.012,
-        max_joint_step: float = 0.14,
+        max_joint_step: float = 0.065,
         orientation_weight: float = 0.35,
         symmetric_jaws: bool = True,
         closing_weight: float = 0.65,
@@ -174,8 +174,10 @@ class FrankaRobotiqServo:
             symmetric_jaws=symmetric_jaws,
             closing_weight=closing_weight,
         )
+        cur_pos = self.tool.position(poses)
+        eff_tool_step = float(max_tool_step)
         dq = solve_position_step(
-            self.tool.position(poses),
+            cur_pos,
             self.tool.linear_jacobian(jac, self.arm_ids, poses),
             target_pos,
             q_current=q,
@@ -187,7 +189,7 @@ class FrankaRobotiqServo:
             orientation_error=ori_err,
             angular_jacobian=self.tool.angular_jacobian(jac, self.arm_ids),
             orientation_weight=orientation_weight,
-            max_tool_step=max_tool_step,
+            max_tool_step=eff_tool_step,
         )
         qtarget = q + self.lead * dq
         limits = self.robot.data.joint_pos_limits.torch[:, self.arm_ids]
@@ -195,16 +197,23 @@ class FrankaRobotiqServo:
 
         full = self.robot.data.joint_pos.torch.clone()
         full[:, self.arm_ids] = qtarget
-        ang = float(angle_for_width(half_width))
+        target_hw = float(half_width)
+        cur_hw = getattr(self, "_cmd_grip", None)
+        if cur_hw is None:
+            cur_hw = target_hw
+        else:
+            cur_hw = cur_hw + max(-0.0085, min(0.0180, target_hw - cur_hw))
+        self._cmd_grip = cur_hw
+        ang = float(angle_for_width(cur_hw))
+        # Actuate ONLY active driver joints so passive 4-bar linkage (spring/coupler/follower) conforms cleanly without fighting <connect>.
         for j in self.driver_ids:
             full[:, j] = ang
-        for j in self.spring_ids:
-            full[:, j] = ang
-        for j in self.coupler_ids:
-            full[:, j] = -ang
-        for j in self.follower_ids:
-            full[:, j] = -ang
         self.robot.set_joint_position_target(full)
+
+    def reset_filter(self, grip: float | None = None):
+        self._dq_ema = None
+        self._prev_target_pos = None
+        self._cmd_grip = float(grip) if grip is not None else None
 
 
 class AlohaArmServo:
@@ -269,7 +278,7 @@ class AlohaArmServo:
         finger_pos: float,
         *,
         max_tool_step: float = 0.012,
-        max_joint_step: float = 0.13,
+        max_joint_step: float = 0.065,
         orientation_weight: float = 0.25,
         symmetric_jaws: bool = True,
         closing_weight: float = 0.55,
@@ -293,8 +302,10 @@ class AlohaArmServo:
             )
             ang_jac = self.tool.angular_jacobian(jac, self.arm_ids)
 
+        cur_pos = self.tool.position(poses)
+        eff_tool_step = float(max_tool_step)
         dq = solve_position_step(
-            self.tool.position(poses),
+            cur_pos,
             self.tool.linear_jacobian(jac, self.arm_ids, poses),
             target_pos,
             q_current=q,
@@ -306,7 +317,7 @@ class AlohaArmServo:
             orientation_error=ori_err,
             angular_jacobian=ang_jac,
             orientation_weight=orientation_weight if ori_err is not None else 0.0,
-            max_tool_step=max_tool_step,
+            max_tool_step=eff_tool_step,
         )
         qtarget = q + self.lead * dq
         limits = self.robot.data.joint_pos_limits.torch[:, self.arm_ids]
@@ -318,6 +329,11 @@ class AlohaArmServo:
         for j in self.finger_ids:
             full[:, j] = fp
         self.robot.set_joint_position_target(full)
+
+    def reset_filter(self, grip: float | None = None):
+        self._dq_ema = None
+        self._prev_target_pos = None
+        self._cmd_grip = float(grip) if grip is not None else None
 
 
 class AlohaBimanualServo:

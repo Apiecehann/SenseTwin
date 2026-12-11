@@ -33,6 +33,8 @@ def write_sensors(
         timing,
         pose,
     )
+    if capture.proprio_extra:
+        _write_sensor(root, "proprio_extra:arm", np.stack(capture.proprio_extra), timing, pose, compress=False)
     _write_tactile(root, capture, timing, pose)
     _write_sensor(
         root,
@@ -66,6 +68,16 @@ def _write_tactile(
         "tactile_depth:pad_left": (capture.depth_left, np.float32),
         "tactile_depth:pad_right": (capture.depth_right, np.float32),
     }
+    if capture.contract:
+        from .multimodal_sensors import compute_tactile_diff_u8
+        for side in ("left", "right"):
+            key = f"tactile:pad_{side}"
+            frames, dtype = values[key]
+            diff = [compute_tactile_diff_u8(f, frames[0], capture.contract["tactile_diff_gain"]) for f in frames]
+            values[f"tactile_raw:pad_{side}"] = (frames, dtype)
+            values[f"tactile_diff:pad_{side}"] = (diff, dtype)
+            if capture.contract["tactile_repr"] == "diff":
+                values[key] = (diff, dtype)
     for name, (frames, dtype) in values.items():
         _write_sensor(
             root,
