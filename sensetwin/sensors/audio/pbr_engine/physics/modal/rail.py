@@ -4,6 +4,7 @@ import math
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR, PI, RHO_AIR
 from ..bank import ModalBank
+from ..listener import BodyRadiationGroup, BodyRadiationSource
 from scipy.linalg import eigh
 from numpy.polynomial import legendre
 from ..bodies import BodyGeometrySpec, _body_material
@@ -197,9 +198,17 @@ def _wall_resonator(mat, geom, points, table, damping_scale):
     eta = eta*damping_scale + eta_air
     gain /= math.sqrt(max(1., np.sum(eta_air/eta)))
     # Preserve the legacy readout under the canonical complex convention.
+    from ..graph.element_wall import WallAperture
+    aperture = WallAperture(geom, basis, hz, modes)
+    source = BodyRadiationSource((BodyRadiationGroup(
+        aperture=aperture,
+        indices=tuple(range(len(hz))),
+        frequencies=tuple(float(value) for value in hz),
+        masses=(1.0,) * len(hz),
+    ),), len(hz)).with_scale(1/math.sqrt(max(1., np.sum(eta_air/eta))))
     return ModalBank(hz, np.log(1000.)/(PI*hz*eta), np.ones_like(hz),
                      -gain.imag + 1j*gain.real, drive, ("plate",)*len(hz),
-                     eta)
+                     eta, radiation_source=source)
 
 
 __all__ = ["_wall_resonator"]

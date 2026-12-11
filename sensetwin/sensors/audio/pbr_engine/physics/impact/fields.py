@@ -20,6 +20,9 @@ class ImpactEvent:
     contact_kd: float | None = None
     measured_load: tuple[float,float,float] | None = None
     load_intervals: tuple[tuple[float,float,float,float], ...] = ()
+    # Optional world/group-frame acoustic anchor, independent of local modal
+    # sampling coordinates in point_a/point_b.
+    position_m: tuple[float, float, float] | None = None
 
 @dataclass(frozen=True)
 class CompiledContact:
@@ -39,6 +42,10 @@ class CompiledContact:
     engaged_radius_m: float = 0.
     slab_contact_shape: np.ndarray | None = field(default=None, repr=False, compare=False)
     drive_scale: float = 1.0
+    # World/group-frame source anchor and opposite contact endpoint. Local
+    # points still drive modal sampling; these place acoustic propagation.
+    position_m: tuple[float, float, float] | None = None
+    point_a_m: tuple[float, float, float] | None = None
 
 @dataclass(frozen=True)
 class CompiledImpactPlan:

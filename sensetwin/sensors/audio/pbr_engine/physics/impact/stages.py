@@ -17,6 +17,7 @@ from ..contact import (
     is_shell_contact_model,
     reduced_modulus,
 )
+from ..listener import combine_radiation_sources
 from ..modal.plate import (
     _participating_mass,
     _wood_axes,
@@ -273,6 +274,8 @@ def _choose_seated(bank, resting, seated):
         np.column_stack((bank.per_event_pickup_gains*(~seated[:, None]),
                          resting.per_event_pickup_gains*seated[:, None])),
         bank.labels + resting.labels,
-        np.r_[bank.loss_eta, resting.loss_eta])
+        np.r_[bank.loss_eta, resting.loss_eta],
+        radiation_source=combine_radiation_sources(
+            bank.radiation_source, resting.radiation_source))
 
 

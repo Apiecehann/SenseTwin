@@ -8,14 +8,15 @@ import numpy as np
 from ...core.constants import AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR, PI, RHO_AIR
 from ..contact import is_shell_contact_model
 from ..bank import ModalBank
+from ..listener import BodyRadiationGroup, BodyRadiationSource
 from ..radiation import PlateAperture
 from .block_axes import block_axes
 from .shapes import clamped_free_shape, plate_shape
 
 
 
-def _cantilever_gain(span, width, gauge, hz, roots):
-    """One-metre complex gain per unit tip velocity."""
+def _cantilever_aperture(span, width, gauge, hz, roots):
+    """One live aperture for the tip-normalized bending modes."""
     tip = np.asarray([clamped_free_shape(1.0, root) for root in roots])
     rows = [(index, 0, float(hz[index]), 1.0)
             for index in range(len(hz))]
@@ -25,7 +26,7 @@ def _cantilever_gain(span, width, gauge, hz, roots):
         return np.asarray([clamped_free_shape(float(value), roots[index])
                            for value in u]) / tip[index]
 
-    return PlateAperture((span, width, gauge), rows, shape).gain_modal()
+    return PlateAperture((span, width, gauge), rows, shape)
 
 
 def cantilever_bank(material, dimensions, span, mass, dashpot):
@@ -49,12 +50,20 @@ def cantilever_bank(material, dimensions, span, mass, dashpot):
     keep = hz < AUDIO_BAND_HZ
     hz, roots = hz[keep], beta[keep]
     inertia = np.full(len(hz),material.density_kg_m3*span*width*gauge/4)
-    gain = _cantilever_gain(span, width, gauge, hz, roots)
+    aperture = _cantilever_aperture(span, width, gauge, hz, roots)
+    gain = aperture.gain_modal()
+    source = BodyRadiationSource((BodyRadiationGroup(
+        aperture=aperture,
+        indices=tuple(range(len(hz))),
+        frequencies=tuple(float(value) for value in hz),
+        masses=(1.0,) * len(hz),
+    ),), len(hz))
     resistance = 4*PI*np.abs(gain)**2/AIR_IMPEDANCE
     loss = material.loss_factor_eta+(resistance+(dashpot or 0.))/(2*PI*hz*inertia)
     # Modes are normalized to unit tip displacement (M_j = M/4), so generalized tip force is F_j = F.
     return ModalBank(hz,np.log(1000)/(PI*hz*loss),inertia,gain,
-                     np.ones((1,len(hz))),("bending",)*len(hz),loss)
+                     np.ones((1,len(hz))),("bending",)*len(hz),loss,
+                     radiation_source=source)
 
 class WoodShear(NamedTuple):
     """Dimensionless shear moduli on the L-R, R-T and L-T planes."""

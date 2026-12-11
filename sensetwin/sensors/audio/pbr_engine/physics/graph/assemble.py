@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 
 import numpy as np
@@ -11,12 +11,14 @@ from ...core.constants import AIR_IMPEDANCE, PI
 from ...material.si.prior import SIMaterialPrior
 from ..bank import ModalBank
 from ..faces import Face
+from ..listener import RadiationSource
 from .assembly_radiation import radiation_metrics
 from .elements import build_component
 from .inertia import ModalInertia, mass_inertia
 from .junctions import build_junctions
 from .contact_patch import boundary_names
 from .model import ComponentModel
+from .radiation_model import assembly_radiation_source
 from .reduce import keep_in_band, nullspace, solve_modes
 from .spec import AssemblySpec, split_port_ref
 
@@ -49,6 +51,8 @@ class CompiledAssembly:
     primary_material: SIMaterialPrior | None
     mode_faces: tuple[Face | None, ...] = ()
     mode_inertia: tuple[ModalInertia, ...] | None = None
+    radiation_source: RadiationSource | None = field(
+        default=None, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -266,13 +270,16 @@ def _compile(spec: AssemblySpec) -> CompiledAssembly:
     labels = _labels(dominant)
     faces = _mode_faces(dominant)
     inertia = _mode_inertia(dominant)
+    source = assembly_radiation_source(
+        components, offsets, vectors, frequencies, spec.elements)
     bank = ModalBank(frequencies, rt60, np.ones_like(frequencies), gain,
                      pickups, labels, eta,
-                     plate_wavenumbers=_mode_wavenumbers(dominant))
+                     plate_wavenumbers=_mode_wavenumbers(dominant),
+                     radiation_source=source)
     port_rows = {ref: index for index, ref in enumerate(spec.contact_ports)}
     material = next((c.material for c in components if c.material is not None),
                     None)
     diagnostics = _diagnostics(spec, reduction, modes, int(np.sum(keep)),
                                frequencies)
     return CompiledAssembly(bank, port_rows, diagnostics, spec, material,
-                            faces, inertia)
+                            faces, inertia, radiation_source=source)

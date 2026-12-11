@@ -14,6 +14,11 @@ from ...core.constants import (
 from ..bank import ModalBank
 from ..body import compile_body_resonator
 from ..faces import aperture, disk_piston
+from ..listener import (
+    BodyRadiationGroup,
+    BodyRadiationSource,
+    combine_radiation_sources,
+)
 from ..modal.plate import _plate_scale
 from .fields import _slide_plate_efficiency
 
@@ -39,7 +44,14 @@ def _contact_compliance_bank(state):
         return state.slider
     mass = state.geom_a.mass_kg
     radius = math.sqrt(state.geom_a.area_m2 / PI)
-    gain = aperture(disk_piston(radius), [((), hz, mass)]).gain_modal()
+    face_aperture = aperture(disk_piston(radius), [((), hz, mass)])
+    gain = face_aperture.gain_modal()
+    source = BodyRadiationSource((BodyRadiationGroup(
+        aperture=face_aperture,
+        indices=(0,),
+        frequencies=(hz,),
+        masses=(mass,),
+    ),), 1)
     return ModalBank(
         np.array([hz]),
         np.array([math.log(1000) / (PI * hz * eta)]),
@@ -48,6 +60,7 @@ def _contact_compliance_bank(state):
         np.ones((1, 1)),
         ("contact_compliance",),
         np.array([eta]),
+        radiation_source=source,
     )
 
 
@@ -67,9 +80,12 @@ def _slider_shape(state):
 def _slider_bank(state):
     """Equal traction at both ports, shared by average point mobility."""
     shape = _slider_shape(state)
-    gains = (state.bank.radiation_gain
-             * abs(state.bank.per_event_pickup_gains[0]))
-    state.bank = replace(state.bank, radiation_gain=gains)
+    factors = abs(state.bank.per_event_pickup_gains[0])
+    gains = state.bank.radiation_gain * factors
+    state.bank = replace(
+        state.bank, radiation_gain=gains,
+        radiation_source=_scaled_radiation_source(
+            state.bank.radiation_source, factors))
     state.stock = state.slider_material or state.mat_a
     state.slider_shape = replace(
         shape,
@@ -85,6 +101,11 @@ def _slider_bank(state):
     state.slider_eff = ga / total
     state.flexural = min(1 - state.local, max(state.flexural, gb / total))
     state.slider_eff = min(state.slider_eff, 1 - state.local - state.flexural)
+
+
+def _scaled_radiation_source(source, scale):
+    """Scale an optional projector without branching in plan stages."""
+    return source.with_scale(scale) if source is not None else None
 
 
 def _face_gains(face, efficiency):
@@ -114,6 +135,14 @@ def _blade_bank(state):
     if not len(blade_bank.frequency_hz) or blade_eff <= 0.0:
         return
     bank = state.bank
+    receiver_scale = math.sqrt(state.flexural) / max(
+        float(bank.radiation_magnitude.sum()), 1.0e-15)
+    blade_scale = math.sqrt(blade_eff) / max(
+        float(blade_bank.radiation_magnitude.sum()), 1.0e-15)
+    source = combine_radiation_sources(
+        _scaled_radiation_source(bank.radiation_source, receiver_scale),
+        _scaled_radiation_source(blade_bank.radiation_source, blade_scale),
+    )
     state.bank = ModalBank(
         np.r_[bank.frequency_hz, blade_bank.frequency_hz],
         np.r_[bank.rt60_s, blade_bank.rt60_s],
@@ -127,6 +156,7 @@ def _blade_bank(state):
         ),
         bank.labels + blade_bank.labels,
         np.r_[bank.loss_eta, blade_bank.loss_eta],
+        radiation_source=source,
     )
     state.flexural += blade_eff
 
@@ -168,8 +198,13 @@ def _free_block_moment(state):
     else:
         state.flexural *= 0.0
     gains = state.bank.radiation_gain.copy()
+    factors = np.ones(len(gains))
+    factors[plate] = projection
     gains[plate] *= projection
-    state.bank = replace(state.bank, radiation_gain=gains)
+    state.bank = replace(
+        state.bank, radiation_gain=gains,
+        radiation_source=_scaled_radiation_source(
+            state.bank.radiation_source, factors))
 
 
 def _elastic_shares(state):

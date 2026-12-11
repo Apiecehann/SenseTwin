@@ -156,6 +156,7 @@ def _impact_event(event, record, first, second, contact_kd):
     return ImpactEvent(
         record.time_s, speed, second.position_m, energy,
         point_a=first.position_m,
+        position_m=second.position_m,
         contact_kd=contact_kd if kd is None else kd,
         measured_load=record.measured_load,
         load_intervals=record.load_intervals,

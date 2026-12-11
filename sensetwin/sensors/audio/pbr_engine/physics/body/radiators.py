@@ -5,6 +5,8 @@ import numpy as np
 from ...core.constants import AIR_IMPEDANCE, PI
 from ..bank import ModalBank
 from ..face_value import value as face_value
+from ..faces import aperture
+from ..listener import BodyRadiationGroup, BodyRadiationSource
 from ..modal.plate import _participating_mass, _wood_axes
 from ...core.flow import StageFinished
 from .gains import aperture_radiation
@@ -135,6 +137,36 @@ def _stage_radiation_terms(state):
         state.rt = np.minimum(state.rt, .26)
 
 
+def _body_face_groups(state):
+    """Group mode indices by the live face surface they share."""
+    groups = {}
+    for index, row in enumerate(state.modes):
+        if row.face is not None:
+            groups.setdefault(row.face.surface, []).append(index)
+    return groups
+
+
+def _body_radiation_group(state, indices) -> BodyRadiationGroup:
+    """One face aperture with the compiler's row and mass scaling."""
+    face = state.modes[indices[0]].face
+    rows = [(state.modes[index].face.order,
+             float(state.f[index]), float(state.mass[index]))
+            for index in indices]
+    return BodyRadiationGroup(
+        aperture=aperture(face, rows),
+        indices=tuple(indices),
+        frequencies=tuple(float(state.f[index]) for index in indices),
+        masses=tuple(float(state.mass[index]) for index in indices),
+    )
+
+
+def _body_radiation_source(state) -> BodyRadiationSource:
+    """Group modes by the same live face, retaining their mass scaling."""
+    records = [_body_radiation_group(state, indices)
+               for indices in _body_face_groups(state).values()]
+    return BodyRadiationSource(tuple(records), len(state.modes))
+
+
 def _stage_resistance(state):
     """Resolve resistance limits and radiator pickups."""
     if state.porous:
@@ -157,5 +189,6 @@ def _stage_resistance(state):
                    if any(row.wavenumbers is not None for row in state.modes) else None)
     bank = ModalBank(state.f, state.rt, state.mass, gain, state.pickup,
                      state.labels, state.eta, plate_wavenumbers=wavevectors,
-                     encloses_air=state.enclosed)
+                     encloses_air=state.enclosed,
+                     radiation_source=_body_radiation_source(state))
     raise StageFinished(bank)

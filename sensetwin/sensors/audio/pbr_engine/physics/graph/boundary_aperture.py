@@ -31,6 +31,13 @@ class BoundaryAperture:
             return None
         return BoundaryAperture(base, boundary)
 
+    def gain_track(self, frequencies, receivers, receiver_at, sample_rate):
+        """Project both full fields at the tracked microphone positions."""
+        from ..radiation_track import project_aperture_track
+
+        return project_aperture_track(
+            self, frequencies, receivers, receiver_at, sample_rate)
+
 
 def boundary_aperture(base, dims, edges, correction, rows, masses, hint_hz,
                       receiver, back, position, normal, clamped):

@@ -121,3 +121,22 @@ class FrameAperture:
 
     def gain_modal(self):
         return self.inverse @ self.surface.gain_modal()
+
+    def with_receiver(self, receiver):
+        """Redirect the rail surface without changing this aperture."""
+        from copy import copy
+        from .assembly_radiation import _redirect
+
+        surface = _redirect(self.surface, receiver)
+        if surface is None:
+            return None
+        out = copy(self)
+        out.surface = surface
+        return out
+
+    def gain_track(self, frequencies, receivers, receiver_at, sample_rate):
+        """Project rail coordinates directly at each tracked microphone."""
+        from ..radiation_track import project_aperture_track
+
+        return project_aperture_track(
+            self, frequencies, receivers, receiver_at, sample_rate)

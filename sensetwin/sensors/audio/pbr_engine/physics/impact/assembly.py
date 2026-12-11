@@ -40,6 +40,10 @@ def _assemble_contact(state, radius, hardness):
         tuple(radiators), skin, tuple(fronts), state.ev.measured_load,
         state.ev.load_intervals, engaged, _slab_shape(state),
         drive_scale=state.drive_scale,
+        position_m=tuple(state.ev.position_m
+                         if state.ev.position_m is not None
+                         else state.points_b[state.i]),
+        point_a_m=tuple(state.points_a[state.i]),
     )
 
 

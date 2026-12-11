@@ -1,11 +1,12 @@
 """Damped modal bank and its complex radiation."""
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
 from ..core.constants import LOG_RT60_AMPLITUDE_RATIO, PI
+from .listener import RadiationSource
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,9 @@ class ModalBank:
     # point with the body's own receptance, so a contact need not re-derive
     # which part of the body flexes.
     mass_normalized_drives: bool = False
+    # Optional live projector; excluded from value equality and representation.
+    radiation_source: RadiationSource | None = field(
+        default=None, compare=False, repr=False)
 
     def __post_init__(self):
         f = np.asarray(self.frequency_hz, dtype=float)
@@ -126,12 +130,15 @@ class ModalBank:
         return np.all(np.asarray(self.plate_wavenumbers) > 0.0, axis=1)
 
     def with_radiation_scale(self, scale: float) -> "ModalBank":
-        """Scale the complex radiation gain by one factor."""
+        """Scale the complex radiation gain and its live projector together."""
+        source = self.radiation_source
         return replace(
             self,
             radiation_gain=np.asarray(
                 self.radiation_gain, dtype=complex
             ) * scale,
+            radiation_source=(source.with_scale(scale)
+                              if source is not None else None),
         )
 
     def with_damping_load(self, load: float) -> "ModalBank":

@@ -66,6 +66,13 @@ class WallAperture:
         out.receiver = np.asarray(receiver, dtype=float)
         return out
 
+    def gain_track(self, frequencies, receivers, receiver_at, sample_rate):
+        """Project the Ritz wall field directly at tracked microphones."""
+        from ..radiation_track import project_aperture_track
+
+        return project_aperture_track(
+            self, frequencies, receivers, receiver_at, sample_rate)
+
 
 def _foot_loss(spec: ElementSpec, frequencies: np.ndarray,
                height: float, dz_bend: float,
