@@ -18,16 +18,10 @@ from golden import (
     GOLDEN_PATH,
     assert_canary,
     load_golden,
-    render_canaries,
 )
 from golden_ledger import DEBT
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-
-
-@pytest.fixture(scope="module")
-def rendered():
-    return render_canaries(make_renderer())
 
 
 @pytest.fixture(scope="module")
@@ -37,12 +31,13 @@ def expected():
 
 
 @pytest.mark.parametrize("name", sorted(golden_observations()))
-def test_canary_waveforms_match_golden(name, rendered, expected):
+def test_canary_waveforms_match_golden(name, python_canaries, expected):
     if name in DEBT:
         pytest.fail(f"unresolved canary debt: {DEBT[name]['reason']}")
-    assert rendered[name].dtype == np.dtype("float32"), name
+    assert python_canaries[name].dtype == np.dtype("float32"), name
     np.testing.assert_array_equal(
-        rendered[name], expected[name], err_msg=f"{name}: golden_v10 drift")
+        python_canaries[name], expected[name],
+        err_msg=f"{name}: golden_v10 drift")
 
 
 def _pytest_import_names(tree, imported):
@@ -119,8 +114,9 @@ def test_the_guide_canary_uses_the_measured_contact_contract():
 
 
 def test_render_is_deterministic():
-    first = render_canaries(make_renderer())["box_center"]
-    second = render_canaries(make_renderer())["box_center"]
+    obs = golden_observations()["box_center"]
+    first = make_renderer().render_mono_48k(obs)[0]
+    second = make_renderer().render_mono_48k(obs)[0]
     assert first.dtype == second.dtype == np.dtype("float32")
     np.testing.assert_array_equal(first, second)
 

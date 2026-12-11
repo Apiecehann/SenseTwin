@@ -115,11 +115,12 @@ def test_renderer_renders_with_the_bridge_library(bridge_library):
 
 
 @needs_cmake
-def test_release_renderer_reproduces_the_golden_canaries(bridge_library):
+def test_release_renderer_reproduces_the_golden_canaries(
+        bridge_library, python_canaries):
     """The release path agrees with Python and the one-assumption golden."""
     renderer = PBRPhysicalRenderer(fixture_library(), bridge_library)
     native = render_canaries(renderer)
-    reference = render_canaries(make_renderer())
+    reference = python_canaries
     for name in native:
         np.testing.assert_allclose(
             native[name], reference[name], atol=1.0e-6, rtol=1.0e-6)

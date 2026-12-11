@@ -14,7 +14,7 @@ from fixtures import golden_observations, make_renderer
 from golden import (
     GOLDEN_PATH, GOLDEN_V5_PATH, GOLDEN_V6_PATH, GOLDEN_V7_PATH,
     GOLDEN_V8_PATH, GOLDEN_V9_PATH,
-    load_golden, render_canaries,
+    load_golden,
 )
 from golden_ledger import DEBT
 from stage3_movement import MOVED, assert_record
@@ -23,20 +23,16 @@ from v10_movement import assert_record as assert_v10_record
 
 
 @pytest.fixture(scope="module")
-def rendered():
-    return render_canaries(make_renderer())
-
-
-@pytest.fixture(scope="module")
 def expected():
     arrays, _ = load_golden(GOLDEN_PATH)
     return arrays
 
 
-def test_no_canary_moves_from_the_recorded_baseline(rendered, expected):
+def test_no_canary_moves_from_the_recorded_baseline(
+        python_canaries, expected):
     moved = {
         name for name in expected
-        if not np.array_equal(rendered[name], expected[name])
+        if not np.array_equal(python_canaries[name], expected[name])
     }
     assert moved == set(), f"canaries moved from golden_v10: {sorted(moved)}"
     assert DEBT == {}, f"unresolved canary debt: {sorted(DEBT)}"
@@ -104,5 +100,5 @@ def test_v10_inertia_moved_only_the_recorded_canaries():
     assert moved == set(V10_MOVED)
 
 
-def test_every_fixture_is_rendered(rendered):
-    assert set(rendered) == set(golden_observations())
+def test_every_fixture_is_rendered(python_canaries):
+    assert set(python_canaries) == set(golden_observations())
