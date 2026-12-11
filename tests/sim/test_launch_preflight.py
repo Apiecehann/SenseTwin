@@ -86,10 +86,17 @@ def test_missing_ppisp_is_an_explicit_error(
         preflight_launch(SimpleNamespace(), requires_ppisp=True)
 
 
-def test_loaded_kit_module_fails_before_launch_scan(
+def test_loaded_kit_module_fails_for_kitless_launch(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from isaaclab.app import sim_launcher
+
     monkeypatch.setitem(sys.modules, "omni.test", ModuleType("omni.test"))
+    monkeypatch.setattr(
+        sim_launcher,
+        "validate_launch",
+        lambda cfg, args=None: (SimpleNamespace(has_ovrtx=False), ()),
+    )
 
     with pytest.raises(RuntimeError, match="forbidden Kit module"):
         preflight_launch(SimpleNamespace())
