@@ -16,11 +16,18 @@ namespace pbr {
 // at sample `start[e]` and spanning `length[e]`.
 //
 // Precondition: `modes`, `pulses`, `start` and `length` are readable, and when
-// `n_modes` is positive so is `pickup`.
+// `n_modes` is positive so is `pickup`. `listener_stride` is zero for one
+// complex gain per mode, or `n_samples` for [mode*n_samples + sample] tracks.
+// Null listener components contribute zero. `listener_readout` selects the
+// listener readout even when both components are null; otherwise two null
+// components select the legacy radiation gain.
 bool render_modal_bank(const double *modes, int n_modes, const double *quad,
-                       const double *pickup, int n_events, const int *start,
-                       const int *length, const double *pulses, int stride,
-                       const double *seating_decay, double sample_rate,
-                       double *audio, int n_samples);
+                       const double *listener_real, const double *listener_imag,
+                       int listener_stride, bool listener_readout,
+                       const double *pickup, int n_events,
+                       const int *start, const int *length,
+                       const double *pulses, int stride,
+                       const double *seating_decay,
+                       double sample_rate, double *audio, int n_samples);
 
 }  // namespace pbr

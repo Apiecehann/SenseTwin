@@ -46,3 +46,30 @@ PBR_ABI int sdt_pbr_render_principled_impacts_quad(
         return -99;
     }
 }
+
+PBR_ABI int sdt_pbr_render_principled_impacts_quad_listener(
+    const double *modes_a, int n_modes_a, const double *quad_a,
+    const double *listener_real_a, const double *listener_imag_a,
+    int listener_stride, const double *pickup_a,
+    const double *modes_b, int n_modes_b, const double *quad_b,
+    const double *listener_real_b, const double *listener_imag_b,
+    const double *pickup_b, const double *events, int n_events,
+    const double *seating_decay, double sample_rate,
+    double *out_listener_audio, double *out_force, double *out_dforce_dt,
+    double *event_force, double *event_dforce_dt, int pulse_stride,
+    int n_samples
+) {
+    try {
+        return pbr::render_principled_impacts_impl(
+            modes_a, n_modes_a, quad_a, pickup_a,
+            modes_b, n_modes_b, quad_b, pickup_b,
+            events, n_events, seating_decay, sample_rate,
+            out_listener_audio, out_force, out_dforce_dt,
+            event_force, event_dforce_dt, pulse_stride, n_samples,
+            listener_real_a, listener_imag_a,
+            listener_real_b, listener_imag_b, listener_stride, true
+        );
+    } catch (...) {
+        return -99;
+    }
+}

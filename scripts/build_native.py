@@ -19,7 +19,8 @@ NATIVE_DIR = REPO_ROOT / "sensetwin" / "sensors" / "audio" / "pbr_engine" / "nat
 KERNEL_TARGET = "pbr_principled"
 BRIDGE_TARGET = "pbr_sdt"
 KERNEL_EXPORTS = ("sdt_pbr_render_principled_impacts",
-                  "sdt_pbr_render_principled_impacts_quad")
+                  "sdt_pbr_render_principled_impacts_quad",
+                  "sdt_pbr_render_principled_impacts_quad_listener")
 # The bridge also contains the kernel, so the Python renderer opens it alone.
 BRIDGE_EXPORTS = KERNEL_EXPORTS + ("sdt_pbr_render_fluid_stir",
                                    "sdt_pbr_render_lugre_friction")

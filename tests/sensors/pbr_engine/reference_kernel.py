@@ -71,8 +71,9 @@ def _drive(pulses, pickup, mass, sr, starts, stride, n):
 
 
 def _modal_reference(modes, count, pickup, audio, pulses, starts, stride, n,
-                     sr, envelope, quad=None):
-    """Damped complex pole bank, optionally with the Rayleigh quadrature gain."""
+                      sr, envelope, quad=None, listener=None,
+                      listener_stride=0):
+    """Damped complex pole bank with legacy or listener radiation gains."""
     for j, (hz, rt, mass, gain) in enumerate(modes):
         drive = _drive(pulses, pickup[:, j], mass, sr, starts, stride, n)
         gamma = np.log(1000.0) / rt
@@ -83,9 +84,30 @@ def _modal_reference(modes, count, pickup, audio, pulses, starts, stride, n,
         q = gamma / (2.0 * np.pi * hz)
         velocity = state.real - q * state.imag
         accel = -2.0 * q * state.real - (1.0 - q * q) * state.imag
-        quad_gain = 0.0 if quad is None else quad[j]
-        audio += gain * velocity + quad_gain * accel
+        real_gain, imag_gain = _radiation_gain(gain, quad, j, listener, n,
+                                                listener_stride)
+        audio += real_gain * velocity + imag_gain * accel
     return audio
+
+
+def _radiation_gain(gain, quad, mode, listener, n, listener_stride):
+    """Select legacy radiation or listener gains for one mode."""
+    if listener is None:
+        return gain, 0.0 if quad is None else quad[mode]
+    return _listener_gain(listener, mode, n, listener_stride)
+
+
+def _listener_index(mode, n, stride):
+    """Index a scalar gain or one sample of a mode-major listener track."""
+    return mode if stride == 0 else mode * n + np.arange(n)
+
+
+def _listener_gain(listener, mode, n, stride):
+    """Read scalar or [mode*n_samples + sample] complex listener gains."""
+    real, imag = listener
+    index = _listener_index(mode, n, stride)
+    return (0.0 if real is None else real[index],
+            0.0 if imag is None else imag[index])
 
 
 class ReferenceSymbol:
@@ -130,3 +152,35 @@ class ReferenceSymbol:
             _modal_reference(modes, count, pickup, audio, pulses, starts,
                              stride, n, sr, envelope, gains)
         return 0
+
+    def sdt_pbr_render_principled_impacts_quad_listener(
+        self, modes_a, na, quad_a, lr_a, li_a, listener_stride, pickup_a,
+        modes_b, nb, quad_b, lr_b, li_b, pickup_b, events, ne, seating, sr,
+        audio, force, df, pulses, derivatives, stride, n,
+    ):
+        assert listener_stride in (0, n)
+        assert events.shape == (ne, 6)
+        assert pulses.shape == derivatives.shape == (ne, stride)
+        starts = _pulse_reference(events, sr, force, df, pulses, derivatives,
+                                  stride, n)
+        envelope = np.cumprod(seating)
+        for modes, count, quad, real, imag, pickup in (
+            (modes_a, na, quad_a, lr_a, li_a, pickup_a),
+            (modes_b, nb, quad_b, lr_b, li_b, pickup_b),
+        ):
+            assert modes.shape == (count, 4)
+            assert pickup.shape == (ne, count)
+            gains = None if quad is None else np.ctypeslib.as_array(
+                quad, shape=(count,)).copy()
+            listener = _listener_arrays(real, imag, count, n, listener_stride)
+            _modal_reference(modes, count, pickup, audio, pulses, starts,
+                             stride, n, sr, envelope, gains, listener,
+                             listener_stride)
+        return 0
+
+
+def _listener_arrays(real, imag, count, n, listener_stride):
+    """Copy optional listener pointers into independent reference arrays."""
+    size = count if listener_stride == 0 else count * n
+    return tuple(None if ptr is None else np.ctypeslib.as_array(
+        ptr, shape=(size,)).copy().reshape(-1) for ptr in (real, imag))

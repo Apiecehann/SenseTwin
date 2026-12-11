@@ -13,6 +13,10 @@ namespace {
 struct BankContext {
     const double *modes = nullptr;
     const double *quad = nullptr;
+    const double *listener_real = nullptr;
+    const double *listener_imag = nullptr;
+    int listener_stride = 0;
+    bool listener_readout = false;
     const double *pickup = nullptr;
     int n_modes = 0;
     int n_events = 0;
@@ -66,6 +70,27 @@ bool mode_rows_are_valid(const BankContext &bank) {
     return true;
 }
 
+size_t listener_gain_count(const BankContext &bank) {
+    const size_t per_mode = bank.listener_stride == 0
+        ? 1 : static_cast<size_t>(bank.n_samples);
+    return static_cast<size_t>(bank.n_modes) * per_mode;
+}
+
+bool listener_values_are_valid(const double *values, size_t count) {
+    return values == nullptr || finite_array(values, count);
+}
+
+bool listener_arrays_are_valid(const BankContext &bank) {
+    const bool stride_ok = !bank.listener_readout || bank.listener_stride == 0
+        || bank.listener_stride == bank.n_samples;
+    const size_t count = listener_gain_count(bank);
+    return all_true({
+        stride_ok,
+        listener_values_are_valid(bank.listener_real, count),
+        listener_values_are_valid(bank.listener_imag, count),
+    });
+}
+
 bool bank_is_renderable(const BankContext &bank) {
     return all_true({
         bank.n_modes >= 0,
@@ -74,6 +99,7 @@ bool bank_is_renderable(const BankContext &bank) {
                      static_cast<size_t>(bank.n_events)
                          * static_cast<size_t>(bank.n_modes)),
         mode_rows_are_valid(bank),
+        listener_arrays_are_valid(bank),
     });
 }
 
@@ -107,9 +133,27 @@ void accumulate_drive(const BankContext &bank, int mode_index, double mass,
     }
 }
 
+// Listener gain at one mode/sample; a null component is silent.
+double listener_component(const double *values, int mode, int sample,
+                          const BankContext &bank) {
+    if (!values) return 0.0;
+    const size_t index = bank.listener_stride == 0
+        ? static_cast<size_t>(mode)
+        : static_cast<size_t>(mode) * bank.n_samples
+            + static_cast<size_t>(sample);
+    return values[index];
+}
+
+double readout_gain(const double *listener_values, double legacy_gain,
+                   int mode_index, int sample, const BankContext &bank) {
+    return bank.listener_readout
+        ? listener_component(listener_values, mode_index, sample, bank)
+        : legacy_gain;
+}
+
 // Rotates one complex pole pair per sample and adds the radiated pressure.
-void run_poles(const ModeRow &mode, const std::vector<double> &drive,
-               const BankContext &bank) {
+void run_poles(const ModeRow &mode, int mode_index,
+               const std::vector<double> &drive, const BankContext &bank) {
     const double angle = 2.0 * pi * mode.hz / bank.sample_rate;
     const double gamma = ln1000() / mode.rt60;
     const double radius = std::exp(-gamma / bank.sample_rate);
@@ -127,8 +171,11 @@ void run_poles(const ModeRow &mode, const std::vector<double> &drive,
         const double accel =
             -2.0 * damp_ratio * state.real()
             - (1.0 - damp_ratio * damp_ratio) * state.imag();
-        bank.audio[i] += mode.gain.real() * velocity
-            + mode.gain.imag() * accel;
+        const double real_gain = readout_gain(
+            bank.listener_real, mode.gain.real(), mode_index, i, bank);
+        const double imag_gain = readout_gain(
+            bank.listener_imag, mode.gain.imag(), mode_index, i, bank);
+        bank.audio[i] += real_gain * velocity + imag_gain * accel;
     }
 }
 
@@ -136,19 +183,26 @@ void render_mode(const BankContext &bank, int j, std::vector<double> &drive) {
     const ModeRow mode = read_mode(bank, j);
     std::fill(drive.begin(), drive.end(), 0.0);
     accumulate_drive(bank, j, mode.mass, drive.data());
-    run_poles(mode, drive, bank);
+    run_poles(mode, j, drive, bank);
 }
 
 }  // namespace
 
 bool render_modal_bank(const double *modes, int n_modes, const double *quad,
-                       const double *pickup, int n_events, const int *start,
-                       const int *length, const double *pulses, int stride,
-                       const double *seating_decay, double sample_rate,
-                       double *audio, int n_samples) {
+                       const double *listener_real, const double *listener_imag,
+                       int listener_stride, bool listener_readout,
+                       const double *pickup, int n_events,
+                       const int *start, const int *length,
+                       const double *pulses, int stride,
+                       const double *seating_decay,
+                       double sample_rate, double *audio, int n_samples) {
     BankContext bank;
     bank.modes = modes;
     bank.quad = quad;
+    bank.listener_real = listener_real;
+    bank.listener_imag = listener_imag;
+    bank.listener_stride = listener_stride;
+    bank.listener_readout = listener_readout;
     bank.pickup = pickup;
     bank.n_modes = n_modes;
     bank.n_events = n_events;

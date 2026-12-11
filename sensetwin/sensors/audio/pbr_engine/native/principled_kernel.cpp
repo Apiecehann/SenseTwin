@@ -26,6 +26,12 @@ struct Plan {
     int n_modes_b = 0;
     const double *quad_b = nullptr;
     const double *pickup_b = nullptr;
+    const double *listener_real_a = nullptr;
+    const double *listener_imag_a = nullptr;
+    const double *listener_real_b = nullptr;
+    const double *listener_imag_b = nullptr;
+    int listener_stride = 0;
+    bool listener_readout = false;
     const double *events = nullptr;
     int n_events = 0;
     const double *seating = nullptr;
@@ -55,7 +61,10 @@ bool event_table_is_addressable(int n_events, int stride) {
 }
 
 bool clip_arguments_are_valid(const Plan &plan) {
+    const bool listener_stride_ok = !plan.listener_readout
+        || plan.listener_stride == 0 || plan.listener_stride == plan.n_samples;
     return all_true({
+        listener_stride_ok,
         plan.n_samples > 0,
         plan.n_events >= 0,
         plan.n_modes_a >= 0,
@@ -164,11 +173,20 @@ int render_event_pulses(Plan &plan) {
     return 0;
 }
 
+const double *selected_listener_gain(const double *values, const Plan &plan) {
+    return plan.listener_readout ? values : nullptr;
+}
+
 // A bank with no modes contributes nothing and is not an error.
 bool render_bank(const Plan &plan, const double *modes, int n_modes,
-                 const double *quad, const double *pickup) {
+                 const double *quad, const double *pickup,
+                 const double *listener_real, const double *listener_imag) {
     if (n_modes == 0) return true;
-    return render_modal_bank(modes, n_modes, quad, pickup, plan.n_events,
+    return render_modal_bank(modes, n_modes, quad,
+                             selected_listener_gain(listener_real, plan),
+                             selected_listener_gain(listener_imag, plan),
+                             plan.listener_stride, plan.listener_readout,
+                             pickup, plan.n_events,
                              plan.start.data(), plan.length.data(),
                              plan.event_force, plan.stride, plan.seating,
                              plan.sample_rate, plan.audio, plan.n_samples);
@@ -177,9 +195,11 @@ bool render_bank(const Plan &plan, const double *modes, int n_modes,
 bool render_both_banks(const Plan &plan) {
     const bool banks_ok =
         render_bank(plan, plan.modes_a, plan.n_modes_a, plan.quad_a,
-                    plan.pickup_a) &&
+                    plan.pickup_a, plan.listener_real_a,
+                    plan.listener_imag_a) &&
         render_bank(plan, plan.modes_b, plan.n_modes_b, plan.quad_b,
-                    plan.pickup_b);
+                    plan.pickup_b, plan.listener_real_b,
+                    plan.listener_imag_b);
     return all_true({
         banks_ok,
         finite_array(plan.force, static_cast<size_t>(plan.n_samples)),
@@ -210,7 +230,9 @@ int render_principled_impacts_impl(
     int n_events, const double *seating_decay, double sample_rate,
     double *out_audio, double *out_force, double *out_dforce_dt,
     double *event_force, double *event_dforce_dt, int pulse_stride,
-    int n_samples
+    int n_samples, const double *listener_real_a,
+    const double *listener_imag_a, const double *listener_real_b,
+    const double *listener_imag_b, int listener_stride, bool listener_readout
 ) {
     Plan plan;
     plan.modes_a = modes_a;
@@ -221,6 +243,12 @@ int render_principled_impacts_impl(
     plan.n_modes_b = n_modes_b;
     plan.quad_b = quad_b;
     plan.pickup_b = ev_pickup_b;
+    plan.listener_real_a = listener_real_a;
+    plan.listener_imag_a = listener_imag_a;
+    plan.listener_real_b = listener_real_b;
+    plan.listener_imag_b = listener_imag_b;
+    plan.listener_stride = listener_stride;
+    plan.listener_readout = listener_readout;
     plan.events = events;
     plan.n_events = n_events;
     plan.seating = seating_decay;

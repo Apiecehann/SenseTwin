@@ -24,6 +24,11 @@ int render_principled_impacts_impl(
     const double *events, int n_events, const double *seating_decay,
     double sample_rate, double *out_audio, double *out_force,
     double *out_dforce_dt, double *event_force, double *event_dforce_dt,
-    int pulse_stride, int n_samples);
+    int pulse_stride, int n_samples,
+    const double *listener_real_a = nullptr,
+    const double *listener_imag_a = nullptr,
+    const double *listener_real_b = nullptr,
+    const double *listener_imag_b = nullptr,
+    int listener_stride = 0, bool listener_readout = false);
 
 }  // namespace pbr
