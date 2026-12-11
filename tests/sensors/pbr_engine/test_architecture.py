@@ -293,8 +293,10 @@ def test_import_breadth_budget():
         # environment each built face states. The bench family reads the
         # label registry, so the loss stage can name the table's rigid modes.
         # The migrated families add the body compiler's scene source and the
-        # scene-to-row bridge the compiler pairs records through.
-        "render.soft": 64,
+        # scene-to-row bridge the compiler pairs records through. Spatial
+        # listeners add the render listener API, its microphone contract and
+        # the shared direct-propagation helpers.
+        "render.soft": 67,
         "extraction.granular.solver": 40,
         # The plan orchestrator reaches contact law, radiation and assembly
         # steps. The one-assumption migration adds the face value, aperture
@@ -303,8 +305,9 @@ def test_import_breadth_budget():
         # the bench composition the table's mode-label registry. The migrated
         # families add the scene source the body compiler reads and the
         # scene-to-row bridge it pairs records through. Self-describing
-        # generalized inertia adds one shared graph contract module.
-        "physics.impact.plan": 56,
+        # generalized inertia adds one shared graph contract module. Compiled
+        # banks now also expose the retargetable radiation-source contract.
+        "physics.impact.plan": 57,
         "evidence.apply": 30,
     }
     observed = {module: _import_breadth(module) for module in budgets}
