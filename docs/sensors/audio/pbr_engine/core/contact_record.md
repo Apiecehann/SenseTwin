@@ -43,7 +43,7 @@ A record whose kind disagrees with its payload is rejected: a strike with a forc
 
 ## Automatic production classifies before it constructs a record
 
-The current record contract declares kind and validates its payload; it does not infer kind from amplitude or duration. In the planned automatic producer, classification happens upstream from control-step contact evidence. Each canonical port pair moves through candidate, sustained and released states with separate entry and exit hysteresis, so one noisy capture cannot switch a sustained contact into a transient. Only a sustained state produces a hold; a transient collision remains on the existing strike-event path and never becomes static preload.
+The record contract declares kind and validates its payload; it does not infer kind from amplitude or duration. In the automatic producer, classification happens upstream from control-step contact evidence. Each canonical port pair moves through candidate, sustained and released states with separate entry and exit hysteresis, so one noisy capture cannot switch a sustained contact into a transient. Only a sustained state produces a hold; a transient collision remains on the existing strike-event path and never becomes static preload.
 
 ```mermaid
 stateDiagram-v2
@@ -58,7 +58,7 @@ stateDiagram-v2
 
 Automatic object-object holds name both acoustic members. An external kinematic support is represented through its declared support boundary rather than invented as an acoustic object, while ignored ground produces no contact record. Manifold points for one pair are accumulated before the record is built, and the pair's canonical identity is independent of Newton endpoint order. Force direction remains explicit.
 
-Manual glue, weld and bolt declarations are joint inputs to the planned producer, not additional contact-record kinds. An exact duplicate manual declaration wins over the automatic result with a diagnostic; a conflicting declaration is an error. Automatic mapping is limited to rigid point and area contacts. Line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. The [automatic contact model](../physics/contact_groups.md#automatic-production-contact-model-approved-planned) owns lifecycle, mapping and precedence details.
+Manual glue, weld and bolt declarations are joint inputs to the producer, not additional contact-record kinds. An exact duplicate manual declaration wins over the automatic result with a diagnostic; a conflicting declaration is an error. Telemetry-sourced holds are replaced by automatic holds. Automatic mapping is limited to rigid point and area contacts. Line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. The [automatic contact model](../physics/contact_groups.md#automatic-production-contact-model-approved-planned) owns lifecycle, mapping and precedence details.
 
 ## Telemetry contacts name no port
 

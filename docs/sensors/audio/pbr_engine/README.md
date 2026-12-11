@@ -97,7 +97,7 @@ A few function-local imports remain for lazy registry lookups and optional heavy
 
 ## Contracts
 
-`core/observation.py` defines the payload crossing from extraction into physics and render. It carries authored `group_objects`, `group_holds` and `group_loads`, geometry provenance fields, and the minimal `RobotSourceSlot` (`source_id`, `object_id`, `port`, `time_s`, `provenance`). The slot records provenance only and produces no sound this round. Core declares these contracts and does not depend on physics; render validates group identities, intervals and posed contact geometry at the boundary before dispatch.
+`core/observation.py` defines the payload crossing from extraction into physics and render. It carries authored `group_objects`, `group_holds` and `group_loads`, measured group and support preloads, event-time `GroupObject` frames, external-support records, the automatic-mode flag, geometry provenance fields, and the minimal `RobotSourceSlot` (`source_id`, `object_id`, `port`, `time_s`, `provenance`). The slot records provenance only and produces no sound this round. Core declares these contracts and does not depend on physics; render validates group identities, intervals and posed contact geometry at the boundary before dispatch.
 
 A contact's impulse, duration and peak force form an optional all-or-none measurement summary. A summary-free strike is legal and may take energy from `DiscreteStrikeEvent`; the group path still requires both endpoint identities. The contact record remains the single statement of contact kind, ports and direction.
 
@@ -125,15 +125,17 @@ flowchart LR
 
 Each event derives its collision law from both endpoint ports' element materials and dimensions, `GroupObject` mass, curvature and static flag. Unsupported capabilities raise explicitly; the group path never guesses a shape. A silent bank suppresses only its modal contribution, not direct radiation. The [contact-group contract](physics/contact_groups.md) owns the detailed identity and timeline rules.
 
-Static pre-resolution now accepts complete Newton-derived measured pre-loads, uses them directly for contact stiffness, and reports force/moment residuals against weights and declared loads; on the current authored path, the analytic free-body solve remains the no-measurement fallback. Production automatic mode is a planned, stricter producer contract: it requires coherent measured windows, never invokes analytic statics and never redistributes Newton loads. Internal member-member preloads set junction stiffness only; external-support reactions alone enter equilibrium residuals. The formal desktop 562 Hz load-removal measurement remains pending and is not changed by this work. The outline's stage 3 remains arbitrary-action acceptance; the earlier boundary/vessel migration is recorded only as history in [regression.md](regression.md).
+Static pre-resolution accepts complete Newton-derived measured pre-loads, uses them directly for contact stiffness, and reports force/moment residuals against weights and declared loads; on the authored path, the analytic free-body solve remains the no-measurement fallback. Production automatic mode is implemented as a stricter producer: it requires coherent measured windows, never invokes analytic statics and never redistributes Newton loads. Internal member-member preloads set junction stiffness only; external-support reactions alone enter equilibrium residuals. The formal desktop 562 Hz load-removal measurement remains pending and is not changed by this work. The outline's stage 3 remains arbitrary-action acceptance; the earlier boundary/vessel migration is recorded only as history in [regression.md](regression.md).
 
 ## Automatic-contact production boundary
 
-The engine continues to consume authored objects, holds, events and measured preload evidence; it does not import simulation or classify Newton contacts inside physics or render. The planned producer lives in the audio tier and crosses the existing observation boundary. It maps shape/body identities to acoustic members, external kinematic supports or ignored ground, aggregates manifold points by canonical port pair, and classifies candidate, sustained and released states with hysteresis before constructing records.
+The engine continues to consume objects, holds, events and measured preload evidence; it does not import simulation or classify Newton contacts inside physics or render. The implemented producer lives in the audio tier and crosses the existing observation boundary. `AutomaticContactRuntime` resolves configured labels against each control-step batch, retains immutable CPU captures and saves a versioned artifact. Offline loading and application select one Newton world, map shape/body identities to acoustic members, external kinematic supports or ignored ground, aggregate manifold points by canonical port pair, and classify candidate, sustained and released states with hysteresis before constructing records.
 
 ```mermaid
 flowchart LR
-    SIM["simulation<br/>control-step solved contacts + separate end poses"] --> AUTO["audio automatic-contact producer (planned)"]
+    SIM["simulation<br/>control-step solved contacts + separate end poses"] --> RT["audio automatic-contact runtime<br/>label resolution · CPU history"]
+    RT --> IO["versioned artifact<br/>manifest + numeric arrays"]
+    IO --> AUTO["offline producer<br/>world filter · mapping · lifecycle"]
     MAN["manual declarations<br/>hardcoded glue · weld · bolt only"] --> AUTO
     AUTO --> OBS["core observation<br/>event-time GroupObject frames · holds · supports · preloads · diagnostics"]
     OBS --> PHYS["physics<br/>contact groups and measured statics"]
@@ -142,7 +144,7 @@ flowchart LR
     EV --> OBS
 ```
 
-Automatic mode supports rigid point/area auto mapping only; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Event-time poses are sampled snapshots, not continuous time-varying modes. Exact duplicate manual declarations win with a diagnostic and conflicts are errors. The [automatic contact model](physics/contact_groups.md#automatic-production-contact-model-approved-planned) is authoritative; [regression.md](regression.md) records the planned acceptance gates and the documentation-only status of WP0.
+Automatic mode supports rigid point/area auto mapping only; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Event-time poses are sampled snapshots, not continuous time-varying modes. Exact duplicate manual declarations win with a diagnostic and conflicts are errors. Telemetry holds and preloads are replaced. Each preload window is atomic: all active contacts must share complete consecutive control captures, and a gap or active-set change rejects the whole window. The [automatic contact model](physics/contact_groups.md#automatic-production-contact-model-approved-planned) is authoritative; [regression.md](regression.md) records the implemented acceptance gates and remaining physical-validation limits.
 
 ## Native libraries
 

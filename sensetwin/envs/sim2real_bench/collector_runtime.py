@@ -104,7 +104,8 @@ def _record_successful_attempt(
 
 
 def _save_automatic_contacts(env: Any, driver_dir: Path, index: int) -> None:
-    enabled = getattr(env.cfg.sensors, "automatic_contacts", None) is not None
+    sensors = getattr(getattr(env, "cfg", None), "sensors", None)
+    enabled = getattr(sensors, "automatic_contacts", None) is not None
     if enabled:
         path = driver_dir / f"ep_{index:04d}_automatic_contacts.npz"
         env.save_automatic_contacts(path)

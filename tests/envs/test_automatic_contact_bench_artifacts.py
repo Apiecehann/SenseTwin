@@ -19,6 +19,15 @@ def _env(enabled):
     )
 
 
+def test_collection_sidecar_without_cfg_is_noop(tmp_path):
+    collector_runtime._save_automatic_contacts(
+        SimpleNamespace(), tmp_path, 0)
+
+
+def test_preview_sidecar_without_cfg_is_noop(tmp_path):
+    harness_run._save_automatic_contacts(SimpleNamespace(), tmp_path)
+
+
 def test_collection_saves_successful_episode_sidecar(monkeypatch, tmp_path):
     saved = []
     env = _env(True)

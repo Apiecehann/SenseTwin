@@ -6,9 +6,9 @@ One-sentence responsibility: turn an authored N-object contact timeline into ass
 
 <a id="automatic-production-contact-model-approved-planned"></a>
 
-## Automatic production contact model (approved, planned)
+## Automatic production contact model (approved, implemented)
 
-This section is the authoritative contract for the planned production automatic-contact mode. WP0 defines documentation only; the current implementation remains the authored group path, the optional measured-preload bridge and the legacy solver-substep collector. Automatic mode is a stricter producer, not a new renderer or a second statics solver.
+This section is the authoritative contract for production automatic-contact mode. The implemented path combines the control-step recorder, audio runtime, portable artifact IO, offline producer and the existing group physics/render boundary. Automatic mode is a stricter producer, not a new renderer or a second statics solver. The authored group path, optional measured-preload bridge and legacy solver-substep collector remain available.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,13 @@ flowchart TD
 
 Production acquisition uses immutable Newton solved-contact snapshots drained once at completed control steps. A device-resident latest-snapshot recorder refreshes at solved-substep boundaries with the pre-step body poses that own the solved force and contact geometry; the drain occurs outside CUDA Graph. This is not the solver-substep ring. Contact points are raw body-local points without friction-anchor offsets, and torque is about the contact midpoint. Forces are instantaneous solved wrenches, not impulses over the control duration.
 
+`AutomaticContactRuntime` resolves configured scene labels to the batch's shape/body indices, rebinds when label order changes, ignores repeated reads at the same control time, and retains immutable CPU batches until reset or close. The environment captures once after each completed control interval and saves the episode's raw batches as a versioned artifact. The artifact is a ZIP-format `.npz` sidecar containing `manifest.json` and `arrays.npz`; schema version 1 records configuration, policy, units, control-end time semantics, world/static-id semantics, batch clocks and identity maps, endpoint sample/sequence indices, and missing-capture diagnostics. Its numeric arrays store contacts, contact-associated pre-step poses and event-time end poses. Loading is pickle-free and rejects unsupported schemas, malformed widths, non-finite values, invalid quaternions, inconsistent identity/world maps and disordered samples.
+
 Event-time member poses are sampled separately from the control-step end state. They place acoustic members for the event but never retroactively transform the solved contact geometry. A missing pose or contact snapshot makes the affected capture incomplete; it is not filled from a neighboring step.
 
 The producer maps Newton shape/body identities to one of three roles: an acoustic member, an external kinematic support, or ignored ground. Member identity and support-port identity remain explicit scene facts. Every Newton manifold point that belongs to a supported contact contributes to exactly one canonical port pair per capture. Canonical ordering is independent of Newton's endpoint order, while the recorded force and moment retain their physical direction. Ambiguous or unsupported mappings are reported and never resolved by nearest-match guessing.
+
+`SensorsCfg.automatic_contacts` is opt-in and defaults to `None`. `AutomaticContactCfg` declares shape and body labels, external and ignored shape labels, one positive curvature radius per external shape, body-to-member position/quaternion transforms, an optional world-to-group frame, and the force, speed, duration, capture-radius and preload-window policy values. Configuration validation refuses missing transform coverage, duplicate labels, external/ignored overlap and non-positive radii. An artifact may contain captures from multiple Newton worlds; application selects one world explicitly, and filtering an empty world preserves the capture cadence without inventing contacts.
 
 ### Lifecycle and emitted contacts
 
@@ -56,21 +60,21 @@ Ignored ground produces no acoustic contact. Transient collisions remain on the 
 
 ### Manual declarations and precedence
 
-Manual declarations are reserved for hardcoded glue, weld and bolt joints. They do not provide a general-purpose way to author arbitrary observed contacts. If a manual declaration exactly duplicates the automatic joint's identity, endpoints and definition, the manual declaration wins and the producer emits a duplicate diagnostic. If the two conflict, production fails with an error rather than silently choosing one.
+Manual declarations are reserved for hardcoded glue, weld and bolt joints. They do not provide a general-purpose way to author arbitrary observed contacts. If a manual declaration exactly duplicates the automatic joint's identity, endpoints and definition, the manual declaration wins and the producer emits a duplicate diagnostic. If the two conflict, production fails with an error rather than silently choosing one. Telemetry-sourced holds and preloads are replaced by automatic evidence; already-automatic records are rejected to prevent double application. A local authored support junction suppresses a duplicate automatic external support at the same port.
 
 ### Event-time frames and preload windows
 
 Every event-time `GroupObject` frame uses the body-pose sample from that event's own control-step end state. Poses are not interpolated across events and are not treated as continuous time-varying modes. Hold intervals still define the group timeline, while pose and contact identity select the compiled state. These end poses are separate from the pre-step pose association carried by solved contact evidence.
 
-An automatic event with sustained contacts requires coherent measured preload windows. Each window contains complete consecutive control-step captures for the same world and contact state and ends no later than the event. Object-object and external-support loads in one window share that capture interval and frame convention. Window summaries derive from instantaneous solved wrenches; no individual sample is treated as an impulse over the whole control step. Window publication is atomic: all required rows and their provenance become visible together, and a partial window is never emitted. Missing captures, mixed windows, incomplete coverage or unsupported contacts are errors.
+An automatic event with sustained contacts requires coherent measured preload windows. Each window contains complete consecutive control-step captures for the same world and contact state and ends no later than the event. Object-object and external-support loads in one window share that capture interval and frame convention. Window summaries integrate instantaneous solved wrenches over their actual control durations; no individual sample is treated as an impulse over the whole control step. Window publication is atomic: all required rows and their provenance become visible together, and a partial window is never emitted. Missing captures, mixed windows, incomplete coverage, a changing active set or unsupported contacts reject the whole event window. A `capture_sequence` jump between otherwise consecutive control steps represents solver substeps and is not a capture gap; a `sample_index` or control-time discontinuity is.
 
 Automatic mode bypasses analytic free-body redistribution. Internal member-member Newton preloads are used only to linearize junction stiffness; they are internal forces and are never summed as external reactions. Only external-support reactions enter group equilibrium, compared there with member weights and declared boundary loads. Automatic mode never falls back to analytic statics and never redistributes, rescales or rebalances Newton loads. Provenance, coverage and external-reaction force/moment residuals remain diagnostics only. The current authored measured-statics behavior is unchanged.
 
 ### Diagnostics and limits
 
-Diagnostics report mapped and ignored shapes, unmapped or ambiguous contacts, unsupported mechanisms, candidate/sustained/released transitions, canonical-pair aggregation, manual duplicates and conflicts, missing captures, incomplete preload coverage and equilibrium residuals. A diagnostic explains a decision; it does not authorize a fallback.
+Diagnostics report mapped and ignored shapes, unmapped or ambiguous contacts, unsupported mechanisms, candidate/sustained/released transitions, canonical-pair aggregation, manual duplicates and conflicts, telemetry replacement, missing captures, incomplete preload coverage and equilibrium residuals. A diagnostic explains a decision; it does not authorize a fallback.
 
-The existing authored path keeps its line and ring junction support and its no-measurement analytic fallback. Those capabilities do not extend automatic mode. The automatic contract adds no dynamic robot reaction model, soft/VBD contact adaptation, continuous pose stream or transient-to-static conversion.
+The existing authored path keeps its line and ring junction support and its no-measurement analytic fallback. Those capabilities do not extend automatic mode. The automatic contract adds no dynamic robot reaction model, soft/VBD contact adaptation, continuous pose stream or transient-to-static conversion. Automatic acquisition and application are validated with synthetic CPU coverage; the formal desktop 562 Hz load-removal measurement and GPU runtime validation remain outside the implemented evidence.
 
 ```mermaid
 flowchart LR
@@ -144,7 +148,7 @@ The producer splits the measured packet at its source into the strike and the ho
 
 ## Static pre-resolution
 
-A contact's tangent stiffness depends on the load it carries, so the load must be known before the group eigensolve. On the current authored path, measured preloads take priority when the observation supplies them; the analytic free-body solve is retained only when no measurement is supplied. Planned automatic mode always supplies measured evidence and has no analytic branch.
+A contact's tangent stiffness depends on the load it carries, so the load must be known before the group eigensolve. On the authored path, measured preloads take priority when the observation supplies them; the analytic free-body solve is retained only when no measurement is supplied. Automatic mode always supplies measured evidence and has no analytic branch.
 
 | | Collision force | Static load |
 |---|---|---|
@@ -212,7 +216,7 @@ flowchart LR
 - A contact that loses compression within an interval is a new interval the scene states, not a runtime branch. The group is compiled for one contact set.
 - Cost is one eigensolve per distinct group state, so sharing depends on identical members, poses, contact sets and pre-loads. A scene that moves a pose per frame invalidates the cache; a time key must not hide the compile.
 - A load-carrying contact with no measured or analytic pre-load is reported instead of defaulted, and a non-positive supporting pre-load is reported instead of zeroed.
-- A supplied measured-preload set with incomplete support-port coverage is rejected rather than combined with the analytic fallback. In planned automatic mode, missing evidence is always an error. Resultant force/moment residuals remain visible diagnostics and do not alter the measured loads.
+- A supplied measured-preload set with incomplete support-port coverage is rejected rather than combined with the analytic fallback. In automatic mode, missing evidence is always an error. Resultant force/moment residuals remain visible diagnostics and do not alter the measured loads.
 - A group with no audio-band mode is silent and legal, which is the empty-bank contract. That silence suppresses only the group's modal pressure; direct radiation from its events still renders. A group that was never built is an error.
 - A `measurement` record has no port identity, so a group rejects it. A summary-free strike is legal when both endpoint identities are present and its energy comes from `DiscreteStrikeEvent`.
 - After all full-clip group renders are summed, one pressure budget enforces `radiated ≤ input`, finite float32 samples and absolute normalized PCM at most one.

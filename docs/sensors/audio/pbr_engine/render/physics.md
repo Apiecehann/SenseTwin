@@ -39,7 +39,7 @@ Render consumes the automatic producer's observation through the same group and 
 
 ```mermaid
 flowchart LR
-    AUTO["automatic producer (planned)<br/>holds · supports · preloads · event-time frames"] --> OBS["core observation"]
+    AUTO["automatic producer<br/>holds · supports · preloads · event-time frames"] --> OBS["core observation"]
     OBS --> GROUP["existing interval-group compilation"]
     OBS --> EVENT["existing transient event path"]
     GROUP --> MODAL["complete-clip modal sum"]
@@ -49,6 +49,8 @@ flowchart LR
 ```
 
 Automatic mode supplies measured loads directly from instantaneous solved-wrench samples: there is no analytic statics fallback, no control-duration impulse reinterpretation and no redistribution of Newton wrenches. Internal member-member preloads set junction stiffness only; external-support reactions alone enter equilibrium residuals. Residuals diagnose mismatch without changing the drive. Rigid point/area contacts are the only automatic mapping; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Transient collisions never enter static pre-resolution. The [automatic contact model](../physics/contact_groups.md#automatic-production-contact-model-approved-planned) owns production rules.
+
+The CPU end-to-end acceptance test carries synthetic control-step captures through runtime save, artifact load, automatic application and the existing group renderer for both a member-member hold and an external-support side-load case. It checks finite float32 PCM and the final pressure budget. It does not constitute GPU runtime validation or the pending physical 562 Hz measurement.
 
 ## Interval boundaries and complete-clip summing
 
@@ -187,7 +189,7 @@ A fixture bank loaded by a joint uses the Hertz tangent stiffness
 k_t=\left(6E^{*2}Rmg\right)^{1/3}
 \]
 
-and adds the mounting impedance \(Z/(1+(2\pi fZ/k_t)^2)\) to the modal damping, with \(Z=8\rho hc_f\). This is the single-load reference. On the current authored group path, static pre-resolution prefers complete Newton-derived measured pre-loads and reports force/moment residuals; its analytic free-body solve remains the fallback when no measurement is supplied. Planned automatic mode requires measured windows and has no analytic fallback or load redistribution. The formal measurement of how removing a desktop load changes the 562 Hz decay remains pending and does not change the baseline.
+and adds the mounting impedance \(Z/(1+(2\pi fZ/k_t)^2)\) to the modal damping, with \(Z=8\rho hc_f\). This is the single-load reference. On the authored group path, static pre-resolution prefers complete Newton-derived measured pre-loads and reports force/moment residuals; its analytic free-body solve remains the fallback when no measurement is supplied. Automatic mode requires measured control-step windows and has no analytic fallback or load redistribution. The formal measurement of how removing a desktop load changes the 562 Hz decay remains pending and does not change the baseline.
 
 A metered joint radiates through its housing face. The face area is \(A=2(LW+d(L+W))\), its gauge is \(h=\min(d,m/(\rho A))\), and its fundamental is \(f_b=\pi c_f(L^{-2}+W^{-2})/2\). The panel efficiency is multiplied by the interface transmission \(4Z_1Z_2/(Z_1+Z_2)^2\), the plate work share \(\beta_p\), and the recoverable friction share \(1-(\mu_d/\mu_s)^2\).
 

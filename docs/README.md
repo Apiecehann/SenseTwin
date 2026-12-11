@@ -11,20 +11,21 @@ Welcome to the SenseTwin technical documentation:
 7. **[Sim-to-Real Deployment (`../real_world/README.md`)](../real_world/README.md)** — Hardware driver protocols, `SenseTwinObservationAligner`, and 30 Hz closed-loop execution on Franka, Flexiv, and bimanual ALOHA 2.
 8. **[Policy Models (`learning/policies/README.md`)](learning/policies/README.md)** - Local ACT, DP, DP3, ODE and VLA/WAM families, and the remotely served OpenPI Pi0.5 adapter.
 
-## Planned Automatic-Contact Boundary
+## Automatic-Contact Boundary
 
-WP0 defines the approved production automatic-contact contract without changing code. Simulation will supply control-step solved-contact snapshots and separately sampled control-step end poses; the audio tier will map them to acoustic members, external kinematic supports or ignored ground and construct sustained-contact evidence. The acoustic engine will continue to consume that evidence through its existing observation, physics and render boundaries.
+Simulation supplies control-step solved-contact snapshots and separately sampled control-step end poses. The audio runtime retains the CPU evidence in a versioned artifact; offline application selects one world, maps contacts to acoustic members, external kinematic supports or ignored ground, and constructs sustained-contact evidence. The acoustic engine consumes that evidence through its existing observation, physics and render boundaries.
 
 ```mermaid
 flowchart LR
-    SIM["Simulation<br/>contact snapshots + poses"] --> AUDIO["Audio<br/>automatic-contact producer"]
+    SIM["Simulation<br/>contact snapshots + poses"] --> RT["Audio runtime<br/>capture history + artifact"]
+    RT --> AUDIO["Audio<br/>offline automatic-contact producer"]
     AUDIO --> CORE["Acoustic core<br/>contact and preload contracts"]
     CORE --> PHYS["Acoustic physics<br/>contact groups"]
     PHYS --> RENDER["Acoustic render<br/>pressure"]
     AUDIO --> ENV["Environments<br/>observations + diagnostics"]
 ```
 
-The [automatic contact model](sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model-approved-planned) owns mapping, lifecycle, manual precedence, preload integrity, event-time poses and unsupported-scope rules. [Regression](sensors/audio/pbr_engine/regression.md) records the planned acceptance gates. Current runtime behavior and the regression baseline are unchanged.
+The [automatic contact model](sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model-approved-planned) owns mapping, lifecycle, manual precedence, preload integrity, event-time poses and unsupported-scope rules. [Regression](sensors/audio/pbr_engine/regression.md) records the implemented acceptance gates, including the CPU end-to-end render test. The authored regression baseline is unchanged; the real 562 Hz load-removal measurement and GPU runtime validation remain pending.
 
 ## Module Documents
 

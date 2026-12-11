@@ -14,9 +14,9 @@ flowchart LR
 
 ## Purpose
 
-A sustained contact's tangent stiffness depends on its static normal load, not on the strike impulse that follows. `MeasuredContactPreload` carries stable pre-impact load evidence derived from Newton's solved contacts. On the current authored path it is optional, and an observation without it retains the analytic free-body fallback. Production automatic mode will require measured evidence and has no analytic fallback.
+A sustained contact's tangent stiffness depends on its static normal load, not on the strike impulse that follows. `MeasuredContactPreload` carries stable pre-impact load evidence derived from Newton's solved contacts. On the authored path it is optional, and an observation without it retains the analytic free-body fallback. Automatic mode requires measured evidence and has no analytic fallback.
 
-The contract names support ports rather than Newton shapes. The audio producer owns the geometric association between one or more contact-manifold points and a scene's physical support port; core only declares the resulting evidence. The current adapter supports the authored port vocabulary. Planned automatic mapping is narrower: rigid point and area contacts only, with line/ring auto mapping explicitly unsupported.
+The contract names support ports rather than Newton shapes. The audio producer owns the geometric association between one or more contact-manifold points and a scene's physical support port; core only declares the resulting evidence. The legacy adapter supports the authored port vocabulary. Automatic mapping is narrower: rigid point and area contacts only, with line/ring auto mapping explicitly unsupported.
 
 ## Contract roles
 
@@ -30,9 +30,11 @@ When a group supplies measured preload evidence, the evidence must cover every l
 
 On the current authored path, analytic fallback is selected only when no measured preload is supplied for the group. It closes the free body from member weights and declared boundary loads, then distributes compression-only reactions over the contact geometry.
 
-### Planned automatic-mode evidence
+### Automatic-mode evidence
 
 Automatic mode requires a coherent preload window for every event it renders with sustained contacts. A window is one uninterrupted run of complete control-step captures for the same world and contact state, ending no later than the event time. Every port-pair load in that window comes from the same capture interval, and its event-time `GroupObject` poses come from the event's own sampled frame. Missing captures, mixed windows and incomplete contact coverage are errors rather than invitations to extrapolate or blend sources.
+
+The portable artifact stores the raw control-step contacts and both pose associations; the window is derived after world selection. `capture_sequence` may jump by many solver substeps between control steps without creating a capture gap, while `sample_index` and control-end time must remain consecutive. Window publication is atomic: if any required contact is absent, unresolved or unsupported in any selected capture, no partial set of preloads is emitted.
 
 The producer aggregates Newton manifold points by canonical port pair and preserves the measured force and moment resultants. Captured wrenches are instantaneous solved samples, not control-duration impulses; a window summary must not reinterpret one sample as acting for the whole control step. It does not rebalance resultants against weight, scale them to a target load, or move load between contacts. Object-object holds and external kinematic support contacts both require provenance and window coverage, but have different roles: internal member-member preloads set junction stiffness only, while external-support reactions alone enter group equilibrium. Ignored ground and transient collisions participate in neither. Residuals use external reactions only and remain diagnostics, never correction inputs.
 
@@ -57,7 +59,7 @@ A residual does not authorize statics to rescale or redistribute the measured lo
 ## Boundaries and failure modes
 
 - A measured preload is not a `ContactRecord` and carries no strike impulse or pulse shape.
-- The producer selects a stable pre-impact window; a transient contact peak is not static preload evidence. Planned automatic windows use control-step captures rather than the legacy solver-substep ring.
+- The producer selects a stable pre-impact window; a transient contact peak is not static preload evidence. Automatic windows use control-step captures rather than the legacy solver-substep ring.
 - Automatic mode has no analytic fallback and never redistributes Newton loads; incomplete evidence is an error. Internal member-member resultants are stiffness inputs, not external reactions, and only external-support resultants enter equilibrium residuals.
 - The contract has no Newton dependency and no knowledge of CUDA, Warp, solver substeps or body-pose capture.
 - A measurement whose group, interval or support-port identities do not match the authored contact set is rejected.

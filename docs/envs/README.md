@@ -24,18 +24,22 @@ Read [sim2real_bench/rendering.md](sim2real_bench/rendering.md) for the dataset 
 
 ## Contact Production Boundary
 
-Environments consume contact evidence and acoustic observations; they do not reconstruct acoustic support ports from task state. In the planned production automatic mode, simulation supplies control-step Newton solved-contact snapshots plus separately sampled control-step end poses, and the audio tier owns shape/body mapping, canonical manifold aggregation, lifecycle hysteresis, manual-joint precedence and preload-window construction.
+Environments consume contact evidence and acoustic observations; they do not reconstruct acoustic support ports from task state. Simulation supplies control-step Newton solved-contact snapshots plus separately sampled control-step end poses. The audio tier owns label resolution, capture history, shape/body mapping, canonical manifold aggregation, lifecycle hysteresis, manual-joint precedence and preload-window construction.
 
 ```mermaid
 flowchart LR
-    SIM["simulation<br/>control-step contacts + body poses"] --> AUDIO["audio automatic-contact producer (planned)"]
-    SCENE["scene identities and support boundaries"] --> AUDIO
+    SIM["simulation<br/>control-step contacts + body poses"] --> RT["audio automatic-contact runtime"]
+    SCENE["scene identities and support boundaries"] --> RT
+    RT --> ART["episode artifact<br/>manifest + raw numeric evidence"]
+    ART --> AUDIO["offline automatic-contact producer"]
     AUDIO --> OBS["acoustic observation<br/>holds · supports · preloads · diagnostics"]
     OBS --> ENV["environment observations and recording"]
     MAN["hardcoded glue · weld · bolt declarations"] --> AUDIO
 ```
 
-Automatic mode never falls back to analytic statics or redistributes Newton loads. Event-time frames use the pose sampled at that event's control step. Transient collisions stay on the existing event path, and rigid point/area contacts are the only automatic mapping; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Manual declarations are limited to hardcoded glue, weld and bolt joints: an exact duplicate wins with a diagnostic and a conflict is an error. The [automatic contact model](../sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model-approved-planned) is authoritative. This is a planned connection; WP0 changes documentation only.
+`SensorsCfg.automatic_contacts` defaults to `None`; an `AutomaticContactCfg` enables capture and declares the label mappings, external/ignored shapes, radii, member transforms and lifecycle/window policy. Manager environments construct the recorder before the upstream environment, capture once after each completed control interval, reset capture history with the episode and close recorder resources with the environment. Bench collection writes `ep_<index>_automatic_contacts.npz` beside a successful episode's driver; disabled episodes and failed collection attempts write no sidecar. Preview writes `automatic_contacts.npz` when automatic capture is enabled. Minimal environments without `cfg` or `sensors` are treated as disabled. The sidecar uses the versioned ZIP/NPZ schema documented by the [audio tier](../sensors/audio/README.md).
+
+Automatic mode never falls back to analytic statics or redistributes Newton loads. Event-time frames use the pose sampled at that event's control step. Transient collisions stay on the existing event path, and rigid point/area contacts are the only automatic mapping; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Manual declarations are limited to hardcoded glue, weld and bolt joints: an exact duplicate wins with a diagnostic and a conflict is an error. The [automatic contact model](../sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model-approved-planned) is authoritative.
 
 ## Incoming Connections
 

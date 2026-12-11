@@ -17,37 +17,38 @@ Pending physical correction: applying the rail telemetry pose to its radiating f
 
 Tolerance policy: the shared comparator checks `max |actual - want| <= atol + rtol * max |want|` for each buffer and remains available for diagnostic and historical movement checks. Ordinary-canary acceptance is stricter: `test_golden_regression.py` requires exact float32 sample equality against `golden_v8`, so even a difference inside the comparator tolerance is a regression. Any intentional physics change must be measured and explained before the baseline is re-recorded.
 
-WP0 changes documentation only. The dependency constraints baseline stays untouched; any constraints update belongs to the code phase after the implementation and its verification environment are known.
+WP0 changed documentation only. The automatic-contact implementation phases leave the dependency constraints and golden buffers untouched.
 
-## WP0 automatic-contact contract
+## Automatic-contact implementation and acceptance
 
-The [automatic contact model](physics/contact_groups.md#automatic-production-contact-model-approved-planned) is approved for implementation but is not present in the current runtime. Current behavior remains the authored group path, optional measured preloads with a no-measurement analytic fallback, and the legacy solver-substep Newton trace. No golden buffer, material prior, dependency pin or physics formula changes in WP0.
+The [automatic contact model](physics/contact_groups.md#automatic-production-contact-model-approved-planned) is implemented across WP1–WP5. The runtime path now records control-step solved contacts and separate end-state poses, saves a versioned pickle-free artifact, selects one world offline, maps and classifies contacts, applies authored/telemetry precedence, and renders through the existing group timeline. The authored path, optional measured preloads with a no-measurement analytic fallback, and the legacy solver-substep Newton trace remain available.
 
 ```mermaid
 flowchart LR
-    DOC["WP0<br/>approved documentation only"] --> CURRENT["current baseline unchanged"]
-    DOC --> PLAN["planned automatic producer"]
-    PLAN --> CAP["control-step solved contacts<br/>+ separate end-state poses"]
-    CAP --> TEST["mapping · hysteresis · precedence<br/>coherent windows · event-time poses"]
-    TEST --> GATE["future implementation acceptance<br/>no analytic fallback · no redistribution"]
+    CAP["WP1<br/>control-step recorder"] --> RT["WP2/WP4a<br/>runtime + environment wiring"]
+    RT --> IO["WP4b<br/>versioned artifact save/load"]
+    IO --> AUTO["WP2/WP3<br/>mapping · lifecycle · atomic windows"]
+    AUTO --> APPLY["WP4b<br/>observation application"]
+    APPLY --> RENDER["WP3/WP5<br/>automatic group render"]
+    RENDER --> E2E["CPU end-to-end acceptance<br/>finite PCM + pressure budget"]
 ```
 
-The code phase must add acceptance evidence for each contract below; these are planned gates, not claims about today's test suite.
-
-| Contract | Required future evidence |
+| Contract | Implemented evidence |
 |---|---|
-| Control-step acquisition | A device-resident latest-snapshot recorder refreshes at solved-substep boundaries with pre-step poses and raw body-local contact points, then drains once per control step outside CUDA Graph. Torque is about the contact midpoint; samples are instantaneous wrenches, not control-duration impulses. The solver-substep ring is not used. |
-| Mapping and aggregation | Shapes/bodies map to acoustic members, external kinematic supports or ignored ground; manifold points aggregate by canonical port pair independent of endpoint order; ambiguous mappings fail visibly. |
-| Lifecycle | Candidate, sustained and released states use separate entry/exit hysteresis; noisy samples do not create or erase holds. |
-| Emitted contacts | Object-object holds and external-support contacts are emitted; ignored ground emits nothing; transient collisions remain on the existing event path and never become preload. |
-| Manual precedence | Only hardcoded glue/weld/bolt declarations are accepted; an exact duplicate wins with a diagnostic and a conflict is an error. |
-| Preload integrity | Windows use complete consecutive control-step captures for one world/contact state and end before the event; instantaneous solved wrenches remain measured, with no control-duration impulse reinterpretation, analytic fallback, rescaling or redistribution. Internal member-member loads set junction stiffness only; external-support reactions alone enter equilibrium residuals. |
-| Event-time poses | Each event uses its own control-step end-state pose sample, separately from the pre-step pose association of solved contacts; no interpolation or continuous time-varying mode is introduced. |
-| Diagnostics | Mapping, transitions, manual decisions, unsupported inputs, capture gaps, coverage and residuals are observable. |
-| Unsupported scope | Line/ring auto mapping, dynamic robot reaction and soft/VBD contacts fail explicitly rather than falling back. |
-| Regression isolation | Existing authored canaries and strict golden equality remain unchanged unless a later approved physics change records its movement. |
+| Control-step acquisition | `newton_contact_snapshot.py` and its tests cover the device-resident latest-snapshot recorder, pre-step pose association, raw contact points, midpoint torque and control-end drain outside CUDA Graph. Samples remain instantaneous wrenches rather than control-duration impulses. |
+| Mapping and aggregation | `test_automatic_contact_mapping.py` covers member, external and ignored roles, canonical endpoint order, manifold aggregation and ambiguous mappings. |
+| Lifecycle | `test_automatic_contact_lifecycle.py` covers candidate/sustained/released hysteresis, gaps, censoring, empty captures and multi-world isolation. |
+| Emitted contacts | Lifecycle and application tests cover object-object holds, external supports, ignored ground and transient exclusion from preload. |
+| Manual precedence | `test_automatic_contact_apply.py` covers exact authored duplicates, conflicts, telemetry replacement and local support duplicates. |
+| Preload integrity | Lifecycle tests cover complete consecutive control captures, atomic active-set windows, sequence jumps, world filtering and rejection of incomplete evidence. Automatic group tests forbid analytic fallback and load redistribution. |
+| Event-time poses | Application and group-auto tests require one complete sampled frame per event and keep it separate from pre-step contact poses. |
+| Diagnostics | Mapping, lifecycle, application, IO and group-auto tests expose rejected events, capture gaps, unsupported inputs, precedence decisions and equilibrium residuals. |
+| Unsupported scope | Automatic mapping accepts rigid point/area contacts only; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts fail explicitly. |
+| Artifact schema | `test_automatic_contact_io.py` covers schema version 1, manifest semantics, numeric widths, pickle-free loading, finite values, quaternion norms, identity/world maps and sample ordering. |
+| End-to-end render | `test_automatic_contact_end_to_end.py` sends real WP1-shaped `ControlContactBatch` values through `AutomaticContactRuntime`, save/load, `apply_automatic_contacts` and `PBRPhysicalRenderer`. It includes an empty capture, `capture_sequence` jumps of 200 per control step, telemetry-hold replacement, populated event-time frames/preloads, an external-support side-load case, finite output and the pressure budget. |
+| Regression isolation | Existing authored canaries and strict golden equality remain unchanged. No golden buffer, material prior, dependency pin or physics formula changes in WP1–WP5. |
 
-The formal desktop 562 Hz load-removal measurement remains pending and is not a WP0 deliverable.
+The final WP5 full-suite run reports `2347 passed, 7 failed, 6 skipped`. The first run exposed one WP4a sidecar bug: a minimal Bench environment without `cfg` raised instead of behaving as disabled. Collection and preview now use defensive configuration lookup, with direct regression tests. The seven remaining failures are baseline issues: three are the known `guide` golden-drift failures with `max_abs_diff ≈ 0.00915186`; three policy-runner tests pass an unsupported `state_dim` argument; and one Kit-preflight test expects a forbidden-module error that the current launcher does not raise. The four non-golden failures reproduce on pre-feature commit `9fae814`, and the guide failures reproduce on clean pre-WP5 commit `21d5efc`. Four skips require the external SDT fluid binary; two require `SENSETWIN_CAPTURE_AUDIT=1` for a real scene build. `golden_v8`, `DEBT` and expected-failure markers are intentionally unchanged. The formal desktop 562 Hz load-removal measurement remains pending, and the CPU end-to-end test does not claim GPU runtime validation.
 
 The golden metadata records `numpy`, `scipy` and `golden_version`, so a mismatch reports which environment produced the file. `tests/sensors/pbr_engine/test_dependency_pins.py` checks that the declared pins, the golden metadata and the tolerance constants agree; it does not compare the running interpreter's `numpy`/`scipy` versions, because a patch release may still render within tolerance. `golden_v2` was recorded under `numpy 2.5.5`, so the pin moved to that patch release. The previous baseline was recorded under `2.5.3` and rendered bit-identically under both, so the pin tracks the recorder rather than a compatibility floor.
 
@@ -232,7 +233,7 @@ The three-stage outline's stage 3 is end-to-end arbitrary-action acceptance, not
 - Optional all-or-none contact summaries, summary-free strikes energized by `DiscreteStrikeEvent`, and two endpoint identities on every group strike.
 - For authored `group_impact` output, `radiated ≤ input`, finite float32 pressure and a final normalized PCM representation bound of `[-1, 1]` after all interval clips are summed; silent banks suppress modal pressure only, never direct radiation. Ordinary canaries remain exactly pinned to `golden_v8` and keep their existing strict headroom gates.
 - A provenance-only `RobotSourceSlot` that records source/object/port/time provenance and produces no sound this round.
-- Static pre-resolution now accepts complete Newton-derived measured pre-loads for horizontal force/moment balance, side-gripper friction and eccentric A-on-B support pre-load, with analytic free-body redistribution retained only as the no-measurement fallback on the authored path. Planned production automatic mode instead requires coherent measured windows and permits neither analytic fallback nor load redistribution. The formal measurement of load removal's effect on the desktop's 562 Hz decay remains pending and is not claimed by this work.
+- Static pre-resolution accepts complete Newton-derived measured pre-loads for horizontal force/moment balance, side-gripper friction and eccentric A-on-B support pre-load, with analytic free-body redistribution retained only as the no-measurement fallback on the authored path. Production automatic mode requires coherent measured windows and permits neither analytic fallback nor load redistribution. The formal measurement of load removal's effect on the desktop's 562 Hz decay remains pending and is not claimed by this work.
 
 ```mermaid
 flowchart LR

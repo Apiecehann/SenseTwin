@@ -89,7 +89,8 @@ def execute_preview(
 
 
 def _save_automatic_contacts(env: Any, output: Path) -> None:
-    enabled = getattr(env.cfg.sensors, "automatic_contacts", None) is not None
+    sensors = getattr(getattr(env, "cfg", None), "sensors", None)
+    enabled = getattr(sensors, "automatic_contacts", None) is not None
     if enabled:
         env.save_automatic_contacts(output / "automatic_contacts.npz")
 
