@@ -12,6 +12,25 @@ Read [pointcloud-capture.md](pointcloud-capture.md) for the concurrency and rete
 
 Environments use `sensors.vision.camera_frames` when scene construction must read a named camera; live viewer selection belongs to `sim.visualizers`, and replay rendering remains a top-level learning consumer.
 
+## Audio Listener Boundary
+
+The approved stage-3 architecture extends existing `kind: audio` entries with `bind`, `pos` and `rot` and permits multiple named microphone instances. Environments resolve those entries through the sensor registry and expose the runtime transforms of their bound frames. The audio tier composes each placement with its bound frame's true world pose and records microphone specifications, poses and frames; environments do not substitute a fixed acoustic receiver for that pose.
+
+```mermaid
+flowchart LR
+    CFG["task audio entries<br/>bind · pos · rot · multiple instances"] --> ENV["environment<br/>sensor assembly"]
+    ENV --> AUDIO["audio tier<br/>specification resolution"]
+    SIM["runtime bound-frame transforms"] --> AUDIO
+    AUDIO --> OBS["CausalSceneObservation<br/>MicrophoneSpec · MicrophonePose · MicrophoneFrame"]
+    OBS --> PBR["offline PBR<br/>render_spatial_48k"]
+    PBR --> OUT["listener pressure<br/>n_mics × n_samples"]
+    AUDIO --> REC["environment observations<br/>online Log-Mel + telemetry recording"]
+```
+
+`render_spatial_48k` calculates listener audio directly at the microphone poses. Resolved modal surfaces recompute complex Rayleigh gains there; direct and compact sources use source-to-microphone \(1/r\) amplitude and \(r/c_0\) delay. The one-metre reference remains an independent source-domain budget/regression quantity and is never an intermediate waveform. Static microphones keep the scalar fast path; moving microphones use the new native listener export while the old ABI remains.
+
+Microphones are omnidirectional. This boundary adds no room reverb, occlusion or absorption and makes no online Log-Mel algorithm change. `RobotSourceSlot` remains silent. The [microphone contract](../sensors/audio/pbr_engine/core/microphone.md) and [listener contract](../sensors/audio/pbr_engine/physics/listener.md) own the acoustic details.
+
 Read [appearance.md](appearance.md) for the visual domain randomisation a scene can state, its per-episode scope, and when a draw rebuilds the renderer's scene.
 
 Camera entries own two opt-in imaging statements. `isp` selects USD PPISP discovery, an explicit `PpispCfg`, or its file-compatible mapping; its default leaves the existing LDR RGB path unchanged. `record_hdr` asks the recording to retain that camera's float32 HDR as an RRD diagnostic. Neither field changes an observation group, action space or training dataset schema.

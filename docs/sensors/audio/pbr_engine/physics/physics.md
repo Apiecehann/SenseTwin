@@ -2,6 +2,8 @@
 
 This file records the formulas compiled by `physics/`. The implementation remains authoritative for discretisation, truncation and branch conditions; each section names the module that owns it.
 
+Unless a section says otherwise, its explicit one-metre distance is the legacy/regression reference used for source-domain power and budget accounting. It is not an intermediate microphone signal. Listener evaluation applies the same source model directly at each true microphone pose: resolved modal surfaces retarget their complex Rayleigh gain, and direct or compact sources use source strength, instantaneous source-to-microphone \(1/r\) amplitude and \(r/c_0\) propagation delay. Any active listener uses `sdt_pbr_render_principled_impacts_quad_listener`: static microphones pass one fixed retargeted gain per mode with stride `0`, while moving microphones pass per-sample gain tracks with stride equal to the sample count. The legacy no-listener exports remain unchanged. The [listener contract](listener.md) owns the gain contract. The native export is implemented and has focused listener coverage; these formulas do not claim full-suite success.
+
 ## Modal oscillator
 
 A compiled mode is an oscillator with generalized coordinate \(q_m\), modal inertia \(M_m\) and generalized drive \(f_m\),
@@ -10,7 +12,7 @@ A compiled mode is an oscillator with generalized coordinate \(q_m\), modal iner
 M_m\ddot q_m+2M_m\gamma_m\dot q_m+M_m(\omega_m^2+\gamma_m^2)q_m=f_m,
 \]
 
-where \(\omega_m=2\pi f_m\) and \(\gamma_m=\ln 1000/T_{60,m}\). The bank stores the one-metre pressure gain \(g_m=g^R_m+jg^I_m\), in Pa/(m/s) for a translational coordinate and with corresponding units for other declared coordinates; `gain_rad` and `quadrature_gain` are its real and imaginary views. With velocity \(v_m=\dot q_m\) and exact acceleration \(a_m=\ddot q_m\), the renderer forms
+where \(\omega_m=2\pi f_m\) and \(\gamma_m=\ln 1000/T_{60,m}\). A bank stores a complex pressure gain \(g_m=g^R_m+jg^I_m\), in Pa/(m/s) for a translational coordinate and with corresponding units for other declared coordinates; `gain_rad` and `quadrature_gain` are its real and imaginary views. A stored gain evaluated at the conventional one-metre receiver is the legacy reference value; the resolved modal surface can instead be retargeted to a true microphone pose. With velocity \(v_m=\dot q_m\) and exact acceleration \(a_m=\ddot q_m\), the renderer forms
 
 \[
 p(t)=\sum_m\left(g^R_m v_m(t)+g^I_m\frac{a_m(t)}{\omega_m}\right).
@@ -28,7 +30,7 @@ with the corresponding velocity derivative. The held/loaded receiver derives bot
 a_m(t)=f_m(t)-2\gamma_m v_m(t)-(\omega_m^2+\gamma_m^2)q_m,
 \]
 
-and reads \(p=\sum_m(g^R_mv_m+g^I_ma_m/\omega_m)\); the state equation above is divided by \(M_m\) when evaluating acceleration. A backward difference of velocity is not an acceleration substitute; its high-frequency amplitude and phase error would enter both pressure channels and the held disk-patch pressure.
+and reads \(p=\sum_m(g^R_mv_m+g^I_ma_m/\omega_m)\); the state equation above is divided by \(M_m\) when evaluating acceleration. For spatial rendering, \(g_m\) is the complex gain retargeted to the current true microphone pose, per sample on the moving-listener path. A backward difference of velocity is not an acceleration substitute; its high-frequency amplitude and phase error would enter both pressure channels and the held disk-patch pressure.
 
 ## Plates and rails
 
@@ -78,13 +80,13 @@ a_H=\sqrt{\frac{4PR}{\pi E_rw}},
 
 with \(E_r=E_La_R/(1-\nu^2a_R)\), \(a_R=E_R/E_L\), preload \(P=mg/2\) of the member the line carries, and \(w\) the line length. The scene states \(k_l\) on the line port; a group binds two line ports with a `line_contact` junction, whose stiffness is the series of the two faces' and whose energy is \(k_l\,\Delta G\Delta^T\) with the line weight \(w/N\) per sampled channel.
 
-The slab's three rigid coordinates are the settlement and rocks the legacy trial space carried as its first Legendre functions; its bending coordinates are the plate element's, and the plate basis's nodal rim is the limit [the scene definitions](scene_definitions.md#rail-supported-plate) record. The impact front travels along L towards the rails, so its Mindlin shear reference uses \(G_{LT}\) alone rather than a geometric mean of unrelated planes; the same contact pulse is rendered once. There is no separate rail aperture or support-loss model: each member radiates through its own plate aperture and adds its own structural loss, and the lines add no damping of their own. Volume velocity is projected to the one-metre microphone by
+The slab's three rigid coordinates are the settlement and rocks the legacy trial space carried as its first Legendre functions; its bending coordinates are the plate element's, and the plate basis's nodal rim is the limit [the scene definitions](scene_definitions.md#rail-supported-plate) record. The impact front travels along L towards the rails, so its Mindlin shear reference uses \(G_{LT}\) alone rather than a geometric mean of unrelated planes; the same contact pulse is rendered once. There is no separate rail aperture or support-loss model: each member radiates through its own plate aperture and adds its own structural loss, and the lines add no damping of their own. Volume velocity is projected to the conventional one-metre reference by
 
 \[
 V_m=\int_S \phi_m(\mathbf{x})\,\frac{e^{-ik(r_m(\mathbf{x})-1)}}{r_m(\mathbf{x})}\,dS,
 \]
 
-and the modal pressure gain is \(g_m=\tfrac12\rho_0 f_m V_m\), the free-field half of the baffled form. The radiation resistance follows \(R_{\mathrm{rad},m}=4\pi\overline{|g_m|^2}/Z_0\), with \(\eta_{\mathrm{rad}}=R_{\mathrm{rad}}/\omega\); a thin panel's second side and its environment decide whether the mean is over the full sphere or over a half-space, as [the complex radiation contract](radiation.md) records.
+and the one-metre reference modal pressure gain is \(g_m=\tfrac12\rho_0 f_m V_m\), the free-field half of the baffled form. Listener evaluation uses the same surface integral with the microphone's actual distance and propagation phase, never this reference waveform. The radiation resistance follows \(R_{\mathrm{rad},m}=4\pi\overline{|g_m|^2}/Z_0\), with \(\eta_{\mathrm{rad}}=R_{\mathrm{rad}}/\omega\); a thin panel's second side and its environment decide whether the mean is over the full sphere or over a half-space, as [the complex radiation contract](radiation.md) records.
 
 ## Three-dimensional box frame
 
@@ -234,7 +236,7 @@ F=\max(F_{\mathrm{preload}},mg),
 
 and the renewal corner is \(v_s=\sqrt{gL}\), \(f_c=\min(8500, v_s/(2\pi\sqrt{r^2+(2a)^2}))\), with \(r\) the combined roughness. The summit slope is \(r/\sqrt{a^2+r^2}\).
 
-The slider and receiver conductances are \(G=Z_0A/Z_p\) with \(Z_p=8\rho hc_f\); the slider share is \(G_s/(1+G_s+G_r)\). A porous frame replaces the air bulk modulus by
+The slider and receiver conductances are \(G=Z_0A/Z_p\) with \(Z_p=8\rho hc_f\); the slider share is \(G_s/(1+G_s+G_r)\). In this mechanical mobility partition, “receiver” is the body receiving contact motion, not a microphone. A porous frame replaces the air bulk modulus by
 
 \[
 K_p=\left[\frac{\phi}{\rho_0c_0^2}+\frac{(1-\phi)3(1-2\nu)}{E}\right]^{-1},
@@ -256,7 +258,7 @@ F_{\max}=k_H\delta_{\max}^{3/2}.
 
 Series surface or shell compliance adds the energy term \(\tfrac12 C(k_H\delta^{3/2})^2\) and is solved by a monotone root finder. Above the indentation hardness \(H\), the plastic patch radius is \(a=\sqrt{F_{\max}/(\pi H)}\), the extra travel is \(a^2(H_{\mathrm{mean}}/H-1)/R\), and the restitution is scaled by \((H/H_{\mathrm{mean}})^{5/8}\).
 
-The compact dipole pressure at the fixed receiver distance `RECEIVER_DISTANCE_M = 1` m is assembled from the two body displaced-volume accelerations \(u_a,u_b\),
+The compact dipole pressure at the legacy reference distance `RECEIVER_DISTANCE_M = 1` m is assembled from the two body displaced-volume accelerations \(u_a,u_b\),
 
 \[
 p_{\mathrm{dip}}=\frac{\rho_0}{2c_0}\frac{3}{4\pi}(1-\phi_p)^2
@@ -271,11 +273,11 @@ I(\alpha)=\frac13e^{-0.3\alpha^2},
 
 which matches the leading quadrupole expansion \(1/3-\alpha^2/10\) as \(\alpha\to0\) and decays to the incoherent limit for large separation. A rolling sphere applies the long-wavelength aperture factor \(1+ka^2/(1+ka^2)\).
 
-The cross term is the coherence: at zero separation the two opposite displaced volumes cancel to \((u_a-u_b)^2/3\), and at large separation nothing interferes. The square root around the whole expression is a broadband pulse average, not a magnitude sum of two sources, because a Hertz contact pulse has no single frequency at which to carry a phase. The contact's other pressure channels are calibrated the same way: the pore puff of independent jets adds in power.
+The cross term is the coherence: at zero separation the two opposite displaced volumes cancel to \((u_a-u_b)^2/3\), and at large separation nothing interferes. The square root around the whole expression is a broadband pulse average, not a magnitude sum of two sources, because a Hertz contact pulse has no single frequency at which to carry a phase. The contact's other pressure channels are calibrated the same way: the pore puff of independent jets adds in power. For listener output, compact-source strength and source-to-microphone geometry determine \(1/r\) amplitude and \(r/c_0\) delay directly; the fixed one-metre formula is retained only as source-domain reference metadata.
 
 ## Volume radiators
 
-A free-field moving area \(A\) with acceleration \(a\) radiates at receiver distance \(r=\mathrm{RECEIVER\_DISTANCE\_M}=1\) m
+A free-field moving area \(A\) with acceleration \(a\) has the legacy reference pressure at receiver distance \(r=\mathrm{RECEIVER\_DISTANCE\_M}=1\) m
 
 \[
 p=\frac{\rho_0A}{4\pi r}a.
@@ -289,7 +291,7 @@ A compressed pad radiates from its perimeter with moving area \(A_m=(4/\pi^2)A\,
 c_f=c\sqrt{\frac{2\phi}{1+\phi}},\qquad c_s=c_f\sqrt{1-\phi},
 \]
 
-with vent band \(c_s/(2\pi h)\) to \(c_f/(2\pi h)\), vent time \(L/c_s\), and pressure \(\rho_0A/(2\pi m_{\mathrm{frame}}\,\mathrm{RECEIVER\_DISTANCE\_M})\). The early panel-front pressure per unit force carries the same receiver-distance denominator, so every compact pressure coefficient closes in SI without an implicit metre.
+with vent band \(c_s/(2\pi h)\) to \(c_f/(2\pi h)\), vent time \(L/c_s\), and pressure \(\rho_0A/(2\pi m_{\mathrm{frame}}\,\mathrm{RECEIVER\_DISTANCE\_M})\). The early panel-front pressure per unit force carries the same reference-distance denominator, so every compact reference coefficient closes in SI without an implicit metre. Listener pressure instead uses the true microphone distance in the same \(1/r\) geometry; no one-metre coefficient is converted into the listener waveform.
 
 ## Held receiver
 
@@ -352,6 +354,10 @@ r_{M_y}=-\sum_i N_i(x_i-c_x),
 \]
 
 These residuals expose an unmodelled external force, incorrect port association, unstable capture window or solver noise. They never rescale or redistribute measured loads. The formal desktop 562 Hz load-removal measurement remains pending.
+
+## Listener scope and status
+
+The approved stage-3 spatial listener is omnidirectional and free field. It adds no room reverb, occlusion or absorption. The online sensor's causal `64`-bin Log-Mel algorithm and observation shape are unchanged, `RobotSourceSlot` remains provenance-only and silent, and phase-free statistical sources keep their existing power-versus-coherence scheduler with required physical anchors. `golden_v9` remains the unchanged exact-float32 legacy baseline; the real desktop 562 Hz load-removal measurement remains pending by user decision. The native listener export is implemented with fixed-gain static and per-sample moving inputs and has focused listener coverage; this document does not claim full-suite success.
 
 ## Measurement normalization
 

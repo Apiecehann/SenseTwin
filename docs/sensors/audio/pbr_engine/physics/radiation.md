@@ -1,6 +1,6 @@
 # Complex radiation contract
 
-One-sentence responsibility: define the one complex radiation gain a modal bank carries, the apertures that produce it from a radiating surface, and how both compilers and the render kernels read it.
+One-sentence responsibility: define the retargetable complex radiation gain of a resolved modal surface, the apertures that produce it from a radiating surface, and how both compilers and the render kernels separate true listener pressure from the legacy one-metre reference.
 
 ```mermaid
 flowchart LR
@@ -11,14 +11,14 @@ flowchart LR
   C --> P[panel bodies<br/>g_i · √m_i]
   G --> B[ModalBank.radiation_gain]
   P --> B
-  B --> R[Re g · velocity + Im g · acceleration/omega]
+  B --> R[Re g · velocity + Im g · acceleration/omega<br/>listener or reference pressure]
   A --> W[far-field solid-angle mean of |g|²<br/>cross-component coherence retained]
   W --> D[R_rad = 4π·mean/Z0 → eta → RT60]
 ```
 
-## One complex value per mode
+## One retargetable complex value per mode
 
-`ModalBank.radiation_gain` is the one-metre pressure per unit modal velocity as a complex value. Its real part is the velocity-channel gain and its imaginary part the acceleration/omega channel:
+`ModalBank.radiation_gain` is a complex pressure per unit modal velocity. When evaluated at the conventional one-metre receiver it is the legacy reference gain; when evaluated at a true microphone pose it is the listener gain. Its real part is the velocity-channel gain and its imaginary part the acceleration/omega channel:
 
 \[
 p_m(t)=\operatorname{Re}(g_m)\,v_m(t)
@@ -27,9 +27,26 @@ p_m(t)=\operatorname{Re}(g_m)\,v_m(t)
 
 A real gain is the legacy velocity-only readout; it is not a special case in the kernel. A signed gain is valid: the sign belongs to the mode's radiation, not to the pickup. `ModalBank.gain_rad` and `quadrature_gain` are read-only real and imaginary views for old callers.
 
+### Listener projection versus one-metre reference
+
+For a microphone at world position \(\mathbf r_\ell\), the same aperture is evaluated with \(R_\ell(\mathbf x)=|\mathbf r_\ell-\mathbf x|\) and the absolute propagation factor \(e^{-jkR_\ell}/R_\ell\). The one-metre formula below factors out \(e^{-jk}/1\) to express a reference gain relative to that receiver. That normalization does not turn the reference into listener audio: microphone pressure is computed directly from the source surface at \(\mathbf r_\ell\), including per-sample retargeting when the microphone moves.
+
+```mermaid
+flowchart LR
+    SURFACE["resolved radiating surface<br/>mode shape + environment"] --> REF["1m reference gain<br/>source power · budget · regression"]
+    SURFACE --> POSE["true microphone pose<br/>static or sample-aligned"]
+    POSE --> DIRECT["direct complex listener gain<br/>absolute r and propagation phase"]
+    REF --> META["independent source-domain metadata"]
+    DIRECT --> PRESSURE["velocity + acceleration/omega<br/>listener pressure"]
+    SURFACE --> FAR["far-field solid-angle mean"]
+    FAR --> DAMP["radiation damping"]
+```
+
+Any active listener uses `sdt_pbr_render_principled_impacts_quad_listener`: static microphones pass one fixed retargeted complex gain per mode with stride `0`, and moving microphones pass per-sample gain tracks with stride equal to the sample count. The legacy no-listener exports remain unchanged. Radiation damping remains the far-field solid-angle mean in both cases, never the squared pressure at one listener. The native listener export is implemented and has focused listener coverage; this document does not claim full-suite success. The listener path is omnidirectional and free field, with no room reverb, occlusion or absorption; it leaves the online Log-Mel algorithm, `golden_v9` and silent `RobotSourceSlot` unchanged. The real desktop 562 Hz load-removal measurement remains pending.
+
 ## The aperture
 
-`physics/radiation.py` owns the aperture classes and is imported by both compilers, so the scattering surface is described once. A rectangular surface projects each mass-normalized mode shape to the one-metre microphone:
+`physics/radiation.py` owns the aperture classes and is imported by both compilers, so the scattering surface is described once. A rectangular surface projects each mass-normalized mode shape to the conventional one-metre reference receiver:
 
 \[
 g_i(\omega)=\frac{\rho_0\omega}{4\pi}\int_S \phi_i(\mathbf{x})\,
@@ -41,17 +58,17 @@ g_i(\omega)=\frac{\rho_0\omega}{4\pi}\int_S \phi_i(\mathbf{x})\,
 
 Here \(k=\omega/c_0\), and the prefactor is the full-space \(4\pi\) Green's function written as \(\rho_0\omega/(4\pi)=\rho_0f/2\). Every free-field aperture, wall Ritz gain and volume source uses this same scale; only an explicitly `blocked` side applies the half-space image. The integral is evaluated on an adaptive Gauss–Legendre grid whose order follows \(k\) times the surface span. The common 90-degree far-field phase is dropped, so a compact source stays in phase with the velocity readout; the propagation phase across the surface is what makes the gain complex. The integral replaces the scalar \(\sigma(ka)\) amplitude, so a mode whose net volume velocity cancels radiates far less than an independent-lobe estimate.
 
-The same integral over a curved surface describes a wall or a bowl. `physics/radiation.py` supplies the quadrature nodes of a cylinder's lateral surface and of a spherical cap, so a shell element only states its mode shapes and its receiver direction.
+The same integral over a curved surface describes a wall or a bowl. `physics/radiation.py` supplies the quadrature nodes of a cylinder's lateral surface and of a spherical cap, so a shell element only states its mode shapes and its reference receiver direction; listener evaluation retargets that resolved surface to the true microphone pose.
 
 The mode shape itself lives in `modal/shapes.py` (panel, beam, disk and one-dimensional cosine), `modal/shell.py` (cylinder and cap lobes) and the frame modules' axial, Hermite bending and twist fields. A graph element and the legacy compiler call the same aperture operator, so a radiating face has one radiation definition; `radiation.py` owns the integral and its quadrature.
 
-Which surface a mode radiates from is stated once in `physics/faces.py`: a face is a kind, a geometry, a one-metre receiver and the mode index on it, and it builds one aperture. The receiver conventions therefore live in the same place as the faces that use them — a wall is listened to broadside at mid-height, a cap off its axis, and a bench off its normal. `PlateAperture` measures the retarded distance from the receiver, so an off-axis face is a configuration of the same integral rather than a second aperture.
+Which surface a mode radiates from is stated once in `physics/faces.py`: a face is a kind, a geometry, a reference receiver and the mode index on it, and it builds one aperture. The reference receiver conventions live in the same place as the faces that use them — a wall is heard broadside at mid-height, a cap off its axis, and a bench off its normal. `PlateAperture` measures the retarded distance from a supplied receiver position, so a true microphone pose and an off-axis reference are configurations of the same integral rather than separate apertures.
 
 ## The second side and its environment
 
 A thin face is one surface with two sides. `physics/sided_kernel.py` names the second side — its thickness and the environment behind it — and the aperture integrates each side at its own retarded distance with its own weight:
 
-| environment | sides | power directions | one-metre pressure | compact limit |
+| environment | sides | power directions | one-metre reference pressure | compact limit |
 |---|---|---|---|---|
 | `free` | front \(+1\), back \(-1\) | full sphere | \(\tfrac12(g_f-g_b)\) | dipole, \(\propto k h\) |
 | `blocked(f)` | front \(1+f\), back \(-(1-f)\) | front half-space, doubled | front only | \(f=1\): the \(2\pi\) baffled value |
@@ -62,7 +79,7 @@ The weights are relative and the one free-field constant still multiplies the su
 
 The body compiler states an environment where the object's role fixes it. A closed box's panels state the cavity behind them, which is the one-sided value they already had. The table object states `free`: both faces of its top see open air, and its legs are support junctions rather than a baffle. That statement is not cosmetic. A 35 mm top at 233 Hz is a dipole in the compact limit, so it radiates about \(10^{-2}\) of the power the one-sided face claimed, and its 200–700 Hz share leaves the mix. A body's own contact face stays unstated: a contact patch covers part of the face, so the truth is a fraction between an image and open air, and no observation carries that fraction.
 
-The power that sets modal damping is the same aperture over far-field directions, not the receiving pressure squared. A free plate's one-metre pressure is its near field below a few tens of hertz, where the reactive dipole term is far larger than the radiated one, so both body and graph compilers form \(\overline{|g_m|^2}=(4\pi)^{-1}\int|\sum_i\phi_{im}g_i(\hat{\mathbf r},\omega_m)|^2d\Omega\) beyond the face's Rayleigh distance. Component gains are summed as phasors for each direction before taking the squared magnitude, preserving cross-component cancellation and interference. The receiver direction is never substituted for this mean. A `blocked` face averages over the half-space it radiates into with the corresponding solid-angle normalization; a live face without a back averages over the full sphere.
+The power that sets modal damping is the same aperture over far-field directions, not the receiving pressure squared. A free plate's one-metre reference pressure is its near field below a few tens of hertz, where the reactive dipole term is far larger than the radiated one, so both body and graph compilers form \(\overline{|g_m|^2}=(4\pi)^{-1}\int|\sum_i\phi_{im}g_i(\hat{\mathbf r},\omega_m)|^2d\Omega\) beyond the face's Rayleigh distance. Component gains are summed as phasors for each direction before taking the squared magnitude, preserving cross-component cancellation and interference. Neither the reference receiver direction nor a true microphone direction is substituted for this mean. A `blocked` face averages over the half-space it radiates into with the corresponding solid-angle normalization; a live face without a back averages over the full sphere.
 
 ## Body families
 
@@ -81,15 +98,15 @@ A family whose surface is not a panel still names its face: a block's bending mo
 
 ## One free-field scale for volume and contact sources
 
-The pad, porous layer, elastomer skin and pore breath are volume sources rather than modal faces, so they state their own moving area and force transfer. They use the same one-metre free-field \(4\pi\) scale as the aperture. The bending-front pressure keeps its first-lobe geometric integral, which is a reduced description of the same outgoing wave rather than an independent level calibration.
+The pad, porous layer, elastomer skin and pore breath are volume sources rather than modal faces, so they state their own moving area and force transfer. They use the same free-field \(4\pi\) radiation operator as the aperture. Their explicit one-metre coefficients are legacy reference/source-domain quantities; listener pressure uses source strength and the true source-to-microphone distance and delay directly. The bending-front pressure keeps its first-lobe geometric integral, which is a reduced description of the same outgoing wave rather than an independent level calibration.
 
-The solid angle is physical, not a per-path factor. \(4\pi\) is the full-space Green's function, the correct one for a free-standing surface; \(2\pi\) is the half-space form for a piston mounted in an infinite rigid baffle, which is exactly the `blocked` environment: the image doubles the front pressure. A free-field face therefore uses \(4\pi\), and its \(R_{\mathrm{rad}}\) is the power crossing the one-metre sphere of the same \(g\).
+The solid angle is physical, not a per-path factor. \(4\pi\) is the full-space Green's function, the correct one for a free-standing surface; \(2\pi\) is the half-space form for a piston mounted in an infinite rigid baffle, which is exactly the `blocked` environment: the image doubles the front pressure. A free-field face therefore uses \(4\pi\), and its \(R_{\mathrm{rad}}\) is the far-field power derived from the same directional gain. The one-metre sphere is only a convenient reference surface for source-domain accounting.
 
 The audit now tracks only removed second assumptions; the remaining free numbers are measured inputs or the one conversion. The direct, pore, skin and slide pressure fields are physical source amplitudes under the one scale, not fitted pressure gains.
 
 ## Phase-free statistical sources
 
-A pore jet, a fluid shear or bubble stream, a granular bed and a fracture cascade are not resolved surfaces. The engine does not solve the Navier-Stokes equations at the vortex scale, nor the contact equations at every grain or micro-crack, so refining one of these into individually sampled events would add detail without a defensible physical basis. They are modelled as phase-free statistical sources, exactly like a porous layer: their pressure is an amplitude at the same one-metre receiver, and independent events add in power.
+A pore jet, a fluid shear or bubble stream, a granular bed and a fracture cascade are not resolved surfaces. The engine does not solve the Navier-Stokes equations at the vortex scale, nor the contact equations at every grain or micro-crack, so refining one of these into individually sampled events would add detail without a defensible physical basis. They are modelled as phase-free statistical sources, exactly like a porous layer: their strength is a source-domain amplitude referenced to one metre for legacy accounting, and independent events add in power. Listener projection requires a declared physical anchor; the reference receiver is not that anchor. From the anchor and true microphone pose, listener pressure follows the same direct propagation geometry, while the power-versus-coherence scheduler remains unchanged.
 
 The fluid voice keeps its SDT bubble/flow spectral model and its `SHEAR_SOURCE_AMP`/`BUBBLE_SOURCE_AMP` source strengths. These are source amplitudes of that statistical model, not microphone gains and not a second radiation operator. The registry in `physics/assumption_audit.py` names the class and the reason for each member, so a later change can see what is statistical and why.
 
@@ -97,13 +114,13 @@ The fluid voice keeps its SDT bubble/flow spectral model and its `SHEAR_SOURCE_A
 
 An open cylinder and a spherical cap reuse the aperture integral on their own surface. A wall's ring family is \(\cos(n\theta)\) on the lateral surface and its longitudinal family adds the first axial half-wave; a cap carries the same two families over its curved area plus a breathing mode whose normal displacement is uniform.
 
-The one-metre receiver sits at a fixed direction in the element frame, which is the element's only directivity choice: a wall is listened to broadside at mid-height, and a cap is listened to off its axis. The offset is not cosmetic. Every \(\cos(n\theta)\) lobe integrates to exactly zero when the receiver lies on an axisymmetric body's axis, at any frequency, so an axial receiver would report that a bowl hardly radiates. Off the axis the same integral returns the mode's true multipole strength: very small in the compact limit, growing with \(k\) until the lobes radiate in their own right.
+The one-metre reference receiver sits at a fixed direction in the element frame, which is the element's reference directivity choice: a wall is heard broadside at mid-height, and a cap off its axis. A true microphone instead supplies its own world pose to the same resolved aperture. The reference offset is not cosmetic. Every \(\cos(n\theta)\) lobe integrates to exactly zero when a receiver lies on an axisymmetric body's axis, at any frequency, so an axial reference receiver would report that a bowl hardly radiates. Off the axis the same integral returns the mode's true multipole strength: very small in the compact limit, growing with \(k\) until the lobes radiate in their own right.
 
 ## Frame surfaces
 
 A `frame3d` aperture integrates the four lateral faces of each rectangular rail. The rigid cage projects its six rigid-body fields; the elastic cage projects the same axial, Hermite bending and twist fields used by its member matrices. The resulting complex coordinate gains are mass-normalized with the frame and summed by the assembler.
 
-In a framed box, rail and panel gains are added as phasors for each assembled mode before either the one-metre pressure or the radiation resistance is formed. The rail surface can therefore cancel or reinforce the panels, and the cavity contributes no separate source. The older planar `frame` element still has no aperture; this coherent rail radiation belongs to the opt-in `frame3d` path.
+In a framed box, rail and panel gains are added as phasors for each assembled mode before either listener pressure, the one-metre reference pressure or the radiation resistance is formed. The rail surface can therefore cancel or reinforce the panels, and the cavity contributes no separate source. The older planar `frame` element still has no aperture; this coherent rail radiation belongs to the opt-in `frame3d` path.
 
 ## The open mouth
 
@@ -130,7 +147,7 @@ R_{\mathrm{rad},m}=4\pi\,\overline{\lvert g_m\rvert^2}/Z_0,
 +\frac{R_{\mathrm{rad},m}}{2\pi f_m m_m},
 \]
 
-where the bar is the far-field solid-angle mean over the directions the assembly radiates into. Each direction sums all live component gains coherently before squaring; a live one-sided aperture is retargeted over the full sphere just like a two-sided face. Only a fixed aperture that cannot be retargeted keeps the documented receiving-value fallback. Mixed `blocked`/`free` assemblies have no single rigorous common acoustic domain; the reduced policy uses the first spectral component's declared direction set in component order, and a test pins that choice. The radiated share can never exceed the modal damping budget.
+where the bar is the far-field solid-angle mean over the directions the assembly radiates into. Each direction sums all live component gains coherently before squaring; a live one-sided aperture is retargeted over the full sphere just like a two-sided face. Only a fixed aperture that cannot be retargeted keeps the documented receiving-value fallback for source-domain damping; this fallback does not supply a one-metre waveform for conversion into listener audio. Mixed `blocked`/`free` assemblies have no single rigorous common acoustic domain; the reduced policy uses the first spectral component's declared direction set in component order, and a test pins that choice. The radiated share can never exceed the modal damping budget.
 
 A graph boundary constraint coordinate radiates through the same plate aperture as the bending coordinates. Its source is the complete static-condensed displacement field, not the one-dimensional boundary line: the interface lift carries the edge motion and the static correction carries the interior settlement it induces. The port evaluator and the aperture therefore read the same field. Only the mass matrix adds the modal inertia cross-term to that correction.
 
@@ -147,13 +164,13 @@ Every pressure that belongs to one source is added as a complex number. A magnit
 | An interface-coupling calibration | power | the slide plan's structural share |
 | A passivity bound | power | the enclosure's work budget, `render/rigid/mixin.py` |
 
-The sliding texture and the pore jet are random processes: a roughness patch and a pore exhaust have no phase to carry, so their contributions are calibrated as powers at the same one-metre reference. This independence belongs to the source scheduler for pore, fluid, granular and fracture processes: independent random-event processes may use independent phase expectations and add expected powers. Tracks driven by one shared event retain its common phase and add coherently. Per-sample RSS or `tanh` of a direct waveform sum is not the independence rule. A passivity bound is also phase-free by construction. Every other sum in the plan compilers is complex.
+The sliding texture and the pore jet are random processes: a roughness patch and a pore exhaust have no phase to carry, so their source-domain contributions are calibrated as powers at the same one-metre reference. Listener projection starts from each source's physical anchor, not that reference receiver. This independence belongs to the source scheduler for pore, fluid, granular and fracture processes: independent random-event processes may use independent phase expectations and add expected powers. Tracks driven by one shared event retain its common phase and add coherently. Per-sample RSS or `tanh` of a direct waveform sum is not the independence rule. A passivity bound is also phase-free by construction. Every other sum in the plan compilers is complex.
 
 A sealed cavity is not a source at all. Its air moves with the walls that enclose it, those walls carry the apertures, and the cavity already entered their modal mass and stiffness; a volume source for the air would emit the panels' own motion a second time. What the enclosure needs is the bound, not a source: the whole closed surface may not emit more than the strike's kinetic work, and `CompiledImpactPlan.enclosure_work_j` carries that credit per event. A scene states it by enclosing air at all — one element with a `cavity` environment — so the plan asks the compiled bank instead of recognising a body by name.
 
-### The slide share uses the receiver's own aperture
+### The slide share uses the receiving body's own aperture
 
-The guided slide's structural share still comes from the contact mobility partition, not from a radiation model. The edge and rolling pressure, however, now uses the receiver bank's own aperture efficiency: each mode contributes \(R_{\mathrm{rad}}/(R_{\mathrm{rad}}+R_{\mathrm{struct}})\) from its complex gain and its structural loss, band-weighted around the contact corner. The old area-efficiency estimate (`panel_radiation`) is gone; the slide events, joint mount, joint mechanism, granular bed, patch and captive paths all read the same aperture efficiency.
+Here “receiver” means the mechanical body receiving contact motion, not a microphone. The guided slide's structural share still comes from the contact mobility partition, not from a radiation model. The edge and rolling pressure, however, now uses that body's own aperture efficiency: each mode contributes \(R_{\mathrm{rad}}/(R_{\mathrm{rad}}+R_{\mathrm{struct}})\) from its complex gain and its structural loss, band-weighted around the contact corner. The old area-efficiency estimate (`panel_radiation`) is gone; the slide events, joint mount, joint mechanism, granular bed, patch and captive paths all read the same aperture efficiency.
 
 This does not replace the structural share with a damping ratio. The share answers how much interface work reaches the face at all; the efficiency answers how much of that face's stored energy leaves as sound. The two are different quantities, and the plan keeps both.
 
@@ -205,10 +222,10 @@ The legacy compiler's mode labels resolve through `physics/body/families.py`; ev
 
 - **Unstated environment.** A face with no stated back is the one-sided free field, which is the earlier four-pi value. The tabletop is the one face whose role fixes it, and it states `free` with open air on both sides. A body's own contact face stays unstated, and the one-sided value is then a cap on what the model can say: the truth is a fraction between an image and open air, which the observation does not carry.
 - **Reduced block and sphere faces.** A block's continuum branch uses a representative cosine on one face and a pure torsion is silent; the sphere uses its axisymmetric harmonic. These are reduced surfaces of the same integral, not a statistical magnitude, and a future basis refinement changes the shape, not the radiation rule.
-- **Near-field receiver.** The one-metre pressure is the near field of a compact face below a few tens of hertz, which is the pressure the engine renders but not the power it radiates; the damping is therefore read from the far-field mean.
-- **Quadrature resolution.** The solid-angle mean uses four Gauss nodes in \(\cos\theta\) and eight azimuthal samples, exact for a monopole and a dipole. A large face whose far field is a narrow beam is a first-order estimate, and raising the resolution changes the damping, not the pressure.
-- **Compact assembly.** The apertures share the local one-metre microphone convention. Each face states its own position and normal, so a framed box measures retarded phase from each panel and rail surface in the box frame; a different external listening geometry still needs a corresponding scene pose.
-- **Even modes.** A symmetric panel's antisymmetric mode has zero net volume velocity, so its aperture integral is exactly zero at every frequency on the panel axis. That is the intended physical result, not a missing mode: the mode radiates as a multipole that does not reach the on-axis microphone.
+- **Near-field reference or listener.** The one-metre reference is the near field of a compact face below a few tens of hertz, and a nearby true microphone can also be in that near field. Neither receiving pressure is the radiated power; damping is therefore read from the far-field mean.
+- **Quadrature resolution.** The solid-angle mean uses four Gauss nodes in \(\cos\theta\) and eight azimuthal samples, exact for a monopole and a dipole. A large face whose far field is a narrow beam is a first-order estimate, and raising the resolution changes the damping, not the receiving pressure.
+- **Compact assembly.** The reference apertures share the local one-metre convention. Each face states its own position and normal, so a framed box measures retarded phase from each panel and rail surface in the box frame. Listener evaluation uses those same resolved faces at true microphone world poses; it does not reposition a reference microphone or derive a listener waveform from the one-metre render.
+- **Even modes.** A symmetric panel's antisymmetric mode has zero net volume velocity, so its aperture integral is exactly zero at every frequency on the panel axis. That is the intended physical result, not a missing mode: the mode radiates as a multipole that does not reach an on-axis receiver.
 - **Degenerate modes.** A repeated eigenvalue leaves the mode basis inside the subspace non-unique, so the per-mode complex gain can rotate within it. The total radiated power is the stable quantity; a symmetric assembly must not assume a unique per-mode phase.
 - **Signed gains.** The native kernel accepts a negative real or imaginary gain. The old non-negative validation was a velocity-only convention, not a physical constraint.
 - **A face without a bank.** The pluck's mount and base are non-resonant faces with no modal bank, so their level comes from the interface-coupling estimate and the aperture supplies only the phase. A synthetic click built directly in a render kernel (`_seated_face`) has neither a bank nor an aperture and stays an energy-consistent monopole.

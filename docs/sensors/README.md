@@ -10,11 +10,13 @@ flowchart TB
   STUDY["sensor concern file — roles"] --> ROLE["views — observe / record, panel order"]
   REG --> CAM["vision — kind: camera"]
   REG --> PAD["tactile — kind: tactile, kind: contact"]
-  REG --> AUD["audio — kind: audio"]
+  REG --> AUD["audio — kind: audio<br/>bind · pos · rot · multiple instances"]
+  AUD --> WAVE["causal Log-Mel patch + contact/listener telemetry"]
+  SIM["runtime bound-frame transforms"] --> MPOSE["true world microphone poses"]
+  MPOSE --> WAVE
   CAM --> RGBD["RGB-D frame, pose, acquisition time"]
   RGBD --> GEO["geometry — unproject, fuse, voxels, FPS"]
   PAD --> TAC["TactileFrame + simulation-only diagnostics"]
-  AUD --> WAVE["causal Log-Mel patch + contact driver"]
   RGBD --> OBS["observations and recorded views"]
   GEO --> OBS
   TAC --> OBS
@@ -34,7 +36,9 @@ flowchart TB
 
 ## Contracts
 
-**A sensor is a statement, not an inheritance.** An entry names a kind, a name and the fields its kind declares; a field belonging to another kind is refused by name. Nothing in the tier is a calibration a task inherits — the two camera mounts, both tactile pads and the audio policy are measured data in a shipped preset, a sheet or `assets/` — so resizing a pad or moving a camera is an edit to a statement rather than to code.
+**A sensor is a statement, not an inheritance.** An entry names a kind, a name and the fields its kind declares; a field belonging to another kind is refused by name. Nothing in the tier is a calibration a task inherits — the two camera mounts, both tactile pads and the audio policy are measured data in a shipped preset, a sheet or `assets/` — so resizing a pad or moving a camera is an edit to a statement rather than to code. The approved stage-3 audio extension keeps `kind: audio` and adds `bind`, `pos` and `rot`; multiple named instances represent multiple microphones, not a new kind.
+
+**The audio tier publishes listener telemetry as well as the online patch.** The runtime records true world microphone poses. Offline PBR receives `MicrophoneSpec`, `MicrophonePose` and `MicrophoneFrame` through `CausalSceneObservation` and returns `(n_mics, n_samples)` from `render_spatial_48k`. The [audio tier](audio/README.md) owns entry resolution and recording; [core](audio/pbr_engine/core/microphone.md) owns the observation contract and [render](audio/pbr_engine/render/README.md) owns direct listener evaluation. The online Log-Mel algorithm is unchanged.
 
 **A kind answers three questions.** What an entry of it becomes in a scene, which field of the scene carries it, and what a per-step read of it is when a recording stores a view of it. A kind added later answers those three itself instead of being branched on in the runner — including kinds a study cannot decline, which declare no roles and are therefore always built (`kind: contact` is one, because the controller reads its forces).
 
@@ -57,8 +61,9 @@ The acoustic engine inside `audio/pbr_engine` is organized into six domains whos
 - [Vision tier](vision/README.md) — mounts, lenses, renderers, RGB-D products.
 - [Geometry tier](geometry/README.md) — depth to point cloud, voxels, FPS, exports.
 - [Tactile tier](tactile/README.md) — pads, gel, optical render, `TactileFrame`, contact forces.
-- [Audio tier](audio/README.md) — contact telemetry to `48 kHz` observation and driver export.
+- [Audio tier](audio/README.md) — causal Log-Mel, placed microphones and offline `48 kHz` listener pressure.
 - [Acoustic engine](audio/pbr_engine/README.md) — the physical synthesis behind the audio tier.
+  - [Microphone observation](audio/pbr_engine/core/microphone.md) · [Listener evaluation](audio/pbr_engine/physics/listener.md)
 
 ## Extending
 

@@ -2,6 +2,26 @@
 
 This file records the formulas used by `render/` when it turns compiled plans and observations into pressure. The renderer is a synthesis layer: it does not re-derive contact laws, but it does apply radiation, gating and reduced-mass transfer. Code is authoritative for every discrete filter and branch.
 
+## Direct listener pressure
+
+For microphone \(k\), resolved modal pressure is calculated at that microphone's true world pose:
+
+\[
+p_k[n]=\sum_m\left(\operatorname{Re}g_{m,k}[n]\,v_m[n]
++\operatorname{Im}g_{m,k}[n]\,a_m[n]/\omega_m\right).
+\]
+
+For a moving microphone, \(g_{m,k}[n]\) is the complex Rayleigh projection recomputed from the resolved surface and the microphone pose at sample \(n\). A static microphone uses one fixed retargeted gain per mode. Both cases call `sdt_pbr_render_principled_impacts_quad_listener`: static gains use stride `0`, and moving gain tracks use stride equal to the sample count. The export directly produces listener pressure; the legacy no-listener impact exports remain unchanged.
+
+A direct or compact source is evaluated from its source strength and instantaneous source-to-microphone geometry:
+
+\[
+p_k(t)=\frac{A(t-r_k/c_0)}{r_k},\qquad
+r_k(t)=\lVert\mathbf r_k(t)-\mathbf x_s(t)\rVert .
+\]
+
+The one-metre reference is an independent source-domain power-budget and regression quantity. It is never formed as an intermediate waveform and then scaled or delayed into \(p_k\). Spatial rendering carries listener audio alongside independent radiated-power/budget metadata. Final limiting uses each microphone channel's own energy and input credit, with source-to-microphone geometry correction where required, before the same gain, finite-check and PCM limiter are applied to every channel.
+
 ## Modal pressure
 
 For a compiled bank the pressure is the modal superposition
@@ -11,8 +31,8 @@ p[n]=\sum_m\left(\operatorname{Re}g_m\,v_m[n]
 +\operatorname{Im}g_m\,a_m[n]/\omega_m\right),
 \]
 
-where \(v_m[n]\) is the modal velocity, \(a_m[n]\) the modal acceleration and
-\(g_m\) the complex one-metre radiation gain. On the native pole state
+where \(v_m[n]\) is the modal velocity, \(a_m[n]\) the modal acceleration
+and \(g_{m,k}[n]\) the complex radiation gain at microphone \(k\). On the native pole state
 \(z=re+j\,im\) the two channels are \(v=re-q\,im\) and
 \(a/\omega=-2q\,re-(1-q^2)im\) with \(q=\gamma/\omega\), so a real \(g_m\) is
 the legacy velocity-only readout and a complex \(g_m\) carries the coherent
@@ -74,7 +94,7 @@ Only after this sum does the shared public group/assembly/timeline finalizer run
 \mathrm{credited\_work\_j}=\frac{\sum_iP_i}{f_s}+\sum_jE_j,
 \]
 
-converts the radiated pressure samples to joules with \(4\pi\sum p^2/(Z_0f_s)\), applies `GLOBAL_MIC_GAIN`, converts to float32, rejects non-finite values and clips absolute normalized PCM to one. Both the direct public `group_impact` entry and the timeline path execute this same budget → gain → float32 → finite → clip sequence. The group switch transfers no modal state between intervals; complete-clip summing is what keeps the old tail audible.
+converts the independent one-metre reference pressure samples to joules with \(4\pi\sum p_{1m}^2/(Z_0f_s)\), applies `GLOBAL_MIC_GAIN`, converts to float32, rejects non-finite values and clips absolute normalized PCM to one. Listener channels are calculated directly at their microphone poses and finalized from their own energy and input credit; no reference waveform or coefficient is converted into listener audio. The group switch transfers no modal state between intervals; complete-clip summing is what keeps the old tail audible.
 
 ## Rigid contact pulse
 
@@ -110,7 +130,7 @@ A moving piston face of area \(A\) radiates as a compact free-field source,
 p(t)=\frac{\rho_0 A}{4\pi r}a(t),
 \]
 
-with \(r=1\) m in the engine. The face acceleration is obtained from the observed travel speed through a first-order mechanical dashpot with resistance \(R=\sqrt{mk}+c_d\),
+with \(r=1\) m for the legacy source-domain reference and the true source-to-microphone distance for listener pressure. The face acceleration is obtained from the observed travel speed through a first-order mechanical dashpot with resistance \(R=\sqrt{mk}+c_d\),
 
 \[
 a[n]=\alpha a[n-1]+(1-\alpha)f_s\left(v[n]-v[n-1]\right),
@@ -288,7 +308,7 @@ Film drainage detaches Rayleigh–Plateau drops of radius \(r_d=1.89r_t\) from a
 
 The diffuse bed is band-limited to \(120\) Hz and to \(650\) or \(850\) Hz scaled by \(\sqrt{2m}\), where \(m=1/(1+Oh)\) is the mobility. Slosh coupling is \(\sqrt{1-\mathrm{cup\_mix}+\mathrm{cup\_mix}\,w^2}\), and an object drop is attenuated by \(e^{-\pi d/R}\).
 
-The shear and bubble voices are phase-free statistical sources. The SDT flow and bubble stream carries the spectrum, and `SHEAR_SOURCE_AMP`/`BUBBLE_SOURCE_AMP` set its source strength; they are not per-voice microphone gains. The engine does not resolve individual vortices or bubbles, so their pressure is a statistical amplitude at the same one-metre receiver, in the same class as a porous layer. The source scheduler assigns independent phases only to independently scheduled random-event processes and combines their expected powers; tracks sharing an event keep its phase and combine coherently. Independently owned granular processes use a phase-free power envelope: their squared pressures add and the dominant instantaneous track supplies the sign, so a single realization preserves the summed track energy without coherent cancellation. Additive `grain_axis` remains the default ordering, and neither waveform addition nor per-sample RSS establishes statistical independence.
+The shear and bubble voices are phase-free statistical sources. The SDT flow and bubble stream carries the spectrum, and `SHEAR_SOURCE_AMP`/`BUBBLE_SOURCE_AMP` set its source strength; they are not per-voice microphone gains. The engine does not resolve individual vortices or bubbles, so their source-domain amplitude uses the one-metre reference for budget and regression, in the same class as a porous layer. Listener projection instead starts from a required physical anchor and the true microphone pose. The source scheduler assigns independent phases only to independently scheduled random-event processes and combines their expected powers; tracks sharing an event keep its phase and combine coherently. Independently owned granular processes use a phase-free power envelope: their squared pressures add and the dominant instantaneous track supplies the sign, so a single realization preserves the summed track energy without coherent cancellation. Additive `grain_axis` remains the default ordering, and neither waveform addition nor per-sample RSS establishes statistical independence.
 
 ## Soft deformation and fracture
 

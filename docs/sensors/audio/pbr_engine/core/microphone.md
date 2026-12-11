@@ -1,0 +1,32 @@
+# Microphone observation contract
+
+One-sentence responsibility: define how resolved audio entries and runtime world poses become the microphone specifications, poses and sample frames carried by `CausalSceneObservation`.
+
+The existing `kind: audio` gains placement through `bind`, `pos` and `rot`, and a task may declare multiple named instances. A binding names the frame the microphone follows; `pos` and `rot` place it relative to that frame. A world binding is fixed. The audio tier resolves each entry independently and preserves declaration order as the microphone order in every frame.
+
+```mermaid
+flowchart LR
+    CFG["kind: audio instances<br/>bind · pos · rot"] --> RESOLVE["audio tier<br/>entry resolution"]
+    RESOLVE --> SPEC["MicrophoneSpec<br/>stable identity and resolved configuration"]
+    SIM["runtime body/world transforms"] --> POSE["MicrophonePose<br/>true world pose at a stated time"]
+    SPEC --> OBS["CausalSceneObservation"]
+    POSE --> OBS
+    OBS --> FRAME["MicrophoneFrame<br/>ordered per-microphone sample clip"]
+    FRAME --> RENDER["render_spatial_48k<br/>n_mics × n_samples"]
+```
+
+## Contracts
+
+- `MicrophoneSpec` is the resolved listening identity and configuration. It belongs to the sensor entry, not to a rendered buffer, so one specification can be followed by many poses and frames.
+- `MicrophonePose` records the microphone's actual world position and orientation at an explicit time. It is sampled from the bound frame's runtime transform, composed with the entry placement; it is not a rest-pose offset or a pose inferred from rendered audio.
+- `MicrophoneFrame` is the time-aligned clip associated with a set of poses. Every frame has the same microphone count and order as its specifications, and each channel covers the same sample interval.
+- The offline PBR producer reads these three roles through `CausalSceneObservation`; physics and render do not resolve task entries or reach back into simulation for a pose.
+- Microphones are omnidirectional. Orientation is recorded as part of the true pose but creates no directivity response.
+- A moving microphone requires a sample-aligned world pose track. The runtime's recorded true world poses are the source of that track; render does not infer listener motion from source motion or rendered audio.
+- Missing, non-finite or time-inconsistent listener geometry is rejected rather than replaced with a default one-metre receiver.
+
+## Boundaries
+
+These contracts extend the offline acoustic observation only. The online sensor keeps its existing causal `64`-bin Log-Mel algorithm and observation shape. Microphone placement does not add room reverb, occlusion or absorption, and it does not change `RobotSourceSlot`, which remains provenance-only and silent.
+
+The [listener rendering contract](../physics/listener.md) owns static and moving evaluation. The [render contract](../render/README.md) owns the output shape, propagation and pressure finalization.

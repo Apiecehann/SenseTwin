@@ -1,8 +1,8 @@
 # Contact groups
 
-One-sentence responsibility: turn an authored N-object contact timeline into assembled groups, route events at half-open interval boundaries, and define the static pre-resolution and group-switch limits.
+One-sentence responsibility: turn an authored N-object contact timeline into assembled groups, route events at half-open interval boundaries, and define the static pre-resolution and group-switch limits for listener pressure with independent one-metre source accounting.
 
-`group_impact` handles any number of authored objects. Each connected component of sustained contacts becomes one assembly compiled by `compile_assembly`, so every bank contract still applies: silence is an answer, a negative eigenvalue is an error, and radiated power cannot exceed credited input. `assembly_impact` is the single-object, no-sustained-contact special case and has no direct radiation term. Sustained-contact groups require complete measured support-port loads; missing evidence rejects compilation. Analytic statics is removed, and telemetry without sustained-contact evidence stays on the two-body path. The formal desktop 562 Hz load-removal measurement remains pending.
+`group_impact` handles any number of authored objects. Each connected component of sustained contacts becomes one assembly compiled by `compile_assembly`, so every bank contract still applies: silence is an answer, a negative eigenvalue is an error, and source-domain radiated power cannot exceed credited input. `assembly_impact` is the single-object, no-sustained-contact special case and has no direct radiation term. Sustained-contact groups require complete measured support-port loads; missing evidence rejects compilation. Analytic statics is removed, and telemetry without sustained-contact evidence stays on the two-body path. The formal desktop 562 Hz load-removal measurement remains pending.
 
 <a id="automatic-production-contact-model-approved-planned"></a>
 
@@ -66,6 +66,8 @@ Manual declarations are reserved for hardcoded glue, weld and bolt joints. They 
 
 Every event-time `GroupObject` frame uses the body-pose sample from that event's own control-step end state. Poses are not interpolated across events and are not treated as continuous time-varying modes. Hold intervals still define the group timeline, while pose and contact identity select the compiled state. These end poses are separate from the pre-step pose association carried by solved contact evidence.
 
+Manual `group_impact` ignores `group_object_frames`. Moving member poses at event time therefore require `group_auto_measured=True`, the exact event frames and coherent measured preloads; supplying frames to the manual path does not enable moving event geometry. This restriction concerns group-member poses, not the independent microphone pose tracks used by moving-listener evaluation.
+
 An automatic event with sustained contacts requires coherent measured preload windows. Each window contains complete consecutive control-step captures for the same world and contact state and ends no later than the event. Object-object and external-support loads in one window share that capture interval and frame convention. Window summaries integrate instantaneous solved wrenches over their actual control durations; no individual sample is treated as an impulse over the whole control step. Consecutive captures satisfy `after.time_s == before.time_s + after.duration_s`, using the following capture's duration so variable-duration windows remain valid. Window publication is atomic: all required rows and their provenance become visible together, and a partial window is never emitted. Missing captures, mixed windows, incomplete coverage, a changing active set or unsupported contacts reject the whole event window. A `capture_sequence` jump between otherwise consecutive control steps represents solver substeps and is not a capture gap; a `sample_index` or control-time discontinuity is.
 
 Group compilation uses measured loads directly. Internal member-member Newton preloads are used only to linearize junction stiffness; they are internal forces and are never summed as external reactions. Only external-support reactions enter group equilibrium, compared there with member weights and declared boundary loads. No mode falls back to analytic statics or redistributes, rescales or rebalances Newton loads. Provenance, coverage and external-reaction force/moment residuals remain diagnostics only.
@@ -74,7 +76,7 @@ Group compilation uses measured loads directly. Internal member-member Newton pr
 
 Diagnostics report mapped and ignored shapes, unmapped or ambiguous contacts, unsupported mechanisms, candidate/sustained/released transitions, canonical-pair aggregation, manual duplicates and conflicts, telemetry replacement, missing captures, incomplete preload coverage and equilibrium residuals. A diagnostic explains a decision; it does not authorize a fallback.
 
-The authored path keeps its line and ring junction support. Those capabilities do not extend automatic mode; neither path has an analytic preload fallback. The automatic contract adds no dynamic robot reaction model, soft/VBD contact adaptation, continuous pose stream or transient-to-static conversion. Automatic acquisition and application are validated with synthetic CPU coverage and a real RTX 5070 run through production wiring, CUDA Graph capture, artifact save/load, offline mapping, measured-support/preload application and group rendering. The [GPU runtime acceptance record](../regression.md#gpu-automatic-contact-runtime-acceptance) states the scope and results. The formal desktop 562 Hz load-removal measurement remains pending.
+The authored path keeps its line and ring junction support. Those capabilities do not extend automatic mode; neither path has an analytic preload fallback. The automatic contact contract adds no dynamic robot reaction model, soft/VBD contact adaptation, continuous contact-pose stream or transient-to-static conversion. This does not restrict the separate sample-aligned microphone pose tracks used by moving-listener evaluation. Automatic acquisition and application are validated with synthetic CPU coverage and a real RTX 5070 run through production wiring, CUDA Graph capture, artifact save/load, offline mapping, measured-support/preload application and group rendering. The [GPU runtime acceptance record](../regression.md#gpu-automatic-contact-runtime-acceptance) states the scope and results. The formal desktop 562 Hz load-removal measurement remains pending.
 
 ```mermaid
 flowchart LR
@@ -107,13 +109,14 @@ flowchart LR
     subgraph RUN["Compile and route"]
         BANK["compile_assembly<br/>state-keyed cache · immutable port_rows"]
         ROUTE["event → interval group + port or port pair"]
-        PLAN["group plan<br/>one full-clip render per group"]
+        PLAN["group plan<br/>source-domain budget metadata"]
         COMP --> BANK --> PLAN
         STRIKE --> ROUTE --> PLAN
     end
-    DIRECT["direct radiation<br/>once per clip · independent of bank silence"] --> OUT
-    OUT["sum all group clips<br/>then one pressure budget"]
+    DIRECT["direct source data<br/>once per clip · independent of bank silence"] --> OUT
+    OUT["sum group contributions<br/>direct listener pressure + independent 1m budget metadata"]
     PLAN --> OUT
+    OBS["microphone specs · true poses"] --> OUT
 ```
 
 ## A group is one contact set, assembled whole
@@ -122,7 +125,7 @@ The sustained records of one interval form an undirected graph on the objects th
 
 Every member contributes the elements of its own scene. Composition rewrites each element and port reference into the group's namespace — object, then element, then port. A group's identity is the escaped join of all its member ids, so an id containing a separator cannot alias a different component. Duplicate object ids, repeated `contact_ports`, self-referential contacts, undeclared ports and contacts on ports the scene has not opened for binding are rejected, never resolved by nearest match.
 
-A scene states its support ports in its own frame: the places where another object may meet it. Port position, normal and direction remain local object coordinates for modal sampling, boundary recognition and pickup construction. A stated pose derives separate group-frame port coordinates for contact checks and boundary-load placement; it never rewrites the local modal geometry. Authored point or area holds must have coincident endpoint positions in the group frame, and the record's contact normal must be collinear with both group-frame face normals. The authored face normals need not use opposite signs, because existing support-port conventions differ. Radiating face position and normal are placed in the same group frame, while the receiver remains the fixed group/global microphone position. The telemetry adapter retains its historical abstract port pairing through an explicit compatibility switch, because those observations do not state relative placement; that exception does not apply to authored group timelines. A single object with no contact is the degenerate group and is what `assembly_impact` renders without direct radiation.
+A scene states its support ports in its own frame: the places where another object may meet it. Port position, normal and direction remain local object coordinates for modal sampling, boundary recognition and pickup construction. A stated pose derives separate group-frame port coordinates for contact checks and boundary-load placement; it never rewrites the local modal geometry. Authored point or area holds must have coincident endpoint positions in the group frame, and the record's contact normal must be collinear with both group-frame face normals. The authored face normals need not use opposite signs, because existing support-port conventions differ. Radiating face position and normal are placed in the group frame, while listener evaluation uses the true world pose of each microphone; the legacy one-metre reference remains an independent source-domain quantity. The telemetry adapter retains its historical abstract port pairing through an explicit compatibility switch, because those observations do not state relative placement; that exception does not apply to authored group timelines. A single object with no contact is the degenerate group and is what `assembly_impact` renders without direct radiation.
 
 Each strike derives its collision law from the two endpoint ports: element materials and dimensions, the `GroupObject` mass, contact curvature and static flag. These are event-specific inputs, not a shape inferred from an object name. If the endpoint model cannot support a required capability, the group path raises an explicit unsupported-capability error. Missing curvature or contact geometry is not replaced by a guessed shape or size.
 
@@ -182,7 +185,7 @@ The formal desktop 562 Hz load-removal measurement remains pending and is explic
 
 A port row is one-ended: it answers a force on one face with that face's motion. Inside a group both ends of a contact are members, so a strike between them drives the pair with the difference of the two rows — the relative motion at the contact — and each row keeps the sign its own face normal gives it. Driving only one side would drop the reaction and load the group with a one-sided force.
 
-A strike whose two ports belong to different groups is the other case: each side is driven in its own group with its own sign, and both pressures come from the same event, so they stay coherent at the receiver. A record that names one port only has no internal pair, and the group path rejects it for an internal strike rather than inventing the far end. The legacy single-ended path keeps today's behaviour for as long as it exists.
+A strike whose two ports belong to different groups is the other case: each side is driven in its own group with its own sign, and both pressures come from the same event, so they stay coherent at each true microphone pose. Coherence is preserved per listener; it does not imply a fixed shared receiver or a one-metre intermediate waveform. A record that names one port only has no internal pair, and the group path rejects it for an internal strike rather than inventing the far end. The legacy single-ended path keeps today's behaviour for as long as it exists.
 
 ## Hold boundaries define half-open intervals
 
@@ -209,7 +212,9 @@ flowchart LR
 - Incomplete support-port coverage is rejected rather than synthesized analytically. Missing evidence is always an error for sustained-contact groups. Resultant force/moment residuals remain visible diagnostics and do not alter the measured loads; telemetry without sustained-contact evidence uses the two-body path.
 - A group with no audio-band mode is silent and legal, which is the empty-bank contract. That silence suppresses only the group's modal pressure; direct radiation from its events still renders. A group that was never built is an error.
 - A `measurement` record has no port identity, so a group rejects it. A summary-free strike is legal when both endpoint identities are present and its energy comes from `DiscreteStrikeEvent`.
-- Every public group/assembly/timeline path shares the finalizer after all full-clip renders are summed: full-space budget `radiated ≤ input`, microphone gain, float32 conversion, finite-value rejection and absolute normalized PCM clipping to one.
+- Every public group/assembly/timeline path keeps the full-space `radiated ≤ input` budget as independent one-metre source-domain metadata. Listener pressure is calculated directly at true microphone poses and finalized per channel from its own energy/credit check, then shared microphone gain, float32 conversion, finite-value rejection and absolute normalized PCM clipping to one. No one-metre waveform is converted into listener audio.
+- Any active listener uses `sdt_pbr_render_principled_impacts_quad_listener`: static microphones pass fixed retargeted gains with stride `0`, and moving microphones pass per-sample gain tracks with stride equal to the sample count. The legacy no-listener exports remain unchanged. The native export is implemented and has focused listener coverage; this document does not claim full-suite success.
+- Listener scope is omnidirectional and free field, with no room reverb, occlusion or absorption. The online Log-Mel algorithm is unchanged, `golden_v9` is not re-recorded, `RobotSourceSlot` remains silent, and statistical sources retain their power/coherence scheduler with required physical anchors. The real desktop 562 Hz load-removal measurement remains pending.
 - The group switch is an explicit approximation: no state crosses between old and new groups, but both complete clips are summed, so the old tail remains audible.
 
 ## Relation to the single-object assembly

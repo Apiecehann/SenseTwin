@@ -8,7 +8,7 @@ flowchart LR
     SHAPES[shapes] --> ALL
     FLOW[flow] --> PHYS[physics stages]
     FLOW --> REND[render stages]
-    OBS[observation] --> PHYS
+    OBS["observation<br/>contacts + microphone specs · poses · frames"] --> PHYS
     OBS --> REND
     REND --> CHECK[validate group and robot slots]
     REC[contact_record] --> OBS
@@ -28,7 +28,7 @@ flowchart LR
 | `constants.py` | Sample rate, air properties, gravity and the RT60 amplitude ratio. |
 | `shapes.py` | Body shape and support-boundary vocabulary. |
 | `flow.py` | `StageFinished`, the signal a staged computation raises to return its result. |
-| `observation.py` | `CausalSceneObservation`, the boundary payload physics and render read: authored objects and their contact timeline, required measured evidence for sustained-contact groups, optional assembly spec, and a provenance-only robot source slot. `DiscreteStrikeEvent` is one strike and the contact it caused; its measured-load, load-interval and port fields are views of that contact record. |
+| `observation.py` | `CausalSceneObservation`, the boundary payload physics and render read: authored objects and their contact timeline, required measured evidence for sustained-contact groups, optional assembly spec, `MicrophoneSpec`/`MicrophonePose`/`MicrophoneFrame`, and a provenance-only robot source slot. `DiscreteStrikeEvent` is one strike and the contact it caused; its measured-load, load-interval and port fields are views of that contact record. |
 | `contact_record.py` | One contact: its two ports, the direction it drives the ported body, its kind and its force history. |
 | `contact_force.py` | `MeasuredContactPreload`, the required static-load evidence for sustained-contact group compilation and equilibrium diagnostics. |
 | `contact_law.py` | Reduced modulus, curvature radius, Hertz duration and the Hunt-Crossley inversion used by extraction, granular scheduling and physics. |
@@ -37,6 +37,7 @@ flowchart LR
 ## Contracts
 
 - `CausalSceneObservation` is the boundary object. Producers fill it; physics and render only read it. Core declares the payload and depends on no physics module.
+- `MicrophoneSpec`, `MicrophonePose` and `MicrophoneFrame` carry resolved microphone identity, true time-stamped world geometry and the aligned per-microphone sample clip. They describe listener input, not a fixed receiver constant. Core owns the [microphone contract](microphone.md); render owns direct listener evaluation.
 - The observation's authored group timeline carries objects, holds, declared group loads and measured group preloads required for sustained contacts. These are inputs to contact-group construction and rendering, not a solver owned by core. Render validates their identities, timeline and pose/contact consistency at the boundary before dispatch; physics consumes the validated plan inputs.
 - `MeasuredContactPreload` is stable pre-impact evidence indexed by support port. It must cover every load-carrying contact in a sustained-contact group; physics uses it directly and reports force/moment residuals. Missing evidence rejects that group, analytic statics is removed, and telemetry without sustained-contact evidence stays on the two-body path. Core never imports Newton or physics to fill missing loads.
 - A minimal `RobotSourceSlot` reserves the source's object, port and time provenance (`source_id`, `object_id`, `port`, `time_s`, `provenance`). It records provenance only: this round neither resolves it into a contact nor synthesizes sound.
@@ -59,6 +60,7 @@ Incoming: every engine module. Outgoing: none.
 
 - [Engine architecture](../README.md)
 - [Contact record](contact_record.md)
+- [Microphone observation](microphone.md)
 - [Measured contact preload](contact_force.md)
 - [Contact and modal formulas](physics.md)
 - [Extraction](../extraction/README.md) · [Physics](../physics/README.md) · [Render](../render/README.md)

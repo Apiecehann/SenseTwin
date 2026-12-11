@@ -27,7 +27,28 @@ flowchart LR
 
 The [automatic contact model](sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model-approved-planned) owns mapping, lifecycle, manual precedence, preload integrity, event-time poses and unsupported-scope rules. Sustained-contact groups require complete measured preload evidence; analytic statics and load redistribution are removed, while telemetry without sustained-contact evidence stays on the two-body path.
 
-The [physics](sensors/audio/pbr_engine/physics/README.md) and [render](sensors/audio/pbr_engine/render/README.md) contracts now specify the approved corrections: one free-field \(\rho_0\omega/(4\pi)\) gain, coherent far-field solid-angle radiation damping, exact loaded acceleration, coordinate/SI-unit modal inertia, fixed one-metre receiver distance, and one full-space pressure-budget finalizer for every public group/assembly/timeline path. [Regression](sensors/audio/pbr_engine/regression.md) separates current contracts from pending code corrections and baseline work; the correction documentation does not itself claim new test results or a new golden version. The [GPU automatic-contact runtime acceptance](sensors/audio/pbr_engine/regression.md#gpu-automatic-contact-runtime-acceptance) now records a real RTX 5070 acquisition-to-render run. The real 562 Hz load-removal measurement remains pending.
+The [physics](sensors/audio/pbr_engine/physics/README.md) and [render](sensors/audio/pbr_engine/render/README.md) contracts now specify the approved corrections: one free-field \(\rho_0\omega/(4\pi)\) gain, coherent far-field solid-angle radiation damping, exact loaded acceleration, coordinate/SI-unit modal inertia, an independent one-metre source-domain budget reference, and one full-space pressure-budget finalizer for every public group/assembly/timeline path. [Regression](sensors/audio/pbr_engine/regression.md) separates current contracts from pending code corrections and baseline work; the correction documentation does not itself claim new test results or a new golden version. The [GPU automatic-contact runtime acceptance](sensors/audio/pbr_engine/regression.md#gpu-automatic-contact-runtime-acceptance) now records a real RTX 5070 acquisition-to-render run. The real 562 Hz load-removal measurement remains pending.
+
+## Approved Stage-3 Listener Architecture
+
+WP0 documents the approved listener design without changing code or tests and without claiming implementation acceptance. Existing `kind: audio` entries gain `bind`, `pos` and `rot` and may have multiple named instances. The runtime records true world poses, and offline PBR receives `MicrophoneSpec`, `MicrophonePose` and `MicrophoneFrame` in `CausalSceneObservation`.
+
+```mermaid
+flowchart LR
+    CFG["audio entries<br/>bind · pos · rot"] --> SPEC["MicrophoneSpec"]
+    SIM["runtime world transforms"] --> POSE["MicrophonePose"]
+    SPEC --> OBS["CausalSceneObservation<br/>+ MicrophoneFrame"]
+    POSE --> OBS
+    OBS --> RENDER["render_spatial_48k<br/>n_mics × n_samples"]
+    STATIC["static microphones<br/>scalar fast path · old ABI"] --> RENDER
+    MOVING["moving microphones<br/>new native listener export"] --> RENDER
+    RENDER --> AUDIO["direct listener pressure<br/>per-channel limiting"]
+    REF["independent 1m source-domain<br/>power budget + regression"] --> META["budget metadata"]
+```
+
+Resolved modal surfaces recompute complex Rayleigh gains directly at each microphone pose. Direct and compact sources use source strength and source-to-microphone geometry for \(1/r\) amplitude and \(r/c_0\) delay. The one-metre reference is an independent budget/regression quantity, never a waveform intermediate. Phase-free statistical sources retain the power-versus-coherence scheduler and require anchors.
+
+The [microphone contract](sensors/audio/pbr_engine/core/microphone.md) and [listener contract](sensors/audio/pbr_engine/physics/listener.md) own the detailed boundaries. The online Log-Mel algorithm is unchanged; `golden_v9` is not re-recorded; the real desktop 562 Hz measurement remains pending by user decision; `RobotSourceSlot` remains silent. Microphones are omnidirectional, with no room reverb, occlusion or absorption.
 
 ## Module Documents
 
@@ -44,5 +65,5 @@ The [physics](sensors/audio/pbr_engine/physics/README.md) and [render](sensors/a
 - [Sensors](sensors/README.md)
   - [Vision](sensors/vision/README.md) · [Geometry](sensors/geometry/README.md) · [Tactile](sensors/tactile/README.md) · [Audio](sensors/audio/README.md)
   - [Acoustic Engine](sensors/audio/pbr_engine/README.md)
-    - [Core](sensors/audio/pbr_engine/core/README.md) · [Material](sensors/audio/pbr_engine/material/README.md) · [Evidence](sensors/audio/pbr_engine/evidence/README.md)
-    - [Physics](sensors/audio/pbr_engine/physics/README.md) · [Extraction](sensors/audio/pbr_engine/extraction/README.md) · [Render](sensors/audio/pbr_engine/render/README.md)
+    - [Core](sensors/audio/pbr_engine/core/README.md) · [Microphone observation](sensors/audio/pbr_engine/core/microphone.md) · [Material](sensors/audio/pbr_engine/material/README.md) · [Evidence](sensors/audio/pbr_engine/evidence/README.md)
+    - [Physics](sensors/audio/pbr_engine/physics/README.md) · [Listener evaluation](sensors/audio/pbr_engine/physics/listener.md) · [Extraction](sensors/audio/pbr_engine/extraction/README.md) · [Render](sensors/audio/pbr_engine/render/README.md)

@@ -19,6 +19,42 @@ Tolerance policy: the shared comparator checks `max |actual - want| <= atol + rt
 
 WP0 changed documentation only. The automatic-contact implementation phases leave the dependency constraints and golden buffers untouched.
 
+## Approved spatial-listener architecture
+
+This subsection records the spatial-listener architecture and acceptance boundaries. The native direct listener export is implemented and has focused listener coverage; this subsection does not claim full-suite success. `golden_v9` is not re-recorded for this work, and the real desktop 562 Hz load-removal measurement remains pending by user decision.
+
+```mermaid
+flowchart LR
+    CFG["existing kind: audio<br/>bind · pos · rot · multiple instances"] --> SPEC["MicrophoneSpec"]
+    SIM["true runtime world poses"] --> POSE["MicrophonePose"]
+    SPEC --> OBS["CausalSceneObservation<br/>+ MicrophoneFrame"]
+    POSE --> OBS
+    OBS --> MOTION{"any moving microphone?"}
+    MOTION -->|"no"| FIXED["fixed retargeted gains<br/>stride 0"]
+    MOTION -->|"yes"| TRACKS["per-sample gain tracks<br/>stride n"]
+    FIXED --> EXPORT["sdt_pbr_render_principled_impacts_quad_listener<br/>direct listener pressure"]
+    TRACKS --> EXPORT
+    LEGACY["legacy no-listener exports<br/>unchanged"] --> LEGACY_OUT["legacy scalar pressure"]
+    EXPORT --> OUT["render_spatial_48k<br/>n_mics × n_samples"]
+    OUT --> LIMIT["per-channel energy/credit<br/>same limiter"]
+    REF["independent 1m source-domain<br/>power budget + regression"] --> META["budget metadata"]
+```
+
+| Contract | Acceptance boundary |
+|---|---|
+| Existing kind and online behavior | `kind: audio` accepts placement and multiple instances without a new kind; online Log-Mel algorithm and observation shape stay unchanged. |
+| World-pose provenance | Recorded poses come from actual bound-frame transforms and remain distinct from entry placement and reference receiver geometry. |
+| Observation payload | `MicrophoneSpec`, `MicrophonePose` and `MicrophoneFrame` preserve stable order and time alignment. |
+| Direct modal evaluation | Resolved surfaces recompute complex Rayleigh gains at each microphone, per audio sample when moving. |
+| Direct/compact propagation | Source strength and source-to-microphone geometry directly determine \(1/r\) amplitude and \(r/c_0\) delay. |
+| Statistical sources | Power-versus-coherence scheduling is unchanged and every phase-free source has a required physical anchor. |
+| Native compatibility | Any active listener uses `sdt_pbr_render_principled_impacts_quad_listener`: fixed gains with stride `0` for static microphones and per-sample gain tracks with stride equal to the sample count for moving microphones. Legacy no-listener exports stay unchanged. |
+| Output and limiting | `render_spatial_48k` returns `(n_mics, n_samples)`; each channel is limited from its own energy and input credit with the same limiter. |
+| Reference isolation | The one-metre path supplies independent source-domain budget/regression metadata and is never converted into listener audio. |
+| Model scope | Omnidirectional free-field listeners only; no room reverb, occlusion or absorption; `RobotSourceSlot` stays silent. |
+| Baseline | `golden_v9` remains the existing exact-float32 regression baseline and is not re-recorded by this plan. |
+
+
 ## Automatic-contact implementation and acceptance
 
 The [automatic contact model](physics/contact_groups.md#automatic-production-contact-model-approved-planned) is implemented across WP1–WP5. The runtime path now records control-step solved contacts and separate end-state poses, saves a versioned pickle-free artifact, selects one world offline, maps and classifies contacts, applies authored/telemetry precedence, and renders through the existing group timeline. The authored sustained-contact path requires complete measured preloads: analytic statics and load redistribution are removed, and missing evidence rejects compilation or routes telemetry without sustained-contact evidence through the two-body path. The legacy solver-substep Newton trace remains available.
@@ -223,9 +259,9 @@ The rail scenes in `test_graph_rail_scene.py` check the slab's two interior line
 
 The backed-rubber and loaded-porous scenes are full parity gates: `test_graph_backed_rubber_scene.py` and `test_graph_loaded_porous_scene.py` compare the mass-normalized bank (frequencies, RT60, scaled gains and pickups, loss factors) and the rendered modal pressure against the legacy branches.
 
-## Stage 3 acceptance: arbitrary actions and interface reservation
+## Three-stage outline stage 3: arbitrary actions and interface reservation
 
-The three-stage outline's stage 3 is end-to-end arbitrary-action acceptance, not the historical migration above. The next implementation and acceptance rounds must cover:
+The three-stage outline's stage 3 is end-to-end arbitrary-action acceptance, distinct from both the approved spatial-listener architecture above and the historical migration. The next implementation and acceptance rounds must cover:
 
 - The full sequence “place A on B → offset it and strike its side → side-grip B and lift with A still on top → put down”, compared segment by segment with independently calculated expectations.
 - Authored N-object `group_impact`; `assembly_impact` remains the single-object, no-direct-radiation special case.

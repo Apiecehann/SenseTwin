@@ -1,6 +1,6 @@
 # Physics compilation
 
-One-sentence responsibility: compile body geometry, material pairs, scene definitions and authored assemblies into modal banks, contact laws, per-event impact and slide plans, contact groups and the held-receiver response.
+One-sentence responsibility: compile body geometry, material pairs, scene definitions and authored assemblies into modal banks, contact laws, per-event impact and slide plans, contact groups, the held-receiver response and directly retargetable listener gains.
 
 ```mermaid
 flowchart TD
@@ -24,6 +24,11 @@ flowchart TD
     STRIKE[strike] --> RENDER
     GROUP --> RENDER
     ASM[single-object assembly] --> RENDER
+    OBS["core microphone specs · poses · frame"] --> RENDER
+    BANK --> LISTENER["direct listener retarget<br/>complex Rayleigh gain per sample"]
+    OBS --> LISTENER
+    LISTENER --> RENDER
+    ANCHORS["phase-free statistical source anchors"] --> RENDER
 ```
 
 ## Source ownership
@@ -56,7 +61,9 @@ flowchart TD
 
 ## Contracts
 
-- The engine has one radiation assumption: every resolved surface radiates through the same retarded Rayleigh operator, with one coordinate/SI-unit modal-inertia convention, one physical source convention, one one-metre receiver convention and `GLOBAL_MIC_GAIN` as the only free scale. A thin face can carry a second side and one environment per side (`free`, `blocked`, `cavity`), which is a boundary condition of the same integral rather than a second gain: a blocked back images the front, a free back cancels towards a dipole, and a cavity leaves the outer side only. A compiled face states an environment only where the object's role fixes it; `body/environment.py` is where that statement is made. The table states `free`, because both faces of its top see air and its legs, not a baffle, carry the load; a body's own contact face states none, because a contact patch covers only part of it. Phase-free processes (pore jets, fluid shear/bubble streams, granular beds, fracture cascades) are registered statistical sources at the same receiver, not a second radiation model. `assumption_audit.py` registers the inputs and the statistical class; `test_single_assumption.py` fails on a new unregistered radiation assumption.
+- The engine has one radiation assumption: every resolved surface radiates through the same retarded Rayleigh operator, with one coordinate/SI-unit modal-inertia convention, one physical source convention and `GLOBAL_MIC_GAIN` as the only free scale. Listener evaluation recomputes that operator directly at each true microphone pose. The one-metre receiver remains an independent source-domain power-budget and regression reference, not a waveform stage on the microphone path. A thin face can carry a second side and one environment per side (`free`, `blocked`, `cavity`), which is a boundary condition of the same integral rather than a second gain: a blocked back images the front, a free back cancels towards a dipole, and a cavity leaves the outer side only. A compiled face states an environment only where the object's role fixes it; `body/environment.py` is where that statement is made. The table states `free`, because both faces of its top see air and its legs, not a baffle, carry the load; a body's own contact face states none, because a contact patch covers only part of it. Phase-free processes (pore jets, fluid shear/bubble streams, granular beds, fracture cascades) are registered statistical sources with physical anchors, not a second radiation model. `assumption_audit.py` registers the inputs and the statistical class; `test_single_assumption.py` fails on a new unregistered radiation assumption.
+- Resolved modal surfaces retain complex gains that can be retargeted per audio sample to a moving microphone. The real and imaginary parts continue to drive the velocity and acceleration/omega channels. Radiation damping remains the far-field solid-angle mean of coherently summed component gains and is not recomputed from one microphone's pressure. The [listener contract](listener.md) owns static and moving evaluation.
+- Direct and compact sources are evaluated from source strength and source-to-microphone geometry with \(1/r\) amplitude and \(r/c_0\) delay. Phase-free statistical sources retain the power-versus-coherence scheduler and require anchors; no source is positioned at an implicit receiver.
 - Plans are immutable records consumed by render; physics does not read evidence or extraction.
 - Compiled modes state their modal inertia, generalized coordinate and SI unit; gains and pickups are scaled once to that coordinate. The existing length-referred mechanical coordinates use m and kg, and a duct uses m³ and kg/m⁴.
 - `compile_assembly` reduces an authored element/junction graph to one `ModalBank`. Kinematic junctions become constraint rows and spring, fluid (compliance and optional air inertia), support and contact junctions become energy blocks at compile time; the runtime bank has no edge dimension. Specs are validated before compilation, numerical-zero eigenvalues are rejected at the spectrum scale, and the spec-keyed cache returns shared read-only numeric arrays.
@@ -90,6 +97,7 @@ Incoming: render compiles plans from an observation, including measured preload 
 
 - [Engine architecture](../README.md)
 - [Physical models](physics.md)
+- [Listener evaluation](listener.md)
 - [Complex radiation](radiation.md)
 - [One acoustic assumption](radiation_exact.md)
 - [Assembly graph](assembly_graph.md)

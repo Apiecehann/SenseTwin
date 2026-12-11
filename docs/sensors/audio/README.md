@@ -1,8 +1,10 @@
 # Audio Tier (`sensetwin.sensors.audio`)
 
-One-sentence responsibility: turn a physics step's contact force and end-effector speed into a causal `64`-bin Log-Mel observation, and export the telemetry an offline physical or neural renderer re-renders from.
+One-sentence responsibility: turn contact and listener telemetry into a causal `64`-bin online Log-Mel observation and offline `48 kHz` pressure at one or more true world poses.
 
-The tier has two consumers and two synthesis paths. The online sensor (`audio_sensor.py`) builds a small, causal patch for a closed-loop policy. The offline engine (`pbr_engine/`) renders `48 kHz` pressure from recorded telemetry for SenseTwin-SonicBench and WorldSonus conditioning, and can also render an authored assembly graph that is not a telemetry recording. They share the telemetry and the driver export, not an implementation: the online patch is not a resampled engine render.
+The tier has two consumers and two synthesis paths. The online sensor (`audio_sensor.py`) builds a small, causal patch for a closed-loop policy. The offline engine (`pbr_engine/`) renders `48 kHz` pressure from recorded telemetry for SenseTwin-SonicBench and WorldSonus conditioning, and can also render an authored assembly graph that is not a telemetry recording. They share telemetry, not an implementation: the online patch is not a resampled engine render.
+
+The approved stage-3 listener architecture extends the existing `kind: audio` with `bind`, `pos` and `rot`, allowing multiple named microphone instances. The runtime records each microphone's true world pose, and offline PBR consumes microphone specifications, poses and frames through `CausalSceneObservation`. `render_spatial_48k` returns `(n_mics, n_samples)` in stable entry order; the existing mono renderer remains the static one-microphone path.
 
 The offline engine can also receive raw Newton contact-force snapshots through `newton_contact.py`. The legacy adapter maps solver-substep contact manifolds onto the support ports declared by a PBR scene and produces measured static preload evidence. It preserves the solver's contact-midpoint torque reference rather than translating it to the centre of mass. The production automatic-contact path consumes control-step solved-contact snapshots plus separately sampled control-step end poses, maps shapes and bodies to acoustic members, external kinematic supports or ignored ground, and emits sustained-contact and preload evidence. It does not alter the online sensor, the causal Log-Mel patch, or the aggregate force used by task logic.
 
@@ -11,12 +13,18 @@ flowchart LR
   T["physics step: net contact force, end-effector speed"] --> S["AudioSensor.ingest — material-profile Log-Mel"]
   S --> M["64-bin Log-Mel patch per control step"]
   T --> D["contact driver: times, force, speed, activity, fill, impulses, energy"]
-  D --> P["pbr_engine — offline 48 kHz pressure"]
+  CFG["kind: audio instances<br/>bind · pos · rot"] --> RES["audio entry resolution"]
+  SIM["runtime frame transforms"] --> POSE["true world MicrophonePose"]
+  RES --> SPEC["MicrophoneSpec"]
+  SPEC --> OBS["CausalSceneObservation<br/>microphone specs · poses · frames"]
+  POSE --> OBS
+  D --> OBS
   N["Newton control-step snapshots<br/>+ separate end-state pose samples"] --> A["automatic-contact runtime<br/>capture history · versioned artifact"]
   A --> OFF["offline producer<br/>mapping · lifecycle · canonical pairs"]
   L["legacy solver-substep trace"] --> LA["legacy newton_contact adapter<br/>measured-preload bridge"]
-  OFF --> P
-  LA --> P
+  OFF --> OBS
+  LA --> OBS
+  OBS --> P["render_spatial_48k<br/>static scalar or moving native listener"]
   P --> W["SonicBench renders and WorldSonus conditioning"]
 ```
 
@@ -25,12 +33,22 @@ flowchart LR
 | Concern | Files |
 |---|---|
 | The `kind: audio` entry, its per-step observation, its online patch and driver export | `audio_sensor.py` |
-| Offline physical acoustic synthesis | `pbr_engine/` |
+| Offline physical acoustic synthesis and listener evaluation | `pbr_engine/` |
 | Newton contact-to-PBR adaptation: legacy measured-preload bridge and automatic-contact runtime/producer | `newton_contact.py`, `automatic_contact_*.py` |
 | Offline ObjectFolder/AudioNet and modal oscillator voices | `audio_object.py`, `audio_modal.py` |
 | Offline synthetic voices: impacts, pouring, bubbles | `acoustics.py`, `audio_pouring.py`, `audio_bubbles.py` |
 
 ## Contracts
+
+**Audio entries are placed microphones.** The existing `kind: audio` extends its declared fields with `bind`, `pos` and `rot`, and multiple named instances may coexist. The audio tier resolves each entry to a microphone specification and records the bound frame's true runtime world pose. A static binding still has a measured world pose; it is not replaced by an assumed receiver location.
+
+**Offline listener data crosses the core observation.** `CausalSceneObservation` carries `MicrophoneSpec`, `MicrophonePose` and `MicrophoneFrame`. Specifications preserve stable microphone identity and order, poses supply time-stamped world geometry, and frames align every microphone channel to one sample interval. The [microphone contract](pbr_engine/core/microphone.md) owns these roles.
+
+**Spatial pressure is calculated at the microphone.** Resolved modal surfaces recompute their complex Rayleigh projection directly at each microphone pose. Direct and compact sources use source strength and source-to-microphone geometry for \(1/r\) amplitude and \(r/c_0\) delay. The one-metre reference is an independent source-domain budget/regression quantity, never a waveform intermediate. `render_spatial_48k` returns `(n_mics, n_samples)` in entry order.
+
+**Listener evaluation has static and moving paths.** Static microphones use the scalar fast path and existing native ABI. A moving microphone uses the new native listener export, which directly outputs listener pressure at the audio sample rate while the old ABI stays available. The [listener contract](pbr_engine/physics/listener.md) owns the split.
+
+**Microphones are omnidirectional and free-field.** The listener architecture adds no room reverb, occlusion or absorption. Phase-free statistical sources keep the power-versus-coherence scheduler and require physical source anchors.
 
 **The online observation is causal.** `AudioSensor.ingest` consumes force and speed up to and including the current step, and the patch is shifted forward one frame; no frame depends on a later sample. The offline engine has its own prefix-causal extraction, but it is not on the sensor path.
 
@@ -52,13 +70,13 @@ flowchart LR
 
 **Automatic artifacts contain raw evidence, not a rendered timeline.** The `.npz` sidecar is a ZIP archive with `manifest.json` and `arrays.npz`, schema version 1. The manifest records configuration, policy, units, control-end time semantics, world/static-id semantics, per-batch identity maps and clocks, endpoint indices/sequences, and missing-capture diagnostics. Numeric arrays hold contacts, contact-associated pre-step poses and event-time end poses. Loading is pickle-free and validates schema, widths, finite values, quaternion norms, identity maps, worlds and ordering. Offline application selects one world from a mixed-world artifact, filters acoustic membership before requiring member poses, and ignores external-external-only worlds while preserving capture cadence.
 
-**Two synthesis paths, two clocks.** The online sensor produces a Log-Mel patch at the control rate and never a `48 kHz` waveform. The offline path renders `48 kHz` pressure from the driver; the seeded modal stream, impact synthesiser and fluid voices are sample-clocked with their own default rate.
+**Two synthesis paths, two clocks.** The online sensor produces a Log-Mel patch at the control rate and never a `48 kHz` waveform. The offline path renders `48 kHz` listener pressure from the driver and microphone telemetry; the seeded modal stream, impact synthesiser and fluid voices are sample-clocked with their own default rate. Stage 3 makes no online Log-Mel algorithm change.
 
 ## Connections
 
-**Incoming.** `envs` states the entry and the update period; the tactile tier's Newton coupling publishes the contact state the audio tier reads, so the two tiers hear and feel the same contact rather than each computing one. Simulation publishes raw solver-substep contact snapshots for the legacy Newton adapter and control-step solved-contact snapshots plus separately sampled control-step end poses for the automatic runtime.
+**Incoming.** `envs` states the audio entries, placements and update period; the tactile tier's Newton coupling publishes the contact state the audio tier reads, so the two tiers hear and feel the same contact rather than each computing one. Simulation publishes raw solver-substep contact snapshots for the legacy Newton adapter, control-step solved-contact snapshots plus separately sampled control-step end poses for the automatic runtime, and the bound frames' true world poses for microphone evaluation.
 
-**Outgoing.** The tier publishes the spectrogram to `envs` for observation and recording, and writes the driver export as a run artefact. The acoustic engine's own contracts are documented at [pbr_engine](pbr_engine/README.md) and are not restated here.
+**Outgoing.** The tier publishes the spectrogram to `envs` for observation and recording, and writes the driver and microphone telemetry as run artefacts. Offline spatial rendering returns `(n_mics, n_samples)` listener pressure. The acoustic engine's own contracts are documented at [pbr_engine](pbr_engine/README.md) and are not restated here.
 
 ## Extending
 

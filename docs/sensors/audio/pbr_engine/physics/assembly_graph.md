@@ -1,6 +1,6 @@
 # Assembly graph compiler
 
-One-sentence responsibility: turn an authored graph of physical elements and junctions into one mass-normalized modal bank that the existing render kernel can drive, without adding a per-sample solver or a new native entry point.
+One-sentence responsibility: turn an authored graph of physical elements and junctions into one mass-normalized modal bank whose resolved surfaces and source data drive direct listener pressure, while preserving the scalar legacy ABI and the independent one-metre source-domain reference.
 
 The compiler is the framework layer. It knows a finite vocabulary of physical elements and constraints, never an object name or a scene name. A scene template chooses elements, dimensions, materials, ports and calibration values; the template is the only place that knows a legacy shape. The compiler does not import the scene templates.
 
@@ -42,16 +42,22 @@ flowchart TD
     BANK[ModalBank + port pickup rows]
   end
 
-  subgraph RUNTIME["Run time — existing engine"]
-    OBS[CausalSceneObservation<br/>authored objects · holds · loads · event]
+  subgraph RUNTIME["Run time — listener evaluation"]
+    OBS[CausalSceneObservation<br/>objects · holds · loads · events · microphone poses]
     DISP[render/ group or single-object assembly]
-    KERN[modal impulse kernel]
-    PCM[48 kHz PCM]
+    STATIC{"all microphones static?"}
+    KERN[static retarget<br/>fixed gains · stride 0]
+    MOVING[moving retarget<br/>gain tracks · stride n]
+    EXPORT[native listener export<br/>direct pressure]
+    OUT[ordered 48 kHz listener frame]
   end
 
   PRESET --> SPEC --> ELEM --> JUNC --> RANK --> EIG --> BANK
   OBS --> DISP
-  BANK --> DISP --> KERN --> PCM
+  BANK --> DISP --> STATIC
+  STATIC -->|"yes"| KERN --> EXPORT
+  STATIC -->|"no"| MOVING --> EXPORT
+  EXPORT --> OUT
 ```
 
 ## Elements are reduced models, not meshes
@@ -100,7 +106,7 @@ A plate whose edges are its own bending basis cannot heave or rock: its edges ar
 
 Each coordinate is peak-normalized like a bending mode, carries the face its motion moves — a piston for the heave, a tilt for a rock — and states the plate's second side, so a top with air on both faces radiates as a dipole. A scene may state a physical rigid mass independently of the bending stock mass; that mass sets the heave coordinate's inertia and one third of it sets each rock's inertia, so a supported plate's rigid modes respond to the stated mass rather than silently inheriting the plate's bending mass. `assemble.py` reports the face of each mode's dominant coordinate, which lets a scene label a rigid mode after the motion it carries instead of after a bending order. `graph/scene_table.py` is the object that enables all of this; [the scene definitions](scene_definitions.md) state its leg data and why a support junction is enough.
 
-The element vocabulary carries the rest of the statement: `ElementSpec.face_receiver`, `ElementSpec.face_position`, `ElementSpec.face_normal` and `ElementSpec.environment` let a scene say where its face sits, which way it faces, where it is listened to and what stands behind it, so a face is measured from its own plane and a resting top can state open air. The framework applies the statement; it does not choose one.
+The element vocabulary carries the rest of the statement: `ElementSpec.face_receiver`, `ElementSpec.face_position`, `ElementSpec.face_normal` and `ElementSpec.environment` let a scene say where its face sits, which way it faces, its legacy one-metre reference receiver and what stands behind it, so a face is measured from its own plane and a resting top can state open air. Listener evaluation retargets the resolved face to each true microphone pose; the reference receiver does not supply an intermediate listener waveform. The framework applies the statement; it does not choose one.
 
 ### A named boundary port carries a static constraint coordinate
 
@@ -207,7 +213,7 @@ flowchart TB
   PAPERTURE --> SUM
 ```
 
-The rigid cage keeps the existing scalar `line` interface: each panel uses its rigid-body traces and shares the cage's normal displacement at the edge. The elastic cage uses `frame_line` on both sides, adding along-edge slope and axis twist to that normal displacement. `box_scene(frame3d_section_m=(width,height), elastic_frame=False|True)` selects the cage explicitly; it is exclusive with the planar section-area option, and `elastic_frame=True` requires the three-dimensional section. The default box, the separate planar-frame option and the golden baselines are unchanged.
+The rigid cage keeps the existing scalar `line` interface: each panel uses its rigid-body traces and shares the cage's normal displacement at the edge. The elastic cage uses `frame_line` on both sides, adding along-edge slope and axis twist to that normal displacement. `box_scene(frame3d_section_m=(width,height), elastic_frame=False|True)` selects the cage explicitly; it is exclusive with the planar section-area option, and `elastic_frame=True` requires the three-dimensional section. The default box, the separate planar-frame option and the existing `golden_v9` baseline are unchanged.
 
 The elastic rail model is deliberately reduced. One Hermite element per rail gives dimensionless bending eigenvalues 720 and 8400 in each bending plane, while its linear axial and torsion fields use the \(\sqrt{12}\) reference. These are consistent Ritz references, not continuum-exact beam roots. The rectangular torsion constant comes from the convergent Saint-Venant series, and the complete rail damping matrix is \(C=\beta K\), not a diagonal loss approximation. [The physical models](physics.md#three-dimensional-box-frame) give the formulas and [the scene definitions](scene_definitions.md#closed-box) show how the option enters the box.
 
@@ -248,13 +254,15 @@ The compiler adds every energy block first, then reduces the constraints, then s
 
 Each assembled mode receives a structural loss factor from the projection of the component and junction damping, plus a radiation loss derived from the mode's own radiation resistance. Most components contribute diagonal damping, but a component may state a full physical damping matrix. The elastic `frame3d` uses \(C=\beta K\) for its coupled rail coordinates, and the assembler projects that full matrix with the same constrained mode vectors rather than replacing it with independent modal losses. An element may scale its material and boundary loss before a parallel dashpot is added; the dashpot contributes `c / (2π f m)` independently of that scale. The vessel uses this separation so mount loss is identical in body and group compilation and does not grow when structural calibration changes. The two losses are added before the RT60 is formed, so the radiated share of the modal energy can never exceed the total damping budget. A mass-only air plug has no stiffness scale of its own; its dashpot is referred to a fixed low-frequency reference, and a cavity-absorption term is an explicit `fluid` junction damping rather than a measured material property. The guitar preset's A0 frequency is therefore principled, while its decay is a placeholder until a measured cavity loss is available.
 
-A plate, wall, beam, rod, thick-plate, solid, shell, cap, open air column, neck or `frame3d` element supplies a **coherent Rayleigh aperture** from `physics/radiation.py`: each of its modes is projected to the one-metre microphone with a complex gain whose phase comes from the retarded surface integral, and the assembled mode sums the participating coordinates' complex gains. A frame aperture integrates the rail surfaces with the same axial, bending and twist fields that carry its forces; a framed box therefore adds rail and panel phasors before deriving either pressure or radiation loss. Live aperture wrappers redirect their nested receivers without mutating the compiled component, so rigid plate coordinates and static boundary coordinates participate in the same solid-angle mean as ordinary plate modes. Fixed presets retain the explicit receiving-gain fallback. An element's gain and its radiation damping are two uses of the same complex value. A single plate therefore keeps one modal gain, while a multi-panel assembly can cancel or reinforce across its panels instead of adding their powers. The porous and layer families still use the diagonal power fallback, and a sealed cavity radiates nothing because its walls belong to the enclosing panels; a mixed assembly uses the aperture where it exists and the fallback elsewhere, which is explicit in `graph/assemble.py` rather than hidden in a scene flag.
+A plate, wall, beam, rod, thick-plate, solid, shell, cap, open air column, neck or `frame3d` element supplies a **coherent, retargetable Rayleigh aperture** from `physics/radiation.py`: each of its modes is described by a complex gain whose phase comes from the retarded surface integral, and the assembled mode sums the participating coordinates' complex gains. The conventional one-metre evaluation remains the legacy reference. Any active listener uses `sdt_pbr_render_principled_impacts_quad_listener`: static microphones pass fixed retargeted gains with stride `0`, and moving microphones pass per-sample gain tracks with stride equal to the sample count. The legacy no-listener exports remain unchanged. A frame aperture integrates the rail surfaces with the same axial, bending and twist fields that carry its forces; a framed box therefore adds rail and panel phasors before deriving listener pressure, reference pressure or radiation loss. Live aperture wrappers redirect their nested receivers without mutating the compiled component, so rigid plate coordinates and static boundary coordinates participate in the same solid-angle mean as ordinary plate modes. Fixed presets retain the explicit receiving-gain fallback for source-domain damping, not a reference waveform for listener conversion. An element's gain and its radiation damping are two uses of the same resolved radiation model. A single plate therefore keeps one modal gain, while a multi-panel assembly can cancel or reinforce across its panels instead of adding their powers. The porous and layer families still use the diagonal power fallback, and a sealed cavity radiates nothing because its walls belong to the enclosing panels; a mixed assembly uses the aperture where it exists and the fallback elsewhere, which is explicit in `graph/assemble.py` rather than hidden in a scene flag.
 
 A plate element also states the surface wavenumber each bending coordinate carries, and a rigid-body coordinate states the pair zero. The assembled bank carries those pairs when every mode names one, and `ModalBank.bending_modes` turns them into the mask a consumer asks for: bending means non-zero in both surface directions. A bank with no stated surface reports no bending mode, so a code path cannot mistake "this bank has no plate" for "this plate does not bend".
 
 Every element that feeds a body row list also states the face each coordinate moves and the physical mass it carries. An assembled mode inherits the face and mass of its dominant coordinate, so a compiled scene can hand a body adapter a mode record — frequency, surface, wavenumber and mass — without the adapter recomputing a family's own formulas. The bank itself keeps unit modal mass; the per-mode mass is metadata for a caller that re-references the mode into another convention. A whole-resonator family states no per-mode faces because its compiled bank is the final answer and is never re-referenced; the wall and the rail are those families, while the closed box is a whole-resonator family whose faces come from its six plate elements.
 
-The compact-assembly approximation is the current validity boundary: one face's aperture carries the retarded phase across that surface, including lobe cancellation and the radiation efficiency of the modal shape. A face states where it sits and which way it faces (`Face.position` and `Face.normal`), so a multi-panel object's faces no longer share one origin and one plane; a body with several faces is measured panel by panel. The receiver stays the local one-metre microphone of the element frame, so a scene that needs a stated listening geometry must still place its own faces.
+The compact-assembly approximation is the current validity boundary: one face's aperture carries the retarded phase across that surface, including lobe cancellation and the radiation efficiency of the modal shape. A face states where it sits and which way it faces (`Face.position` and `Face.normal`), so a multi-panel object's faces no longer share one origin and one plane; a body with several faces is evaluated panel by panel. The local one-metre receiver belongs to the legacy reference convention. Listener evaluation instead uses each microphone's true world pose against those same resolved faces, with no intermediate one-metre waveform.
+
+The stage-3 listener architecture is omnidirectional and free field; it adds no room reverb, occlusion or absorption and does not alter the online Log-Mel algorithm. `RobotSourceSlot` stays silent, statistical sources require physical anchors, `golden_v9` stays unchanged, and the real desktop 562 Hz load-removal measurement remains pending. The native listener export is implemented with fixed-gain static and per-sample moving inputs and has focused listener coverage; this document does not claim full-suite success.
 
 ## Presets and the guitar topology
 
