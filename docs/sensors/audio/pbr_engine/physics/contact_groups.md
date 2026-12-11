@@ -2,7 +2,7 @@
 
 One-sentence responsibility: turn an authored N-object contact timeline into assembled groups, route events at half-open interval boundaries, and define the static pre-resolution and group-switch limits.
 
-`group_impact` handles any number of authored objects. Each connected component of sustained contacts becomes one assembly compiled by `compile_assembly`, so every existing bank contract still applies: silence is an answer, a negative eigenvalue is an error, and radiated power cannot exceed credited input. `assembly_impact` is the single-object, no-sustained-contact special case and has no direct radiation term. WP0 records this design; static pre-resolution cases and the formal 562 Hz measurement are next-round implementation and acceptance work.
+`group_impact` handles any number of authored objects. Each connected component of sustained contacts becomes one assembly compiled by `compile_assembly`, so every existing bank contract still applies: silence is an answer, a negative eigenvalue is an error, and radiated power cannot exceed credited input. `assembly_impact` is the single-object, no-sustained-contact special case and has no direct radiation term. Static pre-resolution uses measured support-port loads when supplied and retains the analytic free-body fallback when they are absent. The formal desktop 562 Hz load-removal measurement remains pending and is intentionally skipped by this change.
 
 ```mermaid
 flowchart LR
@@ -11,17 +11,28 @@ flowchart LR
         HOLD["group_holds<br/>half-open intervals"]
         STRIKE["strike record<br/>both endpoint identities"]
         LOAD["group_loads<br/>declared boundary loads"]
+        PRE["group_preloads<br/>measured support-port loads"]
     end
     subgraph BUILD["Group construction"]
         CC["sustained-contact graph<br/>connected components"]
         MEM["group members"]
         COMP["compose<br/>namespaced elements · unique ports"]
-        STAT["static pre-solve<br/>free-body closure"]
+        HAS{"measured preload supplied?"}
+        COV{"complete support-port coverage?"}
+        MEAS["measured preloads"]
+        DIAG["force/moment residual diagnostics"]
+        ANA["analytic free-body fallback<br/>compression-only reactions"]
         PROF["pre-load per contact<br/>→ Hertz tangent stiffness"]
         OBJ --> COMP
         HOLD --> CC --> MEM --> COMP
-        COMP --> STAT --> PROF --> COMP
-        LOAD --> STAT
+        COMP --> HAS
+        LOAD --> ANA
+        PRE --> HAS
+        HAS -->|"no"| ANA --> PROF
+        HAS -->|"yes"| COV
+        COV -->|"yes"| MEAS --> DIAG --> PROF
+        COV -->|"no"| ERROR["invalid measured set"]
+        PROF --> COMP
     end
     subgraph RUN["Compile and route"]
         BANK["compile_assembly<br/>state-keyed cache · immutable port_rows"]
@@ -63,37 +74,47 @@ A contact record declares its kind, and the constructor checks the kind against 
 
 The producer splits the measured packet at its source into the strike and the holds that follow it, instead of leaving one record to carry both roles and asking each consumer to guess which half of it applies. A strike that also states a force history and a hold that also states an impulse are both contradictions, and the record rejects them.
 
-## Static pre-resolution is next-round acceptance
+## Static pre-resolution
 
-The next implementation round completes the static pre-solve and verifies horizontal force/moment balance, side-gripper friction, and A-resting-on-B support pre-load. A contact's tangent stiffness depends on the load it carries, so the intended pre-solve takes the group's free body — every member's weight at its pose plus declared gripper, rope, spring and external loads — and solves contact reactions and friction as unknowns. It never reads a strike impulse. The cases below are design acceptance targets, not measurements claimed by WP0.
+A contact's tangent stiffness depends on the load it carries, so the load must be known before the group eigensolve. Measured preloads take priority when the observation supplies them; the analytic free-body solve is retained only when no measurement is supplied.
 
 | | Collision force | Static load |
 |---|---|---|
-| Source | impulse divided by duration | the balance of weights and declared loads |
+| Source | impulse divided by duration | stable pre-impact contact measurement, or the balance of weights and declared loads when no measurement is supplied |
 | Duration | a few milliseconds | the whole sustained contact |
 | Used for | the contact law and pulse shape of the strike | the linearized stiffness of the sustained contact, and therefore the modes |
-| Magnitude | tens of times the weight | the weight |
+| Magnitude | tens of times the weight | the supported load |
 
-The two are not interchangeable. Hertz gives \(k \propto N^{1/3}\), so substituting a collision's average force for the static load would raise the stiffness severalfold and the modes with them, by more than 60%. The pre-solve therefore never reads an impulse, and the render keeps the two force histories apart: one sets the modes, the other sets the excitation.
+The two are not interchangeable. Hertz gives \(k \propto N^{1/3}\), so substituting a collision's average force for the static load would raise the stiffness severalfold and the modes with them, by more than 60%. Static pre-resolution therefore never reads a strike impulse, and the render keeps the two force histories apart: one sets the modes, the other sets the excitation.
 
 ```mermaid
 flowchart TD
-    WEIGHT["member weights at their poses<br/>+ declared boundary loads"] --> EQ["group free body"]
-    EQ --> UNK["contact reactions and friction<br/>unknown"]
+    PRE["MeasuredContactPreload<br/>support-port loads"] --> HAS{"measurement supplied?"}
+    HAS -->|"no"| WEIGHT["member weights at their poses<br/>+ declared boundary loads"]
+    WEIGHT --> UNK["contact reactions and friction<br/>unknown"]
     UNK --> SET["compression-only contact set"]
     SET --> CHECK{"force and moment<br/>balance in compression?"}
-    CHECK -->|"yes"| PRE["pre-load per contact"]
     CHECK -->|"one contact loses compression"| DROP["remove that contact<br/>and re-solve"]
     DROP --> CHECK
     CHECK -->|"no feasible contact set"| ERROR["GroupStaticsError"]
-    PRE --> K["k ∝ N^⅓"]
+    CHECK -->|"yes"| ANA["analytic pre-load per contact"]
+    HAS -->|"yes"| COV{"complete support-port coverage?"}
+    COV -->|"no"| BAD["invalid measured set"]
+    COV -->|"yes"| MEAS["measured pre-load per contact"]
+    MEAS --> DIAG["report resultant force/moment residuals"]
+    ANA --> K["k ∝ N^⅓"]
+    DIAG --> K
     K --> MODES["contact junctions<br/>→ group modes"]
     IMP["strike impulse"] -. "never enters" .-> K
 ```
 
-Three cases provide exact acceptance references without new calibration constants. One contact point carries the weight plus the normal component of declared loads, matching the support-heave arithmetic. A symmetric set of equal-stiffness points splits it evenly. An eccentric A-on-B load must distribute pre-load to the supporting contacts instead of inheriting an even split.
+A supplied measurement must name every load-carrying support contact in the group. Statics does not mix measured and analytic values within one group: incomplete coverage, unknown ports, duplicate entries or non-positive supporting loads invalidate the measurement instead of triggering a silent partial fallback.
 
-Next-round acceptance requires force-and-moment balance within load-scaled tolerances, removal of pulling contacts until a feasible compression set remains, and an explicit sliding result when friction cannot hold the tangential load. A compatible rank-deficient support set is valid; a load outside the support hull or an unbalanced group raises `GroupStaticsError`. A sliding contact is not linearized as static friction.
+For measured loads, statics compares the observed resultant force and moment with the resultant expected from member weights and declared boundary loads. The residual is diagnostic evidence of model mismatch, an omitted external load, a bad contact-to-port association or capture noise; it does not rescale or redistribute the measured preloads.
+
+The analytic fallback keeps the existing acceptance references. One contact point carries the weight plus the normal component of declared loads, matching the support-heave arithmetic. A symmetric set of equal-stiffness points splits it evenly. An eccentric A-on-B load distributes pre-load to the supporting contacts instead of inheriting an even split. Force-and-moment balance uses load-scaled tolerances, pulling contacts are removed until a feasible compression set remains, and a compatible rank-deficient support set is valid. A load outside the support hull or an unbalanced group raises `GroupStaticsError`; a sliding contact is not linearized as static friction.
+
+The formal desktop 562 Hz load-removal measurement remains pending and is explicitly outside this change.
 
 ## A strike between two members is a relative drive
 
@@ -122,7 +143,8 @@ flowchart LR
 - Contacts inside a group are linear and permanent, like the `contact` junction they are built from. Lift-off dynamics, opening, and per-sample friction stay out of scope.
 - A contact that loses compression within an interval is a new interval the scene states, not a runtime branch. The group is compiled for one contact set.
 - Cost is one eigensolve per distinct group state, so sharing depends on identical members, poses, contact sets and pre-loads. A scene that moves a pose per frame invalidates the cache; a time key must not hide the compile.
-- A load-carrying contact with no declared pre-load is reported instead of defaulted, and a non-positive pre-load is reported instead of zeroed.
+- A load-carrying contact with no measured or analytic pre-load is reported instead of defaulted, and a non-positive supporting pre-load is reported instead of zeroed.
+- A supplied measured-preload set with incomplete support-port coverage is rejected rather than combined with the analytic fallback. Resultant force/moment residuals remain visible diagnostics and do not alter the measured loads.
 - A group with no audio-band mode is silent and legal, which is the empty-bank contract. That silence suppresses only the group's modal pressure; direct radiation from its events still renders. A group that was never built is an error.
 - A `measurement` record has no port identity, so a group rejects it. A summary-free strike is legal when both endpoint identities are present and its energy comes from `DiscreteStrikeEvent`.
 - After all full-clip group renders are summed, one pressure budget enforces `radiated ≤ input`, finite float32 samples and absolute normalized PCM at most one.

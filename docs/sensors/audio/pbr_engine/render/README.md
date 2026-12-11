@@ -12,7 +12,8 @@ flowchart TD
     DISP --> FLUID[fluid/]
     DISP --> GRAN[granular]
     DISP --> ASM[assembly]
-    DISP --> GRP[group]
+    DISP --> PRE[group preload validation]
+    PRE --> GRP[group]
     KERN[kernels/] --> RIGID
     KERN --> SLIDE
     KERN --> JOINT
@@ -41,7 +42,7 @@ flowchart TD
 | `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Inside `rigid/`, `contact.py` resolves contact inputs, `slide.py` builds the slide fields and their render, `finalize.py` closes the seam, rolling share, surfaces and rail, and `pulse.py` drives the native kernel. |
 | `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
 | `assembly.py` | The authored `assembly_impact` entry: the single-group case of the group renderer, one object with no sustained contact. |
-| `group.py` | The `group_impact` entry point for authored N-object timelines: validates group identities and posed contacts at the render boundary, renders each interval group's complete clip with one native call, routes boundary events to the new interval, sums old and new group clips, and evaluates direct radiation once for the clip. |
+| `group.py` | The `group_impact` entry point for authored N-object timelines: validates group identities, optional measured preload coverage and posed contacts at the render boundary, renders each interval group's complete clip with one native call, routes boundary events to the new interval, sums old and new group clips, and evaluates direct radiation once for the clip. |
 | `kernels/` | Modal, patch, friction, fluid, grain and deformation radiation kernels. |
 | `geometry.py`, `geometry_parts.py` | Contact geometry for the authored group path comes from endpoint ports and event data; existing telemetry mechanisms retain their declared geometry handling. |
 | `container_contact.py` | The rigid contact a body makes with its container, rendered for the liquid and grain voices that cannot own it. |
@@ -52,7 +53,8 @@ flowchart TD
 ## Contracts
 
 - `render_mono_48k(observation)` returns a float32 pressure buffer plus a metadata mapping.
-- Render validates authored `group_objects`, `group_holds` and `group_loads` before dispatch: escaped identities, unique non-self-referential `contact_ports`, endpoint identities, half-open intervals, posed contact geometry and immutable cached `port_rows`. Local port coordinates continue to drive modal sampling; derived group-frame coordinates drive contact geometry, load placement and face radiation. The telemetry adapter explicitly retains its historical abstract port pairing because it states no relative placement; authored timelines do not receive that exception. Core declares these inputs and does not import physics. `RobotSourceSlot` is provenance only and produces no sound this round.
+- Render validates authored `group_objects`, `group_holds`, `group_loads` and optional `group_preloads` before dispatch: escaped identities, unique non-self-referential `contact_ports`, endpoint identities, preload payload types, half-open intervals, posed contact geometry and immutable cached `port_rows`. Physics validates measured support-port coverage. Local port coordinates continue to drive modal sampling; derived group-frame coordinates drive contact geometry, load placement and face radiation. The telemetry adapter explicitly retains its historical abstract port pairing because it states no relative placement; authored timelines do not receive that exception. Core declares these inputs and does not import physics. `RobotSourceSlot` is provenance only and produces no sound this round.
+- Render forwards measured preload evidence unchanged to physics. It does not infer missing loads, combine a partial measurement with analytic values, or turn force/moment residuals into corrected preloads. Physics owns measured-first static resolution and its analytic fallback.
 - `ModalBank.radiation_gain` is a native complex value. The render kernels read `Re(g)` on the velocity channel and `Im(g)` on the acceleration/omega channel; a real gain is the legacy velocity-only readout. `_render_modal_impacts` and the native kernel use the same formula.
 - The pluck sums its two radiation paths before reading them: the bank's gain plus the mount's aperture phase, read as `Re(g)` on the sine channel and `Im(g)` on the cosine channel. A stochastic slide or joint texture instead weights its modes by `|g|`, because a random process has no phase to carry and only its power spectrum matters.
 - `mechanism_kind` selects exactly one entry point; unsupported mechanisms raise.

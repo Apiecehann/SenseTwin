@@ -65,3 +65,20 @@ A proxy mapping's collision pipeline is stated as `None`, which passes the outer
 `sensetwin.sensors.tactile.backends.newton_coupler` is the manager subclass both features run. It sizes each VBD entry's particle-contact list from the finalized model, reports contact forces through the rigid entry's solver (the coupled solver's `update_contacts` raises), and exposes a per-substep seam: a pad carries its gel there, and a soft specimen writes its clip springs and reads its load meter there. The shared task block's two contact sensors are created before the solver is built and read through that slot.
 
 Cloth is the one exception. It still runs the vendored `custom_coupling` manager through `sensetwin.sensors.tactile.backends.newton_audio_legacy`, because its loop reads that manager's private solver slots; migrating it is separate work.
+
+## Raw Contact-Force Capture
+
+The aggregate `PairNormalForce` reading is sufficient for contact and task-state decisions, but it discards the per-contact distribution needed by eccentric support loads. The raw collector observes Newton's solved contact buffer after each solver substep and publishes immutable snapshots without changing the live collision geometry or the solver state.
+
+```mermaid
+flowchart LR
+    N["Newton Contacts<br/>per-contact wrench · normal · points"] --> H["solver-substep collector"]
+    H --> B["separate contact buffer<br/>live geometry preserved"]
+    B --> S["immutable snapshot<br/>identity · wrench · geometry · time"]
+    S --> A["audio Newton contact adapter"]
+    S --> D["contact and force diagnostics"]
+```
+
+The collector requests Newton's extended contact-force attribute and exports only active contacts. Each snapshot retains the two shape identities, world association, contact normal, contact points or offsets, linear force, available contact torque, and the substep time. A consumer may aggregate manifold points onto physical support ports, but that mapping belongs to the consumer rather than to simulation.
+
+Capture is opt-in and graph-safe: the collector works on device-resident buffers and performs no host synchronization inside a CUDA graph. The existing aggregate force path remains unchanged. Static preload consumers select a stable pre-impact window; transient consumers retain substep timing. Forces produced by air or magnetic interactions are present only when the simulation itself models those interactions.

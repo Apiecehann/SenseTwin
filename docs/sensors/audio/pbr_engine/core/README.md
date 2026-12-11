@@ -14,6 +14,7 @@ flowchart LR
     REC[contact_record] --> OBS
     REC --> PHYS
     REC --> REND
+    FORCE[contact_force] --> OBS
     LAW[contact_law] --> EXT[extraction]
     LAW --> PHYS
     CAL[calibration] --> EXT
@@ -29,13 +30,15 @@ flowchart LR
 | `flow.py` | `StageFinished`, the signal a staged computation raises to return its result. |
 | `observation.py` | `CausalSceneObservation`, the boundary payload physics and render read: authored objects and their contact timeline, optional assembly spec, and a provenance-only robot source slot. `DiscreteStrikeEvent` is one strike and the contact it caused; its measured-load, load-interval and port fields are views of that contact record. |
 | `contact_record.py` | One contact: its two ports, the direction it drives the ported body, its kind and its force history. |
+| `contact_force.py` | `MeasuredContactPreload`, the optional static-load evidence carried by an observation for contact-group compilation and equilibrium diagnostics. |
 | `contact_law.py` | Reduced modulus, curvature radius, Hertz duration and the Hunt-Crossley inversion used by extraction, granular scheduling and physics. |
 | `calibration.py` | Pinned L40 solver calibration tables, loaded by SHA-256. |
 
 ## Contracts
 
 - `CausalSceneObservation` is the boundary object. Producers fill it; physics and render only read it. Core declares the payload and depends on no physics module.
-- The observation's authored group timeline carries objects, holds and declared group loads. These are inputs to contact-group construction and rendering, not a solver owned by core. Render validates their identities, timeline and pose/contact consistency at the boundary before dispatch; physics consumes the validated plan inputs.
+- The observation's authored group timeline carries objects, holds, declared group loads and optional measured group preloads. These are inputs to contact-group construction and rendering, not a solver owned by core. Render validates their identities, timeline and pose/contact consistency at the boundary before dispatch; physics consumes the validated plan inputs.
+- `MeasuredContactPreload` is stable pre-impact evidence indexed by support port. A supplied measurement must cover every load-carrying contact in its group; statics uses it directly and reports force/moment residuals. Only an absent measurement permits analytic free-body fallback, and core never imports Newton or physics to fill missing loads.
 - A minimal `RobotSourceSlot` reserves the source's object, port and time provenance (`source_id`, `object_id`, `port`, `time_s`, `provenance`). It records provenance only: this round neither resolves it into a contact nor synthesizes sound.
 - An authored assembly spec selects the single-object assembly path. The graph is the model interface for new scenes; shape compatibility input belongs to the scene layer, never to group rendering.
 - A contact record is the one statement of a contact. It names the two `element.port` references and the direction the contact drives the ported body; a contact that names a port must state that direction, because a port's own normal belongs to the face, not to the force. A telemetry contact names no port and is resolved by the body model it feeds.
@@ -56,5 +59,6 @@ Incoming: every engine module. Outgoing: none.
 
 - [Engine architecture](../README.md)
 - [Contact record](contact_record.md)
+- [Measured contact preload](contact_force.md)
 - [Contact and modal formulas](physics.md)
 - [Extraction](../extraction/README.md) · [Physics](../physics/README.md) · [Render](../render/README.md)

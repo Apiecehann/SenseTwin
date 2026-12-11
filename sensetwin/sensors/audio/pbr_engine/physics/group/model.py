@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from ...core.constants import STANDARD_GRAVITY
 from ..graph.spec import AssemblySpec
-from .statics import AppliedLoad
+from .statics import AppliedLoad, StaticSolution
 
 Point = tuple[float, float, float]
 Rotation = tuple[Point, Point, Point]
@@ -141,6 +141,7 @@ class Group:
     contacts: tuple[GroupContact, ...] = ()
     loads: tuple[AppliedLoad, ...] = ()
     sliding: bool = False
+    statics: StaticSolution | None = None
 
     def __post_init__(self) -> None:
         _check_id(self.id)

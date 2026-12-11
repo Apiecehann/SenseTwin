@@ -16,13 +16,15 @@ PPISP remains an optional backend capability rather than a Kit dependency. The n
 
 A run that integrates soft bodies is built on `isaaclab_contrib.coupling`. The backend adapter is `sensetwin.sensors.tactile.backends.newton_coupler`: it sizes the soft entry, carries the contact-sensor slot, and exposes the per-substep seam a gel's carry and a specimen's clip loads use. `newton_pad_solver` and `newton_audio_coupler` state the two routes; cloth's legacy loop stays in `newton_audio_legacy`.
 
+Rigid-contact observability has two products. `PairNormalForce` remains the aggregate normal-load reading used by task gates. The raw contact-force collector preserves each solver-substep contact's identity, wrench, normal and contact geometry in an immutable snapshot for offline acoustic compilation and diagnostics. It is an observation seam: it does not change the contact solver, infer a task, or replace the aggregate reading.
+
 ## Incoming Connections
 
-Higher layers ask simulation to preflight a task config, install or verify a runtime, resolve an upstream backend symbol, declare their Warp-native source, apply process-wide physics settings, construct a Stage, or provide a Newton/Warp/OVRTX behavior. Installation requests are validated by the installer and capability checker. Physics requests identify a preset and required sampling margin.
+Higher layers ask simulation to preflight a task config, install or verify a runtime, resolve an upstream backend symbol, declare their Warp-native source, apply process-wide physics settings, construct a Stage, provide a Newton/Warp/OVRTX behavior, or collect raw solver-substep contact forces. Installation requests are validated by the installer and capability checker. Physics requests identify a preset and required sampling margin.
 
 ## Outgoing Connections
 
-Simulation returns preflight facts, a booted capability/session record, resolved backend symbols, process-level configuration values, and backend objects or callbacks. Runtime, sensors, robots, content, tasks, and tooling consume these outputs. Simulation does not know which task is being run.
+Simulation returns preflight facts, a booted capability/session record, resolved backend symbols, process-level configuration values, backend objects or callbacks, and requested raw contact-force snapshots. Runtime, sensors, robots, content, tasks, and tooling consume these outputs. Simulation does not know which task is being run.
 
 Read [physics.md](physics.md) for preset decisions.
 

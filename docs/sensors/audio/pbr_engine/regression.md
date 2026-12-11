@@ -202,7 +202,7 @@ The three-stage outline's stage 3 is end-to-end arbitrary-action acceptance, not
 - Optional all-or-none contact summaries, summary-free strikes energized by `DiscreteStrikeEvent`, and two endpoint identities on every group strike.
 - For authored `group_impact` output, `radiated ≤ input`, finite float32 pressure and a final normalized PCM representation bound of `[-1, 1]` after all interval clips are summed; silent banks suppress modal pressure only, never direct radiation. Ordinary canaries remain exactly pinned to `golden_v8` and keep their existing strict headroom gates.
 - A provenance-only `RobotSourceSlot` that records source/object/port/time provenance and produces no sound this round.
-- Static pre-resolution for horizontal force/moment balance, side-gripper friction and eccentric A-on-B support pre-load, plus the formal measurement of load removal's effect on the desktop's 562 Hz decay. These remain next-round work; WP0 records the gate without claiming results.
+- Static pre-resolution now accepts complete Newton-derived measured pre-loads for horizontal force/moment balance, side-gripper friction and eccentric A-on-B support pre-load, with analytic free-body redistribution retained only as the no-measurement fallback. The formal measurement of load removal's effect on the desktop's 562 Hz decay remains pending and is not claimed by this work.
 
 ```mermaid
 flowchart LR
@@ -213,7 +213,7 @@ flowchart LR
     SUM --> TOTAL["modal + direct pressure"]
     DIRECT --> TOTAL
     TOTAL --> GATE["energy · finite float32<br/>authored-group PCM [-1, 1]"]
-    STATIC["next-round static pre-solve<br/>+ formal 562 Hz measurement"] -.-> GATE
+    STATIC["measured static pre-solve<br/>562 Hz measurement pending"] -.-> GATE
 ```
 
 The constraints baseline is not changed by this documentation work; it is reconsidered in the code phase with the implementation's verified environment.

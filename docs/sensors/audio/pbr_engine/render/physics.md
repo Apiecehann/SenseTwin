@@ -170,7 +170,7 @@ A fixture bank loaded by a joint uses the Hertz tangent stiffness
 k_t=\left(6E^{*2}Rmg\right)^{1/3}
 \]
 
-and adds the mounting impedance \(Z/(1+(2\pi fZ/k_t)^2)\) to the modal damping, with \(Z=8\rho hc_f\). This is the single-load reference. The next implementation round completes static pre-resolution for horizontal force/moment balance, side-gripper friction and eccentric A-on-B support pre-load, then performs the formal measurement of how removing a desktop load changes the 562 Hz decay. WP0 does not claim those measurements or change the baseline from them.
+and adds the mounting impedance \(Z/(1+(2\pi fZ/k_t)^2)\) to the modal damping, with \(Z=8\rho hc_f\). This is the single-load reference. Group static pre-resolution now prefers complete Newton-derived measured pre-loads and reports force/moment residuals; its analytic free-body solve remains the fallback when no measurement is supplied. The formal measurement of how removing a desktop load changes the 562 Hz decay remains pending and does not change the baseline.
 
 A metered joint radiates through its housing face. The face area is \(A=2(LW+d(L+W))\), its gauge is \(h=\min(d,m/(\rho A))\), and its fundamental is \(f_b=\pi c_f(L^{-2}+W^{-2})/2\). The panel efficiency is multiplied by the interface transmission \(4Z_1Z_2/(Z_1+Z_2)^2\), the plate work share \(\beta_p\), and the recoverable friction share \(1-(\mu_d/\mu_s)^2\).
 

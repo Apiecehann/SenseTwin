@@ -16,6 +16,7 @@ group whose bank is empty keeps its shape and its zero rows.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 
 import numpy as np
 
@@ -47,6 +48,10 @@ class GroupDiagnostics:
     n_events: int
     shared_members: tuple[str, ...]
     sliding_groups: tuple[str, ...]
+    measured_groups: tuple[str, ...] = ()
+    unexplained_load_groups: tuple[str, ...] = ()
+    max_force_residual_n: float = 0.0
+    max_moment_residual_nm: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -61,7 +66,8 @@ class CompiledGroupPlan:
 
 def compile_group_plan(objects, holds=(), events=(), loads=(), *,
                        friction=0.0,
-                       validate_geometry: bool = True) -> CompiledGroupPlan:
+                       validate_geometry: bool = True,
+                       preloads=()) -> CompiledGroupPlan:
     """Compile one interval's contact sets and route its strikes.
 
     Authored contacts validate their geometry by default. Telemetry callers
@@ -71,7 +77,8 @@ def compile_group_plan(objects, holds=(), events=(), loads=(), *,
     members = {member.id: member for part in parts for member in part.members}
     applied = _applied_loads(members, loads)
     built = tuple(
-        _group(part, applied, friction, validate_geometry) for part in parts
+        _group(part, applied, friction, validate_geometry, preloads)
+        for part in parts
     )
     compiled = {
         group.id: compile_assembly(compose_group(group))
@@ -91,7 +98,7 @@ def compile_group_plan(objects, holds=(), events=(), loads=(), *,
 
 
 def _group(part, applied, friction: float,
-           validate_geometry: bool) -> Group:
+           validate_geometry: bool, preloads) -> Group:
     pairs = contacts(part, validate_geometry=validate_geometry)
     weights = _free_body(part)
     loads = tuple(
@@ -99,16 +106,27 @@ def _group(part, applied, friction: float,
     )
     if not pairs:
         return Group(part.id, part.members, (), loads)
+    measured = _measured_for(part, preloads)
     solution = solve_statics(
-        _points(pairs), weights, loads, friction=friction
+        _points(pairs), weights, loads, friction=friction,
+        measured=measured,
     )
     return Group(
         part.id, part.members, _contacts(pairs, solution), loads,
-        solution.slip,
+        solution.slip, solution,
     )
 
 
 _GROUND_PATHS = frozenset({"support", "ground", "line_support"})
+
+
+def _measured_for(part, preloads):
+    members = {member.id for member in part.members}
+    return tuple(
+        item for item in preloads
+        if object_of(item.port_a) in members
+        and object_of(item.port_b) in members
+    )
 
 
 def _free_body(part) -> tuple:
@@ -186,6 +204,8 @@ def _pickups(compiled, routed, count: int):
 
 
 def _diagnostics(groups, parts, n_events: int) -> GroupDiagnostics:
+    measured = tuple(group for group in groups
+                     if group.statics is not None and group.statics.measured)
     return GroupDiagnostics(
         n_groups=len(groups),
         n_contacts=sum(len(group.contacts) for group in groups),
@@ -194,4 +214,30 @@ def _diagnostics(groups, parts, n_events: int) -> GroupDiagnostics:
         sliding_groups=tuple(
             group.id for group in groups if group.sliding
         ),
+        measured_groups=tuple(group.id for group in measured),
+        unexplained_load_groups=tuple(
+            group.id for group in measured if _unexplained(group)
+        ),
+        max_force_residual_n=max(
+            (_norm(group.statics.force_residual_n) for group in measured),
+            default=0.0,
+        ),
+        max_moment_residual_nm=max(
+            (_norm(group.statics.moment_residual_nm) for group in measured),
+            default=0.0,
+        ),
     )
+
+
+def _unexplained(group):
+    solution = group.statics
+    force_limit = 1.0e-6 * max(solution.total_load_n, 1.0)
+    moment_limit = force_limit * max(
+        1.0, max(math.hypot(*contact.position_m[:2])
+                 for contact in group.contacts))
+    return (_norm(solution.force_residual_n) > force_limit
+            or _norm(solution.moment_residual_nm) > moment_limit)
+
+
+def _norm(value):
+    return math.sqrt(sum(item * item for item in value))

@@ -4,12 +4,16 @@ One-sentence responsibility: turn a physics step's contact force and end-effecto
 
 The tier has two consumers and two synthesis paths. The online sensor (`audio_sensor.py`) builds a small, causal patch for a closed-loop policy. The offline engine (`pbr_engine/`) renders `48 kHz` pressure from recorded telemetry for SenseTwin-SonicBench and WorldSonus conditioning, and can also render an authored assembly graph that is not a telemetry recording. They share the telemetry and the driver export, not an implementation: the online patch is not a resampled engine render.
 
+The offline engine can also receive raw Newton contact-force snapshots through `newton_contact.py`. That adapter maps contact manifolds onto the support ports declared by a PBR scene and produces measured static preload evidence. It does not alter the online sensor, the causal Log-Mel patch, or the aggregate force used by task logic.
+
 ```mermaid
 flowchart LR
   T["physics step: net contact force, end-effector speed"] --> S["AudioSensor.ingest — material-profile Log-Mel"]
   S --> M["64-bin Log-Mel patch per control step"]
   T --> D["contact driver: times, force, speed, activity, fill, impulses, energy"]
   D --> P["pbr_engine — offline 48 kHz pressure"]
+  N["Newton raw contact snapshots"] --> A["newton_contact adapter<br/>manifold → support port"]
+  A --> P
   P --> W["SonicBench renders and WorldSonus conditioning"]
 ```
 
@@ -19,6 +23,7 @@ flowchart LR
 |---|---|
 | The `kind: audio` entry, its per-step observation, its online patch and driver export | `audio_sensor.py` |
 | Offline physical acoustic synthesis | `pbr_engine/` |
+| Newton raw-contact to PBR support-port adaptation | `newton_contact.py` |
 | Offline ObjectFolder/AudioNet and modal oscillator voices | `audio_object.py`, `audio_modal.py` |
 | Offline synthetic voices: impacts, pouring, bubbles | `acoustics.py`, `audio_pouring.py`, `audio_bubbles.py` |
 
@@ -34,11 +39,13 @@ flowchart LR
 
 **The driver export is telemetry, not audio.** `contact_driver.npz` carries the episode's `times`, `force_n`, `speed_m_s`, `activity`, `fill_fraction`, impulse times and energies, plus the engine's metadata, so an offline renderer can re-render the episode at its own sample step (`256000` for WorldSonus) instead of resampling the online patch.
 
+**Measured preload is optional evidence.** The Newton adapter emits `MeasuredContactPreload` only from a stable pre-impact contact window. A supplied measurement must cover every load-carrying support port in its group; group statics never fills a partial measurement with analytic values. When no measurement is supplied, the existing analytic free-body fallback remains available.
+
 **Two synthesis paths, two clocks.** The online sensor produces a Log-Mel patch at the control rate and never a `48 kHz` waveform. The offline path renders `48 kHz` pressure from the driver; the seeded modal stream, impact synthesiser and fluid voices are sample-clocked with their own default rate.
 
 ## Connections
 
-**Incoming.** `envs` states the entry and the update period; the tactile tier's Newton coupling publishes the contact state the audio tier reads, so the two tiers hear and feel the same contact rather than each computing one.
+**Incoming.** `envs` states the entry and the update period; the tactile tier's Newton coupling publishes the contact state the audio tier reads, so the two tiers hear and feel the same contact rather than each computing one. Simulation may also publish raw solver-substep contact snapshots for the offline Newton adapter.
 
 **Outgoing.** The tier publishes the spectrogram to `envs` for observation and recording, and writes the driver export as a run artefact. The acoustic engine's own contracts are documented at [pbr_engine](pbr_engine/README.md) and are not restated here.
 

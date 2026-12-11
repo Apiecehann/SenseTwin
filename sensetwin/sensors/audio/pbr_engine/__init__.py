@@ -7,6 +7,8 @@ _EXPORTS = {
     "CausalSceneObservation": "core.observation",
     "DiscreteStrikeEvent": "core.observation",
     "ContactRecord": "core.contact_record",
+    "MeasuredContactPreload": "core.contact_force",
+    "MeasuredPreloadError": "core.contact_force",
     "compile_generic_channels": "extraction.channels",
     "extract_scene_observation": "extraction.extract",
     "PBRPhysicalRenderer": "render.renderer",

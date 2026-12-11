@@ -331,14 +331,28 @@ A contact's tangent stiffness follows from the load it carries, and that load is
 
 | | Collision force | Static load |
 |---|---|---|
-| Source | impulse divided by duration | the balance of the members' weights and the declared boundary loads |
+| Source | impulse divided by duration | stable pre-impact contact measurement, or the balance of weights and declared loads when no measurement is supplied |
 | Duration | a few milliseconds | the whole sustained contact |
 | Used for | the contact law and the pulse shape of the strike | the linearized stiffness of the sustained contact, and therefore the modes |
-| Magnitude | tens of times the weight | the weight |
+| Magnitude | tens of times the weight | the supported load |
 
-Hertz gives \(k\propto N^{1/3}\), so substituting a collision's average force for the static load would raise the stiffness severalfold and the modes with them, by more than 60 percent. The pre-solve therefore reads weights and declared loads only, and never an impulse.
+Hertz gives \(k\propto N^{1/3}\), so substituting a collision's average force for the static load would raise the stiffness severalfold and the modes with them, by more than 60 percent. Static pre-resolution therefore never reads an impulse.
 
-The normal loads come from one rigid settling plane over the contact points. With \(w\) the heave and \(\theta_x,\theta_y\) the two tilts, and with \((c_x,c_y)\) the point the resultant load acts through,
+When `MeasuredContactPreload` is supplied, the audio adapter has already mapped Newton contact manifolds onto the scene's support ports. Group statics uses those loads directly, requires complete coverage of the group's load-carrying contacts, and never fills a missing entry analytically. The measured normal plane and tangential resultant are compared with the free-body demand:
+
+\[
+r_N=\sum_i N_i-W,\qquad
+r_{M_x}=\sum_i N_i(y_i-c_y),\qquad
+r_{M_y}=-\sum_i N_i(x_i-c_x),
+\]
+
+\[
+\mathbf r_T=\sum_i\mathbf F_{t,i}-\mathbf F_{T,\mathrm{declared}}.
+\]
+
+These residuals are reported as diagnostics. They can expose an unmodelled external force, an incorrect port association, an unstable capture window or solver noise, but they do not rescale or redistribute the measured loads.
+
+When no measurement is supplied, the normal loads come from one rigid settling plane over the contact points. With \(w\) the heave and \(\theta_x,\theta_y\) the two tilts, and with \((c_x,c_y)\) the point the resultant load acts through,
 
 \[
 N_i = w + \theta_x (y_i-c_y) - \theta_y (x_i-c_x),
@@ -346,7 +360,9 @@ N_i = w + \theta_x (y_i-c_y) - \theta_y (x_i-c_x),
 
 and the three equations \(\sum_i N_i = W\), \(\sum_i N_i (y_i-c_y) = 0\) and \(\sum_i N_i (x_i-c_x) = 0\) fix the three unknowns. One contact point, a symmetric set and an eccentric load all follow from the same three equations: the first gives \(N=W\), the second \(N_i=W/n\), and the third puts more load on the corner nearer the resultant.
 
-The implementation solves the force/moment system directly by least squares and checks its residual with load-scaled force and moment limits. A demand that the contacts cannot balance is rejected instead of being returned as a plausible pre-load. A contact the solve would have to pull is removed and the remaining set is solved again, repeatedly if necessary; contacts left at zero are reported as not supporting. Near-zero active loads are clamped before the final active-set solve, so moving the resultant by one floating-point ulp past a support edge leaves the active preloads unchanged. Tangential load is compared with \(\mu W\) once: a group whose horizontal load outruns its friction budget is reported as sliding, and its contacts are not linearized as static friction.
+The analytic fallback solves the force/moment system directly by least squares and checks its residual with load-scaled force and moment limits. A demand that the contacts cannot balance is rejected instead of being returned as a plausible pre-load. A contact the solve would have to pull is removed and the remaining set is solved again, repeatedly if necessary; contacts left at zero are reported as not supporting. Near-zero active loads are clamped before the final active-set solve, so moving the resultant by one floating-point ulp past a support edge leaves the active preloads unchanged. Tangential load is compared with \(\mu W\) once: a group whose horizontal load outruns its friction budget is reported as sliding, and its contacts are not linearized as static friction.
+
+The formal desktop 562 Hz load-removal measurement remains pending and is explicitly skipped by this change.
 
 ## Measurement normalization
 

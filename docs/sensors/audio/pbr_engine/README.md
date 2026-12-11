@@ -125,7 +125,7 @@ flowchart LR
 
 Each event derives its collision law from both endpoint ports' element materials and dimensions, `GroupObject` mass, curvature and static flag. Unsupported capabilities raise explicitly; the group path never guesses a shape. A silent bank suppresses only its modal contribution, not direct radiation. The [contact-group contract](physics/contact_groups.md) owns the detailed identity and timeline rules.
 
-Static pre-resolution for horizontal force/moment balance, side-gripper friction and eccentric A-on-B support pre-load, together with the formal desktop 562 Hz load-removal measurement, is next-round implementation and acceptance work. The outline's stage 3 remains arbitrary-action acceptance; the earlier boundary/vessel migration is recorded only as history in [regression.md](regression.md).
+Static pre-resolution now accepts complete Newton-derived measured pre-loads, uses them directly for contact stiffness, and reports force/moment residuals against weights and declared loads; the analytic free-body solve remains the no-measurement fallback. The formal desktop 562 Hz load-removal measurement remains pending and is not changed by this work. The outline's stage 3 remains arbitrary-action acceptance; the earlier boundary/vessel migration is recorded only as history in [regression.md](regression.md).
 
 ## Native libraries
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..core.constants import AIR_IMPEDANCE, SR
+from ..core.contact_force import MeasuredContactPreload
 from ..core.contact_record import ContactRecord
 from ..physics.group import BoundaryLoad, GroupObject
 from ..physics.group.contact_law import compile_group_contact_law
@@ -21,10 +22,10 @@ from .group import render_group_plan
 
 def render_group_timeline(renderer, obs, *, direct: bool = True):
     """Compile, render and budget an authored multi-object observation."""
-    objects, holds, loads = _validated_fields(obs)
+    objects, holds, loads, preloads = _validated_fields(obs)
     timeline = compile_group_timeline(
         objects, holds, obs.events, obs.duration_s, loads,
-        friction=obs.contact_mu,
+        friction=obs.contact_mu, preloads=preloads,
     )
     audio = np.zeros(obs.n_samples)
     interval_meta = []
@@ -50,18 +51,22 @@ def _validated_fields(obs) -> tuple:
     objects = _typed_tuple(obs.group_objects, "group_objects", GroupObject)
     holds = _typed_tuple(obs.group_holds, "group_holds", ContactRecord)
     loads = _typed_tuple(obs.group_loads, "group_loads", BoundaryLoad)
-    _require_objects(objects, holds, loads)
-    return objects, holds, loads
+    preloads = _typed_tuple(
+        obs.group_preloads, "group_preloads", MeasuredContactPreload)
+    _require_objects(objects, holds, loads, preloads)
+    return objects, holds, loads, preloads
 
 
-def _require_objects(objects, holds, loads) -> None:
+def _require_objects(objects, holds, loads, preloads) -> None:
     if objects:
         return
-    if holds or loads:
-        raise ValueError(
-            "group_holds and group_loads require non-empty group_objects"
-        )
-    raise ValueError("group_impact requires non-empty group_objects")
+    _missing_objects(holds, loads, preloads)
+
+
+def _missing_objects(holds, loads, preloads) -> None:
+    if not (holds or loads or preloads):
+        raise ValueError("group_impact requires non-empty group_objects")
+    raise ValueError("group fields require non-empty group_objects")
 
 
 def _typed_tuple(values, name: str, expected) -> tuple:

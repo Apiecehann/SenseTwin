@@ -139,9 +139,9 @@ class GroupRenderMixin:
         if obs.group_objects:
             from .group_timeline import render_group_timeline
             return render_group_timeline(self, obs, direct=direct)
-        if obs.group_holds or obs.group_loads:
+        if obs.group_holds or obs.group_loads or obs.group_preloads:
             raise ValueError(
-                "group_holds and group_loads require non-empty group_objects"
+                "group fields require non-empty group_objects"
             )
         events = _renderable(obs)
         plan = group_plan(obs, events)

@@ -68,19 +68,27 @@ class ContactLoad:
 
 @dataclass(frozen=True)
 class StaticSolution:
-    """The contacts' loads, the total they balance, and whether they slide."""
+    """The contacts' loads, balance residuals and whether they slide."""
 
     contacts: tuple[ContactLoad, ...]
     total_load_n: float
     slip: bool
+    force_residual_n: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    moment_residual_nm: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    measured: bool = False
 
 
 def solve_statics(contacts, weights, applied=(), *,
-                  friction: float = 0.0) -> StaticSolution:
-    """Distribute the group's load over its contacts, in compression only."""
+                  friction: float = 0.0,
+                  measured=()) -> StaticSolution:
+    """Use measured pre-loads when supplied, otherwise solve compression."""
     points = _checked_points(contacts)
     friction = _checked_friction(friction)
     total_n, centre_m = _pressure(weights, applied)
+    if measured:
+        from .measured import solve_measured
+        return solve_measured(
+            points, measured, total_n, centre_m, applied, friction)
     kept, loads = _settle(points, total_n, centre_m)
     return StaticSolution(
         _rows(points, kept, loads), total_n,
@@ -133,13 +141,15 @@ def _weight_pressure(weights) -> tuple[float, np.ndarray]:
     total = 0.0
     moment = np.zeros(2)
     for body in weights:
-        if not math.isfinite(body.weight_n) or body.weight_n <= 0.0:
-            raise GroupStaticsError(
-                "A body weight must be finite and positive"
-            )
+        _checked_weight(body)
         total += body.weight_n
         moment += body.weight_n * _horizontal(body.position_m, "body weight")
     return total, moment
+
+
+def _checked_weight(body) -> None:
+    if not math.isfinite(body.weight_n) or body.weight_n <= 0.0:
+        raise GroupStaticsError("A body weight must be finite and positive")
 
 
 def _applied_pressure(applied) -> tuple[float, np.ndarray]:
