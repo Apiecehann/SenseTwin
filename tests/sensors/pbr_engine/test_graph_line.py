@@ -1,6 +1,8 @@
 """Line ports and distributed line supports."""
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -14,6 +16,9 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph import (
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph.elements import (
     build_component,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.graph.junctions import (
+    build_junctions,
 )
 
 
@@ -57,6 +62,51 @@ def test_line_support_raises_the_plate_frequencies():
     free = compile_assembly(_spec()).bank
     supported = compile_assembly(_spec(1.0e9)).bank
     assert supported.frequency_hz[0] > free.frequency_hz[0]
+
+
+def _uniform_line_block(kind, stiffness, samples):
+    ports = tuple(
+        PortSpec(
+            f"rail{index}", "line", direction=(0.0, 1.0, 0.0),
+            length_m=0.20, samples=samples,
+        )
+        for index in range(1 if kind == "line_support" else 2)
+    )
+    elements = tuple(
+        ElementSpec(
+            f"plate{index}", "plate", "hardwood", (0.30, 0.20, 0.004),
+            boundary="free", thickness_m=0.004, ports=(port,),
+        )
+        for index, port in enumerate(ports)
+    )
+    refs = tuple(
+        f"{element.id}.{port.id}"
+        for element, port in zip(elements, ports)
+    )
+    junction = JunctionSpec(
+        "bearing", kind, refs, line_stiffness_n_m2=stiffness,
+    )
+    components = tuple(
+        SimpleNamespace(
+            element_id=element.id,
+            M=np.eye(1),
+            port_maps={port.id: np.full((1, samples), value)},
+        )
+        for element, port, value in zip(
+            elements, ports, (1.0,) if kind == "line_support" else (1.0, 0.0)
+        )
+    )
+    offsets = {element.id: index for index, element in enumerate(elements)}
+    spec = AssemblySpec(elements, (junction,))
+    return build_junctions(spec, components, offsets)
+
+
+@pytest.mark.parametrize("samples", [2, 8, 32])
+@pytest.mark.parametrize("kind", ["line_support", "line_contact"])
+def test_uniform_line_motion_recovers_total_stiffness(kind, samples):
+    density = 1000.0
+    block = _uniform_line_block(kind, density, samples)
+    assert block.K[0, 0] == pytest.approx(density * 0.20)
 
 
 def test_a_line_port_needs_a_length():

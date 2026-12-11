@@ -61,11 +61,12 @@ def _span(rail_spacing_m: float | None, length: float) -> float:
 
 def _line_stiffness(mat, width: float, thickness: float, rail_radius: float,
                     preload_n: float) -> float:
-    """The legacy Hertz line stiffness of a rail of this radius.
+    """The Hertz stiffness density of a rail of this radius.
 
     The half-width is the line contact's own: the pre-load spread over the
     rail length by the radial modulus. The compliance then integrates the
-    plane-strain response from that half-width to the far face.
+    plane-strain response from that half-width to the far face. The formula
+    gives the whole line's N/m stiffness; ports state its N/m² density.
     """
     if preload_n <= 0.0:
         raise ValueError("A rail line needs a positive pre-load")
@@ -74,9 +75,10 @@ def _line_stiffness(mat, width: float, thickness: float, rail_radius: float,
     half_width = math.sqrt(
         4.0 * preload_n * rail_radius / (PI * radial * width)
     )
-    return PI * width * radial / (2.0 * math.log1p(
+    total = PI * width * radial / (2.0 * math.log1p(
         4.0 * thickness / half_width
     ))
+    return total / width
 
 
 def _line(port_id: str, sign: float, span: float, length: float,

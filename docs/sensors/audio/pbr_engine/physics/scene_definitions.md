@@ -165,7 +165,7 @@ A cavity's cross-section is not an element kind. The `air_volume` element needs 
 
 The family is three objects: a free slab, the steel baseplate its rails are cut into, and the bench the fixture stands on. `rail_scene` builds the slab with two interior `line` ports across its width, four rim `line` ports and its strike points. The rim ports are named by self-glue junctions: each junction equates one sampled line with itself, so it activates the plate's static-condensed boundary coordinates without adding stiffness, damping or a kinematic constraint. `baseplate_scene` builds the steel plate from the fixture's measured footprint and gauge; its top lines meet the slab and its foot lines meet the bench. `rail_bench_scene` is the table object with the fixture's two lines on its top.
 
-The line stiffness is the legacy Hertz line stiffness from the pre-load, rail radius, radial modulus and board thickness. The scene states it on the line port, and the group composer binds two line ports with a `line_contact` junction whose stiffness is the series of the two faces'. A face that states no stiffness is rigid on that side.
+The line stiffness is the legacy Hertz line stiffness from the pre-load, rail radius, radial modulus and board thickness. The formula gives the whole line's stiffness in \(\mathrm{N/m}\); the scene states its per-length density in \(\mathrm{N/m^2}\) on the line port. The group composer binds two line ports with a `line_contact` junction whose density is the series of the two faces', and the compiler applies the line's length weight once. A face that states no stiffness is rigid on that side.
 
 ```mermaid
 flowchart LR

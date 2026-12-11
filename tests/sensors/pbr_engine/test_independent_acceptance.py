@@ -7,8 +7,8 @@ import pytest
 
 from pad_reference import landing_predicate
 from rail_reference import (
-    first_slab_bending_hz, modal_gamma, mode_relative, rail_decay_predicate,
-    rail_window_predicate,
+    first_coupled_hz, first_slab_bending_hz, modal_gamma, mode_relative,
+    rail_decay_predicate, rail_window_predicate,
 )
 from scripts.measure_single_tap import measure, window_bands
 
@@ -98,7 +98,7 @@ def test_excessive_decay_mutations_are_rejected(spacing):
     fast["t30_ms"] = 1.
     assert not rail_decay_predicate(fast, expected)
     silent_tail = deepcopy(hit)
-    silent_tail["tail"]["rms_dbfs"] = -100.
+    silent_tail["tail"]["rms_dbfs"] = -160.
     assert not rail_window_predicate(silent_tail, expected)
 
 
@@ -110,16 +110,24 @@ def test_pad_level_drift_mutation_is_rejected():
     assert not landing_predicate(expected-2.1, expected)
 
 
-def test_tap_prediction_tracks_window_specific_decay():
+@pytest.fixture(scope="module")
+def tap_contact():
+    from fixtures import make_renderer
+    from test_metadata_projection import _rail_tap_contact
+
+    return _rail_tap_contact(make_renderer(), .17)
+
+
+def test_tap_prediction_tracks_window_specific_decay(tap_contact):
     from rail_tap_reference import dominant_tap_modes
 
-    narrow = dominant_tap_modes(.17)
-    wide = dominant_tap_modes(.20)
-    assert narrow["attack"] == pytest.approx(narrow["tail"])
-    assert wide["tail"] < .7*wide["body"]
+    narrow = dominant_tap_modes(.17, tap_contact)
+    wide = dominant_tap_modes(.20, tap_contact)
+    assert narrow["tail"] < .7*narrow["body"]
+    assert wide["tail"] == pytest.approx(wide["body"])
     assert wide["attack"] == pytest.approx(wide["body"])
 
 
 def test_uncoupled_plate_is_not_accepted_as_the_coupled_mode():
-    expected = first_slab_bending_hz(.17)
+    expected = first_coupled_hz(.17)
     assert not mode_relative(755., expected)

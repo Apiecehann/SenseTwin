@@ -78,7 +78,7 @@ k_l=\frac{\pi w E_r}{2\ln\left(1+4h/a_H\right)},\qquad
 a_H=\sqrt{\frac{4PR}{\pi E_rw}},
 \]
 
-with \(E_r=E_La_R/(1-\nu^2a_R)\), \(a_R=E_R/E_L\), preload \(P=mg/2\) of the member the line carries, and \(w\) the line length. The scene states \(k_l\) on the line port; a group binds two line ports with a `line_contact` junction, whose stiffness is the series of the two faces' and whose energy is \(k_l\,\Delta G\Delta^T\) with the line weight \(w/N\) per sampled channel.
+with \(E_r=E_La_R/(1-\nu^2a_R)\), \(a_R=E_R/E_L\), preload \(P=mg/2\) of the member the line carries, and \(w\) the line length. The formula gives the whole line's total stiffness \(k_l\) in \(\mathrm{N/m}\). A line port and a `line_contact` junction state the stiffness density \(k_l/w\) in \(\mathrm{N/m^2}\); a group binds two line ports with the series of their density values, and the compiler applies the line weight \(w/N\) per sampled channel. Uniform line displacement therefore recovers the total stiffness \(k_l\) exactly once.
 
 The slab's three rigid coordinates are the settlement and rocks the legacy trial space carried as its first Legendre functions; its bending coordinates are the plate element's, and the plate basis's nodal rim is the limit [the scene definitions](scene_definitions.md#rail-supported-plate) record. The impact front travels along L towards the rails, so its Mindlin shear reference uses \(G_{LT}\) alone rather than a geometric mean of unrelated planes; the same contact pulse is rendered once. There is no separate rail aperture or support-loss model: each member radiates through its own plate aperture and adds its own structural loss, and the lines add no damping of their own. Volume velocity is projected to the conventional one-metre reference by
 
