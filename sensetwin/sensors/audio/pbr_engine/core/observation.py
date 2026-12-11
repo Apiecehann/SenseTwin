@@ -54,6 +54,7 @@ class DiscreteStrikeEvent:
     rel_dz_m: float = 0.0
     rel_dx_m: float = 0.0
     rel_dy_m: float = 0.0
+    position_m: tuple[float, float, float] | None = None
     event_role: str = "primary"
     contact_kd: float | None = None
     contact: ContactRecord | None = None
@@ -208,3 +209,5 @@ class CausalSceneObservation:
     group_support_preloads: tuple[object, ...] = ()
     group_auto_measured: bool = False
     robot_source: RobotSourceSlot | None = None
+    microphones: tuple[object, ...] = ()
+    microphone_frames: tuple[object, ...] = ()
