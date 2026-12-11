@@ -482,14 +482,16 @@ def _single_tap_hit(renderer, spacing=.17):
 @pytest.mark.parametrize("spacing", [.17, .20], ids=["170mm", "200mm"])
 def test_single_tap_envelope_decays_cleanly(renderer, spacing):
     """Decay agrees with independent material loss and retains its mode."""
-    from rail_reference import (
-        first_slab_bending_hz, rail_decay_predicate, rail_window_predicate,
+    from rail_reference import rail_decay_predicate, rail_window_predicate
+    from rail_tap_reference import (
+        dominant_tap_settling_ms, dominant_tap_windows,
     )
-    from rail_tap_reference import dominant_tap_windows
 
     hit = _single_tap_hit(renderer, spacing)
     expected = dominant_tap_windows(spacing)
-    assert rail_decay_predicate(hit, first_slab_bending_hz(spacing))
+    settling = dominant_tap_settling_ms(spacing)
+    assert rail_decay_predicate(
+        hit, expected["body"]["frequency_hz"], expected_ms=settling)
     assert rail_window_predicate(hit, expected)
     assert -30 < hit["peak_dbfs"] < -10
 

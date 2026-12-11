@@ -150,21 +150,28 @@ def _cap(face, rows):
                            receiver=face.receiver)
 
 
-def _piston_pair(face, rows):
-    """Two parallel end faces of a stretch mode, both moving outward."""
+def _piston_pair_points(face):
+    """End-face quadrature placed around the stated physical axis."""
     width, height, separation = face.dims
     count = 24
     x = (np.arange(count) + 0.5) / count * width - width / 2.0
     y = (np.arange(count) + 0.5) / count * height - height / 2.0
     xx, yy = np.meshgrid(x, y, indexing="ij")
-    cell = width * height / (count * count)
+    transverse = [value for value in range(3) if value != face.axis]
     halves = []
     for offset in (-separation / 2.0, separation / 2.0):
-        halves.append(np.column_stack((
-            xx.ravel(), yy.ravel(), np.full(xx.size, offset),
-        )))
-    points = np.vstack(halves)
-    weights = np.full(points.shape[0], cell)
+        plane = np.zeros((count, count, 3))
+        plane[:, :, face.axis] = offset
+        plane[:, :, transverse[0]] = xx
+        plane[:, :, transverse[1]] = yy
+        halves.append(plane.reshape(-1, 3))
+    cell = width * height / (count * count)
+    return np.vstack(halves), np.full(2 * count * count, cell)
+
+
+def _piston_pair(face, rows):
+    """Two parallel end faces of a stretch mode, both moving outward."""
+    points, weights = _piston_pair_points(face)
     table = [(frequency, mass) for _, frequency, mass in rows]
 
     def shape(index, values):

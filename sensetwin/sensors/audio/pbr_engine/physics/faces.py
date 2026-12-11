@@ -53,6 +53,9 @@ class Face:
     @property
     def posed(self) -> bool:
         """Whether the face states a place of its own instead of the origin."""
+        if self.kind == "piston_pair":
+            # Its axis already places both end faces in local coordinates.
+            return self.position != (0.0, 0.0, 0.0)
         return self.position != (0.0, 0.0, 0.0) or self.normal != ON_AXIS
 
 
@@ -85,9 +88,14 @@ def piston(dims, receiver=ON_AXIS, back=None):
     return Face("piston", tuple(dims), receiver, back=back)
 
 
-def piston_pair(dims, separation):
-    """Two end faces of a stretch mode, both moving outward."""
-    return Face("piston_pair", (*tuple(dims), float(separation)))
+def piston_pair(dims, separation, axis=2):
+    """Two end faces of a stretch along one physical x/y/z axis."""
+    if axis not in (0, 1, 2):
+        raise ValueError("piston_pair axis must be local x, y or z")
+    axis = int(axis)
+    normal = tuple(float(index == axis) for index in range(3))
+    return Face("piston_pair", (*tuple(dims), float(separation)),
+                receiver=normal, axis=axis, normal=normal)
 
 
 def tilt(dims, axis, receiver=ON_AXIS, back=None):

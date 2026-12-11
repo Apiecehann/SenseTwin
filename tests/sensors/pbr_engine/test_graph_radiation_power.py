@@ -13,11 +13,19 @@ from sensetwin.sensors.audio.pbr_engine.physics.body.gains import (
     _far_field_m,
     _radiated_power,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.graph.boundary_aperture import (
+    BoundaryAperture,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.graph.plate_rigid import (
+    _Coordinates,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     assembly_radiation,
     compile_assembly,
     drive_calibration,
     flat_table_scene,
+    table_scene,
+    box_scene,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph.elements import (
     build_component,
@@ -203,3 +211,55 @@ def test_graph_and_body_radiation_loss_match_on_the_same_free_table_face():
     np.testing.assert_allclose(
         graph.loss_eta - component.damping_eta, body_eta,
         rtol=1.0e-9, atol=1.0e-13)
+
+
+def test_live_boundary_and_rigid_wrappers_redirect_without_mutation():
+    inner = _DirectionalAperture()
+    wrapped = (BoundaryAperture(inner, inner),
+               _Coordinates([inner], inner))
+    for aperture in wrapped:
+        redirected = assembly_radiation._redirect(aperture, (4., 0., 0.))
+        assert redirected is not None
+        assert np.all(redirected.gain_at(300.0) == 0.0)
+        assert np.all(aperture.gain_at(300.0) == 1.0)
+
+
+@pytest.mark.parametrize("coordinate", [0, 1, 2, 6])
+def test_table_rigid_and_modal_coordinates_match_body_far_field_power(
+        coordinate):
+    spec = table_scene(dims_m=(0.60, 0.40, 0.030), max_modes=8)
+    component = build_component(spec.elements[0])
+    face = component.faces[coordinate]
+    block = np.zeros((component.M.shape[0], 1))
+    block[coordinate, 0] = 1.0
+    offsets = {component.element_id: 0}
+    _, mean = assembly_radiation.radiation_metrics(
+        [component], offsets, block, _FREQUENCIES)
+    mass = component.modal_inertia[coordinate].value
+    body = _radiated_power(face, [(face.order, 300.0, mass)])[0]
+    assert mean[0] == pytest.approx(body, rel=1.0e-12)
+
+
+def test_named_boundary_scene_uses_its_full_field_far_field_mean():
+    spec = box_scene(frame_section_area_m2=1.0e-5, max_modes=2)
+    component = build_component(spec.elements[0])
+    assert component.aperture.with_receiver((4., 0., 0.)) is not None
+    _, mean = _metrics(component)
+    receiving = abs(component.aperture.gain_at(300.0)[0]) ** 2
+    assert mean[0] != pytest.approx(receiving, rel=1.0e-6)
+
+
+def test_wrapped_compact_dipole_keeps_the_axial_third():
+    for aperture in (BoundaryAperture(_DirectionalAperture(),
+                                      _DirectionalAperture()),
+                     _Coordinates([_DirectionalAperture()],
+                                  _DirectionalAperture())):
+        component = _component("dipole", aperture)
+        component.M = np.eye(2)
+        block = np.ones((2, 1))
+        _, mean = assembly_radiation.radiation_metrics(
+            [component], {component.element_id: 0}, block, _FREQUENCIES)
+        assert mean[0] == pytest.approx(4.0 / 3.0, rel=1.0e-12)
+        redirected = aperture.with_receiver((0., 0., 4.))
+        axis = abs(np.sum(redirected.gain_at(300.0)) * 4.) ** 2
+        assert mean[0] / axis == pytest.approx(1.0 / 3.0, rel=1.0e-12)

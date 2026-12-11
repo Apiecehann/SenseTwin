@@ -63,8 +63,8 @@ def _window_prediction(hz, amplitude, gamma, audible, start, stop):
             "max_240hz_pct": float(retention)}
 
 
-def dominant_tap_windows(spacing):
-    """Predict frequency and retention in each canonical PCM window."""
+def _tap_state(spacing):
+    """Independent modal frequencies, complex drive, loss and audibility."""
     from rail_aperture_reference import coherent_gain, radiation_gamma
     from rail_damping_reference import structural_gamma
     from rail_reference import rail_assembly
@@ -74,13 +74,34 @@ def dominant_tap_windows(spacing):
     hz = np.sqrt(values)/(2*math.pi)
     area, pickup = _tap_projections(built, vectors)
     gain = coherent_gain(built, vectors, hz)
-    amplitude = np.abs(pickup*gain)
-    audible = np.abs(pickup*area) > 1.e-12
     gamma = structural_gamma(built, vectors)
     gamma += radiation_gamma(built, vectors, hz)
+    audible = np.abs(pickup*area) > 1.e-12
+    return hz, pickup*gain, gamma, audible
+
+
+def dominant_tap_windows(spacing):
+    """Predict frequency and retention in each canonical PCM window."""
+    hz, drive, gamma, audible = _tap_state(spacing)
+    amplitude = np.abs(drive)
     return {name: _window_prediction(hz, amplitude, gamma, audible,
                                      start, stop)
             for name, (start, stop) in WINDOWS.items()}
+
+
+def dominant_tap_settling_ms(spacing):
+    """Predict -30 dB settling from the coherent multimodal free decay."""
+    from scripts.measure_single_tap import measure
+
+    hz, drive, gamma, audible = _tap_state(spacing)
+    band = (hz >= TAP_BAND_HZ[0]) & (hz <= TAP_BAND_HZ[1]) & audible
+    time = np.arange(24000)/48000.
+    phase = np.angle(drive[band, None])
+    tone = np.sin(2*np.pi*hz[band, None]*time + phase)
+    pressure = np.sum(
+        np.abs(drive[band, None])*np.exp(-gamma[band, None]*time)*tone,
+        axis=0)
+    return measure(pressure.astype(np.float32), 48000., 0.)["t30_ms"]
 
 
 def dominant_tap_modes(spacing):

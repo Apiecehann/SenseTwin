@@ -278,11 +278,12 @@ def rail_window_predicate(hit, expected_hz):
     return peaks_ok and retained and hit["tail"]["rms_dbfs"] >= floor
 
 
-def rail_decay_predicate(hit, expected_hz):
-    """The -30 dB settling time agrees with independent material gamma."""
+def rail_decay_predicate(hit, expected_hz, *, expected_ms=None):
+    """The -30 dB settling time agrees with the independent decay model."""
     drop = hit.get("drop20_db")
     if drop is None:
         drop = hit.get("drop20_from_peak_db")
-    expected_ms = 1000*math.log(10**1.5)/modal_gamma(expected_hz)
+    if expected_ms is None:
+        expected_ms = 1000*math.log(10**1.5)/modal_gamma(expected_hz)
     return (drop is not None and drop >= 4
             and abs(hit["t30_ms"]-expected_ms) <= 25)

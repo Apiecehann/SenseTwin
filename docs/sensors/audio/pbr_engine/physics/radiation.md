@@ -77,7 +77,7 @@ Both then use the same damping relation, which is what makes the radiation resis
 
 The legacy area-efficiency normalization is gone for every shape. It divided every gain by the square root of the summed radiated share, so a body's loudness depended on how many of its modes were excited. Radiation now only adds to the modal loss factor, so the radiated share is bounded per mode by construction and no global normalization is needed.
 
-A family whose surface is not a panel still names its face: a block's bending mode is a cosine on the face it moves, its axial mode is a pair of end faces both moving outward (the pair's retarded phase is the free-free stretch), its torsion is the bilinear warp on the end face normal to the twist axis, and its continuum branch uses a representative cosine. A sphere carries the axisymmetric spherical harmonic of its order. A porous pad radiates its compression as a piston over the loaded footprint, not the whole pad.
+A family whose surface is not a panel still names its face: a block's bending mode is a cosine on the face it moves, its axial mode is a pair of end faces both moving outward along the stated physical x/y/z axis, with the transverse dimensions permuted to match (the pair's retarded phase is the free-free stretch), its torsion is the bilinear warp on the end face normal to the twist axis, and its continuum branch uses a representative cosine. A sphere carries the axisymmetric spherical harmonic of its order. A porous pad radiates its compression as a piston over the loaded footprint, not the whole pad.
 
 ## One free-field scale for volume and contact sources
 

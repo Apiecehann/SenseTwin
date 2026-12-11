@@ -1,6 +1,7 @@
 """No canary moves from v9, and earlier movements are retained.
 
-Every canary in ``golden_v9`` is bit-identical on a rerun. ``golden_v8`` is
+Every canary in the corrected ``golden_v9`` is bit-identical on a rerun.
+``golden_v8`` is
 the rail free-edge movement reference; ``golden_v7`` is the shear-axis
 reference and ``golden_v6`` is the vessel reference.
 """

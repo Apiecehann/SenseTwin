@@ -14,7 +14,8 @@ import numpy as np
 from ..core.constants import AIR_IMPEDANCE, SR
 from .constants import GLOBAL_MIC_GAIN
 
-FULL_FIELD_CREDIT_SCALE = AIR_IMPEDANCE * SR / (4 * math.pi)
+FULL_FIELD_POWER_SCALE = AIR_IMPEDANCE / (4 * math.pi)
+FULL_FIELD_CREDIT_SCALE = FULL_FIELD_POWER_SCALE * SR
 
 
 class PressureBudgetMixin:
@@ -35,12 +36,12 @@ class PressureBudgetMixin:
     @staticmethod
     def _contact_credit(obs):
         """The full-field pressure squared each sample may radiate."""
-        watts = _power_channel(obs)
+        credit = _power_channel(obs)*FULL_FIELD_POWER_SCALE
         for event in obs.events:
             at = round(event.time_s*SR)
-            if 0 <= at < len(watts):
-                watts[at] += SR*event.energy_j
-        return watts*FULL_FIELD_CREDIT_SCALE
+            if 0 <= at < len(credit):
+                credit[at] += event.energy_j*FULL_FIELD_CREDIT_SCALE
+        return credit
 
     def _finalize_pressure(self, pressure, obs):
         """Apply the shared public budget, gain and PCM finalization."""

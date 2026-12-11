@@ -21,6 +21,7 @@ import numpy as np
 
 from ...core.constants import PI
 from ..faces import ON_AXIS, Face, aperture as face_aperture, piston, tilt
+from .assembly_radiation import _redirect
 from .element_plate import _line_points, _ring_points
 from .inertia import mass_inertia
 from .model import ComponentModel
@@ -112,6 +113,14 @@ class _Coordinates:
         parts = [each.gain_modal() for each in self.rigid]
         parts.append(self.modal.gain_modal())
         return np.concatenate(parts)
+
+    def with_receiver(self, receiver):
+        """Redirect every coordinate's aperture without changing this one."""
+        rigid = [_redirect(each, receiver) for each in self.rigid]
+        modal = _redirect(self.modal, receiver)
+        if modal is None or any(each is None for each in rigid):
+            return None
+        return _Coordinates(rigid, modal)
 
 
 def _band_hint(component: ComponentModel) -> float:

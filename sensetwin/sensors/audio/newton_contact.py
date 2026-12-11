@@ -209,11 +209,22 @@ def _single_match(matches):
 
 def _wrench_on_second(sample, frame):
     mapping = _frame(frame)
-    impulse = tuple(-item for item in mapping.vector(
-        sample.impulse_on_body0_ns))
-    torque = tuple(-item for item in mapping.vector(
-        sample.torque_impulse_on_body0_nms))
-    return impulse, torque
+    impulse = _negate(mapping.vector(sample.impulse_on_body0_ns))
+    contact = mapping.point(sample.midpoint_world_m)
+    couple = _negate(mapping.vector(sample.torque_impulse_on_body0_nms))
+    return impulse, _add(couple, _cross(contact, impulse))
+
+
+def _negate(value):
+    return tuple(-item for item in value)
+
+
+def _cross(first, second):
+    return (
+        first[1] * second[2] - first[2] * second[1],
+        first[2] * second[0] - first[0] * second[2],
+        first[0] * second[1] - first[1] * second[0],
+    )
 
 
 def _preload(row, start, end):

@@ -2,9 +2,9 @@
 
 A1 is the single model for every resolved radiating surface: a one-metre
 free-field pressure is the retarded Rayleigh integral of a physical surface or
-volume motion,
+volume motion, with rho0*omega/(4pi) = rho0*f/2:
 
-    g = rho0 f / (4 pi) * integral_S phi exp(-jk(R-1))/R dS,
+    g = rho0*omega/(4pi) * integral_S phi exp(-jk(R-1))/R dS,
     p = Re(g) v + Im(g) a / omega.
 
 The only free scale is the digital-full-scale-per-pascal conversion. Every

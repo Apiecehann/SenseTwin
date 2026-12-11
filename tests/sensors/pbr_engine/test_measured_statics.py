@@ -30,18 +30,20 @@ def _corners():
     )
 
 
-def _preload(point, load, tangent=(0.0, 0.0), reverse=False):
+def _preload(point, load, tangent=(0.0, 0.0), reverse=False, *,
+             normal=(0.0, 0.0, -1.0), torque=(0.0, 0.0, 0.0)):
     impulse = (tangent[0] * _DURATION, tangent[1] * _DURATION,
                -load * _DURATION)
+    torque_impulse = tuple(item * _DURATION for item in torque)
     pair = (point.port_a, point.port_b)
-    normal = (0.0, 0.0, -1.0)
     if reverse:
         pair = pair[::-1]
         impulse = tuple(-item for item in impulse)
+        torque_impulse = tuple(-item for item in torque_impulse)
         normal = tuple(-item for item in normal)
     return MeasuredContactPreload(
-        *pair, point.position_m, normal, impulse,
-        (0.0, 0.0, 0.0), _DURATION, 0.0, _DURATION)
+        *pair, point.position_m, normal, impulse, torque_impulse,
+        _DURATION, 0.0, _DURATION)
 
 
 def test_eccentric_measured_loads_are_used_verbatim():
@@ -120,3 +122,80 @@ def test_declared_horizontal_load_is_part_of_the_residual():
         points, (BodyLoad(_WEIGHT, (0.0, 0.0, 0.0)),), (load,),
         friction=0.5, measured=measured)
     assert solution.force_residual_n[0] == pytest.approx(3.0)
+
+
+def test_full_wrench_probe_reports_contact_and_applied_moments():
+    point = _point(0.0, 0.0, 0)
+    measured = (_preload(point, 10.0, torque=(1.0, 2.0, 3.0)),)
+    load = AppliedLoad((10.0, 0.0, 0.0), (0.0, 1.0, 0.0))
+    solution = solve_statics(
+        (point,), (BodyLoad(10.0, (0.0, 0.0, 0.0)),), (load,),
+        measured=measured)
+    assert solution.force_residual_n == pytest.approx((-10.0, 0.0, 0.0))
+    assert solution.moment_residual_nm == pytest.approx((1.0, 2.0, -7.0))
+
+
+def test_eccentric_horizontal_load_contributes_its_full_moment():
+    point = _point(0.0, 0.0, 0)
+    measured = (_preload(point, 10.0, (10.0, 0.0)),)
+    load = AppliedLoad((10.0, 0.0, 0.0), (0.0, 1.0, 0.0))
+    solution = solve_statics(
+        (point,), (BodyLoad(10.0, (0.0, 0.0, 0.0)),), (load,),
+        measured=measured)
+    assert solution.force_residual_n == pytest.approx((0.0, 0.0, 0.0))
+    assert solution.moment_residual_nm == pytest.approx((0.0, 0.0, -10.0))
+
+
+def test_contact_force_moment_arm_is_about_the_group_origin():
+    point = ContactPoint("bench.p0", "A.p0", (1.0, 2.0, 3.0))
+    measured = (_preload(
+        point, 10.0, (4.0, 5.0), torque=(1.0, 2.0, 3.0)),)
+    solution = solve_statics(
+        (point,), (BodyLoad(10.0, (0.0, 0.0, 0.0)),), measured=measured)
+    assert solution.force_residual_n == pytest.approx((4.0, 5.0, 0.0))
+    assert solution.moment_residual_nm == pytest.approx((-34.0, 24.0, 0.0))
+
+
+def test_tilted_normal_uses_three_dimensional_tangential_load():
+    point = _point(0.0, 0.0, 0)
+    normal = (2.0 ** -0.5, 0.0, -2.0 ** -0.5)
+    measured = (_preload(point, 10.0, normal=normal),)
+    solution = solve_statics(
+        (point,), (BodyLoad(10.0, (0.0, 0.0, 0.0)),),
+        friction=0.8, measured=measured)
+    assert solution.contacts[0].load_n == pytest.approx(10.0 * 2.0 ** -0.5)
+    assert solution.force_residual_n == pytest.approx((0.0, 0.0, 0.0))
+    assert solution.slip
+
+
+def test_reversed_pair_preserves_the_complete_contact_wrench():
+    point = _point(0.0, 0.0, 0)
+    weights = (BodyLoad(10.0, (0.0, 0.0, 0.0)),)
+    forward = _preload(point, 10.0, (1.0, 2.0), torque=(1.0, 2.0, 3.0))
+    reverse = _preload(
+        point, 10.0, (1.0, 2.0), reverse=True, torque=(1.0, 2.0, 3.0))
+    first = solve_statics((point,), weights, measured=(forward,))
+    second = solve_statics((point,), weights, measured=(reverse,))
+    assert second.force_residual_n == pytest.approx(first.force_residual_n)
+    assert second.moment_residual_nm == pytest.approx(first.moment_residual_nm)
+    assert second.moment_residual_nm == pytest.approx((1.0, 2.0, 3.0))
+
+
+def test_eccentric_body_weight_contributes_its_full_moment():
+    point = _point(0.0, 0.0, 0)
+    measured = (_preload(point, 10.0),)
+    solution = solve_statics(
+        (point,), (BodyLoad(10.0, (1.0, 0.0, 0.0)),), measured=measured)
+    assert solution.force_residual_n == pytest.approx((0.0, 0.0, 0.0))
+    assert solution.moment_residual_nm == pytest.approx((0.0, 10.0, 0.0))
+
+
+def test_eccentric_vertical_load_contributes_its_full_moment():
+    point = _point(0.0, 0.0, 0)
+    measured = (_preload(point, 10.0),)
+    load = AppliedLoad((0.0, 0.0, -2.0), (1.0, 0.0, 0.0))
+    solution = solve_statics(
+        (point,), (BodyLoad(10.0, (0.0, 0.0, 0.0)),), (load,),
+        measured=measured)
+    assert solution.force_residual_n == pytest.approx((0.0, 0.0, -2.0))
+    assert solution.moment_residual_nm == pytest.approx((0.0, 2.0, 0.0))

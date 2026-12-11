@@ -68,7 +68,8 @@ flowchart LR
 Only after this sum does the shared public group/assembly/timeline finalizer run. It forms credit from the assembled timeline, applies the full-space factor
 
 \[
-\mathrm{credit}=Z_0\,\frac{f_s}{4\pi}\left(\sum_iP_i+f_s\sum_jE_j\right),
+\mathrm{credit}_i=\frac{Z_0}{4\pi}P_i+
+\frac{Z_0f_s}{4\pi}\sum_jE_j\delta_{ij},
 \qquad
 \mathrm{credited\_work\_j}=\frac{\sum_iP_i}{f_s}+\sum_jE_j,
 \]
@@ -287,7 +288,7 @@ Film drainage detaches Rayleigh–Plateau drops of radius \(r_d=1.89r_t\) from a
 
 The diffuse bed is band-limited to \(120\) Hz and to \(650\) or \(850\) Hz scaled by \(\sqrt{2m}\), where \(m=1/(1+Oh)\) is the mobility. Slosh coupling is \(\sqrt{1-\mathrm{cup\_mix}+\mathrm{cup\_mix}\,w^2}\), and an object drop is attenuated by \(e^{-\pi d/R}\).
 
-The shear and bubble voices are phase-free statistical sources. The SDT flow and bubble stream carries the spectrum, and `SHEAR_SOURCE_AMP`/`BUBBLE_SOURCE_AMP` set its source strength; they are not per-voice microphone gains. The engine does not resolve individual vortices or bubbles, so their pressure is a statistical amplitude at the same one-metre receiver, in the same class as a porous layer. The source scheduler assigns independent phases only to independently scheduled random-event processes and combines their expected powers; tracks sharing an event keep its phase and combine coherently. Additive `grain_axis` remains the default ordering, and neither waveform addition nor per-sample RSS establishes statistical independence.
+The shear and bubble voices are phase-free statistical sources. The SDT flow and bubble stream carries the spectrum, and `SHEAR_SOURCE_AMP`/`BUBBLE_SOURCE_AMP` set its source strength; they are not per-voice microphone gains. The engine does not resolve individual vortices or bubbles, so their pressure is a statistical amplitude at the same one-metre receiver, in the same class as a porous layer. The source scheduler assigns independent phases only to independently scheduled random-event processes and combines their expected powers; tracks sharing an event keep its phase and combine coherently. Independently owned granular processes use a phase-free power envelope: their squared pressures add and the dominant instantaneous track supplies the sign, so a single realization preserves the summed track energy without coherent cancellation. Additive `grain_axis` remains the default ordering, and neither waveform addition nor per-sample RSS establishes statistical independence.
 
 ## Soft deformation and fracture
 

@@ -17,6 +17,7 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
 from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.render.pressure_budget import (
     FULL_FIELD_CREDIT_SCALE,
+    FULL_FIELD_POWER_SCALE,
     PressureBudgetMixin,
 )
 
@@ -33,7 +34,7 @@ def test_empty_power_is_zero_then_event_energy_is_added():
     event = DiscreteStrikeEvent(1 / SR, 0.01)
     credit = PressureBudgetMixin._contact_credit(_observation(events=[event]))
     expected = np.zeros(4)
-    expected[1] = SR**2 * event.energy_j * AIR_IMPEDANCE / (4 * math.pi)
+    expected[1] = SR * event.energy_j * AIR_IMPEDANCE / (4 * math.pi)
     np.testing.assert_allclose(credit, expected, rtol=1.0e-15)
 
 
@@ -46,10 +47,10 @@ def test_simultaneous_event_energies_add_at_one_sample():
     credit = PressureBudgetMixin._contact_credit(
         _observation(events=events))
     assert credit[0] == 0.0
-    assert credit[1] == pytest.approx(SR**2 * 0.03 * AIR_IMPEDANCE
+    assert credit[1] == pytest.approx(SR * 0.03 * AIR_IMPEDANCE
                                       / (4 * math.pi))
     assert credit[2] == 0.0
-    assert credit[3] == pytest.approx(SR**2 * 0.03 * AIR_IMPEDANCE
+    assert credit[3] == pytest.approx(SR * 0.03 * AIR_IMPEDANCE
                                       / (4 * math.pi))
 
 
@@ -59,8 +60,9 @@ def test_sample_aligned_power_is_clamped_without_mutating_input():
     event = DiscreteStrikeEvent(2 / SR, 0.01)
     credit = PressureBudgetMixin._contact_credit(
         _observation(power=power, events=[event]))
-    expected_power = np.array([0.0, 0.5, 0.01 * SR, 2.0])
-    expected = expected_power * AIR_IMPEDANCE * SR / (4 * math.pi)
+    expected = np.array([0.0, 0.5, 0.0, 2.0])
+    expected *= AIR_IMPEDANCE / (4 * math.pi)
+    expected[2] += 0.01 * FULL_FIELD_CREDIT_SCALE
     np.testing.assert_allclose(credit, expected, rtol=1.0e-15)
     np.testing.assert_array_equal(power, original)
 
@@ -72,9 +74,38 @@ def test_nonempty_power_must_be_sample_aligned(shape):
             _observation(power=np.zeros(shape)))
 
 
-def test_credit_scale_is_the_full_field_z0_fs_over_4pi():
-    expected = AIR_IMPEDANCE * SR / (4 * math.pi)
-    assert FULL_FIELD_CREDIT_SCALE == pytest.approx(expected, rel=1e-15)
+def test_credit_scales_separate_continuous_power_and_event_energy():
+    scale = AIR_IMPEDANCE / (4 * math.pi)
+    assert FULL_FIELD_POWER_SCALE == pytest.approx(scale, rel=1e-15)
+    assert FULL_FIELD_CREDIT_SCALE == pytest.approx(scale * SR, rel=1e-15)
+
+
+def test_continuous_credit_never_amplifies_input_work_by_sample_rate():
+    renderer = PressureBudgetMixin()
+    n_samples = SR
+    power = np.full(n_samples, 1.0e-7)
+    obs = _observation(power=power, n_samples=n_samples)
+    pressure = np.full(n_samples, 1.0 / GLOBAL_MIC_GAIN)
+    pcm, meta = renderer._finalize_pressure(pressure, obs)
+    budget = meta["pressure_budget"]
+    assert budget["radiated_energy_j"] <= budget["credited_work_j"] * (
+        1.0 + 1.0e-6)
+    assert budget["radiated_energy_j"] == pytest.approx(
+        budget["credited_work_j"], rel=1.0e-6)
+    assert not budget["clipped"]
+
+
+def test_discrete_credit_uses_one_event_joule_budget():
+    renderer = PressureBudgetMixin()
+    event = DiscreteStrikeEvent(0.0, 1.0e-7)
+    obs = _observation(events=[event], n_samples=SR)
+    pressure = np.zeros(SR)
+    pressure[0] = 1.0 / GLOBAL_MIC_GAIN
+    pcm, meta = renderer._finalize_pressure(pressure, obs)
+    budget = meta["pressure_budget"]
+    assert budget["radiated_energy_j"] <= budget["credited_work_j"] * (
+        1.0 + 1.0e-6)
+    assert pcm.dtype == np.float32
 
 
 def test_finalizer_reports_independent_joules_from_final_pcm():
@@ -89,6 +120,8 @@ def test_finalizer_reports_independent_joules_from_final_pcm():
     assert budget["radiated_energy_j"] == pytest.approx(expected, rel=1e-15)
     assert budget["credited_work_j"] == pytest.approx(
         np.sum(power) / SR + event.energy_j, rel=1e-15)
+    assert budget["radiated_energy_j"] <= budget["credited_work_j"] * (
+        1.0 + 1.0e-6)
     assert pcm.dtype == np.float32
     assert np.all(np.isfinite(pcm))
 

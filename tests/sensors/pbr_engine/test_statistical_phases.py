@@ -6,8 +6,13 @@ import pytest
 
 from sensetwin.sensors.audio.pbr_engine.core.constants import SR
 from sensetwin.sensors.audio.pbr_engine.core.observation import (
+    CausalSceneObservation,
     DiscreteStrikeEvent,
 )
+from sensetwin.sensors.audio.pbr_engine.render import granular
+from sensetwin.sensors.audio.pbr_engine.render.granular import GranularMixin
+from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
+from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
 )
@@ -51,3 +56,75 @@ def test_one_statistical_track_preserves_its_energy():
     inverted = _track(3)
     assert np.sum(track ** 2) == pytest.approx(np.sum(inverted ** 2))
     assert np.all(np.abs(track) == np.abs(inverted))
+
+
+def _render_statistical_tracks(monkeypatch, first, second, submode):
+    n = len(first)
+    obs = CausalSceneObservation(
+        "granular_flow", n / SR, n, 0, granular_submode=submode)
+    monkeypatch.setattr(granular, "render_grains", lambda *args: (
+        first, second, {}))
+    fluid_scale = GLOBAL_MIC_GAIN * np.sqrt(AIR_IMPEDANCE / (4 * np.pi))
+    harness = type("Harness", (GranularMixin,), {
+        "shear_source": 0.0,
+        "bubble_source": 0.0,
+        "_container_contact": lambda self, *args: np.zeros(n),
+        "_call_fluid_c": lambda self, **kw: first.copy() / fluid_scale,
+        "_water_entry": lambda self, *args: np.zeros(n),
+    })
+    if submode == "water_plunge":
+        monkeypatch.setattr(granular, "grain_impacts", lambda *args, **kw: (
+            second.copy()))
+    output, _ = harness()._render_granular_flow(obs)
+    return output
+
+
+@pytest.mark.parametrize("submode", ["mineral_pour", "water_plunge"])
+@pytest.mark.parametrize("invert", [False, True])
+def test_actual_granular_entry_preserves_two_unit_track_energies(
+        monkeypatch, submode, invert):
+    unit = 0.05 * _track(3)
+    second = -unit if invert else unit.copy()
+    output = _render_statistical_tracks(monkeypatch, unit, second, submode)
+    expected = np.sum(unit ** 2) + np.sum(second ** 2)
+    assert np.sum(output.astype(float) ** 2) == pytest.approx(
+        expected, rel=1.0e-4)
+
+
+def test_nonoverlapping_statistical_tracks_keep_their_own_signs(monkeypatch):
+    first = np.array([0.01, 0.0, 0.0, 0.0])
+    second = np.array([0.0, 0.0, -0.02, 0.0])
+    output = _render_statistical_tracks(
+        monkeypatch, first, second, "mineral_pour")
+    assert output[0] > 0.0
+    assert output[2] < 0.0
+    expected = sum(np.sum((np.tanh(track / 0.95) * 0.95) ** 2)
+                   for track in (first, second))
+    assert np.sum(output.astype(float) ** 2) == pytest.approx(
+        expected, rel=1.0e-6)
+
+
+@pytest.mark.parametrize("submode", ["mineral_pour", "water_plunge"])
+def test_actual_granular_entry_preserves_one_unit_track(monkeypatch, submode):
+    unit = 0.05 * _track(3)
+    output = _render_statistical_tracks(
+        monkeypatch, unit, np.zeros_like(unit), submode)
+    np.testing.assert_allclose(output, unit, rtol=1.0e-6, atol=2.0e-7)
+
+
+def test_shared_event_surface_tracks_still_add_coherently(monkeypatch):
+    unit = _track(1)
+    from sensetwin.sensors.audio.pbr_engine.render.kernels import tracks
+    monkeypatch.setattr(tracks, "grain_impacts", lambda *a, **kw: unit)
+    obs = CausalSceneObservation("granular_flow", 0.1, len(unit), 0)
+    event = DiscreteStrikeEvent(0.01, 0.001, event_role="grain")
+    wall = resolve_si_material("ceramic")
+    surfaces = {"grain": (wall, 1.0, 1.0, 1.0),
+                "grain_pair": (None, 1.0, 1.0, 0.5)}
+    from sensetwin.sensors.audio.pbr_engine.render.kernels.tracks import (
+        _surface_impacts,
+    )
+    output = _surface_impacts(
+        obs, {"grain": [event], "grain_pair": [event]}, surfaces,
+        resolve_si_material("stone"), SR, 1.0)
+    np.testing.assert_allclose(output, (1 + np.sqrt(0.5)) * unit)

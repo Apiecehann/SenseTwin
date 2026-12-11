@@ -7,9 +7,10 @@ Run this with the pinned acoustic environment:
     python scripts/acoustic_golden.py --check-known
 
 ``--check-known`` accepts recorded debt plus approved movement records and
-nothing else; it never writes a baseline. The current baseline is v9, with v8
-kept as the H1/H2/H3/M7 movement reference. ``--update`` records the
-reviewed stage baseline and retains the previous golden file.
+nothing else; it never writes a baseline. The current baseline is v9,
+corrected in place for the H3 live-wrapper radiation repair; v8 remains the
+immediate movement reference. ``--update`` records the reviewed stage
+baseline and retains the previous golden file.
 """
 from __future__ import annotations
 

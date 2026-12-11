@@ -1,7 +1,7 @@
 """Exact PCM regression gates for the physical canary set.
 
 Every canary must match ``golden_v9`` sample-for-sample. The baseline follows
-the approved H1/H2/H3 radiation repairs and M7 measured-contact contract. The
+the approved radiation repairs, including H3 live aperture wrappers. The
 debt ledger must stay empty; a listed canary fails directly and never becomes
 an expected failure.
 """

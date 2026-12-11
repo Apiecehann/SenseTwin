@@ -46,7 +46,7 @@ def _block_face(lengths, label: str, spec, axes) -> Face:
         # A free-free stretch moves both ends outward, so both end faces
         # radiate and the separation sets their retarded phase.
         return piston_pair(
-            (dims[others[0]], dims[others[1]]), dims[axis]
+            (dims[others[0]], dims[others[1]]), dims[axis], axis=axis,
         )
     special = _block_special_face(label, spec, dims, axes)
     if special is not None:

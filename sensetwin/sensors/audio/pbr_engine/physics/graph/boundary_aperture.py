@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..radiation import PlateAperture
+from .assembly_radiation import _redirect
 from .constraint_modes import constraint_value
 from ..sided_kernel import sides_for
 
@@ -21,6 +22,14 @@ class BoundaryAperture:
 
     def gain_modal(self) -> np.ndarray:
         return np.r_[self.base.gain_modal(), self.boundary.gain_modal()]
+
+    def with_receiver(self, receiver):
+        """Redirect both full-field apertures without changing this one."""
+        base = _redirect(self.base, receiver)
+        boundary = _redirect(self.boundary, receiver)
+        if base is None or boundary is None:
+            return None
+        return BoundaryAperture(base, boundary)
 
 
 def boundary_aperture(base, dims, edges, correction, rows, masses, hint_hz,
