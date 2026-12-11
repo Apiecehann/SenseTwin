@@ -149,7 +149,8 @@ def assert_matches(
     except AssertionError as exc:
         raise AssertionError(
             f"{exc}\nGolden generated under numpy={meta.get('numpy_version')} "
-            f"scipy={meta.get('scipy_version')} commit={meta.get('git_commit')}; "
+            f"scipy={meta.get('scipy_version')} "
+            f"recorded_commit={meta.get('git_commit')}; "
             "restore the pinned environment or re-baseline intentionally."
         ) from exc
 
@@ -174,6 +175,7 @@ def assert_canary(
     except AssertionError as exc:
         raise AssertionError(
             f"{exc}\nGolden generated under numpy={meta.get('numpy_version')} "
-            f"scipy={meta.get('scipy_version')} commit={meta.get('git_commit')}; "
+            f"scipy={meta.get('scipy_version')} "
+            f"recorded_commit={meta.get('git_commit')}; "
             "restore the pinned environment or re-baseline intentionally."
         ) from exc

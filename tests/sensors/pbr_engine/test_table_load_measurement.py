@@ -37,7 +37,7 @@ def test_comparison_records_both_captures_and_defers_the_decision():
     report = compare_table_load(
         _tone(2.0), _tone(1.0), SR, 0.0, BAND)
     assert report["t30_delta_ms"] == pytest.approx(-1000.0, rel=0.05)
-    assert report["formal_decision"] == "pending_static_pre_solve"
+    assert report["formal_decision"] == "pending_user_measurement_decision"
 
 
 @pytest.mark.parametrize("band", [(0.0, 10.0), (600.0, 500.0),

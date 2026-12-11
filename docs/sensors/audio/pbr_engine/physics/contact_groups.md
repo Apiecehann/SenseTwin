@@ -158,7 +158,7 @@ A contact's tangent stiffness depends on the load it carries, so complete measur
 | Used for | the contact law and pulse shape of the strike | the linearized stiffness of the sustained contact, and therefore the modes |
 | Magnitude | tens of times the weight | the supported load |
 
-The two are not interchangeable. Hertz gives \(k \propto N^{1/3}\), so substituting a collision's average force for the static load would raise the stiffness severalfold and the modes with them, by more than 60%. Static pre-resolution therefore never reads a strike impulse, and the render keeps the two force histories apart: one sets the modes, the other sets the excitation.
+The two are not interchangeable. Hertz gives \(k \propto N^{1/3}\) and \(f\propto N^{1/6}\). When contact stiffness dominates and the load increases by tens of times, the frequency rise can exceed 60%: a tenfold load ratio gives about 46.8%, while twentyfold gives about 64.9%. Other modal stiffness reduces the shift. Static pre-resolution therefore never reads a strike impulse, and the render keeps the two force histories apart: one sets the modes, the other sets the excitation.
 
 ```mermaid
 flowchart TD

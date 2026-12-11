@@ -10,7 +10,9 @@ Run this with the pinned acoustic environment:
 nothing else; it never writes a baseline. The current baseline is v9,
 corrected in place for the H3 live-wrapper radiation repair; v8 remains the
 immediate movement reference. ``--update`` records the reviewed stage
-baseline and retains the previous golden file.
+baseline and retains the previous golden file. Failure output labels the
+metadata commit as the original recorded commit; later in-place replacements
+are documented in regression.md.
 """
 from __future__ import annotations
 
@@ -105,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
             "golden versions: "
             f"numpy={meta.get('numpy_version')} "
             f"scipy={meta.get('scipy_version')} "
-            f"commit={meta.get('git_commit')}",
+            f"recorded_commit={meta.get('git_commit')}",
             file=sys.stderr,
         )
         return 1

@@ -383,7 +383,7 @@ The large sample movements in `cup` and `nest` accompany the intentional H2 spec
 
 ### Reviewed v9 corrected baseline replacement
 
-The follow-up H3 correction makes live aperture wrappers participate in the far-field solid-angle mean instead of falling back to receiver pressure squared. This intentionally changes radiation damping for four canaries; the other seven remain unchanged. The reviewed `golden_v9.npz` buffers are replaced in place with the corrected renders, without creating a separate golden version. The approximate maximum absolute sample movements below compare the pre-replacement and corrected v9 renders.
+The follow-up H3 correction makes live aperture wrappers participate in the far-field solid-angle mean instead of falling back to receiver pressure squared. This intentionally changes radiation damping for four canaries; the other seven remain unchanged. The reviewed `golden_v9.npz` buffers are replaced in place with the corrected renders, without creating a separate golden version. The replacement commit is `ab4e5b0`; the file's `meta_json.git_commit` intentionally retains the original `6eec3c5` recording commit, and failure output labels it `recorded_commit` so it is not mistaken for the replacement revision. The approximate maximum absolute sample movements below compare the pre-replacement and corrected v9 renders.
 
 | Canary | Approximate maximum absolute sample movement | Physical reason |
 |---|---:|---|

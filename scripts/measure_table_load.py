@@ -1,8 +1,8 @@
 """Measure the table's loaded and unloaded decay without changing its model.
 
 This is the measurement scaffold for the stage-3 table-load decision. The
-formal loaded/unloaded experiment must wait until the static pre-solve carries
-a stacked load into the lower supports. The script therefore reports what the
+formal loaded/unloaded experiment remains pending by user decision; measured
+statics is implemented and is not the blocker. The script reports what the
 supplied captures contain and never decides whether the block belongs in the
 table assembly.
 """
@@ -138,7 +138,7 @@ def compare_table_load(unloaded, loaded, sr, onset_s, band_hz):
         "peak_ratio": _delta(empty, burdened, "peak"),
         "rms_ratio": _delta(empty, burdened, "rms"),
         "t30_delta_ms": _delta(empty, burdened, "t30_ms", absolute=True),
-        "formal_decision": "pending_static_pre_solve",
+        "formal_decision": "pending_user_measurement_decision",
     }
 
 
