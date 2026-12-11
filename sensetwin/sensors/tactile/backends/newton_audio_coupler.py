@@ -80,7 +80,6 @@ def manager_class() -> Any:
     """
     global _MANAGER
     if _MANAGER is None:
-
         class NewtonCoupledAudioManager(coupler_base_class()):  # type: ignore[misc, valid-type]
             """The coupler manager with a specimen's clip loads and its load meter.
 
@@ -103,6 +102,10 @@ def manager_class() -> Any:
                 the sub-step loop is refreshed here for that reason, and the forces are written after the refresh so
                 the contact set and the loads describe the same sub-step.
                 """
+                from sensetwin.sim.backends.newton_contact_snapshot import (
+                    preserve_solved_contact_pre_step,
+                )
+                preserve_solved_contact_pre_step(state_in)
                 binding = cls.audio_binding
                 if binding is None or substep_dt <= 0.0:
                     return
@@ -116,7 +119,11 @@ def manager_class() -> Any:
 
             @classmethod
             def _after_coupled_step(cls, state_in: Any, state_out: Any, substep_dt: float) -> None:
-                """Reads the specimen's applied load from its momentum change and accumulates the audio impulse."""
+                """Captures solved contacts, then accumulates the audio load."""
+                from sensetwin.sim.backends.newton_contact_snapshot import (
+                    capture_solved_contacts,
+                )
+                capture_solved_contacts(state_in, substep_dt)
                 binding = cls.audio_binding
                 if binding is None or substep_dt <= 0.0:
                     return

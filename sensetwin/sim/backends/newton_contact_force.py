@@ -253,12 +253,18 @@ def manager_class():
             @classmethod
             def _step_solver(cls, state_0, state_1, control, contacts,
                              substep_dt):
+                from sensetwin.sim.backends.newton_contact_snapshot import (
+                    capture_solved_contacts,
+                    preserve_solved_contact_pre_step,
+                )
+                preserve_solved_contact_pre_step(state_0)
                 super()._step_solver(
                     state_0, state_1, control, contacts, substep_dt)
                 meter = cls.meter
                 if meter is not None and meter.ready:
                     cls._solver.update_contacts(meter.solved, state_1)
                     meter.after(meter.solved, state_1, substep_dt)
+                capture_solved_contacts(state_0, substep_dt)
 
         _MANAGER = NewtonContactForceManager
         globals()["NewtonContactForceManager"] = _MANAGER

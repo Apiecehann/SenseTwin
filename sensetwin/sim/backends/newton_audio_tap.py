@@ -6,6 +6,14 @@ import warp as wp
 from sensetwin.sim.upstream import resolve_symbol
 
 
+@wp.func
+def _selected_pair(first: wp.array(dtype=int), second: wp.array(dtype=int),
+                   a: int, b: int):
+    if wp.min(a, b) < 0:
+        return False
+    return first[a] * second[b] + first[b] * second[a] != 0
+
+
 @wp.kernel
 def sum_pair(count: wp.array(dtype=int), first: wp.array(dtype=int),
              second: wp.array(dtype=int), shapes_a: wp.array(dtype=int),
@@ -14,10 +22,12 @@ def sum_pair(count: wp.array(dtype=int), first: wp.array(dtype=int),
     i = wp.tid()
     if i < count[0]:
         a, b = shapes_a[i], shapes_b[i]
-        if a >= 0 and b >= 0:
-            if (first[a] != 0 and second[b] != 0) or (first[b] != 0 and second[a] != 0):
-                force = forces[i]
-                wp.atomic_add(load, 0, wp.abs(wp.dot(wp.vec3(force[0], force[1], force[2]), normals[i])))
+        if _selected_pair(first, second, a, b):
+            force = forces[i]
+            wp.atomic_add(
+                load, 0,
+                wp.abs(wp.dot(
+                    wp.vec3(force[0], force[1], force[2]), normals[i])))
 
 
 @wp.kernel
@@ -75,6 +85,11 @@ def manager_class():
 
             @classmethod
             def _step_solver(cls, state_0, state_1, control, contacts, substep_dt):
+                from sensetwin.sim.backends.newton_contact_snapshot import (
+                    capture_solved_contacts,
+                    preserve_solved_contact_pre_step,
+                )
+                preserve_solved_contact_pre_step(state_0)
                 meter = cls.meter
                 if meter is not None and meter.ready:
                     meter.before(state_0)
@@ -86,6 +101,7 @@ def manager_class():
                     # geometry too, which must not corrupt the next solver input.
                     cls._solver.update_contacts(meter.solved, state_1)
                     meter.after(meter.solved, substep_dt)
+                capture_solved_contacts(state_0, substep_dt)
 
         _MANAGER = NewtonAudioTapManager
         globals()["NewtonAudioTapManager"] = _MANAGER

@@ -87,8 +87,23 @@ def manager_class() -> Any:
             def _before_coupled_step(cls, state_in: Any, substep_dt: float) -> None:
                 """Carries every seated pad by its frame's velocity, then pins its glued face."""
                 from sensetwin.sensors.tactile.backends.newton_pad import carry_pads
+                from sensetwin.sim.backends.newton_contact_snapshot import (
+                    preserve_solved_contact_pre_step,
+                )
 
                 carry_pads(state_in, substep_dt)
+                preserve_solved_contact_pre_step(state_in)
+
+            @classmethod
+            def _after_coupled_step(cls, state_in: Any, state_out: Any,
+                                    substep_dt: float) -> None:
+                """Captures solved rigid contacts with their pre-step poses."""
+                super()._after_coupled_step(
+                    state_in, state_out, substep_dt)
+                from sensetwin.sim.backends.newton_contact_snapshot import (
+                    capture_solved_contacts,
+                )
+                capture_solved_contacts(state_in, substep_dt)
 
             @classmethod
             def create_fixed_tendon_control(cls, articulation: Any) -> Any:
