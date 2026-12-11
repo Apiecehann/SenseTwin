@@ -156,6 +156,8 @@ The modal inertia is \(M/4\) and the mean-square area of mode \(n\) is \(A_n=LW/
 
 A clamped plate uses the trial functions and exact curvature moments defined above. Its modal inertia is \(Mn_xn_y\), with \(n_x=3/8\) for \(m=1\) and \(1/4\) otherwise (and the same for \(n_y\)); the mean area is \(1/4\) only for \((1,1)\), because every higher clamped trial function is orthogonal to the piston mode.
 
+Rectangular beams use the Euler–Bernoulli bending scale \(ch/\sqrt{12}\), without the plate's Poisson-ratio correction. Their local coordinate is centered on the member, so the port map and radiating face both evaluate \(u=\operatorname{clip}(1/2+x/L,0,1)\). Modal inertia follows the actual shape integral: clamped bending uses \(M\), simply supported and free bending use \(M/2\), and every axial shape uses \(M/2\).
+
 ## Work partition
 
 `plate_work_fraction` splits interface power between a plate and a parallel contact dashpot. With \(c_f\) above, the plate driving-point impedance is
@@ -212,6 +214,8 @@ f_{\mathrm{axial},n}=\sqrt{\left(f_{\mathrm{flex}}(k_a^2+n^2)\right)^2+
 \]
 
 A shallow cap replaces the ring term with a meridional membrane estimate and, when resting, adds the indentation and foot stiffnesses in series.
+
+Modal inertia is the physical mass times the shape's mean square over its actual surface measure. The two axisymmetric circular-plate shapes have mean squares \(1/3,1/5\) for simply supported and \(1/5,3/35\) for clamped boundaries. A cylindrical shell's ring and axial families use \(M/2\) and \(M/4\). A cap's uniform breathing mode uses \(M\); its ring and axial modes use the same `cap_lobe` surface integral as the aperture and pickup, including the spherical-cap area measure.
 
 ## Solid bodies
 

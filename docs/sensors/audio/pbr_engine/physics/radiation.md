@@ -112,7 +112,7 @@ The fluid voice keeps its SDT bubble/flow spectral model and its `SHEAR_SOURCE_A
 
 ## Curved shells
 
-An open cylinder and a spherical cap reuse the aperture integral on their own surface. A wall's ring family is \(\cos(n\theta)\) on the lateral surface and its longitudinal family adds the first axial half-wave; a cap carries the same two families over its curved area plus a breathing mode whose normal displacement is uniform.
+An open cylinder and a spherical cap reuse the aperture integral on their own surface. A wall's ring family is \(\cos(n\theta)\) on the lateral surface and its longitudinal family adds the first axial half-wave; a cap carries the same two families over its curved area plus a breathing mode whose normal displacement is uniform. Cap pickup ports evaluate the same `cap_lobe` field as the aperture, and the ring, axial and breathing inertias come from that field's spherical-area mean square.
 
 The one-metre reference receiver sits at a fixed direction in the element frame, which is the element's reference directivity choice: a wall is heard broadside at mid-height, and a cap off its axis. A true microphone instead supplies its own world pose to the same resolved aperture. The reference offset is not cosmetic. Every \(\cos(n\theta)\) lobe integrates to exactly zero when a receiver lies on an axisymmetric body's axis, at any frequency, so an axial reference receiver would report that a bowl hardly radiates. Off the axis the same integral returns the mode's true multipole strength: very small in the compact limit, growing with \(k\) until the lobes radiate in their own right.
 

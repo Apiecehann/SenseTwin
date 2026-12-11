@@ -10,7 +10,7 @@ from ...material.si.catalog import resolve_si_material
 from ..bodies import BodyGeometrySpec
 from ..faces import aperture, cap
 from ..modal.plate import _plate_scale
-from ..modal.shell import _shell_modes
+from ..modal.shell import _shell_modes, cap_lobe, cap_mean_square
 from ..radiation import SurfaceAperture
 from .drive_calibration import mode_weights, point_coupling, point_maps
 from .inertia import mass_inertia
@@ -48,7 +48,7 @@ def _geometry(mat, spec: ElementSpec) -> tuple[BodyGeometrySpec, float]:
 def _families(mat, geom: BodyGeometrySpec,
               spec: ElementSpec) -> tuple:
     radius, height, thickness = spec.dims_m
-    ring, axial, ring_mass, normal = _shell_modes(
+    ring, axial, _, normal = _shell_modes(
         mat, geom, spec.support_material or None)
     breath = (mat.wave_speed_m_s
               / (2.0 * PI * _cap_radius(radius, height)
@@ -57,16 +57,16 @@ def _families(mat, geom: BodyGeometrySpec,
         breath, _plate_scale(mat, thickness) / radius ** 2
     )
     frequencies = np.concatenate((ring, axial, [axisym]))
-    masses = np.concatenate((
-        np.full(ring.size, ring_mass),
-        np.full(axial.size, ring_mass),
-        [geom.mass_kg / 2.0],
-    ))
     labels = (("shell",) * ring.size + ("axial_shell",) * axial.size
               + ("axisymmetric",))
     shapes = ([(n, "shell") for n in _ORDERS]
               + [(n, "axial_shell") for n in _ORDERS]
               + [(0, "axisymmetric")])
+    masses = np.asarray([
+        geom.mass_kg*cap_mean_square(
+            int(order), family == "axial_shell", radius, height)
+        for order, family in shapes
+    ])
     return frequencies, masses, labels, normal, shapes
 
 
@@ -87,24 +87,33 @@ def _radiation(frequencies: np.ndarray, masses: np.ndarray,
 
 def _point_map(port, spec: ElementSpec,
                masses: np.ndarray) -> np.ndarray:
-    height = spec.dims_m[1]
-    theta = math.atan2(port.position[1], port.position[0])
-    z = min(max(port.position[2] / height, 0.0), 1.0)
-    columns = [math.cos(order * theta) for order in _ORDERS]
-    columns += [math.cos(order * theta) * math.sin(PI * z)
+    radius, height, _ = spec.dims_m
+    points = np.asarray([port.position], dtype=float)
+    columns = [cap_lobe(order, False, radius, height, points)[0]
+               for order in _ORDERS]
+    columns += [cap_lobe(order, True, radius, height, points)[0]
                 for order in _ORDERS]
     columns.append(1.0)
     values = np.asarray(columns, dtype=float)[:, None]
     return values / np.sqrt(masses)[:, None]
 
 
+def _ring_points(port, spec: ElementSpec) -> np.ndarray:
+    radius, height, _ = spec.dims_m
+    angles = 2.0*PI*np.arange(port.samples)/port.samples
+    ring_radius = port.radius_m or radius
+    z = np.full(port.samples, port.position[2])
+    return np.column_stack((
+        ring_radius*np.cos(angles), ring_radius*np.sin(angles), z))
+
+
 def _ring_map(port, spec: ElementSpec,
               masses: np.ndarray) -> np.ndarray:
-    height = spec.dims_m[1]
-    angles = 2.0 * PI * np.arange(port.samples) / port.samples
-    z = min(max(port.position[2] / height, 0.0), 1.0)
-    values = [np.cos(order * angles) for order in _ORDERS]
-    values += [np.cos(order * angles) * math.sin(PI * z)
+    radius, height, _ = spec.dims_m
+    points = _ring_points(port, spec)
+    values = [cap_lobe(order, False, radius, height, points)
+              for order in _ORDERS]
+    values += [cap_lobe(order, True, radius, height, points)
                for order in _ORDERS]
     values.append(np.ones(port.samples))
     return np.asarray(values) / np.sqrt(masses)[:, None]
@@ -151,7 +160,7 @@ def build_cap(spec: ElementSpec) -> ComponentModel:
         for index in order
     )
     port_maps = _driven_maps(spec, faces, kept_labels, frequencies[order],
-                           masses[order])
+                           masses, order)
     return ComponentModel(
         element_id=spec.id,
         kind="cap",
@@ -173,17 +182,18 @@ def build_cap(spec: ElementSpec) -> ComponentModel:
 
 
 def _driven_maps(spec: ElementSpec, faces, labels, frequencies,
-                 masses) -> dict:
+                 masses, order) -> dict:
     """Point rows as the family's pickup, ring rows as their own average."""
     if spec.drive is None:
         return {
-            port.id: _port_map(port, spec, masses) for port in spec.ports
+            port.id: _port_map(port, spec, masses)[order]
+            for port in spec.ports
         }
     weights = mode_weights(spec.drive, labels, faces, frequencies)
     coupling = point_coupling(spec.drive, weights)
     calibrated = point_maps(spec.ports, faces, coupling)
     return {
         port.id: (calibrated[port.id] if port.kind == "point"
-                  else _port_map(port, spec, masses))
+                  else _port_map(port, spec, masses)[order])
         for port in spec.ports
     }

@@ -9,8 +9,9 @@ from ...core.constants import AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
 from ..faces import aperture as face_aperture
 from ..faces import beam
-from ..modal.plate import _plate_scale
-from ..modal.shapes import AXIAL_FACTOR, BENDING_ROOTS, beam_shape
+from ..modal.shapes import (
+    AXIAL_FACTOR, BENDING_ROOTS, beam_mean_square, beam_shape,
+)
 from .inertia import mass_inertia
 from .model import ComponentModel
 from .parallel_damping import with_parallel_damping
@@ -22,7 +23,7 @@ _MIN_ETA = 1.0e-5
 
 def _point_map(port, length: float, boundary: str, basis: str,
                masses: np.ndarray) -> np.ndarray:
-    x = min(max(port.position[0] / length, 0.0), 1.0)
+    x = min(max(0.5 + port.position[0] / length, 0.0), 1.0)
     column = [beam_shape(x, boundary, basis, index)
               / math.sqrt(masses[index]) for index in range(masses.size)]
     return np.asarray(column, dtype=float)[:, None]
@@ -31,12 +32,18 @@ def _point_map(port, length: float, boundary: str, basis: str,
 def _bending_frequencies(mat, length: float,
                          height: float, boundary: str) -> np.ndarray:
     roots = BENDING_ROOTS[boundary]
-    return (_plate_scale(mat, height) * (roots / length) ** 2
-            / (2.0 * PI))
+    scale = mat.wave_speed_m_s*height/math.sqrt(12.0)
+    return scale*(roots/length)**2/(2.0*PI)
 
 
 def _axial_frequency(mat, length: float, boundary: str) -> float:
     return mat.wave_speed_m_s / (AXIAL_FACTOR[boundary] * length)
+
+
+def _modal_masses(mass: float, boundary: str, basis: str,
+                  count: int) -> np.ndarray:
+    factor = beam_mean_square(boundary, basis)
+    return np.full(count, mass*factor)
 
 
 def _damping(mat, frequencies: np.ndarray, basis: str,
@@ -69,7 +76,8 @@ def build_beam(spec: ElementSpec) -> ComponentModel:
             _axial_frequency(mat, length, spec.boundary)
         ])
         labels = ("beam_axial",)
-    masses = np.full(frequencies.size, mass / 2.0)
+    masses = _modal_masses(mass, spec.boundary, spec.beam_basis,
+                           frequencies.size)
     count = min(spec.max_modes, frequencies.size)
     order = np.argsort(frequencies, kind="stable")[:count]
     audible = order[frequencies[order] <= AUDIO_BAND_HZ]

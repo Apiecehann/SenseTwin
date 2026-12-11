@@ -23,6 +23,10 @@ DISK_ROOTS = {
     "simply_supported": (4.98, 13.94),
     "clamped": (10.22, 21.26),
 }
+DISK_MEAN_SQUARE = {
+    "simply_supported": (1.0/3.0, 1.0/5.0),
+    "clamped": (1.0/5.0, 3.0/35.0),
+}
 
 
 def _clamped_shape(x: float, beta: float) -> float:
@@ -104,6 +108,18 @@ def disk_shape(index: int, radius_ratio: float, boundary: str) -> float:
     """Simply supported or clamped circular-plate radial shape."""
     x = min(max(radius_ratio, 0.0), 1.0)
     return _DISK_SHAPES[boundary](index, x)
+
+
+def disk_mean_square(boundary: str, index: int) -> float:
+    """Exact radial mean square under the disk area measure 2r dr."""
+    return DISK_MEAN_SQUARE[boundary][index]
+
+
+def beam_mean_square(boundary: str, basis: str) -> float:
+    """Mean square of the selected beam shape under the axial measure."""
+    if basis == "axial" or boundary != "clamped":
+        return 0.5
+    return 1.0
 
 
 def cosine_shape(order: int, position, span: float):

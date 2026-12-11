@@ -10,7 +10,7 @@ from ...material.si.catalog import resolve_si_material
 from ..faces import ON_AXIS, aperture as face_aperture
 from ..faces import disk
 from ..modal.plate import _plate_scale
-from ..modal.shapes import DISK_ROOTS, disk_shape
+from ..modal.shapes import DISK_ROOTS, disk_mean_square, disk_shape
 from .circular_boundary import (
     boundary_ring,
     circular_aperture,
@@ -29,32 +29,35 @@ _AREA_MEANS = {
 _MIN_ETA = 1.0e-5
 
 
-def _modal_mass(mat, radius: float, thickness: float) -> float:
-    return mat.density_kg_m3 * PI * radius * radius * thickness / 3.0
+def _modal_masses(mat, radius: float, thickness: float,
+                  boundary: str, count: int) -> np.ndarray:
+    total = mat.density_kg_m3*PI*radius*radius*thickness
+    return np.asarray([
+        total*disk_mean_square(boundary, index) for index in range(count)
+    ])
 
 
-def _point_map(port, radius: float, mass: float, count: int,
+def _point_map(port, radius: float, masses: np.ndarray, count: int,
                boundary: str):
     radial = math.hypot(port.position[0], port.position[1]) / radius
-    column = [disk_shape(index, radial, boundary) / math.sqrt(mass)
+    column = [disk_shape(index, radial, boundary)
               for index in range(count)]
-    return np.asarray(column, dtype=float)[:, None]
+    return np.asarray(column, dtype=float)[:, None] / np.sqrt(masses)[:, None]
 
 
-def _area_map(port, radius: float, mass: float, count: int,
+def _area_map(port, radius: float, masses: np.ndarray, count: int,
               boundary: str):
-    column = [_AREA_MEANS[boundary][index] / math.sqrt(mass)
-              for index in range(count)]
-    return np.asarray(column, dtype=float)[:, None]
+    column = [_AREA_MEANS[boundary][index] for index in range(count)]
+    return np.asarray(column, dtype=float)[:, None] / np.sqrt(masses)[:, None]
 
 
-def _ring_map(port, radius: float, mass: float, count: int,
+def _ring_map(port, radius: float, masses: np.ndarray, count: int,
               boundary: str):
     radial = port.radius_m / radius
     column = [disk_shape(index, radial, boundary) for index in range(count)]
-    return np.repeat(
-        np.asarray(column, dtype=float)[:, None], port.samples, axis=1
-    ) / math.sqrt(mass)
+    values = np.repeat(
+        np.asarray(column, dtype=float)[:, None], port.samples, axis=1)
+    return values / np.sqrt(masses)[:, None]
 
 
 _PORT_MAPS = {
@@ -64,14 +67,14 @@ _PORT_MAPS = {
 }
 
 
-def _port_map(port, radius: float, mass: float, count: int,
+def _port_map(port, radius: float, masses: np.ndarray, count: int,
               boundary: str):
     function = _PORT_MAPS.get(port.kind)
     if function is None:
         raise ValueError(
             f"circular plate port {port.id!r} does not support {port.kind!r}"
         )
-    return function(port, radius, mass, count, boundary)
+    return function(port, radius, masses, count, boundary)
 
 
 def _damping(mat, frequencies: np.ndarray) -> np.ndarray:
@@ -155,14 +158,14 @@ def build_circular_plate(spec: ElementSpec,
         root * scale / (2.0 * PI * radius * radius)
         for root in roots[:count]
     ])
-    mass = _modal_mass(mat, radius, thickness)
+    masses = _modal_masses(mat, radius, thickness, spec.boundary, count)
     port_maps = {
         port.id: _port_map(
-            port, radius, mass, count, spec.boundary
+            port, radius, masses, count, spec.boundary
         )
         for port in spec.ports
     }
-    rows = [((index,), float(frequency), float(mass))
+    rows = [((index,), float(frequency), float(masses[index]))
             for index, frequency in enumerate(frequencies)]
     aperture = face_aperture(disk(radius, 0, spec.boundary), rows)
     component = ComponentModel(
@@ -171,7 +174,7 @@ def build_circular_plate(spec: ElementSpec,
         M=np.eye(count),
         K=np.diag((2.0 * PI * frequencies) ** 2),
         damping_eta=with_parallel_damping(
-            spec, _damping(mat, frequencies), frequencies, (mass,) * count),
+            spec, _damping(mat, frequencies), frequencies, masses),
         port_maps=port_maps,
         radiation_resistance=_radiation(radius, frequencies),
         labels=tuple(
@@ -183,6 +186,6 @@ def build_circular_plate(spec: ElementSpec,
         faces=tuple(
             disk(radius, index, spec.boundary) for index in range(count)
         ),
-        modal_inertia=(mass_inertia(mass),) * count,
+        modal_inertia=tuple(mass_inertia(value) for value in masses),
     )
     return _with_rim(spec, mat, component, rows, named)

@@ -18,9 +18,6 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph import (
 from sensetwin.sensors.audio.pbr_engine.physics.graph.elements import (
     build_component,
 )
-from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
-    _plate_scale,
-)
 
 
 def _beam(boundary: str = "clamped", basis: str = "bending",
@@ -32,11 +29,11 @@ def _beam(boundary: str = "clamped", basis: str = "bending",
     )
 
 
-def test_bending_frequency_uses_the_plate_scale():
+def test_bending_frequency_uses_the_euler_bernoulli_scale():
     mat = resolve_si_material("hardwood")
     component = build_component(_beam())
-    expected = (_plate_scale(mat, 0.004)
-                * (4.730040744862704 / 0.30) ** 2 / (2.0 * PI))
+    scale = mat.wave_speed_m_s*0.004/math.sqrt(12.0)
+    expected = scale*(4.730040744862704/0.30)**2/(2.0*PI)
     assert math.sqrt(component.K[0, 0]) / (2.0 * PI) == pytest.approx(
         expected, rel=1.0e-12
     )
@@ -45,7 +42,7 @@ def test_bending_frequency_uses_the_plate_scale():
 
 def test_beam_mass_and_port_are_physical():
     mat = resolve_si_material("hardwood")
-    component = build_component(_beam(port_x=0.15))
+    component = build_component(_beam(port_x=0.0))
     mass = mat.density_kg_m3 * 0.30 * 0.02 * 0.004
     assert component.total_mass_kg == pytest.approx(mass, rel=1.0e-12)
     assert component.port_maps["tip"].shape == (1, 1)

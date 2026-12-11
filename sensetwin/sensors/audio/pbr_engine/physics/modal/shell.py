@@ -1,6 +1,7 @@
 """Shell modes and the shear patch."""
 from __future__ import annotations
 
+from functools import lru_cache
 import math
 import numpy as np
 from ...core.constants import PI
@@ -34,51 +35,55 @@ def _support_prior(support):
     return _body_material(support)
 
 
+def _free_cap_normal(r, h):
+    cos_lip = math.cos(2*math.atan(h/r))
+    return (1-cos_lip)*(2+cos_lip)/3
+
+
+def _cap_foot_modulus(mat, support):
+    if support:
+        return reduced_modulus(mat, _support_prior(support))
+    return mat.contact_modulus_pa/(1-mat.poisson**2)
+
+
+def _resting_cap(mat, geom, support, r, h, n, ring, ring_mass):
+    # The resting base imposes a displacement node on a spherical cap.
+    cap_radius = (r*r+h*h)/(2*h)
+    lip_angle = 2*math.atan(h/r)
+    arc = cap_radius*lip_angle
+    ks = PI/(2*arc)
+    angles = (np.arange(16)+.5)*lip_angle/16
+    envelope_sq = np.sin(ks*cap_radius*angles)**2
+    ring_mass *= np.average(envelope_sq, weights=np.sin(angles))
+    normal = (lip_angle/math.sin(lip_angle)**2
+              * np.mean(np.sin(angles)**3*envelope_sq))
+    membrane = (mat.wave_speed_m_s/(2*PI*cap_radius)
+                * ks**2/(ks**2+(n/r)**2))
+    if geom.support_boundary != "edge_clamped":
+        indentation = (8*mat.youngs_pa*geom.dims_m[2]**2
+                       / (cap_radius*math.sqrt(
+                           12*(1-mat.poisson**2))))
+        modulus = _cap_foot_modulus(mat, support)
+        hertz = 4/3*modulus*math.sqrt(cap_radius)
+        foot_k = 1.5*(hertz**2*geom.mass_kg*9.81)**(1/3)
+        modal_k = ring_mass*(2*PI*membrane)**2
+        membrane /= np.sqrt(1+modal_k*(1/indentation+1/foot_k))
+    return np.hypot(ring, membrane), ring_mass, normal
+
+
 def _shell_modes(mat, geom, support):
     r, h, gauge = geom.dims_m
     n = np.arange(2, 7)
     flex = _plate_scale(mat, gauge)/(2*PI*r*r)
     ring = flex*n*(n*n-1)/np.sqrt(n*n+1)
     ring_mass = geom.mass_kg/2
-    normal_area_ratio = 1.
-    if geom.shape == "thin_bowl_shell" and geom.support_boundary == "free":
-        # For a shallow freely moving cap the normal component of rim motion
-        # scales as sin(theta). Area-average its squared projection.
-        cos_lip = math.cos(2*math.atan(h/r))
-        normal_area_ratio = (1-cos_lip)*(2+cos_lip)/3
-    if geom.shape == "thin_bowl_shell" and geom.support_boundary != "free":
-        # The resting base imposes a displacement node on a spherical cap.
-        # Use a quarter wave along the base-to-lip arc. Donnell membrane
-        # strain scales with meridional curvature and k_s^2/(k_s^2+k_theta^2).
-        cap_radius = (r*r+h*h)/(2*h)
-        lip_angle = 2*math.atan(h/r)
-        arc = cap_radius*lip_angle
-        ks = PI/(2*arc)
-        # The same displacement field sets modal inertia and radiating area.
-        # Its azimuthal mean square is 1/2. The cap area measure is sin(theta)
-        # d(theta) and the normal velocity projection is sin(theta).
-        angles = (np.arange(16)+.5)*lip_angle/16
-        envelope_sq = np.sin(ks*cap_radius*angles)**2
-        ring_mass *= np.average(envelope_sq, weights=np.sin(angles))
-        normal_area_ratio = (lip_angle/math.sin(lip_angle)**2
-                             * np.mean(np.sin(angles)**3*envelope_sq))
-        membrane = mat.wave_speed_m_s/(2*PI*cap_radius) * ks**2/(ks**2+(n/r)**2)
-        if geom.support_boundary != "edge_clamped":
-            # A resting base can indent locally. The shallow-shell indentation
-            # spring, 8 sqrt(D E h)/R, is in series with meridional restraint.
-            indentation_k = 8*mat.youngs_pa*gauge**2/(cap_radius*math.sqrt(12*(1-mat.poisson**2)))
-            # A gravity-loaded resting contact has finite tangent stiffness,
-            # even on a rigid substrate. Use both surface moduli when known.
-            if support:
-                modulus = reduced_modulus(mat, _support_prior(support))
-            else:
-                modulus = mat.contact_modulus_pa/(1-mat.poisson**2)
-            hertz = 4/3*modulus*math.sqrt(cap_radius)
-            foot_k = 1.5*(hertz**2*geom.mass_kg*9.81)**(1/3)
-            modal_k = ring_mass*(2*PI*membrane)**2
-            membrane /= np.sqrt(1+modal_k*(1/indentation_k+1/foot_k))
-        ring = np.hypot(ring, membrane)
-    # First axial half-wave of the Donnell shell, including membrane curvature.
+    normal_area_ratio = 1.0
+    if geom.shape == "thin_bowl_shell":
+        if geom.support_boundary == "free":
+            normal_area_ratio = _free_cap_normal(r, h)
+        else:
+            ring, ring_mass, normal_area_ratio = _resting_cap(
+                mat, geom, support, r, h, n, ring, ring_mass)
     axial = PI*r/h
     membrane = mat.wave_speed_m_s/(2*PI*r) * axial**2/(axial**2+n*n)
     axial_family = np.hypot(flex*(axial**2+n*n), membrane)
@@ -110,6 +115,30 @@ def cap_lobe(order: int, axial: bool, radius: float, height: float, points):
     if axial:
         values = values * np.sin(PI * z / height)
     return values
+
+
+def _cap_shape_square(order, axial, phi, cap, height):
+    z = cap*(1.0-np.cos(phi))
+    shape = np.sin(phi)**order
+    if axial:
+        shape = shape*np.sin(PI*z/height)
+    return shape**2
+
+
+@lru_cache(maxsize=128)
+def cap_mean_square(order: int, axial: bool, radius: float,
+                    height: float) -> float:
+    """Spherical-area mean square of one cap lobe, with azimuthal average."""
+    if order == 0 and not axial:
+        return 1.0
+    cap = (radius**2+height**2)/(2.0*height)
+    lip = 2.0*math.atan(height/radius)
+    nodes, weights = np.polynomial.legendre.leggauss(64)
+    phi = (nodes+1.0)*lip/2.0
+    square = _cap_shape_square(order, axial, phi, cap, height)
+    measure = weights*(lip/2.0)*np.sin(phi)
+    angular = 1.0 if order == 0 else 0.5
+    return float(angular*np.sum(square*measure)/(1.0-math.cos(lip)))
 
 
 def _shear_patch(geom, load):
