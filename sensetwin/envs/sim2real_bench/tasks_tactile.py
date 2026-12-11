@@ -677,8 +677,8 @@ def task_tac_04_bimanual_cucumber_peel() -> BenchTaskDef:
         return {
             "board": rigid_cfg("CuttingBoard", board_usd, def_board_pos, kinematic=True),
             "cucumber": rigid_cfg("Cucumber", cuc_usd, (def_board_pos[0], def_board_pos[1], cuc_z)),
-            "peel_1": rigid_cfg("PeelStrip1", strip_usd, (def_board_pos[0], def_board_pos[1], peel_z), linear_damping=1.8, angular_damping=1.8),
-            "peel_2": rigid_cfg("PeelStrip2", strip_usd, (def_board_pos[0], def_board_pos[1] - 0.060, peel_z), linear_damping=1.8, angular_damping=1.8),
+            "peel_1": rigid_cfg("PeelStrip1", strip_usd, (def_board_pos[0], def_board_pos[1], peel_z), linear_damping=0.8, angular_damping=0.001),
+            "peel_2": rigid_cfg("PeelStrip2", strip_usd, (def_board_pos[0], def_board_pos[1] - 0.060, peel_z), linear_damping=0.8, angular_damping=0.001),
             "peeler": rigid_cfg("YPeeler", peeler_usd, (def_board_pos[0], def_board_pos[1] - 0.180, 0.018)),
         }
 

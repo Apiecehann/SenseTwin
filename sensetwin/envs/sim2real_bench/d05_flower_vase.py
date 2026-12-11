@@ -13,9 +13,10 @@ from scipy.spatial.transform import Rotation
 from sensetwin.sim.deps.newton_materials import bind_materials
 
 from .d05_flower_assets import CARRY_LOCAL, FEATURES, GRASP_LOCAL, MOUTH_Z, assets, grasp_section
+from .d01_motion import LimitedArm
 from .harness import BenchTaskDef, TaskAudioMeta
 from .randomization import EpisodeSpec
-from .task_kit import obj_pos, obj_quat_xyzw, rigid_cfg
+from .task_kit import poise_ready, obj_pos, obj_quat_xyzw, rigid_cfg
 
 VASE = np.array([0.465, 0.102, 0.0])
 START = np.array([0.445, -0.245, 0.0024])
@@ -101,6 +102,7 @@ class Contacts:
                 )
             return result
 
+        self.geom_names = names
         self.stem = match("/TamanRose/Collision/Stem")
         self.heads = [match(f"/TamanRose/Collision/Bloom{i}") for i in range(3)]
         self.rose = match("/TamanRose/Collision/")
@@ -165,7 +167,12 @@ class Contacts:
         if ctx.phase == "settle":
             self.settle_wall_ticks += int(touch(self.rose, self.walls))
         if ctx.phase in ("release", "retract", "settle"):
-            self.open_leaf_ticks += int(touch(self.robot, self.leaves))
+            leaf_hit = touch(self.robot, self.leaves)
+            if leaf_hit and not self.open_leaf_ticks and os.getenv("D05_TRACE"):
+                pair = next((a, b) for a, b in pairs
+                            if (a in self.robot and b in self.leaves) or (b in self.robot and a in self.leaves))
+                print("D05_LEAF", ctx.step_idx, ctx.phase, *(self.geom_names[i] for i in pair), flush=True)
+            self.open_leaf_ticks += int(leaf_hit)
             if touch(self.robot,self.rose):
                 self.robot_rose_last = ctx.step_idx
         self.grip_contact = all(touch(p, self.stem) for p in self.pads)
@@ -183,6 +190,10 @@ def smooth(u):
 
 class Expert:
     def __init__(self, ctx):
+        ctx.servo = LimitedArm(ctx, direct_spline=True)
+        canonical_yaw = np.pi / 2
+        canonical_down = Rotation.from_euler("zx", [-canonical_yaw, np.pi]).as_matrix()
+        poise_ready(ctx, [(ctx.servo, (0.42, -0.18, 0.155), canonical_down, 0.023)], steps=160, symmetric_jaws=False)
         ctx.expert = self
         self.contacts = Contacts(ctx)
         ctx.on_contact_substep = self.contacts.read
@@ -237,104 +248,101 @@ class Expert:
 
     def step(self, c):
         frame = c.step_idx
-        # The crown stays on the felt while the pads feed up the bare shaft.
-        # This gives the finger housings room above the lip at full insertion.
-        k = frame if frame < 147 else (146 if frame < 207 else frame - 60)
+        k = frame
         p, d = self.state(c)
         tool = c.servo.tool_pos()[0].cpu().numpy()
         hand = c.servo.hand_rot()[0].cpu().numpy()
         if k <= 22:
-            self.pick = p + Rotation.from_quat(obj_quat_xyzw(c, "rose")).apply(GRASP_LOCAL) + UP * 0.003
+            rose_rot = Rotation.from_quat(obj_quat_xyzw(c, "rose"))
+            self.pick = p + rose_rot.apply(CARRY_LOCAL) + UP * 0.001
             if k == 22:
-                r = Rotation.from_quat(obj_quat_xyzw(c, "rose"))
-                self.surface_clearance = float(p[2] + r.apply(grasp_section())[:, 2].min())
-            yaw = math.atan2(d[1], d[0])
-            self.rot0 = Rotation.from_euler("z", yaw) * Rotation.from_euler("x", np.pi)
+                self.surface_clearance = float(p[2] + rose_rot.apply(grasp_section())[:, 2].min())
+            normal = np.array([0.95, 0.0, -0.31])
+            normal /= np.linalg.norm(normal)
+            closing = np.array([0.0, -1.0, 0.0])
+            target_rot = rose_rot * Rotation.from_matrix(
+                np.column_stack((np.cross(closing, normal), closing, normal))
+            )
+            # Explicitly enforce Dorsal-Up (+X_base D405 camera world Z > 0 when rose flips upright)
+            ax_up = np.cross(d, UP)
+            turn_up = Rotation.from_rotvec(ax_up / max(np.linalg.norm(ax_up), 1e-8) * math.acos(np.clip(d[2], -1, 1)))
+            if (turn_up * target_rot).as_matrix()[2, 0] < 0:
+                target_rot = target_rot * Rotation.from_euler("z", np.pi)
+            self.rot0 = target_rot
+            self.start_rot = Rotation.from_matrix(hand)
         rot = self.rot0
-        above = self.pick + UP * 0.095
+        above = self.pick + UP * 0.070
         if k < 22:
             phase = "rest"
             goal = self.start_tcp
+            rot = self.start_rot
         elif k < 69:
             phase = "approach"
-            goal = self.start_tcp + (above - self.start_tcp) * smooth((k - 22) / 36)
+            u_app = smooth((k - 22) / 36)
+            goal = self.start_tcp + (above - self.start_tcp) * u_app
+            turn = (self.rot0 * self.start_rot.inv()).as_rotvec()
+            rot = Rotation.from_rotvec(turn * u_app) * self.start_rot
+            self.width = 0.023 + (0.027 - 0.023) * u_app
         elif k < 110:
             phase = "descend"
             goal = above + (self.pick - above) * smooth((k - 69) / 31)
-        elif 147 <= frame < 207:
-            phase = "feed"
-            if frame == 147:
-                self.pick_pinch = self.contacts.grip_contact
-            rose_rot = Rotation.from_quat(obj_quat_xyzw(c, "rose"))
-            # Clear the tips during the feed. Approach the scan from its flat
-            # back so the pads can later escape away from the corollas.
-            u = smooth((frame-155)/23)
-            site = GRASP_LOCAL*(1-u) + CARRY_LOCAL*u
-            goal = p + rose_rot.apply(site)
-            goal += UP * (.001 + .021*smooth((frame-147)/9)*(1-smooth((frame-173)/13)))
-            self.width = .027*smooth((frame-147)/8)*(1-smooth((frame-188)/12))
-            if frame == 147:
-                self.feed_entry_rot = self.rot0
-            normal = np.array([.97,0.,-.243])
-            normal /= np.linalg.norm(normal)
-            closing = np.array([0.,-1.,0.])
-            target_rot = rose_rot * Rotation.from_matrix(np.column_stack((
-                np.cross(closing,normal),closing,normal)))
-            if np.dot(self.feed_entry_rot.as_matrix()[:,1],target_rot.as_matrix()[:,1])<0:
-                target_rot = target_rot * Rotation.from_euler("z",np.pi)
-            turn = (target_rot * self.feed_entry_rot.inv()).as_rotvec()
-            rot = Rotation.from_rotvec(turn*u) * self.feed_entry_rot
-            if frame == 183:
-                self.feed_goal = goal.copy()
-                self.feed_rot = rot
-            if frame >= 183:
-                goal, rot = self.feed_goal, self.feed_rot
-            self.rot0 = rot
-            self.pick = goal.copy()
+            self.width = 0.027
         elif k < 150:
             phase = "close"
-            self.width = 0.023 + (0.0 - 0.023) * smooth((k - 110) / 29)
+            self.width = 0.027 + (0.0 - 0.027) * smooth((k - 110) / 28)
             goal = self.pick
-        elif k < 234:
-            phase = "lift"
-            goal = self.pick + .316 * UP * smooth((k - 150) / 69)
+            if k == 149:
+                self.pick_pinch = self.contacts.grip_contact
         elif k < 318:
-            phase = "flip"
-            if k == 234:
+            phase = "lift" if k < 168 else "flip"
+            if k == 150:
                 self.lift_hand = Rotation.from_matrix(hand)
                 self.lift_tool = tool.copy()
-                turn = np.cross(d, UP)
-                self.turn = turn / max(np.linalg.norm(turn), 1e-8) * math.acos(np.clip(d[2], -1, 1))
-            rot = Rotation.from_rotvec(self.turn * smooth((k - 234) / 68)) * self.lift_hand
+                axis = np.cross(d, UP)
+                self.turn = axis / max(np.linalg.norm(axis), 1e-8) * math.acos(np.clip(d[2], -1, 1))
+            rise = smooth((k - 150) / 140)
+            goal = self.lift_tool + UP * ((0.324 - self.lift_tool[2]) * rise)
+            rot = Rotation.from_rotvec(self.turn * smooth((k - 165) / 130)) * self.lift_hand
             self.last_flip = rot
-            goal = self.lift_tool
         elif k < 395:
             phase = "align"
             if self.clear_pose is None:
                 self.clear_pose = p.copy()
-            target = self.clear_pose + (self.center + UP * (MOUTH_Z + .040) - self.clear_pose) * smooth((k - 318) / 59)
+            target = self.clear_pose + (self.center + UP * (MOUTH_Z + .032) - self.clear_pose) * smooth((k - 318) / 59)
             goal, rot = self.track_tip(p, d, tool, hand, target)
         elif k < 465:
             phase = "insert"
-            target = self.center + UP * (MOUTH_Z + .040 - .148 * smooth((k - 395) / 59))
+            target = self.center + UP * (MOUTH_Z + .032 - .1388 * smooth((k - 395) / 59))
             goal, rot = self.track_tip(p, d, tool, hand, target)
-        elif k < 493:
-            phase = "release"
+        else:
+            phase = "release" if k < 490 else "retract" if k < 548 else "settle"
             if k == 465:
                 self.release_tool = tool.copy()
                 self.release_rot = Rotation.from_matrix(hand)
                 self.release_depth = float(MOUTH_Z - p[2])
                 self.held_pinch = self.contacts.grip_contact
                 self.release_tilt = float(np.rad2deg(np.arccos(np.clip(d[2], -1, 1))))
-                self.retreat = -hand[:,2] * .135
-            self.width = .011 * smooth((k - 465) / 3) + .026 * smooth((k - 505) / 16)
-            goal = self.release_tool + self.retreat * (smooth((k - 465) / 18) + .51 * smooth((k - 481) / 20)) + UP * .042 * smooth((k-505)/22)
-            rot = self.release_rot
-        else:
-            phase = "retract" if k < 537 else "settle"
-            self.width = .011 + .026 * smooth((k - 505) / 16)
-            goal = self.release_tool + self.retreat * (smooth((k - 465) / 18) + .51 * smooth((k - 481) / 20)) + UP * .042 * smooth((k-505)/22)
-            rot = self.release_rot
+                _hz = np.array([-hand[0,2], -hand[1,2], 0.0]); _hz /= max(np.linalg.norm(_hz), 1e-8)
+                self.retreat_dir = _hz
+                cur_y = hand[:, 1].copy()
+                cur_y[2] = 0.0
+                cur_y /= max(np.linalg.norm(cur_y), 1e-8)
+                z_down = np.array([0.0, 0.0, -1.0])
+                x_dorsal = np.cross(cur_y, z_down)
+                if x_dorsal[0] < 0.0:
+                    cur_y = -cur_y
+                    x_dorsal = -x_dorsal
+                self.down_rot = Rotation.from_matrix(np.column_stack((x_dorsal, cur_y, z_down)))
+                self.down_turn = (self.down_rot * self.release_rot.inv()).as_rotvec()
+            # Stage 1 (k=465..477): crisp 10.6 cm step-back clearing r=26 mm vase lip & settling leaf with 0 contacts
+            u_h = smooth((k - 465) / 12)
+            dz = 0.0064 * math.sin(math.pi * min(1.0, u_h / 0.34)) - 0.0040 * smooth((u_h - 0.26) / 0.42)
+            # Stage 2 (k=492..546): lift +6.8 cm above foliage envelope while smoothly pitching downward (恢复向下的状态)
+            u_lift = smooth((k - 480) / 30)
+            u_down = smooth((k - 504) / 44)
+            self.width = .0080 * smooth((k - 465) / 4) + .0140 * smooth((k - 504) / 22)
+            goal = self.release_tool + self.retreat_dir * (.118 * u_h) + UP * (dz + 0.076 * u_lift)
+            rot = Rotation.from_rotvec(self.down_turn * u_down) * self.release_rot
         c.phase = phase
         self.frames.setdefault(phase, frame)
         if os.getenv("D05_TRACE") and frame % 10 == 0:
@@ -346,9 +354,10 @@ class Expert:
             torch.as_tensor(goal, dtype=torch.float32, device=c.device),
             torch.as_tensor(rot.as_matrix(), dtype=torch.float32, device=c.device),
             self.width,
-            max_tool_step=0.013,
+            max_tool_step=0.0110 if (465 <= k < 488) else (0.0068 if k >= 488 else 0.0085),
             orientation_weight=0.85,
             closing_weight=0.9,
+            symmetric_jaws=False,
         )
 
     def track_tip(self, p, d, tool, hand, target):
@@ -465,7 +474,7 @@ def flower_vase_task(closeup=False):
         robot_mode="franka_robotiq",
         title_en="Three-bloom Taman rose in a bisque ceramic vase",
         title_zh="法式烤边多头白玫瑰插入磨砂陶瓷花瓶",
-        duration_s=22.0,
+        duration_s=20.0,
         build_entities=entities,
         sample_episode=sample,
         default_episode_seed=0,
