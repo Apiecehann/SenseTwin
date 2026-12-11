@@ -22,6 +22,7 @@ from typing import NamedTuple
 from ..graph.contact_profile import ContactProfile
 from ..graph.spec import AssemblySpec, JunctionSpec, split_port_ref
 from .components import local_ref, object_of
+from .external import support_junctions
 from .model import Group, GroupObject, GroupObjectError
 from .namespace import merge, namespaced
 from .statics import AppliedLoad, ContactPoint
@@ -80,7 +81,11 @@ def compose_group(group: Group) -> AssemblySpec:
     )
     return AssemblySpec(
         merged.elements,
-        merged.junctions + _contact_junctions(group.contacts),
+        merged.junctions + _contact_junctions(group.contacts)
+        + support_junctions(
+            group.supports, group.members,
+            tuple(ref for contact in group.contacts
+                  for ref in (contact.port_a, contact.port_b))),
         contact_ports=merged.contact_ports,
         support_ports=merged.support_ports,
         name=merged.name,

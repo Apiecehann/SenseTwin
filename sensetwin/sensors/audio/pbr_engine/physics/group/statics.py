@@ -76,6 +76,7 @@ class StaticSolution:
     force_residual_n: tuple[float, float, float] = (0.0, 0.0, 0.0)
     moment_residual_nm: tuple[float, float, float] = (0.0, 0.0, 0.0)
     measured: bool = False
+    residual_evaluated: bool = True
 
 
 def solve_statics(contacts, weights, applied=(), *,

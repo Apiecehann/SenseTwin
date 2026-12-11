@@ -15,6 +15,9 @@ from dataclasses import dataclass
 from ...core.contact_force import MeasuredContactPreload
 from ...core.contact_record import ContactRecord
 from ...core.observation import DiscreteStrikeEvent
+from .evidence import event_evidence
+from .external import active_supports
+from .frames import event_objects
 from .model import GroupObjectError
 from .plan import CompiledGroupPlan, compile_group_plan
 
@@ -52,7 +55,9 @@ class CompiledGroupTimeline:
 
 def compile_group_timeline(objects, holds, events, duration_s, loads=(), *,
                            friction: float = 0.0,
-                           preloads=()) -> CompiledGroupTimeline:
+                           preloads=(), object_frames=(), supports=(),
+                           support_preloads=(),
+                           auto_measured=False) -> CompiledGroupTimeline:
     """Compile the contact sets that sustained records define over time."""
     members = tuple(objects)
     records = tuple(holds)
@@ -61,11 +66,14 @@ def compile_group_timeline(objects, holds, events, duration_s, loads=(), *,
     duration = _duration(duration_s)
     spans = _hold_spans(records, duration)
     kept, filtered = _renderable_events(strikes, duration)
-    boundaries = _boundaries(spans, duration, kept if measured else ())
+    boundaries = _boundaries(
+        spans, supports, duration, kept if measured or auto_measured else ())
     intervals = tuple(
         item for start, end in zip(boundaries, boundaries[1:])
-        if (item := _interval(members, records, spans, kept, loads, friction,
-                              measured, start, end)) is not None
+        if (item := _interval(
+            members, records, spans, kept, loads, friction, measured,
+            object_frames, supports, support_preloads, auto_measured,
+            start, end)) is not None
     )
     return CompiledGroupTimeline(
         members, intervals, kept,
@@ -105,13 +113,21 @@ def _check_span(start, end, duration):
         raise GroupObjectError("A group hold must lie inside the clip")
 
 
-def _boundaries(spans, duration, events=()):
+def _boundaries(spans, supports, duration, events=()):
     points = {0.0, duration}
     for rows in spans:
         for start, end in rows:
             points.update((start, end))
+    _support_boundaries(points, supports)
     points.update(event.time_s for event in events)
-    return tuple(sorted(points))
+    return tuple(sorted(point for point in points if 0.0 <= point <= duration))
+
+
+def _support_boundaries(points, supports) -> None:
+    for support in supports:
+        for row in support.intervals:
+            start = support.time_s + row.start_s
+            points.update((start, start + row.duration_s))
 
 
 def _renderable_events(events, duration):
@@ -138,21 +154,35 @@ def _event_energy(event):
 
 
 def _interval(members, holds, spans, events, loads, friction,
-              preloads, start, end):
-    active = tuple(
+              preloads, object_frames, supports, support_preloads, auto,
+              start, end):
+    active = _active_holds(holds, spans, start, end)
+    selected = tuple(event for event in events if start <= event.time_s < end)
+    if not selected:
+        return None
+    event_time = selected[0].time_s
+    placed = event_objects(object_frames, members, event_time,
+                           auto_measured=auto)
+    event_records = tuple(_record(event) for event in selected)
+    active_support = active_supports(supports, start, end)
+    measured, external = event_evidence(
+        preloads, support_preloads, event_time, holds, spans, active,
+        active_support, start, end, auto,
+    )
+    plan = compile_group_plan(
+        placed, active, event_records, loads, friction=friction,
+        preloads=measured, supports=active_support,
+        support_preloads=external, auto_measured=auto,
+    )
+    return CompiledGroupInterval(start, end, plan, selected)
+
+
+def _active_holds(holds, spans, start, end):
+    return tuple(
         hold for hold, rows in zip(holds, spans)
         if any(span_start <= start and end <= span_end
                for span_start, span_end in rows)
     )
-    selected = tuple(event for event in events if start <= event.time_s < end)
-    if not selected:
-        return None
-    records = tuple(_record(event) for event in selected)
-    measured = _for_event(preloads, selected[0].time_s)
-    plan = compile_group_plan(
-        members, active, records, loads, friction=friction,
-        preloads=measured)
-    return CompiledGroupInterval(start, end, plan, selected)
 
 
 def _checked_preloads(preloads):
@@ -160,33 +190,6 @@ def _checked_preloads(preloads):
     if not all(isinstance(item, MeasuredContactPreload) for item in values):
         raise TypeError("preloads must contain MeasuredContactPreload values")
     return values
-
-
-def _for_event(preloads, event_time_s):
-    if not preloads:
-        return ()
-    latest = _latest_preloads(preloads, event_time_s)
-    if not latest:
-        raise GroupObjectError("No measured pre-load precedes the event")
-    return tuple(latest[key] for key in sorted(latest))
-
-
-def _latest_preloads(preloads, event_time_s):
-    latest = {}
-    for item in _preceding(preloads, event_time_s):
-        key = tuple(sorted(item.pair))
-        if _newer(item, latest.get(key)):
-            latest[key] = item
-    return latest
-
-
-def _preceding(preloads, event_time_s):
-    return tuple(item for item in preloads
-                 if item.window_end_s <= event_time_s + 1.0e-12)
-
-
-def _newer(item, previous):
-    return previous is None or item.window_end_s > previous.window_end_s
 
 
 def _record(event):

@@ -203,4 +203,8 @@ class CausalSceneObservation:
     group_holds: tuple[object, ...] = ()
     group_loads: tuple[object, ...] = ()
     group_preloads: tuple[object, ...] = ()
+    group_object_frames: tuple[object, ...] = ()
+    group_supports: tuple[object, ...] = ()
+    group_support_preloads: tuple[object, ...] = ()
+    group_auto_measured: bool = False
     robot_source: RobotSourceSlot | None = None

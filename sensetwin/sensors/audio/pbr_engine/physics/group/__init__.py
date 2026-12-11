@@ -13,6 +13,8 @@ from .contact_law import (
     resolve_contact_body,
     series_radius,
 )
+from .external import ActiveSupport, ExternalSupportRecord
+from .frames import GroupObjectFrame
 from .model import (
     BoundaryLoad,
     Group,
@@ -53,6 +55,7 @@ from .timeline import (
 )
 
 __all__ = [
+    "ActiveSupport",
     "AppliedLoad",
     "BodyLoad",
     "BoundaryLoad",
@@ -64,12 +67,14 @@ __all__ = [
     "ContactLoad",
     "ContactPair",
     "ContactPoint",
+    "ExternalSupportRecord",
     "Group",
     "GroupContact",
     "GroupContactBody",
     "GroupDiagnostics",
     "GroupObject",
     "GroupObjectError",
+    "GroupObjectFrame",
     "GroupStaticsError",
     "GroupTimelineDiagnostics",
     "ObjectPose",

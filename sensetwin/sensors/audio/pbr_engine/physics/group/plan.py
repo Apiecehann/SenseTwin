@@ -23,11 +23,14 @@ import numpy as np
 from ...core.contact_record import ContactRecord
 from ..graph.assemble import CompiledAssembly
 from ..graph.cache import compile_assembly
-from .components import components, object_of, shared_members
+from .auto_statics import auto_solution, coherent_window
+from .components import components, object_of
 from .compose import boundary_load, compose_group, contacts
+from .diagnostics import GroupDiagnostics, group_diagnostics
+from .external import compile_supports
 from .model import Group, GroupContact, GroupObjectError
 from .routing import RoutedStrike, route_strikes, strike_record
-from .statics import BodyLoad, ContactPoint, solve_statics
+from .statics import AppliedLoad, BodyLoad, ContactPoint, solve_statics
 
 
 @dataclass(frozen=True)
@@ -37,21 +40,6 @@ class CompiledGroup:
     group: Group
     compiled: CompiledAssembly
     pickups: np.ndarray
-
-
-@dataclass(frozen=True)
-class GroupDiagnostics:
-    """What the plan did, in counts and named decisions."""
-
-    n_groups: int
-    n_contacts: int
-    n_events: int
-    shared_members: tuple[str, ...]
-    sliding_groups: tuple[str, ...]
-    measured_groups: tuple[str, ...] = ()
-    unexplained_load_groups: tuple[str, ...] = ()
-    max_force_residual_n: float = 0.0
-    max_moment_residual_nm: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -67,7 +55,8 @@ class CompiledGroupPlan:
 def compile_group_plan(objects, holds=(), events=(), loads=(), *,
                        friction=0.0,
                        validate_geometry: bool = True,
-                       preloads=()) -> CompiledGroupPlan:
+                       preloads=(), supports=(), support_preloads=(),
+                       auto_measured=False) -> CompiledGroupPlan:
     """Compile one interval's contact sets and route its strikes.
 
     Authored contacts validate their geometry by default. Telemetry callers
@@ -77,7 +66,8 @@ def compile_group_plan(objects, holds=(), events=(), loads=(), *,
     members = {member.id: member for part in parts for member in part.members}
     applied = _applied_loads(members, loads)
     built = tuple(
-        _group(part, applied, friction, validate_geometry, preloads)
+        _group(part, applied, friction, validate_geometry, preloads,
+               supports, support_preloads, auto_measured)
         for part in parts
     )
     compiled = {
@@ -93,19 +83,54 @@ def compile_group_plan(objects, holds=(), events=(), loads=(), *,
               for group in built),
         records,
         routed,
-        _diagnostics(built, parts, len(records)),
+        group_diagnostics(built, parts, len(records), auto_measured),
     )
 
 
-def _group(part, applied, friction: float,
-           validate_geometry: bool, preloads) -> Group:
+def _group(part, applied, friction: float, validate_geometry: bool,
+           preloads, support_records, support_preloads, auto: bool) -> Group:
     pairs = contacts(part, validate_geometry=validate_geometry)
     weights = _free_body(part)
     loads = tuple(
         item for member in part.members for item in applied.get(member.id, ())
     )
+    records, support_rows = _supports_for(
+        part, support_records, support_preloads)
+    supports = compile_supports(records, support_rows, part.members)
+    authored = loads
+    loads += _support_loads(support_rows)
+    if not auto:
+        return _authored_group(part, pairs, weights, loads, friction,
+                               preloads, supports)
+    measured = _measured_for(part, preloads)
+    evidence = coherent_window(measured + support_rows, math.inf)
+    solution = auto_solution(
+        _points(pairs), evidence[:len(measured)], weights, authored,
+        support_rows, any(_grounded(member) for member in part.members),
+    )
+    return Group(
+        part.id, part.members, _contacts(pairs, solution), loads,
+        solution.slip, solution, supports,
+    )
+
+
+def _supports_for(part, records, preloads):
+    members = {member.id for member in part.members}
+    active = tuple(item for item in records
+                   if object_of(item.port) in members)
+    rows = tuple(item for item in preloads
+                 if object_of(item.port) in members)
+    return active, rows
+
+
+def _support_loads(rows):
+    return tuple(AppliedLoad(item.force_n, item.position_m) for item in rows)
+
+
+def _authored_group(part, pairs, weights, loads, friction,
+                    preloads, supports) -> Group:
     if not pairs:
-        return Group(part.id, part.members, (), loads)
+        return Group(part.id, part.members, (), loads, supports=supports)
     measured = _measured_for(part, preloads)
     solution = solve_statics(
         _points(pairs), weights, loads, friction=friction,
@@ -113,7 +138,7 @@ def _group(part, applied, friction: float,
     )
     return Group(
         part.id, part.members, _contacts(pairs, solution), loads,
-        solution.slip, solution,
+        solution.slip, solution, supports,
     )
 
 
@@ -163,7 +188,7 @@ def _contacts(pairs, solution) -> tuple[GroupContact, ...]:
                 f"Contact {pair.port_a!r} cannot carry the group's load"
             )
         found.append(GroupContact(
-            pair.port_a, pair.port_b, pair.position_m,
+            pair.port_a, pair.port_b, carried.point.position_m,
             carried.load_n, pair.radius_m,
             pair.line_stiffness_n_m2, pair.kind,
         ))
@@ -201,43 +226,3 @@ def _pickups(compiled, routed, count: int):
             drive = sign * bank.per_event_pickup_gains[row]
             mats[strike.group][strike.event] += drive
     return mats
-
-
-def _diagnostics(groups, parts, n_events: int) -> GroupDiagnostics:
-    measured = tuple(group for group in groups
-                     if group.statics is not None and group.statics.measured)
-    return GroupDiagnostics(
-        n_groups=len(groups),
-        n_contacts=sum(len(group.contacts) for group in groups),
-        n_events=n_events,
-        shared_members=shared_members(parts),
-        sliding_groups=tuple(
-            group.id for group in groups if group.sliding
-        ),
-        measured_groups=tuple(group.id for group in measured),
-        unexplained_load_groups=tuple(
-            group.id for group in measured if _unexplained(group)
-        ),
-        max_force_residual_n=max(
-            (_norm(group.statics.force_residual_n) for group in measured),
-            default=0.0,
-        ),
-        max_moment_residual_nm=max(
-            (_norm(group.statics.moment_residual_nm) for group in measured),
-            default=0.0,
-        ),
-    )
-
-
-def _unexplained(group):
-    solution = group.statics
-    force_limit = 1.0e-6 * max(solution.total_load_n, 1.0)
-    moment_limit = force_limit * max(
-        1.0, max(math.hypot(*contact.position_m[:2])
-                 for contact in group.contacts))
-    return (_norm(solution.force_residual_n) > force_limit
-            or _norm(solution.moment_residual_nm) > moment_limit)
-
-
-def _norm(value):
-    return math.sqrt(sum(item * item for item in value))

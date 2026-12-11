@@ -11,10 +11,15 @@ from __future__ import annotations
 import numpy as np
 
 from ..core.constants import AIR_IMPEDANCE, SR
-from ..core.contact_force import MeasuredContactPreload
+from ..core.contact_force import (
+    MeasuredContactPreload,
+    MeasuredSupportPreload,
+)
 from ..core.contact_record import ContactRecord
 from ..physics.group import BoundaryLoad, GroupObject
 from ..physics.group.contact_law import compile_group_contact_law
+from ..physics.group.external import ExternalSupportRecord
+from ..physics.group.frames import GroupObjectFrame
 from ..physics.group.timeline import compile_group_timeline
 from .constants import GLOBAL_MIC_GAIN
 from .group import render_group_plan
@@ -22,10 +27,14 @@ from .group import render_group_plan
 
 def render_group_timeline(renderer, obs, *, direct: bool = True):
     """Compile, render and budget an authored multi-object observation."""
-    objects, holds, loads, preloads = _validated_fields(obs)
+    objects, holds, loads, preloads, frames, supports, support_preloads = (
+        _validated_fields(obs))
     timeline = compile_group_timeline(
         objects, holds, obs.events, obs.duration_s, loads,
         friction=obs.contact_mu, preloads=preloads,
+        object_frames=frames, supports=supports,
+        support_preloads=support_preloads,
+        auto_measured=obs.group_auto_measured,
     )
     audio = np.zeros(obs.n_samples)
     interval_meta = []
@@ -53,20 +62,42 @@ def _validated_fields(obs) -> tuple:
     loads = _typed_tuple(obs.group_loads, "group_loads", BoundaryLoad)
     preloads = _typed_tuple(
         obs.group_preloads, "group_preloads", MeasuredContactPreload)
-    _require_objects(objects, holds, loads, preloads)
-    return objects, holds, loads, preloads
+    frames = _typed_tuple(
+        obs.group_object_frames, "group_object_frames", GroupObjectFrame)
+    supports = _typed_tuple(
+        obs.group_supports, "group_supports", ExternalSupportRecord)
+    support_preloads = _typed_tuple(
+        obs.group_support_preloads, "group_support_preloads",
+        MeasuredSupportPreload)
+    _require_objects(objects, holds, loads, preloads, frames,
+                     supports, support_preloads)
+    _check_auto_mode(obs.group_auto_measured, objects, frames)
+    return objects, holds, loads, preloads, frames, supports, support_preloads
 
 
-def _require_objects(objects, holds, loads, preloads) -> None:
+def _require_objects(objects, holds, loads, preloads, frames,
+                     supports, support_preloads) -> None:
     if objects:
         return
-    _missing_objects(holds, loads, preloads)
+    _missing_objects(holds, loads, preloads, frames,
+                     supports, support_preloads)
 
 
-def _missing_objects(holds, loads, preloads) -> None:
-    if not (holds or loads or preloads):
+def _missing_objects(holds, loads, preloads, frames,
+                     supports, support_preloads) -> None:
+    if not (holds or loads or preloads or frames or supports
+            or support_preloads):
         raise ValueError("group_impact requires non-empty group_objects")
     raise ValueError("group fields require non-empty group_objects")
+
+
+def _check_auto_mode(auto, objects, frames) -> None:
+    if type(auto) is not bool:
+        raise ValueError("group_auto_measured must be a bool")
+    if auto and not (objects and frames):
+        raise ValueError(
+            "automatic groups require group_objects and group_object_frames"
+        )
 
 
 def _typed_tuple(values, name: str, expected) -> tuple:

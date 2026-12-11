@@ -11,6 +11,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .external import ActiveSupport
 
 from ...core.constants import STANDARD_GRAVITY
 from ..graph.spec import AssemblySpec
@@ -142,6 +146,7 @@ class Group:
     loads: tuple[AppliedLoad, ...] = ()
     sliding: bool = False
     statics: StaticSolution | None = None
+    supports: tuple[ActiveSupport, ...] = ()
 
     def __post_init__(self) -> None:
         _check_id(self.id)
