@@ -1,0 +1,31 @@
+"""Select one Newton world without changing control-capture cadence."""
+from __future__ import annotations
+
+from collections.abc import Mapping
+from types import SimpleNamespace
+
+
+def world_batch(batch, world):
+    """Filter solved contacts and both pose streams to one world."""
+    body_world = batch.body_world
+    contact_poses = tuple(
+        pose for pose in batch.contact_body_poses
+        if _body_in_world(body_world, pose.body_id, world))
+    event_poses = tuple(
+        pose for pose in batch.event_body_poses
+        if _body_in_world(body_world, pose.body_id, world))
+    return SimpleNamespace(
+        sample_index=batch.sample_index,
+        capture_sequence=batch.capture_sequence,
+        time_s=batch.time_s, duration_s=batch.duration_s,
+        contacts=tuple(contact for contact in batch.contacts
+                       if contact.world == world),
+        contact_body_poses=contact_poses, event_body_poses=event_poses)
+
+
+def _body_in_world(body_world, body_id, world):
+    if isinstance(body_world, Mapping):
+        return body_world.get(body_id) == world
+    if type(body_id) is not int or not 0 <= body_id < len(body_world):
+        return False
+    return body_world[body_id] == world

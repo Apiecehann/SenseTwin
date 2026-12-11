@@ -1,0 +1,208 @@
+"""Synthetic mapping, signs, aggregation and frame tests for WP2."""
+from __future__ import annotations
+
+from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
+
+from sensetwin.sensors.audio.automatic_contact_mapping import (
+    ContactIdentityRegistry, authored_ports, capture_evidence,
+)
+from sensetwin.sensors.audio.automatic_contact_model import FrameTransform
+from sensetwin.sensors.audio.automatic_contact_timeline import (
+    derive_automatic_contact_timeline,
+)
+from sensetwin.sensors.audio.newton_contact import GroupFrame
+from tests.sensors.audio.automatic_contact_fixtures import (
+    DT, batch, contact, objects, policy, registry, support,
+)
+
+
+def _derive(captures, reg=None, settings=None, events=()):
+    return derive_automatic_contact_timeline(
+        objects(), captures, reg or registry(), events, settings or policy())
+
+
+def test_shape_reversal_negates_the_whole_wrench_together():
+    first = contact(midpoint=(0.0005, 0, 0), torque=(0, 1, 0))
+    forward = capture_evidence(batch(0, (first,)), registry(),
+                               authored_ports(objects(), policy()), policy())
+    values = dict(vars(first), shape0=1, shape1=0, body0=11, body1=10,
+                  normal_a_to_b=(0, 0, -1), force_on_body0_world_n=(0, 0, 10),
+                  torque_on_body0_contact_nm=(0, -1, 0))
+    backward = capture_evidence(batch(0, (SimpleNamespace(**values),)), registry(),
+        authored_ports(objects(), policy()), policy())
+    left, right = forward.contacts[0], backward.contacts[0]
+    assert left.key == right.key
+    reversed_raw = SimpleNamespace(**values)
+    assert reversed_raw.force_on_body0_world_n == pytest.approx(
+        tuple(-item for item in first.force_on_body0_world_n))
+    assert reversed_raw.torque_on_body0_contact_nm == pytest.approx(
+        tuple(-item for item in first.torque_on_body0_contact_nm))
+    assert right.force == pytest.approx(left.force)
+    assert right.torque == pytest.approx(left.torque)
+
+
+def test_manifold_points_sum_before_threshold_and_survive_churn():
+    points = (contact(force=(0, 0, -3)), contact(force=(0, 0, -3)))
+    captures = [batch(0, points), batch(1, (contact(force=(0, 0, -6)),)),
+                batch(2, (contact(force=(0, 0, -6)),))]
+    timeline = _derive(captures, events=(2 * DT,))
+    assert len(timeline.spans) == 1
+    assert timeline.spans[0].mean_force_n == pytest.approx(6)
+    window = timeline.preload_windows[0]
+    assert window.preloads[0].force_n == pytest.approx((0, 0, 6))
+    assert window.preloads[0].torque_nm == pytest.approx((0, 0, 0))
+
+
+def test_ambiguous_port_mapping_is_an_error():
+    port = SimpleNamespace(id="q", kind="point", position=(0, 0, 0),
+                           normal=(0, 0, -1), radius_m=0.01)
+    with pytest.raises(ValueError, match="2 support-port pairs"):
+        derive_automatic_contact_timeline(
+            objects((port,)), [batch(0, (contact(),))], registry(),
+            (), policy())
+
+
+def test_line_and_ring_automatic_mapping_is_explicitly_unsupported():
+    port = SimpleNamespace(id="p", kind="ring", position=(0, 0, 0),
+                           normal=(0, 0, -1), radius_m=0.01)
+    element = SimpleNamespace(id="face", ports=(port,))
+    spec = SimpleNamespace(elements=(element,), support_ports=("face.p",))
+    pose = SimpleNamespace(apply=lambda value: value,
+                           apply_normal=lambda value: value)
+    members = tuple(SimpleNamespace(id=name, pose=pose, spec=spec)
+                    for name in ("A", "B"))
+    with pytest.raises(ValueError, match="line/ring"):
+        derive_automatic_contact_timeline(
+            members, [batch(0, (contact(),))], registry(), (), policy())
+
+
+def test_zero_port_matches_is_an_error():
+    with pytest.raises(ValueError, match="0 support-port pairs"):
+        _derive([batch(0, (contact(midpoint=(1, 0, 0)),))])
+
+
+def test_unresolved_shapes_are_diagnosed_and_reject_events():
+    unknown = contact(shape1=99, body1=100)
+    timeline = _derive([batch(0, (contact(),)), batch(1, (contact(),)),
+                        batch(2, (unknown,)), batch(3)], events=(2 * DT,))
+    assert timeline.diagnostics.unresolved_shapes == (99,)
+    assert timeline.diagnostics.rejected_events == (2 * DT,)
+    assert not timeline.preload_windows
+
+
+def test_ground_and_self_contacts_are_ignored():
+    ignored = contact(shape1=3, body1=-1)
+    captures = [batch(0, (ignored, contact(shape1=0, body1=10)))]
+    timeline = _derive(captures, events=(0,))
+    assert not timeline.spans
+    assert not timeline.preload_windows
+    assert timeline.diagnostics.ignored_contacts
+
+
+def test_static_global_minus_one_is_preserved():
+    reg = registry(external=True)
+    timeline = _derive([batch(index, (support(),)) for index in range(3)],
+                       reg, events=(2 * DT,))
+    assert len(timeline.spans) == 1
+    assert timeline.spans[0].kind == "support"
+    assert all(pose.member_id != "-1" for pose in timeline.member_poses)
+
+
+def test_external_support_signs_and_series_radius_are_order_independent():
+    forward = support()
+    values = dict(vars(forward), shape0=2, shape1=0, body0=-1, body1=10,
+                  normal_a_to_b=(0, 0, -1), force_on_body0_world_n=(0, 0, 10))
+    backward = SimpleNamespace(**values)
+    reg = registry(external=True)
+    left = _derive([batch(0, (forward,))], reg)
+    right = _derive([batch(0, (backward,))], reg)
+    assert not left.spans and not right.spans
+    first = capture_evidence(batch(0, (forward,)), reg,
+                             authored_ports(objects(), policy()), policy())
+    second = capture_evidence(batch(0, (backward,)), reg,
+                              authored_ports(objects(), policy()), policy())
+    assert first.contacts[0].force == pytest.approx((0, 0, -10))
+    assert second.contacts[0].force == pytest.approx((0, 0, -10))
+    assert first.contacts[0].radius == pytest.approx(1 / (100 + 2))
+
+
+def test_same_member_different_shapes_are_diagnosed_ignored():
+    base = registry()
+    reg = ContactIdentityRegistry(
+        {**base.shape_members, 4: "A"}, base.body_members, base.external_shapes,
+        base.ignored_shapes, base.external_radii_m, base.body_to_member)
+    sample = contact(shape1=4, body1=10)
+    timeline = _derive([batch(index, (sample,)) for index in range(3)], reg)
+    assert timeline.diagnostics.ignored_contacts == ((0, 4),)
+    assert not timeline.spans
+
+
+def test_scripted_external_body_is_an_accepted_support():
+    sample = support(body1=20)
+    reg = registry(external=True)
+    timeline = _derive([batch(index, (sample,)) for index in range(3)],
+                       reg, events=(2 * DT,))
+    assert len(timeline.spans) == 1
+    assert not timeline.diagnostics.unsupported_contacts
+
+
+def test_flat_side_uses_other_radius_and_two_flat_sides_fail():
+    from sensetwin.sensors.audio.automatic_contact_mapping import _series_radius
+    assert _series_radius(None, 0.5) == pytest.approx(0.5)
+    assert _series_radius(0.5, None) == pytest.approx(0.5)
+    assert _series_radius(0.01, 0.5) == pytest.approx(1 / (100 + 2))
+    with pytest.raises(ValueError, match="positive curvature"):
+        _series_radius(None, None)
+
+
+def test_registry_requires_exact_acoustic_member_transform_set():
+    base = registry()
+    transforms = {"A": base.body_to_member["A"]}
+    with pytest.raises(ValueError, match="exactly"):
+        ContactIdentityRegistry(
+            base.shape_members, base.body_members, base.external_shapes,
+            base.ignored_shapes, base.external_radii_m, transforms)
+
+
+def test_tensile_or_wrong_body_reaction_is_not_absed_away():
+    with pytest.raises(ValueError, match="tensile"):
+        _derive([batch(0, (contact(force=(0, 0, 10)),))])
+
+
+def test_contact_ports_follow_snapshot_body_pose_and_member_transform():
+    transforms = {"A": FrameTransform((-1, 0, 0), (0, 0, 0, 1)),
+                  "B": FrameTransform((-1, 0, 0), (0, 0, 0, 1))}
+    reg = registry(transforms=transforms)
+    captures = [batch(index, (contact(midpoint=(-1, 0, 0)),))
+                for index in range(3)]
+    timeline = _derive(captures, reg)
+    assert len(timeline.spans) == 1
+    assert timeline.spans[0].start_s == pytest.approx(DT)
+
+
+def test_event_pose_uses_body_to_member_and_group_frame():
+    transforms = {"A": FrameTransform((1, 0, 0), (0, 0, 0, 1)),
+                  "B": FrameTransform()}
+    frame = GroupFrame((0.5, 0, 0))
+    reg = registry(transforms=transforms)
+    event = (batch(0, event_poses=(
+        SimpleNamespace(body_id=10, position_world_m=(0, 0, 0),
+                        quaternion_world_xyzw=(0, 0, 0, 1)),
+        SimpleNamespace(body_id=11, position_world_m=(0, 0, 0),
+                        quaternion_world_xyzw=(0, 0, 0, 1)))),)
+    timeline = _derive(event, reg, policy(group_frame=frame), events=(0,))
+    member_a = next(pose for pose in timeline.member_poses if pose.member_id == "A")
+    assert member_a.position_m == pytest.approx((0.5, 0, 0))
+
+
+def test_torque_origin_uses_midpoint_not_stable_port_position():
+    sample = contact(midpoint=(1.1, 0, 0), torque=(0, 1, 0))
+    captures = [batch(0, (sample,)), batch(1, (sample,))]
+    settings = policy(capture_radius_m=1.2)
+    timeline = _derive(captures, settings=settings, events=(DT,))
+    load = timeline.preload_windows[0].preloads[0]
+    assert load.position_m == pytest.approx((0, 0, 0))
+    assert load.torque_nm == pytest.approx((0, -12, 0))

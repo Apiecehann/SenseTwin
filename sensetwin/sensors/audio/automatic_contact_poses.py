@@ -1,0 +1,69 @@
+"""Sample event-time acoustic member poses in the group frame."""
+from __future__ import annotations
+
+from .automatic_contact_geometry import (
+    matrix, member_frame, quaternion_from_matrix,
+)
+from .automatic_contact_mapping import placed_ports
+from .automatic_contact_model import AutomaticMemberPose
+from .newton_contact import GroupFrame
+
+
+def event_member_poses(captures, registry, event_times, policy, rejected=()):
+    """Use each event's own end-state poses; never interpolate captures."""
+    frame = policy.group_frame or GroupFrame()
+    by_time = {batch.time_s: batch for batch in captures}
+    result = []
+    for event in sorted(set(event_times) - set(rejected)):
+        batch = by_time.get(event)
+        if batch is None:
+            raise ValueError(f"event {event} has no sampled end-state poses")
+        result.extend(_member_poses(event, batch, registry, frame))
+    return tuple(sorted(result, key=lambda pose: (pose.time_s, pose.member_id)))
+
+
+def event_port_positions(captures, registry, ports, policy, event):
+    """Place authored ports at the event's own sampled body poses."""
+    batch = next((item for item in captures if item.time_s == event), None)
+    if batch is None:
+        return {}
+    frame = policy.group_frame or GroupFrame()
+    placed = placed_ports(ports, batch, registry, frame, batch.event_body_poses)
+    return {port.name: port.position for port in placed}
+
+
+def _member_poses(time_s, batch, registry, frame):
+    result, seen = [], set()
+    for pose in batch.event_body_poses:
+        member = _acoustic_member(registry, pose.body_id)
+        if member is None:
+            continue
+        position, rotation = member_frame(
+            pose, registry.body_to_member[member], frame)
+        rotation = _group_rotation(rotation, frame)
+        seen.add(member)
+        result.append(AutomaticMemberPose(time_s, member, position, rotation))
+    _require_members(seen, registry)
+    return result
+
+
+def _acoustic_member(registry, body_id):
+    member = registry.body_members.get(body_id)
+    return None if member in (None, -1) else member
+
+
+def _require_members(seen, registry):
+    missing = set(registry.body_to_member) - seen
+    if missing:
+        raise ValueError(f"event pose is missing members {sorted(missing)}")
+
+
+def _group_rotation(rotation, frame):
+    rows = frame.world_to_group_rotation
+    if rows is None:
+        return rotation
+    local_matrix = matrix(rotation)
+    combined = tuple(tuple(
+        sum(row[column] * local_matrix[column][other] for column in range(3))
+        for other in range(3)) for row in rows)
+    return quaternion_from_matrix(combined)

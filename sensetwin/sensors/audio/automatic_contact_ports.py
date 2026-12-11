@@ -1,0 +1,43 @@
+"""Read authored acoustic support ports into the capture group frame."""
+from __future__ import annotations
+
+from .automatic_contact_geometry import Port, unit
+from .automatic_contact_model import AutomaticContactPolicy
+from .newton_contact import GroupFrame
+
+
+def authored_ports(objects, policy: AutomaticContactPolicy):
+    """Read explicit support ports; automatic mode has no line/ring path."""
+    frame = policy.group_frame or GroupFrame()
+    ports = []
+    for member in objects:
+        for ref in member.spec.support_ports:
+            element_id, _, port_id = ref.rpartition(".")
+            element = _element(member, element_id)
+            port = _port(element, port_id)
+            ports.append(_port_record(member, ref, port, frame))
+    return tuple(ports)
+
+
+def _port_record(member, ref, port, frame):
+    if port.kind not in ("point", "area"):
+        raise ValueError("automatic line/ring support mapping unsupported")
+    position = frame.point(member.pose.apply(port.position))
+    normal = frame.vector(member.pose.apply_normal(port.normal))
+    radius = None if port.radius_m is None else float(port.radius_m)
+    return Port(f"{member.id}.{ref}", member.id, position, unit(normal),
+                radius, port.position, unit(port.normal))
+
+
+def _element(member, element_id):
+    for element in member.spec.elements:
+        if element.id == element_id:
+            return element
+    raise ValueError(f"Unknown support element {element_id!r}")
+
+
+def _port(element, port_id):
+    for port in element.ports:
+        if port.id == port_id:
+            return port
+    raise ValueError(f"Unknown support port {port_id!r}")

@@ -74,6 +74,60 @@ class MeasuredContactPreload:
         return self.port_a, self.port_b
 
 
+@dataclass(frozen=True)
+class MeasuredSupportPreload:
+    """One external support's measured load before an event.
+
+    ``normal`` points in the compressive force direction on the acoustic
+    member. The force and group-origin moment impulses describe that same
+    member; the external support is a one-ended boundary, not a second port.
+    """
+
+    port: str
+    position_m: Point
+    normal: Point
+    impulse_ns: Point
+    torque_impulse_nms: Point
+    duration_s: float
+    window_start_s: float
+    window_end_s: float
+    source: str = "newton"
+
+    def __post_init__(self) -> None:
+        _identifier(self.port, "port")
+        _identifier(self.source, "source")
+        _vector(self.position_m, "position_m")
+        _unit(self.normal, "normal")
+        _vector(self.impulse_ns, "impulse_ns")
+        _vector(self.torque_impulse_nms, "torque_impulse_nms")
+        _positive(self.duration_s, "duration_s")
+        _window(self.window_start_s, self.window_end_s, self.duration_s)
+
+    @property
+    def force_n(self) -> Point:
+        """Average external-support force on the acoustic member."""
+        return tuple(value / self.duration_s for value in self.impulse_ns)
+
+    @property
+    def torque_nm(self) -> Point:
+        """Average moment about the group origin over the window."""
+        return tuple(value / self.duration_s
+                     for value in self.torque_impulse_nms)
+
+    @property
+    def normal_force_n(self) -> float:
+        """Compressive normal load, positive when the support presses."""
+        return sum(force * normal
+                   for force, normal in zip(self.force_n, self.normal))
+
+    @property
+    def friction_force_n(self) -> Point:
+        """Tangential force on the member over the window."""
+        normal = self.normal_force_n
+        return tuple(force - normal * direction
+                     for force, direction in zip(self.force_n, self.normal))
+
+
 def _identifier(value: str, where: str) -> None:
     if not isinstance(value, str) or not value.strip():
         raise MeasuredPreloadError(f"{where} must be a non-empty string")
