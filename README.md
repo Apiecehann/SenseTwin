@@ -66,8 +66,8 @@ List or run **SenseTwin-Bench** (`--suite manip`, 26 manipulation tasks) and **S
 .venv/bin/python scripts/bench.py --suite sonic eval --out-dir outputs/sonic_bench
 
 # Collect multisensory demonstrations on a SenseTwin-Bench task (XenseWS or GelSight Mini)
-PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/bench.py collect omni_01_scarlett_xlr \
-  --tactile-type xense --episodes 20 --out-dir outputs/scarlett_xlr
+PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/bench.py collect omni_01_power_drill_screw \
+  --tactile-type xense --episodes 20 --out-dir outputs/power_drill_screw
 
 # Or run batched GPU collection on core manipulation tasks (pass --num-envs 1 for single-instance Sonic tasks)
 PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/collect.py \
@@ -183,19 +183,19 @@ Subspace SVD probing, cross-sensor (`GelSight Mini ↔ XenseWS`) Linear CKA & Mu
 
 ### `SenseTwin-Bench`: All 26 Tasks Across Four Modality Tracks
 
-#### Geometric Track (7 Tasks)
+#### Geometric Track (8 Tasks: `3d_01`–`3d_08`)
 
-![Geometric Track — 7 Tasks](docs/media/demos/bench_track1_geometric.gif)
+![Geometric Track — 8 Tasks](docs/media/demos/bench_track1_geometric.gif)
 
-#### Tactile Track (7 Tasks)
+#### Tactile Track (8 Tasks: `tac_01`–`tac_08`)
 
-![Tactile Track — 7 Tasks](docs/media/demos/bench_track2_tactile.gif)
+![Tactile Track — 8 Tasks](docs/media/demos/bench_track2_tactile.gif)
 
-#### Acoustic Track (7 Tasks)
+#### Acoustic Track (5 Tasks: `aud_01`–`aud_05`)
 
-![Acoustic Track — 7 Tasks](docs/media/demos/bench_track3_acoustic.gif)
+![Acoustic Track — 5 Tasks](docs/media/demos/bench_track3_acoustic.gif)
 
-#### Omni-Modal Track (5 Tasks)
+#### Omni-Modal Track (5 Tasks: `omni_01`–`omni_05`)
 
 ![Omni-Modal Track — 5 Tasks](docs/media/demos/bench_track4_omni.gif)
 

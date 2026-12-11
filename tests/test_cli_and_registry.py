@@ -32,9 +32,9 @@ def test_sensetwin_bench_26_tasks_across_four_tracks() -> None:
     tasks = all_tasks()
     by_track = tasks_by_track()
     assert set(by_track.keys()) == set(TRACK_NAMES)
-    assert len(by_track["geometric"]) == 7
-    assert len(by_track["tactile"]) == 7
-    assert len(by_track["acoustic"]) == 7
+    assert len(by_track["geometric"]) == 8
+    assert len(by_track["tactile"]) == 8
+    assert len(by_track["acoustic"]) == 5
     assert len(by_track["omni"]) == 5
     assert len(tasks) == 26
 
