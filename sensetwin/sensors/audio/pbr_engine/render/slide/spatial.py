@@ -9,7 +9,10 @@ from scipy.signal import butter, lfilter, sosfilt
 
 from ...core.constants import C_AIR, SR
 from ...evidence.selectors import contact_pair_names
-from ..kernels.modes import modal_overlap_factor, traction_modes
+from ..kernels.modes import (
+    current_listener, listener_anchor, modal_overlap_factor, project_source,
+    statistical_power_sum, traction_modes,
+)
 from ..kernels.patches import patch_traction, spatial_renewal
 from ..pressure_budget import FULL_FIELD_CREDIT_SCALE
 
@@ -171,6 +174,7 @@ def _calibrated_branches(plan, power, direct, body, renewal, drive, radiation):
 
 def spatial_slide(mix, obs, plan, speed, power, travel, seed):
     """Render the three statistical surface fields of a planar slide."""
+    listener_anchor(obs, "specimen", "support", "receiver")
     load, patch, width, tool = _contact_geometry(obs, plan, speed)
     tracks, renewal, aperture, cutoff, slope, curvature = _renewal_fields(
         mix.lib,
@@ -224,7 +228,14 @@ def spatial_slide(mix, obs, plan, speed, power, travel, seed):
         drive,
         radiation,
     )
-    pressure = texture + modal + pulse
+    if current_listener() is None:
+        pressure = texture + modal + pulse
+    else:
+        pressure = statistical_power_sum((
+            project_source(texture, obs, "specimen", "support"),
+            modal,
+            project_source(pulse, obs, "specimen", "support"),
+        ))
     credit = min(
         plan.pressure_per_sqrt_w ** 2, FULL_FIELD_CREDIT_SCALE / SR)
     return mix._budget_pressure(pressure, credit * power)

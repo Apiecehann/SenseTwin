@@ -4,7 +4,7 @@ import math
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE, C_AIR, RHO_AIR, SR
 from ..constants import GLOBAL_MIC_GAIN
-from ..kernels.modes import band_filter
+from ..kernels.modes import band_filter, project_gained_source, project_source
 from ...evidence.materials import material_name
 from ...physics.body import compile_body_resonator
 from ...physics.bodies import BodyGeometrySpec
@@ -53,14 +53,19 @@ def _render_cork_pop(self, state):
             ring_share = (1-wave_share)*radiation/(radiation+viscothermal+flow_loss)
             gain = GLOBAL_MIC_GAIN*state.obs.seal_pressure_scale*math.sqrt(
                 energy*AIR_IMPEDANCE/(4*math.pi))
-            state.y[at:] += gain*math.sqrt(ring_share/norm)*pulse
+            ring = gain*math.sqrt(ring_share/norm)*pulse
+            state.y[at:] += project_source(
+                ring, state.obs, "specimen", "support",
+                event=event if event.position_m else None)
             # The initial compression and its reflection are separated
             # by the acoustic round trip along the open neck.
             state.width = max(3,round(SR*2*neck/sound))
             front = np.sin(2*math.pi*(np.arange(state.width)+.5)/state.width)
             front *= math.sqrt(wave_share*SR)/np.linalg.norm(front)
             size = min(state.width,state.n-at)
-            state.y[at:at+size] += gain*front[:size]
+            state.y[at:at+size] += project_source(
+                gain*front[:size], state.obs, "specimen", "support",
+                event=event if event.position_m else None)
 
 
 def _render_mortise_stop(self, state):
@@ -88,8 +93,10 @@ def _render_mortise_stop(self, state):
         at = min(state.n - 1, int(round(ev.time_s * SR)))
         impulse_j[at] += float(ev.energy_j) * transfer
     impulse = np.sqrt(SR * impulse_j)
-    state.y += GLOBAL_MIC_GAIN*math.sqrt(AIR_IMPEDANCE*efficiency/(4*math.pi))*band_filter(
-        impulse,(max(20.,f/2),max(80.,2*f)),SR)
+    stop = GLOBAL_MIC_GAIN*math.sqrt(
+        AIR_IMPEDANCE*efficiency/(4*math.pi))*band_filter(
+            impulse,(max(20.,f/2),max(80.,2*f)),SR)
+    state.y += project_gained_source(stop, state.obs, "specimen", "support")
     state.events = [replace(ev,energy_j=ev.energy_j*(1-transfer)) for ev in state.events]
 
 
@@ -135,12 +142,22 @@ def _render_seated_parts(self, state):
         if radiated > event.energy_j:
             front *= math.sqrt(event.energy_j/radiated)
         size = min(len(front), state.n-at)
-        state.y[at:at+size] += GLOBAL_MIC_GAIN*front[:size]
+        state.y[at:at+size] += project_source(
+            GLOBAL_MIC_GAIN*front[:size], state.obs, "specimen", "support",
+            event=event if event.position_m else None)
         residual.append(replace(event, energy_j=max(0., event.energy_j-radiated)))
     state.events = residual
-    state.y += self._seated_face(state.events, state.n, face or state.obs.specimen_dims_m, housing_mass,
-                           state.wall, state.obs.spring_damping_ns_m or 0., transfer)
+    state.y += project_gained_source(
+        self._seated_face(
+            state.events, state.n, face or state.obs.specimen_dims_m,
+            housing_mass, state.wall,
+            state.obs.spring_damping_ns_m or 0., transfer),
+        state.obs, "specimen", "support")
     if state.obs.spring_face_dims_m:
-        state.y += self._seated_face(state.events, state.n, state.obs.spring_face_dims_m, state.mass, state.moving,
-                               state.obs.spring_damping_ns_m or 0., 1-transfer)
+        state.y += project_gained_source(
+            self._seated_face(
+                state.events, state.n, state.obs.spring_face_dims_m,
+                state.mass, state.moving,
+                state.obs.spring_damping_ns_m or 0., 1-transfer),
+            state.obs, "specimen", "support")
     state.events = [] if state.obs.spring_face_dims_m else [replace(e, energy_j=e.energy_j*(1-transfer)) for e in state.events]

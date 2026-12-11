@@ -7,7 +7,9 @@ from ..core.constants import AIR_IMPEDANCE, SR
 from ..physics.bodies import BodyGeometrySpec
 from .constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
 from ..physics.bank import ModalBank
-from .kernels.modes import band_filter
+from .kernels.modes import (
+    band_filter, current_listener, listener_anchor, project_source,
+)
 from ..physics.body import compile_body_resonator
 from .kernels.soft import compliant_rubbing, limit_deformation_work
 from .kernels.soft_deform import deforming_pressure
@@ -20,15 +22,19 @@ from ..material.si.catalog import resolve_si_material
 
 class SoftMixin:
     def _render_soft_deform_fracture(self, obs):
+        listener_anchor(obs, "deforming_surface", "board", "support")
         pcm, meta = self._deformation_sources(obs)
         return limit_deformation_work(pcm, obs, SR, GLOBAL_MIC_GAIN), meta
 
     def _deformation_sources(self, obs):
         sub = obs.soft_submode
         if sub in {"paper_tear","adhesive_peel"}:
-            return render_avalanche(obs, SR, GLOBAL_MIC_GAIN)
+            pcm, meta = render_avalanche(obs, SR, GLOBAL_MIC_GAIN)
+            return project_source(pcm, obs, "deforming_surface"), meta
         if sub == "polymer_crinkle":
-            y = GLOBAL_MIC_GAIN*shell_buckling(obs, SR)
+            y = project_source(
+                shell_buckling(obs, SR), obs, "deforming_surface")
+            y = GLOBAL_MIC_GAIN*y
             return (.88*np.tanh(y/.88)).astype(np.float32), {"mechanism":sub, "events_count":len(obs.events)}
         default = {"fabric_rub":"fabric","fabric_drape":"fabric","fabric_fold":"fabric",
                    "open_cell_foam":"open_cell_foam","yarn_creak":"braided_rope"}
@@ -44,7 +50,8 @@ class SoftMixin:
             y = GLOBAL_MIC_GAIN*compliant_rubbing(obs,moving,obs.power_w_48k,SR,obs.seed,bank,wall)
             y += self._fracture_cascade(obs,moving,wall,bank)
             return (.95*np.tanh(y/.95)).astype(np.float32), {"mechanism":sub,"events_count":len(obs.events)}
-        y = deforming_pressure(obs, moving, SR)
+        y = project_source(
+            deforming_pressure(obs, moving, SR), obs, "deforming_surface")
         if sub in {"slice_board_sweep","crisp_fruit_slice"}:
             # The knife strikes the wooden board independently of the cut face.
             board = resolve_si_material(props["board_material"]) if props.get("board_material") else wall
@@ -52,7 +59,10 @@ class SoftMixin:
             dims = (props.get("board_dims_m") or obs.scene_bodies.get("board", {}).get("dims_m")
                     or obs.support_dims_m or (.35,.23,.018))
             span = math.sqrt(dims[0]*dims[1])/2
-            y += flexural_release(obs.events, obs.n_samples, SR, board, span, min(dims), .12, .09)
+            y += project_source(
+                flexural_release(obs.events, obs.n_samples, SR, board,
+                                 span, min(dims), .12, .09),
+                obs, "board", "deforming_surface")
             if len(obs.aux_power_w_48k):
                 # Many blade-edge contacts across the wood grain share a dry
                 # high-frequency scrape; harder grain shortens each indentation.
@@ -60,21 +70,28 @@ class SoftMixin:
                 power = np.maximum(obs.aux_power_w_48k, 0.)
                 v = power / max(obs.contact_mu*obs.mass_kg*9.81, .001)
                 exc = patch_excitation(v, board.surface_roughness_m, span/2, SR, obs.seed+1)
-                y += math.sqrt(AIR_IMPEDANCE*.004/(4*math.pi))*band_filter(
+                scrape = math.sqrt(AIR_IMPEDANCE*.004/(4*math.pi))*band_filter(
                     exc*np.sqrt(power), (540.*hardness, 3600.*hardness), SR)
+                y += project_source(scrape, obs, "board", "support")
         elif sub == "wood_cleave":
             y *= GLOBAL_MIC_GAIN
             y += self._fracture_cascade(obs,moving,wall,self._fixture_bank(obs,wall))
             return (.88*np.tanh(y/.88)).astype(np.float32), {"mechanism":sub,"events_count":len(obs.events)}
         elif sub == "wood_fan_snap":
-            y += flexural_release(obs.events, obs.n_samples, SR, moving, .045, .0018, .055, .08)
+            y += project_source(
+                flexural_release(obs.events, obs.n_samples, SR, moving,
+                                 .045, .0018, .055, .08),
+                obs, "deforming_surface")
         elif sub in {"velcro_rip","rope_snap","cardboard_score"}:
             # A released bundle or crease has a small free bending length.
             # Flexural frequency decreases as geometrically similar bundles thicken.
             gauge = moving.surface_roughness_m*stock
             span = math.sqrt(gauge*moving.wave_speed_m_s/(2*math.pi*1800))*stock**.25
-            y += flexural_release(obs.events, obs.n_samples, SR, moving, span, gauge, .06,
-                                  max(.10, moving.loss_factor_eta))
+            y += project_source(
+                flexural_release(obs.events, obs.n_samples, SR, moving,
+                                 span, gauge, .06,
+                                 max(.10, moving.loss_factor_eta)),
+                obs, "deforming_surface")
         elif obs.events and sub != "open_cell_foam":
             y += self._render_modal_impacts(self._fixture_bank(obs,wall),obs.events,obs.n_samples,
                                             obs.mass_kg,moving,wall)/GLOBAL_MIC_GAIN
@@ -106,8 +123,14 @@ class SoftMixin:
             # While opening, each half is clamped at the intact ligament
             # and free at the wedge. Use cantilever, not simply-supported roots.
             roots = (1.875, 4.694, 7.855, 10.996)
-            body = flexural_release(obs.events,obs.n_samples,SR,moving,span,dims[0],.045,.10,roots)
-            fibres = flexural_release(cracks,obs.n_samples,SR,moving,span*.58,dims[0]*.50,.026,.14,roots)
+            body = project_source(
+                flexural_release(obs.events,obs.n_samples,SR,moving,
+                                 span,dims[0],.045,.10,roots),
+                obs, "deforming_surface")
+            fibres = project_source(
+                flexural_release(cracks,obs.n_samples,SR,moving,
+                                 span*.58,dims[0]*.50,.026,.14,roots),
+                obs, "deforming_surface")
             return GLOBAL_MIC_GAIN*(body+fibres)
         pieces = [v for k,v in sorted(obs.scene_bodies.items()) if k.startswith("piece_") and v.get("dims_m")]
         result = np.zeros(obs.n_samples)
@@ -157,6 +180,11 @@ class SoftMixin:
                 empty_bank = ModalBank(
                     np.zeros(0), np.zeros(0), np.zeros(0), np.zeros(0), np.zeros((1, 0)), (), np.zeros(0)
                 )
-                result += self._render_modal_impacts(empty_bank, [ev], obs.n_samples, mass, moving, wall, include_direct=True)
+                direct = self._render_modal_impacts(
+                    empty_bank, [ev], obs.n_samples, mass, moving, wall,
+                    include_direct=True)
+                result += project_source(
+                    direct, obs, "deforming_surface",
+                    event=ev if ev.position_m else None)
                 delay += min(size)/moving.wave_speed_m_s + 2*speed*weight/9.81
         return result

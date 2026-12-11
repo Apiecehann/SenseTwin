@@ -10,6 +10,10 @@ from .constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
 from .kernels.tracks import grain_impacts
 from .kernels.phases import event_phases
 from .kernels.soft import limit_deformation_work
+from .kernels.modes import (
+    current_listener, listener_anchor, project_source,
+    statistical_power_sum,
+)
 from .kernels.grain_render import render_grains
 from dataclasses import replace
 from ..material.si.catalog import resolve_si_material
@@ -17,12 +21,7 @@ from ..material.si.catalog import resolve_si_material
 
 def _statistical_power_sum(tracks):
     """Combine independently owned phase-free tracks without cancellation."""
-    values = np.asarray(tracks, dtype=float)
-    magnitude = np.abs(values)
-    dominant = np.argmax(magnitude, axis=0)
-    sign = np.take_along_axis(
-        np.sign(values), dominant[np.newaxis, :], axis=0)[0]
-    return sign * np.sqrt(np.sum(magnitude ** 2, axis=0))
+    return statistical_power_sum(tracks)
 
 
 def _plunge_events(obs):
@@ -44,6 +43,8 @@ class GranularMixin:
     def _render_granular_flow(
             self, obs: CausalSceneObservation
     ) -> tuple[np.ndarray, dict[str, Any]]:
+        listener_anchor(
+            obs, "grain_contacts", "specimen", "support", "liquid", "vessel")
         if (obs.granular_submode == "water_plunge"
                 and "grain_contacts" not in obs.scene_bodies):
             return self._render_water_plunge(obs)
@@ -66,6 +67,14 @@ class GranularMixin:
             obs, wet, resolve_si_material(obs.secondary_material))
         slap = slap * event_phases(obs.seed + 14, 1)[0]
         # Fluid, dry grains and wet slaps are independently owned.
+        if current_listener() is not None:
+            fluid = project_source(fluid, obs, "liquid", "vessel", "cup")
+            dry_track = project_source(
+                dry_track, obs, "specimen", "grain_contacts",
+                event=dry[0] if dry and dry[0].position_m else None)
+            slap = project_source(
+                slap, obs, "liquid", "vessel",
+                event=wet[0] if wet and wet[0].position_m else None)
         pressure = np.tanh(_statistical_power_sum(
             (fluid, dry_track, slap)) / 0.95) * 0.95
         return pressure.astype(np.float32), {
@@ -107,6 +116,13 @@ class GranularMixin:
         grain_energy = float(np.sum(grains ** 2)) / float(SR)
         bed_energy = float(np.sum(bed ** 2)) / float(SR)
         # The bed, impact stream and container process have no shared phase.
+        if current_listener() is not None:
+            bed = project_source(bed, obs, "grain_contacts", "support")
+            grains = project_source(
+                grains, obs, "grain_contacts", "support",
+                event=next((ev for ev in obs.events
+                            if ev.event_role == "grain"
+                            and ev.position_m is not None), None))
         pressure = np.tanh(_statistical_power_sum(
             (bed, grains, setdown)) / 0.95) * 0.95
         pressure = self._limit_granular_pressure(pressure, obs)

@@ -9,6 +9,9 @@ from ...physics.modal.plate import _table_modes, cantilever_bank
 from ...physics.body import compile_body_resonator
 from ...evidence.selectors import contact_pair_names
 from ..kernels.patches import joint_panel_pressure
+from ..kernels.modes import (
+    current_listener, project_gained_source, statistical_power_sum,
+)
 from ...evidence.materials import material_name
 from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
@@ -20,6 +23,7 @@ def _stage_joint_setup(self, state):
     """Resolve joint submode materials and fixture bank."""
     state.n = state.obs.n_samples
     state.sub = state.obs.joint_submode
+    state.statistical = []
     if state.sub in {"wood_drawer", "tape_measure"}:
         tool = "strip" if state.sub == "tape_measure" else "planar"
         guide = replace(state.obs, mechanism_kind="planar_guided_slide", slide_submode=tool)
@@ -33,9 +37,15 @@ def _stage_joint_setup(self, state):
             guide = replace(guide, power_w_48k=rail_work)
             signal, meta = self._render_principled_rigid_contact(guide)
             power *= panel_fraction
-            combined = signal.astype(np.float64) + GLOBAL_MIC_GAIN*joint_panel_pressure(
-                state.obs, state.moving, resolve_si_material(state.obs.secondary_material), power, SR
-            )
+            panel = GLOBAL_MIC_GAIN*joint_panel_pressure(
+                state.obs, state.moving,
+                resolve_si_material(state.obs.secondary_material), power, SR)
+            panel = project_gained_source(
+                panel, state.obs, "specimen", "support")
+            if current_listener() is None:
+                combined = signal.astype(np.float64) + panel
+            else:
+                combined = statistical_power_sum((signal, panel))
             if len(state.obs.power_w_48k)==state.n:
                 combined = self._budget_pressure(combined, GLOBAL_MIC_GAIN**2*self._contact_credit(state.obs))
             signal = (0.95 * np.tanh(combined / 0.95)).astype(np.float32)

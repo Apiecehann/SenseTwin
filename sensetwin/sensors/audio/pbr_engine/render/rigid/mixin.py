@@ -17,6 +17,10 @@ from .receiver import _receiver
 from .finalize import _stage_contact_finalize
 from .pulse import RigidPulseMixin
 from ..pressure_budget import FULL_FIELD_CREDIT_SCALE
+from ..listener import (
+    active_listener, listener_gain, listener_gain_track, propagate_compact,
+    register_source_position,
+)
 
 
 @dataclass
@@ -63,15 +67,19 @@ class RigidMixin(RigidPulseMixin):
         gain = bank.radiation_gain
         readout = bank.per_event_pickup_gains[event_index]*gain.real/bank.mass_kg
         quad_read = bank.per_event_pickup_gains[event_index]*gain.imag/bank.mass_kg
+        track = _listener_readout(bank, len(audio))
         response = np.zeros(tail)
-        for rate, w, gain, qg in zip(decay, omega, readout, quad_read):
+        for mode_index, (rate, w, gain, qg) in enumerate(
+                zip(decay, omega, readout, quad_read)):
             env = np.exp(-rate * t)
             c_wt = np.cos(w * t)
             s_wt = np.sin(w * t)
             q_r = rate / w
+            real, imag = _mode_listener_gain(
+                track, bank, event_index, mode_index, start, tail, gain, qg)
             response += env * (
-                gain * (c_wt - q_r * s_wt)
-                + qg * (-2.0 * q_r * c_wt - (1.0 - q_r * q_r) * s_wt)
+                real * (c_wt - q_r * s_wt)
+                + imag * (-2.0 * q_r * c_wt - (1.0 - q_r * q_r) * s_wt)
             )
         contribution = fftconvolve(impulses,response)
         count = min(len(audio)-start,len(contribution))
@@ -86,6 +94,7 @@ class RigidMixin(RigidPulseMixin):
         aperture = np.diff(u*u*(3-2*u))
         for index,(c, force, df) in enumerate(zip(plan.contacts, pulses, derivatives)):
             start = math.floor(c.time_s*SR)
+            _register_contact_listener(c)
             if c.measured_load and plan.punch_mass_kg <= 0.0:
                 self._driven_load(audio,start,_receiver(plan, index),
                                   index,c,force)
@@ -95,25 +104,18 @@ class RigidMixin(RigidPulseMixin):
             count = min(len(audio)-start, len(force)+len(aperture)-1+math.ceil(8*SR/c.cutoff_hz))
             size = min(count, len(force))
             direct = np.convolve(df[:size], aperture)[:count]
-            # The native derivative already has the Hertz pulse spectrum
-            # and anti-alias filter. Retardation across the body is the
-            # remaining spatial filter on rigid-body acceleration sound.
-            if plan.resolved_contact:
-                audio[start:start+len(direct)] += direct*c.direct_pa_per_n_s
-            else:
-                # Compatibility transfer for old observations with inferred geometry.
-                excitation = np.zeros(count)
-                excitation[:len(direct)] = direct*c.direct_pa_per_n_s
-                rng = np.random.default_rng(pair_seed + start)
-                excitation[:size] += force[:size]*rng.standard_normal(size)*c.texture_pa_per_n
-                audio[start:start+count] += sosfilt(butter(4, c.cutoff_hz, fs=SR, output="sos"), excitation)
+            # The native derivative already carries the pulse spectrum and
+            # anti-alias filter; the body aperture supplies spatial retardation.
+            source = _contact_front_source(
+                plan, c, force, direct, size, count, start, pair_seed)
+            self._add_radiation(audio, source, c, start)
             if c.skin_pa_per_n:
                 # The contact-radius breathing motion follows the compressive
                 # force envelope over the loading half-cycle.
                 skin = np.zeros(count)
                 skin[:size] = force[:size]*c.skin_pa_per_n
                 skin_lp = butter(2, min(.45*SR, .5/c.law.tau_c_s), fs=SR, output="sos")
-                audio[start:start+count] += sosfilt(skin_lp, skin)
+                self._add_radiation(audio, sosfilt(skin_lp, skin), c, start)
             for pressure,low,high in c.panel_fronts:
                 high = min(high,.45*SR)
                 if low < high:
@@ -121,7 +123,8 @@ class RigidMixin(RigidPulseMixin):
                     drive = np.zeros(length)
                     drive[:min(length,len(force))] = force[:length]
                     band = butter(1,[low,high],btype="bandpass",fs=SR,output="sos")
-                    audio[start:start+length] += pressure*sosfilt(band,drive)
+                    self._add_radiation(
+                        audio, pressure*sosfilt(band, drive), c, start)
             for port_index, port in enumerate(c.volume_radiators):
                 # H(s) = s^2/(s^2+2*gamma*s+omega0^2). A full compression-
                 # release cycle displaces zero net air; the force itself has DC.
@@ -150,9 +153,20 @@ class RigidMixin(RigidPulseMixin):
                             (pair_seed, start, port_index),
                         )
                         pressure += scattered*(port.puff_pa_per_n/port.pressure_per_n)
-                audio[start:start+length] += pressure
+                self._add_radiation(audio, pressure, c, start)
         if plan.enclosure_work_j:
             self._bound_enclosure_pressure(audio, plan)
+
+    @staticmethod
+    def _add_radiation(audio, source, contact, start: int):
+        """Add source strength at listener geometry, not scaled 1 m audio."""
+        if active_listener.get() is None:
+            audio[start:start+len(source)] += source
+            return
+        track = np.zeros(len(audio))
+        size = min(len(source), len(audio) - start)
+        track[start:start + size] = source[:size]
+        audio += propagate_compact(track, contact.position_m, len(audio))
 
     def _bound_enclosure_pressure(self, audio, plan):
         # Pressure is in Pa at one metre. The hemispherical sum includes the
@@ -179,3 +193,45 @@ class RigidMixin(RigidPulseMixin):
                 if pressure**2 > available:
                     segment[j] = math.copysign(math.sqrt(available), pressure)
                 balance -= segment[j]**2
+
+
+def _mode_listener_gain(track, bank, event_index, mode_index, start, tail,
+                        real, imag):
+    if track is None:
+        return real, imag
+    gains = track[mode_index, start:start+tail]
+    pickup = bank.per_event_pickup_gains[event_index, mode_index]
+    mass = bank.mass_kg[mode_index]
+    return gains.real*pickup/mass, gains.imag*pickup/mass
+
+
+def _contact_front_source(plan, contact, force, direct, size, count,
+                          start, pair_seed):
+    """Resolved acceleration or legacy texture transfer at the contact."""
+    if plan.resolved_contact:
+        return direct*contact.direct_pa_per_n_s
+    excitation = np.zeros(count)
+    excitation[:len(direct)] = direct*contact.direct_pa_per_n_s
+    rng = np.random.default_rng(pair_seed + start)
+    excitation[:size] += (force[:size]*rng.standard_normal(size)
+                          * contact.texture_pa_per_n)
+    return sosfilt(
+        butter(4, contact.cutoff_hz, fs=SR, output="sos"), excitation)
+
+
+def _listener_readout(bank, n: int):
+    listener = active_listener.get()
+    if listener is None:
+        return None
+    if listener.moving:
+        return listener_gain_track(bank, n)
+    gains = np.asarray(listener_gain(bank), dtype=complex)
+    return np.repeat(gains[:, None], n, axis=1)
+
+
+def _register_contact_listener(contact) -> None:
+    if active_listener.get() is None:
+        return
+    if contact.position_m is None:
+        raise ValueError("A spatial contact needs position_m")
+    register_source_position(contact.position_m, contact.time_s)

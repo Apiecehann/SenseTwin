@@ -8,7 +8,10 @@ from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
 from ..kernels.patches import asperity_excitation
 from ..pressure_budget import FULL_FIELD_CREDIT_SCALE
 from scipy.signal import lfilter, sosfilt
-from ..kernels.modes import traction_modes
+from ..kernels.modes import (
+    current_listener, listener_anchor, project_source,
+    statistical_power_sum, traction_modes,
+)
 from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
 
@@ -21,6 +24,7 @@ class SlideMixin(SlideCaptiveMixin):
         return spatial_slide(self, obs, plan, speed, power, travel, seed)
 
     def _principled_slide(self, obs, plan, speed, power, seed, normal_share=None, signed_speed=None):
+        listener_anchor(obs, "specimen", "support", "receiver")
         n = len(power)
         travel = np.cumsum(signed_speed if signed_speed is not None and len(signed_speed) == n else speed)/SR
         if plan.slider is not None:
@@ -73,6 +77,13 @@ class SlideMixin(SlideCaptiveMixin):
             body += (gain/norm)*math.sqrt(directivity/b0)*lfilter(b_res, a_res, exc_drive)
         slide = plan.pressure_per_sqrt_w*(math.sqrt(max(0.0, 1.0 - plan.structural_share))*tex*drive
                                          + math.sqrt(max(0.0, plan.structural_share))*sosfilt(lp, body))
+        if current_listener() is not None:
+            texture = plan.pressure_per_sqrt_w*math.sqrt(
+                max(0.0, 1.0-plan.structural_share))*tex*drive
+            modal = plan.pressure_per_sqrt_w*math.sqrt(
+                max(0.0, plan.structural_share))*sosfilt(lp, body)
+            slide = statistical_power_sum((
+                project_source(texture, obs, "specimen", "support"), modal))
         if normal_share is None:
             if plan.pressure_credit_per_w is not None:
                 return self._budget_pressure(slide, plan.pressure_credit_per_w*power)
@@ -83,6 +94,9 @@ class SlideMixin(SlideCaptiveMixin):
         n_norm = float(np.linalg.norm(sosfilt(normal_filter, impulse)))
         normal_tex = sosfilt(normal_filter, noise) / max(n_norm, 1.0e-15)
         normal_pressure = normal_tex*drive
+        if current_listener() is not None:
+            normal_pressure = project_source(
+                normal_pressure, obs, "specimen", "support")
         if obs.bowl_curvature_m and len(bank.frequency_hz):
             # The wall follows normal force below its first resonance too.
             # Only the portion inside the modal bandwidth drives a free ring.

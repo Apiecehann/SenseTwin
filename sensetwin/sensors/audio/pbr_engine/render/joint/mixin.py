@@ -10,6 +10,7 @@ from ...core.flow import StageFinished
 from .render import _stage_joint_setup, _stage_joint_beams, _stage_joint_modes
 from .mechanisms import _stage_joint_families, _stage_joint_finalize
 from .parts import JointPartsMixin
+from ..kernels.modes import listener_anchor
 
 
 @dataclass
@@ -23,6 +24,7 @@ class JointMixin(JointPartsMixin):
     def _render_joint_lugre_and_seal(
         self, obs: CausalSceneObservation
     ) -> tuple[np.ndarray, dict[str, Any]]:
+        listener_anchor(obs, "specimen", "support", "receiver", "item")
         state = JointRenderState(obs=obs)
         try:
             _stage_joint_setup(self, state)

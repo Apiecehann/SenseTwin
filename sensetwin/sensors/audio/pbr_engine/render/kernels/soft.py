@@ -6,8 +6,23 @@ import numpy as np
 from ...core.constants import AIR_IMPEDANCE
 from ...physics.modal.plate import plate_work_fraction
 
-from .modes import band_filter, driven_modes
+from .modes import (
+    band_filter, current_listener, driven_modes, project_source,
+)
 from .patches import asperity_excitation, patch_excitation
+
+
+def _listener_rubbing(obs, material, power, pressure, source, sr, bank, wall):
+    """Project diffuse rubbing and retain the bank's resolved modal readout."""
+    diffuse = project_source(
+        np.where(power > 0, pressure, 0.0), obs,
+        "deforming_surface", "specimen")
+    if bank is None or wall is None:
+        return diffuse
+    skin_z = material.density_kg_m3*material.wave_speed_m_s
+    wall_z = wall.density_kg_m3*wall.wave_speed_m_s
+    share = skin_z/(skin_z+wall_z)
+    return diffuse + driven_modes(source*np.sqrt(share*power/sr), bank, sr)
 
 
 def compliant_rubbing(obs, material, power, sr, seed, bank=None, wall=None):
@@ -63,6 +78,9 @@ def compliant_rubbing(obs, material, power, sr, seed, bank=None, wall=None):
     efficiency /= 3
     efficiency *= plate_work_fraction(material,depth,obs.contact_kd or 0.)
     pressure = texture*math.sqrt(AIR_IMPEDANCE*efficiency/(4*math.pi))
+    if current_listener() is not None:
+        return _listener_rubbing(
+            obs, material, power, pressure, source, sr, bank, wall)
     if bank is not None and wall is not None:
         # Point mobility separates energy entering the compliant skin and
         # its backing. Only the latter excites receiver bending.

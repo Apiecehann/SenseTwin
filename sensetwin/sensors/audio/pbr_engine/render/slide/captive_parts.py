@@ -14,7 +14,7 @@ from ...physics.body import compile_body_resonator
 from ...physics.modal.plate import cantilever_bank
 from ...physics.slide.fields import aperture_radiation
 from ..constants import _CAPTIVE_RELAXATION_S
-from ..kernels.modes import band_filter, driven_modes
+from ..kernels.modes import band_filter, driven_modes, project_source
 from ..kernels.patches import spatial_renewal
 
 
@@ -174,6 +174,7 @@ def _captive_texture(obs, stock, journal, wall, radius, length, width, gauge,
             spread_gain = math.sqrt(spread*release_transmission)
             texture[at:at+size] += (first_gain*front[:size]
                                     + spread_gain*pulse[:size])
+    texture = project_source(texture, obs, "specimen", "support")
     return texture, local_share, efficiency
 
 

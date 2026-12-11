@@ -13,6 +13,7 @@ from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
 from ...physics.strike import resolve_strike_kinematics
 from .telemetry import render_groups
+from ..listener import active_listener
 
 
 def _stage_contact_inputs(self, state):
@@ -73,9 +74,15 @@ def _stage_contact_inputs(self, state):
             dest = state.rail_events if ev.event_role=="rail_clank" and state.rail.get("dims_m") else state.events
             if ev.event_role == "landing" and state.obs.mechanism_kind == "curved_track_roll" and state.table is not None:
                 dest = state.landing_events
-            dest.append(ImpactEvent(ev.time_s, ev.v_impact_m_s or 0., (dx, dy, ev.rel_dz_m),
-                                      ev.energy_j, a_on_support=on_support and (state.table is not None) and (state.b != state.table),
-                                      contact_kd=ev.contact_kd, measured_load=ev.measured_load, load_intervals=ev.load_intervals))
+            if active_listener.get() is not None and ev.position_m is None:
+                raise ValueError("A spatial strike needs position_m")
+            dest.append(ImpactEvent(
+                ev.time_s, ev.v_impact_m_s or 0., (dx, dy, ev.rel_dz_m),
+                ev.energy_j,
+                a_on_support=(on_support and state.table is not None
+                              and state.b != state.table),
+                contact_kd=ev.contact_kd, measured_load=ev.measured_load,
+                load_intervals=ev.load_intervals, position_m=ev.position_m))
     bases = (state.obs.primary_geometry_basis, state.obs.secondary_geometry_basis)
     authored = {"physical_spec","config","usda","usd","archived_usda","collider_floor"}
     state.resolved = bool(state.obs.primary_shape and state.obs.secondary_shape and

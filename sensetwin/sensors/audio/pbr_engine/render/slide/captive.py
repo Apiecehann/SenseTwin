@@ -4,6 +4,7 @@ import math
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE, SR
 from ..constants import GLOBAL_MIC_GAIN
+from ..kernels.modes import listener_anchor
 from dataclasses import replace
 from .captive_parts import (
     _captive_drive,
@@ -17,6 +18,7 @@ from .captive_parts import (
 class SlideCaptiveMixin:
     def _render_captive_slide(self, obs, journal, wall):
         """Prescribed slip on a conforming guide excites the moving stock in bending."""
+        listener_anchor(obs, "specimen", "support", "receiver")
         speed = abs(obs.slip_speed_48k)
         work = obs.contact_mu*obs.load_n_48k*speed
         if len(obs.power_w_48k):

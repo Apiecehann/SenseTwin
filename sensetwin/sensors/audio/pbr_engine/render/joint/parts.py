@@ -13,6 +13,7 @@ from ...core.contact_law import reduced_modulus
 from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
 from ..native_buffer import float64_buffer_address
+from ..kernels.modes import listener_gain_track, project_source
 
 
 def _piston(points, m, n):
@@ -43,6 +44,18 @@ def _face_bank(material, dims, mass):
     return compile_body_resonator(material, geom)
 
 
+def _retarget_mount(obs, bank, magnitude):
+    """Retarget a resolved mount path from its bank's declared geometry."""
+    from ..listener import current_listener
+    if current_listener() is None:
+        return magnitude
+    gain = bank.radiation_gain
+    track = listener_gain_track(bank, obs.n_samples)
+    ratio = np.divide(track, gain[:, None], out=np.zeros_like(track),
+                      where=np.abs(gain[:, None]) > 0.0)
+    return magnitude[:, None]*ratio
+
+
 def _pluck_mount(obs, bank, material, length, width, gauge):
     """Complex mount pressure and its loss, for the bench and the base."""
     omega = 2*math.pi*bank.frequency_hz
@@ -62,6 +75,7 @@ def _pluck_mount(obs, bank, material, length, width, gauge):
         aperture_radiation(bench_bank, f) for f in bank.frequency_hz])
     magnitude = np.sqrt(AIR_IMPEDANCE*root_loss*bench_efficiency/(4*math.pi))
     mount = magnitude*_surface_phase((a, b, h), bank.frequency_hz)
+    mount = _retarget_mount(obs, bench_bank, mount)
     if not obs.specimen_dims_m:
         return mount, root_loss
     u, v, _ = sorted(obs.specimen_dims_m, reverse=True)
@@ -77,6 +91,7 @@ def _pluck_mount(obs, bank, material, length, width, gauge):
         aperture_radiation(base_bank, f) for f in bank.frequency_hz])
     base = (np.sqrt(AIR_IMPEDANCE*base_loss*base_efficiency/(4*math.pi))
             *_surface_phase((u, v, thickness), bank.frequency_hz))
+    base = _retarget_mount(obs, base_bank, base)
     return mount + base, root_loss + base_loss
 
 
@@ -195,6 +210,8 @@ class JointPartsMixin:
         y = np.zeros(obs.n_samples)
         omega = 2*math.pi*bank.frequency_hz
         has_modes = len(omega) > 0
+        from ..listener import current_listener
+        spatial = current_listener() is not None
         if has_modes:
             compliance = 1/(bank.mass_kg*omega**2)
             share = compliance/compliance.sum()
@@ -204,6 +221,9 @@ class JointPartsMixin:
             body = bank.radiation_gain*kw/np.sqrt(1+kw**2)
             mount, root_loss = _pluck_mount(obs, bank, material, length,
                                             width, gauge)
+            if spatial:
+                body_gain = listener_gain_track(bank, obs.n_samples)
+                body = body_gain*kw[:, None]/np.sqrt(1+kw[:, None]**2)
             pickup = body + mount
             decay = math.log(1000)/bank.rt60_s + root_loss/(2*bank.mass_kg)
         stiffness = material.youngs_pa*width*gauge**3/(4*length**3)
@@ -221,6 +241,8 @@ class JointPartsMixin:
                 impulse_share = footprint**2/bank.mass_kg
                 weights = (1-tip_work)*share + tip_work*impulse_share/impulse_share.sum()
                 pressure = np.sqrt(2*event.energy_j*weights/bank.mass_kg)*pickup
+                if spatial:
+                    pressure = pressure[:, at:]
                 for w,rate,amplitude in zip(omega,decay,pressure):
                     envelope = np.exp(-rate*t)
                     y[at:] += envelope*(amplitude.real*np.sin(w*t)
@@ -231,7 +253,10 @@ class JointPartsMixin:
             nt = max(3, round(duration*SR))
             front = np.sin(2*math.pi*(np.arange(nt)+.5)/nt)
             n_seg = min(nt, len(y)-at)
-            y[at:at+n_seg] += force*front[:n_seg]/(4*math.pi*C_AIR*duration)
+            front = force*front[:n_seg]/(4*math.pi*C_AIR*duration)
+            y[at:at+n_seg] += project_source(
+                front, obs, "specimen", "support",
+                event=event if event.position_m else None)
         return y
 
     @staticmethod

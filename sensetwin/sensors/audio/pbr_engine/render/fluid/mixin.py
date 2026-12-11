@@ -6,7 +6,10 @@ import numpy as np
 from ...core.constants import AIR_IMPEDANCE, SR
 from ...core.observation import CausalSceneObservation
 from ..constants import GLOBAL_MIC_GAIN
-from ..kernels.modes import band_filter
+from ..kernels.modes import (
+    band_filter, current_listener, project_gained_source, project_source,
+    statistical_power_sum,
+)
 from scipy.signal import butter
 from ..kernels.fluid import liquid_entry
 from ...physics.modal.plate import plate_work_fraction
@@ -191,10 +194,15 @@ class FluidMixin(FluidBasinMixin):
         wall = resolve_si_material(obs.receiver_body_material or obs.secondary_material)
         return plate_work_fraction(wall,obs.vessel_floor_thickness_m,obs.contact_kd)
 
-    def _mix_fluid_discrete_events(self, obs: CausalSceneObservation, out: np.ndarray) -> None:
+    def _mix_fluid_discrete_events(
+            self, obs: CausalSceneObservation, out: np.ndarray,
+            *, spatial: bool | None = None) -> np.ndarray | None:
         """Mix discrete water slaps, vessel wall/basin hits, and table set-downs onto a fluid buffer."""
+        if spatial is None:
+            spatial = current_listener() is not None
+        discrete = np.zeros_like(out) if spatial else None
         if not obs.events:
-            return
+            return discrete
         slap_evs = [e for e in obs.events if e.event_role == "water_slap"]
         wall_evs = [e for e in obs.events if e.event_role in ("wall_graze", "basin_hit")]
         bottom = [e for e in obs.events if e.event_role == "submerged_floor"]
@@ -214,20 +222,40 @@ class FluidMixin(FluidBasinMixin):
             if obs.fluid_submode == "stir":
                 # Small wetted spoon tip entrains only a capillary pocket.
                 slap_evs = [replace(e, energy_j=.08*e.energy_j) for e in slap_evs]
-            out += self._water_entry(obs, slap_evs, liquid)
+            water = self._water_entry(obs, slap_evs, liquid)
+            if spatial:
+                water = project_gained_source(
+                    water, obs, "liquid", "basin",
+                    event=slap_evs[0]
+                    if slap_evs[0].position_m is not None else None)
+            if spatial:
+                discrete += water
+            else:
+                out += water
             if obs.fluid_submode == "surface_slap":
                 # Rapid displacement across the blade produces a short
                 # broadband pulse, with duration set by the wet contact span.
                 rng = np.random.default_rng(obs.seed)
-                for e in slap_evs:
-                    at = round(e.time_s*SR)
+                for event in slap_evs:
+                    at = round(event.time_s*SR)
                     length = max(1, round(.028*SR))
                     pulse = band_filter(rng.standard_normal(length), (800., 4500.), SR)
                     pulse *= np.exp(-4*np.arange(length)/length)
-                    gain = math.sqrt(e.energy_j*SR*AIR_IMPEDANCE*.024/(4*math.pi))
+                    gain = math.sqrt(
+                        event.energy_j*SR*AIR_IMPEDANCE*.024/(4*math.pi))
                     end = min(len(out), at+length)
                     if 0 <= at < end:
-                        out[at:end] += GLOBAL_MIC_GAIN*gain*pulse[:end-at]/max(np.linalg.norm(pulse), 1e-15)
+                        front = gain*pulse[:end-at]/max(
+                            np.linalg.norm(pulse), 1e-15)
+                        if spatial:
+                            front = project_source(
+                                front, obs, "liquid", "basin",
+                                event=event
+                                if event.position_m is not None else None)
+                        if spatial:
+                            discrete[at:end] += GLOBAL_MIC_GAIN*front
+                        else:
+                            out[at:end] += GLOBAL_MIC_GAIN*front
         if bottom:
             impact = self._container_contact(obs, bottom, "wall")
             # Water loading damps the ringing basin and transmits primarily
@@ -240,3 +268,4 @@ class FluidMixin(FluidBasinMixin):
             out += wall
         if set_evs:
             out += self._container_contact(obs, set_evs, "table")
+        return discrete

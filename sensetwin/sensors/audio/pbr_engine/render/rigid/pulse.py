@@ -8,6 +8,10 @@ from ...physics.impact.fields import CompiledImpactPlan
 from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
 from ...core.contact_law import hertz_duration, reduced_modulus
 from ..native_buffer import float64_buffer_address
+from ..listener import (
+    active_listener, listener_gain, listener_gain_track, propagate_compact,
+    register_source_position,
+)
 
 
 class RigidPulseMixin:
@@ -25,6 +29,7 @@ class RigidPulseMixin:
         clip_end = n_samples / float(SR)
         pickups_2d = np.asarray(bank.per_event_pickup_gains, dtype=np.float64)
         n_rows = pickups_2d.shape[0] if pickups_2d.ndim == 2 else 0
+        track = _modal_gain_track(bank, n_samples)
         for ev_idx, event in enumerate(events):
             if not (0.0 <= event.time_s < clip_end) or event.energy_j <= 0.0:
                 continue
@@ -38,10 +43,7 @@ class RigidPulseMixin:
             impulse = math.sqrt(2*moving_mass*event.energy_j)
             # Compact compression wave from the change in contact force.
             if include_direct:
-                edge = np.diff(pulse, prepend=0., append=0.)
-                size = min(len(edge), n_samples-at)
-                out[at:at+size] += (edge[:size]/np.linalg.norm(edge)
-                                    *math.sqrt(SR*event.energy_j*air*transmission/(4*math.pi)))
+                _accumulate_direct(out, event, pulse, at, air, transmission)
             if len(bank.frequency_hz) == 0 or n_rows == 0:
                 continue
             # Use per-event pickup row when provided, otherwise broadcast row 0 deliberately.
@@ -52,10 +54,10 @@ class RigidPulseMixin:
             if eff_impulse <= 0.0:
                 continue
             pulse_norm = pulse / pulse.sum()
-            for hz, rt, mass, gain, pickup in zip(
-                    bank.frequency_hz, bank.rt60_s, bank.mass_kg,
-                    bank.radiation_gain, row_p):
-                if pickup == 0.0 or gain == 0.0:
+            modes = zip(bank.frequency_hz, bank.rt60_s, bank.mass_kg,
+                        bank.radiation_gain, row_p)
+            for mode_index, (hz, rt, mass, gain, pickup) in enumerate(modes):
+                if pickup == 0.0 or (track is None and gain == 0.0):
                     continue
                 size = min(n_samples-at, math.ceil(rt*SR)+width)
                 t = np.arange(size)/SR
@@ -68,9 +70,17 @@ class RigidPulseMixin:
                     -2.0 * q * np.cos(w * t)
                     - (1.0 - q * q) * np.sin(w * t)
                 )
-                response = gain.real * velocity + gain.imag * accel
-                out[at:at+size] += (eff_impulse * pickup / mass
-                                    * np.convolve(response, pulse_norm)[:size])
+                if track is None:
+                    response = gain.real * velocity + gain.imag * accel
+                    out[at:at+size] += (eff_impulse * pickup / mass
+                                        * np.convolve(
+                                            response, pulse_norm)[:size])
+                    continue
+                velocity = np.convolve(velocity, pulse_norm)[:size]
+                accel = np.convolve(accel, pulse_norm)[:size]
+                gains = track[mode_index, at:at+size]
+                readout = gains.real * velocity + gains.imag * accel
+                out[at:at+size] += eff_impulse * pickup / mass * readout
         return GLOBAL_MIC_GAIN*out
 
     @staticmethod
@@ -130,14 +140,88 @@ class RigidPulseMixin:
                 if qa_arr is not None else C.POINTER(C.c_double)())
         p_qb = (float64_buffer_address(qb_arr)
                 if qb_arr is not None else C.POINTER(C.c_double)())
-        rc = self.sdt_so.sdt_pbr_render_principled_impacts_quad(
-            modes_a, len(modes_a), p_qa, pickup_a,
-            native_b, len(native_b), p_qb, native_pickup_b,
-            rows, len(rows), seating_arr, SR, audio, force, df,
-            pulses, derivatives, stride, n)
+        if active_listener.get() is None:
+            rc = self.sdt_so.sdt_pbr_render_principled_impacts_quad(
+                modes_a, len(modes_a), p_qa, pickup_a,
+                native_b, len(native_b), p_qb, native_pickup_b,
+                rows, len(rows), seating_arr, SR, audio, force, df,
+                pulses, derivatives, stride, n)
+        else:
+            rc = self._native_listener_render(
+                a, b, modes_a, native_b, p_qa, p_qb, pickup_a,
+                native_pickup_b, rows, seating_arr, audio, force, df,
+                pulses, derivatives, stride, n)
         if rc:
             raise RuntimeError(f"Principled native impact solver returned {rc}")
         if held:
             from ...physics.loaded.receiver import held_receiver
             held_receiver(audio, plan, pulses, SR)
         return audio, force, df, pulses, derivatives
+
+    def _native_listener_render(self, a, b, modes_a, modes_b, quad_a, quad_b,
+                                pickup_a, pickup_b, rows, seating, audio,
+                                force, df, pulses, derivatives, stride, n):
+        """Direct per-sample listener projection through the new native ABI."""
+        export = getattr(
+            self.sdt_so, "sdt_pbr_render_principled_impacts_quad_listener",
+            None)
+        if export is None:
+            raise RuntimeError("Listener rendering requires the listener ABI")
+        real_a, imag_a, scale_a = _native_listener_gains(a, n)
+        real_b, imag_b, scale_b = _native_listener_gains(b, n)
+        return export(
+            modes_a, len(modes_a), quad_a, _gain_pointer(real_a),
+            _gain_pointer(imag_a), scale_a, pickup_a,
+            modes_b, len(modes_b), quad_b, _gain_pointer(real_b),
+            _gain_pointer(imag_b), pickup_b,
+            rows, len(rows), seating, SR, audio, force, df,
+            pulses, derivatives, stride, n)
+
+
+def _modal_gain_track(bank, n: int):
+    listener = active_listener.get()
+    if listener is None:
+        return None
+    if listener.moving:
+        return listener_gain_track(bank, n)
+    gains = np.asarray(listener_gain(bank), dtype=complex)
+    return np.repeat(gains[:, None], n, axis=1)
+
+
+def _accumulate_direct(out, event, pulse, at, air, transmission):
+    edge = np.diff(pulse, prepend=0., append=0.)
+    size = min(len(edge), len(out) - at)
+    strength = (edge[:size]/np.linalg.norm(edge)
+                * math.sqrt(SR*event.energy_j*air*transmission/(4*math.pi)))
+    if active_listener.get() is None:
+        out[at:at+size] += strength
+        return
+    source = np.zeros(len(out))
+    source[at:at+size] = strength
+    out += _event_listener_source(source, event)
+
+
+def _native_listener_gains(bank, n: int):
+    if not len(bank.frequency_hz):
+        return None, None, 0
+    if active_listener.get().moving:
+        gains = listener_gain_track(bank, n).ravel()
+        return np.ascontiguousarray(gains.real), np.ascontiguousarray(
+            gains.imag), n
+    gains = np.asarray(listener_gain(bank), dtype=complex)
+    return np.ascontiguousarray(gains.real), np.ascontiguousarray(
+        gains.imag), 0
+
+
+def _gain_pointer(values):
+    if values is None:
+        return None
+    return float64_buffer_address(values)
+
+
+def _event_listener_source(source, event):
+    position = getattr(event, "position_m", None)
+    if position is None:
+        raise ValueError("A spatial direct event needs position_m")
+    register_source_position(position, event.time_s)
+    return propagate_compact(source, position, len(source))
