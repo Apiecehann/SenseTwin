@@ -295,8 +295,9 @@ def test_import_breadth_budget():
         # The migrated families add the body compiler's scene source and the
         # scene-to-row bridge the compiler pairs records through. Spatial
         # listeners add the render listener API, its microphone contract and
-        # the shared direct-propagation helpers.
-        "render.soft": 67,
+        # the shared direct-propagation helpers. Explicit reference/absolute
+        # phase adds one shared radiation-kernel module.
+        "render.soft": 68,
         "extraction.granular.solver": 40,
         # The plan orchestrator reaches contact law, radiation and assembly
         # steps. The one-assumption migration adds the face value, aperture
@@ -307,7 +308,8 @@ def test_import_breadth_budget():
         # scene-to-row bridge it pairs records through. Self-describing
         # generalized inertia adds one shared graph contract module. Compiled
         # banks now also expose the retargetable radiation-source contract.
-        "physics.impact.plan": 57,
+        # Explicit reference/absolute phase adds one radiation-kernel module.
+        "physics.impact.plan": 58,
         "evidence.apply": 30,
     }
     observed = {module: _import_breadth(module) for module in budgets}

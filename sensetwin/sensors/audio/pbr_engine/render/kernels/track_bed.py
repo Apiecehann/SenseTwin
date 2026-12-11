@@ -10,14 +10,19 @@ from ...material.si.catalog import resolve_si_material
 from ...physics.modal.plate import plate_work_fraction
 from .grains import grain_response
 from .modes import band_filter
+from .statistical import statistical_sum
+
+def _upstream_panel(obs, props):
+    part = "funnel" if obs.granular_submode == "fine_funnel" else "cup"
+    return props[part+"_span_m"], props[part+"_gauge_m"]
+
 
 def _bed_panel(obs, props, index, digging):
     """Panel span and gauge for one bed source."""
     if digging:
         return props["tool_span_m"], props["tool_gauge_m"]
     if index == 1:
-        part = "funnel" if obs.granular_submode == "fine_funnel" else "cup"
-        return props[part + "_span_m"], props[part + "_gauge_m"]
+        return _upstream_panel(obs, props)
     return props["receiver_span_m"], obs.vessel_floor_thickness_m
 
 
@@ -95,34 +100,38 @@ def _bed_track(obs, props, grain, surface, power, length, thickness,
     return gain * band_filter(np.sqrt(power) * texture, band, sr)
 
 
-def _bed_tracks(obs, props, grain, wall, cup, tool, sr, mic_gain):
-    """Coherent bed and chute radiation driven by the delivered power."""
-    bed = np.zeros(obs.n_samples)
-    speed = math.sqrt(2 * 9.81 * grain.grain_radius_m)
+def _bed_sources(obs, props, grain, wall, cup, tool):
     fine = obs.granular_submode == "fine_funnel"
     upstream = resolve_si_material(props["funnel_material"]) if fine else cup
     digging = obs.granular_submode in {"scoop", "rake"}
     tool_surface = tool if digging else wall
-    sources = (
-        (obs.power_w_48k, tool_surface),
-        (obs.aux_power_w_48k, upstream),
+    speed = math.sqrt(2*9.81*grain.grain_radius_m)
+    sources = ((obs.power_w_48k, tool_surface),
+               (obs.aux_power_w_48k, upstream))
+    return sources, speed, digging
+
+
+def _bed_source_track(obs, props, grain, source, index, speed, digging,
+                      sr, mic_gain):
+    power, surface = source
+    if not np.any(power):
+        return None
+    length, thickness = _bed_panel(obs, props, index, digging)
+    return _bed_track(
+        obs, props, grain, surface, power, length, thickness, speed,
+        index, digging, sr, mic_gain)
+
+
+def _bed_tracks(obs, props, grain, wall, cup, tool, sr, mic_gain):
+    """Independent bed and chute radiation driven by delivered power."""
+    sources, speed, digging = _bed_sources(
+        obs, props, grain, wall, cup, tool)
+    tracks = (
+        _bed_source_track(
+            obs, props, grain, source, index, speed, digging, sr, mic_gain)
+        for index, source in enumerate(sources)
     )
-    for index, (power, surface) in enumerate(sources):
-        if not np.any(power):
-            continue
-        length, thickness = _bed_panel(obs, props, index, digging)
-        bed += _bed_track(
-            obs,
-            props,
-            grain,
-            surface,
-            power,
-            length,
-            thickness,
-            speed,
-            index,
-            digging,
-            sr,
-            mic_gain,
-        )
-    return bed
+    active = [track for track in tracks if track is not None]
+    if not active:
+        return np.zeros(obs.n_samples)
+    return statistical_sum(active)

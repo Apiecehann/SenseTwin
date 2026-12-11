@@ -11,9 +11,9 @@ from ...material.si.catalog import resolve_si_material
 from .track_bed import _bed_tracks
 from .fluid import liquid_entry
 from .grain_impact import grain_impacts
-from .phases import event_phases
 from .grains import _bed_compression, _bed_scatter, grain_response
 from .soft import _pulse_train
+from .statistical import component_key, statistical_sum
 
 
 def _grain_surfaces(obs, props, grain, wall, cup, tool):
@@ -87,13 +87,25 @@ def _rim_packet_train(obs, props, grain, cup, sr, mic_gain, packets):
     return lfilter(kernel, [1.0], drive)
 
 
-def _surface_impacts(obs, strikes, surfaces, grain, sr, mic_gain):
-    total = np.zeros(obs.n_samples)
+def _surface_role_groups(groups, strikes, role_index, role, surface_data):
+    for event_index, event in enumerate(strikes.get(role) or ()):
+        key = component_key(event, (role, event_index))
+        roles = groups.setdefault(key, {})
+        roles.setdefault(role_index, [role, surface_data, []])[2].append(event)
+
+
+def _surface_groups(strikes, surfaces):
+    groups = {}
     for role_index, (role, surface_data) in enumerate(surfaces.items()):
+        _surface_role_groups(
+            groups, strikes, role_index, role, surface_data)
+    return groups
+
+
+def _surface_component(obs, roles, grain, sr, mic_gain):
+    total = np.zeros(obs.n_samples)
+    for role, surface_data, events in roles.values():
         surface, length, thickness, fraction = surface_data
-        events = strikes.get(role)
-        if not events:
-            continue
         panel_mass = None
         if role != "grain_pair":
             panel_mass = surface.density_kg_m3 * length ** 2 * thickness
@@ -109,30 +121,52 @@ def _surface_impacts(obs, strikes, surfaces, grain, sr, mic_gain):
             mic_gain,
             obs.grain_mass_kg,
             panel_mass=panel_mass,
-            phase_seed=obs.seed + 20 + role_index,
+            phase_seed=None,
         )
     return total
 
 
-def _water_slap_impacts(obs, strikes, grain, radius, sr, mic_gain):
+def _surface_impacts(obs, strikes, surfaces, grain, sr, mic_gain):
+    groups = _surface_groups(strikes, surfaces)
+    if not groups:
+        return np.zeros(obs.n_samples)
+    tracks = (
+        _surface_component(obs, roles, grain, sr, mic_gain)
+        for roles in groups.values()
+    )
+    return statistical_sum(tracks)
+
+
+def _cavity_bands(strikes, grain, liquid, radius):
     """Bin entries in semitones so nearby cavities share one Minnaert mode."""
-    liquid = resolve_si_material(obs.secondary_material)
     capillary = math.sqrt(
         liquid.surface_tension_n_m / (liquid.density_kg_m3 * 9.81)
     )
     cavities = {}
-    for e in strikes["water_slap"]:
-        froude = e.v_impact_m_s ** 2 / (2 * 9.81 * radius)
+    for event in strikes["water_slap"]:
+        froude = event.v_impact_m_s ** 2 / (2 * 9.81 * radius)
         ratio = grain.density_kg_m3 / liquid.density_kg_m3
         cavity = min(radius, capillary) * (froude * ratio) ** 0.125
         band = round(12 * math.log2(cavity / capillary))
-        cavities.setdefault(band, []).append(e)
+        cavities.setdefault(band, []).append(event)
+    return capillary, cavities
+
+
+def _water_groups(cavities):
+    groups = {}
+    for band, events in cavities.items():
+        for index, event in enumerate(events):
+            key = component_key(event, ("band", band, index))
+            groups.setdefault(key, {}).setdefault(band, []).append(event)
+    return groups
+
+
+def _water_component(obs, bands, grain, liquid, capillary, sr, mic_gain):
     total = np.zeros(obs.n_samples)
-    phases = event_phases(obs.seed + 30, len(cavities))
-    for phase, (band, events) in zip(phases, cavities.items()):
+    for band, events in bands.items():
         drive = _pulse_train(events, obs.n_samples, sr)
         frequency = capillary * 2 ** (band / 12)
-        total += phase * mic_gain * liquid_entry(
+        total += mic_gain * liquid_entry(
             drive,
             frequency,
             liquid.density_kg_m3,
@@ -142,6 +176,19 @@ def _water_slap_impacts(obs, strikes, grain, radius, sr, mic_gain):
     return total
 
 
+def _water_slap_impacts(obs, strikes, grain, radius, sr, mic_gain):
+    liquid = resolve_si_material(obs.secondary_material)
+    capillary, cavities = _cavity_bands(strikes, grain, liquid, radius)
+    groups = _water_groups(cavities)
+    if not groups:
+        return np.zeros(obs.n_samples)
+    tracks = (
+        _water_component(obs, bands, grain, liquid, capillary, sr, mic_gain)
+        for bands in groups.values()
+    )
+    return statistical_sum(tracks)
+
+
 def _grain_meta(strikes, surfaces):
     impacts = sum(len(strikes.get(role, ())) for role in surfaces)
     impacts += len(strikes.get("bed_scatter", ()))
@@ -149,6 +196,26 @@ def _grain_meta(strikes, surfaces):
         "grain_impacts": impacts,
         "surface_slaps": len(strikes.get("water_slap", ())),
     }
+
+
+def _impact_tracks(obs, props, strikes, surfaces, grain, wall, cup,
+                   sr, mic_gain):
+    builders = (
+        (strikes.get("rim_packet"), lambda: _rim_packet_train(
+            obs, props, grain, cup, sr, mic_gain, strikes["rim_packet"])),
+        (strikes.get("bed_compression"), lambda: _bed_compression(
+            obs, props, strikes["bed_compression"], grain, sr, mic_gain,
+            phase_seed=obs.seed+39)),
+        (obs.granular_submode == "block_drop"
+         and strikes.get("bed_scatter"), lambda: _bed_scatter(
+             obs, props, strikes["bed_scatter"], grain, wall, sr, mic_gain,
+             phase_seed=obs.seed+40)),
+        (True, lambda: _surface_impacts(
+            obs, strikes, surfaces, grain, sr, mic_gain)),
+        (strikes.get("water_slap"), lambda: _water_slap_impacts(
+            obs, strikes, grain, grain.grain_radius_m, sr, mic_gain)),
+    )
+    return [build() for active, build in builders if active]
 
 
 def _resolved_grain_tracks(obs, props, sr, mic_gain):
@@ -162,47 +229,8 @@ def _resolved_grain_tracks(obs, props, sr, mic_gain):
     tool = resolve_si_material(props["tool_material"])
     surfaces = _grain_surfaces(obs, props, grain, wall, cup, tool)
     strikes = _strike_roles(obs)
-    impacts = np.zeros(obs.n_samples)
-    if strikes.get("rim_packet"):
-        impacts += _rim_packet_train(
-            obs,
-            props,
-            grain,
-            cup,
-            sr,
-            mic_gain,
-            strikes["rim_packet"],
-        )
-    if strikes.get("bed_compression"):
-        impacts += _bed_compression(
-            obs,
-            props,
-            strikes["bed_compression"],
-            grain,
-            sr,
-            mic_gain,
-            phase_seed=obs.seed + 39,
-        )
-    if obs.granular_submode == "block_drop" and strikes.get("bed_scatter"):
-        impacts += _bed_scatter(
-            obs,
-            props,
-            strikes["bed_scatter"],
-            grain,
-            wall,
-            sr,
-            mic_gain,
-            phase_seed=obs.seed + 40,
-        )
-    impacts += _surface_impacts(obs, strikes, surfaces, grain, sr, mic_gain)
-    if strikes.get("water_slap"):
-        impacts += _water_slap_impacts(
-            obs,
-            strikes,
-            grain,
-            grain.grain_radius_m,
-            sr,
-            mic_gain,
-        )
+    impact_tracks = _impact_tracks(
+        obs, props, strikes, surfaces, grain, wall, cup, sr, mic_gain)
+    impacts = statistical_sum(impact_tracks)
     bed = _bed_tracks(obs, props, grain, wall, cup, tool, sr, mic_gain)
     return bed, impacts, _grain_meta(strikes, surfaces)

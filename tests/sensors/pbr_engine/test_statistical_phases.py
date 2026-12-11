@@ -11,6 +11,7 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
 )
 from sensetwin.sensors.audio.pbr_engine.render import granular
 from sensetwin.sensors.audio.pbr_engine.render.granular import GranularMixin
+from sensetwin.sensors.audio.pbr_engine.render.kernels import track_bed, tracks
 from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
@@ -117,7 +118,8 @@ def test_shared_event_surface_tracks_still_add_coherently(monkeypatch):
     from sensetwin.sensors.audio.pbr_engine.render.kernels import tracks
     monkeypatch.setattr(tracks, "grain_impacts", lambda *a, **kw: unit)
     obs = CausalSceneObservation("granular_flow", 0.1, len(unit), 0)
-    event = DiscreteStrikeEvent(0.01, 0.001, event_role="grain")
+    event = DiscreteStrikeEvent(
+        0.01, 0.001, event_role="grain", shared_event_id="shared")
     wall = resolve_si_material("ceramic")
     surfaces = {"grain": (wall, 1.0, 1.0, 1.0),
                 "grain_pair": (None, 1.0, 1.0, 0.5)}
@@ -128,3 +130,71 @@ def test_shared_event_surface_tracks_still_add_coherently(monkeypatch):
         obs, {"grain": [event], "grain_pair": [event]}, surfaces,
         resolve_si_material("stone"), SR, 1.0)
     np.testing.assert_allclose(output, (1 + np.sqrt(0.5)) * unit)
+
+
+def test_same_time_surface_roles_without_shared_id_add_power(monkeypatch):
+    unit = _track(1)
+    from sensetwin.sensors.audio.pbr_engine.render.kernels import tracks
+
+    def impacted(events, *args, **kwargs):
+        role = events[0].event_role
+        return unit if role == "grain" else -unit
+
+    monkeypatch.setattr(tracks, "grain_impacts", impacted)
+    obs = CausalSceneObservation("granular_flow", 0.1, len(unit), 0)
+    first = DiscreteStrikeEvent(0.01, 0.001, event_role="grain")
+    second = DiscreteStrikeEvent(0.01, 0.001, event_role="grain_pair")
+    wall = resolve_si_material("ceramic")
+    surfaces = {"grain": (wall, 1.0, 1.0, 1.0),
+                "grain_pair": (None, 1.0, 1.0, 0.5)}
+    output = tracks._surface_impacts(
+        obs, {"grain": [first], "grain_pair": [second]}, surfaces,
+        resolve_si_material("stone"), SR, 1.0)
+    expected = 1.5*np.sum(unit**2)
+    assert np.sum(output**2) == pytest.approx(expected, rel=1.0e-12)
+
+
+def test_bed_sources_add_power_for_equal_and_inverted_tracks(monkeypatch):
+    unit = np.full(8, 0.05)
+    obs = CausalSceneObservation(
+        "granular_flow", 8/SR, 8, 0, granular_submode="scoop",
+        power_w_48k=np.ones(8), aux_power_w_48k=np.ones(8),
+    )
+    props = {"tool_span_m": 0.2, "tool_gauge_m": 0.01}
+    grain = resolve_si_material("stone")
+    wall = resolve_si_material("ceramic")
+    for second in (unit.copy(), -unit):
+        values = iter((unit, second))
+        monkeypatch.setattr(track_bed, "_bed_track", lambda *args: next(values))
+        output = track_bed._bed_tracks(
+            obs, props, grain, wall, wall, wall, SR, 1.0)
+        assert np.sum(output**2) == pytest.approx(
+            2*np.sum(unit**2), rel=1.0e-12)
+
+
+def test_water_cavity_bands_add_power_for_inverted_tracks(monkeypatch):
+    unit = np.full(8, 0.05)
+    obs = CausalSceneObservation(
+        "granular_flow", 8/SR, 8, 0, secondary_material="water",
+        viscosity_cst=1.0,
+    )
+    events = [
+        DiscreteStrikeEvent(0.01, 0.001, v_impact_m_s=0.1),
+        DiscreteStrikeEvent(0.01, 0.001, v_impact_m_s=1.0),
+    ]
+    monkeypatch.setattr(
+        tracks, "_pulse_train",
+        lambda rows, n, sr: np.full(n, rows[0].v_impact_m_s))
+    monkeypatch.setattr(
+        tracks, "liquid_entry",
+        lambda drive, *args: unit*np.sign(drive[0]))
+    output = tracks._water_slap_impacts(
+        obs, {"water_slap": events}, resolve_si_material("stone"),
+        0.001, SR, 1.0)
+    assert np.sum(output**2) == pytest.approx(
+        2*np.sum(unit**2), rel=1.0e-12)
+
+
+def test_shared_event_id_must_be_nonempty_when_present():
+    with pytest.raises(ValueError, match="shared_event_id"):
+        DiscreteStrikeEvent(0.0, 1.0, shared_event_id=" ")

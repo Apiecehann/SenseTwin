@@ -42,6 +42,11 @@ def _check_source_name(name: str, value: str) -> None:
         raise ValueError(f"Robot source {name} must be a non-empty string")
 
 
+def _check_event_id(value: str) -> None:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("shared_event_id must be a non-empty string")
+
+
 @dataclass
 class DiscreteStrikeEvent:
     """One strike and the contact it caused, when one was measured."""
@@ -58,6 +63,11 @@ class DiscreteStrikeEvent:
     event_role: str = "primary"
     contact_kd: float | None = None
     contact: ContactRecord | None = None
+    shared_event_id: str | None = None
+
+    def __post_init__(self):
+        if self.shared_event_id is not None:
+            _check_event_id(self.shared_event_id)
 
     @property
     def measured_load(self) -> tuple[float, float, float] | None:
