@@ -21,6 +21,7 @@ from sensetwin.sensors.vision.lens import MODE_PERSPECTIVE
 from sensetwin.sensors.vision.renderers import RENDERER_NEWTON_WARP, RendererSpec, renderer_spec
 from sensetwin.sensors.tactile.tactile import TACTILE_KIND, pad_spec
 from sensetwin.envs.cfg_cameras import CameraObsCfg
+from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
 from sensetwin.envs.mdp.cameras import camera_frames
 
 @configclass
@@ -76,6 +77,7 @@ class SensorsCfg:
     record_samples: bool = False
     force_observe: bool = False
     depth_profile: str = "clean"
+    automatic_contacts: AutomaticContactCfg | None = None
 
     # ------------------------------------------------------------------ what a run carries
 

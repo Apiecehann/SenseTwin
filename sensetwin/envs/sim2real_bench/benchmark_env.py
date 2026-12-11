@@ -48,6 +48,18 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
 
         self.preflight = preflight_launch(cfg)
         self.cfg = cfg
+        automatic_cfg = getattr(cfg.sensors, "automatic_contacts", None)
+        self._automatic_contact_runtime = None
+        if automatic_cfg is not None:
+            from sensetwin.sim.backends.newton_contact_snapshot import (
+                LatestContactRecorder,
+            )
+            from sensetwin.sensors.audio.automatic_contact_runtime import (
+                AutomaticContactRuntime,
+            )
+
+            recorder = LatestContactRecorder()
+            self._automatic_contact_recorder = recorder
         self.task = task_from_cfg(cfg)
         self.device = torch.device(cfg.sim.device)
         self.num_envs = int(cfg.scene.num_envs)
@@ -85,6 +97,9 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
             EpisodeState(*self._episode_state(index))
             for index in range(self.num_envs)
         ]
+        if automatic_cfg is not None:
+            self._automatic_contact_runtime = AutomaticContactRuntime(
+                automatic_cfg, recorder)
 
     @classmethod
     def from_task_id(cls, task_id: str, **kwargs: Any) -> "BenchmarkEnv":

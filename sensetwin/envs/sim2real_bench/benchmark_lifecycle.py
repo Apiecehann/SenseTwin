@@ -32,6 +32,7 @@ class _LifecycleMixin:
         self._write_reset(ids)
         self._simulate_reset()
         self._reset_sensors(ids)
+        self._reset_automatic_contacts()
 
     def step(
         self,
@@ -50,11 +51,32 @@ class _LifecycleMixin:
         """Advances one control step after a controller wrote targets."""
         self.scene.write_data_to_sim()
         self._advance_physics(int(self.cfg.decimation), render=render)
+        self.capture_automatic_contacts()
         self._read_contact_peaks()
         return {
             "pair_forces": self._last_pair_forces,
             "pad_forces": self._last_pad_forces,
         }
+
+    def _reset_automatic_contacts(self) -> None:
+        runtime = getattr(self, "_automatic_contact_runtime", None)
+        if runtime is not None:
+            runtime.reset()
+
+    def capture_automatic_contacts(self) -> None:
+        """Drain solved contacts outside physics after one control advance."""
+        runtime = getattr(self, "_automatic_contact_runtime", None)
+        if runtime is None:
+            return
+        steps = int(self.sim.get_physics_step_count())
+        duration = float(self.cfg.sim.dt) * int(self.cfg.decimation)
+        runtime.capture(self.sim.physics_manager, steps * duration, duration)
+
+    def save_automatic_contacts(self, path) -> None:
+        """Save automatic-contact evidence when this scene enabled it."""
+        runtime = getattr(self, "_automatic_contact_runtime", None)
+        if runtime is not None:
+            runtime.save(path)
 
     def settle(self, steps: int = 8, *, render: bool = False) -> None:
         """Settles the current worlds through the shared physics core."""
@@ -121,6 +143,10 @@ class _LifecycleMixin:
     def close(self) -> None:
         """Drops episode references and frees the process-wide simulator."""
         self._episodes.clear()
+        runtime = getattr(self, "_automatic_contact_runtime", None)
+        self._automatic_contact_runtime = None
+        if runtime is not None:
+            runtime.close()
         if hasattr(self.sim, "clear_instance"):
             self.sim.clear_instance()
 

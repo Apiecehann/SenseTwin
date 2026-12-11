@@ -341,6 +341,12 @@ def read_sensed(env, specs: dict[str, dict] | None = None) -> dict[str, dict]:
                     force_n = _contact_force_per_env(env)
                 if ee_speed is None:
                     ee_speed = _ee_speed_per_env(env)
+                # Capture before online ingest. Scripted callers read before
+                # reset; upstream step may already have reset terminated envs.
+                capture = getattr(env, "capture_automatic_contacts", None)
+                if capture is not None:
+                    duration = float(env.cfg.sim.dt) * float(env.cfg.decimation)
+                    capture(now, duration)
                 sensor.ingest(now, force_n, ee_speed)
                 aud_sensors[src] = sensor
             sensor = aud_sensors[src]

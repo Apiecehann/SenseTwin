@@ -231,15 +231,90 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
         from sensetwin.sim.upstream import register_warp_roots
 
         sensors = getattr(cfg, "sensors", None)
-        self.preflight = preflight_launch(
-            cfg,
-            requires_ppisp=bool(
-                getattr(sensors, "isp_requested", lambda: False)()
-            ),
+        automatic_cfg = getattr(sensors, "automatic_contacts", None)
+        self._automatic_contact_runtime = None
+        recorder = None
+        if automatic_cfg is not None:
+            from sensetwin.sim.backends.newton_contact_snapshot import (
+                LatestContactRecorder,
+            )
+
+            # Register before super(): model construction fires PHYSICS_READY.
+            recorder = LatestContactRecorder()
+            self._automatic_contact_recorder = recorder
+        try:
+            self.preflight = preflight_launch(
+                cfg,
+                requires_ppisp=bool(
+                    getattr(sensors, "isp_requested", lambda: False)()
+                ),
+            )
+            register_warp_roots("sensetwin")
+            super().__init__(cfg, render_mode, **kwargs)
+            self._start_automatic_contacts(automatic_cfg, recorder)
+            self._validate_spec_against_runtime()
+        except Exception:
+            _close_failed_recorder(recorder)
+            raise
+
+    def _start_automatic_contacts(self, cfg, recorder) -> None:
+        if cfg is None:
+            return
+        from sensetwin.sensors.audio.automatic_contact_runtime import (
+            AutomaticContactRuntime,
         )
-        register_warp_roots("sensetwin")
-        super().__init__(cfg, render_mode, **kwargs)
-        self._validate_spec_against_runtime()
+
+        self._automatic_contact_runtime = AutomaticContactRuntime(cfg, recorder)
+        self._automatic_contact_runtime.reset()
+
+    def capture_automatic_contacts(
+        self, time_s: float | None = None, duration_s: float | None = None,
+    ) -> None:
+        """Drain solved contacts after physics; never called in-graph."""
+        runtime = self._automatic_contact_runtime
+        if runtime is None:
+            return
+        now, duration = _automatic_contact_clock(self, time_s, duration_s)
+        runtime.capture(self.sim.physics_manager, now, duration)
+
+    def save_automatic_contacts(self, path) -> None:
+        """Save captured automatic-contact evidence when enabled."""
+        runtime = self._automatic_contact_runtime
+        if runtime is not None:
+            runtime.save(path)
+
+    def reset(self, *args, **kwargs):
+        """Clear capture history after the upstream reset chain."""
+        result = super().reset(*args, **kwargs)
+        runtime = self._automatic_contact_runtime
+        if runtime is not None:
+            runtime.reset()
+        return result
+
+    def close(self) -> None:
+        """Release the contact recorder with the environment."""
+        runtime = self._automatic_contact_runtime
+        self._automatic_contact_runtime = None
+        if runtime is not None:
+            runtime.close()
+        super().close()
+
+
+def _close_failed_recorder(recorder) -> None:
+    if recorder is not None:
+        recorder.close()
+
+
+def _automatic_contact_clock(env, time_s, duration_s):
+    from sensetwin.envs.sensed import simulation_time
+
+    now = simulation_time(env) if time_s is None else float(time_s)
+    duration = _control_duration(env) if duration_s is None else duration_s
+    return now, float(duration)
+
+
+def _control_duration(env) -> float:
+    return float(env.cfg.sim.dt) * float(env.cfg.decimation)
 
 
 class ManipulationTaskEnv(

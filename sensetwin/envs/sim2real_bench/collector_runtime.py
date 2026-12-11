@@ -66,7 +66,7 @@ def run_collection_variant(
                 env,
                 result,
                 attempts=attempts,
-                collected=None if writer is None else episode_offset + collected,
+                collected=_collected_index(writer, episode_offset, collected),
                 variant_id=variant_id,
                 seed=seed,
             )
@@ -80,17 +80,34 @@ def run_collection_variant(
             need=need,
         )
         if result["success"]:
-            _record_result(
-                writer,
-                task,
-                result,
+            _record_successful_attempt(
+                env, writer, task, result,
                 index=episode_offset + collected,
-                driver_dir=driver_dir,
-                out_dir=out_dir,
-                tactile_type=tactile_type,
-            )
+                driver_dir=driver_dir, out_dir=out_dir,
+                tactile_type=tactile_type)
             collected += 1
     return collected, attempts, summaries
+
+
+def _collected_index(writer: Any, offset: int, collected: int) -> int | None:
+    return None if writer is None else offset + collected
+
+
+def _record_successful_attempt(
+    env: Any, writer: Any, task: Any, result: dict[str, Any], *,
+    index: int, driver_dir: Path, out_dir: Path, tactile_type: str,
+) -> None:
+    _save_automatic_contacts(env, driver_dir, index)
+    _record_result(
+        writer, task, result, index=index, driver_dir=driver_dir,
+        out_dir=out_dir, tactile_type=tactile_type)
+
+
+def _save_automatic_contacts(env: Any, driver_dir: Path, index: int) -> None:
+    enabled = getattr(env.cfg.sensors, "automatic_contacts", None) is not None
+    if enabled:
+        path = driver_dir / f"ep_{index:04d}_automatic_contacts.npz"
+        env.save_automatic_contacts(path)
 
 
 def _record_result(

@@ -79,12 +79,19 @@ def execute_preview(
     close_writer(writer)
     success, metrics = outcome(task, ctx, diverged, controller)
     state.finish(output, task, ctx.custom_events)
+    _save_automatic_contacts(env, output)
     return {
         "success": bool(success),
         "metrics": metrics,
         "events": list(ctx.custom_events),
         "state": state,
     }
+
+
+def _save_automatic_contacts(env: Any, output: Path) -> None:
+    enabled = getattr(env.cfg.sensors, "automatic_contacts", None) is not None
+    if enabled:
+        env.save_automatic_contacts(output / "automatic_contacts.npz")
 
 
 def run_step(

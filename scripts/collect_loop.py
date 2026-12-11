@@ -68,6 +68,7 @@ class CollectionRun:
             self._audio_sensor().reset_traces()
 
     def _save_driver(self) -> None:
+        self._save_automatic_contacts()
         if not self._should_save_driver():
             return
         sensor = self._audio_sensor()
@@ -81,6 +82,16 @@ class CollectionRun:
             ),
         )
         self.session.ep0_driver_saved = True
+
+    def _save_automatic_contacts(self) -> None:
+        enabled = (
+            getattr(self.setup.cfg.sensors, "automatic_contacts", None)
+            is not None
+            and self.wave_index == 0
+        )
+        if enabled:
+            self.setup.env.save_automatic_contacts(
+                self.setup.paths.audio / "automatic_contacts.npz")
 
     def _should_save_driver(self) -> bool:
         return (
