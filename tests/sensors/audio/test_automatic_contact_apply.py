@@ -13,6 +13,7 @@ from sensetwin.sensors.audio.automatic_contact_apply import (
 from sensetwin.sensors.audio.automatic_contact_io import (
     load_automatic_contacts, save_automatic_contacts,
 )
+from sensetwin.sensors.audio.pbr_engine.core.acoustic_frame import AcousticFrame
 from sensetwin.sensors.audio.pbr_engine.core.contact_force import (
     MeasuredContactPreload,
 )
@@ -261,3 +262,28 @@ def test_rejected_event_is_not_silently_rendered(tmp_path):
         apply_automatic_contacts(
             observation(objects, [event(2 * DT), event(3 * DT)]),
             artifact(tmp_path, captures))
+
+
+@pytest.mark.parametrize("world_frame", (
+    None,
+    {"origin_world_m": (1.0, 2.0, 3.0)},
+    {"origin_world_m": (1.0, 2.0, 3.0),
+     "world_to_group_rotation": ((0, -1, 0), (1, 0, 0), (0, 0, 1))},
+))
+def test_acoustic_frame_round_trips_through_artifact(tmp_path, world_frame):
+    settings = cfg()
+    settings.world_frame = world_frame
+    saved = artifact(tmp_path, static_captures(), settings)
+    result, _ = apply_automatic_contacts(
+        observation((member("A"), member("B"))), saved)
+    policy_frame = saved.manifest["policy"].group_frame
+    if policy_frame is None:
+        assert result.acoustic_frame is None
+    else:
+        expected = AcousticFrame.from_record(policy_frame)
+        assert result.acoustic_frame == expected
+    if world_frame and world_frame.get("world_to_group_rotation"):
+        assert result.acoustic_frame.point((2, 2, 3)) == pytest.approx(
+            (0, 1, 0))
+        assert result.group_object_frames[0].objects[0].pose.position == (
+            pytest.approx((2, -1, -3)))

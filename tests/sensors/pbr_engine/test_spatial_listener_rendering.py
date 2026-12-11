@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from sensetwin.sensors.audio.pbr_engine.core.acoustic_frame import AcousticFrame
 from sensetwin.sensors.audio.pbr_engine.core.constants import (
     AIR_IMPEDANCE, C_AIR, SR,
 )
@@ -86,7 +87,8 @@ def test_spatial_channels_follow_declared_order_with_analytic_energy():
     audio, meta = render_spatial_48k(renderer, obs)
     expected = np.stack([_expected_impulse(
         distance, obs.n_samples, renderer.strength) for distance in distances])
-    np.testing.assert_array_equal(audio, expected)
+    # H2 retarded-time convergence may leave ~1e-18 outside the impulse.
+    np.testing.assert_allclose(audio, expected, rtol=0.0, atol=1e-16)
     assert renderer.seen == ["reference", "far", "near"]
     assert meta["microphone_ids"] == ["far", "near"]
     assert [item["channel"] for item in meta["channels"]] == ["far", "near"]
@@ -157,6 +159,19 @@ def test_no_microphones_preserves_legacy_mono_bitwise_and_metadata():
                            "channels": [expected_meta]}
     assert active_listener.get() is None
     assert _registered_sources.get() == ()
+
+
+def test_no_microphones_ignore_nonidentity_frame_bitwise():
+    frame = AcousticFrame((1, 2, 3), ((0, -1, 0), (1, 0, 0), (0, 0, 1)))
+    obs = SimpleNamespace(n_samples=48, duration_s=0.001, microphones=(),
+                          microphone_frames=(), acoustic_frame=frame)
+    renderer = _LegacyRenderer()
+    expected, expected_meta = renderer.render_mono_48k(obs)
+    actual, actual_meta = render_spatial_48k(renderer, obs)
+    np.testing.assert_array_equal(actual.view(np.uint32),
+                                  expected[None, :].view(np.uint32))
+    assert actual_meta == {**expected_meta, "microphone_ids": [],
+                           "channels": [expected_meta]}
 
 
 def test_invalid_registered_anchor_shapes_are_rejected():

@@ -12,10 +12,30 @@ _ORIGIN = (0.0, 0.0, 0.0)
 
 def _face_anchor(component: ComponentModel, element):
     """A stated radiating-face centre, never an implicit body origin."""
+    stated = _stated_face_anchor(component)
+    if stated is not None:
+        return stated
+    return _element_anchor(element)
+
+
+def _stated_face_anchor(component: ComponentModel):
     for face in component.faces:
-        if face is not None and face.position != _ORIGIN:
-            return tuple(face.position)
-    position = getattr(element, "face_position", _ORIGIN)
+        position = _face_position(face)
+        if position is not None:
+            return position
+    return None
+
+
+def _face_position(face):
+    if face is None or face.position == _ORIGIN:
+        return None
+    return tuple(face.position)
+
+
+def _element_anchor(element):
+    position = getattr(element, "group_face_position", None)
+    if position is None:
+        position = getattr(element, "face_position", _ORIGIN)
     return tuple(position) if position != _ORIGIN else None
 
 

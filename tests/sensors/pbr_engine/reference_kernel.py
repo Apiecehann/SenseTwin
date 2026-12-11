@@ -153,6 +153,24 @@ class ReferenceSymbol:
                              stride, n, sr, envelope, gains)
         return 0
 
+    def sdt_pbr_render_principled_bank_from_pulses(
+        self, modes, count, quad, real, imag, listener_stride, pickup,
+        events, ne, seating, sr, audio, pulses, stride, n,
+    ):
+        assert events.shape == (ne, 6)
+        assert pulses.shape == (ne, stride)
+        assert modes.shape == (count, 4)
+        assert pickup.shape == (ne, count)
+        starts = np.floor(events[:, 0] * sr).astype(int)
+        envelope = np.cumprod(seating)
+        gains = None if quad is None else np.ctypeslib.as_array(
+            quad, shape=(count,)).copy()
+        listener = _listener_arrays(real, imag, count, n, listener_stride)
+        _modal_reference(modes, count, pickup, audio, pulses, starts,
+                         stride, n, sr, envelope, gains, listener,
+                         listener_stride)
+        return 0
+
     def sdt_pbr_render_principled_impacts_quad_listener(
         self, modes_a, na, quad_a, lr_a, li_a, listener_stride, pickup_a,
         modes_b, nb, quad_b, lr_b, li_b, pickup_b, events, ne, seating, sr,

@@ -57,7 +57,7 @@ def test_quad_export_parameter_order():
 def test_sdt_entry_points_share_one_session():
     native = "\n".join(path.read_text(encoding="utf-8") for path in
                        sorted((ENGINE_DIR / "native").glob("*.cpp")))
-    # One process-global sample rate, so every SDT-backed entry point takes the
+    # Within one pbr_sdt image, every SDT-backed entry point takes the
     # session that owns the lock and sets that rate.
     assert "std::mutex g_sdt_mutex" in native
     for source in ("sdt_fluid.cpp", "sdt_friction.cpp"):
@@ -88,7 +88,7 @@ def test_extern_c_entry_points_catch_exceptions():
     native = "\n".join(path.read_text(encoding="utf-8") for path in
                        sorted((ENGINE_DIR / "native").glob("*.cpp")))
     entry_points = re.findall(r"PBR_ABI int (sdt_pbr_render_\w+)\(", native)
-    assert len(entry_points) == 5
+    assert len(entry_points) == 6
     assert native.count("catch (...)") >= len(entry_points)
 
 

@@ -92,8 +92,6 @@ def _radiation(radius: float, frequencies: np.ndarray) -> np.ndarray:
 
 def _with_rim(spec, mat, component, rows, named):
     """Append the named boundary ring's non-axisymmetric coordinates."""
-    from .pose import face_group_receiver
-
     if boundary_ring(spec, named) is None:
         return component
     rim = circular_boundary(spec, mat)
@@ -114,7 +112,7 @@ def _with_rim(spec, mat, component, rows, named):
     stiffness[total:, total:] = np.diag(rim.stiffness / rim.mass)
     aperture = circular_aperture(
         spec.dims_m[0], spec.boundary, rows, rim,
-        float(np.max(frequencies)), face_group_receiver(spec) or ON_AXIS,
+        float(np.max(frequencies)), spec.face_receiver or ON_AXIS,
         mat.poisson,
     )
     return ComponentModel(

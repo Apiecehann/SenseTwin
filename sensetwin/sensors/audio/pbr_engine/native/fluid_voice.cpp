@@ -81,6 +81,11 @@ FluidVoice::FluidVoice(const FluidBounds &bounds, double sample_rate,
       mix_cup_eff_(std::clamp(bounds.cup_mix, 0.0, 0.78)) {
     open_env_.set_times(0.010, 0.042, sample_rate_);
     aux_env_.set_times(0.018, 0.060, sample_rate_);
+    bubble_low_.configure(5800.0 * visc_scale_, 0.72, sample_rate_);
+    bubble_high_.configure(140.0, 0.707, sample_rate_);
+    spray_high_.configure(1550.0, 0.707, sample_rate_);
+    spray_low_.configure(7800.0 * visc_scale_, 0.75, sample_rate_);
+    shear_high_.configure(hp_cut_hz_, 0.707, sample_rate_);
 }
 
 int FluidVoice::run(const FluidInputs &inputs, double *out_audio) {
@@ -105,7 +110,8 @@ void FluidVoice::configure_flows() {
     const double hi = std::clamp(bounds_.max_radius_m, lo + 0.0003, 0.035);
     const double exponent = std::clamp(bounds_.exp_radius, 0.6, 5.0);
     const double rise = std::clamp(bounds_.rise_factor, 0.02, 0.34);
-    const double fine_rise = std::clamp(bounds_.rise_factor * 1.25, 0.04, 0.32);
+    const double fine_rise =
+        std::clamp(bounds_.rise_factor * 1.25, 0.04, 0.32);
     configure_flow(flow_mid_.get(), lo, hi, exponent, 0.18, rise, 0.35);
     configure_flow(flow_fine_.get(), 0.00038, 0.00145, 2.6, 0.25, fine_rise,
                    0.30);

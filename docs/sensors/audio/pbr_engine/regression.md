@@ -19,9 +19,19 @@ Tolerance policy: the shared comparator checks `max |actual - want| <= atol + rt
 
 WP0 changed documentation only. The automatic-contact implementation phases leave the dependency constraints and golden buffers untouched. The later reviewed physics repairs record their intentional canary movement before upgrading the baseline to v10.
 
+## Verification status
+
+This subsection is the canonical listener verification status. Focused coverage, a recorded complete acoustic-engine regression and physical measurement are separate acceptance layers; none substitutes for another.
+
+| Layer | Recorded status |
+|---|---|
+| Focused listener coverage | `tests/sensors/pbr_engine/test_native_listener.py` and `test_spatial_render.py` exercise the implemented static and moving listener paths. This is focused coverage, not by itself evidence that every suite passes. |
+| Complete acoustic-engine regression | The final post-review 2026-12-12 run of `tests/sensors/pbr_engine` reported **2255 passed, 5 skipped, 256 warnings** in 182.49 s; see [Final acoustic-engine regression](#final-acoustic-engine-regression-2026-12-12). The earlier **2094 passed, 4 skipped** checkpoint remains [historical](#historical-v10-verification-2026-12-11). |
+| Physical measurement | The real desktop 562 Hz load-removal measurement remains pending by user decision. Passing tests and GPU acquisition validation do not replace it. |
+
 ## Approved spatial-listener architecture
 
-This subsection records the spatial-listener architecture and acceptance boundaries. The native direct listener export is implemented and covered by the full regression run. The later physics repairs intentionally upgrade the baseline from v9 to v10 with the movement recorded below; the real desktop 562 Hz load-removal measurement remains pending by user decision.
+This subsection records the spatial-listener architecture and acceptance boundaries. The native direct listener export is implemented; [Verification status](#verification-status) distinguishes its focused coverage, recorded acoustic-engine regression and pending physical measurement. The later physics repairs intentionally upgrade the baseline from v9 to v10 with the movement recorded below.
 
 ```mermaid
 flowchart LR
@@ -419,7 +429,7 @@ These are recorded calibration or headroom-anchor changes caused by the approved
 
 ### Acceptance evidence
 
-The table identifies the implemented contracts and focused acceptance coverage for this correction round. The complete-suite result is recorded in [2026-12 verification](#2026-12-verification).
+The table identifies the implemented contracts and focused acceptance coverage for this correction round. Historical complete-suite checkpoints are recorded in [2026-12 verification](#2026-12-verification); final P1–P5 focused gates are recorded under [Final implementation results](#final-implementation-results).
 
 | Item | Implemented evidence |
 |---|---|
@@ -444,6 +454,97 @@ The table identifies the implemented contracts and focused acceptance coverage f
 
 The real desktop 562 Hz load-removal measurement remains pending. GPU runtime validation is recorded in [2026-12 verification](#2026-12-verification). The v8 → v9 movement, corrected v9 replacement and v9 → v10 movement above are the reviewed records for these correction rounds; future physics changes require the same measurement and explanation before another baseline replacement.
 
+## Final implementation results
+
+This section records the final acoustic-engine regression, the separate audio/simulation outcome, focused gates and measured results for the final optimization round. It keeps these final results separate from the historical checkpoints below and does not claim an all-repository pass.
+
+### Final acoustic-engine regression (2026-12-12)
+
+The final post-review `tests/sensors/pbr_engine` run reported **2255 passed, 5 skipped, 256 warnings** in **182.49 s**. The first pre-repair round took 327.93 s, so the final wall clock fell by approximately 44.3%.
+
+The separate audio/simulation run reported **226 passed, 2 skipped, 1 failed** in **30.58 s**. The sole failure was `test_loaded_kit_module_fails_before_launch_scan`; it reproduced with the same `DID NOT RAISE` failure in a clean worktree at HEAD `8b564e6`. It is a known baseline failure, not introduced by this round, and its repair remains outside this change. These are scoped suite results, not an all-repository pass.
+
+### Post-review ABI and complexity closure
+
+The legacy ABI's null `force` and `dforce` validation regression was repaired. The native/bridge focused gates reported **48 passed**, and the P1 complexity-closure gates reported **67 passed**.
+
+### T5 frame compilation and test duration
+
+`rigid_field` vectorization and a read-only elastic-shape cache retained bitwise equality across every field of the real `ModalBank` and `CompiledAssembly` results.
+
+| Case | Before (s) | After (s) | After RSS (MB) |
+|---|---:|---:|---:|
+| Rigid frame hotspot | 163.75 | 5.680 | 88.34 |
+| Elastic frame case | 151.03 | 26.714 | 159.78 |
+| Combined | 314.78 | 32.39 | — |
+
+The shape cache added approximately 9.8 MB. The frame, rail and golden focused gates reported **87 passed**.
+
+### T3 opt-in parallel test infrastructure
+
+`scripts/test_pbr.py` is opt-in and defaults to four pytest workers with `--dist loadfile`; the test extra declares the parallel-test dependency. An explicit native-target cold build fell from 15.088 s to 12.103 s. Worker collection measurements were:
+
+| Workers | Collection time (s) | Peak RSS (MiB) |
+|---|---:|---:|
+| 4 | 12.112 | 3705 |
+| 8 | 12.936 | 7349.7 |
+
+The default remains four workers because eight increased collection time and roughly doubled memory. Native-result and wheel caches are not implemented. The 4.70 s whole-repository AST scan is not the current bottleneck.
+
+### H1 focused regression repair
+
+The H1 reference-phase regression was repaired. The 200 mm `single_tap` and metadata focused gates reported **85 passed**.
+
+### P1 source-domain compilation A/B (2026-12-11)
+
+The A/B used the same RTX 5070 machine, `build/native-p3` Release, BLAS/OpenMP thread counts of one, a 0.45 s clip with four static microphones, and three alternating old/new rounds.
+
+| Round | Before (s) | After (s) | Before peak RSS (MiB) | After peak RSS (MiB) |
+|---|---:|---:|---:|---:|
+| 1 | 3.2699 | 0.8460 | 127.6 | 130.5 |
+| 2 | 3.3024 | 0.8294 | 134.6 | 131.6 |
+| 3 | 3.3188 | 0.8580 | 132.8 | 130.8 |
+| Median | 3.3024 | 0.8460 | 132.8 | 130.8 |
+
+The median render time fell by 74.4%, and every output sample matched bitwise. Each observation now performs one source-domain compilation and one pulse preparation. Ten bank readouts remain necessary for the reference plus four microphone outputs, with two banks per output.
+
+### P3 shared pulses and additive bank ABI
+
+The three existing impact exports keep their signatures and behavior. The additive `sdt_pbr_render_principled_bank_from_pulses` export consumes read-only precomputed force-pulse and derivative tables, adds one bank into caller-cleared audio, accepts the existing fixed/per-sample listener gains and never clears audio. Group execution prepares the pulse table once per observation and makes one additive bank call per group in compiled-plan order.
+
+### P2 diagonal moving-listener projection A/B (2026-12-11)
+
+The final independent-spawn group used 21,600 samples and a 20 m/s moving listener for each configuration; earlier trial rounds are not mixed into these results.
+
+| Modes | Full wall time (s) | Diagonal wall time (s) | Wall change | Full peak RSS (B) | Diagonal peak RSS (B) | RSS change |
+|---|---:|---:|---:|---:|---:|---:|
+| 37 | 3.0653716 | 2.4305261 | -20.71% | 1,014,865,920 | 119,709,696 | -88.20% |
+| 51 | 4.7513041 | 2.8224660 | -40.60% | 1,866,235,904 | 121,704,448 | -93.48% |
+
+Checksums and retarded-time iteration counts matched exactly between the full and diagonal paths.
+
+### P4 contact drain staging A/B (2026-12-11)
+
+The final A/B round used an RTX 5070 with Warp 1.20, fifteen alternating paired samples, 100 operations per sample, twenty warm-up operations, contact capacity four, one active contact and two bodies. The table reports that round's paired medians and p95 values.
+
+| Path | Drain median (ms) | Drain p95 (ms) | End-to-end median (ms) | End-to-end p95 (ms) |
+|---|---:|---:|---:|---:|
+| Fused drain baseline | 0.597895 | 0.613395 | 0.780368 | 0.818885 |
+| Pinned staging | 0.193614 | 0.226523 | 0.252889 | 0.291811 |
+
+In the final fifteen-sample alternating round, median drain and end-to-end times each fell by 67.6%. The drain reduced fifteen D2H transfers to one, and the checked sample ranges did not overlap. The P4 focused suite reported **68 passed**.
+
+### Final native optimization results (2026-12-11)
+
+Only constant SVF coefficient caching was retained from P5. Cached and uncached outputs matched bitwise. At 4,800, 48,000 and 480,000 samples, the recorded render-time reductions were approximately:
+
+| Voice | 4,800 samples | 48,000 samples | 480,000 samples |
+|---|---:|---:|---:|
+| Fluid | 20.1% | 19.8% | 19.9% |
+| Friction | 13.1% | 13.8% | 13.3% |
+
+Time-varying slosh, auxiliary-slosh and cup filters still recompute coefficients per sample. The default native path remains scalar with MSVC `/fp:strict` and GCC `-ffp-contract=off`; fast-math and `-march=native` are not used, and no AVX2 runtime dispatch remains. Contact reserve/scratch reuse, static-listener modal-gain hoisting and AVX2 experiments did not meet the performance gate or regressed and were reverted or removed; no allocation or SIMD speedup is claimed.
+
 ## 2026-12 verification
 
 ### Historical checkpoint before the reviewed correction round
@@ -456,9 +557,9 @@ At that earlier checkpoint, focused gates also passed: 79 H3 radiation tests bef
 
 The corrected `golden_v9.npz` passed the complete acoustic engine suite: **1912 passed, 4 skipped**. The skips are the existing external-SDT and opt-in capture gates; the warnings are the existing geometry-fallback warnings. The audio sensor suite, Newton contact-force tests and Newton snapshot suite add **135 passed**. The exact golden check reports `max_abs_diff = 0` for all eleven canaries. The rail settling gate now uses the independent coherent multimodal decay reference with its 25 ms tolerance unchanged.
 
-### Current v10 verification
+### Historical v10 verification (2026-12-11)
 
-The final `golden_v10.npz` passes the complete acoustic engine suite: **2094 passed, 4 skipped**. The skips are the existing external-SDT and opt-in capture gates; the warnings are the existing geometry-fallback warnings. Newton contact-force, architecture and single-assumption gates add **28 passed**. The exact golden check reports `max_abs_diff = 0` for all eleven canaries. `--check-known` reports two approved v9 → v10 movements (`cup`, `nest`); all other canaries are unchanged. The first full run exposed eight connected regressions from the shape-inertia correction; body/graph cap inertia, absolute listener-phase expectations, the midspan frame-rail contact and the two affected scene fingerprints were corrected before this passing run.
+At that checkpoint, the final `golden_v10.npz` passed the complete acoustic engine suite: **2094 passed, 4 skipped**. The skips are the existing external-SDT and opt-in capture gates; the warnings are the existing geometry-fallback warnings. Newton contact-force, architecture and single-assumption gates add **28 passed**. The exact golden check reports `max_abs_diff = 0` for all eleven canaries. `--check-known` reports two approved v9 → v10 movements (`cup`, `nest`); all other canaries are unchanged. The first full run exposed eight connected regressions from the shape-inertia correction; body/graph cap inertia, absolute listener-phase expectations, the midspan frame-rail contact and the two affected scene fingerprints were corrected before this passing run.
 
 ### GPU automatic-contact runtime acceptance
 

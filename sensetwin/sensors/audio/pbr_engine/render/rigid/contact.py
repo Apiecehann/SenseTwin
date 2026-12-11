@@ -90,12 +90,14 @@ def _stage_contact_inputs(self, state):
                      ("physical_spec" in bases and state.obs.reduced_contact_radius_m is not None)))
 
 
-def _stage_impact_plan(self, state):
-    """Compile the impact plan and render it as groups or two banks."""
-    state.plan = compile_two_body_impact_plan(state.mat_a, state.mat_b, state.a, state.b, state.events,
-                                                        state.table, state.obs.contact_kd, pair_contact_radius_m=state.obs.reduced_contact_radius_m,
-                                                        pair_damping_scale=state.obs.source_damping_scale,
-                                                        resolved_geometry=state.resolved)
+def _compile_contact_plan(self, state):
+    """Compile the primary plan without rendering listener-dependent audio."""
+    state.plan = compile_two_body_impact_plan(
+        state.mat_a, state.mat_b, state.a, state.b, state.events,
+        state.table, state.obs.contact_kd,
+        pair_contact_radius_m=state.obs.reduced_contact_radius_m,
+        pair_damping_scale=state.obs.source_damping_scale,
+        resolved_geometry=state.resolved)
     state.n = state.obs.n_samples
     state.audio = np.zeros(state.n)
     state.seed = zlib.crc32(repr((state.a, state.surface)).encode())
@@ -104,6 +106,16 @@ def _stage_impact_plan(self, state):
     state.group_reason = None
     _stage_bank_calibration(self, state)
     state.group_reason = render_groups(self, state)
+
+
+def _stage_impact_plan(self, state):
+    """Compile the impact plan and render it as groups or two banks."""
+    _compile_contact_plan(self, state)
+    _render_compiled_impacts(self, state)
+
+
+def _render_compiled_impacts(self, state):
+    """Render the already compiled primary and landing plans."""
     if state.groups is None and state.plan.contacts:
         _render_two_banks(self, state)
     _render_landing(self, state)
@@ -133,12 +145,25 @@ def _render_two_banks(self, state):
     self._radiate_contacts(state.audio, state.plan, state.pulses, state.derivatives, state.seed)
 
 
+def _compile_landing_plan(state):
+    """Compile a landing strike against its own two-body plan."""
+    if not state.landing_events:
+        return None
+    tabletop = (state.table.material_prior
+                or resolve_si_material(state.table.material))
+    return compile_two_body_impact_plan(
+        state.mat_a, tabletop, state.a, state.table, state.landing_events)
+
+
 def _render_landing(self, state):
     """A landing strike keeps its own two-body plan."""
-    if not state.landing_events:
+    landing_plan = _compile_landing_plan(state)
+    if landing_plan is None:
         return
-    tabletop = state.table.material_prior or resolve_si_material(state.table.material)
-    landing_plan = compile_two_body_impact_plan(state.mat_a, tabletop, state.a, state.table, state.landing_events)
-    landing_audio, state._, state._, state.pulses, state.derivatives = self._principled_native(landing_plan, state.n, np.ones(state.n))
-    self._radiate_contacts(landing_audio, landing_plan, state.pulses, state.derivatives, state.seed)
+    seating = np.ones(state.n)
+    landing_audio, state._, state._, state.pulses, state.derivatives = (
+        self._principled_native(landing_plan, state.n, seating))
+    self._radiate_contacts(
+        landing_audio, landing_plan, state.pulses, state.derivatives,
+        state.seed)
     state.audio += landing_audio

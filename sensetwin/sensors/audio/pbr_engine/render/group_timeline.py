@@ -25,15 +25,7 @@ from .group import render_group_plan
 
 def render_group_timeline(renderer, obs, *, direct: bool = True):
     """Compile, render and budget an authored multi-object observation."""
-    objects, holds, loads, preloads, frames, supports, support_preloads = (
-        _validated_fields(obs))
-    timeline = compile_group_timeline(
-        objects, holds, obs.events, obs.duration_s, loads,
-        friction=obs.contact_mu, preloads=preloads,
-        object_frames=frames, supports=supports,
-        support_preloads=support_preloads,
-        auto_measured=obs.group_auto_measured,
-    )
+    timeline = compile_authored_timeline(obs)
     audio = np.zeros(obs.n_samples)
     interval_meta = []
     for index, interval in enumerate(timeline.intervals):
@@ -43,6 +35,19 @@ def render_group_timeline(renderer, obs, *, direct: bool = True):
         interval_meta.append(meta)
     pcm, budget = renderer._finalize_pressure(audio, obs)
     return pcm, _metadata(timeline, interval_meta, budget)
+
+
+def compile_authored_timeline(obs):
+    """Validate and compile every interval without rendering pressure."""
+    objects, holds, loads, preloads, frames, supports, support_preloads = (
+        _validated_fields(obs))
+    return compile_group_timeline(
+        objects, holds, obs.events, obs.duration_s, loads,
+        friction=obs.contact_mu, preloads=preloads,
+        object_frames=frames, supports=supports,
+        support_preloads=support_preloads,
+        auto_measured=obs.group_auto_measured,
+    )
 
 
 def _validated_fields(obs) -> tuple:

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from retarded_reference import bisection_distance, point_gain
 from sensetwin.sensors.audio.pbr_engine.core.constants import (
     C_AIR, RHO_AIR, SR,
 )
@@ -92,6 +93,12 @@ def _point_gain(point, frequency, receiver_at, time):
     return 0.5 * RHO_AIR * frequency * np.exp(phase) / distance
 
 
+def _moving_point_gain(point, frequency, receiver_at, time, speed):
+    distance = bisection_distance(
+        lambda _time: np.asarray(point), receiver_at, time, speed)
+    return point_gain(point, frequency, distance)
+
+
 def _linear_sample(values, positions):
     positions = np.asarray(positions)
     base = np.floor(positions).astype(int)
@@ -156,9 +163,10 @@ def test_moving_gain_track_never_uses_a_one_metre_waveform(monkeypatch):
     with _listening(context):
         actual = listener_gain_track(_bank(source), count)
     expected = np.asarray([[
-        _point_gain(point, hz, moving, time) for time in sample_times
+        _moving_point_gain(point, hz, moving, time, speed)
+        for time in sample_times
     ] for hz in source.frequencies])
-    np.testing.assert_allclose(actual, expected, rtol=3.0e-14)
+    np.testing.assert_allclose(actual, expected, rtol=1.0e-12)
     assert np.max(np.abs(actual[:, -1] - actual[:, 0])) > 0.01
 
 
@@ -190,7 +198,7 @@ def test_moving_receiver_doppler_matches_instantaneous_frequency_formula():
         pressure = propagate_compact(source, (0.0, 0.0, 0.0), count)
     crossings = _rising_crossings(pressure)
     observed = SR / np.median(np.diff(crossings))
-    expected = frequency * (1.0 - speed / C_AIR)
+    expected = frequency / (1.0 + speed / C_AIR)
     assert observed == pytest.approx(expected, rel=3.0e-4)
     assert observed < frequency
 

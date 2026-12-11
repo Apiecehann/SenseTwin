@@ -229,14 +229,7 @@ def _finalize_rail(self, state):
     state.dims = tuple(sorted(state.rail["dims_m"], reverse=True))
     rail_mass = state.mat.density_kg_m3*math.prod(state.dims)
     geom = BodyGeometrySpec(state.mat.name, "flat_plate", rail_mass, state.dims)
-    if state.rail_events:
-        strikes = compile_two_body_impact_plan(
-            state.mov_mat, state.mat, state.moving, geom, state.rail_events)
-        native = self._principled_native(strikes, state.n, np.ones(state.n))
-        rail_audio, state._, state._, state.pulses, state.derivatives = native
-        self._radiate_contacts(rail_audio, strikes, state.pulses,
-                               state.derivatives, state.seed)
-        state.audio += rail_audio
+    _render_rail_impacts(self, state, geom)
     if state.rail_loaded and np.any(state.rail_work):
         rp = compile_two_body_slide_plan(
             state.mov_mat, state.mat, state.moving, geom, state.rail_mu,
@@ -248,6 +241,25 @@ def _finalize_rail(self, state):
         state.audio += self._principled_slide(
             rail_obs, rp, state.speed, work, state.seed,
             signed_speed=state.signed_speed)
+
+
+def _render_rail_impacts(renderer, state, geom):
+    prepared = getattr(state, "prepared_rail", None)
+    if prepared is not None:
+        state.audio += prepared.render(renderer)
+    elif state.rail_events:
+        strikes = _compile_rail_strikes(state, geom, state.mat)
+        native = renderer._principled_native(
+            strikes, state.n, np.ones(state.n))
+        rail_audio, state._, state._, state.pulses, state.derivatives = native
+        renderer._radiate_contacts(
+            rail_audio, strikes, state.pulses, state.derivatives, state.seed)
+        state.audio += rail_audio
+
+
+def _compile_rail_strikes(state, geom, material):
+    return compile_two_body_impact_plan(
+        state.mov_mat, material, state.moving, geom, state.rail_events)
 
 
 def _contact_meta(state):

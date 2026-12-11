@@ -20,6 +20,8 @@ class _Surface:
     weights: np.ndarray
     modes: np.ndarray
     prefactor: complex = 0.5 * RHO_AIR
+
+
 def _frequencies(values) -> np.ndarray:
     out = np.asarray(values, dtype=float)
     if out.ndim != 1 or not np.all(np.isfinite(out)):
@@ -118,13 +120,19 @@ def _surfaces(aperture, frequencies):
             return build()
     return None
 def _retarded_distance(points, receivers, times, receiver_at, sample_rate):
-    current = receivers[None, :, :] - points[:, None, :]
-    delay = _distance(current) / C_AIR
-    retarded_times = times[None, :] - delay
-    positions = np.asarray(receiver_at(retarded_times), dtype=float)
-    if positions.shape != retarded_times.shape + (3,):
-        raise ValueError("receiver_at must return times.shape + (3,) positions")
-    return _distance(points[:, None, :] - positions)
+    from .retarded_time import solve_retarded_geometry
+    count = len(times)
+    source_now = np.broadcast_to(points[:, None, :], (len(points), count, 3))
+    receiver_now = np.broadcast_to(receivers[None, :, :], source_now.shape)
+
+    def source_at(emission):
+        return np.broadcast_to(
+            points[:, None, :], emission.shape + (3,))
+
+    distance, _ = solve_retarded_geometry(
+        source_at, receiver_at, times, sample_rate,
+        source_now, receiver_now, reject_zero=True)
+    return distance
 def _block_sizes(node_count, sample_count, frequency_count):
     nodes = min(node_count, _MAX_NODE_BLOCK,
                 max(1, _MAX_KERNEL_ELEMENTS // sample_count))
@@ -191,13 +199,26 @@ def _frame(aperture, frequencies, receivers, receiver_at, sample_rate):
     local = project_aperture_track(aperture.surface, frequencies, receivers,
                                    receiver_at, sample_rate)
     return np.einsum("ij,ftj->fti", aperture.inverse, local)
+
+
+def _posed(aperture, frequencies, receivers, receiver_at, sample_rate):
+    from .aperture_pose import PosedAperture
+
+    if not isinstance(aperture, PosedAperture):
+        return None
+    positions, local_at = aperture.local_geometry(receivers, receiver_at)
+    return project_aperture_track(
+        aperture.base, frequencies, positions, local_at, sample_rate)
+
+
 def _wrapper(aperture, frequencies, receivers, receiver_at, sample_rate):
+    from .aperture_pose import PosedAperture
     from .graph.boundary_aperture import BoundaryAperture
     from .graph.drive_calibration import GroupedAperture
     from .graph.frame3d_aperture import FrameAperture
     from .graph.plate_rigid import _Coordinates
-
     cases = (
+        (PosedAperture, _posed),
         (BoundaryAperture, _boundary),
         (_Coordinates, _coordinates),
         (GroupedAperture, _grouped),
@@ -208,14 +229,14 @@ def _wrapper(aperture, frequencies, receivers, receiver_at, sample_rate):
             return project(aperture, frequencies, receivers, receiver_at,
                            sample_rate)
     return None
+
 def project_aperture(aperture, frequencies, receiver) -> np.ndarray:
-    """Project every coordinate at a fixed receiver: (frequency, coordinate)."""
+    """Project every coordinate at a fixed receiver."""
     values = _frequencies(frequencies)
     position = np.asarray(receiver, dtype=float)
     if position.shape != (3,):
         raise ValueError("receiver must have shape (3,)")
     receivers = np.broadcast_to(position, (1, 3))
-
     def fixed(times):
         return np.broadcast_to(position, times.shape + (3,))
 
@@ -229,13 +250,12 @@ def _track_positions(receivers) -> np.ndarray:
 def _sample_rate(sample_rate):
     if not np.isfinite(sample_rate) or sample_rate <= 0.0:
         raise ValueError("sample_rate must be finite and positive")
+
 def _track_sampler(receiver_at, sample_rate):
     if not callable(receiver_at):
         raise ValueError("receiver_at must be callable")
     _sample_rate(sample_rate)
-    if not callable(receiver_at):
-        raise ValueError("receiver_at must be callable")
-    _sample_rate(sample_rate)
+
 def _varying_surfaces(surfaces, values, positions, receiver_at, sample_rate):
     out = np.empty((len(values), len(positions), surfaces[0].modes.shape[0]),
                    dtype=complex)

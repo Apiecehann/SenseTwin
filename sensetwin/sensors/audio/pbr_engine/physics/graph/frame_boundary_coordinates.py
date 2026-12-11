@@ -27,11 +27,6 @@ from .frame_boundary_modes import (
 from .inertia import mass_inertia
 from .model import ComponentModel
 from .plate_frame_line import frame_edge
-from .pose import (
-    face_group_normal,
-    face_group_position,
-    face_group_receiver,
-)
 
 
 def _port_row(port, geom, dims, clamped, modes, rows, column, scale):
@@ -136,9 +131,9 @@ def _aperture(component, spec, geom, clamped, modes, masses, rows):
 
     boundary = PlateAperture(
         spec.dims_m, table, shape,
-        receiver=face_group_receiver(spec) or ON_AXIS,
+        receiver=spec.face_receiver or ON_AXIS,
         sides=sides_for(_back(spec, geom)),
-        position=face_group_position(spec), normal=face_group_normal(spec),
+        position=spec.face_position, normal=spec.face_normal,
     )
     return BoundaryAperture(component.aperture, boundary)
 

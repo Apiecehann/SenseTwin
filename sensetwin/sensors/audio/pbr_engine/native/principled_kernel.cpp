@@ -5,104 +5,11 @@
 #include <cmath>
 #include <vector>
 
-#include "contact_pulse.h"
 #include "modal_bank.h"
+#include "principled_plan.h"
 
 namespace pbr {
 namespace {
-
-// Width of one event row: time, approach velocity, effective mass, contact
-// stiffness, contact dissipation and contact duration.
-constexpr int kEventRow = 6;
-
-// One impact plan: the two modal banks, the event table and the caller's
-// buffers, plus the per-event schedule this kernel derives from them.
-struct Plan {
-    const double *modes_a = nullptr;
-    int n_modes_a = 0;
-    const double *quad_a = nullptr;
-    const double *pickup_a = nullptr;
-    const double *modes_b = nullptr;
-    int n_modes_b = 0;
-    const double *quad_b = nullptr;
-    const double *pickup_b = nullptr;
-    const double *listener_real_a = nullptr;
-    const double *listener_imag_a = nullptr;
-    const double *listener_real_b = nullptr;
-    const double *listener_imag_b = nullptr;
-    int listener_stride = 0;
-    bool listener_readout = false;
-    const double *events = nullptr;
-    int n_events = 0;
-    const double *seating = nullptr;
-    double sample_rate = 0.0;
-    double *audio = nullptr;
-    double *force = nullptr;
-    double *dforce_dt = nullptr;
-    double *event_force = nullptr;
-    double *event_dforce_dt = nullptr;
-    int stride = 0;
-    int n_samples = 0;
-    std::vector<int> start;
-    std::vector<int> length;
-};
-
-// A bank is unused, or it is present in both its buffers and its pickups.
-bool present_or_unused(const double *values, int count) {
-    return count == 0 || values != nullptr;
-}
-
-// The event table is `n_events * stride` cells; the product must not wrap.
-bool event_table_is_addressable(int n_events, int stride) {
-    if (n_events == 0) return true;
-    const size_t cells = static_cast<size_t>(n_events)
-        * static_cast<size_t>(stride);
-    return cells / static_cast<size_t>(n_events) == static_cast<size_t>(stride);
-}
-
-bool clip_arguments_are_valid(const Plan &plan) {
-    const bool listener_stride_ok = !plan.listener_readout
-        || plan.listener_stride == 0 || plan.listener_stride == plan.n_samples;
-    return all_true({
-        listener_stride_ok,
-        plan.n_samples > 0,
-        plan.n_events >= 0,
-        plan.n_modes_a >= 0,
-        plan.n_modes_b >= 0,
-        std::isfinite(plan.sample_rate),
-        plan.sample_rate > 0.0,
-        plan.sample_rate <= 1.0e7,
-        plan.audio != nullptr,
-        plan.force != nullptr,
-        plan.dforce_dt != nullptr,
-    });
-}
-
-bool event_arguments_are_valid(const Plan &plan) {
-    return all_true({
-        plan.events != nullptr,
-        plan.event_force != nullptr,
-        plan.event_dforce_dt != nullptr,
-        plan.stride > fir_span,
-        present_or_unused(plan.modes_a, plan.n_modes_a),
-        present_or_unused(plan.pickup_a, plan.n_modes_a),
-        present_or_unused(plan.modes_b, plan.n_modes_b),
-        present_or_unused(plan.pickup_b, plan.n_modes_b),
-        event_table_is_addressable(plan.n_events, plan.stride),
-    });
-}
-
-bool seating_in_unit_range(const double *seating, int n_samples) {
-    for (int i = 0; i < n_samples; ++i) {
-        if (!in_range(seating[i], 0.0, 1.0)) return false;
-    }
-    return true;
-}
-
-// An absent seating envelope means the body is not damped by the seat.
-bool seating_is_valid(const double *seating, int n_samples) {
-    return seating == nullptr || seating_in_unit_range(seating, n_samples);
-}
 
 void clear_clip_buffers(const Plan &plan) {
     std::fill_n(plan.audio, plan.n_samples, 0.0);
@@ -149,7 +56,9 @@ int render_event(Plan &plan, int e, const std::vector<double> &fir8,
                  const std::vector<double> &fir16) {
     const double *event =
         plan.events + static_cast<size_t>(e) * static_cast<size_t>(kEventRow);
-    if (!event_row_is_valid(event, plan.sample_rate, plan.n_samples)) return -2;
+    if (!event_row_is_valid(event, plan.sample_rate, plan.n_samples)) {
+        return -2;
+    }
     const double position = event[0] * plan.sample_rate;
     plan.start[e] = static_cast<int>(std::floor(position));
     // The pulse buffer is the event's own row; the clip mix is applied after.
@@ -188,7 +97,7 @@ bool render_bank(const Plan &plan, const double *modes, int n_modes,
                              plan.listener_stride, plan.listener_readout,
                              pickup, plan.n_events,
                              plan.start.data(), plan.length.data(),
-                             plan.event_force, plan.stride, plan.seating,
+                             plan.pulses, plan.stride, plan.seating,
                              plan.sample_rate, plan.audio, plan.n_samples);
 }
 
@@ -219,6 +128,83 @@ int render_plan(Plan &plan) {
     clear_event_buffers(plan);
     const int code = render_event_pulses(plan);
     return code ? code : render_banks(plan);
+}
+
+bool bank_pulse_arguments_are_valid(const Plan &plan) {
+    const size_t cells = static_cast<size_t>(plan.n_events)
+        * static_cast<size_t>(plan.stride);
+    return all_true({
+        plan.events != nullptr,
+        plan.pulses != nullptr,
+        plan.stride > fir_span,
+        present_or_unused(plan.modes_a, plan.n_modes_a),
+        present_or_unused(plan.pickup_a, plan.n_modes_a),
+        event_table_is_addressable(plan.n_events, plan.stride),
+        finite_array(plan.pulses, cells),
+    });
+}
+
+bool prepare_pulse_starts(Plan &plan) {
+    plan.start.assign(static_cast<size_t>(plan.n_events), 0);
+    plan.length.assign(static_cast<size_t>(plan.n_events), plan.stride);
+    for (int e = 0; e < plan.n_events; ++e) {
+        const double *event =
+            plan.events + static_cast<size_t>(e) * kEventRow;
+        if (!event_row_is_valid(event, plan.sample_rate, plan.n_samples)) {
+            return false;
+        }
+        plan.start[e] = static_cast<int>(
+            std::floor(event[0] * plan.sample_rate));
+    }
+    return true;
+}
+
+Plan bank_pulse_plan(
+    const double *modes, int n_modes, const double *quad,
+    const double *listener_real, const double *listener_imag,
+    int listener_stride, const double *pickup, const double *events,
+    int n_events, const double *seating_decay, double sample_rate,
+    double *audio, const double *pulses, int pulse_stride, int n_samples
+) {
+    Plan plan;
+    plan.modes_a = modes;
+    plan.n_modes_a = n_modes;
+    plan.quad_a = quad;
+    plan.pickup_a = pickup;
+    plan.listener_real_a = listener_real;
+    plan.listener_imag_a = listener_imag;
+    plan.listener_stride = listener_stride;
+    plan.listener_readout = true;
+    plan.events = events;
+    plan.n_events = n_events;
+    plan.seating = seating_decay;
+    plan.sample_rate = sample_rate;
+    plan.audio = audio;
+    plan.pulses = pulses;
+    plan.stride = pulse_stride;
+    plan.n_samples = n_samples;
+    return plan;
+}
+
+int validate_nonempty_bank_pulses(const Plan &plan) {
+    if (!bank_pulse_arguments_are_valid(plan)) return -1;
+    return seating_is_valid(plan.seating, plan.n_samples) ? 0 : -2;
+}
+
+int bank_render_code(const Plan &plan) {
+    const bool rendered = render_bank(
+        plan, plan.modes_a, plan.n_modes_a, plan.quad_a, plan.pickup_a,
+        plan.listener_real_a, plan.listener_imag_a);
+    return rendered && finite_array(plan.audio,
+                                    static_cast<size_t>(plan.n_samples))
+        ? 0 : -2;
+}
+
+int render_nonempty_bank_pulses(Plan &plan) {
+    const int valid = validate_nonempty_bank_pulses(plan);
+    if (valid) return valid;
+    if (!prepare_pulse_starts(plan)) return -2;
+    return bank_render_code(plan);
 }
 
 }  // namespace
@@ -258,12 +244,29 @@ int render_principled_impacts_impl(
     plan.dforce_dt = out_dforce_dt;
     plan.event_force = event_force;
     plan.event_dforce_dt = event_dforce_dt;
+    plan.pulses = event_force;
     plan.stride = pulse_stride;
     plan.n_samples = n_samples;
-    if (!clip_arguments_are_valid(plan)) return -1;
+    if (!full_clip_arguments_are_valid(plan)) return -1;
     clear_clip_buffers(plan);
     if (n_events == 0) return 0;
     return render_plan(plan);
+}
+
+int render_principled_bank_from_pulses_impl(
+    const double *modes, int n_modes, const double *quad,
+    const double *listener_real, const double *listener_imag,
+    int listener_stride, const double *pickup, const double *events,
+    int n_events, const double *seating_decay, double sample_rate,
+    double *audio, const double *pulses, int pulse_stride, int n_samples
+) {
+    Plan plan = bank_pulse_plan(
+        modes, n_modes, quad, listener_real, listener_imag, listener_stride,
+        pickup, events, n_events, seating_decay, sample_rate, audio, pulses,
+        pulse_stride, n_samples);
+    if (!clip_arguments_are_valid(plan)) return -1;
+    if (n_events == 0) return 0;
+    return render_nonempty_bank_pulses(plan);
 }
 
 }  // namespace pbr

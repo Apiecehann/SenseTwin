@@ -7,7 +7,9 @@ import math
 import numpy as np
 import pytest
 
-from sensetwin.sensors.audio.pbr_engine.core.contact_record import ContactRecord
+from sensetwin.sensors.audio.pbr_engine.core.contact_record import (
+    ContactRecord,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     AssemblySpec,
     AssemblySpecError,

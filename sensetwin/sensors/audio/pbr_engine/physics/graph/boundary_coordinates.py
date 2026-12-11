@@ -33,11 +33,6 @@ from .element_plate import (
 )
 from .inertia import mass_inertia
 from .model import ComponentModel
-from .pose import (
-    face_group_normal,
-    face_group_position,
-    face_group_receiver,
-)
 from .spec import AssemblySpecError, ElementSpec, PortSpec
 
 
@@ -136,13 +131,13 @@ def _boundary_face(spec, geom, clamped):
     """The panel surface every boundary coordinate moves."""
     return panel(
         geom.dims_m, (), "clamped" if clamped else "supported",
-        receiver=face_group_receiver(spec) or ON_AXIS, back=_back(spec, geom),
-        position=face_group_position(spec), normal=face_group_normal(spec),
+        receiver=spec.face_receiver or ON_AXIS, back=_back(spec, geom),
+        position=spec.face_position, normal=spec.face_normal,
     )
 
 
 def _aperture(component, spec, geom, clamped, modes, rows, scale):
-    """The original plate aperture extended by the condensed boundary fields."""
+    """Extend the plate aperture by the condensed boundary fields."""
     if component.aperture is None:
         return None
     hint = float(np.max(np.sqrt(np.diag(modes.stiffness)) / scale)
@@ -150,8 +145,8 @@ def _aperture(component, spec, geom, clamped, modes, rows, scale):
     return boundary_aperture(
         component.aperture, spec.dims_m, modes.edges, modes.correction,
         rows, np.diag(modes.mass), hint,
-        face_group_receiver(spec) or ON_AXIS, _back(spec, geom),
-        face_group_position(spec), face_group_normal(spec), clamped,
+        spec.face_receiver or ON_AXIS, _back(spec, geom),
+        spec.face_position, spec.face_normal, clamped,
     )
 
 

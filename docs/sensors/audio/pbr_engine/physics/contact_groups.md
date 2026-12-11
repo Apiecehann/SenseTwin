@@ -24,7 +24,8 @@ flowchart TD
     HOLD --> PRE["coherent measured preload windows"]
     SUP --> PRE
     IN --> POSE["event-time sampled GroupObject frame"]
-    PRE --> OBS["automatic observation"]
+    POLICY["capture world → group frame"] --> OBS["automatic observation"]
+    PRE --> OBS
     POSE --> OBS
     HOLD --> OBS
     SUP --> OBS
@@ -61,6 +62,19 @@ Ignored ground produces no acoustic contact. Transient collisions remain on the 
 ### Manual declarations and precedence
 
 Manual declarations are reserved for hardcoded glue, weld and bolt joints. They do not provide a general-purpose way to author arbitrary observed contacts. If a manual declaration exactly duplicates the automatic joint's identity, endpoints and definition, the manual declaration wins and the producer emits a duplicate diagnostic. If the two conflict, production fails with an error rather than silently choosing one. Telemetry-sourced holds and preloads are replaced by automatic evidence; already-automatic records are rejected to prevent double application. A local authored support junction suppresses a duplicate automatic external support at the same port.
+
+### Coordinate frames
+
+The observation carries one optional rigid `AcousticFrame` from the capture policy. Its origin is a world-space point and its orthonormal rotation maps world vectors into group coordinates; there is no scale or shear. An absent frame means identity. Automatic application round-trips this frame through the versioned artifact manifest and attaches it to the observation without changing its origin or rotation.
+
+```mermaid
+flowchart LR
+    WORLD["world<br/>microphones · event.position_m<br/>registered anchors"] --> FRAME["AcousticFrame<br/>translate points · rotate vectors"]
+    GROUP["group<br/>objects · ports · apertures"] --> CONSUME["contact geometry and radiation<br/>listener pressure"]
+    FRAME --> CONSUME
+```
+
+Group object poses, contact ports and radiating apertures are group-space geometry. Microphone positions and orientations, `DiscreteStrikeEvent.position_m` and registered physical anchors remain world-space evidence. Consumers therefore transform positions as points, directions as vectors and orientations by rotation composition while preserving those distinctions; a microphone or event must never be interpreted as group-local merely because it participates in a group evaluation. The render entry creates the group-space event view once, and listener evaluation transforms microphone poses independently, so group-space source and anchor APIs do not apply the frame again.
 
 ### Event-time frames and preload windows
 
@@ -195,13 +209,15 @@ A strike whose two ports belong to different groups is the other case: each side
 
 Hold start and end times automatically partition the clip into half-open intervals. An event exactly on a boundary belongs to the interval beginning at that boundary. Routing therefore selects the group that owns the event's port in the new interval, without a duration threshold or a per-event classification guess.
 
-Every distinct interval group renders a complete clip buffer, including its decaying tail. The old group's complete clip and the new group's complete clip are added sample by sample; neither is truncated at the boundary. This makes a group switch audible as the old modes continuing while new excitation enters the new modes.
+Every distinct interval group renders a complete clip buffer, including its decaying tail. Native execution makes one pulse-preparation call with two empty banks, producing the shared read-only force-pulse and derivative tables, followed by one additive single-bank call per group in compiled-plan order. The old group's complete clip and the new group's complete clip are added sample by sample; neither is truncated at the boundary. This makes a group switch audible as the old modes continuing while new excitation enters the new modes.
 
 ```mermaid
 flowchart LR
     T0["interval [t0, t1)<br/>old group"] -->|"boundary t1"| T1["interval [t1, t2)<br/>new group"]
-    T0 --> OLD["old group<br/>complete clip + tail"]
-    T1 --> NEW["new group<br/>complete clip + excitation"]
+    T0 --> PREP["one shared pulse + derivative table"]
+    T1 --> PREP
+    PREP --> OLD["old group bank<br/>complete clip + tail"]
+    PREP --> NEW["new group bank<br/>complete clip + excitation"]
     OLD --> SUM["samplewise sum"]
     NEW --> SUM
     SUM --> BUDGET["one pressure budget"]
@@ -217,7 +233,7 @@ flowchart LR
 - A group with no audio-band mode is silent and legal, which is the empty-bank contract. That silence suppresses only the group's modal pressure; direct radiation from its events still renders. A group that was never built is an error.
 - A `measurement` record has no port identity, so a group rejects it. A summary-free strike is legal when both endpoint identities are present and its energy comes from `DiscreteStrikeEvent`.
 - Every public group/assembly/timeline path keeps the full-space `radiated ≤ input` budget as independent one-metre source-domain metadata. Listener pressure is calculated directly at true microphone poses and finalized per channel from its own energy/credit check, then shared microphone gain, float32 conversion, finite-value rejection and absolute normalized PCM clipping to one. No one-metre waveform is converted into listener audio.
-- Any active listener uses `sdt_pbr_render_principled_impacts_quad_listener`: static microphones pass fixed retargeted gains with stride `0`, and moving microphones pass per-sample gain tracks with stride equal to the sample count. The legacy no-listener exports remain unchanged. The native export is implemented and covered by the full regression run.
+- Any active listener uses `sdt_pbr_render_principled_impacts_quad_listener`: static microphones pass fixed retargeted gains with stride `0`, and moving microphones pass per-sample gain tracks with stride equal to the sample count. The legacy no-listener exports remain unchanged. The native export is implemented; see the canonical [verification status](../regression.md#verification-status).
 - Listener scope is omnidirectional and free field, with no room reverb, occlusion or absorption. The online Log-Mel algorithm is unchanged, `RobotSourceSlot` remains silent, and statistical sources retain their power/coherence scheduler with required physical anchors. Later reviewed physics corrections upgrade the baseline to `golden_v10` with v9 preserved. The real desktop 562 Hz load-removal measurement remains pending.
 - The group switch is an explicit approximation: no state crosses between old and new groups, but both complete clips are summed, so the old tail remains audible.
 

@@ -54,5 +54,9 @@ def build_component(spec: ElementSpec,
     except KeyError:
         raise ValueError(f"Unknown element kind {spec.kind!r}") from None
     if named and spec.kind in _NAMED_BUILDERS:
-        return _NAMED_BUILDERS[spec.kind](spec, named)
-    return builder(spec)
+        component = _NAMED_BUILDERS[spec.kind](spec, named)
+    else:
+        component = builder(spec)
+    from ..aperture_pose import pose_component
+
+    return pose_component(spec, component)

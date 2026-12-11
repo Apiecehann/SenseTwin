@@ -1,27 +1,14 @@
-"""Group pressure: one native call per group, direct radiation once.
+"""Group pressure: shared pulses, additive banks, direct radiation once.
 
-A group plan holds one contact set per entry. This module turns each set into
-the pressure its modes radiate. Every group gets exactly one native kernel
-call: its assembled bank drives the first slot and an empty bank the second,
-so the C ABI and its pulse solver stay as they are. The pickups are the rows
-the plan routed to that group, zero for an event another group owns, so a
-cross-group strike still sums coherently at the receiver.
+A group plan holds one contact set per entry. This module prepares one shared
+pulse table through the double-empty-bank export, then adds each compiled
+group's bank in plan order. Pickups are the rows routed to that group, zero for
+an event another group owns, so a cross-group strike still sums coherently.
 
 Direct radiation is a fact about a contact, not about the group carrying it:
 the volume, dipole and patch terms run once over the plan's events, not once
 per group. A group whose bank has no audio-band mode still carries contacts,
 and those contacts radiate directly.
-
-The authored observation path is the degenerate single-group case: one spec,
-one member, one group. Its event drives come from the assembly's own port
-rows, because a single object names only the face it was struck on. That path
-states its pressure as modes alone, which is the convention it had before the
-group renderer existed; the group path is the one that adds the direct terms,
-and the entry that renders both alike is the one that retires the two-bank
-skeleton.
-
-A measure with no port identity is not a contact: the legacy single-ended
-path reads it, and the group path refuses it instead of inventing the far end.
 """
 from __future__ import annotations
 
@@ -30,7 +17,7 @@ from dataclasses import replace
 import numpy as np
 
 from ..physics.bank import ModalBank
-from ..physics.group import CompiledGroup, CompiledGroupPlan
+from ..physics.group import CompiledGroupPlan
 from ..physics.group.components import object_of
 from ..physics.group.drive import bounded_pickups
 from ..physics.impact import CompiledImpactPlan
@@ -51,26 +38,10 @@ def empty_bank(n_events: int = 0) -> ModalBank:
     )
 
 
-def render_group(renderer, group: CompiledGroup, impact, n_samples: int,
-                 seating, pickups=None) -> tuple:
-    """One group's modal pressure from exactly one native kernel call."""
-    bank = replace(group.compiled.bank,
-                   per_event_pickup_gains=(
-                       group.pickups if pickups is None else pickups))
-    plan = CompiledImpactPlan(
-        bank,
-        empty_bank(len(impact.contacts)),
-        impact.contacts,
-        impact.acoustic_transit_s,
-        impact.resolved_contact,
-    )
-    return renderer._principled_native(plan, n_samples, seating)
-
-
 def render_group_plan(renderer, plan: CompiledGroupPlan, impact,
                       n_samples: int, *, seed: int, seating=None,
                       direct: bool = True, gain: bool = True) -> tuple:
-    """Sum one native call per group, then radiate each contact once.
+    """Prepare pulses once, add each group's bank, then radiate contacts once.
 
     ``gain=False`` returns the pre-microphone pressure as float64, which is
     the form the rigid stages assemble before their own final scaling.
@@ -87,19 +58,20 @@ def render_group_plan(renderer, plan: CompiledGroupPlan, impact,
 
 
 def _modal_pressure(renderer, plan, impact, n: int, seating):
-    """Every group's modal pressure, exactly one native call each."""
+    """One shared pulse preparation followed by one additive call per group."""
     audio = np.zeros(n)
-    pulses = derivatives = None
     if not plan.events:
-        return audio, pulses, derivatives
+        return audio, None, None
     _check_contacts(plan, impact)
     seating = _seating(seating, n)
     pickups = _bounded(plan, impact)
+    rows, pulses, derivatives = renderer._prepare_principled_pulses(
+        impact, n, seating)
     for group in plan.groups:
-        group_audio, _, _, group_pulses, group_derivs = render_group(
-            renderer, group, impact, n, seating, pickups.get(group.group.id))
-        audio += group_audio
-        pulses, derivatives = group_pulses, group_derivs
+        bank = replace(group.compiled.bank,
+                       per_event_pickup_gains=pickups[group.group.id])
+        audio += renderer._render_principled_bank_from_pulses(
+            bank, rows, pulses, n, seating)
     return audio, pulses, derivatives
 
 
@@ -143,15 +115,19 @@ class GroupRenderMixin:
             raise ValueError(
                 "group fields require non-empty group_objects"
             )
-        events = _renderable(obs)
-        plan = group_plan(obs, events)
-        impact = impact_plan(self, obs, events)
+        plan, impact = authored_group_plan(self, obs)
         pcm, meta = render_group_plan(
             self, plan, impact, obs.n_samples, seed=obs.seed, direct=direct,
             gain=False,
         )
         pcm, budget = self._finalize_pressure(pcm, obs)
         return pcm, {**meta, **budget, "mechanism": obs.mechanism_kind}
+
+
+def authored_group_plan(renderer, obs) -> tuple:
+    """Compile the non-timeline authored group and its contact laws."""
+    events = _renderable(obs)
+    return group_plan(obs, events), impact_plan(renderer, obs, events)
 
 
 def _renderable(obs) -> tuple:
@@ -182,9 +158,17 @@ def _seating(seating, n: int) -> np.ndarray:
 def _radiate_once(renderer, plan, impact, audio, pulses, derivatives,
                   seed) -> None:
     """Every carried contact's direct terms, regardless of modal silence."""
-    rows = list(_carried_events(plan))
+    radiation, rows = _radiation_plan(plan, impact)
     if not rows or pulses is None:
         return
+    indices = list(rows)
+    renderer._radiate_contacts(audio, radiation, pulses[indices],
+                               derivatives[indices], seed)
+
+
+def _radiation_plan(plan, impact) -> tuple[CompiledImpactPlan, tuple]:
+    """Select carried contacts and their measured-load receiver banks."""
+    rows = tuple(_carried_events(plan))
     radiation = CompiledImpactPlan(
         empty_bank(),
         empty_bank(),
@@ -193,10 +177,9 @@ def _radiate_once(renderer, plan, impact, audio, pulses, derivatives,
         impact.resolved_contact,
         0.0,
         _work(impact, rows),
-        _receiver_banks(plan, impact, tuple(rows)),
+        _receiver_banks(plan, impact, rows),
     )
-    renderer._radiate_contacts(audio, radiation, pulses[rows],
-                               derivatives[rows], seed)
+    return radiation, rows
 
 
 def _receiver_banks(plan, impact, rows) -> tuple:

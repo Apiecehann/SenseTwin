@@ -8,7 +8,8 @@ flowchart LR
     SHAPES[shapes] --> ALL
     FLOW[flow] --> PHYS[physics stages]
     FLOW --> REND[render stages]
-    OBS["observation<br/>contacts + microphone specs · poses · frames"] --> PHYS
+    FRAME["acoustic_frame<br/>world ↔ group rigid transform"] --> OBS
+    OBS["observation<br/>contacts + coordinates + microphones"] --> PHYS
     OBS --> REND
     REND --> CHECK[validate group and robot slots]
     REC[contact_record] --> OBS
@@ -28,7 +29,8 @@ flowchart LR
 | `constants.py` | Sample rate, air properties, gravity and the RT60 amplitude ratio. |
 | `shapes.py` | Body shape and support-boundary vocabulary. |
 | `flow.py` | `StageFinished`, the signal a staged computation raises to return its result. |
-| `observation.py` | `CausalSceneObservation`, the boundary payload physics and render read: authored objects and their contact timeline, required measured evidence for sustained-contact groups, optional assembly spec, `MicrophoneSpec`/`MicrophonePose`/`MicrophoneFrame`, and a provenance-only robot source slot. `DiscreteStrikeEvent` is one strike and the contact it caused; its measured-load, load-interval and port fields are views of that contact record. |
+| `acoustic_frame.py` | `AcousticFrame`, the optional rigid world-to-group transform carried by the observation. |
+| `observation.py` | `CausalSceneObservation`, the boundary payload physics and render read: authored objects and their contact timeline, required measured evidence for sustained-contact groups, optional assembly spec, the coordinate frame of group geometry, `MicrophoneSpec`/`MicrophonePose`/`MicrophoneFrame`, and a provenance-only robot source slot. `DiscreteStrikeEvent` is one strike and the contact it caused; its measured-load, load-interval and port fields are views of that contact record. |
 | `contact_record.py` | One contact: its two ports, the direction it drives the ported body, its kind and its force history. |
 | `contact_force.py` | `MeasuredContactPreload`, the required static-load evidence for sustained-contact group compilation and equilibrium diagnostics. |
 | `contact_law.py` | Reduced modulus, curvature radius, Hertz duration and the Hunt-Crossley inversion used by extraction, granular scheduling and physics. |
@@ -37,6 +39,7 @@ flowchart LR
 ## Contracts
 
 - `CausalSceneObservation` is the boundary object. Producers fill it; physics and render only read it. Core declares the payload and depends on no physics module.
+- `AcousticFrame` is a rigid, finite affine transform from world coordinates to group coordinates, with a world-space origin and an orthonormal `world_to_group_rotation`. Point and vector transforms are distinct: translation applies only to points. The observation's frame defaults to `None`, meaning identity, and group geometry uses group coordinates while microphones, strike positions and registered anchors remain in world coordinates. Core owns the frame contract; automatic-contact producers attach the capture policy's frame without moving listener or event coordinates.
 - `MicrophoneSpec`, `MicrophonePose` and `MicrophoneFrame` carry resolved microphone identity, true time-stamped world geometry and the aligned per-microphone sample clip. They describe listener input, not a fixed receiver constant. Core owns the [microphone contract](microphone.md); render owns direct listener evaluation.
 - The observation's authored group timeline carries objects, holds, declared group loads and measured group preloads required for sustained contacts. These are inputs to contact-group construction and rendering, not a solver owned by core. Render validates their identities, timeline and pose/contact consistency at the boundary before dispatch; physics consumes the validated plan inputs.
 - `MeasuredContactPreload` is stable pre-impact evidence indexed by support port. It must cover every load-carrying contact in a sustained-contact group; physics uses it directly and reports force/moment residuals. Missing evidence rejects that group, analytic statics is removed, and telemetry without sustained-contact evidence stays on the two-body path. Core never imports Newton or physics to fill missing loads.

@@ -4,12 +4,13 @@ from __future__ import annotations
 from dataclasses import replace
 import math
 
-from .automatic_contact_io import AutomaticContactArtifact
+from . import automatic_contact_apply_inputs as apply_inputs
 from .automatic_contact_mapping import participating_members
 from .automatic_contact_model import FrameTransform
 from .automatic_contact_registry import ContactIdentityRegistry
 from .automatic_contact_timeline import derive_automatic_contact_timeline
 from .automatic_contact_world import world_batch
+from .pbr_engine.core.acoustic_frame import AcousticFrame
 from .pbr_engine.core.contact_record import ContactRecord, LoadInterval
 from .pbr_engine.physics.group.external import ExternalSupportRecord
 from .pbr_engine.physics.group.frames import GroupObjectFrame
@@ -21,11 +22,9 @@ _LOCAL_SUPPORT_KINDS = {"support", "ground", "line_support"}
 
 def apply_automatic_contacts(observation, artifact, *, world: int = 0):
     """Return an observation with automatic holds, supports and event poses."""
-    if not isinstance(artifact, AutomaticContactArtifact):
-        raise TypeError("artifact must be an AutomaticContactArtifact")
+    apply_inputs.require_artifact(artifact)
     objects = _objects(observation)
-    if not artifact.batches:
-        raise ValueError("automatic application needs capture identity maps")
+    apply_inputs.require_captures(artifact)
     registry = resolve_registry(artifact.cfg, artifact.batches)
     selected = tuple(world_batch(batch, world) for batch in artifact.batches)
     if not any(participating_members(batch, registry) for batch in selected):
@@ -55,7 +54,9 @@ def apply_automatic_contacts(observation, artifact, *, world: int = 0):
         + preloads,
         group_support_preloads=_without_telemetry(
             observation.group_support_preloads) + support_preloads,
-        group_object_frames=frames, group_auto_measured=True), diagnostics
+        group_object_frames=frames, group_auto_measured=True,
+        acoustic_frame=AcousticFrame.from_record(
+            artifact.manifest["policy"].group_frame)), diagnostics
 
 def _empty_diagnostics():
     return {"authored_duplicates": [], "support_duplicates": [],

@@ -1,5 +1,5 @@
-// Friction voice: an SDT LuGre contact pair between a velocity-driven guide and
-// a modal body, band-limited into radiated pressure.
+// Friction voice: an SDT LuGre contact pair between a velocity-driven
+// guide and a modal body, band-limited into radiated pressure.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -132,7 +132,9 @@ private:
 
 FrictionVoice::FrictionVoice(const FrictionParams &params, double sample_rate)
     : params_(params),
-      alpha_dc_(1.0 - std::exp(-1.0 / (kQuasiStaticSeconds * sample_rate))) {}
+      alpha_dc_(1.0 - std::exp(-1.0 / (kQuasiStaticSeconds * sample_rate))) {
+    radiation_high_.configure(kRadiationCutoffHz, 0.707, sample_rate);
+}
 
 int FrictionVoice::run(const FrictionInputs &inputs) {
     if (!allocate()) return -2;
@@ -222,8 +224,7 @@ void FrictionVoice::load(double slip_vel, double normal_force) {
 double FrictionVoice::radiated_velocity() {
     const double velocity = SDTResonator_getVelocity(body_.get(), 0);
     const double bounded = std::isfinite(velocity) ? velocity : 0.0;
-    radiation_high_.process(bounded, kRadiationCutoffHz, 0.707,
-                            params_.sample_rate);
+    radiation_high_.process(bounded);
     return radiation_high_.highpass(bounded);
 }
 

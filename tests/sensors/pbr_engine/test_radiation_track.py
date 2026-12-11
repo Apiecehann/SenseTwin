@@ -6,6 +6,7 @@ from copy import copy
 import numpy as np
 import pytest
 
+from retarded_reference import bisection_distance
 from sensetwin.sensors.audio.pbr_engine.core.constants import C_AIR, PI, RHO_AIR
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
@@ -148,25 +149,29 @@ def test_track_samples_the_retarded_moving_receiver_per_node():
     aperture = _point_aperture()
     sample_rate, count, speed, initial = 8000.0, 12, 40.0, 1.0
     receivers = np.tile([initial, 0.0, 0.0], (count, 1))
-    times = np.arange(count) / sample_rate
-    receivers[:, 0] = initial + speed * times
+    sample_times = np.arange(count) / sample_rate
+    receivers[:, 0] = initial + speed * sample_times
     seen = []
 
-    def moving(times):
-        seen.append(times.shape)
-        return np.stack((initial + speed * times, np.zeros_like(times),
-                         np.zeros_like(times)), axis=-1)
+    def moving(values):
+        seen.append(values.shape)
+        x = np.interp(values, sample_times,
+                      initial + speed * sample_times)
+        return np.stack((x, np.zeros_like(values),
+                         np.zeros_like(values)), axis=-1)
 
     frequency = 200.0
     actual = project_aperture_track(
         aperture, [frequency], receivers, moving, sample_rate)
-    current_distance = initial + speed * times
-    distance = initial + speed * (times - current_distance / C_AIR)
+    assert seen and all(shape == (1, count) for shape in seen)
+    expected_distance = np.asarray([
+        bisection_distance(lambda _time: np.zeros(3), moving, time, speed)
+        for time in sample_times
+    ])
     k = 2.0 * PI * frequency / C_AIR
     expected = (0.5 * RHO_AIR * frequency
-                * np.exp(-1j * k * distance) / distance)
+                * np.exp(-1j * k * expected_distance) / expected_distance)
     assert actual.shape == (1, count, 1)
-    assert seen and all(shape == (1, count) for shape in seen)
     np.testing.assert_allclose(actual[0, :, 0], expected, rtol=1.0e-13)
 
 

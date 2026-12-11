@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from functools import cached_property
 from typing import Protocol, runtime_checkable
 
 import numpy as np
@@ -27,11 +28,14 @@ def _mode_scale(scale, count: int) -> np.ndarray:
     values = np.asarray(scale, dtype=float)
     if values.ndim == 0:
         values = np.full(count, float(values))
+    _validate_scale(values, count)
+    return values
+
+def _validate_scale(values, count):
     if values.shape != (count,):
         raise ValueError("Radiation scale must be scalar or per-mode")
     if not np.all(np.isfinite(values)):
         raise ValueError("Radiation scale must be finite")
-    return values
 
 
 def _distance(positions, anchor) -> np.ndarray:
@@ -68,15 +72,25 @@ class BodyRadiationSource:
         from .radiation_track import project_aperture
         return project_aperture(aperture, frequencies, receiver)
 
+    @cached_property
+    def _diagonal_projection(self):
+        from .radiation_diagonal import _ProjectionCache
+        return _ProjectionCache(self.groups)
+
     def _project_track(self, aperture, frequencies, receivers,
                        receiver_at, sample_rate):
-        from .radiation_track import project_aperture_track
-        return project_aperture_track(
+        return self._diagonal_projection.project(
             aperture, frequencies, receivers, receiver_at, sample_rate)
 
     def _values(self, group: BodyRadiationGroup, projected):
         shape = (-1,) + (1,) * (projected.ndim - 1)
         values = projected * np.sqrt(group.masses).reshape(shape)
+        if group.canonicalize:
+            values = 1j * np.conjugate(values)
+        return values
+
+    def _diagonal_values(self, group: BodyRadiationGroup, projected):
+        values = projected * np.sqrt(group.masses)[:, None]
         if group.canonicalize:
             values = 1j * np.conjugate(values)
         return values
@@ -99,9 +113,8 @@ class BodyRadiationSource:
             projected = self._project_track(
                 group.aperture, group.frequencies, receivers,
                 receiver_at, sample_rate)
-            values = self._values(group, projected)
-            out[list(group.indices)] = np.diagonal(
-                values, axis1=0, axis2=2).T
+            values = self._diagonal_values(group, projected)
+            out[list(group.indices)] = values
         return out * self.scale[:, None]
 
     def with_scale(self, scale) -> "BodyRadiationSource":
@@ -172,10 +185,7 @@ class AssemblyRadiationSource:
             return np.zeros((self.mode_count, len(positions)), dtype=complex)
         if anchor is None:
             raise ValueError("Spatial radiation needs a source anchor")
-        if np.any(positions != positions[0]):
-            raise ValueError(
-                "aperture-free fallback cannot provide moving-listener "
-                "propagation delay")
+        _require_fixed_fallback(positions)
         distances = _distance(positions, np.asarray(anchor))
         return (block.T @ amplitude)[:, None] / distances[None, :]
 
@@ -194,23 +204,32 @@ class AssemblyRadiationSource:
     def gain_track(self, receivers, receiver_at, sample_rate) -> np.ndarray:
         receivers = np.asarray(receivers, dtype=float)
         out = np.zeros((self.mode_count, len(receivers)), dtype=complex)
-        if not len(receivers):
-            return out
-        positions = receivers
+        if len(receivers):
+            self._accumulate_track(
+                out, receivers, receiver_at, sample_rate)
+        return out * self.scale[:, None]
+
+    def _accumulate_track(self, out, receivers, receiver_at, sample_rate):
         for aperture, block, amplitude, anchor in zip(
                 self.apertures, self.blocks,
                 self.fallback_amplitudes, self.anchors):
             if aperture is None:
-                out += self._fallback_track(positions, block, amplitude, anchor)
+                out += self._fallback_track(
+                    receivers, block, amplitude, anchor)
                 continue
             local = self._project_track(
                 aperture, receivers, receiver_at, sample_rate)
             out += np.einsum("fsc,cf->fs", local, block)
-        return out * self.scale[:, None]
 
     def with_scale(self, scale) -> "AssemblyRadiationSource":
         return replace(self, scale=self.scale * _mode_scale(
             scale, self.mode_count))
+
+def _require_fixed_fallback(positions):
+    if np.any(positions != positions[0]):
+        raise ValueError(
+            "aperture-free fallback cannot provide moving-listener "
+            "propagation delay")
 
 
 @dataclass(frozen=True)

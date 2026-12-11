@@ -4,8 +4,8 @@
 namespace pbr {
 namespace {
 
-// SDT keeps the process-global sample rate in SDTCommon.c, so concurrent
-// renders would otherwise race on SDT_setSampleRate.
+// SDT keeps the process-global sample rate in SDTCommon.c. This mutex
+// serialises bridge renders only within the current pbr_sdt DSO image.
 std::mutex g_sdt_mutex;
 
 }  // namespace

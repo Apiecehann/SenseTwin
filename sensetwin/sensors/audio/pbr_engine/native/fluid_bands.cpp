@@ -52,9 +52,9 @@ double FluidVoice::bubble_stream() {
 }
 
 double FluidVoice::bubble_band(double stream) {
-    bubble_low_.process(stream, 5800.0 * visc_scale_, 0.72, sample_rate_);
+    bubble_low_.process(stream);
     const double warm = bubble_low_.lowpass();
-    bubble_high_.process(warm, 140.0, 0.707, sample_rate_);
+    bubble_high_.process(warm);
     const double low = bubble_high_.lowpass();
     const double midband = bubble_high_.bandpass();
     return warm - low - midband / 0.707;
@@ -85,21 +85,22 @@ double FluidVoice::draw_noise(double open, double aux) {
 double FluidVoice::shear_band(double noise, double open, double flow_mod) {
     if (open <= EnvelopeFollower::kFloor) return 0.0;
     const double mod = std::clamp(flow_mod, 0.0, 2.2);
-    const double fc1 = (180.0 + 310.0 * open * (0.6 + 0.4 * mod)) * visc_scale_;
+    const double fc1 =
+        (180.0 + 310.0 * open * (0.6 + 0.4 * mod)) * visc_scale_;
     const double fc2 =
         (460.0 + 680.0 * open * (0.55 + 0.45 * mod)) * visc_scale_;
     slosh_1_.process(noise, fc1, 1.75, sample_rate_);
     slosh_2_.process(noise, fc2, 1.85, sample_rate_);
     // Subordinate aerated spray, roughly 15 dB below the primary stream.
-    spray_high_.process(noise, 1550.0, 0.707, sample_rate_);
-    spray_low_.process(spray_high_.highpass(noise), 7800.0 * visc_scale_,
-                       0.75, sample_rate_);
+    spray_high_.process(noise);
+    spray_low_.process(spray_high_.highpass(noise));
     const double spray = spray_low_.lowpass() * 0.022 * spray_visc_scale_
         * std::clamp(0.4 + 0.6 * mod, 0.0, 1.6);
     const double raw =
         0.62 * slosh_1_.bandpass() + 0.44 * slosh_2_.bandpass() + spray;
-    shear_high_.process(raw, hp_cut_hz_, 0.707, sample_rate_);
-    return shear_high_.highpass(raw) * open * (0.38 + 0.62 * mod) * shear_gain_;
+    shear_high_.process(raw);
+    return shear_high_.highpass(raw) * open * (0.38 + 0.62 * mod)
+        * shear_gain_;
 }
 
 // Enclosed source-cup swirl, muffled through the cup wall and without spray.

@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 from contextvars import ContextVar
+import copy
 import math
 
 import numpy as np
 
 from ..core.constants import C_AIR, SR
 from . import listener as listener_api
+from .coordinates import is_identity_frame
 
 _active_listener = listener_api.active_listener
 _registered_sources: ContextVar[tuple] = ContextVar(
@@ -17,20 +19,38 @@ _MIN_DISTANCE_M = 1.0e-6
 
 def render_spatial_48k(renderer, obs):
     """Render one independently budgeted channel per declared microphone."""
+    frame = getattr(obs, "acoustic_frame", None)
     track = listener_api.build_listener_track(
-        obs.microphones, obs.microphone_frames, obs.n_samples, obs.duration_s)
+        obs.microphones, obs.microphone_frames, obs.n_samples, obs.duration_s,
+        acoustic_frame=frame)
     if not track.contexts:
         pcm, meta = renderer.render_mono_48k(obs)
         return pcm[None, :], {
             **meta, "microphone_ids": [], "channels": [meta]}
-    _, reference_meta = _reference_render(renderer, obs)
+    obs = _group_observation(obs, frame)
+    source_plan = _prepare_source_plan(renderer, obs)
+    try:
+        _, reference_meta = _reference_render(renderer, obs, source_plan)
+        return _render_channels(
+            renderer, obs, track, reference_meta, source_plan)
+    finally:
+        if source_plan is not None:
+            source_plan.close()
+
+
+def _prepare_source_plan(renderer, obs):
+    from .prepared import prepare_source_plan
+    return prepare_source_plan(renderer, obs)
+
+
+def _render_channels(renderer, obs, track, reference_meta, source_plan):
     channels = []
     metadata = []
     for context in track.contexts:
         token = _active_listener.set(context)
         sources_token = _registered_sources.set(())
         try:
-            pcm, meta = renderer.render_mono_48k(obs)
+            pcm, meta = _render_channel(renderer, obs, source_plan)
             pcm, budget = renderer._finalize_listener_pcm(pcm, obs)
         finally:
             _registered_sources.reset(sources_token)
@@ -41,11 +61,41 @@ def render_spatial_48k(renderer, obs):
         track, reference_meta, metadata)
 
 
-def _reference_render(renderer, obs):
+def _render_channel(renderer, obs, source_plan):
+    if source_plan is not None:
+        return source_plan.render()
+    return renderer.render_mono_48k(obs)
+
+
+def _group_observation(obs, frame):
+    """Expose world event positions in group space exactly once."""
+    if is_identity_frame(frame):
+        return obs
+    grouped = copy.copy(obs)
+    grouped.events = _group_events(obs.events, frame)
+    return grouped
+
+
+def _group_events(events, frame):
+    grouped = []
+    for event in events:
+        position = getattr(event, "position_m", None)
+        if position is None:
+            grouped.append(event)
+            continue
+        placed = copy.copy(event)
+        placed.position_m = frame.point(position)
+        grouped.append(placed)
+    return type(events)(grouped)
+
+
+def _reference_render(renderer, obs, source_plan=None):
     """Render the independent one-metre source-domain reference once."""
     token = _active_listener.set(None)
     sources_token = _registered_sources.set(())
     try:
+        if source_plan is not None:
+            return source_plan.render()
         return renderer.render_mono_48k(obs)
     finally:
         _registered_sources.reset(sources_token)
@@ -210,26 +260,16 @@ def _expand_strength(source_strength, n: int):
 
 
 def _retarded_geometry(source, listener, n: int):
-    """Solve emission index from moving-source/listener propagation geometry."""
+    """Solve emission time from moving-source/listener propagation geometry."""
+    from ..physics.retarded_time import solve_retarded_geometry
+
     positions = _source_track(source, n)
-    receive = np.arange(n, dtype=float)
-    emission = receive.copy()
-    converged = np.zeros(n, dtype=bool)
-    for _ in range(32):
-        origin = _sample_positions(positions, emission)
-        distance = np.maximum(np.linalg.norm(
-            listener.positions - origin, axis=1), _MIN_DISTANCE_M)
-        retarded = receive - distance*SR/C_AIR
-        done = np.abs(retarded - emission) < 1.0e-10
-        update = ~converged & ~done
-        emission[update] = retarded[update]
-        converged |= done
-        if np.all(converged):
-            break
-    origin = _sample_positions(positions, emission)
-    distance = np.maximum(np.linalg.norm(
-        listener.positions - origin, axis=1), _MIN_DISTANCE_M)
-    return distance, emission
+    times = np.arange(n, dtype=float) / SR
+    distance, retarded = solve_retarded_geometry(
+        lambda values: _sample_positions(positions, values * SR),
+        listener.receiver_at, times, SR, positions, listener.positions,
+        minimum_distance=_MIN_DISTANCE_M)
+    return distance, retarded * SR
 
 
 def _sample_positions(positions, indices):

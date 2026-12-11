@@ -1,9 +1,9 @@
 // Stub implementations for the SDT calls the PBR bridge makes.
 //
-// Every generator returns silence and every setter is inert, except the
-// velocity pair in the resonator stub, which round-trips. The build gate this
-// serves asserts that the bridge compiles and links; it makes no claim about
-// anyone's acoustics.
+// Generators are silent and most setters are inert. Resonators and the LuGre
+// contact are deterministic so focused bridge tests can observe DSP
+// progression; SDTStub.h exposes that trace to tests. This still makes no claim
+// about the acoustics of any external SDT revision.
 #include <cstdint>
 
 #include "SDT/SDTCommon.h"

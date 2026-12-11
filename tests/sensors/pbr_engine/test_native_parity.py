@@ -134,6 +134,50 @@ def test_native_principled_kernel_is_deterministic(native_lib):
         np.testing.assert_array_equal(first[key], second[key])
 
 
+def _bind_nullable_quad(lib):
+    ptr = C.POINTER(C.c_double)
+    fn = getattr(lib, QUAD_SYMBOL)
+    fn.argtypes = [ptr, C.c_int, ptr, ptr, ptr, C.c_int, ptr, ptr,
+                   ptr, C.c_int, ptr, C.c_double, ptr, ptr, ptr, ptr,
+                   ptr, C.c_int, C.c_int]
+    fn.restype = C.c_int
+    return fn
+
+
+def _ptr(values):
+    return values.ctypes.data_as(C.POINTER(C.c_double))
+
+
+def _assert_unchanged_except(buffers, missing):
+    for key, values in buffers.items():
+        if key == missing:
+            continue
+        np.testing.assert_array_equal(values, np.full_like(values, 7.0))
+
+
+@pytest.mark.parametrize("missing", ["force", "df"])
+def test_legacy_quad_rejects_null_force_outputs_without_writes(native_lib,
+                                                               missing):
+    case = _case()
+    buffers = _buffers()
+    for values in buffers.values():
+        values.fill(7.0)
+    null = C.POINTER(C.c_double)()
+    force = null if missing == "force" else _ptr(buffers["force"])
+    df = null if missing == "df" else _ptr(buffers["df"])
+    n = len(buffers["audio"])
+    seating = np.ones(n)
+    rc = _bind_nullable_quad(native_lib)(
+        _ptr(case["modes_a"]), len(case["modes_a"]), _ptr(case["quad_a"]),
+        _ptr(case["pickup_a"]), _ptr(case["modes_b"]),
+        len(case["modes_b"]), _ptr(case["quad_b"]), _ptr(case["pickup_b"]),
+        _ptr(case["event"]), len(case["event"]), _ptr(seating), SR,
+        _ptr(buffers["audio"]), force, df, _ptr(buffers["pulses"]),
+        _ptr(buffers["derivatives"]), buffers["pulses"].shape[1], n)
+    assert rc == -1
+    _assert_unchanged_except(buffers, missing)
+
+
 def test_native_principled_kernel_rejects_bad_input(native_lib):
     case = _case()
     fn = _bind(native_lib)

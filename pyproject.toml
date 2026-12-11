@@ -18,6 +18,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+test = [
+    "pytest>=9,<10",
+    "pytest-xdist>=3.8,<4",
+]
 acoustic = [
     "soundfile>=0.13",
 ]

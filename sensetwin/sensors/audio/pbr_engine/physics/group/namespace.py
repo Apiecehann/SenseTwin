@@ -107,11 +107,15 @@ def _check_object_id(object_id: str) -> None:
 def _check_port_ids(spec: AssemblySpec) -> None:
     for element in spec.elements:
         for port in element.ports:
-            if "." in port.id:
-                raise AssemblySpecError(
-                    f"element {element.id!r}: port id {port.id!r} cannot "
-                    "contain a dot"
-                )
+            _check_port_id(element, port)
+
+
+def _check_port_id(element, port) -> None:
+    if "." in port.id:
+        raise AssemblySpecError(
+            f"element {element.id!r}: port id {port.id!r} cannot "
+            "contain a dot"
+        )
 
 
 def _check_unique(parts) -> None:
@@ -129,6 +133,8 @@ def _element(object_id: str, element, pose: ObjectPose | None):
         ports=_group_ports(element, pose),
         group_face_position=pose.apply(element.face_position),
         group_face_normal=pose.apply_normal(element.face_normal),
+        group_face_rotation=pose.rotation or (
+            (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
         group_face_receiver=element.face_receiver,
     )
 

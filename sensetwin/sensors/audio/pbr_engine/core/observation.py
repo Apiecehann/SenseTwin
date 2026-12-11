@@ -6,6 +6,7 @@ import math
 import numpy as np
 from dataclasses import dataclass, field
 
+from .acoustic_frame import AcousticFrame
 from .contact_record import ContactRecord
 
 
@@ -221,3 +222,5 @@ class CausalSceneObservation:
     robot_source: RobotSourceSlot | None = None
     microphones: tuple[object, ...] = ()
     microphone_frames: tuple[object, ...] = ()
+    # Optional world-to-group transform; absence preserves identity behavior.
+    acoustic_frame: AcousticFrame | None = None

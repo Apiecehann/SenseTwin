@@ -4,7 +4,8 @@
 // so nothing here compiles it. This stub declares the calls the bridge makes,
 // which lets a build of the bridge run in tests. It proves the bridge's own
 // translation units agree with each other; it cannot prove compatibility with
-// any particular SDT revision. No value produced here is meaningful.
+// any particular SDT revision. The resonator/contact implementations are
+// deterministic test doubles, not acoustic references.
 #pragma once
 
 #ifdef __cplusplus

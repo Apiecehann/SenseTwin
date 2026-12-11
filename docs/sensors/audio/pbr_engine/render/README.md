@@ -2,19 +2,25 @@
 
 One-sentence responsibility: render `48 kHz` listener pressure directly at true microphone poses from an observation and compiled plans, while keeping source-domain passivity accounting and the legacy scalar path independent.
 
-`render_spatial_48k` returns `(n_mics, n_samples)` in stable microphone order. Any active listener uses `sdt_pbr_render_principled_impacts_quad_listener`: static microphones pass one fixed complex gain per mode with stride `0`, while moving microphones pass per-sample gain tracks with stride equal to the sample count. The legacy no-listener impact exports remain unchanged.
+`render_spatial_48k` returns `(n_mics, n_samples)` in stable microphone order. The legacy per-channel path uses `sdt_pbr_render_principled_impacts_quad_listener`: static microphones pass one fixed complex gain per mode with stride `0`, while moving microphones pass per-sample gain tracks with stride equal to the sample count. Prepared observations reuse read-only source plans and the additive bank export. The legacy no-listener impact exports remain unchanged.
 
 ```mermaid
 flowchart TD
     OBS["CausalSceneObservation<br/>microphone specs · poses · frame"] --> DISP["renderer dispatch + listener validation"]
-    DISP --> RIGID[rigid/]
-    DISP --> SLIDE[slide/]
-    DISP --> JOINT[joint/]
-    DISP --> SOFT[soft]
-    DISP --> FLUID[fluid/]
-    DISP --> GRAN[granular]
-    DISP --> ASM[assembly]
-    DISP --> PRE[group preload validation]
+    DISP --> PLAN{"supported source plan?"}
+    PLAN -->|"yes"| PREP["one per-observation compile<br/>read-only pulses + direct fragments"]
+    PLAN -->|"no"| OLD["legacy per-channel dispatch"]
+    PREP --> REF
+    PREP --> CHAN["fresh listener gain + audio + budget"]
+    OLD --> DISP_OLD["legacy mechanism render"]
+    OLD --> RIGID[rigid/]
+    OLD --> SLIDE[slide/]
+    OLD --> JOINT[joint/]
+    OLD --> SOFT[soft]
+    OLD --> FLUID[fluid/]
+    OLD --> GRAN[granular]
+    OLD --> ASM[assembly]
+    OLD --> PRE[group preload validation]
     PRE --> GRP[group]
     KERN[kernels/] --> RIGID
     KERN --> SLIDE
@@ -26,6 +32,8 @@ flowchart TD
     NATIVE --> JOINT
     NATIVE --> FLUID
     NATIVE --> GRP
+    CHAN --> OUT["listener pressure<br/>n_mics × n_samples"]
+    DISP_OLD --> OUT
     RIGID --> OUT["listener pressure<br/>n_mics × n_samples"]
     SLIDE --> OUT
     JOINT --> OUT
@@ -51,11 +59,15 @@ flowchart TD
 | File group | Owns |
 |---|---|
 | `renderer.py` | `PBRPhysicalRenderer`: construction, native ABI binding, validation, scalar/spatial dispatch and listener-frame output. |
+| `coordinates.py` | Acoustic-frame identity detection and world-to-group microphone point and quaternion transforms. |
+| `listener.py` | Listener validation, native gain retargeting and sample-aligned listener contexts. |
+| `spatial.py` | Ordered channel dispatch, the one-time world-event observation view, per-observation source-plan lifetime, direct group-space source propagation and geometry-corrected listener credit. |
+| `prepared.py`, `group_prepared.py` | Supported-mechanism selection, read-only source-plan lifetime, prepared authored group/timeline rendering and legacy fallback. |
 | Listener evaluation | Fixed gain retargeting for static microphones and per-sample gain tracks for moving microphones through `sdt_pbr_render_principled_impacts_quad_listener`; the export directly outputs listener pressure. |
-| `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Inside `rigid/`, `contact.py` resolves contact inputs, `slide.py` builds the slide fields and their render, `finalize.py` closes the seam, rolling share, surfaces and rail, and `pulse.py` drives the native kernel. |
+| `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Inside `rigid/`, `contact.py` resolves contact inputs, `slide.py` builds the slide fields and their render, `finalize.py` closes the seam, rolling share, surfaces and rail, `modal.py` owns the pure Python modal fallback, `pulse.py` drives native pulse preparation and additive bank calls, `prepared.py` owns reusable primary/landing/rail plans, and `radiation.py` owns listener-independent direct source fragments. |
 | `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
 | `assembly.py` | The authored `assembly_impact` entry: the single-group case of the group renderer, one object with no sustained contact. |
-| `group.py` | The `group_impact` entry point for authored N-object timelines: validates group identities, required measured preload coverage for sustained contacts and posed contacts at the render boundary, renders each interval group's complete clip with one native call, routes boundary events to the new interval, sums old and new group clips, and evaluates direct radiation once for the clip. |
+| `group.py` | The `group_impact` entry point for authored N-object timelines: validates group identities, required measured preload coverage for sustained contacts and posed contacts at the render boundary, prepares shared contact pulses once, renders each interval group's bank additively in plan order, routes boundary events to the new interval, sums old and new group clips, and evaluates direct radiation once for the clip. |
 | `kernels/` | Modal, patch, friction, fluid, grain and deformation radiation kernels. |
 | `geometry.py`, `geometry_parts.py` | Contact geometry for the authored group path comes from endpoint ports and event data; existing telemetry mechanisms retain their declared geometry handling. |
 | `container_contact.py` | The rigid contact a body makes with its container, rendered for the liquid and grain voices that cannot own it. |
@@ -67,7 +79,10 @@ flowchart TD
 
 - `render_spatial_48k` returns float32 listener pressure with shape `(n_mics, n_samples)` plus metadata. Microphone order is the resolved entry order. `render_mono_48k` remains the legacy static one-microphone path.
 - Microphone pressure is calculated directly. Resolved modal surfaces recompute complex Rayleigh gains at each microphone pose, including per-sample retargeting for motion. Direct and compact sources use source strength, instantaneous source-to-microphone \(1/r\) amplitude and \(r/c_0\) delay. No one-metre or reference waveform is scaled, delayed or converted into listener audio.
-- Any active listener uses `sdt_pbr_render_principled_impacts_quad_listener`. Static microphones pass fixed retargeted gains with stride `0`; moving microphones pass per-sample gain tracks with stride equal to the sample count. The legacy no-listener exports remain unchanged. The [listener contract](../physics/listener.md) owns the gain contract.
+- The render entry applies the observation's rigid world-to-group frame once. It creates an observation view whose world event positions are group points, while the listener boundary independently transforms microphone positions as points and composes orientations as `q_group = q_frame * q_world`. Group objects, ports, apertures and the source/anchor APIs remain in group coordinates, so spatial propagation and credit do not transform them again. Point translation never applies to vectors. An absent or identity frame preserves the existing arithmetic, and the no-listener reference keeps its independent source-domain coordinates.
+- The legacy per-channel path uses `sdt_pbr_render_principled_impacts_quad_listener`. Static microphones pass fixed retargeted gains with stride `0`; moving microphones pass per-sample gain tracks with stride equal to the sample count. Prepared plans use `sdt_pbr_render_principled_bank_from_pulses` with the same gain layout. The legacy no-listener exports remain unchanged. The [listener contract](../physics/listener.md) owns the gain contract.
+- A supported spatial observation prepares one source-domain plan for its independent reference and every microphone. Rigid primary, rail and landing plans keep separate pulse tables; each authored timeline interval likewise keeps its own table. Modal banks, pulse/derivative tables and direct source fragments are read-only and live only for that `render_spatial_48k` call. Listener gains, output audio, source-anchor registries and pressure budgets are per channel. Reference and listener outputs retain separate finalizers.
+- Prepared rendering currently covers rigid impact observations without positive slide power or sustained rail friction, plus authored assembly, group and group-timeline observations. Other mechanisms, unsupported rigid continuations and libraries without the additive bank export use the legacy per-channel entry. A missing additive export never changes the no-microphone legacy path.
 - Phase-free statistical sources retain the power-versus-coherence scheduler and require physical anchors. Independent random-event processes add expected power; branches linked by one stable shared-event identity stay coherent, while equal timestamps or roles do not imply sharing. A missing anchor is rejected.
 - Source-domain radiated power and pressure-budget metadata remain independent of listener audio. A spatial render performs one additional no-listener render at the conventional one-metre reference; its top-level metadata reports source-domain credited work and reference energy. Each microphone channel instead reports its own full-space-equivalent listener energy and geometry-corrected listener credit. The two domains are never compared as though they were the same quantity, and the one-metre waveform is never converted into listener audio.
 - Microphones are omnidirectional. The spatial path adds no room reverb, occlusion or absorption, no online Log-Mel change and no sounding `RobotSourceSlot`.
@@ -77,7 +92,7 @@ flowchart TD
 - The pluck sums its two radiation paths before reading them: the bank's gain plus the mount's aperture phase, read as `Re(g)` on the sine channel and `Im(g)` on the cosine channel. A stochastic slide or joint texture weights its modes by `|g|`, because a random process has no phase to carry and only its power spectrum matters. The source scheduler combines expected powers only for independent random-event processes; shared-event tracks stay coherent, and per-sample RSS is not an independence rule.
 - `mechanism_kind` selects exactly one entry point; unsupported mechanisms raise.
 - `assembly_impact` requires an authored single-object assembly and endpoint contact identities. It is the no-sustained-contact special case of the group plan with direct terms off. `group_impact` supports authored N-object groups and is the entry for multi-object contact.
-- `group_impact` renders each distinct interval group with one native call whose first bank is the group's assembled bank and whose second is the empty bank. Active-listener calls use the listener export with fixed or per-sample gains; the legacy no-listener exports and their arguments remain unchanged. Hold boundaries partition time into half-open intervals; an event on a boundary belongs to the new interval. Each group renders a complete clip, and old and new group clips are summed sample by sample so old decay tails are preserved.
+- A group plan prepares one shared pulse and derivative table through the unchanged double-empty-bank quadrature export, then performs one additive `sdt_pbr_render_principled_bank_from_pulses` call per compiled group in plan order. Each bank call reads the shared read-only pulses and adds into caller-cleared audio; fixed/per-sample listener gains follow the listener export contract. Hold boundaries partition time into half-open intervals; an event on a boundary belongs to the new interval. Each group renders a complete clip, and old and new group clips are summed sample by sample so old decay tails are preserved.
 - A strike between two members of one group drives their pair row. A strike whose ends are in different groups drives each side in its own group, and the two pressures still sum coherently because they come from the same event. Each event's collision law is derived from its endpoint materials, dimensions, `GroupObject` mass, curvature and static flag; unsupported capabilities raise instead of guessing a shape.
 - Direct radiation (volume, dipole, patch) runs once for all clip events rather than once per group, because it is a property of the contact. A silent group bank suppresses only that group's modal contribution and never suppresses its direct radiation.
 - A group is a connected component, so a member belongs to one group in an interval. Shared members such as a bench occur once in that assembly and render once; no shared-member fold is needed.

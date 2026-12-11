@@ -41,6 +41,8 @@ BUILD_ROOT = ROOT / "build"
 EXPORTS = (
     "sdt_pbr_render_principled_impacts",
     "sdt_pbr_render_principled_impacts_quad",
+    "sdt_pbr_render_principled_impacts_quad_listener",
+    "sdt_pbr_render_principled_bank_from_pulses",
     "sdt_pbr_render_fluid_stir",
     "sdt_pbr_render_lugre_friction",
 )
@@ -53,12 +55,15 @@ needs_cmake = pytest.mark.skipif(
 )
 
 
-def build(target_dir: Path, build_dir: Path, options: list[str]) -> None:
-    """Configure and build one CMake project, keeping it incremental."""
+def build(target_dir: Path, build_dir: Path, options: list[str],
+          cmake_target: str) -> None:
+    """Configure incrementally and build only the required CMake target."""
     command = ["cmake", "-S", str(target_dir), "-B", str(build_dir), *options]
     subprocess.run(command, check=True)
-    subprocess.run(["cmake", "--build", str(build_dir), "--config", "Release"],
-                   check=True)
+    subprocess.run([
+        "cmake", "--build", str(build_dir), "--target", cmake_target,
+        "--config", "Release",
+    ], check=True)
 
 
 def built_library(build_dir: Path, stem: str,
@@ -68,6 +73,21 @@ def built_library(build_dir: Path, stem: str,
     ]
     assert matches, f"{stem} was not built in {build_dir}"
     return sorted(matches)[0]
+
+
+def test_gate_build_requests_only_its_required_target(monkeypatch):
+    calls = []
+
+    def record(command, *, check):
+        assert check is True
+        calls.append(command)
+
+    monkeypatch.setattr(subprocess, "run", record)
+    build(STUB_DIR, Path("build") / "gate", [], "sdt_stub")
+    assert calls[1] == [
+        "cmake", "--build", str(Path("build") / "gate"),
+        "--target", "sdt_stub", "--config", "Release",
+    ]
 
 
 def test_cmake_sources_match_the_native_directory():
@@ -83,7 +103,7 @@ def test_cmake_sources_match_the_native_directory():
 def bridge_library() -> Path:
     """The SDT bridge, built against the stub SDK."""
     stub_dir = BUILD_ROOT / "sdt-stub"
-    build(STUB_DIR, stub_dir, [])
+    build(STUB_DIR, stub_dir, [], "sdt_stub")
     stub = built_library(stub_dir, "sdt_stub", ARCHIVE_SUFFIXES)
     bridge_dir = BUILD_ROOT / "native-sdt-gate"
     build(
@@ -94,6 +114,7 @@ def bridge_library() -> Path:
             f"-DPBR_SDT_INCLUDE_DIRS={STUB_DIR / 'include'}",
             f"-DPBR_SDT_LIBRARIES={stub}",
         ],
+        "pbr_sdt",
     )
     return built_library(bridge_dir, "pbr_sdt")
 
@@ -172,6 +193,9 @@ def test_debug_impact_kernel_renders_without_sdt():
     build_dir = BUILD_ROOT / "native-debug"
     assert build_native.main(["--build-dir", str(build_dir), "--config", "Debug"]) == 0
     renderer = PBRPhysicalRenderer(fixture_library(), built_library(build_dir, "pbr_principled"))
+    assert hasattr(renderer.sdt_so, "sdt_pbr_render_principled_bank_from_pulses")
+    assert hasattr(renderer.sdt_so,
+                   "sdt_pbr_render_principled_impacts_quad_listener")
     mono, _ = renderer.render_mono_48k(observation("wood"))
     assert np.isfinite(mono).all()
     assert np.max(np.abs(mono)) > 1.0e-3

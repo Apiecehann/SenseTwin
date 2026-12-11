@@ -24,12 +24,15 @@ set(PBR_SDT_SOURCES
   sdt_friction.cpp
 )
 
-# Keep MSVC Debug runtime checks compatible with the selected optimization level.
+# Keep MSVC Debug runtime checks compatible with the optimization level.
 function(pbr_optimize target)
   if(MSVC)
-    target_compile_options(${target} PRIVATE $<$<NOT:$<CONFIG:Debug>>:/O2> /W3 /EHsc)
+    target_compile_options(${target} PRIVATE
+      $<$<NOT:$<CONFIG:Debug>>:/O2> /W3 /EHsc /fp:strict)
   else()
-    target_compile_options(${target} PRIVATE $<$<CONFIG:Debug>:-O0;-g>$<$<NOT:$<CONFIG:Debug>>:-O3> -Wall)
+    target_compile_options(${target} PRIVATE
+      $<$<CONFIG:Debug>:-O0;-g>
+      $<$<NOT:$<CONFIG:Debug>>:-O3> -Wall -ffp-contract=off)
     target_link_libraries(${target} PRIVATE m)
   endif()
 endfunction()

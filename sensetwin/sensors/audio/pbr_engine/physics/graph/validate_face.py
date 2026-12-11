@@ -35,6 +35,49 @@ def _validate_group_face(element: ElementSpec) -> None:
     if element.group_face_normal is not None:
         _require(is_unit_vector(element.group_face_normal), element,
                  "group_face_normal must be a non-zero unit vector")
+    _validate_group_rotation(element)
+
+
+def _validate_group_rotation(element: ElementSpec) -> None:
+    value = element.group_face_rotation
+    if value is None:
+        return
+    _require(_rotation_shape(value), element,
+             "group_face_rotation must be a 3x3 matrix")
+    _require(_orthonormal(value), element,
+             "group_face_rotation must be orthonormal")
+    _require(element.group_face_position is not None, element,
+             "group_face_rotation needs group_face_position")
+    _require(_determinant(value) > 0.0, element,
+             "group_face_rotation must preserve orientation")
+
+
+def _rotation_shape(value) -> bool:
+    try:
+        return (len(value) == 3
+                and all(len(row) == 3 for row in value)
+                and all(is_vector(row) for row in value))
+    except (TypeError, ValueError):
+        return False
+
+
+def _orthonormal(value) -> bool:
+    return all(
+        _unit_dot(value[i], value[j], i == j)
+        for i in range(3) for j in range(3)
+    )
+
+
+def _unit_dot(first, second, same: bool) -> bool:
+    wanted = 1.0 if same else 0.0
+    dot = sum(float(first[k]) * float(second[k]) for k in range(3))
+    return abs(dot - wanted) <= 1.0e-9
+
+
+def _determinant(value) -> float:
+    rows = tuple(tuple(float(item) for item in row) for row in value)
+    (a, b, c), (d, e, f), (g, h, i) = rows
+    return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
 
 
 def _validate_optional_vector(element: ElementSpec, name: str) -> None:

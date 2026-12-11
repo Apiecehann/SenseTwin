@@ -7,8 +7,12 @@ import math
 
 import numpy as np
 
+from ..core.acoustic_frame import AcousticFrame
 from ..core.constants import C_AIR, SR
 from ..core.microphone import MicrophoneFrame, MicrophonePose, MicrophoneSpec
+from .coordinates import (
+    group_positions, group_quaternions, nonidentity_frame,
+)
 
 active_listener: ContextVar["ListenerContext | None"] = ContextVar(
     "active_listener", default=None)
@@ -50,9 +54,11 @@ class ListenerTrack:
         return any(context.moving for context in self.contexts)
 
 
-def build_listener_track(specs, frames, n_samples: int,
-                         duration_s: float) -> ListenerTrack:
-    """Validate complete coverage and interpolate every declared microphone."""
+def build_listener_track(specs, frames, n_samples: int, duration_s: float,
+                         acoustic_frame: AcousticFrame | None = None
+                         ) -> ListenerTrack:
+    """Validate and interpolate microphones in acoustic group coordinates."""
+    frame = nonidentity_frame(acoustic_frame)
     microphones = _specs(specs)
     if not microphones:
         if tuple(frames):
@@ -61,7 +67,7 @@ def build_listener_track(specs, frames, n_samples: int,
     samples = _sample_count(n_samples, duration_s)
     keyframes = _frames(frames, len(microphones), duration_s)
     contexts = tuple(
-        _context(spec, index, keyframes, samples, duration_s)
+        _context(spec, index, keyframes, samples, duration_s, frame)
         for index, spec in enumerate(microphones)
     )
     return ListenerTrack(contexts)
@@ -175,11 +181,14 @@ def _validate_quaternion(quaternion):
         raise ValueError("microphone quaternions must have unit norm")
 
 
-def _context(spec, index, frames, n_samples: int, duration_s: float):
+def _context(spec, index, frames, n_samples: int, duration_s: float,
+             acoustic_frame):
     times = np.array([frame.time_s for frame in frames])
     positions = np.array([frame.poses[index].position for frame in frames])
+    positions = group_positions(positions, acoustic_frame)
     quaternions = np.array([
         frame.poses[index].quaternion_xyzw for frame in frames])
+    quaternions = group_quaternions(quaternions, acoustic_frame)
     _check_subsonic(positions, times)
     samples = np.arange(n_samples) / SR
     sampled_positions = _interpolate_positions(samples, times, positions)

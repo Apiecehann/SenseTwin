@@ -1,4 +1,4 @@
-// Runtime support for the optional SDT-backed voices: the process-global
+// Runtime support for the optional SDT-backed voices: the per-image
 // sample-rate session, RAII owners for the SDT heap types and the mapping from
 // physical modal parameters to SDT resonator settings.
 #pragma once
@@ -21,8 +21,8 @@ namespace pbr {
 PBR_ABI void sdt_bench_seed(uint64_t seed);
 
 // SDT keeps the sample rate and its generator state in process globals, so
-// every SDT-backed entry point holds one session for the whole render and
-// concurrent renders serialise here.
+// every SDT-backed entry point in this pbr_sdt image holds one session for the
+// whole render. The mutex does not cover other images or direct SDT calls.
 class SdtSession {
 public:
     explicit SdtSession(double sample_rate);

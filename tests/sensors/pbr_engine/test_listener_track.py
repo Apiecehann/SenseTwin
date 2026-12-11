@@ -6,6 +6,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from retarded_reference import bisection_distance, clamped_position
+from sensetwin.sensors.audio.pbr_engine.core.acoustic_frame import AcousticFrame
 from sensetwin.sensors.audio.pbr_engine.core.constants import C_AIR, SR
 from sensetwin.sensors.audio.pbr_engine.core.microphone import (
     MicrophoneFrame, MicrophonePose, MicrophoneSpec,
@@ -24,13 +26,14 @@ def _pose(x=0.0, quaternion=(0.0, 0.0, 0.0, 1.0)):
     return MicrophonePose((x, 0.0, 0.0), quaternion)
 
 
-def _track(poses, duration=0.001):
+def _track(poses, duration=0.001, frame=None):
     n = round(duration * SR)
     spec = MicrophoneSpec("mic")
     frames = tuple(MicrophoneFrame(index * duration / (len(poses) - 1),
                                    (pose,))
                    for index, pose in enumerate(poses))
-    return build_listener_track((spec,), frames, n, duration).contexts[0]
+    return build_listener_track(
+        (spec,), frames, n, duration, acoustic_frame=frame).contexts[0]
 
 
 def test_track_interpolates_position_and_shortest_path_slerp():
@@ -50,6 +53,27 @@ def test_static_track_keeps_scalar_listener_semantics():
     context = _track([_pose(3.0), _pose(3.0)])
     assert not context.moving
     np.testing.assert_array_equal(context.positions[:, 0], 3.0)
+
+
+def test_frame_transforms_microphone_position_and_orientation():
+    half = 2 ** -0.5
+    frame = AcousticFrame((1, 1, 1), ((0, -1, 0), (1, 0, 0), (0, 0, 1)))
+    pose = MicrophonePose((1, 2, 3), (0, 0, half, half))
+    context = _track([pose, pose], frame=frame)
+    assert not context.moving
+    np.testing.assert_allclose(context.positions[0], (-1, 0, 2), atol=1e-14)
+    expected = (0, 0, 1, 0)
+    np.testing.assert_allclose(context.quaternions[0], expected, atol=1e-14)
+
+
+def test_identity_frame_preserves_listener_arithmetic_bitwise():
+    poses = [_pose(1.0, (0, 0, 2 ** -0.5, 2 ** -0.5)), _pose(1.001)]
+    plain = _track(poses)
+    identity = _track(poses, frame=AcousticFrame())
+    np.testing.assert_array_equal(plain.positions.view(np.uint64),
+                                  identity.positions.view(np.uint64))
+    np.testing.assert_array_equal(plain.quaternions.view(np.uint64),
+                                  identity.quaternions.view(np.uint64))
 
 
 def test_duplicate_specs_and_unaligned_frames_are_rejected():
@@ -159,12 +183,13 @@ def test_moving_source_uses_retarded_emission_geometry():
         delayed = 100.0 + distance*SR/C_AIR
         arrival = round(delayed)
         assert np.argmax(np.abs(pressure)) == arrival
-        emission = float(arrival)
-        for _ in range(20):
-            origin = np.interp(emission, np.arange(n), source_position[:, 0])
-            emission = arrival - abs(1.0 - origin)*SR/C_AIR
-        origin = np.interp(emission, np.arange(n), source_position[:, 0])
-        expected = (1.0 - (emission - 100.0)) / abs(1.0 - origin)
+        distance = bisection_distance(
+            lambda value: clamped_position(source_position, value, SR),
+            lambda _value: np.array([1.0, 0.0, 0.0]),
+            arrival / SR, 101.0)
+        retarded = arrival - distance * SR / C_AIR
+        expected = np.interp(
+            retarded, np.arange(n), strength, left=0.0, right=0.0) / distance
         assert pressure[arrival] == pytest.approx(expected)
         scale = listener_distance_scale(n)
         current_distance = abs(1.0 - source_position[2400, 0])

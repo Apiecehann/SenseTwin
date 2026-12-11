@@ -296,8 +296,10 @@ def test_import_breadth_budget():
         # scene-to-row bridge the compiler pairs records through. Spatial
         # listeners add the render listener API, its microphone contract and
         # the shared direct-propagation helpers. Explicit reference/absolute
-        # phase adds one shared radiation-kernel module.
-        "render.soft": 68,
+        # phase adds one shared radiation-kernel module. The approved acoustic
+        # frame contract and world-to-group coordinate transforms add
+        # core.acoustic_frame and render.coordinates to this top-level closure.
+        "render.soft": 70,
         "extraction.granular.solver": 40,
         # The plan orchestrator reaches contact law, radiation and assembly
         # steps. The one-assumption migration adds the face value, aperture

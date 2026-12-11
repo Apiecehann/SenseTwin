@@ -57,6 +57,7 @@ from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
 from sensetwin.sensors.audio.pbr_engine.render.renderer import (
     PBRPhysicalRenderer,
+    _mechanism_dispatch,
 )
 from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.presets import MATERIAL_PRESETS, PBRAcousticLibrary
@@ -190,10 +191,22 @@ def test_engine_source_has_no_scene_identity_branches():
 def test_render_dispatch_routes_to_rigid_contact():
     cls = PBRPhysicalRenderer
     tree = ast.parse(textwrap.dedent(inspect.getsource(cls.render_mono_48k)))
-    dispatch = next(d for d in ast.walk(tree) if isinstance(d, ast.Dict)
-                    and any(getattr(key, "value", "") == "elastic_bounce" for key in d.keys))
-    routes = {key.value: val.attr for key, val in zip(dispatch.keys, dispatch.values)}
-    assert {routes[x[0]] for x in MECHANISMS.values()} == {"_render_principled_rigid_contact"}
+    assert any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "_mechanism_dispatch"
+        for node in ast.walk(tree)
+    )
+    dispatch_tree = ast.parse(
+        textwrap.dedent(inspect.getsource(_mechanism_dispatch)))
+    dispatch = next(d for d in ast.walk(dispatch_tree)
+                    if isinstance(d, ast.Dict)
+                    and any(getattr(key, "value", "") == "elastic_bounce"
+                            for key in d.keys))
+    routes = {key.value: val.attr for key, val in zip(dispatch.keys,
+                                                     dispatch.values)}
+    assert {routes[x[0]] for x in MECHANISMS.values()} == {
+        "_render_principled_rigid_contact"}
 
 
 def test_rigid_stages_apply_mic_gain_once():
@@ -245,6 +258,7 @@ def test_native_abi_surface_is_complete():
     assert sorted(re.findall(r"PBR_ABI int (sdt_pbr_render_\w+)\(", native)) == [
         "sdt_pbr_render_fluid_stir",
         "sdt_pbr_render_lugre_friction",
+        "sdt_pbr_render_principled_bank_from_pulses",
         "sdt_pbr_render_principled_impacts",
         "sdt_pbr_render_principled_impacts_quad",
         "sdt_pbr_render_principled_impacts_quad_listener",

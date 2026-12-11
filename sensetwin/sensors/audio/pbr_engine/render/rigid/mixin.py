@@ -7,7 +7,7 @@ from ...core.observation import CausalSceneObservation
 from ..constants import _CAPTIVE_RELAXATION_S
 from ...physics.loaded.kernels import _reconstruct_residual_pulse
 from scipy.signal import butter
-from scipy.signal import lfilter, sosfilt
+from scipy.signal import sosfilt
 
 from dataclasses import dataclass
 from typing import Any
@@ -86,74 +86,11 @@ class RigidMixin(RigidPulseMixin):
         audio[start:start+count] += contribution[:count]
 
     def _radiate_contacts(self, audio, plan, pulses, derivatives, pair_seed):
-        # Retarded acceleration of an equivalent volume source. A sphere's
-        # slice-area density integrates to 3u^2-2u^3 over transit fraction u.
-        # Integrate each sample bin exactly to preserve impulse at any size.
-        width = plan.acoustic_transit_s*SR
-        u = np.minimum(np.arange(math.ceil(width)+1)/width, 1.)
-        aperture = np.diff(u*u*(3-2*u))
-        for index,(c, force, df) in enumerate(zip(plan.contacts, pulses, derivatives)):
-            start = math.floor(c.time_s*SR)
-            _register_contact_listener(c)
-            if c.measured_load and plan.punch_mass_kg <= 0.0:
-                self._driven_load(audio,start,_receiver(plan, index),
-                                  index,c,force)
-            stride = self._contact_pulse_stride(c)
-            force, df = force[:stride], df[:stride]
-            # Include the causal low-pass ring-down even for an isolated short pulse.
-            count = min(len(audio)-start, len(force)+len(aperture)-1+math.ceil(8*SR/c.cutoff_hz))
-            size = min(count, len(force))
-            direct = np.convolve(df[:size], aperture)[:count]
-            # The native derivative already carries the pulse spectrum and
-            # anti-alias filter; the body aperture supplies spatial retardation.
-            source = _contact_front_source(
-                plan, c, force, direct, size, count, start, pair_seed)
-            self._add_radiation(audio, source, c, start)
-            if c.skin_pa_per_n:
-                # The contact-radius breathing motion follows the compressive
-                # force envelope over the loading half-cycle.
-                skin = np.zeros(count)
-                skin[:size] = force[:size]*c.skin_pa_per_n
-                skin_lp = butter(2, min(.45*SR, .5/c.law.tau_c_s), fs=SR, output="sos")
-                self._add_radiation(audio, sosfilt(skin_lp, skin), c, start)
-            for pressure,low,high in c.panel_fronts:
-                high = min(high,.45*SR)
-                if low < high:
-                    length = min(len(audio)-start, len(force)+math.ceil(8*SR/(2*math.pi*low)))
-                    drive = np.zeros(length)
-                    drive[:min(length,len(force))] = force[:length]
-                    band = butter(1,[low,high],btype="bandpass",fs=SR,output="sos")
-                    self._add_radiation(
-                        audio, pressure*sosfilt(band, drive), c, start)
-            for port_index, port in enumerate(c.volume_radiators):
-                # H(s) = s^2/(s^2+2*gamma*s+omega0^2). A full compression-
-                # release cycle displaces zero net air; the force itself has DC.
-                gamma = math.log(1000)/port.rt60_s
-                omega0_sq = (2*math.pi*port.frequency_hz)**2+gamma**2
-                k = 2*SR
-                den = [k*k+2*gamma*k+omega0_sq, 2*(omega0_sq-k*k), k*k-2*gamma*k+omega0_sq]
-                num = np.array([1., -2., 1.])*k*k*port.pressure_per_n
-                length = min(len(audio)-start, len(force)+math.ceil(2*port.rt60_s*SR))
-                padded_force = np.zeros(length)
-                padded_force[:min(length, len(force))] = force[:length]
-                pressure = lfilter(num, den, padded_force)
-                # Add the missing coherence time in quadrature with the
-                # contact pulse width. Long pulses already resolve the face.
-                spread_sq = 1/port.coherent_bandwidth_hz**2 - 1/c.cutoff_hz**2
-                if spread_sq > (2/SR)**2:
-                    aperture_lp = butter(2, 1/math.sqrt(spread_sq), fs=SR, output="sos")
-                    pressure = sosfilt(aperture_lp, pressure)
-                if port.vent_time_s:
-                    release = -math.expm1(-1/(SR*port.vent_time_s))
-                    pressure = lfilter([release], [1., release-1.], pressure)
-                    if port.puff_pa_per_n:
-                        scattered = self._porous_breath(
-                            pressure,
-                            port.breath_band_hz,
-                            (pair_seed, start, port_index),
-                        )
-                        pressure += scattered*(port.puff_pa_per_n/port.pressure_per_n)
-                self._add_radiation(audio, pressure, c, start)
+        from .radiation import build_radiation_events
+
+        events = build_radiation_events(
+            self, plan, pulses, derivatives, len(audio), pair_seed)
+        _apply_radiation_events(self, audio, plan, events)
         if plan.enclosure_work_j:
             self._bound_enclosure_pressure(audio, plan)
 
@@ -193,6 +130,24 @@ class RigidMixin(RigidPulseMixin):
                 if pressure**2 > available:
                     segment[j] = math.copysign(math.sqrt(available), pressure)
                 balance -= segment[j]**2
+
+
+def _apply_radiation_events(renderer, audio, plan, events) -> None:
+    """Add prepared sources in their original contact and radiation order."""
+    for event in events:
+        _apply_radiation_event(renderer, audio, plan, event)
+
+
+def _apply_radiation_event(renderer, audio, plan, event) -> None:
+    contact = event.contact
+    start = math.floor(contact.time_s * SR)
+    _register_contact_listener(contact)
+    if contact.measured_load and plan.punch_mass_kg <= 0.0:
+        renderer._driven_load(
+            audio, start, _receiver(plan, event.event_index),
+            event.event_index, contact, event.force)
+    for source in event.sources:
+        renderer._add_radiation(audio, source, contact, start)
 
 
 def _mode_listener_gain(track, bank, event_index, mode_index, start, tail,

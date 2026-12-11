@@ -82,15 +82,22 @@ class FrameAperture:
         self.members = beams(spec.dims_m)
         self.corner_points = np.asarray(corners(spec.dims_m))
         points, weights, owners, coordinates, normals = _surface_grid(spec)
+        self._shape_rows = np.asarray([
+            self._shape(index, owners, coordinates, normals, points)
+            for index in range(size)
+        ])
+        self._shape_rows.setflags(write=False)
         self.surface = SurfaceAperture(
             points, weights, [(AUDIO_BAND_HZ, 1.0)] * size,
-            lambda index, _: self._shape(index, owners, coordinates, normals),
+            lambda index, _: self._shape_rows[index],
             receiver=(0.0, 0.0, 1.0),
         )
 
-    def _shape(self, index, owners, coordinates, normals):
+    def _shape(self, index, owners, coordinates, normals, points=None):
         if self.rigid:
-            fields = rigid_field(self.surface.points, self.scale)
+            if points is None:
+                points = self.surface.points
+            fields = rigid_field(points, self.scale)
             return np.einsum("na,na->n", fields[:, :, index], normals)
         return self._elastic_shape(index, owners, coordinates, normals)
 

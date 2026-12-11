@@ -25,7 +25,6 @@ from .assembly_radiation import _redirect
 from .element_plate import _line_points, _ring_points
 from .inertia import mass_inertia
 from .model import ComponentModel
-from .pose import face_group_normal, face_group_position
 
 RIGID_LABELS = ("plate_heave", "plate_tilt_x", "plate_tilt_y")
 TILT_MASS_SHARE = 3.0
@@ -148,8 +147,8 @@ def with_rigid_body(spec, base: ComponentModel, dims, mass: float,
     }
     stiffness = np.zeros((count + 3, count + 3))
     stiffness[3:, 3:] = base.K
-    position = face_group_position(spec)
-    normal = face_group_normal(spec)
+    position = spec.face_position
+    normal = spec.face_normal
     return ComponentModel(
         element_id=base.element_id,
         kind=base.kind,

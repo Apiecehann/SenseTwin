@@ -1,0 +1,75 @@
+"""Per-observation source plans shared by reference and listener renders."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+
+_RIGID_MECHANISMS = frozenset({
+    "curved_track_roll", "solid_block_slide_impact",
+    "hollow_vessel_nesting", "elastic_bounce", "open_vessel_chime",
+    "hollow_box_lid_tap", "solid_sphere_roll_collide",
+    "heavy_disc_precession", "planar_guided_slide",
+})
+_GROUP_MECHANISMS = frozenset({"assembly_impact", "group_impact"})
+
+
+@dataclass
+class SourceRenderPlan:
+    """One observation's read-only source state and private output buffers."""
+
+    renderer: Any
+    obs: Any
+    prepared: Any
+
+    def render(self) -> tuple[np.ndarray, dict]:
+        """Render the reference or active listener into fresh output arrays."""
+        return self.prepared.render(self.renderer, self.obs)
+
+    def close(self) -> None:
+        """Release compiled source state at the observation boundary."""
+        self.prepared = None
+
+
+def prepare_source_plan(renderer, obs) -> SourceRenderPlan | None:
+    """Prepare supported mechanisms once, or select the legacy entry point."""
+    if not _eligible(renderer, obs):
+        return None
+    prepared = _prepare_supported(renderer, obs)
+    if prepared is None:
+        return None
+    return SourceRenderPlan(renderer, obs, prepared)
+
+
+def _eligible(renderer, obs) -> bool:
+    if getattr(obs, "verified_non_contact", False):
+        return False
+    if not hasattr(obs, "mechanism_kind"):
+        return False
+    native = getattr(renderer, "sdt_so", None)
+    return hasattr(native, "sdt_pbr_render_principled_bank_from_pulses")
+
+
+def _prepare_supported(renderer, obs):
+    if obs.mechanism_kind in _RIGID_MECHANISMS:
+        from .rigid.prepared import prepare_rigid_source
+        return prepare_rigid_source(renderer, obs)
+    if obs.mechanism_kind in _GROUP_MECHANISMS:
+        from .group_prepared import prepare_group_source
+        return prepare_group_source(renderer, obs)
+    return None
+
+
+def readonly(*arrays: np.ndarray) -> None:
+    """Protect shared source arrays without replacing their storage."""
+    for array in arrays:
+        if isinstance(array, np.ndarray):
+            array.setflags(write=False)
+
+
+def readonly_bank(bank) -> None:
+    """Freeze every numeric array owned by a cached modal bank."""
+    for name in ("frequency_hz", "rt60_s", "mass_kg", "radiation_gain",
+                 "per_event_pickup_gains", "loss_eta", "plate_wavenumbers"):
+        readonly(getattr(bank, name, None))

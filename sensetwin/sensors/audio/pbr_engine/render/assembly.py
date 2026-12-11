@@ -109,6 +109,7 @@ def _impact_event(event, mass_kg: float) -> ImpactEvent:
         contact_kd=event.contact_kd,
         measured_load=event.measured_load,
         load_intervals=event.load_intervals,
+        position_m=event.position_m,
     )
 
 

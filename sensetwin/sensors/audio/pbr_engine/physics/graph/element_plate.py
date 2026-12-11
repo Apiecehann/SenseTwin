@@ -13,7 +13,6 @@ from ..faces import ON_AXIS, aperture as face_aperture
 from ..faces import panel
 from ..modal.plate import (
     _plate_area_mean,
-    _plate_f,
     _plate_is_clamped,
     _plate_modal_mass,
     _plate_phi,
@@ -165,17 +164,10 @@ def _back(spec: ElementSpec, geom: BodyGeometrySpec) -> BackSide | None:
 
 def _radiating_faces(spec: ElementSpec, geom, rows):
     """The plate's shared face and the face of every bending mode."""
-    from .pose import (
-        face_group_normal,
-        face_group_position,
-        face_group_receiver,
-    )
-
     boundary = "clamped" if _plate_is_clamped(geom) else "supported"
-    receiver = face_group_receiver(spec) or ON_AXIS
+    receiver = spec.face_receiver or ON_AXIS
     back = _back(spec, geom)
-    pose = {"position": face_group_position(spec),
-            "normal": face_group_normal(spec)}
+    pose = {"position": spec.face_position, "normal": spec.face_normal}
     shared = panel(geom.dims_m, (), boundary, receiver=receiver, back=back,
                    **pose)
     faces = tuple(

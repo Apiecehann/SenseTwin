@@ -9,9 +9,7 @@ import warp as wp
 
 from sensetwin.sim.upstream import resolve_symbol
 from . import newton_contact_snapshot_kernels as snapshot_kernels
-
 Point = tuple[float, float, float]
-
 @dataclass(frozen=True)
 class ControlContactSample:
     """One instantaneous solved contact with its pre-substep association."""
@@ -26,7 +24,6 @@ class ControlContactSample:
     normal_a_to_b: Point
     force_on_body0_world_n: Point
     torque_on_body0_contact_nm: Point
-
 @dataclass(frozen=True)
 class ControlBodyPose:
     """One body pose associated with either contact or event evidence."""
@@ -34,7 +31,6 @@ class ControlBodyPose:
     body_id: int
     position_world_m: Point
     quaternion_world_xyzw: tuple[float, float, float, float]
-
 @dataclass(frozen=True)
 class ControlContactBatch:
     """An immutable CPU drain plus separate control-end event poses."""
@@ -50,17 +46,10 @@ class ControlContactBatch:
     shape_body: tuple[int, ...]
     shape_world: tuple[int, ...]
     body_world: tuple[int, ...]
-_CONTACT_SPECS = (
-    ("world", wp.int32, 0), ("shape0", wp.int32, -1),
-    ("shape1", wp.int32, -1), ("body0", wp.int32, -1),
-    ("body1", wp.int32, -1), ("point0", wp.vec3, 0.0),
-    ("point1", wp.vec3, 0.0), ("midpoint", wp.vec3, 0.0),
-    ("normal", wp.vec3, 0.0), ("force", wp.vec3, 0.0), ("torque", wp.vec3, 0.0),
-)
-_CONTACT_FIELDS = tuple(name for name, _dtype, _fill in _CONTACT_SPECS)
+_CONTACT_SPECS = snapshot_kernels.CONTACT_SPECS
+_CONTACT_FIELDS = snapshot_kernels.CONTACT_FIELDS
 class LatestContactRecorder:
     """Keep only the latest solved substep until the next CPU drain."""
-
     def __init__(self, manager=None, event=None):
         self._manager = manager or resolve_symbol("NewtonManager")[0]
         existing = getattr(self._manager, "automatic_contact_recorder", None)
@@ -89,9 +78,10 @@ class LatestContactRecorder:
         if not isinstance(contact_max, int) or contact_max <= 0:
             raise ValueError("contact_max must be a positive integer")
         self.ready = False
-        self.device = model.device
+        self.device = wp.get_device(model.device)
         self.capacity = contact_max
         self._bind_identity(model)
+        snapshot_kernels.close_staging(getattr(self, "_staging", None))
         self._allocate(model.body_count)
         from newton import Contacts
         self.solved = Contacts(
@@ -100,7 +90,6 @@ class LatestContactRecorder:
         )
         self.ready = True
         wp.load_module(module=snapshot_kernels.__name__, device=self.device)
-
     def _bind_identity(self, model):
         if (model.shape_body is None or model.shape_world is None
                 or model.body_world is None):
@@ -110,7 +99,9 @@ class LatestContactRecorder:
         self.shape_body = model.shape_body
         self.shape_world = model.shape_world
         self.body_world = model.body_world
-
+        self._shape_body_cpu = tuple(map(int, _cpu(self.shape_body)))
+        self._shape_world_cpu = tuple(map(int, _cpu(self.shape_world)))
+        self._body_world_cpu = tuple(map(int, _cpu(self.body_world)))
     def _allocate(self, body_count: int):
         self.count = wp.zeros(1, dtype=wp.int32, device=self.device)
         self.capture_sequence = wp.zeros(1, dtype=wp.int32, device=self.device)
@@ -120,6 +111,11 @@ class LatestContactRecorder:
             name: wp.full(self.capacity, fill, dtype=dtype, device=self.device)
             for name, dtype, fill in _CONTACT_SPECS
         }
+        self._staging = (
+            snapshot_kernels.PinnedContactStaging(
+                self.device, self.capacity, body_count)
+            if self.device.is_cuda else None
+        )
         self.sample_index = 0
         self._pre_step_source = None
         self._pre_step_state = None
@@ -131,7 +127,6 @@ class LatestContactRecorder:
         self._pre_step_source = state_pre.body_q
         self._pre_step_state = copy.copy(state_pre)
         self._pre_step_state.body_q = self.contact_body_q
-
     def capture(self, contacts, state_pre, dt):
         """Refresh the device snapshot after one solved solver substep."""
         if not self.ready:
@@ -140,13 +135,9 @@ class LatestContactRecorder:
         if state_pre.body_q is not self.contact_body_q:
             wp.copy(self.contact_body_q, state_pre.body_q)
         self._launch(contacts)
-
     def _launch(self, contacts):
-        wp.launch(
-            snapshot_kernels.advance_capture_sequence,
-            dim=1, inputs=[self.capture_sequence], device=self.device,
-        )
         inputs = [
+            self.capture_sequence,
             contacts.rigid_contact_count, contacts.rigid_contact_shape0,
             contacts.rigid_contact_shape1, contacts.rigid_contact_point0,
             contacts.rigid_contact_point1, contacts.rigid_contact_normal,
@@ -164,6 +155,7 @@ class LatestContactRecorder:
         if not self.ready:
             raise RuntimeError("contact snapshot recorder is not ready")
         _checked_clock(time_s, duration_s)
+        snapshot_kernels.check_drain_capture(self.device)
         count, sequence, poses, event_q, arrays = self._read_buffers(
             self._manager)
         if count > self.capacity:
@@ -176,18 +168,27 @@ class LatestContactRecorder:
             samples, sequence, poses, event_q, time_s, duration_s)
         self.sample_index += 1
         return batch
-
     def _read_buffers(self, manager):
         state = manager.get_state_0()
         if state is None:
             raise RuntimeError("contact snapshot needs control-end body poses")
+        if self._staging is not None:
+            views = self._staging.drain(
+                self.count, self._arrays, self.capture_sequence,
+                self.contact_body_q, state.body_q, wp.get_stream(self.device),
+            )
+            return (
+                int(views["count"][0]), int(views["sequence"][0]),
+                views["contact_q"], views["event_q"],
+                {name: views[name] for name in _CONTACT_FIELDS},
+            )
         return (
             int(_cpu(self.count)[0]), int(_cpu(self.capture_sequence)[0]),
             _cpu(self.contact_body_q), _cpu(state.body_q),
             {name: _cpu(array) for name, array in self._arrays.items()},
         )
     def _batch(self, samples, sequence, contact_q, event_q, time_s, duration_s):
-        body_world = _cpu(self.body_world)
+        body_world = self._body_world_cpu
         body_ids = _contact_body_ids(samples)
         contact_poses = tuple(
             _pose(contact_q, body, body_world) for body in body_ids)
@@ -196,9 +197,8 @@ class LatestContactRecorder:
         return ControlContactBatch(
             self.sample_index, sequence, float(time_s), float(duration_s),
             samples, contact_poses, event_poses, self.shape_labels,
-            self.body_labels, tuple(map(int, _cpu(self.shape_body))),
-            tuple(map(int, _cpu(self.shape_world))),
-            tuple(map(int, body_world)),
+            self.body_labels, self._shape_body_cpu,
+            self._shape_world_cpu, body_world,
         )
     def reset(self):
         self.count.zero_()
@@ -211,7 +211,6 @@ class LatestContactRecorder:
         self.sample_index = 0
         self._pre_step_source = None
         self._pre_step_state = None
-
     def close(self):
         if self.handle is not None:
             self.handle.deregister()
@@ -220,6 +219,8 @@ class LatestContactRecorder:
             self._manager.automatic_contact_recorder = None
         self.ready = False
         self.solved = None
+        snapshot_kernels.close_staging(self._staging)
+        self._staging = None
 def preserve_solved_contact_pre_step(state_pre):
     """Preserve solver-input poses before an in-place solve, if recording."""
     manager = resolve_symbol("NewtonManager")[0]
@@ -272,7 +273,6 @@ def _sample(arrays, index):
         tuple(map(float, arrays["force"][index])),
         tuple(map(float, arrays["torque"][index])),
     ))
-
 def _checked_sample(sample):
     vectors = tuple(value for value in vars(sample).values()
                     if isinstance(value, tuple))

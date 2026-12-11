@@ -31,4 +31,13 @@ int render_principled_impacts_impl(
     const double *listener_imag_b = nullptr,
     int listener_stride = 0, bool listener_readout = false);
 
+// Add one bank's pressure from read-only precomputed pulses. The caller clears
+// audio; this function never changes pulses or force/derivative tables.
+int render_principled_bank_from_pulses_impl(
+    const double *modes, int n_modes, const double *quad,
+    const double *listener_real, const double *listener_imag,
+    int listener_stride, const double *pickup, const double *events,
+    int n_events, const double *seating_decay, double sample_rate,
+    double *audio, const double *pulses, int pulse_stride, int n_samples);
+
 }  // namespace pbr

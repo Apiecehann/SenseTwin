@@ -117,7 +117,7 @@ flowchart LR
     META --> LIMIT
 ```
 
-The one-metre path remains available to legacy callers and regression. It supplies independent source-domain radiated-power and budget metadata, not a coefficient or waveform from which listener audio is derived. The native listener export is implemented and covered by the full regression run recorded in [regression.md](regression.md). The [microphone observation contract](core/microphone.md), [listener evaluation contract](physics/listener.md) and [render contract](render/README.md) own the detailed boundaries.
+The one-metre path remains available to legacy callers and regression. It supplies independent source-domain radiated-power and budget metadata, not a coefficient or waveform from which listener audio is derived. The native listener export is implemented; its [verification status](regression.md#verification-status) distinguishes focused coverage, the recorded acoustic-engine regression and the pending physical measurement. The [microphone observation contract](core/microphone.md), [listener evaluation contract](physics/listener.md) and [render contract](render/README.md) own the detailed boundaries.
 
 ## Contracts
 
@@ -160,7 +160,7 @@ Sustained-contact compilation requires complete Newton-derived measured preloads
 
 The spatial path is omnidirectional and free field. It adds no room reverb, occlusion or absorption and does not change the online sensor's causal `64`-bin Log-Mel algorithm or observation shape. `RobotSourceSlot` remains provenance-only and silent. Phase-free statistical sources keep their existing power-versus-coherence scheduling and require physical anchors; independent random-event processes add expected power, while tracks sharing one event remain coherent. Missing anchors are errors rather than implicit receiver placements.
 
-The later reviewed modal-inertia correction upgrades the exact-float32 legacy baseline to `golden_v10` and preserves v9 as the movement reference. The real desktop 562 Hz load-removal measurement remains pending by user decision. The direct listener export is implemented and covered by the full regression run recorded in [regression.md](regression.md).
+The later reviewed modal-inertia correction upgrades the exact-float32 legacy baseline to `golden_v10` and preserves v9 as the movement reference. The real desktop 562 Hz load-removal measurement remains pending by user decision. The direct listener export is implemented; its [verification status](regression.md#verification-status) distinguishes focused coverage, the recorded acoustic-engine regression and the pending physical measurement.
 
 ## Automatic-contact production boundary
 
@@ -183,14 +183,14 @@ Automatic mode supports rigid point/area auto mapping only; line/ring auto mappi
 
 ## Native libraries
 
-The impact kernel is the only library an impulse render needs. Its C ABI has three principled exports: the legacy real-gain impact render, the legacy quadrature impact render, and `sdt_pbr_render_principled_impacts_quad_listener` for direct listener pressure. The listener export accepts fixed complex gains with stride `0` or per-sample gain tracks with stride equal to the sample count; it adds listener readout without changing either legacy export. A renderer that also drives the liquid and friction voices opens `pbr_sdt`, which is built from the kernel sources plus the SDT voices, so Python binds every export it uses from one handle.
+The impact kernel is the only library an impulse render needs. Its C ABI has three unchanged impact exports: the legacy real-gain impact render, the legacy quadrature impact render, and `sdt_pbr_render_principled_impacts_quad_listener` for direct listener pressure. The listener export accepts fixed complex gains with stride `0` or per-sample gain tracks with stride equal to the sample count; it adds listener readout without changing either legacy export. The additive `sdt_pbr_render_principled_bank_from_pulses` export renders one bank from read-only precomputed contact pulses into caller-cleared audio; it accepts the same fixed/per-sample listener gains and never clears audio. Group rendering prepares one shared force-pulse and derivative table per observation, then makes one additive single-bank call per group in compiled-plan order. A renderer that also drives the liquid and friction voices opens `pbr_sdt`, which is built from the kernel sources plus the SDT voices, so Python binds every export it uses from one handle.
 
 ```mermaid
 flowchart TD
     subgraph KERNEL["Impact kernel sources"]
         EXPORTS[principled_exports.cpp<br/>C ABI] --> ORCH[principled_kernel.cpp<br/>plan requirements and order]
-        EXPORTS --> LEGACY_EXPORTS["legacy real-gain + quadrature exports<br/>unchanged"]
-        EXPORTS --> LISTENER_EXPORT["direct listener export<br/>fixed gains or per-sample tracks"]
+        EXPORTS --> LEGACY_EXPORTS["legacy real-gain + quadrature + listener exports<br/>unchanged"]
+        EXPORTS --> ADDITIVE["single-bank additive export<br/>read-only pulses · caller-cleared audio"]
         ORCH --> PULSE[contact_pulse.cpp<br/>contact pulse and decimation]
         ORCH --> BANK[modal_bank.cpp<br/>damped poles and radiation]
     end
@@ -214,18 +214,22 @@ flowchart TD
 
 | File group | Owns |
 |---|---|
-| `principled_exports.cpp` | The two unchanged legacy impact exports and the direct listener export; the only place the kernel is called from C. |
+| `principled_exports.cpp` | The three unchanged legacy/listener impact exports and the additive single-bank export; the only place the kernel is called from C. |
 | `principled_kernel.cpp` | The requirements a plan must satisfy and the order in which pulses and banks render. |
 | `contact_pulse.cpp` | One impact event as a band-limited force pulse and its derivative. |
 | `modal_bank.cpp` | One body's damped poles driven by the event pulse trains; the pole state and the radiation gain are native complex values. |
 | `sdt_fluid.cpp`, `sdt_friction.cpp` | The two SDT exports: argument requirements, the session and the clip buffer. |
 | `fluid_voice.cpp`, `fluid_bands.cpp` | The liquid voice's state, droplet schedule and spectral bands. |
-| `sdt_runtime.cpp` | The process-global SDT session and the RAII owners for the SDT heap types. |
+| `sdt_runtime.cpp` | The per-image SDT session and the RAII owners for the SDT heap types. |
 | `pbr_common.h`, `pbr_dsp.h` | Physical constants, requirement-list predicates and the filter primitives. |
 
-The impact kernel, including the listener export, is SDT-free and keeps no state, so any thread may render with it. The SDT bridge cannot: SDT holds the sample rate and its generator state in process globals, so every SDT-backed entry point takes one session for the whole render and concurrent renders serialise on it.
+The impact kernel, including the listener export, is SDT-free and keeps no state, so any thread may render with it. The SDT bridge cannot: SDT holds the sample rate and its generator state in process globals, so every SDT-backed entry point takes one session for the whole render. Concurrent bridge renders serialise within one loaded `pbr_sdt` DSO image; that mutex does not coordinate separately loaded images or direct SDT calls outside the bridge.
 
-`native/CMakeLists.txt` builds the kernel as `pbr_principled`, and with `PBR_BUILD_SDT_BRIDGE=ON` the bridge as `pbr_sdt`; both targets compile the kernel sources. `scripts/build_native.py` drives CMake on MSVC and gcc. The bridge links SDT sources that this repository does not ship, so `tests/sensors/pbr_engine/test_native_bridge_gate.py` builds it against the stub SDK in `tests/sensors/pbr_engine/sdt_stub/` and opens the result with the real renderer. The stub fixes the ABI the bridge expects: the gate proves that the bridge's translation units agree with each other and with Python, not that they match any particular SDT revision.
+`native/CMakeLists.txt` builds the kernel as `pbr_principled`, and with `PBR_BUILD_SDT_BRIDGE=ON` the bridge as `pbr_sdt`; both targets compile the kernel sources. `scripts/build_native.py` drives CMake on MSVC and gcc. The bridge links SDT sources that this repository does not ship, so `tests/sensors/pbr_engine/test_native_bridge_gate.py` builds it against the stub SDK in `tests/sensors/pbr_engine/sdt_stub/` and opens the result with the real renderer. The stub fixes the ABI the bridge expects: the gate proves that the bridge's translation units agree with each other and with Python, not that they match any particular SDT revision. The instrumented stub target additionally provides deterministic resonator stepping and test-only DSP/state queries. `test_sdt_friction_decay.py` uses it to verify one body-resonator DSP call per sample across loaded, separated and recontacted frames, free decay under zero contact force, continuous recontact state, prefix causality and repeat determinism. Its mutation gates reject missing and duplicated separation DSP calls. These are bridge-control-flow checks, not physical SDT parity; an independent real-SDT comparison runs only when `PBR_REAL_SDT_LIB` names an available bridge and otherwise skips.
+
+### Native optimization boundary
+
+The final P5 change retains coefficient caching only for SVF filters whose cutoff, Q and sample rate are constant within a voice. Time-varying slosh, auxiliary-slosh and cup filters still recompute their coefficients per sample. The native build keeps the scalar path with MSVC `/fp:strict` and GCC `-ffp-contract=off`; it uses neither fast-math nor `-march=native`, and retains no AVX2 runtime dispatch. Contact-buffer reserve/scratch reuse, static-listener modal-gain hoisting and AVX2 experiments did not meet the performance gate or regressed, so those changes were reverted or removed. The measured constant-filter gains and bitwise cached/uncached comparison are recorded in [regression.md](regression.md#final-native-optimization-results-2026-12-11).
 
 ## Compatibility facades
 
@@ -243,7 +247,7 @@ Outgoing: ordered 48 kHz finite float32 listener pressure clipped to normalized 
 pytest -q tests/sensors/pbr_engine/
 ```
 
-`tests/sensors/pbr_engine/test_architecture.py` enforces the dependency matrix, the absence of wildcard imports and eager domain initializers, the import-breadth budget and the 300-line file limit (one authored preset table, `material/preset/catalog.py`, is exempt because splitting it would invent a boundary the data does not have). The regression baseline and its pinned environment are documented in [regression.md](regression.md). Three fluid comparisons and the native-fluid ordering check skip when the externally distributed SDT binary is absent; the native parity tests use the kernel built by the bridge gate or by `scripts/build_native.py`. Focused direct-listener coverage lives in `test_native_listener.py` and `test_spatial_render.py`; this documentation reports no full-suite result.
+`tests/sensors/pbr_engine/test_architecture.py` enforces the dependency matrix, the absence of wildcard imports and eager domain initializers, the import-breadth budget and the 300-line file limit (one authored preset table, `material/preset/catalog.py`, is exempt because splitting it would invent a boundary the data does not have). The regression baseline and its pinned environment are documented in [regression.md](regression.md). Three fluid comparisons and the native-fluid ordering check skip when the externally distributed SDT binary is absent; the native parity tests use the kernel built by the bridge gate or by `scripts/build_native.py`. Focused direct-listener coverage lives in `test_native_listener.py` and `test_spatial_render.py`; the canonical [verification status](regression.md#verification-status) distinguishes focused coverage, the recorded acoustic-engine regression and the pending physical measurement.
 
 ## Documents
 

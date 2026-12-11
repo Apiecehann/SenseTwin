@@ -47,6 +47,24 @@ PBR_ABI int sdt_pbr_render_principled_impacts_quad(
     }
 }
 
+PBR_ABI int sdt_pbr_render_principled_bank_from_pulses(
+    const double *modes, int n_modes, const double *quad,
+    const double *listener_real, const double *listener_imag,
+    int listener_stride, const double *pickup, const double *events,
+    int n_events, const double *seating_decay, double sample_rate,
+    double *out_audio, const double *pulses, int pulse_stride, int n_samples
+) {
+    try {
+        return pbr::render_principled_bank_from_pulses_impl(
+            modes, n_modes, quad, listener_real, listener_imag,
+            listener_stride, pickup, events, n_events, seating_decay,
+            sample_rate, out_audio, pulses, pulse_stride, n_samples
+        );
+    } catch (...) {
+        return -99;
+    }
+}
+
 PBR_ABI int sdt_pbr_render_principled_impacts_quad_listener(
     const double *modes_a, int n_modes_a, const double *quad_a,
     const double *listener_real_a, const double *listener_imag_a,

@@ -17,8 +17,16 @@ def rigid_field(points, length):
     points = np.atleast_2d(points)
     fields = np.zeros((len(points), 3, 6))
     fields[:, :, :3] = np.eye(3)
-    for index, point in enumerate(points):
-        fields[index, :, 3:] = -skew(point) / length
+    fields[:, 0, 3] = -0.0
+    fields[:, 1, 4] = -0.0
+    fields[:, 2, 5] = -0.0
+    x, y, z = points.T
+    fields[:, 1, 3] = -np.asarray(z, dtype=float) / length
+    fields[:, 2, 3] = -np.asarray(-y, dtype=float) / length
+    fields[:, 0, 4] = -np.asarray(-z, dtype=float) / length
+    fields[:, 2, 4] = -np.asarray(x, dtype=float) / length
+    fields[:, 0, 5] = -np.asarray(y, dtype=float) / length
+    fields[:, 1, 5] = -np.asarray(-x, dtype=float) / length
     return fields
 
 
