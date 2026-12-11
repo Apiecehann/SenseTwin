@@ -235,10 +235,14 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
         self._automatic_contact_runtime = None
         recorder = None
         if automatic_cfg is not None:
+            from sensetwin.sim.backends.newton_contact_force import configure
             from sensetwin.sim.backends.newton_contact_snapshot import (
                 LatestContactRecorder,
             )
 
+            physics = getattr(cfg.sim, "physics", None)
+            if physics is not None:
+                cfg.sim.physics = configure(physics)
             # Register before super(): model construction fires PHYSICS_READY.
             recorder = LatestContactRecorder()
             self._automatic_contact_recorder = recorder
@@ -264,6 +268,7 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
             AutomaticContactRuntime,
         )
 
+        recorder.bind_ready()
         self._automatic_contact_runtime = AutomaticContactRuntime(cfg, recorder)
         self._automatic_contact_runtime.reset()
 

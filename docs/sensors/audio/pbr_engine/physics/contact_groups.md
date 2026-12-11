@@ -74,7 +74,7 @@ Group compilation uses measured loads directly. Internal member-member Newton pr
 
 Diagnostics report mapped and ignored shapes, unmapped or ambiguous contacts, unsupported mechanisms, candidate/sustained/released transitions, canonical-pair aggregation, manual duplicates and conflicts, telemetry replacement, missing captures, incomplete preload coverage and equilibrium residuals. A diagnostic explains a decision; it does not authorize a fallback.
 
-The authored path keeps its line and ring junction support. Those capabilities do not extend automatic mode; neither path has an analytic preload fallback. The automatic contract adds no dynamic robot reaction model, soft/VBD contact adaptation, continuous pose stream or transient-to-static conversion. Automatic acquisition and application are validated with synthetic CPU coverage; the formal desktop 562 Hz load-removal measurement and GPU runtime validation remain outside the implemented evidence.
+The authored path keeps its line and ring junction support. Those capabilities do not extend automatic mode; neither path has an analytic preload fallback. The automatic contract adds no dynamic robot reaction model, soft/VBD contact adaptation, continuous pose stream or transient-to-static conversion. Automatic acquisition and application are validated with synthetic CPU coverage and a real RTX 5070 run through production wiring, CUDA Graph capture, artifact save/load, offline mapping, measured-support/preload application and group rendering. The [GPU runtime acceptance record](../regression.md#gpu-automatic-contact-runtime-acceptance) states the scope and results. The formal desktop 562 Hz load-removal measurement remains pending.
 
 ```mermaid
 flowchart LR

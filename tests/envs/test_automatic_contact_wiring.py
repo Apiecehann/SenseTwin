@@ -27,6 +27,9 @@ class FakeRecorder:
         self.reads = []
         self.__class__.instances.append(self)
 
+    def bind_ready(self):
+        return True
+
     def read(self, manager, time_s, duration_s):
         self.reads.append((manager, time_s, duration_s))
         return SimpleNamespace(
@@ -71,6 +74,19 @@ def _patch_super(monkeypatch, events):
     monkeypatch.setattr(
         "sensetwin.sim.backends.newton_contact_snapshot.LatestContactRecorder",
         FakeRecorder)
+
+
+def test_enabled_env_installs_the_contact_capture_manager(monkeypatch):
+    configured = []
+    monkeypatch.setattr(
+        "sensetwin.sim.backends.newton_contact_force.configure",
+        lambda physics: configured.append(physics) or physics,
+    )
+    _patch_super(monkeypatch, [])
+    cfg = _cfg(True)
+    cfg.sim.physics = object()
+    _ConcreteManagerTaskEnv(cfg)
+    assert configured == [cfg.sim.physics]
 
 
 def test_disabled_env_never_constructs_recorder(monkeypatch):

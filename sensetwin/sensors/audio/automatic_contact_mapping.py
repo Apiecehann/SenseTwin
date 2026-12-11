@@ -107,6 +107,8 @@ def _sample_evidence(sample, registry, ports, frame, policy):
 
 
 def _skip_contact(sample, registry, first, second):
+    if not any(sample.force_on_body0_world_n):
+        return True
     if not _has_member(registry, first, second):
         return True
     return _blocked_contact(sample, registry, first, second)
@@ -118,11 +120,9 @@ def _blocked_contact(sample, registry, first, second):
     return any(shape in registry.ignored_shapes
                for shape in (sample.shape0, sample.shape1))
 
-
 def _has_member(registry, first, second):
     return (first in registry.body_to_member
             or second in registry.body_to_member)
-
 
 def _unresolved_endpoint(sample, registry, first, second):
     external = registry.external_shapes

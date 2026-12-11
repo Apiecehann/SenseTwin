@@ -12,7 +12,6 @@ from . import newton_contact_snapshot_kernels as snapshot_kernels
 
 Point = tuple[float, float, float]
 
-
 @dataclass(frozen=True)
 class ControlContactSample:
     """One instantaneous solved contact with its pre-substep association."""
@@ -28,7 +27,6 @@ class ControlContactSample:
     force_on_body0_world_n: Point
     torque_on_body0_contact_nm: Point
 
-
 @dataclass(frozen=True)
 class ControlBodyPose:
     """One body pose associated with either contact or event evidence."""
@@ -36,7 +34,6 @@ class ControlBodyPose:
     body_id: int
     position_world_m: Point
     quaternion_world_xyzw: tuple[float, float, float, float]
-
 
 @dataclass(frozen=True)
 class ControlContactBatch:
@@ -58,8 +55,7 @@ _CONTACT_SPECS = (
     ("shape1", wp.int32, -1), ("body0", wp.int32, -1),
     ("body1", wp.int32, -1), ("point0", wp.vec3, 0.0),
     ("point1", wp.vec3, 0.0), ("midpoint", wp.vec3, 0.0),
-    ("normal", wp.vec3, 0.0), ("force", wp.vec3, 0.0),
-    ("torque", wp.vec3, 0.0),
+    ("normal", wp.vec3, 0.0), ("force", wp.vec3, 0.0), ("torque", wp.vec3, 0.0),
 )
 _CONTACT_FIELDS = tuple(name for name, _dtype, _fill in _CONTACT_SPECS)
 class LatestContactRecorder:
@@ -76,11 +72,19 @@ class LatestContactRecorder:
         self.ready = False
         self.solved = None
         self._manager.automatic_contact_recorder = self
-
+    def bind_ready(self):
+        """Bind once Newton has allocated its solved contact buffer."""
+        if self.ready:
+            return True
+        contacts = getattr(self._manager, "_contacts", None)
+        if contacts is None:
+            return False
+        self.bind(self._manager.get_model(), contacts.rigid_contact_max)
+        return True
     def _ready(self, payload=None):
-        self.bind(self._manager.get_model(),
-                  self._manager._contacts.rigid_contact_max)
-
+        contacts = getattr(self._manager, "_contacts", None)
+        if contacts is not None:
+            self.bind(self._manager.get_model(), contacts.rigid_contact_max)
     def bind(self, model, contact_max: int):
         if not isinstance(contact_max, int) or contact_max <= 0:
             raise ValueError("contact_max must be a positive integer")
@@ -119,7 +123,6 @@ class LatestContactRecorder:
         self.sample_index = 0
         self._pre_step_source = None
         self._pre_step_state = None
-
     def preserve_pre_step(self, state_pre):
         """Keep pre-solve poses in a persistent graph-safe device buffer."""
         if not self.ready:
@@ -156,13 +159,13 @@ class LatestContactRecorder:
             dim=self.capacity, inputs=inputs, outputs=outputs,
             device=self.device,
         )
-
     def read(self, manager, time_s, duration_s) -> ControlContactBatch:
         """Copy the latest snapshot and sample event poses at control end."""
         if not self.ready:
             raise RuntimeError("contact snapshot recorder is not ready")
         _checked_clock(time_s, duration_s)
-        count, sequence, poses, event_q, arrays = self._read_buffers(manager)
+        count, sequence, poses, event_q, arrays = self._read_buffers(
+            self._manager)
         if count > self.capacity:
             raise RuntimeError("contact snapshot exceeds its capacity")
         samples = tuple(
@@ -183,7 +186,6 @@ class LatestContactRecorder:
             _cpu(self.contact_body_q), _cpu(state.body_q),
             {name: _cpu(array) for name, array in self._arrays.items()},
         )
-
     def _batch(self, samples, sequence, contact_q, event_q, time_s, duration_s):
         body_world = _cpu(self.body_world)
         body_ids = _contact_body_ids(samples)
@@ -198,7 +200,6 @@ class LatestContactRecorder:
             tuple(map(int, _cpu(self.shape_world))),
             tuple(map(int, body_world)),
         )
-
     def reset(self):
         self.count.zero_()
         self.capture_sequence.zero_()
@@ -271,7 +272,6 @@ def _sample(arrays, index):
         tuple(map(float, arrays["force"][index])),
         tuple(map(float, arrays["torque"][index])),
     ))
-
 
 def _checked_sample(sample):
     vectors = tuple(value for value in vars(sample).values()

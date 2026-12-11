@@ -31,6 +31,7 @@ flowchart LR
     AUTO --> APPLY["WP4b<br/>observation application"]
     APPLY --> RENDER["WP3/WP5<br/>automatic group render"]
     RENDER --> E2E["CPU end-to-end acceptance<br/>finite PCM + pressure budget"]
+    RENDER --> GPU["GPU runtime acceptance<br/>real capture · artifact · measured support · PCM"]
 ```
 
 | Contract | Implemented evidence |
@@ -46,6 +47,7 @@ flowchart LR
 | Unsupported scope | Automatic mapping accepts rigid point/area contacts only; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts fail explicitly. |
 | Artifact schema | `test_automatic_contact_io.py` covers schema version 1, manifest semantics, numeric widths, pickle-free loading, finite values, quaternion norms, identity/world maps and sample ordering. |
 | End-to-end render | `test_automatic_contact_end_to_end.py` sends real WP1-shaped `ControlContactBatch` values through `AutomaticContactRuntime`, save/load, `apply_automatic_contacts` and `PBRPhysicalRenderer`. It includes an empty capture, `capture_sequence` jumps of 200 per control step, telemetry-hold replacement, populated event-time frames/preloads, an external-support side-load case, finite output and the pressure budget. |
+| GPU runtime acceptance | On RTX 5070, `SenseTwin-CubePlate-v0` ran five control steps with automatic contacts enabled, CUDA Graph capture active and `ovrtx`. Device capture sequences advanced `200, 400, 600, 800, 1000` despite zero Python hook calls during replay. Save/load and offline application produced one measured external support and one preload window; the group render emitted finite float32 PCM with no clipping and radiated energy below credited work. |
 | Regression isolation | Existing authored canaries and strict golden equality remain unchanged. No golden buffer, material prior, dependency pin or physics formula changes in WP1–WP5. |
 
 Historical WP5 full-suite result, before the reviewed v8 → v9 correction: `2347 passed, 7 failed, 6 skipped`. The first run exposed one WP4a sidecar bug: a minimal Bench environment without `cfg` raised instead of behaving as disabled. Collection and preview now use defensive configuration lookup, with direct regression tests. At that checkpoint the seven remaining failures were three known `guide` golden-drift failures against `golden_v8` with `max_abs_diff ≈ 0.00915186`, three policy-runner tests passing an unsupported `state_dim` argument, and one Kit-preflight test expecting a forbidden-module error that the current launcher did not raise. The four non-golden failures reproduced on pre-feature commit `9fae814`, and the guide failures reproduced on clean pre-WP5 commit `21d5efc`. Four skips required the external SDT fluid binary; two required `SENSETWIN_CAPTURE_AUDIT=1` for a real scene build. At that checkpoint `golden_v8`, `DEBT` and expected-failure markers were intentionally unchanged. The v8 → v9 review superseded the guide failures, and the later H3 review recorded `golden_v9` as the current baseline; the formal desktop 562 Hz load-removal measurement remains pending, and the CPU end-to-end test does not claim GPU runtime validation.
@@ -386,7 +388,7 @@ The table identifies the implemented contracts and focused acceptance coverage f
 | L6 | Focused quaternion checks cover unit length for principal-axis 180° and arbitrary-axis round-trips. |
 | L7 | Focused legacy-adapter checks preserve raw contact couple, add the midpoint lever exactly once, and cover eccentric contact, shifted group origin and reversed endpoints. |
 
-The real desktop 562 Hz load-removal measurement and GPU runtime validation remain pending. The v8 → v9 movement and corrected v9 replacement above are the reviewed records for this correction round; future physics changes require the same measurement and explanation before another baseline replacement.
+The real desktop 562 Hz load-removal measurement remains pending. GPU runtime validation is recorded in [2026-12 verification](#2026-12-verification). The v8 → v9 movement and corrected v9 replacement above are the reviewed records for this correction round; future physics changes require the same measurement and explanation before another baseline replacement.
 
 ## 2026-12 verification
 
@@ -399,3 +401,11 @@ At that earlier checkpoint, focused gates also passed: 79 H3 radiation tests bef
 ### Current correction-round status
 
 The corrected `golden_v9.npz` passes the complete acoustic engine suite: **1912 passed, 4 skipped**. The skips are the existing external-SDT and opt-in capture gates; the warnings are the existing geometry-fallback warnings. The audio sensor suite, Newton contact-force tests and Newton snapshot suite add **135 passed**. The exact golden check reports `max_abs_diff = 0` for all eleven canaries. The rail settling gate now uses the independent coherent multimodal decay reference with its 25 ms tolerance unchanged.
+
+### GPU automatic-contact runtime acceptance
+
+On 2026-12-11, a real NVIDIA GeForce RTX 5070 run used Warp 1.20.0, CUDA toolkit 13.4, driver 13.5, PyTorch `2.15.0+cu132`, one environment and the `ovrtx` renderer. `SenseTwin-CubePlate-v0` ran five control steps with automatic contacts enabled through the production environment wiring. The cube was the acoustic member, the table its external support, and every other actual model shape was explicitly ignored so contact-role coverage was complete. CUDA Graph capture remained enabled. The Python capture wrappers ran zero times during replay, as expected because replay reuses captured device work; device capture sequences advanced from `200` to `1000` in increments of `200`.
+
+The five saved batches each contained 202 contacts, including inactive zero-force contacts. Automatic application rejected inactive contacts before acoustic port matching, retained one cube/table support and produced one measured preload window. Offline mapping and group rendering consumed the reloaded artifact directly: PCM peak was `0.1435297578573227`, credited work was `2.2676666666666665 J`, radiated energy was `3.99719216580648e-05 J`, and clipping was false. The artifact is ZIP-format `.npz` schema version 1 and was loaded through the production pickle-free reader. This validates real GPU acquisition through measured-support rendering; it does not replace the pending physical 562 Hz measurement or establish performance on other GPU/driver combinations. The one-off validation scripts and artifact were temporary and are not part of the repository.
+
+After the GPU wiring changes, the combined acoustic engine, simulation, automatic-mapping and environment-wiring regression run reported **2033 passed, 6 skipped, 1 failed**. The sole failure was the existing `test_loaded_kit_module_fails_before_launch_scan`; it reproduced independently on clean baseline commit `ab4e5b0`, and neither the preflight implementation nor its test changed. A focused rerun of the changed tests and golden regression reported **58 passed** alongside that same baseline failure. The separate real-scene CUDA Graph audit had already passed **2 tests** with `SENSETWIN_CAPTURE_AUDIT=1`.

@@ -80,6 +80,14 @@ def test_line_and_ring_automatic_mapping_is_explicitly_unsupported():
             members, [batch(0, (contact(),))], registry(), (), policy())
 
 
+def test_inactive_zero_force_contact_needs_no_port_match():
+    inactive = contact(force=(0, 0, 0), midpoint=(1, 0, 0),
+                       normal=(1, 0, 0))
+    timeline = _derive([batch(0, (inactive,))])
+    assert not timeline.spans
+    assert not timeline.preload_windows
+
+
 def test_zero_port_matches_is_an_error():
     with pytest.raises(ValueError, match="0 support-port pairs"):
         _derive([batch(0, (contact(midpoint=(1, 0, 0)),))])
