@@ -4,6 +4,10 @@ A rendered pressure may not carry more acoustic energy than the contact
 credited it, so it is limited to the work available at each sample. This is
 what keeps a voice passive: the same contact can sound quieter than the work
 allows, but never louder.
+
+Listener credit uses the conservative minimum geometry factor among registered
+source anchors. A modal-only path with no anchor keeps the one-metre credit;
+discrete-event credit moves to its propagated arrival sample.
 """
 from __future__ import annotations
 
@@ -13,6 +17,10 @@ import numpy as np
 
 from ..core.constants import AIR_IMPEDANCE, SR
 from .constants import GLOBAL_MIC_GAIN
+from .listener import (
+    active_listener, listener_distance_scale, listener_event_arrival,
+    listener_event_distance_scale,
+)
 
 FULL_FIELD_POWER_SCALE = AIR_IMPEDANCE / (4 * math.pi)
 FULL_FIELD_CREDIT_SCALE = FULL_FIELD_POWER_SCALE * SR
@@ -24,24 +32,48 @@ class PressureBudgetMixin:
     @staticmethod
     def _budget_pressure(pressure, credit):
         """Limit cumulative squared pressure to credited work per sample."""
-        cost = pressure**2
-        deficit = np.cumsum(cost - credit)
-        excess = np.diff(
-            np.maximum.accumulate(np.maximum(deficit, 0.)), prepend=0.)
-        limited = np.where(
-            excess > 0, np.copysign(
-                np.sqrt(np.maximum(0., cost-excess)), pressure), pressure)
-        return limited
+        pressure, credit = _budget_arrays(pressure, credit)
+        if active_listener.get() is not None:
+            return PressureBudgetMixin._budget_pressure_scaled(pressure, credit)
+        return _budget_pressure_legacy(pressure, credit)
+
+    @staticmethod
+    def _budget_pressure_scaled(pressure, credit):
+        """Homogeneous fallback that avoids overflow for extreme amplitudes."""
+        scale = max(float(np.max(np.abs(pressure), initial=0.0)),
+                    float(np.sqrt(np.max(credit, initial=0.0))), 1.0)
+        values = pressure / scale
+        allowance = credit / (scale * scale)
+        limited = np.zeros_like(values)
+        spent = available = 0.0
+        for index, value in enumerate(values):
+            available += allowance[index]
+            room = max(available - spent, 0.0)
+            magnitude = min(abs(value), math.sqrt(room))
+            limited[index] = math.copysign(magnitude, value)
+            spent += magnitude * magnitude
+        return limited * scale
 
     @staticmethod
     def _contact_credit(obs):
-        """The full-field pressure squared each sample may radiate."""
+        """The pressure squared this microphone channel may carry."""
         credit = _power_channel(obs)*FULL_FIELD_POWER_SCALE
-        for event in obs.events:
-            at = round(event.time_s*SR)
-            if 0 <= at < len(credit):
-                credit[at] += event.energy_j*FULL_FIELD_CREDIT_SCALE
-        return credit
+        if active_listener.get() is None:
+            return _legacy_event_credit(obs, credit)
+        credit *= listener_distance_scale(obs.n_samples)
+        return _listener_event_credit(obs, credit)
+
+    def _finalize_listener_pcm(self, pcm, obs):
+        """Budget a rendered channel using its own energy and geometry."""
+        pressure = np.asarray(pcm, dtype=float) / GLOBAL_MIC_GAIN
+        limited = self._budget_pressure(pressure, self._contact_credit(obs))
+        finalized = (GLOBAL_MIC_GAIN * limited).astype(np.float32)
+        _require_finite(finalized)
+        clipped = bool(np.any(np.abs(finalized) >= 1.0))
+        finalized = np.clip(finalized, -1.0, 1.0)
+        budget = _budget_metadata(obs, finalized)
+        budget["pressure_budget"]["clipped"] = clipped
+        return finalized, budget
 
     def _finalize_pressure(self, pressure, obs):
         """Apply the shared public budget, gain and PCM finalization."""
@@ -54,6 +86,50 @@ class PressureBudgetMixin:
         budget = _budget_metadata(obs, pcm)
         budget["pressure_budget"]["clipped"] = clipped
         return pcm, budget
+
+
+def _budget_arrays(pressure, credit):
+    pressure = np.asarray(pressure, dtype=float)
+    credit = np.asarray(credit, dtype=float)
+    finite = np.all(np.isfinite(pressure)) and np.all(np.isfinite(credit))
+    if not finite:
+        raise ValueError("Pressure and credit must be finite")
+    return pressure, credit
+
+
+def _budget_pressure_legacy(pressure, credit):
+    """The original vectorized limiter, retaining its arithmetic order."""
+    with np.errstate(over="ignore", invalid="ignore"):
+        cost = pressure**2
+    if not np.all(np.isfinite(cost)):
+        return PressureBudgetMixin._budget_pressure_scaled(pressure, credit)
+    deficit = np.cumsum(cost - credit)
+    excess = np.diff(
+        np.maximum.accumulate(np.maximum(deficit, 0.)), prepend=0.)
+    return np.where(
+        excess > 0, np.copysign(
+            np.sqrt(np.maximum(0., cost-excess)), pressure), pressure)
+
+
+def _legacy_event_credit(obs, credit):
+    for event in obs.events:
+        at = round(event.time_s*SR)
+        if 0 <= at < len(credit):
+            credit[at] += event.energy_j*FULL_FIELD_CREDIT_SCALE
+    return credit
+
+
+def _listener_event_credit(obs, credit):
+    for event in obs.events:
+        at = round(event.time_s*SR)
+        if not 0 <= at < len(credit):
+            continue
+        position = getattr(event, "position_m", None)
+        scale = listener_event_distance_scale(event.time_s, position,
+                                              obs.n_samples)
+        arrival = listener_event_arrival(event.time_s, position, obs.n_samples)
+        credit[arrival] += event.energy_j*FULL_FIELD_CREDIT_SCALE*scale
+    return credit
 
 
 def _power_channel(obs):

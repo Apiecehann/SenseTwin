@@ -1,0 +1,279 @@
+"""Validated listener tracks and direct free-field source propagation."""
+from __future__ import annotations
+
+from contextvars import ContextVar
+from dataclasses import dataclass
+import math
+
+import numpy as np
+
+from ..core.constants import C_AIR, SR
+from ..core.microphone import MicrophoneFrame, MicrophonePose, MicrophoneSpec
+
+active_listener: ContextVar["ListenerContext | None"] = ContextVar(
+    "active_listener", default=None)
+
+
+def current_listener():
+    """Read the active listener for collaborating render kernels."""
+    return active_listener.get()
+
+
+@dataclass(frozen=True)
+class ListenerContext:
+    """One microphone's sample-aligned world pose and motion statement."""
+
+    spec: MicrophoneSpec
+    positions: np.ndarray
+    quaternions: np.ndarray
+    moving: bool
+
+    def receiver_at(self, times):
+        """World receiver position at arbitrary retarded evaluation times."""
+        values = np.asarray(times, dtype=float)
+        samples = values * SR
+        return np.stack([
+            np.interp(samples, np.arange(len(self.positions)),
+                      self.positions[:, axis])
+            for axis in range(3)
+        ], axis=-1)
+
+
+@dataclass(frozen=True)
+class ListenerTrack:
+    """All microphone contexts in their declared output order."""
+
+    contexts: tuple[ListenerContext, ...]
+
+    @property
+    def moving(self) -> bool:
+        return any(context.moving for context in self.contexts)
+
+
+def build_listener_track(specs, frames, n_samples: int,
+                         duration_s: float) -> ListenerTrack:
+    """Validate complete coverage and interpolate every declared microphone."""
+    microphones = _specs(specs)
+    if not microphones:
+        if tuple(frames):
+            raise ValueError("microphone_frames require microphones")
+        return ListenerTrack(())
+    samples = _sample_count(n_samples, duration_s)
+    keyframes = _frames(frames, len(microphones), duration_s)
+    contexts = tuple(
+        _context(spec, index, keyframes, samples, duration_s)
+        for index, spec in enumerate(microphones)
+    )
+    return ListenerTrack(contexts)
+
+
+def _specs(specs) -> tuple[MicrophoneSpec, ...]:
+    try:
+        values = tuple(specs)
+    except TypeError as error:
+        raise ValueError("microphones must be a sequence") from error
+    _require_specs(values)
+    ids = [value.id for value in values]
+    if len(ids) != len(set(ids)):
+        raise ValueError("microphone ids must be unique")
+    return values
+
+
+def _require_specs(values):
+    if not all(isinstance(value, MicrophoneSpec) for value in values):
+        raise ValueError("microphones must contain MicrophoneSpec values")
+
+
+def _frames(frames, count: int, duration_s: float):
+    values = _frame_sequence(frames)
+    times = np.array([value.time_s for value in values], dtype=float)
+    _validate_frame_times(times)
+    if not _covers(times, duration_s):
+        raise ValueError("microphone_frames must cover [0, duration]")
+    _aligned_poses(values, count)
+    return values
+
+
+def _frame_sequence(frames):
+    try:
+        values = tuple(frames)
+    except TypeError as error:
+        raise ValueError("microphone_frames must be a sequence") from error
+    if not values:
+        raise ValueError("microphone_frames must cover [0, duration]")
+    _require_frames(values)
+    return values
+
+
+def _require_frames(values):
+    if not all(isinstance(value, MicrophoneFrame) for value in values):
+        raise ValueError(
+            "microphone_frames must contain MicrophoneFrame values")
+
+
+def _validate_frame_times(times):
+    if not np.all(np.isfinite(times)):
+        raise ValueError("microphone frame times must be finite")
+    if np.any(np.diff(times) <= 0.0):
+        raise ValueError("microphone frame times must be sorted and unique")
+
+
+def _aligned_poses(frames, count):
+    for frame in frames:
+        _validate_frame(frame, count)
+
+
+def _validate_frame(frame, count):
+    if len(frame.poses) != count:
+        raise ValueError("microphone frame pose counts must align with specs")
+    for pose in frame.poses:
+        _validate_pose(pose)
+
+
+def _covers(times: np.ndarray, duration_s: float) -> bool:
+    tolerance = 1.0e-12
+    return bool(abs(times[0]) <= tolerance
+                and abs(times[-1] - duration_s) <= tolerance)
+
+
+def _sample_count(n_samples: int, duration_s: float) -> int:
+    if isinstance(n_samples, bool) or not isinstance(n_samples, int):
+        raise ValueError("n_samples must be an integer")
+    _positive_clip(n_samples, duration_s)
+    _aligned_samples(n_samples, duration_s)
+    return n_samples
+
+
+def _positive_clip(n_samples, duration_s):
+    if n_samples <= 0:
+        raise ValueError("listener sample count must be positive")
+    if not math.isfinite(duration_s) or duration_s < 0:
+        raise ValueError("listener duration must be finite and non-negative")
+
+
+def _aligned_samples(n_samples, duration_s):
+    if abs(n_samples / SR - duration_s) > 0.5 / SR:
+        raise ValueError("n_samples must align with duration at 48 kHz")
+
+
+def _validate_pose(pose: MicrophonePose) -> None:
+    _validate_position(pose.position)
+    _validate_quaternion(pose.quaternion_xyzw)
+
+
+def _validate_position(position):
+    values = np.asarray(position, dtype=float)
+    if values.shape != (3,) or not np.all(np.isfinite(values)):
+        raise ValueError("microphone positions must be finite triples")
+
+
+def _validate_quaternion(quaternion):
+    values = np.asarray(quaternion, dtype=float)
+    if values.shape != (4,) or not np.all(np.isfinite(values)):
+        raise ValueError("microphone quaternions must be finite quadruples")
+    if abs(np.linalg.norm(values) - 1.0) > 1.0e-9:
+        raise ValueError("microphone quaternions must have unit norm")
+
+
+def _context(spec, index, frames, n_samples: int, duration_s: float):
+    times = np.array([frame.time_s for frame in frames])
+    positions = np.array([frame.poses[index].position for frame in frames])
+    quaternions = np.array([
+        frame.poses[index].quaternion_xyzw for frame in frames])
+    _check_subsonic(positions, times)
+    samples = np.arange(n_samples) / SR
+    sampled_positions = _interpolate_positions(samples, times, positions)
+    sampled_quaternions = _interpolate_quaternions(samples, times, quaternions)
+    moving = bool(not (np.array_equal(sampled_positions,
+                                     np.repeat(positions[:1], n_samples,
+                                               axis=0))
+                       and np.array_equal(sampled_quaternions,
+                                          np.repeat(quaternions[:1], n_samples,
+                                                    axis=0))))
+    if duration_s == 0:
+        moving = False
+    return ListenerContext(spec, sampled_positions, sampled_quaternions, moving)
+
+
+def _check_subsonic(positions: np.ndarray, times: np.ndarray) -> None:
+    speeds = np.linalg.norm(np.diff(positions, axis=0), axis=1) / np.diff(times)
+    if np.any(speeds > C_AIR * (1.0 + 1.0e-12)):
+        raise ValueError("microphone motion must remain subsonic")
+
+
+def _interpolate_positions(samples, times, values):
+    return np.column_stack([
+        np.interp(samples, times, values[:, axis]) for axis in range(3)])
+
+
+def _interpolate_quaternions(samples, times, values):
+    indices = np.clip(np.searchsorted(times, samples, side="right") - 1,
+                      0, len(times) - 2)
+    starts, ends = values[indices], values[indices + 1]
+    duration = times[indices + 1] - times[indices]
+    fraction = ((samples - times[indices]) / duration)[:, None]
+    return _slerp(starts, ends, fraction)
+
+
+def _slerp(starts, ends, fraction):
+    dots = np.sum(starts * ends, axis=1)
+    signs = np.where(dots < 0.0, -1.0, 1.0)
+    ends = ends * signs[:, None]
+    dots = np.clip(dots * signs, -1.0, 1.0)
+    omega = np.arccos(dots)[:, None]
+    sine = np.sin(omega)
+    linear = np.abs(sine[:, 0]) < 1.0e-12
+    safe = np.where(linear[:, None], 1.0, sine)
+    result = (np.sin((1.0 - fraction) * omega) * starts
+              + np.sin(fraction * omega) * ends) / safe
+    if np.any(linear):
+        result[linear] = ((1.0 - fraction[linear]) * starts[linear]
+                          + fraction[linear] * ends[linear])
+    return result / np.linalg.norm(result, axis=1)[:, None]
+
+
+def listener_gain(bank):
+    """The active static listener's directly retargeted complex modal gain."""
+    listener, source = _listener_source(bank, "listener_gain")
+    gains = np.asarray(source.gain(listener.positions[0]), dtype=complex)
+    if gains.shape != (len(bank.frequency_hz),):
+        raise ValueError("listener gain must align with modal modes")
+    if not np.all(np.isfinite(gains)):
+        raise ValueError("listener gain must be finite")
+    return gains
+
+
+def listener_gain_track(bank, n: int):
+    """The active listener's complex modal gain at every audio sample."""
+    listener, source = _listener_source(bank, "listener_gain_track")
+    gains = np.asarray(source.gain_track(
+        listener.positions, listener.receiver_at, SR), dtype=complex)
+    modes = len(bank.frequency_hz)
+    if gains.shape == (modes * n,):
+        gains = gains.reshape(modes, n)
+    if gains.shape != (modes, n) or not np.all(np.isfinite(gains)):
+        raise ValueError(
+            "listener gain track must align with modes and samples")
+    return gains
+
+
+def _listener_source(bank, operation):
+    listener = active_listener.get()
+    if listener is None:
+        raise RuntimeError(f"{operation} requires an active listener")
+    source = getattr(bank, "radiation_source", None)
+    if source is None:
+        raise ValueError("A listener requires a resolved radiation source")
+    return listener, source
+
+
+def __getattr__(name):
+    """Lazily expose propagation helpers owned by the spatial module."""
+    if name in {
+        "register_source_position", "listener_distance_scale",
+        "listener_event_arrival", "listener_event_distance_scale",
+        "propagate_compact", "_registered_sources",
+    }:
+        from . import spatial
+        return getattr(spatial, name)
+    raise AttributeError(name)

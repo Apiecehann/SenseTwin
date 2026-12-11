@@ -1,0 +1,227 @@
+"""Ordered listener rendering and direct free-field source propagation."""
+from __future__ import annotations
+
+from contextvars import ContextVar
+import math
+
+import numpy as np
+
+from ..core.constants import C_AIR, SR
+from . import listener as listener_api
+
+_active_listener = listener_api.active_listener
+_registered_sources: ContextVar[tuple] = ContextVar(
+    "registered_listener_sources", default=())
+_MIN_DISTANCE_M = 1.0e-6
+
+
+def render_spatial_48k(renderer, obs):
+    """Render one independently budgeted channel per declared microphone."""
+    track = listener_api.build_listener_track(
+        obs.microphones, obs.microphone_frames, obs.n_samples, obs.duration_s)
+    if not track.contexts:
+        pcm, meta = renderer.render_mono_48k(obs)
+        return pcm[None, :], {
+            **meta, "microphone_ids": [], "channels": [meta]}
+    channels = []
+    metadata = []
+    for context in track.contexts:
+        token = _active_listener.set(context)
+        sources_token = _registered_sources.set(())
+        try:
+            pcm, meta = renderer.render_mono_48k(obs)
+            pcm, budget = renderer._finalize_listener_pcm(pcm, obs)
+        finally:
+            _registered_sources.reset(sources_token)
+            _active_listener.reset(token)
+        channels.append(np.asarray(pcm, dtype=np.float32))
+        metadata.append({**meta, **budget})
+    return np.stack(channels), _spatial_metadata(track, metadata)
+
+
+def _spatial_metadata(track, metadata) -> dict:
+    result = dict(metadata[0])
+    result.update({
+        "microphone_ids": [context.spec.id for context in track.contexts],
+        "moving": track.moving,
+        "channels": metadata,
+    })
+    return result
+
+
+def register_source_position(source_position, time_s: float | None = None):
+    """Register a physical anchor for conservative budget geometry."""
+    listener = _active_listener.get()
+    if listener is None:
+        return
+    values = _registered_source_values(source_position, len(listener.positions))
+    if time_s is not None and not math.isfinite(time_s):
+        raise ValueError("source time must be finite")
+    _registered_sources.set(_registered_sources.get() + ((values, time_s),))
+
+
+def _registered_source_values(source_position, n: int):
+    values = np.asarray(source_position, dtype=float)
+    valid = values.shape == (3,) or values.shape == (n, 3)
+    if not valid or not np.all(np.isfinite(values)):
+        raise ValueError("source position must be a finite point or track")
+    return values
+
+
+def listener_distance_scale(n: int) -> np.ndarray:
+    """Conservative squared-amplitude geometry factor per receive sample."""
+    sources = _registered_sources.get()
+    if not sources:
+        return np.ones(n)
+    scales = [_source_distance_scale(source, _active_listener.get(), n)
+              for source, _ in sources]
+    return np.minimum.reduce(scales)
+
+
+def listener_event_arrival(time_s: float, source_position, n: int) -> int:
+    """Receiver sample of an event using its registered source geometry."""
+    listener = _active_listener.get()
+    at = int(round(time_s * SR))
+    if listener is None or not 0 <= at < n:
+        return at
+    candidates = _event_anchors(time_s, source_position)
+    if not candidates:
+        return at
+    return _event_arrival(candidates[0], listener, at, n)
+
+
+def listener_event_distance_scale(time_s: float, source_position,
+                                  n: int) -> float:
+    """Geometry factor for event credit at its delayed receiver arrival."""
+    listener = _active_listener.get()
+    at = int(round(time_s * SR))
+    if listener is None or not 0 <= at < n:
+        return 1.0
+    factors = [_event_factor(source, listener, at, n)
+               for source in _event_anchors(time_s, source_position)]
+    return float(min(factors, default=1.0))
+
+
+def _event_anchors(time_s, source_position):
+    if source_position is not None:
+        return (np.asarray(source_position, dtype=float),)
+    tolerance = 0.25 / SR
+    return tuple(source for source, at in _registered_sources.get()
+                 if at is not None and abs(at - time_s) <= tolerance)
+
+
+def _event_factor(source, listener, at: int, n: int):
+    distance = _geometry_distance(source, listener, n)
+    arrival = _event_arrival(source, listener, at, n)
+    maximum = float(np.max(distance[:arrival + 1]))
+    return 1.0 / max(maximum, _MIN_DISTANCE_M)**2
+
+
+def _event_arrival(source, listener, at: int, n: int):
+    distance = _geometry_distance(source, listener, n)
+    arrival = float(at)
+    for _ in range(16):
+        retarded = at + float(distance[min(round(arrival), n - 1)])*SR/C_AIR
+        if abs(retarded - arrival) < 1.0e-10:
+            arrival = retarded
+            break
+        arrival = retarded
+    return min(round(arrival), n - 1)
+
+
+def _geometry_distance(source, listener, n: int):
+    if np.asarray(source).shape == (n, 3):
+        return _retarded_geometry(source, listener, n)[0]
+    return _source_distance(source, listener, n)
+
+
+def _source_distance_scale(source, listener, n: int):
+    distance = _geometry_distance(source, listener, n)
+    maximum = np.maximum.accumulate(distance)
+    scale = 1.0 / np.maximum(maximum, _MIN_DISTANCE_M)**2
+    return np.nan_to_num(scale, nan=0.0, posinf=0.0, neginf=0.0)
+
+
+def _source_distance(source, listener, n: int):
+    source_positions = _source_track(source, n)
+    return np.maximum(np.linalg.norm(
+        listener.positions - source_positions, axis=1), _MIN_DISTANCE_M)
+
+
+def _source_track(source, n: int):
+    values = np.asarray(source, dtype=float)
+    if values.shape == (3,):
+        return np.broadcast_to(values, (n, 3))
+    if values.shape == (n, 3) and np.all(np.isfinite(values)):
+        return values
+    raise ValueError("source position must be a finite point or sample track")
+
+
+def _propagation_listener(n: int):
+    listener = _active_listener.get()
+    if listener is None:
+        raise RuntimeError("propagate_compact requires an active listener")
+    if len(listener.positions) != n:
+        raise ValueError("source sample count must align with the listener")
+    return listener
+
+
+def _source_strength(source_strength, n: int):
+    strength = _expand_strength(source_strength, n)
+    if strength.shape != (n,):
+        raise ValueError("source strength must be sample-aligned")
+    if not np.all(np.isfinite(strength)):
+        raise ValueError("source strength must be finite")
+    return strength
+
+
+def _expand_strength(source_strength, n: int):
+    strength = np.asarray(source_strength, dtype=float)
+    if strength.ndim == 0:
+        return np.full(n, float(strength))
+    return strength
+
+
+def _retarded_geometry(source, listener, n: int):
+    """Solve emission index from moving-source/listener propagation geometry."""
+    positions = _source_track(source, n)
+    receive = np.arange(n, dtype=float)
+    emission = receive.copy()
+    converged = np.zeros(n, dtype=bool)
+    for _ in range(32):
+        origin = _sample_positions(positions, emission)
+        distance = np.maximum(np.linalg.norm(
+            listener.positions - origin, axis=1), _MIN_DISTANCE_M)
+        retarded = receive - distance*SR/C_AIR
+        done = np.abs(retarded - emission) < 1.0e-10
+        update = ~converged & ~done
+        emission[update] = retarded[update]
+        converged |= done
+        if np.all(converged):
+            break
+    origin = _sample_positions(positions, emission)
+    distance = np.maximum(np.linalg.norm(
+        listener.positions - origin, axis=1), _MIN_DISTANCE_M)
+    return distance, emission
+
+
+def _sample_positions(positions, indices):
+    return np.column_stack([
+        np.interp(indices, np.arange(len(positions)), positions[:, axis])
+        for axis in range(3)
+    ])
+
+
+def propagate_compact(source_strength, source_position, n: int) -> np.ndarray:
+    """Evaluate 1/r amplitude and r/c delay directly from source strength."""
+    listener = _propagation_listener(n)
+    strength = _source_strength(source_strength, n)
+    distance, retarded = _retarded_geometry(
+        source_position, listener, n)
+    delayed = np.interp(retarded, np.arange(n), strength,
+                        left=0.0, right=0.0)
+    register_source_position(source_position)
+    result = delayed / distance
+    if not np.all(np.isfinite(result)):
+        raise ValueError("propagated pressure must be finite")
+    return result
