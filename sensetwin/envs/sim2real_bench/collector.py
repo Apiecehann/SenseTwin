@@ -23,6 +23,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import h5py
+from .inter_arm import InterArmGate
+
 import numpy as np
 import scipy.signal
 import torch
@@ -44,10 +46,22 @@ from sensetwin.envs.sim2real_bench.aloha_workcell import (
     install_aloha2_workcell,
 )
 from sensetwin.envs.sim2real_bench.mesh_kit import install_lab_studio
-from sensetwin.envs.sim2real_bench.multimodal_sensors import MetricDepthPointCloudSensor, VisuoTactileSensor
+from sensetwin.envs.sim2real_bench.multimodal_sensors import (
+    MetricDepthPointCloudSensor,
+    VisuoTactileSensor,
+    compute_tactile_diff_u8,
+)
 from sensetwin.envs.sim2real_bench.randomization import EpisodeSpec
 from sensetwin.envs.sim2real_bench.servos import AlohaBimanualServo, FrankaRobotiqServo
+from sensetwin.robots.robotiq import width_for_angle
 from sensetwin.sensors.kinds import SensorCfg
+from sensetwin.sensors.presets import (
+    LAB_REAL2SIM_WRIST_EYE,
+    LAB_REAL2SIM_WRIST_LOOKAT,
+    LAB_REAL2SIM_WRIST_UP,
+    REALSENSE_D405_FOV_DEG,
+    ROBOTIQ_BASE_BIND,
+)
 from sensetwin.sensors.vision.camera import camera_cfg, camera_mounts, pre_render_ovrtx_cameras
 from sensetwin.sim.deps import AssetBaseCfg, DomeLightCfg, InteractiveSceneCfg, configclass
 from sensetwin.sim.deps.newton_pair_force import PairNormalForce
@@ -143,6 +157,51 @@ def fast_gpu_fps(xyz_np: np.ndarray, rgb_u8: np.ndarray, device: torch.device, n
     return np.concatenate([xyz_use[idx].astype(np.float32), rgb_use[idx].astype(np.float32) / 255.0], axis=-1)
 
 
+def _lookat_opengl_quat_xyzw(
+    eye: tuple[float, float, float] | np.ndarray,
+    lookat: tuple[float, float, float] | np.ndarray,
+    up: tuple[float, float, float] | np.ndarray = (0.0, 0.0, 1.0),
+) -> tuple[float, float, float, float]:
+    """Convert `(eye, lookat, up)` into an exact OpenGL camera-to-world quaternion `(x, y, z, w)` for IsaacLab Newton."""
+    e = np.asarray(eye, dtype=np.float64)
+    l = np.asarray(lookat, dtype=np.float64)
+    u = np.asarray(up, dtype=np.float64)
+    fwd = l - e
+    fwd /= np.linalg.norm(fwd) + 1e-12
+    right = np.cross(fwd, u)
+    right /= np.linalg.norm(right) + 1e-12
+    up_o = np.cross(right, fwd)
+    up_o /= np.linalg.norm(up_o) + 1e-12
+    R = np.column_stack([right, up_o, -fwd])
+    tr = float(R[0, 0] + R[1, 1] + R[2, 2])
+    if tr > 0.0:
+        s = math.sqrt(tr + 1.0) * 2.0
+        w = 0.25 * s
+        x = (R[2, 1] - R[1, 2]) / s
+        y = (R[0, 2] - R[2, 0]) / s
+        z = (R[1, 0] - R[0, 1]) / s
+    elif R[0, 0] > R[1, 1] and R[0, 0] > R[2, 2]:
+        s = math.sqrt(1.0 + R[0, 0] - R[1, 1] - R[2, 2]) * 2.0
+        w = (R[2, 1] - R[1, 2]) / s
+        x = 0.25 * s
+        y = (R[0, 1] + R[1, 0]) / s
+        z = (R[0, 2] + R[2, 0]) / s
+    elif R[1, 1] > R[2, 2]:
+        s = math.sqrt(1.0 + R[1, 1] - R[0, 0] - R[2, 2]) * 2.0
+        w = (R[0, 2] - R[2, 0]) / s
+        x = (R[0, 1] + R[1, 0]) / s
+        y = 0.25 * s
+        z = (R[1, 2] + R[2, 1]) / s
+    else:
+        s = math.sqrt(1.0 + R[2, 2] - R[0, 0] - R[1, 1]) * 2.0
+        w = (R[1, 0] - R[0, 1]) / s
+        x = (R[0, 2] + R[2, 0]) / s
+        y = (R[1, 2] + R[2, 1]) / s
+        z = 0.25 * s
+    n = math.sqrt(w * w + x * x + y * y + z * z) or 1.0
+    return (float(x / n), float(y / n), float(z / n), float(w / n))
+
+
 def make_named_world_camera(
     name: str,
     eye: tuple[float, float, float],
@@ -151,10 +210,11 @@ def make_named_world_camera(
     width: int = 320,
     height: int = 240,
     dt: float = 1.0 / 30.0,
+    up: tuple[float, float, float] = (0.0, 0.0, 1.0),
 ):
     entry = SensorCfg(
         name=name, kind="camera", role="record", bind="world",
-        eye=eye, lookat=lookat, up=(0.0, 0.0, 1.0),
+        eye=eye, lookat=lookat, up=up,
         projection="perspective", fov_deg=fov_deg, width=width, height=height,
         clipping_range=(0.005, 1000.0), update_period=dt,
     )
@@ -169,17 +229,17 @@ def make_wrist_camera(
     height: int = 240,
     dt: float = 1.0 / 30.0,
 ):
-    """Authentic bolted eye-in-hand RealSense-style OVRTX wrist camera."""
+    """Authentic bolted eye-in-hand RealSense D405 (hand-eye calibrated) / ALOHA wrist camera."""
     if robot_mode == "franka_robotiq":
-        # Bolted to front (+X) flange of Robotiq 2F-85 base looking obliquely down between both pads at the tool/workpiece
+        # Exact hand-eye calibrated RealSense D405 bolted to Robotiq 2F-85 base (`assets/franka_fr3/handeye/`)
         entry = SensorCfg(
             name=name, kind="camera", role="record",
-            bind="Robot/gripper/Geometry/base_mount/base", frame="relative",
-            eye=(0.078, 0.0, 0.015),
-            lookat=(0.0, 0.0, 0.205),
-            up=(-1.0, 0.0, 0.0),
-            projection="perspective", fov_deg=74.0, width=width, height=height,
-            clipping_range=(0.020, 100.0), update_period=dt,
+            bind=ROBOTIQ_BASE_BIND, frame="relative",
+            eye=LAB_REAL2SIM_WRIST_EYE,
+            lookat=LAB_REAL2SIM_WRIST_LOOKAT,
+            up=LAB_REAL2SIM_WRIST_UP,
+            projection="perspective", fov_deg=REALSENSE_D405_FOV_DEG, width=width, height=height,
+            clipping_range=(0.026, 100.0), update_period=dt,
         )
     else:
         arm_root = "RobotLeft" if side == "left" else "RobotRight"
@@ -206,8 +266,19 @@ def _extract_rgb_u8(cam_sensor) -> np.ndarray:
     return np.ascontiguousarray(rgb)
 
 
-def _read_robot_state_action(scene, servo, robot_mode: str) -> tuple[np.ndarray, np.ndarray]:
-    """Read synchronized proprioceptive state vector and commanded joint/gripper action vector."""
+def _read_robot_state_action(
+    scene,
+    servo,
+    robot_mode: str,
+    state_mode: str = "real8",
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Read synchronized proprioceptive state, commanded action, and full auxiliary telemetry.
+
+    In `state_mode="real8"` (Sim2Real-aligned default for Franka+Robotiq):
+      - `state`:  8-D `[q_arm(7), full_gripper_width_m(1)]` matching `real_world/aligner.py` 1:1
+      - `action`: 8-D `[qt_arm(7), target_full_gripper_width_m(1)]` in physical meters `[0, 0.085]`
+      - `extra`:  16-D `[dq_arm(7), ee_p(3), ee_q(4), q_drv_rad(1), qt_drv_rad(1)]`
+    """
     if robot_mode == "franka_robotiq":
         art = scene["robot"]
         q_arm = art.data.joint_pos.torch[0, servo.arm_ids].detach().cpu().numpy().astype(np.float32)
@@ -215,13 +286,20 @@ def _read_robot_state_action(scene, servo, robot_mode: str) -> tuple[np.ndarray,
         qt_arm = art.data.joint_pos_target.torch[0, servo.arm_ids].detach().cpu().numpy().astype(np.float32)
         q_drv = float(art.data.joint_pos.torch[0, servo.driver_ids[0]].item()) if servo.driver_ids else 0.0
         qt_drv = float(art.data.joint_pos_target.torch[0, servo.driver_ids[0]].item()) if servo.driver_ids else 0.0
+        w_cur_m = float(np.clip(2.0 * float(width_for_angle(torch.tensor(q_drv, dtype=torch.float32)).item()), 0.0, 0.085))
+        w_tgt_m = float(np.clip(2.0 * float(width_for_angle(torch.tensor(qt_drv, dtype=torch.float32)).item()), 0.0, 0.085))
         ee_p = servo.tool_pos()[0].detach().cpu().numpy().astype(np.float32)
         ee_q = art.data.body_link_pose_w.torch[0, servo.hand_id, 3:7].detach().cpu().numpy().astype(np.float32)
-        state = np.concatenate([q_arm, [q_drv], dq_arm, ee_p, ee_q]).astype(np.float32)  # 22-D
-        action = np.concatenate([qt_arm, [qt_drv]]).astype(np.float32)                  # 8-D
-        return state, action
+        extra = np.concatenate([dq_arm, ee_p, ee_q, [q_drv, qt_drv]]).astype(np.float32)  # 16-D
+        if state_mode == "full22":
+            state = np.concatenate([q_arm, [q_drv], dq_arm, ee_p, ee_q]).astype(np.float32)  # 22-D legacy
+            action = np.concatenate([qt_arm, [qt_drv]]).astype(np.float32)                  # 8-D legacy
+        else:
+            state = np.concatenate([q_arm, [w_cur_m]]).astype(np.float32)                   # 8-D real-aligned
+            action = np.concatenate([qt_arm, [w_tgt_m]]).astype(np.float32)                 # 8-D real-aligned
+        return state, action, extra
     else:
-        st_parts, act_parts = [], []
+        st_parts, act_parts, ext_parts = [], [], []
         for rname, arm_s in (("robot_left", servo.left), ("robot_right", servo.right)):
             art = scene[rname]
             q_a = art.data.joint_pos.torch[0, arm_s.arm_ids].detach().cpu().numpy().astype(np.float32)
@@ -231,9 +309,17 @@ def _read_robot_state_action(scene, servo, robot_mode: str) -> tuple[np.ndarray,
             qt_f = float(art.data.joint_pos_target.torch[0, arm_s.finger_ids[0]].item())
             ee_p = arm_s.tool_pos()[0].detach().cpu().numpy().astype(np.float32)
             ee_q = art.data.body_link_pose_w.torch[0, arm_s.hand_id, 3:7].detach().cpu().numpy().astype(np.float32)
-            st_parts.append(np.concatenate([q_a, [q_f], dq_a, ee_p, ee_q]))
+            if state_mode == "full22":
+                st_parts.append(np.concatenate([q_a, [q_f], dq_a, ee_p, ee_q]))
+            else:
+                st_parts.append(np.concatenate([q_a, [q_f]]))
             act_parts.append(np.concatenate([qt_a, [qt_f]]))
-        return np.concatenate(st_parts).astype(np.float32), np.concatenate(act_parts).astype(np.float32)  # 40-D, 14-D
+            ext_parts.append(np.concatenate([dq_a, ee_p, ee_q]))
+        return (
+            np.concatenate(st_parts).astype(np.float32),
+            np.concatenate(act_parts).astype(np.float32),
+            np.concatenate(ext_parts).astype(np.float32),
+        )
 
 
 def _hot_reset_episode(
@@ -395,23 +481,38 @@ def collect_benchmark_dataset(
     out_dir: Path | None = None,
     max_attempts_per_ep: int = 3,
     record_all_modalities: bool = True,
-    tactile_res: int = 128,
+    tactile_res: int | tuple[int, int] | None = None,
     tactile_type: str = "xense",
+    tactile_repr: str = "diff",
+    tactile_diff_gain: float = 2.0,
+    state_mode: str = "real8",
+    camera_profile: str = "lab_real2sim",
     pc_points: int = 512,
     variant_ids: list[int] | None = None,
 ) -> dict[str, Any]:
-    """Run multi-episode randomized stress-test (`headless=True`) or unified OSL HDF5 collection (`headless=False`)."""
+    """Run multi-episode randomized stress-test (`headless=True`) or Sim2Real-aligned OSL HDF5 collection (`headless=False`)."""
     from sensetwin.envs.sim2real_bench.harness import (
         OUT_ROOT,
         Mp4PipeWriter,
+        _apply_episode_appearance,
         build_per_pad_force_monitors,
         hide_sensor_guides,
         make_aloha_cfg,
         make_franka_robotiq_cfg,
-        resolve_task_camera,
+        resolve_task_camera_with_up,
     )
 
     t_wall0 = time.monotonic()
+    tactile_type = str(tactile_type).lower().strip()
+    tactile_repr = str(tactile_repr).lower().strip()
+    state_mode = str(state_mode).lower().strip()
+    if tactile_res is None:
+        tac_size_wh: tuple[int, int] = (96, 168) if tactile_type == "xense" else (160, 120)
+    elif isinstance(tactile_res, (tuple, list)):
+        tac_size_wh = (int(tactile_res[0]), int(tactile_res[1]))
+    else:
+        tac_size_wh = (int(tactile_res), int(tactile_res))
+
     out_dir = out_dir or (OUT_ROOT / task.task_id / ("stress_test" if headless else "dataset_osl"))
     out_dir.mkdir(parents=True, exist_ok=True)
     h5_path = out_dir / f"{task.task_id}_episodes.h5"
@@ -436,10 +537,10 @@ def collect_benchmark_dataset(
         variant_targets[active_vids[idx % len(active_vids)]] += 1
 
     # Match real hardware gripper stroke to task modality (GelSight Mini pads reduce jaw opening from 85mm to ~62mm),
-    # while still allowing optical tactile recording from left_pad/right_pad whenever record_all_modalities=True.
-    use_tactile_hw = task.modality in ("tactile", "omni")
-    record_tactile = record_all_modalities or use_tactile_hw
-    eye, lookat, cam_fov = resolve_task_camera(task)
+    # while `--tactile-type none` loads the bare stock Robotiq 2F-85 / ALOHA fingers with zero tactile housings.
+    use_tactile_hw = (tactile_type != "none") and (task.modality in ("tactile", "omni"))
+    record_tactile = (tactile_type != "none") and (record_all_modalities or use_tactile_hw)
+    eye, lookat, cam_up, cam_fov = resolve_task_camera_with_up(task, camera_profile=camera_profile)
 
     saved_count = 0
     total_attempts = 0
@@ -478,7 +579,9 @@ def collect_benchmark_dataset(
                 "light": AssetBaseCfg(prim_path="/World/Light", spawn=DomeLightCfg(color=(0.92, 0.94, 0.98), intensity=550.0)),
             }
             if not headless:
-                attrs["camera_scene"] = make_named_world_camera("scene", eye, lookat, cam_fov, width=320, height=240, dt=1.0 / control_hz)
+                attrs["camera_scene"] = make_named_world_camera(
+                    "scene", eye, lookat, cam_fov, width=320, height=240, dt=1.0 / control_hz, up=cam_up
+                )
                 if task.robot_mode == "franka_robotiq":
                     attrs["camera_wrist"] = make_wrist_camera("wrist", task.robot_mode, "single", width=320, height=240, dt=1.0 / control_hz)
                 else:
@@ -561,10 +664,16 @@ def collect_benchmark_dataset(
                 else {}
             )
 
-            pc_sensor = None if headless else MetricDepthPointCloudSensor(eye=eye, lookat=lookat, fov_deg=cam_fov, width=240, height=180)
-            gs_sensor = None if (headless or not record_tactile) else VisuoTactileSensor(robot_mode=task.robot_mode, tactile_type=tactile_type, res=tactile_res)
+            pc_sensor = None if headless else MetricDepthPointCloudSensor(
+                eye=eye, lookat=lookat, fov_deg=cam_fov, width=240, height=180, up=cam_up
+            )
+            gs_sensor = None if (headless or not record_tactile) else VisuoTactileSensor(
+                robot_mode=task.robot_mode, tactile_type=tactile_type, res=tac_size_wh
+            )
             dev_t = torch.device("cuda:0")
 
+            appearance_layer = None
+            camera_was_jittered = False
             collected_this_var = 0
             attempt_local = 0
             max_local_attempts = need_n * max_attempts_per_ep
@@ -583,15 +692,50 @@ def collect_benchmark_dataset(
 
                 _hot_reset_episode(sim, scene, servo, entities, default_entity_poses, spec, task.robot_mode, sim_dt, headless)
 
+                if not headless:
+                    jitter = any(spec.cam_eye_jitter) or any(spec.cam_lookat_jitter)
+                    if jitter or camera_was_jittered:
+                        ep_eye = np.add(eye, spec.cam_eye_jitter)
+                        ep_lookat = np.add(lookat, spec.cam_lookat_jitter)
+                        q_gl = _lookat_opengl_quat_xyzw(ep_eye, ep_lookat, cam_up)
+                        pos_t = torch.as_tensor(ep_eye, device="cuda:0", dtype=torch.float32).unsqueeze(0)
+                        quat_t = torch.as_tensor(q_gl, device="cuda:0", dtype=torch.float32).unsqueeze(0)
+                        scene["camera_scene"].set_world_poses(pos_t, quat_t, convention="opengl")
+                        pc_sensor = MetricDepthPointCloudSensor(
+                            eye=ep_eye, lookat=ep_lookat, fov_deg=cam_fov, width=240, height=180, up=cam_up
+                        )
+                    camera_was_jittered = jitter
+                    appearance = (
+                        spec.light_scale != 1.0
+                        or "light_color_rgb" in spec.params
+                        or "table_rgb" in spec.params
+                        or "table_texture_path" in spec.params
+                    )
+                    if appearance or appearance_layer is not None:
+                        from pxr import Sdf, Usd
+                        if appearance_layer is None:
+                            appearance_layer = Sdf.Layer.CreateAnonymous("episode_appearance.usda")
+                            stage.GetSessionLayer().subLayerPaths.insert(0, appearance_layer.identifier)
+                        appearance_layer.Clear()
+                        with Usd.EditContext(stage, appearance_layer):
+                            _apply_episode_appearance(stage, spec)
+                        renderer = sim.render_context.get_renderer(scene["camera_scene"].cfg.renderer_cfg)
+                        if hasattr(renderer, "invalidate_stage"):
+                            renderer.invalidate_stage()
                 ctx = SimpleNamespace(
                     task=task, sim=sim, scene=scene, servo=servo,
                     pair_monitors=pair_monitors, pair_forces={k: 0.0 for k in pair_monitors},
+                    pad_forces={k: 0.0 for k in pad_monitors}, max_finger_force=0.0, on_post_physics=None,
                     dt=1.0 / control_hz, step_idx=0, time_s=0.0, device="cuda:0",
                     custom_events=[], custom_activity=0.0, custom_speed=0.0, fill_fraction=0.0,
                     phase="init", ep_spec=spec,
                 )
                 ctx.emit = lambda energy_j, kind="event": ctx.custom_events.append((float(ctx.time_s), float(energy_j), str(kind)))
                 controller = task.controller_factory(ctx)
+                gate = InterArmGate(ctx) if task.robot_mode == "aloha_bimanual" else None
+                if gate is not None:
+                    gate.sample(-1, "ready")
+                contact_substep = getattr(ctx, "on_contact_substep", None)
 
                 prev_obj_pos: dict[str, np.ndarray] = {}
                 for ename in entities:
@@ -599,17 +743,22 @@ def collect_benchmark_dataset(
                     if hasattr(ent, "data") and hasattr(ent.data, "root_link_pose_w"):
                         prev_obj_pos[ename] = ent.data.root_link_pose_w.torch[0, :3].detach().cpu().numpy().copy()
 
-                buf_state, buf_act = [], []
+                buf_state, buf_act, buf_extra = [], [], []
                 buf_scene, buf_wrist, buf_wl, buf_wr = [], [], [], []
-                buf_pc, buf_tl, buf_tr, buf_tdl, buf_tdr, buf_jf = [], [], [], [], [], []
+                buf_pc, buf_tl, buf_tr, buf_tl_raw, buf_tr_raw, buf_tl_diff, buf_tr_diff = [], [], [], [], [], [], []
+                buf_tdl, buf_tdr, buf_jf = [], [], []
                 buf_quad_rgb: dict[str, list[np.ndarray]] = defaultdict(list)
                 buf_quad_dep: dict[str, list[np.ndarray]] = defaultdict(list)
                 times, forces, speeds, activities = [], [], [], []
                 last_pc = None
                 last_tac = None
+                tac_base_l: np.ndarray | None = None
+                tac_base_r: np.ndarray | None = None
+                peak_qa_indent = -1.0
+                peak_qa_pack: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None = None
 
-                save_preview_video = (not headless) and (collected_this_var == 0) and (vid < 2)
-                save_preview_png = (not headless) and ((vid == 0 and collected_this_var < 2) or (vid == 1 and collected_this_var == 0))
+                save_preview_video = (not headless) and (collected_this_var == 0) and (vid < 3)
+                save_preview_png = (not headless) and ((vid == 0 and collected_this_var < 2) or (collected_this_var == 0 and vid < 3))
                 mp4_w = (
                     Mp4PipeWriter(vis_dir / f"v{vid}_ep0_dual_view.mp4", 640, 240, fps=control_hz)
                     if save_preview_video else None
@@ -641,6 +790,8 @@ def collect_benchmark_dataset(
                         do_render = (not headless) and (sub == decimation - 1)
                         sim.step(render=do_render)
                         scene.update(sim_dt)
+                        if gate is not None:
+                            gate.contacts(step)
                         for pname, pm in pair_monitors.items():
                             val = float(pm.read().max().item())
                             if math.isfinite(val):
@@ -648,11 +799,19 @@ def collect_benchmark_dataset(
                                     ctx.pair_forces[pname] = val
                                 if val > max_force:
                                     max_force = val
+                        if contact_substep is not None:
+                            contact_substep(ctx, ctx.time_s + (sub + 1)*sim_dt)
                         for pk, pmon in pad_monitors.items():
                             fv = float(pmon.read().max().item())
                             if math.isfinite(fv) and fv > pad_force_peaks[pk]:
                                 pad_force_peaks[pk] = fv
+                    if gate is not None:
+                        gate.sample(step, ctx.phase)
                     max_fin = max(pad_force_peaks.values(), default=0.0)
+                    ctx.pad_forces = dict(pad_force_peaks)
+                    ctx.max_finger_force = max_fin
+                    if getattr(ctx, 'on_post_physics', None) is not None:
+                        ctx.on_post_physics(ctx)
 
                     max_sp = ctx.custom_speed
                     for ename in entities:
@@ -674,9 +833,10 @@ def collect_benchmark_dataset(
                     activities.append(act_val)
 
                     if not headless:
-                        st_v, ac_v = _read_robot_state_action(scene, servo, task.robot_mode)
+                        st_v, ac_v, ext_v = _read_robot_state_action(scene, servo, task.robot_mode, state_mode=state_mode)
                         buf_state.append(st_v)
                         buf_act.append(ac_v)
+                        buf_extra.append(ext_v)
 
                         try:
                             pre_render_ovrtx_cameras(env_proxy, cam_views)
@@ -708,23 +868,43 @@ def collect_benchmark_dataset(
                             elif step == total_steps - 2:
                                 Image.fromarray(dual_img).save(vis_dir / f"v{vid}_ep{collected_this_var}_end_dual.png")
 
+                        model_n = sim.physics_manager.get_model()
+                        state_n = sim.physics_manager.get_state_0()
                         if step % 2 == 0 or last_pc is None:
-                            model_n = sim.physics_manager.get_model()
-                            state_n = sim.physics_manager.get_state_0()
                             cap_pc = pc_sensor.capture(model_n, state_n, sc_rgb)
                             last_pc = fast_gpu_fps(cap_pc["points_xyz"], cap_pc["points_rgb"], dev_t, n_pts=pc_points)
-                            if gs_sensor is not None:
-                                last_tac = gs_sensor.read(
-                                    model_n, state_n, scene,
-                                    force_n=max(max_fin, max_force),
-                                    pad_forces=pad_force_peaks if pad_force_peaks else None,
-                                )
+                        # Full 30 Hz optical tactile sampling so transient delicate contacts are never skipped!
+                        if gs_sensor is not None:
+                            last_tac = gs_sensor.read(
+                                model_n, state_n, scene,
+                                force_n=max(max_fin, max_force),
+                                pad_forces=pad_force_peaks if pad_force_peaks else None,
+                            )
                         buf_pc.append(last_pc)
                         if last_tac is not None:
-                            buf_tl.append(last_tac["left"]["rgb"])
-                            buf_tr.append(last_tac["right"]["rgb"])
+                            raw_l = last_tac["left"]["rgb"]
+                            raw_r = last_tac["right"]["rgb"]
+                            if tac_base_l is None:
+                                tac_base_l = raw_l.copy()
+                                tac_base_r = raw_r.copy()
+                            diff_l = compute_tactile_diff_u8(raw_l, tac_base_l, gain=tactile_diff_gain)
+                            diff_r = compute_tactile_diff_u8(raw_r, tac_base_r, gain=tactile_diff_gain)
+                            buf_tl_raw.append(raw_l)
+                            buf_tr_raw.append(raw_r)
+                            buf_tl_diff.append(diff_l)
+                            buf_tr_diff.append(diff_r)
+                            if tactile_repr == "diff":
+                                buf_tl.append(diff_l)
+                                buf_tr.append(diff_r)
+                            else:
+                                buf_tl.append(raw_l)
+                                buf_tr.append(raw_r)
                             buf_tdl.append((last_tac["left"]["indent_mm"] * 1e-3)[..., None].astype(np.float32))
                             buf_tdr.append((last_tac["right"]["indent_mm"] * 1e-3)[..., None].astype(np.float32))
+                            cur_ind = max(float(last_tac["left"]["peak_mm"]), float(last_tac["right"]["peak_mm"]))
+                            if save_preview_png and cur_ind > peak_qa_indent:
+                                peak_qa_indent = cur_ind
+                                peak_qa_pack = (sc_rgb.copy(), buf_wrist[-1].copy(), raw_l.copy(), raw_r.copy(), diff_l.copy(), diff_r.copy())
                             if task.robot_mode == "aloha_bimanual":
                                 for pk, pv in last_tac["pads"].items():
                                     buf_quad_rgb[pk].append(pv["rgb"])
@@ -733,11 +913,27 @@ def collect_benchmark_dataset(
 
                 if mp4_w is not None:
                     mp4_w.close()
+                if save_preview_png:
+                    if peak_qa_pack is not None:
+                        sc_p, wr_p, rl_p, rr_p, dl_p, dr_p = peak_qa_pack
+                        h_q = 240
+                        def _fit_h(arr: np.ndarray) -> np.ndarray:
+                            nw = max(48, int(round(arr.shape[1] * (h_q / float(arr.shape[0])))))
+                            return np.asarray(Image.fromarray(arr).resize((nw, h_q), Image.Resampling.BILINEAR), dtype=np.uint8)
+                        qa_strip = np.concatenate([sc_p, wr_p, _fit_h(rl_p), _fit_h(rr_p), _fit_h(dl_p), _fit_h(dr_p)], axis=1)
+                        Image.fromarray(qa_strip).save(vis_dir / f"v{vid}_ep{collected_this_var}_sim2real_qa.jpg", quality=92)
+                    elif buf_scene and buf_wrist:
+                        # Bare stock gripper (`--tactile-type none`): save grasp-peak dual RGB QA card (Scene | Wrist)
+                        mid_i = min(len(buf_scene) - 1, max(0, int(len(buf_scene) * 0.42)))
+                        qa_strip = np.concatenate([buf_scene[mid_i], buf_wrist[mid_i]], axis=1)
+                        Image.fromarray(qa_strip).save(vis_dir / f"v{vid}_ep{collected_this_var}_sim2real_qa.jpg", quality=92)
 
                 if sim_diverged:
                     ok, metrics = False, {"sim_diverged": True, "step": int(ctx.step_idx), "phase": str(ctx.phase)}
                 else:
                     ok, metrics = task.check_success(ctx)
+                if gate is not None:
+                    ok = gate.apply(ok, metrics)
                 ep_dt = round(time.monotonic() - t_ep0, 2)
                 ep_info = {
                     "attempt": total_attempts,
@@ -818,9 +1014,15 @@ def collect_benchmark_dataset(
                             sg.create_dataset("pose", data=pose_arr)
 
                         _write_sensor_grp("pointcloud_fused:workspace", np.asarray(np.stack(buf_pc), dtype=np.float32))
+                        if buf_extra:
+                            _write_sensor_grp("proprio_extra:arm", np.asarray(np.stack(buf_extra), dtype=np.float32), compress=False)
                         if buf_tl:
                             _write_sensor_grp("tactile:pad_left", np.asarray(np.stack(buf_tl), dtype=np.uint8))
                             _write_sensor_grp("tactile:pad_right", np.asarray(np.stack(buf_tr), dtype=np.uint8))
+                            _write_sensor_grp("tactile_raw:pad_left", np.asarray(np.stack(buf_tl_raw), dtype=np.uint8))
+                            _write_sensor_grp("tactile_raw:pad_right", np.asarray(np.stack(buf_tr_raw), dtype=np.uint8))
+                            _write_sensor_grp("tactile_diff:pad_left", np.asarray(np.stack(buf_tl_diff), dtype=np.uint8))
+                            _write_sensor_grp("tactile_diff:pad_right", np.asarray(np.stack(buf_tr_diff), dtype=np.uint8))
                             _write_sensor_grp("tactile_depth:pad_left", np.asarray(np.stack(buf_tdl), dtype=np.float32))
                             _write_sensor_grp("tactile_depth:pad_right", np.asarray(np.stack(buf_tdr), dtype=np.float32))
                             for pk, q_rgb in buf_quad_rgb.items():
@@ -838,6 +1040,12 @@ def collect_benchmark_dataset(
                             "modality": task.modality,
                             "robot_mode": task.robot_mode,
                             "tactile_type": tactile_type if record_tactile else "none",
+                            "tactile_repr": tactile_repr,
+                            "tactile_diff_gain": float(tactile_diff_gain),
+                            "tactile_size_wh": list(tac_size_wh),
+                            "state_mode": state_mode,
+                            "gripper_unit": "width_m" if state_mode == "real8" else "driver_rad",
+                            "camera_profile": camera_profile,
                             "length": total_steps,
                             "control_hz": control_hz,
                             "success": True,
@@ -848,8 +1056,11 @@ def collect_benchmark_dataset(
 
                         d_st = int(st_arr.shape[1])
                         d_ac = int(ac_arr.shape[1])
-                        is_bi = task.robot_mode == "bimanual"
-                        rob_name = f"aloha_vx300s_{tactile_type}" if is_bi else f"franka_robotiq_{tactile_type}"
+                        is_bi = task.robot_mode in ("bimanual", "aloha_bimanual")
+                        if tactile_type == "none":
+                            rob_name = "aloha_vx300s" if is_bi else "franka_robotiq"
+                        else:
+                            rob_name = f"aloha_vx300s_{tactile_type}" if is_bi else f"franka_robotiq_{tactile_type}"
                         if is_bi and d_ac == 14:
                             arms_spec = [
                                 {"name": "left", "joint_names": [f"left_j{i}" for i in range(6)], "gripper_joint_names": ["left_finger_l", "left_finger_r"], "gripper_command_names": ["gripper"], "ee_body": ""},
@@ -880,6 +1091,18 @@ def collect_benchmark_dataset(
                             "tasks": [task.task_id],
                             "reconstruction": {},
                             "source": {"task_id": task.task_id, "robot": rob_name, "groups": ["policy"]},
+                            "sim2real_contract": {
+                                "state_mode": state_mode,
+                                "gripper_unit": "width_m" if state_mode == "real8" else "driver_rad",
+                                "camera_profile": camera_profile,
+                                "image_size_wh": [320, 240],
+                                "tactile_type": tactile_type if record_tactile else "none",
+                                "tactile_repr": tactile_repr,
+                                "tactile_diff_gain": float(tactile_diff_gain),
+                                "tactile_size_wh": list(tac_size_wh),
+                                "tactile_hz": float(control_hz),
+                                "pc_points": int(pc_points),
+                            },
                             "state": {
                                 "blocks": [{"name": "policy.state", "kind": "position", "channels": [f"policy.state.{i}" for i in range(d_st)], "offset": 0, "width": d_st}],
                                 "dimension": d_st,
@@ -911,6 +1134,17 @@ def collect_benchmark_dataset(
         "pass_rate": round(pass_rate, 4),
         "num_variants": n_variants,
         "h5_path": str(h5_path) if not headless else None,
+        "sim2real_contract": {
+            "state_mode": state_mode,
+            "gripper_unit": "width_m" if state_mode == "real8" else "driver_rad",
+            "camera_profile": camera_profile,
+            "tactile_type": tactile_type if record_tactile else "none",
+            "tactile_repr": tactile_repr,
+            "tactile_diff_gain": float(tactile_diff_gain),
+            "tactile_size_wh": list(tac_size_wh),
+            "tactile_hz": float(control_hz),
+            "pc_points": int(pc_points),
+        },
         "elapsed_s": round(time.monotonic() - t_wall0, 2),
         "episodes": ep_summaries,
     }

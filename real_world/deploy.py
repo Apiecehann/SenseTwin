@@ -37,9 +37,10 @@ class RealWorldPolicyRunner:
         self.arm = arm
         self.cameras = cameras or {}
         self.tactile_pads = tactile_pads or {}
-        self.aligner = aligner or SenseTwinObservationAligner()
+        self.aligner = aligner or SenseTwinObservationAligner.from_checkpoint_payload(self.payload)
         self.hz = float(hz)
         self._chunk_queue: deque[np.ndarray] = deque()
+        self._warned_state_dim = False
 
     def capture_observation(
         self,
@@ -71,6 +72,16 @@ class RealWorldPolicyRunner:
         """Pack an aligned real-world frame into `(observation_dict, sensed_dict)` matching `policy.act(...)`."""
         raw_state = np.asarray(aligned["observation.state"], dtype=np.float32).ravel()
         obs_dim = int(self.policy.config.observation_dim)
+        if len(raw_state) != obs_dim and not self._warned_state_dim:
+            import warnings
+
+            warnings.warn(
+                f"Real-world state dim ({len(raw_state)}) != checkpoint observation_dim ({obs_dim}); "
+                "re-collect with `--state-mode real8` to avoid zero-padding mismatch on physical hardware.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            self._warned_state_dim = True
         if len(raw_state) < obs_dim:
             padded = np.zeros((obs_dim,), dtype=np.float32)
             padded[: len(raw_state)] = raw_state

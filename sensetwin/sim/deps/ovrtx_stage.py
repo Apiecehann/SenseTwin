@@ -8,6 +8,7 @@ own string, byte for byte (``tests/deps/test_ovrtx_stage.py``).
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -134,6 +135,10 @@ def _product_block(product: _Product, transmission_bounces: int | None = None) -
     camera_list = ", ".join(f"<{path}>" for path in product.camera_paths)
     if product.minimal_mode is None:
         render_mode_lines = ['token omni:rtx:rendermode = "RealTimePathTracing"']
+        if os.environ.get("SENSETWIN_OVRTX_RTXAA", "") == "1":
+            render_mode_lines.append('token omni:rtx:post:dlss:execMode = "rtxaa"')
+            render_mode_lines.append('token omni:rtx:post:aa:op = "rtxaa"')
+            render_mode_lines.append('float omni:rtx:post:dlss:manualScaling = 1.0')
         if transmission_bounces is not None:
             render_mode_lines.append(
                 f'int omni:rtx:rtpt:maxSpecularAndTransmissionBounces = {transmission_bounces}')
@@ -144,8 +149,9 @@ def _product_block(product: _Product, transmission_bounces: int | None = None) -
         ]
     render_mode = "\n        ".join(render_mode_lines)
     ordered_vars = ", ".join(f"<{path}>" for path, _, _ in product.render_vars)
+    schemas = '["OmniRtxSettingsCommonAdvancedAPI_1", "OmniRtxSettingsRtAPI_1"]' if os.environ.get("SENSETWIN_OVRTX_RTXAA", "") == "1" else '["OmniRtxSettingsCommonAdvancedAPI_1"]'
     return f'''    def RenderProduct "{product.name}" (
-        prepend apiSchemas = ["OmniRtxSettingsCommonAdvancedAPI_1"]
+        prepend apiSchemas = {schemas}
     ) {{
         rel camera = [{camera_list}]
         token omni:rtx:background:source:type = "domeLight"

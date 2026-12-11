@@ -322,7 +322,8 @@ def dub_tasks(task_dirs: list[Path]):
 
         sf.write(td / "rendered.wav", wave.T.numpy(), SR, subtype="FLOAT")
 
-        pred = StreamingPeakControls()(wave)
+        n_whole = (wave.shape[1] // 4800) * 4800
+        pred = StreamingPeakControls()(wave[:, :n_whole])
         c = controls[: pred.shape[0]]
         rms_mae_db = float((pred[..., 0] - c[..., 0]).abs().mean().item() * 100.0)
 

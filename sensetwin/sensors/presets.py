@@ -123,14 +123,14 @@ def realsense_d405_wrist(
         eye = LAB_REAL2SIM_WRIST_EYE
         lookat = LAB_REAL2SIM_WRIST_LOOKAT
         up = LAB_REAL2SIM_WRIST_UP
-        clip = (0.005, 3.0)
+        clip = (0.026, 3.0)
     elif "aloha" in r:
         # Official Google DeepMind ALOHA 2 calibrated RealSense D405 wrist mount in `aloha_gripper_base` frame.
         bind = "Robot/aloha_gripper_base"
-        eye = (0.0, -0.0825, -0.0096)
-        lookat = (0.0, 0.005, 0.115)
-        up = (0.0, -1.0, 0.0)
-        clip = (0.068, 2.5)
+        eye = (0.0, -0.078, 0.011)
+        lookat = (0.0, -0.006, 0.118)
+        up = (0.0, -0.8295, 0.5585)
+        clip = (0.010, 2.5)
     else:
         # Franka Panda Hand measured mount (clears palm at 57.4 mm)
         bind = "Robot/panda_hand"
