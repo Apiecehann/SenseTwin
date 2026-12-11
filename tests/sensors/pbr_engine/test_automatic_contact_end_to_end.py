@@ -173,7 +173,7 @@ def _assert_render(observation):
     assert float(np.max(np.abs(pcm))) > 0.0
     budget = metadata["pressure_budget"]
     assert budget["credited_work_j"] > 0.0
-    assert budget["radiated_energy_j"] <= budget["credited_work_j"] * (
+    assert budget["source_reference_energy_j"] <= budget["credited_work_j"] * (
         1.0 + 1e-12)
     assert not budget["clipped"]
 

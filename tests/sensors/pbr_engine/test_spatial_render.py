@@ -136,9 +136,13 @@ class _OrderedRenderer(PressureBudgetMixin):
         context = active_listener.get()
         strength = np.zeros(obs.n_samples)
         strength[100] = 1.0
-        pressure = GLOBAL_MIC_GAIN * propagate_compact(
-            strength, (0.0, 0.0, 0.0), obs.n_samples)
-        return pressure, {"channel": context.spec.id}
+        if context is None:
+            pressure = GLOBAL_MIC_GAIN*strength
+        else:
+            pressure = GLOBAL_MIC_GAIN*propagate_compact(
+                strength, (0.0, 0.0, 0.0), obs.n_samples)
+        name = context.spec.id if context else "reference"
+        return pressure, {"channel": name}
 
     def _finalize_listener_pcm(self, pcm, obs):
         return pcm, {}

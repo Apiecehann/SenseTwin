@@ -39,9 +39,11 @@ flowchart TD
     ACTIVE -->|"no"| LEGACY["legacy no-listener exports<br/>unchanged"]
     LISTEN --> OUT
     LEGACY --> LEGACY_OUT["legacy scalar pressure"]
-    OUT --> LIMIT["per-channel energy/credit check<br/>same limiter on each microphone"]
-    SOURCES["source-domain radiated power<br/>independent 1m budget metadata"] --> BUDGET["passivity accounting"]
-    BUDGET --> LIMIT
+    OUT --> LIMIT["per-channel listener energy/credit<br/>geometry-corrected limiter"]
+    SOURCES["source-domain radiated power"] --> REF["one independent no-listener<br/>1m reference render"]
+    REF --> BUDGET["source-domain passivity accounting"]
+    BUDGET --> META["source reference metadata"]
+    LIMIT --> META
 ```
 
 ## Source ownership
@@ -67,7 +69,7 @@ flowchart TD
 - Microphone pressure is calculated directly. Resolved modal surfaces recompute complex Rayleigh gains at each microphone pose, including per-sample retargeting for motion. Direct and compact sources use source strength, instantaneous source-to-microphone \(1/r\) amplitude and \(r/c_0\) delay. No one-metre or reference waveform is scaled, delayed or converted into listener audio.
 - Any active listener uses `sdt_pbr_render_principled_impacts_quad_listener`. Static microphones pass fixed retargeted gains with stride `0`; moving microphones pass per-sample gain tracks with stride equal to the sample count. The legacy no-listener exports remain unchanged. The [listener contract](../physics/listener.md) owns the gain contract.
 - Phase-free statistical sources retain the power-versus-coherence scheduler and require physical anchors. Independent random-event processes add expected power; branches linked by one stable shared-event identity stay coherent, while equal timestamps or roles do not imply sharing. A missing anchor is rejected.
-- Source-domain radiated power and pressure-budget metadata remain independent of listener audio. The one-metre reference exists for passivity accounting and legacy regression only. Microphone limiting uses each channel's own energy and input credit, with source-to-microphone geometry correction where required, and then applies the same limiter to every channel.
+- Source-domain radiated power and pressure-budget metadata remain independent of listener audio. A spatial render performs one additional no-listener render at the conventional one-metre reference; its top-level metadata reports source-domain credited work and reference energy. Each microphone channel instead reports its own full-space-equivalent listener energy and geometry-corrected listener credit. The two domains are never compared as though they were the same quantity, and the one-metre waveform is never converted into listener audio.
 - Microphones are omnidirectional. The spatial path adds no room reverb, occlusion or absorption, no online Log-Mel change and no sounding `RobotSourceSlot`.
 - Render validates authored `group_objects`, `group_holds`, `group_loads` and optional `group_preloads` before dispatch: escaped identities, unique non-self-referential `contact_ports`, endpoint identities, preload payload types, half-open intervals, posed contact geometry and immutable cached `port_rows`. Physics validates measured support-port coverage. Local port coordinates continue to drive modal sampling; derived group-frame coordinates drive contact geometry, load placement and face radiation. The telemetry adapter explicitly retains its historical abstract port pairing because it states no relative placement; authored timelines do not receive that exception. Core declares these inputs and does not import physics. `RobotSourceSlot` is provenance only and produces no sound this round.
 - Render forwards measured preload evidence unchanged to physics. It does not infer missing loads or turn force/moment residuals into corrected preloads. Sustained-contact groups require complete measured evidence; analytic statics and load redistribution are removed.
@@ -82,7 +84,7 @@ flowchart TD
 - A group whose bank has no audio-band mode has an empty modal sum. Its events still appear in diagnostics and still contribute direct radiation; an empty bank is computed silence, not a reason to discard the contact.
 - A summary-free strike is legal when both endpoint identities are present; event energy may come from `DiscreteStrikeEvent` when the contact has no all-or-none measurement summary.
 - The group switch keeps old and new modal states separate, but both complete-clip renders remain in the sum. The approximation is no cross-group state transfer, not a truncated old tail.
-- Every public group/assembly/timeline render shares source-domain accounting after all contributions are summed. For each discrete impact \(E_j\) and continuous track power \(P_i\), reference sample credit is \(Z_0/(4\pi)P_i+Z_0f_s/(4\pi)\sum_jE_j\delta_{ij}\), and metadata reports `credited_work_j = sum(P)/f_s + sum(E)`. Reference radiated energy uses \(4\pi\sum p_{1m}^2/(Z_0f_s)\) and must not exceed input. Spatial listener audio is calculated directly and finalized per microphone from its own channel energy and input credit; the reference waveform is not an intermediate. Both paths apply `GLOBAL_MIC_GAIN`, float32 conversion, finite-value rejection and final PCM clipping to their own outputs.
+- Every public group/assembly/timeline render shares source-domain accounting after all contributions are summed. For each discrete impact \(E_j\) and continuous track power \(P_i\), reference sample credit is \(Z_0/(4\pi)P_i+Z_0f_s/(4\pi)\sum_jE_j\delta_{ij}\), and metadata reports `credited_work_j = sum(P)/f_s + sum(E)`. Reference energy uses \(4\pi\sum p_{1m}^2/(Z_0f_s)\), is reported as `source_reference_energy_j`, and must not exceed input. Spatial listener audio is calculated directly and finalized per microphone from `listener_energy_j` and `listener_credit_work_j`; event credit is granted only when the propagated arrival lies inside the clip. The reference waveform is not an intermediate. Both paths apply `GLOBAL_MIC_GAIN`, float32 conversion, finite-value rejection and final PCM clipping to their own outputs.
 - The graph is the model interface for new scenes; scene templates calibrate generic graphs to objects. Group rendering never selects a shape by family name.
 - The native principled impact kernel is mandatory; a library without it is rejected at construction.
 - Render depends on physics for plans, evidence for contact-pair data, material for priors and core for the observation.

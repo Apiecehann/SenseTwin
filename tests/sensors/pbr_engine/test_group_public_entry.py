@@ -67,7 +67,7 @@ def test_public_entry_renders_multi_object_pcm_and_group_metadata(renderer):
     assert meta["events"] == 2
     assert meta["filtered_events"] == 0
     assert meta["modes"] > 0
-    assert meta["pressure_budget"]["radiated_energy_j"] > 0.0
+    assert meta["pressure_budget"]["source_reference_energy_j"] > 0.0
 
 
 def test_boundary_loads_use_the_declared_group_type(renderer):
@@ -146,7 +146,7 @@ def test_extreme_energy_stays_finite_passive_and_clipped(renderer):
     assert 0.0 < radiated <= incoming
     assert meta["pressure_budget"]["credited_work_j"] == pytest.approx(
         incoming)
-    assert meta["pressure_budget"]["radiated_energy_j"] == pytest.approx(
+    assert meta["pressure_budget"]["source_reference_energy_j"] == pytest.approx(
         radiated)
 
 
@@ -175,7 +175,7 @@ def test_public_entries_share_the_finalizer(renderer, monkeypatch, obs):
     assert np.all(np.isfinite(pcm))
     pressure = pcm.astype(float) / GLOBAL_MIC_GAIN
     expected = 4 * math.pi * np.sum(pressure ** 2) / (AIR_IMPEDANCE * SR)
-    assert meta["pressure_budget"]["radiated_energy_j"] == pytest.approx(
+    assert meta["pressure_budget"]["source_reference_energy_j"] == pytest.approx(
         expected, rel=1e-15)
 
 

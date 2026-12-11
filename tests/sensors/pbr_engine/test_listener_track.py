@@ -206,6 +206,47 @@ def test_event_credit_arrives_with_the_delayed_receiver_geometry():
         active_listener.reset(token)
 
 
+@pytest.mark.parametrize("arrival,credited", [(47, True), (48, False)])
+def test_event_credit_requires_arrival_inside_clip(arrival, credited):
+    distance = arrival*C_AIR/SR
+    context = _track([_pose(distance), _pose(distance)])
+    event = SimpleNamespace(time_s=0.0, energy_j=1.0,
+                            position_m=(0.0, 0.0, 0.0))
+    obs = SimpleNamespace(n_samples=48, events=[event],
+                          power_w_48k=np.zeros(48))
+    token = active_listener.set(context)
+    sources_token = _registered_sources.set(())
+    try:
+        credit = PressureBudgetMixin._contact_credit(obs)
+    finally:
+        _registered_sources.reset(sources_token)
+        active_listener.reset(token)
+    if credited:
+        assert credit[arrival] == pytest.approx(
+            FULL_FIELD_CREDIT_SCALE/distance**2)
+        assert np.count_nonzero(credit) == 1
+    else:
+        np.testing.assert_array_equal(credit, np.zeros(48))
+
+
+def test_late_event_credit_cannot_amplify_clip_tail():
+    context = _track([_pose(2.0), _pose(2.0)])
+    event = SimpleNamespace(time_s=0.0, energy_j=1.0,
+                            position_m=(0.0, 0.0, 0.0))
+    obs = SimpleNamespace(n_samples=48, events=[event],
+                          power_w_48k=np.zeros(48))
+    token = active_listener.set(context)
+    sources_token = _registered_sources.set(())
+    try:
+        pcm, meta = PressureBudgetMixin()._finalize_listener_pcm(
+            np.full(48, 1.0e3), obs)
+    finally:
+        _registered_sources.reset(sources_token)
+        active_listener.reset(token)
+    np.testing.assert_array_equal(pcm, np.zeros(48, dtype=np.float32))
+    assert meta["pressure_budget"]["listener_credit_work_j"] == 0.0
+
+
 def test_listener_budget_is_finite_and_clipped_with_extreme_pressure():
     context = _track([_pose(10.0), _pose(10.0)], duration=0.1)
     obs = SimpleNamespace(n_samples=round(0.1 * SR), events=[],
@@ -217,7 +258,7 @@ def test_listener_budget_is_finite_and_clipped_with_extreme_pressure():
             np.full(obs.n_samples, 1.0e100), obs)
         assert np.all(np.isfinite(pcm))
         assert np.max(np.abs(pcm)) <= 1.0
-        assert np.isfinite(meta["pressure_budget"]["radiated_energy_j"])
+        assert np.isfinite(meta["pressure_budget"]["listener_energy_j"])
     finally:
         _registered_sources.reset(sources_token)
         active_listener.reset(token)

@@ -66,12 +66,13 @@ class PressureBudgetMixin:
     def _finalize_listener_pcm(self, pcm, obs):
         """Budget a rendered channel using its own energy and geometry."""
         pressure = np.asarray(pcm, dtype=float) / GLOBAL_MIC_GAIN
-        limited = self._budget_pressure(pressure, self._contact_credit(obs))
+        credit = self._contact_credit(obs)
+        limited = self._budget_pressure(pressure, credit)
         finalized = (GLOBAL_MIC_GAIN * limited).astype(np.float32)
         _require_finite(finalized)
         clipped = bool(np.any(np.abs(finalized) >= 1.0))
         finalized = np.clip(finalized, -1.0, 1.0)
-        budget = _budget_metadata(obs, finalized)
+        budget = _listener_budget_metadata(obs, finalized, credit)
         budget["pressure_budget"]["clipped"] = clipped
         return finalized, budget
 
@@ -119,16 +120,21 @@ def _legacy_event_credit(obs, credit):
     return credit
 
 
+def _add_listener_event_credit(event, credit, n):
+    at = round(event.time_s*SR)
+    if not 0 <= at < len(credit):
+        return
+    position = getattr(event, "position_m", None)
+    arrival = listener_event_arrival(event.time_s, position, n)
+    if arrival is None:
+        return
+    scale = listener_event_distance_scale(event.time_s, position, n)
+    credit[arrival] += event.energy_j*FULL_FIELD_CREDIT_SCALE*scale
+
+
 def _listener_event_credit(obs, credit):
     for event in obs.events:
-        at = round(event.time_s*SR)
-        if not 0 <= at < len(credit):
-            continue
-        position = getattr(event, "position_m", None)
-        scale = listener_event_distance_scale(event.time_s, position,
-                                              obs.n_samples)
-        arrival = listener_event_arrival(event.time_s, position, obs.n_samples)
-        credit[arrival] += event.energy_j*FULL_FIELD_CREDIT_SCALE*scale
+        _add_listener_event_credit(event, credit, obs.n_samples)
     return credit
 
 
@@ -153,11 +159,23 @@ def _credited_work(obs) -> float:
 
 
 def _budget_metadata(obs, pcm) -> dict:
-    """Input joules and energy recovered independently from final PCM."""
+    """Input joules and one-metre reference energy from final PCM."""
     return {
         "pressure_budget": {
             "credited_work_j": _credited_work(obs),
-            "radiated_energy_j": _radiated_energy(pcm),
+            "source_reference_energy_j": _radiated_energy(pcm),
+            "clipped": bool(np.any(np.abs(pcm) >= 1.0)),
+        },
+    }
+
+
+def _listener_budget_metadata(obs, pcm, credit) -> dict:
+    """Listener-channel energy and geometry-corrected event/power credit."""
+    return {
+        "pressure_budget": {
+            "listener_energy_j": _radiated_energy(pcm),
+            "listener_credit_work_j": float(np.sum(credit))
+            / FULL_FIELD_CREDIT_SCALE,
             "clipped": bool(np.any(np.abs(pcm) >= 1.0)),
         },
     }

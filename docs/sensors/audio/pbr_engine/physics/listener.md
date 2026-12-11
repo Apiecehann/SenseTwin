@@ -32,7 +32,7 @@ The same native listener export accepts per-sample complex gain tracks with stri
 
 Direct and compact sources are calculated directly from source strength and source-to-microphone geometry, using the instantaneous distance \(r\) for the \(1/r\) amplitude and \(r/c_0\) for propagation delay. The one-metre reference is a separate source-domain power-budget and regression quantity, not an intermediate listener signal.
 
-The spatial architecture carries listener audio alongside independent source-domain radiated-power and budget metadata. The one-metre path remains available to legacy callers and regression, but it does not produce a coefficient or waveform from which microphone audio is derived.
+The spatial architecture carries listener audio alongside independent source-domain radiated-power and budget metadata. Activating microphones adds one no-listener reference render for the top-level source-domain budget; each channel reports its own listener energy and geometry-corrected credit. The one-metre path remains available to legacy callers and regression, but it does not produce a coefficient or waveform from which microphone audio is derived.
 
 ### Aperture-free source limitation
 

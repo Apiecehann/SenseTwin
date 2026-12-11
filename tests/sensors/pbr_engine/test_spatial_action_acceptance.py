@@ -119,13 +119,15 @@ def test_ordered_spatial_pcm_budget_and_silent_robot_source(
     assert meta["microphone_ids"] == ["far", "near"]
     assert not np.array_equal(audio[0], audio[1])
     credited = 4 * ENERGY_J
+    assert meta["pressure_budget"]["credited_work_j"] == pytest.approx(
+        credited)
+    assert meta["pressure_budget"]["source_reference_energy_j"] <= credited
     for channel, metadata in zip(audio, meta["channels"]):
         energy = _expected_energy(channel)
-        assert 0.0 < energy <= credited
-        assert metadata["pressure_budget"]["radiated_energy_j"] == (
+        credit = metadata["pressure_budget"]["listener_credit_work_j"]
+        assert 0.0 < energy <= credit
+        assert metadata["pressure_budget"]["listener_energy_j"] == (
             pytest.approx(energy, rel=1e-15))
-        assert metadata["pressure_budget"]["credited_work_j"] == (
-            pytest.approx(credited))
     source = RobotSourceSlot(
         "gripper", "B", "block.side", 0.10, "authored_grip")
     sourced, sourced_meta = render_spatial_48k(

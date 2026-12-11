@@ -88,9 +88,9 @@ def test_continuous_credit_never_amplifies_input_work_by_sample_rate():
     pressure = np.full(n_samples, 1.0 / GLOBAL_MIC_GAIN)
     pcm, meta = renderer._finalize_pressure(pressure, obs)
     budget = meta["pressure_budget"]
-    assert budget["radiated_energy_j"] <= budget["credited_work_j"] * (
+    assert budget["source_reference_energy_j"] <= budget["credited_work_j"] * (
         1.0 + 1.0e-6)
-    assert budget["radiated_energy_j"] == pytest.approx(
+    assert budget["source_reference_energy_j"] == pytest.approx(
         budget["credited_work_j"], rel=1.0e-6)
     assert not budget["clipped"]
 
@@ -103,7 +103,7 @@ def test_discrete_credit_uses_one_event_joule_budget():
     pressure[0] = 1.0 / GLOBAL_MIC_GAIN
     pcm, meta = renderer._finalize_pressure(pressure, obs)
     budget = meta["pressure_budget"]
-    assert budget["radiated_energy_j"] <= budget["credited_work_j"] * (
+    assert budget["source_reference_energy_j"] <= budget["credited_work_j"] * (
         1.0 + 1.0e-6)
     assert pcm.dtype == np.float32
 
@@ -117,10 +117,10 @@ def test_finalizer_reports_independent_joules_from_final_pcm():
     pressure = pcm.astype(float) / GLOBAL_MIC_GAIN
     expected = 4 * math.pi * np.sum(pressure ** 2) / (AIR_IMPEDANCE * SR)
     budget = meta["pressure_budget"]
-    assert budget["radiated_energy_j"] == pytest.approx(expected, rel=1e-15)
+    assert budget["source_reference_energy_j"] == pytest.approx(expected, rel=1e-15)
     assert budget["credited_work_j"] == pytest.approx(
         np.sum(power) / SR + event.energy_j, rel=1e-15)
-    assert budget["radiated_energy_j"] <= budget["credited_work_j"] * (
+    assert budget["source_reference_energy_j"] <= budget["credited_work_j"] * (
         1.0 + 1.0e-6)
     assert pcm.dtype == np.float32
     assert np.all(np.isfinite(pcm))

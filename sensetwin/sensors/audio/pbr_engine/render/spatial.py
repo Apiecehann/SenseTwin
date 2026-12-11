@@ -23,6 +23,7 @@ def render_spatial_48k(renderer, obs):
         pcm, meta = renderer.render_mono_48k(obs)
         return pcm[None, :], {
             **meta, "microphone_ids": [], "channels": [meta]}
+    _, reference_meta = _reference_render(renderer, obs)
     channels = []
     metadata = []
     for context in track.contexts:
@@ -36,11 +37,23 @@ def render_spatial_48k(renderer, obs):
             _active_listener.reset(token)
         channels.append(np.asarray(pcm, dtype=np.float32))
         metadata.append({**meta, **budget})
-    return np.stack(channels), _spatial_metadata(track, metadata)
+    return np.stack(channels), _spatial_metadata(
+        track, reference_meta, metadata)
 
 
-def _spatial_metadata(track, metadata) -> dict:
-    result = dict(metadata[0])
+def _reference_render(renderer, obs):
+    """Render the independent one-metre source-domain reference once."""
+    token = _active_listener.set(None)
+    sources_token = _registered_sources.set(())
+    try:
+        return renderer.render_mono_48k(obs)
+    finally:
+        _registered_sources.reset(sources_token)
+        _active_listener.reset(token)
+
+
+def _spatial_metadata(track, reference_meta, metadata) -> dict:
+    result = dict(reference_meta)
     result.update({
         "microphone_ids": [context.spec.id for context in track.contexts],
         "moving": track.moving,
@@ -70,16 +83,18 @@ def _registered_source_values(source_position, n: int):
 
 def listener_distance_scale(n: int) -> np.ndarray:
     """Conservative squared-amplitude geometry factor per receive sample."""
+    listener = _active_listener.get()
     sources = _registered_sources.get()
-    if not sources:
+    if listener is None or not sources:
         return np.ones(n)
-    scales = [_source_distance_scale(source, _active_listener.get(), n)
+    scales = [_source_distance_scale(source, listener, n)
               for source, _ in sources]
     return np.minimum.reduce(scales)
 
 
-def listener_event_arrival(time_s: float, source_position, n: int) -> int:
-    """Receiver sample of an event using its registered source geometry."""
+def listener_event_arrival(time_s: float, source_position,
+                          n: int) -> int | None:
+    """Receiver sample of an in-clip event, or None when it arrives late."""
     listener = _active_listener.get()
     at = int(round(time_s * SR))
     if listener is None or not 0 <= at < n:
@@ -97,7 +112,10 @@ def listener_event_distance_scale(time_s: float, source_position,
     at = int(round(time_s * SR))
     if listener is None or not 0 <= at < n:
         return 1.0
-    factors = [_event_factor(source, listener, at, n)
+    arrival = listener_event_arrival(time_s, source_position, n)
+    if arrival is None:
+        return 0.0
+    factors = [_event_factor(source, listener, at, n, arrival)
                for source in _event_anchors(time_s, source_position)]
     return float(min(factors, default=1.0))
 
@@ -110,23 +128,32 @@ def _event_anchors(time_s, source_position):
                  if at is not None and abs(at - time_s) <= tolerance)
 
 
-def _event_factor(source, listener, at: int, n: int):
+def _event_factor(source, listener, at: int, n: int, arrival: int):
     distance = _geometry_distance(source, listener, n)
-    arrival = _event_arrival(source, listener, at, n)
     maximum = float(np.max(distance[:arrival + 1]))
     return 1.0 / max(maximum, _MIN_DISTANCE_M)**2
 
 
-def _event_arrival(source, listener, at: int, n: int):
+def _arrival_update(at, distance, arrival, n):
+    index = min(round(arrival), n-1)
+    return at+float(distance[index])*SR/C_AIR
+
+
+def _clip_sample(arrival, n):
+    rounded = round(arrival)
+    return rounded if 0 <= rounded < n else None
+
+
+def _event_arrival(source, listener, at: int, n: int) -> int | None:
     distance = _geometry_distance(source, listener, n)
     arrival = float(at)
     for _ in range(16):
-        retarded = at + float(distance[min(round(arrival), n - 1)])*SR/C_AIR
-        if abs(retarded - arrival) < 1.0e-10:
+        retarded = _arrival_update(at, distance, arrival, n)
+        if abs(retarded-arrival) < 1.0e-10:
             arrival = retarded
             break
         arrival = retarded
-    return min(round(arrival), n - 1)
+    return _clip_sample(arrival, n)
 
 
 def _geometry_distance(source, listener, n: int):

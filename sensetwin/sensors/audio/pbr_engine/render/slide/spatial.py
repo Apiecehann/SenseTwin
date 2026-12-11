@@ -15,10 +15,25 @@ from ..kernels.modes import (
 )
 from ..kernels.patches import patch_traction, spatial_renewal
 from ..pressure_budget import FULL_FIELD_CREDIT_SCALE
+from ..spatial import listener_distance_scale
 
 
 def _hertz_width(plan):
     return 2 * plan.hertz_m_per_cuberoot_n * plan.reference_load_n ** (1 / 3)
+
+
+def _shape_width(obs, plan, width):
+    if obs.primary_shape == "solid_sphere":
+        return _hertz_width(plan)
+    if obs.primary_shape == "solid_cylinder":
+        return 2*(obs.primary_radius_m or width/2)
+    return width
+
+
+def _contact_width(obs, plan, width):
+    if obs.slide_submode in {"stylus", "ridged_scrape"}:
+        return _hertz_width(plan)
+    return _shape_width(obs, plan, width)
 
 
 def _contact_geometry(obs, plan, speed):
@@ -34,13 +49,7 @@ def _contact_geometry(obs, plan, speed):
     if obs.specimen_dims_m:
         width = sorted(obs.specimen_dims_m)[1]
     tool = obs.scene_bodies.get(contact_pair_names(obs.scene_bodies)[0], {})
-    if obs.slide_submode in {"stylus", "ridged_scrape"}:
-        width = _hertz_width(plan)
-    elif obs.primary_shape == "solid_sphere":
-        width = _hertz_width(plan)
-    elif obs.primary_shape == "solid_cylinder":
-        width = 2 * (obs.primary_radius_m or width / 2)
-    return load, patch, width, tool
+    return load, patch, _contact_width(obs, plan, width), tool
 
 
 def _surface_profile(lib, plan, travel, aperture, seed):
@@ -238,4 +247,5 @@ def spatial_slide(mix, obs, plan, speed, power, travel, seed):
         ))
     credit = min(
         plan.pressure_per_sqrt_w ** 2, FULL_FIELD_CREDIT_SCALE / SR)
+    credit = credit * listener_distance_scale(obs.n_samples)
     return mix._budget_pressure(pressure, credit * power)

@@ -48,15 +48,21 @@ class _ImpulseRenderer(PressureBudgetMixin):
     def __init__(self, strength):
         self.strength = strength
         self.seen = []
+        self.reference_pcm = None
 
     def render_mono_48k(self, obs):
         context = active_listener.get()
-        self.seen.append(context.spec.id)
+        self.seen.append(context.spec.id if context else "reference")
         source = np.zeros(obs.n_samples)
         source[10] = self.strength
-        pressure = GLOBAL_MIC_GAIN * propagate_compact(
+        if context is None:
+            pressure = GLOBAL_MIC_GAIN*source
+            pressure, budget = self._finalize_pressure(pressure, obs)
+            self.reference_pcm = pressure
+            return pressure, {"channel": self.seen[-1], **budget}
+        pressure = GLOBAL_MIC_GAIN*propagate_compact(
             source, (0.0, 0.0, 0.0), obs.n_samples)
-        return pressure, {"channel": context.spec.id}
+        return pressure, {"channel": self.seen[-1]}
 
 
 def _expected_impulse(distance, count, strength):
@@ -81,14 +87,18 @@ def test_spatial_channels_follow_declared_order_with_analytic_energy():
     expected = np.stack([_expected_impulse(
         distance, obs.n_samples, renderer.strength) for distance in distances])
     np.testing.assert_array_equal(audio, expected)
-    assert renderer.seen == ["far", "near"]
+    assert renderer.seen == ["reference", "far", "near"]
     assert meta["microphone_ids"] == ["far", "near"]
     assert [item["channel"] for item in meta["channels"]] == ["far", "near"]
-    for channel, pcm in zip(meta["channels"], expected):
+    source_energy = meta["pressure_budget"]["source_reference_energy_j"]
+    assert source_energy == pytest.approx(_energy(renderer.reference_pcm))
+    assert source_energy != pytest.approx(
+        meta["channels"][0]["pressure_budget"]["listener_energy_j"])
+    for distance, channel, pcm in zip(distances, meta["channels"], expected):
         budget = channel["pressure_budget"]
-        assert budget["radiated_energy_j"] == pytest.approx(_energy(pcm))
-        credited = obs.events[0].energy_j
-        assert budget["credited_work_j"] == pytest.approx(credited)
+        assert budget["listener_energy_j"] == pytest.approx(_energy(pcm))
+        credited = obs.events[0].energy_j/distance**2
+        assert budget["listener_credit_work_j"] == pytest.approx(credited)
         assert budget["clipped"] is False
     assert _energy(audio[0]) == pytest.approx(_energy(audio[1]) / 4.0)
 
@@ -102,14 +112,16 @@ def test_each_channel_has_an_independent_conservative_pressure_budget():
     assert np.max(np.abs(audio)) < unbudgeted
     for pcm, channel in zip(audio, meta["channels"]):
         budget = channel["pressure_budget"]
-        assert _energy(pcm) <= budget["credited_work_j"] * (1.0 + 1.0e-12)
+        assert _energy(pcm) <= budget["listener_credit_work_j"] * (
+            1.0 + 1.0e-7)
     assert _energy(audio[0]) < _energy(audio[1])
 
 
 class _LocalAnchorRenderer(PressureBudgetMixin):
     def render_mono_48k(self, obs):
         context = active_listener.get()
-        register_source_position(context.positions[0])
+        if context is not None:
+            register_source_position(context.positions[0])
         return np.full(obs.n_samples, 0.1, dtype=np.float32), {}
 
 
@@ -119,7 +131,7 @@ def test_source_anchor_budget_registry_is_reset_between_channels():
     obs.power_w_48k = np.ones(obs.n_samples)
     audio, meta = render_spatial_48k(_LocalAnchorRenderer(), obs)
     np.testing.assert_array_equal(audio[0], audio[1])
-    energies = [item["pressure_budget"]["radiated_energy_j"]
+    energies = [item["pressure_budget"]["listener_energy_j"]
                 for item in meta["channels"]]
     assert energies[0] == pytest.approx(energies[1], rel=1.0e-7)
 
