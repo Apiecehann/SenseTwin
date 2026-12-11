@@ -88,7 +88,7 @@ def _point_gain(point, frequency, receiver_at, time):
     current = np.linalg.norm(point - receiver_at(time))
     retarded = receiver_at(time - current / C_AIR)
     distance = np.linalg.norm(point - retarded)
-    phase = -2j * np.pi * frequency * (distance - 1.0) / C_AIR
+    phase = -2j * np.pi * frequency * distance / C_AIR
     return 0.5 * RHO_AIR * frequency * np.exp(phase) / distance
 
 

@@ -5,7 +5,8 @@ import math
 
 import numpy as np
 
-from ..core.constants import C_AIR, PI, RHO_AIR
+from ..core.constants import PI, RHO_AIR
+from .radiation_kernel import retarded_kernel as _kernel
 from .radiation_grids import (  # noqa: F401  (re-exported for callers)
     _quadrature_order,
     cylinder_surface,
@@ -25,17 +26,6 @@ _FREE_FIELD = 0.5
 # One side at the face plane. A face with a known back adds one entry per
 # side, so a face without one keeps exactly the arithmetic it had.
 _ONE_SIDE = ((0.0, 1.0),)
-
-
-def _kernel(z_positions, weights, distances, frequency_hz) -> np.ndarray:
-    """Sum of the retarded kernels over a face's sides, one vector per node."""
-    k = 2.0 * PI * float(frequency_hz) / C_AIR
-    total = None
-    for (_, weight), distance in zip(z_positions, distances):
-        term = weight * weights * np.exp(
-            -1j * k * (distance - 1.0)) / distance
-        total = term if total is None else total + term
-    return np.zeros(np.shape(weights), dtype=complex) if total is None else total
 
 
 def _unit(vector) -> np.ndarray:

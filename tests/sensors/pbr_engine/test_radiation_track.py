@@ -92,7 +92,7 @@ def _circular_mode(aperture, receiver, index, mass, frequency):
         distance = np.sqrt((xx - receiver[0]) ** 2
                            + (yy - receiver[1]) ** 2
                            + (z_m - receiver[2]) ** 2)
-        kernel = np.exp(-1j * k * (distance - 1.0)) / distance
+        kernel = np.exp(-1j * k * distance) / distance
         total += side_weight * np.sum(cells * weight * kernel)
     return 0.5 * RHO_AIR * frequency * total / np.sqrt(mass)
 
@@ -107,7 +107,7 @@ def _circular_expected(aperture, receiver):
 
 @pytest.mark.parametrize("kind", ["plate", "circular", "surface"])
 @pytest.mark.parametrize("receiver", [_RECEIVER, np.array([0.0, 0.0, 1.0])])
-def test_static_projection_matches_redirected_gain_at(kind, receiver):
+def test_static_projection_matches_absolute_redirected_phase(kind, receiver):
     aperture = _aperture(kind)
     if kind == "circular":
         expected = _circular_expected(aperture, receiver)
@@ -118,6 +118,8 @@ def test_static_projection_matches_redirected_gain_at(kind, receiver):
             redirected.gain_at(float(frequency))
             for frequency in _FREQUENCIES
         ])
+        wave = 2.0*PI*_FREQUENCIES/C_AIR
+        expected *= np.exp(-1j*wave)[:, None]
     actual = project_aperture(aperture, _FREQUENCIES, receiver)
     assert actual.shape == (len(_FREQUENCIES), 2)
     np.testing.assert_allclose(actual, expected, rtol=2.0e-13, atol=1.0e-14)
@@ -136,7 +138,7 @@ def test_static_projection_uses_microphone_distance_and_phase():
     actual = project_aperture(aperture, [frequency], [2.0, 0.0, 0.0])[0, 0]
     k = 2.0 * PI * frequency / C_AIR
     expected = (0.5 * RHO_AIR * frequency
-                * np.exp(-1j * k * (2.0 - 1.0)) / 2.0)
+                * np.exp(-1j * k * 2.0) / 2.0)
     assert actual == pytest.approx(expected, rel=1.0e-14)
     near = project_aperture(aperture, [frequency], [1.0, 0.0, 0.0])[0, 0]
     assert abs(near) == pytest.approx(2.0 * abs(actual), rel=1.0e-14)
@@ -162,7 +164,7 @@ def test_track_samples_the_retarded_moving_receiver_per_node():
     distance = initial + speed * (times - current_distance / C_AIR)
     k = 2.0 * PI * frequency / C_AIR
     expected = (0.5 * RHO_AIR * frequency
-                * np.exp(-1j * k * (distance - 1.0)) / distance)
+                * np.exp(-1j * k * distance) / distance)
     assert actual.shape == (1, count, 1)
     assert seen and all(shape == (1, count) for shape in seen)
     np.testing.assert_allclose(actual[0, :, 0], expected, rtol=1.0e-13)
@@ -232,10 +234,13 @@ def test_frame_wrapper_applies_inverse_and_redirects_surface():
     np.testing.assert_allclose(actual, expected, rtol=2.0e-14, atol=1.0e-14)
     redirected = frame.with_receiver(_RECEIVER)
     assert redirected is not None and redirected is not frame
+    expected = np.asarray([
+        redirected.gain_at(float(value)) for value in _FREQUENCIES
+    ])
+    expected *= np.exp(-1j*2.0*PI*_FREQUENCIES/C_AIR)[:, None]
     np.testing.assert_allclose(
         project_aperture(redirected, _FREQUENCIES, _RECEIVER),
-        np.asarray([redirected.gain_at(float(value))
-                    for value in _FREQUENCIES]), rtol=2.0e-13)
+        expected, rtol=2.0e-13)
 
 
 def _wall():
@@ -250,12 +255,13 @@ def _wall():
     return WallAperture(geometry, basis, frequencies[:2], modes[:, :2])
 
 
-def test_wall_projection_preserves_its_static_convention():
+def test_wall_projection_uses_absolute_listener_phase():
     wall = _wall()
     expected = np.asarray([
         wall.with_receiver(_RECEIVER).gain_at(float(value))
         for value in _FREQUENCIES
     ])
+    expected *= np.exp(-1j*2.0*PI*_FREQUENCIES/C_AIR)[:, None]
     actual = project_aperture(wall, _FREQUENCIES, _RECEIVER)
     np.testing.assert_allclose(actual, expected, rtol=2.0e-13, atol=1.0e-14)
     receivers = np.tile(_RECEIVER, (4, 1))

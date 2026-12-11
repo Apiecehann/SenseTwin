@@ -8,6 +8,7 @@ import numpy as np
 from ..core.constants import C_AIR, PI, RHO_AIR
 from .radiation import (CircularPlateAperture, PlateAperture,
                         PresetAperture, SurfaceAperture)
+from .radiation_kernel import ABSOLUTE_PHASE, propagation_kernel
 
 _MAX_KERNEL_ELEMENTS = 1_000_000
 _MAX_NODE_BLOCK = 256
@@ -131,11 +132,11 @@ def _block_sizes(node_count, sample_count, frequency_count):
     return nodes, min(frequency_count, frequencies)
 def _accumulate_nodes(surface, frequencies, part, out):
     frequency_block = max(1, _MAX_KERNEL_ELEMENTS // part.size)
-    k = 2.0 * PI * frequencies / C_AIR
     for first_hz in range(0, len(frequencies), frequency_block):
         last_hz = first_hz + frequency_block
-        phase = k[first_hz:last_hz, None, None] * (part[None] - 1.0)
-        kernel = np.exp(-1j * phase) / part[None]
+        kernel = propagation_kernel(
+            part[None], frequencies[first_hz:last_hz, None, None],
+            ABSOLUTE_PHASE)
         out[first_hz:last_hz] += np.einsum(
             "rn,fnt->ftr", surface.modes,
             kernel * surface.weights[None, :, None])

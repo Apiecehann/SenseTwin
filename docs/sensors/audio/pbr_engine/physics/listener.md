@@ -24,11 +24,11 @@ flowchart TD
 
 ## Static listener evaluation
 
-Static evaluation retargets each resolved surface once to the microphone's fixed true pose and passes one complex gain per mode with stride `0`. The native listener export produces one pressure channel from that fixed geometry. Radiation damping remains the far-field solid-angle quantity derived from the resolved surfaces. The legacy no-listener exports remain available unchanged for callers that do not activate a listener.
+Static evaluation retargets each resolved surface once to the microphone's fixed true pose and passes one complex gain per mode with stride `0`. The projection uses absolute propagation phase \(e^{-jkR}/R\), not the one-metre reference factor \(e^{-jk(R-1)}/R\). The native listener export produces one pressure channel from that fixed geometry. Radiation damping remains the far-field solid-angle quantity derived from the resolved surfaces. The legacy no-listener exports remain available unchanged for callers that do not activate a listener.
 
 ## Moving listener path
 
-The same native listener export accepts per-sample complex gain tracks with stride equal to the sample count. For each audio sample, each resolved modal surface is retargeted to that sample's microphone pose, producing a complex gain whose real and imaginary parts drive the existing velocity and acceleration/omega channels. Surface motion and microphone motion therefore enter through the same retarded geometry. No one-metre pressure waveform is formed or converted on this path.
+The same native listener export accepts per-sample complex gain tracks with stride equal to the sample count. For each audio sample, each resolved modal surface is retargeted to that sample's microphone pose with absolute propagation phase, producing a complex gain whose real and imaginary parts drive the existing velocity and acceleration/omega channels. Surface motion and microphone motion therefore enter through the same retarded geometry. No one-metre pressure waveform is formed or converted on this path.
 
 Direct and compact sources are calculated directly from source strength and source-to-microphone geometry, using the instantaneous distance \(r\) for the \(1/r\) amplitude and \(r/c_0\) for propagation delay. The one-metre reference is a separate source-domain power-budget and regression quantity, not an intermediate listener signal.
 

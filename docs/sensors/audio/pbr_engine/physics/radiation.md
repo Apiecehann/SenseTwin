@@ -29,7 +29,7 @@ A real gain is the legacy velocity-only readout; it is not a special case in the
 
 ### Listener projection versus one-metre reference
 
-For a microphone at world position \(\mathbf r_\ell\), the same aperture is evaluated with \(R_\ell(\mathbf x)=|\mathbf r_\ell-\mathbf x|\) and the absolute propagation factor \(e^{-jkR_\ell}/R_\ell\). The one-metre formula below factors out \(e^{-jk}/1\) to express a reference gain relative to that receiver. That normalization does not turn the reference into listener audio: microphone pressure is computed directly from the source surface at \(\mathbf r_\ell\), including per-sample retargeting when the microphone moves.
+For a microphone at world position \(\mathbf r_\ell\), the same aperture is evaluated with \(R_\ell(\mathbf x)=|\mathbf r_\ell-\mathbf x|\) and the absolute propagation factor \(e^{-jkR_\ell}/R_\ell\). The one-metre formula below factors out \(e^{-jk}/1\) to express a reference gain relative to that receiver. Aperture `gain_at` and `gain_modal` keep that reference normalization; the spatial projection API explicitly selects absolute propagation phase for both fixed and sample-tracked microphones. That normalization does not turn the reference into listener audio: microphone pressure is computed directly from the source surface at \(\mathbf r_\ell\), including per-sample retargeting when the microphone moves.
 
 ```mermaid
 flowchart LR
