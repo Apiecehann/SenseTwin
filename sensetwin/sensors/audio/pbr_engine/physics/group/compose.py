@@ -44,7 +44,7 @@ class ContactPair(NamedTuple):
     port_a: str
     port_b: str
     position_m: tuple[float, float, float]
-    radius_m: float
+    radius_m: float | None
     line_stiffness_n_m2: float | None = None
     kind: str = "contact"
 
@@ -120,10 +120,11 @@ def _contact(members, port_a: str, port_b: str, normal,
     if validate_geometry:
         _check_contact_geometry(member_a, face_a, member_b, face_b,
                                 position_b, normal)
+    line_stiffness = _line_series(face_a, face_b)
+    radius = None if line_stiffness is not None else contact_radius(
+        face_a, face_b)
     return ContactPair(
-        port_a, port_b, position_b,
-        contact_radius(face_a, face_b),
-        _line_series(face_a, face_b),
+        port_a, port_b, position_b, radius, line_stiffness,
         _contact_kind(face_a, face_b),
     )
 

@@ -11,7 +11,7 @@ import math
 from dataclasses import dataclass
 from typing import NamedTuple
 
-import numpy as np
+from .friction import ContactFrictionDiagnostic, checked_friction
 
 
 class GroupStaticsError(ValueError):
@@ -61,6 +61,7 @@ class StaticSolution:
     moment_residual_nm: tuple[float, float, float] = (0.0, 0.0, 0.0)
     measured: bool = True
     residual_evaluated: bool = True
+    friction: tuple[ContactFrictionDiagnostic, ...] = ()
 
 
 def solve_statics(contacts, weights, applied=(), *,
@@ -68,15 +69,15 @@ def solve_statics(contacts, weights, applied=(), *,
                   measured=()) -> StaticSolution:
     """Use complete measured pre-loads; reject every unmeasured group."""
     points = _checked_points(contacts)
-    friction = _checked_friction(friction)
+    friction = checked_friction(friction)
+    _checked_weights(weights)
+    _checked_applied(applied)
     if not measured:
         raise GroupStaticsError(
             "Sustained contacts require measured pre-load evidence")
-    total_n, centre_m = _pressure(weights, applied)
     from .measured import solve_measured
 
-    return solve_measured(
-        points, measured, total_n, centre_m, applied, friction)
+    return solve_measured(points, measured, weights, applied, friction)
 
 
 def _checked_points(contacts) -> tuple[ContactPoint, ...]:
@@ -101,54 +102,17 @@ def _checked_pair(point: ContactPoint) -> None:
     _vector(point.position_m, "contact position")
 
 
-def _checked_friction(friction: float) -> float:
-    if not math.isfinite(friction) or friction < 0.0:
-        raise GroupStaticsError("Contact friction must be finite and positive")
-    return float(friction)
-
-
-def _pressure(weights, applied) -> tuple[float, np.ndarray]:
-    """The downward load and the point it acts through."""
-    total, moment = _weight_pressure(weights)
-    extra, extra_moment = _applied_pressure(applied)
-    total -= extra
-    moment -= extra_moment
-    if total <= 0.0:
-        raise GroupStaticsError(
-            "A group needs a downward load before its contacts carry it"
-        )
-    return total, moment / total
-
-
-def _weight_pressure(weights) -> tuple[float, np.ndarray]:
-    total = 0.0
-    moment = np.zeros(2)
+def _checked_weights(weights) -> None:
     for body in weights:
-        _checked_weight(body)
-        total += body.weight_n
-        moment += body.weight_n * _horizontal(body.position_m, "body weight")
-    return total, moment
+        if not math.isfinite(body.weight_n) or body.weight_n <= 0.0:
+            raise GroupStaticsError("A body weight must be finite and positive")
+        _vector(body.position_m, "body weight position")
 
 
-def _checked_weight(body) -> None:
-    if not math.isfinite(body.weight_n) or body.weight_n <= 0.0:
-        raise GroupStaticsError("A body weight must be finite and positive")
-
-
-def _applied_pressure(applied) -> tuple[float, np.ndarray]:
-    """The upward share of the declared loads and the moment it applies."""
-    upward = 0.0
-    moment = np.zeros(2)
+def _checked_applied(applied) -> None:
     for item in applied:
-        force = _vector(item.force_n, "applied load force")
-        upward += force[2]
-        moment += force[2] * _horizontal(item.position_m, "applied load")
-    return upward, moment
-
-
-def _horizontal(vector, where: str) -> np.ndarray:
-    values = np.array(_vector(vector, where), dtype=float)
-    return values[:2]
+        _vector(item.force_n, "applied load force")
+        _vector(item.position_m, "applied load position")
 
 
 def _vector(vector, where: str) -> tuple[float, float, float]:

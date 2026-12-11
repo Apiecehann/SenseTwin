@@ -50,7 +50,9 @@ def test_render_forwards_all_automatic_fields(monkeypatch):
     timeline = SimpleNamespace(
         intervals=(),
         diagnostics=SimpleNamespace(
-            n_intervals=0, n_groups=0, n_events=0, filtered_events=0),
+            n_intervals=0, n_groups=0, n_events=0, filtered_events=0,
+            sliding_groups=(), unevaluated_statics_groups=(),
+            max_force_residual_n=0.0, max_moment_residual_nm=0.0),
     )
 
     def compile_timeline(*args, **kwargs):
@@ -69,6 +71,7 @@ def test_render_forwards_all_automatic_fields(monkeypatch):
     assert captured["supports"] == observation.group_supports
     assert captured["support_preloads"] == observation.group_support_preloads
     assert captured["auto_measured"] is True
+    assert captured["friction"] == observation.contact_mu
 
 
 def test_automatic_timeline_renders_finite_audio():

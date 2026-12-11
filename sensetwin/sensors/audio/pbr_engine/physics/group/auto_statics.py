@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 
 from ...core.contact_force import MeasuredContactPreload
+from .friction import checked_friction, friction_diagnostic
 from .model import GroupObjectError
 from .statics import ContactLoad, ContactPoint, StaticSolution
 
@@ -30,33 +31,38 @@ def _same_window(item, first, event_time_s: float) -> None:
 
 
 def auto_solution(pairs, measured, weights, applied, support_preloads,
-                  grounded: bool) -> StaticSolution:
+                  grounded: bool, friction: float = 0.0) -> StaticSolution:
     """Use internal loads verbatim and diagnose only the external free body.
 
     ``applied`` contains authored boundary loads; support wrenches arrive
     separately. Internal contact forces enter neither external resultant.
     """
-    rows = _contact_rows(pairs, measured)
+    friction = checked_friction(friction)
+    rows, diagnostics = _contact_rows(pairs, measured, friction)
     total = sum(row.load_n for row in rows)
     evaluated = not grounded
     residual = _residual(weights, applied, support_preloads)
     return StaticSolution(
-        rows, total, False,
+        rows, total, any(row.sliding for row in diagnostics),
         residual if evaluated else (0.0, 0.0, 0.0),
         (0.0, 0.0, 0.0) if not evaluated else _moment(
             weights, applied, support_preloads),
         measured=True,
         residual_evaluated=evaluated,
+        friction=diagnostics,
     )
 
 
-def _contact_rows(pairs, measured) -> tuple[ContactLoad, ...]:
+def _contact_rows(pairs, measured, friction):
     entries = _entries(pairs, measured)
-    return tuple(_row(point, entries[_key(point)]) for point in pairs)
-
-
-def _row(point: ContactPoint, measured) -> ContactLoad:
-    return ContactLoad(point, measured.normal_force_n, True)
+    rows, diagnostics = [], []
+    for point in pairs:
+        preload = entries[_key(point)]
+        rows.append(ContactLoad(point, preload.normal_force_n, True))
+        diagnostics.append(friction_diagnostic(
+            point.port_a, point.port_b, point.position_m,
+            preload.force_n, preload.normal, preload.normal_force_n, friction))
+    return tuple(rows), tuple(diagnostics)
 
 
 def _entries(pairs, measured):

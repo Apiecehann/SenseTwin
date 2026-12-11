@@ -107,6 +107,7 @@ def _group(part, applied, friction: float, validate_geometry: bool,
     solution = auto_solution(
         _points(pairs), evidence[:len(measured)], weights, authored,
         support_rows, any(_grounded(member) for member in part.members),
+        friction,
     )
     return Group(
         part.id, part.members, _contacts(pairs, solution), loads,

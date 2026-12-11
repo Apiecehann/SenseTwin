@@ -224,7 +224,7 @@ def test_a_boundary_load_changes_residual_not_measured_contact_load():
     ).groups[0].group
     assert loaded.contacts[0].load_n == base.contacts[0].load_n
     assert loaded.statics.force_residual_n[2] == pytest.approx(
-        base.statics.force_residual_n[2] - 5.0)
+        base.statics.force_residual_n[2] + 5.0)
 
 
 def test_a_side_grip_is_a_measured_residual_not_analytic_sliding():

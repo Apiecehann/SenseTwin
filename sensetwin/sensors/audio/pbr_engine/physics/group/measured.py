@@ -8,70 +8,65 @@ from ...core.contact_force import MeasuredContactPreload
 _POSITION_TOLERANCE_M = 1.0e-6
 
 
-def solve_measured(points, measured, total_n, centre_m, applied, friction):
+def solve_measured(points, measured, weights, applied, friction):
     """Build a static solution directly from complete measured pre-loads."""
+    from .friction import friction_diagnostic
     from .statics import GroupStaticsError, StaticSolution
 
     entries = _checked(points, measured, GroupStaticsError)
-    rows, force, moment, tangent = _contact_resultants(
-        points, entries, GroupStaticsError)
+    rows, force, moment, diagnostics = _contact_resultants(
+        points, entries, friction, friction_diagnostic, GroupStaticsError)
     total = sum(row.load_n for row in rows)
-    residual = _force_residual(force, total_n, applied)
-    moment_residual = _add(
-        moment, _external_moment(total_n, centre_m, applied))
-    slip = math.hypot(*tangent) > friction * total
+    residual = _force_residual(force, weights, applied)
+    moment_residual = _add(moment, _negate(_external_moment(weights, applied)))
+    slip = any(row.sliding for row in diagnostics)
     return StaticSolution(
         tuple(rows), total, slip, residual, moment_residual, True,
+        friction=tuple(diagnostics),
     )
 
 
-def _contact_resultants(points, entries, error):
+def _contact_resultants(points, entries, friction, diagnose, error):
     from .statics import ContactLoad
 
     rows = []
+    diagnostics = []
     force = (0.0, 0.0, 0.0)
     moment = (0.0, 0.0, 0.0)
-    tangent = (0.0, 0.0, 0.0)
     for point in points:
         preload = entries[_key(point)]
         value, normal, torque = _oriented(preload, point, error)
         normal_force = _normal_force(value, normal, error)
         rows.append(ContactLoad(point, normal_force, True))
+        diagnostics.append(diagnose(
+            point.port_a, point.port_b, point.position_m,
+            value, normal, normal_force, friction))
         force = _add(force, value)
-        contact_moment = _add(
-            torque, _cross(point.position_m, value))
-        moment = _add(moment, contact_moment)
-        tangent = _add(tangent, _tangent(value, normal, normal_force))
-    return rows, force, moment, tangent
+        moment = _add(moment, _add(
+            torque, _cross(point.position_m, value)))
+    return rows, force, moment, diagnostics
 
 
-def _tangent(force, normal, normal_force):
-    return tuple(value - normal_force * direction
-                 for value, direction in zip(force, normal))
+def _force_residual(force, weights, applied):
+    external = _sum_vectors(item.force_n for item in applied)
+    external = _add(external, _sum_vectors(_weight(item) for item in weights))
+    return _add(force, _negate(external))
 
 
-def _force_residual(force, total_n, applied):
-    applied_force = _sum_vectors(item.force_n for item in applied)
-    return (
-        force[0] - applied_force[0],
-        force[1] - applied_force[1],
-        -force[2] - total_n,
-    )
-
-
-def _external_moment(total_n, centre_m, applied):
-    """Recover the weight moment from statics' pressure-centre summary."""
-    applied_moment = _sum_vectors(
+def _external_moment(weights, applied):
+    applied = _sum_vectors(
         _cross(item.position_m, item.force_n) for item in applied)
-    first_moment = (total_n * centre_m[0], total_n * centre_m[1], 0.0)
-    vertical = _sum_vectors(_vertical_first_moment(item) for item in applied)
-    x, y, _ = _add(first_moment, vertical)
-    return _add(applied_moment, (-y, x, 0.0))
+    gravity = _sum_vectors(
+        _cross(item.position_m, _weight(item)) for item in weights)
+    return _add(applied, gravity)
 
 
-def _vertical_first_moment(item):
-    x, y, _ = item.position_m
-    return (item.force_n[2] * x, item.force_n[2] * y, 0.0)
+def _weight(item):
+    return (0.0, 0.0, -item.weight_n)
+
+
+def _negate(value):
+    return tuple(-item for item in value)
 
 
 def _sum_vectors(values):

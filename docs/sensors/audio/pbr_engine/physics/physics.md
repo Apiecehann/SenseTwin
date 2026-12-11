@@ -345,19 +345,19 @@ A contact's tangent stiffness follows from its static normal load, not the strik
 
 `MeasuredContactPreload` is required for sustained-contact group compilation. The producer maps Newton manifolds to support ports and integrates instantaneous solved wrenches over complete consecutive control-step windows to obtain average forces in N and moments in N·m. Missing, incomplete or inconsistent evidence is an error. Analytic statics has been removed; there is no authored or automatic fallback that synthesizes preloads from weights.
 
-Internal member-member loads linearize junction stiffness only. External-support reactions alone enter equilibrium residuals against member weights and declared boundary loads:
+Internal member-member loads linearize junction stiffness only. External-support reactions alone enter equilibrium residuals against member weights and declared boundary loads. With oriented contact force \(\mathbf F_i\), group-origin contact moment \(\boldsymbol\tau_i\), applied force \(\mathbf F_a\) at \(\mathbf r_a\), and weight \(\mathbf W_b=(0,0,-W_b)\) at \(\mathbf r_b\), the complete three-dimensional residuals are
 
 \[
-r_N=\sum_i N_i-W,\qquad
-r_{M_x}=\sum_i N_i(y_i-c_y),\qquad
-r_{M_y}=-\sum_i N_i(x_i-c_x),
+\mathbf r_F=\sum_i\mathbf F_i-\sum_a\mathbf F_a-\sum_b\mathbf W_b,
 \]
 
 \[
-\mathbf r_T=\sum_i\mathbf F_{t,i}-\mathbf F_{T,\mathrm{declared}}.
+\mathbf r_M=\sum_i\left(\boldsymbol\tau_i+\mathbf r_i\times\mathbf F_i\right)
+-\sum_a\mathbf r_a\times\mathbf F_a
+-\sum_b\mathbf r_b\times\mathbf W_b.
 \]
 
-These residuals expose an unmodelled external force, incorrect port association, unstable capture window or solver noise. They never rescale or redistribute measured loads. The formal desktop 562 Hz load-removal measurement remains pending.
+The same `contact − external` sign convention applies to force and moment. These residuals expose an unmodelled external force, incorrect port association, unstable capture window or solver noise. They never rescale or redistribute measured loads. The formal desktop 562 Hz load-removal measurement remains pending.
 
 ## Listener scope and status
 

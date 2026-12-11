@@ -148,6 +148,7 @@ def test_a_line_pair_uses_the_series_line_stiffness():
     )
     pair = contacts(part)[0]
     assert pair.line_stiffness_n_m2 == pytest.approx(750.0)
+    assert pair.radius_m is None
 
 
 def test_a_line_pair_with_no_stiffness_is_rejected():

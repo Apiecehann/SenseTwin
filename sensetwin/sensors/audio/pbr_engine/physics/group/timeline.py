@@ -41,6 +41,9 @@ class GroupTimelineDiagnostics:
     n_events: int
     filtered_events: int
     sliding_groups: tuple[str, ...]
+    unevaluated_statics_groups: tuple[str, ...] = ()
+    max_force_residual_n: float = 0.0
+    max_moment_residual_nm: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -206,7 +209,17 @@ def _diagnostics(intervals, events, filtered):
         name for item in intervals
         for name in item.plan.diagnostics.sliding_groups
     }))
+    unevaluated = tuple(sorted({
+        name for item in intervals
+        for name in item.plan.diagnostics.unevaluated_statics_groups
+    }))
+    force = max((
+        item.plan.diagnostics.max_force_residual_n for item in intervals
+    ), default=0.0)
+    moment = max((
+        item.plan.diagnostics.max_moment_residual_nm for item in intervals
+    ), default=0.0)
     return GroupTimelineDiagnostics(
         len(intervals), sum(len(item.plan.groups) for item in intervals),
-        len(events), filtered, sliding,
+        len(events), filtered, sliding, unevaluated, force, moment,
     )

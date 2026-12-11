@@ -32,10 +32,13 @@ _DURATION = 0.001
 
 
 def _preload(load=5.0, *, start=0.009, port_a="bench.plate.p0",
-             port_b="A.block.p0", position=(0.0, 0.0, 0.0)):
+             port_b="A.block.p0", position=(0.0, 0.0, 0.0),
+             tangent=(0.0, 0.0)):
+    impulse = (tangent[0]*_DURATION, tangent[1]*_DURATION,
+               -load*_DURATION)
     return MeasuredContactPreload(
         port_a, port_b, position, (0.0, 0.0, -1.0),
-        (0.0, 0.0, -load * _DURATION), (0.0, 0.0, 0.0),
+        impulse, (0.0, 0.0, 0.0),
         _DURATION, start, start + _DURATION,
     )
 
@@ -221,6 +224,47 @@ def test_grounded_group_skips_residual_and_unexplained_check():
     assert plan.diagnostics.unevaluated_statics_groups == ("A+bench",)
     assert plan.diagnostics.unexplained_load_groups == ()
     assert plan.diagnostics.max_force_residual_n == 0.0
+
+
+@pytest.mark.parametrize("load,tangent,mu,sliding", [
+    (1.0, 0.25, 0.5, False),
+    (1.0, 0.5, 0.5, False),
+    (1.0, 0.6, 0.5, True),
+    (1.0, 2.0, 0.0, True),
+])
+def test_auto_friction_uses_the_per_contact_cone(
+        load, tangent, mu, sliding):
+    objects, holds = _inputs()
+    plan = compile_group_plan(
+        objects, holds, preloads=(_preload(load, tangent=(tangent, 0.0)),),
+        friction=mu, auto_measured=True,
+    )
+    group = plan.groups[0].group
+    assert group.sliding is sliding
+    assert group.statics.friction[0].sliding is sliding
+    assert plan.diagnostics.sliding_groups == (("A+bench",) if sliding else ())
+
+
+def test_grounded_group_still_evaluates_friction():
+    objects = (cases.member("bench", table_scene()), cases.member("A"))
+    holds = (cases.hold("bench.plate.p0", "A.block.p0"),)
+    plan = compile_group_plan(
+        objects, holds, preloads=(_preload(1.0, tangent=(2.0, 0.0)),),
+        friction=0.5, auto_measured=True,
+    )
+    assert not plan.groups[0].group.statics.residual_evaluated
+    assert plan.groups[0].group.sliding
+    assert plan.diagnostics.sliding_groups == ("A+bench",)
+
+
+def test_auto_friction_rejects_invalid_coefficients():
+    objects, holds = _inputs()
+    for value in (-0.1, float("nan")):
+        with pytest.raises(ValueError, match="friction"):
+            compile_group_plan(
+                objects, holds, preloads=(_preload(),), friction=value,
+                auto_measured=True,
+            )
 
 
 def test_support_junction_has_measured_profile_and_no_damping():

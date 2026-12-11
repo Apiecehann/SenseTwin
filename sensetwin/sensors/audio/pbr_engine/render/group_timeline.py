@@ -133,5 +133,11 @@ def _metadata(timeline, interval_meta, budget) -> dict:
         "modes": sum(item["modes"] for item in interval_meta),
         "events": timeline.diagnostics.n_events,
         "filtered_events": timeline.diagnostics.filtered_events,
+        "sliding_groups": timeline.diagnostics.sliding_groups,
+        "unevaluated_statics_groups": (
+            timeline.diagnostics.unevaluated_statics_groups),
+        "max_force_residual_n": timeline.diagnostics.max_force_residual_n,
+        "max_moment_residual_nm": (
+            timeline.diagnostics.max_moment_residual_nm),
         **budget,
     }

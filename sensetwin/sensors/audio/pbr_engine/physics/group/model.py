@@ -120,7 +120,7 @@ class GroupContact:
     port_b: str
     position_m: Point
     load_n: float
-    radius_m: float
+    radius_m: float | None
     line_stiffness_n_m2: float | None = None
     kind: str = "contact"
 
@@ -129,7 +129,10 @@ class GroupContact:
         _check_id(self.port_b)
         _check_point(self.position_m, "contact position")
         _check_positive(self.load_n, "contact load")
-        _check_positive(self.radius_m, "contact radius")
+        if self.line_stiffness_n_m2 is None:
+            _check_positive(self.radius_m, "contact radius")
+        elif self.radius_m is not None:
+            _check_positive(self.radius_m, "contact radius")
 
 
 @dataclass(frozen=True)

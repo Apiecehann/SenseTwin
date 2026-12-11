@@ -65,7 +65,7 @@ def test_an_extra_downward_load_becomes_a_force_residual():
     solution = solve_statics(
         points, (BodyLoad(_WEIGHT, (0.0, 0.0, 0.0)),), measured=measured)
     assert solution.total_load_n == pytest.approx(125.0)
-    assert solution.force_residual_n[2] == pytest.approx(5.0)
+    assert solution.force_residual_n[2] == pytest.approx(-5.0)
 
 
 def test_measured_tangential_load_can_exceed_friction():
@@ -132,7 +132,7 @@ def test_full_wrench_probe_reports_contact_and_applied_moments():
         (point,), (BodyLoad(10.0, (0.0, 0.0, 0.0)),), (load,),
         measured=measured)
     assert solution.force_residual_n == pytest.approx((-10.0, 0.0, 0.0))
-    assert solution.moment_residual_nm == pytest.approx((1.0, 2.0, -7.0))
+    assert solution.moment_residual_nm == pytest.approx((1.0, 2.0, 13.0))
 
 
 def test_eccentric_horizontal_load_contributes_its_full_moment():
@@ -143,7 +143,7 @@ def test_eccentric_horizontal_load_contributes_its_full_moment():
         (point,), (BodyLoad(10.0, (0.0, 0.0, 0.0)),), (load,),
         measured=measured)
     assert solution.force_residual_n == pytest.approx((0.0, 0.0, 0.0))
-    assert solution.moment_residual_nm == pytest.approx((0.0, 0.0, -10.0))
+    assert solution.moment_residual_nm == pytest.approx((0.0, 0.0, 10.0))
 
 
 def test_contact_force_moment_arm_is_about_the_group_origin():
@@ -187,7 +187,7 @@ def test_eccentric_body_weight_contributes_its_full_moment():
     solution = solve_statics(
         (point,), (BodyLoad(10.0, (1.0, 0.0, 0.0)),), measured=measured)
     assert solution.force_residual_n == pytest.approx((0.0, 0.0, 0.0))
-    assert solution.moment_residual_nm == pytest.approx((0.0, 10.0, 0.0))
+    assert solution.moment_residual_nm == pytest.approx((0.0, -10.0, 0.0))
 
 
 def test_eccentric_vertical_load_contributes_its_full_moment():
@@ -197,5 +197,59 @@ def test_eccentric_vertical_load_contributes_its_full_moment():
     solution = solve_statics(
         (point,), (BodyLoad(10.0, (0.0, 0.0, 0.0)),), (load,),
         measured=measured)
-    assert solution.force_residual_n == pytest.approx((0.0, 0.0, -2.0))
-    assert solution.moment_residual_nm == pytest.approx((0.0, 2.0, 0.0))
+    assert solution.force_residual_n == pytest.approx((0.0, 0.0, 2.0))
+    assert solution.moment_residual_nm == pytest.approx((0.0, -2.0, 0.0))
+
+
+@pytest.mark.parametrize("normal,tangents,mu", [
+    (1.0, (2.0, -1.9), 0.5),
+    (50.0, (30.0, -30.0), 0.04),
+])
+def test_opposite_contact_tangents_cannot_hide_sliding(normal, tangents, mu):
+    points = (_point(0.0, 0.0, 0), _point(1.0, 0.0, 1))
+    measured = tuple(
+        _preload(point, normal, (tangent, 0.0))
+        for point, tangent in zip(points, tangents)
+    )
+    solution = solve_statics(
+        points, (BodyLoad(2.0*normal, (0.0, 0.0, 0.0)),),
+        friction=mu, measured=measured)
+    assert solution.slip
+    assert all(row.sliding for row in solution.friction)
+    assert all(row.margin_n < 0.0 for row in solution.friction)
+
+
+def test_friction_equality_is_not_sliding():
+    point = _point(0.0, 0.0, 0)
+    measured = (_preload(point, 1.0, (0.5, 0.0)),)
+    solution = solve_statics(
+        (point,), (BodyLoad(1.0, (0.0, 0.0, 0.0)),),
+        friction=0.5, measured=measured)
+    assert not solution.slip
+    assert solution.friction[0].margin_n == pytest.approx(0.0)
+
+
+def _horizontal_preload():
+    duration = _DURATION
+    return MeasuredContactPreload(
+        "bench.p0", "A.p0", (0.0, 0.0, 0.0), (1.0, 0.0, 0.0),
+        (10.0*duration, 0.0, 0.0), (0.0, 0.0, 0.0),
+        duration, 0.0, duration,
+    )
+
+
+def test_horizontal_hold_with_zero_net_vertical_load_is_evaluated():
+    point = _point(0.0, 0.0, 0)
+    weights = (BodyLoad(10.0, (0.0, 0.0, 0.0)),)
+    upward = AppliedLoad((0.0, 0.0, 10.0), (0.0, 0.0, 0.0))
+    solution = solve_statics(
+        (point,), weights, (upward,), measured=(_horizontal_preload(),))
+    assert solution.residual_evaluated
+    assert solution.force_residual_n == pytest.approx((10.0, 0.0, 0.0))
+    assert solution.moment_residual_nm == pytest.approx((0.0, 0.0, 0.0))
+    horizontal = AppliedLoad((10.0, 0.0, 0.0), (0.0, 0.0, 0.0))
+    balanced = solve_statics(
+        (point,), weights, (upward, horizontal),
+        measured=(_horizontal_preload(),))
+    assert balanced.force_residual_n == pytest.approx((0.0, 0.0, 0.0))
+    assert balanced.moment_residual_nm == pytest.approx((0.0, 0.0, 0.0))

@@ -53,7 +53,7 @@ flowchart LR
 
 ## Residuals diagnose model mismatch
 
-Group statics compares the measured resultant force and moment with the resultant expected from member weights and declared boundary loads. The residual is reported as a diagnostic: it can expose an unmodelled external load, an incorrect contact-to-port association, a capture outside the stable window, or solver noise.
+Group statics compares the measured resultant force and moment with the resultant expected from member weights and declared boundary loads, using the complete three-dimensional `contact − external` wrench. The residual is reported as a diagnostic: it can expose an unmodelled external load, an incorrect contact-to-port association, a capture outside the stable window, or solver noise. Grounded groups lack a complete external free-body boundary, so their zero residual placeholders are marked unevaluated rather than balanced.
 
 A residual does not authorize statics to rescale or redistribute the measured loads. The measured loads remain the stiffness inputs, while the residual states how far the observed contact state is from the declared free-body model.
 
