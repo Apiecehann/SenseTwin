@@ -1,8 +1,11 @@
 """Independent backed-pad shear and calibrated landing reference for Issue 3.
 
-No production compiler or current render output enters these calculations.
-The absolute anchor is the documented pre-migration -38.1 dB calibration;
-the work/material transfer and added bench power are predicted explicitly.
+No production compiler is imported; absolute anchors are recorded calibration
+measurements. The historical pre-migration anchor was -38.1 dB;
+H3 far-field damping changes the rendered decay, so hardwood is recalibrated
+to the current -40.144 dB anchor while steel retains the historical value.
+The old -38.1 dB anchor remains recorded, and the work/material transfer and
+added bench power are still predicted explicitly.
 """
 from __future__ import annotations
 
@@ -20,7 +23,7 @@ BENCH = dict(youngs_pa=12.e9, density=720., thickness=.035,
              poisson=.35, width=.65)
 AIR_DENSITY = 1.2
 MIC_GAIN = .186
-CALIBRATION_DBFS = -38.1
+CALIBRATION_DBFS = {"hardwood": -40.14398412301848, "steel": -38.1}
 CALIBRATION_WORK_J = .055
 LANDING_TOLERANCE_DB = 2.
 PORT_TOLERANCE = .05
@@ -83,11 +86,12 @@ def bench_power_share(frequency, inertia):
 
 
 def predicted_landing_dbfs(striker_name, work_j, frequency, inertia):
-    """Pre-migration calibration plus predicted material/group correction."""
+    """Per-striker H3 calibration plus material/group correction."""
     modulus = STRIKER_MODULI[striker_name]
     transfer = (10*math.log10(work_j/CALIBRATION_WORK_J)
                 + 2*math.log10(HARDWOOD["contact_modulus_pa"]/modulus))
-    baseline_pa = 10**(CALIBRATION_DBFS/20)/MIC_GAIN
+    calibration = CALIBRATION_DBFS[striker_name]
+    baseline_pa = 10**(calibration/20)/MIC_GAIN
     predicted_pa = baseline_pa*10**(transfer/20)*math.sqrt(
         1+bench_power_share(frequency, inertia))
     return 20*math.log10(MIC_GAIN*predicted_pa)

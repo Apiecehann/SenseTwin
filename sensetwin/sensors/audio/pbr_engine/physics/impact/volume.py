@@ -4,7 +4,7 @@ import math
 import numpy as np
 from typing import NamedTuple
 
-from ...core.constants import PI, RHO_AIR
+from ...core.constants import PI, RECEIVER_DISTANCE_M, RHO_AIR
 from ..bodies import _body_material
 from ..modal.shell import _shear_patch
 
@@ -35,7 +35,8 @@ def _pad_radiator(mat, geom, other, bank, patch):
     moving_area = (4/PI**2)*area*np.sinc(patch_share/2)**2
     aspect = depth/math.sqrt(area/PI)
     bulge = mat.poisson*aspect/math.hypot(1., aspect)
-    pressure = RHO_AIR*moving_area*bulge/(4*PI*bank.mass_kg[j])
+    pressure = (RHO_AIR*moving_area*bulge
+                / (4*PI*bank.mass_kg[j]*RECEIVER_DISTANCE_M))
     freq = bank.frequency_hz[j]
     return VolumeRadiator(freq, bank.rt60_s[j], pressure,
                           coherent_bandwidth_hz=3.5*freq)
@@ -82,7 +83,7 @@ def _compression_radiator(mat, geom, other, local_mass, bank, patch,
     frame_mass = local_mass/3
     flow = _pore_flow(mat)
     vent_time, band, loss = _pore_traversal(mat, geom, area, flow)
-    pressure = RHO_AIR*area/(4*PI*frame_mass)
+    pressure = RHO_AIR*area/(4*PI*frame_mass*RECEIVER_DISTANCE_M)
     if geom.is_static:
         pressure *= _backed_layer_share(mat, geom, other, other_mat, patch,
                                         area, frame_mass)

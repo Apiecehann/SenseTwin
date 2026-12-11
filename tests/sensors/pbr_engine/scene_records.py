@@ -158,35 +158,46 @@ BEFORE = {
     },
 }
 
+
+def _h3_rt60(shape, value):
+    return {**BEFORE[shape], "max_rt60": value}
+
+
 # Filled by each family's migration commit when its fingerprint moves.
 AFTER: dict[str, dict] = {
-    "porous_mat": BEFORE["porous_mat"],
+    "porous_mat": _h3_rt60("porous_mat", 0.012117115),
     "solid_block": {
         "modes": 32,
         "labels": {'axial': 2, 'bend': 9, 'torsion': 3, 'weyl': 18},
         "first_hz": 4281.744193, "last_hz": 18633.899812,
-        "first_mass": 0.06, "max_rt60": 0.022357107,
+        "first_mass": 0.06, "max_rt60": 0.022357134,
         "pickup_max": 0.077381245, "gain_max": 25.205512148,
     },
-    "solid_sphere": BEFORE["solid_sphere"],
-    "stair_tread": BEFORE["stair_tread"],
-    "wire_rack": BEFORE["wire_rack"],
-    "solid_cylinder": BEFORE["solid_cylinder"],
-    "thin_bowl_shell": BEFORE["thin_bowl_shell"],
-    "flat_table": BEFORE["flat_table"],
-    "isotropic_plate": BEFORE["isotropic_plate"],
+    "solid_sphere": _h3_rt60("solid_sphere", 0.003404037),
+    "stair_tread": _h3_rt60("stair_tread", 0.001197987),
+    "wire_rack": _h3_rt60("wire_rack", 0.799090286),
+    "solid_cylinder": _h3_rt60("solid_cylinder", 10.083494859),
+    "thin_bowl_shell": {
+        "modes": 9,
+        "labels": {'axial_shell': 3, 'axisymmetric': 1, 'shell': 5},
+        "first_hz": 792.301157, "last_hz": 19539.171004,
+        "first_mass": 0.06, "max_rt60": 3.697358122,
+        "pickup_max": 0.149212183, "gain_max": 17.133012209,
+    },
+    "flat_table": _h3_rt60("flat_table", 0.028997286),
+    "isotropic_plate": _h3_rt60("isotropic_plate", 0.189138846),
     "orthotropic_plate": {
         "modes": 12,
         "labels": {'plate': 12},
         "first_hz": 239.66537, "last_hz": 2106.31642,
-        "first_mass": 0.03, "max_rt60": 0.540568943,
+        "first_mass": 0.03, "max_rt60": 0.541616841,
         "pickup_max": 0.072168784, "gain_max": 4.088973959,
     },
     "flat_plate": {
         "modes": 12,
         "labels": {'plate': 12},
         "first_hz": 239.66537, "last_hz": 2106.31642,
-        "first_mass": 0.03, "max_rt60": 0.540568943,
+        "first_mass": 0.03, "max_rt60": 0.541616841,
         "pickup_max": 0.179249976, "gain_max": 4.088973959,
     },
     "closed_hollow_box": {
@@ -195,78 +206,72 @@ AFTER: dict[str, dict] = {
                    'plate_14': 2, 'plate_21': 6, 'plate_22': 6,
                    'plate_23': 2, 'plate_31': 2},
         "first_hz": 938.370267, "last_hz": 8506.882222,
-        "first_mass": 1.0, "max_rt60": 0.007465227,
+        "first_mass": 1.0, "max_rt60": 0.007488929,
         "pickup_max": 6.216398516, "gain_max": 113.228272285,
     },
     "fixed_wall": {
         "modes": 12,
         "labels": {'plate': 12},
         "first_hz": 81.909274, "last_hz": 1285.756358,
-        "first_mass": 1.0, "max_rt60": 1.659400904,
-        "pickup_max": 1.056891225, "gain_max": 27.77575088,
+        "first_mass": 1.0, "max_rt60": 1.900517274,
+        "pickup_max": 1.056891225, "gain_max": 13.887875441,
     },
     "open_cyl_vessel": {
         "modes": 13,
         "labels": {'air_column': 1, 'axial_shell': 5, 'floor': 1,
                    'shell': 5, 'wall_junction': 1},
-        "first_hz": 351.034663,
-        "last_hz": 10531.80427,
-        "first_mass": 1.0,
-        "max_rt60": 20.308673361,
-        "pickup_max": 7.207824286,
-        "gain_max": 750.607803575,
+        "first_hz": 351.034663, "last_hz": 10531.80427,
+        "first_mass": 1.0, "max_rt60": 20.359851434,
+        "pickup_max": 7.207824286, "gain_max": 750.607803575,
     },
 }
 
 # shape -> why the scene's answer differs from the legacy body bank.
+_H3_RT60 = (
+    "H3 coherent far-field radiation damping changes max_rt60 only; "
+    "frequencies, mass, drive and gain match."
+)
+_PLATE_H3 = (
+    "the shear-axis revision corrects L-T/L-R transverse shear; "
+    + _H3_RT60
+)
+_SOLID_H3 = (
+    "the shear-axis revision corrects bending and torsional shear planes; "
+    + _H3_RT60
+)
 REASON: dict[str, str] = {
     "fixed_wall": (
-        "the wall scene assembles its decay from the element's material loss "
-        "and its face radiation; a wall with no stated table has no foot to "
-        "pump, while the legacy resonator normalized the gain after adding a "
-        "foot-transmission term to every wall. Frequencies, mass and drive "
-        "match; only the decay differs, by 1.3 percent. The shear-axis "
-        "revision also corrects the wall's L-R and L-T transverse-shear "
-        "consumers."
+        "H1 recomputes wall face gains against SurfaceAperture; H3 changes "
+        "max_rt60. Frequencies, mass and drive match. The no-table wall has "
+        "no foot to pump, unlike the legacy foot-normalized gain."
     ),
     "closed_hollow_box": (
-        "the scene states six panels sharing one cavity, so every panel has "
-        "its own bending families: 36 coordinates at one clamped-edge or "
-        "simply supported set instead of the family's one struck panel with "
-        "eight orders, one sealed-lid/cavity pair and two frame beams. The "
-        "mass is the graph's unit modal mass because the scene's bank is the "
-        "body's bank. The frame is absent because the legacy rows were a "
-        "partition of the strike force, not a member: the plate element's "
-        "bases vanish on the rim, so no junction there can carry work. The "
-        "shear-axis revision corrects each panel's L-T twisting and its L-T "
-        "and L-R transverse-shear corrections."
+        "six panels sharing one cavity replace the legacy struck panel, "
+        "lid/cavity pair and frame beams; the graph keeps unit modal mass. "
+        + _H3_RT60
     ),
     "open_cyl_vessel": (
-        "the scene is the whole bank: five non-axisymmetric floor rim "
-        "harmonics restore the wall ring family, the polar floor aperture and "
-        "coherent wall/air gains replace the legacy radiation normalization, "
-        "and the bank keeps unit modal mass with physical port rows."
+        "the whole-bank floor rim and coherent wall/air aperture replace the "
+        "legacy normalization with physical port rows. " + _H3_RT60
     ),
-    "flat_plate": (
-        "the shear-axis revision uses G_LT for x-direction transverse shear "
-        "and G_LR for y-direction transverse shear in the Mindlin correction."
+    "thin_bowl_shell": (
+        "H2 axial=pi*r/H with sin(pi*z/H) and ring thickness removes two "
+        "axial_shell modes: 11->9, last_hz and pickup_max change. " + _H3_RT60
     ),
-    "orthotropic_plate": (
-        "the shear-axis revision uses G_LT for x-direction transverse shear "
-        "and G_LR for y-direction transverse shear in the Mindlin correction."
-    ),
-    "solid_block": (
-        "the shear-axis revision selects each bending polarization's shear "
-        "plane and the plane normal to each torsional propagation axis."
-    ),
+    "flat_plate": _PLATE_H3,
+    "orthotropic_plate": _PLATE_H3,
+    "solid_block": _SOLID_H3,
+    "porous_mat": _H3_RT60,
+    "flat_table": _H3_RT60,
+    "isotropic_plate": _H3_RT60,
+    "solid_cylinder": _H3_RT60,
+    "solid_sphere": _H3_RT60,
+    "stair_tread": _H3_RT60,
+    "wire_rack": _H3_RT60,
 }
 
-# shape -> the stage whose work settles the difference: it repays the binding
-# or carries the move into that stage's baseline.
-REPAY: dict[str, str] = {
-    "fixed_wall": "S2", "closed_hollow_box": "S2", "open_cyl_vessel": "S2",
-    "flat_plate": "S2", "orthotropic_plate": "S2", "solid_block": "S2",
-}
+# S2 repays the binding or carries each approved H1/H2/H3 move into baseline.
+REPAY = {name: "S2" for name in AFTER if AFTER[name] != BEFORE[name]}
 
 
 def fingerprint(bank) -> dict:
@@ -288,11 +293,4 @@ def fingerprint(bank) -> dict:
         "gain_max": round(float(np.max(np.abs(bank.radiation_gain))), 9)
         if bank.radiation_gain.size else 0.0,
     }
-
-
-
-
-
-
-
 

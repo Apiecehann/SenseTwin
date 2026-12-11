@@ -37,7 +37,8 @@ from sensetwin.sensors.audio.pbr_engine.physics.sided_kernel import (
 
 
 def _kernel(points, receiver, frequency):
-    offset = np.asarray(points, dtype=float) - np.asarray(receiver, dtype=float)
+    offset = (np.asarray(points, dtype=float)
+              - np.asarray(receiver, dtype=float))
     distance = np.sqrt(np.sum(offset * offset, axis=1))
     k = 2.0 * PI * frequency / C_AIR
     return np.exp(-1j * k * (distance - 1.0)) / distance
@@ -71,7 +72,8 @@ def test_a_blocked_back_is_the_image_of_the_front():
     thickness = 0.012
     sides = sides_for(BackSide(thickness, BLOCKED))
     assert sides == ((0.0, 2.0), (-thickness, 0.0))
-    face = faces.panel((0.30, 0.20), (1, 1), back=faces.back_blocked(thickness))
+    face = faces.panel(
+        (0.30, 0.20), (1, 1), back=faces.back_blocked(thickness))
     plain = faces.panel((0.30, 0.20), (1, 1))
     rows = [((1, 1), 300.0, 0.4)]
     blocked = faces.aperture(face, rows).gain_modal()[0]
@@ -149,7 +151,8 @@ def test_a_compact_blocked_panel_radiates_twice_its_front():
                         back=faces.back_blocked(0.004))
     rows = [((1, 1), 100.0, 1.0)]
     front = faces.aperture(plain, rows).gain_modal()[0]
-    assert _radiated_power(plain, rows) is None
+    assert _radiated_power(plain, rows)[0] == pytest.approx(
+        abs(front) ** 2, rel=2.0e-2)
     power = _radiated_power(sided, rows)[0]
     assert power == pytest.approx(2.0 * abs(front) ** 2, rel=2.0e-2)
 

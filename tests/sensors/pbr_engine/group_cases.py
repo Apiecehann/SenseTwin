@@ -7,6 +7,9 @@ contact whose two faces state none.
 """
 from __future__ import annotations
 
+from sensetwin.sensors.audio.pbr_engine.core.contact_force import (
+    MeasuredContactPreload,
+)
 from sensetwin.sensors.audio.pbr_engine.core.contact_record import (
     ContactRecord,
 )
@@ -19,6 +22,8 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph import (
 from sensetwin.sensors.audio.pbr_engine.physics.group import (
     GroupObject,
     ObjectPose,
+    components,
+    contacts,
 )
 
 RADIUS_M = 0.01
@@ -104,6 +109,33 @@ def strike(port_a, port_b, time_s=0.01):
         time_s=time_s, port_a=port_a, port_b=port_b,
         normal=(0.0, 0.0, -1.0),
     )
+
+
+def preload(hold, force_n=1.0, position=(0.0, 0.0, 0.0)):
+    """Measured evidence fixture for one coincident authored contact."""
+    normal = hold.normal or (0.0, 0.0, -1.0)
+    duration = hold.intervals[0][1]
+    impulse = tuple(force_n * duration * value for value in normal)
+    return MeasuredContactPreload(
+        hold.port_a, hold.port_b, position, normal, impulse,
+        (0.0, 0.0, 0.0), duration,
+        hold.time_s, hold.time_s + duration,
+    )
+
+
+def measured_preloads(objects, holds=(), load_n=1.0, *,
+                      validate_geometry=True, start_s=0.0):
+    """Complete measured evidence for every authored contact in every part."""
+    found = {}
+    for hold in holds:
+        for part in components(objects, (hold,)):
+            for pair in contacts(part, validate_geometry=validate_geometry):
+                found[(pair.port_a, pair.port_b)] = MeasuredContactPreload(
+                    pair.port_a, pair.port_b, pair.position_m,
+                    (0.0, 0.0, -1.0),
+                    (0.0, 0.0, -load_n * 0.001), (0.0, 0.0, 0.0),
+                    0.001, start_s, start_s + 0.001)
+    return tuple(found.values())
 
 
 def chain_objects():

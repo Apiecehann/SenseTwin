@@ -24,7 +24,7 @@ def test_cached_bank_and_metadata_arrays_are_read_only():
     second = compile_assembly(sealed_box_lid())
     assert second is first
     assert second.bank is first.bank
-    assert second.mode_mass_kg is first.mode_mass_kg
+    assert second.mode_inertia is first.mode_inertia
     assert isinstance(first.port_rows, MappingProxyType)
     assert second.port_rows is first.port_rows
     with pytest.raises(TypeError):

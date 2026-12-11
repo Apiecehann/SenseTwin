@@ -11,6 +11,7 @@ from ...material.si.catalog import resolve_si_material
 from .track_bed import _bed_tracks
 from .fluid import liquid_entry
 from .grain_impact import grain_impacts
+from .phases import event_phases
 from .grains import _bed_compression, _bed_scatter, grain_response
 from .soft import _pulse_train
 
@@ -88,7 +89,8 @@ def _rim_packet_train(obs, props, grain, cup, sr, mic_gain, packets):
 
 def _surface_impacts(obs, strikes, surfaces, grain, sr, mic_gain):
     total = np.zeros(obs.n_samples)
-    for role, (surface, length, thickness, fraction) in surfaces.items():
+    for role_index, (role, surface_data) in enumerate(surfaces.items()):
+        surface, length, thickness, fraction = surface_data
         events = strikes.get(role)
         if not events:
             continue
@@ -107,6 +109,7 @@ def _surface_impacts(obs, strikes, surfaces, grain, sr, mic_gain):
             mic_gain,
             obs.grain_mass_kg,
             panel_mass=panel_mass,
+            phase_seed=obs.seed + 20 + role_index,
         )
     return total
 
@@ -125,10 +128,11 @@ def _water_slap_impacts(obs, strikes, grain, radius, sr, mic_gain):
         band = round(12 * math.log2(cavity / capillary))
         cavities.setdefault(band, []).append(e)
     total = np.zeros(obs.n_samples)
-    for band, events in cavities.items():
+    phases = event_phases(obs.seed + 30, len(cavities))
+    for phase, (band, events) in zip(phases, cavities.items()):
         drive = _pulse_train(events, obs.n_samples, sr)
         frequency = capillary * 2 ** (band / 12)
-        total += mic_gain * liquid_entry(
+        total += phase * mic_gain * liquid_entry(
             drive,
             frequency,
             liquid.density_kg_m3,
@@ -177,6 +181,7 @@ def _resolved_grain_tracks(obs, props, sr, mic_gain):
             grain,
             sr,
             mic_gain,
+            phase_seed=obs.seed + 39,
         )
     if obs.granular_submode == "block_drop" and strikes.get("bed_scatter"):
         impacts += _bed_scatter(
@@ -187,6 +192,7 @@ def _resolved_grain_tracks(obs, props, sr, mic_gain):
             wall,
             sr,
             mic_gain,
+            phase_seed=obs.seed + 40,
         )
     impacts += _surface_impacts(obs, strikes, surfaces, grain, sr, mic_gain)
     if strikes.get("water_slap"):

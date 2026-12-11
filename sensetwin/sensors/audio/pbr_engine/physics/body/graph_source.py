@@ -53,14 +53,20 @@ def scene_assembly(state):
     return compile_assembly(body_scene.body_spec(_context(state)))
 
 
+def _inertia_of(compiled, index: int, name: str):
+    records = compiled.mode_inertia
+    if records is None or not 0 <= index < len(records):
+        raise ValueError(f"scene mode {name!r} states no modal inertia")
+    return records[index]
+
+
 def _mass_of(compiled, index: int, name: str) -> float:
-    masses = compiled.mode_mass_kg
-    if masses is None or index >= len(masses):
-        raise ValueError(f"scene mode {name!r} states no modal mass")
-    mass = float(masses[index])
-    if not mass > 0.0:
-        raise ValueError(f"scene mode {name!r} states no modal mass")
-    return mass
+    record = _inertia_of(compiled, index, name)
+    if (record.coordinate, record.unit) != ("length", "kg"):
+        raise ValueError(
+            f"scene mode {name!r} requires length/kg modal inertia"
+        )
+    return record.value
 
 
 def split_label(name: str) -> tuple[str, str]:

@@ -15,6 +15,7 @@ from .element_plate import (
     _ring_points,
     _wavenumbers,
 )
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .plate_profile import PlateProfile
 from .spec import ElementSpec
@@ -165,5 +166,7 @@ def build_calibrated_plate(mat, geom, rows, spec: ElementSpec,
         aperture=aperture,
         faces=faces,
         wavenumbers=_wavenumbers(geom, rows),
-        modal_mass_kg=tuple(mass for _, _, _, mass in rows),
+        modal_inertia=tuple(
+            mass_inertia(mass) for _, _, _, mass in rows
+        ),
     )

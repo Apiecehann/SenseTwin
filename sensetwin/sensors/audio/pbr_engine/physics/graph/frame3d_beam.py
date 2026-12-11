@@ -8,6 +8,7 @@ from .frame3d_aperture import FrameAperture
 from .frame3d_geometry import beam_for_port, beams
 from .frame3d_math import hermite, normalization, section_area
 from .frame3d_section import member_matrices
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -132,5 +133,7 @@ def build_elastic_frame(spec: ElementSpec) -> ComponentModel:
         total_mass_kg=mass,
         aperture=FrameAperture(spec, 48, inverse),
         faces=(None,) * 48,
-        modal_mass_kg=tuple(float(value) for value in effective),
+        modal_inertia=tuple(
+            mass_inertia(value) for value in effective
+        ),
     )

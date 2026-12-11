@@ -7,7 +7,6 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
 )
@@ -26,6 +25,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph import (
 from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
     _plate_scale,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.modal.shell import _shell_modes
 from sensetwin.sensors.audio.pbr_engine.render.rigid.pulse import (
     RigidPulseMixin,
 )
@@ -104,12 +104,16 @@ def test_bowl_scene_axisymmetric_mode_matches_the_cap_formula():
 
 
 def test_bowl_scene_is_passive_and_radiates():
-    bank = compile_assembly(bowl_scene()).bank
-    gamma = np.log(1000.0) / bank.rt60_s
-    damping = 2.0 * bank.mass_kg * gamma
-    radiated = 4.0 * np.pi * bank.radiation_magnitude ** 2 / AIR_IMPEDANCE
-    assert float(np.sum(radiated)) <= float(np.sum(damping))
-    assert np.all(radiated <= damping)
+    from sensetwin.sensors.audio.pbr_engine.physics.graph.elements import (
+        build_component,
+    )
+
+    scene = bowl_scene()
+    bank = compile_assembly(scene).bank
+    component = build_component(scene.elements[0])
+    radiated = bank.loss_eta - component.damping_eta
+    assert np.all(radiated >= 0.0)
+    assert np.all(radiated <= bank.loss_eta)
     assert np.all(bank.rt60_s > 0.0)
 
 
@@ -149,6 +153,21 @@ def test_bowl_scene_rejects_an_unsupported_boundary():
 def test_bowl_scene_rejects_non_positive_dimensions(name):
     with pytest.raises(ValueError):
         bowl_scene(**{name: 0.0})
+
+
+def test_aluminum_shell_axial_family_uses_the_first_half_wave():
+    mat = resolve_si_material("aluminum")
+    radius, height, thickness = 0.07, 0.155, 0.003
+    mass = mat.density_kg_m3*2*math.pi*radius*height*thickness
+    geom = BodyGeometrySpec(
+        mat.name, "open_cyl_vessel", mass,
+        (radius, height, thickness), thickness, "free",
+    )
+    _, axial, _, _ = _shell_modes(mat, geom, None)
+    np.testing.assert_allclose(
+        axial, [3952.950, 2676.885, 3002.080, 4158.335, 5758.445],
+        rtol=1.0e-6,
+    )
 
 
 def test_a_cap_cannot_own_an_area_port():

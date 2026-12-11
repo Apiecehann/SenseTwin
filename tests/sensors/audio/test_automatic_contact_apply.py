@@ -13,6 +13,9 @@ from sensetwin.sensors.audio.automatic_contact_apply import (
 from sensetwin.sensors.audio.automatic_contact_io import (
     load_automatic_contacts, save_automatic_contacts,
 )
+from sensetwin.sensors.audio.pbr_engine.core.contact_force import (
+    MeasuredContactPreload,
+)
 from sensetwin.sensors.audio.pbr_engine.core.contact_record import (
     ContactRecord, LoadInterval,
 )
@@ -223,6 +226,31 @@ def test_application_selects_one_world_from_mixed_captures(tmp_path):
         assert result.group_auto_measured
         assert len(result.group_holds) == 1
         assert result.group_holds[0].source == "automatic"
+
+
+def test_world_without_acoustic_evidence_is_a_true_noop(tmp_path):
+    objects = (member("A"), member("B"))
+    telemetry = ContactRecord.sustained(
+        0.0, 0.1, 10.0, port_a="A.face.p", port_b="B.face.p",
+        source="telemetry")
+    preload = MeasuredContactPreload(
+        "A.face.p", "B.face.p", (0.0, 0.0, 0.0), (0.0, 0.0, -1.0),
+        (0.0, 0.0, -0.1), (0.0, 0.0, 0.0), 0.01, 0.0, 0.01,
+        source="telemetry")
+    original = replace(
+        observation(objects), group_holds=(telemetry,),
+        group_preloads=(preload,))
+    result, diagnostics = apply_automatic_contacts(
+        original, artifact(tmp_path, static_captures()), world=9)
+    assert result is original
+    assert not result.group_auto_measured
+    assert result.group_holds == (telemetry,)
+    assert result.group_preloads == (preload,)
+    assert diagnostics == {
+        "authored_duplicates": [], "support_duplicates": [],
+        "telemetry_replaced": 0, "automatic_holds": 0,
+        "automatic_supports": 0,
+    }
 
 
 def test_rejected_event_is_not_silently_rendered(tmp_path):

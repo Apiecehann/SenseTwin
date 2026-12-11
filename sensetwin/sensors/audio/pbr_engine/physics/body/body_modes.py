@@ -16,6 +16,7 @@ from ..faces import (
     tilt,
     torsion,
 )
+from ..modal.block_axes import block_axes
 from ..modal.plate import (
     _block_mode_specs,
     _loaded_cushion_modes,
@@ -114,29 +115,37 @@ def _add_block(state, add):
             add("support_rock", rock, lever, inertia=state.body_mass*(1+(state.z/span)**2)/3,
                 extra_eta=state.joint_loss,
                 face=tilt((state.x, state.y), axis))
-    lengths = np.sort(state.geom.dims_m)[::-1]
-    for label, hz, spec in _block_mode_specs(state.mat, state.geom.dims_m):
+    lengths, axes = block_axes(state.geom.dims_m, state.geom.grain_axis)
+    face_axes = axes if state.geom.grain_axis is not None else (0, 1, 2)
+    modes = _block_modes(state.mat, state.geom.dims_m, state.geom.grain_axis)
+    for label, hz, spec in modes:
         taper = 1/(1+(hz/5800.)**4) if label == "weyl" else 1.
         add(label, hz, pickup=overlap, weight=taper,
-            face=_block_face(lengths, label, spec))
+            face=_block_face(lengths, label, spec, face_axes))
 
 
-def _block_face(lengths, label, spec):
+def _block_modes(mat, dims, grain_axis):
+    if grain_axis is None:
+        return _block_mode_specs(mat, dims)
+    return _block_mode_specs(mat, dims, grain_axis=grain_axis)
+
+
+def _block_face(lengths, label, spec, axes):
     """The face a block bulk mode actually moves."""
+    dims = tuple(lengths[axes.index(axis)] for axis in range(3))
     if label == "axial":
-        axis = spec[0]
+        axis = axes[spec[0]]
         others = [value for value in range(3) if value != axis]
         # A free-free stretch moves both ends outward, so both end faces
         # radiate and the separation sets their retarded phase.
-        return piston_pair((lengths[others[0]], lengths[others[1]]),
-                           lengths[axis])
+        return piston_pair((dims[others[0]], dims[others[1]]), dims[axis])
     if label == "torsion":
-        return torsion((lengths[0], lengths[1], lengths[2]), spec[0])
+        return torsion(dims, axes[spec[0]])
     if label == "bend":
         axis, polarization, order = spec
         third = 3 - axis - polarization
-        return block((lengths[axis], lengths[third]), "bend", (order,))
-    return block((lengths[0], lengths[1]), "bend", (spec[0],))
+        return block((dims[axes[axis]], dims[axes[third]]), "bend", (order,))
+    return block((dims[axes[0]], dims[axes[1]]), "bend", (spec[0],))
 
 
 def _add_tread(state, add):

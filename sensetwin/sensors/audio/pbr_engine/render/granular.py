@@ -8,6 +8,7 @@ from typing import Any
 from ..core.observation import CausalSceneObservation
 from .constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
 from .kernels.tracks import grain_impacts
+from .kernels.phases import event_phases
 from .kernels.soft import limit_deformation_work
 from .kernels.grain_render import render_grains
 from dataclasses import replace
@@ -50,9 +51,14 @@ class GranularMixin:
             dims = obs.specimen_dims_m
             y_dry = grain_impacts(dry_evs,n,SR,replace(grain,grain_radius_m=obs.grain_radius_m or grain.grain_radius_m),
                                   cup,dims[0] if dims else 2*obs.vessel_radius_m,obs.vessel_floor_thickness_m,
-                                  dims[1]/dims[0] if dims else 1., GLOBAL_MIC_GAIN,obs.grain_mass_kg)
-            y_slap = self._water_entry(obs,wet_evs,resolve_si_material(obs.secondary_material))
+                                  dims[1]/dims[0] if dims else 1.,
+                                  GLOBAL_MIC_GAIN, obs.grain_mass_kg,
+                                  phase_seed=obs.seed + 12)
+            y_slap = self._water_entry(
+                obs, wet_evs, resolve_si_material(obs.secondary_material))
+            y_slap = y_slap * event_phases(obs.seed + 14, 1)[0]
 
+            # Independent event processes carry independent zero/pi phases.
             y = np.tanh((out_fluid + y_dry + y_slap) / 0.95) * 0.95
             return y.astype(np.float32), {
                 "mechanism": "granular_water_plunge",
@@ -65,13 +71,15 @@ class GranularMixin:
         setdown_evs = [e for e in obs.events if e.event_role == "set_down"]
         y_setdown = np.zeros(n, dtype=np.float64)
         if setdown_evs:
-            y_setdown = self._container_contact(obs,setdown_evs,"table")
+            y_setdown = self._container_contact(
+                obs, setdown_evs, "table", phase_seed=obs.seed + 13)
 
         grain_e_tot = float(np.sum(y_grains ** 2)) / float(SR)
         bed_e_tot = float(np.sum(y_bed ** 2)) / float(SR)
         # Strictly causal per-sample headroom ceiling: bit-exact identity below 0.653,
         # smooth knee asymptotic to 0.753 so both 48 kHz and 24 kHz (including FIR overshoot on
         # sharp steps and impulsive glass-grain packets) stay strictly below 0.85 with zero lookahead.
+        # The bed, impact stream and container process have no shared phase.
         y = np.tanh((y_bed + y_grains + y_setdown) / 0.95) * 0.95
         if "grain_contacts" in obs.scene_bodies:
             y = limit_deformation_work(y, obs, SR, GLOBAL_MIC_GAIN)

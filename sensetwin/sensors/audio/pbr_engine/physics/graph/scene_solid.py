@@ -85,7 +85,8 @@ def solid_block_scene(material: str = "hardwood",
                       local_mass_kg: float | None = None,
                       resting: bool = False,
                       table_material: str = "",
-                      body_mass_kg: float | None = None) -> AssemblySpec:
+                      body_mass_kg: float | None = None,
+                      grain_axis: int | None = None) -> AssemblySpec:
     """A rectangular solid block driven at one or more face points."""
     mat = resolve_si_material(material)
     mass = math.prod(dims_m) * mat.density_kg_m3
@@ -107,6 +108,7 @@ def solid_block_scene(material: str = "hardwood",
     element = ElementSpec(
         "block", "solid", material, dims_m, boundary="free",
         ports=ports, max_modes=max_modes, solid_basis="block",
+        grain_axis=grain_axis,
         drive=drive, rigid_body=resting,
         rigid_mass_kg=(mass if body_mass_kg is None else body_mass_kg)
         if resting else None,

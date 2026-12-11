@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 
+from ...material.si.catalog import resolve_si_material
 from .drive_profile import DriveProfile
 from .layer_profile import LayerProfile
 from .plate_profile import PlateProfile
@@ -45,6 +46,18 @@ def _validate_element_properties(element: ElementSpec) -> None:
         )
     if not element.material:
         raise AssemblySpecError(f"element {element.id!r}: material is required")
+    _validate_grain_axis(element)
+
+
+def _validate_grain_axis(element: ElementSpec) -> None:
+    if element.grain_axis is None:
+        return
+    valid = element.grain_axis in (0, 1, 2)
+    _require(valid, element, "grain_axis must be local x, y or z")
+    _require(element.kind == "solid" and element.solid_basis == "block",
+             element, "only a solid block has a grain_axis")
+    _require(resolve_si_material(element.material).category == "wood",
+             element, "grain_axis requires wood")
 
 
 def _validate_dimensions(element: ElementSpec) -> None:

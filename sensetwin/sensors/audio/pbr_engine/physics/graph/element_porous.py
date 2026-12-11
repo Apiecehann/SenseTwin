@@ -8,6 +8,7 @@ import numpy as np
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
 from ..faces import piston
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -88,5 +89,5 @@ def build_porous(spec: ElementSpec) -> ComponentModel:
         faces=tuple(
             piston((math.sqrt(area), math.sqrt(area))) for _ in range(count)
         ),
-        modal_mass_kg=tuple(masses[index] for index in order),
+        modal_inertia=tuple(mass_inertia(masses[index]) for index in order),
     )

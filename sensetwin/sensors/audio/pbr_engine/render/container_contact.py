@@ -13,12 +13,13 @@ import numpy as np
 
 from ..evidence.selectors import contact_pair_names
 from ..material.si.catalog import resolve_si_material
+from .kernels.phases import event_phases
 
 
 class ContainerContactMixin:
     """Render the contact a body makes with its container."""
 
-    def _container_contact(self, obs, events, receiver):
+    def _container_contact(self, obs, events, receiver, *, phase_seed=None):
         """Resolve a recorded tool–wall or cup–table event independently of the liquid or grain voice."""
         source_key, receiver_key = contact_pair_names(obs.scene_bodies)
         source = obs.scene_bodies.get(source_key,{})
@@ -44,4 +45,7 @@ class ContainerContactMixin:
                         target_mass_kg=target.get("mass_kg") or math.prod(surface)*target_mat.density_kg_m3,
                         support_boundary_b="fixed_static",power_w_48k=np.empty(0),
                         slip_speed_48k=np.empty(0),travel_speed_48k=np.empty(0),load_n_48k=np.empty(0))
-        return self._render_principled_rigid_contact(rigid)[0]
+        pressure = self._render_principled_rigid_contact(rigid)[0]
+        if phase_seed is not None:
+            pressure = pressure * event_phases(phase_seed, 1)[0]
+        return pressure

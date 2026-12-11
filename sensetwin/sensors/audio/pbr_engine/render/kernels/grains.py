@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 import numpy as np
-from ...core.constants import AIR_IMPEDANCE, C_AIR
+from ...core.constants import AIR_IMPEDANCE, C_AIR, RECEIVER_DISTANCE_M
 from ...core.contact_law import hertz_duration, reduced_modulus
 from ...physics.modal.plate import plate_work_fraction
 from ...material.si.catalog import resolve_si_material
@@ -12,6 +12,7 @@ from scipy.signal import lfilter
 from .deform import _sheet_kernel
 from .modes import band_filter, modal_kernel
 from .soft import sheet_gauge
+from .phases import event_phases
 
 
 def render_avalanche(obs, sr, mic_gain):
@@ -132,7 +133,7 @@ def grain_response(grain, wall, span, gauge, sr, impact_speed, aspect, mass=None
     rt = math.log(1000)/(math.pi*eta*freq + 1/(leak_time+math.pi*transit))
     return tau, corner, freq, rt
 
-def _bed_compression(obs, props, events, grain, sr, mic_gain):
+def _bed_compression(obs, props, events, grain, sr, mic_gain, *, phase_seed):
     """Normal mode of the block supported by parallel Hertz force chains."""
     result = np.zeros(obs.n_samples)
     radius = obs.grain_radius_m
@@ -157,7 +158,8 @@ def _bed_compression(obs, props, events, grain, sr, mic_gain):
                                      + 32/(9*length**2*width**2))
     floor_k = floor_mass*omega**2
     loss = wall.loss_factor_eta + grain.loss_factor_eta + obs.contact_mu
-    for e in events:
+    phases = event_phases(phase_seed, len(events))
+    for phase, e in zip(phases, events):
         at = round(e.time_s*sr)
         if not 0 <= at < obs.n_samples or e.energy_j <= 0:
             continue
@@ -175,10 +177,10 @@ def _bed_compression(obs, props, events, grain, sr, mic_gain):
         efficiency = transfer*air_loss
         kernel = modal_kernel([frequency], [math.log(1000.)*decay], [1.], sr)[:obs.n_samples-at]
         gain = mic_gain*math.sqrt(sr*e.energy_j*AIR_IMPEDANCE*efficiency/(2*math.pi))
-        result[at:at+len(kernel)] += gain*kernel
+        result[at:at+len(kernel)] += phase*gain*kernel
     return result
 
-def _bed_scatter(obs, props, events, grain, wall, sr, mic_gain):
+def _bed_scatter(obs, props, events, grain, wall, sr, mic_gain, *, phase_seed):
     """Retarded sphere acceleration and finite sidewall radiation at one metre."""
     radius = obs.grain_radius_m
     gauge = obs.vessel_floor_thickness_m
@@ -197,7 +199,8 @@ def _bed_scatter(obs, props, events, grain, wall, sr, mic_gain):
     mass = obs.grain_mass_kg or 4*math.pi*radius**3*grain.density_kg_m3/3
     transfer = 4*mass*panel_mass/(mass+panel_mass)**2
     result = np.zeros(obs.n_samples)
-    for event in events:
+    phases = event_phases(phase_seed, len(events))
+    for phase, event in zip(phases, events):
         at = round(event.time_s*sr)
         if not 0 <= at < len(result) or event.energy_j <= 0:
             continue
@@ -207,7 +210,8 @@ def _bed_scatter(obs, props, events, grain, wall, sr, mic_gain):
         force = np.sin(math.pi*(np.arange(count)+.5)/count)**1.5
         force *= sr*math.sqrt(2*mass*event.energy_j)/force.sum()
         derivative = np.diff(force, prepend=0., append=0.)*sr
-        direct = np.convolve(derivative, aperture)*rho_air*radius**3/(2*C_AIR*mass*math.sqrt(3))
+        direct = (np.convolve(derivative, aperture)*rho_air*radius**3
+                  / (2*C_AIR*mass*math.sqrt(3)*RECEIVER_DISTANCE_M))
         # Surface collisions also send normal momentum to the receiver wall.
         _, corner, freq, _ = grain_response(grain, wall, span, gauge, sr, velocity,
                                              height/span, mass, tau_override=tau)
@@ -218,7 +222,7 @@ def _bed_scatter(obs, props, events, grain, wall, sr, mic_gain):
         wave = modal_kernel(freq, math.log(1000.)*decay, weights*np.sqrt(air), sr)
         size = min(len(wave),len(result)-at)
         gain = mic_gain*math.sqrt(sr*event.energy_j*AIR_IMPEDANCE*efficiency/(2*math.pi))
-        result[at:at+size] += gain*wave[:size]
+        result[at:at+size] += phase*gain*wave[:size]
         size = min(len(direct),len(result)-at)
-        result[at:at+size] += mic_gain*direct[:size]
+        result[at:at+size] += phase*mic_gain*direct[:size]
     return result

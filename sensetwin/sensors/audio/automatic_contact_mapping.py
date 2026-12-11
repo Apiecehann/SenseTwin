@@ -7,7 +7,7 @@ import math
 from .automatic_contact_geometry import (
     Port, add, cross, dot, member_frame, rotate, scale, unit,
 )
-from .automatic_contact_model import AutomaticContactPolicy, Point
+from .automatic_contact_model import Point
 from .automatic_contact_motion import contact_speeds, member_velocities
 from .automatic_contact_ports import authored_ports
 from .automatic_contact_registry import ContactIdentityRegistry
@@ -53,9 +53,10 @@ class CaptureEvidence:
 def capture_evidence(batch, registry, ports, policy, previous=None):
     """Map and aggregate every manifold point before lifecycle thresholds."""
     frame = _frame(policy)
-    positions = member_positions(batch, registry, frame)
-    if batch.contacts:
-        ports = placed_ports(ports, batch, registry, frame)
+    members = participating_members(batch, registry)
+    positions = member_positions(batch, registry, frame, members)
+    if members:
+        ports = placed_ports(ports, batch, registry, frame, members=members)
     unresolved, ignored, unsupported = contact_roles(batch, registry)
     before, dt = _previous_state(previous, batch)
     velocities = member_velocities(positions, before, dt)
@@ -69,6 +70,19 @@ def _previous_state(previous, batch):
     if previous is None:
         return {}, 0.0
     return previous.member_positions, batch.time_s - previous.batch.time_s
+
+
+def participating_members(batch, registry):
+    return frozenset(member for sample in batch.contacts
+                     for member in _participants(sample, registry))
+
+
+def _participants(sample, registry):
+    first = registry.shape_members.get(sample.shape0)
+    second = registry.shape_members.get(sample.shape1)
+    if _skip_contact(sample, registry, first, second):
+        return ()
+    return tuple(set((first, second)) & registry.body_to_member.keys())
 
 
 def _map_samples(batch, registry, ports, frame, policy):
@@ -99,10 +113,8 @@ def _skip_contact(sample, registry, first, second):
 
 
 def _blocked_contact(sample, registry, first, second):
-    if _unresolved_endpoint(sample, registry, first, second):
-        return True
-    if first is not None and first == second:
-        return True
+    if _unresolved_endpoint(sample, registry, first, second): return True
+    if first is not None and first == second: return True
     return any(shape in registry.ignored_shapes
                for shape in (sample.shape0, sample.shape1))
 
@@ -113,9 +125,9 @@ def _has_member(registry, first, second):
 
 
 def _unresolved_endpoint(sample, registry, first, second):
-    if first is None and sample.shape0 not in registry.external_shapes:
-        return True
-    return second is None and sample.shape1 not in registry.external_shapes
+    external = registry.external_shapes
+    if first is None and sample.shape0 not in external: return True
+    return second is None and sample.shape1 not in external
 
 
 def _member_contact(sample, first, second, midpoint, normal, force0,
@@ -156,10 +168,8 @@ def _support(sample, member, midpoint, normal, force, registry, ports, policy):
 
 
 def _series_radius(first, second):
-    if first is None:
-        return _positive_radius(second)
-    if second is None:
-        return _positive_radius(first)
+    if first is None: return _positive_radius(second)
+    if second is None: return _positive_radius(first)
     return 1.0 / (1.0 / _positive_radius(first)
                   + 1.0 / _positive_radius(second))
 
@@ -175,9 +185,8 @@ def _endpoint_factor(sample, registry, member):
 
 
 def _external_shape(sample, registry):
-    if sample.shape0 in registry.external_shapes:
-        return sample.shape0
-    return sample.shape1
+    return (sample.shape0 if sample.shape0 in registry.external_shapes
+            else sample.shape1)
 
 
 def _oriented(sample, a, b, external, midpoint, normal, force0, frame, factor,
@@ -241,11 +250,12 @@ def _accumulate(found, evidence):
         torque=add(previous.torque, evidence.torque))
 
 
-
-def placed_ports(ports, batch, registry, frame, poses=None):
-    frames = _member_frames(batch, registry, frame, poses)
+def placed_ports(ports, batch, registry, frame, poses=None, *, members=None):
+    frames = _member_frames(batch, registry, frame, poses, members)
     placed = []
     for port in ports:
+        if members is not None and port.member_id not in members:
+            continue
         if port.member_id not in frames:
             raise ValueError(
                 f"member {port.member_id} has no contact body pose")
@@ -257,11 +267,13 @@ def placed_ports(ports, batch, registry, frame, poses=None):
     return tuple(placed)
 
 
-def _member_frames(batch, registry, frame, poses=None):
+def _member_frames(batch, registry, frame, poses=None, members=None):
     frames = {}
     for pose in _pose_source(batch, poses):
         member = registry.body_members.get(pose.body_id)
         if member in (None, -1):
+            continue
+        if members is not None and member not in members:
             continue
         _unique_member(member, frames)
         frames[member] = member_frame(
@@ -278,9 +290,9 @@ def _unique_member(member, frames):
         raise ValueError(f"member {member} has multiple body poses")
 
 
-def member_positions(batch, registry, frame):
-    return {member: value[0]
-            for member, value in _member_frames(batch, registry, frame).items()}
+def member_positions(batch, registry, frame, members=None):
+    frames = _member_frames(batch, registry, frame, members=members)
+    return {member: value[0] for member, value in frames.items()}
 
 
 def _frame(policy):

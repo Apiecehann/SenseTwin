@@ -12,6 +12,7 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
 )
 from sensetwin.sensors.audio.pbr_engine.physics.group import (
     GroupObjectError,
+    GroupStaticsError,
     compile_group_plan,
     compile_group_timeline,
 )
@@ -29,7 +30,7 @@ def _inputs():
     return objects, (cases.hold("bench.plate.p0", "A.block.p0"),)
 
 
-def test_measured_preload_replaces_the_analytic_share():
+def test_measured_preload_sets_the_contact_load_verbatim():
     objects, holds = _inputs()
     plan = compile_group_plan(
         objects, holds, preloads=(_preload(5.0),))
@@ -58,11 +59,11 @@ def test_a_future_preload_is_not_selected_by_the_timeline():
             objects, holds, (event,), 0.6, preloads=(future,))
 
 
-def test_a_preload_from_another_group_does_not_trigger_measured_mode():
+def test_a_preload_from_another_group_does_not_cover_this_group():
     objects, holds = _inputs()
     other = MeasuredContactPreload(
         "other.plate.p0", "A.block.p0", (0.0, 0.0, 0.0),
         (0.0, 0.0, -1.0),
         (0.0, 0.0, -1.0), (0.0, 0.0, 0.0), 0.001, 0.0, 0.001)
-    plan = compile_group_plan(objects, holds, preloads=(other,))
-    assert not plan.groups[0].group.statics.measured
+    with pytest.raises(GroupStaticsError, match="require measured"):
+        compile_group_plan(objects, holds, preloads=(other,))

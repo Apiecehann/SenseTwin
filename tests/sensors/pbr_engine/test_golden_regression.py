@@ -1,10 +1,9 @@
 """Exact PCM regression gates for the physical canary set.
 
-Every canary must match ``golden_v8`` sample-for-sample. The baseline was
-recorded once, after the rail slab's free-edge activation was measured against
-v7, so a canary that moves afterwards is a regression rather than a recorded
-movement. The debt ledger must stay empty; a listed canary fails directly and
-never becomes an expected failure.
+Every canary must match ``golden_v9`` sample-for-sample. The baseline follows
+the approved H1/H2/H3 radiation repairs and M7 measured-contact contract. The
+debt ledger must stay empty; a listed canary fails directly and never becomes
+an expected failure.
 """
 from __future__ import annotations
 
@@ -43,7 +42,7 @@ def test_canary_waveforms_match_golden(name, rendered, expected):
         pytest.fail(f"unresolved canary debt: {DEBT[name]['reason']}")
     assert rendered[name].dtype == np.dtype("float32"), name
     np.testing.assert_array_equal(
-        rendered[name], expected[name], err_msg=f"{name}: golden_v8 drift")
+        rendered[name], expected[name], err_msg=f"{name}: golden_v9 drift")
 
 
 def _pytest_import_names(tree, imported):
@@ -110,11 +109,11 @@ def test_debt_ledger_stays_empty():
     assert DEBT == {}, f"unresolved canary debt: {sorted(DEBT)}"
 
 
-def test_the_guide_canary_renders_its_three_objects():
-    """The rail family's canary renders as a group, not as two banks."""
+def test_the_guide_canary_uses_the_measured_contact_contract():
+    """Telemetry without measured preloads renders as two coherent banks."""
     pcm, meta = make_renderer().render_mono_48k(rail_observation())
-    assert "two_bank_reason" not in meta
-    assert meta["contact_plan"] == "group"
+    assert meta["contact_plan"] == "two_bank"
+    assert meta["two_bank_reason"] == "missing_measured_preloads"
     assert np.all(np.isfinite(pcm))
     assert float(np.max(np.abs(pcm))) < 1.0
 

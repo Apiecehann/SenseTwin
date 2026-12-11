@@ -11,6 +11,7 @@ from ..faces import aperture as face_aperture
 from ..faces import beam
 from ..modal.plate import _plate_scale
 from ..modal.shapes import AXIAL_FACTOR, BENDING_ROOTS, beam_shape
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .parallel_damping import with_parallel_damping
 from .spec import ElementSpec
@@ -108,5 +109,5 @@ def build_beam(spec: ElementSpec) -> ComponentModel:
                  spec.beam_basis)
             for index in order
         ),
-        modal_mass_kg=tuple(masses[index] for index in order),
+        modal_inertia=tuple(mass_inertia(masses[index]) for index in order),
     )

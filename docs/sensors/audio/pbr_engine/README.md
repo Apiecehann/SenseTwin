@@ -72,7 +72,7 @@ flowchart TD
 | `core/` | Shared contracts: constants, shape vocabulary, staged signal, observation payload, contact law and calibration. | [core](core/README.md) |
 | `material/` | SI material priors, knobs, authored presets and the measured-strip library. | [material](material/README.md) |
 | `evidence/` | USD parsing, asset inventory, geometry/material join and shape warnings. | [evidence](evidence/README.md) |
-| `physics/` | Modal banks, the generic element/junction graph compiler, scene templates, contact laws, impact/slide plans, held receiver and strike completion. | [physics](physics/README.md) |
+| `physics/` | Modal banks with coordinate/SI-unit inertia metadata, the generic element/junction graph compiler, scene templates, contact laws, impact/slide plans, held receiver with exact acceleration, required measured preloads and strike completion. | [physics](physics/README.md) |
 | `extraction/` | Prefix-causal observation extraction, including granular scheduling. | [extraction](extraction/README.md) |
 | `render/` | Per-mechanism 48 kHz pressure, radiation kernels and native binding. | [render](render/README.md) |
 | `supplement.py` | Controlled WorldSonus neural fluid texture blended onto a physical track. | This page |
@@ -99,11 +99,13 @@ A few function-local imports remain for lazy registry lookups and optional heavy
 
 `core/observation.py` defines the payload crossing from extraction into physics and render. It carries authored `group_objects`, `group_holds` and `group_loads`, measured group and support preloads, event-time `GroupObject` frames, external-support records, the automatic-mode flag, geometry provenance fields, and the minimal `RobotSourceSlot` (`source_id`, `object_id`, `port`, `time_s`, `provenance`). The slot records provenance only and produces no sound this round. Core declares these contracts and does not depend on physics; render validates group identities, intervals and posed contact geometry at the boundary before dispatch.
 
+Every radiating face and wall uses the same full-space \(\rho_0\omega/(4\pi)=\rho_0f/2\) gain. Body and graph radiation damping use the far-field solid-angle mean of cross-component coherent gains, not receiver pressure squared. Loaded receivers use exact acceleration \(a=f-2\gamma v-(\omega^2+\gamma^2)q\). Public group/assembly/timeline outputs share one budget → gain → float32 → finite → clip finalizer, with full-space \(4\pi\) energy accounting and `credited_work_j = sum(P)/f_s + sum(E)`.
+
 A contact's impulse, duration and peak force form an optional all-or-none measurement summary. A summary-free strike is legal and may take energy from `DiscreteStrikeEvent`; the group path still requires both endpoint identities. The contact record remains the single statement of contact kind, ports and direction.
 
 `core/flow.py` carries `StageFinished`. A staged computation raises it instead of returning early, so a coordinator can turn the tail of a computation back into a normal return without threading a sentinel through every stage.
 
-`physics/graph` is the framework's model interface: generic elements and junctions, compiled to a `ModalBank`. Scene templates calibrate a generic graph to a specific object and are the only layer that may know a legacy `shape` name. The scene-first interface is complete: every accepted body resolves through `body_scene.RULES`, and an unmatched description raises `SceneUnavailable`.
+`physics/graph` is the framework's model interface: generic elements and junctions, compiled to a `ModalBank`. `ComponentModel.modal_inertia` and `CompiledAssembly.mode_inertia` are self-describing numeric values paired with a generalized coordinate and SI unit: m/kg for the existing length-referred mechanical coordinates and m³/(kg/m⁴) for a duct's volume-displacement coordinate \(Q\). Scene templates calibrate a generic graph to a specific object and are the only layer that may know a legacy `shape` name. The scene-first interface is complete: every accepted body resolves through `body_scene.RULES`, and an unmatched description raises `SceneUnavailable`.
 
 ## Contact-group timeline
 
@@ -125,7 +127,7 @@ flowchart LR
 
 Each event derives its collision law from both endpoint ports' element materials and dimensions, `GroupObject` mass, curvature and static flag. Unsupported capabilities raise explicitly; the group path never guesses a shape. A silent bank suppresses only its modal contribution, not direct radiation. The [contact-group contract](physics/contact_groups.md) owns the detailed identity and timeline rules.
 
-Static pre-resolution accepts complete Newton-derived measured pre-loads, uses them directly for contact stiffness, and reports force/moment residuals against weights and declared loads; on the authored path, the analytic free-body solve remains the no-measurement fallback. Production automatic mode is implemented as a stricter producer: it requires coherent measured windows, never invokes analytic statics and never redistributes Newton loads. Internal member-member preloads set junction stiffness only; external-support reactions alone enter equilibrium residuals. The formal desktop 562 Hz load-removal measurement remains pending and is not changed by this work. The outline's stage 3 remains arbitrary-action acceptance; the earlier boundary/vessel migration is recorded only as history in [regression.md](regression.md).
+Sustained-contact compilation requires complete Newton-derived measured preloads and uses them directly for contact stiffness. Analytic statics is removed: missing measured evidence rejects a sustained-contact group instead of synthesizing loads, while telemetry without sustained-contact evidence remains on the two-body path. Internal member-member preloads set junction stiffness only; external-support reactions alone enter force/moment residual diagnostics against weights and declared loads. No path redistributes measured loads. The formal desktop 562 Hz load-removal measurement remains pending and is not changed by this work. The outline's stage 3 remains arbitrary-action acceptance; the earlier boundary/vessel migration is recorded only as history in [regression.md](regression.md).
 
 ## Automatic-contact production boundary
 
@@ -138,7 +140,7 @@ flowchart LR
     IO --> AUTO["offline producer<br/>world filter · mapping · lifecycle"]
     MAN["manual declarations<br/>hardcoded glue · weld · bolt only"] --> AUTO
     AUTO --> OBS["core observation<br/>event-time GroupObject frames · holds · supports · preloads · diagnostics"]
-    OBS --> PHYS["physics<br/>contact groups and measured statics"]
+    OBS --> PHYS["physics<br/>contact groups and required measured preloads"]
     OBS --> REN["render<br/>existing interval and event rendering"]
     AUTO -. "transient collision" .-> EV["existing event path"]
     EV --> OBS
@@ -198,7 +200,7 @@ The root modules `evidence_geometry.py`, `distributed_contact.py`, `presets.py`,
 
 Incoming: `sensetwin.sensors.audio` constructors (`PBRAcousticLibrary`, `PBRPhysicalRenderer`, `extract_scene_observation`) and the WorldSonus conditioning scripts (`scripts/render_sonic_bench_pbr.py`, which builds the native library and renders the 364-slot release).
 
-Outgoing: 48 kHz float32 pressure plus a render metadata mapping to the audio sensor layer and to WorldSonus peak controls. The engine never writes datasets or videos itself.
+Outgoing: 48 kHz finite float32 pressure clipped to normalized PCM \([-1,1]\), plus render metadata including credited work to the audio sensor layer and WorldSonus peak controls. The engine never writes datasets or videos itself.
 
 ## Verification
 

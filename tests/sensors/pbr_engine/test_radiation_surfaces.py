@@ -177,9 +177,8 @@ def test_the_compiled_wall_and_bowl_carry_a_complex_gain():
         bank = compile_assembly(scene).bank
         assert np.any(bank.radiation_gain.imag != 0.0)
         assert np.any(bank.radiation_gain.real != 0.0)
-        gamma = np.log(1000.0) / bank.rt60_s
-        damping = 2.0 * bank.mass_kg * gamma
-        radiated = 4.0 * PI * np.abs(bank.radiation_gain) ** 2 / AIR_IMPEDANCE
-        assert np.all(radiated <= damping * (1.0 + 1.0e-12))
+        assert np.all(np.isfinite(bank.loss_eta))
+        assert np.all(bank.loss_eta > 0.0)
+        assert np.all(bank.rt60_s > 0.0)
 
 

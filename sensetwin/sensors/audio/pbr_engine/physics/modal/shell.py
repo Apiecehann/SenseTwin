@@ -79,7 +79,7 @@ def _shell_modes(mat, geom, support):
             membrane /= np.sqrt(1+modal_k*(1/indentation_k+1/foot_k))
         ring = np.hypot(ring, membrane)
     # First axial half-wave of the Donnell shell, including membrane curvature.
-    axial = PI*r/(2*h)
+    axial = PI*r/h
     membrane = mat.wave_speed_m_s/(2*PI*r) * axial**2/(axial**2+n*n)
     axial_family = np.hypot(flex*(axial**2+n*n), membrane)
     return ring, axial_family, ring_mass, normal_area_ratio

@@ -33,9 +33,15 @@ class NewtonContactSample:
     body1_com_world_m: Point
     normal_a_to_b: Point
     force_on_body0_world_n: Point
+    # Legacy field name: Newton/MJWarp supplies contact-point torque.
     torque_on_body0_com_nm: Point
     impulse_on_body0_ns: Point
     torque_impulse_on_body0_nms: Point
+
+    @property
+    def torque_on_body0_contact_nm(self) -> Point:
+        """Contact-point torque under its correct reference-point name."""
+        return self.torque_on_body0_com_nm
 
 
 @dataclass(frozen=True)

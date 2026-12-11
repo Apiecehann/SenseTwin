@@ -24,6 +24,7 @@ from .frame_boundary_modes import (
     boundary_value,
     frame_boundary_modes,
 )
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .plate_frame_line import frame_edge
 from .pose import (
@@ -181,6 +182,8 @@ def _extend(spec, component, geom, mat, rows, modes):
                            np.diag(modes.mass), rows),
         faces=_extended(component.faces, (face,) * count),
         wavenumbers=_extended(component.wavenumbers, (None,) * count),
-        modal_mass_kg=_extended(component.modal_mass_kg,
-                                tuple(np.diag(modes.mass))),
+        modal_inertia=_extended(
+            component.modal_inertia,
+            tuple(mass_inertia(value) for value in np.diag(modes.mass)),
+        ),
     )

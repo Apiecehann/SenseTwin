@@ -15,7 +15,7 @@ from sensetwin.sensors.audio.automatic_contact_timeline import (
 )
 from sensetwin.sensors.audio.newton_contact import GroupFrame
 from tests.sensors.audio.automatic_contact_fixtures import (
-    DT, batch, contact, objects, policy, registry, support,
+    DT, batch, contact, objects, policy, pose, registry, support,
 )
 
 
@@ -31,7 +31,8 @@ def test_shape_reversal_negates_the_whole_wrench_together():
     values = dict(vars(first), shape0=1, shape1=0, body0=11, body1=10,
                   normal_a_to_b=(0, 0, -1), force_on_body0_world_n=(0, 0, 10),
                   torque_on_body0_contact_nm=(0, -1, 0))
-    backward = capture_evidence(batch(0, (SimpleNamespace(**values),)), registry(),
+    backward = capture_evidence(
+        batch(0, (SimpleNamespace(**values),)), registry(),
         authored_ports(objects(), policy()), policy())
     left, right = forward.contacts[0], backward.contacts[0]
     assert left.key == right.key
@@ -132,7 +133,8 @@ def test_external_support_signs_and_series_radius_are_order_independent():
 def test_same_member_different_shapes_are_diagnosed_ignored():
     base = registry()
     reg = ContactIdentityRegistry(
-        {**base.shape_members, 4: "A"}, base.body_members, base.external_shapes,
+        {**base.shape_members, 4: "A"}, base.body_members,
+        base.external_shapes,
         base.ignored_shapes, base.external_radii_m, base.body_to_member)
     sample = contact(shape1=4, body1=10)
     timeline = _derive([batch(index, (sample,)) for index in range(3)], reg)
@@ -150,7 +152,9 @@ def test_scripted_external_body_is_an_accepted_support():
 
 
 def test_flat_side_uses_other_radius_and_two_flat_sides_fail():
-    from sensetwin.sensors.audio.automatic_contact_mapping import _series_radius
+    from sensetwin.sensors.audio.automatic_contact_mapping import (
+        _series_radius,
+    )
     assert _series_radius(None, 0.5) == pytest.approx(0.5)
     assert _series_radius(0.5, None) == pytest.approx(0.5)
     assert _series_radius(0.01, 0.5) == pytest.approx(1 / (100 + 2))
@@ -194,8 +198,41 @@ def test_event_pose_uses_body_to_member_and_group_frame():
         SimpleNamespace(body_id=11, position_world_m=(0, 0, 0),
                         quaternion_world_xyzw=(0, 0, 0, 1)))),)
     timeline = _derive(event, reg, policy(group_frame=frame), events=(0,))
-    member_a = next(pose for pose in timeline.member_poses if pose.member_id == "A")
+    member_a = next(pose for pose in timeline.member_poses
+                    if pose.member_id == "A")
     assert member_a.position_m == pytest.approx((0.5, 0, 0))
+
+
+def test_external_only_contacts_need_no_acoustic_member_poses():
+    base = registry()
+    reg = ContactIdentityRegistry(
+        base.shape_members, base.body_members, frozenset({2, 3}),
+        frozenset(), {2: 0.5, 3: 0.5}, base.body_to_member)
+    external = contact(shape0=2, shape1=3, body0=-1, body1=-1)
+    capture = batch(0, (external,), event_poses=(pose(-1),))
+    capture.contact_body_poses = (pose(-1),)
+    evidence = capture_evidence(
+        capture, reg, authored_ports(objects(), policy()), policy())
+    assert not evidence.contacts
+    assert evidence.member_positions == {}
+
+
+def test_nonparticipating_member_pose_is_not_required():
+    reg = registry(external=True)
+    capture = batch(0, (support(),), event_poses=(pose(10), pose(-1)))
+    capture.contact_body_poses = (pose(10), pose(-1))
+    evidence = capture_evidence(
+        capture, reg, authored_ports(objects(), policy()), policy())
+    assert set(evidence.member_positions) == {"A"}
+    assert evidence.contacts[0].port_a.member_id == "A"
+
+
+def test_participating_member_pose_is_still_required():
+    capture = batch(0, (contact(),))
+    capture.contact_body_poses = (pose(11), pose(-1))
+    with pytest.raises(ValueError, match="no contact body pose"):
+        capture_evidence(
+            capture, registry(), authored_ports(objects(), policy()), policy())
 
 
 def test_torque_origin_uses_midpoint_not_stable_port_position():

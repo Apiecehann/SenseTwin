@@ -22,6 +22,7 @@ import numpy as np
 from ...core.constants import AUDIO_BAND_HZ
 from ..face_value import value as face_value
 from ..faces import aperture as face_aperture
+from .assembly_radiation import _redirect
 from .drive_profile import DriveProfile
 
 
@@ -104,6 +105,16 @@ class GroupedAperture:
             for position, index in enumerate(indices):
                 out[index] = local[position]
         return out
+
+    def with_receiver(self, receiver) -> GroupedAperture | None:
+        """Redirect every group, or decline if any group is fixed."""
+        groups = []
+        for indices, aperture in self.groups:
+            redirected = _redirect(aperture, receiver)
+            if redirected is None:
+                return None
+            groups.append((indices, redirected))
+        return GroupedAperture(groups, self.size)
 
 
 def grouped_aperture(faces, frequencies: np.ndarray,

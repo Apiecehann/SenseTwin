@@ -40,10 +40,9 @@ from sensetwin.sensors.audio.pbr_engine.render.group import (
     _bounded as render_bounded,
     render_group_plan,
 )
-
+from test_group_plan import measured_preloads
 ENERGY_J = 0.005
 SPEED_M_S = 0.6
-
 
 @pytest.fixture
 def renderer():
@@ -63,8 +62,6 @@ def _impact(times):
     return compile_two_body_impact_plan(
         wood, wood, striker, plate, events, resolved_geometry=True,
     )
-
-
 def _split_groups():
     """Two disconnected bench-and-block pairs with distinct modes."""
     objects = (
@@ -98,16 +95,18 @@ def _silent_scene():
         (element,), (), contact_ports=("plate.p0",),
         support_ports=("plate.p0",),
     )
-
-
+def _plan(objects, holds, events):
+    return compile_group_plan(
+        objects, holds, events,
+        preloads=measured_preloads(objects, holds),
+    )
 def _bounded(plan, impact):
     """The plan's rows under the renderer's per-group passivity bound."""
     return render_bounded(plan, impact)
 
-
 def test_group_pressure_is_finite_deterministic_and_clip_aligned(renderer):
     objects, holds, events = _split_groups()
-    plan = compile_group_plan(objects, holds, events)
+    plan = _plan(objects, holds, events)
     impact = _impact((0.01, 0.02))
     first, meta = render_group_plan(renderer, plan, impact, 2 * SR, seed=7)
     second, _ = render_group_plan(renderer, plan, impact, 2 * SR, seed=7)
@@ -126,7 +125,7 @@ def test_a_group_with_no_audio_band_mode_still_radiates_directly(renderer):
     )
     holds = (cases.hold("A.plate.p0", "B.plate.p0"),)
     event = cases.strike("A.plate.p0", "B.plate.p0", 0.01)
-    plan = compile_group_plan(objects, holds, (event,))
+    plan = _plan(objects, holds, (event,))
     assert plan.diagnostics.n_events == 1
     assert plan.groups[0].compiled.bank.frequency_hz.size == 0
     pcm, meta = render_group_plan(
@@ -144,7 +143,7 @@ def test_zero_direct_radiation_leaves_a_modeless_group_silent(
     )
     holds = (cases.hold("A.plate.p0", "B.plate.p0"),)
     event = cases.strike("A.plate.p0", "B.plate.p0", 0.01)
-    plan = compile_group_plan(objects, holds, (event,))
+    plan = _plan(objects, holds, (event,))
     monkeypatch.setattr(renderer, "_radiate_contacts", lambda *args: None)
     pcm, meta = render_group_plan(
         renderer, plan, _impact((0.01,)), 9600, seed=1)
@@ -155,7 +154,7 @@ def test_zero_direct_radiation_leaves_a_modeless_group_silent(
 def test_contact_drive_scale_is_applied_before_the_group_bound(
         renderer, monkeypatch):
     objects, holds, events = _split_groups()
-    plan = compile_group_plan(objects, holds, events)
+    plan = _plan(objects, holds, events)
     impact = _impact((0.01, 0.02))
     scaled = replace(
         impact,
@@ -189,12 +188,15 @@ def _switch_observation(kind):
     objects = [cases.member("A")]
     holds = []
     events = []
+    preloads = []
     for suffix in kind:
         objects.append(cases.member(f"bench_{suffix}", _switch_scene(suffix)))
         start, end = (0.0, 0.06) if suffix == "a" else (0.06, duration)
         holds.append(cases.hold(
             f"bench_{suffix}.plate.p0", "A.block.p0", start, end - start))
         time_s = 0.01 if suffix == "a" else 0.06
+        preloads.extend(measured_preloads(
+            objects, holds[-1:], start_s=time_s - 0.001))
         events.append(DiscreteStrikeEvent(
             time_s, 0.0001, v_impact_m_s=0.5,
             contact=cases.strike(
@@ -204,6 +206,7 @@ def _switch_observation(kind):
         mechanism_kind="group_impact", duration_s=duration,
         n_samples=n, seed=11, group_objects=tuple(objects),
         group_holds=tuple(holds), events=events,
+        group_preloads=tuple(preloads),
         power_w_48k=np.ones(n),
     )
 
@@ -225,7 +228,7 @@ def test_the_old_group_rings_and_the_new_one_starts_from_rest(renderer):
     )
     np.testing.assert_array_equal(y_switch[:switch], y_old[:switch])
     peak = _spectral_peak(y_old[switch:])
-    plan = compile_group_plan(
+    plan = _plan(
         old_obs.group_objects, old_obs.group_holds,
         tuple(event.contact for event in old_obs.events),
     )
@@ -255,7 +258,7 @@ def _spectral_peak(signal):
 
 def test_group_pressures_add_to_the_plan_pressure(renderer):
     objects, holds, events = _split_groups()
-    plan = compile_group_plan(objects, holds, events)
+    plan = _plan(objects, holds, events)
     impact = _impact((0.01, 0.02))
     whole, _ = render_group_plan(renderer, plan, impact, 9600, seed=5)
     parts = []

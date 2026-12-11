@@ -4,6 +4,7 @@ from __future__ import annotations
 from .assemble import AssemblyDiagnostics, CompiledAssembly
 from .cache import clear_cache, compile_assembly
 from .contact_profile import ContactProfile
+from .inertia import ModalInertia, mass_inertia, volume_inertia
 from .layer_profile import LayerProfile
 from .model import ComponentModel
 from .plate_profile import PlateProfile
@@ -39,6 +40,7 @@ __all__ = [
     "ElementSpec",
     "JunctionSpec",
     "LayerProfile",
+    "ModalInertia",
     "PlateProfile",
     "PortSpec",
     "backed_rubber_scene",
@@ -54,6 +56,7 @@ __all__ = [
     "flat_table_scene",
     "guitar_body",
     "loaded_porous_scene",
+    "mass_inertia",
     "porous_pad_scene",
     "rail_bench_scene",
     "rail_scene",
@@ -64,6 +67,7 @@ __all__ = [
     "stair_tread_scene",
     "table_scene",
     "vessel_scene",
+    "volume_inertia",
     "wall_scene",
     "wire_rack_scene",
 ]

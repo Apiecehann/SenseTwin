@@ -8,6 +8,7 @@ import numpy as np
 from ...core.constants import AIR_IMPEDANCE
 from .grains import grain_response
 from .modes import modal_kernel
+from .phases import event_phases
 
 def _grouped_impacts(events, samples, sr, grain_mass, clip_end):
     """Accumulate coincident packets sharing (sample, speed, tau) in joules."""
@@ -92,6 +93,7 @@ def grain_impacts(
     mass=None,
     *,
     panel_mass=None,
+    phase_seed=None,
 ):
     """Render one arriving packet from its observed velocity and work."""
     impedance = math.sqrt(wall.youngs_pa * wall.density_kg_m3)
@@ -106,7 +108,10 @@ def grain_impacts(
         radius = grain.grain_radius_m or 0.004
         grain_mass = 4 * math.pi * grain.density_kg_m3 * radius ** 3 / 3
     grouped = _grouped_impacts(events, samples, sr, grain_mass, clip_end)
-    for (index, speed, tau_ov), energy_j in grouped.items():
+    phases = (np.ones(len(grouped)) if phase_seed is None
+              else event_phases(phase_seed, len(grouped)))
+    for phase, ((index, speed, tau_ov), energy_j) in zip(
+            phases, grouped.items()):
         key = (speed, tau_ov)
         if key not in kernels:
             kernels[key] = _packet_kernel(
@@ -124,6 +129,6 @@ def grain_impacts(
                 transmission,
             )
         kernel = kernels[key][:samples - index]
-        amplitude = gain * math.sqrt(sr * energy_j)
+        amplitude = phase * gain * math.sqrt(sr * energy_j)
         result[index:index + len(kernel)] += amplitude * kernel
     return result

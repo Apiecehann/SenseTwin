@@ -7,8 +7,8 @@ Run this with the pinned acoustic environment:
     python scripts/acoustic_golden.py --check-known
 
 ``--check-known`` accepts recorded debt plus approved movement records and
-nothing else; it never writes a baseline. The current baseline is v8, with v7
-kept as the rail free-edge movement reference. ``--update`` records the
+nothing else; it never writes a baseline. The current baseline is v9, with v8
+kept as the H1/H2/H3/M7 movement reference. ``--update`` records the
 reviewed stage baseline and retains the previous golden file.
 """
 from __future__ import annotations

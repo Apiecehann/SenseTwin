@@ -17,6 +17,7 @@ from .circular_boundary import (
     circular_boundary,
     port_values,
 )
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .parallel_damping import with_parallel_damping
 from .spec import ElementSpec
@@ -129,7 +130,9 @@ def _with_rim(spec, mat, component, rows, named):
         total_mass_kg=component.total_mass_kg,
         aperture=aperture,
         faces=component.faces + (None,) * count,
-        modal_mass_kg=component.modal_mass_kg + tuple(rim.mass),
+        modal_inertia=component.modal_inertia + tuple(
+            mass_inertia(value) for value in rim.mass
+        ),
     )
 
 
@@ -180,6 +183,6 @@ def build_circular_plate(spec: ElementSpec,
         faces=tuple(
             disk(radius, index, spec.boundary) for index in range(count)
         ),
-        modal_mass_kg=(mass,) * count,
+        modal_inertia=(mass_inertia(mass),) * count,
     )
     return _with_rim(spec, mat, component, rows, named)

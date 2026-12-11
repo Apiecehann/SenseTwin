@@ -81,7 +81,7 @@ flowchart LR
     S --> D["contact and force diagnostics"]
 ```
 
-The collector requests Newton's extended contact-force attribute and exports active contacts. Each legacy sample retains the two shape identities, world association, contact normal, contact points or offsets, linear force, available contact torque, and the substep time. Capture works on device-resident buffers and performs no host synchronization inside a CUDA graph. Forces produced by air or magnetic interactions are present only when the simulation itself models those interactions.
+The collector requests Newton's extended contact-force attribute and exports active contacts. Each legacy sample retains the two shape identities, world association, contact normal, contact points or offsets, linear force, available contact torque, and the substep time. The production MJWarp path returns torque about the contact midpoint. The legacy Newton→PBR adapter must preserve that reference point and must not translate the moment to the centre of mass. Capture works on device-resident buffers and performs no host synchronization inside a CUDA graph. Forces produced by air or magnetic interactions are present only when the simulation itself models those interactions.
 
 ### Production Automatic-Contact Input
 
@@ -103,6 +103,6 @@ flowchart LR
     OFF --> E["existing transient-collision event path"]
 ```
 
-The audio tier owns label resolution, capture history, mapping, lifecycle classification and acoustic record construction. Simulation supplies evidence only. The runtime retains CPU batches for the episode and saves them as a versioned, pickle-free artifact; offline application selects one Newton world and reconstructs the automatic observation consumed by the existing group renderer. The [automatic contact model](../sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model-approved-planned) is authoritative.
+The audio tier owns label resolution, capture history, mapping, lifecycle classification and acoustic record construction. Simulation supplies evidence only. Automatic application filters a selected world's acoustic membership before requiring member poses, so an external-external-only world is ignored without losing capture cadence. The runtime retains CPU batches for the episode and saves them as a versioned, pickle-free artifact; offline application selects one Newton world and reconstructs the automatic observation consumed by the existing group renderer. The [automatic contact model](../sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model-approved-planned) is authoritative.
 
 The implemented acquisition path is covered by synthetic CPU tests. This documentation does not claim a real 562 Hz load-removal measurement or GPU runtime validation.

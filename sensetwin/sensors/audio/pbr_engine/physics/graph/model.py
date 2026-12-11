@@ -8,6 +8,7 @@ import numpy as np
 
 from ...material.si.prior import SIMaterialPrior
 from ..faces import Face
+from .inertia import ModalInertia
 
 
 def _matrix_size(owner) -> int:
@@ -39,18 +40,21 @@ def _optional_length(values, size: int, name: str) -> None:
         )
 
 
-def _modal_mass_values(values) -> None:
-    if not np.all(np.isfinite(values)):
-        raise ValueError("ComponentModel modal_mass_kg must be finite")
-    if np.any(np.asarray(values) <= 0.0):
-        raise ValueError("ComponentModel modal_mass_kg must be positive")
+def _modal_inertia_record(record) -> None:
+    if not isinstance(record, ModalInertia):
+        raise ValueError(
+            "ComponentModel modal_inertia entries must be ModalInertia"
+        )
+    ModalInertia(record.value, record.coordinate, record.unit)
 
 
-def _modal_masses(owner, size: int) -> None:
-    values = owner.modal_mass_kg
-    _optional_length(values, size, "modal_mass_kg")
-    if values:
-        _modal_mass_values(values)
+def _modal_inertias(owner, size: int) -> None:
+    records = owner.modal_inertia
+    if not isinstance(records, tuple):
+        raise ValueError("ComponentModel modal_inertia must be a tuple")
+    _optional_length(records, size, "modal_inertia")
+    for record in records:
+        _modal_inertia_record(record)
 
 
 def _damping_shape(damping, size: int) -> None:
@@ -115,11 +119,10 @@ class ComponentModel:
     # (kx, ky) in rad/m per coordinate; None where a coordinate moves the
     # whole surface at once and therefore carries no bending wavenumber.
     wavenumbers: tuple[tuple[float, float] | None, ...] = ()
-    # The physical mass each generalized coordinate carries, in kg. The
-    # assembled bank is unit modal mass, so this is the only place a scene
-    # states what one mode weighs; a body adapter re-references its rows
-    # through it instead of recomputing a family's mass formula.
-    modal_mass_kg: tuple[float, ...] = ()
+    # Each generalized coordinate's physical inertia and SI unit. The bank
+    # remains unit-modal-mass; a body adapter re-references rows through these
+    # records instead of recomputing a family's mass formula.
+    modal_inertia: tuple[ModalInertia, ...] = ()
     # Full physical damping for coupled coordinates such as 3D rails.
     damping_matrix: np.ndarray | None = None
 
@@ -133,7 +136,7 @@ class ComponentModel:
         _optional_length(self.labels, size, "labels")
         _optional_length(self.faces, size, "faces")
         _optional_length(self.wavenumbers, size, "wavenumbers")
-        _modal_masses(self, size)
+        _modal_inertias(self, size)
         if self.damping_matrix is not None:
             _damping_shape(self.damping_matrix, size)
             _damping_values(self.damping_matrix)

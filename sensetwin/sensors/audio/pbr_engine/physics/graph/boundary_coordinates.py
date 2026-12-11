@@ -31,6 +31,7 @@ from .element_plate import (
     _plate_phi,
     _ring_points,
 )
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .pose import (
     face_group_normal,
@@ -204,6 +205,8 @@ def with_boundary_coordinates(spec: ElementSpec, component: ComponentModel,
         aperture=_aperture(component, spec, geom, clamped, modes, rows, scale),
         faces=_extended(component.faces, (face,) * count),
         wavenumbers=_extended(component.wavenumbers, (None,) * count),
-        modal_mass_kg=_extended(component.modal_mass_kg,
-                                tuple(np.diag(modes.mass))),
+        modal_inertia=_extended(
+            component.modal_inertia,
+            tuple(mass_inertia(value) for value in np.diag(modes.mass)),
+        ),
     )

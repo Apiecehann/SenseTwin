@@ -9,6 +9,7 @@ from ...core.constants import AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR, PI, RHO_AIR
 from ..contact import is_shell_contact_model
 from ..bank import ModalBank
 from ..radiation import PlateAperture
+from .block_axes import block_axes
 from .shapes import clamped_free_shape, plate_shape
 
 
@@ -80,9 +81,9 @@ def _wood_shear_between(shear, first, second):
         return shear.rt
     return shear.lt
 
-def _block_mode_specs(mat, dims):
+def _block_mode_specs(mat, dims, grain_axis=None):
     """Bulk families of a rectangular block with the axis/order they use."""
-    lengths = np.sort(dims)[::-1]
+    lengths, _ = block_axes(dims, grain_axis)
     moduli, shear = _wood_axes(mat)
     c = mat.wave_speed_m_s
     # Three propagation axes, both polarizations. Rayleigh energy correction
@@ -128,8 +129,9 @@ def _weyl_modes(c, lengths, shear, f0):
     return [("weyl", f, (index,)) for index, f in enumerate(freqs)]
 
 
-def _block_frequencies(mat, dims):
-    return [(label, hz) for label, hz, _ in _block_mode_specs(mat, dims)]
+def _block_frequencies(mat, dims, grain_axis=None):
+    modes = _block_mode_specs(mat, dims, grain_axis)
+    return [(label, hz) for label, hz, _ in modes]
 
 def _plate_scale(mat, thickness):
     return mat.wave_speed_m_s * thickness/math.sqrt(12*(1-mat.poisson**2))
@@ -186,15 +188,22 @@ def _plate_f(mat, geom, m, n):
         # Product of clamped trial functions sin(pi*u) sin(order*pi*u).
         # Integrating curvature and slope separately also handles unequal spans.
         def moments(order, span):
-            k0, k1 = (order-1)*PI/span, (order+1)*PI/span
-            denom = 3 if order == 1 else 2
-            return (k0*k0+k1*k1)/denom, (k0**4+k1**4)/denom
-        sx, bx = moments(m,a)
-        sy, by = moments(n,b)
+            if order == 1:
+                return PI**2/(2*span**2), 2*PI**4/span**4
+            return ((order**2+1)*PI**2/(4*span**2),
+                    (order**4+6*order**2+1)*PI**4/(4*span**4))
+        sx, bx = moments(m, a)
+        sy, by = moments(n, b)
         axes, shear = _wood_axes(mat)
-        cross = mat.poisson*axes[2]+2*shear.lt*(1-mat.poisson**2*axes[2])
+        cross = (mat.poisson*axes[2]
+                 + 2*shear.lt*(1-mat.poisson**2*axes[2]))
         bending = mat.youngs_pa*h**3/(12*(1-mat.poisson**2*axes[2]))
-        return math.sqrt(bending*(bx+axes[2]*by+2*cross*sx*sy)/(mat.density_kg_m3*h))/(2*PI)
+        nx = 3.0/8.0 if m == 1 else 0.25
+        ny = 3.0/8.0 if n == 1 else 0.25
+        inertia = mat.density_kg_m3*h*nx*ny
+        stiffness = bending*(bx*ny+axes[2]*by*nx
+                              +2*cross*sx*sy)
+        return math.sqrt(stiffness/inertia)/(2*PI)
     if (geom.shape in {"closed_hollow_box", "flat_plate",
                        "orthotropic_plate"} and mat.category == "wood"):
         # Sawn lid/plate with the grain along the first dimension (L-T plane).

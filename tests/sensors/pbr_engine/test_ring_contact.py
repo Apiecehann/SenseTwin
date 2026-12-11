@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+import group_cases as cases
 from sensetwin.sensors.audio.pbr_engine.core.contact_record import ContactRecord
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     AssemblySpec,
@@ -51,7 +52,10 @@ def test_group_compose_selects_ring_contact_for_a_rim_hold():
         0.0, 1.0, vessel.weight_n, port_a="vessel.floor.ring",
         port_b="table.top.hit", normal=(0.0, 0.0, -1.0),
     )
-    plan = compile_group_plan((vessel, table), (hold,))
+    objects = (vessel, table)
+    plan = compile_group_plan(
+        objects, (hold,), preloads=cases.measured_preloads(objects, (hold,)),
+    )
     junctions = plan.groups[0].compiled.spec.junctions
     assert any(junction.kind == "ring_contact" for junction in junctions)
     assert np.all(np.isfinite(plan.groups[0].compiled.bank.frequency_hz))

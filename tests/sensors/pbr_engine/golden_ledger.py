@@ -1,4 +1,4 @@
-"""The canary debt against the current ``golden_v8`` baseline.
+"""The canary debt against the current ``golden_v9`` baseline.
 
 A canary that moves while its family is knowingly incomplete is unresolved
 debt, not a new standard. The regression suite fails a listed canary
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 DEBT: dict[str, dict] = {}
 
-# Bounds that keep any debt canary in the same physical regime as its v8
+# Bounds that keep any debt canary in the same physical regime as its v9
 # reference. They are deliberately wide: the point is to catch a runaway
 # model, not to re-impose the old assumption. The 16 dB reach was set by the
 # box's unbound rim, the widest move a scene could state and still describe

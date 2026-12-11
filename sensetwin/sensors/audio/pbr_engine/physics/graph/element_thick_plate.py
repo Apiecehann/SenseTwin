@@ -9,6 +9,7 @@ from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
 from ..faces import aperture as face_aperture
 from ..faces import cosine_tread
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -89,5 +90,5 @@ def build_thick_plate(spec: ElementSpec) -> ComponentModel:
             cosine_tread(length, width, int(index // 2 + 1))
             for index in order
         ),
-        modal_mass_kg=tuple(masses[index] for index in order),
+        modal_inertia=tuple(mass_inertia(masses[index]) for index in order),
     )

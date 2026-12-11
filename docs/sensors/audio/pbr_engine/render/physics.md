@@ -65,7 +65,15 @@ flowchart LR
     DIRECT --> BUDGET["one pressure budget<br/>radiated ≤ input · finite float32 · |PCM| ≤ 1"]
 ```
 
-Only after this sum does the pressure budget run. It bounds credited radiated energy by input energy and requires finite float32 output with absolute normalized PCM no greater than one. The group switch transfers no modal state between intervals; complete-clip summing is what keeps the old tail audible.
+Only after this sum does the shared public group/assembly/timeline finalizer run. It forms credit from the assembled timeline, applies the full-space factor
+
+\[
+\mathrm{credit}=Z_0\,\frac{f_s}{4\pi}\left(\sum_iP_i+f_s\sum_jE_j\right),
+\qquad
+\mathrm{credited\_work\_j}=\frac{\sum_iP_i}{f_s}+\sum_jE_j,
+\]
+
+converts the radiated pressure samples to joules with \(4\pi\sum p^2/(Z_0f_s)\), applies `GLOBAL_MIC_GAIN`, converts to float32, rejects non-finite values and clips absolute normalized PCM to one. Both the direct public `group_impact` entry and the timeline path execute this same budget → gain → float32 → finite → clip sequence. The group switch transfers no modal state between intervals; complete-clip summing is what keeps the old tail audible.
 
 ## Rigid contact pulse
 
@@ -189,7 +197,7 @@ A fixture bank loaded by a joint uses the Hertz tangent stiffness
 k_t=\left(6E^{*2}Rmg\right)^{1/3}
 \]
 
-and adds the mounting impedance \(Z/(1+(2\pi fZ/k_t)^2)\) to the modal damping, with \(Z=8\rho hc_f\). This is the single-load reference. On the authored group path, static pre-resolution prefers complete Newton-derived measured pre-loads and reports force/moment residuals; its analytic free-body solve remains the fallback when no measurement is supplied. Automatic mode requires measured control-step windows and has no analytic fallback or load redistribution. The formal measurement of how removing a desktop load changes the 562 Hz decay remains pending and does not change the baseline.
+and adds the mounting impedance \(Z/(1+(2\pi fZ/k_t)^2)\) to the modal damping, with \(Z=8\rho hc_f\). This is the single-load reference. Sustained-contact groups require complete Newton-derived measured pre-loads and report force/moment residuals; analytic statics and load redistribution are removed. The formal measurement of how removing a desktop load changes the 562 Hz decay remains pending and does not change the baseline.
 
 A metered joint radiates through its housing face. The face area is \(A=2(LW+d(L+W))\), its gauge is \(h=\min(d,m/(\rho A))\), and its fundamental is \(f_b=\pi c_f(L^{-2}+W^{-2})/2\). The panel efficiency is multiplied by the interface transmission \(4Z_1Z_2/(Z_1+Z_2)^2\), the plate work share \(\beta_p\), and the recoverable friction share \(1-(\mu_d/\mu_s)^2\).
 
@@ -279,7 +287,7 @@ Film drainage detaches Rayleigh–Plateau drops of radius \(r_d=1.89r_t\) from a
 
 The diffuse bed is band-limited to \(120\) Hz and to \(650\) or \(850\) Hz scaled by \(\sqrt{2m}\), where \(m=1/(1+Oh)\) is the mobility. Slosh coupling is \(\sqrt{1-\mathrm{cup\_mix}+\mathrm{cup\_mix}\,w^2}\), and an object drop is attenuated by \(e^{-\pi d/R}\).
 
-The shear and bubble voices are phase-free statistical sources. The SDT flow and bubble stream carries the spectrum, and `SHEAR_SOURCE_AMP`/`BUBBLE_SOURCE_AMP` set its source strength; they are not per-voice microphone gains. The engine does not resolve individual vortices or bubbles, so their pressure is a statistical amplitude at the same one-metre receiver, in the same class as a porous layer.
+The shear and bubble voices are phase-free statistical sources. The SDT flow and bubble stream carries the spectrum, and `SHEAR_SOURCE_AMP`/`BUBBLE_SOURCE_AMP` set its source strength; they are not per-voice microphone gains. The engine does not resolve individual vortices or bubbles, so their pressure is a statistical amplitude at the same one-metre receiver, in the same class as a porous layer. The source scheduler assigns independent phases only to independently scheduled random-event processes and combines their expected powers; tracks sharing an event keep its phase and combine coherently. Additive `grain_axis` remains the default ordering, and neither waveform addition nor per-sample RSS establishes statistical independence.
 
 ## Soft deformation and fracture
 
@@ -377,7 +385,8 @@ with \(k_f=m_f\omega^2\), series stiffness \(k_s=k_tk_f/(k_t+k_f)\), and frequen
 A scattered grain uses the retarded aperture \(u^2(3-2u)\) across one diameter and the direct pressure
 
 \[
-p_{\mathrm{direct}}=\frac{\rho r^3}{2c_0m\sqrt3}\frac{dF}{dt}.
+p_{\mathrm{direct}}=\frac{\rho r^3}{2c_0m\sqrt3\,\mathrm{RECEIVER\_DISTANCE\_M}}\frac{dF}{dt},
+\qquad \mathrm{RECEIVER\_DISTANCE\_M}=1.
 \]
 
 A water slap bins cavity radii

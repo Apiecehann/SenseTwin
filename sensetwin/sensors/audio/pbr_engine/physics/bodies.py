@@ -36,6 +36,8 @@ class BodyGeometrySpec:
     material_prior: SIMaterialPrior | None = field(default=None, repr=False, compare=False)
     environment: str = field(default="", repr=False)
     """The air this body's faces radiate into, or empty when it states none."""
+    grain_axis: int | None = field(default=None, repr=False)
+    """Local x/y/z axis of wood grain; None keeps descending length order."""
 
     def __post_init__(self):
         if isinstance(self.material, SIMaterialPrior):
@@ -66,6 +68,15 @@ class BodyGeometrySpec:
             raise ValueError("Invalid mount damping")
         if self.environment and self.environment not in ENVIRONMENTS:
             raise ValueError(f"Unknown face environment {self.environment!r}")
+        self._validate_grain_axis()
+
+    def _validate_grain_axis(self) -> None:
+        if self.grain_axis is None:
+            return
+        if self.grain_axis not in (0, 1, 2) or self.shape != "solid_block":
+            raise ValueError("grain_axis is a local solid-block axis")
+        if _body_material(self).category != "wood":
+            raise ValueError("grain_axis requires a wood block")
 
     @property
     def contact_model(self) -> str:

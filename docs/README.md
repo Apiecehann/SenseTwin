@@ -21,11 +21,13 @@ flowchart LR
     RT --> AUDIO["Audio<br/>offline automatic-contact producer"]
     AUDIO --> CORE["Acoustic core<br/>contact and preload contracts"]
     CORE --> PHYS["Acoustic physics<br/>contact groups"]
-    PHYS --> RENDER["Acoustic render<br/>pressure"]
+    PHYS --> RENDER["Acoustic render<br/>shared budget · gain · finite · clip"]
     AUDIO --> ENV["Environments<br/>observations + diagnostics"]
 ```
 
-The [automatic contact model](sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model-approved-planned) owns mapping, lifecycle, manual precedence, preload integrity, event-time poses and unsupported-scope rules. [Regression](sensors/audio/pbr_engine/regression.md) records the implemented acceptance gates, including the CPU end-to-end render test. The authored regression baseline is unchanged; the real 562 Hz load-removal measurement and GPU runtime validation remain pending.
+The [automatic contact model](sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model-approved-planned) owns mapping, lifecycle, manual precedence, preload integrity, event-time poses and unsupported-scope rules. Sustained-contact groups require complete measured preload evidence; analytic statics and load redistribution are removed, while telemetry without sustained-contact evidence stays on the two-body path.
+
+The [physics](sensors/audio/pbr_engine/physics/README.md) and [render](sensors/audio/pbr_engine/render/README.md) contracts now specify the approved corrections: one free-field \(\rho_0\omega/(4\pi)\) gain, coherent far-field solid-angle radiation damping, exact loaded acceleration, coordinate/SI-unit modal inertia, fixed one-metre receiver distance, and one full-space pressure-budget finalizer for every public group/assembly/timeline path. [Regression](sensors/audio/pbr_engine/regression.md) separates current contracts from pending code corrections and baseline work; this documentation-first change does not claim new test results or a new golden version. The real 562 Hz load-removal measurement and GPU runtime validation remain pending.
 
 ## Module Documents
 

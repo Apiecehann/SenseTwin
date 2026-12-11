@@ -302,8 +302,9 @@ def test_import_breadth_budget():
         # surface-grid, side/environment and face-environment modules, and
         # the bench composition the table's mode-label registry. The migrated
         # families add the scene source the body compiler reads and the
-        # scene-to-row bridge it pairs records through.
-        "physics.impact.plan": 55,
+        # scene-to-row bridge it pairs records through. Self-describing
+        # generalized inertia adds one shared graph contract module.
+        "physics.impact.plan": 56,
         "evidence.apply": 30,
     }
     observed = {module: _import_breadth(module) for module in budgets}

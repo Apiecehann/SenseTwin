@@ -20,6 +20,7 @@ from ..modal.plate import (
     _table_modes,
 )
 from ..sided_kernel import BackSide
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
 from .element_circular_plate import build_circular_plate
@@ -213,7 +214,9 @@ def _plain_plate(spec: ElementSpec, mat, geom, rows, face, faces):
         aperture=aperture,
         faces=faces,
         wavenumbers=_wavenumbers(geom, rows),
-        modal_mass_kg=tuple(mass for _, _, _, mass in rows),
+        modal_inertia=tuple(
+            mass_inertia(mass) for _, _, _, mass in rows
+        ),
     )
 
 

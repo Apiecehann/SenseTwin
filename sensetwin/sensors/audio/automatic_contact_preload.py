@@ -15,7 +15,8 @@ class IncompletePreloadError(ValueError):
     """An event lacks complete, coherent active-contact evidence."""
 
 
-def preload_window(evidence, active_keys, event_time_s, policy, positions=None):
+def preload_window(evidence, active_keys, event_time_s, policy,
+                   positions=None):
     """Integrate one common complete window or reject the whole event."""
     eligible = [index for index, item in enumerate(evidence)
                 if item.batch.time_s <= event_time_s + 1.0e-9]
@@ -74,8 +75,10 @@ def _coverage(evidence, selected, active_keys):
         item = evidence[index]
         actual = {contact.key for contact in item.contacts}
         _capture_coverage(item, actual, wanted)
-        if position and not _consecutive(evidence[index - 1].batch, item.batch):
-            raise IncompletePreloadError("preload window crosses a capture gap")
+        consecutive = _consecutive(evidence[index - 1].batch, item.batch)
+        if position and not consecutive:
+            raise IncompletePreloadError(
+                "preload window crosses a capture gap")
 
 
 def _capture_coverage(item, actual, wanted):
@@ -86,7 +89,7 @@ def _capture_coverage(item, actual, wanted):
 def _consecutive(before, after):
     return (after.sample_index == before.sample_index + 1
             and after.capture_sequence > before.capture_sequence
-            and math.isclose(after.time_s, before.time_s + before.duration_s,
+            and math.isclose(after.time_s, before.time_s + after.duration_s,
                              rel_tol=1e-9, abs_tol=1e-12))
 
 
@@ -112,7 +115,8 @@ def _integrate(key, evidence, selected, start, end):
     contacts = [_contact_at(evidence[index], key) for index in selected]
     normal = contacts[0].normal
     if any(dot(normal, contact.normal) < 1.0 - 1.0e-6 for contact in contacts):
-        raise IncompletePreloadError("contact normal changes inside the window")
+        raise IncompletePreloadError(
+            "contact normal changes inside the window")
     impulse, torque = (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)
     for index, contact in zip(selected, contacts):
         dt = evidence[index].batch.duration_s

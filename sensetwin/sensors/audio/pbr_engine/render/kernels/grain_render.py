@@ -223,6 +223,7 @@ def render_grains(obs, sr, mic_gain):
         aspect,
         mic_gain,
         obs.grain_mass_kg,
+        phase_seed=obs.seed + 11,
     )
     meta = {
         "grain_impacts": len(strikes),

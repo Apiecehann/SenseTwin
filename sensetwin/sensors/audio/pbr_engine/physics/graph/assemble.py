@@ -11,8 +11,9 @@ from ...core.constants import AIR_IMPEDANCE, PI
 from ...material.si.prior import SIMaterialPrior
 from ..bank import ModalBank
 from ..faces import Face
-from .assembly_radiation import radiation_gain
+from .assembly_radiation import radiation_metrics
 from .elements import build_component
+from .inertia import ModalInertia, mass_inertia
 from .junctions import build_junctions
 from .contact_patch import boundary_names
 from .model import ComponentModel
@@ -47,7 +48,7 @@ class CompiledAssembly:
     spec: AssemblySpec
     primary_material: SIMaterialPrior | None
     mode_faces: tuple[Face | None, ...] = ()
-    mode_mass_kg: np.ndarray | None = None
+    mode_inertia: tuple[ModalInertia, ...] | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -134,18 +135,13 @@ def _mode_faces(dominant) -> tuple[Face | None, ...]:
     )
 
 
-def _mode_mass(dominant) -> np.ndarray:
-    """The physical mass of each mode's dominant coordinate, in kg.
-
-    An element that states no mass leaves the bank's unit-modal-mass
-    convention in place; a row adapter that needs a physical mass then has
-    to reject the mode rather than invent one.
-    """
-    return np.asarray([
-        component.modal_mass_kg[index]
-        if 0 <= index < len(component.modal_mass_kg) else 1.0
+def _mode_inertia(dominant) -> tuple[ModalInertia, ...]:
+    """Each mode's dominant-coordinate inertia record, when it states one."""
+    return tuple(
+        component.modal_inertia[index]
+        if 0 <= index < len(component.modal_inertia) else mass_inertia(1.0)
         for component, index in dominant
-    ], dtype=float)
+    )
 
 
 def _stated_pair(component, index: int):
@@ -260,15 +256,16 @@ def _compile(spec: AssemblySpec) -> CompiledAssembly:
     frequencies = modes.frequency_hz[keep]
     vectors = modes.vectors[:, keep]
     eta_struct = _mode_damping(vectors, damping, frequencies)
-    gain = radiation_gain(components, offsets, vectors, frequencies)
-    r_eff = 4.0 * PI * np.abs(gain) ** 2 / AIR_IMPEDANCE
+    gain, mean_square = radiation_metrics(
+        components, offsets, vectors, frequencies)
+    r_eff = 4.0 * PI * mean_square / AIR_IMPEDANCE
     eta = eta_struct + r_eff / (2.0 * PI * frequencies)
     rt60 = np.log(1000.0) / (PI * frequencies * eta)
     pickups = _pickups(spec, components, offsets, vectors)
     dominant = _dominant(components, offsets, vectors)
     labels = _labels(dominant)
     faces = _mode_faces(dominant)
-    mass = _mode_mass(dominant)
+    inertia = _mode_inertia(dominant)
     bank = ModalBank(frequencies, rt60, np.ones_like(frequencies), gain,
                      pickups, labels, eta,
                      plate_wavenumbers=_mode_wavenumbers(dominant))
@@ -278,4 +275,4 @@ def _compile(spec: AssemblySpec) -> CompiledAssembly:
     diagnostics = _diagnostics(spec, reduction, modes, int(np.sum(keep)),
                                frequencies)
     return CompiledAssembly(bank, port_rows, diagnostics, spec, material,
-                            faces, mass)
+                            faces, inertia)

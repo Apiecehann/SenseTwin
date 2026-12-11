@@ -13,6 +13,7 @@ from .frame3d_math import (
     rigid_mass,
     section_area,
 )
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -78,7 +79,9 @@ def _rigid_frame(spec: ElementSpec, mat) -> ComponentModel:
         total_mass_kg=mass,
         aperture=FrameAperture(spec, 6, inverse, rigid=True),
         faces=(None,) * 6,
-        modal_mass_kg=tuple(float(value) for value in effective),
+        modal_inertia=tuple(
+            mass_inertia(value) for value in effective
+        ),
     )
 
 

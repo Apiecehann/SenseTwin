@@ -58,11 +58,8 @@ def test_render_forwards_all_automatic_fields(monkeypatch):
         return timeline
 
     class Renderer:
-        def _contact_credit(self, obs):
-            return np.zeros(obs.n_samples)
-
-        def _budget_pressure(self, audio, credit):
-            return audio
+        def _finalize_pressure(self, audio, obs):
+            return audio.astype(np.float32), {}
 
     monkeypatch.setattr(group_timeline, "compile_group_timeline",
                         compile_timeline)

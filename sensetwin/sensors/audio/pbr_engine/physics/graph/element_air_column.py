@@ -6,6 +6,7 @@ import numpy as np
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI, RHO_AIR
 from ..faces import disk_piston
 from ..radiation import CircularPlateAperture
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .parallel_damping import with_parallel_damping
 from .spec import ElementSpec
@@ -61,5 +62,5 @@ def build_air_column(spec: ElementSpec) -> ComponentModel:
         total_mass_kg=RHO_AIR * area * length,
         aperture=_open_end_aperture(radius, frequency),
         faces=(disk_piston(radius),),
-        modal_mass_kg=(_UNIT_MASS,),
+        modal_inertia=(mass_inertia(_UNIT_MASS),),
     )

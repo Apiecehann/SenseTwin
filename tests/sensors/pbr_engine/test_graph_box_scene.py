@@ -20,6 +20,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     AssemblySpecError,
     ElementSpec,
     JunctionSpec,
+    ModalInertia,
     PortSpec,
     box_scene,
     compile_assembly,
@@ -196,17 +197,22 @@ def test_every_box_panel_states_the_cavity_behind_it():
     for element in box_scene().elements:
         assert element.environment == CAVITY, element.id
         component = build_component(element)
-        assert all(face.back is not None for face in component.faces), element.id
+        assert all(face.back is not None for face in component.faces), (
+            element.id)
 
 
 def test_a_stated_panel_mass_sets_every_panel():
     stock = 0.052
     compiled = compile_assembly(box_scene(panel_mass_kg=stock, max_modes=12))
     labels = compiled.bank.labels
-    modal = compiled.mode_mass_kg
+    modal = compiled.mode_inertia
+    assert modal is not None
+    assert all(isinstance(record, ModalInertia) for record in modal)
+    assert all(record.coordinate == "length" and record.unit == "kg"
+               for record in modal)
     for panel in ("top", "bottom", "left", "right", "front", "back"):
         index = labels.index(f"{panel}:plate_11")
-        assert modal[index] == pytest.approx(stock, rel=1.0e-12), panel
+        assert modal[index].value == pytest.approx(stock, rel=1.0e-12), panel
 
 
 def test_the_cavity_splits_the_opposed_panel_pair():

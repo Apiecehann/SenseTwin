@@ -107,7 +107,7 @@ def _wall_modes(stiffness, inertia, order):
     return np.sqrt(omega2[audible])/(2*PI), vectors[:order**2, audible]
 
 
-def _wall_surface(basis, modes, k):
+def _wall_surface(basis, modes, k, receiver):
     """Area-weighted mode velocities at the aperture quadrature nodes."""
     def aperture_nodes(span):
         order = basis.order
@@ -117,14 +117,18 @@ def _wall_surface(basis, modes, k):
     qz, wz = aperture_nodes(basis.height)
     xb = legendre.legval(qx, basis.coeff).T
     zb = (qz[:, None]+1)/2*legendre.legval(qz, basis.coeff).T
-    xx, zz = np.meshgrid(qx*basis.width/2, qz*basis.height/2, indexing="ij")
-    distance = np.sqrt(1+xx**2+zz**2-2*(xx+zz)/math.sqrt(3)).ravel()
+    xx, zz = np.meshgrid(qx*basis.width/2, qz*basis.height/2,
+                         indexing="ij")
+    points = np.column_stack((xx.ravel(), np.zeros(xx.size), zz.ravel()))
+    distance = np.linalg.norm(points-np.asarray(receiver), axis=1)
     weights = (basis.area/4*np.kron(wx, wz)/distance)[:, None]
     return weights*(np.kron(xb, zb) @ modes), distance
 
 
-def _wall_aperture(geom, basis, hz, modes, points):
-    """Rayleigh integral over the face toward the elevated microphone."""
+def _wall_aperture(geom, basis, hz, modes, points, receiver=None):
+    """Rayleigh integral over the face toward the stated microphone."""
+    if receiver is None:
+        receiver = np.full(3, 1.0/math.sqrt(3.0))
     # Evidence packs the upright face as (world X, world Z, gauge).
     x, z = np.clip(.5+points[:, [0, 2]]/[basis.width, basis.height], 0., 1.).T
     at_x = legendre.legval(2*x-1, basis.coeff).T
@@ -134,12 +138,12 @@ def _wall_aperture(geom, basis, hz, modes, points):
     # Sum in the same order for each event, including single-event prefixes.
     drive = np.einsum("ij,jk->ik", at_point, modes)
     k = 2*PI*hz/C_AIR
-    surface, distance = _wall_surface(basis, modes, k)
+    surface, distance = _wall_surface(basis, modes, k, receiver)
     # Opposing lobes cancel according to their acoustic phase.
     phase = np.exp(-1j*(distance[:, None]-1)*k)
     # Positive contact pressure pushes into the struck face, away from
     # the microphone in the incident half-space.
-    gain = -RHO_AIR*hz*np.sum(surface*phase, axis=0)
+    gain = -0.5*RHO_AIR*hz*np.sum(surface*phase, axis=0)
     return drive, gain, k
 
 

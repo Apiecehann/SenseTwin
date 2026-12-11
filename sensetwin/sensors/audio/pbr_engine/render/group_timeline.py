@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..core.constants import AIR_IMPEDANCE, SR
 from ..core.contact_force import (
     MeasuredContactPreload,
     MeasuredSupportPreload,
@@ -21,7 +20,6 @@ from ..physics.group.contact_law import compile_group_contact_law
 from ..physics.group.external import ExternalSupportRecord
 from ..physics.group.frames import GroupObjectFrame
 from ..physics.group.timeline import compile_group_timeline
-from .constants import GLOBAL_MIC_GAIN
 from .group import render_group_plan
 
 
@@ -43,12 +41,8 @@ def render_group_timeline(renderer, obs, *, direct: bool = True):
             renderer, obs, interval, index, direct)
         audio += pressure
         interval_meta.append(meta)
-    credit = renderer._contact_credit(obs)
-    pressure = renderer._budget_pressure(audio, credit)
-    pressure = GLOBAL_MIC_GAIN * pressure
-    _finite(pressure)
-    pcm = np.clip(pressure.astype(np.float32), -1.0, 1.0)
-    return pcm, _metadata(timeline, interval_meta, pcm, credit)
+    pcm, budget = renderer._finalize_pressure(audio, obs)
+    return pcm, _metadata(timeline, interval_meta, budget)
 
 
 def _validated_fields(obs) -> tuple:
@@ -129,14 +123,7 @@ def _render_interval(renderer, obs, interval, index: int, direct: bool):
     )
 
 
-def _finite(pressure) -> None:
-    if not np.all(np.isfinite(pressure)):
-        raise ValueError("Group timeline pressure must be finite")
-
-
-def _metadata(timeline, interval_meta, pcm, credit) -> dict:
-    radiated = _radiated_energy(pcm)
-    credited = float(2.0 * np.sum(credit) / (AIR_IMPEDANCE * SR))
+def _metadata(timeline, interval_meta, budget) -> dict:
     return {
         "active": True,
         "intervals": timeline.diagnostics.n_intervals,
@@ -146,15 +133,5 @@ def _metadata(timeline, interval_meta, pcm, credit) -> dict:
         "modes": sum(item["modes"] for item in interval_meta),
         "events": timeline.diagnostics.n_events,
         "filtered_events": timeline.diagnostics.filtered_events,
-        "pressure_budget": {
-            "credited_work_j": credited,
-            "radiated_energy_j": radiated,
-            "clipped": bool(np.any(np.abs(pcm) >= 1.0)),
-        },
+        **budget,
     }
-
-
-def _radiated_energy(pcm) -> float:
-    pressure = pcm.astype(float) / GLOBAL_MIC_GAIN
-    return float(4.0 * np.pi * np.sum(pressure ** 2)
-                 / (AIR_IMPEDANCE * SR))

@@ -8,6 +8,7 @@ import numpy as np
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
 from ..modal.shapes import cosine_shape
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
 from ..faces import cosine_rod, disk_pair
@@ -92,5 +93,5 @@ def build_rod(spec: ElementSpec) -> ComponentModel:
             else disk_pair(diameter / 2.0, length)
             for index in order
         ),
-        modal_mass_kg=tuple(masses[index] for index in order),
+        modal_inertia=tuple(mass_inertia(masses[index]) for index in order),
     )

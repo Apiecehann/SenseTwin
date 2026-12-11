@@ -15,6 +15,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.body import (
     compile_body_resonator,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
+    ModalInertia,
     body_scene,
     compile_assembly,
 )
@@ -49,14 +50,19 @@ def test_a_plate_body_takes_its_bank_from_the_scene(support):
     )
     compiled = compile_assembly(body_scene.body_spec(context))
     scene = compiled.bank
+    assert all(isinstance(record, ModalInertia)
+               for record in compiled.mode_inertia)
+    assert all(record.coordinate == "length" and record.unit == "kg"
+               for record in compiled.mode_inertia)
+    masses = np.asarray([record.value for record in compiled.mode_inertia])
     np.testing.assert_array_equal(bank.frequency_hz, scene.frequency_hz)
-    np.testing.assert_allclose(bank.mass_kg, compiled.mode_mass_kg)
+    np.testing.assert_allclose(bank.mass_kg, masses)
     if support == "nested_in_vessel":
         assert np.all(bank.rt60_s <= 0.26)
     else:
         np.testing.assert_allclose(bank.rt60_s, scene.rt60_s, rtol=1.0e-14)
     np.testing.assert_allclose(
-        np.abs(bank.radiation_gain)/np.sqrt(compiled.mode_mass_kg),
+        np.abs(bank.radiation_gain)/np.sqrt(masses),
         np.abs(scene.radiation_gain), rtol=1.0e-14, atol=1.0e-14)
     assert bank.labels == tuple("plate" for _ in scene.labels)
 

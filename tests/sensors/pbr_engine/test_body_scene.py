@@ -15,8 +15,11 @@ from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
 from sensetwin.sensors.audio.pbr_engine.physics.body.graph_source import (
     plate_contact,
 )
-from sensetwin.sensors.audio.pbr_engine.physics.body.body_modes import ROW_BUILDERS
+from sensetwin.sensors.audio.pbr_engine.physics.body.body_modes import (
+    ROW_BUILDERS,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
+    ModalInertia,
     compile_assembly,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph.body_scene import (
@@ -163,9 +166,15 @@ def test_every_row_scene_states_a_face_and_a_mass():
     for context in contexts:
         rule = match_rule(context)
         compiled = compile_assembly(rule.build(context))
-        assert compiled.mode_mass_kg is not None, rule.name
-        assert np.all(np.isfinite(compiled.mode_mass_kg)), rule.name
-        assert np.all(compiled.mode_mass_kg > 0.0), rule.name
+        assert compiled.mode_inertia is not None, rule.name
+        assert all(isinstance(record, ModalInertia)
+                   for record in compiled.mode_inertia), rule.name
+        assert all(record.coordinate == "length" and record.unit == "kg"
+                   for record in compiled.mode_inertia), rule.name
+        values = np.asarray([record.value
+                             for record in compiled.mode_inertia])
+        assert np.all(np.isfinite(values)), rule.name
+        assert np.all(values > 0.0), rule.name
         if not rule.whole_bank:
             assert all(face is not None for face in compiled.mode_faces), (
                 rule.name

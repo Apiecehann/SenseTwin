@@ -133,6 +133,7 @@ def build_block(context: BodyContext) -> AssemblySpec:
         table_material=(_material_name(context.support_table)
                         if resting else ""),
         body_mass_kg=context.geom.mass_kg,
+        grain_axis=context.geom.grain_axis,
     )
 
 

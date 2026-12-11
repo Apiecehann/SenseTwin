@@ -57,10 +57,17 @@ def test_damped_impact_plan_stays_passive():
         al, al, plate, sphere, [ImpactEvent(0.01, 1.0, energy_j=0.216)], pair_damping_scale=0.01
     )
     bk = plan.body_a
-    # Every mode's 4*pi spherical radiated energy ratio R_rad / (2*M*gamma) must be <= 1.0!
+    # H3 derives damping from the far-field mean, not receiver pressure.
+    # Recover the radiated share from total minus independent structural loss.
     gamma = np.log(1000.0) / bk.rt60_s
     damping = 2.0 * bk.mass_kg * gamma
-    r_eff = 4.0 * math.pi * (bk.radiation_magnitude ** 2) / AIR_IMPEDANCE
+    structural_eta = (al.loss_factor_eta
+                      * (np.maximum(bk.frequency_hz, 1.0) / 250.0)
+                      ** al.eta_freq_exp)
+    structural = (2.0 * math.pi * bk.frequency_hz
+                  * bk.mass_kg * structural_eta)
+    r_eff = damping - structural
+    assert np.all(r_eff >= 0.0)
     assert np.all(r_eff <= damping * (1.0 + 1.0e-12))
     # Analytical upper bound on total radiated energy from impulsive kinetic energy:
     e_in = 0.216
@@ -318,7 +325,10 @@ def test_shared_table_bank_is_swap_invariant():
 
 def _bench_group():
     """Two blocks resting on one bench, bound into one contact set."""
-    return compile_group_plan(cases.bench_objects(), cases.bench_holds())
+    objects, holds = cases.bench_objects(), cases.bench_holds()
+    return compile_group_plan(
+        objects, holds, preloads=cases.measured_preloads(objects, holds),
+    )
 
 
 def test_one_bench_carries_two_blocks_once():
@@ -471,6 +481,53 @@ def test_cantilever_bank_rejects_negative_dashpot():
 
 def test_hertz_duration_diverges_at_zero_speed():
     assert math.isinf(hertz_duration(0.1, 0.02, 1.0e9, 0.0))
+
+
+def _clamped_factor(u, order, span):
+    """Independent clamped trial factor and its two derivatives."""
+    phase = np.pi*u/span
+    mode = order*phase
+    first = np.sin(phase)*np.sin(mode)
+    slope = (np.pi/span*np.cos(phase)*np.sin(mode)
+             + order*np.pi/span*np.sin(phase)*np.cos(mode))
+    curvature = (2*order*(np.pi/span)**2*np.cos(phase)*np.cos(mode)
+                 - (1+order**2)*(np.pi/span)**2*first)
+    return first, slope, curvature
+
+
+def _gauss_plate_frequency(mat, geom, m, n):
+    """Independent curvature-energy/modal-inertia Ritz reference."""
+    nodes, weights = np.polynomial.legendre.leggauss(40)
+    u, w = (nodes+1.0)/2.0, weights/2.0
+    a, b, _ = geom.dims_m
+    fx, _, dxx = _clamped_factor(u*a, m, a)
+    fy, _, dyy = _clamped_factor(u*b, n, b)
+    xx, yy = np.meshgrid((u-0.5)*a, (u-0.5)*b, indexing="ij")
+    points = np.column_stack((xx.ravel(), yy.ravel(), np.zeros(xx.size)))
+    phi = _plate_phi(geom, points, m, n)
+    pxx = np.outer(dxx, fy).ravel()
+    pyy = np.outer(fx, dyy).ravel()
+    cell = np.outer(w*a, w*b).ravel()
+    gauge = geom.wall_thickness_m
+    rigidity = mat.youngs_pa*gauge**3/(12*(1-mat.poisson**2))
+    twist = mat.youngs_pa*gauge**3/(24*(1+mat.poisson))
+    cross = mat.poisson*rigidity + 2*twist
+    energy = rigidity*pxx**2 + 2*cross*pxx*pyy + rigidity*pyy**2
+    stiffness = np.sum(cell*energy)
+    inertia = mat.density_kg_m3*gauge*np.sum(cell*phi**2)
+    return np.sqrt(stiffness/inertia)/(2*np.pi)
+
+
+@pytest.mark.parametrize(
+    "m,n", [(1, 1), (2, 1), (1, 2), (2, 2)],
+    ids=["mode-1-1", "mode-2-1", "mode-1-2", "mode-2-2"],
+)
+def test_clamped_plate_matches_independent_gauss_moments(m, n):
+    steel = resolve_si_material("steel")
+    plate = BodyGeometrySpec(steel.name, "flat_plate", 0.1728,
+                             (0.4, 0.2, 0.002), 0.002, "fixed_static")
+    expected = _gauss_plate_frequency(steel, plate, m, n)
+    assert _plate_f(steel, plate, m, n) == pytest.approx(expected, rel=1e-12)
 
 
 def test_modal_bank_rejects_non_finite_frequencies():

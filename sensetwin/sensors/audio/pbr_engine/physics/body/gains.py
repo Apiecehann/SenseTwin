@@ -1,10 +1,9 @@
 """One complex radiation gain and one radiated power per mode.
 
 Every compiled mode names a physical surface, so its pressure is the one
-retarded Rayleigh integral of that surface. A face with a second side also
-reports the power that integral radiates over a solid angle; a one-sided face
-reports its receiving pressure squared, which is the same value it always
-had.
+retarded Rayleigh integral of that surface. Radiated power uses the same live
+aperture over far-field directions; a face without a second side uses the full
+sphere rather than its receiving pressure squared.
 """
 from __future__ import annotations
 
@@ -15,7 +14,7 @@ import numpy as np
 
 from ...core.constants import C_AIR, PI
 from ..faces import aperture
-from ..sided_kernel import power_spec
+from ..sided_kernel import FULL_DIRECTIONS, FULL_WEIGHTS, power_spec
 
 
 class Radiation(NamedTuple):
@@ -42,18 +41,16 @@ def aperture_radiation(state) -> Radiation:
         local = aperture(face, rows).gain_modal()
         gained = local * np.sqrt(state.mass[indices])
         gain[indices] = gained
-        power[indices] = _mode_power(face, rows, gained,
-                                     state.mass[indices])
+        power[indices] = _mode_power(face, rows, state.mass[indices])
     return Radiation(gain, power)
 
 
-def _mode_power(face, rows, gained, mass) -> np.ndarray:
-    """The face's solid-angle power, or the receiving value when one-sided."""
-    spectral = _radiated_power(face, rows)
-    return np.abs(gained) ** 2 if spectral is None else spectral * mass
+def _mode_power(face, rows, mass) -> np.ndarray:
+    """The face's far-field solid-angle power."""
+    return _radiated_power(face, rows) * mass
 
 
-def _radiated_power(face, rows) -> np.ndarray | None:
+def _radiated_power(face, rows) -> np.ndarray:
     """Weighted mean of ``|g|^2`` over the directions the face radiates into.
 
     The mean is taken in the far field, not at the receiving microphone. A
@@ -61,10 +58,9 @@ def _radiated_power(face, rows) -> np.ndarray | None:
     tens of hertz, where the reactive dipole term is far larger than the
     radiated one, so the receiving pressure cannot give the radiated power.
     """
-    spec = power_spec(face.back)
-    if spec is None:
-        return None
-    directions, weights = spec
+    directions, weights = power_spec(face.back) or (
+        FULL_DIRECTIONS, FULL_WEIGHTS,
+    )
     distance = _far_field_m(face, rows)
     total = np.zeros(len(rows))
     for direction, weight in zip(directions, weights):

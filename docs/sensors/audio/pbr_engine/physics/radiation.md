@@ -12,7 +12,7 @@ flowchart LR
   G --> B[ModalBank.radiation_gain]
   P --> B
   B --> R[Re g · velocity + Im g · acceleration/omega]
-  A --> W[solid-angle mean of |g|²]
+  A --> W[far-field solid-angle mean of |g|²<br/>cross-component coherence retained]
   W --> D[R_rad = 4π·mean/Z0 → eta → RT60]
 ```
 
@@ -32,12 +32,14 @@ A real gain is the legacy velocity-only readout; it is not a special case in the
 `physics/radiation.py` owns the aperture classes and is imported by both compilers, so the scattering surface is described once. A rectangular surface projects each mass-normalized mode shape to the one-metre microphone:
 
 \[
-g_i(\omega)=\frac{\rho_0 f}{4\pi}\int_S \phi_i(\mathbf{x})\,
+g_i(\omega)=\frac{\rho_0\omega}{4\pi}\int_S \phi_i(\mathbf{x})\,
+\frac{e^{-jk(R(\mathbf{x})-1)}}{R(\mathbf{x})}\,dS
+=\frac{\rho_0 f}{2}\int_S \phi_i(\mathbf{x})\,
 \frac{e^{-jk(R(\mathbf{x})-1)}}{R(\mathbf{x})}\,dS,
 \qquad R=\lvert \mathbf{r}_0-\mathbf{x}\rvert .
 \]
 
-The integral is evaluated on an adaptive Gauss–Legendre grid whose order follows \(k\) times the surface span. The common 90-degree far-field phase is dropped, so a compact source stays in phase with the velocity readout; the propagation phase across the surface is what makes the gain complex. The integral replaces the scalar \(\sigma(ka)\) amplitude, so a mode whose net volume velocity cancels radiates far less than an independent-lobe estimate.
+Here \(k=\omega/c_0\), and the prefactor is the full-space \(4\pi\) Green's function written as \(\rho_0\omega/(4\pi)=\rho_0f/2\). Every free-field aperture, wall Ritz gain and volume source uses this same scale; only an explicitly `blocked` side applies the half-space image. The integral is evaluated on an adaptive Gauss–Legendre grid whose order follows \(k\) times the surface span. The common 90-degree far-field phase is dropped, so a compact source stays in phase with the velocity readout; the propagation phase across the surface is what makes the gain complex. The integral replaces the scalar \(\sigma(ka)\) amplitude, so a mode whose net volume velocity cancels radiates far less than an independent-lobe estimate.
 
 The same integral over a curved surface describes a wall or a bowl. `physics/radiation.py` supplies the quadrature nodes of a cylinder's lateral surface and of a spherical cap, so a shell element only states its mode shapes and its receiver direction.
 
@@ -60,14 +62,16 @@ The weights are relative and the one free-field constant still multiplies the su
 
 The body compiler states an environment where the object's role fixes it. A closed box's panels state the cavity behind them, which is the one-sided value they already had. The table object states `free`: both faces of its top see open air, and its legs are support junctions rather than a baffle. That statement is not cosmetic. A 35 mm top at 233 Hz is a dipole in the compact limit, so it radiates about \(10^{-2}\) of the power the one-sided face claimed, and its 200–700 Hz share leaves the mix. A body's own contact face stays unstated: a contact patch covers part of the face, so the truth is a fraction between an image and open air, and no observation carries that fraction.
 
-The power that sets the modal damping is the same aperture over a solid angle, not the receiving pressure squared. A free plate's one-metre pressure is its near field below a few tens of hertz, where the reactive dipole term is far larger than the radiated one, so the power is the solid-angle mean of \(\lvert g\rvert^2\) taken beyond the face's Rayleigh distance. A `blocked` face averages over the half-space it radiates into, and a face without a back reports its receiving value squared, which is the single value it always had.
+The power that sets modal damping is the same aperture over far-field directions, not the receiving pressure squared. A free plate's one-metre pressure is its near field below a few tens of hertz, where the reactive dipole term is far larger than the radiated one, so both body and graph compilers form \(\overline{|g_m|^2}=(4\pi)^{-1}\int|\sum_i\phi_{im}g_i(\hat{\mathbf r},\omega_m)|^2d\Omega\) beyond the face's Rayleigh distance. Component gains are summed as phasors for each direction before taking the squared magnitude, preserving cross-component cancellation and interference. The receiver direction is never substituted for this mean. A `blocked` face averages over the half-space it radiates into with the corresponding solid-angle normalization; a live face without a back averages over the full sphere.
 
 ## Body families
 
-Every body family now radiates through the one aperture. The two compilers differ only in how a modal mass is stored:
+Every body family now radiates through the one aperture. The compilers use the same generalized-coordinate and SI-unit contract:
 
-- the graph assembly holds mass-normalized coordinates, so it stores the aperture value directly;
-- the legacy compiler holds physical modal inertia, so it stores the aperture value scaled by \(\sqrt{m_i}\), which is the pressure per unit physical modal velocity.
+- `ComponentModel.modal_inertia` and `CompiledAssembly.mode_inertia` replace the `modal_mass_kg`/`mode_mass_kg` fields and are self-describing numeric values paired with their generalized coordinate and SI unit;
+- the existing length-referred mechanical coordinates use m with inertia in kg;
+- a duct uses volume-displacement coordinate \(Q\) in m³ and inertia in kg/m⁴, so its existing inertance and coupling are dimensionally correct;
+- aperture gains are scaled to the declared coordinate exactly once and never relabelled as kg.
 
 Both then use the same damping relation, which is what makes the radiation resistance and the radiated pressure two uses of one number rather than two models.
 
@@ -126,7 +130,7 @@ R_{\mathrm{rad},m}=4\pi\,\overline{\lvert g_m\rvert^2}/Z_0,
 +\frac{R_{\mathrm{rad},m}}{2\pi f_m m_m},
 \]
 
-where the bar is the solid-angle mean over the directions the face radiates into, taken in the far field. A face without a back has no direction set, so the mean is its receiving value squared and the relation is the one it always had. The radiated share can never exceed the modal damping budget.
+where the bar is the far-field solid-angle mean over the directions the assembly radiates into. Each direction sums all live component gains coherently before squaring; a live one-sided aperture is retargeted over the full sphere just like a two-sided face. Only a fixed aperture that cannot be retargeted keeps the documented receiving-value fallback. Mixed `blocked`/`free` assemblies have no single rigorous common acoustic domain; the reduced policy uses the first spectral component's declared direction set in component order, and a test pins that choice. The radiated share can never exceed the modal damping budget.
 
 A graph boundary constraint coordinate radiates through the same plate aperture as the bending coordinates. Its source is the complete static-condensed displacement field, not the one-dimensional boundary line: the interface lift carries the edge motion and the static correction carries the interior settlement it induces. The port evaluator and the aperture therefore read the same field. Only the mass matrix adds the modal inertia cross-term to that correction.
 
@@ -143,7 +147,7 @@ Every pressure that belongs to one source is added as a complex number. A magnit
 | An interface-coupling calibration | power | the slide plan's structural share |
 | A passivity bound | power | the enclosure's work budget, `render/rigid/mixin.py` |
 
-The sliding texture and the pore jet are random processes: a roughness patch and a pore exhaust have no phase to carry, so their contributions are calibrated as powers at the same one-metre reference. A passivity bound is also phase-free by construction. Every other sum in the plan compilers is complex.
+The sliding texture and the pore jet are random processes: a roughness patch and a pore exhaust have no phase to carry, so their contributions are calibrated as powers at the same one-metre reference. This independence belongs to the source scheduler for pore, fluid, granular and fracture processes: independent random-event processes may use independent phase expectations and add expected powers. Tracks driven by one shared event retain its common phase and add coherently. Per-sample RSS or `tanh` of a direct waveform sum is not the independence rule. A passivity bound is also phase-free by construction. Every other sum in the plan compilers is complex.
 
 A sealed cavity is not a source at all. Its air moves with the walls that enclose it, those walls carry the apertures, and the cavity already entered their modal mass and stiffness; a volume source for the air would emit the panels' own motion a second time. What the enclosure needs is the bound, not a source: the whole closed surface may not emit more than the strike's kinetic work, and `CompiledImpactPlan.enclosure_work_j` carries that credit per event. A scene states it by enclosing air at all — one element with a `cavity` environment — so the plan asks the compiled bank instead of recognising a body by name.
 
@@ -176,7 +180,7 @@ The mount's level is now the bench or base bank's own aperture efficiency, and i
 | `plate` (rectangular) | graph | `PlateAperture` |
 | `plate` (circular) | graph | `CircularPlateAperture` |
 | `frame3d` (rigid or elastic cage) | graph | `SurfaceAperture` over the twelve rails' lateral faces |
-| `wall` | graph | `PresetAperture` |
+| `wall` | graph | shared Ritz-wall aperture with the same free-field scale |
 | `beam` | graph | `PlateAperture` |
 | `rod` | graph | `PlateAperture` |
 | `thick_plate` | graph | `PlateAperture` |

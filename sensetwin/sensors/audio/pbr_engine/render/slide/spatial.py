@@ -7,10 +7,11 @@ import zlib
 import numpy as np
 from scipy.signal import butter, lfilter, sosfilt
 
-from ...core.constants import AIR_IMPEDANCE, C_AIR, SR
+from ...core.constants import C_AIR, SR
 from ...evidence.selectors import contact_pair_names
 from ..kernels.modes import modal_overlap_factor, traction_modes
 from ..kernels.patches import patch_traction, spatial_renewal
+from ..pressure_budget import FULL_FIELD_CREDIT_SCALE
 
 
 def _hertz_width(plan):
@@ -224,5 +225,6 @@ def spatial_slide(mix, obs, plan, speed, power, travel, seed):
         radiation,
     )
     pressure = texture + modal + pulse
-    credit = min(plan.pressure_per_sqrt_w ** 2, AIR_IMPEDANCE / (2 * math.pi))
+    credit = min(
+        plan.pressure_per_sqrt_w ** 2, FULL_FIELD_CREDIT_SCALE / SR)
     return mix._budget_pressure(pressure, credit * power)

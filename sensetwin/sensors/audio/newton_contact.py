@@ -211,10 +211,9 @@ def _wrench_on_second(sample, frame):
     mapping = _frame(frame)
     impulse = tuple(-item for item in mapping.vector(
         sample.impulse_on_body0_ns))
-    torque_com = tuple(-item for item in mapping.vector(
+    torque = tuple(-item for item in mapping.vector(
         sample.torque_impulse_on_body0_nms))
-    com0 = mapping.point(sample.body0_com_world_m)
-    return impulse, _add(torque_com, _cross(com0, impulse))
+    return impulse, torque
 
 
 def _preload(row, start, end):
@@ -241,14 +240,6 @@ def _aligned(first, second):
 
 def _add(first, second):
     return tuple(a + b for a, b in zip(first, second))
-
-
-def _cross(first, second):
-    return (
-        first[1] * second[2] - first[2] * second[1],
-        first[2] * second[0] - first[0] * second[2],
-        first[0] * second[1] - first[1] * second[0],
-    )
 
 
 def _unit(value):

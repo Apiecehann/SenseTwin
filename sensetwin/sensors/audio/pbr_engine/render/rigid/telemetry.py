@@ -1,70 +1,18 @@
-"""Render a telemetry contact pair through its contact groups.
+"""Keep unmeasured telemetry on the calibrated two-body render path.
 
-The calibrated families render as contact groups: one native call per group,
-an empty second bank, and the once-per-clip direct radiation. A group is a
-connected component, so the receiver and the bench it rests on render as one
-group and the bench appears once; the striker is its own group because no
-sustained contact joins it.
-
-Three things keep the two-body plan, and each says why in the render
-metadata rather than falling back silently: the open vessel (its scene
-cannot bind another object yet), the rail slab whose fixture is not measured
-(so it states no baseplate or bench), and the two bank-level calibrations
-that act on both banks at once (a captive pawl and a ridged scrape). A pair
-whose events merged onto one sample also stays two-body, because the group
-plan aligns one record per compiled contact.
+Telemetry supplies abstract support-port pairings but no sustained-contact
+measured preloads. Group compilation therefore cannot invent static loads; this
+adapter always returns an explicit legacy reason so the caller continues its
+existing calibrated two-body rendering.
 """
 from __future__ import annotations
 
 import numpy as np
 
-from ...material.si.catalog import resolve_si_material
 
-from ...physics.group import compile_group_plan
-from ...physics.group.telemetry import bind_groups
-from ..group import render_group_plan
-
-
-def render_groups(renderer, state) -> str | None:
-    """Render the events as contact groups, or name why the plan stays."""
-    reason = _legacy_reason(state)
-    if reason is not None:
-        return reason
-    return _bind_and_render(renderer, state)
-
-
-def _bind_and_render(renderer, state) -> str | None:
-    binding = _binding(state)
-    if not binding.available:
-        return "+".join(binding.legacy)
-    if not binding.holds:
-        return "no_sustained_contact"
-    _render(renderer, state, binding)
-    return None
-
-
-def _render(renderer, state, binding) -> None:
-    """Compile the groups and render them into the stage's audio."""
-    plan = compile_group_plan(
-        binding.objects, binding.holds, binding.records,
-        validate_geometry=False,
-    )
-    decay = renderer._seating_decay(state.obs, state.plan.contacts,
-                                    state.a, state.b)
-    state.audio, state.group_meta = render_group_plan(
-        renderer, plan, state.plan, state.n, seed=state.seed,
-        seating=decay, gain=False)
-    state.groups = plan
-
-
-def _binding(state):
-    return bind_groups(
-        state.a, state.b, state.table, state.events,
-        mat_a=state.mat_a, mat_b=state.mat_b,
-        table_material=_table_material(state.table),
-        contact_radius_m=state.obs.reduced_contact_radius_m,
-        duration_s=state.obs.duration_s,
-    )
+def render_groups(renderer, state) -> str:
+    """Return the explicit reason telemetry keeps its two-body plan."""
+    return _legacy_reason(state) or "missing_measured_preloads"
 
 
 def _legacy_reason(state) -> str | None:
@@ -76,11 +24,7 @@ def _legacy_reason(state) -> str | None:
 
 
 def _support_metered(obs) -> bool:
-    """A clip that meters support: the body seats and lifts within it.
-
-    The two-bank plan states that lift-off as two banks with a per-event
-    row mask, which a single compiled group cannot express.
-    """
+    """A clip that meters support states lift-off through its bank mask."""
     n = obs.n_samples
     load = np.asarray(obs.load_n_48k)
     power = np.asarray(obs.power_w_48k)
@@ -103,11 +47,3 @@ def _plan_misalignment(state):
     if len(state.plan.contacts) != len(state.events):
         return "merged_events"
     return None
-
-
-def _table_material(table):
-    if table is None:
-        return None
-    return table.material_prior or resolve_si_material(table.material)
-
-

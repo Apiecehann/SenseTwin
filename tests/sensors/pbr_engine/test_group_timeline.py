@@ -7,11 +7,14 @@ import group_cases as cases
 from sensetwin.sensors.audio.pbr_engine.core.contact_record import (
     ContactRecord,
 )
-from sensetwin.sensors.audio.pbr_engine.core.observation import DiscreteStrikeEvent
+from sensetwin.sensors.audio.pbr_engine.core.observation import (
+    DiscreteStrikeEvent,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.group import GroupObjectError
 from sensetwin.sensors.audio.pbr_engine.physics.group.timeline import (
     compile_group_timeline,
 )
+from test_group_plan import measured_preloads
 
 
 def _hold(support, ported, start, end):
@@ -40,9 +43,20 @@ def _timeline_inputs():
     return objects, holds, events
 
 
+def _evidence(objects, holds, events):
+    return tuple(
+        item for event in events
+        for item in measured_preloads(
+            objects, holds, start_s=event.time_s - 0.001)
+    )
+
+
 def test_hold_boundaries_create_two_contact_sets():
     objects, holds, events = _timeline_inputs()
-    timeline = compile_group_timeline(objects, holds, events, 0.12)
+    timeline = compile_group_timeline(
+        objects, holds, events, 0.12,
+        preloads=_evidence(objects, holds, events),
+    )
     assert timeline.diagnostics.n_intervals == 2
     assert {group.group.id for item in timeline.intervals
             for group in item.plan.groups} == {"A+B", "A", "B+C", "C"}
@@ -55,7 +69,9 @@ def test_an_event_on_the_boundary_belongs_to_the_new_interval():
     objects, holds, _ = _timeline_inputs()
     boundary = _event("C.block.p0", "B.block.p1", 0.05)
     timeline = compile_group_timeline(
-        objects, holds, (boundary,), 0.12)
+        objects, holds, (boundary,), 0.12,
+        preloads=_evidence(objects, holds, (boundary,)),
+    )
     assert len(timeline.intervals) == 1
     assert timeline.intervals[0].start_s == 0.05
     assert timeline.intervals[0].events == (boundary,)
@@ -65,7 +81,9 @@ def test_events_outside_the_clip_are_counted_and_filtered():
     objects, holds, events = _timeline_inputs()
     outside = _event("C.block.p0", "B.block.p1", 0.12)
     timeline = compile_group_timeline(
-        objects, holds, events + (outside,), 0.12)
+        objects, holds, events + (outside,), 0.12,
+        preloads=_evidence(objects, holds, events),
+    )
     assert timeline.diagnostics.n_events == 2
     assert timeline.diagnostics.filtered_events == 1
 

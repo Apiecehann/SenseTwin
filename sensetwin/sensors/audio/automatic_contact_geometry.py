@@ -92,7 +92,7 @@ def quaternion_from_matrix(rows):
                        - rows[last][last]) * 2
     values = [0.0, 0.0, 0.0, 0.0]
     values[index] = 0.25 * factor
-    values[3] = 0.25 * factor
+    values[3] = (rows[last][next_index] - rows[next_index][last]) / factor
     values[next_index] = (
         rows[index][next_index] + rows[next_index][index]) / factor
     values[last] = (rows[index][last] + rows[last][index]) / factor

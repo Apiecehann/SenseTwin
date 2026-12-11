@@ -79,7 +79,9 @@ def test_every_edge_has_a_unit_local_coordinate(edge, boundary):
     component = _named(port, boundary)
     plain = build_component(_plate(port, boundary=boundary))
     assert component.M.shape[0] == plain.M.shape[0] + 1
-    mass = math.sqrt(component.modal_mass_kg[-1])
+    mass = math.sqrt(component.modal_inertia[-1].value)
+    assert (component.modal_inertia[-1].coordinate,
+            component.modal_inertia[-1].unit) == ("length", "kg")
     assert component.port_maps[port.id][-1, 0] * mass == pytest.approx(1.0)
     assert component.labels[-1] == "plate_contact_hit"
 
@@ -275,7 +277,9 @@ def test_small_footprint_quadrature_is_converged(monkeypatch):
     second = _named(port)
     np.testing.assert_allclose(first.M, second.M, rtol=1.0e-6, atol=1.0e-14)
     np.testing.assert_allclose(first.K, second.K, rtol=1.0e-6, atol=1.0e-6)
-    assert first.modal_mass_kg[-1] > 0.0
+    assert first.modal_inertia[-1].value > 0.0
+    assert (first.modal_inertia[-1].coordinate,
+            first.modal_inertia[-1].unit) == ("length", "kg")
 
 
 def test_condensed_matrices_are_passive_and_reciprocal():
@@ -288,7 +292,8 @@ def test_condensed_matrices_are_passive_and_reciprocal():
     omega = 2.0 * math.pi * 300.0
     ports = np.hstack((component.port_maps["hit"],
                        component.port_maps["middle"]))
-    response = ports.T @ np.linalg.solve(component.K - omega ** 2 * component.M,
-                                         ports)
+    response = ports.T @ np.linalg.solve(
+        component.K - omega ** 2 * component.M,
+                                                 ports)
     np.testing.assert_allclose(response, response.T, rtol=1.0e-10,
                                atol=1.0e-12)

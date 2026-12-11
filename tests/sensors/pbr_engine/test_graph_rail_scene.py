@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+import group_cases as cases
 from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
@@ -215,7 +216,9 @@ def test_the_three_objects_are_one_group():
         "b.plate.rail_left", "b.plate.rail_right",
         "baseplate.plate.foot_left", "baseplate.plate.foot_right",
     ]
-    plan = compile_group_plan(objects, holds)
+    plan = compile_group_plan(
+        objects, holds, preloads=cases.measured_preloads(objects, holds),
+    )
     assert len(plan.groups) == 1
     group = plan.groups[0]
     assert group.group.id == "b+baseplate+bench"
@@ -227,7 +230,10 @@ def test_the_three_objects_are_one_group():
 
 
 def test_the_group_contacts_are_line_springs():
-    plan = compile_group_plan(*_binding())
+    objects, holds = _binding()
+    plan = compile_group_plan(
+        objects, holds, preloads=cases.measured_preloads(objects, holds),
+    )
     spec = compose_group(plan.groups[0].group)
     kinds = [junction.kind for junction in spec.junctions]
     assert kinds.count("line_contact") == 4
@@ -236,7 +242,10 @@ def test_the_group_contacts_are_line_springs():
 
 def test_the_line_springs_add_and_extend_the_assembled_modes():
     objects, holds = _binding()
-    supported = compile_group_plan(objects, holds).groups[0].compiled.bank
+    plan = compile_group_plan(
+        objects, holds, preloads=cases.measured_preloads(objects, holds),
+    )
+    supported = plan.groups[0].compiled.bank
     free = compile_assembly(compose_group(Group(
         "rail", objects, ()))).bank
     assert supported.frequency_hz.size > free.frequency_hz.size
@@ -245,7 +254,10 @@ def test_the_line_springs_add_and_extend_the_assembled_modes():
 
 def test_the_group_bank_renders_finite_pressure():
     objects, holds = _binding()
-    bank = compile_group_plan(objects, holds).groups[0].compiled.bank
+    plan = compile_group_plan(
+        objects, holds, preloads=cases.measured_preloads(objects, holds),
+    )
+    bank = plan.groups[0].compiled.bank
     mat = resolve_si_material("hardwood")
     audio = RigidPulseMixin._render_modal_impacts(
         bank, [_event()], 4800, 0.05, mat, mat

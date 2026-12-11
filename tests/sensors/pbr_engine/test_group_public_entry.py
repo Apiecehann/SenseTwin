@@ -20,6 +20,8 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
 )
 from sensetwin.sensors.audio.pbr_engine.physics.group import BoundaryLoad
 from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
+from test_group_plan import measured_preloads
+from test_group_render import _authored_observation
 
 
 @pytest.fixture
@@ -47,6 +49,7 @@ def _observation():
     return CausalSceneObservation(
         "group_impact", 0.1, int(0.1 * SR), 17,
         group_objects=objects, group_holds=holds, events=events,
+        group_preloads=measured_preloads(objects, holds),
         power_w_48k=np.ones(int(0.1 * SR)),
     )
 
@@ -58,8 +61,9 @@ def test_public_entry_renders_multi_object_pcm_and_group_metadata(renderer):
     assert pcm.dtype == np.float32
     assert np.all(np.isfinite(pcm))
     assert float(np.max(np.abs(pcm))) > 0.0
-    assert meta["groups"] == meta["max_groups_per_interval"] == 2
-    assert meta["intervals"] == 1
+    assert meta["groups"] == 4
+    assert meta["max_groups_per_interval"] == 2
+    assert meta["intervals"] == 2
     assert meta["events"] == 2
     assert meta["filtered_events"] == 0
     assert meta["modes"] > 0
@@ -71,7 +75,7 @@ def test_boundary_loads_use_the_declared_group_type(renderer):
     pcm, meta = renderer.render_mono_48k(replace(
         _observation(), group_loads=(load,)))
     assert np.all(np.isfinite(pcm))
-    assert meta["groups"] == 2
+    assert meta["groups"] == 4
 
 
 def test_filtered_events_are_counted_without_changing_pcm(renderer):
@@ -137,8 +141,69 @@ def test_extreme_energy_stays_finite_passive_and_clipped(renderer):
     pressure = pcm.astype(float) / GLOBAL_MIC_GAIN
     radiated = float(
         4.0 * math.pi * np.sum(pressure ** 2) / (AIR_IMPEDANCE * SR))
-    incoming = 2.0 * float(np.sum(power)) / SR + sum(
+    incoming = float(np.sum(power)) / SR + sum(
         event.energy_j for event in events)
     assert 0.0 < radiated <= incoming
+    assert meta["pressure_budget"]["credited_work_j"] == pytest.approx(
+        incoming)
     assert meta["pressure_budget"]["radiated_energy_j"] == pytest.approx(
         radiated)
+
+
+def _public_cases():
+    return (
+        _authored_observation("group_impact"),
+        _authored_observation("assembly_impact"),
+        _observation(),
+    )
+
+
+@pytest.mark.parametrize("obs", _public_cases(),
+                         ids=["group", "assembly", "timeline"])
+def test_public_entries_share_the_finalizer(renderer, monkeypatch, obs):
+    calls = []
+    original = renderer._finalize_pressure
+
+    def record(pressure, observation):
+        calls.append(observation)
+        return original(pressure, observation)
+
+    monkeypatch.setattr(renderer, "_finalize_pressure", record)
+    pcm, meta = renderer.render_mono_48k(obs)
+    assert calls == [obs]
+    assert pcm.dtype == np.float32
+    assert np.all(np.isfinite(pcm))
+    pressure = pcm.astype(float) / GLOBAL_MIC_GAIN
+    expected = 4 * math.pi * np.sum(pressure ** 2) / (AIR_IMPEDANCE * SR)
+    assert meta["pressure_budget"]["radiated_energy_j"] == pytest.approx(
+        expected, rel=1e-15)
+
+
+@pytest.mark.parametrize("kind", ["group_impact", "assembly_impact"])
+def test_low_energy_public_entry_does_not_clip(renderer, kind):
+    pcm, meta = renderer.render_mono_48k(_authored_observation(kind))
+    assert pcm.dtype == np.float32
+    assert np.all(np.isfinite(pcm))
+    assert 0.0 < float(np.max(np.abs(pcm))) < 1.0
+    assert not meta["pressure_budget"]["clipped"]
+
+
+@pytest.mark.parametrize("kind", ["group_impact", "assembly_impact"])
+def test_hundredth_joule_public_entry_peaks_at_one(
+        renderer, monkeypatch, kind):
+    obs = _authored_observation(kind)
+    event = replace(obs.events[0], energy_j=1 / 100, v_impact_m_s=None)
+    obs = replace(obs, events=[event])
+
+    def overdriven(*args, **kwargs):
+        return np.full(obs.n_samples, 1.0e3), {}
+
+    monkeypatch.setattr(
+        "sensetwin.sensors.audio.pbr_engine.render.group.render_group_plan",
+        overdriven,
+    )
+    pcm, meta = renderer.render_mono_48k(obs)
+    assert pcm.dtype == np.float32
+    assert np.all(np.isfinite(pcm))
+    assert float(np.max(np.abs(pcm))) == 1.0
+    assert meta["pressure_budget"]["clipped"]

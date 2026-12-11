@@ -299,3 +299,78 @@ and point `PBR_NATIVE_LIB` at a specific library to test another build. Parity i
 ## Relationship to the release audit
 
 The 91-scene release gate is an external audit: it needs `SENSETWIN_SONIC_BENCH_ROOT` and the release manifests, which are not part of this checkout. `scripts/audit_acoustic_geometry.py` is the geometry part of that gate; it refuses to run without the release root (exit `2`) instead of silently passing.
+
+## 2026-12 physics corrections
+
+The approved corrections are implemented in code and focused acceptance tests. Historical statements about an analytic fallback describe the earlier implementation; the contracts below supersede that behavior. `golden_v9.npz` is the reviewed exact-float32 baseline for these intentional physics changes, and `golden_v8.npz` remains unchanged as the immediate movement reference.
+
+- Every free-field aperture, wall Ritz gain and volume source uses \(\rho_0\omega/(4\pi)=\rho_0f/2\). Body and graph radiation damping use the far-field solid-angle mean of cross-component coherent gains, never receiver pressure squared.
+- A cylindrical shell uses wall thickness \(t\) for its ring frequency and \(k_a=\pi r/H\), consistent with axial shape \(\sin(\pi z/H)\). Clamped Ritz frequencies use exact curvature moments and \(N_xN_y\) inertia normalization.
+- Loaded receivers use exact acceleration \(a=f-2\gamma v-(\omega^2+\gamma^2)q\). `ComponentModel.modal_inertia` and `CompiledAssembly.mode_inertia` state a numeric value, generalized coordinate and SI unit; a duct uses \(Q\) in m³ with kg/m⁴.
+- `RECEIVER_DISTANCE_M = 1` m is a fixed engine constant, not a new public API; pressure-per-force formulas carry it explicitly.
+- Sustained-contact groups require complete measured preloads. Analytic statics and load redistribution are removed; missing evidence rejects sustained-contact compilation, and telemetry without sustained-contact evidence uses the two-body path. Only external-support reactions enter equilibrium diagnostics.
+- Automatic windows use the following capture's duration for continuity. Multi-world application filters acoustic membership before requiring member poses, and pose conversion returns unit quaternions on every principal-axis branch.
+- The source scheduler adds expected powers only for independently scheduled random events; shared-event tracks remain coherent. Per-sample RSS is not an independence rule. Default `grain_axis` keeps the historical longest-L/middle-R/shortest-T ordering.
+- Every public `group_impact`, assembly and timeline path shares one full-space budget → gain → float32 → finite → clip finalizer. Credit is \(Z_0f_s/(4\pi)(\sum_iP_i+f_s\sum_jE_j)\), and metadata reports `credited_work_j = sum(P)/f_s + sum(E)`.
+
+### Reviewed v8 → v9 movement
+
+| Canary | Peak | RMS | Centroid Hz | Max absolute sample movement | Physical reason |
+|---|---:|---:|---:|---:|---|
+| `box_center` | 0.0759795 → 0.0760059 | 0.00316989 → 0.00317002 | 562.142 → 562.510 | 2.405e-4 | H3 far-field radiation power |
+| `box_edge` | 0.0150239 → 0.0150323 | 0.000671171 → 0.000671444 | 605.274 → 605.713 | 5.571e-5 | H3 |
+| `cup` | 0.338112 → 0.387395 | 0.00444615 → 0.0190155 | 3838.726 → 4299.996 | 0.524255 | H2 axial modes enter the band; H3 |
+| `guide` | 0.196483 → 0.136540 | 0.0120941 → 0.00861252 | 853.172 → 301.329 | 0.147549 | M7 telemetry uses the two-body path without measured preloads; H1/H3 |
+| `mat` | 0.0740032 → 0.0736319 | 0.00485829 → 0.00481617 | 206.870 → 206.318 | 1.32938e-3 | H3 |
+| `nest` | 0.481123 → 0.482486 | 0.0395554 → 0.0434188 | 6707.388 → 6799.940 | 0.957433 | H2 axial modes enter the band; H3 |
+| `slide_hit` | 0.0849689 → 0.0824547 | 0.00205690 → 0.00198852 | 1087.109 → 997.658 | 9.43347e-3 | H3 |
+| `slide_miss` | unchanged | unchanged | unchanged | 0 | no affected source path |
+| `tape` | 0.111121 → 0.111120 | 0.0164622 → 0.0164620 | 2076.049 → 2076.044 | 2.515e-6 | H3 |
+| `wood_light` | 0.0622305 → 0.0909660 | 0.00156661 → 0.00383623 | 1425.882 → 1760.716 | 0.137165 | H3 |
+| `wood_strong` | 0.528719 → 0.902420 | 0.0115649 → 0.0252584 | 1839.642 → 1990.303 | 0.681977 | H3 |
+
+The large sample movements in `cup` and `nest` accompany the intentional H2 spectrum change, not a global gain change. `slide_miss` remains bit-identical. The rail canary metadata now records `contact_plan='two_bank'` and `two_bank_reason='missing_measured_preloads'`; no measured evidence was synthesized to preserve the old group path.
+
+### Reviewed acceptance-anchor updates
+
+These are recorded calibration or headroom-anchor changes caused by the approved physics corrections; the measurement tolerances themselves were not relaxed.
+
+| Anchor | Previous | Current measured / calibrated | Reason |
+|---|---:|---:|---|
+| Cup centroid upper band | 4200 Hz | 4299.996 Hz; upper anchor 4600 Hz | H2 axial lobes at 3.62/5.50 kHz plus H3 |
+| Cup 300–2000 Hz share lower bound | 0.10 | 0.06525; lower anchor 0.05 | H3 far-field damping |
+| Cup active level upper bound | -35 dBFS | -32.5437 dBFS; upper anchor -30 dBFS | H2/H3 |
+| Backed-pad hardwood calibration | -38.1 dBFS | -40.143984 dBFS calibration, -40.0627 dBFS measured | H3 changes modal decay distribution; ±2 dB tolerance unchanged |
+| Backed-pad steel calibration | -38.1 dBFS | unchanged; -46.4634 dBFS measured | remains inside the existing ±2 dB tolerance |
+| Keyway peak headroom anchor | 0.16 | 0.1659203; anchor 0.17 | H3 far-field damping |
+
+### Acceptance evidence
+
+| Item | Implemented evidence |
+|---|---|
+| H1 | Wall gain uses the shared free-field operator; graph/body aperture and compact-limit tests pass. |
+| H2 | Axial frequencies match \(\pi r/H\) and \(\sin(\pi z/H)\); ring frequency still uses \(t\). |
+| H3 | Graph/body far-field parity, coherent component cancellation and compact dipole \(1/3\) tests pass. |
+| H4 | Independent joule, prefix, continuous-power, event and enclosure tests pass with `4π` credit. |
+| H5 | Direct group/assembly/timeline finalizer, high-energy clipping and finite-float32 tests pass. |
+| M1 | Four clamped modes match independent Gauss integration, including mixed-order cases. |
+| M2 | Loaded acceleration and complex pressure match analytic state derivatives across frequency. |
+| M3 | Variable-duration contiguous windows pass while real gaps remain rejected. |
+| M4 | External-only worlds apply as no-ops without member poses or lost telemetry/cadence. |
+| M5 | Independent scheduled phases have additive expected energy; shared events remain coherent. |
+| M6 | Default axis ordering is unchanged; explicit axes propagate through body/graph frequencies and faces. |
+| M7 | Unmeasured sustained groups reject; telemetry uses the two-body path; automatic measured behavior is retained. |
+| M8 | Volume and panel-front coefficients state the fixed 1 m scale and inverse-distance tests pass. |
+| M9 | All component/assembly inertia records are self-describing; duct \(Q\) uses kg/m⁴ with unchanged mechanics. |
+| L1–L4 | Documentation matches the implemented Rayleigh, modal-pressure, plate and cantilever formulas. |
+| L5 | Documentation distinguishes instantaneous wrench, window impulse and average preload units. |
+| L6 | All principal-axis 180° and arbitrary-axis quaternion round-trips are unit length. |
+| L7 | Legacy adapter tests preserve contact torque and add the midpoint lever exactly once. |
+
+The real desktop 562 Hz load-removal measurement and GPU runtime validation remain pending. The v8 → v9 movement above is the reviewed record for this correction round; future physics changes require the same measurement and explanation before another re-record.
+
+## 2026-12 verification
+
+The final unified run covered `tests/sensors/pbr_engine`, `tests/sensors/audio` and `tests/sim/test_newton_contact_snapshot.py`: **1998 passed, 4 skipped**. The skips are the existing external-SDT/opt-in capture gates. The run used the pinned acoustic environment and emitted only the existing geometry-fallback warnings.
+
+Focused gates also passed: 79 H3 radiation tests before the final body one-sided alignment, 88 H3/body-graph tests after it, 191 modal-inertia tests, 65 vessel/solid/shell tests, 135 physical-plan gates, 36 golden/debt/dependency tests, 108 audio-layer tests and 21 Newton snapshot tests. New helper modules satisfy the function-length and cyclomatic-complexity limits; documentation links, math delimiters and `git diff --check` were validated.

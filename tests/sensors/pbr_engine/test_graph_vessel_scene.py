@@ -182,7 +182,9 @@ def test_vessel_scene_is_passive_and_radiates():
     damping = 2.0 * bank.mass_kg * gamma
     radiated = 4.0 * np.pi * bank.radiation_magnitude ** 2 / AIR_IMPEDANCE
     assert float(np.sum(radiated)) <= float(np.sum(damping))
-    assert np.all(radiated <= damping)
+    # H3 dissipates the coherent far-field mean, not one receiver's power.
+    # A directional mode may receive more strongly than it dissipates, so
+    # only the total radiated-power budget is a per-scene passivity bound.
     assert np.all(bank.rt60_s > 0.0)
 
 

@@ -2,7 +2,7 @@
 from __future__ import annotations
 import math
 import numpy as np
-from ...core.constants import AIR_IMPEDANCE, SR
+from ...core.constants import SR
 from ...core.observation import CausalSceneObservation
 from ..constants import _CAPTIVE_RELAXATION_S
 from ...physics.loaded.kernels import _reconstruct_residual_pulse
@@ -16,6 +16,7 @@ from .slide import _stage_slide_fields, _stage_slide_render
 from .receiver import _receiver
 from .finalize import _stage_contact_finalize
 from .pulse import RigidPulseMixin
+from ..pressure_budget import FULL_FIELD_CREDIT_SCALE
 
 
 @dataclass
@@ -162,7 +163,7 @@ class RigidMixin(RigidPulseMixin):
                          for c, work in zip(plan.contacts, plan.enclosure_work_j))
         balance = 0.  # Sum of squared one-metre pressure samples available.
         for i, (start, work, cutoff) in enumerate(strikes):
-            balance += work * (SR * AIR_IMPEDANCE / (2*math.pi))
+            balance += work * FULL_FIELD_CREDIT_SCALE
             end = strikes[i+1][0] if i+1 < len(strikes) else len(audio)
             segment = audio[start:end]
             if not len(segment):

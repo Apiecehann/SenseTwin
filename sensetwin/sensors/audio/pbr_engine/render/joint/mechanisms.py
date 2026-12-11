@@ -2,11 +2,12 @@
 from __future__ import annotations
 import math
 import numpy as np
-from ...core.constants import AIR_IMPEDANCE, RHO_AIR, SR
+from ...core.constants import RHO_AIR, SR
 from ..constants import GLOBAL_MIC_GAIN
 from ...evidence.vessels import bearing_radius
 from ..kernels.soft import compliant_rubbing, limit_deformation_work
 from ..kernels.patches import joint_panel_pressure, patch_excitation
+from ..pressure_budget import FULL_FIELD_CREDIT_SCALE
 from scipy.signal import lfilter
 from ...evidence.materials import material_name
 from dataclasses import replace
@@ -32,7 +33,9 @@ def _stage_joint_families(self, state):
     _render_panel_pressure(self, state)
     if state.metered_joint:
         # Reserve the discrete-event credit for the impact renderer.
-        state.y = self._budget_pressure(state.y, GLOBAL_MIC_GAIN**2*state.work*(AIR_IMPEDANCE/(2*math.pi)))
+        credit = state.work * (FULL_FIELD_CREDIT_SCALE / SR)
+        state.y = self._budget_pressure(
+            state.y, GLOBAL_MIC_GAIN**2*credit)
     state.events = state.obs.events
     if state.sub == "cork_bottle":
         _render_cork_pop(self, state)

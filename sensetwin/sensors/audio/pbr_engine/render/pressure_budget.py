@@ -12,6 +12,9 @@ import math
 import numpy as np
 
 from ..core.constants import AIR_IMPEDANCE, SR
+from .constants import GLOBAL_MIC_GAIN
+
+FULL_FIELD_CREDIT_SCALE = AIR_IMPEDANCE * SR / (4 * math.pi)
 
 
 class PressureBudgetMixin:
@@ -19,21 +22,37 @@ class PressureBudgetMixin:
 
     @staticmethod
     def _budget_pressure(pressure, credit):
-        """Limit cumulative squared pressure to the work credited up to each sample."""
+        """Limit cumulative squared pressure to credited work per sample."""
         cost = pressure**2
         deficit = np.cumsum(cost - credit)
-        excess = np.diff(np.maximum.accumulate(np.maximum(deficit, 0.)), prepend=0.)
-        return np.where(excess > 0, np.copysign(np.sqrt(np.maximum(0., cost-excess)), pressure), pressure)
+        excess = np.diff(
+            np.maximum.accumulate(np.maximum(deficit, 0.)), prepend=0.)
+        limited = np.where(
+            excess > 0, np.copysign(
+                np.sqrt(np.maximum(0., cost-excess)), pressure), pressure)
+        return limited
 
     @staticmethod
     def _contact_credit(obs):
-        """The watts each sample may radiate, from continuous power and the energy of each event."""
+        """The full-field pressure squared each sample may radiate."""
         watts = _power_channel(obs)
         for event in obs.events:
             at = round(event.time_s*SR)
             if 0 <= at < len(watts):
                 watts[at] += SR*event.energy_j
-        return watts*(AIR_IMPEDANCE/(2*math.pi))
+        return watts*FULL_FIELD_CREDIT_SCALE
+
+    def _finalize_pressure(self, pressure, obs):
+        """Apply the shared public budget, gain and PCM finalization."""
+        credit = self._contact_credit(obs)
+        limited = self._budget_pressure(pressure, credit)
+        pcm = (GLOBAL_MIC_GAIN*limited).astype(np.float32)
+        _require_finite(pcm)
+        clipped = bool(np.any(np.abs(pcm) >= 1.0))
+        pcm = np.clip(pcm, -1.0, 1.0)
+        budget = _budget_metadata(obs, pcm)
+        budget["pressure_budget"]["clipped"] = clipped
+        return pcm, budget
 
 
 def _power_channel(obs):
@@ -44,3 +63,36 @@ def _power_channel(obs):
     if power.shape != (obs.n_samples,):
         raise ValueError("power_w_48k must be sample-aligned")
     return np.maximum(power, 0.).copy()
+
+
+def _credited_work(obs) -> float:
+    """Continuous and discrete input work in joules, without PCM factors."""
+    power = float(np.sum(_power_channel(obs))) / SR
+    events = sum(
+        event.energy_j for event in obs.events
+        if 0 <= round(event.time_s*SR) < obs.n_samples
+    )
+    return float(power + events)
+
+
+def _budget_metadata(obs, pcm) -> dict:
+    """Input joules and energy recovered independently from final PCM."""
+    return {
+        "pressure_budget": {
+            "credited_work_j": _credited_work(obs),
+            "radiated_energy_j": _radiated_energy(pcm),
+            "clipped": bool(np.any(np.abs(pcm) >= 1.0)),
+        },
+    }
+
+
+def _radiated_energy(pcm) -> float:
+    """Full-space joules represented by the final normalized PCM samples."""
+    pressure = pcm.astype(float) / GLOBAL_MIC_GAIN
+    return float(
+        4.0 * np.pi * np.sum(pressure ** 2) / (AIR_IMPEDANCE * SR))
+
+
+def _require_finite(pcm) -> None:
+    if not np.all(np.isfinite(pcm)):
+        raise ValueError("Rendered pressure must be finite")

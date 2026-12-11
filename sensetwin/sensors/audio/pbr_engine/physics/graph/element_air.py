@@ -5,6 +5,7 @@ import numpy as np
 
 from ...core.constants import C_AIR, PI, RHO_AIR
 from ..faces import piston
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -45,5 +46,7 @@ def build_air(spec: ElementSpec) -> ComponentModel:
         material=None,
         total_mass_kg=air_mass,
         faces=(piston((length, width)), piston((length, width))),
-        modal_mass_kg=(float(mass[0, 0]), float(mass[1, 1])),
+        modal_inertia=tuple(
+            mass_inertia(value) for value in np.diag(mass)
+        ),
     )

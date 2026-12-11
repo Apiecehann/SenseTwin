@@ -100,6 +100,8 @@ class ElementSpec:
     group_face_position: tuple[float, float, float] | None = None
     group_face_normal: tuple[float, float, float] | None = None
     group_face_receiver: tuple[float, float, float] | None = None
+    grain_axis: int | None = None
+    """Local x/y/z wood-grain axis; None keeps descending length order."""
 
 
 @dataclass(frozen=True)

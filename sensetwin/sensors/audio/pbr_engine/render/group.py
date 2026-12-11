@@ -148,8 +148,10 @@ class GroupRenderMixin:
         impact = impact_plan(self, obs, events)
         pcm, meta = render_group_plan(
             self, plan, impact, obs.n_samples, seed=obs.seed, direct=direct,
+            gain=False,
         )
-        return pcm, {**meta, "mechanism": obs.mechanism_kind}
+        pcm, budget = self._finalize_pressure(pcm, obs)
+        return pcm, {**meta, **budget, "mechanism": obs.mechanism_kind}
 
 
 def _renderable(obs) -> tuple:

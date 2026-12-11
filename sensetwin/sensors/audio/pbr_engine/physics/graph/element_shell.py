@@ -12,6 +12,7 @@ from ..faces import aperture, wall
 from ..modal.shell import _shell_modes
 from ..radiation import SurfaceAperture
 from .drive_calibration import mode_weights, point_coupling, point_maps
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .parallel_damping import with_parallel_damping
 from .spec import ElementSpec
@@ -47,6 +48,14 @@ def _point_shape(port, height: float, order: int, axial: bool) -> float:
     return shape
 
 
+def _ring_port_map(port, height: float, ring_mass: float) -> np.ndarray:
+    angles = 2.0 * PI * np.arange(port.samples) / port.samples
+    z = min(max(port.position[2] / height, 0.0), 1.0)
+    values = [np.cos(n * angles) * (math.sin(PI * z) if axial else 1.0)
+              for axial in (False, True) for n in _ORDERS]
+    return np.asarray(values, dtype=float) / math.sqrt(ring_mass)
+
+
 def _port_map(port, spec: ElementSpec, ring_mass: float) -> np.ndarray:
     _, height, _ = spec.dims_m
     if port.kind == "point":
@@ -54,11 +63,7 @@ def _port_map(port, spec: ElementSpec, ring_mass: float) -> np.ndarray:
                    for axial in (False, True) for n in _ORDERS]
         return np.asarray(columns, dtype=float)[:, None] / math.sqrt(ring_mass)
     if port.kind == "ring":
-        angles = 2.0 * PI * np.arange(port.samples) / port.samples
-        z = min(max(port.position[2] / height, 0.0), 1.0)
-        values = [np.cos(n * angles) * (math.sin(PI * z) if axial else 1.0)
-                  for axial in (False, True) for n in _ORDERS]
-        return np.asarray(values, dtype=float) / math.sqrt(ring_mass)
+        return _ring_port_map(port, height, ring_mass)
     raise ValueError(f"shell port {port.id!r} must be point or ring")
 
 
@@ -127,5 +132,5 @@ def build_shell(spec: ElementSpec) -> ComponentModel:
         total_mass_kg=geom.mass_kg,
         aperture=_aperture(spec, ring, axial, ring_mass),
         faces=faces,
-        modal_mass_kg=(ring_mass,) * len(frequencies),
+        modal_inertia=(mass_inertia(ring_mass),) * len(frequencies),
     )

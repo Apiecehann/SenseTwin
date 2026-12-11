@@ -90,6 +90,13 @@ def test_wall_scene_is_passive_and_radiates():
     assert np.all(bank.rt60_s > 0.0)
 
 
+def test_wall_scene_uses_the_free_field_gain_scale():
+    bank = compile_assembly(wall_scene()).bank
+    assert bank.frequency_hz[0] == pytest.approx(81.90927354295887)
+    assert bank.gain_rad[0] == pytest.approx(0.38664725755985224)
+    assert bank.rt60_s[0] > 0.0
+
+
 def test_wall_scene_renders_finite_pressure():
     mat = resolve_si_material("hardwood")
     bank = compile_assembly(wall_scene()).bank

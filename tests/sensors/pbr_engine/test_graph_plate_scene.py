@@ -14,7 +14,9 @@ from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
 )
 from sensetwin.sensors.audio.pbr_engine.physics import graph
 from sensetwin.sensors.audio.pbr_engine.physics.bodies import BodyGeometrySpec
-from sensetwin.sensors.audio.pbr_engine.physics.face_value import value as face_value
+from sensetwin.sensors.audio.pbr_engine.physics.face_value import (
+    value as face_value,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.faces import panel
 from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
     _plate_is_clamped,
@@ -138,10 +140,13 @@ def test_flat_plate_scene_keeps_legacy_wood_modes_and_ports():
 
 def test_flat_plate_scene_radiation_stays_within_the_budget():
     bank = _scene("free", _POINTS, False)
-    gamma = np.log(1000.0) / bank.rt60_s
-    damping = 2.0 * bank.mass_kg * gamma
-    radiated = 4.0 * np.pi * bank.radiation_magnitude ** 2 / AIR_IMPEDANCE
-    assert np.all(radiated <= damping * (1.0 + 1.0e-12))
+    mat = resolve_si_material("steel")
+    structural = (mat.loss_factor_eta
+                  * (np.maximum(bank.frequency_hz, 1.0) / 250.0)
+                  ** mat.eta_freq_exp)
+    radiated = bank.loss_eta - structural
+    assert np.all(radiated >= 0.0)
+    assert np.all(radiated <= bank.loss_eta)
 
 
 def test_flat_plate_scene_damping_is_structural_plus_the_aperture():
@@ -157,11 +162,11 @@ def test_flat_plate_scene_damping_is_structural_plus_the_aperture():
                     * (np.maximum(bank.frequency_hz, 1.0) / 250.0)
                     ** mat.eta_freq_exp)
     structural = (material_eta + profile.boundary_eta) * profile.damping_scale
-    radiated = (2.0 * np.abs(bank.radiation_gain) ** 2
-                / (AIR_IMPEDANCE * bank.frequency_hz))
-    np.testing.assert_allclose(
-        bank.loss_eta - radiated, structural, rtol=1.0e-12, atol=1.0e-14
-    )
+    radiated = bank.loss_eta - structural
+    assert np.all(radiated >= 0.0)
+    receiving = (2.0 * np.abs(bank.radiation_gain) ** 2
+                 / (AIR_IMPEDANCE * bank.frequency_hz))
+    assert not np.allclose(radiated, receiving, rtol=1.0e-6, atol=1.0e-14)
 
 
 def test_every_body_boundary_has_a_plate_rule():

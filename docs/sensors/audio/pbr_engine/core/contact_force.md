@@ -7,20 +7,21 @@ flowchart LR
     RAW["Newton raw contact snapshot"] --> ADAPT["audio adapter<br/>contact manifold → support port"]
     ADAPT --> PRE["MeasuredContactPreload<br/>port loads · window · provenance"]
     PRE --> OBS["CausalSceneObservation.group_preloads"]
-    OBS --> STAT["group statics"]
-    STAT --> USE["measured preloads"]
-    STAT --> DIAG["force and moment residual diagnostics"]
+    OBS --> GATE{"complete measured evidence?"}
+    GATE -->|"yes"| USE["measured preloads"]
+    USE --> DIAG["external force and moment residual diagnostics"]
+    GATE -->|"no"| REJECT["reject sustained-contact group"]
 ```
 
 ## Purpose
 
-A sustained contact's tangent stiffness depends on its static normal load, not on the strike impulse that follows. `MeasuredContactPreload` carries stable pre-impact load evidence derived from Newton's solved contacts. On the authored path it is optional, and an observation without it retains the analytic free-body fallback. Automatic mode requires measured evidence and has no analytic fallback.
+A sustained contact's tangent stiffness depends on its static normal load, not on the strike impulse that follows. `MeasuredContactPreload` carries stable pre-impact load evidence derived from Newton's solved contacts. It is required for sustained-contact group compilation in both authored and automatic modes. Missing evidence rejects that group; analytic statics is removed. Telemetry without sustained-contact evidence remains on the two-body path.
 
 The contract names support ports rather than Newton shapes. The audio producer owns the geometric association between one or more contact-manifold points and a scene's physical support port; core only declares the resulting evidence. The legacy adapter supports the authored port vocabulary. Automatic mapping is narrower: rigid point and area contacts only, with line/ring auto mapping explicitly unsupported.
 
 ## Contract roles
 
-A measured preload statement identifies the support port pair each load belongs to, the force and moment impulses accumulated over the stated window, and the observation provenance needed to trace it back to the simulation capture. Group statics derives average wrenches and equilibrium residuals from this evidence.
+A measured preload statement identifies the support port pair each load belongs to, the window's integrated wrench and duration, and the provenance needed to trace it back to the simulation capture. Captured samples are instantaneous forces in N and moments in N·m; integration over actual control durations gives N·s and N·m·s, and division by total window duration gives the average force in N and moment in N·m used by group physics.
 
 The statement is immutable evidence. Core does not solve contact equilibrium, infer missing loads, classify a strike, or decide modal stiffness from it.
 
@@ -28,7 +29,7 @@ The statement is immutable evidence. Core does not solve contact equilibrium, in
 
 When a group supplies measured preload evidence, the evidence must cover every load-carrying support contact in that group. Unknown ports, duplicate entries, non-finite or non-positive supporting loads, and incomplete coverage are invalid. A partial measurement is never completed with analytic values, because that would mix two physical sources without saying which contact was observed.
 
-On the current authored path, analytic fallback is selected only when no measured preload is supplied for the group. It closes the free body from member weights and declared boundary loads, then distributes compression-only reactions over the contact geometry.
+There is no analytic fallback. Missing measured evidence rejects a sustained-contact group rather than deriving reactions from member weights and declared boundary loads.
 
 ### Automatic-mode evidence
 
@@ -36,7 +37,7 @@ Automatic mode requires a coherent preload window for every event it renders wit
 
 The portable artifact stores the raw control-step contacts and both pose associations; the window is derived after world selection. `capture_sequence` may jump by many solver substeps between control steps without creating a capture gap, while `sample_index` and control-end time must remain consecutive. Window publication is atomic: if any required contact is absent, unresolved or unsupported in any selected capture, no partial set of preloads is emitted.
 
-The producer aggregates Newton manifold points by canonical port pair and preserves the measured force and moment resultants. Captured wrenches are instantaneous solved samples, not control-duration impulses; a window summary must not reinterpret one sample as acting for the whole control step. It does not rebalance resultants against weight, scale them to a target load, or move load between contacts. Object-object holds and external kinematic support contacts both require provenance and window coverage, but have different roles: internal member-member preloads set junction stiffness only, while external-support reactions alone enter group equilibrium. Ignored ground and transient collisions participate in neither. Residuals use external reactions only and remain diagnostics, never correction inputs.
+The producer aggregates Newton manifold points by canonical port pair and preserves the measured force and moment resultants. Captured wrenches are instantaneous solved samples, not control-duration impulses; a window summary must not reinterpret one sample as acting for the whole control step. Window continuity uses each following capture's own duration: `after.time_s == before.time_s + after.duration_s`, so variable-duration batches remain contiguous. The production solver's contact force and moment are referred to the contact midpoint; no COM moment translation is applied. It does not rebalance resultants against weight, scale them to a target load, or move load between contacts. Object-object holds and external kinematic support contacts both require provenance and window coverage, but have different roles: internal member-member preloads set junction stiffness only, while external-support reactions alone enter group equilibrium. Ignored ground and transient collisions participate in neither. Residuals use external reactions only and remain diagnostics, never correction inputs.
 
 ```mermaid
 flowchart LR

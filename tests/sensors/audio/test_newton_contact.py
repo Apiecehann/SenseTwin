@@ -53,12 +53,17 @@ def _objects():
     return GroupObject("A", scene, 0.2), GroupObject("bench", scene, 0.2)
 
 
-def _measure(trace, event_time_s=0.002, physics_tick_s=0.002):
+def _measure(trace, event_time_s=0.002, physics_tick_s=0.002, frame=None):
     return measured_preloads(
         _objects(), trace, event_time_s=event_time_s,
         physics_tick_s=physics_tick_s, world=0,
         shape_members={0: "A", 1: "bench"},
-        capture_radius_m=0.01)
+        capture_radius_m=0.01, frame=frame)
+
+
+def test_contact_torque_alias_states_its_reference_point():
+    sample = _sample(_POINTS[0], 10.0, 0, 0.0, 0)
+    assert sample.torque_on_body0_contact_nm == sample.torque_on_body0_com_nm
 
 
 def test_four_eccentric_contacts_keep_their_individual_loads():
@@ -99,12 +104,60 @@ def test_a_group_contact_without_a_port_mapping_is_rejected():
                  event_time_s=0.001, physics_tick_s=0.001)
 
 
-def test_moment_is_referred_to_the_group_origin():
-    sample = _sample(_POINTS[0], 10.0, 0, 0.0, 0)
-    sample = replace(sample, body0_com_world_m=(0.1, 0.0, 0.0))
+def test_contact_torque_is_not_translated_to_the_body_com():
+    sample = replace(
+        _sample(_POINTS[0], 10.0, 0, 0.0, 0),
+        body0_com_world_m=(5.0, 6.0, 7.0),
+        torque_impulse_on_body0_nms=(0.001, -0.002, 0.003),
+    )
     value = _measure(_trace((sample,), substeps=1),
                      event_time_s=0.001, physics_tick_s=0.001)[0]
-    assert value.torque_nm == pytest.approx((0.0, 1.0, 0.0))
+    assert value.torque_nm == pytest.approx((-1.0, 2.0, -3.0))
+
+
+def test_independent_lever_does_not_invent_a_contact_couple():
+    sample = replace(
+        _sample(_POINTS[0], 10.0, 0, 0.0, 0),
+        body0_com_world_m=(5.0, 6.0, 7.0),
+    )
+    value = _measure(_trace((sample,), substeps=1),
+                     event_time_s=0.001, physics_tick_s=0.001)[0]
+    assert value.torque_nm == pytest.approx((0.0, 0.0, 0.0))
+
+
+def test_pure_couple_is_independent_of_contact_and_com_positions():
+    sample = replace(
+        _sample(_POINTS[0], 10.0, 0, 0.0, 0),
+        body0_com_world_m=(5.0, 6.0, 7.0),
+        torque_impulse_on_body0_nms=(0.001, -0.002, 0.003),
+    )
+    moved = replace(
+        sample, point0_world_m=(0.2, 0.3, 0.4),
+        point1_world_m=(0.2, 0.3, 0.4),
+        body0_com_world_m=(-5.0, -6.0, -7.0),
+    )
+    values = tuple(
+        _measure(_trace((item,), substeps=1),
+                 event_time_s=0.001, physics_tick_s=0.001)[0]
+        for item in (sample, moved)
+    )
+    assert values[0].torque_nm == pytest.approx((-1.0, 2.0, -3.0))
+    assert values[1].torque_nm == pytest.approx(values[0].torque_nm)
+
+
+def test_contact_torque_is_transformed_with_the_group_frame():
+    from sensetwin.sensors.audio.newton_contact import GroupFrame
+
+    frame = GroupFrame((1.0, 2.0, 3.0),
+                       ((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)))
+    world_point = (0.9, 2.1, 3.0)
+    sample = replace(
+        _sample(world_point, 10.0, 0, 0.0, 0),
+        torque_impulse_on_body0_nms=(0.001, 0.0, 0.0),
+    )
+    value = _measure(_trace((sample,), substeps=1), frame=frame,
+                     event_time_s=0.001, physics_tick_s=0.001)[0]
+    assert value.torque_nm == pytest.approx((0.0, -1.0, 0.0))
 
 
 def test_worlds_are_not_mixed_into_one_preload():

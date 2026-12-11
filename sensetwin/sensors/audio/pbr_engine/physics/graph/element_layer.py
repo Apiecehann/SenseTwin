@@ -12,6 +12,7 @@ from ..faces import piston
 from ..modal.shell import _shear_patch
 from .element_porous import _targets
 from .layer_profile import LayerProfile
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -152,7 +153,7 @@ def _build_compression(spec: ElementSpec, mat,
         faces=tuple(
             piston((math.sqrt(area), math.sqrt(area))) for _ in range(count)
         ),
-        modal_mass_kg=tuple(masses[index] for index in order),
+        modal_inertia=tuple(mass_inertia(masses[index]) for index in order),
     )
 
 
@@ -176,7 +177,7 @@ def _build_shear(spec: ElementSpec, mat,
         material=mat,
         total_mass_kg=mass,
         faces=(piston((math.sqrt(area), math.sqrt(area))),),
-        modal_mass_kg=(inertia,),
+        modal_inertia=(mass_inertia(inertia),),
     )
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 from ...material.si.catalog import resolve_si_material
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -106,5 +107,7 @@ def build_frame(spec: ElementSpec) -> ComponentModel:
         total_mass_kg=mass,
         aperture=None,
         faces=(None,) * 3,
-        modal_mass_kg=tuple(float(value) for value in np.diag(physical)),
+        modal_inertia=tuple(
+            mass_inertia(value) for value in np.diag(physical)
+        ),
     )

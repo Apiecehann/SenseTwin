@@ -763,10 +763,13 @@ def test_cup_render_falls_in_anchor_bands(renderer):
     o = canary_observations()["cup"]
     y, _ = renderer.render_mono_48k(o)
     _, hz, fraction, (active, _) = listen_metrics(y)
-    # Coherent vessel radiation moves the controlled cup from 2.91 kHz and
-    # 47.5% low-band share to 3.84 kHz and 13.5%.
-    assert 2800 < hz < 4200 and .10 < fraction(300, 2000) < .25
-    assert .55 < fraction(2000, 5000) < .75 and -46 < active < -35
+    # The corrected pi/H axial shape puts the measured cup's Donnell lobes
+    # at 3.62 and 5.50 kHz; coherent radiation now centers at 4.24 kHz. H3
+    # far-field damping reduces the 300-2000 Hz share from the old .10 lower
+    # anchor to .06525 and raises active level from the old -35 dBFS upper
+    # anchor to -32.5437; record .05 and -30, leaving other gates unchanged.
+    assert 2800 < hz < 4600 and .05 < fraction(300, 2000) < .25
+    assert .55 < fraction(2000, 5000) < .75 and -46 < active < -30
 
 
 def test_cup_floor_ring_outlasts_rim(renderer):
@@ -818,7 +821,7 @@ def _nested_vessel():
 
 
 @pytest.mark.parametrize(("case", "low", "high"), [
-    (_rim_and_floor_cup, 2800, 4200),
+    (_rim_and_floor_cup, 2800, 4600),
     (_nested_vessel, 3000, 7500),
 ], ids=["cup", "nest"])
 def test_shell_render_stays_in_band(case, low, high, renderer):

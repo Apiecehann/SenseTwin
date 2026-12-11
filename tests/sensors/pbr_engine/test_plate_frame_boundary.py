@@ -156,7 +156,9 @@ def test_each_named_edge_adds_six_condensed_coordinates():
     assert named.port_maps["bottom"].shape == (named.M.shape[0], 15)
     assert named.labels[-12:] == tuple(
         f"plate_frame_condensed_{index}" for index in range(12))
-    assert len(named.modal_mass_kg) == named.M.shape[0]
+    assert len(named.modal_inertia) == named.M.shape[0]
+    assert all(record.coordinate == "length" and record.unit == "kg"
+               for record in named.modal_inertia)
     assert np.all(np.linalg.eigvalsh(named.M) > 0.0)
     assert np.min(np.linalg.eigvalsh(named.K)) > -1.0e-7
     twist = named.K[-2:, -2:]

@@ -27,7 +27,8 @@ def _derive(captures, events=(), reg=None, settings=None):
 
 
 def _high(count, start=0):
-    return [batch(index, (contact(),)) for index in range(start, start + count)]
+    return [batch(index, (contact(),))
+            for index in range(start, start + count)]
 
 
 def test_hysteresis_release_closes_only_after_persistent_absence():
@@ -212,14 +213,16 @@ def test_one_atomic_window_integrates_all_control_samples():
     assert len(window.preloads) == 2
     assert [load.normal_force_n for load in window.preloads] == pytest.approx(
         [40, 50])
-    assert all(load.window_start_s == window.start_s for load in window.preloads)
+    assert all(load.window_start_s == window.start_s
+               for load in window.preloads)
     assert all(load.window_end_s == window.end_s for load in window.preloads)
 
 
 def test_active_set_change_rejects_the_whole_atomic_window():
     first = contact()
     second = contact(midpoint=(1, 0, 0), force=(0, 0, -20))
-    captures = _high(2) + [batch(2, (first, second)), batch(3, (first, second))]
+    captures = _high(2) + [
+        batch(2, (first, second)), batch(3, (first, second))]
     timeline = derive_automatic_contact_timeline(
         _two_port_objects(), captures, registry(), (2 * DT, 3 * DT), policy())
     assert timeline.diagnostics.rejected_events == (2 * DT,)
@@ -288,6 +291,7 @@ def test_event_pose_rotation_composes_group_and_member_frames():
     capture = batch(0, event_poses=(event, other))
     timeline = _derive([capture], events=(0,), reg=reg,
                        settings=policy(group_frame=frame))
-    pose = next(item for item in timeline.member_poses if item.member_id == "A")
+    pose = next(item for item in timeline.member_poses
+                if item.member_id == "A")
     assert pose.position_m == pytest.approx((-1, 0, 0))
     assert pose.quaternion_xyzw == pytest.approx((0, 0, -root, root))

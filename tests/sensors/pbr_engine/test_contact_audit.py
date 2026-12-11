@@ -563,7 +563,7 @@ def test_coherent_box_panels_share_incident_work(renderer):
     work = .5*c.mass_eff_kg*c.velocity_m_s**2
     assert work == pytest.approx(34.27e-6, rel=.002)
     p = impact_pressure(renderer, plan)
-    emitted = 2*math.pi*np.sum(p**2)/(AIR_IMPEDANCE*SR)
+    emitted = 4*math.pi*np.sum(p**2)/(AIR_IMPEDANCE*SR)
     assert 0 < emitted <= work
 
     # Exercise the aggregate budget even if several fronts ring in phase.
@@ -579,7 +579,7 @@ def test_coherent_box_panels_share_incident_work(renderer):
     np.testing.assert_array_equal(prefix, pressure[:stop])
     assert pressure[stop] > pressure[stop-1]
     for trace, budget in ((prefix, work), (pressure, 2*work)):
-        assert 2*math.pi*np.sum(trace**2)/(AIR_IMPEDANCE*SR) <= budget*(1+1e-14)
+        assert 4*math.pi*np.sum(trace**2)/(AIR_IMPEDANCE*SR) <= budget*(1+1e-14)
 
 
 def test_an_enclosing_body_states_its_own_air():
@@ -714,7 +714,7 @@ def test_hollow_box_dipole_stays_within_headroom(renderer):
     # keeps the render out of clipping rather than matching one lid's level.
     assert 0 < np.max(abs(p))*GLOBAL_MIC_GAIN < 1.1
     work = .5*plan.contacts[0].mass_eff_kg*1.3**2
-    assert 2*math.pi*np.sum(p**2)/(AIR_IMPEDANCE*SR) <= work
+    assert 4*math.pi*np.sum(p**2)/(AIR_IMPEDANCE*SR) <= work
 
 
 @pytest.mark.parametrize("axis", [0, 1], ids=["x-axis", "y-axis"])
@@ -879,7 +879,7 @@ def test_rail_and_floor_share_the_metered_budget(renderer, monkeypatch):
     np.testing.assert_array_equal(allocations[0][0], obs.load_n_48k)
     assert np.any(allocations[1][1][n//2:] > 0)
     assert np.all(allocations[0][1]+allocations[1][1] <= meter+1.e-12)
-    cost = (2*math.pi*(metered.astype(float)/GLOBAL_MIC_GAIN)**2
+    cost = (4*math.pi*(metered.astype(float)/GLOBAL_MIC_GAIN)**2
             / AIR_IMPEDANCE)
     assert np.max(np.cumsum(cost-meter)) <= 1.e-9
 
@@ -1113,7 +1113,7 @@ def test_spatial_slide_trace_spends_only_its_credit(renderer, case):
     obs = case()
     y = renderer.render_mono_48k(obs)[0]
     assert 0 < np.max(abs(y)) < .90 and np.mean(y == 0) < .01
-    energy = 2*math.pi*np.sum((y/GLOBAL_MIC_GAIN)**2)/(SR*AIR_IMPEDANCE)
+    energy = 4*math.pi*np.sum((y/GLOBAL_MIC_GAIN)**2)/(SR*AIR_IMPEDANCE)
     assert energy < (obs.contact_mu
                      * np.sum(obs.load_n_48k*obs.slip_speed_48k)/SR)
 
@@ -1696,7 +1696,7 @@ def test_sustained_rolling_excites_finite_wood_receiver(tmp_path, renderer,
     assert env.std() < .7*env.mean()
     assert np.mean(env < .2*env.mean()) < .15
     assert np.max(abs(y)) < .90
-    energy = 2*math.pi*np.sum((y/GLOBAL_MIC_GAIN)**2)/(SR*AIR_IMPEDANCE)
+    energy = 4*math.pi*np.sum((y/GLOBAL_MIC_GAIN)**2)/(SR*AIR_IMPEDANCE)
     assert energy <= watts.sum()/30
 
 
@@ -1717,7 +1717,8 @@ def test_thread_prescribed_slip_cannot_self_excite(tmp_path, renderer):
         assert obs.load_n_48k.max() == pytest.approx(.008/(.013*obs.contact_mu))
         # The first speed sample cannot create an inferred clamp spike.
         y = renderer.render_mono_48k(obs)[0].astype(float)
-        credit = np.repeat(power, SR//30)*GLOBAL_MIC_GAIN**2*AIR_IMPEDANCE/(2*math.pi)
+        credit = (np.repeat(power, SR//30)*GLOBAL_MIC_GAIN**2
+                  * AIR_IMPEDANCE*SR/(4*math.pi))
         assert np.max(np.cumsum(y*y-credit)) <= 1.e-7
         return y
 
@@ -1782,7 +1783,8 @@ def test_keyway_rotation_sounds_without_driver_power(tmp_path, renderer):
     assert np.max(abs(y[10*frame:20*frame])) > .001
     assert np.sqrt(np.mean(y[25*frame:33*frame]**2)) > .0005
     assert obs.power_w_48k[25*frame] > 0.
-    assert np.max(abs(y)) < .16
+    # H3 far-field damping moves this intentional peak from < .16 to .16592.
+    assert np.max(abs(y)) < .17
     prefix, yp = capture(29)
     np.testing.assert_array_equal(yp, y[:prefix.n_samples])
 
@@ -1983,7 +1985,7 @@ def test_seated_release_is_a_passive_finite_click(renderer, mode):
     at = round(event.time_s*SR)
     assert not y[:at].any() and np.count_nonzero(y) > 100
     assert 0.01 < max(abs(y)) < .65 and max(abs(np.diff(y))) < .5
-    radiated = (np.sum(y.astype(float)**2)*2*math.pi
+    radiated = (np.sum(y.astype(float)**2)*4*math.pi
                 /(SR*GLOBAL_MIC_GAIN**2*AIR_IMPEDANCE))
     assert radiated <= event.energy_j
 

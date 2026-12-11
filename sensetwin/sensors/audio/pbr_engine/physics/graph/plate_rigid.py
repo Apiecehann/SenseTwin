@@ -22,6 +22,7 @@ import numpy as np
 from ...core.constants import PI
 from ..faces import ON_AXIS, Face, aperture as face_aperture, piston, tilt
 from .element_plate import _line_points, _ring_points
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .pose import face_group_normal, face_group_position
 
@@ -159,9 +160,11 @@ def with_rigid_body(spec, base: ComponentModel, dims, mass: float,
         faces=_rigid_faces(dims, receiver or ON_AXIS, back,
                            position, normal) + base.faces,
         wavenumbers=_rigid_wavenumbers(base),
-        modal_mass_kg=(
-            mass,
-            mass / TILT_MASS_SHARE,
-            mass / TILT_MASS_SHARE,
-        ) + (tuple(base.modal_mass_kg) or (1.0,) * count),
+        modal_inertia=(
+            mass_inertia(mass),
+            mass_inertia(mass / TILT_MASS_SHARE),
+            mass_inertia(mass / TILT_MASS_SHARE),
+        ) + (base.modal_inertia or (
+            mass_inertia(1.0),
+        ) * count),
     )

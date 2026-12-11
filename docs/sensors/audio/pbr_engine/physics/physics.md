@@ -4,16 +4,16 @@ This file records the formulas compiled by `physics/`. The implementation remain
 
 ## Modal oscillator
 
-A compiled mode is a unit-mass oscillator with displacement \(q_m\),
+A compiled mode is an oscillator with generalized coordinate \(q_m\), modal inertia \(M_m\) and generalized drive \(f_m\),
 
 \[
-\ddot q_m+2\gamma_m\dot q_m+(\omega_m^2+\gamma_m^2)q_m=f_m,
+M_m\ddot q_m+2M_m\gamma_m\dot q_m+M_m(\omega_m^2+\gamma_m^2)q_m=f_m,
 \]
 
-where \(\omega_m=2\pi f_m\) and \(\gamma_m=\ln 1000/T_{60,m}\). The bank stores the one-metre pressure gain \(g_m\) in Pa/(m/s) and an optional quadrature gain \(q^Q_m\); the renderer forms
+where \(\omega_m=2\pi f_m\) and \(\gamma_m=\ln 1000/T_{60,m}\). The bank stores the one-metre pressure gain \(g_m=g^R_m+jg^I_m\), in Pa/(m/s) for a translational coordinate and with corresponding units for other declared coordinates; `gain_rad` and `quadrature_gain` are its real and imaginary views. With velocity \(v_m=\dot q_m\) and exact acceleration \(a_m=\ddot q_m\), the renderer forms
 
 \[
-p(t)=\sum_m\left(g_m q_m(t)-q^Q_m\dot q_m(t)\right).
+p(t)=\sum_m\left(g^R_m v_m(t)+g^I_m\frac{a_m(t)}{\omega_m}\right).
 \]
 
 For a free interval the exact solution used by `loaded/receiver_prep.py` is
@@ -22,13 +22,13 @@ For a free interval the exact solution used by `loaded/receiver_prep.py` is
 q(t)=e^{-\gamma t}\left(q_0\cos\omega t+\frac{v_0+\gamma q_0}{\omega}\sin\omega t\right),
 \]
 
-with the corresponding velocity derivative. The held-receiver path evaluates the modal acceleration \(a(t)=\ddot q(t)\) and reads
+with the corresponding velocity derivative. The held/loaded receiver derives both derivatives analytically from the state equation,
 
 \[
-p(t)=\sum_m\left(\frac{g_m}{\omega_m}a_m(t)-q^Q_m v_m(t)\right),
+a_m(t)=f_m(t)-2\gamma_m v_m(t)-(\omega_m^2+\gamma_m^2)q_m,
 \]
 
-which is the discrete readout in `_sample_segment`.
+and reads \(p=\sum_m(g^R_mv_m+g^I_ma_m/\omega_m)\); the state equation above is divided by \(M_m\) when evaluating acceleration. A backward difference of velocity is not an acceleration substitute; its high-frequency amplitude and phase error would enter both pressure channels and the held disk-patch pressure.
 
 ## Plates and rails
 
@@ -41,12 +41,12 @@ D_{12}=\nu D_{22},\quad
 D_{66}=\frac{E_La_3h^3}{12}.
 \]
 
-`_wood_axes` states the three principal moduli in `(L, R, T)` order and the shear moduli as the named planes `(G_LR, G_RT, G_LT)`, with yellow-poplar ratios `(0.075, 0.011, 0.069)`. A plate cut with its grain along its first in-plane dimension spans the L–T plane, so the ratio across the grain is the tangential one: \(a_2=E_T/E_L\), which is 0.043 for the yellow-poplar surrogate, not the radial 0.092. The radial modulus does not enter Kirchhoff bending at all; it states the through-thickness compliance and appears only where a contact presses into an edge, as the rail's Hertz line stiffness does. L–T Kirchhoff twisting uses \(G_{LT}\), transverse displacement along T uses \(G_{LT}\), and transverse displacement along L uses \(G_{LR}\).
+For blocks and graph solids, the compatibility `grain_axis` setting defaults to the historical dimension ordering: longest dimension is L, middle is R and shortest is T. It is a material-axis convention, not an inferred texture direction; authors whose grain differs must state that axis. Plates retain their existing first in-plane dimension as L. `_wood_axes` states the three principal moduli in `(L, R, T)` order and the shear moduli as the named planes `(G_LR, G_RT, G_LT)`, with yellow-poplar ratios `(0.075, 0.011, 0.069)`. A plate cut with its grain along its first in-plane dimension spans the L–T plane, so the ratio across the grain is the tangential one: \(a_2=E_T/E_L\), which is 0.043 for the yellow-poplar surrogate, not the radial 0.092. The radial modulus does not enter Kirchhoff bending at all; it states the through-thickness compliance and appears only where a contact presses into an edge, as the rail's Hertz line stiffness does. L–T Kirchhoff twisting uses \(G_{LT}\), transverse displacement along T uses \(G_{LT}\), and transverse displacement along L uses \(G_{LR}\).
 
 For a simply supported rectangular plate the natural frequency is
 
 \[
-f_{mn}=\frac{1}{2\pi}\sqrt{\frac{D_{11}k_x^4+2(D_{12}+2D_{66})k_x^2k_y^2+D_{22}k_y^4}{\rho h\left(1+\epsilon_{mn}\right)}},
+f_{mn}=\frac{1}{2\pi}\sqrt{\frac{D_{11}k_x^4+2(D_{12}+2D_{66})k_x^2k_y^2+D_{22}k_y^4}{\rho h\,\epsilon_{mn}}},
 \]
 
 with \(k_x=m\pi/a\), \(k_y=n\pi/b\), and the open-plate shear correction
@@ -57,7 +57,15 @@ with \(k_x=m\pi/a\), \(k_y=n\pi/b\), and the open-plate shear correction
 +\frac{k_y^2(E_T/E_L)}{G_{LR}/E_L}\right).
 \]
 
-Clamped panels replace the sine products with clamped trial functions and evaluate the corresponding curvature moments.
+Clamped panels use \(\phi_{mn}(u,v)=\sin(\pi u)\sin(m\pi u)\sin(\pi v)\sin(n\pi v)\). For \(\phi_m(u)=\sin(\pi u)\sin(m\pi u)\), let \(N_m=\int_0^1\phi_m^2du\), \(S_m=\int_0^1(\phi_m')^2du\) and \(C_m=\int_0^1(\phi_m'')^2du\), with analogous \(N_n,S_n,C_n\). The stiffness and frequency are
+
+\[
+K_{mn}=D_{11}C_mN_n+2(D_{12}+2D_{66})S_mS_n+D_{22}C_nN_m,
+\qquad
+f_{mn}=\frac{1}{2\pi}\sqrt{\frac{K_{mn}}{M N_mN_n}}.
+\]
+
+The same trial functions supply the curvature moments, with the twisting coefficient \(D_{12}+2D_{66}\) and the exact \(N_xN_y\) modal-inertia normalization, where \(N_m=3/8\) for \(m=1\) and \(1/4\) otherwise. No separate modal-mass approximation enters the frequency.
 
 A plate that enables rigid-body coordinates may state a rigid mass \(M_r\) independently of its bending stock. The heave coordinate then carries \(M_r\), and each rock carries \(M_r/3\); without the override, the plate's physical mass supplies those values. This changes the supported rigid modes without changing the bending basis.
 
@@ -142,9 +150,9 @@ and the natural frequencies are
 f_n=\frac{\beta_n^2 c h}{2\pi\sqrt{12}L^2}.
 \]
 
-The modal mass is \(M/4\), the mean-square area of mode \(n\) is \(A_n=LW/(2n+1)\), and the radiation resistance is \(R_n=Z_0A_n\kappa_n^2/(1+\kappa_n^2)\) with \(\kappa_n=2\pi f_n\sqrt{A_n/\pi}/c_0\). The modal loss is \(\eta_n=\eta+(R_n+c_d)/(2\pi f_nM/4)\).
+The modal inertia is \(M/4\) and the mean-square area of mode \(n\) is \(A_n=LW/(2n+1)\). Its aperture gain \(g_n\) gives \(R_n=4\pi|g_n|^2/Z_0\), and the modal loss is \(\eta_n=\eta+(R_n+c_d)/(2\pi f_nM/4)\).
 
-A clamped plate uses \(\sin(\pi u)\sin(m\pi u)\sin(\pi v)\sin(n\pi v)\). Its modal mass is \(Mn_xn_y\), with \(n_x=3/8\) for \(m=1\) and \(1/4\) otherwise (and the same for \(n_y\)); the mean area is \(1/4\) only for \((1,1)\), because every higher clamped trial function is orthogonal to the piston mode. `_plate_f` evaluates the frequency from the curvature moments of the same trial functions.
+A clamped plate uses the trial functions and exact curvature moments defined above. Its modal inertia is \(Mn_xn_y\), with \(n_x=3/8\) for \(m=1\) and \(1/4\) otherwise (and the same for \(n_y\)); the mean area is \(1/4\) only for \((1,1)\), because every higher clamped trial function is orthogonal to the piston mode.
 
 ## Work partition
 
@@ -188,13 +196,13 @@ where \(G\) is the mat shear modulus and \(R=\sqrt{A/\pi}\).
 
 ## Shells
 
-For a thin cylindrical shell with \(n\) circumferential half-waves, `shell.py` uses the inextensional ring frequency
+For a thin cylindrical shell of radius \(r\), height \(H\) and wall thickness \(t\), with \(n\) circumferential half-waves, `shell.py` uses the inextensional ring frequency
 
 \[
-f_n=\frac{c h}{2\pi r^2\sqrt{12(1-\nu^2)}}\frac{n(n^2-1)}{\sqrt{n^2+1}},
+f_n=\frac{c t}{2\pi r^2\sqrt{12(1-\nu^2)}}\frac{n(n^2-1)}{\sqrt{n^2+1}},
 \]
 
-and the Donnell axial family with dimensionless axial wavenumber \(k_a=\pi r/(2h)\),
+and the Donnell axial family with dimensionless axial wavenumber \(k_a=\pi r/H\). Its axial shape is \(\sin(\pi z/H)\), so shape and frequency share the same \(k_z=\pi/H\):
 
 \[
 f_{\mathrm{axial},n}=\sqrt{\left(f_{\mathrm{flex}}(k_a^2+n^2)\right)^2+
@@ -248,7 +256,7 @@ F_{\max}=k_H\delta_{\max}^{3/2}.
 
 Series surface or shell compliance adds the energy term \(\tfrac12 C(k_H\delta^{3/2})^2\) and is solved by a monotone root finder. Above the indentation hardness \(H\), the plastic patch radius is \(a=\sqrt{F_{\max}/(\pi H)}\), the extra travel is \(a^2(H_{\mathrm{mean}}/H-1)/R\), and the restitution is scaled by \((H/H_{\mathrm{mean}})^{5/8}\).
 
-The compact dipole pressure at one metre is assembled from the two body displaced-volume accelerations \(u_a,u_b\),
+The compact dipole pressure at the fixed receiver distance `RECEIVER_DISTANCE_M = 1` m is assembled from the two body displaced-volume accelerations \(u_a,u_b\),
 
 \[
 p_{\mathrm{dip}}=\frac{\rho_0}{2c_0}\frac{3}{4\pi}(1-\phi_p)^2
@@ -267,21 +275,21 @@ The cross term is the coherence: at zero separation the two opposite displaced v
 
 ## Volume radiators
 
-A free-field moving area \(A\) with acceleration \(a\) radiates
+A free-field moving area \(A\) with acceleration \(a\) radiates at receiver distance \(r=\mathrm{RECEIVER\_DISTANCE\_M}=1\) m
 
 \[
-p=\frac{\rho_0A}{4\pi}a.
+p=\frac{\rho_0A}{4\pi r}a.
 \]
 
 `impact/volume.py` builds two sources, a compressed pad and a porous layer. A sealed cavity is not a third: the air moves with the panels that enclose it, those panels already carry its motion in their modal mass and stiffness, and the plan bounds what the closed surface may emit by the strike's work. A second volume source for the air emitted the panels' own motion twice.
 
-A compressed pad radiates from its perimeter with moving area \(A_m=(4/\pi^2)A\,\mathrm{sinc}^2(\xi/2)\) and Poisson bulge \(b=\nu(d/R)/\sqrt{1+(d/R)^2}\), giving \(p/F=\rho_0A_mb/(4\pi m)\). A porous layer uses the fast and slow pore-jet speeds
+A compressed pad radiates from its perimeter with moving area \(A_m=(4/\pi^2)A\,\mathrm{sinc}^2(\xi/2)\) and Poisson bulge \(b=\nu(d/R)/\sqrt{1+(d/R)^2}\), giving \(p/F=\rho_0A_mb/(4\pi m\,\mathrm{RECEIVER\_DISTANCE\_M})\). A porous layer uses the fast and slow pore-jet speeds
 
 \[
 c_f=c\sqrt{\frac{2\phi}{1+\phi}},\qquad c_s=c_f\sqrt{1-\phi},
 \]
 
-with vent band \(c_s/(2\pi h)\) to \(c_f/(2\pi h)\), vent time \(L/c_s\), and pressure \(\rho_0A/(2\pi m_{\mathrm{frame}})\).
+with vent band \(c_s/(2\pi h)\) to \(c_f/(2\pi h)\), vent time \(L/c_s\), and pressure \(\rho_0A/(2\pi m_{\mathrm{frame}}\,\mathrm{RECEIVER\_DISTANCE\_M})\). The early panel-front pressure per unit force carries the same receiver-distance denominator, so every compact pressure coefficient closes in SI without an implicit metre.
 
 ## Held receiver
 
@@ -325,20 +333,13 @@ C=\sum_j\frac{\psi_j^2}{(2\pi f_j)^2+(2\pi/\tau)^2}.
 
 The modes are the assembled ones, so the panels' coupling through the cavity is included rather than assumed. The same rule holds for any body whose scene states the contact as a plate point port; a body whose scene states none falls back to the local model above, or to no series compliance when it has no local model either. This compliance is added in series with the Hertz contact in the impact compiler.
 
-## Static pre-solve
+## Measured static pre-resolution
 
-A contact's tangent stiffness follows from the load it carries, and that load is not the collision. The two force histories are separate inputs:
+A contact's tangent stiffness follows from its static normal load, not the strike impulse. Collision force sets the event pulse; measured sustained-contact evidence sets the junction stiffness. Hertz gives \(k\propto N^{1/3}\), so substituting a collision's average force would materially change the modes.
 
-| | Collision force | Static load |
-|---|---|---|
-| Source | impulse divided by duration | stable pre-impact contact measurement, or the balance of weights and declared loads when no measurement is supplied |
-| Duration | a few milliseconds | the whole sustained contact |
-| Used for | the contact law and the pulse shape of the strike | the linearized stiffness of the sustained contact, and therefore the modes |
-| Magnitude | tens of times the weight | the supported load |
+`MeasuredContactPreload` is required for sustained-contact group compilation. The producer maps Newton manifolds to support ports and integrates instantaneous solved wrenches over complete consecutive control-step windows to obtain average forces in N and moments in N·m. Missing, incomplete or inconsistent evidence is an error. Analytic statics has been removed; there is no authored or automatic fallback that synthesizes preloads from weights.
 
-Hertz gives \(k\propto N^{1/3}\), so substituting a collision's average force for the static load would raise the stiffness severalfold and the modes with them, by more than 60 percent. Static pre-resolution therefore never reads an impulse.
-
-When `MeasuredContactPreload` is supplied, the audio adapter has already mapped Newton contact manifolds onto the scene's support ports. Group statics uses those loads directly, requires complete coverage of the group's load-carrying contacts, and never fills a missing entry analytically. The measured normal plane and tangential resultant are compared with the free-body demand:
+Internal member-member loads linearize junction stiffness only. External-support reactions alone enter equilibrium residuals against member weights and declared boundary loads:
 
 \[
 r_N=\sum_i N_i-W,\qquad
@@ -350,19 +351,7 @@ r_{M_y}=-\sum_i N_i(x_i-c_x),
 \mathbf r_T=\sum_i\mathbf F_{t,i}-\mathbf F_{T,\mathrm{declared}}.
 \]
 
-These residuals are reported as diagnostics. They can expose an unmodelled external force, an incorrect port association, an unstable capture window or solver noise, but they do not rescale or redistribute the measured loads.
-
-When no measurement is supplied, the normal loads come from one rigid settling plane over the contact points. With \(w\) the heave and \(\theta_x,\theta_y\) the two tilts, and with \((c_x,c_y)\) the point the resultant load acts through,
-
-\[
-N_i = w + \theta_x (y_i-c_y) - \theta_y (x_i-c_x),
-\]
-
-and the three equations \(\sum_i N_i = W\), \(\sum_i N_i (y_i-c_y) = 0\) and \(\sum_i N_i (x_i-c_x) = 0\) fix the three unknowns. One contact point, a symmetric set and an eccentric load all follow from the same three equations: the first gives \(N=W\), the second \(N_i=W/n\), and the third puts more load on the corner nearer the resultant.
-
-The analytic fallback solves the force/moment system directly by least squares and checks its residual with load-scaled force and moment limits. A demand that the contacts cannot balance is rejected instead of being returned as a plausible pre-load. A contact the solve would have to pull is removed and the remaining set is solved again, repeatedly if necessary; contacts left at zero are reported as not supporting. Near-zero active loads are clamped before the final active-set solve, so moving the resultant by one floating-point ulp past a support edge leaves the active preloads unchanged. Tangential load is compared with \(\mu W\) once: a group whose horizontal load outruns its friction budget is reported as sliding, and its contacts are not linearized as static friction.
-
-The formal desktop 562 Hz load-removal measurement remains pending and is explicitly skipped by this change.
+These residuals expose an unmodelled external force, incorrect port association, unstable capture window or solver noise. They never rescale or redistribute measured loads. The formal desktop 562 Hz load-removal measurement remains pending.
 
 ## Measurement normalization
 

@@ -13,6 +13,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     AssemblySpec,
     ElementSpec,
     JunctionSpec,
+    ModalInertia,
     PortSpec,
     box_scene,
     compile_assembly,
@@ -36,6 +37,13 @@ def _frame():
     return frame_element("aluminum", 0.30, 0.20, 0.004)
 
 
+def _values(records):
+    assert all(isinstance(record, ModalInertia) for record in records)
+    assert all(record.coordinate == "length" and record.unit == "kg"
+               for record in records)
+    return np.asarray([record.value for record in records])
+
+
 def test_frame_mass_comes_from_its_rectangular_section():
     spec = _frame()
     component = build_frame(spec)
@@ -44,13 +52,13 @@ def test_frame_mass_comes_from_its_rectangular_section():
     expected = mat.density_kg_m3 * perimeter * spec.dims_m[2] ** 2
     assert component.total_mass_kg == pytest.approx(expected, rel=1.0e-14)
     assert np.all(np.diag(component.M) == 1.0)
-    assert np.all(np.asarray(component.modal_mass_kg) > 0.0)
+    assert np.all(_values(component.modal_inertia) > 0.0)
 
 
 def test_every_edge_samples_the_same_affine_field():
     spec = _frame()
     component = build_frame(spec)
-    scale = np.sqrt(np.asarray(component.modal_mass_kg))
+    scale = np.sqrt(_values(component.modal_inertia))
     for port in spec.ports:
         physical = component.port_maps[port.id] * scale[:, None]
         expected = _shapes(_line_points(port), spec.dims_m).T
@@ -66,8 +74,8 @@ def test_four_edge_glues_share_one_affine_motion():
     )
     frame_component = build_frame(frame)
     built = build_component(plate)
-    plate_scale = np.sqrt(np.asarray(built.modal_mass_kg[:3]))
-    frame_scale = np.sqrt(np.asarray(frame_component.modal_mass_kg))
+    plate_scale = np.sqrt(_values(built.modal_inertia[:3]))
+    frame_scale = np.sqrt(_values(frame_component.modal_inertia))
     for port in frame.ports:
         np.testing.assert_allclose(
             built.port_maps[port.id][:3] * plate_scale[:, None],
@@ -123,7 +131,7 @@ def test_plate_rigid_mass_override_changes_supported_modes():
     assert heavy.bank.frequency_hz[0] == pytest.approx(
         light.bank.frequency_hz[0] / 2, rel=.05)
     built = build_component(replace(plate, rigid_mass_kg=4.0))
-    np.testing.assert_allclose(built.modal_mass_kg[:3],
+    np.testing.assert_allclose(_values(built.modal_inertia[:3]),
                                [4.0, 4.0 / 3.0, 4.0 / 3.0])
 
 

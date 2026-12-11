@@ -13,6 +13,7 @@ from ..modal.plate import _plate_scale
 from ..modal.shell import _shell_modes
 from ..radiation import SurfaceAperture
 from .drive_calibration import mode_weights, point_coupling, point_maps
+from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -167,7 +168,7 @@ def build_cap(spec: ElementSpec) -> ComponentModel:
             tuple(shapes[index] for index in order),
         ),
         faces=faces,
-        modal_mass_kg=tuple(masses[index] for index in order),
+        modal_inertia=tuple(mass_inertia(masses[index]) for index in order),
     )
 
 

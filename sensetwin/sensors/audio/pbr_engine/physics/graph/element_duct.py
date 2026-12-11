@@ -7,6 +7,7 @@ import numpy as np
 
 from ...core.constants import PI, RHO_AIR
 from ..radiation import SurfaceAperture, tube_mouths
+from .inertia import volume_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
 
@@ -65,5 +66,5 @@ def build_duct(spec: ElementSpec) -> ComponentModel:
         material=None,
         total_mass_kg=RHO_AIR * area * length,
         aperture=_aperture(spec, length, width, height),
-        modal_mass_kg=(float(inertance),),
+        modal_inertia=(volume_inertia(inertance),),
     )

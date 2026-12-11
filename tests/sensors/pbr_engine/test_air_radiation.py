@@ -21,6 +21,9 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph import (
 from sensetwin.sensors.audio.pbr_engine.physics.graph.elements import (
     build_component,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.graph.inertia import (
+    volume_inertia,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.graph.spec import (
     ElementSpec,
     PortSpec,
@@ -59,6 +62,24 @@ def test_the_quarter_wave_frequency_keeps_the_open_end_correction():
     expected = C_AIR / (4.0 * (0.12 + 0.61 * 0.08))
     assert (math.sqrt(component.K[0, 0]) / (2.0 * PI)
             == pytest.approx(expected, rel=1.0e-12))
+
+
+def test_duct_inertia_keeps_volume_units_and_numerical_response():
+    component = build_component(_duct())
+    length, width, height = _NECK
+    area = width * height
+    expected = RHO_AIR * (length + 1.7 * np.sqrt(area / PI)) / area
+    record = component.modal_inertia[0]
+    assert record == volume_inertia(expected)
+    assert record.coordinate == "volume_displacement"
+    assert record.unit == "kg/m^4"
+    assert component.M[0, 0] == pytest.approx(expected, rel=1.0e-14)
+    assert component.port_maps["volume"][0, 0] == 1.0
+    assert np.sqrt(component.K[0, 0]) / (2.0 * PI) == 0.0
+    assert component.aperture.gain_at(300.0)[0] == pytest.approx(
+        5.405728298230702 + 29.744616855135316j, rel=1.0e-12)
+    assert component.aperture.gain_modal()[0] == pytest.approx(
+        1.805745999021989 + 3.3082866114539717j, rel=1.0e-12)
 
 
 def test_a_free_plug_is_a_dipole():

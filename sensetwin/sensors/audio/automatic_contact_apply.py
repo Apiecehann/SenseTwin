@@ -5,9 +5,11 @@ from dataclasses import replace
 import math
 
 from .automatic_contact_io import AutomaticContactArtifact
+from .automatic_contact_mapping import participating_members
 from .automatic_contact_model import FrameTransform
 from .automatic_contact_registry import ContactIdentityRegistry
 from .automatic_contact_timeline import derive_automatic_contact_timeline
+from .automatic_contact_world import world_batch
 from .pbr_engine.core.contact_record import ContactRecord, LoadInterval
 from .pbr_engine.physics.group.external import ExternalSupportRecord
 from .pbr_engine.physics.group.frames import GroupObjectFrame
@@ -22,13 +24,15 @@ def apply_automatic_contacts(observation, artifact, *, world: int = 0):
     if not isinstance(artifact, AutomaticContactArtifact):
         raise TypeError("artifact must be an AutomaticContactArtifact")
     objects = _objects(observation)
-    batches = artifact.batches
-    if not batches:
+    if not artifact.batches:
         raise ValueError("automatic application needs capture identity maps")
-    registry = resolve_registry(artifact.cfg, batches)
+    registry = resolve_registry(artifact.cfg, artifact.batches)
+    selected = tuple(world_batch(batch, world) for batch in artifact.batches)
+    if not any(participating_members(batch, registry) for batch in selected):
+        return observation, _empty_diagnostics()
     event_times = [event.time_s for event in observation.events]
     timeline = derive_automatic_contact_timeline(
-        objects, batches, registry, event_times,
+        objects, artifact.batches, registry, event_times,
         artifact.manifest["policy"], world=world)
     _reject_events(timeline.diagnostics.rejected_events)
     auto = tuple(_hold(span) for span in timeline.spans if span.kind == "hold")
@@ -52,6 +56,12 @@ def apply_automatic_contacts(observation, artifact, *, world: int = 0):
         group_support_preloads=_without_telemetry(
             observation.group_support_preloads) + support_preloads,
         group_object_frames=frames, group_auto_measured=True), diagnostics
+
+def _empty_diagnostics():
+    return {"authored_duplicates": [], "support_duplicates": [],
+            "telemetry_replaced": 0, "automatic_holds": 0,
+            "automatic_supports": 0}
+
 
 def resolve_registry(cfg, batches):
     """Resolve scene labels against capture ids, preserving static -1 ids."""
@@ -92,13 +102,15 @@ def _labels(labels):
 def _resolve(values, labels, name):
     missing = set(values) - set(labels)
     if missing:
-        raise ValueError(f"capture is missing {name} labels: {sorted(missing)}")
+        raise ValueError(
+            f"capture is missing {name} labels: {sorted(missing)}")
     return {labels[label]: member for label, member in values.items()}
 
 def _resolve_set(values, labels, name):
     missing = set(values) - set(labels)
     if missing:
-        raise ValueError(f"capture is missing {name} labels: {sorted(missing)}")
+        raise ValueError(
+            f"capture is missing {name} labels: {sorted(missing)}")
     return frozenset(labels[label] for label in values)
 
 def _resolve_radii(values, labels):

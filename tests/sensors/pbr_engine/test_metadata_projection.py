@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+import group_cases as cases
 from sensetwin.sensors.audio.pbr_engine.physics.bodies import (
     BodyGeometrySpec,
 )
@@ -338,16 +339,12 @@ def test_resolved_contact_requires_physical_spec(renderer, basis, resolved):
     assert meta["resolved_contact"] is resolved
 
 
-def _rail_group(spacing):
+def _rail_binding(spacing):
     """The slab, baseplate and bench of one measured rail fixture."""
-    from dataclasses import replace
     from sensetwin.sensors.audio.pbr_engine.physics.graph.body_scene import (
         BodyContext,
         body_spec,
         contact_points,
-    )
-    from sensetwin.sensors.audio.pbr_engine.physics.group import (
-        compile_group_plan,
     )
     from sensetwin.sensors.audio.pbr_engine.physics.group.rail import (
         rail_binding,
@@ -366,9 +363,18 @@ def _rail_group(spacing):
         geom=board, mat=wood, points=contact_points(board, None),
         support_table=table, resolved_contact=True, bound=True,
     )
-    spec = body_spec(context)
-    binding = rail_binding(spec, board, table, wood, .45)
-    plan = compile_group_plan(*binding)
+    return rail_binding(body_spec(context), board, table, wood, .45)
+
+
+def _rail_group(spacing):
+    """The compiled bank of one measured rail fixture."""
+    from sensetwin.sensors.audio.pbr_engine.physics.group import (
+        compile_group_plan,
+    )
+    objects, holds = _rail_binding(spacing)
+    plan = compile_group_plan(
+        objects, holds, preloads=cases.measured_preloads(objects, holds),
+    )
     return plan.groups[0].compiled.bank
 
 
@@ -407,8 +413,43 @@ def test_independent_rail_oracle_tracks_spacing_and_line_coupling():
     assert wide > 1.25*uncoupled
 
 
+def _rail_tap_spec(spacing):
+    """Compose the measured rail group without adding a direct striker bank."""
+    from sensetwin.sensors.audio.pbr_engine.physics.group import (
+        compile_group_plan,
+        compose_group,
+    )
+    objects, holds = _rail_binding(spacing)
+    plan = compile_group_plan(
+        objects, holds, preloads=cases.measured_preloads(objects, holds),
+    )
+    return compose_group(plan.groups[0].group)
+
+
+def _rail_tap_event():
+    """The captured center strike, now bound to its two authored ports."""
+    from dataclasses import replace
+    from sensetwin.sensors.audio.pbr_engine.core.observation import (
+        DiscreteStrikeEvent,
+    )
+    measured = ContactRecord.measured(
+        .02, (.06836, .0035, 37.25),
+        (ContactRecord.sustained(.02, .0035, 19.53, 2.45e-6),
+         ContactRecord.sustained(.02417, .005, 14.14, 2.45e-6),
+         ContactRecord.sustained(.03250, .0005, 16.14, 2.45e-6)),
+    )
+    contact = replace(
+        measured, port_b="b.plate.p0", normal=(0., 0., -1.),
+    )
+    return DiscreteStrikeEvent(
+        .02, .0029426, v_impact_m_s=.04001, tau_c_s=.0003,
+        rel_r_xy_m=.0002, rel_dz_m=.04, rel_dx_m=-.0002,
+        contact=contact,
+    )
+
+
 def _single_tap_hit(renderer, spacing=.17):
-    """An anonymized rail slab strike with captured normal-load intervals."""
+    """Render the measured rail bank with the original two-body contact law."""
     from dataclasses import replace
     from scripts.measure_single_tap import measure
     from test_physical_plan_gates import observation
@@ -427,15 +468,13 @@ def _single_tap_hit(renderer, spacing=.17):
         rail_radius_m=.008, fixture_mass_kg=4.87,
         fixture_footprint_m=(.3, .23), fixture_thickness_m=.008,
         fixture_offset_m=(0., .1), reduced_contact_radius_m=.018)
-    event = replace(
-        obs.events[0], time_s=.02,
-        contact=ContactRecord.measured(
-            .02, (.06836, .0035, 37.25),
-            (ContactRecord.sustained(.02, .0035, 19.53, 2.45e-6),
-             ContactRecord.sustained(.02417, .005, 14.14, 2.45e-6),
-             ContactRecord.sustained(.03250, .0005, 16.14, 2.45e-6))))
-    obs = replace(obs, primary_material="aluminum",
-                  secondary_material="hardwood", events=[event])
+    event = _rail_tap_event()
+    obs = replace(
+        obs, mechanism_kind="assembly_impact",
+        assembly_spec=_rail_tap_spec(spacing),
+        primary_material="aluminum", secondary_material="hardwood",
+        events=[event],
+    )
     y, _ = renderer.render_mono_48k(obs)
     return measure(y, SR, event.time_s)
 

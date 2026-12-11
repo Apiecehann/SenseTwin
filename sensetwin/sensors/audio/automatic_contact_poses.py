@@ -19,7 +19,8 @@ def event_member_poses(captures, registry, event_times, policy, rejected=()):
         if batch is None:
             raise ValueError(f"event {event} has no sampled end-state poses")
         result.extend(_member_poses(event, batch, registry, frame))
-    return tuple(sorted(result, key=lambda pose: (pose.time_s, pose.member_id)))
+    return tuple(sorted(
+        result, key=lambda pose: (pose.time_s, pose.member_id)))
 
 
 def event_port_positions(captures, registry, ports, policy, event):
@@ -28,7 +29,8 @@ def event_port_positions(captures, registry, ports, policy, event):
     if batch is None:
         return {}
     frame = policy.group_frame or GroupFrame()
-    placed = placed_ports(ports, batch, registry, frame, batch.event_body_poses)
+    placed = placed_ports(
+        ports, batch, registry, frame, batch.event_body_poses)
     return {port.name: port.position for port in placed}
 
 

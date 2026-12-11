@@ -51,7 +51,8 @@ def _event(record, speed=None):
 
 
 def _compile(objects, records, *, holds=()):
-    plan = compile_group_plan(objects, holds, records)
+    preloads = tuple(cases.preload(hold) for hold in holds)
+    plan = compile_group_plan(objects, holds, records, preloads=preloads)
     events = tuple(_event(record) for record in records)
     return plan, events, compile_group_contact_law(plan, events)
 
