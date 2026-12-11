@@ -4,7 +4,7 @@ One-sentence responsibility: turn a physics step's contact force and end-effecto
 
 The tier has two consumers and two synthesis paths. The online sensor (`audio_sensor.py`) builds a small, causal patch for a closed-loop policy. The offline engine (`pbr_engine/`) renders `48 kHz` pressure from recorded telemetry for SenseTwin-SonicBench and WorldSonus conditioning, and can also render an authored assembly graph that is not a telemetry recording. They share the telemetry and the driver export, not an implementation: the online patch is not a resampled engine render.
 
-The offline engine can also receive raw Newton contact-force snapshots through `newton_contact.py`. That adapter maps contact manifolds onto the support ports declared by a PBR scene and produces measured static preload evidence. It does not alter the online sensor, the causal Log-Mel patch, or the aggregate force used by task logic.
+The offline engine can also receive raw Newton contact-force snapshots through `newton_contact.py`. The current adapter maps contact manifolds onto the support ports declared by a PBR scene and produces measured static preload evidence. The approved production automatic-contact producer will consume control-step solved-contact snapshots plus separately sampled control-step end poses, map shapes and bodies to acoustic members, external kinematic supports or ignored ground, and emit sustained-contact and preload evidence. It does not alter the online sensor, the causal Log-Mel patch, or the aggregate force used by task logic.
 
 ```mermaid
 flowchart LR
@@ -12,8 +12,10 @@ flowchart LR
   S --> M["64-bin Log-Mel patch per control step"]
   T --> D["contact driver: times, force, speed, activity, fill, impulses, energy"]
   D --> P["pbr_engine — offline 48 kHz pressure"]
-  N["Newton raw contact snapshots"] --> A["newton_contact adapter<br/>manifold → support port"]
+  N["Newton control-step snapshots<br/>+ separate end-state pose samples"] --> A["automatic-contact producer (planned)<br/>mapping · lifecycle · canonical pairs"]
+  L["current solver-substep trace"] --> LA["current newton_contact adapter<br/>measured-preload bridge"]
   A --> P
+  LA --> P
   P --> W["SonicBench renders and WorldSonus conditioning"]
 ```
 
@@ -23,7 +25,7 @@ flowchart LR
 |---|---|
 | The `kind: audio` entry, its per-step observation, its online patch and driver export | `audio_sensor.py` |
 | Offline physical acoustic synthesis | `pbr_engine/` |
-| Newton raw-contact to PBR support-port adaptation | `newton_contact.py` |
+| Newton contact-to-PBR adaptation: current measured-preload bridge and planned automatic-contact producer | `newton_contact.py` |
 | Offline ObjectFolder/AudioNet and modal oscillator voices | `audio_object.py`, `audio_modal.py` |
 | Offline synthetic voices: impacts, pouring, bubbles | `acoustics.py`, `audio_pouring.py`, `audio_bubbles.py` |
 
@@ -39,13 +41,15 @@ flowchart LR
 
 **The driver export is telemetry, not audio.** `contact_driver.npz` carries the episode's `times`, `force_n`, `speed_m_s`, `activity`, `fill_fraction`, impulse times and energies, plus the engine's metadata, so an offline renderer can re-render the episode at its own sample step (`256000` for WorldSonus) instead of resampling the online patch.
 
-**Measured preload is optional evidence.** The Newton adapter emits `MeasuredContactPreload` only from a stable pre-impact contact window. A supplied measurement must cover every load-carrying support port in its group; group statics never fills a partial measurement with analytic values. When no measurement is supplied, the existing analytic free-body fallback remains available.
+**Measured preload is optional on the current authored path, required in production automatic mode.** The current Newton adapter emits `MeasuredContactPreload` only from a stable pre-impact contact window. On that authored path, a supplied measurement must cover every load-carrying support port in its group; group statics never fills a partial measurement with analytic values, and the analytic free-body fallback remains available only when no measurement is supplied. The planned automatic producer instead supplies coherent control-step windows and never falls back to analytic statics or redistributes Newton loads.
+
+**Automatic contacts have a narrower scope than authored groups.** Production automatic mode supports observed rigid point and area contacts only. Line/ring auto mapping, dynamic robot reaction, and soft/VBD contacts are explicitly unsupported. Transient collisions stay on the existing event path and never become static preload. Manual declarations are reserved for hardcoded glue, weld and bolt joints; an exact duplicate manual declaration wins with a diagnostic, while a conflict is an error. The [automatic contact model](pbr_engine/physics/contact_groups.md#automatic-production-contact-model-approved-planned) owns these rules.
 
 **Two synthesis paths, two clocks.** The online sensor produces a Log-Mel patch at the control rate and never a `48 kHz` waveform. The offline path renders `48 kHz` pressure from the driver; the seeded modal stream, impact synthesiser and fluid voices are sample-clocked with their own default rate.
 
 ## Connections
 
-**Incoming.** `envs` states the entry and the update period; the tactile tier's Newton coupling publishes the contact state the audio tier reads, so the two tiers hear and feel the same contact rather than each computing one. Simulation may also publish raw solver-substep contact snapshots for the offline Newton adapter.
+**Incoming.** `envs` states the entry and the update period; the tactile tier's Newton coupling publishes the contact state the audio tier reads, so the two tiers hear and feel the same contact rather than each computing one. Simulation currently publishes raw solver-substep contact snapshots for the offline Newton adapter and will publish control-step solved-contact snapshots plus separately sampled control-step end poses for the planned automatic producer.
 
 **Outgoing.** The tier publishes the spectrogram to `envs` for observation and recording, and writes the driver export as a run artefact. The acoustic engine's own contracts are documented at [pbr_engine](pbr_engine/README.md) and are not restated here.
 

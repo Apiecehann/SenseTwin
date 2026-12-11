@@ -66,19 +66,39 @@ A proxy mapping's collision pipeline is stated as `None`, which passes the outer
 
 Cloth is the one exception. It still runs the vendored `custom_coupling` manager through `sensetwin.sensors.tactile.backends.newton_audio_legacy`, because its loop reads that manager's private solver slots; migrating it is separate work.
 
-## Raw Contact-Force Capture
+## Contact Evidence And Capture
 
-The aggregate `PairNormalForce` reading is sufficient for contact and task-state decisions, but it discards the per-contact distribution needed by eccentric support loads. The raw collector observes Newton's solved contact buffer after each solver substep and publishes immutable snapshots without changing the live collision geometry or the solver state.
+The aggregate `PairNormalForce` reading is sufficient for contact and task-state decisions, but it discards the per-contact distribution needed by eccentric support loads. Simulation owns solved rigid-contact evidence and body poses; it does not decide which acoustic member or support port a contact belongs to.
+
+The current raw collector observes Newton's solved contact buffer after each solver substep and publishes immutable ring-buffer snapshots without changing the live collision geometry or the solver state. It is an opt-in diagnostic and legacy adaptation seam. The existing aggregate force path remains unchanged.
 
 ```mermaid
 flowchart LR
-    N["Newton Contacts<br/>per-contact wrench · normal · points"] --> H["solver-substep collector"]
+    N["Newton Contacts<br/>per-contact wrench · normal · points"] --> H["current solver-substep collector"]
     H --> B["separate contact buffer<br/>live geometry preserved"]
-    B --> S["immutable snapshot<br/>identity · wrench · geometry · time"]
-    S --> A["audio Newton contact adapter"]
+    B --> S["immutable legacy trace<br/>identity · wrench · geometry · time"]
+    S --> A["current audio adapter"]
     S --> D["contact and force diagnostics"]
 ```
 
-The collector requests Newton's extended contact-force attribute and exports only active contacts. Each snapshot retains the two shape identities, world association, contact normal, contact points or offsets, linear force, available contact torque, and the substep time. A consumer may aggregate manifold points onto physical support ports, but that mapping belongs to the consumer rather than to simulation.
+The collector requests Newton's extended contact-force attribute and exports active contacts. Each legacy sample retains the two shape identities, world association, contact normal, contact points or offsets, linear force, available contact torque, and the substep time. Capture works on device-resident buffers and performs no host synchronization inside a CUDA graph. Forces produced by air or magnetic interactions are present only when the simulation itself models those interactions.
 
-Capture is opt-in and graph-safe: the collector works on device-resident buffers and performs no host synchronization inside a CUDA graph. The existing aggregate force path remains unchanged. Static preload consumers select a stable pre-impact window; transient consumers retain substep timing. Forces produced by air or magnetic interactions are present only when the simulation itself models those interactions.
+### Planned Production Automatic-Contact Input
+
+Production automatic contacts will read immutable snapshots drained once per completed **control step** from a device-resident latest-snapshot recorder. The recorder refreshes its latest solved view at solved-substep boundaries using the **pre-step body poses** that own that solved force and contact geometry; it is not a solver-substep history ring. The drain happens outside CUDA Graph. This preserves the control-step observation clock while retaining the distribution of Newton contact wrenches needed for eccentric loads.
+
+Contact points are the raw body-local points, without friction-anchor offsets, and torque is referred to the contact midpoint. Captured forces are instantaneous solved wrenches, not impulses integrated over a control step. Event-time member poses are sampled separately from the control-step **end** state; transforming solved contacts with end poses would misplace the force that produced them.
+
+```mermaid
+flowchart LR
+    N["Newton solved substep<br/>instantaneous wrenches"] --> R["device-resident latest-snapshot recorder"]
+    PRE["pre-step body poses<br/>raw local contact points"] --> R
+    R -->|"drain once per control step<br/>outside CUDA Graph"| C["immutable control-step contact snapshot"]
+    END["control-step end body poses"] --> P["separate event-time pose sample"]
+    C --> A["audio automatic-contact producer"]
+    P --> A
+    A --> G["object holds · external supports · preload windows · diagnostics"]
+    A --> E["existing transient-collision event path"]
+```
+
+The audio tier owns mapping, lifecycle classification and acoustic record construction. Simulation supplies evidence only. The [automatic contact model](../sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model-approved-planned) is the authoritative planned contract; this WP0 changes documentation only.

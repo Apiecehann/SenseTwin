@@ -19,6 +19,36 @@ Tolerance policy: the shared comparator checks `max |actual - want| <= atol + rt
 
 WP0 changes documentation only. The dependency constraints baseline stays untouched; any constraints update belongs to the code phase after the implementation and its verification environment are known.
 
+## WP0 automatic-contact contract
+
+The [automatic contact model](physics/contact_groups.md#automatic-production-contact-model-approved-planned) is approved for implementation but is not present in the current runtime. Current behavior remains the authored group path, optional measured preloads with a no-measurement analytic fallback, and the legacy solver-substep Newton trace. No golden buffer, material prior, dependency pin or physics formula changes in WP0.
+
+```mermaid
+flowchart LR
+    DOC["WP0<br/>approved documentation only"] --> CURRENT["current baseline unchanged"]
+    DOC --> PLAN["planned automatic producer"]
+    PLAN --> CAP["control-step solved contacts<br/>+ separate end-state poses"]
+    CAP --> TEST["mapping · hysteresis · precedence<br/>coherent windows · event-time poses"]
+    TEST --> GATE["future implementation acceptance<br/>no analytic fallback · no redistribution"]
+```
+
+The code phase must add acceptance evidence for each contract below; these are planned gates, not claims about today's test suite.
+
+| Contract | Required future evidence |
+|---|---|
+| Control-step acquisition | A device-resident latest-snapshot recorder refreshes at solved-substep boundaries with pre-step poses and raw body-local contact points, then drains once per control step outside CUDA Graph. Torque is about the contact midpoint; samples are instantaneous wrenches, not control-duration impulses. The solver-substep ring is not used. |
+| Mapping and aggregation | Shapes/bodies map to acoustic members, external kinematic supports or ignored ground; manifold points aggregate by canonical port pair independent of endpoint order; ambiguous mappings fail visibly. |
+| Lifecycle | Candidate, sustained and released states use separate entry/exit hysteresis; noisy samples do not create or erase holds. |
+| Emitted contacts | Object-object holds and external-support contacts are emitted; ignored ground emits nothing; transient collisions remain on the existing event path and never become preload. |
+| Manual precedence | Only hardcoded glue/weld/bolt declarations are accepted; an exact duplicate wins with a diagnostic and a conflict is an error. |
+| Preload integrity | Windows use complete consecutive control-step captures for one world/contact state and end before the event; instantaneous solved wrenches remain measured, with no control-duration impulse reinterpretation, analytic fallback, rescaling or redistribution. Internal member-member loads set junction stiffness only; external-support reactions alone enter equilibrium residuals. |
+| Event-time poses | Each event uses its own control-step end-state pose sample, separately from the pre-step pose association of solved contacts; no interpolation or continuous time-varying mode is introduced. |
+| Diagnostics | Mapping, transitions, manual decisions, unsupported inputs, capture gaps, coverage and residuals are observable. |
+| Unsupported scope | Line/ring auto mapping, dynamic robot reaction and soft/VBD contacts fail explicitly rather than falling back. |
+| Regression isolation | Existing authored canaries and strict golden equality remain unchanged unless a later approved physics change records its movement. |
+
+The formal desktop 562 Hz load-removal measurement remains pending and is not a WP0 deliverable.
+
 The golden metadata records `numpy`, `scipy` and `golden_version`, so a mismatch reports which environment produced the file. `tests/sensors/pbr_engine/test_dependency_pins.py` checks that the declared pins, the golden metadata and the tolerance constants agree; it does not compare the running interpreter's `numpy`/`scipy` versions, because a patch release may still render within tolerance. `golden_v2` was recorded under `numpy 2.5.5`, so the pin moved to that patch release. The previous baseline was recorded under `2.5.3` and rendered bit-identically under both, so the pin tracks the recorder rather than a compatibility floor.
 
 `golden_v3` is the baseline of the completed complex-radiation migration. Its first recording was made before any of that migration's remaining physics changed, and it is bit-identical to `golden_v2` under the same pins: the ten buffers were compared by the SHA-256 of their float32 bytes and every one matched. The version bump therefore records the recorder, not a physics change; the later commits of the migration re-record it, and each move is explained where it happens below.
@@ -202,7 +232,7 @@ The three-stage outline's stage 3 is end-to-end arbitrary-action acceptance, not
 - Optional all-or-none contact summaries, summary-free strikes energized by `DiscreteStrikeEvent`, and two endpoint identities on every group strike.
 - For authored `group_impact` output, `radiated ≤ input`, finite float32 pressure and a final normalized PCM representation bound of `[-1, 1]` after all interval clips are summed; silent banks suppress modal pressure only, never direct radiation. Ordinary canaries remain exactly pinned to `golden_v8` and keep their existing strict headroom gates.
 - A provenance-only `RobotSourceSlot` that records source/object/port/time provenance and produces no sound this round.
-- Static pre-resolution now accepts complete Newton-derived measured pre-loads for horizontal force/moment balance, side-gripper friction and eccentric A-on-B support pre-load, with analytic free-body redistribution retained only as the no-measurement fallback. The formal measurement of load removal's effect on the desktop's 562 Hz decay remains pending and is not claimed by this work.
+- Static pre-resolution now accepts complete Newton-derived measured pre-loads for horizontal force/moment balance, side-gripper friction and eccentric A-on-B support pre-load, with analytic free-body redistribution retained only as the no-measurement fallback on the authored path. Planned production automatic mode instead requires coherent measured windows and permits neither analytic fallback nor load redistribution. The formal measurement of load removal's effect on the desktop's 562 Hz decay remains pending and is not claimed by this work.
 
 ```mermaid
 flowchart LR

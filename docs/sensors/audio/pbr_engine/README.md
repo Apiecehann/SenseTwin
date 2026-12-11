@@ -125,7 +125,24 @@ flowchart LR
 
 Each event derives its collision law from both endpoint ports' element materials and dimensions, `GroupObject` mass, curvature and static flag. Unsupported capabilities raise explicitly; the group path never guesses a shape. A silent bank suppresses only its modal contribution, not direct radiation. The [contact-group contract](physics/contact_groups.md) owns the detailed identity and timeline rules.
 
-Static pre-resolution now accepts complete Newton-derived measured pre-loads, uses them directly for contact stiffness, and reports force/moment residuals against weights and declared loads; the analytic free-body solve remains the no-measurement fallback. The formal desktop 562 Hz load-removal measurement remains pending and is not changed by this work. The outline's stage 3 remains arbitrary-action acceptance; the earlier boundary/vessel migration is recorded only as history in [regression.md](regression.md).
+Static pre-resolution now accepts complete Newton-derived measured pre-loads, uses them directly for contact stiffness, and reports force/moment residuals against weights and declared loads; on the current authored path, the analytic free-body solve remains the no-measurement fallback. Production automatic mode is a planned, stricter producer contract: it requires coherent measured windows, never invokes analytic statics and never redistributes Newton loads. Internal member-member preloads set junction stiffness only; external-support reactions alone enter equilibrium residuals. The formal desktop 562 Hz load-removal measurement remains pending and is not changed by this work. The outline's stage 3 remains arbitrary-action acceptance; the earlier boundary/vessel migration is recorded only as history in [regression.md](regression.md).
+
+## Automatic-contact production boundary
+
+The engine continues to consume authored objects, holds, events and measured preload evidence; it does not import simulation or classify Newton contacts inside physics or render. The planned producer lives in the audio tier and crosses the existing observation boundary. It maps shape/body identities to acoustic members, external kinematic supports or ignored ground, aggregates manifold points by canonical port pair, and classifies candidate, sustained and released states with hysteresis before constructing records.
+
+```mermaid
+flowchart LR
+    SIM["simulation<br/>control-step solved contacts + separate end poses"] --> AUTO["audio automatic-contact producer (planned)"]
+    MAN["manual declarations<br/>hardcoded glue · weld · bolt only"] --> AUTO
+    AUTO --> OBS["core observation<br/>event-time GroupObject frames · holds · supports · preloads · diagnostics"]
+    OBS --> PHYS["physics<br/>contact groups and measured statics"]
+    OBS --> REN["render<br/>existing interval and event rendering"]
+    AUTO -. "transient collision" .-> EV["existing event path"]
+    EV --> OBS
+```
+
+Automatic mode supports rigid point/area auto mapping only; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Event-time poses are sampled snapshots, not continuous time-varying modes. Exact duplicate manual declarations win with a diagnostic and conflicts are errors. The [automatic contact model](physics/contact_groups.md#automatic-production-contact-model-approved-planned) is authoritative; [regression.md](regression.md) records the planned acceptance gates and the documentation-only status of WP0.
 
 ## Native libraries
 

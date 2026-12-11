@@ -33,6 +33,23 @@ Each group contributes one native kernel call: its assembled bank drives the fir
 
 The direct term is a property of the contact and its force history, not of the bank reading it, so it is evaluated once over the clip's events rather than once per group. It therefore remains present when every group bank is silent. Per-event collision inputs come from both endpoint ports' element materials and dimensions, `GroupObject` mass, curvature and static flag; an unsupported capability raises explicitly instead of inferring a contact shape.
 
+## Automatic-contact observations
+
+Render consumes the automatic producer's observation through the same group and event boundaries; it does not classify Newton contacts or reconstruct poses. Object-object holds and external-support evidence select sustained contact sets, coherent measured preloads select their static loads, and event-time sampled `GroupObject` frames place ports and radiating faces. A member pose sample comes from its event's control-step end state, separately from the pre-step pose association of solved contact evidence; render does not interpolate a continuous pose stream between events.
+
+```mermaid
+flowchart LR
+    AUTO["automatic producer (planned)<br/>holds · supports · preloads · event-time frames"] --> OBS["core observation"]
+    OBS --> GROUP["existing interval-group compilation"]
+    OBS --> EVENT["existing transient event path"]
+    GROUP --> MODAL["complete-clip modal sum"]
+    EVENT --> DIRECT["direct radiation once"]
+    MODAL --> BUDGET["one pressure budget"]
+    DIRECT --> BUDGET
+```
+
+Automatic mode supplies measured loads directly from instantaneous solved-wrench samples: there is no analytic statics fallback, no control-duration impulse reinterpretation and no redistribution of Newton wrenches. Internal member-member preloads set junction stiffness only; external-support reactions alone enter equilibrium residuals. Residuals diagnose mismatch without changing the drive. Rigid point/area contacts are the only automatic mapping; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Transient collisions never enter static pre-resolution. The [automatic contact model](../physics/contact_groups.md#automatic-production-contact-model-approved-planned) owns production rules.
+
 ## Interval boundaries and complete-clip summing
 
 Hold start and end times partition the clip into half-open intervals. An event at a boundary belongs to the interval beginning there. Each interval group renders a complete clip; the renderer sums those complete buffers sample by sample, preserving the old group's decaying tail alongside the new group's excitation.
@@ -170,7 +187,7 @@ A fixture bank loaded by a joint uses the Hertz tangent stiffness
 k_t=\left(6E^{*2}Rmg\right)^{1/3}
 \]
 
-and adds the mounting impedance \(Z/(1+(2\pi fZ/k_t)^2)\) to the modal damping, with \(Z=8\rho hc_f\). This is the single-load reference. Group static pre-resolution now prefers complete Newton-derived measured pre-loads and reports force/moment residuals; its analytic free-body solve remains the fallback when no measurement is supplied. The formal measurement of how removing a desktop load changes the 562 Hz decay remains pending and does not change the baseline.
+and adds the mounting impedance \(Z/(1+(2\pi fZ/k_t)^2)\) to the modal damping, with \(Z=8\rho hc_f\). This is the single-load reference. On the current authored group path, static pre-resolution prefers complete Newton-derived measured pre-loads and reports force/moment residuals; its analytic free-body solve remains the fallback when no measurement is supplied. Planned automatic mode requires measured windows and has no analytic fallback or load redistribution. The formal measurement of how removing a desktop load changes the 562 Hz decay remains pending and does not change the baseline.
 
 A metered joint radiates through its housing face. The face area is \(A=2(LW+d(L+W))\), its gauge is \(h=\min(d,m/(\rho A))\), and its fundamental is \(f_b=\pi c_f(L^{-2}+W^{-2})/2\). The panel efficiency is multiplied by the interface transmission \(4Z_1Z_2/(Z_1+Z_2)^2\), the plate work share \(\beta_p\), and the recoverable friction share \(1-(\mu_d/\mu_s)^2\).
 

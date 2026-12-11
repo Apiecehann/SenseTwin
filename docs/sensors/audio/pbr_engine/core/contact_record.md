@@ -41,6 +41,25 @@ The impulse, duration and peak force are one all-or-none measurement summary. A 
 
 A record whose kind disagrees with its payload is rejected: a strike with a force history, a hold with an impulse summary, a hold that names no ends, or a measurement that names both. Each of those is a record that cannot say what it is, and a consumer that accepted it would have to re-derive the classification the kind was meant to state.
 
+## Automatic production classifies before it constructs a record
+
+The current record contract declares kind and validates its payload; it does not infer kind from amplitude or duration. In the planned automatic producer, classification happens upstream from control-step contact evidence. Each canonical port pair moves through candidate, sustained and released states with separate entry and exit hysteresis, so one noisy capture cannot switch a sustained contact into a transient. Only a sustained state produces a hold; a transient collision remains on the existing strike-event path and never becomes static preload.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Candidate: mapped point/area contact appears
+    Candidate --> Candidate: below sustained-entry criterion
+    Candidate --> Sustained: sustained-entry criterion met
+    Sustained --> Sustained: above release-exit criterion
+    Sustained --> Released: release-exit criterion met
+    Released --> [*]: close half-open hold
+    Candidate --> [*]: candidate expires
+```
+
+Automatic object-object holds name both acoustic members. An external kinematic support is represented through its declared support boundary rather than invented as an acoustic object, while ignored ground produces no contact record. Manifold points for one pair are accumulated before the record is built, and the pair's canonical identity is independent of Newton endpoint order. Force direction remains explicit.
+
+Manual glue, weld and bolt declarations are joint inputs to the planned producer, not additional contact-record kinds. An exact duplicate manual declaration wins over the automatic result with a diagnostic; a conflicting declaration is an error. Automatic mapping is limited to rigid point and area contacts. Line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. The [automatic contact model](../physics/contact_groups.md#automatic-production-contact-model-approved-planned) owns lifecycle, mapping and precedence details.
+
 ## Telemetry contacts name no port
 
 The telemetry path knows the measured packet and nothing about a graph port, so its strike records leave both ends empty and the body model they feed resolves the two bodies itself. A record with a direction must name the port it presses on. A load interval that names no ends is a measurement: it is evidence about a force, not an identity for a contact, and nothing may build a junction from it.

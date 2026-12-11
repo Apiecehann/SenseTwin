@@ -22,6 +22,21 @@ The 26 Sim2Real Bench tasks use one native `BenchmarkEnv` and `BenchmarkEnvCfg` 
 
 Read [sim2real_bench/rendering.md](sim2real_bench/rendering.md) for the dataset and observer render channels.
 
+## Contact Production Boundary
+
+Environments consume contact evidence and acoustic observations; they do not reconstruct acoustic support ports from task state. In the planned production automatic mode, simulation supplies control-step Newton solved-contact snapshots plus separately sampled control-step end poses, and the audio tier owns shape/body mapping, canonical manifold aggregation, lifecycle hysteresis, manual-joint precedence and preload-window construction.
+
+```mermaid
+flowchart LR
+    SIM["simulation<br/>control-step contacts + body poses"] --> AUDIO["audio automatic-contact producer (planned)"]
+    SCENE["scene identities and support boundaries"] --> AUDIO
+    AUDIO --> OBS["acoustic observation<br/>holds · supports · preloads · diagnostics"]
+    OBS --> ENV["environment observations and recording"]
+    MAN["hardcoded glue · weld · bolt declarations"] --> AUDIO
+```
+
+Automatic mode never falls back to analytic statics or redistributes Newton loads. Event-time frames use the pose sampled at that event's control step. Transient collisions stay on the existing event path, and rigid point/area contacts are the only automatic mapping; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Manual declarations are limited to hardcoded glue, weld and bolt joints: an exact duplicate wins with a diagnostic and a conflict is an error. The [automatic contact model](../sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model-approved-planned) is authoritative. This is a planned connection; WP0 changes documentation only.
+
 ## Incoming Connections
 
 Runtime supplies a task identifier, a typed task configuration, process-level simulation settings, a reset seed, and controller actions. Before constructing the upstream manager environment, environments ask `sim.preflight` to validate a copy of that configuration and its kitless boundary. Scene assembly selects and composes content through `envs.scenes`; task packages own their MDP, success predicate, observations, and task-specific physical bindings.
