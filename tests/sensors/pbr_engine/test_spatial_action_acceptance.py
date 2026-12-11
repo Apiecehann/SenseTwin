@@ -76,31 +76,44 @@ def test_endpoint_positions_are_independent_authored_poses(scenario):
         contact = _compiled_contacts(interval)[0]
         assert contact.point_a_m == pytest.approx(positions[0])
         assert contact.position_m == pytest.approx(positions[1])
-    assert expected[0] == ((0, 0, 0.02), (0, 0, 0.02))
-    assert expected[1] == ((0.04, 0, 0.04), (0.04, 0, 0))
-    assert expected[2] == ((0.04, 0, 0.06), (0.04, 0, 0.10))
-    assert expected[3] == ((0, 0, 0.02), (0, 0, 0.02))
+    np.testing.assert_allclose(expected[0], ((0.03, 0, 0.02), (0.03, 0, 0.02)))
+    np.testing.assert_allclose(expected[1], ((0.05, 0, 0.02), (0.05, 0, 0.02)))
+    np.testing.assert_allclose(expected[2], ((0.05, 0, 0.08), (0.05, 0, 0.08)))
+    np.testing.assert_allclose(expected[3], ((0.03, 0, 0.02), (0.03, 0, 0.02)))
 
 
 def test_lift_retains_a_and_side_grip_is_interval_local(scenario):
     intervals = scenario.timeline.intervals
+    expected_pairs = {
+        ("B.block.top_left", "A.block.bottom_left"),
+        ("B.block.top_right", "A.block.bottom_right"),
+    }
     for interval in intervals:
         group = interval.plan.groups[0].group
-        contact = group.contacts[0]
-        assert (contact.port_a, contact.port_b) == (
-            "B.block.top", "A.block.bottom")
+        assert {(item.port_a, item.port_b) for item in group.contacts} == (
+            expected_pairs)
         members = _members(interval)
         relative = np.subtract(
             members["A"].pose.position, members["B"].pose.position)
-        assert relative == pytest.approx((0, 0, A_ON_B_Z_M))
-    assert [bool(item.plan.groups[0].group.supports)
-            for item in intervals] == [False, False, True, True]
+        assert relative == pytest.approx((0.01, 0, A_ON_B_Z_M))
+    assert [len(item.plan.groups[0].group.supports)
+            for item in intervals] == [1, 1, 2, 2]
     lifted = _members(intervals[2])
     assert lifted["B"].pose.position == pytest.approx((0, 0, LIFT_M))
     assert lifted["A"].pose.position == pytest.approx(
-        (0, 0, LIFT_M + A_ON_B_Z_M))
-    assert intervals[2].plan.groups[0].group.supports[0].port == (
-        "B.block.side")
+        (0.01, 0, LIFT_M + A_ON_B_Z_M))
+    grip_ports = {
+        item.port for item in intervals[2].plan.groups[0].group.supports}
+    assert grip_ports == {"B.block.grip_left", "B.block.grip_right"}
+
+
+def test_each_interval_has_a_closed_measured_wrench(scenario):
+    for interval in scenario.timeline.intervals:
+        statics = interval.plan.groups[0].group.statics
+        assert statics.residual_evaluated
+        assert statics.force_residual_n == pytest.approx((0, 0, 0), abs=1e-12)
+        assert statics.moment_residual_nm == pytest.approx(
+            (0, 0, 0), abs=1e-12)
 
 
 def _expected_energy(pcm):
@@ -174,6 +187,9 @@ def test_each_segment_adds_only_its_own_event_and_ringdown(
     for pressure, time_s in zip(pressures, EVENT_TIMES_S):
         start = round(time_s * SR)
         assert np.all(pressure[:start] == 0.0)
+        segment_energy = (4*math.pi*float(np.sum(pressure**2))
+                          / (AIR_IMPEDANCE*SR))
+        assert 0.0 < segment_energy <= ENERGY_J*(1.0+1.0e-12)
         expected += pressure
     np.testing.assert_array_equal(
         pcm, (GLOBAL_MIC_GAIN * expected).astype(np.float32))

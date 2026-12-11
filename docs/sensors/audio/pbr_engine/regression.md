@@ -261,17 +261,23 @@ The backed-rubber and loaded-porous scenes are full parity gates: `test_graph_ba
 
 ## Three-stage outline stage 3: arbitrary actions and interface reservation
 
-The three-stage outline's stage 3 is end-to-end arbitrary-action acceptance, distinct from both the approved spatial-listener architecture above and the historical migration. The next implementation and acceptance rounds must cover:
+The three-stage outline's stage 3 is end-to-end arbitrary-action acceptance, distinct from both the approved spatial-listener architecture above and the historical migration. The automated infrastructure and physical fixture are implemented; the formal desktop measurement remains pending.
 
-- The full sequence “place A on B → offset it and strike its side → side-grip B and lift with A still on top → put down”, compared segment by segment with independently calculated expectations.
+Implemented and automatically verified:
+
+- The full sequence “place A on B → offset it and strike its side → side-grip B and lift with A still on top → put down”, with two eccentric A-on-B contacts, two side grips, independent load/moment closure, per-grip friction reserve, B-modal movement checks, a single-mode analytic acoustic canary and per-segment passivity bounds.
 - Authored N-object `group_impact`; `assembly_impact` remains the single-object, no-direct-radiation special case.
 - Half-open hold intervals with boundary events routed to the new interval, complete-clip rendering for every interval group, samplewise old/new summing, and one final pressure budget.
 - Per-event collision laws from both endpoint ports' materials, dimensions, `GroupObject` mass, curvature and static flag, with explicit unsupported-capability errors and no guessed shape.
 - Escaped group-id joins; pose-transformed port positions, normals and directions; coincident authored point/area contact positions with the record normal collinear with both face normals; immutable cached `port_rows`; rejection of duplicate `contact_ports` and self-references. Telemetry keeps its historical abstract port pairing through an explicit compatibility switch because it states no relative placement.
 - Optional all-or-none contact summaries, summary-free strikes energized by `DiscreteStrikeEvent`, and two endpoint identities on every group strike.
-- For authored `group_impact` output, `radiated ≤ input`, finite float32 pressure and a final normalized PCM representation bound of `[-1, 1]` after all interval clips are summed; silent banks suppress modal pressure only, never direct radiation. Ordinary canaries remain exactly pinned to `golden_v9` and keep their existing strict headroom gates.
+- For authored `group_impact` output, source-reference `radiated ≤ input`, finite float32 pressure and a final normalized PCM representation bound of `[-1, 1]` after all interval clips are summed; silent banks suppress modal pressure only, never direct radiation. Ordinary canaries remain exactly pinned to their approved golden version and keep their existing strict headroom gates.
 - A provenance-only `RobotSourceSlot` that records source/object/port/time provenance and produces no sound this round.
-- Static pre-resolution accepts complete Newton-derived measured pre-loads for horizontal force/moment balance, side-gripper friction and eccentric A-on-B support pre-load. Analytic statics and load redistribution are removed: missing evidence rejects sustained-contact compilation, and telemetry without sustained-contact evidence uses the two-body path. Only external-support reactions enter equilibrium diagnostics. The formal measurement of load removal's effect on the desktop's 562 Hz decay remains pending and is not claimed by this work.
+- Static pre-resolution accepts complete Newton-derived measured pre-loads for horizontal force/moment balance, side-gripper friction and eccentric A-on-B support pre-load. Analytic statics and load redistribution are removed: missing evidence rejects sustained-contact compilation, and telemetry without sustained-contact evidence uses the two-body path. Only external-support reactions enter equilibrium diagnostics.
+
+Pending by user decision:
+
+- The formal loaded/unloaded desktop measurement of load removal's effect on the 562 Hz decay, including the real capture conditions and uncertainty.
 
 ```mermaid
 flowchart LR
@@ -282,7 +288,7 @@ flowchart LR
     SUM --> TOTAL["modal + direct pressure"]
     DIRECT --> TOTAL
     TOTAL --> GATE["energy · finite float32<br/>authored-group PCM [-1, 1]"]
-    STATIC["measured static pre-solve<br/>562 Hz measurement pending"] -.-> GATE
+    STATIC["measured statics + friction diagnostics<br/>562 Hz measurement pending"] -.-> GATE
 ```
 
 The constraints baseline is not changed by this documentation work; it is reconsidered in the code phase with the implementation's verified environment.
