@@ -107,9 +107,14 @@ AUDIO_FIELDS: tuple[str, ...] = (
     "audio_prompt",
     "sample_rate",
     "n_mels",
+    "bind",
+    "pos",
+    "rot",
     "update_period",
 )
-"""The fields a ``kind: audio`` entry states [-]: Clatter/WorldSonus acoustics and online Log-Mel settings."""
+"""Audio fields: acoustics, online Log-Mel settings and placed-microphone
+pose.
+"""
 """The fields a ``kind: contact`` entry states [-]: which bodies it senses, and how (`sensetwin.sensors.contact`).
 
 ``bodies`` is a body-name expression relative to the robot, not a prim path: a prim path would tie the signal to a path

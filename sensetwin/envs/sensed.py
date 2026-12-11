@@ -5,6 +5,7 @@ from typing import Literal
 
 import numpy as np
 
+from sensetwin.sensors.audio.audio_pose import resolve_audio_poses
 from sensetwin.sensors.audio.audio_sensor import audio_entity_name
 from sensetwin.sensors.vision.camera import camera_entity_name, pre_render_ovrtx_cameras
 from sensetwin.sensors.vision.camera_sample import sample_camera
@@ -337,6 +338,14 @@ def read_sensed(env, specs: dict[str, dict] | None = None) -> dict[str, dict]:
         elif mod == "audio_mel":
             if src not in aud_sensors:
                 sensor = env.scene[audio_entity_name(src)]
+                sensor.set_pose_w(
+                    resolve_audio_poses(
+                        env,
+                        bind=sensor.cfg.bind,
+                        pos=sensor.cfg.pos,
+                        rot=sensor.cfg.rot,
+                    )
+                )
                 if force_n is None:
                     force_n = _contact_force_per_env(env)
                 if ee_speed is None:
@@ -353,7 +362,7 @@ def read_sensed(env, specs: dict[str, dict] | None = None) -> dict[str, dict]:
             output[key] = {
                 "values": sensor.frames_mel(),
                 "timing": default_timing.copy(),
-                "pose": default_pose.copy(),
+                "pose": sensor.pose_w(),
             }
         else:
             raise ValueError(f"unsupported sensed modality {mod!r} for key {key!r}")

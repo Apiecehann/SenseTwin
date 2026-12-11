@@ -130,6 +130,53 @@ class _CountedCopy(np.ndarray):
         return np.array(self, copy=True, order=order)
 
 
+def test_read_sensed_resolves_audio_pose_before_ingest(monkeypatch) -> None:
+    from sensetwin.envs import sensed
+
+    class Sensor:
+        cfg = SimpleNamespace(bind="", pos=(1.0, 2.0, 3.0),
+                              rot=(0.0, 0.0, 0.0, 1.0))
+
+        def __init__(self):
+            self.ingest_pose = None
+
+        def set_pose_w(self, pose):
+            self.pose = pose
+
+        def ingest(self, now, force, speed):
+            self.ingest_pose = self.pose.copy()
+
+        def frames_mel(self):
+            return np.zeros((1, 6, 16, 1), dtype=np.float32)
+
+        def pose_w(self):
+            return self.pose.copy()
+
+    sensor = Sensor()
+    env = SimpleNamespace(
+        num_envs=1,
+        scene={"audio_mic": sensor},
+        cfg=SimpleNamespace(
+            sim=SimpleNamespace(dt=0.02),
+            sensors=SimpleNamespace(resolved_mounts=lambda: ()),
+        ),
+        sim=SimpleNamespace(get_physics_step_count=lambda: 5),
+    )
+    monkeypatch.setattr(
+        sensed, "_contact_force_per_env", lambda env: np.array([3.0])
+    )
+    monkeypatch.setattr(
+        sensed, "_ee_speed_per_env", lambda env: np.array([0.5])
+    )
+    result = sensed.read_sensed(env, {
+        "audio:mic": {"modality": "audio_mel", "source": "mic"}
+    })
+    expected = np.array([[1, 2, 3, 0, 0, 0, 1]], dtype=np.float32)
+    np.testing.assert_allclose(sensor.ingest_pose, expected)
+    np.testing.assert_allclose(result["audio:mic"]["pose"], expected)
+    assert not np.allclose(result["audio:mic"]["pose"], 0.0)
+
+
 def test_capture_copies_a_frame_only_once() -> None:
     """A frame sensor's arrays belong to the camera buffer alone."""
     seen: dict[str, int] = {}

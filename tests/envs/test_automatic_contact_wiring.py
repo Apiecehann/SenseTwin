@@ -162,6 +162,10 @@ def test_reset_during_construction_does_not_touch_unbuilt_runtime(monkeypatch):
 
 def _sensed_env(calls):
     sensor = SimpleNamespace(
+        cfg=SimpleNamespace(bind="", pos=(0.0, 0.0, 0.0),
+                            rot=(0.0, 0.0, 0.0, 1.0)),
+        set_pose_w=lambda pose: None,
+        pose_w=lambda: None,
         ingest=lambda *args: calls.append(("ingest", args[0])),
         frames_mel=lambda: None,
     )
