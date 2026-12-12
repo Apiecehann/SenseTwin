@@ -26,7 +26,8 @@ def _ignored(shapes, registry):
 
 
 def _has_unresolved(shapes, registry):
-    return any(
+    participating = any(shape in registry.shape_members for shape in shapes)
+    return participating and any(
         shape not in registry.external_shapes
         and registry.shape_members.get(shape) is None for shape in shapes)
 

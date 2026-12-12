@@ -104,6 +104,12 @@ flowchart TD
 - The native principled impact kernel is mandatory; a library without it is rejected at construction.
 - Render depends on physics for plans, evidence for contact-pair data, material for priors and core for the observation.
 
+## Continuous friction rendering
+
+Pairwise friction uses a prepared source plan shared by the independent reference and every listener channel. Structural branches drive both acoustic graphs from the same traction realization with equal-and-opposite generalized forces. Pose-aware radiation evaluates each moving member at the listener's true pose; a local direct-texture branch uses the measured contact-position track and retarded compact propagation. Same-source branches retain phase, while independent sources add by power.
+
+Each source's measured work is credited once. Structural and direct branches divide that source's budget rather than adding new energy, and per-source propagation credit is summed before the shared gain, float32, finite and PCM finalizer. The continuous native bank export is SDT-free and additive; existing impact ABIs remain unchanged. Legacy slides without pair sources keep their previous path.
+
 ## Incoming and outgoing connections
 
 Incoming: `sensetwin.sensors.audio` renderer constructors and WorldSonus scripts. Outgoing: core, material, evidence, physics, native.

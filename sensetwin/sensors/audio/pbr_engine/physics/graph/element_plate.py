@@ -224,6 +224,7 @@ def _with_frame(spec: ElementSpec, component: ComponentModel, geom,
     return with_rigid_body(
         spec, component, geom.dims_m, rigid_mass,
         face_group_receiver(spec) or ON_AXIS, _back(spec, geom),
+        vector_traction=spec.vector_traction,
     )
 
 

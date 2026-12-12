@@ -38,7 +38,11 @@ def _array(values, dtype, device):
 def _state(device, position=(1, 2, 3)):
     half = math.sqrt(0.5)
     rows = [[*position, 0, 0, half, half], [10, 0, 0, 0, 0, 0, 1]]
-    return SimpleNamespace(body_q=_array(rows, wp.transform, device))
+    qd = [[1, 2, 3, 0.1, 0.2, 0.3], [4, 5, 6, 0.4, 0.5, 0.6]]
+    return SimpleNamespace(
+        body_q=_array(rows, wp.transform, device),
+        body_qd=_array(qd, wp.spatial_vector, device),
+    )
 
 
 def _model(device):
@@ -56,6 +60,7 @@ def _contacts(device, count=2):
     shapes[:count] = (0, 1)
     return SimpleNamespace(
         rigid_contact_count=_array([count], wp.int32, device),
+        rigid_contact_max=4,
         rigid_contact_shape0=_array(shapes[:, 0], wp.int32, device),
         rigid_contact_shape1=_array(shapes[:, 1], wp.int32, device),
         rigid_contact_point0=_array([[1, 0, 0]] * 4, wp.vec3, device),
@@ -95,6 +100,33 @@ def _copy_spy(monkeypatch, staging, calls):
         return original(tensor, source, *args, **kwargs)
 
     monkeypatch.setattr(staging._torch.Tensor, "copy_", copy)
+
+
+def test_qd_preserved_and_summary_drain_restarts_substeps(monkeypatch):
+    recorder, _manager = _recorder("cpu")
+    state = _state("cpu")
+    recorder.preserve_pre_step(state)
+    expected = snapshot._cpu(state.body_qd).copy()
+    changed = _array([[9, 9, 9, 9, 9, 9]] * 2, wp.spatial_vector, "cpu")
+    wp.copy(state.body_qd, changed)
+    np.testing.assert_array_equal(snapshot._cpu(recorder.contact_body_qd),
+                                  expected)
+    preserved = recorder._pre_step_state
+    assert preserved.body_qd is recorder.contact_body_qd
+    indices = []
+    original = recorder._acoustic_accumulator.capture
+
+    def capture(contacts, state_pre, index, dt):
+        indices.append(index)
+        return original(contacts, state_pre, index, dt)
+
+    monkeypatch.setattr(recorder._acoustic_accumulator, "capture", capture)
+    recorder.capture(_contacts("cpu"), preserved, 0.002)
+    recorder.capture(_contacts("cpu"), preserved, 0.002)
+    recorder.read_acoustic_summary(0.02)
+    assert recorder._substep_index == 0
+    recorder.capture(_contacts("cpu"), preserved, 0.002)
+    assert indices == [0, 1, 0]
 
 
 def test_cpu_fallback_keeps_fifteen_direct_buffer_reads(monkeypatch):
@@ -198,7 +230,7 @@ def test_close_synchronizes_before_releasing_pinned_storage(monkeypatch):
 
     monkeypatch.setattr(wp, "synchronize", synchronize)
     recorder.close()
-    assert calls == [True]
+    assert calls == [True, True]
     assert recorder._staging is None
     gc.collect()
     assert device_ref() is None and host_ref() is None
@@ -245,12 +277,18 @@ def test_graph_capture_excludes_pack_copy_and_sync(monkeypatch):
         with pytest.raises(RuntimeError, match="drain cannot run"):
             _read(recorder, manager)
         graph = wp.capture_end(device=recorder.device, stream=stream)
-    assert launches == ["capture_latest_contacts"]
+    assert launches == [
+        "capture_latest_contacts", "begin_pair_capture",
+        "accumulate_pair_rows", "finish_pair_capture",
+    ]
     assert copies == [] and syncs == []
     with wp.ScopedStream(stream):
         wp.capture_launch(graph, stream=stream)
         wp.capture_launch(graph, stream=stream)
         batch = _read(recorder, manager)
     assert batch.capture_sequence == 2
-    assert launches == ["capture_latest_contacts", "pack_latest_contacts"]
+    assert launches == [
+        "capture_latest_contacts", "begin_pair_capture",
+        "accumulate_pair_rows", "finish_pair_capture", "pack_latest_contacts",
+    ]
     assert len(copies) == 1 and len(syncs) == 1

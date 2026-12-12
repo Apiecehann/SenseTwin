@@ -26,7 +26,8 @@ _ALLOWED_FIELDS = {
     "fluid": frozenset({"volume_m3", "signs", "damping_ns_m",
                         "inertance_kg_m4", "fluid_damping_pa_s_m3"}),
     "support": _CONTACT_FIELDS,
-    "contact": _CONTACT_FIELDS,
+    "contact": _CONTACT_FIELDS | {
+        "tangential_stiffness_n_m", "tangential_damping_ns_m"},
     "ring_contact": _CONTACT_FIELDS,
     "line_support": frozenset(
         {"line_stiffness_n_m2", "line_damping_ns_m2"}
@@ -39,6 +40,7 @@ _OPTIONAL_FIELDS = frozenset({
     "stiffness_n_m", "damping_ns_m", "volume_m3", "signs",
     "contact_profile", "inertance_kg_m4", "line_stiffness_n_m2",
     "line_damping_ns_m2", "fluid_damping_pa_s_m3",
+    "tangential_stiffness_n_m", "tangential_damping_ns_m",
 })
 
 
@@ -145,9 +147,33 @@ def _check_line_support(junction: JunctionSpec,
     _check_line_ports(junction, refs, 1)
 
 
+def _check_tangential(junction: JunctionSpec) -> None:
+    stiffness = junction.tangential_stiffness_n_m
+    damping = junction.tangential_damping_ns_m
+    if stiffness is None and damping is None:
+        return
+    _check_tangential_values(junction, stiffness, damping)
+
+
+def _check_tangential_values(junction: JunctionSpec, stiffness: float,
+                             damping: float) -> None:
+    if stiffness is None or damping is None:
+        raise AssemblySpecError(
+            f"junction {junction.id!r}: tangential contact needs positive "
+            "stiffness and damping"
+        )
+    _check_positive_pair(junction, stiffness, damping)
+    if bool(stiffness) != bool(damping):
+        raise AssemblySpecError(
+            f"junction {junction.id!r}: tangential contact needs positive "
+            "stiffness and damping"
+        )
+
+
 def _check_contact(junction: JunctionSpec, refs: dict[str, str]) -> None:
     _check_port_count(junction, 2, "contact")
     _check_profile_or_values(junction)
+    _check_tangential(junction)
 
 
 def _check_line_contact(junction: JunctionSpec,
@@ -193,7 +219,9 @@ def _is_stated(value) -> bool:
 
 def _reject_foreign_field(junction: JunctionSpec, name: str,
                           allowed: frozenset[str]) -> None:
-    if name not in allowed and _is_stated(getattr(junction, name)):
+    value = getattr(junction, name)
+    zero_tangent = name.startswith("tangential_") and value == 0.0
+    if name not in allowed and _is_stated(value) and not zero_tangent:
         raise AssemblySpecError(
             f"junction {junction.id!r}: {junction.kind} does not take {name}"
         )

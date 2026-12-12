@@ -13,6 +13,8 @@ from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
 from sensetwin.sensors.audio.automatic_contact_io import (
     load_automatic_contacts, save_automatic_contacts,
 )
+from sensetwin.sensors.audio.automatic_contact_model import PairAcousticSummary
+from sensetwin.sensors.audio.automatic_contact_world import world_batch
 from tests.sensors.audio.automatic_contact_fixtures import (
     batch, contact, pose, support,
 )
@@ -21,6 +23,24 @@ from tests.sensors.audio.test_automatic_contact_apply import cfg
 
 def _captures():
     return (batch(0), batch(1, (contact(),)), batch(2, (contact(),)))
+
+
+def _body_label(body):
+    labels = {10: "A0", 11: "B0", 12: "A1", 13: "B1"}
+    return labels.get(body, "")
+
+
+def _summary(**changes):
+    values = dict(
+        world=0, shape0=0, shape1=1, substep_count=4, occupied_substeps=3,
+        first_occupied_substep=0, last_occupied_substep=2,
+        longest_absent_substeps=1, normal_impulse_ns=0.2,
+        tangential_impulse_ns=(0.1, -0.2, 0.3), friction_work_j=0.01,
+        slip_distance_m=0.02, first_closing_speed_m_s=1.5,
+        first_midpoint_world_m=(1.0, 2.0, 3.0),
+        first_normal_a_to_b=(0.0, 0.0, 1.0))
+    values.update(changes)
+    return PairAcousticSummary(**values)
 
 
 def _roundtrip(tmp_path, captures):
@@ -40,6 +60,7 @@ def test_empty_roundtrip_preserves_cfg_and_array_widths(tmp_path):
             assert arrays["contacts"].shape == (0, 27)
             assert arrays["contact_poses"].shape == (0, 10)
             assert arrays["event_poses"].shape == (0, 10)
+            assert arrays["pair_summaries"].shape == (0, 23)
 
 
 def test_nonempty_roundtrip_materializes_cpu_tuples(tmp_path):
@@ -52,6 +73,55 @@ def test_nonempty_roundtrip_materializes_cpu_tuples(tmp_path):
     assert artifact.manifest["first_sample_index"] == 0
     assert artifact.manifest["last_capture_sequence"] == 2
     assert artifact.manifest["time_semantics"]["batch_time"] == "control_end"
+
+
+def test_pair_summary_roundtrip_preserves_measured_fields(tmp_path):
+    original = batch(1, (contact(),))
+    original.pair_summaries = (_summary(),)
+    path, artifact = _roundtrip(tmp_path, (original,))
+    restored = artifact.batches[0]
+    assert restored.pair_summaries == (_summary(),)
+    assert artifact.manifest["batches"][0]["pair_summary_count"] == 1
+    assert artifact.manifest["array_widths"]["pair_summaries"] == 23
+    assert artifact.manifest["pair_summary_units"]["normal_impulse_ns"] == (
+        "N.s")
+    with ZipFile(path) as archive:
+        with np.load(BytesIO(archive.read("arrays.npz"))) as arrays:
+            assert arrays["pair_summaries"].shape == (1, 23)
+
+
+def test_summary_capacity_and_new_policy_are_serialized(tmp_path):
+    settings = cfg()
+    settings.summary_capacity = 1
+    settings.impact_closing_speed_m_s = 0.2
+    settings.impact_normal_impulse_ns = 0.3
+    settings.macro_separation_s = 0.4
+    settings.friction_slip_epsilon_m_s = 0.005
+    original = batch(0)
+    original.pair_summaries = (_summary(),)
+    path = tmp_path / "contacts.sensetwin"
+    save_automatic_contacts(settings, (original,), path)
+    artifact = load_automatic_contacts(path)
+    assert artifact.cfg.summary_capacity == 1
+    policy = artifact.manifest["policy"]
+    assert policy.impact_closing_speed_m_s == 0.2
+    assert policy.impact_normal_impulse_ns == 0.3
+    assert policy.macro_separation_s == 0.4
+    assert policy.friction_slip_epsilon_m_s == 0.005
+    original.pair_summaries = (_summary(), _summary(shape0=1, shape1=2))
+    with pytest.raises(ValueError, match="capacity"):
+        save_automatic_contacts(settings, (original,), path)
+
+
+def test_world_batch_filters_and_preserves_pair_summaries(tmp_path):
+    original = batch(0)
+    original.shape_world = {0: 0, 1: 0, 2: 1, 3: 1}
+    original.pair_summaries = (
+        _summary(), _summary(world=1, shape0=2, shape1=3))
+    _, artifact = _roundtrip(tmp_path, (original,))
+    selected = world_batch(artifact.batches[0], 1)
+    assert selected.pair_summaries == (
+        _summary(world=1, shape0=2, shape1=3),)
 
 
 def test_negative_one_and_missing_capture_information_survive(tmp_path):
@@ -67,9 +137,7 @@ def test_tuple_identity_maps_and_mixed_world_roundtrip(tmp_path):
     original = batch(0)
     second = SimpleNamespace(**{**contact(shape0=2, shape1=3, body0=12,
                                           body1=13).__dict__, "world": 1})
-    body_labels = tuple("A0" if body == 10 else "B0" if body == 11
-                        else "A1" if body == 12 else "B1" if body == 13
-                        else "" for body in range(14))
+    body_labels = tuple(_body_label(body) for body in range(14))
     body_world = tuple(1 if body in (12, 13) else 0 for body in range(14))
     poses = tuple(SimpleNamespace(world=world, body_id=body,
                                   position_world_m=(0, 0, 0),
@@ -115,18 +183,27 @@ def _rewrite(path, *, manifest=None, array=None, value=None):
     if manifest is not None:
         content["manifest.json"] = json.dumps(manifest).encode()
     if array is not None:
-        with np.load(BytesIO(content["arrays.npz"]), allow_pickle=False) as old:
-            arrays = {name: old[name] for name in old.files}
-        arrays[array] = value
-        stream = BytesIO()
-        np.savez_compressed(stream, **arrays)
-        content["arrays.npz"] = stream.getvalue()
+        content["arrays.npz"] = _rewritten_array(
+            content["arrays.npz"], array, value)
+    _write_archive(path, content)
+
+
+def _write_archive(path, content):
     with ZipFile(path, "w") as archive:
         for name, payload in content.items():
             archive.writestr(name, payload)
 
 
-@pytest.mark.parametrize("version", [0, 2, None])
+def _rewritten_array(payload, name, value):
+    with np.load(BytesIO(payload), allow_pickle=False) as old:
+        arrays = {key: old[key] for key in old.files}
+    arrays[name] = value
+    stream = BytesIO()
+    np.savez_compressed(stream, **arrays)
+    return stream.getvalue()
+
+
+@pytest.mark.parametrize("version", [0, 3, None])
 def test_invalid_schema_is_rejected(tmp_path, version):
     path, _ = _roundtrip(tmp_path, _captures())
     with ZipFile(path) as archive:
@@ -137,10 +214,11 @@ def test_invalid_schema_is_rejected(tmp_path, version):
         load_automatic_contacts(path)
 
 
-@pytest.mark.parametrize("name", ["contacts", "contact_poses", "event_poses"])
+@pytest.mark.parametrize("name", ["contacts", "contact_poses", "event_poses",
+                                  "pair_summaries"])
 def test_nonfinite_arrays_are_rejected(tmp_path, name):
     path, _ = _roundtrip(tmp_path, _captures())
-    width = 27 if name == "contacts" else 10
+    width = {"contacts": 27, "pair_summaries": 23}.get(name, 10)
     value = np.zeros((1, width))
     value[0, -1] = np.nan
     _rewrite(path, array=name, value=value)

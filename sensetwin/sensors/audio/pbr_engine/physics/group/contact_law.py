@@ -235,7 +235,8 @@ def _dims(element, thickness):
 def _check_drive(plan, record: ContactRecord) -> None:
     for ref in (record.port_a, record.port_b):
         try:
-            drive_row(_owner(plan, ref).compiled, record, ref)
+            drive_row(_owner(plan, ref).compiled, record, ref,
+                      plan.validate_geometry)
         except ValueError as error:
             raise GroupObjectError(str(error)) from error
 

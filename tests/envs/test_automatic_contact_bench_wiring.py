@@ -1,0 +1,222 @@
+"""Fake-based Bench construction and control-boundary contact wiring tests."""
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from sensetwin.envs.env import ManagerTaskEnv
+from sensetwin.envs.sim2real_bench import benchmark_env
+from sensetwin.envs.sim2real_bench.benchmark_env import BenchmarkEnv
+from sensetwin.envs.sim2real_bench.benchmark_lifecycle import _LifecycleMixin
+from sensetwin.sim.backends import ManagerBasedRLEnvWarp, newton_contact_force
+
+
+class _ConcreteManagerTaskEnv(ManagerTaskEnv):
+    def success_check(self, state):
+        return None
+
+
+class FakeRecorder:
+    instances = []
+
+    def __init__(self, summary_capacity=4096):
+        self.summary_capacity = summary_capacity
+        self.resets, self.closed, self.reads = 0, False, []
+        self.__class__.instances.append(self)
+
+    def bind_ready(self):
+        return True
+
+    def read(self, manager, time_s, duration_s):
+        self.reads.append((manager, time_s, duration_s))
+        return SimpleNamespace(
+            time_s=time_s, shape_labels=("a", "ground"),
+            body_labels=("body",))
+
+    def reset(self):
+        self.resets += 1
+
+    def close(self):
+        self.closed = True
+
+
+def _contact_cfg():
+    return SimpleNamespace(
+        shape_members={"a": "A"}, body_members={"body": "A"},
+        external_shapes=("ground",), ignored_shapes=(),
+        external_radii_m={"ground": 0.5}, body_to_member={"A": {}})
+
+
+def _cfg(enabled):
+    sensors = SimpleNamespace(
+        automatic_contacts=_contact_cfg() if enabled else None,
+        isp_requested=lambda: False)
+    return SimpleNamespace(
+        sensors=sensors, sim=SimpleNamespace(dt=0.02), decimation=2)
+
+
+def _patch_recorder(monkeypatch, events=None):
+    original = FakeRecorder.__init__
+
+    def record(recorder, *args, **kwargs):
+        original(recorder, *args, **kwargs)
+        if events is not None:
+            events.append("recorder")
+
+    monkeypatch.setattr(FakeRecorder, "__init__", record)
+    monkeypatch.setattr(
+        "sensetwin.sim.backends.newton_contact_snapshot.LatestContactRecorder",
+        FakeRecorder)
+
+
+def _patch_super(monkeypatch, events):
+    def initialize(env, cfg, render_mode=None, **kwargs):
+        env.cfg = cfg
+        events.append("super")
+
+    monkeypatch.setattr(ManagerBasedRLEnvWarp, "__init__", initialize)
+    monkeypatch.setattr(ManagerTaskEnv, "_validate_spec_against_runtime",
+                        lambda self: None)
+    monkeypatch.setattr("sensetwin.sim.preflight.preflight_launch",
+                        lambda *args, **kwargs: object())
+    monkeypatch.setattr("sensetwin.sim.upstream.register_warp_roots",
+                        lambda *args: None)
+    _patch_recorder(monkeypatch, events)
+
+
+def test_manager_step_captures_without_audio_and_deduplicates(monkeypatch):
+    events = []
+    _patch_super(monkeypatch, events)
+    env = _ConcreteManagerTaskEnv(_cfg(True))
+    events.clear()
+    env.sim = SimpleNamespace(
+        physics_manager=object(), get_physics_step_count=lambda: 2)
+    capture = env._automatic_contact_runtime.capture
+
+    def record(*args):
+        events.append("capture")
+        return capture(*args)
+
+    def step(self, action):
+        events.append("step")
+        return "result"
+
+    monkeypatch.setattr(env._automatic_contact_runtime, "capture", record)
+    monkeypatch.setattr(ManagerBasedRLEnvWarp, "step", step)
+    assert env.step(object()) == "result"
+    env.capture_automatic_contacts()
+    assert events == ["step", "capture", "capture"]
+    assert len(env._automatic_contact_recorder.reads) == 1
+
+
+def _bench(runtime):
+    bench = _LifecycleMixin()
+    bench._automatic_contact_runtime = runtime
+    bench.cfg = SimpleNamespace(sim=SimpleNamespace(dt=0.02), decimation=2)
+    bench.sim = SimpleNamespace(
+        get_physics_step_count=lambda: 5, physics_manager=object())
+    bench.scene = SimpleNamespace(write_data_to_sim=lambda: None)
+    bench._advance_physics = lambda steps, render: None
+    bench._read_contact_peaks = lambda: None
+    bench._last_pair_forces, bench._last_pad_forces = {}, {}
+    return bench
+
+
+def test_bench_advance_captures_without_audio_read():
+    calls = []
+    bench = _bench(SimpleNamespace(capture=lambda *args: calls.append(args)))
+    bench.advance()
+    manager, time_s, duration = calls[0]
+    assert manager is bench.sim.physics_manager
+    assert (time_s, duration) == pytest.approx((0.2, 0.04))
+    assert len(calls) == 1
+
+
+def test_bench_repeated_capture_does_not_drain_twice():
+    from sensetwin.sensors.audio.automatic_contact_runtime import (
+        AutomaticContactRuntime,
+    )
+    recorder = FakeRecorder()
+    bench = _bench(AutomaticContactRuntime(_contact_cfg(), recorder))
+    bench.advance()
+    bench.capture_automatic_contacts()
+    assert len(recorder.reads) == 1
+
+
+def _patch_bench(monkeypatch, events, *, fail=False):
+    cfg = SimpleNamespace(
+        sensors=SimpleNamespace(automatic_contacts=_contact_cfg()),
+        sim=SimpleNamespace(physics=object(), device="cpu"),
+        scene=SimpleNamespace(num_envs=1), benchmark_variant_id=0)
+
+    def build(task, passed):
+        events.append("build")
+        if fail:
+            raise RuntimeError("build failed")
+        return SimpleNamespace(physics_manager=object()), object(), object()
+
+    patches = (
+        (benchmark_env, "task_from_cfg", lambda cfg: object()),
+        (benchmark_env, "build_benchmark_scene", build),
+        (benchmark_env, "BenchmarkObservationManager", lambda *args: object()),
+        (benchmark_env, "benchmark_spec", lambda *args, **kw: object()),
+        (benchmark_env, "EpisodeState", lambda *args: object()),
+        (BenchmarkEnv, "_dimensions", lambda self: (1, 1)),
+        (BenchmarkEnv, "_episode_state", lambda self, i: (None, None)),
+        (BenchmarkEnv, "_make_pair_monitors", lambda self: {}),
+        (BenchmarkEnv, "_make_visual_tactile", lambda self: None),
+        (BenchmarkEnv, "_make_pad_monitors", lambda self: {}),
+    )
+    monkeypatch.setattr("sensetwin.sim.preflight.preflight_launch",
+                        lambda *args: object())
+    for owner, name, value in patches:
+        monkeypatch.setattr(owner, name, value)
+    _patch_recorder(monkeypatch, events)
+    return cfg
+
+
+def test_bench_configures_production_hook_before_scene(monkeypatch):
+    events = []
+    cfg = _patch_bench(monkeypatch, events)
+    cfg.sensors.automatic_contacts.summary_capacity = 17
+    configured = object()
+
+    def configure(physics):
+        events.append("configure")
+        return configured
+
+    monkeypatch.setattr(
+        "sensetwin.sim.backends.newton_contact_force.configure", configure)
+    BenchmarkEnv(cfg)
+    assert events == ["configure", "recorder", "build"]
+    assert cfg.sim.physics is configured
+    assert FakeRecorder.instances[-1].summary_capacity == 17
+
+
+def test_bench_failed_build_closes_recorder(monkeypatch):
+    events = []
+    cfg = _patch_bench(monkeypatch, events, fail=True)
+    monkeypatch.setattr(
+        "sensetwin.sim.backends.newton_contact_force.configure",
+        lambda physics: physics)
+    with pytest.raises(RuntimeError, match="build failed"):
+        BenchmarkEnv(cfg)
+    assert FakeRecorder.instances[-1].closed
+
+
+def test_configure_preserves_snapshot_capable_specialized_manager(monkeypatch):
+    class Specialized:
+        @classmethod
+        def _after_coupled_step(cls, state_in, state_out, dt):
+            from sensetwin.sim.backends.newton_contact_snapshot import (
+                capture_solved_contacts,
+            )
+            capture_solved_contacts(state_in, dt)
+
+    monkeypatch.setattr(
+        newton_contact_force, "import_module",
+        lambda name: SimpleNamespace(Specialized=Specialized))
+    physics = SimpleNamespace(solver_cfg=SimpleNamespace(
+        class_type="fake:Specialized"))
+    assert newton_contact_force.configure(physics) is physics

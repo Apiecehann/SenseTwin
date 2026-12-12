@@ -9,6 +9,7 @@ from .contact_linear import contact_values, support_values
 from .fluid import fluid_blocks, port_weight
 from .model import ComponentModel
 from .spec import AssemblySpec, ElementSpec, JunctionSpec, split_port_ref
+from .tangential_contact import add_tangential_contact
 
 
 @dataclass
@@ -210,7 +211,10 @@ def _contact(junction: JunctionSpec,
     direction = maps[0] - maps[1]
     product = direction @ direction.T
     stiffness, damping = contact_values(junction, context)
-    return _product_matrices(context, product, stiffness, damping)
+    out = _product_matrices(context, product, stiffness, damping)
+    add_tangential_contact(junction, context.components, context.offsets,
+                           context.size, out)
+    return out
 
 
 def _ring_contact(junction: JunctionSpec,

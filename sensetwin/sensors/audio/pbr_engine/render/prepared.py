@@ -45,13 +45,30 @@ def prepare_source_plan(renderer, obs) -> SourceRenderPlan | None:
 def _eligible(renderer, obs) -> bool:
     if getattr(obs, "verified_non_contact", False):
         return False
+    return _eligible_mechanism(renderer, obs)
+
+
+def _eligible_mechanism(renderer, obs) -> bool:
     if not hasattr(obs, "mechanism_kind"):
         return False
+    if getattr(obs, "friction_sources", ()):
+        return True
+    return _supports_rigid_bank(renderer)
+
+
+def _supports_rigid_bank(renderer) -> bool:
     native = getattr(renderer, "sdt_so", None)
     return hasattr(native, "sdt_pbr_render_principled_bank_from_pulses")
 
 
 def _prepare_supported(renderer, obs):
+    if getattr(obs, "friction_sources", ()):
+        from .friction_prepared import prepare_friction_source
+        return prepare_friction_source(renderer, obs)
+    return _prepare_non_friction(renderer, obs)
+
+
+def _prepare_non_friction(renderer, obs):
     if obs.mechanism_kind in _RIGID_MECHANISMS:
         from .rigid.prepared import prepare_rigid_source
         return prepare_rigid_source(renderer, obs)

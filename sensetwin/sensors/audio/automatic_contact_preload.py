@@ -82,7 +82,7 @@ def _coverage(evidence, selected, active_keys):
 
 
 def _capture_coverage(item, actual, wanted):
-    if not item.complete or actual != wanted:
+    if not item.complete or not wanted <= actual:
         raise IncompletePreloadError("active-contact coverage is incomplete")
 
 
@@ -120,11 +120,16 @@ def _integrate(key, evidence, selected, start, end):
     impulse, torque = (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)
     for index, contact in zip(selected, contacts):
         dt = evidence[index].batch.duration_s
-        force = scale(contact.force, dt)
-        moment = scale(contact.torque, dt)
+        force, moment = _interval_wrench(contact, dt)
         impulse = tuple(a + b for a, b in zip(impulse, force))
         torque = tuple(a + b for a, b in zip(torque, moment))
     return _record(key, contacts[0], normal, impulse, torque, start, end)
+
+
+def _interval_wrench(contact, dt):
+    if contact.normal_impulse_ns is None:
+        return scale(contact.force, dt), scale(contact.torque, dt)
+    return scale(contact.normal, contact.normal_impulse_ns), (0.0, 0.0, 0.0)
 
 
 def _contact_at(evidence, key):
@@ -133,7 +138,7 @@ def _contact_at(evidence, key):
 
 def _record(key, contact, normal, impulse, torque, start, end):
     common = (contact.position, normal, impulse, torque, end - start,
-              start, end, "newton_control_step")
+              start, end, contact.source)
     if key[0] == "hold":
         return MeasuredContactPreload(key[1], key[2], *common)
     return MeasuredSupportPreload(key[1], *common)

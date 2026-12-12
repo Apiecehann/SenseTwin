@@ -40,7 +40,7 @@ def _port(compiled: CompiledAssembly, ref: str) -> PortSpec:
     return port
 
 
-def _drive_sign(normal, port: PortSpec) -> float:
+def _drive_sign(normal, port: PortSpec, validate: bool = True) -> float:
     """How a contact along ``normal`` drives the port's outward normal."""
     from .pose import port_group_normal
 
@@ -48,7 +48,7 @@ def _drive_sign(normal, port: PortSpec) -> float:
     alignment = sum(
         float(a) * float(b) for a, b in zip(normal, face_normal)
     )
-    if abs(abs(alignment) - 1.0) > NORMAL_TOLERANCE:
+    if validate and abs(abs(alignment) - 1.0) > NORMAL_TOLERANCE:
         raise AssemblySpecError(
             f"Contact on port {port.id!r} is not normal to its face: "
             f"contact {tuple(normal)} against face {face_normal}"
@@ -72,7 +72,7 @@ def contact_row(compiled: CompiledAssembly,
 
 
 def drive_row(compiled: CompiledAssembly, record: ContactRecord,
-              ref: str) -> tuple[int, float]:
+              ref: str, validate_normal: bool = True) -> tuple[int, float]:
     """One face of a contact: its bank row and its signed drive.
 
     A contact presses the ported body (``port_b``) and its reaction presses
@@ -80,17 +80,26 @@ def drive_row(compiled: CompiledAssembly, record: ContactRecord,
     normal gives and the reaction face takes the opposite one. Both faces
     then add up to the relative drive a contact inside one assembly applies.
     """
-    if record.normal is None:
-        raise AssemblySpecError(f"Contact on {ref!r} states no direction")
-    row = compiled.port_rows.get(ref)
-    if row is None:
-        raise AssemblySpecError(f"Unknown assembly contact port {ref!r}")
-    sign = _drive_sign(record.normal, _port(compiled, ref))
+    _require_direction(record, ref)
+    row = _drive_row_ref(compiled, ref)
+    sign = _drive_sign(record.normal, _port(compiled, ref), validate_normal)
     return row, sign if ref == record.port_b else -sign
 
 
-def pair_rows(compiled: CompiledAssembly,
-              record: ContactRecord) -> tuple[tuple[int, float], ...]:
+def _require_direction(record, ref: str) -> None:
+    if record.normal is None:
+        raise AssemblySpecError(f"Contact on {ref!r} states no direction")
+
+
+def _drive_row_ref(compiled: CompiledAssembly, ref: str) -> int:
+    row = compiled.port_rows.get(ref)
+    if row is None:
+        raise AssemblySpecError(f"Unknown assembly contact port {ref!r}")
+    return row
+
+
+def pair_rows(compiled: CompiledAssembly, record: ContactRecord,
+              validate_normal: bool = True) -> tuple[tuple[int, float], ...]:
     """The two drives an internal contact applies to one assembly.
 
     The pair is the reaction of the two rows: the ported face's drive plus
@@ -102,6 +111,6 @@ def pair_rows(compiled: CompiledAssembly,
             "An internal contact needs both of its ports"
         )
     return (
-        drive_row(compiled, record, record.port_a),
-        drive_row(compiled, record, record.port_b),
+        drive_row(compiled, record, record.port_a, validate_normal),
+        drive_row(compiled, record, record.port_b, validate_normal),
     )

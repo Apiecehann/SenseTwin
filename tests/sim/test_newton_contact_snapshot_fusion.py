@@ -42,7 +42,12 @@ def _state(position=(1.0, 2.0, 3.0), device="cpu", body_count=2):
     rows = [[*position, 0, 0, half, half]]
     rows += [[10 * body, 0, 0, 0, 0, 0, 1]
              for body in range(1, body_count)]
-    return SimpleNamespace(body_q=_array(rows, wp.transform, device))
+    qd = [[body + 1, 2, 3, 0.1, 0.2, 0.3]
+          for body in range(body_count)]
+    return SimpleNamespace(
+        body_q=_array(rows, wp.transform, device),
+        body_qd=_array(qd, wp.spatial_vector, device),
+    )
 
 
 def _model(device="cpu"):
@@ -218,7 +223,7 @@ def test_non_finite_contact_preserves_sample_index(device_case):
     assert recorder.sample_index == 0
 
 
-def test_capture_uses_one_launch_without_sequence_kernel(monkeypatch):
+def test_capture_uses_expected_launches_without_sequence_kernel(monkeypatch):
     assert not hasattr(kernels, "advance_capture_sequence")
     calls = []
     original = wp.launch
@@ -227,7 +232,10 @@ def test_capture_uses_one_launch_without_sequence_kernel(monkeypatch):
     recorder, manager = _recorder("cpu")
     recorder.capture(_contacts(device=recorder.device),
                      _state(device=recorder.device), 0.002)
-    assert calls == ["capture_latest_contacts"]
+    assert calls == [
+        "capture_latest_contacts", "begin_pair_capture",
+        "accumulate_pair_rows", "finish_pair_capture",
+    ]
     assert _read(recorder, manager).capture_sequence == 1
 
 
@@ -236,7 +244,7 @@ def test_public_batch_schema_is_unchanged():
     assert names == (
         "sample_index", "capture_sequence", "time_s", "duration_s", "contacts",
         "contact_body_poses", "event_body_poses", "shape_labels", "body_labels",
-        "shape_body", "shape_world", "body_world")
+        "shape_body", "shape_world", "body_world", "pair_summaries")
 
 
 @pytest.mark.skipif(not wp.get_cuda_devices(), reason="CUDA device required")

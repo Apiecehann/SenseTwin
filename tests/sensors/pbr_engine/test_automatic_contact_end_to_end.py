@@ -138,7 +138,7 @@ def _artifact(tmp_path, cfg, batches):
     artifact = load_automatic_contacts(path)
     assert all(isinstance(batch, AutomaticContactBatch)
                for batch in artifact.batches)
-    assert artifact.manifest["schema_version"] == 1
+    assert artifact.manifest["schema_version"] == 2
     assert artifact.manifest["time_semantics"]["batch_time"] == "control_end"
     assert not artifact.manifest["missing"]["capture_gaps"]
     return artifact

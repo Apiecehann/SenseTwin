@@ -31,6 +31,11 @@ class AutomaticContactCfg:
     capture_radius_m: float = 0.01
     preload_window_s: float = 0.02
     world_frame: dict | None = None
+    summary_capacity: int = 4096
+    impact_closing_speed_m_s: float = 0.05
+    impact_normal_impulse_ns: float = 0.01
+    macro_separation_s: float = 0.02
+    friction_slip_epsilon_m_s: float = 0.0
 
     def runtime_policy(self):
         """Build the validated runtime policy only when capture is enabled."""
@@ -48,6 +53,10 @@ class AutomaticContactCfg:
             capture_radius_m=self.capture_radius_m,
             preload_window_s=self.preload_window_s,
             group_frame=frame,
+            impact_closing_speed_m_s=self.impact_closing_speed_m_s,
+            impact_normal_impulse_ns=self.impact_normal_impulse_ns,
+            macro_separation_s=self.macro_separation_s,
+            friction_slip_epsilon_m_s=self.friction_slip_epsilon_m_s,
         )
 
     def __post_init__(self) -> None:
@@ -58,10 +67,16 @@ class AutomaticContactCfg:
         _radii(self.external_radii_m)
         _external_coverage(self)
         _external_overlap(self)
+        _summary_capacity(self.summary_capacity)
         if set(self.body_to_member) != set(self.body_members.values()):
             raise ValueError(
                 "body_to_member must cover exactly the acoustic members")
         self.body_to_member = _transform_records(self.body_to_member)
+
+
+def _summary_capacity(value: int) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValueError("summary_capacity must be a finite positive integer")
 
 
 def _mapping_labels(values: dict[str, str], name: str) -> None:

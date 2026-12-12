@@ -1,0 +1,120 @@
+"""Summary-aware legacy hold, support and preload integration regressions."""
+from __future__ import annotations
+
+from dataclasses import replace
+
+import pytest
+
+from sensetwin.sensors.audio.automatic_contact_timeline import (
+    derive_automatic_contact_timeline,
+)
+from tests.sensors.audio.automatic_contact_fixtures import (
+    DT, batch, objects, policy, registry,
+)
+from tests.sensors.audio.test_automatic_contact_io import _summary
+
+
+def _capture(index, *summaries, duration=DT):
+    item = batch(index, time_s=(index + 1) * duration, duration=duration)
+    item.contacts = ()
+    item.pair_summaries = tuple(summaries)
+    return item
+
+
+def _derive(captures, events=(), *, settings=None, reg=None):
+    return derive_automatic_contact_timeline(
+        objects(), captures, reg or registry(), events, settings or policy())
+
+
+def _measured_summary(**changes):
+    values = dict(normal_impulse_ns=0.2, substep_count=4,
+                  first_midpoint_world_m=(0.0, 0.0, 0.0),
+                  occupied_substeps=4, first_occupied_substep=0,
+                  last_occupied_substep=3, longest_absent_substeps=0)
+    values.update(changes)
+    return _summary(**values)
+
+
+def test_summary_only_hold_uses_impulse_duration_and_provenance():
+    captures = tuple(_capture(index, _measured_summary())
+                     for index in range(3))
+    settings = policy(preload_window_s=2 * DT)
+    timeline = _derive(captures, (3 * DT,), settings=settings)
+    assert len(timeline.spans) == 1
+    assert timeline.spans[0].mean_force_n == pytest.approx(20.0)
+    window = timeline.preload_windows[0]
+    load = window.preloads[0]
+    assert load.impulse_ns == pytest.approx((0.0, 0.0, 0.4))
+    assert load.normal_force_n == pytest.approx(20.0)
+    assert load.source == "newton_pair_summary"
+
+
+def test_shape_pairs_aggregate_normal_impulse_by_canonical_port_pair():
+    base = registry()
+    reg = replace(base, shape_members={**base.shape_members, 4: "A"})
+    captures = []
+    for index in range(3):
+        item = _capture(index, _measured_summary(normal_impulse_ns=0.1),
+                        _measured_summary(shape0=1, shape1=4,
+                                          normal_impulse_ns=0.2,
+                                          first_normal_a_to_b=(0.0, 0.0, -1.0)))
+        item.shape_labels = (*item.shape_labels, "A2.shape")
+        item.shape_body = {**item.shape_body, 4: 10}
+        item.shape_world = {**item.shape_world, 4: 0}
+        captures.append(item)
+    timeline = _derive(captures, (3 * DT,), settings=policy(
+        preload_window_s=2 * DT), reg=reg)
+    assert timeline.spans[0].mean_force_n == pytest.approx(30.0)
+    assert timeline.preload_windows[0].preloads[0].impulse_ns[2] == (
+        pytest.approx(0.6))
+
+
+def test_sparse_substep_dropout_does_not_release_after_empty_raw_batch():
+    dt = 1.0 / 30.0
+    summary = _measured_summary(
+        normal_impulse_ns=0.2, substep_count=2, occupied_substeps=1,
+        first_occupied_substep=0, last_occupied_substep=0,
+        longest_absent_substeps=1)
+    captures = tuple(_capture(index, summary, duration=dt)
+                     for index in range(3))
+    assert all(not item.contacts for item in captures)
+    timeline = _derive(captures, settings=policy(
+        min_duration_s=dt, macro_separation_s=0.02))
+    assert len(timeline.spans) == 1
+    assert timeline.spans[0].end_s == pytest.approx(3 * dt)
+
+
+def test_longest_substep_absence_releases_at_macro_separation():
+    summary = _measured_summary(
+        normal_impulse_ns=0.3, substep_count=4, occupied_substeps=1,
+        first_occupied_substep=0, last_occupied_substep=0,
+        longest_absent_substeps=3)
+    captures = tuple(_capture(index, summary, duration=0.04)
+                     for index in range(3))
+    timeline = _derive(captures, settings=policy(
+        min_duration_s=0.01, macro_separation_s=0.02))
+    assert len(timeline.spans) == 1
+    assert timeline.spans[0].end_s == pytest.approx(2 * 0.04)
+
+
+def test_summary_only_support_preload_uses_measured_impulse():
+    summary = _measured_summary(shape0=0, shape1=2)
+    captures = tuple(_capture(index, summary) for index in range(3))
+    timeline = _derive(captures, (3 * DT,), settings=policy(
+        preload_window_s=2 * DT), reg=registry(external=True))
+    assert len(timeline.spans) == 1
+    assert timeline.spans[0].kind == "support"
+    load = timeline.preload_windows[0].supports[0]
+    assert load.impulse_ns == pytest.approx((0.0, 0.0, -0.4))
+    assert load.normal_force_n == pytest.approx(20.0)
+    assert load.source == "newton_pair_summary"
+
+
+def test_summary_window_still_rejects_a_capture_gap():
+    captures = [_capture(0, _measured_summary()),
+                _capture(1, _measured_summary()),
+                _capture(3, _measured_summary())]
+    timeline = _derive(captures, (4 * DT,), settings=policy(
+        min_duration_s=DT, preload_window_s=2 * DT))
+    assert timeline.diagnostics.rejected_events == (4 * DT,)
+    assert not timeline.preload_windows

@@ -184,4 +184,5 @@ def _with_rigid_body(spec: ElementSpec, component: ComponentModel, mat,
 
     rigid_mass = spec.rigid_mass_kg or mass
     return with_rigid_body(component, spec, spec.dims_m, rigid_mass,
-                           math.sqrt(mat.loss_factor_eta))
+                           math.sqrt(mat.loss_factor_eta),
+                           vector_traction=spec.vector_traction)

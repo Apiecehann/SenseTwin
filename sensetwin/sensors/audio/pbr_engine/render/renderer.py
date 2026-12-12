@@ -14,6 +14,7 @@ from ..material.preset.library import PBRAcousticLibrary
 from .assembly import AssemblyMixin
 from .container_contact import ContainerContactMixin
 from .fluid.mixin import FluidMixin
+from .friction import FrictionMixin
 from .geometry import GeometryMixin
 from .granular import GranularMixin
 from .group import GroupRenderMixin
@@ -30,6 +31,7 @@ class PBRPhysicalRenderer(
     SlideMixin,
     JointMixin,
     GroupRenderMixin,
+    FrictionMixin,
     SoftMixin,
     FluidMixin,
     GranularMixin,
@@ -65,12 +67,24 @@ class PBRPhysicalRenderer(
         if obs.verified_non_contact:
             return np.zeros(n, dtype=np.float32), {
                 "active": False, "mechanism": obs.mechanism_kind}
-        fn = _mechanism_dispatch(self).get(obs.mechanism_kind)
+        fn = _friction_function(self, obs)
         if fn is None:
-            raise ValueError(
-                f"Unsupported mechanism_kind: {obs.mechanism_kind}")
+            fn = _mechanism_dispatch(self).get(obs.mechanism_kind)
+        _require_function(fn, obs)
         _validate_track_channels(self, obs, n, fn)
         return fn(obs)
+
+
+def _friction_function(renderer, obs):
+    if getattr(obs, "friction_sources", ()):
+        return renderer._render_friction_impact
+    return None
+
+
+def _require_function(fn, obs) -> None:
+    if fn is None:
+        raise ValueError(
+            f"Unsupported mechanism_kind: {obs.mechanism_kind}")
 
 
 def _worldsonus_root(explicit):
@@ -131,6 +145,7 @@ def _bind_impact_exports(sdt_so) -> None:
                      arr, C.c_int, C.c_int]
     fn_q.restype = C.c_int
     _bind_additive_export(sdt_so, arr, dptr)
+    _bind_continuous_export(sdt_so, arr, dptr)
     _bind_listener_export(sdt_so, arr, dptr)
 
 
@@ -141,6 +156,17 @@ def _bind_additive_export(sdt_so, arr, dptr) -> None:
     fn.argtypes = [
         arr, C.c_int, dptr, dptr, dptr, C.c_int, arr,
         arr, C.c_int, arr, C.c_double, arr, arr, C.c_int, C.c_int,
+    ]
+    fn.restype = C.c_int
+
+
+def _bind_continuous_export(sdt_so, arr, dptr) -> None:
+    fn = getattr(sdt_so, "sdt_pbr_render_principled_bank_from_tracks", None)
+    if fn is None:
+        return
+    fn.argtypes = [
+        arr, C.c_int, dptr, dptr, dptr, C.c_int, arr,
+        C.c_double, arr, C.c_int,
     ]
     fn.restype = C.c_int
 

@@ -92,6 +92,12 @@ flowchart TD
 - The single-tap measurement boundary normalizes signed PCM by its integer full scale, maps unsigned 8-bit PCM from its silent midpoint, and leaves floating-point amplitudes unchanged. The measurement schema therefore compares like with like across WAV dtypes, including SciPy's left-justified 24-bit PCM representation.
 - `ModalBank.with_damping_load` is the single RT60/loss re-derivation for a parallel damping load.
 
+## Bilateral continuous traction
+
+Continuous friction sources compile into segmented contact plans rather than center-anchored statistical slides. A segment freezes the sustained-contact modal graph and its measured preload; control-step poses transform vector traction and radiation geometry until a port or group-state change starts another segment. A vector contact port maps physical three-axis force to generalized force through the same reciprocal `B f` / `B.T q` relation used by graph junctions. Two ends in one group receive the difference of their port projections; ends in different groups receive opposite signed drives.
+
+Opt-in `vector_traction` elements retain normal, two in-plane and rotational coordinates as required by their face geometry. `VectorPortMap` stores three physical force channels, and `CompiledAssembly.port_vectors` / `port_vector_frames` expose the assembled mass-normalized projection \(\Phi^TB\). Tangential contact stiffness and damping are paired, finite, dissipative linearizations of measured slipping contact; they do not assert no-slip. Tangential traction reaches bending and edge motion only through coordinates and boundary couplings present in the compiled graph. A graph without the required tangential capability is rejected; a normal pickup is never reused as a fictitious tangential channel. The resulting modes already encode propagation along the graph's edges, so the runtime bank needs no explicit edge dimension. This is a reduced rigid-shear and lever-arm model, not a general membrane or shell model.
+
 ## Incoming and outgoing connections
 
 Incoming: render compiles plans from an observation, including measured preload evidence required for sustained-contact groups and declared by core; render's assembly entry compiles an authored spec, and extraction completes event kinematics through `strike.py`. Outgoing: core, material.

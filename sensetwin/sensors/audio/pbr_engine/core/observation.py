@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 
 from .acoustic_frame import AcousticFrame
 from .contact_record import ContactRecord
+from .friction_source import ContinuousFrictionSource, validate_friction_sources
 
 
 @dataclass(frozen=True)
@@ -121,21 +122,33 @@ class CausalSceneObservation:
     soft_submode: str = "fabric_rub"  # "fabric_rub", "fabric_drape", ...
     joint_submode: str = "hinge"  # "hinge", "wood_drawer", ...
     # Sample-rate (48 kHz) causal continuous streams
-    load_n_48k: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.float64))
-    travel_speed_48k: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.float64))
-    slip_speed_48k: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.float64))
-    angular_speed_48k: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.float64))
-    power_w_48k: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.float64))
-    aux_power_w_48k: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.float64))
-    grain_rate_hz_48k: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.float64))
-    flow_mod_48k: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.float64))
-    bubble_rate_48k: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.float64))
-    fill_fraction_48k: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.float64))
+    load_n_48k: np.ndarray = field(
+        default_factory=lambda: np.zeros(0, dtype=np.float64))
+    travel_speed_48k: np.ndarray = field(
+        default_factory=lambda: np.zeros(0, dtype=np.float64))
+    slip_speed_48k: np.ndarray = field(
+        default_factory=lambda: np.zeros(0, dtype=np.float64))
+    angular_speed_48k: np.ndarray = field(
+        default_factory=lambda: np.zeros(0, dtype=np.float64))
+    power_w_48k: np.ndarray = field(
+        default_factory=lambda: np.zeros(0, dtype=np.float64))
+    aux_power_w_48k: np.ndarray = field(
+        default_factory=lambda: np.zeros(0, dtype=np.float64))
+    grain_rate_hz_48k: np.ndarray = field(
+        default_factory=lambda: np.zeros(0, dtype=np.float64))
+    flow_mod_48k: np.ndarray = field(
+        default_factory=lambda: np.zeros(0, dtype=np.float64))
+    bubble_rate_48k: np.ndarray = field(
+        default_factory=lambda: np.zeros(0, dtype=np.float64))
+    fill_fraction_48k: np.ndarray = field(
+        default_factory=lambda: np.zeros(0, dtype=np.float64))
     vessel_cup_mix: float = 0.0
-    submerged_mask_48k: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=bool))
+    submerged_mask_48k: np.ndarray = field(
+        default_factory=lambda: np.zeros(0, dtype=bool))
     # Discrete causal events
     events: list[DiscreteStrikeEvent] = field(default_factory=list)
-    droplet_events: list[tuple[float, float, float]] = field(default_factory=list)
+    droplet_events: list[tuple[float, float, float]] = field(
+        default_factory=list)
     provenance_note: str = ""
     specimen_dims_m: tuple[float, float, float] | None = None
     support_dims_m: tuple[float, float, float] | None = None
@@ -197,7 +210,8 @@ class CausalSceneObservation:
     seam_panel_materials: tuple[str, ...] = ()
     seam_panel_mu: tuple[float, ...] = ()
     seam_panel_kd: tuple[float | None, ...] = ()
-    seam_state_48k: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.int8))
+    seam_state_48k: np.ndarray = field(
+        default_factory=lambda: np.zeros(0, dtype=np.int8))
     thread_pitch_m: float = 0.
     spring_stiffness_n_m: float | None = None
     spring_damping_ns_m: float | None = None
@@ -224,3 +238,8 @@ class CausalSceneObservation:
     microphone_frames: tuple[object, ...] = ()
     # Optional world-to-group transform; absence preserves identity behavior.
     acoustic_frame: AcousticFrame | None = None
+    # Independent pair sources; absence preserves all legacy scalar channels.
+    friction_sources: tuple[ContinuousFrictionSource, ...] = ()
+
+    def __post_init__(self) -> None:
+        validate_friction_sources(self.friction_sources)

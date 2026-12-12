@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from .graph.model import ComponentModel
+from .graph.model import ComponentModel, VectorPortMap
 from .graph.spec import ElementSpec
 
 _IDENTITY = np.eye(3)
@@ -105,7 +105,23 @@ def pose_component(spec: ElementSpec, component: ComponentModel
     aperture = _posed_aperture(spec, component, rotation, translation)
     faces = tuple(_posed_face(face, rotation, translation)
                   for face in component.faces)
-    return replace(component, aperture=aperture, faces=faces)
+    vectors = _posed_vectors(component, rotation)
+    return replace(component, aperture=aperture, faces=faces,
+                   vector_port_maps=vectors)
+
+
+def _posed_vectors(component: ComponentModel, rotation: np.ndarray) -> dict:
+    """Rotate tangential columns while retaining modal normal reciprocity."""
+    return {
+        port_id: _posed_vector(mapping, rotation)
+        for port_id, mapping in component.vector_port_maps.items()
+    }
+
+
+def _posed_vector(mapping, rotation: np.ndarray) -> VectorPortMap:
+    columns = mapping.columns @ rotation.T
+    columns[:, 0] = mapping.columns[:, 0]
+    return VectorPortMap(columns, rotation @ mapping.frame)
 
 
 def _posed_aperture(spec, component, rotation, translation):
@@ -180,13 +196,13 @@ def _require_live(aperture) -> None:
     from .graph.drive_calibration import GroupedAperture
     from .graph.element_wall import WallAperture
     from .graph.frame3d_aperture import FrameAperture
-    from .graph.plate_rigid import _Coordinates
+    from .graph.plate_rigid import _Coordinates, _SilentAperture
     from .radiation import (
         CircularPlateAperture, PlateAperture, SurfaceAperture,
     )
 
     live = (PlateAperture, CircularPlateAperture, SurfaceAperture,
-            WallAperture, FrameAperture)
+            WallAperture, FrameAperture, _SilentAperture)
     cases = (
         (live, _allow),
         (BoundaryAperture, _require_boundary),

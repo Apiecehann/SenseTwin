@@ -136,6 +136,66 @@ def test_save_delegates_to_lazy_automatic_contact_io(monkeypatch):
     assert recorder.closed
 
 
+def test_runtime_drains_pair_summaries_once_per_control_time():
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class Batch:
+        shape_labels: tuple = ("a", "b", "ground")
+        body_labels: tuple = ("body_a", "body_b")
+        time_s: float = 0.02
+        pair_summaries: tuple = ()
+
+    row = SimpleNamespace(
+        world=0, shape0=0, shape1=1, substep_count=2,
+        occupied_substeps=1, first_occupied_substep=1,
+        last_occupied_substep=1, longest_absent_substeps=1,
+        normal_impulse_ns=0.2, tangential_impulse_ns=(0.1, 0.0, 0.0),
+        friction_work_j=0.01, slip_distance_m=0.02,
+        first_closing_speed_m_s=0.1, first_midpoint_world_m=(0, 0, 0),
+        first_normal_a_to_b=(0, 0, -1),
+    )
+
+    class SummaryRecorder(FakeRecorder):
+        def __init__(self):
+            super().__init__([Batch()])
+            self.summary_reads = []
+
+        def read_acoustic_summary(self, time_s):
+            self.summary_reads.append(time_s)
+            return SimpleNamespace(
+                summaries=(row,), overflowed=False)
+
+    recorder = SummaryRecorder()
+    runtime = AutomaticContactRuntime(_cfg(), recorder)
+    first = runtime.capture(object(), 0.02, 0.02)
+    second = runtime.capture(object(), 0.02, 0.02)
+    assert second is first
+    assert recorder.summary_reads == [0.02]
+    assert first.pair_summaries[0].friction_work_j == 0.01
+
+
+def test_runtime_refuses_overflowed_pair_summary():
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class Batch:
+        shape_labels: tuple = ("a", "b", "ground")
+        body_labels: tuple = ("body_a", "body_b")
+        time_s: float = 0.02
+        pair_summaries: tuple = ()
+
+    class OverflowRecorder(FakeRecorder):
+        def read_acoustic_summary(self, time_s):
+            return SimpleNamespace(summaries=(), overflowed=True)
+
+    runtime = AutomaticContactRuntime(
+        _cfg(), OverflowRecorder([Batch()]))
+    with pytest.raises(RuntimeError, match="capacity exceeded"):
+        runtime.capture(object(), 0.02, 0.02)
+    assert runtime.batches == ()
+
+
 def test_sensors_default_disables_automatic_contacts():
     assert SensorsCfg().automatic_contacts is None
 

@@ -34,7 +34,8 @@ class PressureBudgetMixin:
         """Limit cumulative squared pressure to credited work per sample."""
         pressure, credit = _budget_arrays(pressure, credit)
         if active_listener.get() is not None:
-            return PressureBudgetMixin._budget_pressure_scaled(pressure, credit)
+            return PressureBudgetMixin._budget_pressure_scaled(
+                pressure, credit)
         return _budget_pressure_legacy(pressure, credit)
 
     @staticmethod
@@ -57,11 +58,13 @@ class PressureBudgetMixin:
     @staticmethod
     def _contact_credit(obs):
         """The pressure squared this microphone channel may carry."""
+        if getattr(obs, "friction_sources", ()):
+            from .friction import friction_credit
+            return _event_credit(obs, friction_credit(obs))
         credit = _power_channel(obs)*FULL_FIELD_POWER_SCALE
-        if active_listener.get() is None:
-            return _legacy_event_credit(obs, credit)
-        credit *= listener_distance_scale(obs.n_samples)
-        return _listener_event_credit(obs, credit)
+        if active_listener.get() is not None:
+            credit *= listener_distance_scale(obs.n_samples)
+        return _event_credit(obs, credit)
 
     def _finalize_listener_pcm(self, pcm, obs):
         """Budget a rendered channel using its own energy and geometry."""
@@ -112,6 +115,12 @@ def _budget_pressure_legacy(pressure, credit):
             np.sqrt(np.maximum(0., cost-excess)), pressure), pressure)
 
 
+def _event_credit(obs, credit):
+    if active_listener.get() is None:
+        return _legacy_event_credit(obs, credit)
+    return _listener_event_credit(obs, credit)
+
+
 def _legacy_event_credit(obs, credit):
     for event in obs.events:
         at = round(event.time_s*SR)
@@ -150,12 +159,19 @@ def _power_channel(obs):
 
 def _credited_work(obs) -> float:
     """Continuous and discrete input work in joules, without PCM factors."""
+    events = _event_work(obs)
+    if getattr(obs, "friction_sources", ()):
+        from .friction import friction_credited_work
+        return friction_credited_work(obs) + events
     power = float(np.sum(_power_channel(obs))) / SR
-    events = sum(
+    return float(power + events)
+
+
+def _event_work(obs) -> float:
+    return float(sum(
         event.energy_j for event in obs.events
         if 0 <= round(event.time_s*SR) < obs.n_samples
-    )
-    return float(power + events)
+    ))
 
 
 def _budget_metadata(obs, pcm) -> dict:

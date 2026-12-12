@@ -1,6 +1,7 @@
 """CPU capture history for the automatic-contact producer."""
 from __future__ import annotations
 
+from dataclasses import is_dataclass, replace
 from typing import TYPE_CHECKING
 
 from .automatic_contact_registry import ContactIdentityRegistry
@@ -27,9 +28,16 @@ class AutomaticContactRuntime:
         if self.batches and self.batches[-1].time_s == time_s:
             return self.batches[-1]
         batch = self.recorder.read(manager, time_s, duration_s)
+        batch = self._with_pair_summaries(batch, time_s)
         self._resolve(batch)
         self.batches = (*self.batches, batch)
         return batch
+
+    def _with_pair_summaries(self, batch, time_s):
+        drain = getattr(self.recorder, "read_acoustic_summary", None)
+        if drain is None:
+            return batch
+        return _summary_batch(batch, drain(time_s))
 
     def _resolve(self, batch) -> None:
         labels = (batch.shape_labels, batch.body_labels)
@@ -69,6 +77,23 @@ class AutomaticContactRuntime:
     def close(self) -> None:
         """Release recorder callbacks and device resources."""
         self.recorder.close()
+
+
+def _summary_batch(batch, summary):
+    if summary.overflowed:
+        raise RuntimeError("acoustic pair summary capacity exceeded")
+    if not is_dataclass(batch):
+        raise TypeError("automatic capture needs a dataclass batch")
+    return replace(batch, pair_summaries=_audio_summaries(summary.summaries))
+
+
+def _audio_summaries(rows):
+    from .automatic_contact_model import PairAcousticSummary
+
+    names = tuple(PairAcousticSummary.__dataclass_fields__)
+    return tuple(PairAcousticSummary(**{
+        name: getattr(row, name) for name in names
+    }) for row in rows)
 
 
 def _transforms(records: dict[str, dict]) -> dict[str, object]:

@@ -234,12 +234,20 @@ def _curvature(port) -> float:
 
 
 def _contact_kind(face_a, face_b) -> str:
-    if face_a.kind != "ring" and face_b.kind != "ring":
+    other = _ring_other(face_a, face_b)
+    if other is None:
         return "contact"
-    other = face_b if face_a.kind == "ring" else face_a
     if other.kind not in {"point", "area"}:
         raise GroupObjectError("A ring needs one point or area face")
     return "ring_contact"
+
+
+def _ring_other(face_a, face_b):
+    if face_a.kind == "ring":
+        return face_b
+    if face_b.kind == "ring":
+        return face_a
+    return None
 
 
 def _line_series(face_a, face_b) -> float | None:
@@ -274,6 +282,8 @@ def _junction(index: int, entry) -> JunctionSpec:
         return JunctionSpec(
             f"contact{index}", entry.kind, (entry.port_a, entry.port_b),
             contact_profile=ContactProfile(entry.load_n, entry.radius_m),
+            tangential_stiffness_n_m=entry.tangential_stiffness_n_m,
+            tangential_damping_ns_m=entry.tangential_damping_ns_m,
         )
     return JunctionSpec(
         f"contact{index}", "line_contact", (entry.port_a, entry.port_b),

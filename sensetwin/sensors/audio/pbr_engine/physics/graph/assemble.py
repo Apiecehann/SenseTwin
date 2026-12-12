@@ -21,6 +21,7 @@ from .model import ComponentModel
 from .radiation_model import assembly_radiation_source
 from .reduce import keep_in_band, nullspace, solve_modes
 from .spec import AssemblySpec, split_port_ref
+from .traction import assembled_vector_pickups, freeze_traction_arrays
 
 _MASS_ONLY_REFERENCE_HZ = 100.0
 
@@ -53,11 +54,19 @@ class CompiledAssembly:
     mode_inertia: tuple[ModalInertia, ...] | None = None
     radiation_source: RadiationSource | None = field(
         default=None, compare=False, repr=False)
+    # Full port references to assembled modes-by-3 matrices and their frames.
+    port_vectors: Mapping[str, np.ndarray] = field(default_factory=dict)
+    port_vector_frames: Mapping[str, np.ndarray] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(
             self, "port_rows", MappingProxyType(dict(self.port_rows))
         )
+        vectors, frames = freeze_traction_arrays(
+            self.port_vectors, self.port_vector_frames)
+        object.__setattr__(self, "port_vectors", MappingProxyType(vectors))
+        object.__setattr__(
+            self, "port_vector_frames", MappingProxyType(frames))
 
 
 def _offsets(components: list[ComponentModel]) -> dict[str, int]:
@@ -266,6 +275,8 @@ def _compile(spec: AssemblySpec) -> CompiledAssembly:
     eta = eta_struct + r_eff / (2.0 * PI * frequencies)
     rt60 = np.log(1000.0) / (PI * frequencies * eta)
     pickups = _pickups(spec, components, offsets, vectors)
+    port_vectors, port_vector_frames = assembled_vector_pickups(
+        components, offsets, vectors)
     dominant = _dominant(components, offsets, vectors)
     labels = _labels(dominant)
     faces = _mode_faces(dominant)
@@ -282,4 +293,6 @@ def _compile(spec: AssemblySpec) -> CompiledAssembly:
     diagnostics = _diagnostics(spec, reduction, modes, int(np.sum(keep)),
                                frequencies)
     return CompiledAssembly(bank, port_rows, diagnostics, spec, material,
-                            faces, inertia, radiation_source=source)
+                            faces, inertia, radiation_source=source,
+                            port_vectors=port_vectors,
+                            port_vector_frames=port_vector_frames)

@@ -1,0 +1,57 @@
+"""Discrete group impacts sharing a bilateral friction render budget."""
+from __future__ import annotations
+
+
+def prepare_friction_impacts(renderer, obs) -> tuple:
+    """Prepare existing events without finalizing their pressure."""
+    if not obs.events:
+        return ()
+    measured = _measured_impacts(renderer, obs)
+    if measured is not None:
+        return measured
+    return _authored_impacts(renderer, obs)
+
+
+def _authored_impacts(renderer, obs):
+    from .group_prepared import prepare_group_source
+
+    prepared = prepare_group_source(renderer, obs)
+    intervals = getattr(prepared, "intervals", None)
+    if intervals is not None:
+        return tuple(intervals)
+    return (prepared.prepared,)
+
+
+def _measured_impacts(renderer, obs):
+    if (not getattr(obs, "group_auto_measured", False)
+            or not getattr(obs, "group_object_frames", ())):
+        return None
+    if any(event.contact is None for event in obs.events):
+        return None
+    from ..physics.group.contact_law import compile_group_contact_law
+    from .friction_plan import standalone_impact_plan
+    from .group_prepared import prepare_group_render
+
+    return tuple(_prepare_measured_impact(
+        renderer, obs, event, index, compile_group_contact_law,
+        standalone_impact_plan, prepare_group_render)
+        for index, event in enumerate(obs.events))
+
+
+def _prepare_measured_impact(renderer, obs, event, index, compile_law,
+                             standalone_plan, prepare_render):
+    plan = standalone_plan(obs, event)
+    impact = compile_law(plan, (event,), contact_kd=obs.contact_kd)
+    return prepare_render(renderer, plan, impact, obs.n_samples,
+                          seed=obs.seed + index, direct=True)
+
+
+def render_friction_impacts(renderer, impacts, n_samples: int):
+    """Sum complete-clip event pressure before the shared finalizer."""
+    import numpy as np
+
+    audio = np.zeros(n_samples, dtype=np.float64)
+    for item in impacts:
+        pressure, _meta = item.render_raw(renderer)
+        audio += pressure
+    return audio

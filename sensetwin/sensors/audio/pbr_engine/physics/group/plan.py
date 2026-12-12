@@ -31,6 +31,7 @@ from .external import compile_supports
 from .model import Group, GroupContact, GroupObjectError
 from .routing import RoutedStrike, route_strikes, strike_record
 from .statics import AppliedLoad, BodyLoad, ContactPoint, solve_statics
+from .tangential import contact_tangential
 
 
 @dataclass(frozen=True)
@@ -50,13 +51,15 @@ class CompiledGroupPlan:
     events: tuple[ContactRecord, ...]
     routed: tuple[RoutedStrike, ...]
     diagnostics: GroupDiagnostics
+    validate_geometry: bool = True
 
 
 def compile_group_plan(objects, holds=(), events=(), loads=(), *,
                        friction=0.0,
                        validate_geometry: bool = True,
                        preloads=(), supports=(), support_preloads=(),
-                       auto_measured=False) -> CompiledGroupPlan:
+                       auto_measured=False,
+                       tangential_contact=()) -> CompiledGroupPlan:
     """Compile one interval's contact sets and route its strikes.
 
     Authored contacts validate their geometry by default. Telemetry callers
@@ -67,7 +70,7 @@ def compile_group_plan(objects, holds=(), events=(), loads=(), *,
     applied = _applied_loads(members, loads)
     built = tuple(
         _group(part, applied, friction, validate_geometry, preloads,
-               supports, support_preloads, auto_measured)
+               supports, support_preloads, auto_measured, tangential_contact)
         for part in parts
     )
     compiled = {
@@ -76,7 +79,7 @@ def compile_group_plan(objects, holds=(), events=(), loads=(), *,
     }
     index = _object_groups(parts)
     records = tuple(strike_record(event) for event in events)
-    routed = route_strikes(records, index, compiled)
+    routed = route_strikes(records, index, compiled, validate_geometry)
     pickups = _pickups(compiled, routed, len(records))
     return CompiledGroupPlan(
         tuple(CompiledGroup(group, compiled[group.id], pickups[group.id])
@@ -84,11 +87,13 @@ def compile_group_plan(objects, holds=(), events=(), loads=(), *,
         records,
         routed,
         group_diagnostics(built, parts, len(records), auto_measured),
+        validate_geometry,
     )
 
 
 def _group(part, applied, friction: float, validate_geometry: bool,
-           preloads, support_records, support_preloads, auto: bool) -> Group:
+           preloads, support_records, support_preloads, auto: bool,
+           tangential_contact) -> Group:
     pairs = contacts(part, validate_geometry=validate_geometry)
     weights = _free_body(part)
     loads = tuple(
@@ -101,17 +106,17 @@ def _group(part, applied, friction: float, validate_geometry: bool,
     loads += _support_loads(support_rows)
     if not auto:
         return _authored_group(part, pairs, weights, loads, friction,
-                               preloads, supports)
+                               preloads, supports, tangential_contact)
     measured = _measured_for(part, preloads)
     evidence = coherent_window(measured + support_rows, math.inf)
     solution = auto_solution(
         _points(pairs), evidence[:len(measured)], weights, authored,
         support_rows, any(_grounded(member) for member in part.members),
-        friction,
+        friction, validate_positions=validate_geometry,
     )
     return Group(
-        part.id, part.members, _contacts(pairs, solution), loads,
-        solution.slip, solution, supports,
+        part.id, part.members, _contacts(pairs, solution, tangential_contact),
+        loads, solution.slip, solution, supports,
     )
 
 
@@ -129,7 +134,7 @@ def _support_loads(rows):
 
 
 def _authored_group(part, pairs, weights, loads, friction,
-                    preloads, supports) -> Group:
+                    preloads, supports, tangential_contact) -> Group:
     if not pairs:
         return Group(part.id, part.members, (), loads, supports=supports)
     measured = _measured_for(part, preloads)
@@ -138,8 +143,8 @@ def _authored_group(part, pairs, weights, loads, friction,
         measured=measured,
     )
     return Group(
-        part.id, part.members, _contacts(pairs, solution), loads,
-        solution.slip, solution, supports,
+        part.id, part.members, _contacts(pairs, solution, tangential_contact),
+        loads, solution.slip, solution, supports,
     )
 
 
@@ -170,8 +175,8 @@ def _free_body(part) -> tuple:
 
 
 def _grounded(member) -> bool:
-    return any(junction.kind in _GROUND_PATHS
-               for junction in member.spec.junctions)
+    return member.is_static or any(junction.kind in _GROUND_PATHS
+                                   for junction in member.spec.junctions)
 
 
 def _points(pairs) -> tuple[ContactPoint, ...]:
@@ -181,17 +186,19 @@ def _points(pairs) -> tuple[ContactPoint, ...]:
     )
 
 
-def _contacts(pairs, solution) -> tuple[GroupContact, ...]:
+def _contacts(pairs, solution, tangential_contact) -> tuple[GroupContact, ...]:
     found: list[GroupContact] = []
     for pair, carried in zip(pairs, solution.contacts):
         if not carried.supporting:
             raise GroupObjectError(
                 f"Contact {pair.port_a!r} cannot carry the group's load"
             )
+        stiffness, damping = contact_tangential(
+            tangential_contact, pair.port_a, pair.port_b)
         found.append(GroupContact(
             pair.port_a, pair.port_b, carried.point.position_m,
             carried.load_n, pair.radius_m,
-            pair.line_stiffness_n_m2, pair.kind,
+            pair.line_stiffness_n_m2, pair.kind, stiffness, damping,
         ))
     return tuple(found)
 

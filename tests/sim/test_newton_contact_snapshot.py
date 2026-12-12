@@ -19,7 +19,9 @@ def _array(values, dtype):
 def _state(position0=(1.0, 2.0, 3.0)):
     half = math.sqrt(0.5)
     rows = [[*position0, 0, 0, half, half], [10, 0, 0, 0, 0, 0, 1]]
-    return SimpleNamespace(body_q=_array(rows, wp.transform))
+    qd = [[1, 2, 3, 0.1, 0.2, 0.3], [4, 5, 6, 0.4, 0.5, 0.6]]
+    return SimpleNamespace(body_q=_array(rows, wp.transform),
+                           body_qd=_array(qd, wp.spatial_vector))
 def _model(shape_body=(0, 1), shape_world=(0, 0)):
     return SimpleNamespace(
         device="cpu", body_count=2,

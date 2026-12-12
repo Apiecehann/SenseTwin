@@ -1,0 +1,88 @@
+"""Compile one bilateral friction source as an isolated two-member graph."""
+from __future__ import annotations
+
+import numpy as np
+
+from ..core.contact_force import MeasuredContactPreload
+from ..core.contact_record import ContactRecord
+from ..physics.group.plan import compile_group_plan
+from .friction_contact import hold_active, source_tangential_contact
+
+
+def standalone_friction_plan(obs, source, objects):
+    """Freeze the source pair with its own measured normal-load evidence."""
+    members = tuple(item for item in objects
+                    if item.id in (source.member_a, source.member_b))
+    hold = _source_hold(obs, source)
+    duration = max(source.end_s - source.start_s, 1.0 / 30.0)
+    load = max(float(np.max(source.normal_load_n)), 1.0e-9)
+    normal = hold.normal if hold is not None else source.normal[0]
+    impulse = tuple(value * load * duration for value in normal)
+    preload = MeasuredContactPreload(
+        source.port_a, source.port_b, tuple(source.position_world_m[0]),
+        tuple(normal), impulse, (0.0, 0.0, 0.0), duration,
+        source.start_s, source.start_s + duration,
+        source="automatic_friction",
+    )
+    return compile_group_plan(
+        members, (hold,), loads=(), friction=obs.contact_mu,
+        preloads=(preload,), supports=(), support_preloads=(),
+        auto_measured=True, validate_geometry=False,
+        tangential_contact=source_tangential_contact(obs, source),
+    )
+
+
+def standalone_impact_plan(obs, event):
+    """Freeze one measured impact at its recorded event-time member poses."""
+    objects = _event_objects(obs, event.time_s)
+    hold = _impact_hold(event)
+    return compile_group_plan(
+        objects, (hold,), events=(event.contact,), loads=(),
+        friction=obs.contact_mu, preloads=(_impact_preload(event, hold),),
+        supports=(),
+        support_preloads=(), auto_measured=True, validate_geometry=False,
+    )
+
+
+def _impact_hold(event):
+    contact = event.contact
+    duration = max(contact.duration_s or event.tau_c_s or 1.0 / 30.0,
+                   1.0e-12)
+    force = contact.peak_force_n or contact.impulse_ns / duration
+    return ContactRecord.sustained(
+        event.time_s, duration, force, port_a=contact.port_a,
+        port_b=contact.port_b, normal=contact.normal, source="automatic")
+
+
+def _impact_preload(event, hold):
+    interval = hold.intervals[0]
+    impulse = tuple(value * interval.force_n * interval.duration_s
+                    for value in hold.normal)
+    return MeasuredContactPreload(
+        hold.port_a, hold.port_b, event.position_m or (0.0, 0.0, 0.0),
+        hold.normal, impulse, (0.0, 0.0, 0.0), interval.duration_s,
+        event.time_s, event.time_s + interval.duration_s,
+        source="automatic_friction")
+
+
+def _event_objects(obs, time_s):
+    matches = tuple(frame.objects for frame in obs.group_object_frames
+                    if abs(frame.time_s - time_s) <= 1.0e-9)
+    if len(matches) != 1:
+        raise ValueError(
+            "Measured impact needs exactly one event-time group frame")
+    return matches[0]
+
+
+def _source_hold(obs, source):
+    pair = {source.port_a, source.port_b}
+    for hold in obs.group_holds:
+        ports = {hold.port_a, hold.port_b}
+        if ports == pair and hold_active(hold, source.start_s):
+            return hold
+    return ContactRecord.sustained(
+        source.start_s, max(source.end_s - source.start_s, 1.0 / 30.0),
+        max(float(np.max(source.normal_load_n)), 1.0e-9),
+        port_a=source.port_a, port_b=source.port_b,
+        normal=tuple(source.normal[0]), source="automatic_friction",
+    )

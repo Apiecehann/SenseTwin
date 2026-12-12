@@ -259,6 +259,7 @@ def test_native_abi_surface_is_complete():
         "sdt_pbr_render_fluid_stir",
         "sdt_pbr_render_lugre_friction",
         "sdt_pbr_render_principled_bank_from_pulses",
+        "sdt_pbr_render_principled_bank_from_tracks",
         "sdt_pbr_render_principled_impacts",
         "sdt_pbr_render_principled_impacts_quad",
         "sdt_pbr_render_principled_impacts_quad_listener",

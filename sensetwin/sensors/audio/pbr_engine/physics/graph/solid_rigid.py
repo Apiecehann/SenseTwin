@@ -16,7 +16,12 @@ import numpy as np
 
 from ..faces import ON_AXIS, Face, aperture as face_aperture, piston, tilt
 from .inertia import mass_inertia
-from .model import ComponentModel
+from .model import ComponentModel, VectorPortMap
+from .traction import (
+    channel_frame,
+    oriented_normal_column,
+    rigid_traction_columns,
+)
 from .plate_rigid import _Coordinates, _band_hint
 
 RIGID_LABELS = ("block_heave", "block_tilt_x", "block_tilt_y")
@@ -28,6 +33,11 @@ def tilt_mass_kg(mass: float, dims, axis: int) -> float:
     """The rock's generalized mass about one horizontal centroid axis."""
     span = dims[axis]
     return mass * (1.0 + (dims[2] / span) ** 2) / TILT_SHARE
+
+
+def twist_mass_kg(mass: float, dims) -> float:
+    """The rigid yaw inertia about the block's local z centroid axis."""
+    return mass * float(np.dot(dims[:2], dims[:2])) / 12.0
 
 
 def _port_head(port, dims, mass: float) -> np.ndarray:
@@ -70,37 +80,86 @@ def _port_map(port, base: ComponentModel, dims, mass: float):
     return np.vstack((head, np.zeros_like(bulk) if port.footing else bulk))
 
 
+def _vector_maps(spec, maps, base, dims, mass):
+    """Six-DOF physical vector maps and their oriented scalar normals."""
+    inertias = (tilt_mass_kg(mass, dims, 0), tilt_mass_kg(mass, dims, 1))
+    twist = twist_mass_kg(mass, dims)
+    out, normals = {}, {}
+    for port in spec.ports:
+        columns = np.zeros((next(iter(maps.values())).shape[0], 3))
+        columns[:6] = rigid_traction_columns(
+            port, dims, mass, inertias, twist)
+        columns[6:, 0] = oriented_normal_column(
+            port, base.port_maps[port.id][:, 0], include_bulk=not port.footing)
+        out[port.id] = VectorPortMap(
+            columns, channel_frame(port.normal, port.direction))
+        normal = maps[port.id].copy()
+        normal[:, 0] = columns[:, 0]
+        normals[port.id] = normal
+    return normals, out
+
+
+def _rigid_labels(extra: int) -> tuple[str, ...]:
+    return RIGID_LABELS + (("block_tx", "block_ty", "block_twist")
+                           if extra else ())
+
+
+def _rigid_inertia(dims, mass: float, extra: int) -> tuple:
+    tilts = (mass_inertia(tilt_mass_kg(mass, dims, 0)),
+             mass_inertia(tilt_mass_kg(mass, dims, 1)))
+    if not extra:
+        return (mass_inertia(mass),) + tilts
+    twist = mass_inertia(twist_mass_kg(mass, dims))
+    return ((mass_inertia(mass),) + tilts
+            + (mass_inertia(mass), mass_inertia(mass), twist))
+
+
+def _opt_in_maps(spec, maps, base, dims, mass, enabled: bool):
+    if not enabled:
+        return maps, {}
+    return _vector_maps(spec, maps, base, dims, mass)
+
+
 def with_rigid_body(base: ComponentModel, spec, dims, mass: float,
-                    joint_eta: float) -> ComponentModel:
-    """Prepend a solid's three rigid-body coordinates to its component."""
+                    joint_eta: float, vector_traction: bool = False
+                    ) -> ComponentModel:
+    """Prepend normal rigidity and opted-in in-plane rigid coordinates."""
+    from .plate_rigid import _Coordinates, _SilentAperture, _band_hint
+
     count = base.M.shape[0]
-    maps = {
-        port.id: _port_map(port, base, dims, mass)
-        for port in spec.ports
-    }
-    stiffness = np.zeros((count + 3, count + 3))
-    stiffness[3:, 3:] = base.K
+    extra = 3 if vector_traction else 0
+    rigid_count = 3 + extra
+    maps = {}
+    for port in spec.ports:
+        head = _port_map(port, base, dims, mass)
+        zeros = np.zeros((extra, base.port_maps[port.id].shape[1]))
+        maps[port.id] = np.vstack((head, zeros))
+    stiffness = np.zeros((count + rigid_count, count + rigid_count))
+    stiffness[3 + extra:, 3 + extra:] = base.K
+    labels = _rigid_labels(extra)
+    inertia = _rigid_inertia(dims, mass, extra)
+    maps, vector_maps = _opt_in_maps(
+        spec, maps, base, dims, mass, vector_traction)
     return ComponentModel(
         element_id=base.element_id,
         kind=base.kind,
-        M=np.eye(count + 3),
+        M=np.eye(count + rigid_count),
         K=stiffness,
-        damping_eta=np.r_[np.full(3, max(joint_eta, _MIN_ETA)),
+        damping_eta=np.r_[np.full(rigid_count, max(joint_eta, _MIN_ETA)),
                           base.damping_eta],
         port_maps=maps,
-        radiation_resistance=np.r_[np.zeros(3), base.radiation_resistance],
-        labels=RIGID_LABELS + base.labels,
+        radiation_resistance=np.r_[
+            np.zeros(rigid_count), base.radiation_resistance],
+        labels=labels + base.labels,
         material=base.material,
         total_mass_kg=base.total_mass_kg,
         aperture=_Coordinates(
-            _rigid_apertures(dims, mass, _band_hint(base)),
+            _rigid_apertures(dims, mass, _band_hint(base))
+            + [_SilentAperture()] * extra,
             base.aperture,
         ),
-        faces=_rigid_faces(dims) + tuple(base.faces),
+        faces=_rigid_faces(dims) + (None,) * extra + tuple(base.faces),
         wavenumbers=(),
-        modal_inertia=(
-            mass_inertia(mass),
-            mass_inertia(tilt_mass_kg(mass, dims, 0)),
-            mass_inertia(tilt_mass_kg(mass, dims, 1)),
-        ) + tuple(base.modal_inertia),
+        modal_inertia=inertia + tuple(base.modal_inertia),
+        vector_port_maps=vector_maps,
     )

@@ -78,6 +78,9 @@ class ElementSpec:
     face_normal: tuple[float, float, float] = (0.0, 0.0, 1.0)
     environment: str = ""
     rigid_body: bool = False
+    # Explicit physical normal/tangent traction channels on rigid plates and
+    # blocks. Legacy scalar port maps and all default scenes stay unchanged.
+    vector_traction: bool = False
     rigid_mass_kg: float | None = None
     resting: bool = False
     support_material: str = ""
@@ -120,6 +123,10 @@ class JunctionSpec:
     inertance_kg_m4: float | None = None
     line_stiffness_n_m2: float | None = None
     line_damping_ns_m2: float | None = None
+    # Finite, dissipative linearization of a slipping tangential contact.
+    # Both are authored from measured preload/slip; this is not a no-slip row.
+    tangential_stiffness_n_m: float | None = None
+    tangential_damping_ns_m: float | None = None
     fluid_damping_pa_s_m3: float | None = None
 
 

@@ -32,7 +32,7 @@ from .element_plate import (
     _ring_points,
 )
 from .inertia import mass_inertia
-from .model import ComponentModel
+from .model import ComponentModel, VectorPortMap
 from .spec import AssemblySpecError, ElementSpec, PortSpec
 
 
@@ -108,6 +108,15 @@ def _maps(component: ComponentModel, spec: ElementSpec, geom,
             ]),
         ))
         for port in spec.ports
+    }
+
+
+def _extended_vector_maps(component: ComponentModel, count: int) -> dict:
+    """Keep physical vector channels aligned with appended boundary DOFs."""
+    return {
+        port_id: VectorPortMap(
+            np.vstack((mapping.columns, np.zeros((count, 3)))), mapping.frame)
+        for port_id, mapping in component.vector_port_maps.items()
     }
 
 
@@ -204,4 +213,5 @@ def with_boundary_coordinates(spec: ElementSpec, component: ComponentModel,
             component.modal_inertia,
             tuple(mass_inertia(value) for value in np.diag(modes.mass)),
         ),
+        vector_port_maps=_extended_vector_maps(component, count),
     )

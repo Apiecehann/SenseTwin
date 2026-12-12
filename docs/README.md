@@ -17,16 +17,20 @@ Simulation supplies control-step solved-contact snapshots and separately sampled
 
 ```mermaid
 flowchart LR
-    SIM["Simulation<br/>contact snapshots + poses"] --> RT["Audio runtime<br/>capture history + artifact"]
+    SIM["Simulation<br/>latest contacts + poses"] --> RT["Audio runtime<br/>capture history + artifact"]
+    SUB["Simulation<br/>per-pair substep summaries"] --> RT
     RT --> AUDIO["Audio<br/>offline automatic-contact producer"]
     AUDIO --> CORE["Acoustic core<br/>contact · preload · coordinate contracts"]
+    AUDIO -->|"pairwise continuous friction sources"| CORE
     AUDIO -->|"manifest world → group frame"| CORE
-    CORE --> PHYS["Acoustic physics<br/>group geometry + contact groups"]
-    PHYS --> RENDER["Acoustic render<br/>shared budget · gain · finite · clip"]
+    CORE --> PHYS["Acoustic physics<br/>group geometry + bilateral vector traction"]
+    PHYS --> RENDER["Acoustic render<br/>pose-aware radiation · shared budget · finite · clip"]
     AUDIO --> ENV["Environments<br/>observations + diagnostics"]
 ```
 
 The [automatic contact model](sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model-approved-planned) owns mapping, lifecycle, manual precedence, preload integrity, event-time poses and unsupported-scope rules. Its observation carries the artifact policy's rigid world-to-group frame: microphones, event positions and registered anchors remain world-space, while group objects, ports and apertures are group-space. The render entry creates a group-space event view once, and the listener boundary transforms microphone poses independently; source and anchor APIs then stay in group coordinates without a second transform. An absent frame is identity; the [core contract](sensors/audio/pbr_engine/core/README.md) owns the transform and the [contact-group contract](sensors/audio/pbr_engine/physics/contact_groups.md#coordinate-frames) owns its evaluation boundary. Sustained-contact groups require complete measured preload evidence; analytic statics and load redistribution are removed, while telemetry without sustained-contact evidence stays on the two-body path. Per-contact Coulomb diagnostics are independent of grounded equilibrium evaluation, and grounded groups mark residuals unevaluated rather than balanced.
+
+Schema v2 adds optional device-accumulated pair summaries for each canonical pair and control step. The offline automatic-contact producer classifies impacts and contact lifecycle, joins the measured pair to acoustic ports and materials, and suppresses jitter only when attribution to one sustained pair is unique. Artifacts without pair summaries, including schema v1, retain the legacy hold/preload path. Pairwise friction emits one source per `(source_id, segment_id)`: a stable `source_id` follows the pair across recontacts, while `segment_id` identifies a producer segment. Each segment freezes a vector-traction group graph and measured preload, applies equal-and-opposite force to both acoustic members, rotates measured traction into that graph's first-pose frame, and uses explicit member pose tracks to update radiation as the bodies move. Continuous friction work and discrete impact energy are each counted once in the shared final pressure budget. See [contact groups](sensors/audio/pbr_engine/physics/contact_groups.md#pairwise-continuous-friction) and [render physics](sensors/audio/pbr_engine/render/physics.md#continuous-bilateral-friction).
 
 The [physics](sensors/audio/pbr_engine/physics/README.md) and [render](sensors/audio/pbr_engine/render/README.md) contracts now specify the approved corrections: one free-field \(\rho_0\omega/(4\pi)\) gain, coherent far-field solid-angle radiation damping, exact loaded acceleration, coordinate/SI-unit modal inertia, an independent one-metre source-domain budget reference, and one full-space pressure-budget finalizer for every public group/assembly/timeline path. [Regression](sensors/audio/pbr_engine/regression.md) separates current contracts from pending code corrections and baseline work; the correction documentation does not itself claim new test results or a new golden version. The [GPU automatic-contact runtime acceptance](sensors/audio/pbr_engine/regression.md#gpu-automatic-contact-runtime-acceptance) now records a real RTX 5070 acquisition-to-render run. The real 562 Hz load-removal measurement remains pending.
 

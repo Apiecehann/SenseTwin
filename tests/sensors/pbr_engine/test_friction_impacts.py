@@ -1,0 +1,54 @@
+"""Discrete impacts remain present beside bilateral friction sources."""
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import numpy as np
+
+from sensetwin.sensors.audio.pbr_engine.render.friction_impacts import (
+    prepare_friction_impacts,
+    render_friction_impacts,
+)
+from sensetwin.sensors.audio.pbr_engine.render.friction_prepared import (
+    PreparedFrictionRender,
+)
+
+
+def test_prepare_returns_no_impacts_for_empty_events():
+    assert prepare_friction_impacts(object(), SimpleNamespace(events=())) == ()
+
+
+def test_prepare_uses_raw_group_intervals():
+    interval = object()
+    prepared = SimpleNamespace(intervals=(interval,))
+    import sensetwin.sensors.audio.pbr_engine.render.group_prepared as group
+
+    original = group.prepare_group_source
+    try:
+        group.prepare_group_source = lambda *_args: prepared
+        result = prepare_friction_impacts(
+            object(), SimpleNamespace(events=(object(),)))
+    finally:
+        group.prepare_group_source = original
+    assert result == (interval,)
+
+
+def test_raw_render_sums_impacts_before_finalization():
+    class Impact:
+        def render_raw(self, _renderer):
+            return np.array([0.25, -0.5]), {}
+
+    audio = render_friction_impacts(object(), (Impact(), Impact()), 2)
+    np.testing.assert_allclose(audio, [0.5, -1.0])
+
+
+def test_friction_render_raw_adds_discrete_impact_pressure():
+    class Impact:
+        def render_raw(self, _renderer):
+            return np.ones(2), {}
+
+    prepared = PreparedFrictionRender((), 2, {"friction_direct": False},
+                                      (Impact(),))
+    audio, meta = prepared.render_raw(object(), False)
+    np.testing.assert_allclose(audio, [1.0, 1.0])
+    assert meta["friction_direct"] is False

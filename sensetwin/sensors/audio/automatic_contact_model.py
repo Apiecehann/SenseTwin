@@ -37,15 +37,135 @@ class AutomaticContactPolicy:
     capture_radius_m: float = 0.01
     preload_window_s: float = 0.02
     group_frame: GroupFrame | None = None
+    impact_closing_speed_m_s: float = 0.05
+    impact_normal_impulse_ns: float = 0.01
+    macro_separation_s: float = 0.02
+    friction_slip_epsilon_m_s: float = 0.0
 
     def __post_init__(self) -> None:
         for name in ("establish_force_n", "establish_speed_m_s",
                      "min_duration_s", "release_duration_s",
-                     "capture_radius_m", "preload_window_s"):
+                     "capture_radius_m", "preload_window_s",
+                     "impact_closing_speed_m_s",
+                     "impact_normal_impulse_ns", "macro_separation_s"):
             positive(getattr(self, name), name)
         nonnegative(self.release_force_n, "release_force_n")
+        nonnegative(self.friction_slip_epsilon_m_s,
+                    "friction_slip_epsilon_m_s")
         if self.release_force_n > self.establish_force_n:
             raise ValueError("release_force_n exceeds establish_force_n")
+
+
+@dataclass(frozen=True)
+class PairAcousticSummary:
+    """Measured substep evidence for one canonical unordered shape pair."""
+
+    world: int
+    shape0: int
+    shape1: int
+    substep_count: int
+    occupied_substeps: int
+    first_occupied_substep: int
+    last_occupied_substep: int
+    longest_absent_substeps: int
+    normal_impulse_ns: float
+    tangential_impulse_ns: Point
+    friction_work_j: float
+    slip_distance_m: float
+    first_closing_speed_m_s: float
+    first_midpoint_world_m: Point
+    first_normal_a_to_b: Point
+
+    def __post_init__(self) -> None:
+        _summary_identity(self)
+        _summary_clock(self)
+        _summary_measures(self)
+
+
+def _summary_identity(summary):
+    _summary_integers(summary, ("world", "shape0", "shape1"))
+    _summary_order(summary)
+
+
+def _summary_integers(summary, names):
+    for name in names:
+        _integer(getattr(summary, name), name)
+
+
+def _summary_order(summary):
+    if summary.world < 0:
+        raise ValueError("summary world must be nonnegative")
+    if summary.shape0 >= summary.shape1:
+        raise ValueError("summary shapes must be canonical and distinct")
+
+
+def _summary_clock(summary):
+    names = ("substep_count", "occupied_substeps",
+             "first_occupied_substep", "last_occupied_substep",
+             "longest_absent_substeps")
+    _summary_integers(summary, names)
+    _substep_bounds(summary)
+    if summary.occupied_substeps == 0:
+        _empty_occupancy(summary)
+        return
+    _occupied_occupancy(summary)
+    _absence_bound(summary)
+
+
+def _substep_bounds(summary):
+    count, occupied = summary.substep_count, summary.occupied_substeps
+    if count <= 0 or not 0 <= occupied <= count:
+        raise ValueError("summary substep occupancy is invalid")
+
+
+def _empty_occupancy(summary):
+    if (summary.first_occupied_substep != -1
+            or summary.last_occupied_substep != -1
+            or summary.longest_absent_substeps != summary.substep_count):
+        raise ValueError("empty summary occupancy is invalid")
+
+
+def _occupied_occupancy(summary):
+    first, last = (summary.first_occupied_substep,
+                   summary.last_occupied_substep)
+    if not 0 <= first <= last < summary.substep_count:
+        raise ValueError("summary occupied substep ordering is invalid")
+    if last > first and summary.occupied_substeps < 2:
+        raise ValueError("summary occupied substep count is invalid")
+
+
+def _absence_bound(summary):
+    first, last = (summary.first_occupied_substep,
+                   summary.last_occupied_substep)
+    leading, trailing = first, summary.substep_count - last - 1
+    internal = last - first + 1 - summary.occupied_substeps
+    minimum = max(leading, trailing, int(internal > 0))
+    maximum = max(leading, trailing, internal)
+    if not minimum <= summary.longest_absent_substeps <= maximum:
+        raise ValueError("summary absence bound is invalid")
+
+
+def _summary_measures(summary):
+    point(summary.tangential_impulse_ns, "summary tangential impulse")
+    point(summary.first_midpoint_world_m, "summary first midpoint")
+    point(summary.first_normal_a_to_b, "summary first normal")
+    _unit_vector(summary.first_normal_a_to_b)
+    nonnegative(summary.normal_impulse_ns, "summary normal impulse")
+    nonnegative(summary.friction_work_j, "summary friction work")
+    nonnegative(summary.slip_distance_m, "summary slip distance")
+    if not math.isfinite(summary.first_closing_speed_m_s):
+        raise ValueError("summary closing speed must be finite")
+
+
+def _unit_vector(value):
+    norm = math.sqrt(sum(item * item for item in value))
+    if abs(norm - 1.0) > 1.0e-6:
+        raise ValueError("summary normal must be unit length")
+
+
+def _integer(value, name):
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"summary {name} must be an integer")
 
 
 @dataclass(frozen=True)

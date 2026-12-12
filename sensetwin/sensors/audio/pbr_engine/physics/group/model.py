@@ -123,6 +123,8 @@ class GroupContact:
     radius_m: float | None
     line_stiffness_n_m2: float | None = None
     kind: str = "contact"
+    tangential_stiffness_n_m: float = 0.0
+    tangential_damping_ns_m: float = 0.0
 
     def __post_init__(self) -> None:
         _check_id(self.port_a)
@@ -133,6 +135,8 @@ class GroupContact:
             _check_positive(self.radius_m, "contact radius")
         elif self.radius_m is not None:
             _check_positive(self.radius_m, "contact radius")
+        validate_tangential(self.tangential_stiffness_n_m,
+                            self.tangential_damping_ns_m, "contact")
 
 
 @dataclass(frozen=True)
@@ -158,6 +162,16 @@ class Group:
         names = [member.id for member in self.members]
         if len(set(names)) != len(names):
             raise GroupObjectError("A group's members need unique ids")
+
+
+def validate_tangential(stiffness: float, damping: float, where: str) -> None:
+    """A slipping-contact tangent is either absent or finite and dissipative."""
+    values = (stiffness, damping)
+    if not all(isinstance(value, (int, float)) and math.isfinite(value)
+               and value >= 0.0 for value in values):
+        raise GroupObjectError(f"A {where} tangent must be finite/non-negative")
+    if bool(stiffness) != bool(damping):
+        raise GroupObjectError(f"A {where} tangent needs stiffness and damping")
 
 
 def _check_positive(value: float, where: str) -> None:
@@ -204,21 +218,29 @@ def _floats(values, where: str) -> tuple[float, ...]:
 
 def _check_rotation(rotation: Rotation) -> None:
     rows = _rows(rotation)
+    _check_orthonormal(rows)
+    if _determinant(rows) <= 0.0:
+        raise GroupObjectError("A pose rotation must not mirror the member")
+
+
+def _check_orthonormal(rows: tuple[Point, ...]) -> None:
     for first in range(3):
         for second in range(3):
             _check_pair(rows[first], rows[second], first == second)
-    if _determinant(rows) <= 0.0:
-        raise GroupObjectError("A pose rotation must not mirror the member")
 
 
 def _rows(rotation) -> tuple[Point, ...]:
     if len(rotation) != 3:
         raise GroupObjectError("A pose rotation needs three rows")
     rows = tuple(_floats(row, "pose rotation row") for row in rotation)
+    _check_row_lengths(rows)
+    return rows
+
+
+def _check_row_lengths(rows: tuple[Point, ...]) -> None:
     for row in rows:
         if len(row) != 3:
             raise GroupObjectError("A pose rotation row needs three numbers")
-    return rows
 
 
 def _check_pair(first: Point, second: Point, same: bool) -> None:

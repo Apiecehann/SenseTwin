@@ -71,8 +71,12 @@ def _group_observation(obs, frame):
     """Expose world event positions in group space exactly once."""
     if is_identity_frame(frame):
         return obs
+    from .friction_geometry import group_friction_sources
+
     grouped = copy.copy(obs)
     grouped.events = _group_events(obs.events, frame)
+    grouped.friction_sources = group_friction_sources(
+        getattr(obs, "friction_sources", ()), frame)
     return grouped
 
 
@@ -117,7 +121,8 @@ def register_source_position(source_position, time_s: float | None = None):
     listener = _active_listener.get()
     if listener is None:
         return
-    values = _registered_source_values(source_position, len(listener.positions))
+    values = _registered_source_values(
+        source_position, len(listener.positions))
     if time_s is not None and not math.isfinite(time_s):
         raise ValueError("source time must be finite")
     _registered_sources.set(_registered_sources.get() + ((values, time_s),))

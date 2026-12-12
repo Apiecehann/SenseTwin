@@ -14,6 +14,8 @@ Entry points provide command-line arguments, task or checkpoint selectors, simul
 
 Runtime returns process exit codes, run directories, episode metrics, terminal summaries, replay assets, and recording adapters supplied to `learning.recording`. The run directory remains the provenance boundary for resolved configuration, dependency state, policy identity, episodes, and recording manifests.
 
+When automatic contacts are enabled for the Sonic Collide acceptance scene, the control-step wave also captures acoustic member and microphone poses and writes `audio_observation.npz` plus `automatic_contacts.npz` before episode reset. These sidecars let the audio tier render offline without rerunning physics; scalar force diagnostics remain a separate recording product.
+
 Read [runner.md](runner.md) for the execution-engine split.
 
 Read [cli.md](cli.md) for the command-line surface: entry points, the flag groups that carry a design decision, the shared sensor flags, and the precedence between a flag and a recorded sensor block.

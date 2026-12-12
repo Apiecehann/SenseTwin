@@ -5,6 +5,7 @@
 // thread; see principled_exports.cpp for the C ABI built on top of it.
 #pragma once
 
+#include "continuous_bank.h"
 #include "pbr_common.h"
 
 namespace pbr {

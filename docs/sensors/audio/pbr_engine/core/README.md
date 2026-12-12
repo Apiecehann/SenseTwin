@@ -30,7 +30,9 @@ flowchart LR
 | `shapes.py` | Body shape and support-boundary vocabulary. |
 | `flow.py` | `StageFinished`, the signal a staged computation raises to return its result. |
 | `acoustic_frame.py` | `AcousticFrame`, the optional rigid world-to-group transform carried by the observation. |
-| `observation.py` | `CausalSceneObservation`, the boundary payload physics and render read: authored objects and their contact timeline, required measured evidence for sustained-contact groups, optional assembly spec, the coordinate frame of group geometry, `MicrophoneSpec`/`MicrophonePose`/`MicrophoneFrame`, and a provenance-only robot source slot. `DiscreteStrikeEvent` is one strike and the contact it caused; its measured-load, load-interval and port fields are views of that contact record. |
+| `observation.py` | `CausalSceneObservation`, the boundary payload physics and render read: authored objects and their contact timeline, required measured evidence for sustained-contact groups, optional assembly spec, the coordinate frame of group geometry, `MicrophoneSpec`/`MicrophonePose`/`MicrophoneFrame`, optional independent `ContinuousFrictionSource` records, and a provenance-only robot source slot. `DiscreteStrikeEvent` is one strike and the contact it caused; its measured-load, load-interval and port fields are views of that contact record. |
+| `friction_source.py` | Immutable pair-segment identity and measured friction-track validation. |
+| `friction_tracks.py` | Prefix-causal zero-order-hold resampling and immutable track handling. |
 | `contact_record.py` | One contact: its two ports, the direction it drives the ported body, its kind and its force history. |
 | `contact_force.py` | `MeasuredContactPreload`, the required static-load evidence for sustained-contact group compilation and equilibrium diagnostics. |
 | `contact_law.py` | Reduced modulus, curvature radius, Hertz duration and the Hunt-Crossley inversion used by extraction, granular scheduling and physics. |
@@ -54,6 +56,19 @@ flowchart LR
 - `StageFinished` carries a result out of a stage instead of returning early through every caller.
 - Contact-law primitives are shared so extraction does not need to import the physics plan compiler.
 - The calibration table path resolves from the engine root; the SHA-256 pin is part of the contract.
+
+## Continuous friction sources
+
+The observation may additionally carry independent `ContinuousFrictionSource` records. Each source names one acoustic contact pair, its causal sample-aligned contact geometry, measured normal load, tangential traction and power, slip and material identity. A stable `source_id` follows the canonical pair across recontacts; `segment_id` identifies the producer segment, including a change of acoustic port or compiled graph. Each `(source_id, segment_id)` identifies exactly one emitted source, so `source_id` alone is not unique. Positions and forces remain world-space evidence, while member and port identities address group-space acoustic geometry.
+
+```mermaid
+flowchart LR
+    SRC["continuous friction sources<br/>pair · ports · pose · traction · power"] --> OBS["CausalSceneObservation"]
+    OBS --> PHYS["physics<br/>bilateral vector-port drive"]
+    OBS --> REN["render<br/>pose-aware radiation · per-source budget"]
+```
+
+A stable `source_id` may span several recontact segments; each `(source_id, segment_id)` pair is unique. Tangential force acts on `member_b`/`port_b`, with the opposite reaction on `member_a`/`port_a`, matching the existing contact-record drive convention. Optional member pose tracks state their frame explicitly; automatic producers use group-frame acoustic member poses, while other callers may provide world poses. Core owns immutable track validation and prefix-causal zero-order-hold resampling. It does not classify contacts, join materials, compile graphs or choose material fallbacks. The legacy global continuous channels remain available for older observations; they are not a substitute for pair identity in automatic acoustic mode.
 
 ## Incoming and outgoing connections
 

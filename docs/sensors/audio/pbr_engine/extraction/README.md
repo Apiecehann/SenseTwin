@@ -27,7 +27,8 @@ flowchart TD
 | `dsp.py`, `debounce.py`, `contact_meter.py`, `channels.py`, `kinematics.py` | Causal resampling, debounce, contact-work metering, channel layout and joint kinematics. |
 | `evidence_paths.py`, `evidence_convention.py` | Evidence folder discovery and the file-name convention that assigns each authored file its role. |
 | `evidence_io.py`, `evidence_sha.py`, `evidence_index.py` | Tolerant document loading, the SHA-addressed corpus indices and the lookups that resolve a document. |
-| `materials.py`, `regex.py` | Contact-material merge and extraction-side regexes. |
+| `materials.py`, `regex.py` | Authored contact-material document merging and extraction-side regexes; automatic pair-summary material joining belongs to the automatic-contact producer. |
+| `branches/friction/` | Compatibility exports for core-owned friction resampling and validation only. |
 
 ## Contracts
 
@@ -36,6 +37,10 @@ flowchart TD
 - Extraction depends on evidence, material, core and the event-kinematics helper in physics; it never compiles a plan or imports render.
 - An evidence document is identified by declared identity (SHA or path), never by task or variant naming. Loading is tolerant: an unreadable or malformed document counts as absent, and each corpus is indexed once per directory.
 - A file earns its role from the naming convention, never from being the first near match: the exact variant slot beats a sibling variant that merely shares a prefix.
+
+## Continuous friction extraction
+
+The friction package only re-exports core's prefix-causal zero-order-hold resampling and immutable track-validation API. It does not classify contact lifecycle, convert pair summaries into sources, join materials, or invent missing position evidence; those automatic-production responsibilities belong to the offline automatic-contact producer. When measured ScrapeMaterials strips are absent, SI material priors provide the tangential stiffness and damping inputs, while measured force, load, slip and power tracks drive the rendered realization. Observations without pair sources keep the legacy scalar slide path.
 
 ## Incoming and outgoing connections
 

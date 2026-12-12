@@ -11,6 +11,7 @@ endif()
 # sources, because Python opens a single library and binds the impact export
 # and the two SDT exports from that one handle.
 set(PBR_KERNEL_SOURCES
+  continuous_bank.cpp
   principled_kernel.cpp
   contact_pulse.cpp
   modal_bank.cpp

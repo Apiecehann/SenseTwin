@@ -244,7 +244,8 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
             if physics is not None:
                 cfg.sim.physics = configure(physics)
             # Register before super(): model construction fires PHYSICS_READY.
-            recorder = LatestContactRecorder()
+            recorder = LatestContactRecorder(summary_capacity=getattr(
+                automatic_cfg, "summary_capacity", 4096))
             self._automatic_contact_recorder = recorder
         try:
             self.preflight = preflight_launch(
@@ -271,6 +272,12 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
         recorder.bind_ready()
         self._automatic_contact_runtime = AutomaticContactRuntime(cfg, recorder)
         self._automatic_contact_runtime.reset()
+
+    def step(self, *args, **kwargs):
+        """Drain solved contacts once after the upstream control step."""
+        result = super().step(*args, **kwargs)
+        self.capture_automatic_contacts()
+        return result
 
     def capture_automatic_contacts(
         self, time_s: float | None = None, duration_s: float | None = None,

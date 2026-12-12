@@ -38,30 +38,38 @@ def strike_record(event) -> ContactRecord:
     return record
 
 
-def route_strikes(events, group_of_object,
-                  compiled) -> tuple[RoutedStrike, ...]:
+def route_strikes(events, group_of_object, compiled,
+                  validate_geometry: bool = True) -> tuple[RoutedStrike, ...]:
     """Route every strike to the group that owns its port at its time."""
     try:
-        return _route_all(events, group_of_object, compiled)
+        return _route_all(events, group_of_object, compiled, validate_geometry)
     except AssemblySpecError as error:
         raise GroupObjectError(str(error)) from error
 
 
-def _route_all(events, group_of_object, compiled):
+def _route_all(events, group_of_object, compiled, validate_geometry):
     routed: list[RoutedStrike] = []
     for index, event in enumerate(events):
         record = strike_record(event)
         routed.extend(
-            _route(index, record, group_of_object, compiled)
+            _route(index, record, group_of_object, compiled, validate_geometry)
         )
     return tuple(routed)
 
 
 def _contact_of(event) -> ContactRecord:
     if isinstance(event, DiscreteStrikeEvent):
-        if event.contact is None:
-            raise GroupObjectError("A strike event states no contact")
-        return event.contact
+        return _event_contact(event)
+    return _record_contact(event)
+
+
+def _event_contact(event) -> ContactRecord:
+    if event.contact is None:
+        raise GroupObjectError("A strike event states no contact")
+    return event.contact
+
+
+def _record_contact(event) -> ContactRecord:
     if not isinstance(event, ContactRecord):
         raise GroupObjectError("A group routes contact records")
     return event
@@ -79,19 +87,20 @@ def _check_strike(record: ContactRecord) -> None:
 
 
 def _route(index: int, record: ContactRecord, group_of_object,
-           compiled) -> tuple[RoutedStrike, ...]:
+           compiled, validate_geometry) -> tuple[RoutedStrike, ...]:
     group_a = _group_of(group_of_object, record.port_a)
     group_b = _group_of(group_of_object, record.port_b)
     if group_a == group_b:
         return (RoutedStrike(index, group_a,
-                             pair_rows(compiled[group_a], record)),)
+                             pair_rows(compiled[group_a], record,
+                                       validate_geometry)),)
     return (
         RoutedStrike(index, group_a,
                      (drive_row(compiled[group_a], record,
-                                record.port_a),)),
+                                record.port_a, validate_geometry),)),
         RoutedStrike(index, group_b,
                      (drive_row(compiled[group_b], record,
-                                record.port_b),)),
+                                record.port_b, validate_geometry),)),
     )
 
 

@@ -15,6 +15,7 @@ from .spec import (
 )
 from .validate_common import is_positive
 from .validate_port import validate_port
+from .validate_vector import validate_vector_traction
 
 _DRIVE_KINDS = frozenset({"solid", "shell", "cap"})
 _THICKNESS_KINDS = frozenset(
@@ -288,6 +289,7 @@ def validate_element(element: ElementSpec) -> None:
     _validate_drive(element)
     validate_face(element)
     _validate_basis_owner(element)
+    validate_vector_traction(element)
     _validate_support(element)
     _validate_rim_orders(element)
     _validate_frame_boundary(element)

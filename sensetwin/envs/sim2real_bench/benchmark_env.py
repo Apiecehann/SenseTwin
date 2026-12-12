@@ -50,16 +50,44 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
         self.cfg = cfg
         automatic_cfg = getattr(cfg.sensors, "automatic_contacts", None)
         self._automatic_contact_runtime = None
-        if automatic_cfg is not None:
-            from sensetwin.sim.backends.newton_contact_snapshot import (
-                LatestContactRecorder,
-            )
-            from sensetwin.sensors.audio.automatic_contact_runtime import (
-                AutomaticContactRuntime,
-            )
+        recorder = self._configure_automatic_contacts(automatic_cfg)
+        try:
+            self._build(cfg)
+            self._start_automatic_contacts(automatic_cfg, recorder)
+        except Exception:
+            if recorder is not None:
+                recorder.close()
+            raise
 
-            recorder = LatestContactRecorder()
-            self._automatic_contact_recorder = recorder
+    def _configure_automatic_contacts(self, automatic_cfg):
+        if automatic_cfg is None:
+            return None
+        from sensetwin.sim.backends.newton_contact_force import configure
+        from sensetwin.sim.backends.newton_contact_snapshot import (
+            LatestContactRecorder,
+        )
+
+        physics = getattr(self.cfg.sim, "physics", None)
+        if physics is not None:
+            self.cfg.sim.physics = configure(physics)
+        # Register before build_benchmark_scene fires PHYSICS_READY.
+        recorder = LatestContactRecorder(summary_capacity=getattr(
+            automatic_cfg, "summary_capacity", 4096))
+        self._automatic_contact_recorder = recorder
+        return recorder
+
+    def _start_automatic_contacts(self, automatic_cfg, recorder) -> None:
+        if automatic_cfg is None:
+            return
+        from sensetwin.sensors.audio.automatic_contact_runtime import (
+            AutomaticContactRuntime,
+        )
+
+        recorder.bind_ready()
+        self._automatic_contact_runtime = AutomaticContactRuntime(
+            automatic_cfg, recorder)
+
+    def _build(self, cfg: Any) -> None:
         self.task = task_from_cfg(cfg)
         self.device = torch.device(cfg.sim.device)
         self.num_envs = int(cfg.scene.num_envs)
@@ -67,9 +95,7 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
             self.task,
             cfg,
         )
-        self.variant_id = int(
-            cfg.benchmark_variant_id
-        )
+        self.variant_id = int(cfg.benchmark_variant_id)
         self.pair_monitors = self._make_pair_monitors()
         self.visual_tactile = self._make_visual_tactile()
         self.pad_monitors = self._make_pad_monitors()
@@ -97,9 +123,6 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
             EpisodeState(*self._episode_state(index))
             for index in range(self.num_envs)
         ]
-        if automatic_cfg is not None:
-            self._automatic_contact_runtime = AutomaticContactRuntime(
-                automatic_cfg, recorder)
 
     @classmethod
     def from_task_id(cls, task_id: str, **kwargs: Any) -> "BenchmarkEnv":
@@ -113,18 +136,19 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
         tactile_type = self._tactile_type()
         if tactile_type == "none":
             return None
-        enabled = getattr(
-            self.cfg, "benchmark_tactile_enabled", None
-        )
-        if enabled is None:
-            enabled = self.task.modality in ("tactile", "omni")
-        if not enabled:
+        if not self._tactile_enabled():
             return None
         return VisuoTactileSensor(
             self.task.robot_mode,
             tactile_type=tactile_type,
             res=int(self.cfg.benchmark_tactile_res),
         )
+
+    def _tactile_enabled(self) -> bool:
+        enabled = getattr(self.cfg, "benchmark_tactile_enabled", None)
+        if enabled is not None:
+            return enabled
+        return self.task.modality in ("tactile", "omni")
 
     def _make_pair_monitors(self) -> dict[str, PairNormalForce]:
         monitors: dict[str, PairNormalForce] = {}

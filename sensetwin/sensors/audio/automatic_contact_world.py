@@ -20,7 +20,11 @@ def world_batch(batch, world):
         time_s=batch.time_s, duration_s=batch.duration_s,
         contacts=tuple(contact for contact in batch.contacts
                        if contact.world == world),
-        contact_body_poses=contact_poses, event_body_poses=event_poses)
+        contact_body_poses=contact_poses, event_body_poses=event_poses,
+        shape_body=getattr(batch, "shape_body", {}),
+        pair_summaries=tuple(
+            summary for summary in getattr(batch, "pair_summaries", ())
+            if summary.world == world))
 
 
 def _body_in_world(body_world, body_id, world):

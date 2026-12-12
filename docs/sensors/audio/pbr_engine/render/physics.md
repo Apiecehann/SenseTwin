@@ -55,14 +55,16 @@ The direct term is a property of the contact and its force history, not of the b
 
 ## Automatic-contact observations
 
-Render consumes the automatic producer's observation through the same group and event boundaries; it does not classify Newton contacts or reconstruct poses. Object-object holds and external-support evidence select sustained contact sets, coherent measured preloads select their static loads, and event-time sampled `GroupObject` frames place ports and radiating faces. A member pose sample comes from its event's control-step end state, separately from the pre-step pose association of solved contact evidence; render does not interpolate a continuous pose stream between events.
+Render consumes the automatic producer's observation through the same group and event boundaries; it does not classify Newton contacts or reconstruct poses. On the legacy hold/preload path, object-object holds and external-support evidence select sustained contact sets, coherent measured preloads select their static loads, and event-time sampled `GroupObject` frames place ports and radiating faces for interval-group compilation. The pairwise path instead compiles each measured impact as an isolated event-time graph and each friction producer segment as a frozen bilateral graph. A member pose sample comes from its event's control-step end state, separately from the pre-step pose association of solved contact evidence; render does not interpolate that event-frame sequence. Pairwise friction supplies explicit member pose tracks for its producer segment, which update radiation geometry while measured traction is rotated into the frozen graph's first-pose frame.
 
 ```mermaid
 flowchart LR
     AUTO["automatic producer<br/>holds · supports · preloads · event-time frames"] --> OBS["core observation"]
-    OBS --> GROUP["existing interval-group compilation"]
-    OBS --> EVENT["existing transient event path"]
+    OBS --> GROUP["legacy interval-group compilation"]
+    OBS --> EVENT["legacy transient event path"]
+    OBS --> PAIR["pairwise isolated impact and segment graphs"]
     GROUP --> MODAL["complete-clip modal sum"]
+    PAIR --> MODAL
     EVENT --> DIRECT["direct radiation once"]
     MODAL --> BUDGET["one pressure budget"]
     DIRECT --> BUDGET
@@ -85,7 +87,7 @@ flowchart LR
     DIRECT --> BUDGET["one pressure budget<br/>radiated ≤ input · finite float32 · |PCM| ≤ 1"]
 ```
 
-Only after this sum does the shared public group/assembly/timeline finalizer run. It forms credit from the assembled timeline, applies the full-space factor
+Only after this sum does the shared public group/assembly/timeline finalizer run. Continuous friction work and discrete impact energy are each counted once in its credit. It forms credit from the assembled timeline, applies the full-space factor
 
 \[
 \mathrm{credit}_i=\frac{Z_0}{4\pi}P_i+
@@ -95,6 +97,22 @@ Only after this sum does the shared public group/assembly/timeline finalizer run
 \]
 
 converts the independent one-metre reference pressure samples to joules with \(4\pi\sum p_{1m}^2/(Z_0f_s)\), applies `GLOBAL_MIC_GAIN`, converts to float32, rejects non-finite values and clips absolute normalized PCM to one. Listener channels are calculated directly at their microphone poses and finalized from their own energy and input credit; no reference waveform or coefficient is converted into listener audio. The group switch transfers no modal state between intervals; complete-clip summing is what keeps the old tail audible.
+
+## Continuous bilateral friction
+
+For pair source \(i\), the measured tangential impulse over one control interval gives the traction \(F_i=J_{t,i}/\Delta t\), and its dissipated work gives \(P_i=W_i/\Delta t\). Each observation source is one producer segment identified by `(source_id, segment_id)` and selects or compiles its own frozen graph. The two SI material priors, together with measured normal load and slip, set finite tangential stiffness and damping for that contact graph. Measured traction, load, slip and power tracks drive the realization; the priors do not replace those tracks with \(\mu Nv\).
+
+The traction is applied to both vector contact ports. Within one group the generalized drive is the difference of the two projections, \(B_aF_i-B_bF_i\); across groups each side receives its own opposite-signed projection. The modal equations remain
+
+\[
+\ddot q_m+2\gamma_m\dot q_m+\omega_m^2q_m=Q_{i,m}[n],
+\qquad
+Q_{i,m}[n]=\sum_p B_{p,m}\,F_{i,p}[n].
+\]
+
+The frozen segment graph's eigenmodes carry the response through its boundary and edge coordinates. Measured traction is rotated from each sample's member frame into the graph's first-pose frame before projection onto the frozen modes. Explicit member pose tracks update radiation geometry without recompiling the graph or reducing traction to a radiation-only effect. Pressure uses the same complex velocity/acceleration readout as other modal sources. Same-source structural branches are coherent; independent pair sources add expected power. A local direct-texture branch uses the moving contact point and \(1/r\), retarded compact propagation, but draws from the same source-work allocation.
+
+The source's credited work is \(\sum_n P_i[n]/f_s\), counted once across both bodies and all of its branches. Per-source listener geometry credit is summed before the shared finalizer; the bilateral response never creates a second energy allowance. When discrete impacts and continuous friction are both present, each impact's energy and each source's friction work are added once to the same final pressure budget.
 
 ## Rigid contact pulse
 

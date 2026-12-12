@@ -22,6 +22,20 @@ The automatic recorder owns a device-resident latest view and replaces it at eac
 
 On CUDA, the drain packs the count, sequence, both body-pose sets and all contact fields into one contiguous device staging buffer. A Torch-owned pinned host buffer receives one asynchronous device-to-host transfer, followed by one synchronization of that transfer's stream; typed views then construct the same immutable CPU tuples. The staging allocation remains alive through synchronization. Reset retains it for reuse; close and rebind synchronize before releasing it. Bind caches immutable CPU identity maps so draining does not copy them again. CPU and other non-CUDA devices retain the direct per-buffer drain. Packing, transfer and synchronization are rejected during Graph capture; the capture kernel remains the only recorded operation.
 
+## Acoustic pair-summary acquisition
+
+The audio tier additionally receives a compact per-control-step summary for each canonical unordered world/shape pair. Simulation accumulates occupancy, normal and tangential impulses, dissipated friction work, slip distance, first-occupied-substep closing speed, midpoint and normal, and longest absence from solved substeps. That first-contact geometry records the pair's first occupied substep: the midpoint is the mean of its endpoint points transformed to world space with that substep's pre-step body poses, and the normal is canonicalized to the pair's shape order. Occupancy counts pair-substeps rather than manifold rows, and its denominator includes zero-contact substeps. The accumulator preserves pre-step body poses and velocities because contact-point slip, work and first-contact geometry include rotation. Simulation acquires these summaries; the offline automatic-contact producer classifies their lifecycle and joins them to acoustic ports and materials.
+
+```mermaid
+flowchart LR
+    SUB["solved substep contacts<br/>pre-step poses + velocities"] --> ACC["device pair accumulator<br/>fixed capacity · atomics"]
+    ACC -->|"one control-step drain"| CPU["immutable CPU pair summaries"]
+    CPU --> ART["audio artifact v2"]
+    LATEST["legacy latest snapshot"] --> CPU
+```
+
+The summary table, fixed-capacity slots and staging buffers are allocated at construction or bind, not on every control step. Reset zeroes their contents while retaining those allocations and the identity bindings for reuse; close and rebind release and reconstruct them. Captured substeps perform device-only work; the single pinned transfer and its synchronization occur outside CUDA Graph. Summary draining has its own destructive interval contract and does not change the repeatable latest-snapshot read. Capacity overflow and invalid clocks fail explicitly. Missing capture intervals remain explicit artifact diagnostics and are handled offline: the producer rejects affected event/preload windows rather than interpolating across a gap. Environment ownership drains once at the completed control boundary, independently of whether an audio observation was requested, and composes with existing specialized solver managers.
+
 ## Incoming Connections
 
 Higher layers ask simulation to preflight a task config, install or verify a runtime, resolve an upstream backend symbol, declare their Warp-native source, apply process-wide physics settings, construct a Stage, provide a Newton/Warp/OVRTX behavior, or collect raw solver-substep contact forces. Installation requests are validated by the installer and capability checker. Physics requests identify a preset and required sampling margin.

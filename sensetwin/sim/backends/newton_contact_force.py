@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from importlib import import_module
 import math
 
 import warp as wp
@@ -11,7 +12,6 @@ from . import newton_contact_force_kernels as force_kernels
 from .newton_contact_force_kernels import record_contacts
 
 Point = tuple[float, float, float]
-
 
 @dataclass(frozen=True)
 class NewtonContactSample:
@@ -74,9 +74,11 @@ class ContactForceMeter:
         self.bind(manager.get_model(), manager._contacts.rigid_contact_max)
 
     def bind(self, model, contact_max: int):
+        if not isinstance(contact_max, int) or contact_max <= 0:
+            raise ValueError("contact_max must be a positive integer")
         self.device = model.device
         self._bind_identity(model)
-        self.capacity = _capacity(contact_max, self.history_substeps)
+        self.capacity = contact_max * self.history_substeps
         self._allocate()
         self.ready = True
         wp.load_module(module=force_kernels.__name__, device=self.device)
@@ -92,30 +94,29 @@ class ContactForceMeter:
     def _allocate(self):
         size = self.capacity
         self.cursor = wp.zeros(1, dtype=wp.int32, device=self.device)
-        self.sequence = wp.zeros(size, dtype=wp.int32, device=self.device)
-        self.time = wp.zeros(size, dtype=wp.float32, device=self.device)
-        self.dt = wp.zeros(size, dtype=wp.float32, device=self.device)
-        self.step = wp.full(size, -1, dtype=wp.int32, device=self.device)
-        self.world = wp.zeros(size, dtype=wp.int32, device=self.device)
-        self.shape0 = wp.full(size, -1, dtype=wp.int32, device=self.device)
-        self.shape1 = wp.full(size, -1, dtype=wp.int32, device=self.device)
-        self.body0 = wp.full(size, -1, dtype=wp.int32, device=self.device)
-        self.body1 = wp.full(size, -1, dtype=wp.int32, device=self.device)
-        self.point0 = wp.zeros(size, dtype=wp.vec3, device=self.device)
-        self.point1 = wp.zeros(size, dtype=wp.vec3, device=self.device)
-        self.midpoint = wp.zeros(size, dtype=wp.vec3, device=self.device)
-        self.com0 = wp.zeros(size, dtype=wp.vec3, device=self.device)
-        self.com1 = wp.zeros(size, dtype=wp.vec3, device=self.device)
-        self.normal = wp.zeros(size, dtype=wp.vec3, device=self.device)
-        self.force = wp.zeros(size, dtype=wp.vec3, device=self.device)
-        self.torque = wp.zeros(size, dtype=wp.vec3, device=self.device)
-        self.impulse = wp.zeros(size, dtype=wp.vec3, device=self.device)
-        self.torque_impulse = wp.zeros(size, dtype=wp.vec3, device=self.device)
+        buffers = {
+            "sequence": (wp.int32, 0), "time": (wp.float32, 0.0),
+            "dt": (wp.float32, 0.0), "step": (wp.int32, -1),
+            "world": (wp.int32, 0), "shape0": (wp.int32, -1),
+            "shape1": (wp.int32, -1), "body0": (wp.int32, -1),
+            "body1": (wp.int32, -1),
+        }
+        vectors = ("point0", "point1", "midpoint", "com0", "com1",
+                   "normal", "force", "torque", "impulse", "torque_impulse")
+        for name in vectors:
+            setattr(self, name, wp.zeros(size, dtype=wp.vec3,
+                                         device=self.device))
+        for name, (dtype, fill) in buffers.items():
+            setattr(self, name, wp.full(size, fill, dtype=dtype,
+                                        device=self.device))
         self.time_s = 0.0
         self.substep_count = 0
 
     def after(self, contacts, state, dt: float):
-        _checked_substep(dt, contacts)
+        if not math.isfinite(dt) or dt <= 0.0:
+            raise ValueError("contact force meter needs a positive substep")
+        if contacts is None or contacts.force is None:
+            raise RuntimeError("contact meter needs solved contact forces")
         self._launch(contacts, state, dt)
         self.time_s += dt
         self.substep_count += 1
@@ -125,43 +126,31 @@ class ContactForceMeter:
             record_contacts,
             dim=contacts.rigid_contact_max,
             inputs=[
-                contacts.rigid_contact_count,
-                contacts.rigid_contact_shape0,
-                contacts.rigid_contact_shape1,
-                contacts.rigid_contact_point0,
-                contacts.rigid_contact_point1,
-                contacts.rigid_contact_offset0,
-                contacts.rigid_contact_offset1,
-                contacts.rigid_contact_normal,
-                contacts.force,
-                self.shape_body,
-                self.shape_world,
-                state.body_q,
-                self.cursor,
-                self.capacity,
-                self.time_s,
-                dt,
-                self.substep_count,
+                contacts.rigid_contact_count, contacts.rigid_contact_shape0,
+                contacts.rigid_contact_shape1, contacts.rigid_contact_point0,
+                contacts.rigid_contact_point1, contacts.rigid_contact_offset0,
+                contacts.rigid_contact_offset1, contacts.rigid_contact_normal,
+                contacts.force, self.shape_body, self.shape_world, state.body_q,
+                self.cursor, self.capacity, self.time_s, dt, self.substep_count,
             ],
             outputs=self._outputs(),
             device=self.device,
         )
 
     def _outputs(self):
-        return [
-            self.sequence, self.time, self.dt, self.step, self.world,
-            self.shape0, self.shape1, self.body0, self.body1,
-            self.point0, self.point1, self.midpoint, self.com0, self.com1,
-            self.normal, self.force, self.torque, self.impulse,
-            self.torque_impulse,
-        ]
+        names = ("sequence", "time", "dt", "step", "world", "shape0",
+                 "shape1", "body0", "body1", "point0", "point1",
+                 "midpoint", "com0", "com1", "normal", "force",
+                 "torque", "impulse", "torque_impulse")
+        return [getattr(self, name) for name in names]
 
     def read(self) -> NewtonContactTrace:
         if not self.ready:
             raise RuntimeError("contact force meter is not ready")
         total = int(wp.to_torch(self.cursor).item())
         lower = max(0, total - self.capacity)
-        arrays = [_cpu(item) for item in self._outputs()]
+        arrays = [wp.to_torch(item).detach().cpu().numpy()
+                  for item in self._outputs()]
         selected = [i for i, sequence in enumerate(arrays[0])
                     if lower <= sequence < total and arrays[5][i] >= 0]
         selected.sort(key=lambda i: int(arrays[0][i]))
@@ -174,11 +163,8 @@ class ContactForceMeter:
         self.cursor.zero_()
         for array in self._outputs():
             array.zero_()
-        self.shape0.fill_(-1)
-        self.shape1.fill_(-1)
-        self.body0.fill_(-1)
-        self.body1.fill_(-1)
-        self.step.fill_(-1)
+        for name in ("shape0", "shape1", "body0", "body1", "step"):
+            getattr(self, name).fill_(-1)
         self.time_s = 0.0
         self.substep_count = 0
 
@@ -187,35 +173,8 @@ class ContactForceMeter:
             raise ValueError("time_s must be finite and non-negative")
         self.time_s = float(time_s)
 
-
-def _capacity(contact_max, history_substeps):
-    if not isinstance(contact_max, int) or contact_max <= 0:
-        raise ValueError("contact_max must be a positive integer")
-    return contact_max * history_substeps
-
-
-def _checked_substep(dt, contacts):
-    _checked_dt(dt)
-    _checked_contacts(contacts)
-
-
-def _checked_dt(dt):
-    if not math.isfinite(dt) or dt <= 0.0:
-        raise ValueError("contact force meter needs a positive substep")
-
-
-def _checked_contacts(contacts):
-    if contacts is None or contacts.force is None:
-        raise RuntimeError("contact force meter needs solved contact forces")
-
-
-def _cpu(array):
-    return wp.to_torch(array).detach().cpu().numpy()
-
-
 def _point(values):
     return tuple(float(value) for value in values)
-
 
 def _sample(arrays, index):
     return NewtonContactSample(
@@ -233,7 +192,7 @@ def _sample(arrays, index):
 
 
 _MANAGER = None
-
+_COMPOSED: dict[type, str] = {}
 
 def manager_class():
     global _MANAGER
@@ -276,10 +235,62 @@ def manager_class():
         globals()["NewtonContactForceManager"] = _MANAGER
     return _MANAGER
 
+def _configured_manager(value):
+    if not isinstance(value, str) or ":" not in value:
+        return None
+    module, _, name = value.partition(":")
+    try:
+        return getattr(import_module(module), name, None)
+    except (ImportError, AttributeError):
+        return None
+
+def _captures_contacts(method) -> bool:
+    code = getattr(getattr(method, "__func__", method), "__code__", None)
+    return "capture_solved_contacts" in getattr(code, "co_names", ())
+
+def _has_snapshot_hook(manager) -> bool:
+    if not isinstance(manager, type):
+        return False
+    return any(
+        _captures_contacts(base.__dict__.get(name))
+        for base in manager.__mro__
+        for name in ("_step_solver", "_after_coupled_step")
+    )
+
+def _composed_manager_type(manager) -> str:
+    if manager not in _COMPOSED:
+        class NewtonContactForceComposedManager(manager):
+            @classmethod
+            def _step_solver(cls, state_0, state_1, control, contacts,
+                             substep_dt):
+                from sensetwin.sim.backends.newton_contact_snapshot import (
+                    capture_solved_contacts,
+                    preserve_solved_contact_pre_step,
+                )
+                preserve_solved_contact_pre_step(state_0)
+                super()._step_solver(
+                    state_0, state_1, control, contacts, substep_dt)
+                capture_solved_contacts(state_0, substep_dt)
+
+        name = f"NewtonContactForceComposedManager{len(_COMPOSED)}"
+        NewtonContactForceComposedManager.__name__ = name
+        NewtonContactForceComposedManager.__module__ = __name__
+        globals()[name] = NewtonContactForceComposedManager
+        _COMPOSED[manager] = f"{__name__}:{name}"
+    return _COMPOSED[manager]
 
 def configure(physics):
+    """Install snapshot capture without replacing an existing hook."""
+    existing = _configured_manager(
+        getattr(physics.solver_cfg, "class_type", None))
+    if _has_snapshot_hook(existing):
+        return physics
+    manager_type = (
+        "sensetwin.sim.backends.newton_contact_force:NewtonContactForceManager"
+    )
+    name = getattr(existing, "__name__", None)
+    if name not in (None, "NewtonMJWarpManager"):
+        manager_type = _composed_manager_type(existing)
     manager_class()
     return replace(physics, class_type=None, solver_cfg=replace(
-        physics.solver_cfg,
-        class_type=("sensetwin.sim.backends.newton_contact_force:"
-                    "NewtonContactForceManager")))
+        physics.solver_cfg, class_type=manager_type))

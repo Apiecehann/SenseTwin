@@ -31,14 +31,16 @@ def _same_window(item, first, event_time_s: float) -> None:
 
 
 def auto_solution(pairs, measured, weights, applied, support_preloads,
-                  grounded: bool, friction: float = 0.0) -> StaticSolution:
+                  grounded: bool, friction: float = 0.0, *,
+                  validate_positions: bool = True) -> StaticSolution:
     """Use internal loads verbatim and diagnose only the external free body.
 
     ``applied`` contains authored boundary loads; support wrenches arrive
     separately. Internal contact forces enter neither external resultant.
     """
     friction = checked_friction(friction)
-    rows, diagnostics = _contact_rows(pairs, measured, friction)
+    rows, diagnostics = _contact_rows(
+        pairs, measured, friction, validate_positions)
     total = sum(row.load_n for row in rows)
     evaluated = not grounded
     residual = _residual(weights, applied, support_preloads)
@@ -53,8 +55,8 @@ def auto_solution(pairs, measured, weights, applied, support_preloads,
     )
 
 
-def _contact_rows(pairs, measured, friction):
-    entries = _entries(pairs, measured)
+def _contact_rows(pairs, measured, friction, validate_positions):
+    entries = _entries(pairs, measured, validate_positions)
     rows, diagnostics = [], []
     for point in pairs:
         preload = entries[_key(point)]
@@ -65,19 +67,24 @@ def _contact_rows(pairs, measured, friction):
     return tuple(rows), tuple(diagnostics)
 
 
-def _entries(pairs, measured):
-    from .statics import GroupStaticsError
-
+def _entries(pairs, measured, validate_positions):
     entries = {}
     for item in measured:
         _add(entries, item)
+    _coverage(pairs, entries)
+    if validate_positions:
+        _check_positions(pairs, entries)
+    return entries
+
+
+def _coverage(pairs, entries) -> None:
+    from .statics import GroupStaticsError
+
     expected = {_key(point) for point in pairs}
     if set(entries) != expected:
         raise GroupStaticsError(
             "Automatic pre-loads must cover every active group contact"
         )
-    _check_positions(pairs, entries)
-    return entries
 
 
 def _check_positions(pairs, entries) -> None:

@@ -40,7 +40,7 @@ flowchart TD
 
 Production acquisition uses immutable Newton solved-contact snapshots drained once at completed control steps. A device-resident latest-snapshot recorder refreshes at solved-substep boundaries with the pre-step body poses that own the solved force and contact geometry; the drain occurs outside CUDA Graph. This is not the solver-substep ring. Contact points are raw body-local points without friction-anchor offsets, and torque is about the contact midpoint. Forces are instantaneous solved wrenches, not impulses over the control duration.
 
-`AutomaticContactRuntime` resolves configured scene labels to the batch's shape/body indices, rebinds when label order changes, ignores repeated reads at the same control time, and retains immutable CPU batches until reset or close. The environment captures once after each completed control interval and saves the episode's raw batches as a versioned artifact. The artifact is a ZIP-format `.npz` sidecar containing `manifest.json` and `arrays.npz`; schema version 1 records configuration, policy, units, control-end time semantics, world/static-id semantics, batch clocks and identity maps, endpoint sample/sequence indices, and missing-capture diagnostics. Its numeric arrays store contacts, contact-associated pre-step poses and event-time end poses. Loading is pickle-free and rejects unsupported schemas, malformed widths, non-finite values, invalid quaternions, inconsistent identity/world maps and disordered samples.
+`AutomaticContactRuntime` resolves configured scene labels to the batch's shape/body indices, rebinds when label order changes, ignores repeated reads at the same control time, and retains immutable CPU batches until reset or close. The environment captures once after each completed control interval and saves the episode's raw batches as a versioned artifact. The artifact is a ZIP-format `.npz` sidecar containing `manifest.json` and `arrays.npz`; current schema version 2 records configuration, policy, units, control-end time semantics, world/static-id semantics, batch clocks and identity maps, optional pair-summary counts and units, endpoint sample/sequence indices, and missing-capture diagnostics. Its numeric arrays store contacts, contact-associated pre-step poses, event-time end poses and optional pair summaries. Loading is pickle-free, accepts schema versions 1 and 2, and rejects unsupported schemas, malformed widths, non-finite values, invalid quaternions, inconsistent identity/world maps and disordered samples. An artifact without pair summaries retains the legacy hold/preload path.
 
 Event-time member poses are sampled separately from the control-step end state. They place acoustic members for the event but never retroactively transform the solved contact geometry. A missing pose or contact snapshot makes the affected capture incomplete; it is not filled from a neighboring step. Rotation-matrix conversion returns a unit quaternion for every principal axis, including the Y-axis branch; a 180° rotation about Y is `(0, 1, 0, 0)`, not a non-unit `(0, 1, 0, 1)`.
 
@@ -78,7 +78,7 @@ Group object poses, contact ports and radiating apertures are group-space geomet
 
 ### Event-time frames and preload windows
 
-Every event-time `GroupObject` frame uses the body-pose sample from that event's own control-step end state. Poses are not interpolated across events and are not treated as continuous time-varying modes. Hold intervals still define the group timeline, while pose and contact identity select the compiled state. These end poses are separate from the pre-step pose association carried by solved contact evidence.
+Every event-time `GroupObject` frame uses the body-pose sample from that event's own control-step end state. Poses are not interpolated across events and are not treated as continuous time-varying modes. Hold intervals still define the group timeline, while pose and contact identity select the compiled state. These end poses are separate from the pre-step pose association carried by solved contact evidence. Pairwise friction additionally carries explicit member pose tracks for each producer segment. Those tracks update radiation geometry while the segment's measured traction is rotated into the frozen graph's first-pose frame; they are distinct from the event-time `GroupObject` frames used to construct interval groups.
 
 Manual `group_impact` ignores `group_object_frames`. Moving member poses at event time therefore require `group_auto_measured=True`, the exact event frames and coherent measured preloads; supplying frames to the manual path does not enable moving event geometry. This restriction concerns group-member poses, not the independent microphone pose tracks used by moving-listener evaluation.
 
@@ -90,7 +90,7 @@ Group compilation uses measured loads directly. Internal member-member Newton pr
 
 Diagnostics report mapped and ignored shapes, unmapped or ambiguous contacts, unsupported mechanisms, candidate/sustained/released transitions, canonical-pair aggregation, manual duplicates and conflicts, telemetry replacement, missing captures, incomplete preload coverage and equilibrium residuals. A diagnostic explains a decision; it does not authorize a fallback.
 
-The authored path keeps its line and ring junction support. Those capabilities do not extend automatic mode; neither path has an analytic preload fallback. The automatic contact contract adds no dynamic robot reaction model, soft/VBD contact adaptation, continuous contact-pose stream or transient-to-static conversion. This does not restrict the separate sample-aligned microphone pose tracks used by moving-listener evaluation. Automatic acquisition and application are validated with synthetic CPU coverage and a real RTX 5070 run through production wiring, CUDA Graph capture, artifact save/load, offline mapping, measured-support/preload application and group rendering. The [GPU runtime acceptance record](../regression.md#gpu-automatic-contact-runtime-acceptance) states the scope and results. The formal desktop 562 Hz load-removal measurement remains pending.
+The authored path keeps its line and ring junction support. Those capabilities do not extend automatic mode; neither path has an analytic preload fallback. The automatic contact contract adds no dynamic robot reaction model, soft/VBD contact adaptation, interpolated event-pose stream or transient-to-static conversion. Pairwise friction's explicit sample-aligned member pose tracks and the separate microphone pose tracks remain available for pose-aware radiation. Automatic acquisition and application are validated with synthetic CPU coverage and a real RTX 5070 run through production wiring, CUDA Graph capture, artifact save/load, offline mapping, measured-support/preload application and group rendering. The [GPU runtime acceptance record](../regression.md#gpu-automatic-contact-runtime-acceptance) states the scope and results. The formal desktop 562 Hz load-removal measurement remains pending.
 
 ```mermaid
 flowchart LR
@@ -223,6 +223,26 @@ flowchart LR
     SUM --> BUDGET["one pressure budget"]
 ```
 
+## Pairwise continuous friction
+
+Pairwise friction is a separate radiating source, not a `hold` record and not a static-friction modification of the measured preload. Its measured tangential work and slip come from substep pair summaries; the offline producer classifies impact, micro-dropout and macro separation before constructing the source. Candidate-period work is retained, while an absent interval contributes zero new excitation.
+
+A source names two acoustic members and ports. Both sides must exist in the acoustic graph; an external support alone cannot provide the second radiating body. A stable `source_id` follows the canonical pair across recontacts, and `segment_id` identifies each producer segment. Each sustained segment freezes its group graph and measured preload, then applies equal-and-opposite vector traction at the two ports. A contact that moves to another port or changes group state starts a new segment and therefore another source with a new `segment_id`. Render rotates measured traction into the frozen graph's first-pose frame while explicit member pose tracks update radiation geometry. The source's power is credited once across both responses and any local direct-texture branch.
+
+```mermaid
+flowchart LR
+    SRC["pair source<br/>ports · traction · slip · work"] --> ROUTE["bilateral traction routing"]
+    ROUTE -->|"same group"| PAIR["difference of vector port projections"]
+    ROUTE -->|"different groups"| SIDES["opposite single-ended projections"]
+    PAIR --> MODES["group modes<br/>boundary and edge conduction"]
+    SIDES --> MODES
+    MODES --> RAD["pose-aware radiation"]
+    SRC --> BUD["one source-work budget"]
+    RAD --> BUD
+```
+
+Tangential drive requires real vector traction channels and the corresponding in-plane, lever-arm or boundary coordinates. A normal-only port rejects it. SI material priors and measured load/slip set finite tangential stiffness and damping; measured traction, load, slip and power tracks drive the realization. Sliding uses measured slip and a dissipative tangential coupling; it is not silently converted to a static no-slip junction. The independent impact/friction path requires measured pair summaries; artifacts without them retain the legacy hold/preload path. Ambiguous port mapping and unsupported graph capabilities are errors when that path is present.
+
 ## Failure modes and limits
 
 - Contacts inside a group are linear and permanent, like the `contact` junction they are built from. Lift-off dynamics, opening, and per-sample friction stay out of scope.
@@ -232,7 +252,7 @@ flowchart LR
 - Incomplete support-port coverage is rejected rather than synthesized analytically. Missing evidence is always an error for sustained-contact groups. Resultant force/moment residuals remain visible diagnostics and do not alter the measured loads; telemetry without sustained-contact evidence uses the two-body path.
 - A group with no audio-band mode is silent and legal, which is the empty-bank contract. That silence suppresses only the group's modal pressure; direct radiation from its events still renders. A group that was never built is an error.
 - A `measurement` record has no port identity, so a group rejects it. A summary-free strike is legal when both endpoint identities are present and its energy comes from `DiscreteStrikeEvent`.
-- Every public group/assembly/timeline path keeps the full-space `radiated ≤ input` budget as independent one-metre source-domain metadata. Listener pressure is calculated directly at true microphone poses and finalized per channel from its own energy/credit check, then shared microphone gain, float32 conversion, finite-value rejection and absolute normalized PCM clipping to one. No one-metre waveform is converted into listener audio.
+- Every public group/assembly/timeline path keeps the full-space `radiated ≤ input` budget as independent one-metre source-domain metadata. Continuous friction work and discrete impact energy are each counted once in that shared final budget. Listener pressure is calculated directly at true microphone poses and finalized per channel from its own energy/credit check, then shared microphone gain, float32 conversion, finite-value rejection and absolute normalized PCM clipping to one. No one-metre waveform is converted into listener audio.
 - Any active listener uses `sdt_pbr_render_principled_impacts_quad_listener`: static microphones pass fixed retargeted gains with stride `0`, and moving microphones pass per-sample gain tracks with stride equal to the sample count. The legacy no-listener exports remain unchanged. The native export is implemented; see the canonical [verification status](../regression.md#verification-status).
 - Listener scope is omnidirectional and free field, with no room reverb, occlusion or absorption. The online Log-Mel algorithm is unchanged, `RobotSourceSlot` remains silent, and statistical sources retain their power/coherence scheduler with required physical anchors. Later reviewed physics corrections upgrade the baseline to `golden_v10` with v9 preserved. The real desktop 562 Hz load-removal measurement remains pending.
 - The group switch is an explicit approximation: no state crosses between old and new groups, but both complete clips are summed, so the old tail remains audible.

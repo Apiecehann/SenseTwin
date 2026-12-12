@@ -60,7 +60,8 @@ def compile_group_timeline(objects, holds, events, duration_s, loads=(), *,
                            friction: float = 0.0,
                            preloads=(), object_frames=(), supports=(),
                            support_preloads=(),
-                           auto_measured=False) -> CompiledGroupTimeline:
+                           auto_measured=False,
+                            tangential_contact=()) -> CompiledGroupTimeline:
     """Compile the contact sets that sustained records define over time."""
     members = tuple(objects)
     records = tuple(holds)
@@ -76,7 +77,7 @@ def compile_group_timeline(objects, holds, events, duration_s, loads=(), *,
         if (item := _interval(
             members, records, spans, kept, loads, friction, measured,
             object_frames, supports, support_preloads, auto_measured,
-            start, end)) is not None
+            tangential_contact, start, end)) is not None
     )
     return CompiledGroupTimeline(
         members, intervals, kept,
@@ -158,7 +159,7 @@ def _event_energy(event):
 
 def _interval(members, holds, spans, events, loads, friction,
               preloads, object_frames, supports, support_preloads, auto,
-              start, end):
+              tangential_contact, start, end):
     active = _active_holds(holds, spans, start, end)
     selected = tuple(event for event in events if start <= event.time_s < end)
     if not selected:
@@ -176,6 +177,7 @@ def _interval(members, holds, spans, events, loads, friction,
         placed, active, event_records, loads, friction=friction,
         preloads=measured, supports=active_support,
         support_preloads=external, auto_measured=auto,
+        tangential_contact=tangential_contact,
     )
     return CompiledGroupInterval(start, end, plan, selected)
 
