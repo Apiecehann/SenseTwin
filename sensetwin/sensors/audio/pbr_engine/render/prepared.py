@@ -31,6 +31,15 @@ class SourceRenderPlan:
         """Release compiled source state at the observation boundary."""
         self.prepared = None
 
+    @property
+    def object_energy(self) -> bool:
+        """Whether this plan owns source energy instead of listener credit."""
+        return getattr(self.prepared, "object_energy", False)
+
+    def reference_metadata(self) -> dict:
+        """Metadata for a plan that needs no budget-only reference render."""
+        return dict(self.prepared.meta)
+
 
 def prepare_source_plan(renderer, obs) -> SourceRenderPlan | None:
     """Prepare supported mechanisms once, or select the legacy entry point."""
@@ -62,10 +71,48 @@ def _supports_rigid_bank(renderer) -> bool:
 
 
 def _prepare_supported(renderer, obs):
-    if getattr(obs, "friction_sources", ()):
+    if _uses_friction_prepared(obs):
         from .friction_prepared import prepare_friction_source
         return prepare_friction_source(renderer, obs)
     return _prepare_non_friction(renderer, obs)
+
+
+def _uses_friction_prepared(obs) -> bool:
+    if getattr(obs, "friction_sources", ()):
+        return True
+    return _measured_event_route(obs)
+
+
+def _measured_event_route(obs) -> bool:
+    if not getattr(obs, "group_auto_measured", False):
+        return False
+    if _has_sustained_group_evidence(obs):
+        return False
+    return _all_events_measured(obs)
+
+
+def _all_events_measured(obs) -> bool:
+    events = getattr(obs, "events", ())
+    measured = tuple(getattr(event, "contact", None) is not None
+                     for event in events)
+    if not any(measured):
+        return False
+    _require_all_measured(measured)
+    return True
+
+
+def _has_sustained_group_evidence(obs) -> bool:
+    fields = ("group_holds", "group_loads", "group_preloads",
+              "group_supports", "group_support_preloads")
+    return any(getattr(obs, name, ()) for name in fields)
+
+
+def _require_all_measured(measured) -> None:
+    if all(measured):
+        return
+    from .friction_source_plan import FrictionRenderError
+    raise FrictionRenderError(
+        "Automatic events must all carry measured contacts")
 
 
 def _prepare_non_friction(renderer, obs):
@@ -88,5 +135,6 @@ def readonly(*arrays: np.ndarray) -> None:
 def readonly_bank(bank) -> None:
     """Freeze every numeric array owned by a cached modal bank."""
     for name in ("frequency_hz", "rt60_s", "mass_kg", "radiation_gain",
-                 "per_event_pickup_gains", "loss_eta", "plate_wavenumbers"):
+                 "radiation_resistance", "per_event_pickup_gains", "loss_eta",
+                 "plate_wavenumbers"):
         readonly(getattr(bank, name, None))

@@ -73,9 +73,10 @@ def test_group_contact_keeps_transformed_group_position():
 
 def test_group_direct_radiation_uses_group_space_delay(monkeypatch):
     renderer = make_renderer()
+    from sensetwin.sensors.audio.pbr_engine.render import group_prepared
+
     monkeypatch.setattr(
-        renderer, "_render_principled_bank_from_pulses",
-        lambda *args: np.zeros(args[3]))
+        group_prepared, "_render_pulse_bank_into", lambda *_args: None)
 
     def direct(distance):
         obs = _with_listeners(_authored_observation("group_impact"), 1)
@@ -110,7 +111,7 @@ def test_group_timeline_prepares_each_interval_once(monkeypatch):
     calls = {"pulse": 0, "bank": 0, "compile": 0}
     compile_timeline = group_timeline.compile_authored_timeline
     prepare = renderer._prepare_principled_pulses
-    bank = renderer._render_principled_bank_from_pulses
+    bank = renderer.sdt_so.sdt_pbr_render_principled_bank_from_pulses
 
     def counted_prepare(*args):
         calls["pulse"] += 1
@@ -128,7 +129,8 @@ def test_group_timeline_prepares_each_interval_once(monkeypatch):
         group_timeline, "compile_authored_timeline", counted_compile)
     monkeypatch.setattr(renderer, "_prepare_principled_pulses", counted_prepare)
     monkeypatch.setattr(
-        renderer, "_render_principled_bank_from_pulses", counted_bank)
+        renderer.sdt_so, "sdt_pbr_render_principled_bank_from_pulses",
+        counted_bank)
     actual, actual_meta = spatial.render_spatial_48k(renderer, obs)
     assert calls["compile"] == 1
     assert calls["pulse"] == 2

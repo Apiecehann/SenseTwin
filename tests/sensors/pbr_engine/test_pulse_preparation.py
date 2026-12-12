@@ -1,0 +1,199 @@
+"""Compact native pulse preparation and forced prepared-group seating."""
+from __future__ import annotations
+
+import ctypes as C
+from dataclasses import replace
+
+import numpy as np
+import pytest
+
+from fixtures import compile_obs, make_renderer, observation
+from reference_kernel import ReferenceSymbol
+from sensetwin.sensors.audio.pbr_engine.core.constants import SR
+from sensetwin.sensors.audio.pbr_engine.render.rigid import pulse
+from test_group_render import _authored_observation
+from test_native_parity import native_lib as native_library
+
+
+def _case(n_samples=960):
+    obs = replace(observation("wood", [(0.0, 0.0, 0.0),
+                                       (0.1, 0.0, 0.0)]),
+                  duration_s=n_samples / SR, n_samples=n_samples)
+    obs = replace(obs, events=[replace(obs.events[0], time_s=0.005),
+                               replace(obs.events[1], time_s=0.010)])
+    return compile_obs(obs), np.ones(n_samples)
+
+
+def _double_empty_bank(plan, seating):
+    """The former production path, retained only as a test oracle."""
+    renderer = make_renderer()
+    rows = pulse._contact_rows(plan)
+    stride = max(renderer._contact_pulse_stride(c) for c in plan.contacts)
+    pulses = np.zeros((len(rows), stride))
+    derivatives = np.zeros_like(pulses)
+    audio, force, df = (np.zeros(len(seating)) for _ in range(3))
+    empty = np.empty((0, 4))
+    pickup = np.empty((len(rows), 0))
+    symbol = renderer.sdt_so.sdt_pbr_render_principled_impacts_quad
+    code = symbol(empty, 0, None, pickup, empty, 0, None, pickup,
+                  rows, len(rows), seating, SR, audio, force, df,
+                  pulses, derivatives, stride, len(seating))
+    assert code == 0
+    return rows, pulses, derivatives
+
+
+@pytest.mark.parametrize("n_samples", [960, 3840])
+def test_compact_pulses_match_double_empty_bank(n_samples):
+    plan, seating = _case(n_samples)
+    actual = make_renderer()._prepare_principled_pulses(plan, n_samples,
+                                                        seating)
+    expected = _double_empty_bank(plan, seating)
+    for actual_array, expected_array in zip(actual, expected):
+        np.testing.assert_array_equal(actual_array, expected_array)
+
+
+def test_compact_pulses_match_native_double_empty_bank(native_library):
+    name = "sdt_pbr_render_principled_prepare_impact_pulses"
+    if not hasattr(native_library, name):
+        pytest.skip("native library predates the compact pulse ABI")
+    plan, seating = _case()
+    renderer = make_renderer()
+    renderer.sdt_so = native_library
+    actual = renderer._prepare_principled_pulses(plan, len(seating), seating)
+    expected = _double_empty_bank(plan, seating)
+    for actual_array, expected_array in zip(actual, expected):
+        np.testing.assert_allclose(actual_array, expected_array,
+                                   rtol=1.0e-9, atol=1.0e-15)
+
+
+def test_prepare_pulses_allocates_only_compact_tables(monkeypatch):
+    plan, seating = _case()
+    renderer = make_renderer()
+    calls = []
+
+    def export(events, n_events, sample_rate, pulses, derivatives,
+               stride, n_samples):
+        calls.append((events, n_events, sample_rate, pulses, derivatives,
+                      stride, n_samples))
+        pulses[:] = 2.0
+        derivatives[:] = 3.0
+        return 0
+
+    monkeypatch.setattr(
+        renderer.sdt_so, "sdt_pbr_render_principled_prepare_impact_pulses",
+        export)
+    allocations = []
+    zeros = np.zeros
+
+    def tracked_zeros(shape, *args, **kwargs):
+        allocations.append(shape)
+        return zeros(shape, *args, **kwargs)
+
+    monkeypatch.setattr(pulse.np, "zeros", tracked_zeros)
+    rows, pulses, derivatives = renderer._prepare_principled_pulses(
+        plan, len(seating), seating)
+    assert len(calls) == 1
+    events, count, rate, out, dout, stride, n = calls[0]
+    np.testing.assert_array_equal(events, rows)
+    assert (count, rate, stride, n) == (len(rows), SR, pulses.shape[1],
+                                        len(seating))
+    assert out is pulses and dout is derivatives
+    assert out.shape == dout.shape == (len(rows), stride)
+    assert np.all(pulses == 2.0) and np.all(derivatives == 3.0)
+    assert allocations == [(len(rows), stride)]
+    array = np.ctypeslib.ndpointer(dtype=np.float64, flags="C_CONTIGUOUS")
+    assert export.argtypes == [array, C.c_int, C.c_double, array, array,
+                               C.c_int, C.c_int]
+    assert export.restype is C.c_int
+    assert renderer._principled_pulse_export is export
+
+
+def test_missing_compact_abi_keeps_error_without_full_length_arrays(
+        monkeypatch):
+    plan, seating = _case()
+    renderer = make_renderer()
+    native = renderer.sdt_so
+
+    class WithoutPulse:
+        def __getattr__(self, name):
+            if name == "sdt_pbr_render_principled_prepare_impact_pulses":
+                raise AttributeError(name)
+            return getattr(native, name)
+
+    renderer.sdt_so = WithoutPulse()
+    zeros = np.zeros
+    allocations = []
+
+    def tracked_zeros(shape, *args, **kwargs):
+        allocations.append(shape)
+        return zeros(shape, *args, **kwargs)
+
+    monkeypatch.setattr(pulse.np, "zeros", tracked_zeros)
+    with pytest.raises(RuntimeError, match="native impact ABI"):
+        renderer._prepare_principled_pulses(plan, len(seating), seating)
+    assert allocations == [(len(plan.contacts),
+                            max(renderer._contact_pulse_stride(contact)
+                                for contact in plan.contacts))]
+
+
+def test_prepare_pulses_preserves_solver_error(monkeypatch):
+    plan, seating = _case()
+    renderer = make_renderer()
+
+    def export(*args):
+        return 17
+
+    monkeypatch.setattr(
+        renderer.sdt_so, "sdt_pbr_render_principled_prepare_impact_pulses",
+        export)
+    with pytest.raises(RuntimeError,
+                       match="Principled pulse solver returned 17"):
+        renderer._prepare_principled_pulses(plan, len(seating), seating)
+
+
+def test_forced_prepared_group_uses_none_unit_seating(monkeypatch):
+    from sensetwin.sensors.audio.pbr_engine.render import group, group_prepared
+
+    renderer = make_renderer()
+    obs = _authored_observation("group_impact")
+    plan, impact = group.authored_group_plan(renderer, obs)
+    seating = group._seating
+    calls = []
+
+    def tracked_seating(values, n):
+        calls.append(n)
+        return seating(values, n)
+
+    monkeypatch.setattr(group, "_seating", tracked_seating)
+    forced = group_prepared.prepare_group_render(
+        renderer, plan, impact, obs.n_samples, seed=obs.seed,
+        direct=False, forced=True)
+    legacy = group_prepared.prepare_group_render(
+        renderer, plan, impact, obs.n_samples, seed=obs.seed, direct=False)
+    assert forced.seating is None
+    assert group_prepared._unit_seating(forced)
+    assert calls == [obs.n_samples]
+    assert legacy.seating.shape == (obs.n_samples,)
+    assert group_prepared._unit_seating(legacy)
+    assert np.all(legacy.seating == 1.0)
+    assert not legacy.seating.flags.writeable
+    for array in (forced.rows, forced.pulses, forced.derivatives):
+        assert not array.flags.writeable
+
+
+def test_empty_forced_group_uses_none_unit_seating(monkeypatch):
+    from sensetwin.sensors.audio.pbr_engine.render import group, group_prepared
+
+    renderer = make_renderer()
+    obs = _authored_observation("group_impact")
+    plan, impact = group.authored_group_plan(renderer, obs)
+
+    def forbidden_seating(*args):
+        raise AssertionError("forced preparation requested seating storage")
+
+    monkeypatch.setattr(group, "_seating", forbidden_seating)
+    prepared = group_prepared.prepare_group_render(
+        renderer, replace(plan, events=()), impact, obs.n_samples,
+        seed=obs.seed, direct=False, forced=True)
+    assert prepared.seating is None
+    assert prepared.pulses is None

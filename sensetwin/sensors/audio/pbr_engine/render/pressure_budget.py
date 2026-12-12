@@ -43,16 +43,14 @@ class PressureBudgetMixin:
         """Homogeneous fallback that avoids overflow for extreme amplitudes."""
         scale = max(float(np.max(np.abs(pressure), initial=0.0)),
                     float(np.sqrt(np.max(credit, initial=0.0))), 1.0)
-        values = pressure / scale
-        allowance = credit / (scale * scale)
-        limited = np.zeros_like(values)
-        spent = available = 0.0
-        for index, value in enumerate(values):
-            available += allowance[index]
-            room = max(available - spent, 0.0)
-            magnitude = min(abs(value), math.sqrt(room))
-            limited[index] = math.copysign(magnitude, value)
-            spent += magnitude * magnitude
+        active = np.flatnonzero((pressure != 0.0) | (credit != 0.0))
+        limited = np.zeros_like(pressure)
+        if not len(active):
+            return limited
+        start, stop = int(active[0]), int(active[-1]) + 1
+        values = pressure[start:stop] / scale
+        allowance = credit[start:stop] / scale / scale
+        limited[start:stop] = _limit_budget(values, allowance)
         return limited * scale
 
     @staticmethod
@@ -79,6 +77,15 @@ class PressureBudgetMixin:
         budget["pressure_budget"]["clipped"] = clipped
         return finalized, budget
 
+    def _finalize_object_pressure(self, pressure):
+        """Apply gain and output safety without an energy credit limiter."""
+        pcm = (GLOBAL_MIC_GAIN * np.asarray(pressure, dtype=float)).astype(
+            np.float32)
+        _require_finite(pcm)
+        clipped = bool(np.any(np.abs(pcm) >= 1.0))
+        pcm = np.clip(pcm, -1.0, 1.0)
+        return pcm, {"pressure_budget": {"clipped": clipped}}
+
     def _finalize_pressure(self, pressure, obs):
         """Apply the shared public budget, gain and PCM finalization."""
         credit = self._contact_credit(obs)
@@ -102,7 +109,13 @@ def _budget_arrays(pressure, credit):
 
 
 def _budget_pressure_legacy(pressure, credit):
-    """The original vectorized limiter, retaining its arithmetic order."""
+    """Retain the original vectorized limiter's floating-point order.
+
+    For nonnegative credit this is the exact-arithmetic equivalent of the
+    sequential limiter: cumulative spend is cumulative cost minus the running
+    maximum positive deficit. Subtracting nearly equal cumulative values can
+    lose tiny credit, so the listener path uses _limit_budget's stable form.
+    """
     with np.errstate(over="ignore", invalid="ignore"):
         cost = pressure**2
     if not np.all(np.isfinite(cost)):
@@ -207,3 +220,30 @@ def _radiated_energy(pcm) -> float:
 def _require_finite(pcm) -> None:
     if not np.all(np.isfinite(pcm)):
         raise ValueError("Rendered pressure must be finite")
+
+
+def _limit_budget(values, allowance):
+    """Vectorized prefix limiting without subtracting large near-equals.
+
+    A sample is limited only when its deficit exceeds all earlier deficits.
+    At that record, spend equals cumulative credit; between records, spend is
+    that credited base plus intervening cost. This is the legacy prefix-max
+    rule, but room is formed from credited bases rather than cost - deficit.
+    """
+    if not len(values):
+        return values.copy()
+    cost = values**2
+    cost_prefix = np.concatenate(([0.], np.cumsum(cost)))
+    credit_prefix = np.concatenate(([0.], np.cumsum(allowance)))
+    deficit = cost_prefix[1:] - credit_prefix[1:]
+    peak = np.maximum.accumulate(np.maximum(deficit, 0.))
+    prior_peak = np.concatenate(([0.], peak[:-1]))
+    record = deficit > prior_peak
+    positions = np.where(record, np.arange(1, len(values) + 1), 0)
+    latest = np.maximum.accumulate(positions)
+    previous = np.concatenate(([0], latest[:-1]))
+    spent_before = credit_prefix[previous] + (
+        cost_prefix[:-1] - cost_prefix[previous])
+    room = credit_prefix[1:] - spent_before
+    magnitude = np.sqrt(np.maximum(0., np.minimum(cost, room)))
+    return np.where(record, np.copysign(magnitude, values), values)

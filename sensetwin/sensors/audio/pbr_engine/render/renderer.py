@@ -20,6 +20,7 @@ from .granular import GranularMixin
 from .group import GroupRenderMixin
 from .joint.mixin import JointMixin
 from .pressure_budget import PressureBudgetMixin
+from .prepared import _uses_friction_prepared
 from .rigid.mixin import RigidMixin
 from .slide.mixin import SlideMixin
 from .soft import SoftMixin
@@ -76,7 +77,7 @@ class PBRPhysicalRenderer(
 
 
 def _friction_function(renderer, obs):
-    if getattr(obs, "friction_sources", ()):
+    if _uses_friction_prepared(obs):
         return renderer._render_friction_impact
     return None
 
@@ -146,6 +147,8 @@ def _bind_impact_exports(sdt_so) -> None:
     fn_q.restype = C.c_int
     _bind_additive_export(sdt_so, arr, dptr)
     _bind_continuous_export(sdt_so, arr, dptr)
+    _bind_modal_energy_export(sdt_so, arr, dptr)
+    _bind_forced_bank_export(sdt_so, arr, dptr)
     _bind_listener_export(sdt_so, arr, dptr)
 
 
@@ -167,6 +170,29 @@ def _bind_continuous_export(sdt_so, arr, dptr) -> None:
     fn.argtypes = [
         arr, C.c_int, dptr, dptr, dptr, C.c_int, arr,
         C.c_double, arr, C.c_int,
+    ]
+    fn.restype = C.c_int
+
+
+def _bind_modal_energy_export(sdt_so, arr, dptr) -> None:
+    fn = getattr(sdt_so, "sdt_pbr_render_principled_modal_energy_forced",
+                 None)
+    if fn is None:
+        return
+    fn.argtypes = [
+        arr, C.c_int, dptr, dptr, dptr, dptr, arr, C.c_double,
+        dptr, dptr, dptr, dptr, dptr, C.c_int,
+    ]
+    fn.restype = C.c_int
+
+
+def _bind_forced_bank_export(sdt_so, arr, dptr) -> None:
+    fn = getattr(sdt_so, "sdt_pbr_render_principled_bank_from_forcing", None)
+    if fn is None:
+        return
+    fn.argtypes = [
+        arr, C.c_int, dptr, dptr, dptr, dptr, dptr, C.c_int,
+        arr, C.c_double, arr, C.c_int,
     ]
     fn.restype = C.c_int
 

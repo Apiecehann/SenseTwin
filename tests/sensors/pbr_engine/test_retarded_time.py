@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from sensetwin.sensors.audio.pbr_engine.core.constants import C_AIR
+from sensetwin.sensors.audio.pbr_engine.physics import retarded_time
 from sensetwin.sensors.audio.pbr_engine.physics.retarded_time import (
     RetardedTimeError, solve_retarded_geometry,
 )
@@ -24,6 +25,73 @@ def _solve(source, receiver, sample_rate=48_000.0, **options):
         lambda values: clamped_position(source, values, sample_rate),
         lambda values: clamped_position(receiver, values, sample_rate),
         times, sample_rate, source, receiver, **options)
+
+
+def _counted_tracks(source, receiver, sample_rate):
+    calls = {"source": 0, "receiver": 0}
+
+    def source_at(values):
+        calls["source"] += 1
+        return clamped_position(source, values, sample_rate)
+
+    def receiver_at(values):
+        calls["receiver"] += 1
+        return clamped_position(receiver, values, sample_rate)
+
+    return source_at, receiver_at, calls
+
+
+def test_converged_fixed_point_skips_redundant_geometry_validation(monkeypatch):
+    times = np.arange(8) / 48_000.0
+    source = np.zeros((8, 3))
+    receiver = np.tile([1.0, 0.0, 0.0], (8, 1))
+    source_at, receiver_at, calls = _counted_tracks(source, receiver, 48_000.0)
+    validations = []
+    monkeypatch.setattr(
+        retarded_time, "_check_residual",
+        lambda *args: validations.append(args))
+
+    distance, retarded = solve_retarded_geometry(
+        source_at, receiver_at, times, 48_000.0, source, receiver)
+
+    assert calls == {"source": 1, "receiver": 1}
+    assert validations == []
+    np.testing.assert_array_equal(distance, np.ones(8))
+    np.testing.assert_array_equal(retarded, times - 1.0 / C_AIR)
+
+
+def test_fixed_point_fallback_retains_geometry_validation(monkeypatch):
+    times, receiver = _linear_track(1.0, 0.5 * C_AIR, 16)
+    source = np.zeros_like(receiver)
+    source_at, receiver_at, calls = _counted_tracks(source, receiver, 48_000.0)
+    fallbacks = []
+    validations = []
+    fallback = retarded_time._fallback
+    check_residual = retarded_time._check_residual
+
+    def counted_fallback(*args):
+        fallbacks.append(args)
+        return fallback(*args)
+
+    def counted_check(*args):
+        validations.append(args)
+        return check_residual(*args)
+
+    monkeypatch.setattr(retarded_time, "_FIXED_POINT_LIMIT", 0)
+    monkeypatch.setattr(retarded_time, "_fallback", counted_fallback)
+    monkeypatch.setattr(retarded_time, "_check_residual", counted_check)
+
+    distance, retarded = solve_retarded_geometry(
+        source_at, receiver_at, times, 48_000.0, source, receiver)
+
+    assert len(fallbacks) == 1
+    assert len(validations) == 1
+    assert calls["source"] == calls["receiver"] > 2
+    np.testing.assert_array_equal(validations[0][2], times)
+    np.testing.assert_array_equal(validations[0][3], distance)
+    np.testing.assert_array_equal(validations[0][4], retarded)
+    assert np.all(np.isfinite(distance))
+    assert np.all(np.isfinite(retarded))
 
 
 def test_static_geometry_keeps_the_direct_distance_bitwise():

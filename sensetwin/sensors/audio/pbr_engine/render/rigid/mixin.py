@@ -1,10 +1,10 @@
 """Rigid contact rendering: modal pulses, impulses and radiation."""
 from __future__ import annotations
+from contextvars import ContextVar
 import math
 import numpy as np
-from ...core.constants import SR
+from ...core.constants import C_AIR, SR
 from ...core.observation import CausalSceneObservation
-from ..constants import _CAPTIVE_RELAXATION_S
 from ...physics.loaded.kernels import _reconstruct_residual_pulse
 from scipy.signal import butter
 from scipy.signal import sosfilt
@@ -17,18 +17,15 @@ from .receiver import _receiver
 from .finalize import _stage_contact_finalize
 from .pulse import RigidPulseMixin
 from ..pressure_budget import FULL_FIELD_CREDIT_SCALE
-from ..listener import (
-    active_listener, listener_gain, listener_gain_track, propagate_compact,
-    register_source_position,
-)
-
+from ..listener import active_listener, register_source_position
+from ..listener_geometry import retarded_geometry
+from .readout import _listener_readout
 
 @dataclass
 class RigidContactState:
     """Contact geometry, plan and slide fields for one rigid render."""
 
     obs: Any
-
 
 class RigidMixin(RigidPulseMixin):
     def _render_principled_rigid_contact(self, obs: CausalSceneObservation):
@@ -42,48 +39,17 @@ class RigidMixin(RigidPulseMixin):
 
     @staticmethod
     def _driven_load(audio, start, bank, event_index, contact, force):
-        """Modal velocity from actuator impulse continuing after the elastic collision."""
+        """Modal velocity from the post-contact actuator impulse."""
         from scipy.signal import fftconvolve
-        impulse, duration, peak_force = contact.measured_load
-        residual = float(impulse) - float(np.sum(force)) / SR
-        remaining = float(duration) - float(contact.law.tau_c_s)
-        if residual <= 0.0 or remaining <= 1.0 / SR or not len(bank.frequency_hz):
+
+        window = _driven_window(audio, start, bank, contact, force)
+        if window is None:
             return
-        # Align with the native 96-sample linear-phase decimator's 48-sample transport delay.
-        start += 48 + round(contact.law.tau_c_s * SR)
-        if start >= len(audio):
-            return
-        # Peak-bounded smooth residual force conserving impulse and honoring peak_force ceiling.
-        res_force = _reconstruct_residual_pulse(residual, remaining, float(peak_force), SR)
-        size = min(len(audio) - start, len(res_force))
-        if size <= 0:
-            return
-        impulses = res_force[:size] / SR
-        tail = min(len(audio)-start, math.ceil(SR*max(bank.rt60_s)))
-        t = np.arange(tail)/SR
-        # Same damped-velocity / complex Rayleigh Green function and signed pickup as the native solver.
-        decay = np.log(1000.)/bank.rt60_s
-        omega = 2*np.pi*bank.frequency_hz
-        gain = bank.radiation_gain
-        readout = bank.per_event_pickup_gains[event_index]*gain.real/bank.mass_kg
-        quad_read = bank.per_event_pickup_gains[event_index]*gain.imag/bank.mass_kg
-        track = _listener_readout(bank, len(audio))
-        response = np.zeros(tail)
-        for mode_index, (rate, w, gain, qg) in enumerate(
-                zip(decay, omega, readout, quad_read)):
-            env = np.exp(-rate * t)
-            c_wt = np.cos(w * t)
-            s_wt = np.sin(w * t)
-            q_r = rate / w
-            real, imag = _mode_listener_gain(
-                track, bank, event_index, mode_index, start, tail, gain, qg)
-            response += env * (
-                real * (c_wt - q_r * s_wt)
-                + imag * (-2.0 * q_r * c_wt - (1.0 - q_r * q_r) * s_wt)
-            )
-        contribution = fftconvolve(impulses,response)
-        count = min(len(audio)-start,len(contribution))
-        audio[start:start+count] += contribution[:count]
+        start, res_force, size, tail = window
+        response = _driven_response(bank, event_index, start, tail)
+        contribution = fftconvolve(res_force[:size] / SR, response)
+        count = min(len(audio) - start, len(contribution))
+        audio[start:start + count] += contribution[:count]
 
     def _radiate_contacts(self, audio, plan, pulses, derivatives, pair_seed):
         from .radiation import build_radiation_events
@@ -98,20 +64,25 @@ class RigidMixin(RigidPulseMixin):
     def _add_radiation(audio, source, contact, start: int):
         """Add source strength at listener geometry, not scaled 1 m audio."""
         if active_listener.get() is None:
-            audio[start:start+len(source)] += source
+            size = min(len(source), len(audio) - start)
+            audio[start:start + size] += source[:size]
             return
-        track = np.zeros(len(audio))
-        size = min(len(source), len(audio) - start)
-        track[start:start + size] = source[:size]
-        audio += propagate_compact(track, contact.position_m, len(audio))
+        span = _radiation_span(source, contact, start, len(audio))
+        if span is None:
+            return
+        first, stop, offset = span
+        pressure = _propagate_radiation(
+            source[offset:], contact.position_m, first, stop, len(audio))
+        audio[first:stop] += pressure
 
     def _bound_enclosure_pressure(self, audio, plan):
         # Pressure is in Pa at one metre. The hemispherical sum includes the
         # direct pulse, bending front and all ringing modes of both bodies.
         # Credit work at each strike, so overlapping tails cannot spend a
         # future strike's energy. Only an overdriven port needs sample updates.
-        strikes = sorted((math.floor(c.time_s*SR), work, c.cutoff_hz)
-                         for c, work in zip(plan.contacts, plan.enclosure_work_j))
+        strikes = sorted(
+            (math.floor(c.time_s * SR), work, c.cutoff_hz)
+            for c, work in zip(plan.contacts, plan.enclosure_work_j))
         balance = 0.  # Sum of squared one-metre pressure samples available.
         for i, (start, work, cutoff) in enumerate(strikes):
             balance += work * FULL_FIELD_CREDIT_SCALE
@@ -131,14 +102,76 @@ class RigidMixin(RigidPulseMixin):
                     segment[j] = math.copysign(math.sqrt(available), pressure)
                 balance -= segment[j]**2
 
+def _residual_drive(bank, contact, force):
+    impulse, duration, _peak = contact.measured_load
+    residual = float(impulse) - float(np.sum(force)) / SR
+    remaining = float(duration) - float(contact.law.tau_c_s)
+    if residual <= 0.0 or remaining <= 1.0 / SR or not len(bank.frequency_hz):
+        return None, None
+    return residual, remaining
+
+def _driven_start(audio, start, contact):
+    start += 48 + round(contact.law.tau_c_s * SR)
+    return start if start < len(audio) else None
+
+def _driven_window(audio, start, bank, contact, force):
+    residual, remaining = _residual_drive(bank, contact, force)
+    if residual is None:
+        return None
+    # Native 96-sample linear-phase decimator transport delay.
+    start = _driven_start(audio, start, contact)
+    if start is None:
+        return None
+    return _drive_samples(audio, start, bank, contact, residual, remaining)
+
+
+def _drive_samples(audio, start, bank, contact, residual, remaining):
+    res_force = _reconstruct_residual_pulse(
+        residual, remaining, float(contact.measured_load[2]), SR)
+    size = min(len(audio) - start, len(res_force))
+    tail = min(len(audio) - start, math.ceil(SR * max(bank.rt60_s)))
+    if size <= 0 or tail <= 0:
+        return None
+    return start, res_force, size, tail
+
+def _driven_response(bank, event_index, start, tail):
+    t = np.arange(tail) / SR
+    decay = np.log(1000.0) / bank.rt60_s
+    omega = 2.0 * np.pi * bank.frequency_hz
+    readout = (bank.per_event_pickup_gains[event_index]
+               * bank.radiation_gain.real / bank.mass_kg)
+    quad_read = (bank.per_event_pickup_gains[event_index]
+                 * bank.radiation_gain.imag / bank.mass_kg)
+    track = _listener_readout(bank, start, start + tail)
+    response = np.zeros(tail)
+    for index, (rate, w, gain, qg) in enumerate(
+            zip(decay, omega, readout, quad_read)):
+        real, imag = _mode_listener_gain(
+            track, bank, event_index, index, start, tail, gain, qg)
+        response += _damped_mode(t, rate, w, real, imag)
+    return response
+
+def _damped_mode(t, rate, w, real, imag):
+    env = np.exp(-rate * t)
+    cosine, sine = np.cos(w * t), np.sin(w * t)
+    ratio = rate / w
+    return env * (
+        real * (cosine - ratio * sine)
+        + imag * (-2.0 * ratio * cosine - (1.0 - ratio * ratio) * sine))
 
 def _apply_radiation_events(renderer, audio, plan, events) -> None:
     """Add prepared sources in their original contact and radiation order."""
-    for event in events:
-        _apply_radiation_event(renderer, audio, plan, event)
-
+    token = _radiation_bounds.set(_listener_bounds(active_listener.get()))
+    try:
+        for event in events:
+            _render_radiation_event(renderer, audio, plan, event)
+    finally:
+        _radiation_bounds.reset(token)
 
 def _apply_radiation_event(renderer, audio, plan, event) -> None:
+    _apply_radiation_events(renderer, audio, plan, (event,))
+
+def _render_radiation_event(renderer, audio, plan, event) -> None:
     contact = event.contact
     start = math.floor(contact.time_s * SR)
     _register_contact_listener(contact)
@@ -149,16 +182,81 @@ def _apply_radiation_event(renderer, audio, plan, event) -> None:
     for source in event.sources:
         renderer._add_radiation(audio, source, contact, start)
 
+_radiation_bounds = ContextVar("rigid_radiation_bounds", default=False)
+
+def _listener_bounds(listener):
+    if listener is None:
+        return None
+    values = np.asarray(listener.positions)
+    if not _valid_positions(values):
+        return None
+    return np.min(values, axis=0), np.max(values, axis=0)
+
+def _valid_positions(values):
+    if values.ndim != 2 or values.shape[1] != 3:
+        return False
+    if not len(values):
+        return False
+    return bool(np.all(np.isfinite(values)))
+
+def _radiation_span(source, contact, start, n):
+    offset = max(0, -start)
+    first = max(0, start)
+    size = min(len(source) - offset, n - first)
+    if size <= 0:
+        return None
+    margin = _arrival_margin(contact.position_m, n)
+    stop = min(n, start + len(source) + margin)
+    return first, stop, offset
+
+def _arrival_margin(position, n):
+    bounds = _radiation_bounds.get()
+    if bounds is False:
+        bounds = _listener_bounds(active_listener.get())
+    if bounds is None:
+        return n
+    return _point_arrival_margin(position, bounds, n)
+
+def _point_arrival_margin(position, bounds, n):
+    point = np.asarray(position, dtype=float)
+    if point.shape != (3,) or not np.all(np.isfinite(point)):
+        return n
+    low, high = bounds
+    distance = float(np.linalg.norm(np.maximum(abs(low - point),
+                                               abs(high - point))))
+    return min(n, math.ceil(distance * SR / C_AIR) + 2)
+
+def _propagate_radiation(source, position, start, stop, n):
+    source = source[:min(len(source), n - start)]
+    distance, retarded = retarded_geometry(
+        position, active_listener.get(), n, (start, stop))
+    indices, strength = _source_axis(source, start)
+    delayed = np.interp(retarded - start, indices, strength,
+                        left=0.0, right=0.0)
+    register_source_position(position)
+    pressure = delayed / distance
+    if not np.all(np.isfinite(pressure)):
+        raise ValueError("propagated pressure must be finite")
+    return pressure
+
+def _source_axis(source, start):
+    first = 0 if start == 0 else -1
+    prefix = () if start == 0 else (0.0,)
+    indices = np.arange(first, len(source) + 1)
+    strength = np.concatenate((prefix, source, [0.0]))
+    return indices, strength
 
 def _mode_listener_gain(track, bank, event_index, mode_index, start, tail,
                         real, imag):
     if track is None:
         return real, imag
-    gains = track[mode_index, start:start+tail]
     pickup = bank.per_event_pickup_gains[event_index, mode_index]
     mass = bank.mass_kg[mode_index]
-    return gains.real*pickup/mass, gains.imag*pickup/mass
-
+    if track.ndim == 1:
+        gain = track[mode_index]
+        return gain.real * pickup / mass, gain.imag * pickup / mass
+    gains = track[mode_index]
+    return gains.real * pickup / mass, gains.imag * pickup / mass
 
 def _contact_front_source(plan, contact, force, direct, size, count,
                           start, pair_seed):
@@ -172,17 +270,6 @@ def _contact_front_source(plan, contact, force, direct, size, count,
                           * contact.texture_pa_per_n)
     return sosfilt(
         butter(4, contact.cutoff_hz, fs=SR, output="sos"), excitation)
-
-
-def _listener_readout(bank, n: int):
-    listener = active_listener.get()
-    if listener is None:
-        return None
-    if listener.moving:
-        return listener_gain_track(bank, n)
-    gains = np.asarray(listener_gain(bank), dtype=complex)
-    return np.repeat(gains[:, None], n, axis=1)
-
 
 def _register_contact_listener(contact) -> None:
     if active_listener.get() is None:

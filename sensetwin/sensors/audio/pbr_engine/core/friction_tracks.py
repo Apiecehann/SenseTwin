@@ -125,6 +125,50 @@ def resample_friction_source(
     return replace(source, **fields)
 
 
+def resample_friction_source_active(source, n_samples: int, sr: int = SR):
+    """ZOH powered or forced samples and retain their absolute start."""
+    _check_source(source)
+    _check_request(n_samples, sr)
+    query, indices, valid = _active_query(source, n_samples, sr)
+    active = np.flatnonzero(_active_sample_mask(source, indices, valid,
+                                               len(query)))
+    if len(active):
+        first, last = int(active[0]), int(active[-1]) + 1
+    else:
+        first, last = 0, 1
+    query = query[first:last]
+    fields = _alignment_fields(len(query), sr, query)
+    fields.update(_resampled_tracks(source, query))
+    return replace(source, **fields), int(round(query[0] * sr))
+
+
+def _active_sample_mask(source, indices, valid, count: int) -> np.ndarray:
+    selected = indices[valid]
+    traction = _traction_track(source)[selected]
+    forced = np.any(traction != 0.0, axis=1)
+    active = np.zeros(count, dtype=bool)
+    active[valid] = (source.power_w[selected] > 0.0) | forced
+    return active
+
+
+def _traction_track(source) -> np.ndarray:
+    if source.tangential_force_world_n is not None:
+        return source.tangential_force_world_n
+    return source.signed_traction_n
+
+
+def _active_query(source, n_samples: int, sr: int):
+    first = max(0, int(np.floor(source.start_s * sr)) - 1)
+    stop = min(n_samples, int(np.ceil(source.end_s * sr)) + 1)
+    if stop <= first:
+        raise ValueError("friction source has no audio samples in the clip")
+    query = np.arange(first, stop, dtype=np.float64) / float(sr)
+    indices = np.searchsorted(source.sample_times_s, query, side="right") - 1
+    valid = ((query >= source.start_s) & (query < source.end_s)
+             & (indices >= 0) & (indices < len(source.sample_times_s)))
+    return query, indices, valid
+
+
 def _check_source(source) -> None:
     from .friction_source import ContinuousFrictionSource
 

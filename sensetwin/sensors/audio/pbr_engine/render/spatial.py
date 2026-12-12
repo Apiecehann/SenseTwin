@@ -14,7 +14,6 @@ from .coordinates import is_identity_frame
 _active_listener = listener_api.active_listener
 _registered_sources: ContextVar[tuple] = ContextVar(
     "registered_listener_sources", default=())
-_MIN_DISTANCE_M = 1.0e-6
 
 
 def render_spatial_48k(renderer, obs):
@@ -30,7 +29,7 @@ def render_spatial_48k(renderer, obs):
     obs = _group_observation(obs, frame)
     source_plan = _prepare_source_plan(renderer, obs)
     try:
-        _, reference_meta = _reference_render(renderer, obs, source_plan)
+        reference_meta = _reference_metadata(renderer, obs, source_plan)
         return _render_channels(
             renderer, obs, track, reference_meta, source_plan)
     finally:
@@ -43,22 +42,30 @@ def _prepare_source_plan(renderer, obs):
     return prepare_source_plan(renderer, obs)
 
 
+def _reference_metadata(renderer, obs, source_plan):
+    if source_plan is not None and source_plan.object_energy:
+        return source_plan.reference_metadata()
+    _pcm, metadata = _reference_render(renderer, obs, source_plan)
+    return metadata
+
+
 def _render_channels(renderer, obs, track, reference_meta, source_plan):
-    channels = []
+    channels = np.empty((len(track.contexts), obs.n_samples), dtype=np.float32)
     metadata = []
-    for context in track.contexts:
+    for index, context in enumerate(track.contexts):
         token = _active_listener.set(context)
         sources_token = _registered_sources.set(())
         try:
             pcm, meta = _render_channel(renderer, obs, source_plan)
-            pcm, budget = renderer._finalize_listener_pcm(pcm, obs)
+            if source_plan is None or not source_plan.object_energy:
+                pcm, budget = renderer._finalize_listener_pcm(pcm, obs)
+                meta = {**meta, **budget}
         finally:
             _registered_sources.reset(sources_token)
             _active_listener.reset(token)
-        channels.append(np.asarray(pcm, dtype=np.float32))
-        metadata.append({**meta, **budget})
-    return np.stack(channels), _spatial_metadata(
-        track, reference_meta, metadata)
+        channels[index] = np.asarray(pcm, dtype=np.float32)
+        metadata.append(meta)
+    return channels, _spatial_metadata(track, reference_meta, metadata)
 
 
 def _render_channel(renderer, obs, source_plan):
@@ -184,6 +191,7 @@ def _event_anchors(time_s, source_position):
 
 
 def _event_factor(source, listener, at: int, n: int, arrival: int):
+    from .listener_geometry import _MIN_DISTANCE_M
     distance = _geometry_distance(source, listener, n)
     maximum = float(np.max(distance[:arrival + 1]))
     return 1.0 / max(maximum, _MIN_DISTANCE_M)**2
@@ -213,11 +221,13 @@ def _event_arrival(source, listener, at: int, n: int) -> int | None:
 
 def _geometry_distance(source, listener, n: int):
     if np.asarray(source).shape == (n, 3):
-        return _retarded_geometry(source, listener, n)[0]
+        from .listener_geometry import retarded_geometry
+        return retarded_geometry(source, listener, n)[0]
     return _source_distance(source, listener, n)
 
 
 def _source_distance_scale(source, listener, n: int):
+    from .listener_geometry import _MIN_DISTANCE_M
     distance = _geometry_distance(source, listener, n)
     maximum = np.maximum.accumulate(distance)
     scale = 1.0 / np.maximum(maximum, _MIN_DISTANCE_M)**2
@@ -225,18 +235,10 @@ def _source_distance_scale(source, listener, n: int):
 
 
 def _source_distance(source, listener, n: int):
-    source_positions = _source_track(source, n)
+    from .listener_geometry import _MIN_DISTANCE_M, source_track
+    source_positions = source_track(source, n)
     return np.maximum(np.linalg.norm(
         listener.positions - source_positions, axis=1), _MIN_DISTANCE_M)
-
-
-def _source_track(source, n: int):
-    values = np.asarray(source, dtype=float)
-    if values.shape == (3,):
-        return np.broadcast_to(values, (n, 3))
-    if values.shape == (n, 3) and np.all(np.isfinite(values)):
-        return values
-    raise ValueError("source position must be a finite point or sample track")
 
 
 def _propagation_listener(n: int):
@@ -264,31 +266,12 @@ def _expand_strength(source_strength, n: int):
     return strength
 
 
-def _retarded_geometry(source, listener, n: int):
-    """Solve emission time from moving-source/listener propagation geometry."""
-    from ..physics.retarded_time import solve_retarded_geometry
-
-    positions = _source_track(source, n)
-    times = np.arange(n, dtype=float) / SR
-    distance, retarded = solve_retarded_geometry(
-        lambda values: _sample_positions(positions, values * SR),
-        listener.receiver_at, times, SR, positions, listener.positions,
-        minimum_distance=_MIN_DISTANCE_M)
-    return distance, retarded * SR
-
-
-def _sample_positions(positions, indices):
-    return np.column_stack([
-        np.interp(indices, np.arange(len(positions)), positions[:, axis])
-        for axis in range(3)
-    ])
-
-
 def propagate_compact(source_strength, source_position, n: int) -> np.ndarray:
     """Evaluate 1/r amplitude and r/c delay directly from source strength."""
     listener = _propagation_listener(n)
     strength = _source_strength(source_strength, n)
-    distance, retarded = _retarded_geometry(
+    from .listener_geometry import retarded_geometry
+    distance, retarded = retarded_geometry(
         source_position, listener, n)
     delayed = np.interp(retarded, np.arange(n), strength,
                         left=0.0, right=0.0)
@@ -297,3 +280,14 @@ def propagate_compact(source_strength, source_position, n: int) -> np.ndarray:
     if not np.all(np.isfinite(result)):
         raise ValueError("propagated pressure must be finite")
     return result
+
+
+def __getattr__(name):
+    """Lazily preserve private geometry names used by friction rendering."""
+    if name == "_MIN_DISTANCE_M":
+        from .listener_geometry import _MIN_DISTANCE_M
+        return _MIN_DISTANCE_M
+    if name == "_retarded_geometry":
+        from .listener_geometry import retarded_geometry
+        return retarded_geometry
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

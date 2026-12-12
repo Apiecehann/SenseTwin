@@ -15,7 +15,7 @@ def prepare_friction_impacts(renderer, obs) -> tuple:
 def _authored_impacts(renderer, obs):
     from .group_prepared import prepare_group_source
 
-    prepared = prepare_group_source(renderer, obs)
+    prepared = prepare_group_source(renderer, obs, forced=True)
     intervals = getattr(prepared, "intervals", None)
     if intervals is not None:
         return tuple(intervals)
@@ -43,15 +43,29 @@ def _prepare_measured_impact(renderer, obs, event, index, compile_law,
     plan = standalone_plan(obs, event)
     impact = compile_law(plan, (event,), contact_kd=obs.contact_kd)
     return prepare_render(renderer, plan, impact, obs.n_samples,
-                          seed=obs.seed + index, direct=True)
+                          seed=obs.seed + index, direct=True, forced=True)
 
 
-def render_friction_impacts(renderer, impacts, n_samples: int):
-    """Sum complete-clip event pressure before the shared finalizer."""
+def render_friction_impacts(renderer, impacts, n_samples: int, audio=None):
+    """Add impacts to one final channel, allocating only when requested."""
     import numpy as np
 
-    audio = np.zeros(n_samples, dtype=np.float64)
+    audio = _impact_accumulator(audio, n_samples)
     for item in impacts:
-        pressure, _meta = item.render_raw(renderer)
-        audio += pressure
+        _render_impact_into(renderer, item, audio)
     return audio
+
+
+def _impact_accumulator(audio, n_samples):
+    if audio is None:
+        return np.zeros(n_samples, dtype=np.float64)
+    if audio.shape != (n_samples,):
+        raise ValueError("impact accumulator must align with n_samples")
+    return audio
+
+
+def _render_impact_into(renderer, item, audio):
+    render_into = getattr(item, "render_raw_into", None)
+    if render_into is None:
+        raise TypeError("impact rendering requires render_raw_into")
+    render_into(renderer, audio)

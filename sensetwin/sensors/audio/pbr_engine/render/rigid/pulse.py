@@ -51,22 +51,15 @@ class RigidPulseMixin:
         return audio, force, df, pulses, derivatives
 
     def _prepare_principled_pulses(self, plan, n, seating):
-        """Generate shared pulses through the double-empty-bank export."""
+        """Generate only the shared event pulse and derivative tables."""
+        if seating is not None:
+            _seating_array(seating, n)
         rows = _contact_rows(plan)
         stride = max(self._contact_pulse_stride(c) for c in plan.contacts)
         pulses = np.zeros((len(rows), stride))
         derivatives = np.zeros_like(pulses)
-        audio, force, df = (np.zeros(n) for _ in range(3))
-        empty = np.empty((0, 4))
-        pickup = np.empty((len(rows), 0))
-        null = C.POINTER(C.c_double)()
-        export = getattr(
-            self.sdt_so, "sdt_pbr_render_principled_impacts_quad", None)
-        if export is None:
-            raise RuntimeError("Group pulses require the native impact ABI")
-        rc = export(empty, 0, null, pickup, empty, 0, null, pickup,
-                    rows, len(rows), _seating_array(seating, n), SR,
-                    audio, force, df, pulses, derivatives, stride, n)
+        export = _prepare_pulse_export(self)
+        rc = export(rows, len(rows), SR, pulses, derivatives, stride, n)
         if rc:
             raise RuntimeError(f"Principled pulse solver returned {rc}")
         return rows, pulses, derivatives
@@ -111,6 +104,24 @@ class RigidPulseMixin:
             _gain_pointer(imag_b), pickup_b,
             rows, len(rows), seating, SR, audio, force, df,
             pulses, derivatives, stride, n)
+
+
+def _prepare_pulse_export(renderer):
+    cached = getattr(renderer, "_principled_pulse_export", None)
+    if cached is not None:
+        return cached
+    export = getattr(
+        renderer.sdt_so, "sdt_pbr_render_principled_prepare_impact_pulses",
+        None)
+    if export is None:
+        raise RuntimeError("Group pulses require the native impact ABI")
+    array = np.ctypeslib.ndpointer(dtype=np.float64, flags="C_CONTIGUOUS")
+    export.argtypes = [
+        array, C.c_int, C.c_double, array, array, C.c_int, C.c_int,
+    ]
+    export.restype = C.c_int
+    renderer._principled_pulse_export = export
+    return export
 
 
 def _native_bank_arrays(a, b, rows, held):

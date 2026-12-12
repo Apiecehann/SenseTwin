@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
+from functools import cached_property
 import math
 
 import numpy as np
@@ -10,9 +11,7 @@ import numpy as np
 from ..core.acoustic_frame import AcousticFrame
 from ..core.constants import C_AIR, SR
 from ..core.microphone import MicrophoneFrame, MicrophonePose, MicrophoneSpec
-from .coordinates import (
-    group_positions, group_quaternions, nonidentity_frame,
-)
+from .coordinates import group_positions, group_quaternions, nonidentity_frame
 
 active_listener: ContextVar["ListenerContext | None"] = ContextVar(
     "active_listener", default=None)
@@ -22,7 +21,6 @@ def current_listener():
     """Read the active listener for collaborating render kernels."""
     return active_listener.get()
 
-
 @dataclass(frozen=True)
 class ListenerContext:
     """One microphone's sample-aligned world pose and motion statement."""
@@ -31,15 +29,47 @@ class ListenerContext:
     positions: np.ndarray
     quaternions: np.ndarray
     moving: bool
+    start_sample: int = 0
+    _parent_context: ListenerContext | None = field(
+        default=None, compare=False, repr=False, kw_only=True)
+    _static_positions: bool = field(init=False, compare=False, repr=False)
+
+    def __post_init__(self):
+        object.__setattr__(self, "_static_positions", bool(
+            len(pos := self.positions) and np.all(pos == pos[0])))
+
+    @cached_property
+    def position_bounds(self):
+        """Cache full-track bounds once for all per-bank render windows."""
+        values = np.asarray(self.positions, dtype=float)
+        if values.ndim != 2 or values.shape[1] != 3 or not len(values):
+            return None
+        if not np.all(np.isfinite(values)):
+            return None
+        return np.min(values, axis=0), np.max(values, axis=0)
+
+    def replace_window(self, positions, quaternions, start_sample, moving):
+        return replace(self, positions=positions, quaternions=quaternions,
+                       start_sample=start_sample, moving=moving,
+                       _parent_context=self._parent_context or self)
+
+    def window(self, start: int, stop: int):
+        from .windows import listener_window
+        return listener_window(self, start, stop)
 
     def receiver_at(self, times):
         """World receiver position at arbitrary retarded evaluation times."""
+        from .windows import _sample_axis
         values = np.asarray(times, dtype=float)
-        samples = values * SR
+        if self._parent_context is not None:
+            return self._parent_context.receiver_at(values)
+        if self._static_positions:
+            return np.broadcast_to(self.positions[0], values.shape + (3,))
+        samples = values * SR - self.start_sample
+        axis = _sample_axis(len(self.positions))
         return np.stack([
-            np.interp(samples, np.arange(len(self.positions)),
-                      self.positions[:, axis])
-            for axis in range(3)
+            np.interp(samples, axis, self.positions[:, component])
+            for component in range(3)
         ], axis=-1)
 
 
@@ -96,7 +126,8 @@ def _frames(frames, count: int, duration_s: float):
     _validate_frame_times(times)
     if not _covers(times, duration_s):
         raise ValueError("microphone_frames must cover [0, duration]")
-    _aligned_poses(values, count)
+    for frame in values:
+        _validate_frame(frame, count)
     return values
 
 
@@ -122,11 +153,6 @@ def _validate_frame_times(times):
         raise ValueError("microphone frame times must be finite")
     if np.any(np.diff(times) <= 0.0):
         raise ValueError("microphone frame times must be sorted and unique")
-
-
-def _aligned_poses(frames, count):
-    for frame in frames:
-        _validate_frame(frame, count)
 
 
 def _validate_frame(frame, count):
@@ -183,6 +209,8 @@ def _validate_quaternion(quaternion):
 
 def _context(spec, index, frames, n_samples: int, duration_s: float,
              acoustic_frame):
+    from .windows import interpolate_quaternions
+
     times = np.array([frame.time_s for frame in frames])
     positions = np.array([frame.poses[index].position for frame in frames])
     positions = group_positions(positions, acoustic_frame)
@@ -192,15 +220,11 @@ def _context(spec, index, frames, n_samples: int, duration_s: float,
     _check_subsonic(positions, times)
     samples = np.arange(n_samples) / SR
     sampled_positions = _interpolate_positions(samples, times, positions)
-    sampled_quaternions = _interpolate_quaternions(samples, times, quaternions)
-    moving = bool(not (np.array_equal(sampled_positions,
-                                     np.repeat(positions[:1], n_samples,
-                                               axis=0))
-                       and np.array_equal(sampled_quaternions,
-                                          np.repeat(quaternions[:1], n_samples,
-                                                    axis=0))))
-    if duration_s == 0:
-        moving = False
+    sampled_quaternions = interpolate_quaternions(
+        samples, times, quaternions)
+    moving = bool(np.any(sampled_positions != positions[0])
+                  or np.any(sampled_quaternions != quaternions[0]))
+    if duration_s == 0: moving = False
     return ListenerContext(spec, sampled_positions, sampled_quaternions, moving)
 
 
@@ -215,32 +239,6 @@ def _interpolate_positions(samples, times, values):
         np.interp(samples, times, values[:, axis]) for axis in range(3)])
 
 
-def _interpolate_quaternions(samples, times, values):
-    indices = np.clip(np.searchsorted(times, samples, side="right") - 1,
-                      0, len(times) - 2)
-    starts, ends = values[indices], values[indices + 1]
-    duration = times[indices + 1] - times[indices]
-    fraction = ((samples - times[indices]) / duration)[:, None]
-    return _slerp(starts, ends, fraction)
-
-
-def _slerp(starts, ends, fraction):
-    dots = np.sum(starts * ends, axis=1)
-    signs = np.where(dots < 0.0, -1.0, 1.0)
-    ends = ends * signs[:, None]
-    dots = np.clip(dots * signs, -1.0, 1.0)
-    omega = np.arccos(dots)[:, None]
-    sine = np.sin(omega)
-    linear = np.abs(sine[:, 0]) < 1.0e-12
-    safe = np.where(linear[:, None], 1.0, sine)
-    result = (np.sin((1.0 - fraction) * omega) * starts
-              + np.sin(fraction * omega) * ends) / safe
-    if np.any(linear):
-        result[linear] = ((1.0 - fraction[linear]) * starts[linear]
-                          + fraction[linear] * ends[linear])
-    return result / np.linalg.norm(result, axis=1)[:, None]
-
-
 def listener_gain(bank):
     """The active static listener's directly retargeted complex modal gain."""
     listener, source = _listener_source(bank, "listener_gain")
@@ -252,17 +250,16 @@ def listener_gain(bank):
     return gains
 
 
-def listener_gain_track(bank, n: int, positions=None):
+def listener_gain_track(bank, n: int, positions=None, context=None):
     """The active listener's complex modal gain at every audio sample."""
-    listener, source = _listener_source(bank, "listener_gain_track")
-    positions = _gain_positions(listener, positions)
+    from .windows import receiver_sampler
+
+    listener, source = _listener_source(bank, "listener_gain_track", context)
+    positions = listener.positions if positions is None else positions
+    receiver_at = receiver_sampler(listener)
     gains = np.asarray(source.gain_track(
-        positions, listener.receiver_at, SR), dtype=complex)
+        positions, receiver_at, SR), dtype=complex)
     return _checked_gains(gains, len(bank.frequency_hz), n)
-
-
-def _gain_positions(listener, positions):
-    return listener.positions if positions is None else positions
 
 
 def _checked_gains(gains, modes: int, n: int):
@@ -274,8 +271,8 @@ def _checked_gains(gains, modes: int, n: int):
     return gains
 
 
-def _listener_source(bank, operation):
-    listener = active_listener.get()
+def _listener_source(bank, operation, context=None):
+    listener = context or active_listener.get()
     if listener is None:
         raise RuntimeError(f"{operation} requires an active listener")
     source = getattr(bank, "radiation_source", None)
@@ -285,7 +282,13 @@ def _listener_source(bank, operation):
 
 
 def __getattr__(name):
-    """Lazily expose propagation helpers owned by the spatial module."""
+    """Lazily expose propagation and interpolation compatibility helpers."""
+    windows = {"_sample_axis": "_sample_axis",
+               "_interpolate_quaternions": "interpolate_quaternions",
+               "_slerp": "slerp"}
+    if name in windows:
+        from . import windows as window_module
+        return getattr(window_module, windows[name])
     if name in {
         "register_source_position", "listener_distance_scale",
         "listener_event_arrival", "listener_event_distance_scale",

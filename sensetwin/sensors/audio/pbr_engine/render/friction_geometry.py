@@ -17,7 +17,7 @@ def _group_source(source, frame):
     fields = _group_vector_tracks(source, frame)
     world = source.position_world_m
     if world is not None:
-        fields["position_world_m"] = _vectors(world, frame.point)
+        fields["position_world_m"] = _points(world, frame)
     poses = source.poses_xyzw
     if poses is not None:
         fields["poses_xyzw"] = _group_poses(poses, frame)
@@ -38,18 +38,24 @@ def _group_vector_tracks(source, frame) -> dict:
     for name in ("normal", "tangential_force_world_n", "signed_traction_n"):
         values = getattr(source, name)
         if values is not None:
-            fields[name] = _vectors(values, frame.vector)
+            fields[name] = _vectors(values, frame)
     return fields
 
 
-def _vectors(values, transform) -> np.ndarray:
-    return np.asarray([transform(row) for row in values], dtype=np.float64)
+def _vectors(values, frame) -> np.ndarray:
+    rotation = np.asarray(frame.world_to_group_rotation, dtype=np.float64)
+    return np.asarray(values, dtype=np.float64) @ rotation.T
+
+
+def _points(values, frame) -> np.ndarray:
+    relative = np.asarray(values, dtype=np.float64) - frame.origin_world_m
+    return _vectors(relative, frame)
 
 
 def _group_poses(poses, frame) -> np.ndarray:
     rotation = Rotation.from_matrix(frame.world_to_group_rotation)
     quaternion = rotation.as_quat()
-    positions = _vectors(poses[:, :3], frame.point)
+    positions = _points(poses[:, :3], frame)
     orientations = _quaternion_product(quaternion, poses[:, 3:])
     return np.column_stack((positions, orientations))
 
@@ -87,8 +93,15 @@ def contact_position(source) -> np.ndarray:
     """The sample-aligned contact position in acoustic group coordinates."""
     if source.position_world_m is not None:
         return np.asarray(source.position_world_m, dtype=np.float64)
-    poses = np.asarray(source.poses_xyzw, dtype=np.float64)
-    local = np.asarray(source.position_body_m, dtype=np.float64)
+    return contact_positions(source, np.arange(len(source.poses_xyzw)))
+
+
+def contact_positions(source, indices) -> np.ndarray:
+    """Contact positions at selected zero-order-held source samples."""
+    if source.position_world_m is not None:
+        return np.asarray(source.position_world_m, dtype=np.float64)[indices]
+    poses = np.asarray(source.poses_xyzw, dtype=np.float64)[indices]
+    local = np.asarray(source.position_body_m, dtype=np.float64)[indices]
     return poses[:, :3] + _rotate(local, poses[:, 3:])
 
 

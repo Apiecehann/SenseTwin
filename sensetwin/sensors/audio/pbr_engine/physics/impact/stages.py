@@ -275,6 +275,10 @@ def _choose_seated(bank, resting, seated):
                          resting.per_event_pickup_gains*seated[:, None])),
         bank.labels + resting.labels,
         np.r_[bank.loss_eta, resting.loss_eta],
+        radiation_resistance=(
+            None if bank.radiation_resistance is None
+            or resting.radiation_resistance is None else
+            np.r_[bank.radiation_resistance, resting.radiation_resistance]),
         radiation_source=combine_radiation_sources(
             bank.radiation_source, resting.radiation_source))
 

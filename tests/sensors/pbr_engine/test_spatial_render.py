@@ -162,6 +162,38 @@ def test_spatial_render_preserves_microphone_order_and_shape():
     assert np.max(audio[1]) > np.max(audio[0]) > 0.0
 
 
+def test_object_energy_spatial_path_skips_budget_reference_and_finalizer(
+        monkeypatch):
+    from sensetwin.sensors.audio.pbr_engine.render import spatial
+
+    class Plan:
+        object_energy = True
+
+        def reference_metadata(self):
+            return {"modal_energy": {"A": {"input_work_j": 1.0}}}
+
+        def render(self):
+            return np.full(4800, 0.25, dtype=np.float32), {"channel": "object"}
+
+        def close(self):
+            pass
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("object energy must not use listener credit")
+
+    monkeypatch.setattr(spatial, "_prepare_source_plan", lambda *args: Plan())
+    monkeypatch.setattr(spatial, "_reference_render", forbidden)
+    renderer = SimpleNamespace(_finalize_listener_pcm=forbidden)
+    spec = MicrophoneSpec("mic", _pose(1.0))
+    frames = (MicrophoneFrame(0.0, (spec.pose,)),
+              MicrophoneFrame(0.1, (spec.pose,)))
+    obs = CausalSceneObservation("impact", 0.1, 4800, 1,
+                                 microphones=(spec,), microphone_frames=frames)
+    audio, meta = render_spatial_48k(renderer, obs)
+    np.testing.assert_array_equal(audio, np.full((1, 4800), 0.25))
+    assert meta["modal_energy"]["A"]["input_work_j"] == 1.0
+
+
 def test_legacy_mono_ignores_microphone_payload_and_is_unchanged():
     obs = observation("wood", [(0.0, 0.0, 0.0)])
     spec = MicrophoneSpec("mic", _pose(1.0))

@@ -284,7 +284,7 @@ def _compile(spec: AssemblySpec) -> CompiledAssembly:
     source = assembly_radiation_source(
         components, offsets, vectors, frequencies, spec.elements)
     bank = ModalBank(frequencies, rt60, np.ones_like(frequencies), gain,
-                     pickups, labels, eta,
+                     pickups, labels, eta, radiation_resistance=r_eff,
                      plate_wavenumbers=_mode_wavenumbers(dominant),
                      radiation_source=source)
     port_rows = {ref: index for index, ref in enumerate(spec.contact_ports)}

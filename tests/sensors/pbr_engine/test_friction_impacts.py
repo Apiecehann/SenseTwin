@@ -25,7 +25,7 @@ def test_prepare_uses_raw_group_intervals():
 
     original = group.prepare_group_source
     try:
-        group.prepare_group_source = lambda *_args: prepared
+        group.prepare_group_source = lambda *_args, **_kwargs: prepared
         result = prepare_friction_impacts(
             object(), SimpleNamespace(events=(object(),)))
     finally:
@@ -35,17 +35,20 @@ def test_prepare_uses_raw_group_intervals():
 
 def test_raw_render_sums_impacts_before_finalization():
     class Impact:
-        def render_raw(self, _renderer):
-            return np.array([0.25, -0.5]), {}
+        def render_raw_into(self, _renderer, audio):
+            audio += (0.25, -0.5)
 
-    audio = render_friction_impacts(object(), (Impact(), Impact()), 2)
+    accumulator = np.zeros(2)
+    audio = render_friction_impacts(
+        object(), (Impact(), Impact()), 2, accumulator)
+    assert audio is accumulator
     np.testing.assert_allclose(audio, [0.5, -1.0])
 
 
 def test_friction_render_raw_adds_discrete_impact_pressure():
     class Impact:
-        def render_raw(self, _renderer):
-            return np.ones(2), {}
+        def render_raw_into(self, _renderer, audio):
+            audio += 1.0
 
     prepared = PreparedFrictionRender((), 2, {"friction_direct": False},
                                       (Impact(),))

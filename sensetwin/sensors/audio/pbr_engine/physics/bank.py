@@ -45,6 +45,9 @@ class ModalBank:
     # Optional live projector; excluded from value equality and representation.
     radiation_source: RadiationSource | None = field(
         default=None, compare=False, repr=False)
+    # Far-field radiation resistance per mass-normalized mode, in N s/m.
+    # Legacy banks may omit it; object-level energy accounting requires it.
+    radiation_resistance: np.ndarray | None = None
 
     def __post_init__(self):
         f = np.asarray(self.frequency_hz, dtype=float)
@@ -52,9 +55,14 @@ class ModalBank:
         m = np.asarray(self.mass_kg, dtype=float)
         g = np.asarray(self.radiation_gain, dtype=complex)
         eta = np.asarray(self.loss_eta, dtype=float)
+        resistance = self.radiation_resistance
+        if resistance is not None:
+            resistance = np.asarray(resistance, dtype=float)
         p = np.asarray(self.per_event_pickup_gains, dtype=float)
         n = len(f)
         shapes = (rt.shape, m.shape, g.shape, eta.shape)
+        if resistance is not None:
+            shapes += (resistance.shape,)
         if f.ndim != 1 or any(shape != (n,) for shape in shapes):
             raise ValueError(
                 "ModalBank 1D arrays must share identical mode count"
@@ -98,6 +106,13 @@ class ModalBank:
             raise ValueError(
                 "ModalBank per_event_pickup_gains must be finite"
             )
+        if resistance is not None:
+            if not np.all(np.isfinite(resistance)) or np.any(resistance < 0):
+                raise ValueError(
+                    "ModalBank radiation_resistance must be finite and "
+                    "non-negative"
+                )
+            object.__setattr__(self, "radiation_resistance", resistance)
         # Keep the native complex contract even when a caller passes a real
         # gain array (a purely resistive or legacy source).
         object.__setattr__(self, "radiation_gain", g)
@@ -137,6 +152,9 @@ class ModalBank:
             radiation_gain=np.asarray(
                 self.radiation_gain, dtype=complex
             ) * scale,
+            radiation_resistance=(
+                None if self.radiation_resistance is None
+                else np.asarray(self.radiation_resistance) * scale ** 2),
             radiation_source=(source.with_scale(scale)
                               if source is not None else None),
         )

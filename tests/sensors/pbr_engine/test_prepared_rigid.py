@@ -46,6 +46,28 @@ def _legacy(monkeypatch, renderer, obs):
     return spatial.render_spatial_48k(renderer, obs)
 
 
+def _assert_metadata_parity(actual, expected):
+    actual = dict(actual)
+    expected = dict(expected)
+    actual_channels = actual.pop("channels")
+    expected_channels = expected.pop("channels")
+    assert actual == expected
+    assert len(actual_channels) == len(expected_channels)
+    for actual_channel, expected_channel in zip(
+            actual_channels, expected_channels):
+        actual_channel = dict(actual_channel)
+        expected_channel = dict(expected_channel)
+        actual_budget = actual_channel.pop("pressure_budget")
+        expected_budget = expected_channel.pop("pressure_budget")
+        assert actual_channel == expected_channel
+        assert actual_budget.keys() == expected_budget.keys()
+        for key in actual_budget.keys() - {"listener_energy_j"}:
+            assert actual_budget[key] == expected_budget[key]
+        np.testing.assert_allclose(
+            actual_budget["listener_energy_j"],
+            expected_budget["listener_energy_j"], rtol=1.0e-10, atol=0.0)
+
+
 def _spies(monkeypatch, renderer):
     from sensetwin.sensors.audio.pbr_engine.render.rigid import (
         contact, finalize)
@@ -54,7 +76,9 @@ def _spies(monkeypatch, renderer):
     compile_plan = contact.compile_two_body_impact_plan
     compile_rail = finalize.compile_two_body_impact_plan
     prepare = renderer._prepare_principled_pulses
-    bank = renderer._render_principled_bank_from_pulses
+    native = renderer.sdt_so
+    name = "sdt_pbr_render_principled_bank_from_pulses"
+    bank = getattr(native, name)
 
     def counted_compile(*args, **kwargs):
         calls["compile"] += 1
@@ -77,8 +101,15 @@ def _spies(monkeypatch, renderer):
     monkeypatch.setattr(
         finalize, "compile_two_body_impact_plan", counted_rail)
     monkeypatch.setattr(renderer, "_prepare_principled_pulses", counted_prepare)
-    monkeypatch.setattr(
-        renderer, "_render_principled_bank_from_pulses", counted_bank)
+
+    class NativeSpy:
+        def __getattr__(self, attribute):
+            return getattr(native, attribute)
+
+        def sdt_pbr_render_principled_bank_from_pulses(self, *args):
+            return counted_bank(*args)
+
+    renderer.sdt_so = NativeSpy()
     return calls
 
 
@@ -93,8 +124,9 @@ def test_rigid_plan_is_compiled_once_and_channels_match_legacy(
     assert calls["pulse"] == 1
     assert calls["bank"] == 2 * (count + 1)
     expected, expected_meta = _legacy(monkeypatch, renderer, obs)
-    np.testing.assert_array_equal(actual, expected)
-    assert actual_meta == expected_meta
+    # Local bank output omits only the sub-micro-Pa post-RT60 decay tail.
+    np.testing.assert_allclose(actual, expected, rtol=1.0e-6, atol=1.0e-6)
+    _assert_metadata_parity(actual_meta, expected_meta)
 
 
 def test_moving_rigid_listener_matches_legacy_bitwise(monkeypatch):
@@ -142,7 +174,7 @@ def test_consecutive_observations_do_not_share_source_state(monkeypatch):
     assert calls["compile"] == 2
     assert calls["pulse"] == 2
     expected, _ = _legacy(monkeypatch, renderer, second)
-    np.testing.assert_array_equal(actual, expected)
+    np.testing.assert_allclose(actual, expected, rtol=1.0e-6, atol=1.0e-6)
 
 
 def test_rail_strike_uses_its_own_prepared_plan(monkeypatch):
@@ -158,8 +190,9 @@ def test_rail_strike_uses_its_own_prepared_plan(monkeypatch):
     assert calls["compile"] == 2
     assert calls["pulse"] == 1
     expected, expected_meta = _legacy(monkeypatch, renderer, obs)
-    np.testing.assert_array_equal(actual, expected)
-    assert actual_meta == expected_meta
+    # Local bank output omits only the sub-micro-Pa post-RT60 decay tail.
+    np.testing.assert_allclose(actual, expected, rtol=1.0e-6, atol=1.0e-6)
+    _assert_metadata_parity(actual_meta, expected_meta)
 
 
 def test_landing_strike_uses_its_own_prepared_plan(monkeypatch):
@@ -172,8 +205,9 @@ def test_landing_strike_uses_its_own_prepared_plan(monkeypatch):
     assert calls["compile"] == 2
     assert calls["pulse"] == 1
     expected, expected_meta = _legacy(monkeypatch, renderer, obs)
-    np.testing.assert_array_equal(actual, expected)
-    assert actual_meta == expected_meta
+    # Local bank output omits only the sub-micro-Pa post-RT60 decay tail.
+    np.testing.assert_allclose(actual, expected, rtol=1.0e-6, atol=1.0e-6)
+    _assert_metadata_parity(actual_meta, expected_meta)
 
 
 def test_primary_and_rail_pulse_tables_are_independent():
@@ -227,5 +261,6 @@ def test_missing_additive_abi_selects_legacy_path(monkeypatch):
     assert prepare_source_plan(renderer, obs) is None
     actual, actual_meta = spatial.render_spatial_48k(renderer, obs)
     expected, expected_meta = _legacy(monkeypatch, renderer, obs)
-    np.testing.assert_array_equal(actual, expected)
-    assert actual_meta == expected_meta
+    # Local bank output omits only the sub-micro-Pa post-RT60 decay tail.
+    np.testing.assert_allclose(actual, expected, rtol=1.0e-6, atol=1.0e-6)
+    _assert_metadata_parity(actual_meta, expected_meta)

@@ -35,8 +35,8 @@ def solve_retarded_geometry(source_at, receiver_at, times, sample_rate,
             source_at, receiver_at, times, source_now, receiver_now,
             sample_rate, distance, retarded, current, pending,
             minimum_distance, reject_zero)
-    _check_residual(source_at, receiver_at, times, distance, retarded,
-                    minimum_distance, reject_zero)
+        _check_residual(source_at, receiver_at, times, distance, retarded,
+                        minimum_distance, reject_zero)
     return distance, retarded
 
 
@@ -54,10 +54,14 @@ def _inputs(times, sample_rate, source_now, receiver_now):
 
 def _check_positions(*tracks):
     for track in tracks:
-        if track.ndim < 1 or track.shape[-1] != 3:
-            raise ValueError("position tracks must end in three coordinates")
+        _check_position_shape(track)
         if not np.all(np.isfinite(track)):
             raise ValueError("position tracks must be finite")
+
+
+def _check_position_shape(track):
+    if track.ndim < 1 or track.shape[-1] != 3:
+        raise ValueError("position tracks must end in three coordinates")
 
 
 def _distances(offset, minimum_distance, reject_zero):
@@ -84,15 +88,23 @@ def _fixed_point(source_at, receiver_at, times, retarded, current,
     for _ in range(_FIXED_POINT_LIMIT):
         if not np.any(pending):
             break
-        updated = times - distance / C_AIR
-        done = np.abs(updated - retarded) < _TIME_TOLERANCE_S
-        pending = pending & ~done
-        if not np.any(pending):
-            break
-        retarded = np.where(pending, updated, retarded)
-        distance = _geometry(
-            source_at, receiver_at, retarded, minimum_distance, reject_zero)
+        distance, retarded, pending = _advance_fixed_point(
+            source_at, receiver_at, times, retarded, distance, pending,
+            minimum_distance, reject_zero)
     return distance, retarded
+
+
+def _advance_fixed_point(source_at, receiver_at, times, retarded, distance,
+                         pending, minimum_distance, reject_zero):
+    updated = times - distance / C_AIR
+    done = np.abs(updated - retarded) < _TIME_TOLERANCE_S
+    pending = pending & ~done
+    if not np.any(pending):
+        return distance, retarded, pending
+    retarded = np.where(pending, updated, retarded)
+    distance = _geometry(
+        source_at, receiver_at, retarded, minimum_distance, reject_zero)
+    return distance, retarded, pending
 
 
 def _converged(times, retarded, distance):

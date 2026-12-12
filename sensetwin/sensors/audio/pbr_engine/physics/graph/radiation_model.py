@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..listener import AssemblyRadiationSource
 from .assembly_radiation import _fallback_amplitude
 from .model import ComponentModel
 
@@ -55,12 +54,14 @@ def assembly_radiation_source(components: list[ComponentModel],
     Spatial projection rejects it when a nonzero fallback actually needs a
     source position, so old compiled values remain unchanged.
     """
+    from ..listener import AssemblyRadiationSource
     by_id = ({element.id: element for element in elements}
              if elements else {})
     apertures = []
     blocks = []
     amplitudes = []
     anchors = []
+    keys = []
     for component in components:
         start = offsets[component.element_id]
         size = component.M.shape[0]
@@ -69,6 +70,7 @@ def assembly_radiation_source(components: list[ComponentModel],
         amplitudes.append(_fallback_amplitude(component))
         element = by_id.get(component.element_id)
         anchors.append(_fallback_anchor(component, element))
+        keys.append(element)
     return AssemblyRadiationSource(
         apertures=tuple(apertures),
         offsets=dict(offsets),
@@ -77,4 +79,5 @@ def assembly_radiation_source(components: list[ComponentModel],
         fallback_amplitudes=tuple(amplitudes),
         anchors=tuple(anchors),
         mode_count=vectors.shape[1],
+        component_keys=tuple(keys),
     )

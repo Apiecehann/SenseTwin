@@ -24,16 +24,21 @@ class PreparedImpact:
 
     def render(self, renderer) -> np.ndarray:
         """Read out both banks and apply this plan's direct radiation."""
+        audio = np.zeros(len(self.seating))
+        self.render_into(renderer, audio)
+        return audio
+
+    def render_into(self, renderer, audio: np.ndarray) -> None:
+        """Add this impact to a shared caller-owned final accumulator."""
         from ...physics.loaded.receiver import held_receiver
         from .mixin import _apply_radiation_events
 
-        audio = _render_banks(renderer, self)
+        _render_banks(renderer, self, audio)
         if self.plan.punch_mass_kg > 0.0:
             held_receiver(audio, self.plan, self.pulses, SR)
         _apply_radiation_events(renderer, audio, self.plan, self.radiation)
         if self.plan.enclosure_work_j:
             renderer._bound_enclosure_pressure(audio, self.plan)
-        return audio
 
 
 @dataclass
@@ -132,21 +137,21 @@ def _readonly_sources(events) -> None:
         readonly(event.force, event.derivative, *event.sources)
 
 
-def _render_banks(renderer, prepared):
-    audio = np.zeros(len(prepared.seating))
-    for bank in _banks(prepared.plan):
-        audio += renderer._render_principled_bank_from_pulses(
-            bank, prepared.rows, prepared.pulses, len(audio),
-            prepared.seating)
+def _render_banks(renderer, prepared, audio=None):
+    from .prepared_render import render_banks
+
+    if audio is None:
+        audio = np.zeros(len(prepared.seating))
+    render_banks(renderer, prepared, audio, _banks(prepared.plan))
     return audio
 
 
 def _render_impacts(renderer, prepared, count):
     audio = np.zeros(count)
     if prepared.primary is not None:
-        audio = prepared.primary.render(renderer)
+        prepared.primary.render_into(renderer, audio)
     if prepared.landing is not None:
-        audio += prepared.landing.render(renderer)
+        prepared.landing.render_into(renderer, audio)
     return audio
 
 
