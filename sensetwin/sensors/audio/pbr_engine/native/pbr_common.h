@@ -13,11 +13,7 @@
 #include <cstddef>
 #include <initializer_list>
 
-#if defined(_WIN32)
-#  define PBR_ABI extern "C" __declspec(dllexport)
-#else
-#  define PBR_ABI extern "C" __attribute__((visibility("default")))
-#endif
+#include "job_abi.h"
 
 namespace pbr {
 

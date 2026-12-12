@@ -1,7 +1,6 @@
 """Bilateral friction rendering through assembled vector traction banks."""
 from __future__ import annotations
 
-import ctypes as C
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -38,6 +37,7 @@ from sensetwin.sensors.audio.pbr_engine.render.friction import (
 from sensetwin.sensors.audio.pbr_engine.render.friction_prepared import (
     FrictionRenderError, prepare_friction_source,
 )
+from sensetwin.sensors.audio.pbr_engine.render.native_batch import NativeBatch
 from sensetwin.sensors.audio.pbr_engine.render.modal_energy import (
     ModalEnergyError,
 )
@@ -50,10 +50,7 @@ from sensetwin.sensors.audio.pbr_engine.render.listener import (
 from sensetwin.sensors.audio.pbr_engine.render.prepared import (
     prepare_source_plan,
 )
-from sensetwin.sensors.audio.pbr_engine.render.renderer import (
-    PBRPhysicalRenderer, _bind_forced_bank_export,
-    _bind_modal_energy_export,
-)
+from sensetwin.sensors.audio.pbr_engine.render.renderer import PBRPhysicalRenderer
 N = 4800
 FRAME = np.eye(3)[[1, 2, 0]]
 PORT = PortSpec("p0", "point", radius_m=0.01)
@@ -68,9 +65,7 @@ SPEC = AssemblySpec((ELEMENT,), (), contact_ports=("plate.p0",),
 def _renderer(lib):
     renderer = PBRPhysicalRenderer.__new__(PBRPhysicalRenderer)
     renderer.sdt_so = lib
-    array = np.ctypeslib.ndpointer(dtype=np.float64, flags="C_CONTIGUOUS")
-    _bind_forced_bank_export(lib, array, C.POINTER(C.c_double))
-    _bind_modal_energy_export(lib, array, C.POINTER(C.c_double))
+    renderer.native_batch = NativeBatch(lib)
     return renderer
 
 
@@ -285,7 +280,7 @@ def test_prepared_plan_is_reused_for_reference_and_listener(native_lib,
 
 def test_missing_native_export_and_vector_ports_fail_explicitly(native_lib):
     obs = _observation((_source(),))
-    with pytest.raises(FrictionRenderError, match="native export"):
+    with pytest.raises(FrictionRenderError, match="native PBR batch ABI"):
         prepare_friction_source(SimpleNamespace(sdt_so=SimpleNamespace()), obs,
                                 plans=((0., .1, _cross_plan()),))
     compiled = _compiled("A", [[0., 1., 0.]])

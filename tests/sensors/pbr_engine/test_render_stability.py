@@ -254,26 +254,24 @@ def test_droplets_are_sorted_before_native_call(renderer):
     captured = {}
 
     class _FluidStub:
-        def sdt_pbr_render_fluid_stir(
-            self, pw, apw, mod, brate, ffrac,
-            min_r, max_r, exp_r, rise_f, visc_cst, shear_g, bub_g,
-            cup_h, cup_r, cup_q, cup_mix, p_dt, p_dr, p_da, n_drops,
-            seed, sr, p_out, n_samp,
-        ):
-            k = int(n_drops.value)
-            captured["times"] = [float(p_dt[i]) for i in range(k)]
-            captured["radii"] = [float(p_dr[i]) for i in range(k)]
-            captured["amps"] = [float(p_da[i]) for i in range(k)]
-            out_arr = np.ctypeslib.as_array(p_out, shape=(int(n_samp.value),))
+        def run(self, jobs):
+            job, = jobs
+            data = job.data.fluid
+            k = int(data.n_drops)
+            captured["times"] = [float(data.drop_times_s[i]) for i in range(k)]
+            captured["radii"] = [float(data.drop_radii_m[i]) for i in range(k)]
+            captured["amps"] = [float(data.drop_amps[i]) for i in range(k)]
+            out_arr = np.ctypeslib.as_array(
+                data.out_audio, shape=(int(data.n_samples),))
             for t_d, a_d in zip(captured["times"], captured["amps"]):
-                idx = int(round(t_d * float(sr.value)))
+                idx = int(round(t_d * job.sample_rate))
                 if 0 <= idx < len(out_arr):
                     out_arr[idx] += a_d
-            return 0
+            return [0]
 
     fluid_renderer = object.__new__(PBRPhysicalRenderer)
     fluid_renderer.lib = renderer.lib
-    fluid_renderer.sdt_so = _FluidStub()
+    fluid_renderer.native_batch = _FluidStub()
     obs_fl = CausalSceneObservation(
         "fluid_basin_stir", 0.1, n, 9, fluid_submode="object_drop",
         primary_material="water", secondary_material="ceramic",

@@ -7,6 +7,7 @@
 
 #include "modal_bank.h"
 #include "principled_plan.h"
+#include "principled_pulse_internal.h"
 
 namespace pbr {
 namespace {
@@ -24,74 +25,16 @@ void clear_event_buffers(const Plan &plan) {
     std::fill_n(plan.event_dforce_dt, cells, 0.0);
 }
 
-bool event_row_is_valid(const double *event, double sample_rate,
-                        int n_samples) {
-    const double position = event[0] * sample_rate;
-    return all_true({
-        finite_array(event, kEventRow),
-        event[0] >= 0.0,
-        std::isfinite(position),
-        position < static_cast<double>(n_samples),
-    });
-}
-
-// Cell offset of event `e` inside the event table.
-size_t event_offset(const Plan &plan, int e) {
-    return static_cast<size_t>(e) * static_cast<size_t>(plan.stride);
-}
-
-// Adds one event's pulse into the clip's contact-force channels.
-void mix_event(const Plan &plan, int e) {
-    if (plan.force == nullptr) return;
-    const double *force = plan.event_force + event_offset(plan, e);
-    const double *slope = plan.event_dforce_dt + event_offset(plan, e);
-    const int first = plan.start[e];
-    const int span = std::min(plan.length[e], plan.n_samples - first);
-    for (int i = 0; i < span; ++i) {
-        plan.force[first + i] += force[i];
-        plan.dforce_dt[first + i] += slope[i];
-    }
-}
-
-int render_event(Plan &plan, int e, const std::vector<double> &fir8,
-                 const std::vector<double> &fir16) {
-    const double *event =
-        plan.events + static_cast<size_t>(e) * static_cast<size_t>(kEventRow);
-    if (!event_row_is_valid(event, plan.sample_rate, plan.n_samples)) {
-        return -2;
-    }
-    const double position = event[0] * plan.sample_rate;
-    plan.start[e] = static_cast<int>(std::floor(position));
-    // The pulse buffer is the event's own row; the clip mix is applied after.
-    const bool rendered = render_contact_pulse(
-        event, plan.sample_rate, fir8, fir16,
-        plan.event_force + event_offset(plan, e),
-        plan.event_dforce_dt + event_offset(plan, e), plan.stride,
-        plan.length[e]);
-    if (!rendered) return -3;
-    mix_event(plan, e);
-    return 0;
-}
-
-int render_event_pulses(Plan &plan) {
-    const std::vector<double> fir8 = decimation_kernel(8);
-    const std::vector<double> fir16 = decimation_kernel(16);
-    for (int e = 0; e < plan.n_events; ++e) {
-        const int code = render_event(plan, e, fir8, fir16);
-        if (code) return code;
-    }
-    return 0;
-}
-
 const double *selected_listener_gain(const double *values, const Plan &plan) {
     return plan.listener_readout ? values : nullptr;
 }
 
 // A bank with no modes contributes nothing and is not an error.
-bool render_bank(const Plan &plan, const double *modes, int n_modes,
+int render_bank(const Plan &plan, const double *modes, int n_modes,
                  const double *quad, const double *pickup,
-                 const double *listener_real, const double *listener_imag) {
-    if (n_modes == 0) return true;
+                 const double *listener_real, const double *listener_imag,
+                 size_t scratch_budget) {
+    if (n_modes == 0) return 0;
     return render_modal_bank(modes, n_modes, quad,
                              selected_listener_gain(listener_real, plan),
                              selected_listener_gain(listener_imag, plan),
@@ -99,36 +42,42 @@ bool render_bank(const Plan &plan, const double *modes, int n_modes,
                              pickup, plan.n_events,
                              plan.start.data(), plan.length.data(),
                              plan.pulses, plan.stride, plan.seating,
-                             plan.sample_rate, plan.audio, plan.n_samples);
+                             plan.sample_rate, plan.audio, plan.n_samples,
+                             scratch_budget);
 }
 
-bool render_both_banks(const Plan &plan) {
-    const bool banks_ok =
-        render_bank(plan, plan.modes_a, plan.n_modes_a, plan.quad_a,
-                    plan.pickup_a, plan.listener_real_a,
-                    plan.listener_imag_a) &&
-        render_bank(plan, plan.modes_b, plan.n_modes_b, plan.quad_b,
-                    plan.pickup_b, plan.listener_real_b,
-                    plan.listener_imag_b);
-    return all_true({
-        banks_ok,
+int force_channels_code(const Plan &plan) {
+    const bool valid = all_true({
         finite_array(plan.force, static_cast<size_t>(plan.n_samples)),
         finite_array(plan.dforce_dt, static_cast<size_t>(plan.n_samples)),
     });
+    return valid ? 0 : -2;
 }
 
-int render_banks(const Plan &plan) {
+int render_both_banks(const Plan &plan, size_t scratch_budget) {
+    const int first = render_bank(
+        plan, plan.modes_a, plan.n_modes_a, plan.quad_a, plan.pickup_a,
+        plan.listener_real_a, plan.listener_imag_a, scratch_budget);
+    if (first != 0) return first;
+    const int second = render_bank(
+        plan, plan.modes_b, plan.n_modes_b, plan.quad_b, plan.pickup_b,
+        plan.listener_real_b, plan.listener_imag_b, scratch_budget);
+    if (second != 0) return second;
+    return force_channels_code(plan);
+}
+
+int render_banks(const Plan &plan, size_t scratch_budget) {
     if (!seating_is_valid(plan.seating, plan.n_samples)) return -2;
-    return render_both_banks(plan) ? 0 : -2;
+    return render_both_banks(plan, scratch_budget);
 }
 
-int render_plan(Plan &plan) {
+int render_plan(Plan &plan, size_t scratch_budget) {
     if (!event_arguments_are_valid(plan)) return -1;
     plan.start.assign(static_cast<size_t>(plan.n_events), 0);
     plan.length.assign(static_cast<size_t>(plan.n_events), 0);
     clear_event_buffers(plan);
-    const int code = render_event_pulses(plan);
-    return code ? code : render_banks(plan);
+    const int code = render_impact_event_pulses(plan);
+    return code ? code : render_banks(plan, scratch_budget);
 }
 
 bool bank_pulse_arguments_are_valid(const Plan &plan) {
@@ -151,7 +100,9 @@ bool prepare_pulse_starts(Plan &plan) {
     for (int e = 0; e < plan.n_events; ++e) {
         const double *event =
             plan.events + static_cast<size_t>(e) * kEventRow;
-        if (!event_row_is_valid(event, plan.sample_rate, plan.n_samples)) {
+        const bool valid = impact_event_row_is_valid(
+            event, plan.sample_rate, plan.n_samples);
+        if (!valid) {
             return false;
         }
         plan.start[e] = static_cast<int>(
@@ -175,20 +126,20 @@ int validate_nonempty_bank_pulses(const Plan &plan) {
     return seating_is_valid(plan.seating, plan.n_samples) ? 0 : -2;
 }
 
-int bank_render_code(const Plan &plan) {
-    const bool rendered = render_bank(
+int bank_render_code(const Plan &plan, size_t scratch_budget) {
+    const int rendered = render_bank(
         plan, plan.modes_a, plan.n_modes_a, plan.quad_a, plan.pickup_a,
-        plan.listener_real_a, plan.listener_imag_a);
-    return rendered && finite_array(plan.audio,
-                                    static_cast<size_t>(plan.n_samples))
+        plan.listener_real_a, plan.listener_imag_a, scratch_budget);
+    if (rendered != 0) return rendered;
+    return finite_array(plan.audio, static_cast<size_t>(plan.n_samples))
         ? 0 : -2;
 }
 
-int render_nonempty_bank_pulses(Plan &plan) {
+int render_nonempty_bank_pulses(Plan &plan, size_t scratch_budget) {
     const int valid = validate_nonempty_bank_pulses(plan);
     if (valid) return valid;
     if (!prepare_pulse_starts(plan)) return -2;
-    return bank_render_code(plan);
+    return bank_render_code(plan, scratch_budget);
 }
 
 bool pulse_only_arguments_are_valid(const Plan &plan) {
@@ -209,36 +160,19 @@ int prepare_pulse_only(Plan &plan) {
     return prepare_pulse_starts(plan) ? 0 : -2;
 }
 
-int render_prepared_pulses(Plan &plan) {
-    const size_t cells = static_cast<size_t>(plan.n_events)
-        * static_cast<size_t>(plan.stride);
-    std::vector<double> pulses(cells), derivatives(cells);
-    Plan temporary = plan;
-    temporary.event_force = pulses.data();
-    temporary.event_dforce_dt = derivatives.data();
-    clear_event_buffers(temporary);
-    const int code = render_event_pulses(temporary);
-    if (code) return code;
-    if (!all_true({finite_array(pulses.data(), cells),
-                   finite_array(derivatives.data(), cells)})) return -2;
-    std::copy(pulses.begin(), pulses.end(), plan.event_force);
-    std::copy(derivatives.begin(), derivatives.end(), plan.event_dforce_dt);
-    return 0;
-}
-
 }  // namespace
 
 int prepare_principled_impact_pulses_impl(
     const double *events, int n_events, double sample_rate,
     double *out_pulses, double *out_derivatives, int pulse_stride,
-    int n_samples
+    int n_samples, size_t scratch_budget
 ) {
     Plan plan = make_pulse_plan(events, n_events, sample_rate, out_pulses,
                                 out_derivatives, pulse_stride, n_samples);
     plan.event_force = out_pulses;
     const int code = prepare_pulse_only(plan);
     if (code != 0 || plan.n_events == 0) return code;
-    return render_prepared_pulses(plan);
+    return prepare_impact_pulse_tables(plan, scratch_budget);
 }
 
 int render_principled_impacts_impl(
@@ -249,7 +183,8 @@ int render_principled_impacts_impl(
     double *out_audio, double *out_force, double *out_dforce_dt,
     double *event_force, double *event_dforce_dt, int pulse_stride,
     int n_samples, const double *real_a, const double *imag_a,
-    const double *real_b, const double *imag_b, int stride, bool readout
+    const double *real_b, const double *imag_b, int stride, bool readout,
+    size_t scratch_budget
 ) {
     Plan plan = make_pulse_plan(events, n_events, sample_rate, event_force,
                                 event_dforce_dt, pulse_stride, n_samples);
@@ -266,7 +201,7 @@ int render_principled_impacts_impl(
     if (!full_clip_arguments_are_valid(plan)) return -1;
     clear_clip_buffers(plan);
     if (n_events == 0) return 0;
-    return render_plan(plan);
+    return render_plan(plan, scratch_budget);
 }
 
 int render_principled_bank_from_pulses_impl(
@@ -274,7 +209,8 @@ int render_principled_bank_from_pulses_impl(
     const double *listener_real, const double *listener_imag,
     int listener_stride, const double *pickup, const double *events,
     int n_events, const double *seating_decay, double sample_rate,
-    double *audio, const double *pulses, int pulse_stride, int n_samples
+    double *audio, const double *pulses, int pulse_stride, int n_samples,
+    size_t scratch_budget
 ) {
     Plan plan = make_pulse_plan(events, n_events, sample_rate,
                                 pulses, nullptr, pulse_stride, n_samples);
@@ -285,7 +221,7 @@ int render_principled_bank_from_pulses_impl(
     plan.audio = audio;
     if (!clip_arguments_are_valid(plan)) return -1;
     if (n_events == 0) return 0;
-    return render_nonempty_bank_pulses(plan);
+    return render_nonempty_bank_pulses(plan, scratch_budget);
 }
 
 }  // namespace pbr

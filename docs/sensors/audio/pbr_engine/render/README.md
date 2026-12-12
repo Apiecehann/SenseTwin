@@ -2,7 +2,7 @@
 
 One-sentence responsibility: render `48 kHz` listener pressure directly at true microphone poses, accumulate the approved automatic pairwise object-level modal energy ledger, and keep legacy/statistical pressure-budget accounting independent.
 
-`render_spatial_48k` returns `(n_mics, n_samples)` in stable microphone order. The legacy per-channel path uses `sdt_pbr_render_principled_impacts_quad_listener`: static microphones pass one fixed complex gain per mode with stride `0`, while moving microphones pass per-sample gain tracks with stride equal to the sample count. Prepared observations reuse read-only source plans and the additive bank export. Prepared bilateral-friction plans also own a component radiation cache for fixed local receiver geometry; moving microphones and moving components retain retarded per-sample evaluation. Automatic pairwise rendering uses the implemented modal energy ledger and native forced SI drive rather than the legacy pressure budget; verification is recorded in [regression status](../regression.md#verification-status). The legacy no-listener impact exports and native ABI remain unchanged.
+`render_spatial_48k` returns `(n_mics, n_samples)` in stable microphone order. That public signature, float32 output and metadata remain unchanged by the approved oneTBB refactor. Python serially materializes fixed gains for static microphones and per-sample gain tracks for moving microphones, including listener `ContextVar`, registered-source and `ComponentRadiationCache` dependencies, on the caller thread before native submission. Prepared observations continue to reuse read-only source plans. Automatic pairwise rendering keeps its modal energy ledger and native forced SI drive rather than the legacy pressure budget. The production native boundary is the generic synchronous `sdt_pbr_run_jobs` ABI described below; the 13 legacy production exports are removed.
 
 ```mermaid
 flowchart TD
@@ -28,11 +28,47 @@ flowchart TD
     AUTO_MIC --> AUTO_FINAL["finite float32 · PCM clip<br/>no pressure-budget gate"]
 ```
 
+## Native execution boundary
+
+`sdt_pbr_run_jobs(const PbrJob*, int, const PbrBatchOptions*, int32_t*)` is the sole production native entry point for audio, energy, summary and checkpoint jobs. Python retains validation, plan ownership, listener/source context setup and final public representation. Render thread pools are removed; context-sensitive work is materialized serially on the caller thread. Instrumented and test-only native entry points are documented separately from the production ABI.
+
+```mermaid
+flowchart LR
+    subgraph PY["Python caller thread"]
+        OBS["observation + prepared plans"] --> CTX["listener ContextVars<br/>registered sources · component cache"]
+        CTX --> GAINS["serial gain/source materialization"]
+        GAINS --> JOBS["ordered PbrJob descriptors"]
+    end
+    JOBS --> ABI["sdt_pbr_run_jobs<br/>synchronous C ABI"]
+    subgraph NATIVE["C++ dispatcher + oneTBB"]
+        ABI --> CHECK["whole-batch validation"]
+        CHECK --> SDT{"SDT composition"}
+        SDT -->|"mixed"| REJECT["reject batch"]
+        SDT -->|"pure SDT"| SESSION["one SdtSession<br/>serial"]
+        SDT -->|"non-SDT"| WAVE["fixed P = 8<br/>K = 8 mode blocks"]
+        WAVE --> ADMIT["B = min(8, remaining blocks,<br/>scratch admission)"]
+        ADMIT --> TASK["native tasks only<br/>no Python calls"]
+        TASK --> PARTIAL["double partials"]
+        PARTIAL --> MERGE["ascending block-order merge"]
+    end
+    SESSION --> RESULT["private result buffers"]
+    MERGE --> RESULT
+    RESULT --> COMMIT{"every descriptor succeeds?"}
+    COMMIT -->|"no"| NONE["publish nothing<br/>lowest failing index"]
+    COMMIT -->|"yes"| OUT["stable audio + metadata<br/>energy · summaries · checkpoints"]
+```
+
+C++ owns scheduling. The compiled native configuration fixes \(P=8\); Python exposes no worker-count control. Modes are partitioned into fixed \(K=8\) blocks, with a short final block when needed. A wave admits \(B=\min(8,\text{remaining blocks},\text{scratch admission})\) blocks, so at most eight block tasks execute concurrently. Block partials use double precision and merge in ascending block order. The default 256 MiB scratch cap deterministically falls back to serial admission when needed. A synchronous call returns only after all results are committed; any failure leaves all caller-visible outputs unchanged and reports the lowest failing descriptor index.
+
+Pure-SDT batches execute serially under one `SdtSession`. Mixed SDT/non-SDT batches are rejected before execution and must be split by the caller. This policy covers SDT fluid and friction audio as well as non-SDT listener, modal-energy, streaming-summary and checkpoint jobs.
+
+The numerical policy is double mathematical equivalence: serial, parallel and scratch-fallback paths must agree within analytic/reference tolerances and satisfy the same physical invariants, not bitwise. Existing golden files and the public renderer signatures/output/metadata remain unchanged. The [engine architecture](../README.md#native-execution-architecture) owns the batch contract and [recorded regression acceptance](../regression.md#onetbb-refactor-recorded-acceptance) owns its gates and evidence.
+
 ## Source ownership
 
 | File group | Owns |
 |---|---|
-| `renderer.py` | `PBRPhysicalRenderer`: construction, native ABI binding, validation, scalar/spatial dispatch and listener-frame output. |
+| `renderer.py` | `PBRPhysicalRenderer`: construction, public API, validation, scalar/spatial dispatch and listener-frame output. Native binding uses the generic `sdt_pbr_run_jobs` entry. |
 | `coordinates.py` | Acoustic-frame identity detection and world-to-group microphone point and quaternion transforms. |
 | `listener.py` | Listener validation, native gain retargeting and sample-aligned listener contexts. |
 | `listener_geometry.py` | Full-clip or absolute-time-span retarded geometry, retaining the complete source track for exact endpoint interpolation. |
@@ -41,16 +77,16 @@ flowchart TD
 | `spatial.py` | Ordered channel dispatch, the one-time world-event observation view, per-observation source-plan lifetime, direct group-space source propagation and legacy geometry-corrected listener credit; automatic pairwise channels remain pure readout. |
 | `prepared.py`, `group_prepared.py` | Supported-mechanism selection, read-only source-plan lifetime, prepared authored group/timeline rendering and legacy fallback. |
 | `friction_prepared.py`, `friction_source_plan.py` | The prepared bilateral-friction source plan shared by legacy reference and listener work, including per-render component radiation reuse and active-span readout; automatic pairwise energy follows the separate ledger boundary. |
-| Listener evaluation | Fixed gain retargeting for static microphones and per-sample gain tracks for moving microphones through `sdt_pbr_render_principled_impacts_quad_listener`; prepared friction uses the existing continuous bank export for cached fixed and retarded moving readout. |
-| `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Inside `rigid/`, `contact.py` resolves contact inputs, `slide.py` builds the slide fields and their render, `finalize.py` closes the seam, rolling share, surfaces and rail, `modal.py` owns the pure Python modal fallback, `pulse.py` drives compact native pulse preparation and additive bank calls, `prepared.py` owns reusable primary/landing/rail plans, `readout.py` evaluates fixed or retarded listener gains over bounded local spans, `prepared_render.py` adds native bank output over each impact's active-plus-decay window, and `radiation.py` owns listener-independent direct source fragments. |
+| Listener evaluation | Caller-thread preparation of fixed gains for static microphones and per-sample gain tracks for moving microphones, including component-cache reuse; the generic native ABI receives materialized read-only inputs. |
+| `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Rigid contact inputs, slide fields, finalization, the pure Python modal fallback, pulse preparation, reusable plans, local listener readout, prepared native bank output and listener-independent direct fragments remain separate responsibilities within the domain. |
 | `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
 | `assembly.py` | The authored `assembly_impact` entry: the single-group case of the group renderer, one object with no sustained contact. |
-| `group.py` | The `group_impact` entry point for authored N-object timelines: validates group identities, required measured preload coverage for sustained contacts and posed contacts at the render boundary, prepares shared contact pulses once, renders each interval group's bank additively in plan order, routes boundary events to the new interval, sums old and new group clips, and evaluates direct radiation once for the clip. |
+| `group.py` | The `group_impact` entry point for authored N-object timelines: validates group identities, required measured preload coverage for sustained contacts and posed contacts at the render boundary, prepares shared contact pulses once, submits ordered bank jobs for each interval group, routes boundary events to the new interval, sums old and new group clips, and evaluates direct radiation once for the clip. |
 | `kernels/` | Modal, patch, friction, fluid, grain and deformation radiation kernels. |
 | `geometry.py`, `geometry_parts.py` | Contact geometry for the authored group path comes from endpoint ports and event data; existing telemetry mechanisms retain their declared geometry handling. |
 | `container_contact.py` | The rigid contact a body makes with its container, rendered for the liquid and grain voices that cannot own it. |
 | `pressure_budget.py`, `group_timeline.py` | The legacy/statistical public group/assembly/timeline finalizer: credited work, full-space pressure budget, microphone gain, float32 conversion, finite-value rejection and final PCM clipping. Listener limiting uses a vectorized, cancellation-resistant prefix rule; later credit never repays discarded earlier pressure. Automatic pairwise audio uses the separate modal-ledger boundary. |
-| `native_buffer.py` | The float64 buffer address a native export reads. |
+| `native_buffer.py` | Read-only native input and private result buffer addresses used by job descriptors. |
 | `constants.py` | Microphone gain and captive relaxation constants. |
 
 ## Contracts
@@ -58,9 +94,9 @@ flowchart TD
 - `render_spatial_48k` returns float32 listener pressure with shape `(n_mics, n_samples)` plus metadata. Microphone order is the resolved entry order. `render_mono_48k` remains the legacy static one-microphone path.
 - Microphone pressure is calculated directly. Resolved modal surfaces recompute complex Rayleigh gains at each microphone pose, including per-sample retargeting for motion. Direct and compact sources use source strength, instantaneous source-to-microphone \(1/r\) amplitude and \(r/c_0\) delay. No one-metre or reference waveform is scaled, delayed or converted into listener audio.
 - The render entry applies the observation's rigid world-to-group frame once. It creates an observation view whose world event positions are group points, while the listener boundary independently transforms microphone positions as points and composes orientations as `q_group = q_frame * q_world`. Group objects, ports, apertures and the source/anchor APIs remain in group coordinates, so spatial propagation and credit do not transform them again. Point translation never applies to vectors. An absent or identity frame preserves the existing arithmetic, and the no-listener reference keeps its independent source-domain coordinates.
-- The legacy per-channel path uses `sdt_pbr_render_principled_impacts_quad_listener`. Static microphones pass fixed retargeted gains with stride `0`; moving microphones pass per-sample gain tracks with stride equal to the sample count. Prepared plans use `sdt_pbr_render_principled_bank_from_pulses` with the same gain layout. The legacy no-listener exports remain unchanged. The [listener contract](../physics/listener.md) owns the gain contract.
+- Python materializes listener gains serially on the caller thread. Static microphones supply one fixed retargeted gain per mode; moving microphones supply per-sample gain tracks. The existing fixed-stride-`0` and sample-count-stride meanings remain internal data-layout contracts. `ContextVar` values, registered sources and component-cache-sensitive gains are resolved before `sdt_pbr_run_jobs`; oneTBB tasks receive no Python context. The [listener contract](../physics/listener.md) owns geometry and serial materialization.
 - A supported legacy/statistical spatial observation prepares one source-domain plan for its independent reference and every microphone. Rigid primary, rail and landing plans keep separate pulse tables; each authored timeline interval likewise keeps its own table. Modal banks, pulse/derivative tables and direct source fragments are read-only and live only for that `render_spatial_48k` call. A prepared friction render's component radiation cache has that same per-plan lifetime. Listener gains, output audio, source-anchor registries and pressure budgets are per channel. Reference and listener outputs retain separate finalizers.
-- Prepared rendering currently covers rigid impact observations without positive slide power or sustained rail friction, plus authored assembly, group and group-timeline observations. For automatic observations without friction sources, any sustained group evidence — holds, loads, preloads, supports or support preloads — keeps legacy mono/spatial group rendering. Only all-measured impact-only automatic observations use the forced object-ledger plan. Within that impact-only route, a mixture of measured and authored events is rejected explicitly instead of falling back to legacy accounting; nonmeasured or empty event sets also keep legacy dispatch. Other mechanisms, unsupported rigid continuations and libraries without the required native exports use the legacy per-channel entry. A missing additive export never changes the no-microphone legacy path.
+- Prepared rendering currently covers rigid impact observations without positive slide power or sustained rail friction, plus authored assembly, group and group-timeline observations. For automatic observations without friction sources, any sustained group evidence — holds, loads, preloads, supports or support preloads — keeps legacy mono/spatial group rendering. Only all-measured impact-only automatic observations use the forced object-ledger plan. Within that impact-only route, a mixture of measured and authored events is rejected explicitly instead of falling back to legacy accounting; nonmeasured or empty event sets also keep legacy dispatch. Other mechanisms and unsupported rigid continuations keep their existing Python rendering path, then submit supported native jobs; a library without the required generic native ABI is rejected at construction after cutover.
 - Phase-free statistical sources retain the power-versus-coherence scheduler and require physical anchors. Independent random-event processes add expected power; branches linked by one stable shared-event identity stay coherent, while equal timestamps or roles do not imply sharing. A missing anchor is rejected.
 - On legacy/statistical paths, source-domain radiated power and pressure-budget metadata remain independent of listener audio. A spatial render performs one additional no-listener render at the conventional one-metre reference; its top-level metadata reports source-domain credited work and reference energy. Each microphone channel instead reports its own full-space-equivalent listener energy and geometry-corrected listener credit. The two domains are never compared as though they were the same quantity, and the one-metre waveform is never converted into listener audio. Automatic pairwise rendering performs no such budget-only reference render.
 - Microphones are omnidirectional. The spatial path adds no room reverb, occlusion or absorption, no online Log-Mel change and no sounding `RobotSourceSlot`.
@@ -70,7 +106,7 @@ flowchart TD
 - The pluck sums its two radiation paths before reading them: the bank's gain plus the mount's aperture phase, read as `Re(g)` on the sine channel and `Im(g)` on the cosine channel. A stochastic slide or joint texture weights its modes by `|g|`, because a random process has no phase to carry and only its power spectrum matters. The source scheduler combines expected powers only for independent random-event processes; shared-event tracks stay coherent, and per-sample RSS is not an independence rule.
 - `mechanism_kind` selects exactly one entry point; unsupported mechanisms raise.
 - `assembly_impact` requires an authored single-object assembly and endpoint contact identities. It is the no-sustained-contact special case of the group plan with direct terms off. `group_impact` supports authored N-object groups and is the entry for multi-object contact.
-- A group plan prepares one shared compact pulse and derivative table through `sdt_pbr_render_principled_prepare_impact_pulses`, then performs one additive `sdt_pbr_render_principled_bank_from_pulses` call per compiled group in plan order. Pulse preparation allocates only event-by-stride tables and does not create full-clip audio, force or derivative dummy buffers. Each bank call reads the shared read-only pulses and adds into caller-cleared audio; fixed/per-sample listener gains follow the listener export contract. Hold boundaries partition time into half-open intervals; an event on a boundary belongs to the new interval. Each group renders a complete clip, and old and new group clips are summed sample by sample so old decay tails are preserved.
+- A group plan prepares one shared compact pulse and derivative table, then submits one bank job per compiled group in plan order through the generic native batch. Pulse preparation allocates only event-by-stride tables and does not create full-clip audio, force or derivative dummy buffers. Native results merge into private output buffers before the synchronous call commits them. Hold boundaries partition time into half-open intervals; an event on a boundary belongs to the new interval. Each group renders a complete clip, and old and new group clips are summed sample by sample so old decay tails are preserved.
 - A strike between two members of one group drives their pair row. A strike whose ends are in different groups drives each side in its own group, and the two pressures still sum coherently because they come from the same event. Each event's collision law is derived from its endpoint materials, dimensions, `GroupObject` mass, curvature and static flag; unsupported capabilities raise instead of guessing a shape.
 - Direct radiation (volume, dipole, patch) runs once for all clip events rather than once per group, because it is a property of the contact. A silent group bank suppresses only that group's modal contribution and never suppresses its direct radiation.
 - A group is a connected component, so a member belongs to one group in an interval. Shared members such as a bench occur once in that assembly and render once; no shared-member fold is needed.
@@ -79,7 +115,7 @@ flowchart TD
 - The group switch keeps old and new modal states separate, but both complete-clip renders remain in the sum. The approximation is no cross-group state transfer, not a truncated old tail.
 - Every legacy/statistical public group/assembly/timeline render shares source-domain accounting after all contributions are summed. For each discrete impact \(E_j\) and continuous track power \(P_i\), reference sample credit is \(Z_0/(4\pi)P_i+Z_0f_s/(4\pi)\sum_jE_j\delta_{ij}\), and metadata reports `credited_work_j = sum(P)/f_s + sum(E)`. Reference energy uses \(4\pi\sum p_{1m}^2/(Z_0f_s)\), is reported as `source_reference_energy_j`, and must not exceed input. Spatial listener audio is calculated directly and finalized per microphone from `listener_energy_j` and `listener_credit_work_j`; event credit is granted only when the propagated arrival lies inside the clip. The reference waveform is not an intermediate. Both paths apply `GLOBAL_MIC_GAIN`, float32 conversion, finite-value rejection and final PCM clipping to their own outputs.
 - The graph is the model interface for new scenes; scene templates calibrate generic graphs to objects. Group rendering never selects a shape by family name.
-- The native principled impact kernel is mandatory; a library without it is rejected at construction.
+- The native execution library is mandatory. The renderer requires `sdt_pbr_run_jobs` and rejects a library without that generic ABI at construction.
 - Render depends on physics for plans, evidence for contact-pair data, material for priors and core for the observation.
 
 ## Component radiation cache
@@ -136,7 +172,7 @@ Native forced SI drive and the streaming object ledger are implemented. The [ren
 
 The approved automatic pairwise path compiles each friction source as a frozen bilateral graph and applies signed port work to its modal owners. Structural branches drive both acoustic graphs from the same traction realization with equal-and-opposite generalized forces. Pose-aware radiation evaluates each moving member at the listener's true pose. Same-owner branches retain phase, while independent owners sum pressure according to their source coherence. The uncalibrated `friction_direct` opt-in is rejected on this path; impact direct radiation remains governed by its separate existing event-cluster allowance.
 
-Energy accounting follows the modal ledger rather than a shared source pressure budget. Native forced SI drive, scalar summaries and cumulative-work checkpoints are implemented; existing impact ABIs remain unchanged. Legacy slides without pair sources keep their previous pressure-budget path.
+Energy accounting follows the modal ledger rather than a shared source pressure budget. Native forced SI drive, scalar summaries and cumulative-work checkpoints use the generic job ABI. Legacy slides without pair sources keep their previous pressure-budget accounting.
 
 ## Incoming and outgoing connections
 

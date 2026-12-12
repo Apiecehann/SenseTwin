@@ -8,31 +8,13 @@ import numpy as np
 import pytest
 from scipy.linalg import expm
 
-from test_native_modal_energy import KEYS, _outputs, _ptr, _store_reference
+from job_adapter import run_job
+from sensetwin.sensors.audio.pbr_engine.render.native_batch import PbrJobKind
+from test_native_modal_energy import KEYS, _outputs, _store_reference
 from test_native_parity import SR, native_lib
 
-ENERGY_SYMBOL = "sdt_pbr_render_principled_modal_energy_forced"
-AUDIO_SYMBOL = "sdt_pbr_render_principled_bank_from_forcing"
 N = 96
 GAUSS_X, GAUSS_W = np.polynomial.legendre.leggauss(12)
-
-
-def _bind_energy(lib):
-    ptr = C.POINTER(C.c_double)
-    fn = getattr(lib, ENERGY_SYMBOL)
-    fn.argtypes = [ptr, C.c_int, ptr, ptr, ptr, ptr, ptr, C.c_double,
-                   ptr, ptr, ptr, ptr, ptr, C.c_int]
-    fn.restype = C.c_int
-    return fn
-
-
-def _bind_audio(lib):
-    ptr = C.POINTER(C.c_double)
-    fn = getattr(lib, AUDIO_SYMBOL)
-    fn.argtypes = [ptr, C.c_int, ptr, ptr, ptr, ptr, ptr, C.c_int,
-                   ptr, C.c_double, ptr, C.c_int]
-    fn.restype = C.c_int
-    return fn
 
 
 def _arrays(values):
@@ -40,25 +22,28 @@ def _arrays(values):
         value, dtype=np.float64) for value in values]
 
 
-def _invoke_energy(fn, modes, quad, initial_q, initial_v, radiation,
+def _invoke_energy(lib, modes, quad, initial_q, initial_v, radiation,
                    forcing, outputs, rate=SR):
-    arrays = _arrays([modes, quad, initial_q, initial_v, radiation, forcing])
-    buffers = _arrays([outputs[key] for key in KEYS])
-    args = [_ptr(arrays[0]), len(arrays[0]), _ptr(arrays[1]),
-            _ptr(arrays[2]), _ptr(arrays[3]), _ptr(arrays[4]),
-            _ptr(arrays[5]), rate]
-    args.extend(_ptr(value) for value in buffers)
-    return fn(*args, len(buffers[0]))
+    fields = dict(
+        modes=modes, n_modes=len(modes), quad=quad,
+        initial_q=initial_q, initial_v=initial_v,
+        radiation_resistance=radiation, forcing_tracks=forcing,
+        out_energy=outputs["energy"], out_input_work=outputs["work"],
+        out_radiated_energy=outputs["radiated"],
+        out_nonradiative_loss=outputs["loss"],
+        out_balance_residual=outputs["residual"],
+        n_samples=forcing.shape[1])
+    return run_job(lib, PbrJobKind.FORCED_ENERGY, sample_rate=rate, **fields)
 
 
-def _invoke_audio(fn, modes, quad, initial_q, initial_v, real, imag, stride,
+def _invoke_audio(lib, modes, quad, initial_q, initial_v, real, imag, stride,
                   forcing, audio, rate=SR):
-    arrays = _arrays([modes, quad, initial_q, initial_v, real, imag, forcing,
-                      audio])
-    args = [_ptr(arrays[0]), len(arrays[0]), _ptr(arrays[1]),
-            _ptr(arrays[2]), _ptr(arrays[3]), _ptr(arrays[4]),
-            _ptr(arrays[5]), stride, _ptr(arrays[6]), rate, _ptr(arrays[7])]
-    return fn(*args, len(arrays[7]))
+    return run_job(
+        lib, PbrJobKind.FORCED_AUDIO, sample_rate=rate,
+        modes=modes, n_modes=len(modes), quad=quad, initial_q=initial_q,
+        initial_v=initial_v, listener_real=real, listener_imag=imag,
+        listener_stride=stride, forcing_tracks=forcing, out_audio=audio,
+        n_samples=len(audio))
 
 
 def _mode(ratio=0.01, frequency=1000.0, mass=2.0):
@@ -164,7 +149,7 @@ def test_forced_energy_matches_fine_reference(native_lib, ratio):
     args = _case(ratio)
     outputs = _outputs(args[5].shape[1])
     _, expected = _reference(*args)
-    assert _invoke_energy(_bind_energy(native_lib), *args, outputs) == 0
+    assert _invoke_energy(native_lib, *args, outputs) == 0
     for key in KEYS[:4]:
         np.testing.assert_allclose(outputs[key], expected[key],
                                    rtol=2e-11, atol=2e-12)
@@ -176,7 +161,7 @@ def test_forced_pressure_includes_acceleration_term(native_lib):
     args = _case()
     audio = np.zeros(N)
     expected, _ = _reference(*args)
-    assert _invoke_audio(_bind_audio(native_lib), *args[:4], None, None, 0,
+    assert _invoke_audio(native_lib, *args[:4], None, None, 0,
                          args[5], audio) == 0
     np.testing.assert_allclose(audio, expected, rtol=2e-11, atol=2e-12)
 
@@ -186,7 +171,7 @@ def test_constant_force_reaches_equilibrium(native_lib):
     forcing = np.full((1, 4096), 2.0)
     radiation = np.array([0.0])
     outputs = _outputs(4096)
-    assert _invoke_energy(_bind_energy(native_lib), modes, None, None, None,
+    assert _invoke_energy(native_lib, modes, None, None, None,
                           radiation, forcing, outputs) == 0
     assert abs(outputs["energy"][-1]) < 2e-5
     assert outputs["work"][-1] == pytest.approx(
@@ -200,7 +185,7 @@ def test_impulse_energy_and_work_are_positive(native_lib):
     forcing = np.zeros((1, 64))
     forcing[0, 0] = SR
     outputs = _outputs(64)
-    assert _invoke_energy(_bind_energy(native_lib), modes, None, None, None,
+    assert _invoke_energy(native_lib, modes, None, None, None,
                           [0.0], forcing, outputs) == 0
     assert outputs["work"][0] > 0.0
     np.testing.assert_allclose(outputs["energy"], outputs["energy"][0],
@@ -213,7 +198,7 @@ def test_forced_free_decay_is_monotonic_with_initial_state(native_lib):
     radiation = np.array([0.4 * 2.0 * modes[0, 2]
                           * math.log(1000.0) / modes[0, 1]])
     outputs = _outputs(512)
-    assert _invoke_energy(_bind_energy(native_lib), modes, None, [0.1], [0.2],
+    assert _invoke_energy(native_lib, modes, None, [0.1], [0.2],
                           radiation, np.zeros((1, 512)), outputs) == 0
     assert np.all(np.diff(outputs["energy"]) <= 1e-14)
     np.testing.assert_array_equal(outputs["work"], 0.0)
@@ -226,7 +211,7 @@ def test_forced_negative_work_is_signed(native_lib):
     modes = _mode(ratio=1.0e-300)
     forcing = np.full((1, 1), 1.0)
     outputs = _outputs(1)
-    assert _invoke_energy(_bind_energy(native_lib), modes, None, [0.1], [-0.5],
+    assert _invoke_energy(native_lib, modes, None, [0.1], [-0.5],
                           [0.0], forcing, outputs) == 0
     assert outputs["work"][0] < 0.0
     scale = max(float(abs(outputs["energy"][0])),
@@ -237,7 +222,7 @@ def test_forced_negative_work_is_signed(native_lib):
 def test_forced_prefix_and_repeatability(native_lib):
     args = _case()
     full, short, repeat = _outputs(N), _outputs(37), _outputs(N)
-    fn = _bind_energy(native_lib)
+    fn = native_lib
     assert _invoke_energy(fn, *args, full) == 0
     prefix = (*args[:5], args[5][:, :37])
     assert _invoke_energy(fn, *prefix, short) == 0
@@ -252,7 +237,7 @@ def test_forced_energy_residual_stays_at_roundoff_through_tail(native_lib):
     forcing = np.zeros((1, 2304))
     forcing[:, :1920] = 3.0
     outputs = _outputs(2304)
-    assert _invoke_energy(_bind_energy(native_lib), modes, None, None, None,
+    assert _invoke_energy(native_lib, modes, None, None, None,
                           [0.1], forcing, outputs) == 0
     scale = max(float(np.max(np.abs(values)))
                 for values in outputs.values())
@@ -268,7 +253,7 @@ def test_forced_listener_gains_match_reference(native_lib, stride):
     audio = np.zeros(N)
     expected, _ = _reference(*args, listener_real=real, listener_imag=imag,
                              listener_stride=stride)
-    assert _invoke_audio(_bind_audio(native_lib), *args[:4], real, imag,
+    assert _invoke_audio(native_lib, *args[:4], real, imag,
                          stride, args[5], audio) == 0
     np.testing.assert_allclose(audio, expected, rtol=2e-11, atol=2e-12)
 
@@ -277,7 +262,7 @@ def test_forced_nonfinite_inputs_and_rendering_have_no_writes(native_lib):
     modes, quad, iq, iv, radiation, forcing = _case()
     outputs = _outputs(N, fill=0.25)
     forcing[0, 0] = np.nan
-    fn = _bind_energy(native_lib)
+    fn = native_lib
     assert _invoke_energy(fn, modes, quad, iq, iv, radiation, forcing,
                           outputs) == -2
     for values in outputs.values():
@@ -293,7 +278,7 @@ def test_forced_invalid_resistance_has_no_writes(native_lib):
     modes, quad, iq, iv, radiation, forcing = _case()
     radiation[0] = 1.0e9
     outputs = _outputs(fill=0.25)
-    assert _invoke_energy(_bind_energy(native_lib), modes, quad, iq, iv,
+    assert _invoke_energy(native_lib, modes, quad, iq, iv,
                           radiation, forcing, outputs) == -2
     for values in outputs.values():
         np.testing.assert_array_equal(values, 0.25)

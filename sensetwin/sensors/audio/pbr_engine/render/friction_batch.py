@@ -1,0 +1,100 @@
+"""Native friction jobs in compiled source/bank order on the caller thread."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from ..core.constants import SR
+from .friction_gains import local_gains
+from .friction_prepared import FrictionRenderError
+from .native_batch import PbrJobKind, make_job
+from .rigid.pulse import _native_modes, _native_quad
+
+
+@dataclass(frozen=True)
+class _ForcedWindow:
+    bank: object
+    drive: np.ndarray
+    offset: int
+    start: int
+    stop: int
+    gains: tuple
+
+
+def render_prepared(renderer, prepared, audio) -> None:
+    """Materialize gains serially, submit once, then accumulate in order."""
+    plans = ((bank.bank, bank.drive, bank.start)
+             for source in prepared.sources for bank in source.banks)
+    render_banks(renderer, plans, audio, prepared.n_samples)
+
+
+def render_banks(renderer, plans, audio, n_samples):
+    windows = _windows(plans, n_samples)
+    descriptors = [_forced_job(item) for item in windows]
+    _run(renderer, descriptors)
+    for item, job in zip(windows, descriptors):
+        count = item.stop - item.start
+        audio[item.start:item.stop] += job._audio_output[:count]
+
+
+def _windows(plans, n_samples):
+    from .friction import _bank_window
+
+    windows = []
+    for bank, drive, offset in plans:
+        window = _bank_window(bank, drive, offset, n_samples)
+        if window is None:
+            continue
+        start, stop, margin = window
+        gains = local_gains(bank, start, stop, offset, margin)
+        windows.append(_ForcedWindow(
+            bank, drive, offset, start, stop, gains))
+    return windows
+
+
+def _forced_job(window):
+    from .friction import _local_drive
+
+    modes = _native_modes(window.bank)
+    real, imag, stride = window.gains
+    drive = _local_drive(
+        window.drive, window.offset, window.start, window.stop)
+    count = window.stop - window.start
+    out = np.zeros(count)
+    job = make_job(
+        PbrJobKind.FORCED_AUDIO, sample_rate=SR,
+        modes=modes, n_modes=len(modes), quad=_native_quad(window.bank),
+        listener_real=real, listener_imag=imag, listener_stride=stride,
+        forcing_tracks=drive, out_audio=out, n_samples=count)
+    job._audio_output = out
+    return job
+
+
+def render_bank(renderer, bank, drive, audio, offset, n_samples, span=None):
+    """Render one diagnostic bank in one native forced-audio batch."""
+    from .friction import _bank_window
+
+    window = _bank_window(bank, drive, offset, n_samples, span)
+    if window is None:
+        return
+    start, stop, margin = window
+    gains = local_gains(bank, start, stop, offset, margin)
+    item = _ForcedWindow(bank, drive, offset, start, stop, gains)
+    job = _forced_job(item)
+    _run(renderer, [job])
+    count = stop - start
+    audio[start:stop] += job._audio_output[:count]
+
+
+def _run(renderer, descriptors):
+    if not descriptors:
+        return
+    batch = getattr(renderer, "native_batch", None)
+    if batch is None:
+        raise FrictionRenderError(
+            "Friction rendering requires the native batch dispatcher")
+    try:
+        batch.run(descriptors)
+    except (RuntimeError, ValueError) as error:
+        raise FrictionRenderError(str(error)) from error

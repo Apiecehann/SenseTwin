@@ -14,6 +14,7 @@ namespace {
 // Width of one event row: time, approach velocity, effective mass, contact
 // stiffness, contact dissipation and contact duration.
 constexpr int kEventRow = 6;
+}  // namespace
 
 // One impact plan: the two modal banks, the event table and the caller's
 // buffers, plus the per-event schedule this kernel derives from them.
@@ -47,6 +48,8 @@ struct Plan {
     std::vector<int> start;
     std::vector<int> length;
 };
+
+namespace {
 
 // A bank is unused, or it is present in both its buffers and its pickups.
 inline bool present_or_unused(const double *values, int count) {

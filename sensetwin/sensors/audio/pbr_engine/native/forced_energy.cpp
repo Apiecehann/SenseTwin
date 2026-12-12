@@ -1,58 +1,55 @@
-// Independent work and loss ledgers for physical forced-ZOH modal states.
+// Independent work and loss ledgers with bounded ordered block partials.
 #include "forced_bank.h"
 
-#include "forced_bank_internal.hpp"
+#include "forced_energy_internal.hpp"
+
+#include <array>
+#include <vector>
 
 namespace pbr {
 namespace {
 
+using detail::EnergyRenderBuffers;
 using forced_detail::ForcedBank;
-using forced_detail::EnergyLedger;
-using forced_detail::EnergyStep;
 
-bool outputs_are_finite(const std::vector<double> &energy,
-                        const std::vector<double> &work,
-                        const std::vector<double> &radiated,
-                        const std::vector<double> &nonradiative,
-                        const std::vector<double> &residual) {
-    return all_true({
-        finite_array(energy.data(), energy.size()),
-        finite_array(work.data(), work.size()),
-        finite_array(radiated.data(), radiated.size()),
-        finite_array(nonradiative.data(), nonradiative.size()),
-        finite_array(residual.data(), residual.size()),
-    });
+void commit_outputs(const ForcedBank &bank,
+                    const EnergyRenderBuffers &buffers,
+                    bool transactional) {
+    if (transactional) return;
+    std::copy_n(buffers.planes[0], buffers.planes.size(), bank.energy);
+    std::copy_n(buffers.planes[1], buffers.planes.size(), bank.work);
+    std::copy_n(buffers.planes[2], buffers.planes.size(), bank.radiated);
+    std::copy_n(buffers.planes[3], buffers.planes.size(), bank.nonradiative);
+    std::copy(buffers.residual_storage.begin(),
+              buffers.residual_storage.end(), bank.residual);
 }
 
-bool render_energy(const ForcedBank &bank) {
-    const size_t samples = static_cast<size_t>(bank.n_samples);
-    std::vector<double> energy(samples), work(samples), radiated(samples);
-    std::vector<double> nonradiative(samples), residual(samples);
-    EnergyLedger ledger;
-    std::vector<ForcedMode> states = forced_detail::make_energy_states(
-        bank, ledger);
-    for (int i = 0; i < bank.n_samples; ++i) {
-        const EnergyStep step = forced_detail::measure_energy_sample(
-            bank, states, i);
-        ledger.work += step.work;
-        ledger.radiated += step.radiated;
-        ledger.nonradiative += step.nonradiative;
-        const size_t out = static_cast<size_t>(i);
-        energy[out] = step.energy;
-        work[out] = ledger.work;
-        radiated[out] = ledger.radiated;
-        nonradiative[out] = ledger.nonradiative;
-        residual[out] = step.energy - ledger.initial - ledger.work
-            + ledger.radiated + ledger.nonradiative;
-    }
-    if (!outputs_are_finite(energy, work, radiated, nonradiative,
-                            residual)) return false;
-    std::copy(energy.begin(), energy.end(), bank.energy);
-    std::copy(work.begin(), work.end(), bank.work);
-    std::copy(radiated.begin(), radiated.end(), bank.radiated);
-    std::copy(nonradiative.begin(), nonradiative.end(), bank.nonradiative);
-    std::copy(residual.begin(), residual.end(), bank.residual);
-    return true;
+int render_energy(const ForcedBank &bank, size_t scratch_budget,
+                  bool transactional) {
+    const size_t slot_bytes = detail::energy_slot_bytes(bank.n_samples);
+    const size_t staging = detail::energy_staging_bytes(bank.n_samples,
+                                                        transactional);
+    if (!detail::energy_scratch_valid(bank.n_modes, scratch_budget, staging,
+                                      slot_bytes)) return -1;
+    const std::array<double *, 4> external = {
+        bank.energy, bank.work, bank.radiated, bank.nonradiative,
+    };
+    EnergyRenderBuffers buffers(bank.n_samples, external, bank.residual,
+                                transactional);
+    buffers.planes.clear();
+    double initial = 0.0;
+    std::vector<detail::EnergyBlockSlot> slots;
+    const auto render = [&](int block, detail::EnergyBlockSlot &slot) {
+        forced_detail::render_energy_block(bank, block, slot);
+    };
+    const int code = detail::render_energy_blocks(
+        bank.n_modes, slot_bytes, scratch_budget, staging, buffers.planes,
+        initial, slots, render);
+    const int result = detail::finish_energy_render(
+        code, buffers.planes, buffers.residual, initial, 1.0);
+    if (result != 0) return result;
+    commit_outputs(bank, buffers, transactional);
+    return 0;
 }
 
 }  // namespace
@@ -63,8 +60,11 @@ int measure_principled_modal_energy_forced_impl(
     const double *radiation_resistance, const double *forcing_tracks,
     double sample_rate, double *out_energy, double *out_input_work,
     double *out_radiated_energy, double *out_nonradiative_loss,
-    double *out_balance_residual, int n_samples
+    double *out_balance_residual, int n_samples, size_t scratch_budget,
+    bool transactional
 ) {
+    static_assert(sizeof(ForcedMode) <= detail::kEnergyStateBytes,
+                  "forced slot state bound");
     ForcedBank bank;
     bank.modes = modes;
     bank.quad = quad;
@@ -83,7 +83,7 @@ int measure_principled_modal_energy_forced_impl(
     bank.measure_energy = true;
     const int code = forced_detail::validate(bank);
     if (code != 0) return code;
-    return render_energy(bank) ? 0 : -2;
+    return render_energy(bank, scratch_budget, transactional);
 }
 
 }  // namespace pbr

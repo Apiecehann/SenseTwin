@@ -58,7 +58,7 @@ stateDiagram-v2
 
 Automatic object-object holds name both acoustic members. An external kinematic support is represented through its declared support boundary rather than invented as an acoustic object, while ignored ground produces no contact record. Manifold points for one pair are accumulated before the record is built, and the pair's canonical identity is independent of Newton endpoint order. Force direction remains explicit.
 
-Manual glue, weld and bolt declarations are joint inputs to the producer, not additional contact-record kinds. An exact duplicate manual declaration wins over the automatic result with a diagnostic; a conflicting declaration is an error. Telemetry-sourced holds are replaced by automatic holds. Automatic mapping is limited to rigid point and area contacts. Line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. The [automatic contact model](../physics/contact_groups.md#automatic-production-contact-model-approved-planned) owns lifecycle, mapping and precedence details.
+Manual glue, weld and bolt declarations are joint inputs to the producer, not additional contact-record kinds. An exact duplicate manual declaration wins over the automatic result with a diagnostic; a conflicting declaration is an error. Telemetry-sourced holds are replaced by automatic holds. Automatic mapping is limited to rigid point and area contacts. Line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. The [automatic contact model](../physics/contact_groups.md#automatic-production-contact-model) owns lifecycle, mapping and precedence details.
 
 ## Telemetry contacts name no port
 

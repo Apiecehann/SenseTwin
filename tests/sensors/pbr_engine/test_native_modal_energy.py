@@ -1,32 +1,17 @@
 """Focused coverage for the SDT-free native modal energy ledger."""
 from __future__ import annotations
 
-import ctypes as C
 import math
 
 import numpy as np
 import pytest
 
+from job_adapter import run_job
+from sensetwin.sensors.audio.pbr_engine.render.native_batch import PbrJobKind
 from test_native_parity import SR, native_lib
 
-SYMBOL = "sdt_pbr_render_principled_modal_energy"
 N = 512
 KEYS = ("energy", "work", "radiated", "loss", "residual")
-
-
-def _ptr(values):
-    if values is None:
-        return C.POINTER(C.c_double)()
-    return values.ctypes.data_as(C.POINTER(C.c_double))
-
-
-def _bind(lib):
-    ptr = C.POINTER(C.c_double)
-    fn = getattr(lib, SYMBOL)
-    fn.argtypes = [ptr, C.c_int, ptr, ptr, ptr, C.c_double,
-                   ptr, ptr, ptr, ptr, ptr, C.c_int]
-    fn.restype = C.c_int
-    return fn
 
 
 def _outputs(n=N, fill=0.0):
@@ -34,16 +19,15 @@ def _outputs(n=N, fill=0.0):
     return dict(zip(KEYS, values))
 
 
-def _invoke(fn, modes, quad, radiation, drive, outputs, rate=SR):
-    inputs = [None if value is None else np.ascontiguousarray(
-        value, dtype=np.float64) for value in (modes, quad, radiation, drive)]
-    buffers = [None if outputs[key] is None else np.ascontiguousarray(
-        outputs[key], dtype=np.float64) for key in KEYS]
-    modes, quad, radiation, drive = inputs
-    args = [_ptr(modes), len(modes), _ptr(quad), _ptr(radiation),
-            _ptr(drive), rate]
-    args.extend(_ptr(values) for values in buffers)
-    return fn(*args, len(outputs["loss"]))
+def _invoke(lib, modes, quad, radiation, drive, outputs, rate=SR):
+    fields = dict(
+        modes=modes, n_modes=len(modes), quad=quad,
+        radiation_resistance=radiation, drive_tracks=drive,
+        out_energy=outputs["energy"], out_input_work=outputs["work"],
+        out_radiated_energy=outputs["radiated"],
+        out_nonradiative_loss=outputs["loss"],
+        out_balance_residual=outputs["residual"], n_samples=len(outputs["loss"]))
+    return run_job(lib, PbrJobKind.MODAL_ENERGY, sample_rate=rate, **fields)
 
 
 def _mode(rt60=0.2, mass=2.0, frequency=1000.0, gain=7.0):
@@ -126,7 +110,7 @@ def test_direct_increment_ledger_matches_independent_reference(native_lib):
     args = _case()
     outputs = _outputs()
     expected = _direct_reference(*args)
-    assert _invoke(_bind(native_lib), *args, outputs) == 0
+    assert _invoke(native_lib, *args, outputs) == 0
     for key in KEYS:
         np.testing.assert_allclose(outputs[key], expected[key],
                                    rtol=2e-13, atol=2e-15)
@@ -135,7 +119,7 @@ def test_direct_increment_ledger_matches_independent_reference(native_lib):
 def test_undamped_energy_conservation(native_lib):
     modes = _mode(rt60=1.0e300)
     outputs = _outputs()
-    assert _invoke(_bind(native_lib), modes, None, [0.0], _impulse(),
+    assert _invoke(native_lib, modes, None, [0.0], _impulse(),
                    outputs) == 0
     np.testing.assert_allclose(outputs["energy"], 1.0,
                                rtol=0.0, atol=5e-14)
@@ -150,7 +134,7 @@ def test_radiation_and_nonradiative_loss_split(native_lib):
     modes = _mode()
     radiation = _resistance(modes, fraction=0.3)
     outputs = _outputs()
-    assert _invoke(_bind(native_lib), modes, None, radiation, _impulse(),
+    assert _invoke(native_lib, modes, None, radiation, _impulse(),
                    outputs) == 0
     total_loss = outputs["radiated"][-1] + outputs["loss"][-1]
     assert total_loss > 0.0
@@ -163,7 +147,7 @@ def test_radiation_and_nonradiative_loss_split(native_lib):
 def test_free_decay_is_monotonic(native_lib):
     modes = _mode()
     outputs = _outputs()
-    assert _invoke(_bind(native_lib), modes, None, [0.0], _impulse(),
+    assert _invoke(native_lib, modes, None, [0.0], _impulse(),
                    outputs) == 0
     assert np.all(np.diff(outputs["energy"]) <= 2e-15)
     assert np.all(np.diff(outputs["loss"]) >= -2e-15)
@@ -177,7 +161,7 @@ def test_signed_drive_changes_signed_input_work(native_lib):
     drive[0, 1] = -0.25
     drive[0, 5] = -0.50
     outputs = _outputs()
-    assert _invoke(_bind(native_lib), modes, None, [0.0], drive,
+    assert _invoke(native_lib, modes, None, [0.0], drive,
                    outputs) == 0
     assert outputs["work"][0] > outputs["work"][1]
     assert outputs["work"][4] > outputs["work"][5]
@@ -188,7 +172,7 @@ def test_signed_drive_changes_signed_input_work(native_lib):
 def test_prefix_causality_and_repeatability(native_lib):
     args = _case()
     full, short, repeat = _outputs(), _outputs(137), _outputs()
-    fn = _bind(native_lib)
+    fn = native_lib
     assert _invoke(fn, *args, full) == 0
     prefix = (args[0], args[1], args[2], args[3][:, :137])
     assert _invoke(fn, *prefix, short) == 0
@@ -203,7 +187,7 @@ def test_radiation_gains_do_not_change_energy(native_lib):
     first, second = _outputs(), _outputs()
     changed = modes.copy()
     changed[:, 3] *= -13.0
-    fn = _bind(native_lib)
+    fn = native_lib
     assert _invoke(fn, modes, quad, radiation, drive, first) == 0
     assert _invoke(fn, changed, -quad, radiation, drive, second) == 0
     for key in KEYS:
@@ -216,7 +200,7 @@ def test_nonfinite_inputs_have_no_writes(native_lib, field):
     index = {"modes": 0, "quad": 1, "radiation": 2, "drive": 3}[field]
     args[index].flat[0] = np.nan
     outputs = _outputs(fill=0.25)
-    assert _invoke(_bind(native_lib), *args, outputs) == -2
+    assert _invoke(native_lib, *args, outputs) == -2
     for values in outputs.values():
         np.testing.assert_array_equal(values, 0.25)
 
@@ -234,7 +218,7 @@ def test_invalid_mode_or_resistance_has_no_writes(native_lib, field, value):
     else:
         radiation[0] = value
     outputs = _outputs(fill=0.25)
-    assert _invoke(_bind(native_lib), modes, None, radiation, _impulse(),
+    assert _invoke(native_lib, modes, None, radiation, _impulse(),
                    outputs) == -2
     for values in outputs.values():
         np.testing.assert_array_equal(values, 0.25)
@@ -243,7 +227,7 @@ def test_invalid_mode_or_resistance_has_no_writes(native_lib, field, value):
 def test_invalid_rate_and_null_output_have_no_writes(native_lib):
     modes = _mode()
     outputs = _outputs(fill=0.25)
-    fn = _bind(native_lib)
+    fn = native_lib
     assert _invoke(fn, modes, None, [0.0], _impulse(), outputs, rate=0.0) == -1
     missing = dict(outputs)
     missing["energy"] = None
@@ -256,7 +240,7 @@ def test_nonfinite_rendering_is_transactional(native_lib):
     modes = _mode(rt60=1.0e300)
     drive = np.full((1, N), 1.0e308)
     outputs = _outputs(fill=0.25)
-    assert _invoke(_bind(native_lib), modes, None, [0.0], drive,
+    assert _invoke(native_lib, modes, None, [0.0], drive,
                    outputs) == -2
     for values in outputs.values():
         np.testing.assert_array_equal(values, 0.25)
@@ -264,7 +248,7 @@ def test_nonfinite_rendering_is_transactional(native_lib):
 
 def test_empty_bank_writes_zero_ledger(native_lib):
     outputs = _outputs(fill=0.25)
-    assert _invoke(_bind(native_lib), np.empty((0, 4)), None, None, None,
+    assert _invoke(native_lib, np.empty((0, 4)), None, None, None,
                    outputs) == 0
     for values in outputs.values():
         np.testing.assert_array_equal(values, 0.0)

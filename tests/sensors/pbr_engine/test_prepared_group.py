@@ -76,7 +76,7 @@ def test_group_direct_radiation_uses_group_space_delay(monkeypatch):
     from sensetwin.sensors.audio.pbr_engine.render import group_prepared
 
     monkeypatch.setattr(
-        group_prepared, "_render_pulse_bank_into", lambda *_args: None)
+        group_prepared, "_render_banks_into", lambda *_args: None)
 
     def direct(distance):
         obs = _with_listeners(_authored_observation("group_impact"), 1)
@@ -111,15 +111,16 @@ def test_group_timeline_prepares_each_interval_once(monkeypatch):
     calls = {"pulse": 0, "bank": 0, "compile": 0}
     compile_timeline = group_timeline.compile_authored_timeline
     prepare = renderer._prepare_principled_pulses
-    bank = renderer.sdt_so.sdt_pbr_render_principled_bank_from_pulses
+    batch = renderer.native_batch
 
     def counted_prepare(*args):
         calls["pulse"] += 1
         return prepare(*args)
 
-    def counted_bank(*args):
-        calls["bank"] += 1
-        return bank(*args)
+    class BatchSpy:
+        def run(self, jobs):
+            calls["bank"] += sum(int(job.kind) == 2 for job in jobs)
+            return batch.run(jobs)
 
     def counted_compile(*args):
         calls["compile"] += 1
@@ -128,9 +129,7 @@ def test_group_timeline_prepares_each_interval_once(monkeypatch):
     monkeypatch.setattr(
         group_timeline, "compile_authored_timeline", counted_compile)
     monkeypatch.setattr(renderer, "_prepare_principled_pulses", counted_prepare)
-    monkeypatch.setattr(
-        renderer.sdt_so, "sdt_pbr_render_principled_bank_from_pulses",
-        counted_bank)
+    renderer.native_batch = BatchSpy()
     actual, actual_meta = spatial.render_spatial_48k(renderer, obs)
     assert calls["compile"] == 1
     assert calls["pulse"] == 2

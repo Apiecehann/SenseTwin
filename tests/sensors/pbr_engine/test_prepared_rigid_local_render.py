@@ -52,18 +52,14 @@ class _BankSpy:
         self.native = native
         self.calls = []
 
-    def __getattr__(self, name):
-        return getattr(self.native, name)
-
-    def sdt_pbr_render_principled_bank_from_pulses(self, *args):
-        self.calls.append(args)
-        return getattr(
-            self.native, "sdt_pbr_render_principled_bank_from_pulses")(*args)
+    def run(self, jobs):
+        self.calls.extend(jobs)
+        return self.native.run(jobs)
 
 
 def _install_spy(monkeypatch, renderer):
-    spy = _BankSpy(renderer.sdt_so)
-    monkeypatch.setattr(renderer, "sdt_so", spy)
+    spy = _BankSpy(renderer.native_batch)
+    monkeypatch.setattr(renderer, "native_batch", spy)
 
     def forbidden(*args):
         raise AssertionError("full-clip per-bank renderer was called")
@@ -73,20 +69,21 @@ def _install_spy(monkeypatch, renderer):
     return spy
 
 
-def _assert_local_call(args, impact, clip_count):
-    count = args[-1]
-    modes = args[1]
+def _assert_local_call(job, impact, clip_count):
+    data = job.data.pulse_bank
+    count = data.n_samples
     assert 0 < count < clip_count // 4
-    assert args[8] == 1
-    assert args[9].shape == (count,)
-    assert args[11].shape == (count,)
-    assert args[13] == impact.pulses.shape[1]
-    stride = args[5]
+    assert data.n_events == 1
+    assert data.pulse_stride == impact.pulses.shape[1]
+    assert data.seating_decay is not None
+    assert data.out_audio is not None
+    stride = data.listener_stride
     assert stride in (0, count)
-    size = modes * (count if stride else 1)
-    for pointer in args[3:5]:
-        values = np.ctypeslib.as_array(pointer, shape=(size,))
-        assert values.size == size
+    size = data.n_modes * (count if stride else 1)
+    for pointer in (data.listener_real, data.listener_imag):
+        if size:
+            values = np.ctypeslib.as_array(pointer, shape=(size,))
+            assert values.size == size
 
 
 def _assert_gain_counts(counts, moving, clip_count):
@@ -122,9 +119,8 @@ def test_short_impact_uses_native_local_counts_and_shared_output(
     finally:
         active_listener.reset(token)
     assert len(spy.calls) == 2
-    for args in spy.calls:
-        _assert_local_call(args, impact, obs.n_samples)
-        assert args[11].base is audio
+    for job in spy.calls:
+        _assert_local_call(job, impact, obs.n_samples)
     _assert_gain_counts(gain_counts, moving, obs.n_samples)
 
 

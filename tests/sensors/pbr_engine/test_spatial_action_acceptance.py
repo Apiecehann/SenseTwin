@@ -36,13 +36,13 @@ from test_spatial_action_fixture import (
 class _SpatialReferenceSymbol(ReferenceSymbol):
     """The reference ABI treats zero-mode quadrature as an absent pointer."""
 
-    def sdt_pbr_render_principled_impacts_quad_listener(self, *args):
+    def _reference_impacts_quad_listener(self, *args):
         values = list(args)
         if values[1] == 0:
             values[2] = None
         if values[8] == 0:
             values[9] = None
-        return super().sdt_pbr_render_principled_impacts_quad_listener(*values)
+        return super()._reference_impacts_quad_listener(*values)
 
 
 @pytest.fixture(scope="module")

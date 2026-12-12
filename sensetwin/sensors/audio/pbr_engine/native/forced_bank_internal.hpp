@@ -209,49 +209,6 @@ inline size_t drive_index(const ForcedBank &bank, int mode, int sample) {
         + static_cast<size_t>(sample);
 }
 
-struct EnergyLedger {
-    double initial = 0.0;
-    double work = 0.0;
-    double radiated = 0.0;
-    double nonradiative = 0.0;
-};
-
-struct EnergyStep {
-    double energy = 0.0;
-    double work = 0.0;
-    double radiated = 0.0;
-    double nonradiative = 0.0;
-};
-
-inline std::vector<ForcedMode> make_energy_states(const ForcedBank &bank,
-                                                  EnergyLedger &ledger) {
-    std::vector<ForcedMode> states;
-    for (int j = 0; j < bank.n_modes; ++j) {
-        states.push_back(make_mode(bank, j));
-        ledger.initial += modal_energy(states.back());
-    }
-    return states;
-}
-
-inline EnergyStep measure_energy_sample(const ForcedBank &bank,
-                                        std::vector<ForcedMode> &states,
-                                        int sample) {
-    EnergyStep step;
-    for (int j = 0; j < bank.n_modes; ++j) {
-        ForcedMode &mode = states[static_cast<size_t>(j)];
-        const double u = bank.forcing[
-            forced_detail::drive_index(bank, j, sample)];
-        const double previous_q = mode.q;
-        const double speed2 = modal_speed_integral(mode, u);
-        forced_step(mode, u);
-        step.energy += modal_energy(mode);
-        step.work += mode.mass * u * (mode.q - previous_q);
-        step.radiated += mode.radiation * speed2;
-        step.nonradiative += mode.nonradiative * speed2;
-    }
-    return step;
-}
-
 inline double listener_component(const double *values, int mode, int sample,
                                  const ForcedBank &bank) {
     const size_t index = bank.listener_stride == 0

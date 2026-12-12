@@ -10,6 +10,12 @@ import tempfile
 
 import numpy as np
 
+from sensetwin.sensors.audio.pbr_engine.render.native_batch import (
+    NativeBatch,
+    PbrJobKind,
+    make_job,
+)
+
 ROOT = Path(__file__).resolve().parents[4]
 STUB_DIR = Path(__file__).resolve().parent
 NATIVE_DIR = (
@@ -55,20 +61,12 @@ def build_library(build_dir: Path, source: Path | None = None) -> Path:
 
 
 class FrictionBridge:
-    """Thin ctypes binding for the production friction export and stub trace."""
+    """Thin generic-batch binding with the instrumented stub trace."""
 
     def __init__(self, path: Path, *, instrumented: bool = True):
         self.instrumented = instrumented
         self.lib = C.CDLL(str(path))
-        array = np.ctypeslib.ndpointer(dtype=np.float64, flags="C_CONTIGUOUS")
-        fn = self.lib.sdt_pbr_render_lugre_friction
-        fn.argtypes = (
-            [array, array, array, array, C.c_int]
-            + [C.c_double] * 8
-            + [C.c_uint64, C.c_double, array, array, array, C.c_int]
-        )
-        fn.restype = C.c_int
-        self._fn = fn
+        self._batch = NativeBatch(self.lib)
         if self.instrumented:
             self._bind_queries()
 
@@ -89,13 +87,29 @@ class FrictionBridge:
                 out: np.ndarray) -> None:
         if self.instrumented:
             self.lib.SDTStub_ResetTrace()
-        code = self._fn(
-            np.array([220.0]), np.array([RT60]), np.array([MASS]),
-            np.array([1.0]), 1, 0.55, 0.35, 0.003, 0.2, 100.0, 1.0, 0.0,
-            0.0, 12345, SAMPLE_RATE, slip, normal, out, len(normal),
+        job = make_job(
+            PbrJobKind.SDT_LUGRE,
+            sample_rate=SAMPLE_RATE,
+            frequency_hz=np.array([220.0]),
+            rt60_s=np.array([RT60]),
+            modal_mass_kg=np.array([MASS]),
+            gains=np.array([1.0]),
+            n_modes=1,
+            k_static=0.55,
+            k_dynamic=0.35,
+            stribeck_vel=0.003,
+            break_away=0.2,
+            bristle_stiffness=100.0,
+            bristle_dissipation=1.0,
+            viscosity=0.0,
+            noisiness=0.0,
+            seed=12345,
+            slip_vel_m_s=slip,
+            normal_force_n=normal,
+            out_audio=out,
+            n_samples=len(normal),
         )
-        if code != 0:
-            raise RuntimeError(f"friction export returned {code}")
+        self._batch.run([job])
 
     def render(self, normal: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         n = len(normal)

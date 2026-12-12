@@ -287,18 +287,16 @@ def test_water_entry_scales_native_liquid_gains(renderer, monkeypatch):
     _water_plunge(renderer, monkeypatch, _graded_liquid(renderer))
 
 
-def test_fluid_abi_parameter_order():
-    source = (ENGINE_DIR/"native"/"sdt_fluid.cpp").read_text(encoding="utf8")
-    prototype = re.search(r'PBR_ABI int sdt_pbr_render_fluid_stir\(([^)]*)\)', source).group(1)
-    params = [" ".join(param.split()) for param in prototype.split(",")]
-    assert params == [
-        "const double *power_w", "const double *aux_power_w", "const double *flow_mod",
-        "const double *bubble_rate_hz", "const double *fill_fraction", "double min_radius_m",
-        "double max_radius_m", "double exp_radius", "double rise_factor", "double viscosity_cst",
-        "double shear_gain", "double bubble_gain", "double cup_height_m", "double cup_radius_m",
-        "double cup_q", "double cup_mix", "const double *drop_times_s", "const double *drop_radii_m",
-        "const double *drop_amps", "int n_drops", "uint64_t seed", "double sample_rate",
-        "double *out_audio", "int n_samples"]
+def test_fluid_job_parameter_order():
+    from sensetwin.sensors.audio.pbr_engine.render.native_batch import PbrFluidJob
+
+    assert [name for name, _kind in PbrFluidJob._fields_] == [
+        "power_w", "aux_power_w", "flow_mod", "bubble_rate_hz",
+        "fill_fraction", "min_radius_m", "max_radius_m", "exp_radius",
+        "rise_factor", "viscosity_cst", "shear_gain", "bubble_gain",
+        "cup_height_m", "cup_radius_m", "cup_q", "cup_mix",
+        "drop_times_s", "drop_radii_m", "drop_amps", "n_drops", "seed",
+        "out_audio", "n_samples"]
 
 
 def test_engine_dispatch_ignores_case_identifiers():

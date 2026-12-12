@@ -66,8 +66,8 @@ def _eligible_mechanism(renderer, obs) -> bool:
 
 
 def _supports_rigid_bank(renderer) -> bool:
-    native = getattr(renderer, "sdt_so", None)
-    return hasattr(native, "sdt_pbr_render_principled_bank_from_pulses")
+    batch = getattr(renderer, "native_batch", None)
+    return callable(getattr(batch, "run", None))
 
 
 def _prepare_supported(renderer, obs):

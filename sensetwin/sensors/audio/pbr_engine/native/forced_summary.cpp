@@ -1,13 +1,14 @@
-// Fixed-size streaming summary of the physical forced ZOH/PSD ledger.
+// Fixed-size streaming summary of bounded forced-ZOH/PSD block partials.
 #include "forced_bank.h"
 
-#include "forced_bank_internal.hpp"
+#include "forced_energy_internal.hpp"
 
 #include <array>
 
 namespace pbr {
 namespace {
 
+using detail::EnergyPlanes;
 using forced_detail::EnergyLedger;
 using forced_detail::EnergyStep;
 using forced_detail::ForcedBank;
@@ -93,21 +94,61 @@ void publish_summary(const ForcedBank &bank, const EnergySummary &summary) {
               summary.checkpoint_work.end(), bank.checkpoint_work);
 }
 
-bool render_summary(const ForcedBank &bank) {
-    EnergySummary summary;
-    summary.checkpoint_work.resize(static_cast<size_t>(bank.n_checkpoints));
+EnergyStep merged_step(const EnergyPlanes &planes, int sample) {
+    const size_t out = static_cast<size_t>(sample);
+    return {planes[0][out], planes[1][out], planes[2][out], planes[3][out]};
+}
+
+bool summarize_samples(const ForcedBank &bank, EnergyPlanes &planes,
+                       EnergySummary &summary) {
     record_checkpoints(summary, bank, 0);
-    std::vector<ForcedMode> states =
-        forced_detail::make_energy_states(bank, summary.ledger);
     for (int i = 0; i < bank.n_samples; ++i) {
-        const EnergyStep step = forced_detail::measure_energy_sample(
-            bank, states, i);
-        record_sample(summary, step, bank.allowance[i]);
+        record_sample(summary, merged_step(planes, i), bank.allowance[i]);
         record_checkpoints(summary, bank, i + 1);
         if (!summary_is_finite(summary)) return false;
     }
+    return true;
+}
+
+inline size_t summary_staging_bytes(const ForcedBank &bank) {
+    const size_t checkpoint_bytes = static_cast<size_t>(bank.n_checkpoints)
+        * sizeof(double);
+    return detail::energy_summary_staging_bytes(bank.n_samples)
+        + checkpoint_bytes;
+}
+
+inline bool summarize_and_publish(const ForcedBank &bank, EnergyPlanes &planes,
+                                  EnergySummary &summary, double initial) {
+    summary.ledger.initial = initial;
+    if (!summarize_samples(bank, planes, summary)) return false;
     publish_summary(bank, summary);
     return true;
+}
+
+inline bool complete_summary(int code, const ForcedBank &bank,
+                             EnergyPlanes &planes, EnergySummary &summary,
+                             double initial) {
+    if (code != 0) return false;
+    return summarize_and_publish(bank, planes, summary, initial);
+}
+
+inline bool render_summary(const ForcedBank &bank, size_t scratch_budget) {
+    const size_t staging = summary_staging_bytes(bank);
+    const size_t slot_bytes = detail::energy_slot_bytes(bank.n_samples);
+    if (!detail::energy_scratch_valid(bank.n_modes, scratch_budget, staging,
+                                      slot_bytes)) return false;
+    EnergyPlanes planes(bank.n_samples);
+    EnergySummary summary;
+    summary.checkpoint_work.resize(static_cast<size_t>(bank.n_checkpoints));
+    double initial = 0.0;
+    std::vector<detail::EnergyBlockSlot> slots;
+    const auto render = [&](int block, detail::EnergyBlockSlot &slot) {
+        forced_detail::render_energy_block(bank, block, slot);
+    };
+    const int code = detail::render_energy_blocks(
+        bank.n_modes, slot_bytes, scratch_budget, staging, planes, initial,
+        slots, render);
+    return complete_summary(code, bank, planes, summary, initial);
 }
 
 ForcedBank make_summary_bank(const double *modes, int n_modes,
@@ -134,10 +175,15 @@ ForcedBank make_summary_bank(const double *modes, int n_modes,
     return bank;
 }
 
-int render_summary_bank(const ForcedBank &bank) {
-    const int code = forced_detail::validate(bank);
-    if (code != 0) return code;
-    return render_summary(bank) ? 0 : -2;
+int summary_scratch_error(const ForcedBank &bank, size_t scratch_budget) {
+    const size_t staging = summary_staging_bytes(bank);
+    const size_t slot_bytes = detail::energy_slot_bytes(bank.n_samples);
+    return detail::energy_scratch_valid(bank.n_modes, scratch_budget, staging,
+                                        slot_bytes) ? 0 : -1;
+}
+
+int summary_render_code(const ForcedBank &bank, size_t scratch_budget) {
+    return render_summary(bank, scratch_budget) ? 0 : -2;
 }
 
 }  // namespace
@@ -147,12 +193,16 @@ int measure_principled_modal_energy_forced_summary_impl(
     const double *initial_q, const double *initial_v,
     const double *radiation_resistance, const double *forcing_tracks,
     const double *allowance_tracks, double sample_rate,
-    double *out_summary, int n_samples
+    double *out_summary, int n_samples, size_t scratch_budget
 ) {
     const ForcedBank bank = make_summary_bank(
         modes, n_modes, quad, initial_q, initial_v, radiation_resistance,
         forcing_tracks, allowance_tracks, sample_rate, out_summary, n_samples);
-    return render_summary_bank(bank);
+    const int code = forced_detail::validate(bank);
+    if (code != 0) return code;
+    const int scratch = summary_scratch_error(bank, scratch_budget);
+    if (scratch != 0) return scratch;
+    return summary_render_code(bank, scratch_budget);
 }
 
 int measure_forced_summary_checkpoints_impl(
@@ -161,7 +211,7 @@ int measure_forced_summary_checkpoints_impl(
     const double *radiation_resistance, const double *forcing_tracks,
     const double *allowance_tracks, double sample_rate,
     double *out_summary, int n_samples, const int *checkpoints,
-    int n_checkpoints, double *out_checkpoint_work
+    int n_checkpoints, double *out_checkpoint_work, size_t scratch_budget
 ) {
     ForcedBank bank = make_summary_bank(
         modes, n_modes, quad, initial_q, initial_v, radiation_resistance,
@@ -169,7 +219,11 @@ int measure_forced_summary_checkpoints_impl(
     bank.checkpoints = checkpoints;
     bank.n_checkpoints = n_checkpoints;
     bank.checkpoint_work = out_checkpoint_work;
-    return render_summary_bank(bank);
+    const int code = forced_detail::validate(bank);
+    if (code != 0) return code;
+    const int scratch = summary_scratch_error(bank, scratch_budget);
+    if (scratch != 0) return scratch;
+    return summary_render_code(bank, scratch_budget);
 }
 
 }  // namespace pbr

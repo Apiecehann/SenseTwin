@@ -1,52 +1,22 @@
 """Focused parity and validation tests for pulse-only impact preparation."""
 from __future__ import annotations
 
-import ctypes as C
-
 import numpy as np
 import pytest
 
+from job_adapter import run_job
+from sensetwin.sensors.audio.pbr_engine.render.native_batch import PbrJobKind
 from test_native_parity import SR, native_lib
-
-PULSE_SYMBOL = "sdt_pbr_render_principled_prepare_impact_pulses"
-IMPACT_SYMBOL = "sdt_pbr_render_principled_impacts_quad"
-
-
-def _bind(lib, symbol):
-    ptr = C.POINTER(C.c_double)
-    fn = getattr(lib, symbol)
-    fn.restype = C.c_int
-    return fn
-
-
-def _bind_pulses(lib):
-    fn = _bind(lib, PULSE_SYMBOL)
-    ptr = C.POINTER(C.c_double)
-    fn.argtypes = [ptr, C.c_int, C.c_double, ptr, ptr, C.c_int, C.c_int]
-    return fn
-
-
-def _bind_impacts(lib):
-    fn = _bind(lib, IMPACT_SYMBOL)
-    ptr = C.POINTER(C.c_double)
-    fn.argtypes = [ptr, C.c_int, ptr, ptr, ptr, C.c_int, ptr, ptr,
-                   ptr, C.c_int, ptr, C.c_double, ptr, ptr, ptr, ptr,
-                   ptr, C.c_int, C.c_int]
-    return fn
-
-
-def _ptr(values):
-    if values is None:
-        return C.POINTER(C.c_double)()
-    return values.ctypes.data_as(C.POINTER(C.c_double))
 
 
 def _invoke_pulses(fn, events, pulses, derivatives, n_samples=4096,
                    stride=512, rate=SR, n_events=None):
     if n_events is None:
         n_events = 0 if events is None else len(events)
-    return fn(_ptr(events), n_events, rate, _ptr(pulses), _ptr(derivatives),
-              stride, n_samples)
+    return run_job(
+        fn, PbrJobKind.PREPARE_IMPACT_PULSES, sample_rate=rate,
+        events=events, n_events=n_events, out_pulses=pulses,
+        out_derivatives=derivatives, pulse_stride=stride, n_samples=n_samples)
 
 
 def _invoke_empty_impacts(fn, events, n_samples=4096, stride=512):
@@ -57,12 +27,14 @@ def _invoke_empty_impacts(fn, events, n_samples=4096, stride=512):
     pulses = np.full((count, stride), 0.125)
     derivatives = np.full((count, stride), 0.25)
     empty = np.empty((0, 4))
-    code = fn(
-        _ptr(empty), 0, None, None, _ptr(empty), 0, None, None,
-        _ptr(events), count, _ptr(np.ones(n_samples)), SR,
-        _ptr(audio), _ptr(force), _ptr(slope), _ptr(pulses),
-        _ptr(derivatives), stride, n_samples,
-    )
+    code = run_job(
+        fn, PbrJobKind.IMPACT, sample_rate=SR,
+        modes_a=empty, n_modes_a=0, pickup_a=None,
+        modes_b=empty, n_modes_b=0, pickup_b=None,
+        events=events, n_events=count, seating_decay=np.ones(n_samples),
+        out_audio=audio, out_force=force, out_dforce_dt=slope,
+        out_event_force=pulses, out_event_dforce_dt=derivatives,
+        pulse_stride=stride, n_samples=n_samples)
     return code, pulses, derivatives
 
 
@@ -79,10 +51,10 @@ def _events():
 @pytest.mark.parametrize("count", [1, 5], ids=["single", "multiple"])
 def test_pulse_only_matches_empty_bank_impacts_exactly(native_lib, count):
     events = _events()[:count]
-    expected = _invoke_empty_impacts(_bind_impacts(native_lib), events)
+    expected = _invoke_empty_impacts(native_lib, events)
     pulses = np.full((count, 512), np.nan)
     derivatives = np.full((count, 512), np.nan)
-    code = _invoke_pulses(_bind_pulses(native_lib), events,
+    code = _invoke_pulses(native_lib, events,
                           pulses, derivatives)
     assert code == expected[0] == 0
     np.testing.assert_array_equal(pulses, expected[1])
@@ -90,7 +62,7 @@ def test_pulse_only_matches_empty_bank_impacts_exactly(native_lib, count):
 
 
 def test_zero_events_allow_null_inputs_and_outputs(native_lib):
-    fn = _bind_pulses(native_lib)
+    fn = native_lib
     assert _invoke_pulses(fn, None, None, None, stride=0) == 0
     pulses = np.empty((0, 512))
     derivatives = np.empty((0, 512))
@@ -117,7 +89,7 @@ def test_invalid_arguments_are_transactional(native_lib, field, value, code):
     derivatives = np.full((1, 512), 0.5)
     options = {"events": events, "pulses": pulses,
                "derivatives": derivatives, "n_events": 1, field: value}
-    result = _invoke_pulses(_bind_pulses(native_lib), **options)
+    result = _invoke_pulses(native_lib, **options)
     assert result == code
     np.testing.assert_array_equal(pulses, 0.25)
     np.testing.assert_array_equal(derivatives, 0.5)
@@ -143,7 +115,7 @@ def test_invalid_later_event_leaves_all_outputs_untouched(
     events[-1, column] = value
     pulses = np.full((len(events), 512), 0.25)
     derivatives = np.full((len(events), 512), 0.5)
-    result = _invoke_pulses(_bind_pulses(native_lib), events,
+    result = _invoke_pulses(native_lib, events,
                             pulses, derivatives)
     assert result == code
     np.testing.assert_array_equal(pulses, 0.25)

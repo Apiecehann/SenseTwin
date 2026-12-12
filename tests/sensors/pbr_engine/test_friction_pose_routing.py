@@ -29,9 +29,6 @@ from sensetwin.sensors.audio.pbr_engine.render.friction_plan import (
 from sensetwin.sensors.audio.pbr_engine.render.friction_impacts import (
     prepare_friction_impacts,
 )
-from sensetwin.sensors.audio.pbr_engine.render.renderer import (
-    _bind_impact_exports,
-)
 from sensetwin.sensors.audio.pbr_engine.render.friction_geometry import (
     frozen_traction_force,
 )
@@ -109,7 +106,6 @@ def test_measured_impact_uses_isolated_event_pose_graph(native_lib):
         observation(()), group_objects=objects, group_auto_measured=True,
         group_object_frames=(GroupObjectFrame(0.0, objects),),
         events=(event,))
-    _bind_impact_exports(native_lib)
     impacts = prepare_friction_impacts(_renderer(native_lib), obs)
     assert len(impacts) == 1
     assert impacts[0].plan.validate_geometry is False

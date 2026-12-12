@@ -76,9 +76,7 @@ def _spies(monkeypatch, renderer):
     compile_plan = contact.compile_two_body_impact_plan
     compile_rail = finalize.compile_two_body_impact_plan
     prepare = renderer._prepare_principled_pulses
-    native = renderer.sdt_so
-    name = "sdt_pbr_render_principled_bank_from_pulses"
-    bank = getattr(native, name)
+    native = renderer.native_batch
 
     def counted_compile(*args, **kwargs):
         calls["compile"] += 1
@@ -92,24 +90,20 @@ def _spies(monkeypatch, renderer):
         calls["pulse"] += 1
         return prepare(*args)
 
-    def counted_bank(*args):
-        calls["bank"] += 1
-        return bank(*args)
-
     monkeypatch.setattr(
         contact, "compile_two_body_impact_plan", counted_compile)
     monkeypatch.setattr(
         finalize, "compile_two_body_impact_plan", counted_rail)
     monkeypatch.setattr(renderer, "_prepare_principled_pulses", counted_prepare)
 
-    class NativeSpy:
-        def __getattr__(self, attribute):
-            return getattr(native, attribute)
+    class BatchSpy:
+        def run(self, jobs):
+            for job in jobs:
+                if int(job.kind) == 2:
+                    calls["bank"] += 1
+            return native.run(jobs)
 
-        def sdt_pbr_render_principled_bank_from_pulses(self, *args):
-            return counted_bank(*args)
-
-    renderer.sdt_so = NativeSpy()
+    renderer.native_batch = BatchSpy()
     return calls
 
 
@@ -242,25 +236,10 @@ def test_other_mechanisms_keep_legacy_entry():
     assert prepare_source_plan(renderer, obs) is None
 
 
-def test_missing_additive_abi_selects_legacy_path(monkeypatch):
-    from sensetwin.sensors.audio.pbr_engine.render.prepared import (
-        prepare_source_plan,
-    )
-
+def test_missing_native_batch_fails_explicitly():
     renderer = make_renderer()
-    native = renderer.sdt_so
-
-    class WithoutAdditive:
-        def __getattr__(self, name):
-            if name == "sdt_pbr_render_principled_bank_from_pulses":
-                raise AttributeError(name)
-            return getattr(native, name)
-
-    renderer.sdt_so = WithoutAdditive()
+    renderer.native_batch = None
     obs = _observed(1)
     assert prepare_source_plan(renderer, obs) is None
-    actual, actual_meta = spatial.render_spatial_48k(renderer, obs)
-    expected, expected_meta = _legacy(monkeypatch, renderer, obs)
-    # Local bank output omits only the sub-micro-Pa post-RT60 decay tail.
-    np.testing.assert_allclose(actual, expected, rtol=1.0e-6, atol=1.0e-6)
-    _assert_metadata_parity(actual_meta, expected_meta)
+    with pytest.raises(RuntimeError, match="native batch dispatcher"):
+        spatial.render_spatial_48k(renderer, obs)

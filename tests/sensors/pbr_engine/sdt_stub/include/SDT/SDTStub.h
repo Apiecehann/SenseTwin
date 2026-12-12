@@ -5,11 +5,9 @@
 // from a duplicated one without inferring either from radiated audio.
 #pragma once
 
-#ifdef _WIN32
-#  define SDT_STUB_API __declspec(dllexport)
-#else
-#  define SDT_STUB_API __attribute__((visibility("default")))
-#endif
+// The instrumented bridge target exports these explicitly; keeping the
+// declaration non-exporting prevents leakage into the production SDT bridge.
+#define SDT_STUB_API
 
 #ifdef __cplusplus
 extern "C" {

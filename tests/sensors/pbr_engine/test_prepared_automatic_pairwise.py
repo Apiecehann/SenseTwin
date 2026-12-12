@@ -33,9 +33,7 @@ from sensetwin.sensors.audio.pbr_engine.render.modal_energy import (
 from sensetwin.sensors.audio.pbr_engine.render.prepared import (
     prepare_source_plan,
 )
-from sensetwin.sensors.audio.pbr_engine.render.renderer import (
-    _bind_impact_exports, _friction_function,
-)
+from sensetwin.sensors.audio.pbr_engine.render.renderer import _friction_function
 
 
 def _measured_observation():
@@ -139,7 +137,6 @@ def test_mixed_automatic_events_reject_instead_of_legacy_render(
 
 
 def test_impact_only_mono_uses_object_ledger(native_lib, monkeypatch):
-    _bind_impact_exports(native_lib)
     renderer = _renderer(native_lib)
     finalize = renderer._finalize_object_pressure
     finalized = []
@@ -162,7 +159,6 @@ def test_impact_only_mono_uses_object_ledger(native_lib, monkeypatch):
 
 def test_impact_only_spatial_channels_skip_legacy_budget(
         native_lib, monkeypatch):
-    _bind_impact_exports(native_lib)
     renderer = _renderer(native_lib)
     finalize = renderer._finalize_object_pressure
     finalized = []

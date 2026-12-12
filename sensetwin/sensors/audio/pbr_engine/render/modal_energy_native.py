@@ -1,19 +1,14 @@
 """Native scalar summary binding and object-owned modal audit values."""
 from __future__ import annotations
 
-import ctypes as C
 from dataclasses import dataclass
-from threading import Lock
 
 import numpy as np
 
 from .rigid.pulse import _native_quad
 
-_ENERGY_EXPORT = "sdt_pbr_render_principled_modal_energy_forced_summary"
-_CHECKPOINT_EXPORT = _ENERGY_EXPORT + "_checkpoints"
 _ENERGY_EPS = np.finfo(np.float64).eps
 _SUMMARY_SIZE = 10
-_EXPORT_LOCK = Lock()
 
 
 class ModalEnergyError(ValueError):
@@ -95,43 +90,6 @@ def _summary_audit(values: np.ndarray, samples: int) -> ModalEnergyAudit:
     return ModalEnergyAudit(*map(float, values), samples=samples)
 
 
-def _energy_export(renderer, checkpoints=False):
-    name, attr = _export_names(checkpoints)
-    cached = getattr(renderer, attr, None)
-    if cached is not None:
-        return cached
-    with _EXPORT_LOCK:
-        cached = getattr(renderer, attr, None)
-        if cached is None:
-            cached = _bind_energy_export(renderer, name, checkpoints)
-            setattr(renderer, attr, cached)
-    return cached
-
-
-def _export_names(checkpoints):
-    if checkpoints:
-        return _CHECKPOINT_EXPORT, "_modal_energy_checkpoints"
-    return _ENERGY_EXPORT, "_modal_energy_export"
-
-
-def _bind_energy_export(renderer, name, checkpoints):
-    export = getattr(renderer.sdt_so, name, None)
-    if export is None:
-        raise ModalEnergyError(
-            f"Object energy accounting requires native export {name}")
-    array = np.ctypeslib.ndpointer(dtype=np.float64, flags="C_CONTIGUOUS")
-    pointer = C.POINTER(C.c_double)
-    export.argtypes = [
-        array, C.c_int, pointer, pointer, pointer, pointer, array,
-        array, C.c_double, pointer, C.c_int,
-    ]
-    if checkpoints:
-        export.argtypes += [np.ctypeslib.ndpointer(
-            dtype=np.int32, flags="C_CONTIGUOUS"), C.c_int, pointer]
-    export.restype = C.c_int
-    return export
-
-
 def _resistance(bank) -> np.ndarray:
     resistance = getattr(bank, "radiation_resistance", None)
     expected = (len(bank.frequency_hz),)
@@ -149,11 +107,6 @@ def _checked_quad(bank) -> np.ndarray:
     if not np.all(np.isfinite(quad)):
         raise ModalEnergyError("Radiation quadrature must be finite")
     return quad
-
-
-def _require_export_code(code: int) -> None:
-    if code:
-        raise ModalEnergyError(f"Modal energy export returned {code}")
 
 
 def _finite(audit: ModalEnergyAudit) -> None:

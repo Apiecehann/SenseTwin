@@ -17,6 +17,7 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
     DiscreteStrikeEvent,
 )
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
+from sensetwin.sensors.audio.pbr_engine.render.native_batch import NativeBatch
 from sensetwin.sensors.audio.pbr_engine.render.renderer import (
     PBRPhysicalRenderer,
 )
@@ -269,5 +270,6 @@ def fixture_library():
 def make_renderer():
     obj = PBRPhysicalRenderer.__new__(PBRPhysicalRenderer)
     obj.sdt_so = ReferenceSymbol()
+    obj.native_batch = NativeBatch(obj.sdt_so)
     obj.lib = fixture_library()
     return obj

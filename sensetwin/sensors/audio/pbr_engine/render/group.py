@@ -23,6 +23,8 @@ from ..physics.group.drive import bounded_pickups
 from ..physics.impact import CompiledImpactPlan
 from .assembly import group_plan, impact_plan
 from .constants import GLOBAL_MIC_GAIN
+from .rigid.batch import pulse_bank_job, run
+from .rigid.pulse import _bank_readout_gains
 
 
 def empty_bank(n_events: int = 0) -> ModalBank:
@@ -67,12 +69,24 @@ def _modal_pressure(renderer, plan, impact, n: int, seating):
     pickups = _bounded(plan, impact)
     rows, pulses, derivatives = renderer._prepare_principled_pulses(
         impact, n, seating)
-    for group in plan.groups:
-        bank = replace(group.compiled.bank,
-                       per_event_pickup_gains=pickups[group.group.id])
-        audio += renderer._render_principled_bank_from_pulses(
-            bank, rows, pulses, n, seating)
+    banks = tuple(replace(
+        group.compiled.bank,
+        per_event_pickup_gains=pickups[group.group.id])
+        for group in plan.groups)
+    render_banks(renderer, banks, rows, pulses, n, seating, audio)
     return audio, pulses, derivatives
+
+
+def render_banks(renderer, banks, rows, pulses, n, seating, audio):
+    """Submit one additive pulse-bank batch in compiled group order."""
+    jobs = []
+    for bank in banks:
+        real, imag, stride = _bank_readout_gains(bank, n)
+        jobs.append(pulse_bank_job(
+            bank, real, imag, stride, rows, seating, pulses, np.zeros(n), n))
+    run(renderer, jobs, "Principled additive bank failed")
+    for job in jobs:
+        audio += job._audio_output
 
 
 def _bounded(plan, impact) -> dict:

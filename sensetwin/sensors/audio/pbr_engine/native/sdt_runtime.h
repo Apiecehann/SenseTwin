@@ -18,7 +18,7 @@ namespace pbr {
 
 // Reseeds the SDT bench generator. Defined by the SDT sources shipped with
 // this bridge, not by the bridge itself.
-PBR_ABI void sdt_bench_seed(uint64_t seed);
+extern "C" void sdt_bench_seed(uint64_t seed);
 
 // SDT keeps the sample rate and its generator state in process globals, so
 // every SDT-backed entry point in this pbr_sdt image holds one session for the

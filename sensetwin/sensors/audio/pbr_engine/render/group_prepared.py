@@ -5,11 +5,8 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from ..core.constants import SR
 from ..physics.group.contact_law import compile_group_contact_law
-from .listener import active_listener
 from .prepared import readonly, readonly_bank
-from .windows import impact_span, propagation_margin
 
 
 @dataclass(frozen=True)
@@ -51,18 +48,9 @@ def _render_banks_into(renderer, prepared, audio):
 
 
 def _render_pulse_banks_into(renderer, prepared, audio, unit):
-    seating = _impact_seating(prepared, unit)
-    for bank in prepared.banks:
-        start, stop = impact_span(
-            prepared.rows, bank, prepared.n, prepared.pulses.shape[1],
-            seating)
-        if stop > start:
-            _render_pulse_bank_into(renderer, prepared, bank, audio,
-                                    start, stop)
+    from .rigid.prepared_render import render_banks
 
-
-def _impact_seating(prepared, unit):
-    return None if unit else prepared.seating
+    render_banks(renderer, prepared, audio, prepared.banks)
 
 
 def _unit_seating(prepared):
@@ -72,7 +60,7 @@ def _unit_seating(prepared):
 
 
 def _render_forced_banks_into(renderer, prepared, audio, unit):
-    from .friction import _render_bank_into
+    from .friction_batch import render_banks
     from .modal_energy_impacts import ModalEnergyError
 
     if not unit:
@@ -81,9 +69,11 @@ def _render_forced_banks_into(renderer, prepared, audio, unit):
     extents = _pulse_extents(prepared)
     first = min((item[0] for item in extents), default=0)
     last = max((item[1] for item in extents), default=0)
+    plans = []
     for bank in prepared.banks:
         drive = _forced_bank_drive(bank, prepared, extents, first, last)
-        _render_bank_into(renderer, bank, drive, audio, first, prepared.n)
+        plans.append((bank, drive, first))
+    render_banks(renderer, plans, audio, prepared.n)
 
 
 def _forced_bank_drive(bank, prepared, extents, first, last):
@@ -105,52 +95,6 @@ def _pulse_extents(prepared):
         _pulse_extent(prepared.pulses[event], _event_onset(prepared, event),
                       prepared.n)
         for event in range(len(prepared.impact.contacts)))
-
-
-def _render_pulse_bank_into(renderer, prepared, bank, audio, start, stop):
-    from .friction import _local_gains
-    from .rigid.pulse import _gain_pointer, _native_modes, _native_quad
-
-    export = _pulse_bank_export(renderer)
-    margin = _pulse_bank_margin(bank, prepared.n)
-    real, imag, stride = _local_gains(bank, start, stop, 0, margin)
-    modes = _native_modes(bank)
-    pickup = np.ascontiguousarray(
-        bank.per_event_pickup_gains, dtype=np.float64)
-    rows = _local_events(prepared.rows, start)
-    code = export(
-        modes, len(modes), _gain_pointer(_native_quad(bank)),
-        _gain_pointer(real), _gain_pointer(imag), stride, pickup,
-        rows, len(rows), prepared.seating[start:stop], SR,
-        audio[start:stop], prepared.pulses, prepared.pulses.shape[1],
-        stop - start)
-    if code:
-        raise RuntimeError(f"Principled additive bank returned {code}")
-
-
-def _pulse_bank_export(renderer):
-    export = getattr(
-        renderer.sdt_so, "sdt_pbr_render_principled_bank_from_pulses", None)
-    if export is None:
-        raise RuntimeError("Group rendering requires the additive bank ABI")
-    return export
-
-
-def _pulse_bank_margin(bank, n_samples):
-    listener = active_listener.get()
-    if listener is None:
-        return 0
-    return propagation_margin(listener, bank, n_samples)
-
-
-def _local_events(rows, start):
-    local = np.array(rows, dtype=np.float64, copy=True)
-    starts = np.floor(local[:, 0] * SR).astype(int)
-    local[:, 0] = (starts - start) / SR
-    rounded = np.floor(local[:, 0] * SR)
-    below = rounded < starts - start
-    local[below, 0] = np.nextafter(local[below, 0], np.inf)
-    return local
 
 
 def _render_radiation(renderer, prepared, audio):

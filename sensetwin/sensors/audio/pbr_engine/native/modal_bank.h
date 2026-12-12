@@ -3,6 +3,7 @@
 #pragma once
 
 #include "pbr_common.h"
+#include "pbr_parallel.h"
 
 namespace pbr {
 
@@ -21,13 +22,14 @@ namespace pbr {
 // Null listener components contribute zero. `listener_readout` selects the
 // listener readout even when both components are null; otherwise two null
 // components select the legacy radiation gain.
-bool render_modal_bank(const double *modes, int n_modes, const double *quad,
+int render_modal_bank(const double *modes, int n_modes, const double *quad,
                        const double *listener_real, const double *listener_imag,
                        int listener_stride, bool listener_readout,
                        const double *pickup, int n_events,
                        const int *start, const int *length,
                        const double *pulses, int stride,
                        const double *seating_decay,
-                       double sample_rate, double *audio, int n_samples);
+                       double sample_rate, double *audio, int n_samples,
+                       size_t scratch_budget = scratch_limit_bytes());
 
 }  // namespace pbr

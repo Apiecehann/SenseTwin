@@ -1,8 +1,8 @@
 # Acoustic Engine Regression Baseline
 
-The engine's audible output is pinned as reference PCM, not as a hash. A hash of the rendered buffer changes when numpy or BLAS changes floating-point association order, which made the previous SHA-256 canaries fail on unchanged physics. The current baseline is therefore a small set of rendered float32 buffers compared sample-for-sample, plus a same-process determinism check.
+The existing baseline is pinned as reference PCM with a same-process determinism check and exact float32 comparison. The completed oneTBB refactor adds double mathematical equivalence for serial/scheduled agreement: analytic/reference tolerances and physical invariants determine agreement, not bitwise equality. Existing golden buffers remain unchanged. New final-state evidence is dated **2026-12-13**; historical regression sections below are retained unchanged.
 
-Ordinary canaries must match `golden_v10` exactly and retain their existing strict peak-headroom gates. The legacy/statistical authored `group_impact` path has a separate final representation contract: after all complete interval clips are summed, one pressure budget enforces `radiated ≤ input`, finite float32 samples and a final normalized PCM bound of `[-1, 1]`. The implemented automatic pairwise modal ledger is a separate acceptance target; its final full-suite and real-render metrics are not yet recorded. That representation bound does not relax, clip or normalize ordinary canary output.
+Ordinary canaries retain their exact `golden_v10` gate and strict peak-headroom checks. The legacy/statistical authored `group_impact` path has a separate final representation contract: after all complete interval clips are summed, one pressure budget enforces `radiated ≤ input`, finite float32 samples and a final normalized PCM bound of `[-1, 1]`. That representation bound does not relax, clip or normalize ordinary canary output. Real external SDT remains unverified; the stub bridge and instrumented mutation coverage pass. The physical 562 Hz measurement remains pending.
 
 Historical v8 → v9 telemetry correction: applying the rail telemetry pose to its radiating faces moved `guide` by `max_abs_diff = 0.147549` in the reviewed v8 → v9 record. The correction removes the unsupported sustained-contact path when measured preloads are missing, so the rail canary uses the two-body path. The former three `guide` failures against `golden_v8` are superseded by the corrected `golden_v9` baseline; they are not current failures or expected failures. The follow-up H3 correction replaces the reviewed v9 buffers in place and moves four canaries, as recorded below. Modal frequencies, mode counts, port maps, pickups and contact-law inputs remain in their local object coordinates; only the group-frame face position and normal move.
 
@@ -15,9 +15,61 @@ Historical v8 → v9 telemetry correction: applying the rail telemetry pose to i
 | Canary definitions | `tests/sensors/pbr_engine/fixtures.py` | `canary_observations()` and `golden_observations()` build the observations the buffers come from. |
 | Dependency pins | `sensetwin/sensors/audio/pbr_engine/constraints.txt` | Exact `numpy`, `scipy` and `soundfile` versions used to record the baseline. |
 
-Tolerance policy: the shared comparator checks `max |actual - want| <= atol + rtol * max |want|` for each buffer and remains available for diagnostic and historical movement checks. Ordinary-canary acceptance is stricter: `test_golden_regression.py` requires exact float32 sample equality against `golden_v10`, so even a difference inside the comparator tolerance is a regression. Any intentional physics change must be measured and explained before the baseline is re-recorded.
+Tolerance policy: the shared comparator checks `max |actual - want| <= atol + rtol * max |want|` for each buffer and remains available for diagnostic and historical movement checks. The current pre-refactor ordinary-canary gate in `test_golden_regression.py` requires exact float32 sample equality against `golden_v10`; this records existing source behavior, not the approved refactor's acceptance policy. Refactor acceptance uses double mathematical equivalence under the recorded criteria below, with existing goldens unchanged. Any intentional physics change must still be measured and explained before a future baseline is re-recorded.
 
 WP0 changed documentation only. The automatic-contact implementation phases leave the dependency constraints and golden buffers untouched. The later reviewed physics repairs record their intentional canary movement before upgrading the baseline to v10.
+
+## oneTBB refactor: recorded acceptance
+
+<a id="onetbb-refactor-recorded-acceptance"></a>
+
+Recorded **2026-12-13** on the final production libraries. The acceptance rows below describe implemented contracts and the evidence that passed. Historical results elsewhere in this file describe earlier trees and do not substitute for these final results.
+
+| Area | Status | Recorded evidence |
+|---|---|---|
+| Native ABI cutover | **Passed** | Production `pbr_principled` and `pbr_sdt` each export exactly `sdt_pbr_run_jobs(const PbrJob*, int, const PbrBatchOptions*, int32_t*)`; all 13 legacy exports are removed. Separate instrumented/test-only entry points are not production exports. |
+| Public Python contract | **Passed** | Renderer signatures, ordered float32 output shapes, metadata semantics and listener `ContextVar` set/reset behavior are covered by the full acoustic suite. |
+| Python concurrency removal | **Passed** | Render execution has no Python thread pools or worker-count dispatcher; the architecture and full-suite gates pass. |
+| Serial materialization | **Passed** | Listener-gain, registered-source and `ComponentRadiationCache`-dependent values are materialized on the caller thread; focused cache, listener and pulse-preparation tests pass. |
+| Native-only tasks | **Passed** | oneTBB tasks execute native code only and do not call Python or access Python context. |
+| Fixed dispatcher width | **Passed** | Native configuration compiles \(P=8\), with no Python runtime scheduler-width option; focused dispatch/wave tests pass. |
+| Mode-block layout | **Passed** | Modes use fixed \(K=8\) blocks with a short final block; layout tests cover partial waves. |
+| Wave admission | **Passed** | Each wave admits \(B=\min(8,\mathit{remaining\_blocks},\mathit{scratch\_admission})\) blocks. |
+| Scratch and fallback | **Passed** | The default 256 MiB scratch cap deterministically selects serial fallback when admission is insufficient. The forced-fallback benchmark residual is **1.517779e-12**, below the **5e-12** limit (small case **2.049448e-14**). Process RSS is reported separately and is not evidence of this native scratch cap. |
+| Ordered merge | **Passed** | Double-precision block partials merge in ascending block order; all final serial/TBB output comparisons are exactly zero. |
+| Coverage | **Passed** | Audio, listener, modal-energy, streaming-summary and cumulative-work-checkpoint jobs use the generic dispatcher; all 20 benchmark correctness cases pass. |
+| SDT policy | **Passed (stub scope)** | Pure-SDT batches run serially under one `SdtSession`; mixed batches reject before execution. The stub bridge gate passes. A real external SDT build/runtime remains **unverified**. |
+| Transactional failure | **Passed** | Failure commits no audio, energy, summary or checkpoint output, leaves caller-visible buffers unchanged and reports the lowest failing descriptor index. |
+| Numerical equivalence | **Passed** | Final nine-round serial/TBB benchmark: **20/20** correctness cases passed; every `max_abs` and `max_relative` difference was **0**. |
+| Existing goldens | **Passed** | Existing golden files, including `golden_v10` and earlier versions, remain unchanged. |
+| Build and release | **Passed** | Default CMake builds require auto-discovered oneTBB; production export checks accept exactly `sdt_pbr_run_jobs`; the release renderer builds through CMake. The optional SDT bridge still uses external SDT inputs. |
+| Large-workload performance | **Passed** | Median speedup **3.045286x**; p95 across case speedups **4.516081x**. These are benchmark-case results, not per-kind guarantees. |
+| Small-workload performance | **Passed** | Median speedup **1.000020x**; p95 **1.017462x**, within the approved 5% regression limit. |
+| Clean-process deployment | **Passed** | Load/render passed in a clean process with `ONEAPI_ROOT` and `TBBROOT` unset and `PATH` empty, using staged `tbb12.dll`. |
+| Physical validation | **Pending** | The real external SDT runtime and physical 562 Hz load-removal measurement remain outside automated acceptance. Stub bridge and instrumented mutation coverage pass. |
+
+### Instrumented and test-only native exceptions
+
+These are separate diagnostic surfaces, not additional production exports:
+
+- With `PBR_ENABLE_PARALLEL_INSTRUMENTATION=ON`, native libraries additionally export `sdt_pbr_test_parallel_waves`, `sdt_pbr_test_parallel_fallbacks` and `sdt_pbr_test_parallel_max_active` for wave, fallback and concurrency observations.
+- The SDT stub's `pbr_friction_instrumented` test library exports `SDTStub_ResetTrace`, `SDTStub_TraceCount`, `SDTStub_TraceAt`, `SDTStub_LastDspCount`, `SDTStub_LastVelocity` and `SDTStub_LastForce` alongside `sdt_pbr_run_jobs`. It verifies DSP calls and mutation rejection against the stub; it does not establish compatibility with a real external SDT revision.
+- Focused native diagnostic executables are test targets, not shared-library production exports.
+
+### Final acoustic suite (2026-12-13)
+
+The full acoustic suite on the final TBB **D7 DLL**, invoked with `-n 0`, reported **2740 passed, 0 failed, 5 skipped, 256 warnings in 797.39 s**. This final result supersedes the historical 2026-12-12 checkpoint retained below. The five skips require externally distributed SDT fluid artifacts.
+
+### Final serial/TBB benchmark (2026-12-13)
+
+The final nine-round benchmark used the final serial and TBB **D7 DLLs**, prebuilt warmed inputs and alternating rounds. All **20/20 correctness cases** passed. Every serial/TBB `max_abs` and `max_relative` output difference was **0**, including audio, energy, summary and checkpoint outputs.
+
+| Workload | Median speedup | p95 across case speedups |
+|---|---:|---:|
+| Large | **3.045286x** | **4.516081x** |
+| Small | **1.000020x** | **1.017462x** |
+
+The worst forced residual ratio was **1.517779e-12** against the **5e-12** limit; the small case was **2.049448e-14**. Process peak RSS was **1,295,241,216 bytes**. This is a whole-process measurement, not a measurement or proof of the 256 MiB native scratch cap. Speedups characterize the benchmark workload and do not promise the same ratio for every job kind.
 
 ## Verification status
 
@@ -26,13 +78,13 @@ This subsection is the canonical listener verification status. Focused coverage,
 | Layer | Recorded status |
 |---|---|
 | Focused listener coverage | `tests/sensors/pbr_engine/test_native_listener.py` and `test_spatial_render.py` exercise the implemented static and moving listener paths. This is focused coverage, not by itself evidence that every suite passes. |
-| Complete acoustic-engine regression | The final post-review 2026-12-12 run of `tests/sensors/pbr_engine` reported **2255 passed, 5 skipped, 256 warnings** in 182.49 s; see [Final acoustic-engine regression](#final-acoustic-engine-regression-2026-12-12). The earlier **2094 passed, 4 skipped** checkpoint remains [historical](#historical-v10-verification-2026-12-11). |
+| Complete acoustic-engine regression | The final 2026-12-13 run on the TBB D7 DLL with `-n 0` reported **2740 passed, 0 failed, 5 skipped, 256 warnings** in **797.39 s**; see [Final acoustic suite (2026-12-13)](#final-acoustic-suite-2026-12-13). The 2026-12-12 **2255 passed, 5 skipped** checkpoint remains [historical](#final-acoustic-engine-regression-2026-12-12), as does the earlier **2094 passed, 4 skipped** checkpoint. |
 | Physical measurement | The real desktop 562 Hz load-removal measurement remains pending by user decision. Passing tests and GPU acquisition validation do not replace it. |
-| Automatic pairwise modal ledger | Native exact-ZOH forced drive, signed port work, streaming energy summaries, cumulative-work checkpoints and object-owned ledgers are implemented. Focused native, ledger, direct-overlap, collision-debit, window, cache, pulse-preparation and limiter tests cover the new contracts. Final full-suite and real-render acceptance metrics are pending; existing listener, golden and legacy automatic-contact records do not verify the new ledger. |
+| Automatic pairwise modal ledger | Native exact-ZOH forced drive, signed port work, streaming energy summaries, cumulative-work checkpoints and object-owned ledgers are implemented. The final 2026-12-13 full suite and 20-case serial/TBB benchmark pass, including forced residual and output-equivalence checks. Real external SDT and the physical 562 Hz measurement remain separate pending validations. |
 
 ## Approved spatial-listener architecture
 
-This subsection records the spatial-listener architecture and acceptance boundaries. The native direct listener export is implemented; [Verification status](#verification-status) distinguishes its focused coverage, recorded acoustic-engine regression and pending physical measurement. The later physics repairs intentionally upgrade the baseline from v9 to v10 with the movement recorded below.
+This subsection records the spatial-listener geometry, public output and acceptance boundaries. Static and moving listener behavior is implemented through the generic native ABI. The diagram and native-compatibility row below describe the implemented final state. [Verification status](#verification-status) distinguishes historical focused coverage, the recorded acoustic-engine regression and pending physical measurement. The later physics repairs intentionally upgrade the baseline from v9 to v10 with the movement recorded below.
 
 ```mermaid
 flowchart LR
@@ -43,14 +95,14 @@ flowchart LR
     OBS --> MOTION{"any moving microphone?"}
     MOTION -->|"no"| FIXED["fixed retargeted gains<br/>stride 0"]
     MOTION -->|"yes"| TRACKS["per-sample gain tracks<br/>stride n"]
-    FIXED --> EXPORT["sdt_pbr_render_principled_impacts_quad_listener<br/>direct listener pressure"]
-    TRACKS --> EXPORT
-    LEGACY["legacy no-listener exports<br/>unchanged"] --> LEGACY_OUT["legacy scalar pressure"]
-    EXPORT --> OUT["render_spatial_48k<br/>n_mics × n_samples"]
+    FIXED --> PREP["caller-thread materialization<br/>listener/context/cache dependencies"]
+    TRACKS --> PREP
+    PREP --> ABI["sdt_pbr_run_jobs<br/>synchronous generic ABI"]
+    ABI --> OUT["render_spatial_48k<br/>n_mics × n_samples"]
     OUT --> LIMIT["legacy/statistical per-channel energy/credit<br/>same limiter"]
     REF["legacy/statistical independent 1m source-domain<br/>power budget + regression"] --> META["legacy budget metadata"]
     AUTO["automatic pairwise modal energy"] --> AUTO_OUT["microphone pressure<br/>pure readout"]
-    AUTO --> AUTO_META["modal_energy per object<br/>final acceptance metrics pending"]
+    AUTO --> AUTO_META["modal_energy per object<br/>final automated acceptance passed"]
 ```
 
 | Contract | Acceptance boundary |
@@ -61,7 +113,7 @@ flowchart LR
 | Direct modal evaluation | Resolved surfaces recompute complex Rayleigh gains at each microphone, per audio sample when moving. |
 | Direct/compact propagation | Source strength and source-to-microphone geometry directly determine \(1/r\) amplitude and \(r/c_0\) delay. |
 | Statistical sources | Power-versus-coherence scheduling is unchanged and every phase-free source has a required physical anchor. |
-| Native compatibility | Any active legacy impact listener uses `sdt_pbr_render_principled_impacts_quad_listener`: fixed gains with stride `0` for static microphones and per-sample gain tracks with stride equal to the sample count for moving microphones. Legacy no-listener exports stay unchanged. |
+| Native compatibility | Python serially materializes fixed gains with internal stride `0` for static microphones and per-sample gain tracks with internal sample-count stride for moving microphones. `sdt_pbr_run_jobs` is the sole production export; oneTBB tasks never call Python. |
 | Output and limiting | `render_spatial_48k` returns `(n_mics, n_samples)`; legacy/statistical channels are limited from their own energy and input credit with the same limiter. Automatic pairwise microphones are pure readout with no listener credit or shared pressure-budget gate. |
 | Reference isolation | On legacy/statistical paths, the one-metre reference supplies independent source-domain budget/regression metadata and is never converted into listener audio. Automatic pairwise audio performs no budget-only reference render. |
 | Model scope | Omnidirectional free-field listeners only; no room reverb, occlusion or absorption; `RobotSourceSlot` stays silent. |
@@ -70,7 +122,7 @@ flowchart LR
 
 ## Automatic-contact implementation and acceptance
 
-The [automatic contact model](physics/contact_groups.md#automatic-production-contact-model-approved-planned) production-evidence path is implemented across WP1–WP5. The runtime path records control-step solved contacts and separate end-state poses, saves a versioned pickle-free artifact, selects one world offline, maps and classifies contacts, applies authored/telemetry precedence, and renders through the existing legacy group timeline. The automatic pairwise object-level modal energy ledger and its native forced SI drive are implemented as a separate renderer contract. Focused ledger tests cover object ownership, signed work, analytic radiation/loss, direct-impact overlap debits, collision checkpoints, bounded windows and caches, pulse-only preparation, microphone independence and the legacy limiter. Final full-suite and real-render acceptance metrics remain pending, and automatic impact-only end-to-end rendering still requires a clean acceptance run. The authored sustained-contact path requires complete measured preloads: analytic statics and load redistribution are removed, and missing evidence rejects compilation or routes telemetry without sustained-contact evidence through the two-body path. The legacy solver-substep Newton trace remains available.
+The [automatic contact model](physics/contact_groups.md#automatic-production-contact-model) production-evidence path is implemented across WP1–WP5. The runtime path records control-step solved contacts and separate end-state poses, saves a versioned pickle-free artifact, selects one world offline, maps and classifies contacts, applies authored/telemetry precedence, and renders through the existing legacy group timeline. The automatic pairwise object-level modal energy ledger and its native forced SI drive are implemented as a separate renderer contract. Focused ledger tests cover object ownership, signed work, analytic radiation/loss, direct-impact overlap debits, collision checkpoints, bounded windows and caches, pulse-only preparation, microphone independence and the legacy limiter. The final 2026-12-13 full-suite and serial/TBB benchmark acceptance passed. Real external SDT remains unverified, and the physical 562 Hz measurement remains pending. The authored sustained-contact path requires complete measured preloads: analytic statics and load redistribution are removed, and missing evidence rejects compilation or routes telemetry without sustained-contact evidence through the two-body path. The legacy solver-substep Newton trace remains available.
 
 ```mermaid
 flowchart LR
@@ -81,7 +133,7 @@ flowchart LR
     APPLY --> RENDER["WP3/WP5<br/>legacy automatic group render"]
     RENDER --> E2E["historical CPU end-to-end record<br/>finite PCM + legacy pressure budget"]
     RENDER --> GPU["historical GPU runtime record<br/>real capture · artifact · measured support · PCM"]
-    APPLY --> LEDGER["automatic pairwise modal ledger<br/>implemented · final acceptance metrics pending"]
+    APPLY --> LEDGER["automatic pairwise modal ledger<br/>implemented · final automated acceptance passed"]
     LEDGER --> OBJECT["modal_energy per object<br/>microphone pure readout"]
 ```
 
@@ -98,7 +150,7 @@ flowchart LR
 | Unsupported scope | Automatic mapping accepts rigid point/area contacts only; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts fail explicitly. |
 | Artifact schema | `test_automatic_contact_io.py` and `test_automatic_contact_io_validation.py` cover schema version 2 writes, read-only version 1 compatibility, optional pair summaries, manifest semantics, numeric widths, pickle-free loading, finite values, quaternion norms, identity/world maps and sample ordering. |
 | Legacy end-to-end render | The recorded `test_automatic_contact_end_to_end.py` coverage sends WP1-shaped `ControlContactBatch` values through `AutomaticContactRuntime`, save/load, `apply_automatic_contacts` and the legacy group renderer. It includes an empty capture, `capture_sequence` jumps of 200 per control step, telemetry-hold replacement, populated event-time frames/preloads, an external-support side-load case, finite output and the legacy pressure budget. It is not modal-ledger acceptance. |
-| Automatic pairwise modal ledger | Implemented: per-object vibration, radiated and nonradiative loss energy; signed bilateral port work; exact native ZOH dynamics; scalar summaries and cumulative-work checkpoints; stable ownership across group switches/recontacts; `modal_energy` metadata; per-owner direct self-energy with collision-cluster debits; microphone independence; explicit rejection of uncalibrated `friction_direct`; and all-measured impact-only automatic routing with explicit mixed-event rejection. Sustained group evidence keeps legacy mono/spatial group rendering. Focused coverage is recorded above; final full-suite and real-render acceptance metrics are pending. |
+| Automatic pairwise modal ledger | Implemented: per-object vibration, radiated and nonradiative loss energy; signed bilateral port work; exact native ZOH dynamics; scalar summaries and cumulative-work checkpoints; stable ownership across group switches/recontacts; `modal_energy` metadata; per-owner direct self-energy with collision-cluster debits; microphone independence; explicit rejection of uncalibrated `friction_direct`; and all-measured impact-only automatic routing with explicit mixed-event rejection. Sustained group evidence keeps legacy mono/spatial group rendering. Focused coverage and the final 2026-12-13 full-suite/serial-TBB benchmark acceptance are recorded above; real external SDT remains unverified. |
 | Historical GPU runtime acceptance | On RTX 5070, `SenseTwin-CubePlate-v0` ran five control steps with automatic contacts enabled, CUDA Graph capture active and `ovrtx`. Device capture sequences advanced `200, 400, 600, 800, 1000` despite zero Python hook calls during replay. Save/load and offline application produced one measured external support and one preload window; the group render emitted finite float32 PCM with no clipping and radiated energy below credited work. |
 | Regression isolation | Existing authored canaries and strict golden equality remain unchanged. No golden buffer, material prior, dependency pin or physics formula changes in WP1–WP5. |
 
@@ -287,7 +339,7 @@ Implemented and automatically verified:
 - Per-event collision laws from both endpoint ports' materials, dimensions, `GroupObject` mass, curvature and static flag, with explicit unsupported-capability errors and no guessed shape.
 - Escaped group-id joins; pose-transformed port positions, normals and directions; coincident authored point/area contact positions with the record normal collinear with both face normals; immutable cached `port_rows`; rejection of duplicate `contact_ports` and self-references. Telemetry keeps its historical abstract port pairing through an explicit compatibility switch because it states no relative placement.
 - Optional all-or-none contact summaries, summary-free strikes energized by `DiscreteStrikeEvent`, and two endpoint identities on every group strike.
-- For legacy/statistical authored `group_impact` output, source-reference `radiated ≤ input`, finite float32 pressure and a final normalized PCM representation bound of `[-1, 1]` after all interval clips are summed; silent banks suppress modal pressure only, never direct radiation. The automatic pairwise ledger has separate object-energy acceptance with final full-suite and real-render metrics pending. Ordinary canaries remain exactly pinned to their approved golden version and keep their existing strict headroom gates.
+- For legacy/statistical authored `group_impact` output, source-reference `radiated ≤ input`, finite float32 pressure and a final normalized PCM representation bound of `[-1, 1]` after all interval clips are summed; silent banks suppress modal pressure only, never direct radiation. The automatic pairwise ledger has separate object-energy acceptance; the final 2026-12-13 full suite and serial/TBB correctness benchmark pass, while physical measurement remains pending. Ordinary canaries remain exactly pinned to their approved golden version and keep their existing strict headroom gates.
 - A provenance-only `RobotSourceSlot` that records source/object/port/time provenance and produces no sound this round.
 - Static pre-resolution accepts complete Newton-derived measured pre-loads for horizontal force/moment balance, side-gripper friction and eccentric A-on-B support pre-load. Analytic statics and load redistribution are removed: missing evidence rejects sustained-contact compilation, and telemetry without sustained-contact evidence uses the two-body path. Only external-support reactions enter equilibrium diagnostics.
 
@@ -306,8 +358,6 @@ flowchart LR
     TOTAL --> GATE["energy · finite float32<br/>authored-group PCM [-1, 1]"]
     STATIC["measured statics + friction diagnostics<br/>562 Hz measurement pending"] -.-> GATE
 ```
-
-The constraints baseline is not changed by this documentation work; it is reconsidered in the code phase with the implementation's verified environment.
 
 ## Running the checks
 
@@ -514,9 +564,9 @@ The A/B used the same RTX 5070 machine, `build/native-p3` Release, BLAS/OpenMP t
 
 The median render time fell by 74.4%, and every output sample matched bitwise. Each observation now performs one source-domain compilation and one pulse preparation. Ten bank readouts remain necessary for the reference plus four microphone outputs, with two banks per output.
 
-### P3 shared pulses and additive bank ABI
+### P3 shared pulses and additive bank ABI (historical pre-refactor)
 
-The three existing impact exports keep their signatures and behavior. The additive `sdt_pbr_render_principled_bank_from_pulses` export consumes read-only precomputed force-pulse and derivative tables, adds one bank into caller-cleared audio, accepts the existing fixed/per-sample listener gains and never clears audio. Group execution prepares the pulse table once per observation and makes one additive bank call per group in compiled-plan order.
+At that checkpoint, the three existing impact exports kept their signatures and behavior. The then-additive `sdt_pbr_render_principled_bank_from_pulses` export consumed read-only precomputed force-pulse and derivative tables, added one bank into caller-cleared audio, accepted the existing fixed/per-sample listener gains and never cleared audio. Group execution prepared the pulse table once per observation and made one additive bank call per group in compiled-plan order. The completed generic `sdt_pbr_run_jobs` ABI replaces this historical additive ABI.
 
 ### P2 diagonal moving-listener projection A/B (2026-12-11)
 

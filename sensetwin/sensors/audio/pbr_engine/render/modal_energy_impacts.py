@@ -5,9 +5,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .modal_energy import (
-    ModalEnergyError, _accumulate, _metadata, audit_bank_checkpoints,
-)
+from .modal_energy import ModalEnergyError, _accumulate, _metadata
+from .modal_energy_batch import run_audits
 from .modal_energy_impact_direct import _direct_audits_many
 from .modal_energy_impact_drives import (
     _checkpoint_samples, _event_onset, _forcing_clusters,
@@ -50,9 +49,13 @@ def audit_impacts(renderer, prepared_items, n_samples: int,
 
 
 def _audit_modal_groups(renderer, groups, cutoffs, totals, work_by_owner):
-    for owner, bank, segments in groups:
-        _audit_group(renderer, owner, bank, segments, cutoffs, totals,
-                     work_by_owner)
+    groups = tuple(groups)
+    specs = [_group_spec(bank, segments, cutoffs)
+             for _owner, bank, segments in groups]
+    results = run_audits(renderer, specs)
+    for (owner, _bank, _segments), (audit, work) in zip(groups, results):
+        _accumulate(totals, owner, audit)
+        _record_work(work_by_owner, owner, cutoffs, work)
 
 
 def _register_events(record, owners):
@@ -72,13 +75,16 @@ def _register_group_events(record, compiled, bank, owners):
 
 def _audit_group(renderer, owner, bank, segments, cutoffs, totals,
                  work_by_owner):
+    _audit_modal_groups(
+        renderer, ((owner, bank, segments),), cutoffs, totals, work_by_owner)
+
+
+def _group_spec(bank, segments, cutoffs):
     start = min(start for _index, start, _drive in segments)
     local = [(start, drive) for _index, start, drive in segments]
     drive = _segment_drive(bank, local)
     points = np.clip(np.asarray(cutoffs) - start, 0, drive.shape[1])
-    audit, work = audit_bank_checkpoints(renderer, bank, drive, points)
-    _accumulate(totals, owner, audit)
-    _record_work(work_by_owner, owner, cutoffs, work)
+    return bank, drive, None, 0, points
 
 
 def _record_work(work_by_owner, owner, cutoffs, work):

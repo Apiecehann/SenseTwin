@@ -1,8 +1,8 @@
 """Compact native pulse preparation and forced prepared-group seating."""
 from __future__ import annotations
 
-import ctypes as C
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -10,6 +10,7 @@ import pytest
 from fixtures import compile_obs, make_renderer, observation
 from reference_kernel import ReferenceSymbol
 from sensetwin.sensors.audio.pbr_engine.core.constants import SR
+from sensetwin.sensors.audio.pbr_engine.render.native_batch import make_job
 from sensetwin.sensors.audio.pbr_engine.render.rigid import pulse
 from test_group_render import _authored_observation
 from test_native_parity import native_lib as native_library
@@ -34,11 +35,18 @@ def _double_empty_bank(plan, seating):
     audio, force, df = (np.zeros(len(seating)) for _ in range(3))
     empty = np.empty((0, 4))
     pickup = np.empty((len(rows), 0))
-    symbol = renderer.sdt_so.sdt_pbr_render_principled_impacts_quad
-    code = symbol(empty, 0, None, pickup, empty, 0, None, pickup,
-                  rows, len(rows), seating, SR, audio, force, df,
-                  pulses, derivatives, stride, len(seating))
-    assert code == 0
+    from sensetwin.sensors.audio.pbr_engine.render.native_batch import (
+        NativeBatch, PbrJobKind,
+    )
+    job = make_job(
+        PbrJobKind.IMPACT, sample_rate=SR,
+        modes_a=empty, n_modes_a=0, pickup_a=pickup,
+        modes_b=empty, n_modes_b=0, pickup_b=pickup,
+        events=rows, n_events=len(rows), seating_decay=seating,
+        out_audio=audio, out_force=force, out_dforce_dt=df,
+        out_event_force=pulses, out_event_dforce_dt=derivatives,
+        pulse_stride=stride, n_samples=len(seating))
+    NativeBatch(renderer.sdt_so).run([job])
     return rows, pulses, derivatives
 
 
@@ -53,9 +61,8 @@ def test_compact_pulses_match_double_empty_bank(n_samples):
 
 
 def test_compact_pulses_match_native_double_empty_bank(native_library):
-    name = "sdt_pbr_render_principled_prepare_impact_pulses"
-    if not hasattr(native_library, name):
-        pytest.skip("native library predates the compact pulse ABI")
+    if not hasattr(native_library, "sdt_pbr_run_jobs"):
+        pytest.skip("native library predates the generic pulse ABI")
     plan, seating = _case()
     renderer = make_renderer()
     renderer.sdt_so = native_library
@@ -71,17 +78,24 @@ def test_prepare_pulses_allocates_only_compact_tables(monkeypatch):
     renderer = make_renderer()
     calls = []
 
-    def export(events, n_events, sample_rate, pulses, derivatives,
-               stride, n_samples):
-        calls.append((events, n_events, sample_rate, pulses, derivatives,
-                      stride, n_samples))
-        pulses[:] = 2.0
-        derivatives[:] = 3.0
-        return 0
+    class BatchSpy:
+        def run(self, jobs):
+            assert len(jobs) == 1 and jobs[0].kind == 0
+            data = jobs[0].data.prepare_pulses
+            events = np.ctypeslib.as_array(
+                data.events, shape=(data.n_events, 6))
+            pulses = np.ctypeslib.as_array(
+                data.out_pulses, shape=(data.n_events, data.pulse_stride))
+            derivatives = np.ctypeslib.as_array(
+                data.out_derivatives, shape=(data.n_events, data.pulse_stride))
+            calls.append((events, data.n_events, jobs[0].sample_rate,
+                          pulses, derivatives, data.pulse_stride,
+                          data.n_samples))
+            pulses[:] = 2.0
+            derivatives[:] = 3.0
+            return [0]
 
-    monkeypatch.setattr(
-        renderer.sdt_so, "sdt_pbr_render_principled_prepare_impact_pulses",
-        export)
+    renderer.native_batch = BatchSpy()
     allocations = []
     zeros = np.zeros
 
@@ -97,30 +111,17 @@ def test_prepare_pulses_allocates_only_compact_tables(monkeypatch):
     np.testing.assert_array_equal(events, rows)
     assert (count, rate, stride, n) == (len(rows), SR, pulses.shape[1],
                                         len(seating))
-    assert out is pulses and dout is derivatives
+    assert np.shares_memory(out, pulses)
+    assert np.shares_memory(dout, derivatives)
     assert out.shape == dout.shape == (len(rows), stride)
     assert np.all(pulses == 2.0) and np.all(derivatives == 3.0)
     assert allocations == [(len(rows), stride)]
-    array = np.ctypeslib.ndpointer(dtype=np.float64, flags="C_CONTIGUOUS")
-    assert export.argtypes == [array, C.c_int, C.c_double, array, array,
-                               C.c_int, C.c_int]
-    assert export.restype is C.c_int
-    assert renderer._principled_pulse_export is export
 
 
-def test_missing_compact_abi_keeps_error_without_full_length_arrays(
-        monkeypatch):
+def test_missing_native_batch_keeps_compact_allocation(monkeypatch):
     plan, seating = _case()
     renderer = make_renderer()
-    native = renderer.sdt_so
-
-    class WithoutPulse:
-        def __getattr__(self, name):
-            if name == "sdt_pbr_render_principled_prepare_impact_pulses":
-                raise AttributeError(name)
-            return getattr(native, name)
-
-    renderer.sdt_so = WithoutPulse()
+    renderer.native_batch = None
     zeros = np.zeros
     allocations = []
 
@@ -129,25 +130,29 @@ def test_missing_compact_abi_keeps_error_without_full_length_arrays(
         return zeros(shape, *args, **kwargs)
 
     monkeypatch.setattr(pulse.np, "zeros", tracked_zeros)
-    with pytest.raises(RuntimeError, match="native impact ABI"):
+    with pytest.raises(RuntimeError, match="native batch dispatcher"):
         renderer._prepare_principled_pulses(plan, len(seating), seating)
     assert allocations == [(len(plan.contacts),
                             max(renderer._contact_pulse_stride(contact)
                                 for contact in plan.contacts))]
 
 
-def test_prepare_pulses_preserves_solver_error(monkeypatch):
+def test_prepare_pulses_preserves_solver_error():
+    from sensetwin.sensors.audio.pbr_engine.render.native_batch import (
+        NativeBatch,
+    )
+
     plan, seating = _case()
     renderer = make_renderer()
 
-    def export(*args):
-        return 17
+    class Export:
+        def __call__(self, jobs, count, options, statuses):
+            statuses[0] = 17
+            return 0
 
-    monkeypatch.setattr(
-        renderer.sdt_so, "sdt_pbr_render_principled_prepare_impact_pulses",
-        export)
-    with pytest.raises(RuntimeError,
-                       match="Principled pulse solver returned 17"):
+    renderer.native_batch = NativeBatch(SimpleNamespace(
+        sdt_pbr_run_jobs=Export()))
+    with pytest.raises(RuntimeError, match="failed with code 17"):
         renderer._prepare_principled_pulses(plan, len(seating), seating)
 
 

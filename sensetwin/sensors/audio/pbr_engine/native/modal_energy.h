@@ -2,6 +2,7 @@
 #pragma once
 
 #include "pbr_common.h"
+#include "pbr_parallel.h"
 
 namespace pbr {
 
@@ -25,6 +26,7 @@ int measure_principled_modal_energy_impl(
     const double *radiation_resistance, const double *drive_tracks,
     double sample_rate, double *out_energy, double *out_input_work,
     double *out_radiated_energy, double *out_nonradiative_loss,
-    double *out_balance_residual, int n_samples);
+    double *out_balance_residual, int n_samples,
+    size_t scratch_budget = scratch_limit_bytes(), bool transactional = false);
 
 }  // namespace pbr

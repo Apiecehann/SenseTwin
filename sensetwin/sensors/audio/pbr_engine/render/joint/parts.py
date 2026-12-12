@@ -1,6 +1,5 @@
 """Joint modulation, pluck pressure and fixture banks."""
 from __future__ import annotations
-import ctypes as C
 import math
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE, C_AIR, SR
@@ -12,7 +11,6 @@ from ...physics.slide.fields import aperture_radiation
 from ...core.contact_law import reduced_modulus
 from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
-from ..native_buffer import float64_buffer_address
 from ..kernels.modes import listener_gain_track, project_source
 
 
@@ -143,33 +141,18 @@ class JointPartsMixin:
         out = np.zeros(n, dtype=np.float64)
         mu_static = float(contact_mu * preset.mu_static / preset.mu_dynamic) if contact_mu > 0.0 else 0.0
 
-        voice = getattr(self.sdt_so, "sdt_pbr_render_lugre_friction", None)
-        if voice is None:
-            raise RuntimeError("The lugre_friction voice requires the native SDT bridge")
-        rc = voice(
-            float64_buffer_address(f_arr),
-            float64_buffer_address(rt_arr),
-            float64_buffer_address(m_arr),
-            float64_buffer_address(g_arr),
-            C.c_int(n_m),
-            C.c_double(mu_static),
-            C.c_double(float(contact_mu)),
-            C.c_double(preset.stribeck_v_m_s),
-            C.c_double(0.18),
-            C.c_double(preset.bristle_stiffness),
-            C.c_double(preset.bristle_dissipation),
-            C.c_double(preset.lugre_viscosity),
-            C.c_double(0.),
-            C.c_uint64(seed),
-            C.c_double(float(SR)),
-            float64_buffer_address(vs_arr),
-            float64_buffer_address(fn_arr),
-            float64_buffer_address(out),
-            C.c_int(n),
-        )
-        if rc != 0:
-            raise RuntimeError(f"sdt_pbr_render_lugre_friction failed with code {rc}")
-        return out
+        fields = dict(
+            frequency_hz=f_arr, rt60_s=rt_arr, modal_mass_kg=m_arr,
+            gains=g_arr, n_modes=n_m, k_static=mu_static,
+            k_dynamic=float(contact_mu),
+            stribeck_vel=preset.stribeck_v_m_s, break_away=0.18,
+            bristle_stiffness=preset.bristle_stiffness,
+            bristle_dissipation=preset.bristle_dissipation,
+            viscosity=preset.lugre_viscosity, noisiness=0.0, seed=seed,
+            slip_vel_m_s=vs_arr, normal_force_n=fn_arr)
+        from ..sdt_batch import lugre
+
+        return lugre(self, fields, out)
 
     @staticmethod
     def _seated_face(events, n, dims, mass, material, dashpot, share):

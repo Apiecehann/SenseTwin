@@ -55,6 +55,7 @@ from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
     extract_scene_observation,
 )
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
+from sensetwin.sensors.audio.pbr_engine.render.native_batch import NativeBatch
 from sensetwin.sensors.audio.pbr_engine.render.renderer import (
     PBRPhysicalRenderer,
     _mechanism_dispatch,
@@ -149,6 +150,7 @@ def canary_observations():
 def renderer():
     obj = PBRPhysicalRenderer.__new__(PBRPhysicalRenderer)
     obj.sdt_so = ReferenceSymbol()
+    obj.native_batch = NativeBatch(obj.sdt_so)
     # Synthetic *spatial* strip samples exercise the production measured-strip
     # interpolation without requiring the externally distributed Clatter assets.
     lib = PBRAcousticLibrary.__new__(PBRAcousticLibrary)
@@ -240,36 +242,11 @@ def test_physics_source_has_no_constant_tuples():
                                and v.value >= 30 for v in node.elts), path
 
 
-def test_principled_impacts_export_parameter_order():
-    exports = (ENGINE_DIR/"native/principled_exports.cpp").read_text(
-        encoding="utf-8")
-    parameters = re.search(
-        r'PBR_ABI int sdt_pbr_render_principled_impacts\((.*?)\)',
-        exports, re.S)[1]
-    assert [p.split()[-1].lstrip("*") for p in parameters.split(",")] == [
-        "modes_a", "n_modes_a", "ev_pickup_a", "modes_b", "n_modes_b", "ev_pickup_b",
-        "events", "n_events", "seating_decay", "sample_rate", "out_audio", "out_force",
-        "out_dforce_dt", "event_force", "event_dforce_dt", "pulse_stride", "n_samples"]
-
-
 def test_native_abi_surface_is_complete():
     native = "\n".join(path.read_text(encoding="utf-8")
                        for path in sorted((ENGINE_DIR / "native").glob("*.cpp")))
-    assert sorted(re.findall(r"PBR_ABI int (sdt_pbr_render_\w+)\(", native)) == [
-        "sdt_pbr_render_fluid_stir",
-        "sdt_pbr_render_lugre_friction",
-        "sdt_pbr_render_principled_bank_from_forcing",
-        "sdt_pbr_render_principled_bank_from_pulses",
-        "sdt_pbr_render_principled_bank_from_tracks",
-        "sdt_pbr_render_principled_impacts",
-        "sdt_pbr_render_principled_impacts_quad",
-        "sdt_pbr_render_principled_impacts_quad_listener",
-        "sdt_pbr_render_principled_modal_energy",
-        "sdt_pbr_render_principled_modal_energy_forced",
-        "sdt_pbr_render_principled_modal_energy_forced_summary",
-        "sdt_pbr_render_principled_modal_energy_forced_summary_checkpoints",
-        "sdt_pbr_render_principled_prepare_impact_pulses",
-    ]
+    assert re.findall(r"PBR_ABI int (sdt_pbr_\w+)\(", native) == [
+        "sdt_pbr_run_jobs"]
 
 
 def test_material_presets_resolve_to_si_materials():

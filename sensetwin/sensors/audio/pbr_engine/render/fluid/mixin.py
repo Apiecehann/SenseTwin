@@ -1,6 +1,5 @@
 """Fluid rendering: ports, callouts and discrete events."""
 from __future__ import annotations
-import ctypes as C
 import math
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE, SR
@@ -18,7 +17,6 @@ from ...material.si.catalog import resolve_si_material
 from scipy.signal import sosfilt
 
 from .basin import FluidBasinMixin
-from ..native_buffer import float64_buffer_address
 
 
 def _fluid_shape(arr, name: str) -> np.ndarray:
@@ -58,8 +56,8 @@ def _fluid_buffers(power_w, aux_power_w, flow_mod, bubble_rate_hz,
     return tuple(_fluid_buffer(arr, name, n) for arr, name in sources)
 
 
-def _droplet_pointers(droplet_events, n: int) -> tuple:
-    """Time-sorted droplet tuples as ctypes pointers (null when none)."""
+def _droplet_arrays(droplet_events, n: int) -> tuple:
+    """Time-sorted droplet channels as owning arrays, null when none."""
     valid = [
         (float(d[0]), float(d[1]), float(d[2]))
         for d in droplet_events
@@ -67,15 +65,13 @@ def _droplet_pointers(droplet_events, n: int) -> tuple:
         and math.isfinite(d[2]) and 0.0 <= float(d[0]) < n/float(SR)
     ]
     if not valid:
-        null = C.POINTER(C.c_double)()
-        return null, null, null, 0
+        return None, None, None, 0
     # Stable-sort by event time so earlier unsorted entries never block or
     # delay a later drop.
     valid.sort(key=lambda d: d[0])
-    arrays = [np.ascontiguousarray([d[i] for d in valid], dtype=np.float64)
-              for i in range(3)]
-    times, radii, amplitudes = (float64_buffer_address(a) for a in arrays)
-    return times, radii, amplitudes, len(valid)
+    arrays = tuple(np.ascontiguousarray(
+        [d[i] for d in valid], dtype=np.float64) for i in range(3))
+    return *arrays, len(valid)
 
 
 class FluidMixin(FluidBasinMixin):
@@ -108,40 +104,20 @@ class FluidMixin(FluidBasinMixin):
         pw, apw, mod, brate, ffrac = _fluid_buffers(
             power_w, aux_power_w, flow_mod, bubble_rate_hz, fill_fraction, n)
         out = np.zeros(n, dtype=np.float64)
-        d_t, d_r, d_a, n_drops = _droplet_pointers(droplet_events, n)
-        voice = getattr(self.sdt_so, "sdt_pbr_render_fluid_stir", None)
-        if voice is None:
-            raise RuntimeError("The fluid_stir voice requires the native SDT bridge")
-        rc = voice(
-            float64_buffer_address(pw),
-            float64_buffer_address(apw),
-            float64_buffer_address(mod),
-            float64_buffer_address(brate),
-            float64_buffer_address(ffrac),
-            C.c_double(min_r),
-            C.c_double(max_r),
-            C.c_double(exp_r),
-            C.c_double(rise_f),
-            C.c_double(visc_cst),
-            C.c_double(shear_g),
-            C.c_double(bub_g),
-            C.c_double(cup_h_m),
-            C.c_double(cup_r_m),
-            C.c_double(cup_q),
-            C.c_double(cup_mix),
-            d_t,
-            d_r,
-            d_a,
-            C.c_int(n_drops),
-            C.c_uint64(seed),
-            C.c_double(float(SR)),
-            float64_buffer_address(out),
-            C.c_int(n),
-        )
-        if rc != 0:
-            raise RuntimeError(
-                f"sdt_pbr_render_fluid_stir failed with code {rc}")
-        return out
+        times, radii, amplitudes, n_drops = _droplet_arrays(
+            droplet_events, n)
+        drops = times, radii, amplitudes
+        fields = dict(
+            power_w=pw, aux_power_w=apw, flow_mod=mod, bubble_rate_hz=brate,
+            fill_fraction=ffrac, min_radius_m=min_r, max_radius_m=max_r,
+            exp_radius=exp_r, rise_factor=rise_f, viscosity_cst=visc_cst,
+            shear_gain=shear_g, bubble_gain=bub_g, cup_height_m=cup_h_m,
+            cup_radius_m=cup_r_m, cup_q=cup_q, cup_mix=cup_mix,
+            drop_times_s=drops[0], drop_radii_m=drops[1], drop_amps=drops[2],
+            n_drops=n_drops, seed=seed)
+        from ..sdt_batch import fluid
+
+        return fluid(self, fields, out, drops)
 
     @staticmethod
     def _porous_breath(pressure, band, seed):

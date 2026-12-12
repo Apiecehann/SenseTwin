@@ -36,31 +36,19 @@ from sensetwin.sensors.audio.pbr_engine.presets import PBRAcousticLibrary
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material
 from test_physical_plan_gates import renderer
 
-def test_quad_export_parameter_order():
-    exports = (ENGINE_DIR / "native" / "principled_exports.cpp").read_text(
+def test_generic_export_parameter_order():
+    exports = (ENGINE_DIR / "native" / "job_dispatch.cpp").read_text(
         encoding="utf-8")
-    m = re.search(
-        r'PBR_ABI int sdt_pbr_render_principled_impacts_quad\((.*?)\)',
-        exports, re.S)
+    m = re.search(r'PBR_ABI int sdt_pbr_run_jobs\((.*?)\)', exports, re.S)
     assert m is not None
     params = [p.split()[-1].lstrip("*") for p in m[1].split(",")]
-    assert params == [
-        "modes_a", "n_modes_a", "quad_a", "ev_pickup_a",
-        "modes_b", "n_modes_b", "quad_b", "ev_pickup_b",
-        "events", "n_events", "seating_decay", "sample_rate",
-        "out_audio", "out_force", "out_dforce_dt",
-        "event_force", "event_dforce_dt", "pulse_stride", "n_samples",
-    ]
+    assert params == ["jobs", "n_jobs", "options", "statuses"]
 
-def test_sdt_entry_points_share_one_session():
-    native = "\n".join(path.read_text(encoding="utf-8") for path in
-                       sorted((ENGINE_DIR / "native").glob("*.cpp")))
-    # Within one pbr_sdt image, every SDT-backed entry point takes the
-    # session that owns the lock and sets that rate.
-    assert "std::mutex g_sdt_mutex" in native
-    for source in ("sdt_fluid.cpp", "sdt_friction.cpp"):
+
+def test_sdt_operations_are_session_free():
+    for source in ("sdt_fluid.cpp", "sdt_friction_jobs.cpp"):
         text = (ENGINE_DIR / "native" / source).read_text(encoding="utf-8")
-        assert "SdtSession session(" in text, source
+        assert "SdtSession session(" not in text, source
 
 def test_fluid_configures_max_radius_before_min():
     native = "\n".join(path.read_text(encoding="utf-8") for path in
@@ -82,23 +70,9 @@ def test_separation_clears_bristle_displacement():
 def test_extern_c_entry_points_catch_exceptions():
     native = "\n".join(path.read_text(encoding="utf-8") for path in
                        sorted((ENGINE_DIR / "native").glob("*.cpp")))
-    entry_points = re.findall(r"PBR_ABI int (sdt_pbr_render_\w+)\(", native)
-    assert sorted(entry_points) == [
-        "sdt_pbr_render_fluid_stir",
-        "sdt_pbr_render_lugre_friction",
-        "sdt_pbr_render_principled_bank_from_forcing",
-        "sdt_pbr_render_principled_bank_from_pulses",
-        "sdt_pbr_render_principled_bank_from_tracks",
-        "sdt_pbr_render_principled_impacts",
-        "sdt_pbr_render_principled_impacts_quad",
-        "sdt_pbr_render_principled_impacts_quad_listener",
-        "sdt_pbr_render_principled_modal_energy",
-        "sdt_pbr_render_principled_modal_energy_forced",
-        "sdt_pbr_render_principled_modal_energy_forced_summary",
-        "sdt_pbr_render_principled_modal_energy_forced_summary_checkpoints",
-        "sdt_pbr_render_principled_prepare_impact_pulses",
-    ]
-    assert native.count("catch (...)") >= len(entry_points)
+    entry_points = re.findall(r"PBR_ABI int (sdt_pbr_\w+)\(", native)
+    assert entry_points == ["sdt_pbr_run_jobs"]
+    assert "catch (...)" in native
 
 def _short_seating(plan):
     """A sample buffer shorter than the seating decay table."""

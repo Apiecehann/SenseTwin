@@ -11,6 +11,25 @@ Welcome to the SenseTwin technical documentation:
 7. **[Sim-to-Real Deployment (`../real_world/README.md`)](../real_world/README.md)** — Hardware driver protocols, `SenseTwinObservationAligner`, and 30 Hz closed-loop execution on Franka, Flexiv, and bimanual ALOHA 2.
 8. **[Policy Models (`learning/policies/README.md`)](learning/policies/README.md)** - Local ACT, DP, DP3, ODE and VLA/WAM families, and the remotely served OpenPI Pi0.5 adapter.
 
+## Native Acoustic Execution Architecture
+
+The completed oneTBB refactor replaces the 13 legacy native exports with one synchronous C ABI, `sdt_pbr_run_jobs`, while preserving Python renderer signatures, output shapes, metadata and listener `ContextVar` behavior. Production `pbr_principled` and `pbr_sdt` each export exactly this entry point; instrumented and test-only entry points are separate from the production ABI. C++ is the sole dispatcher: Python serially materializes listener gains and other `ContextVar`/listener/`ComponentRadiationCache`-dependent inputs on the caller thread, then submits read-only job descriptors. oneTBB tasks execute native work only and never call Python. Recorded acceptance is dated [2026-12-13](sensors/audio/pbr_engine/regression.md#onetbb-refactor-recorded-acceptance).
+
+```mermaid
+flowchart LR
+    PY["Python renderer<br/>stable public API + metadata"] --> PREP["caller-thread preparation<br/>listener ContextVars · component gains · descriptors"]
+    PREP --> ABI["sdt_pbr_run_jobs<br/>synchronous generic C ABI"]
+    ABI --> DISP["C++ dispatcher<br/>fixed P = 8 native config"]
+    DISP --> WAVE["K = 8 mode blocks<br/>B = min(8, remaining blocks, scratch admission)"]
+    WAVE --> TBB["oneTBB tasks<br/>native work only"]
+    TBB --> MERGE["ascending block-order merge<br/>double-precision partials"]
+    MERGE --> COMMIT["all-or-nothing batch commit<br/>lowest failing descriptor index"]
+    COMMIT --> OUT["stable audio · energy · summary · checkpoint outputs"]
+    DISP --> SDT["pure-SDT batch<br/>one SdtSession · serial"]
+```
+
+The [engine architecture](sensors/audio/pbr_engine/README.md#native-execution-architecture) owns the job and scheduling contract, the [render boundary](sensors/audio/pbr_engine/render/README.md#native-execution-boundary) owns serial materialization and output stability, and [regression acceptance](sensors/audio/pbr_engine/regression.md#onetbb-refactor-recorded-acceptance) records the passed gates. Existing goldens remain unchanged; numerical equivalence is double-precision mathematical agreement against analytic/reference tolerances and physical invariants, not bitwise equality.
+
 ## Automatic-Contact Boundary
 
 Simulation supplies control-step solved-contact snapshots and separately sampled control-step end poses. The audio runtime retains the CPU evidence in a versioned artifact; offline application selects one world, maps contacts to acoustic members, external kinematic supports or ignored ground, and constructs sustained-contact evidence. The acoustic engine consumes that evidence through its existing observation, physics and render boundaries.
@@ -32,7 +51,7 @@ flowchart LR
     AUDIO --> ENV["Environments<br/>observations + diagnostics"]
 ```
 
-The [automatic contact model](sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model-approved-planned) owns mapping, lifecycle, manual precedence, preload integrity, event-time poses and unsupported-scope rules. Its observation carries the artifact policy's rigid world-to-group frame: microphones, event positions and registered anchors remain world-space, while group objects, ports and apertures are group-space. The render entry creates a group-space event view once, and the listener boundary transforms microphone poses independently; source and anchor APIs then stay in group coordinates without a second transform. An absent frame is identity; the [core contract](sensors/audio/pbr_engine/core/README.md) owns the transform and the [contact-group contract](sensors/audio/pbr_engine/physics/contact_groups.md#coordinate-frames) owns its evaluation boundary. Sustained-contact groups require complete measured preload evidence; analytic statics and load redistribution are removed, while telemetry without sustained-contact evidence stays on the two-body path. Per-contact Coulomb diagnostics are independent of grounded equilibrium evaluation, and grounded groups mark residuals unevaluated rather than balanced.
+The [automatic contact model](sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model) owns mapping, lifecycle, manual precedence, preload integrity, event-time poses and unsupported-scope rules. Its observation carries the artifact policy's rigid world-to-group frame: microphones, event positions and registered anchors remain world-space, while group objects, ports and apertures are group-space. The render entry creates a group-space event view once, and the listener boundary transforms microphone poses independently; source and anchor APIs then stay in group coordinates without a second transform. An absent frame is identity; the [core contract](sensors/audio/pbr_engine/core/README.md) owns the transform and the [contact-group contract](sensors/audio/pbr_engine/physics/contact_groups.md#coordinate-frames) owns its evaluation boundary. Sustained-contact groups require complete measured preload evidence; analytic statics and load redistribution are removed, while telemetry without sustained-contact evidence stays on the two-body path. Per-contact Coulomb diagnostics are independent of grounded equilibrium evaluation, and grounded groups mark residuals unevaluated rather than balanced.
 
 Schema v2 adds optional device-accumulated pair summaries for each canonical pair and control step. The offline automatic-contact producer classifies impacts and contact lifecycle, joins the measured pair to acoustic ports and materials, and suppresses jitter only when attribution to one sustained pair is unique. Artifacts without pair summaries, including schema v1, retain the legacy hold/preload path. Pairwise friction emits one source per `(source_id, segment_id)`: a stable `source_id` follows the pair across recontacts, while `segment_id` identifies a producer segment. Each segment freezes a vector-traction group graph and measured preload, applies equal-and-opposite force to both acoustic members, rotates measured traction into that graph's first-pose frame, and uses explicit member pose tracks to update radiation as the bodies move. The approved automatic pairwise path instead assigns energy to independent radiating modal owners and evaluates microphones as pure readout. See [contact groups](sensors/audio/pbr_engine/physics/contact_groups.md#pairwise-continuous-friction), the [render boundary](sensors/audio/pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger) and [render physics](sensors/audio/pbr_engine/render/physics.md#object-level-modal-energy-ledger).
 
@@ -56,9 +75,9 @@ flowchart LR
     LEGACY["legacy/statistical pressure budget<br/>unchanged"] --> REF["budget-only reference"]
 ```
 
-The [engine architecture](sensors/audio/pbr_engine/README.md#automatic-pairwise-and-legacy-accounting) owns the path split. The [physics contract](sensors/audio/pbr_engine/physics/README.md#modal-group-energy-ownership) owns radiation resistance and stable ownership; the [render contract](sensors/audio/pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger) owns accumulation, metadata and microphone independence. Native exact zero-order-hold forced drive, signed port-work checkpoints and streaming object-energy summaries are implemented. Focused verification is separate from the final full-suite and real-render acceptance metrics, which are not yet recorded here.
+The [engine architecture](sensors/audio/pbr_engine/README.md#automatic-pairwise-and-legacy-accounting) owns the path split. The [physics contract](sensors/audio/pbr_engine/physics/README.md#modal-group-energy-ownership) owns radiation resistance and stable ownership; the [render contract](sensors/audio/pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger) owns accumulation, metadata and microphone independence. Native exact zero-order-hold forced drive, signed port-work checkpoints and streaming object-energy summaries are implemented. The final full-suite and serial/TBB correctness results are recorded in [regression acceptance](sensors/audio/pbr_engine/regression.md#onetbb-refactor-recorded-acceptance); real external SDT and the physical 562 Hz measurement remain separate pending validations.
 
-The [physics](sensors/audio/pbr_engine/physics/README.md) and [render](sensors/audio/pbr_engine/render/README.md) contracts specify the shared radiation and legacy accounting corrections: one free-field \(\rho_0\omega/(4\pi)\) gain, coherent far-field solid-angle radiation damping, exact loaded acceleration, coordinate/SI-unit modal inertia, and the unchanged independent one-metre source-domain pressure budget for legacy/statistical public group/assembly/timeline paths. [Regression](sensors/audio/pbr_engine/regression.md) separates current contracts from pending code corrections and baseline work; the correction documentation does not itself claim new test results or a new golden version. The [GPU automatic-contact runtime acceptance](sensors/audio/pbr_engine/regression.md#gpu-automatic-contact-runtime-acceptance) now records a real RTX 5070 acquisition-to-render run. The real 562 Hz load-removal measurement remains pending.
+The [physics](sensors/audio/pbr_engine/physics/README.md) and [render](sensors/audio/pbr_engine/render/README.md) contracts specify the shared radiation and legacy accounting corrections: one free-field \(\rho_0\omega/(4\pi)\) gain, coherent far-field solid-angle radiation damping, exact loaded acceleration, coordinate/SI-unit modal inertia, and the unchanged independent one-metre source-domain pressure budget for legacy/statistical public group/assembly/timeline paths. [Regression](sensors/audio/pbr_engine/regression.md) separates current contracts, recorded verification and the remaining physical measurement; historical baseline records remain intact. The [GPU automatic-contact runtime acceptance](sensors/audio/pbr_engine/regression.md#gpu-automatic-contact-runtime-acceptance) now records a real RTX 5070 acquisition-to-render run. The real 562 Hz load-removal measurement remains pending.
 
 ## Component-Level Radiation Reuse
 
@@ -66,9 +85,9 @@ The approved bilateral-friction design gives each `PreparedFrictionRender` its o
 
 With a static listener and fixed components, each distinct projection is computed once and reused for matching listener evaluations within that source plan's lifetime. A mixed group reuses its static components while moving components retain retarded `gain_track` evaluation. A moving microphone keeps per-sample evaluation because its local receiver geometry changes. Fixed-geometry reuse is confined to the source's active span, with zero gains outside it; the moving-microphone path retains full-clip gain evaluation for its decay tail. The native stride contract is unchanged, and the cache stores no forces, modal state, pressure or events. The [listener contract](sensors/audio/pbr_engine/physics/listener.md#component-radiation-cache) and [render contract](sensors/audio/pbr_engine/render/README.md#component-radiation-cache) own the detailed boundaries.
 
-## Approved Stage-3 Listener Architecture
+## Stage-3 Listener Architecture
 
-WP0 documents the approved listener design without changing code or tests and without claiming implementation acceptance. Existing `kind: audio` entries gain `bind`, `pos` and `rot` and may have multiple named instances. The runtime records true world poses, and offline PBR receives `MicrophoneSpec`, `MicrophonePose` and `MicrophoneFrame` in `CausalSceneObservation`.
+The listener architecture is implemented and its native execution boundary is the generic job ABI. Existing `kind: audio` entries gain `bind`, `pos` and `rot` and may have multiple named instances. The runtime records true world poses, and offline PBR receives `MicrophoneSpec`, `MicrophonePose` and `MicrophoneFrame` in `CausalSceneObservation`.
 
 ```mermaid
 flowchart LR
@@ -77,8 +96,8 @@ flowchart LR
     SPEC --> OBS["CausalSceneObservation<br/>+ MicrophoneFrame"]
     POSE --> OBS
     OBS --> RENDER["render_spatial_48k<br/>n_mics × n_samples"]
-    STATIC["static microphones<br/>scalar fast path · old ABI"] --> RENDER
-    MOVING["moving microphones<br/>new native listener export"] --> RENDER
+    STATIC["static microphones<br/>fixed gains · stride 0"] --> RENDER
+    MOVING["moving microphones<br/>gain tracks · stride n"] --> RENDER
     RENDER --> AUDIO["direct listener pressure<br/>per-channel limiting"]
     REF["legacy/statistical 1m source-domain<br/>power budget + regression"] --> META["legacy budget metadata"]
     AUTO["automatic pairwise<br/>object/modal-group energy"] --> LEDGER["modal_energy per owner"]

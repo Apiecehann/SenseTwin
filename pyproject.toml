@@ -52,7 +52,7 @@ include = ["sensetwin*", "scripts*", "real_world*"]
 [tool.setuptools.package-data]
 "sensetwin.content" = ["*.mdl"]
 "sensetwin.learning.visualization" = ["*.css", "*.js"]
-"sensetwin.sensors.audio.pbr_engine" = ["constraints.txt", "data/*.json", "native/CMakeLists.txt", "native/*.cpp", "native/*.h"]
+"sensetwin.sensors.audio.pbr_engine" = ["constraints.txt", "data/*.json", "native/CMakeLists.txt", "native/*.cpp", "native/*.h", "native/*.hpp"]
 "sensetwin.sim.install" = ["*.txt"]
 
 [tool.pytest.ini_options]

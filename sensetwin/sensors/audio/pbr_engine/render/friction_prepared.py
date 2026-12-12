@@ -23,9 +23,6 @@ from .friction_source_plan import (
 )
 from .prepared import readonly, readonly_bank
 
-_NATIVE_FORCING = "sdt_pbr_render_principled_bank_from_forcing"
-
-
 @dataclass(frozen=True)
 class FrictionBankPlan:
     """One group bank and the source's signed generalized force track."""
@@ -104,11 +101,10 @@ def _available_plans(obs, plans) -> tuple:
 
 
 def _require_native(renderer) -> None:
-    native = getattr(renderer, "sdt_so", None)
-    if not hasattr(native, _NATIVE_FORCING):
+    batch = getattr(renderer, "native_batch", None)
+    if not callable(getattr(batch, "run", None)):
         raise FrictionRenderError(
-            f"Friction rendering requires native export {_NATIVE_FORCING}"
-        )
+            "Friction rendering requires the native PBR batch ABI")
 
 
 def _require_structural(enabled: bool) -> None:

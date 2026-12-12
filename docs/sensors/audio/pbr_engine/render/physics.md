@@ -11,7 +11,7 @@ p_k[n]=\sum_m\left(\operatorname{Re}g_{m,k}[n]\,v_m[n]
 +\operatorname{Im}g_{m,k}[n]\,a_m[n]/\omega_m\right).
 \]
 
-For a moving microphone, \(g_{m,k}[n]\) is the complex Rayleigh projection recomputed from the resolved surface and the microphone pose at sample \(n\). A static microphone uses one fixed retargeted gain per mode. Both cases call `sdt_pbr_render_principled_impacts_quad_listener`: static gains use stride `0`, and moving gain tracks use stride equal to the sample count. Prepared bilateral-friction banks use the existing continuous bank export; fixed component projections can be reused within the active span without changing that native gain-layout contract. The export directly produces listener pressure; the legacy no-listener impact exports remain unchanged.
+For a moving microphone, \(g_{m,k}[n]\) is the complex Rayleigh projection recomputed from the resolved surface and the microphone pose at sample \(n\). A static microphone uses one fixed retargeted gain per mode. Python materializes both forms serially on the caller thread, resolving listener `ContextVar`, registered-source and component-cache dependencies before native submission. Fixed gains retain stride `0` and sample tracks retain sample-count stride as internal layouts. The generic synchronous `sdt_pbr_run_jobs` ABI executes listener and bank work; TBB tasks consume prepared native inputs and never call Python. Prepared bilateral-friction banks may reuse component projections within their prepared render's lifetime without changing those layouts.
 
 A direct or compact source is evaluated from its source strength and instantaneous source-to-microphone geometry:
 
@@ -40,6 +40,24 @@ surface phase. Rigid impacts add the native Hertz/Hunt–Crossley pulse and the
 early panel-front terms from `physics/impact`; joint mechanisms add local
 rubbing and panel radiation.
 
+## Native block execution
+
+The final native dispatcher partitions independent modal work into fixed \(K=8\) mode blocks; the final block contains the remainder. A block owns private double-precision state and readout partials; jobs within a wave do not share mutable audio or energy buffers. The compiled scheduler width is \(P=8\), and scratch admission limits a wave to
+
+\[
+B=\min(8,\mathit{remaining\_blocks},\mathit{scratch\_admission}).
+\]
+
+For microphone channel \(k\), each block \(b\) contributes a partial \(p_{b,k}[n]\). The committed result is the ascending-index sum
+
+\[
+p_k[n]=\sum_{b=0}^{N_b-1}p_{b,k}[n],
+\]
+
+so task completion order cannot change accumulation order. Energy, summary and checkpoint jobs use the same ordered partial/commit policy over their respective scalar outputs. The default scratch budget is 256 MiB; when admission is insufficient, the dispatcher takes a deterministic serial fallback rather than changing the mathematical result.
+
+This is a double-precision mathematical-equivalence policy, not a bitwise requirement: serial, scheduled and fallback results must satisfy analytic/reference tolerances and physical invariants. Existing golden buffers remain unchanged. The synchronous batch publishes no audio, energy, summary or checkpoint result if any descriptor fails, and the lowest failing descriptor index wins. Python has already serialized listener/source materialization before submission, and native tasks never call Python.
+
 ## Group render
 
 A group plan carries one contact set per interval group, and its pressure is the sum of their complete-clip modal superpositions,
@@ -49,7 +67,7 @@ p[n]=\sum_g\sum_m\left(\operatorname{Re}g_m^{g}\,v_m^{g}[n]
 +\operatorname{Im}g_m^{g}\,a_m^{g}[n]/\omega_m^{g}\right).
 \]
 
-Each prepared group contributes one additive single-bank native call reading the shared compact pulse and derivative tables; the legacy unprepared path retains its quadrature call. An event whose two ports are in one group drives the signed difference of the pair rows; an event split across two groups drives each side with its own sign. A group with no in-band mode has an empty modal sum. That silence suppresses only the group's modal pressure, not the event's direct radiation.
+Each prepared group contributes an ordered bank job reading the shared compact pulse and derivative tables through the generic native batch; the unprepared Python path retains its existing quadrature evaluation. An event whose two ports are in one group drives the signed difference of the pair rows; an event split across two groups drives each side with its own sign. A group with no in-band mode has an empty modal sum. That silence suppresses only the group's modal pressure, not the event's direct radiation.
 
 The direct term is a property of the contact and its force history, not of the bank reading it, so it is evaluated once over the clip's events rather than once per group. It therefore remains present when every group bank is silent. Per-event collision inputs come from both endpoint ports' element materials and dimensions, `GroupObject` mass, curvature and static flag; an unsupported capability raises explicitly instead of inferring a contact shape.
 
@@ -73,7 +91,7 @@ flowchart LR
     LEDGER --> META["modal_energy per owner"]
 ```
 
-Automatic mode supplies measured loads directly from instantaneous solved-wrench samples: there is no analytic statics fallback, no control-duration impulse reinterpretation and no redistribution of Newton wrenches. Internal member-member preloads set junction stiffness only; external-support reactions alone enter equilibrium residuals. Residuals diagnose mismatch without changing the drive. Rigid point/area contacts are the only automatic mapping; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Transient collisions never enter static pre-resolution. The [automatic contact model](../physics/contact_groups.md#automatic-production-contact-model-approved-planned) owns production rules.
+Automatic mode supplies measured loads directly from instantaneous solved-wrench samples: there is no analytic statics fallback, no control-duration impulse reinterpretation and no redistribution of Newton wrenches. Internal member-member preloads set junction stiffness only; external-support reactions alone enter equilibrium residuals. Residuals diagnose mismatch without changing the drive. Rigid point/area contacts are the only automatic mapping; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Transient collisions never enter static pre-resolution. The [automatic contact model](../physics/contact_groups.md#automatic-production-contact-model) owns production rules.
 
 The existing CPU end-to-end acceptance test carries synthetic control-step captures through runtime save, artifact load, automatic application and the legacy group renderer for both a member-member hold and an external-support side-load case. It checks finite float32 PCM and the legacy final pressure budget; it is not verification of the approved modal ledger. A separate [real GPU runtime acceptance run](../regression.md#gpu-automatic-contact-runtime-acceptance) validates acquisition through artifact save/load, measured-support/preload application and rendering on RTX 5070 with CUDA Graph capture active. The pending physical 562 Hz load-removal measurement is separate from both checks.
 

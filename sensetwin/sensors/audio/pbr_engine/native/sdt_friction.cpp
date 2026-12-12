@@ -6,6 +6,7 @@
 
 #include "pbr_common.h"
 #include "pbr_dsp.h"
+#include "sdt_friction_internal.h"
 #include "sdt_runtime.h"
 
 extern "C" {
@@ -22,32 +23,6 @@ constexpr double kRadiationCutoffHz = 185.0;
 // Decay of the quasi-static force estimate that separates sticking from slip.
 constexpr double kQuasiStaticSeconds = 0.004;
 constexpr uint64_t kBenchSalt = 0x3C6EF372FE94F82BULL;
-
-// Modal and LuGre parameters of one friction render.
-struct FrictionParams {
-    const double *frequency_hz = nullptr;
-    const double *rt60_s = nullptr;
-    const double *modal_mass_kg = nullptr;
-    const double *gain = nullptr;
-    int n_modes = 0;
-    double k_static = 0.0;
-    double k_dynamic = 0.0;
-    double stribeck_vel = 0.0;
-    double break_away = 0.0;
-    double bristle_stiffness = 0.0;
-    double bristle_dissipation = 0.0;
-    double viscosity = 0.0;
-    double noisiness = 0.0;
-    double sample_rate = 0.0;
-};
-
-// Per-sample contact drive and the clip buffer it fills.
-struct FrictionInputs {
-    const double *slip_vel_m_s = nullptr;
-    const double *normal_force_n = nullptr;
-    double *out_audio = nullptr;
-    int n_samples = 0;
-};
 
 bool mode_rows_are_positive(const FrictionParams &params) {
     for (int k = 0; k < params.n_modes; ++k) {
@@ -228,70 +203,26 @@ double FrictionVoice::radiated_velocity() {
     return radiation_high_.highpass(bounded);
 }
 
+}  // namespace
+
+bool validate_friction_arguments(const FrictionParams &params,
+                                 const FrictionInputs &inputs) {
+    return friction_arguments_are_valid(params, inputs);
+}
+
 // A frictionless contact renders as a silent clip rather than as a render, and
 // the decision precedes any SDT object.
-int render_friction_clip(const FrictionParams &params,
-                         const FrictionInputs &inputs, uint64_t seed) {
+int render_friction_clip_session_free(const FrictionParams &params,
+                                      const FrictionInputs &inputs,
+                                      uint64_t seed) {
     if (friction_is_silent(params)) {
         std::fill_n(inputs.out_audio, static_cast<size_t>(inputs.n_samples),
                     0.0);
         return 0;
     }
-    SdtSession session(params.sample_rate);
     sdt_bench_seed(seed ^ kBenchSalt);
     FrictionVoice voice(params, params.sample_rate);
     return voice.run(inputs);
-}
-
-}  // namespace
-
-PBR_ABI int sdt_pbr_render_lugre_friction(
-    const double *freq_hz,
-    const double *rt60_s,
-    const double *modal_mass_kg,
-    const double *gains,
-    int n_modes,
-    double k_static,
-    double k_dynamic,
-    double stribeck_vel,
-    double break_away,
-    double bristle_stiffness,
-    double bristle_dissipation,
-    double viscosity,
-    double noisiness,
-    uint64_t seed,
-    double sample_rate,
-    const double *slip_vel_m_s,
-    const double *normal_force_n,
-    double *out_audio,
-    int n_samples
-) {
-    try {
-        FrictionParams params;
-        params.frequency_hz = freq_hz;
-        params.rt60_s = rt60_s;
-        params.modal_mass_kg = modal_mass_kg;
-        params.gain = gains;
-        params.n_modes = n_modes;
-        params.k_static = k_static;
-        params.k_dynamic = k_dynamic;
-        params.stribeck_vel = stribeck_vel;
-        params.break_away = break_away;
-        params.bristle_stiffness = bristle_stiffness;
-        params.bristle_dissipation = bristle_dissipation;
-        params.viscosity = viscosity;
-        params.noisiness = noisiness;
-        params.sample_rate = sample_rate;
-        FrictionInputs inputs;
-        inputs.slip_vel_m_s = slip_vel_m_s;
-        inputs.normal_force_n = normal_force_n;
-        inputs.out_audio = out_audio;
-        inputs.n_samples = n_samples;
-        if (!friction_arguments_are_valid(params, inputs)) return -1;
-        return render_friction_clip(params, inputs, seed);
-    } catch (...) {
-        return -99;
-    }
 }
 
 }  // namespace pbr

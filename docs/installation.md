@@ -5,6 +5,7 @@
 - **OS**: Linux (Ubuntu 22.04+ recommended; validated with CUDA 12.8+ on NVIDIA RTX 4090 & L40S)
 - **Python**: `3.12` via [`uv`](https://docs.astral.sh/uv/getting-started/installation/)
 - **GPU Drivers**: NVIDIA driver with CUDA and Vulkan support (required for `--renderers ovrtx` raytracing; headless compute nodes without Vulkan can install with `--renderers none` and run `--renderer newton_warp`).
+- **Native acoustic build**: CMake 3.20+, a C++17 compiler (`g++` or MSVC) and auto-discovered oneTBB; Python packages do not provide oneTBB. The optional SDT bridge additionally requires externally supplied SDT headers and objects/libraries.
 
 ## 2. Step-by-Step Installation
 
@@ -33,6 +34,22 @@ IsaacLab PPISP 0.3.1 is installed from the same vendored source tree. It is the 
 Multi-view OVRTX rendering uses IsaacLab 3.0.0's native per-camera render data, RGB-D products and `render_batch()` submission. SenseTwin bounds synchronous steps, serializes RTX context creation and destruction across processes, and provides the config-to-renderer lookup needed for scene reload.
 
 Every environment build first validates its physics, renderer, visualizer, PPISP capability and kitless module boundary without starting a GPU runtime. The preflight uses a copy of the task config, so automatic launcher placeholders are resolved for validation without changing the config the run subsequently builds.
+
+## Native Acoustic Libraries
+
+The current checkout builds the SDT-free `pbr_principled` library through CMake:
+
+```bash
+python scripts/build_native.py
+```
+
+The helper configures `sensetwin/sensors/audio/pbr_engine/native/CMakeLists.txt`, builds `build/native`, and verifies the current required exports. Use `--build-dir` and `--config` to select another build location or configuration. The optional combined SDT bridge is built with externally supplied SDT inputs:
+
+```bash
+python scripts/build_native.py --sdt --sdt-include /path/to/SDT/src --sdt-objects /path/to/SDT/objects.a
+```
+
+The default CMake build auto-discovers and requires oneTBB. Production `pbr_principled` and the optional `pbr_sdt` bridge export exactly `sdt_pbr_run_jobs`; the 13 legacy production exports are removed. Instrumented test builds expose separate test-only entry points. `scripts/render_sonic_bench_pbr.py` builds the release library through CMake. Release SDT inputs remain external to this repository. See the [native execution contract](sensors/audio/pbr_engine/README.md#native-execution-architecture) and [recorded acceptance criteria](sensors/audio/pbr_engine/regression.md#onetbb-refactor-recorded-acceptance).
 
 ## 3. Asset Setup
 

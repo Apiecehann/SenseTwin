@@ -1,8 +1,8 @@
 # Listener evaluation
 
-One-sentence responsibility: evaluate resolved acoustic sources at one or more true world poses through the direct native listener export while preserving the legacy no-listener exports.
+One-sentence responsibility: evaluate resolved acoustic sources at true world poses and serially materialize listener/context/cache-dependent native inputs on the Python caller thread while preserving public listener behavior.
 
-The direct impact listener export handles both static and moving microphones. Resolved surface gains are retargeted once for static microphones and passed as one complex gain per mode with stride `0`. Moving microphones pass per-sample gain tracks with stride equal to the sample count. `sdt_pbr_render_principled_impacts_quad_listener` directly returns listener pressure at the 48 kHz audio rate. Prepared bilateral-friction banks use the existing continuous bank export and may reuse component projections through their prepared render's cache. The legacy no-listener impact exports and native ABI remain unchanged.
+Listener and bank work use the implemented `sdt_pbr_run_jobs` ABI. Python retains the listener `ContextVar` contract used by collaborating render kernels, but resolves all `ContextVar`, registered-source and `ComponentRadiationCache` dependencies before native submission. Static microphones supply one fixed complex gain per mode with internal stride `0`; moving microphones supply per-sample gain tracks with internal stride equal to the sample count. Prepared bilateral-friction banks may reuse component projections during this caller-thread preparation. The synchronous native call returns listener pressure at the 48 kHz audio rate; oneTBB tasks consume prepared native data and never call Python.
 
 ```mermaid
 flowchart TD
@@ -11,20 +11,22 @@ flowchart TD
     MOTION -->|"no"| STATIC["static retarget<br/>one complex gain per mode · stride 0"]
     MOTION -->|"yes"| MOVING["moving retarget<br/>per-sample gain tracks · stride n"]
     STATIC --> PREP{"prepared friction?"}
-    PREP -->|"no"| IMPACT["sdt_pbr_render_principled_impacts_quad_listener<br/>direct listener pressure"]
+    PREP -->|"no"| FIXED_JOB["fixed-listener job input"]
     PREP -->|"yes"| COMPONENTS{"all components fixed?"}
     COMPONENTS -->|"yes"| FIXED["component cache<br/>fixed projection once"]
     COMPONENTS -->|"no"| MIXED["cache static components<br/>retarded moving geometry per sample"]
     FIXED --> SPAN["active-span fixed readout<br/>zero gains outside"]
     MOVING --> MOVING_PREP{"prepared friction?"}
-    MOVING_PREP -->|"no"| IMPACT
+    MOVING_PREP -->|"no"| TRACK_JOB["moving-listener job input"]
     MOVING_PREP -->|"yes"| TRACK["per-sample component evaluation"]
-    SPAN --> BANK["continuous bank export<br/>existing gain-track ABI"]
-    MIXED --> BANK
-    TRACK --> BANK
-    IMPACT --> FRAME["ordered microphone frame"]
-    BANK --> FRAME
-    LEGACY["legacy no-listener exports<br/>unchanged"] --> LEGACY_OUT["legacy scalar pressure"]
+    SPAN --> BANK_JOB["prepared bank job input"]
+    MIXED --> BANK_JOB
+    TRACK --> BANK_JOB
+    FIXED_JOB --> SERIAL["caller-thread materialization complete<br/>no Python pools"]
+    TRACK_JOB --> SERIAL
+    BANK_JOB --> SERIAL
+    SERIAL --> ABI["sdt_pbr_run_jobs<br/>synchronous generic native ABI"]
+    ABI --> FRAME["ordered microphone frame"]
     BANKS["resolved modal surfaces"] --> STATIC
     BANKS --> MOVING
     EVENTS["direct and compact sources"] --> STATIC
@@ -33,9 +35,11 @@ flowchart TD
     ANCHORS --> STATIC
 ```
 
+The [render native execution boundary](../render/README.md#native-execution-boundary) owns batching, fixed \(P=8\) scheduling, scratch fallback and all-or-nothing commit. This page owns geometry and caller-thread preparation.
+
 ## Coordinate boundary
 
-`build_listener_track` receives the observation's optional world-to-group frame. It transforms each world microphone position as a point and left-composes its orientation as `q_group = q_frame * q_world`; interpolation and subsonic validation then operate in group coordinates. Before channel dispatch, the render entry creates an observation view whose world event positions are group points. Compact-source and registered-anchor APIs remain group-space and are not transformed again. Group apertures and ports are already group-space. Omni direction leaves audio unchanged, but the orientation contract remains consistent. Absent or identity frames preserve the previous bitwise path.
+`build_listener_track` receives the observation's optional world-to-group frame. It transforms each world microphone position as a point and left-composes its orientation as `q_group = q_frame * q_world`; interpolation and subsonic validation then operate in group coordinates. Before channel dispatch, the render entry creates an observation view whose world event positions are group points. Compact-source and registered-anchor APIs remain group-space and are not transformed again. Group apertures and ports are already group-space. Omni direction leaves audio unchanged, but the orientation contract remains consistent. Absent or identity frames preserve the existing geometry arithmetic.
 
 ## Component radiation cache
 
@@ -51,11 +55,11 @@ The static-listener fixed and mixed-component cases apply the retained-window ga
 
 ## Static listener evaluation
 
-Static evaluation retargets each resolved surface once to the microphone's fixed true pose and passes one complex gain per mode with stride `0`. The projection uses absolute propagation phase \(e^{-jkR}/R\), not the one-metre reference factor \(e^{-jk(R-1)}/R\). The native listener export produces one pressure channel from that fixed geometry. Radiation damping remains the far-field solid-angle quantity derived from the resolved surfaces. The legacy no-listener exports remain available unchanged for callers that do not activate a listener.
+Static evaluation retargets each resolved surface once to the microphone's fixed true pose and prepares one complex gain per mode with internal stride `0`. The projection uses absolute propagation phase \(e^{-jkR}/R\), not the one-metre reference factor \(e^{-jk(R-1)}/R\). The generic native job produces one pressure channel from that fixed geometry. Radiation damping remains the far-field solid-angle quantity derived from the resolved surfaces.
 
 ## Moving listener path
 
-The same native listener export accepts per-sample complex gain tracks with stride equal to the sample count. For each audio sample, each resolved modal surface is retargeted to that sample's microphone pose with absolute propagation phase, producing a complex gain whose real and imaginary parts drive the existing velocity and acceleration/omega channels. Surface motion and microphone motion therefore enter through the same retarded geometry. Local render windows retain absolute sample time and route retarded receiver callbacks through the parent microphone context, so samples before the window still use true microphone history. The geometry prefix is bounded by the conservative \(D_{\max}/c_0\) source/receiver margin; unknown geometry falls back to the full clip. No one-metre pressure waveform is formed or converted on this path.
+The generic native listener job accepts prepared per-sample complex gain tracks with internal stride equal to the sample count. For each audio sample, each resolved modal surface is retargeted to that sample's microphone pose with absolute propagation phase on the Python caller thread, producing a complex gain whose real and imaginary parts drive the velocity and acceleration/omega channels. Surface motion and microphone motion therefore enter through the same retarded geometry. Local render windows retain absolute sample time and route retarded receiver callbacks through the parent microphone context, so samples before the window still use true microphone history. The geometry prefix is bounded by the conservative \(D_{\max}/c_0\) source/receiver margin; unknown geometry falls back to the full clip. No one-metre pressure waveform is formed or converted on this path.
 
 A body source requests only the frequency-aligned diagonal of each aperture projection, because each body mode uses the gain at its own modal frequency. The diagonal evaluator sums each mode directly over bounded node blocks and retains only the resulting frequency-by-sample output, rather than materializing every frequency/coordinate cross term. Prepared surface nodes, weights and mode values are read-only and belong to that body source's lifetime. Boundary and coordinate wrappers compose their diagonals, while grouped apertures scatter them into their declared coordinates. Mixed-coordinate frame transforms and posed apertures retain the complete projection and take its diagonal in the first implementation. Assembly sources keep their complete coordinate projection because assembled modes coherently mix component coordinates; prepared friction renders may reuse that full projection for fixed local receiver geometry without reducing it to a diagonal.
 
@@ -77,4 +81,4 @@ Phase-free statistical sources retain the existing power-versus-coherence schedu
 
 ## Scope
 
-The listener path models free-field propagation to omnidirectional microphones. It adds no room reverb, occlusion or absorption. It does not alter the online Log-Mel algorithm or give `RobotSourceSlot` a sounding path. The real desktop 562 Hz load-removal measurement remains pending by user decision. The native listener export is implemented; see the canonical [verification status](../regression.md#verification-status). Later reviewed physics corrections upgrade the baseline to `golden_v10` with v9 preserved.
+The listener path models free-field propagation to omnidirectional microphones. It adds no room reverb, occlusion or absorption. It does not alter the online Log-Mel algorithm or give `RobotSourceSlot` a sounding path. The real desktop 562 Hz load-removal measurement remains pending by user decision. Listener behavior uses the implemented generic native ABI and oneTBB dispatch. See [recorded refactor acceptance](../regression.md#onetbb-refactor-recorded-acceptance) for final verification. Later reviewed physics corrections upgrade the baseline to `golden_v10` with v9 preserved.

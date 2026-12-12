@@ -1,32 +1,23 @@
 #!/usr/bin/env python3
-"""Build the native PBR acoustic libraries with CMake.
-
-The SDT-free principled kernel is the only target the renderer needs; pass
-``--sdt`` together with the SDT include and object paths to also build the
-liquid and friction bridge.
-"""
+"""Build native PBR libraries through CMake and verify their generic ABI."""
 from __future__ import annotations
 
 import argparse
 import ctypes
+import os
+from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
-from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 NATIVE_DIR = (REPO_ROOT / "sensetwin" / "sensors" / "audio"
               / "pbr_engine" / "native")
 KERNEL_TARGET = "pbr_principled"
 BRIDGE_TARGET = "pbr_sdt"
-KERNEL_EXPORTS = ("sdt_pbr_render_principled_impacts",
-                  "sdt_pbr_render_principled_impacts_quad",
-                  "sdt_pbr_render_principled_impacts_quad_listener",
-                  "sdt_pbr_render_principled_bank_from_pulses",
-                  "sdt_pbr_render_principled_bank_from_tracks")
-# The bridge also contains the kernel, so the Python renderer opens it alone.
-BRIDGE_EXPORTS = KERNEL_EXPORTS + ("sdt_pbr_render_fluid_stir",
-                                   "sdt_pbr_render_lugre_friction")
+KERNEL_EXPORTS = ("sdt_pbr_run_jobs",)
+BRIDGE_EXPORTS = KERNEL_EXPORTS
 
 
 def parse_args(argv=None):
@@ -38,6 +29,12 @@ def parse_args(argv=None):
                     help="also build the SDT-backed bridge")
     ap.add_argument("--sdt-include", default="")
     ap.add_argument("--sdt-objects", default="")
+    ap.add_argument("--tbb-prefix", default="",
+                    help="oneTBB installation prefix")
+    ap.add_argument("--tbb-dir", default="",
+                    help="directory containing TBBConfig.cmake")
+    ap.add_argument("--without-tbb", action="store_true",
+                    help="build the serial baseline")
     ap.add_argument("--clean", action="store_true")
     return ap.parse_args(argv)
 
@@ -60,11 +57,40 @@ def _library_candidates(build_dir: Path, name: str):
     yield from build_dir.rglob(f"*{name}*")
 
 
-def verify(lib_path: Path, symbols) -> None:
+def _export_inventory(lib_path: Path) -> set[str]:
+    dumpbin = shutil.which("dumpbin")
+    if dumpbin:
+        return _dumpbin_exports(dumpbin, lib_path)
+    nm = shutil.which("nm")
+    if nm:
+        return _nm_exports(nm, lib_path)
+    return set()
+
+
+def _dumpbin_exports(dumpbin: str, lib_path: Path) -> set[str]:
+    output = subprocess.check_output(
+        [dumpbin, "/exports", str(lib_path)], text=True)
+    return set(re.findall(r"^\s*\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\S+)",
+                          output, re.MULTILINE))
+
+
+def _nm_exports(nm: str, lib_path: Path) -> set[str]:
+    output = subprocess.check_output(
+        [nm, "-D", "--defined-only", str(lib_path)], text=True)
+    return {name for _kind, name in re.findall(r"\b(T|W)\s+(\S+)", output)}
+
+
+def verify(lib_path: Path, symbols=KERNEL_EXPORTS) -> set[str]:
     lib = ctypes.CDLL(str(lib_path))
     missing = [symbol for symbol in symbols if not hasattr(lib, symbol)]
     if missing:
         raise RuntimeError(f"{lib_path} is missing exports: {missing}")
+    inventory = _export_inventory(lib_path)
+    exports = inventory or {symbol for symbol in symbols
+                            if hasattr(lib, symbol)}
+    if exports and exports != set(symbols):
+        raise RuntimeError(f"{lib_path} has unexpected exports: {exports}")
+    return exports
 
 
 def main(argv=None) -> int:
@@ -74,9 +100,9 @@ def main(argv=None) -> int:
         return 2
     _clean(args)
     _build(args)
-    _report(args, KERNEL_TARGET, KERNEL_EXPORTS)
+    _report(args, KERNEL_TARGET)
     if args.sdt:
-        _report(args, BRIDGE_TARGET, BRIDGE_EXPORTS)
+        _report(args, BRIDGE_TARGET)
     return 0
 
 
@@ -89,28 +115,58 @@ def _build(args) -> None:
     subprocess.run(_configure(args), check=True)
     subprocess.run(["cmake", "--build", str(args.build_dir), "--config",
                     args.config], check=True)
+    if not args.without_tbb:
+        _stage_tbb(args)
 
 
 def _configure(args) -> list[str]:
     command = ["cmake", "-S", str(NATIVE_DIR), "-B", str(args.build_dir),
                f"-DCMAKE_BUILD_TYPE={args.config}"]
-    options = _sdt_options(args)
+    options = _build_options(args)
     return command + [f"-D{key}={value}" for key, value in options.items()
                       if value]
 
 
-def _sdt_options(args) -> dict[str, str]:
-    return {
-        "PBR_BUILD_SDT_BRIDGE": "ON" if args.sdt else "",
+def _build_options(args) -> dict[str, str]:
+    options = {
+        "PBR_ENABLE_TBB": "OFF" if args.without_tbb else "ON",
+        "PBR_BUILD_SDT_BRIDGE": "ON" if args.sdt else "OFF",
         "PBR_SDT_INCLUDE_DIRS": args.sdt_include,
         "PBR_SDT_LIBRARIES": args.sdt_objects,
+        "TBB_DIR": args.tbb_dir,
     }
+    if args.tbb_prefix:
+        options["CMAKE_PREFIX_PATH"] = args.tbb_prefix
+    return options
 
 
-def _report(args, name: str, symbols) -> None:
+def _stage_tbb(args) -> None:
+    if os.name != "nt":
+        return
+    destination = library_path(args.build_dir, KERNEL_TARGET).parent
+    for directory in _runtime_directories(args):
+        for runtime in directory.glob("tbb*.dll"):
+            shutil.copy2(runtime, destination)
+
+
+def _runtime_directories(args):
+    prefix = _tbb_prefix(args)
+    candidates = [prefix / "bin"] if prefix else []
+    paths = os.environ.get("PATH", "").split(os.pathsep)
+    return candidates + [Path(path) for path in paths if path]
+
+
+def _tbb_prefix(args) -> Path | None:
+    if args.tbb_prefix:
+        return args.tbb_prefix
+    value = os.environ.get("TBBROOT")
+    return Path(value) if value else None
+
+
+def _report(args, name: str) -> None:
     library = library_path(args.build_dir, name)
-    verify(library, symbols)
-    print(f"[BUILD PASS] {library}")
+    exports = verify(library)
+    print(f"[BUILD PASS] {library} exports={sorted(exports)}")
 
 
 if __name__ == "__main__":

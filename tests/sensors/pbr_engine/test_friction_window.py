@@ -6,7 +6,7 @@ import numpy as np
 from test_friction_render import (
     N, _listener, _observation, _prepare, _renderer, _source, native_lib,
 )
-from sensetwin.sensors.audio.pbr_engine.render import friction
+from sensetwin.sensors.audio.pbr_engine.render import friction_gains
 from sensetwin.sensors.audio.pbr_engine.render.friction import _readout_gains
 from sensetwin.sensors.audio.pbr_engine.render.listener import active_listener
 
@@ -39,7 +39,7 @@ def test_fixed_listener_and_poses_use_one_static_gain(native_lib, monkeypatch):
     prepared = _prepare(renderer, _observation((source,)))
     bank = prepared.sources[0].banks[0].bank
     calls = []
-    original = friction.listener_gain
+    original = friction_gains.listener_gain
 
     def counted(value):
         result = original(value)
@@ -49,8 +49,8 @@ def test_fixed_listener_and_poses_use_one_static_gain(native_lib, monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError("fixed geometry must not build a gain track")
 
-    monkeypatch.setattr(friction, "listener_gain", counted)
-    monkeypatch.setattr(friction, "listener_gain_track", forbidden)
+    monkeypatch.setattr(friction_gains, "listener_gain", counted)
+    monkeypatch.setattr(friction_gains, "listener_gain_track", forbidden)
     token = active_listener.set(_listener())
     try:
         real, imag, stride = _readout_gains(bank, N, (0, 96))

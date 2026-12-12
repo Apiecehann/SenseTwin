@@ -38,14 +38,7 @@ ROOT = Path(__file__).resolve().parents[3]
 NATIVE_DIR = ROOT / "sensetwin" / "sensors" / "audio" / "pbr_engine" / "native"
 STUB_DIR = Path(__file__).resolve().parent / "sdt_stub"
 BUILD_ROOT = ROOT / "build"
-EXPORTS = (
-    "sdt_pbr_render_principled_impacts",
-    "sdt_pbr_render_principled_impacts_quad",
-    "sdt_pbr_render_principled_impacts_quad_listener",
-    "sdt_pbr_render_principled_bank_from_pulses",
-    "sdt_pbr_render_fluid_stir",
-    "sdt_pbr_render_lugre_friction",
-)
+EXPORTS = ("sdt_pbr_run_jobs",)
 LIBRARY_SUFFIXES = {".dll", ".so", ".dylib"}
 ARCHIVE_SUFFIXES = {".lib", ".a"}
 
@@ -93,7 +86,7 @@ def test_gate_build_requests_only_its_required_target(monkeypatch):
 def test_cmake_sources_match_the_native_directory():
     """Every native source is built, and every built source exists."""
     text = (NATIVE_DIR / "CMakeLists.txt").read_text(encoding="utf-8")
-    listed = set(re.findall(r"\b\w+\.cpp\b", text))
+    listed = set(re.findall(r"(?<![\w/\\])(\w+\.cpp)\b", text))
     on_disk = {path.name for path in NATIVE_DIR.glob("*.cpp")}
     assert listed - on_disk == set(), "CMake builds sources that do not exist"
     assert on_disk - listed == set(), "sources exist that nothing builds"
@@ -121,9 +114,14 @@ def bridge_library() -> Path:
 
 @needs_cmake
 def test_bridge_exports_symbols_python_binds(bridge_library):
+    from scripts import build_native
+
     library = ctypes.CDLL(str(bridge_library))
     missing = [name for name in EXPORTS if not hasattr(library, name)]
     assert missing == []
+    inventory = build_native._export_inventory(bridge_library)
+    if inventory:
+        assert inventory == set(EXPORTS)
 
 
 @needs_cmake
@@ -193,14 +191,14 @@ def test_debug_impact_kernel_renders_without_sdt():
     build_dir = BUILD_ROOT / "native-debug"
     assert build_native.main(["--build-dir", str(build_dir), "--config", "Debug"]) == 0
     renderer = PBRPhysicalRenderer(fixture_library(), built_library(build_dir, "pbr_principled"))
-    assert hasattr(renderer.sdt_so, "sdt_pbr_render_principled_bank_from_pulses")
-    assert hasattr(renderer.sdt_so,
-                   "sdt_pbr_render_principled_impacts_quad_listener")
+    assert renderer.native_batch._run_jobs is renderer.sdt_so.sdt_pbr_run_jobs
+    assert build_native.verify(built_library(
+        build_dir, "pbr_principled"), EXPORTS) == set(EXPORTS)
     mono, _ = renderer.render_mono_48k(observation("wood"))
     assert np.isfinite(mono).all()
     assert np.max(np.abs(mono)) > 1.0e-3
     for obs in (fluid_observation(), friction_observation()):
-        with pytest.raises(RuntimeError, match="SDT bridge"):
+        with pytest.raises(RuntimeError, match="Native SDT"):
             renderer.render_mono_48k(obs)
 
 
@@ -213,7 +211,7 @@ def test_wheel_contains_calibration_and_buildable_native_sources(tmp_path):
     ], check=True)
     with ZipFile(next(tmp_path.glob("*.whl"))) as wheel:
         for source in NATIVE_DIR.iterdir():
-            if source.suffix in {".cpp", ".h"} or source.name == "CMakeLists.txt":
+            if source.suffix in {".cpp", ".h", ".hpp"} or source.name == "CMakeLists.txt":
                 assert source.relative_to(ROOT).as_posix() in wheel.namelist()
         wheel.extractall(tmp_path)
     subprocess.run([

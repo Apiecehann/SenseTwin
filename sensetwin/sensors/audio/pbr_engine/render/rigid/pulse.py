@@ -1,7 +1,6 @@
-"""Native modal impulse pulse preparation and principled kernel calls."""
+"""Native modal impulse pulse preparation and principled batch jobs."""
 from __future__ import annotations
 
-import ctypes as C
 import math
 
 import numpy as np
@@ -31,22 +30,19 @@ class RigidPulseMixin:
         return math.ceil(SR * float(contact.law.tau_c_s) * factor) + 128
 
     def _principled_native(self, plan: CompiledImpactPlan, n, seating):
+        from ...physics.loaded.receiver import held_receiver
+        from .batch import impact_job, run
+
         a, b = plan.body_a, plan.body_b
         rows = _contact_rows(plan)
         stride = max(self._contact_pulse_stride(c) for c in plan.contacts)
         pulses = np.zeros((len(rows), stride))
         derivatives = np.zeros_like(pulses)
         audio, force, df = (np.zeros(n) for _ in range(3))
-        held = plan.punch_mass_kg > 0.0
-        arrays = _native_bank_arrays(a, b, rows, held)
-        rc = _dispatch_native_impact(
-            self, a, b, rows, arrays, _seating_array(seating, n),
-            audio, force, df, pulses, derivatives, stride, n)
-        if rc:
-            raise RuntimeError(
-                f"Principled native impact solver returned {rc}")
-        if held:
-            from ...physics.loaded.receiver import held_receiver
+        run(self, [impact_job(
+            plan, rows, seating, audio, force, df, pulses, derivatives,
+            stride, n)], "Principled native impact solver failed")
+        if plan.punch_mass_kg > 0.0:
             held_receiver(audio, plan, pulses, SR)
         return audio, force, df, pulses, derivatives
 
@@ -58,70 +54,23 @@ class RigidPulseMixin:
         stride = max(self._contact_pulse_stride(c) for c in plan.contacts)
         pulses = np.zeros((len(rows), stride))
         derivatives = np.zeros_like(pulses)
-        export = _prepare_pulse_export(self)
-        rc = export(rows, len(rows), SR, pulses, derivatives, stride, n)
-        if rc:
-            raise RuntimeError(f"Principled pulse solver returned {rc}")
+        from .batch import prepare_job, run
+
+        run(self, [prepare_job(rows, pulses, derivatives, stride, n)],
+            "Principled pulse solver failed")
         return rows, pulses, derivatives
 
     def _render_principled_bank_from_pulses(
             self, bank, rows, pulses, n, seating):
         """Add one bank's modal pressure from shared read-only pulses."""
-        export = getattr(
-            self.sdt_so, "sdt_pbr_render_principled_bank_from_pulses", None)
-        if export is None:
-            raise RuntimeError(
-                "Group rendering requires the additive bank ABI")
-        modes = _native_modes(bank)
-        pickup = np.ascontiguousarray(
-            bank.per_event_pickup_gains, dtype=np.float64)
+        from .batch import pulse_bank_job, run
+
         real, imag, stride = _bank_readout_gains(bank, n)
-        quad = _native_quad(bank)
         audio = np.zeros(n)
-        rc = export(modes, len(modes), _gain_pointer(quad),
-                    _gain_pointer(real), _gain_pointer(imag), stride, pickup,
-                    rows, len(rows), _seating_array(seating, n), SR,
-                    audio, pulses, pulses.shape[1], n)
-        if rc:
-            raise RuntimeError(f"Principled additive bank returned {rc}")
+        run(self, [pulse_bank_job(
+            bank, real, imag, stride, rows, _seating_array(seating, n),
+            pulses, audio, n)], "Principled additive bank failed")
         return audio
-
-    def _native_listener_render(self, a, b, modes_a, modes_b, quad_a, quad_b,
-                                pickup_a, pickup_b, rows, seating, audio,
-                                force, df, pulses, derivatives, stride, n):
-        """Direct per-sample listener projection through the listener ABI."""
-        export = getattr(
-            self.sdt_so, "sdt_pbr_render_principled_impacts_quad_listener",
-            None)
-        if export is None:
-            raise RuntimeError("Listener rendering requires the listener ABI")
-        real_a, imag_a, scale_a = _native_listener_gains(a, n)
-        real_b, imag_b, scale_b = _native_listener_gains(b, n)
-        return export(
-            modes_a, len(modes_a), quad_a, _gain_pointer(real_a),
-            _gain_pointer(imag_a), scale_a, pickup_a,
-            modes_b, len(modes_b), quad_b, _gain_pointer(real_b),
-            _gain_pointer(imag_b), pickup_b,
-            rows, len(rows), seating, SR, audio, force, df,
-            pulses, derivatives, stride, n)
-
-
-def _prepare_pulse_export(renderer):
-    cached = getattr(renderer, "_principled_pulse_export", None)
-    if cached is not None:
-        return cached
-    export = getattr(
-        renderer.sdt_so, "sdt_pbr_render_principled_prepare_impact_pulses",
-        None)
-    if export is None:
-        raise RuntimeError("Group pulses require the native impact ABI")
-    array = np.ctypeslib.ndpointer(dtype=np.float64, flags="C_CONTIGUOUS")
-    export.argtypes = [
-        array, C.c_int, C.c_double, array, array, C.c_int, C.c_int,
-    ]
-    export.restype = C.c_int
-    renderer._principled_pulse_export = export
-    return export
 
 
 def _native_bank_arrays(a, b, rows, held):
@@ -151,42 +100,6 @@ def _check_gain(name, gain, count):
         raise ValueError(
             f"radiation_gain length mismatch: {np.asarray(gain).shape} "
             f"vs {count}")
-
-
-def _dispatch_native_impact(renderer, a, b, rows, arrays, seating,
-                            audio, force, df, pulses, derivatives, stride, n):
-    modes_a, modes_b, pickup_a, pickup_b = arrays
-    quad_a_values = _quad_values(a, len(modes_a))
-    quad_b_values = _quad_values(b, len(modes_b))
-    quad_a = _gain_pointer(quad_a_values)
-    quad_b = _gain_pointer(quad_b_values)
-    if active_listener.get() is None:
-        return _legacy_native_impact(
-            renderer, modes_a, modes_b, quad_a, quad_b, pickup_a, pickup_b,
-            rows, seating, audio, force, df, pulses, derivatives, stride, n)
-    return renderer._native_listener_render(
-        a, b, modes_a, modes_b, quad_a, quad_b, pickup_a, pickup_b,
-        rows, seating, audio, force, df, pulses, derivatives, stride, n)
-
-
-def _quad_values(bank, count):
-    if not count:
-        return None
-    return _native_quad(bank)
-
-
-def _legacy_native_impact(renderer, modes_a, modes_b, quad_a, quad_b,
-                          pickup_a, pickup_b, rows, seating, audio, force, df,
-                          pulses, derivatives, stride, n):
-    export = getattr(
-        renderer.sdt_so, "sdt_pbr_render_principled_impacts_quad", None)
-    if export is None:
-        raise RuntimeError("Rigid contact requires the native impact ABI")
-    return export(
-        modes_a, len(modes_a), quad_a, pickup_a,
-        modes_b, len(modes_b), quad_b, pickup_b,
-        rows, len(rows), seating, SR, audio, force, df,
-        pulses, derivatives, stride, n)
 
 
 def _contact_rows(plan):

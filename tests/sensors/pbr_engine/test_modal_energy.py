@@ -96,12 +96,12 @@ def test_zero_power_nonzero_traction_scales_the_source_to_zero(native_lib):
 def test_object_ledger_reuses_audits(native_lib):
     renderer = _renderer(native_lib)
     one = _prepare(renderer, _observation((_source(force=1.e6, power=1.e-6),)))
-    with patch.object(modal_energy_objects, "_source_audit",
-                      wraps=modal_energy_objects._source_audit) as spy:
+    with patch.object(modal_energy_objects, "_source_audits",
+                      wraps=modal_energy_objects._source_audits) as spy:
         two = _prepare(renderer, _observation((
             _source("a", force=1.e6, power=1.e-6),
             _source("b", force=1.e6, power=1.e-6))))
-    assert spy.call_count == len(two.sources)
+    assert spy.call_count == 1
     assert all(item.scale < 1.0 for item in two.sources)
     assert all(two.meta["source_energy"][source_key(item)]["scale"] ==
                item.scale for item in two.sources)

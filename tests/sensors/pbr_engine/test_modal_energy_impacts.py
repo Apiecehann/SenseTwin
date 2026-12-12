@@ -8,7 +8,8 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from test_friction_render import _bank, _cross_plan
+from test_friction_render import _bank, _cross_plan, _renderer
+from test_native_parity import native_lib  # noqa: F401
 from sensetwin.sensors.audio.pbr_engine.core.constants import SR
 from sensetwin.sensors.audio.pbr_engine.core.contact_record import ContactRecord
 from sensetwin.sensors.audio.pbr_engine.physics.bank import ModalBank
@@ -26,6 +27,7 @@ from sensetwin.sensors.audio.pbr_engine.render.modal_energy_impacts import (
 from sensetwin.sensors.audio.pbr_engine.render.modal_energy_objects import (
     OwnerMap,
 )
+from sensetwin.sensors.audio.pbr_engine.render.native_batch import PbrJobKind
 
 
 def test_impact_pulse_drive_uses_pickup_gains_with_distinct_mode_count():
@@ -140,8 +142,8 @@ def test_disjoint_impact_checkpoints_do_not_leak_across_spans():
     totals = {}
     summaries = ((empty_audit(), np.array([0.0, 3.0, 3.0, 3.0])),
                  (empty_audit(), np.array([0.0, 0.0, 0.0, 7.0])))
-    with patch.object(modal_energy_impacts, "audit_bank_checkpoints",
-                      side_effect=summaries):
+    with patch.object(modal_energy_impacts, "run_audits",
+                      side_effect=[[result] for result in summaries]):
         for start in (0, 5):
             modal_energy_impacts._audit_group(
                 None, "A", bank, [(0, start, np.ones((1, 2)))],
@@ -187,8 +189,8 @@ def test_overlapping_bank_checkpoints_hold_final_work_after_each_end():
     record = _ModalRecord(prepared)
     summaries = ((empty_audit(), np.array([0.0, 1.0, 2.0, 2.0])),
                  (empty_audit(), np.array([0.0, 0.0, 3.0, 6.0])))
-    with patch.object(modal_energy_impacts, "audit_bank_checkpoints",
-                      side_effect=summaries):
+    with patch.object(modal_energy_impacts, "run_audits",
+                      side_effect=[[result] for result in summaries]):
         for start in (0, 5):
             modal_energy_impacts._audit_group(
                 None, "A", bank, [(0, start, np.ones((1, 10)))],
@@ -247,14 +249,31 @@ def test_shared_bank_across_prepared_is_audited_once_coherently():
                       return_value=(group,)), patch.object(
                           modal_energy_impacts, "_register_events"
                       ), patch.object(
-                          modal_energy_impacts,
-                          "audit_bank_checkpoints",
-                          return_value=(empty_audit(),
-                                        np.zeros(2))) as audit:
+                          modal_energy_impacts, "run_audits",
+                          return_value=[(empty_audit(),
+                                         np.zeros(2))]) as audit:
         metadata = modal_energy_impacts.audit_impacts(None, items, 1)
     assert audit.call_count == 1
-    np.testing.assert_array_equal(audit.call_args.args[2], [[2.0]])
+    np.testing.assert_array_equal(audit.call_args.args[1][0][1], [[2.0]])
     assert metadata["modal_energy"]["A"]["input_work_j"] == 0.0
+
+
+def test_impact_checkpoint_groups_submit_one_ordered_native_batch(native_lib):
+    renderer = _renderer(native_lib)
+    bank = _bank()
+    groups = (("A", bank, [(0, 0, np.ones((1, 2)))]),
+              ("B", bank, [(0, 1, np.full((1, 2), 2.0))]))
+    totals, work = {}, {}
+    with patch.object(renderer.native_batch, "run",
+                      wraps=renderer.native_batch.run) as run:
+        modal_energy_impacts._audit_modal_groups(
+            renderer, groups, (0, 2), totals, work)
+    assert run.call_count == 1
+    jobs = run.call_args.args[0]
+    assert [job.kind for job in jobs] == [
+        int(PbrJobKind.FORCED_CHECKPOINTS)] * 2
+    assert list(totals) == ["A", "B"]
+    assert list(work) == ["A", "B"]
 
 
 def test_event_energy_prefers_declared_wrapper_energy():

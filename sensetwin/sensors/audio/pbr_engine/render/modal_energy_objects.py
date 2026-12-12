@@ -1,18 +1,17 @@
 """Persistent object aggregation for source-level modal energy audits."""
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 import json
-import os
 
 import numpy as np
 
 from ..core.constants import SR
 from .modal_energy import (
-    ModalEnergyError, _accumulate, _metadata, audit_bank,
-    cumulative_allowance, empty_audit,
+    ModalEnergyError, _accumulate, _metadata, cumulative_allowance,
+    empty_audit,
 )
+from .modal_energy_batch import run_audits
 
 
 class OwnerMap:
@@ -80,8 +79,7 @@ def prepare_energy_sources(renderer, sources, n_samples: int,
     """Fit sources individually, then audit coherent owner aggregates."""
     sources = tuple(sources)
     owners = owners or OwnerMap(sources)
-    fitted = _parallel_map(
-        lambda item: _fit_source(renderer, item), sources)
+    fitted = _fit_sources(renderer, sources)
     audits = _object_audits(
         renderer, tuple(item for item, _total in fitted), owners)
     details = {source_key(item): {**total.metadata(), "scale": item.scale}
@@ -89,28 +87,16 @@ def prepare_energy_sources(renderer, sources, n_samples: int,
     return tuple(item for item, _total in fitted), _metadata(audits, details)
 
 
-def _audit_workers() -> int:
-    raw = os.environ.get("SENSETWIN_ENERGY_AUDIT_WORKERS", "1")
-    message = "SENSETWIN_ENERGY_AUDIT_WORKERS must be a positive integer"
-    try:
-        workers = int(raw)
-    except ValueError as exc:
-        raise ValueError(message) from exc
-    if workers < 1:
-        raise ValueError(message)
-    return min(workers, 4)
-
-
-def _parallel_map(function, items):
-    workers = _audit_workers()
-    if len(items) <= 1 or workers <= 1:
-        return list(map(function, items))
-    with ThreadPoolExecutor(max_workers=min(workers, len(items))) as executor:
-        return list(executor.map(function, items))
+def _fit_sources(renderer, sources):
+    totals = _source_audits(renderer, sources)
+    return [_fit_item(item, total) for item, total in zip(sources, totals)]
 
 
 def _fit_source(renderer, item):
-    total = _source_audit(renderer, item)
+    return _fit_item(item, _source_audit(renderer, item))
+
+
+def _fit_item(item, total):
     scale = _fit_scale(total.max_work_ratio)
     if scale < 1.0:
         banks = tuple(replace(bank, drive=bank.drive * scale)
@@ -123,17 +109,54 @@ def _fit_source(renderer, item):
 
 
 def _source_audit(renderer, item):
-    work = cumulative_allowance(item)
+    return _source_audits(renderer, (item,))[0]
+
+
+def _source_audits(renderer, sources):
+    specs, ordinals, unfunded = _first_round_specs(sources)
+    results = run_audits(renderer, specs)
+    grouped = _group_source_results(results, ordinals, len(sources))
+    return [_unfunded_total() if index in unfunded
+            else _source_total(item, grouped[index])
+            for index, item in enumerate(sources)]
+
+
+def _first_round_specs(sources):
+    specs, ordinals, unfunded = [], [], set()
+    for ordinal, item in enumerate(sources):
+        if _append_source_specs(item, ordinal, specs, ordinals):
+            unfunded.add(ordinal)
+    return specs, ordinals, unfunded
+
+
+def _append_source_specs(item, ordinal, specs, ordinals):
+    allowance = cumulative_allowance(item)
     groups = grouped_bank_drives((item,), OwnerMap((item,)))
     if _unfunded_traction(item, groups):
-        return replace(empty_audit(), max_work_ratio=np.inf)
-    audits = [_object_audit(renderer, group, work, item.start)
-              for group in groups.items()]
+        return True
+    for group in groups.items():
+        specs.append(_group_spec(group, allowance, item.start))
+        ordinals.append(ordinal)
+    return False
+
+
+def _group_source_results(results, ordinals, count):
+    grouped = [[] for _index in range(count)]
+    for descriptor, result in enumerate(results):
+        grouped[ordinals[descriptor]].append(result[0])
+    return grouped
+
+
+def _unfunded_total():
+    return replace(empty_audit(), max_work_ratio=np.inf)
+
+
+def _source_total(item, audits):
     total = empty_audit()
-    for _owner, audit in audits:
+    for audit in audits:
         total += audit
     return replace(total, max_work_ratio=_aggregate_work_ratio(
-        total, item, [audit for _owner, audit in audits]))
+        total, item, audits))
 
 
 def _unfunded_traction(item, groups) -> bool:
@@ -181,21 +204,24 @@ def _source_allowance(item):
 
 def _object_audits(renderer, sources, owners):
     """Audit summed mechanical forcing under frozen radiation resistance."""
-    groups = grouped_bank_drives(sources, owners)
-    audited = _parallel_map(
-        lambda group: _object_audit(renderer, group), tuple(groups.items()))
+    groups = tuple(grouped_bank_drives(sources, owners).items())
+    results = _audit_groups(renderer, groups)
     audits = {}
-    for owner, audit in audited:
-        _accumulate(audits, owner, audit)
+    for ((owner, _key), _group), result in zip(groups, results):
+        _accumulate(audits, owner, result[0])
     return audits
 
 
-def _object_audit(renderer, group, allowance=None, allowance_start=0):
-    (owner, _key), (_owner, bank, segments) = group
+def _audit_groups(renderer, groups):
+    specs = [_group_spec(group) for group in groups]
+    return run_audits(renderer, specs)
+
+
+def _group_spec(group, allowance=None, allowance_start=0):
+    (_owner, _key), (_owner, bank, segments) = group
     drive = _segment_drive(bank, segments)
     first = min((start for start, _drive in segments), default=0)
-    offset = first - allowance_start
-    return owner, audit_bank(renderer, bank, drive, allowance, offset)
+    return bank, drive, allowance, first - allowance_start, None
 
 
 def _segment_drive(bank, segments) -> np.ndarray:

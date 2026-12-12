@@ -5,14 +5,10 @@ import numpy as np
 
 from ..core.constants import SR
 from .modal_energy_native import (
-    ModalEnergyAudit, ModalEnergyError, _CHECKPOINT_EXPORT, _ENERGY_EPS,
-    _ENERGY_EXPORT,
-    _checked_quad, _energy_export, _finite, _require_balanced,
-    _require_export_code, _resistance, _summary_audit, empty_audit,
+    ModalEnergyAudit, ModalEnergyError, _ENERGY_EPS, _finite,
+    _require_balanced, empty_audit,
 )
-from .rigid.pulse import _gain_pointer, _native_modes
 
-_SUMMARY_SIZE = 10
 _UNLIMITED = np.finfo(np.float64).max
 
 
@@ -20,43 +16,19 @@ def audit_bank(renderer, bank, drive: np.ndarray,
                allowance: np.ndarray | None = None,
                allowance_start: int = 0) -> ModalEnergyAudit:
     """Audit only nonzero forcing plus a bounded RT60 decay tail."""
-    if not len(bank.frequency_hz):
-        return empty_audit()
-    local, local_allowance = _audit_window(bank, drive, allowance,
-                                           allowance_start)
-    if not local.shape[1]:
-        return empty_audit()
-    return _summarize(renderer, bank, local, local_allowance)
+    from .modal_energy_batch import run_audits
+
+    spec = (bank, drive, allowance, allowance_start, None)
+    return run_audits(renderer, (spec,))[0][0]
 
 
 def audit_bank_checkpoints(renderer, bank, drive: np.ndarray,
                            checkpoints, allowance=None, allowance_start=0):
     """Audit once and return signed work at supplied drive sample counts."""
-    _require_drive(drive, bank)
-    points = _checkpoint_values(checkpoints, drive.shape[1])
-    local, limits = _audit_window(bank, drive, allowance, allowance_start)
-    if not local.shape[1]:
-        return empty_audit(), np.zeros(len(points))
-    first = int(np.flatnonzero(np.any(drive != 0.0, axis=0))[0])
-    relative = np.ascontiguousarray(
-        np.clip(points - first, 0, _forcing_length(drive)), dtype=np.int32)
-    export = _energy_export(renderer, checkpoints=True)
-    summary = np.zeros(_SUMMARY_SIZE, dtype=np.float64)
-    work = np.zeros(len(points), dtype=np.float64)
-    code = export(
-        _native_modes(bank), len(bank.frequency_hz),
-        _gain_pointer(_checked_quad(bank)), None, None,
-        _gain_pointer(_resistance(bank)), local,
-        limits, SR, _gain_pointer(summary), local.shape[1],
-        relative, len(relative), _gain_pointer(work),
-    )
-    _require_export_code(code)
-    audit = _summary_audit(summary, local.shape[1])
-    _finite(audit)
-    _require_balanced(audit)
-    if not np.all(np.isfinite(work)):
-        raise ModalEnergyError("Modal work checkpoints must be finite")
-    return audit, work
+    from .modal_energy_batch import run_audits
+
+    spec = (bank, drive, allowance, allowance_start, checkpoints)
+    return run_audits(renderer, (spec,))[0]
 
 
 def _checkpoint_values(checkpoints, n_samples):
@@ -81,23 +53,6 @@ def _require_checkpoint_order(points):
 def _forcing_length(drive):
     active = np.flatnonzero(np.any(drive != 0.0, axis=0))
     return int(active[-1]) + 1 if len(active) else 0
-
-
-def _summarize(renderer, bank, local, local_allowance) -> ModalEnergyAudit:
-    export = _energy_export(renderer)
-    summary = np.zeros(_SUMMARY_SIZE, dtype=np.float64)
-    code = export(
-        _native_modes(bank), len(bank.frequency_hz),
-        _gain_pointer(_checked_quad(bank)), None, None,
-        _gain_pointer(_resistance(bank)), local,
-        local_allowance, SR,
-        _gain_pointer(summary), local.shape[1],
-    )
-    _require_export_code(code)
-    audit = _summary_audit(summary, local.shape[1])
-    _finite(audit)
-    _require_balanced(audit)
-    return audit
 
 
 def _require_drive(drive: np.ndarray, bank=None) -> None:

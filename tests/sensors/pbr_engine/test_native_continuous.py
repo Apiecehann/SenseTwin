@@ -1,38 +1,24 @@
 """Analytic and Python-reference coverage for continuous native modal banks."""
 from __future__ import annotations
 
-import ctypes as C
 import math
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from job_adapter import run_job
+from sensetwin.sensors.audio.pbr_engine.render.native_batch import PbrJobKind
 from test_native_parity import SR, native_lib
 
-SYMBOL = "sdt_pbr_render_principled_bank_from_tracks"
 N = 1024
 
 
-def _ptr(values):
-    if values is None:
-        return C.POINTER(C.c_double)()
-    values = np.ascontiguousarray(values, dtype=np.float64)
-    return values.ctypes.data_as(C.POINTER(C.c_double))
-
-
-def _bind(lib):
-    ptr = C.POINTER(C.c_double)
-    fn = getattr(lib, SYMBOL)
-    fn.argtypes = [ptr, C.c_int, ptr, ptr, ptr, C.c_int, ptr,
-                   C.c_double, ptr, C.c_int]
-    fn.restype = C.c_int
-    return fn
-
-
-def _invoke(fn, modes, quad, real, imag, stride, drive, audio, rate=SR):
-    return fn(_ptr(modes), len(modes), _ptr(quad), _ptr(real), _ptr(imag),
-              stride, _ptr(drive), rate, _ptr(audio), len(audio))
+def _invoke(lib, modes, quad, real, imag, stride, drive, audio, rate=SR):
+    return run_job(
+        lib, PbrJobKind.CONTINUOUS_BANK, sample_rate=rate,
+        modes=modes, n_modes=len(modes), quad=quad,
+        listener_real=real, listener_imag=imag, listener_stride=stride,
+        drive_tracks=drive, out_audio=audio, n_samples=len(audio))
 
 
 def _gain_shape(count, stride):
@@ -93,7 +79,7 @@ def test_tracks_match_python_reference_and_repeat(native_lib, stride):
     args = _case(stride)
     first, second = np.zeros(N), np.zeros(N)
     expected = _reference(*args, first)
-    fn = _bind(native_lib)
+    fn = native_lib
     assert _invoke(fn, *args, first) == 0
     assert _invoke(fn, *args, second) == 0
     np.testing.assert_allclose(first, expected, rtol=1e-12, atol=1e-14)
@@ -106,7 +92,7 @@ def test_zero_drive_after_impulse_matches_analytic_free_decay(native_lib):
     drive[0, 0] = 1.0
     real, imag = np.ones(1), np.zeros(1)
     audio = np.zeros(N)
-    assert _invoke(_bind(native_lib), modes, None, real, imag, 0,
+    assert _invoke(native_lib, modes, None, real, imag, 0,
                    drive, audio) == 0
     omega = 2.0 * math.pi * modes[0, 0]
     gamma = math.log(1000.0) / modes[0, 1]
@@ -125,14 +111,14 @@ def test_zero_drive_preserves_additive_audio(native_lib):
     drive.fill(0.0)
     audio = np.linspace(-0.2, 0.3, N)
     expected = audio.copy()
-    assert _invoke(_bind(native_lib), modes, quad, real, imag, stride,
+    assert _invoke(native_lib, modes, quad, real, imag, stride,
                    drive, audio) == 0
     np.testing.assert_array_equal(audio, expected)
 
 
 def test_zero_modes_preserve_additive_audio(native_lib):
     audio = np.full(N, 0.25)
-    assert _invoke(_bind(native_lib), np.empty((0, 4)), None, None,
+    assert _invoke(native_lib, np.empty((0, 4)), None, None,
                    None, 0, None, audio) == 0
     np.testing.assert_array_equal(audio, np.full(N, 0.25))
 
@@ -145,8 +131,8 @@ def test_export_adds_without_clearing_or_mutating_inputs(native_lib):
     args = _case(N)
     copies = [_copy_array(value) for value in args]
     base, delta = np.full(N, 0.25), np.zeros(N)
-    assert _invoke(_bind(native_lib), *args, delta) == 0
-    assert _invoke(_bind(native_lib), *args, base) == 0
+    assert _invoke(native_lib, *args, delta) == 0
+    assert _invoke(native_lib, *args, base) == 0
     np.testing.assert_allclose(base, 0.25 + delta, rtol=0, atol=1e-15)
     for value, before in zip(args, copies):
         if isinstance(value, np.ndarray):
@@ -157,7 +143,7 @@ def test_export_adds_without_clearing_or_mutating_inputs(native_lib):
 def test_prefix_is_causal(native_lib, stride):
     modes, quad, full_real, full_imag, _, drive = _case(stride)
     short, full = np.zeros(137), np.zeros(N)
-    fn = _bind(native_lib)
+    fn = native_lib
     real, imag = full_real, full_imag
     if stride:
         real, imag = real[:, :137], imag[:, :137]
@@ -178,7 +164,7 @@ def test_missing_listener_components_fall_back_to_quad(native_lib, real, imag):
     imag = None if imag is None else listener_imag
     audio = np.zeros(N)
     expected = _reference(modes, quad, real, imag, 0, drive, audio)
-    assert _invoke(_bind(native_lib), modes, quad, real, imag, 0,
+    assert _invoke(native_lib, modes, quad, real, imag, 0,
                    drive, audio) == 0
     np.testing.assert_allclose(audio, expected, rtol=1e-12, atol=1e-14)
 
@@ -189,7 +175,7 @@ def test_nonfinite_inputs_leave_audio_unchanged(native_lib, field):
     index = {"modes": 0, "quad": 1, "real": 2, "imag": 3, "drive": 5}[field]
     args[index].flat[0] = np.nan
     audio = np.full(N, 0.25)
-    assert _invoke(_bind(native_lib), *args, audio) == -2
+    assert _invoke(native_lib, *args, audio) == -2
     np.testing.assert_array_equal(audio, np.full(N, 0.25))
 
 
@@ -197,7 +183,7 @@ def test_nonfinite_inputs_leave_audio_unchanged(native_lib, field):
 def test_invalid_stride_has_no_writes(native_lib, stride):
     modes, quad, real, imag, _, drive = _case()
     audio = np.full(N, 0.25)
-    assert _invoke(_bind(native_lib), modes, quad, real, imag, stride,
+    assert _invoke(native_lib, modes, quad, real, imag, stride,
                    drive, audio) == -1
     np.testing.assert_array_equal(audio, np.full(N, 0.25))
 
@@ -211,7 +197,7 @@ def test_invalid_mode_rows_have_no_writes(native_lib, field, value):
     column = {"frequency": 0, "nyquist": 0, "rt60": 1, "mass": 2}[field]
     modes[0, column] = value
     audio = np.full(N, 0.25)
-    assert _invoke(_bind(native_lib), modes, quad, real, imag, 0,
+    assert _invoke(native_lib, modes, quad, real, imag, 0,
                    drive, audio) == -2
     np.testing.assert_array_equal(audio, np.full(N, 0.25))
 
@@ -221,20 +207,6 @@ def test_nonfinite_rendering_is_transactional(native_lib):
     drive = np.full((1, N), 1e308)
     real = np.full(N, 1e308)
     audio = np.full(N, 0.25)
-    assert _invoke(_bind(native_lib), modes, None, real, None, N,
+    assert _invoke(native_lib, modes, None, real, None, N,
                    drive, audio) == -2
     np.testing.assert_array_equal(audio, np.full(N, 0.25))
-
-
-def test_renderer_binds_optional_continuous_abi():
-    from sensetwin.sensors.audio.pbr_engine.render.renderer import (
-        _bind_continuous_export,
-    )
-
-    fn = SimpleNamespace()
-    library = SimpleNamespace(**{SYMBOL: fn})
-    arr = np.ctypeslib.ndpointer(dtype=np.float64, flags="C_CONTIGUOUS")
-    _bind_continuous_export(library, arr, C.POINTER(C.c_double))
-    assert len(fn.argtypes) == 10
-    assert fn.restype is C.c_int
-    _bind_continuous_export(SimpleNamespace(), arr, C.POINTER(C.c_double))

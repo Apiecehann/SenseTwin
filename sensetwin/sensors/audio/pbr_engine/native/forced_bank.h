@@ -2,6 +2,7 @@
 #pragma once
 
 #include "pbr_common.h"
+#include "pbr_parallel.h"
 
 namespace pbr {
 
@@ -18,7 +19,8 @@ int render_principled_bank_from_forcing_impl(
     const double *initial_q, const double *initial_v,
     const double *listener_real, const double *listener_imag,
     int listener_stride, const double *forcing_tracks, double sample_rate,
-    double *out_audio, int n_samples);
+    double *out_audio, int n_samples,
+    size_t scratch_budget = scratch_limit_bytes());
 
 int measure_principled_modal_energy_forced_impl(
     const double *modes, int n_modes, const double *quad,
@@ -26,7 +28,8 @@ int measure_principled_modal_energy_forced_impl(
     const double *radiation_resistance, const double *forcing_tracks,
     double sample_rate, double *out_energy, double *out_input_work,
     double *out_radiated_energy, double *out_nonradiative_loss,
-    double *out_balance_residual, int n_samples);
+    double *out_balance_residual, int n_samples,
+    size_t scratch_budget = scratch_limit_bytes(), bool transactional = false);
 
 // Streaming fixed-size summary of the same forced ZOH/PSD energy ledger.
 // forcing_tracks is [mode*n_samples+sample]; allowance_tracks is a 1D
@@ -40,7 +43,8 @@ int measure_principled_modal_energy_forced_summary_impl(
     const double *initial_q, const double *initial_v,
     const double *radiation_resistance, const double *forcing_tracks,
     const double *allowance_tracks, double sample_rate,
-    double *out_summary, int n_samples);
+    double *out_summary, int n_samples,
+    size_t scratch_budget = scratch_limit_bytes());
 
 // Same single-pass ledger, with cumulative signed input work at each sorted
 // sample boundary. Boundaries lie in [0, n_samples] and duplicates are legal.
@@ -52,6 +56,7 @@ int measure_forced_summary_checkpoints_impl(
     const double *radiation_resistance, const double *forcing_tracks,
     const double *allowance_tracks, double sample_rate,
     double *out_summary, int n_samples, const int *checkpoints,
-    int n_checkpoints, double *out_checkpoint_work);
+    int n_checkpoints, double *out_checkpoint_work,
+    size_t scratch_budget = scratch_limit_bytes());
 
 }  // namespace pbr

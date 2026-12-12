@@ -1,40 +1,35 @@
-"""Bitwise and validation coverage for additive precomputed-pulse banks."""
-from __future__ import annotations
+"""Mathematical-equivalence and validation coverage for additive pulse banks.
 
-import ctypes as C
-import re
+K=8 grouped additive summation can change floating-point roundoff relative to
+legacy unpartitioned rendering. Partitioned audio therefore uses a tolerance,
+not bitwise equality. D2 measured max absolute difference 8.68e-19 and max
+relative difference 2.18e-14, far inside the approved tolerance below.
+"""
+from __future__ import annotations
 
 import numpy as np
 import pytest
 
+from job_adapter import run_job
 from reference_kernel import ReferenceSymbol
-from test_native_listener import ENGINE_DIR, _bind_listener, _invoke_listener
-from test_native_parity import SR, _bind, _buffers, _case, _invoke, native_lib
+from sensetwin.sensors.audio.pbr_engine.render import native_batch as abi
+from test_native_listener import _invoke_listener
+from test_native_parity import SR, _buffers, _case, _invoke, native_lib
 
-SYMBOL = "sdt_pbr_render_principled_bank_from_pulses"
-
-
-def _bind_additive(lib):
-    ptr = C.POINTER(C.c_double)
-    fn = getattr(lib, SYMBOL)
-    fn.argtypes = [ptr, C.c_int, ptr, ptr, ptr, C.c_int, ptr,
-                   ptr, C.c_int, ptr, C.c_double, ptr, ptr, C.c_int, C.c_int]
-    fn.restype = C.c_int
-    return fn
+def _count(values):
+    return 0 if values is None else len(values)
 
 
-def _ptr(values):
-    if values is None:
-        return C.POINTER(C.c_double)()
-    return np.ascontiguousarray(values).ctypes.data_as(C.POINTER(C.c_double))
-
-
-def _invoke_additive(fn, modes, quad, real, imag, listener_stride, pickup,
-                     events, seating, audio, pulses):
-    return fn(_ptr(modes), len(modes), _ptr(quad), _ptr(real), _ptr(imag),
-              listener_stride, _ptr(pickup), _ptr(events), len(events),
-              _ptr(seating), SR, _ptr(audio), _ptr(pulses), pulses.shape[1],
-              len(audio))
+def _invoke_additive(library, modes, quad, real, imag, listener_stride,
+                     pickup, events, seating, audio, pulses):
+    stride = pulses.shape[1] if pulses is not None else 512
+    return run_job(
+        library, abi.PbrJobKind.PULSE_BANK, sample_rate=SR,
+        modes=modes, n_modes=_count(modes), quad=quad,
+        listener_real=real, listener_imag=imag,
+        listener_stride=listener_stride, pickup=pickup, events=events,
+        n_events=_count(events), seating_decay=seating, pulses=pulses,
+        pulse_stride=stride, out_audio=audio, n_samples=len(audio))
 
 
 def _partition_case(listener_stride=0):
@@ -65,8 +60,8 @@ def _slice_bank(values, first, last, stride):
 
 @pytest.mark.parametrize("groups", [1, 2, 4, 8])
 @pytest.mark.parametrize("listener_stride", [0, 2048], ids=["fixed", "tracks"])
-def test_additive_banks_match_legacy_bitwise(native_lib, groups,
-                                             listener_stride):
+def test_additive_banks_match_legacy_mathematically(native_lib, groups,
+                                                   listener_stride):
     n = 2048
     modes, quad, pickup, real, imag = _partition_case(listener_stride)
     events = _case()["event"]
@@ -81,26 +76,27 @@ def test_additive_banks_match_legacy_bitwise(native_lib, groups,
                 imag_b=_slice_bank(imag, 4, len(modes), listener_stride),
                 listener_stride=listener_stride)
     legacy = _buffers()
-    assert _invoke_listener(_bind_listener(native_lib), case, legacy) == 0
+    assert _invoke_listener(native_lib, case, legacy) == 0
     prep = _buffers()
     empty_case = dict(_case(), modes_a=empty, modes_b=empty,
                       pickup_a=no_pickup, pickup_b=no_pickup,
                       quad_a=np.empty(0), quad_b=np.empty(0))
-    assert _invoke(_bind(native_lib), empty_case, prep) == 0
+    assert _invoke(native_lib, empty_case, prep) == 0
     for key in ("force", "df", "pulses", "derivatives"):
         np.testing.assert_array_equal(prep[key], legacy[key])
     pulses_before = prep["pulses"].copy()
     audio = np.zeros(n)
-    additive = _bind_additive(native_lib)
     edges = np.linspace(0, len(modes), groups + 1, dtype=int)
     for first, last in zip(edges[:-1], edges[1:]):
         rc = _invoke_additive(
-            additive, modes[first:last], quad[first:last],
+            native_lib, modes[first:last], quad[first:last],
             _slice_bank(real, first, last, listener_stride),
             _slice_bank(imag, first, last, listener_stride), listener_stride,
             pickup[:, first:last], events, np.ones(n), audio, prep["pulses"])
         assert rc == 0
-    np.testing.assert_array_equal(audio, legacy["audio"])
+    peak = max(float(np.max(np.abs(legacy["audio"]))), 1.0e-12)
+    np.testing.assert_allclose(audio, legacy["audio"],
+                               rtol=1e-9, atol=peak * 1e-12)
     np.testing.assert_array_equal(prep["pulses"], pulses_before)
 
 
@@ -109,13 +105,12 @@ def test_additive_export_accumulates_without_clearing(native_lib):
     events = _case()["event"]
     pulses = np.ones((1, 512))
     audio = np.full(2048, 0.25)
-    fn = _bind_additive(native_lib)
     kwargs = (modes, quad, real, imag, 0, pickup, events, np.ones(2048),
               audio, pulses)
-    assert _invoke_additive(fn, *kwargs) == 0
+    assert _invoke_additive(native_lib, *kwargs) == 0
     once = audio.copy()
     assert np.any(once != 0.25)
-    assert _invoke_additive(fn, *kwargs) == 0
+    assert _invoke_additive(native_lib, *kwargs) == 0
     np.testing.assert_allclose(audio, once + (once - 0.25), rtol=0, atol=1e-15)
 
 
@@ -124,7 +119,7 @@ def test_additive_empty_bank_leaves_audio_unchanged(native_lib):
     pulses = np.ones((1, 512))
     audio = np.full(2048, 0.25)
     rc = _invoke_additive(
-        _bind_additive(native_lib), np.empty((0, 4)), np.empty(0),
+        native_lib, np.empty((0, 4)), np.empty(0),
         np.empty(0), np.empty(0), 0, np.empty((1, 0)), events,
         np.ones(2048), audio, pulses)
     assert rc == 0
@@ -133,9 +128,8 @@ def test_additive_empty_bank_leaves_audio_unchanged(native_lib):
 
 def test_additive_empty_event_plan_leaves_audio_unchanged(native_lib):
     audio = np.full(2048, 0.25)
-    rc = _bind_additive(native_lib)(
-        None, 0, None, None, None, 0, None, None, 0, None, SR,
-        _ptr(audio), None, 512, 2048)
+    rc = _invoke_additive(
+        native_lib, None, None, None, None, 0, None, None, None, audio, None)
     assert rc == 0
     np.testing.assert_array_equal(audio, np.full(2048, 0.25))
 
@@ -147,7 +141,7 @@ def test_additive_rejects_event_outside_clip_without_writes(native_lib):
     pulses = np.ones((1, 512))
     audio = np.full(2048, 0.25)
     rc = _invoke_additive(
-        _bind_additive(native_lib), modes, quad, real, imag, 0, pickup,
+        native_lib, modes, quad, real, imag, 0, pickup,
         events, np.ones(2048), audio, pulses)
     assert rc == -2
     np.testing.assert_array_equal(audio, np.full(2048, 0.25))
@@ -160,7 +154,7 @@ def test_additive_rejects_bad_listener_stride_without_writes(native_lib,
     pulses = np.ones((1, 512))
     audio = np.full(2048, 0.25)
     rc = _invoke_additive(
-        _bind_additive(native_lib), modes, quad, real, imag, stride, pickup,
+        native_lib, modes, quad, real, imag, stride, pickup,
         _case()["event"], np.ones(2048), audio, pulses)
     assert rc == -1
     np.testing.assert_array_equal(audio, np.full(2048, 0.25))
@@ -172,7 +166,7 @@ def test_additive_rejects_nonfinite_pulses_without_writes(native_lib):
     pulses[0, 7] = np.nan
     audio = np.full(2048, 0.25)
     rc = _invoke_additive(
-        _bind_additive(native_lib), modes, quad, real, imag, 0, pickup,
+        native_lib, modes, quad, real, imag, 0, pickup,
         _case()["event"], np.ones(2048), audio, pulses)
     assert rc == -1
     np.testing.assert_array_equal(audio, np.full(2048, 0.25))
@@ -184,23 +178,21 @@ def test_additive_matches_independent_reference(native_lib):
     pulses = np.ones((1, 512))
     native, reference = np.zeros(2048), np.zeros(2048)
     assert _invoke_additive(
-        _bind_additive(native_lib), modes, quad, real, imag,
+        native_lib, modes, quad, real, imag,
         2048, pickup, events, np.ones(2048), native, pulses) == 0
-    method = ReferenceSymbol().sdt_pbr_render_principled_bank_from_pulses
-    assert method(modes, len(modes), quad, real, imag, 2048, pickup,
-                  events, len(events), np.ones(2048), SR, reference,
-                  pulses, pulses.shape[1], 2048) == 0
+    assert run_job(
+        ReferenceSymbol(), abi.PbrJobKind.PULSE_BANK, sample_rate=SR,
+        modes=modes, n_modes=len(modes), quad=quad, listener_real=real,
+        listener_imag=imag, listener_stride=2048, pickup=pickup, events=events,
+        n_events=len(events), seating_decay=np.ones(2048), pulses=pulses,
+        pulse_stride=pulses.shape[1], out_audio=reference, n_samples=2048,
+    ) == 0
     np.testing.assert_allclose(native, reference, rtol=1e-9, atol=1e-12)
 
 
 def test_additive_export_parameter_order():
-    source = (ENGINE_DIR / "native" / "principled_exports.cpp").read_text(
-        encoding="utf-8")
-    match = re.search(r"PBR_ABI int " + SYMBOL + r"\((.*?)\)", source, re.S)
-    assert match is not None
-    params = [part.split()[-1].lstrip("*") for part in match[1].split(",")]
-    assert params == [
+    assert [name for name, _ in abi.PbrPulseBankJob._fields_] == [
         "modes", "n_modes", "quad", "listener_real", "listener_imag",
         "listener_stride", "pickup", "events", "n_events", "seating_decay",
-        "sample_rate", "out_audio", "pulses", "pulse_stride", "n_samples",
+        "pulses", "pulse_stride", "out_audio", "n_samples",
     ]

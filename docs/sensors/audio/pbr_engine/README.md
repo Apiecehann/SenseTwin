@@ -76,7 +76,7 @@ flowchart TD
 | `extraction/` | Prefix-causal observation extraction, including granular scheduling. | [extraction](extraction/README.md) |
 | `render/` | Per-mechanism 48 kHz listener pressure at true microphone poses, radiation kernels, the approved automatic pairwise modal energy ledger, legacy source-domain accounting and native binding. | [render](render/README.md) |
 | `supplement.py` | Controlled WorldSonus neural fluid texture blended onto a physical track. | This page |
-| `native/` | The C ABI of the principled impact kernel, including its direct listener export, and the optional SDT voices. | This page |
+| `native/` | The native execution boundary: the generic synchronous job ABI, fixed-oneTBB dispatcher, transactional outputs and optional SDT session policy. Production libraries export only `sdt_pbr_run_jobs`. | This page |
 
 The formulas behind the physical models are recorded next to the code that owns them: [contact and modal formulas](core/physics.md), [physics models](physics/physics.md), [rendering physics](render/physics.md) and [extraction physics](extraction/physics.md).
 
@@ -116,28 +116,9 @@ A stable owner keeps cumulative radiated and loss energy across group switches a
 
 ## Listener and legacy-reference separation
 
-The stage-3 spatial contract evaluates microphone pressure directly from resolved source/radiation geometry at the true world pose of each omnidirectional microphone. Any active legacy impact listener uses `sdt_pbr_render_principled_impacts_quad_listener`: static microphones pass one fixed retargeted complex gain per mode with stride `0`, while moving microphones pass per-sample gain tracks with stride equal to the sample count. The export evaluates listener pressure directly at the 48 kHz audio rate; the legacy no-listener exports remain unchanged. No one-metre waveform is scaled, delayed or otherwise converted into microphone audio.
+The stage-3 spatial contract evaluates microphone pressure directly from resolved source/radiation geometry at the true world pose of each omnidirectional microphone. Python serially materializes fixed gains for static microphones and per-sample gain tracks for moving microphones on the caller thread, including every `ContextVar` and component-cache dependency, before submitting native listener jobs. The final generic `sdt_pbr_run_jobs` ABI carries these prepared values; TBB tasks do not evaluate Python listeners. The one-metre reference remains independent source-domain budget/regression metadata and is never converted into listener audio. Automatic pairwise rendering does not invoke that reference path.
 
-```mermaid
-flowchart LR
-    OBS["microphone specs · true poses · frame"] --> CHECK{"any moving microphone?"}
-    BANK["resolved modal surfaces"] --> STATIC["static retarget<br/>fixed gains · stride 0"]
-    CHECK -->|"no"| STATIC
-    BANK --> MOVING["moving retarget<br/>gain tracks · stride n"]
-    CHECK -->|"yes"| MOVING
-    STATIC --> EXPORT["native listener export<br/>direct pressure"]
-    MOVING --> EXPORT
-    EXPORT --> OUT["ordered listener pressure"]
-    LEGACY["legacy no-listener exports<br/>unchanged"] --> LEGACY_OUT["legacy scalar pressure"]
-    SOURCES["direct · compact · anchored statistical sources"] --> STATIC
-    SOURCES --> MOVING
-    REF["legacy/statistical one-metre render<br/>source-domain power and regression"] --> META["independent legacy budget metadata"]
-    OUT --> LIMIT["per-microphone energy/credit<br/>legacy/statistical paths only"]
-    META --> LIMIT
-    AUTO["automatic pairwise modal energy"] --> AUTO_OUT["microphone pressure<br/>pure readout"]
-```
-
-The one-metre path remains available to legacy/statistical callers and regression. It supplies independent source-domain radiated-power and budget metadata, not a coefficient or waveform from which listener audio is derived. Automatic pairwise rendering does not invoke that reference path. The existing native listener export, modal ledger and forced SI drive integration are implemented. The [verification status](regression.md#verification-status) distinguishes focused coverage, recorded regressions and real-render acceptance from the pending physical measurement. The [microphone observation contract](core/microphone.md), [listener evaluation contract](physics/listener.md) and [render contract](render/README.md) own the detailed boundaries.
+The [native execution architecture](#native-execution-architecture) owns dispatch and scheduling. The [microphone observation contract](core/microphone.md), [listener evaluation contract](physics/listener.md) and [render contract](render/README.md) own geometry, serial materialization and output behavior. Historical implementation and verification records remain separate from the [recorded refactor acceptance](regression.md#onetbb-refactor-recorded-acceptance).
 
 ## Contracts
 
@@ -182,7 +163,7 @@ Sustained-contact compilation requires complete Newton-derived measured preloads
 
 The spatial path is omnidirectional and free field. It adds no room reverb, occlusion or absorption and does not change the online sensor's causal `64`-bin Log-Mel algorithm or observation shape. `RobotSourceSlot` remains provenance-only and silent. Phase-free statistical sources keep their existing power-versus-coherence scheduling and require physical anchors; independent random-event processes add expected power, while tracks sharing one event remain coherent. Missing anchors are errors rather than implicit receiver placements.
 
-The later reviewed modal-inertia correction upgrades the exact-float32 legacy baseline to `golden_v10` and preserves v9 as the movement reference. The real desktop 562 Hz load-removal measurement remains pending by user decision. The direct listener export is implemented; its [verification status](regression.md#verification-status) distinguishes focused coverage, the recorded acoustic-engine regression and the pending physical measurement.
+The later reviewed modal-inertia correction upgrades the exact-float32 legacy baseline to `golden_v10` and preserves v9 as the movement reference. The real desktop 562 Hz load-removal measurement remains pending by user decision. The direct listener behavior remains part of the public contract and now uses the generic native ABI. [Recorded acceptance](regression.md#onetbb-refactor-recorded-acceptance) distinguishes final automated verification from the pending physical measurement.
 
 ## Automatic-contact production boundary
 
@@ -204,70 +185,59 @@ flowchart LR
     EV --> OBS
 ```
 
-Automatic mode supports rigid point/area auto mapping only; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Event-time poses are sampled snapshots, not continuous time-varying modes. Exact duplicate manual declarations win with a diagnostic and conflicts are errors. Telemetry holds and preloads are replaced. Each preload window is atomic: all active contacts must share complete consecutive control captures, and a gap or active-set change rejects the whole window. The [automatic contact model](physics/contact_groups.md#automatic-production-contact-model-approved-planned) is authoritative for production evidence. The approved [modal-ledger render boundary](render/README.md#automatic-pairwise-modal-energy-ledger) replaces shared pressure-budget accounting only for automatic pairwise audio; its native SI drive integration and streaming ledger are implemented, with verification recorded in [regression status](regression.md#verification-status). [Regression.md](regression.md) records existing acceptance gates and remaining physical-validation limits.
+Automatic mode supports rigid point/area auto mapping only; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Event-time poses are sampled snapshots, not continuous time-varying modes. Exact duplicate manual declarations win with a diagnostic and conflicts are errors. Telemetry holds and preloads are replaced. Each preload window is atomic: all active contacts must share complete consecutive control captures, and a gap or active-set change rejects the whole window. The [automatic contact model](physics/contact_groups.md#automatic-production-contact-model) is authoritative for production evidence. The approved [modal-ledger render boundary](render/README.md#automatic-pairwise-modal-energy-ledger) replaces shared pressure-budget accounting only for automatic pairwise audio; its native SI drive integration and streaming ledger are implemented, with verification recorded in [regression status](regression.md#verification-status). [Regression.md](regression.md) records existing acceptance gates and remaining physical-validation limits.
 
-## Native libraries
+## Native execution architecture
 
-The impact kernel is the only library an impulse render needs. Its C ABI has three unchanged impact exports: the legacy real-gain impact render, the legacy quadrature impact render, and `sdt_pbr_render_principled_impacts_quad_listener` for direct listener pressure. The listener export accepts fixed complex gains with stride `0` or per-sample gain tracks with stride equal to the sample count; it adds listener readout without changing either legacy export. The additive `sdt_pbr_render_principled_bank_from_pulses` export renders one bank from read-only precomputed contact pulses into caller-cleared audio; it accepts the same fixed/per-sample listener gains and never clears audio. The additive `sdt_pbr_render_principled_prepare_impact_pulses` export writes only compact force-pulse and derivative tables, so production preparation allocates no full-clip dummy audio, force or derivative buffers. Group rendering prepares one shared pulse table per observation, then makes one additive single-bank call per group in compiled-plan order. A renderer that also drives the liquid and friction voices opens `pbr_sdt`, which is built from the kernel sources plus the SDT voices, so Python binds every export it uses from one handle.
+The implemented production surface exposes one generic synchronous C ABI, `sdt_pbr_run_jobs(const PbrJob*, int, const PbrBatchOptions*, int32_t*)`; the 13 legacy exports are removed from both production `pbr_principled` and `pbr_sdt`. Instrumented and test-only entry points remain separately named and are not production exports. Job kinds cover impact, continuous/forced banks, direct listener readout, fluid and friction voices, and modal-energy/summary/checkpoint work. Public Python renderer signatures, returned audio/metadata and listener `ContextVar` semantics do not change.
 
-The additive forced-bank export `sdt_pbr_render_principled_bank_from_forcing` applies exact zero-order-hold modal dynamics to signed generalized acceleration tracks. Its energy companion measures independent signed port work and analytic radiation/loss integrals. The fixed-size `sdt_pbr_render_principled_modal_energy_forced_summary` export streams final and worst-case scalars; `sdt_pbr_render_principled_modal_energy_forced_summary_checkpoints` additionally returns cumulative signed work at sorted sample boundaries from the same pass. Forced impact preparation uses an absent seating track as the unit-seating sentinel rather than a clip-length all-ones buffer. These exports own no microphone state and publish outputs only after complete validation and rendering. The older direct-increment modal-energy export remains available with its original empirical recurrence and ABI.
+C++ is the sole dispatcher. Python keeps its existing orchestration and validation but serially materializes every gain or source value that depends on the active listener `ContextVar`, registered listener sources or a `ComponentRadiationCache` on the caller thread before native submission. Python thread pools are removed. Submitted job inputs are read-only for the synchronous call, and oneTBB tasks never enter Python or mutate Python context.
 
 ```mermaid
 flowchart TD
-    subgraph KERNEL["Impact kernel sources"]
-        EXPORTS[principled_exports.cpp<br/>C ABI] --> ORCH[principled_kernel.cpp<br/>plan requirements and order]
-        EXPORTS --> LEGACY_EXPORTS["legacy real-gain + quadrature + listener exports<br/>unchanged"]
-        EXPORTS --> ADDITIVE["single-bank additive export<br/>read-only pulses · caller-cleared audio"]
-        EXPORTS --> PULSE_ONLY["pulse-only preparation<br/>compact pulse + derivative tables"]
-        EXPORTS --> FORCED_AUDIO["forced-bank audio export<br/>exact ZOH modal dynamics"]
-        EXPORTS --> FORCED_ENERGY["scalar summary + checkpoints<br/>signed work · radiated · loss"]
-        FORCED_AUDIO --> ZOH[forced_bank.cpp<br/>per-mode state and readout]
-        FORCED_ENERGY --> SUMMARY[forced_summary.cpp<br/>streaming scalars + work checkpoints]
-        SUMMARY --> ZOH
-        ZOH --> PSD[forced_speed.hpp<br/>analytic speed integral]
-        PULSE_ONLY --> ORCH
-        ORCH --> PULSE[contact_pulse.cpp<br/>contact pulse and decimation]
-        ORCH --> BANK[modal_bank.cpp<br/>damped poles and radiation]
+    subgraph PY["Python boundary — caller thread"]
+        API["stable renderer API<br/>ordered float32 audio + metadata"]
+        CTX["listener and source ContextVars<br/>ComponentRadiationCache-sensitive gains"]
+        API --> CTX --> DESC["ordered PbrJob descriptors<br/>read-only native inputs"]
     end
-    subgraph VOICES["SDT voice sources"]
-        FLUID_API[sdt_fluid.cpp<br/>C ABI] --> VOICE[fluid_voice.cpp<br/>state and droplet schedule]
-        VOICE --> BANDS[fluid_bands.cpp<br/>stream, cup and droplet bands]
-        FRICTION_API[sdt_friction.cpp<br/>C ABI and LuGre pair]
-        SHARED[sdt_runtime.cpp<br/>sample-rate session and owners]
-        VOICE --> SHARED
-        FRICTION_API --> SHARED
+    DESC --> ABI["sdt_pbr_run_jobs<br/>synchronous batch boundary"]
+    subgraph CPP["C++ native execution"]
+        ABI --> VALIDATE["validate entire batch<br/>classify SDT policy"]
+        VALIDATE --> POLICY{"batch composition"}
+        POLICY -->|"SDT and non-SDT"| REJECT["reject mixed batch"]
+        POLICY -->|"pure SDT"| SERIAL["one SdtSession<br/>serial execution"]
+        POLICY -->|"non-SDT"| SCHED["fixed P = 8 scheduler<br/>compiled native configuration"]
+        SCHED --> WAVE["K = 8 mode blocks<br/>B = min(8, remaining blocks, scratch admission)"]
+        WAVE --> TASK["oneTBB native tasks<br/>independent mode blocks"]
+        TASK --> PARTIAL["double block partials"]
+        PARTIAL --> MERGE["merge ascending block order"]
+        SERIAL --> RESULT["double result buffers"]
+        MERGE --> RESULT
     end
-    PRINCIPLED["pbr_principled<br/>always built, SDT-free"]
-    BRIDGE["pbr_sdt<br/>needs the external SDT sources"]
-    KERNEL --> PRINCIPLED
-    KERNEL --> BRIDGE
-    VOICES --> BRIDGE
-    COMMON["pbr_common.h · pbr_dsp.h"]
-    PRINCIPLED --> COMMON
-    BRIDGE --> COMMON
+    RESULT --> COMMIT{"all jobs valid and complete?"}
+    COMMIT -->|"no"| FAIL["commit nothing<br/>lowest descriptor index failure wins"]
+    COMMIT -->|"yes"| OUT["publish audio · energy · summary · checkpoints"]
+    OUT --> API
 ```
 
-| File group | Owns |
-|---|---|
-| `principled_exports.cpp` | The unchanged legacy/listener impact exports, additive pulse-only preparation and single-bank exports, forced-bank audio export and scalar energy exports; the only place the kernel is called from C. |
-| `principled_kernel.cpp` | The requirements a plan must satisfy, pulse-only preparation and the order in which pulses and banks render. |
-| `contact_pulse.cpp` | One impact event as a band-limited force pulse and its derivative. |
-| `modal_bank.cpp` | One body's damped poles driven by the event pulse trains; the pole state and the radiation gain are native complex values. |
-| `forced_bank.cpp`, `forced_energy.cpp`, `forced_summary.cpp` | Exact zero-order-hold forced state, signed port work, analytic radiated/nonradiative energy and streaming summaries with cumulative-work checkpoints. |
-| `forced_bank.h`, `forced_bank_internal.hpp`, `forced_mode.hpp`, `forced_speed.hpp` | Forced-bank validation and state contracts, per-mode transition data and the cancellation-resistant analytic speed integral. |
-| `modal_energy.cpp`, `modal_energy.h` | The older direct-increment modal-energy recurrence and its unchanged ABI. |
-| `sdt_fluid.cpp`, `sdt_friction.cpp` | The two SDT exports: argument requirements, the session and the clip buffer. |
-| `fluid_voice.cpp`, `fluid_bands.cpp` | The liquid voice's state, droplet schedule and spectral bands. |
-| `sdt_runtime.cpp` | The per-image SDT session and the RAII owners for the SDT heap types. |
-| `pbr_common.h`, `pbr_dsp.h` | Physical constants, requirement-list predicates and the filter primitives. |
+### Scheduling and memory contract
 
-The impact kernel, including the listener export, is SDT-free and keeps no state, so any thread may render with it. The SDT bridge cannot: SDT holds the sample rate and its generator state in process globals, so every SDT-backed entry point takes one session for the whole render. Concurrent bridge renders serialise within one loaded `pbr_sdt` DSO image; that mutex does not coordinate separately loaded images or direct SDT calls outside the bridge.
+- Fixed \(P=8\) is compiled into native configuration, not exposed as a Python or runtime tuning option.
+- Modes are partitioned into fixed \(K=8\) mode blocks; the final block contains the remaining modes. A wave admits \(B=\min(8,\text{remaining blocks},\text{scratch admission})\) blocks, so block width \(K\) and scheduler/wave width \(P\) are separate constants. The wave does not oversubscribe the fixed scheduler or admit work that cannot fit scratch.
+- Each block produces a double-precision partial. The native merge visits block indices in ascending order, making accumulation order independent of task completion order.
+- The default scratch cap is 256 MiB. If the cap prevents admission, execution uses the deterministic serial fallback with the same logical block order and output contract; scratch exhaustion is not a batch failure.
+- The call is synchronous and transactional: any job failure publishes no audio, energy, summary or checkpoint output. When several descriptors fail, the lowest descriptor index determines the reported failure.
+- Audio rendering and every energy, streaming-summary and cumulative-work-checkpoint path use this dispatcher. TBB parallelism never crosses into Python.
 
-`native/CMakeLists.txt` builds the kernel as `pbr_principled`, and with `PBR_BUILD_SDT_BRIDGE=ON` the bridge as `pbr_sdt`; both targets compile the kernel sources. `scripts/build_native.py` drives CMake on MSVC and gcc. The bridge links SDT sources that this repository does not ship, so `tests/sensors/pbr_engine/test_native_bridge_gate.py` builds it against the stub SDK in `tests/sensors/pbr_engine/sdt_stub/` and opens the result with the real renderer. The stub fixes the ABI the bridge expects: the gate proves that the bridge's translation units agree with each other and with Python, not that they match any particular SDT revision. The instrumented stub target additionally provides deterministic resonator stepping and test-only DSP/state queries. `test_sdt_friction_decay.py` uses it to verify one body-resonator DSP call per sample across loaded, separated and recontacted frames, free decay under zero contact force, continuous recontact state, prefix causality and repeat determinism. Its mutation gates reject missing and duplicated separation DSP calls. These are bridge-control-flow checks, not physical SDT parity; an independent real-SDT comparison runs only when `PBR_REAL_SDT_LIB` names an available bridge and otherwise skips.
+### SDT boundary
 
-### Native optimization boundary
+A pure-SDT batch runs serially under one `SdtSession` because SDT keeps sample-rate and generator state in process globals. A batch containing both SDT and non-SDT jobs is rejected before execution; callers split those workloads into separate batches. This replaces the previous per-export session model and its process-image mutex as the concurrency boundary.
 
-The final P5 change retains coefficient caching only for SVF filters whose cutoff, Q and sample rate are constant within a voice. Time-varying slosh, auxiliary-slosh and cup filters still recompute their coefficients per sample. The native build keeps the scalar path with MSVC `/fp:strict` and GCC `-ffp-contract=off`; it uses neither fast-math nor `-march=native`, and retains no AVX2 runtime dispatch. Contact-buffer reserve/scratch reuse, static-listener modal-gain hoisting and AVX2 experiments did not meet the performance gate or regressed, so those changes were reverted or removed. The measured constant-filter gains and bitwise cached/uncached comparison are recorded in [regression.md](regression.md#final-native-optimization-results-2026-12-11).
+### Numerical and build contract
+
+Double precision is the numerical policy: equivalent serial and scheduled results must agree within analytic/reference tolerances and satisfy physical invariants, rather than match bitwise. Existing golden buffers remain unchanged. The native scalar floating-point controls remain MSVC `/fp:strict` and GCC `-ffp-contract=off`; fast-math and `-march=native` remain excluded.
+
+The default build requires auto-discovered oneTBB in addition to CMake 3.20+ and a C++17 compiler. `scripts/build_native.py` drives CMake for `pbr_principled` and the optional `pbr_sdt` bridge and verifies that production libraries export exactly `sdt_pbr_run_jobs`. `scripts/render_sonic_bench_pbr.py` builds through CMake rather than direct compiler invocation. The SDT bridge remains optional and requires externally supplied SDT sources. [Installation](../../../installation.md#native-acoustic-libraries) records the build boundary, and [recorded regression acceptance](regression.md#onetbb-refactor-recorded-acceptance) records the gates and evidence.
 
 ## Compatibility facades
 

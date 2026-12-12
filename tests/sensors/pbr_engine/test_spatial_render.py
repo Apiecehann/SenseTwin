@@ -25,6 +25,7 @@ from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.render.listener import (
     active_listener, build_listener_track, propagate_compact,
 )
+from sensetwin.sensors.audio.pbr_engine.render.native_batch import NativeBatch
 from sensetwin.sensors.audio.pbr_engine.render.pressure_budget import (
     PressureBudgetMixin,
 )
@@ -61,16 +62,16 @@ class _Native(ReferenceSymbol):
         self.strides = []
         self.legacy_calls = 0
 
-    def sdt_pbr_render_principled_impacts_quad(self, *args):
+    def _reference_impacts_quad(self, *args):
         self.legacy_calls += 1
-        return super().sdt_pbr_render_principled_impacts_quad(*args)
+        return super()._reference_impacts_quad(*args)
 
-    def sdt_pbr_render_principled_impacts_quad_listener(
+    def _reference_impacts_quad_listener(
             self, modes_a, na, quad_a, lr_a, li_a, listener_stride, pickup_a,
             modes_b, nb, quad_b, lr_b, li_b, pickup_b, events, ne, seating,
             sr, audio, force, df, pulses, derivatives, stride, n):
         self.strides.append(listener_stride)
-        return super().sdt_pbr_render_principled_impacts_quad_listener(
+        return super()._reference_impacts_quad_listener(
             modes_a, na, quad_a, lr_a, li_a, listener_stride, pickup_a,
             modes_b, nb, quad_b, lr_b, li_b, pickup_b, events, ne, seating,
             sr, audio, force, df, pulses, derivatives, stride, n)
@@ -106,10 +107,11 @@ def test_modal_impacts_read_static_and_moving_listener_gain_tracks():
     assert not np.allclose(static, moving)
 
 
-def test_native_listener_export_is_used_only_for_an_active_listener():
+def test_native_listener_readout_is_used_only_for_an_active_listener():
     renderer = make_renderer()
     native = _Native()
     renderer.sdt_so = native
+    renderer.native_batch = NativeBatch(native)
     wood = resolve_si_material("hardwood")
     geometry = BodyGeometrySpec("hardwood", "solid_block", 0.1,
                                 (0.05, 0.05, 0.05))

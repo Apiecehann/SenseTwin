@@ -114,7 +114,7 @@ class ReferenceSymbol:
     """Same C ABI, independently decimated with scipy and damped poles."""
 
     @staticmethod
-    def sdt_pbr_render_principled_prepare_impact_pulses(
+    def _reference_prepare_impact_pulses(
         events, ne, sr, pulses, derivatives, stride, n,
     ):
         assert events.shape == (ne, 6)
@@ -124,7 +124,7 @@ class ReferenceSymbol:
                          stride, n)
         return 0
 
-    def sdt_pbr_render_principled_impacts(
+    def _reference_impacts(
         self, modes_a, na, pickup_a, modes_b, nb, pickup_b, events, ne,
         seating, sr, audio, force, df, pulses, derivatives, stride, n,
     ):
@@ -141,7 +141,7 @@ class ReferenceSymbol:
                              stride, n, sr, envelope)
         return 0
 
-    def sdt_pbr_render_principled_impacts_quad(
+    def _reference_impacts_quad(
         self, modes_a, na, quad_a, pickup_a, modes_b, nb, quad_b, pickup_b,
         events, ne, seating, sr, audio, force, df, pulses, derivatives,
         stride, n,
@@ -164,7 +164,7 @@ class ReferenceSymbol:
                              stride, n, sr, envelope, gains)
         return 0
 
-    def sdt_pbr_render_principled_bank_from_pulses(
+    def _reference_bank_from_pulses(
         self, modes, count, quad, real, imag, listener_stride, pickup,
         events, ne, seating, sr, audio, pulses, stride, n,
     ):
@@ -182,7 +182,46 @@ class ReferenceSymbol:
                          listener_stride)
         return 0
 
-    def sdt_pbr_render_principled_impacts_quad_listener(
+    def _reference_bank_from_tracks(
+        self, modes, count, quad, real, imag, listener_stride, drive,
+        sr, audio, n,
+    ):
+        listener = _listener_arrays(real, imag, count, n, listener_stride)
+        gains = None if quad is None else np.ctypeslib.as_array(
+            quad, shape=(count,)).copy()
+        for j, (hz, rt, mass, gain) in enumerate(modes):
+            gamma = np.log(1000.0) / rt
+            pole = np.exp((-gamma + 2j * np.pi * hz) / sr)
+            state = lfilter([1.0], [1.0, -pole], drive[j])
+            q = gamma / (2.0 * np.pi * hz)
+            velocity = state.real - q * state.imag
+            accel = -2.0 * q * state.real - (1.0 - q * q) * state.imag
+            real_gain, imag_gain = _radiation_gain(
+                gain, gains, j, listener, n, listener_stride)
+            audio += real_gain * velocity + imag_gain * accel
+        return 0
+
+    def _reference_bank_from_forcing(
+        self, modes, count, quad, initial_q, initial_v, real, imag,
+        listener_stride, forcing, sr, audio, n,
+    ):
+        from test_native_forced import _reference
+
+        zeros = np.zeros(count)
+        listener = _listener_arrays(real, imag, count, n, listener_stride)
+        gains = None if quad is None else np.ctypeslib.as_array(
+            quad, shape=(count,)).copy()
+        expected, _ = _reference(
+            modes, gains, zeros, zeros, zeros, forcing, sr,
+            listener[0], listener[1], listener_stride)
+        audio += expected
+        return 0
+
+    @property
+    def sdt_pbr_run_jobs(self):
+        return ReferenceJobExport(self)
+
+    def _reference_impacts_quad_listener(
         self, modes_a, na, quad_a, lr_a, li_a, listener_stride, pickup_a,
         modes_b, nb, quad_b, lr_b, li_b, pickup_b, events, ne, seating, sr,
         audio, force, df, pulses, derivatives, stride, n,
@@ -208,8 +247,23 @@ class ReferenceSymbol:
         return 0
 
 
+class ReferenceJobExport:
+    """Callable ctypes-shaped export backed by the independent oracle."""
+
+    def __init__(self, symbol):
+        self.symbol = symbol
+
+    def __call__(self, jobs, count, options, statuses):
+        from batch_reference import run_reference_jobs
+
+        return run_reference_jobs(
+            self.symbol, jobs, count, options, statuses)
+
+
 def _listener_arrays(real, imag, count, n, listener_stride):
     """Copy optional listener pointers into independent reference arrays."""
     size = count if listener_stride == 0 else count * n
-    return tuple(None if ptr is None else np.ctypeslib.as_array(
+    if size == 0:
+        return None, None
+    return tuple(None if not ptr else np.ctypeslib.as_array(
         ptr, shape=(size,)).copy().reshape(-1) for ptr in (real, imag))

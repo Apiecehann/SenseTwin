@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import ast
 from concurrent.futures import ProcessPoolExecutor, as_completed
-import ctypes
 import html as html_mod
 import json
 import math
@@ -68,13 +67,7 @@ PILOT_26_SLOTS: set[str] = {
 }
 
 REQUIRED_SDT_OBJECTS = ("SDTCommon.o", "SDTLiquids.o", "SDTResonators.o", "SDTInteractors.o")
-REQUIRED_NATIVE_EXPORTS = (
-    "sdt_pbr_render_fluid_stir",
-    "sdt_pbr_render_lugre_friction",
-    "sdt_pbr_render_principled_impacts",
-    "sdt_pbr_render_principled_impacts_quad",
-    "sdt_pbr_render_principled_impacts_quad_listener",
-)
+REQUIRED_NATIVE_EXPORTS = ("sdt_pbr_run_jobs",)
 
 
 def verify_zero_cheating_invariants(engine_dir: Path | None = None) -> None:
@@ -149,16 +142,7 @@ def validate_release_manifest(slots: list[dict[str, Any]]) -> None:
 def build_sdt_pbr_so(os_bench_root: Path | None = None, repo_root: Path | None = None) -> Path:
     root = Path(repo_root) if repo_root is not None else V5_ROOT
     bench = Path(os_bench_root) if os_bench_root is not None else OS_BENCH
-    build_dir = root / "build"
-    build_dir.mkdir(parents=True, exist_ok=True)
-    so_path = build_dir / "libsdt_pbr_fluid.so"
-    tmp_so = build_dir / f"libsdt_pbr_fluid.{os.getpid()}.tmp.so"
-    native_dir = ENGINE_ROOT / "native"
-    # One combined library, so the directory is the source of truth: the Python
-    # renderer opens a single handle and binds exports from both CMake targets.
-    sources = sorted(native_dir.glob("*.cpp"))
-    if not sources:
-        raise FileNotFoundError(f"Missing native sources in {native_dir}")
+    build_dir = root / "build" / "native-sdt-release"
     sdt_repo = bench / "repos" / "SDT"
     sdt_objs_dir = bench / "build" / "sdt_objs"
     objs = sorted(sdt_objs_dir.glob("*.o"))
@@ -168,29 +152,17 @@ def build_sdt_pbr_so(os_bench_root: Path | None = None, repo_root: Path | None =
     missing = [name for name in REQUIRED_SDT_OBJECTS if name not in obj_names]
     if missing:
         raise FileNotFoundError(f"Incomplete SDT object directory {sdt_objs_dir}; missing required objects: {missing}")
-    inc = [
-        f"-I{sdt_repo / 'src'}",
-        f"-I{sdt_repo / '3rdparty/json-parser'}",
-        f"-I{sdt_repo / '3rdparty/json-builder'}",
-    ]
-    wrap_objs = []
-    for src in sources:
-        obj = build_dir / f"{src.stem}.o"
-        subprocess.run(["g++", "-O3", "-std=c++17", "-fPIC", *inc,
-                        "-c", str(src), "-o", str(obj)], check=True)
-        wrap_objs.append(str(obj))
-    link_cmd = ["g++", "-shared"]
-    if sys.platform.startswith("linux"):
-        link_cmd.append("-Wl,--no-undefined")
-    link_cmd.extend([*wrap_objs, *[str(o) for o in objs], "-lm", "-o", str(tmp_so)])
-    subprocess.run(link_cmd, check=True)
-    lib = ctypes.CDLL(str(tmp_so))
-    missing_syms = [sym for sym in REQUIRED_NATIVE_EXPORTS if not hasattr(lib, sym)]
-    if missing_syms:
-        tmp_so.unlink(missing_ok=True)
-        raise RuntimeError(f"Built {tmp_so} is missing required native exports: {missing_syms}")
-    tmp_so.replace(so_path)
-    print(f"[BUILD PASS] Built {so_path} ({so_path.stat().st_size} bytes, all {len(REQUIRED_NATIVE_EXPORTS)} exports verified)", flush=True)
+    includes = [sdt_repo / "src", sdt_repo / "3rdparty/json-parser",
+                sdt_repo / "3rdparty/json-builder"]
+    from scripts import build_native
+
+    build_native.main([
+        "--build-dir", str(build_dir), "--config", "Release", "--sdt",
+        "--sdt-include", ";".join(map(str, includes)),
+        "--sdt-objects", ";".join(map(str, objs)),
+    ])
+    so_path = build_native.library_path(build_dir, build_native.BRIDGE_TARGET)
+    build_native.verify(so_path, REQUIRED_NATIVE_EXPORTS)
     return so_path
 
 
