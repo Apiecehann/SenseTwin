@@ -252,12 +252,20 @@ def listener_gain(bank):
     return gains
 
 
-def listener_gain_track(bank, n: int):
+def listener_gain_track(bank, n: int, positions=None):
     """The active listener's complex modal gain at every audio sample."""
     listener, source = _listener_source(bank, "listener_gain_track")
+    positions = _gain_positions(listener, positions)
     gains = np.asarray(source.gain_track(
-        listener.positions, listener.receiver_at, SR), dtype=complex)
-    modes = len(bank.frequency_hz)
+        positions, listener.receiver_at, SR), dtype=complex)
+    return _checked_gains(gains, len(bank.frequency_hz), n)
+
+
+def _gain_positions(listener, positions):
+    return listener.positions if positions is None else positions
+
+
+def _checked_gains(gains, modes: int, n: int):
     if gains.shape == (modes * n,):
         gains = gains.reshape(modes, n)
     if gains.shape != (modes, n) or not np.all(np.isfinite(gains)):
