@@ -41,4 +41,11 @@ int render_principled_bank_from_pulses_impl(
     int n_events, const double *seating_decay, double sample_rate,
     double *audio, const double *pulses, int pulse_stride, int n_samples);
 
+// Render only the per-event Hunt-Crossley force and derivative tables. No
+// clip audio/force buffers, modal banks or seating envelope are accessed.
+int prepare_principled_impact_pulses_impl(
+    const double *events, int n_events, double sample_rate,
+    double *out_pulses, double *out_derivatives, int pulse_stride,
+    int n_samples);
+
 }  // namespace pbr

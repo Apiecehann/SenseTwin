@@ -113,6 +113,17 @@ def _listener_gain(listener, mode, n, stride):
 class ReferenceSymbol:
     """Same C ABI, independently decimated with scipy and damped poles."""
 
+    @staticmethod
+    def sdt_pbr_render_principled_prepare_impact_pulses(
+        events, ne, sr, pulses, derivatives, stride, n,
+    ):
+        assert events.shape == (ne, 6)
+        assert pulses.shape == derivatives.shape == (ne, stride)
+        force, df = np.zeros(n), np.zeros(n)
+        _pulse_reference(events, sr, force, df, pulses, derivatives,
+                         stride, n)
+        return 0
+
     def sdt_pbr_render_principled_impacts(
         self, modes_a, na, pickup_a, modes_b, nb, pickup_b, events, ne,
         seating, sr, audio, force, df, pulses, derivatives, stride, n,

@@ -83,7 +83,21 @@ def test_extern_c_entry_points_catch_exceptions():
     native = "\n".join(path.read_text(encoding="utf-8") for path in
                        sorted((ENGINE_DIR / "native").glob("*.cpp")))
     entry_points = re.findall(r"PBR_ABI int (sdt_pbr_render_\w+)\(", native)
-    assert len(entry_points) == 7
+    assert sorted(entry_points) == [
+        "sdt_pbr_render_fluid_stir",
+        "sdt_pbr_render_lugre_friction",
+        "sdt_pbr_render_principled_bank_from_forcing",
+        "sdt_pbr_render_principled_bank_from_pulses",
+        "sdt_pbr_render_principled_bank_from_tracks",
+        "sdt_pbr_render_principled_impacts",
+        "sdt_pbr_render_principled_impacts_quad",
+        "sdt_pbr_render_principled_impacts_quad_listener",
+        "sdt_pbr_render_principled_modal_energy",
+        "sdt_pbr_render_principled_modal_energy_forced",
+        "sdt_pbr_render_principled_modal_energy_forced_summary",
+        "sdt_pbr_render_principled_modal_energy_forced_summary_checkpoints",
+        "sdt_pbr_render_principled_prepare_impact_pulses",
+    ]
     assert native.count("catch (...)") >= len(entry_points)
 
 def _short_seating(plan):

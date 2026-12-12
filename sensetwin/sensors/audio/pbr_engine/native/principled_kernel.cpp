@@ -42,6 +42,7 @@ size_t event_offset(const Plan &plan, int e) {
 
 // Adds one event's pulse into the clip's contact-force channels.
 void mix_event(const Plan &plan, int e) {
+    if (plan.force == nullptr) return;
     const double *force = plan.event_force + event_offset(plan, e);
     const double *slope = plan.event_dforce_dt + event_offset(plan, e);
     const int first = plan.start[e];
@@ -159,30 +160,13 @@ bool prepare_pulse_starts(Plan &plan) {
     return true;
 }
 
-Plan bank_pulse_plan(
-    const double *modes, int n_modes, const double *quad,
-    const double *listener_real, const double *listener_imag,
-    int listener_stride, const double *pickup, const double *events,
-    int n_events, const double *seating_decay, double sample_rate,
-    double *audio, const double *pulses, int pulse_stride, int n_samples
-) {
+Plan make_pulse_plan(const double *events, int n_events, double sample_rate,
+                     const double *pulses, double *derivatives, int stride,
+                     int n_samples) {
     Plan plan;
-    plan.modes_a = modes;
-    plan.n_modes_a = n_modes;
-    plan.quad_a = quad;
-    plan.pickup_a = pickup;
-    plan.listener_real_a = listener_real;
-    plan.listener_imag_a = listener_imag;
-    plan.listener_stride = listener_stride;
-    plan.listener_readout = true;
-    plan.events = events;
-    plan.n_events = n_events;
-    plan.seating = seating_decay;
-    plan.sample_rate = sample_rate;
-    plan.audio = audio;
-    plan.pulses = pulses;
-    plan.stride = pulse_stride;
-    plan.n_samples = n_samples;
+    plan.events = events; plan.n_events = n_events;
+    plan.sample_rate = sample_rate; plan.event_dforce_dt = derivatives;
+    plan.pulses = pulses; plan.stride = stride; plan.n_samples = n_samples;
     return plan;
 }
 
@@ -207,7 +191,55 @@ int render_nonempty_bank_pulses(Plan &plan) {
     return bank_render_code(plan);
 }
 
+bool pulse_only_arguments_are_valid(const Plan &plan) {
+    return all_true({
+        plan.n_samples > 0, plan.n_events >= 0, plan.stride >= 0,
+        std::isfinite(plan.sample_rate), plan.sample_rate > 0.0,
+        plan.sample_rate <= 1.0e7,
+        present_or_unused(plan.events, plan.n_events),
+        present_or_unused(plan.event_force, plan.n_events),
+        present_or_unused(plan.event_dforce_dt, plan.n_events),
+        plan.n_events == 0 || plan.stride > fir_span,
+        event_table_is_addressable(plan.n_events, plan.stride),
+    });
+}
+
+int prepare_pulse_only(Plan &plan) {
+    if (!pulse_only_arguments_are_valid(plan)) return -1;
+    return prepare_pulse_starts(plan) ? 0 : -2;
+}
+
+int render_prepared_pulses(Plan &plan) {
+    const size_t cells = static_cast<size_t>(plan.n_events)
+        * static_cast<size_t>(plan.stride);
+    std::vector<double> pulses(cells), derivatives(cells);
+    Plan temporary = plan;
+    temporary.event_force = pulses.data();
+    temporary.event_dforce_dt = derivatives.data();
+    clear_event_buffers(temporary);
+    const int code = render_event_pulses(temporary);
+    if (code) return code;
+    if (!all_true({finite_array(pulses.data(), cells),
+                   finite_array(derivatives.data(), cells)})) return -2;
+    std::copy(pulses.begin(), pulses.end(), plan.event_force);
+    std::copy(derivatives.begin(), derivatives.end(), plan.event_dforce_dt);
+    return 0;
+}
+
 }  // namespace
+
+int prepare_principled_impact_pulses_impl(
+    const double *events, int n_events, double sample_rate,
+    double *out_pulses, double *out_derivatives, int pulse_stride,
+    int n_samples
+) {
+    Plan plan = make_pulse_plan(events, n_events, sample_rate, out_pulses,
+                                out_derivatives, pulse_stride, n_samples);
+    plan.event_force = out_pulses;
+    const int code = prepare_pulse_only(plan);
+    if (code != 0 || plan.n_events == 0) return code;
+    return render_prepared_pulses(plan);
+}
 
 int render_principled_impacts_impl(
     const double *modes_a, int n_modes_a, const double *quad_a,
@@ -216,37 +248,21 @@ int render_principled_impacts_impl(
     int n_events, const double *seating_decay, double sample_rate,
     double *out_audio, double *out_force, double *out_dforce_dt,
     double *event_force, double *event_dforce_dt, int pulse_stride,
-    int n_samples, const double *listener_real_a,
-    const double *listener_imag_a, const double *listener_real_b,
-    const double *listener_imag_b, int listener_stride, bool listener_readout
+    int n_samples, const double *real_a, const double *imag_a,
+    const double *real_b, const double *imag_b, int stride, bool readout
 ) {
-    Plan plan;
-    plan.modes_a = modes_a;
-    plan.n_modes_a = n_modes_a;
-    plan.quad_a = quad_a;
-    plan.pickup_a = ev_pickup_a;
-    plan.modes_b = modes_b;
-    plan.n_modes_b = n_modes_b;
-    plan.quad_b = quad_b;
+    Plan plan = make_pulse_plan(events, n_events, sample_rate, event_force,
+                                event_dforce_dt, pulse_stride, n_samples);
+    plan.event_force = event_force; plan.modes_a = modes_a;
+    plan.n_modes_a = n_modes_a; plan.quad_a = quad_a;
+    plan.pickup_a = ev_pickup_a; plan.modes_b = modes_b;
+    plan.n_modes_b = n_modes_b; plan.quad_b = quad_b;
     plan.pickup_b = ev_pickup_b;
-    plan.listener_real_a = listener_real_a;
-    plan.listener_imag_a = listener_imag_a;
-    plan.listener_real_b = listener_real_b;
-    plan.listener_imag_b = listener_imag_b;
-    plan.listener_stride = listener_stride;
-    plan.listener_readout = listener_readout;
-    plan.events = events;
-    plan.n_events = n_events;
-    plan.seating = seating_decay;
-    plan.sample_rate = sample_rate;
-    plan.audio = out_audio;
-    plan.force = out_force;
-    plan.dforce_dt = out_dforce_dt;
-    plan.event_force = event_force;
-    plan.event_dforce_dt = event_dforce_dt;
-    plan.pulses = event_force;
-    plan.stride = pulse_stride;
-    plan.n_samples = n_samples;
+    plan.listener_real_a = real_a; plan.listener_imag_a = imag_a;
+    plan.listener_real_b = real_b; plan.listener_imag_b = imag_b;
+    plan.listener_stride = stride; plan.listener_readout = readout;
+    plan.seating = seating_decay; plan.audio = out_audio;
+    plan.force = out_force; plan.dforce_dt = out_dforce_dt;
     if (!full_clip_arguments_are_valid(plan)) return -1;
     clear_clip_buffers(plan);
     if (n_events == 0) return 0;
@@ -260,10 +276,13 @@ int render_principled_bank_from_pulses_impl(
     int n_events, const double *seating_decay, double sample_rate,
     double *audio, const double *pulses, int pulse_stride, int n_samples
 ) {
-    Plan plan = bank_pulse_plan(
-        modes, n_modes, quad, listener_real, listener_imag, listener_stride,
-        pickup, events, n_events, seating_decay, sample_rate, audio, pulses,
-        pulse_stride, n_samples);
+    Plan plan = make_pulse_plan(events, n_events, sample_rate,
+                                pulses, nullptr, pulse_stride, n_samples);
+    plan.modes_a = modes; plan.n_modes_a = n_modes; plan.quad_a = quad;
+    plan.pickup_a = pickup; plan.listener_stride = listener_stride;
+    plan.listener_real_a = listener_real; plan.listener_imag_a = listener_imag;
+    plan.listener_readout = true; plan.seating = seating_decay;
+    plan.audio = audio;
     if (!clip_arguments_are_valid(plan)) return -1;
     if (n_events == 0) return 0;
     return render_nonempty_bank_pulses(plan);

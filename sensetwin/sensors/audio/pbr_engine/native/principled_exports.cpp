@@ -1,4 +1,6 @@
-// C ABI of the SDT-free principled impact kernel.
+// C ABI of the SDT-free principled impact kernel and modal energy ledger.
+#include "forced_bank.h"
+#include "modal_energy.h"
 #include "principled_kernel.h"
 
 PBR_ABI int sdt_pbr_render_principled_impacts(
@@ -75,6 +77,115 @@ PBR_ABI int sdt_pbr_render_principled_bank_from_tracks(
         return pbr::render_principled_bank_from_tracks_impl(
             modes, n_modes, quad, listener_real, listener_imag,
             listener_stride, drive_tracks, sample_rate, out_audio, n_samples
+        );
+    } catch (...) {
+        return -99;
+    }
+}
+
+PBR_ABI int sdt_pbr_render_principled_modal_energy(
+    const double *modes, int n_modes, const double *quad,
+    const double *radiation_resistance, const double *drive_tracks,
+    double sample_rate, double *out_energy, double *out_input_work,
+    double *out_radiated_energy, double *out_nonradiative_loss,
+    double *out_balance_residual, int n_samples
+) {
+    try {
+        return pbr::measure_principled_modal_energy_impl(
+            modes, n_modes, quad, radiation_resistance, drive_tracks,
+            sample_rate, out_energy, out_input_work, out_radiated_energy,
+            out_nonradiative_loss, out_balance_residual, n_samples
+        );
+    } catch (...) {
+        return -99;
+    }
+}
+
+PBR_ABI int sdt_pbr_render_principled_bank_from_forcing(
+    const double *modes, int n_modes, const double *quad,
+    const double *initial_q, const double *initial_v,
+    const double *listener_real, const double *listener_imag,
+    int listener_stride, const double *forcing_tracks, double sample_rate,
+    double *out_audio, int n_samples
+) {
+    try {
+        return pbr::render_principled_bank_from_forcing_impl(
+            modes, n_modes, quad, initial_q, initial_v,
+            listener_real, listener_imag, listener_stride, forcing_tracks,
+            sample_rate, out_audio, n_samples
+        );
+    } catch (...) {
+        return -99;
+    }
+}
+
+PBR_ABI int sdt_pbr_render_principled_modal_energy_forced(
+    const double *modes, int n_modes, const double *quad,
+    const double *initial_q, const double *initial_v,
+    const double *radiation_resistance, const double *forcing_tracks,
+    double sample_rate, double *out_energy, double *out_input_work,
+    double *out_radiated_energy, double *out_nonradiative_loss,
+    double *out_balance_residual, int n_samples
+) {
+    try {
+        return pbr::measure_principled_modal_energy_forced_impl(
+            modes, n_modes, quad, initial_q, initial_v,
+            radiation_resistance, forcing_tracks, sample_rate, out_energy,
+            out_input_work, out_radiated_energy, out_nonradiative_loss,
+            out_balance_residual, n_samples
+        );
+    } catch (...) {
+        return -99;
+    }
+}
+
+PBR_ABI int sdt_pbr_render_principled_modal_energy_forced_summary(
+    const double *modes, int n_modes, const double *quad,
+    const double *initial_q, const double *initial_v,
+    const double *radiation_resistance, const double *forcing_tracks,
+    const double *allowance_tracks, double sample_rate,
+    double *out_summary, int n_samples
+) {
+    try {
+        return pbr::measure_principled_modal_energy_forced_summary_impl(
+            modes, n_modes, quad, initial_q, initial_v,
+            radiation_resistance, forcing_tracks, allowance_tracks,
+            sample_rate, out_summary, n_samples
+        );
+    } catch (...) {
+        return -99;
+    }
+}
+
+PBR_ABI int sdt_pbr_render_principled_modal_energy_forced_summary_checkpoints(
+    const double *modes, int n_modes, const double *quad,
+    const double *initial_q, const double *initial_v,
+    const double *radiation_resistance, const double *forcing_tracks,
+    const double *allowance_tracks, double sample_rate,
+    double *out_summary, int n_samples, const int *checkpoints,
+    int n_checkpoints, double *out_checkpoint_work
+) {
+    try {
+        return pbr::measure_forced_summary_checkpoints_impl(
+            modes, n_modes, quad, initial_q, initial_v,
+            radiation_resistance, forcing_tracks, allowance_tracks,
+            sample_rate, out_summary, n_samples, checkpoints,
+            n_checkpoints, out_checkpoint_work
+        );
+    } catch (...) {
+        return -99;
+    }
+}
+
+PBR_ABI int sdt_pbr_render_principled_prepare_impact_pulses(
+    const double *events, int n_events, double sample_rate,
+    double *out_pulses, double *out_derivatives, int pulse_stride,
+    int n_samples
+) {
+    try {
+        return pbr::prepare_principled_impact_pulses_impl(
+            events, n_events, sample_rate, out_pulses, out_derivatives,
+            pulse_stride, n_samples
         );
     } catch (...) {
         return -99;

@@ -12,6 +12,10 @@ endif()
 # and the two SDT exports from that one handle.
 set(PBR_KERNEL_SOURCES
   continuous_bank.cpp
+  forced_bank.cpp
+  forced_energy.cpp
+  forced_summary.cpp
+  modal_energy.cpp
   principled_kernel.cpp
   contact_pulse.cpp
   modal_bank.cpp
