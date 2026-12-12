@@ -2,7 +2,7 @@
 
 The engine's audible output is pinned as reference PCM, not as a hash. A hash of the rendered buffer changes when numpy or BLAS changes floating-point association order, which made the previous SHA-256 canaries fail on unchanged physics. The current baseline is therefore a small set of rendered float32 buffers compared sample-for-sample, plus a same-process determinism check.
 
-Ordinary canaries must match `golden_v10` exactly and retain their existing strict peak-headroom gates. The authored `group_impact` path has a separate final representation contract: after all complete interval clips are summed, one pressure budget enforces `radiated ≤ input`, finite float32 samples and a final normalized PCM bound of `[-1, 1]`. That representation bound does not relax, clip or normalize ordinary canary output.
+Ordinary canaries must match `golden_v10` exactly and retain their existing strict peak-headroom gates. The legacy/statistical authored `group_impact` path has a separate final representation contract: after all complete interval clips are summed, one pressure budget enforces `radiated ≤ input`, finite float32 samples and a final normalized PCM bound of `[-1, 1]`. The implemented automatic pairwise modal ledger is a separate acceptance target; its final full-suite and real-render metrics are not yet recorded. That representation bound does not relax, clip or normalize ordinary canary output.
 
 Historical v8 → v9 telemetry correction: applying the rail telemetry pose to its radiating faces moved `guide` by `max_abs_diff = 0.147549` in the reviewed v8 → v9 record. The correction removes the unsupported sustained-contact path when measured preloads are missing, so the rail canary uses the two-body path. The former three `guide` failures against `golden_v8` are superseded by the corrected `golden_v9` baseline; they are not current failures or expected failures. The follow-up H3 correction replaces the reviewed v9 buffers in place and moves four canaries, as recorded below. Modal frequencies, mode counts, port maps, pickups and contact-law inputs remain in their local object coordinates; only the group-frame face position and normal move.
 
@@ -28,6 +28,7 @@ This subsection is the canonical listener verification status. Focused coverage,
 | Focused listener coverage | `tests/sensors/pbr_engine/test_native_listener.py` and `test_spatial_render.py` exercise the implemented static and moving listener paths. This is focused coverage, not by itself evidence that every suite passes. |
 | Complete acoustic-engine regression | The final post-review 2026-12-12 run of `tests/sensors/pbr_engine` reported **2255 passed, 5 skipped, 256 warnings** in 182.49 s; see [Final acoustic-engine regression](#final-acoustic-engine-regression-2026-12-12). The earlier **2094 passed, 4 skipped** checkpoint remains [historical](#historical-v10-verification-2026-12-11). |
 | Physical measurement | The real desktop 562 Hz load-removal measurement remains pending by user decision. Passing tests and GPU acquisition validation do not replace it. |
+| Automatic pairwise modal ledger | Native exact-ZOH forced drive, signed port work, streaming energy summaries, cumulative-work checkpoints and object-owned ledgers are implemented. Focused native, ledger, direct-overlap, collision-debit, window, cache, pulse-preparation and limiter tests cover the new contracts. Final full-suite and real-render acceptance metrics are pending; existing listener, golden and legacy automatic-contact records do not verify the new ledger. |
 
 ## Approved spatial-listener architecture
 
@@ -46,8 +47,10 @@ flowchart LR
     TRACKS --> EXPORT
     LEGACY["legacy no-listener exports<br/>unchanged"] --> LEGACY_OUT["legacy scalar pressure"]
     EXPORT --> OUT["render_spatial_48k<br/>n_mics × n_samples"]
-    OUT --> LIMIT["per-channel energy/credit<br/>same limiter"]
-    REF["independent 1m source-domain<br/>power budget + regression"] --> META["budget metadata"]
+    OUT --> LIMIT["legacy/statistical per-channel energy/credit<br/>same limiter"]
+    REF["legacy/statistical independent 1m source-domain<br/>power budget + regression"] --> META["legacy budget metadata"]
+    AUTO["automatic pairwise modal energy"] --> AUTO_OUT["microphone pressure<br/>pure readout"]
+    AUTO --> AUTO_META["modal_energy per object<br/>final acceptance metrics pending"]
 ```
 
 | Contract | Acceptance boundary |
@@ -58,16 +61,16 @@ flowchart LR
 | Direct modal evaluation | Resolved surfaces recompute complex Rayleigh gains at each microphone, per audio sample when moving. |
 | Direct/compact propagation | Source strength and source-to-microphone geometry directly determine \(1/r\) amplitude and \(r/c_0\) delay. |
 | Statistical sources | Power-versus-coherence scheduling is unchanged and every phase-free source has a required physical anchor. |
-| Native compatibility | Any active listener uses `sdt_pbr_render_principled_impacts_quad_listener`: fixed gains with stride `0` for static microphones and per-sample gain tracks with stride equal to the sample count for moving microphones. Legacy no-listener exports stay unchanged. |
-| Output and limiting | `render_spatial_48k` returns `(n_mics, n_samples)`; each channel is limited from its own energy and input credit with the same limiter. |
-| Reference isolation | The one-metre path supplies independent source-domain budget/regression metadata and is never converted into listener audio. |
+| Native compatibility | Any active legacy impact listener uses `sdt_pbr_render_principled_impacts_quad_listener`: fixed gains with stride `0` for static microphones and per-sample gain tracks with stride equal to the sample count for moving microphones. Legacy no-listener exports stay unchanged. |
+| Output and limiting | `render_spatial_48k` returns `(n_mics, n_samples)`; legacy/statistical channels are limited from their own energy and input credit with the same limiter. Automatic pairwise microphones are pure readout with no listener credit or shared pressure-budget gate. |
+| Reference isolation | On legacy/statistical paths, the one-metre reference supplies independent source-domain budget/regression metadata and is never converted into listener audio. Automatic pairwise audio performs no budget-only reference render. |
 | Model scope | Omnidirectional free-field listeners only; no room reverb, occlusion or absorption; `RobotSourceSlot` stays silent. |
 | Baseline | The spatial-listener work itself did not re-record the baseline; the subsequent reviewed physics corrections upgrade it to `golden_v10` with v9 preserved. |
 
 
 ## Automatic-contact implementation and acceptance
 
-The [automatic contact model](physics/contact_groups.md#automatic-production-contact-model-approved-planned) is implemented across WP1–WP5. The runtime path now records control-step solved contacts and separate end-state poses, saves a versioned pickle-free artifact, selects one world offline, maps and classifies contacts, applies authored/telemetry precedence, and renders through the existing group timeline. The authored sustained-contact path requires complete measured preloads: analytic statics and load redistribution are removed, and missing evidence rejects compilation or routes telemetry without sustained-contact evidence through the two-body path. The legacy solver-substep Newton trace remains available.
+The [automatic contact model](physics/contact_groups.md#automatic-production-contact-model-approved-planned) production-evidence path is implemented across WP1–WP5. The runtime path records control-step solved contacts and separate end-state poses, saves a versioned pickle-free artifact, selects one world offline, maps and classifies contacts, applies authored/telemetry precedence, and renders through the existing legacy group timeline. The automatic pairwise object-level modal energy ledger and its native forced SI drive are implemented as a separate renderer contract. Focused ledger tests cover object ownership, signed work, analytic radiation/loss, direct-impact overlap debits, collision checkpoints, bounded windows and caches, pulse-only preparation, microphone independence and the legacy limiter. Final full-suite and real-render acceptance metrics remain pending, and automatic impact-only end-to-end rendering still requires a clean acceptance run. The authored sustained-contact path requires complete measured preloads: analytic statics and load redistribution are removed, and missing evidence rejects compilation or routes telemetry without sustained-contact evidence through the two-body path. The legacy solver-substep Newton trace remains available.
 
 ```mermaid
 flowchart LR
@@ -75,12 +78,14 @@ flowchart LR
     RT --> IO["WP4b<br/>versioned artifact save/load"]
     IO --> AUTO["WP2/WP3<br/>mapping · lifecycle · atomic windows"]
     AUTO --> APPLY["WP4b<br/>observation application"]
-    APPLY --> RENDER["WP3/WP5<br/>automatic group render"]
-    RENDER --> E2E["CPU end-to-end acceptance<br/>finite PCM + pressure budget"]
-    RENDER --> GPU["GPU runtime acceptance<br/>real capture · artifact · measured support · PCM"]
+    APPLY --> RENDER["WP3/WP5<br/>legacy automatic group render"]
+    RENDER --> E2E["historical CPU end-to-end record<br/>finite PCM + legacy pressure budget"]
+    RENDER --> GPU["historical GPU runtime record<br/>real capture · artifact · measured support · PCM"]
+    APPLY --> LEDGER["automatic pairwise modal ledger<br/>implemented · final acceptance metrics pending"]
+    LEDGER --> OBJECT["modal_energy per object<br/>microphone pure readout"]
 ```
 
-| Contract | Implemented evidence |
+| Contract | Recorded evidence and status |
 |---|---|
 | Control-step acquisition | `newton_contact_snapshot.py` and its tests cover the device-resident latest-snapshot recorder, pre-step pose association, raw contact points, midpoint torque and control-end drain outside CUDA Graph. Samples remain instantaneous wrenches rather than control-duration impulses. |
 | Mapping and aggregation | `test_automatic_contact_mapping.py` covers member, external and ignored roles, canonical endpoint order, manifold aggregation and ambiguous mappings. |
@@ -92,8 +97,9 @@ flowchart LR
 | Diagnostics | Mapping, lifecycle, application, IO and group-auto tests expose rejected events, capture gaps, unsupported inputs, precedence decisions and equilibrium residuals. |
 | Unsupported scope | Automatic mapping accepts rigid point/area contacts only; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts fail explicitly. |
 | Artifact schema | `test_automatic_contact_io.py` and `test_automatic_contact_io_validation.py` cover schema version 2 writes, read-only version 1 compatibility, optional pair summaries, manifest semantics, numeric widths, pickle-free loading, finite values, quaternion norms, identity/world maps and sample ordering. |
-| End-to-end render | `test_automatic_contact_end_to_end.py` sends real WP1-shaped `ControlContactBatch` values through `AutomaticContactRuntime`, save/load, `apply_automatic_contacts` and `PBRPhysicalRenderer`. It includes an empty capture, `capture_sequence` jumps of 200 per control step, telemetry-hold replacement, populated event-time frames/preloads, an external-support side-load case, finite output and the pressure budget. |
-| GPU runtime acceptance | On RTX 5070, `SenseTwin-CubePlate-v0` ran five control steps with automatic contacts enabled, CUDA Graph capture active and `ovrtx`. Device capture sequences advanced `200, 400, 600, 800, 1000` despite zero Python hook calls during replay. Save/load and offline application produced one measured external support and one preload window; the group render emitted finite float32 PCM with no clipping and radiated energy below credited work. |
+| Legacy end-to-end render | The recorded `test_automatic_contact_end_to_end.py` coverage sends WP1-shaped `ControlContactBatch` values through `AutomaticContactRuntime`, save/load, `apply_automatic_contacts` and the legacy group renderer. It includes an empty capture, `capture_sequence` jumps of 200 per control step, telemetry-hold replacement, populated event-time frames/preloads, an external-support side-load case, finite output and the legacy pressure budget. It is not modal-ledger acceptance. |
+| Automatic pairwise modal ledger | Implemented: per-object vibration, radiated and nonradiative loss energy; signed bilateral port work; exact native ZOH dynamics; scalar summaries and cumulative-work checkpoints; stable ownership across group switches/recontacts; `modal_energy` metadata; per-owner direct self-energy with collision-cluster debits; microphone independence; explicit rejection of uncalibrated `friction_direct`; and all-measured impact-only automatic routing with explicit mixed-event rejection. Sustained group evidence keeps legacy mono/spatial group rendering. Focused coverage is recorded above; final full-suite and real-render acceptance metrics are pending. |
+| Historical GPU runtime acceptance | On RTX 5070, `SenseTwin-CubePlate-v0` ran five control steps with automatic contacts enabled, CUDA Graph capture active and `ovrtx`. Device capture sequences advanced `200, 400, 600, 800, 1000` despite zero Python hook calls during replay. Save/load and offline application produced one measured external support and one preload window; the group render emitted finite float32 PCM with no clipping and radiated energy below credited work. |
 | Regression isolation | Existing authored canaries and strict golden equality remain unchanged. No golden buffer, material prior, dependency pin or physics formula changes in WP1–WP5. |
 
 Historical WP5 full-suite result, before the reviewed v8 → v9 correction: `2347 passed, 7 failed, 6 skipped`. The first run exposed one WP4a sidecar bug: a minimal Bench environment without `cfg` raised instead of behaving as disabled. Collection and preview now use defensive configuration lookup, with direct regression tests. At that checkpoint the seven remaining failures were three known `guide` golden-drift failures against `golden_v8` with `max_abs_diff ≈ 0.00915186`, three policy-runner tests passing an unsupported `state_dim` argument, and one Kit-preflight test expecting a forbidden-module error that the current launcher did not raise. The four non-golden failures reproduced on pre-feature commit `9fae814`, and the guide failures reproduced on clean pre-WP5 commit `21d5efc`. Four skips required the external SDT fluid binary; two required `SENSETWIN_CAPTURE_AUDIT=1` for a real scene build. At that checkpoint `golden_v8`, `DEBT` and expected-failure markers were intentionally unchanged. The v8 → v9 review superseded the guide failures, and the later H3 review recorded `golden_v9` as the current baseline; the formal desktop 562 Hz load-removal measurement remains pending, and the CPU end-to-end test does not claim GPU runtime validation.
@@ -277,11 +283,11 @@ Implemented and automatically verified:
 
 - The full sequence “place A on B → offset it and strike its side → side-grip B and lift with A still on top → put down”, with two eccentric A-on-B contacts, two side grips, independent load/moment closure, per-grip friction reserve, B-modal movement checks and per-segment passivity bounds. Every actual segment is also checked against the independent free-free hardwood torsion frequencies calculated from the authored dimensions and wood moduli: A in all four segments and B in the three table-supported segments. Each requires a prominent Hann-FFT peak within 5% of the analytic frequency. Native-kernel parity separately uses independent Hunt–Crossley integration, damped complex-pole modal response and direct radiation.
 - Authored N-object `group_impact`; `assembly_impact` remains the single-object, no-direct-radiation special case.
-- Half-open hold intervals with boundary events routed to the new interval, complete-clip rendering for every interval group, samplewise old/new summing, and one final pressure budget.
+- Legacy/statistical half-open hold intervals with boundary events routed to the new interval, complete-clip rendering for every interval group, samplewise old/new summing, and one final pressure budget.
 - Per-event collision laws from both endpoint ports' materials, dimensions, `GroupObject` mass, curvature and static flag, with explicit unsupported-capability errors and no guessed shape.
 - Escaped group-id joins; pose-transformed port positions, normals and directions; coincident authored point/area contact positions with the record normal collinear with both face normals; immutable cached `port_rows`; rejection of duplicate `contact_ports` and self-references. Telemetry keeps its historical abstract port pairing through an explicit compatibility switch because it states no relative placement.
 - Optional all-or-none contact summaries, summary-free strikes energized by `DiscreteStrikeEvent`, and two endpoint identities on every group strike.
-- For authored `group_impact` output, source-reference `radiated ≤ input`, finite float32 pressure and a final normalized PCM representation bound of `[-1, 1]` after all interval clips are summed; silent banks suppress modal pressure only, never direct radiation. Ordinary canaries remain exactly pinned to their approved golden version and keep their existing strict headroom gates.
+- For legacy/statistical authored `group_impact` output, source-reference `radiated ≤ input`, finite float32 pressure and a final normalized PCM representation bound of `[-1, 1]` after all interval clips are summed; silent banks suppress modal pressure only, never direct radiation. The automatic pairwise ledger has separate object-energy acceptance with final full-suite and real-render metrics pending. Ordinary canaries remain exactly pinned to their approved golden version and keep their existing strict headroom gates.
 - A provenance-only `RobotSourceSlot` that records source/object/port/time provenance and produces no sound this round.
 - Static pre-resolution accepts complete Newton-derived measured pre-loads for horizontal force/moment balance, side-gripper friction and eccentric A-on-B support pre-load. Analytic statics and load redistribution are removed: missing evidence rejects sustained-contact compilation, and telemetry without sustained-contact evidence uses the two-body path. Only external-support reactions enter equilibrium diagnostics.
 

@@ -11,7 +11,7 @@ p_k[n]=\sum_m\left(\operatorname{Re}g_{m,k}[n]\,v_m[n]
 +\operatorname{Im}g_{m,k}[n]\,a_m[n]/\omega_m\right).
 \]
 
-For a moving microphone, \(g_{m,k}[n]\) is the complex Rayleigh projection recomputed from the resolved surface and the microphone pose at sample \(n\). A static microphone uses one fixed retargeted gain per mode. Both cases call `sdt_pbr_render_principled_impacts_quad_listener`: static gains use stride `0`, and moving gain tracks use stride equal to the sample count. The export directly produces listener pressure; the legacy no-listener impact exports remain unchanged.
+For a moving microphone, \(g_{m,k}[n]\) is the complex Rayleigh projection recomputed from the resolved surface and the microphone pose at sample \(n\). A static microphone uses one fixed retargeted gain per mode. Both cases call `sdt_pbr_render_principled_impacts_quad_listener`: static gains use stride `0`, and moving gain tracks use stride equal to the sample count. Prepared bilateral-friction banks use the existing continuous bank export; fixed component projections can be reused within the active span without changing that native gain-layout contract. The export directly produces listener pressure; the legacy no-listener impact exports remain unchanged.
 
 A direct or compact source is evaluated from its source strength and instantaneous source-to-microphone geometry:
 
@@ -20,7 +20,7 @@ p_k(t)=\frac{A(t-r_k/c_0)}{r_k},\qquad
 r_k(t)=\lVert\mathbf r_k(t)-\mathbf x_s(t)\rVert .
 \]
 
-The one-metre reference is an independent source-domain power-budget and regression quantity. It is never formed as an intermediate waveform and then scaled or delayed into \(p_k\). Spatial rendering carries listener audio alongside independent radiated-power/budget metadata. Final limiting uses each microphone channel's own energy and input credit, with source-to-microphone geometry correction where required, before the same gain, finite-check and PCM limiter are applied to every channel.
+On legacy/statistical paths, the one-metre reference is an independent source-domain power-budget and regression quantity. It is never formed as an intermediate waveform and then scaled or delayed into \(p_k\), and final limiting uses each microphone channel's own energy and input credit. Automatic pairwise audio instead uses the object-level modal energy ledger below. Its microphones are pure readout, with no listener credit, budget-only reference render or shared pressure-budget gate. Both paths retain finite-value checks and normalized PCM clipping as output representation limits.
 
 ## Modal pressure
 
@@ -49,7 +49,7 @@ p[n]=\sum_g\sum_m\left(\operatorname{Re}g_m^{g}\,v_m^{g}[n]
 +\operatorname{Im}g_m^{g}\,a_m^{g}[n]/\omega_m^{g}\right).
 \]
 
-Each group contributes one native kernel call: its assembled bank drives the first slot, an empty bank the second, and the pickups are the rows routed to that group. An event whose two ports are in one group drives the signed difference of the pair rows; an event split across two groups drives each side with its own sign. A group with no in-band mode has an empty modal sum. That silence suppresses only the group's modal pressure, not the event's direct radiation.
+Each prepared group contributes one additive single-bank native call reading the shared compact pulse and derivative tables; the legacy unprepared path retains its quadrature call. An event whose two ports are in one group drives the signed difference of the pair rows; an event split across two groups drives each side with its own sign. A group with no in-band mode has an empty modal sum. That silence suppresses only the group's modal pressure, not the event's direct radiation.
 
 The direct term is a property of the contact and its force history, not of the bank reading it, so it is evaluated once over the clip's events rather than once per group. It therefore remains present when every group bank is silent. Per-event collision inputs come from both endpoint ports' element materials and dimensions, `GroupObject` mass, curvature and static flag; an unsupported capability raises explicitly instead of inferring a contact shape.
 
@@ -63,20 +63,23 @@ flowchart LR
     OBS --> GROUP["legacy interval-group compilation"]
     OBS --> EVENT["legacy transient event path"]
     OBS --> PAIR["pairwise isolated impact and segment graphs"]
-    GROUP --> MODAL["complete-clip modal sum"]
-    PAIR --> MODAL
-    EVENT --> DIRECT["direct radiation once"]
-    MODAL --> BUDGET["one pressure budget"]
+    GROUP --> MODAL["legacy complete-clip modal sum"]
+    PAIR --> LEDGER["object/modal-group energy ledger"]
+    EVENT --> DIRECT["legacy direct radiation once"]
+    MODAL --> BUDGET["legacy pressure budget"]
     DIRECT --> BUDGET
+    LEDGER --> PRESSURE["pose-aware modal pressure"]
+    PRESSURE --> MIC["microphone pure readout"]
+    LEDGER --> META["modal_energy per owner"]
 ```
 
 Automatic mode supplies measured loads directly from instantaneous solved-wrench samples: there is no analytic statics fallback, no control-duration impulse reinterpretation and no redistribution of Newton wrenches. Internal member-member preloads set junction stiffness only; external-support reactions alone enter equilibrium residuals. Residuals diagnose mismatch without changing the drive. Rigid point/area contacts are the only automatic mapping; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Transient collisions never enter static pre-resolution. The [automatic contact model](../physics/contact_groups.md#automatic-production-contact-model-approved-planned) owns production rules.
 
-The CPU end-to-end acceptance test carries synthetic control-step captures through runtime save, artifact load, automatic application and the existing group renderer for both a member-member hold and an external-support side-load case. It checks finite float32 PCM and the final pressure budget. A separate [real GPU runtime acceptance run](../regression.md#gpu-automatic-contact-runtime-acceptance) validates acquisition through artifact save/load, measured-support/preload application and rendering on RTX 5070 with CUDA Graph capture active. The pending physical 562 Hz load-removal measurement is separate from both checks.
+The existing CPU end-to-end acceptance test carries synthetic control-step captures through runtime save, artifact load, automatic application and the legacy group renderer for both a member-member hold and an external-support side-load case. It checks finite float32 PCM and the legacy final pressure budget; it is not verification of the approved modal ledger. A separate [real GPU runtime acceptance run](../regression.md#gpu-automatic-contact-runtime-acceptance) validates acquisition through artifact save/load, measured-support/preload application and rendering on RTX 5070 with CUDA Graph capture active. The pending physical 562 Hz load-removal measurement is separate from both checks.
 
-## Interval boundaries and complete-clip summing
+## Legacy interval boundaries and complete-clip summing
 
-Hold start and end times partition the clip into half-open intervals. An event at a boundary belongs to the interval beginning there. Each interval group renders a complete clip; the renderer sums those complete buffers sample by sample, preserving the old group's decaying tail alongside the new group's excitation.
+Legacy hold start and end times partition the clip into half-open intervals. An event at a boundary belongs to the interval beginning there. Each interval group renders a complete clip; the renderer sums those complete buffers sample by sample, preserving the old group's decaying tail alongside the new group's excitation.
 
 ```mermaid
 flowchart LR
@@ -87,7 +90,7 @@ flowchart LR
     DIRECT --> BUDGET["one pressure budget<br/>radiated ≤ input · finite float32 · |PCM| ≤ 1"]
 ```
 
-Only after this sum does the shared public group/assembly/timeline finalizer run. Continuous friction work and discrete impact energy are each counted once in its credit. It forms credit from the assembled timeline, applies the full-space factor
+Only after this legacy sum does the shared public group/assembly/timeline finalizer run. Continuous friction work and discrete impact energy are each counted once in its credit. It forms credit from the assembled timeline, applies the full-space factor
 
 \[
 \mathrm{credit}_i=\frac{Z_0}{4\pi}P_i+
@@ -97,6 +100,42 @@ Only after this sum does the shared public group/assembly/timeline finalizer run
 \]
 
 converts the independent one-metre reference pressure samples to joules with \(4\pi\sum p_{1m}^2/(Z_0f_s)\), applies `GLOBAL_MIC_GAIN`, converts to float32, rejects non-finite values and clips absolute normalized PCM to one. Listener channels are calculated directly at their microphone poses and finalized from their own energy and input credit; no reference waveform or coefficient is converted into listener audio. The group switch transfers no modal state between intervals; complete-clip summing is what keeps the old tail audible.
+
+## Object-level modal energy ledger
+
+The automatic pairwise path accounts for energy at each independent radiating modal owner. For owner \(o\), signed port work changes modal vibration energy, while radiation resistance and physical damping remove energy:
+
+\[
+\frac{dE_{\mathrm{vib},o}}{dt}=P_{\mathrm{port},o}-P_{\mathrm{rad},o}-P_{\mathrm{loss},o},
+\qquad
+P_{\mathrm{rad},o}=\sum_m R_{\mathrm{rad},om}v_{om}^2.
+\]
+
+Cumulative radiated and loss energies are integrals of their respective powers. The two sides of a bilateral contact record opposite signed work, so the pair transfers work without creating a second allowance. Contacts sharing one compiled group share one owner ledger, and a shared bench has one ledger. Structural branches read that owner's vibration energy rather than opening additional work budgets. The `friction_direct` opt-in is rejected because it has no calibrated pressure-per-force coefficient or audited owner/work allocation. Impact direct radiation remains a separate existing physical model included in the event-cluster allowance; it does not make friction-direct energy supported.
+
+Automatic friction may decompose a shared frozen bank into per-source forced modal states \(u\), evaluate source-specific pose/readout gains, and sum the resulting pressures coherently. The energy audit still aggregates \(u\) by stable bank identity using the frozen radiation resistance and damping. If pose-dependent far-field resistance is introduced later, the ledger must model branch-specific resistance and cross-terms rather than silently reusing the frozen-resistance audit.
+
+At a group switch, the old bank retains its modal state and continues decaying, while the new bank starts with zero modal state. Cumulative radiated and loss energy are not transferred to a new graph or reset: they remain attached to the stable physical member identity across switches and recontacts. Render reports these quantities as `modal_energy` per object, keyed by its stable modal owner.
+
+The forced native bank uses the exact zero-order-hold transition for each modal displacement/velocity pair. For one step, with \(u=Q/m\),
+
+\[
+q_{n+1}=A_{00}q_n+A_{01}v_n+B_0u_n,\qquad
+v_{n+1}=A_{10}q_n+A_{11}v_n+B_1u_n,
+\]
+
+\[
+W_n=m u_n(q_{n+1}-q_n),\qquad
+E_{\mathrm{vib},n}=\tfrac12m(v_n^2+\omega^2q_n^2).
+\]
+
+Radiated and nonradiative increments are \(R_{\mathrm{rad}}\int v^2dt\) and \((2m\gamma-R_{\mathrm{rad}})\int v^2dt\). The speed integral is evaluated analytically from a positive semidefinite factor of the forced quadratic, avoiding cancellation in the raw displacement/velocity coefficients. A streaming summary keeps only modal state, cumulative scalars and worst-case diagnostics; sorted cumulative-work checkpoints attribute collision intervals without full-clip work arrays. Production audits cover nonzero forcing plus a tail bounded by two RT60 periods of the slowest mode. Propagation windows use a separate conservative \(D_{\max}/c_0\) margin and never shorten that modal tail.
+
+Forced impacts use an absent seating track as the unit-seating sentinel; an explicit track is accepted only when it is unit. This preserves the forced dynamics without allocating a clip-length all-ones seating buffer.
+
+Direct impact energy is debited per owner. Within an overlap cluster, waveforms belonging to one owner are summed coherently before their full-space energy is measured. Different owners keep separate self-energy debits; their cross-owner interference is retained in microphone pressure but is not assigned to either ledger. Collision clusters merge overlapping forcing and direct-event spans, then compare each owner's positive modal-work and direct-energy use with the shared event allowance. Signed work may decrease an owner's balance, but opposite owner signs do not cancel the cluster's allowance use.
+
+Microphone pressure remains the direct modal superposition at each true microphone pose. It does not feed back into the ledger, receive listener credit or invoke a budget-only one-metre reference render. Finite float32 conversion and PCM clipping are representation checks only. The [render contract](README.md#automatic-pairwise-modal-energy-ledger) owns the boundary, and the [physics contract](../physics/README.md#modal-group-energy-ownership) owns bank ownership and radiation resistance.
 
 ## Continuous bilateral friction
 
@@ -110,9 +149,23 @@ The traction is applied to both vector contact ports. Within one group the gener
 Q_{i,m}[n]=\sum_p B_{p,m}\,F_{i,p}[n].
 \]
 
-The frozen segment graph's eigenmodes carry the response through its boundary and edge coordinates. Measured traction is rotated from each sample's member frame into the graph's first-pose frame before projection onto the frozen modes. Explicit member pose tracks update radiation geometry without recompiling the graph or reducing traction to a radiation-only effect. Pressure uses the same complex velocity/acceleration readout as other modal sources. Same-source structural branches are coherent; independent pair sources add expected power. A local direct-texture branch uses the moving contact point and \(1/r\), retarded compact propagation, but draws from the same source-work allocation.
+The frozen segment graph's eigenmodes carry the response through its boundary and edge coordinates. Measured traction is rotated from each sample's member frame into the graph's first-pose frame before projection onto the frozen modes. Explicit member pose tracks update radiation geometry without recompiling the graph or reducing traction to a radiation-only effect. Pressure uses the same complex velocity/acceleration readout as other modal sources. Same-owner structural branches are coherent; independent owners combine pressure according to their source coherence. The automatic pairwise path explicitly rejects `friction_direct`; impact direct radiation remains under its separate existing event-cluster allowance.
 
-The source's credited work is \(\sum_n P_i[n]/f_s\), counted once across both bodies and all of its branches. Per-source listener geometry credit is summed before the shared finalizer; the bilateral response never creates a second energy allowance. When discrete impacts and continuous friction are both present, each impact's energy and each source's friction work are added once to the same final pressure budget.
+### Component radiation reuse
+
+For source \(i\), component \(c\) contributes its full coordinate Rayleigh projection \(G_{c,k}[n,f]\) through the assembled mode block \(R_{c,fm}\). For a static listener, the fixed-geometry readout applies a retained-window gate \(a_i[n]\), which is one inside the source's local active-plus-decay output window and zero outside it:
+
+\[
+g_{m,k}[n]=a_i[n]\sum_{c,f}R_{c,fm}\,G_{c,k}[n,f].
+\]
+
+Each `PreparedFrictionRender` owns a component cache keyed by immutable authored component identity, the exact frequency array and exact local receiver coordinates, with aperture object identity as the fallback. Cached projections are read-only and retained by strong references for that prepared render's lifetime; there is no global or cross-render cache. With a static listener and fixed components, \(G_{c,k}\) is computed once and its fixed modal readout is reused only where \(a_i[n]=1\). A mixed group caches its static components while moving components evaluate retarded `gain_track` over the same retained local window. A moving microphone keeps per-sample evaluation because every component's local receiver coordinates change; its window includes the output tail and at most \(D_{\max}/c_0\) earlier retarded pose history rather than full-clip geometry.
+
+The native continuous recurrence begins at the first active drive sample: all earlier drive samples and the initial oscillator state are zero, so skipping that prefix leaves the retained samples unchanged. Production reference, moving-listener and static-listener renders retain the RT60 decay tail; fixed static-listener readout is reused across that local output window. Explicit full-track diagnostic helpers retain the earlier active-span gate. Sliced per-sample gains use the sliced sample count as their stride, while fixed gains retain stride `0`.
+
+This fixed-geometry reuse changes neither the native stride contract nor the zero gains outside the active span. The cache stores radiation projections only, never forces, modal state, pressure or events. Silent component apertures return correctly shaped zero static and track projections. The [render contract](README.md#component-radiation-cache) owns the lifetime and channel boundary, and the [physics contract](../physics/README.md#component-radiation-caching) owns projection identity.
+
+On the legacy/statistical pressure-budget path, the source's credited work is \(\sum_n P_i[n]/f_s\), counted once across both bodies and all of its branches. Per-source listener geometry credit is summed before the shared finalizer; the bilateral response never creates a second energy allowance. Automatic pairwise sources instead update their modal owners' signed-work, vibration, radiated and loss ledger and create no listener credit or budget-only reference render.
 
 ## Rigid contact pulse
 

@@ -65,10 +65,10 @@ The observation may additionally carry independent `ContinuousFrictionSource` re
 flowchart LR
     SRC["continuous friction sources<br/>pair · ports · pose · traction · power"] --> OBS["CausalSceneObservation"]
     OBS --> PHYS["physics<br/>bilateral vector-port drive"]
-    OBS --> REN["render<br/>pose-aware radiation · per-source budget"]
+    OBS --> REN["render<br/>automatic pairwise modal ledger<br/>legacy/statistical pressure budget"]
 ```
 
-A stable `source_id` may span several recontact segments; each `(source_id, segment_id)` pair is unique. Tangential force acts on `member_b`/`port_b`, with the opposite reaction on `member_a`/`port_a`, matching the existing contact-record drive convention. Optional member pose tracks state their frame explicitly; automatic producers use group-frame acoustic member poses, while other callers may provide world poses. Core owns immutable track validation and prefix-causal zero-order-hold resampling. It does not classify contacts, join materials, compile graphs or choose material fallbacks. The legacy global continuous channels remain available for older observations; they are not a substitute for pair identity in automatic acoustic mode.
+A stable `source_id` may span several recontact segments; each `(source_id, segment_id)` pair is unique. Tangential force acts on `member_b`/`port_b`, with the opposite reaction on `member_a`/`port_a`, matching the existing contact-record drive convention. Optional member pose tracks state their frame explicitly; automatic producers use group-frame acoustic member poses, while other callers may provide world poses. Core owns immutable track validation and prefix-causal zero-order-hold resampling. The active render span retains the union of positive sampled power and nonzero sampled traction, so leading or terminal zero-power force remains visible to the renderer's funding audit instead of being trimmed away. Core does not classify contacts, join materials, compile graphs, choose material fallbacks or own energy accounting. The [render boundary](render/README.md#automatic-pairwise-modal-energy-ledger) assigns automatic pairwise work to object-level modal ledgers and treats microphones as pure readout; legacy/statistical pressure-budget behavior is unchanged. The legacy global continuous channels remain available for older observations; they are not a substitute for pair identity in automatic acoustic mode.
 
 ## Incoming and outgoing connections
 

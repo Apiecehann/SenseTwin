@@ -24,15 +24,47 @@ flowchart LR
     AUDIO -->|"pairwise continuous friction sources"| CORE
     AUDIO -->|"manifest world → group frame"| CORE
     CORE --> PHYS["Acoustic physics<br/>group geometry + bilateral vector traction"]
-    PHYS --> RENDER["Acoustic render<br/>pose-aware radiation · shared budget · finite · clip"]
+    PHYS --> RENDER["Acoustic render<br/>object/modal-group energy ledger"]
+    RENDER --> MIC["Microphones<br/>pure pressure readout"]
+    PHYS -->|"bilateral friction apertures + poses"| PREP["Prepared friction render<br/>component radiation cache boundary"]
+    PREP -->|"cached static projections · retarded moving tracks"| RENDER
+    LEGACY["Legacy/statistical sources<br/>unchanged pressure-budget path"] --> BUDGET["Independent source-domain budget"]
     AUDIO --> ENV["Environments<br/>observations + diagnostics"]
 ```
 
 The [automatic contact model](sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model-approved-planned) owns mapping, lifecycle, manual precedence, preload integrity, event-time poses and unsupported-scope rules. Its observation carries the artifact policy's rigid world-to-group frame: microphones, event positions and registered anchors remain world-space, while group objects, ports and apertures are group-space. The render entry creates a group-space event view once, and the listener boundary transforms microphone poses independently; source and anchor APIs then stay in group coordinates without a second transform. An absent frame is identity; the [core contract](sensors/audio/pbr_engine/core/README.md) owns the transform and the [contact-group contract](sensors/audio/pbr_engine/physics/contact_groups.md#coordinate-frames) owns its evaluation boundary. Sustained-contact groups require complete measured preload evidence; analytic statics and load redistribution are removed, while telemetry without sustained-contact evidence stays on the two-body path. Per-contact Coulomb diagnostics are independent of grounded equilibrium evaluation, and grounded groups mark residuals unevaluated rather than balanced.
 
-Schema v2 adds optional device-accumulated pair summaries for each canonical pair and control step. The offline automatic-contact producer classifies impacts and contact lifecycle, joins the measured pair to acoustic ports and materials, and suppresses jitter only when attribution to one sustained pair is unique. Artifacts without pair summaries, including schema v1, retain the legacy hold/preload path. Pairwise friction emits one source per `(source_id, segment_id)`: a stable `source_id` follows the pair across recontacts, while `segment_id` identifies a producer segment. Each segment freezes a vector-traction group graph and measured preload, applies equal-and-opposite force to both acoustic members, rotates measured traction into that graph's first-pose frame, and uses explicit member pose tracks to update radiation as the bodies move. Continuous friction work and discrete impact energy are each counted once in the shared final pressure budget. See [contact groups](sensors/audio/pbr_engine/physics/contact_groups.md#pairwise-continuous-friction) and [render physics](sensors/audio/pbr_engine/render/physics.md#continuous-bilateral-friction).
+Schema v2 adds optional device-accumulated pair summaries for each canonical pair and control step. The offline automatic-contact producer classifies impacts and contact lifecycle, joins the measured pair to acoustic ports and materials, and suppresses jitter only when attribution to one sustained pair is unique. Artifacts without pair summaries, including schema v1, retain the legacy hold/preload path. Pairwise friction emits one source per `(source_id, segment_id)`: a stable `source_id` follows the pair across recontacts, while `segment_id` identifies a producer segment. Each segment freezes a vector-traction group graph and measured preload, applies equal-and-opposite force to both acoustic members, rotates measured traction into that graph's first-pose frame, and uses explicit member pose tracks to update radiation as the bodies move. The approved automatic pairwise path instead assigns energy to independent radiating modal owners and evaluates microphones as pure readout. See [contact groups](sensors/audio/pbr_engine/physics/contact_groups.md#pairwise-continuous-friction), the [render boundary](sensors/audio/pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger) and [render physics](sensors/audio/pbr_engine/render/physics.md#object-level-modal-energy-ledger).
 
-The [physics](sensors/audio/pbr_engine/physics/README.md) and [render](sensors/audio/pbr_engine/render/README.md) contracts now specify the approved corrections: one free-field \(\rho_0\omega/(4\pi)\) gain, coherent far-field solid-angle radiation damping, exact loaded acceleration, coordinate/SI-unit modal inertia, an independent one-metre source-domain budget reference, and one full-space pressure-budget finalizer for every public group/assembly/timeline path. [Regression](sensors/audio/pbr_engine/regression.md) separates current contracts from pending code corrections and baseline work; the correction documentation does not itself claim new test results or a new golden version. The [GPU automatic-contact runtime acceptance](sensors/audio/pbr_engine/regression.md#gpu-automatic-contact-runtime-acceptance) now records a real RTX 5070 acquisition-to-render run. The real 562 Hz load-removal measurement remains pending.
+## Object-Level Modal Energy Ledger
+
+The approved automatic pairwise design owns vibration, radiated energy and physical loss per independent radiating `ModalBank` or compiled group. Multiple contacts on one group share that owner's ledger, and a shared bench has one ledger rather than one per contacting body. Bilateral contact records signed port work on each side; the pair transfers work without creating a shared pressure allowance. A group switch keeps the old bank decaying and starts the new bank at zero modal state, while cumulative radiated and loss energy remains attached to the stable physical member identity and is never reset by recontact.
+
+```mermaid
+flowchart LR
+    CONTACT["signed bilateral port work"] --> OWNER["stable physical member identity"]
+    OWNER --> OLD["old modal owner<br/>continues decay"]
+    OWNER --> NEW["new modal owner<br/>zero initial modal state"]
+    OLD --> VIB["vibration energy"]
+    NEW --> VIB
+    VIB --> RAD["radiated energy"]
+    VIB --> LOSS["physical modal loss"]
+    RAD --> META["modal_energy<br/>per object metadata"]
+    LOSS --> META
+    OWNER --> PRESSURE["modal radiation pressure"]
+    PRESSURE --> MIC["microphone channels<br/>pure readout · no credit"]
+    LEGACY["legacy/statistical pressure budget<br/>unchanged"] --> REF["budget-only reference"]
+```
+
+The [engine architecture](sensors/audio/pbr_engine/README.md#automatic-pairwise-and-legacy-accounting) owns the path split. The [physics contract](sensors/audio/pbr_engine/physics/README.md#modal-group-energy-ownership) owns radiation resistance and stable ownership; the [render contract](sensors/audio/pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger) owns accumulation, metadata and microphone independence. Native exact zero-order-hold forced drive, signed port-work checkpoints and streaming object-energy summaries are implemented. Focused verification is separate from the final full-suite and real-render acceptance metrics, which are not yet recorded here.
+
+The [physics](sensors/audio/pbr_engine/physics/README.md) and [render](sensors/audio/pbr_engine/render/README.md) contracts specify the shared radiation and legacy accounting corrections: one free-field \(\rho_0\omega/(4\pi)\) gain, coherent far-field solid-angle radiation damping, exact loaded acceleration, coordinate/SI-unit modal inertia, and the unchanged independent one-metre source-domain pressure budget for legacy/statistical public group/assembly/timeline paths. [Regression](sensors/audio/pbr_engine/regression.md) separates current contracts from pending code corrections and baseline work; the correction documentation does not itself claim new test results or a new golden version. The [GPU automatic-contact runtime acceptance](sensors/audio/pbr_engine/regression.md#gpu-automatic-contact-runtime-acceptance) now records a real RTX 5070 acquisition-to-render run. The real 562 Hz load-removal measurement remains pending.
+
+## Component-Level Radiation Reuse
+
+The approved bilateral-friction design gives each `PreparedFrictionRender` its own component radiation cache. A cached entry combines the immutable authored component identity, the exact frequency array and the exact local receiver coordinates; sources without component identity use aperture object identity. Entries hold strong references and read-only full coordinate Rayleigh projections, so assembled modes can still combine component coordinates coherently. The cache ends with its prepared render: there is no global or cross-render reuse.
+
+With a static listener and fixed components, each distinct projection is computed once and reused for matching listener evaluations within that source plan's lifetime. A mixed group reuses its static components while moving components retain retarded `gain_track` evaluation. A moving microphone keeps per-sample evaluation because its local receiver geometry changes. Fixed-geometry reuse is confined to the source's active span, with zero gains outside it; the moving-microphone path retains full-clip gain evaluation for its decay tail. The native stride contract is unchanged, and the cache stores no forces, modal state, pressure or events. The [listener contract](sensors/audio/pbr_engine/physics/listener.md#component-radiation-cache) and [render contract](sensors/audio/pbr_engine/render/README.md#component-radiation-cache) own the detailed boundaries.
 
 ## Approved Stage-3 Listener Architecture
 
@@ -48,10 +80,12 @@ flowchart LR
     STATIC["static microphones<br/>scalar fast path · old ABI"] --> RENDER
     MOVING["moving microphones<br/>new native listener export"] --> RENDER
     RENDER --> AUDIO["direct listener pressure<br/>per-channel limiting"]
-    REF["independent 1m source-domain<br/>power budget + regression"] --> META["budget metadata"]
+    REF["legacy/statistical 1m source-domain<br/>power budget + regression"] --> META["legacy budget metadata"]
+    AUTO["automatic pairwise<br/>object/modal-group energy"] --> LEDGER["modal_energy per owner"]
+    LEDGER --> MIC_ONLY["microphone pressure<br/>pure readout"]
 ```
 
-Resolved modal surfaces recompute complex Rayleigh gains directly at each microphone pose with absolute propagation phase. Direct and compact sources use source strength and source-to-microphone geometry for \(1/r\) amplitude and \(r/c_0\) delay. The one-metre reference is an independent budget/regression quantity, never a waveform intermediate; spatial rendering performs one extra reference render for top-level source-domain metadata while each channel reports its own listener energy and geometry-corrected credit. Phase-free statistical sources retain the power-versus-coherence scheduler, use stable shared-event identity for coherent branches, and require anchors.
+Resolved modal surfaces recompute complex Rayleigh gains directly at each microphone pose with absolute propagation phase. Direct and compact sources use source strength and source-to-microphone geometry for \(1/r\) amplitude and \(r/c_0\) delay. Legacy/statistical paths retain an independent one-metre budget/regression reference, never a waveform intermediate. Automatic pairwise audio instead accounts for vibration, radiation and loss per modal owner; its microphones are pure readout with no listener credit or shared pressure-budget gate. Phase-free statistical sources retain the power-versus-coherence scheduler, use stable shared-event identity for coherent branches, and require anchors.
 
 The [microphone contract](sensors/audio/pbr_engine/core/microphone.md) and [listener contract](sensors/audio/pbr_engine/physics/listener.md) own the detailed boundaries. The online Log-Mel algorithm is unchanged; the later reviewed modal-inertia correction upgrades the exact-float32 baseline to `golden_v10` with v9 preserved; the real desktop 562 Hz measurement remains pending by user decision; `RobotSourceSlot` remains silent. Microphones are omnidirectional, with no room reverb, occlusion or absorption.
 

@@ -24,8 +24,12 @@ flowchart LR
   L["legacy solver-substep trace"] --> LA["legacy newton_contact adapter<br/>measured-preload bridge"]
   OFF --> OBS
   LA --> OBS
-  OBS --> P["render_spatial_48k<br/>static scalar or moving native listener"]
-  P --> W["SonicBench renders and WorldSonus conditioning"]
+  OBS --> P["render_spatial_48k"]
+  P --> AUTO["automatic pairwise<br/>object/modal-group energy ledger"]
+  P --> OLD["legacy/statistical<br/>unchanged pressure budget"]
+  AUTO --> MIC["microphone pressure<br/>pure readout"]
+  OLD --> MIC
+  MIC --> W["SonicBench renders and WorldSonus conditioning"]
 ```
 
 ## Source ownership
@@ -44,7 +48,7 @@ flowchart LR
 
 **Offline listener data crosses the core observation.** `CausalSceneObservation` carries `MicrophoneSpec`, `MicrophonePose` and `MicrophoneFrame`. Specifications preserve stable microphone identity and order, poses supply time-stamped world geometry, and frames align every microphone channel to one sample interval. The [microphone contract](pbr_engine/core/microphone.md) owns these roles.
 
-**Spatial pressure is calculated at the microphone.** Resolved modal surfaces recompute their complex Rayleigh projection directly at each microphone pose. Direct and compact sources use source strength and source-to-microphone geometry for \(1/r\) amplitude and \(r/c_0\) delay. The one-metre reference is an independent source-domain budget/regression quantity, never a waveform intermediate. `render_spatial_48k` returns `(n_mics, n_samples)` in entry order.
+**Spatial pressure is calculated at the microphone.** Resolved modal surfaces recompute their complex Rayleigh projection directly at each microphone pose. Direct and compact sources use source strength and source-to-microphone geometry for \(1/r\) amplitude and \(r/c_0\) delay. Legacy/statistical paths retain an independent one-metre budget/regression reference, never a waveform intermediate. Automatic pairwise audio uses an object-level modal energy ledger and treats microphone pressure as pure readout. `render_spatial_48k` returns `(n_mics, n_samples)` in entry order.
 
 **Listener evaluation has static and moving paths.** Static microphones use the scalar fast path and existing native ABI. A moving microphone uses the new native listener export, which directly outputs listener pressure at the audio sample rate while the old ABI stays available. The [listener contract](pbr_engine/physics/listener.md) owns the split.
 
@@ -86,11 +90,13 @@ A new offline contact mechanism is a new extraction branch and, if it radiates d
 
 A new observation shape is an entry field for `n_mels` and `sample_rate`; the frame window is not yet an entry field and would need one before a study could state it.
 
-## Pairwise continuous friction (implemented)
+## Automatic pairwise modal energy ledger
 
 Automatic acoustic production combines sustained holds/preloads with an independent impact-and-friction lifecycle. The offline producer classifies device-accumulated pair summaries into first impact, micro-contact dropout and macro separation, joins each measured pair to acoustic ports and materials, generates strikes from closing speed and normal impulse, and preserves candidate-period friction work. It suppresses force-jitter events only when exactly one sustained pair is attributable; ambiguous matches are retained for diagnosis. The existing hold/preload producer remains responsible for group modes and measured-load evidence.
 
-Continuous friction crosses the core observation as independent pair-identified sources rather than additional scalar global channels. A stable `source_id` follows a pair across recontacts, `segment_id` identifies a producer segment, and one source is emitted per `(source_id, segment_id)`. Each source carries its two acoustic ports, measured power, tangential traction, slip, material identity and causal contact geometry. Physics freezes a vector-traction group graph per segment and applies equal-and-opposite traction to both sides' vector contact ports. Render rotates measured traction into that frozen graph's first-pose frame, while explicit member pose tracks update radiation geometry as the bodies move. Same-source structural branches remain coherent and independent sources sum by power. Missing ScrapeMaterials measurements use SI priors to set tangential stiffness and damping; measured tracks still drive the realization. Continuous friction work and discrete impact energy are each counted once in the shared final pressure budget.
+The approved automatic pairwise render path tracks vibration, radiated energy and physical loss for each independent radiating modal owner. Bilateral sides receive signed port work; contacts sharing a group share one ledger, and a shared bench owns one ledger. Switching groups preserves the old bank's decay and starts the new bank at zero modal state, while cumulative radiation and loss stay with stable physical member identity across switches and recontacts. Metadata reports `modal_energy` per object/modal owner. Microphones only read the resulting pressure: they receive no energy credit and do not gate the path through the legacy shared pressure budget. The uncalibrated `friction_direct` opt-in is rejected; default structural friction remains supported, while impact direct radiation keeps its separate existing event-cluster allowance.
+
+Native forced SI drive, object-owned streaming energy summaries and cumulative-work checkpoints are implemented. Without friction sources, only all-measured impact-only automatic observations route to the forced object ledger; sustained group evidence keeps legacy mono/spatial group rendering, and a mixture of measured and authored impact-only events is rejected explicitly. Final full-suite and real-render acceptance metrics are recorded separately from this implementation status. The [engine architecture](pbr_engine/README.md#automatic-pairwise-and-legacy-accounting), [physics ownership contract](pbr_engine/physics/README.md#modal-group-energy-ownership) and [render boundary](pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger) own the detailed design.
 
 Artifact schema v2 adds optional pair summaries while retaining read-only schema v1 compatibility. The independent automatic acoustic path requires measured summaries; an artifact without them, including a v1 artifact, continues to support the previous hold/preload behavior without inventing substep evidence.
 

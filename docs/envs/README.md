@@ -23,13 +23,16 @@ flowchart LR
     SIM["runtime bound-frame transforms"] --> AUDIO
     AUDIO --> OBS["CausalSceneObservation<br/>MicrophoneSpec · MicrophonePose · MicrophoneFrame"]
     OBS --> PBR["offline PBR<br/>render_spatial_48k"]
-    PBR --> OUT["listener pressure<br/>n_mics × n_samples"]
+    PBR --> AUTO["automatic pairwise<br/>object/modal-group energy ledger"]
+    PBR --> OLD["legacy/statistical<br/>pressure budget"]
+    AUTO --> OUT["microphone pressure<br/>pure readout · n_mics × n_samples"]
+    OLD --> OUT
     AUDIO --> REC["environment observations<br/>online Log-Mel + telemetry recording"]
 ```
 
-`render_spatial_48k` calculates listener audio directly at the microphone poses. Resolved modal surfaces recompute complex Rayleigh gains there; direct and compact sources use source-to-microphone \(1/r\) amplitude and \(r/c_0\) delay. The one-metre reference remains an independent source-domain budget/regression quantity and is never an intermediate waveform. Static microphones keep the scalar fast path; moving microphones use the new native listener export while the old ABI remains.
+`render_spatial_48k` calculates listener audio directly at the microphone poses. Resolved modal surfaces recompute complex Rayleigh gains there; direct and compact sources use source-to-microphone \(1/r\) amplitude and \(r/c_0\) delay. Legacy/statistical paths retain the independent one-metre budget/regression reference. Automatic pairwise audio instead records vibration, radiated energy and loss per modal owner, with microphones acting as pure readout rather than receiving credit or applying a shared pressure-budget gate. Static microphones keep the scalar fast path; moving microphones use the native listener export while the old ABI remains.
 
-Microphones are omnidirectional. This boundary adds no room reverb, occlusion or absorption and makes no online Log-Mel algorithm change. `RobotSourceSlot` remains silent. The [microphone contract](../sensors/audio/pbr_engine/core/microphone.md) and [listener contract](../sensors/audio/pbr_engine/physics/listener.md) own the acoustic details.
+Microphones are omnidirectional. This boundary adds no room reverb, occlusion or absorption and makes no online Log-Mel algorithm change. `RobotSourceSlot` remains silent. The implemented automatic pairwise ledger is documented in the [audio tier](../sensors/audio/README.md#automatic-pairwise-modal-energy-ledger) and [render contract](../sensors/audio/pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger); final full-suite and real-render acceptance metrics remain separate from implementation status. The [microphone contract](../sensors/audio/pbr_engine/core/microphone.md) and [listener contract](../sensors/audio/pbr_engine/physics/listener.md) own the acoustic details.
 
 Read [appearance.md](appearance.md) for the visual domain randomisation a scene can state, its per-episode scope, and when a draw rebuilds the renderer's scene.
 
@@ -51,8 +54,9 @@ flowchart LR
     SCENE["scene identities and support boundaries"] --> RT
     RT --> ART["episode artifact<br/>manifest + raw numeric evidence"]
     ART --> AUDIO["offline automatic-contact producer"]
-    AUDIO --> OBS["acoustic observation<br/>holds · supports · preloads · diagnostics"]
+    AUDIO --> OBS["acoustic observation<br/>holds · supports · preloads · pair sources · diagnostics"]
     OBS --> ENV["environment observations and recording"]
+    OBS --> PBR["offline automatic pairwise render<br/>modal energy ledger → microphone readout"]
     MAN["hardcoded glue · weld · bolt declarations"] --> AUDIO
 ```
 

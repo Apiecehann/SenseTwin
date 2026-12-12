@@ -14,6 +14,8 @@ flowchart LR
   B --> R[Re g · velocity + Im g · acceleration/omega<br/>listener or reference pressure]
   A --> W[far-field solid-angle mean of |g|²<br/>cross-component coherence retained]
   W --> D[R_rad = 4π·mean/Z0 → eta → RT60]
+  D --> BANK["ModalBank.radiation_resistance"]
+  BANK --> OWNER["stable modal-group owner<br/>vibration · radiated · loss"]
 ```
 
 ## One retargetable complex value per mode
@@ -26,6 +28,18 @@ p_m(t)=\operatorname{Re}(g_m)\,v_m(t)
 \]
 
 A real gain is the legacy velocity-only readout; it is not a special case in the kernel. A signed gain is valid: the sign belongs to the mode's radiation, not to the pickup. `ModalBank.gain_rad` and `quadrature_gain` are read-only real and imaginary views for old callers.
+
+## Radiation resistance and modal ownership
+
+`ModalBank.radiation_resistance` is the physical far-field resistance derived from the same coherent aperture integral as listener pressure:
+
+\[
+R_{\mathrm{rad},m}=\frac{4\pi}{Z_0}\overline{|g_m|^2}.
+\]
+
+The bar denotes the solid-angle mean over the directions the surface radiates into, with component gains summed before squaring. It is independent of microphone position and remains defined when no microphone is present. Structural loss remains separate; together they distinguish vibration, radiated energy and physical loss for the automatic pairwise modal ledger.
+
+The ledger owner is an independent radiating bank or compiled group, identified by stable physical member identity. Contacts sharing that group share one ledger, including a shared bench. Group changes do not reset cumulative radiated or loss energy. The [physics ownership contract](README.md#modal-group-energy-ownership) and [render accumulation contract](../render/README.md#automatic-pairwise-modal-energy-ledger) own those lifecycle rules. The native forced ledger is implemented; [render regression status](../regression.md#verification-status) records verification.
 
 ### Listener projection versus one-metre reference
 

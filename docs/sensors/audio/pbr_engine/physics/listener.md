@@ -2,7 +2,7 @@
 
 One-sentence responsibility: evaluate resolved acoustic sources at one or more true world poses through the direct native listener export while preserving the legacy no-listener exports.
 
-The direct listener export handles both static and moving microphones. Resolved surface gains are retargeted once for static microphones and passed as one complex gain per mode with stride `0`. Moving microphones pass per-sample gain tracks with stride equal to the sample count. In both cases `sdt_pbr_render_principled_impacts_quad_listener` consumes the compiled plans and directly returns listener pressure at the 48 kHz audio rate. The legacy no-listener impact exports are unchanged.
+The direct impact listener export handles both static and moving microphones. Resolved surface gains are retargeted once for static microphones and passed as one complex gain per mode with stride `0`. Moving microphones pass per-sample gain tracks with stride equal to the sample count. `sdt_pbr_render_principled_impacts_quad_listener` directly returns listener pressure at the 48 kHz audio rate. Prepared bilateral-friction banks use the existing continuous bank export and may reuse component projections through their prepared render's cache. The legacy no-listener impact exports and native ABI remain unchanged.
 
 ```mermaid
 flowchart TD
@@ -10,9 +10,20 @@ flowchart TD
     CHECK --> MOTION{"any moving microphone?"}
     MOTION -->|"no"| STATIC["static retarget<br/>one complex gain per mode · stride 0"]
     MOTION -->|"yes"| MOVING["moving retarget<br/>per-sample gain tracks · stride n"]
-    STATIC --> EXPORT["sdt_pbr_render_principled_impacts_quad_listener<br/>direct listener pressure"]
-    MOVING --> EXPORT
-    EXPORT --> FRAME["ordered microphone frame"]
+    STATIC --> PREP{"prepared friction?"}
+    PREP -->|"no"| IMPACT["sdt_pbr_render_principled_impacts_quad_listener<br/>direct listener pressure"]
+    PREP -->|"yes"| COMPONENTS{"all components fixed?"}
+    COMPONENTS -->|"yes"| FIXED["component cache<br/>fixed projection once"]
+    COMPONENTS -->|"no"| MIXED["cache static components<br/>retarded moving geometry per sample"]
+    FIXED --> SPAN["active-span fixed readout<br/>zero gains outside"]
+    MOVING --> MOVING_PREP{"prepared friction?"}
+    MOVING_PREP -->|"no"| IMPACT
+    MOVING_PREP -->|"yes"| TRACK["per-sample component evaluation"]
+    SPAN --> BANK["continuous bank export<br/>existing gain-track ABI"]
+    MIXED --> BANK
+    TRACK --> BANK
+    IMPACT --> FRAME["ordered microphone frame"]
+    BANK --> FRAME
     LEGACY["legacy no-listener exports<br/>unchanged"] --> LEGACY_OUT["legacy scalar pressure"]
     BANKS["resolved modal surfaces"] --> STATIC
     BANKS --> MOVING
@@ -26,21 +37,35 @@ flowchart TD
 
 `build_listener_track` receives the observation's optional world-to-group frame. It transforms each world microphone position as a point and left-composes its orientation as `q_group = q_frame * q_world`; interpolation and subsonic validation then operate in group coordinates. Before channel dispatch, the render entry creates an observation view whose world event positions are group points. Compact-source and registered-anchor APIs remain group-space and are not transformed again. Group apertures and ports are already group-space. Omni direction leaves audio unchanged, but the orientation contract remains consistent. Absent or identity frames preserve the previous bitwise path.
 
+## Component radiation cache
+
+Each `PreparedFrictionRender` owns one `ComponentRadiationCache` for its lifetime. Component identity comes from the original immutable `ElementSpec` when the assembled radiation source provides it; otherwise aperture object identity is the fallback. Together with the exact frequency array and exact local receiver coordinates, that identity selects a read-only full coordinate Rayleigh projection. Strong references keep identity and aperture objects alive while entries can still be used. The cache is neither global nor shared between renders, and it stores no forces, modal state, pressure or events. The [physics cache contract](README.md#component-radiation-caching) owns the identity and projection boundary.
+
+| Listener and component geometry | Projection evaluation | Listener readout |
+|---|---|---|
+| Static listener, all components fixed | Compute each distinct component projection once and reuse it. | Reuse the fixed gain across the retained active-plus-RT60 output window. |
+| Static listener, mixed fixed and moving components | Cache fixed components; evaluate moving components through retarded `gain_track`. | Per-sample assembly of cached and retarded component gains across the retained local window. |
+| Moving microphone | Keep per-sample evaluation at the changing local receiver coordinates. | Local gain track covering the output tail and at most \(D_{\max}/c_0\) earlier retarded history, with absolute-time receiver callbacks. |
+
+The static-listener fixed and mixed-component cases apply the retained-window gate on the Python side. Native stride `0` keeps its existing whole-buffer meaning; no native stride or global gain-layout change is introduced. A silent in-plane aperture returns correctly shaped zero static and track projections, preserving its coordinates in the assembled sum.
+
 ## Static listener evaluation
 
 Static evaluation retargets each resolved surface once to the microphone's fixed true pose and passes one complex gain per mode with stride `0`. The projection uses absolute propagation phase \(e^{-jkR}/R\), not the one-metre reference factor \(e^{-jk(R-1)}/R\). The native listener export produces one pressure channel from that fixed geometry. Radiation damping remains the far-field solid-angle quantity derived from the resolved surfaces. The legacy no-listener exports remain available unchanged for callers that do not activate a listener.
 
 ## Moving listener path
 
-The same native listener export accepts per-sample complex gain tracks with stride equal to the sample count. For each audio sample, each resolved modal surface is retargeted to that sample's microphone pose with absolute propagation phase, producing a complex gain whose real and imaginary parts drive the existing velocity and acceleration/omega channels. Surface motion and microphone motion therefore enter through the same retarded geometry. No one-metre pressure waveform is formed or converted on this path.
+The same native listener export accepts per-sample complex gain tracks with stride equal to the sample count. For each audio sample, each resolved modal surface is retargeted to that sample's microphone pose with absolute propagation phase, producing a complex gain whose real and imaginary parts drive the existing velocity and acceleration/omega channels. Surface motion and microphone motion therefore enter through the same retarded geometry. Local render windows retain absolute sample time and route retarded receiver callbacks through the parent microphone context, so samples before the window still use true microphone history. The geometry prefix is bounded by the conservative \(D_{\max}/c_0\) source/receiver margin; unknown geometry falls back to the full clip. No one-metre pressure waveform is formed or converted on this path.
 
-A body source requests only the frequency-aligned diagonal of each aperture projection, because each body mode uses the gain at its own modal frequency. The diagonal evaluator sums each mode directly over bounded node blocks and retains only the resulting frequency-by-sample output, rather than materializing every frequency/coordinate cross term. Prepared surface nodes, weights and mode values are read-only and belong to that body source's lifetime. Boundary and coordinate wrappers compose their diagonals, while grouped apertures scatter them into their declared coordinates. Mixed-coordinate frame transforms and posed apertures retain the complete projection and take its diagonal in the first implementation. Assembly sources keep their complete coordinate projection because assembled modes coherently mix component coordinates.
+A body source requests only the frequency-aligned diagonal of each aperture projection, because each body mode uses the gain at its own modal frequency. The diagonal evaluator sums each mode directly over bounded node blocks and retains only the resulting frequency-by-sample output, rather than materializing every frequency/coordinate cross term. Prepared surface nodes, weights and mode values are read-only and belong to that body source's lifetime. Boundary and coordinate wrappers compose their diagonals, while grouped apertures scatter them into their declared coordinates. Mixed-coordinate frame transforms and posed apertures retain the complete projection and take its diagonal in the first implementation. Assembly sources keep their complete coordinate projection because assembled modes coherently mix component coordinates; prepared friction renders may reuse that full projection for fixed local receiver geometry without reducing it to a diagonal.
 
-Direct and compact sources are calculated directly from source strength and source-to-microphone geometry, using the instantaneous distance \(r\) for the \(1/r\) amplitude and \(r/c_0\) for propagation delay. The one-metre reference is a separate source-domain power-budget and regression quantity, not an intermediate listener signal.
+Direct and compact sources are calculated directly from source strength and source-to-microphone geometry, using the instantaneous distance \(r\) for the \(1/r\) amplitude and \(r/c_0\) for propagation delay. On legacy/statistical paths, the one-metre reference is a separate source-domain power-budget and regression quantity, not an intermediate listener signal. Automatic pairwise audio uses the object-level modal energy ledger instead.
 
 Both resolved modal surfaces and compact sources solve \(R=\lVert x_s(t-R/c_0)-x_r(t-R/c_0)\rVert\) through the shared physics-owned retarded-time helper. Source and receiver tracks use endpoint-clamped linear interpolation: a negative emission time samples the initial pose, while compact source strength outside the recorded interval is zero. A positive distance root is therefore valid even when \(R>c_0t\). Ordinary motion keeps the fixed-point arithmetic; if it does not converge, a trajectory-speed bracket and bisection fallback must still satisfy the residual tolerance. Invalid or non-converging geometry raises `RetardedTimeError` instead of silently returning an approximation. Static evaluation retains its direct-distance path. The helper preserves each caller's existing zero-distance policy.
 
-The spatial architecture carries listener audio alongside independent source-domain radiated-power and budget metadata. Activating microphones adds one no-listener reference render for the top-level source-domain budget; each channel reports its own listener energy and geometry-corrected credit. The one-metre path remains available to legacy callers and regression, but it does not produce a coefficient or waveform from which microphone audio is derived.
+The legacy/statistical spatial architecture carries listener audio alongside independent source-domain radiated-power and budget metadata. Activating microphones adds one no-listener reference render for that budget; each channel reports its own listener energy and geometry-corrected credit. The one-metre path remains available to legacy callers and regression, but it does not produce a coefficient or waveform from which microphone audio is derived.
+
+Automatic pairwise microphones are pure readout. They receive no listener credit and do not cause a budget-only reference render or a shared pressure-budget check. The [modal-ledger render contract](../render/README.md#automatic-pairwise-modal-energy-ledger) owns the implemented energy accumulation; this page owns only direct listener evaluation.
 
 ### Aperture-free source limitation
 

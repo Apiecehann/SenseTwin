@@ -1,14 +1,14 @@
 # Contact groups
 
-One-sentence responsibility: turn an authored N-object contact timeline into assembled groups, route events at half-open interval boundaries, and define the static pre-resolution and group-switch limits for listener pressure with independent one-metre source accounting.
+One-sentence responsibility: turn an authored N-object contact timeline into assembled groups, route events at half-open interval boundaries, and define the static pre-resolution and group-switch limits for legacy pressure accounting and the approved automatic pairwise modal energy ledger.
 
-`group_impact` handles any number of authored objects. Each connected component of sustained contacts becomes one assembly compiled by `compile_assembly`, so every bank contract still applies: silence is an answer, a negative eigenvalue is an error, and source-domain radiated power cannot exceed credited input. `assembly_impact` is the single-object, no-sustained-contact special case and has no direct radiation term. Sustained-contact groups require complete measured support-port loads; missing evidence rejects compilation. Analytic statics is removed, and telemetry without sustained-contact evidence stays on the two-body path. The formal desktop 562 Hz load-removal measurement remains pending.
+`group_impact` handles any number of authored objects. Each connected component of sustained contacts becomes one assembly compiled by `compile_assembly`, so every bank contract still applies: silence is an answer and a negative eigenvalue is an error. Legacy/statistical group renders keep source-domain radiated power within credited input; automatic pairwise renders use the approved object-level modal energy ledger instead. `assembly_impact` is the single-object, no-sustained-contact special case and has no direct radiation term. Sustained-contact groups require complete measured support-port loads; missing evidence rejects compilation. Analytic statics is removed, and telemetry without sustained-contact evidence stays on the two-body path. The formal desktop 562 Hz load-removal measurement remains pending.
 
 <a id="automatic-production-contact-model-approved-planned"></a>
 
-## Automatic production contact model (approved, implemented)
+## Automatic production contact model (approved; implemented ledger)
 
-This section is the authoritative contract for production automatic-contact mode. The implemented path combines the control-step recorder, audio runtime, portable artifact IO, offline producer and the existing group physics/render boundary. Automatic mode is a stricter producer, not a new renderer or a second statics solver. The authored group path, required measured-preload bridge and legacy solver-substep collector remain available.
+This section is the authoritative contract for production automatic-contact evidence. The implemented producer combines the control-step recorder, audio runtime, portable artifact IO and offline mapping. Automatic mode remains a stricter producer and not a second statics solver. Its approved pairwise renderer uses object-level modal energy accounting, while the authored group path, required measured-preload bridge and legacy solver-substep collector retain their existing contracts. The object ledger and native forced SI drive are implemented; [render regression status](../regression.md#verification-status) records verification.
 
 ```mermaid
 flowchart TD
@@ -33,7 +33,12 @@ flowchart TD
     HOLD --> RESOLVE
     SUP --> RESOLVE
     RESOLVE --> OBS
+    PAIR --> PAIRWISE["pair impacts + friction segments<br/>signed bilateral port work"]
+    PAIRWISE --> OBS
     OBS --> DIAG["mapping · lifecycle · coverage · residual diagnostics"]
+    OBS --> LEGACY["legacy/statistical render<br/>pressure budget unchanged"]
+    OBS --> AUTO["automatic pairwise render<br/>modal_energy per object"]
+    AUTO --> MIC["microphone pressure<br/>pure readout"]
 ```
 
 ### Evidence clock and identity
@@ -90,7 +95,7 @@ Group compilation uses measured loads directly. Internal member-member Newton pr
 
 Diagnostics report mapped and ignored shapes, unmapped or ambiguous contacts, unsupported mechanisms, candidate/sustained/released transitions, canonical-pair aggregation, manual duplicates and conflicts, telemetry replacement, missing captures, incomplete preload coverage and equilibrium residuals. A diagnostic explains a decision; it does not authorize a fallback.
 
-The authored path keeps its line and ring junction support. Those capabilities do not extend automatic mode; neither path has an analytic preload fallback. The automatic contact contract adds no dynamic robot reaction model, soft/VBD contact adaptation, interpolated event-pose stream or transient-to-static conversion. Pairwise friction's explicit sample-aligned member pose tracks and the separate microphone pose tracks remain available for pose-aware radiation. Automatic acquisition and application are validated with synthetic CPU coverage and a real RTX 5070 run through production wiring, CUDA Graph capture, artifact save/load, offline mapping, measured-support/preload application and group rendering. The [GPU runtime acceptance record](../regression.md#gpu-automatic-contact-runtime-acceptance) states the scope and results. The formal desktop 562 Hz load-removal measurement remains pending.
+The authored path keeps its line and ring junction support. Those capabilities do not extend automatic mode; neither path has an analytic preload fallback. The automatic contact contract adds no dynamic robot reaction model, soft/VBD contact adaptation, interpolated event-pose stream or transient-to-static conversion. Pairwise friction's explicit sample-aligned member pose tracks and the separate microphone pose tracks remain available for pose-aware radiation. Existing synthetic CPU coverage and a recorded real RTX 5070 run validate automatic acquisition and application through production wiring, CUDA Graph capture, artifact save/load, offline mapping, measured-support/preload application and legacy group rendering. Those historical records do not verify the implemented modal ledger; current ledger verification is recorded in [render regression status](../regression.md#verification-status). The [GPU runtime acceptance record](../regression.md#gpu-automatic-contact-runtime-acceptance) states the scope and results. The formal desktop 562 Hz load-removal measurement remains pending.
 
 ```mermaid
 flowchart LR
@@ -123,14 +128,17 @@ flowchart LR
     subgraph RUN["Compile and route"]
         BANK["compile_assembly<br/>state-keyed cache · immutable port_rows"]
         ROUTE["event → interval group + port or port pair"]
-        PLAN["group plan<br/>source-domain budget metadata"]
+        PLAN["legacy group plan<br/>source-domain budget metadata"]
         COMP --> BANK --> PLAN
         STRIKE --> ROUTE --> PLAN
     end
-    DIRECT["direct source data<br/>once per clip · independent of bank silence"] --> OUT
-    OUT["sum group contributions<br/>direct listener pressure + independent 1m budget metadata"]
+    DIRECT["legacy direct source data<br/>once per clip · independent of bank silence"] --> OUT
+    OUT["legacy sum<br/>listener pressure + independent 1m budget"]
     PLAN --> OUT
     OBS["microphone specs · true poses"] --> OUT
+    PAIR["automatic pair sources<br/>signed bilateral port work"] --> LEDGER["modal_energy per object<br/>native forced ledger"]
+    LEDGER --> AUTO_MIC["microphone pressure<br/>pure readout"]
+    OBS --> AUTO_MIC
 ```
 
 ## A group is one contact set, assembled whole
@@ -209,7 +217,7 @@ A strike whose two ports belong to different groups is the other case: each side
 
 Hold start and end times automatically partition the clip into half-open intervals. An event exactly on a boundary belongs to the interval beginning at that boundary. Routing therefore selects the group that owns the event's port in the new interval, without a duration threshold or a per-event classification guess.
 
-Every distinct interval group renders a complete clip buffer, including its decaying tail. Native execution makes one pulse-preparation call with two empty banks, producing the shared read-only force-pulse and derivative tables, followed by one additive single-bank call per group in compiled-plan order. The old group's complete clip and the new group's complete clip are added sample by sample; neither is truncated at the boundary. This makes a group switch audible as the old modes continuing while new excitation enters the new modes.
+Every distinct interval group renders a complete clip buffer, including its decaying tail. Native execution makes one pulse-only preparation call, producing shared read-only force-pulse and derivative tables without full-clip audio, force or derivative dummy buffers, followed by one additive single-bank call per group in compiled-plan order. The old group's complete clip and the new group's complete clip are added sample by sample; neither is truncated at the boundary. This makes a group switch audible as the old modes continuing while new excitation enters the new modes.
 
 ```mermaid
 flowchart LR
@@ -220,14 +228,16 @@ flowchart LR
     PREP --> NEW["new group bank<br/>complete clip + excitation"]
     OLD --> SUM["samplewise sum"]
     NEW --> SUM
-    SUM --> BUDGET["one pressure budget"]
+    SUM --> BUDGET["legacy one pressure budget"]
 ```
+
+The automatic pairwise ledger uses the same stable physical identity across a switch: the old bank continues decaying, the new bank starts at zero modal state, and cumulative radiated and loss energy is never reset. See the [render contract](../render/README.md#automatic-pairwise-modal-energy-ledger).
 
 ## Pairwise continuous friction
 
 Pairwise friction is a separate radiating source, not a `hold` record and not a static-friction modification of the measured preload. Its measured tangential work and slip come from substep pair summaries; the offline producer classifies impact, micro-dropout and macro separation before constructing the source. Candidate-period work is retained, while an absent interval contributes zero new excitation.
 
-A source names two acoustic members and ports. Both sides must exist in the acoustic graph; an external support alone cannot provide the second radiating body. A stable `source_id` follows the canonical pair across recontacts, and `segment_id` identifies each producer segment. Each sustained segment freezes its group graph and measured preload, then applies equal-and-opposite vector traction at the two ports. A contact that moves to another port or changes group state starts a new segment and therefore another source with a new `segment_id`. Render rotates measured traction into the frozen graph's first-pose frame while explicit member pose tracks update radiation geometry. The source's power is credited once across both responses and any local direct-texture branch.
+A source names two acoustic members and ports. Both sides must exist in the acoustic graph; an external support alone cannot provide the second radiating body. A stable `source_id` follows the canonical pair across recontacts, and `segment_id` identifies each producer segment. Each sustained segment freezes its group graph and measured preload, then applies equal-and-opposite vector traction at the two ports. A contact that moves to another port or changes group state starts a new segment and therefore another source with a new `segment_id`. Render rotates measured traction into the frozen graph's first-pose frame while explicit member pose tracks update radiation geometry. The two ports record signed work on their respective modal owners; neither a shared source-work budget nor listener credit is created. The automatic pairwise path rejects `friction_direct` because no calibrated pressure-per-force coefficient or audited owner/work allocation exists. Default structural friction remains supported; impact direct radiation stays under its separate existing event-cluster allowance.
 
 ```mermaid
 flowchart LR
@@ -237,11 +247,13 @@ flowchart LR
     PAIR --> MODES["group modes<br/>boundary and edge conduction"]
     SIDES --> MODES
     MODES --> RAD["pose-aware radiation"]
-    SRC --> BUD["one source-work budget"]
-    RAD --> BUD
+    SRC --> WORK["signed port work<br/>one ledger per modal owner"]
+    RAD --> LEDGER["vibration + radiated + loss<br/>modal_energy per object"]
+    WORK --> LEDGER
+    LEDGER --> MIC["microphone pressure<br/>pure readout · no credit"]
 ```
 
-Tangential drive requires real vector traction channels and the corresponding in-plane, lever-arm or boundary coordinates. A normal-only port rejects it. SI material priors and measured load/slip set finite tangential stiffness and damping; measured traction, load, slip and power tracks drive the realization. Sliding uses measured slip and a dissipative tangential coupling; it is not silently converted to a static no-slip junction. The independent impact/friction path requires measured pair summaries; artifacts without them retain the legacy hold/preload path. Ambiguous port mapping and unsupported graph capabilities are errors when that path is present.
+Tangential drive requires real vector traction channels and the corresponding in-plane, lever-arm or boundary coordinates. A normal-only port rejects it. SI material priors and measured load/slip set finite tangential stiffness and damping; measured traction, load, slip and power tracks drive the realization. Sliding uses measured slip and a dissipative tangential coupling; it is not silently converted to a static no-slip junction. The independent impact/friction path requires measured pair summaries; artifacts without them retain the legacy hold/preload path. Ambiguous port mapping and unsupported graph capabilities are errors when that path is present. The [modal-ledger render boundary](../render/README.md#automatic-pairwise-modal-energy-ledger) owns accumulation, group-switch continuity and microphone independence; its native forced SI drive and streaming ledger are implemented, with verification recorded in [render regression status](../regression.md#verification-status).
 
 ## Failure modes and limits
 
@@ -252,10 +264,10 @@ Tangential drive requires real vector traction channels and the corresponding in
 - Incomplete support-port coverage is rejected rather than synthesized analytically. Missing evidence is always an error for sustained-contact groups. Resultant force/moment residuals remain visible diagnostics and do not alter the measured loads; telemetry without sustained-contact evidence uses the two-body path.
 - A group with no audio-band mode is silent and legal, which is the empty-bank contract. That silence suppresses only the group's modal pressure; direct radiation from its events still renders. A group that was never built is an error.
 - A `measurement` record has no port identity, so a group rejects it. A summary-free strike is legal when both endpoint identities are present and its energy comes from `DiscreteStrikeEvent`.
-- Every public group/assembly/timeline path keeps the full-space `radiated ≤ input` budget as independent one-metre source-domain metadata. Continuous friction work and discrete impact energy are each counted once in that shared final budget. Listener pressure is calculated directly at true microphone poses and finalized per channel from its own energy/credit check, then shared microphone gain, float32 conversion, finite-value rejection and absolute normalized PCM clipping to one. No one-metre waveform is converted into listener audio.
-- Any active listener uses `sdt_pbr_render_principled_impacts_quad_listener`: static microphones pass fixed retargeted gains with stride `0`, and moving microphones pass per-sample gain tracks with stride equal to the sample count. The legacy no-listener exports remain unchanged. The native export is implemented; see the canonical [verification status](../regression.md#verification-status).
+- Legacy/statistical public group/assembly/timeline paths keep the full-space `radiated ≤ input` budget as independent one-metre source-domain metadata. Continuous friction work and discrete impact energy are each counted once in that shared final budget, and listener channels retain their own energy/credit checks. Automatic pairwise audio instead records `modal_energy` per object/modal owner, with signed port work, vibration, radiated energy and physical loss. Its microphones are pure readout: no listener credit, budget-only reference render or shared pressure-budget gate applies. Both paths retain finite-value rejection and normalized PCM clipping as representation checks, and no one-metre waveform is converted into listener audio.
+- Any active legacy impact listener uses `sdt_pbr_render_principled_impacts_quad_listener`: static microphones pass fixed retargeted gains with stride `0`, and moving microphones pass per-sample gain tracks with stride equal to the sample count. The legacy no-listener exports remain unchanged. The native export is implemented; see the canonical [verification status](../regression.md#verification-status).
 - Listener scope is omnidirectional and free field, with no room reverb, occlusion or absorption. The online Log-Mel algorithm is unchanged, `RobotSourceSlot` remains silent, and statistical sources retain their power/coherence scheduler with required physical anchors. Later reviewed physics corrections upgrade the baseline to `golden_v10` with v9 preserved. The real desktop 562 Hz load-removal measurement remains pending.
-- The group switch is an explicit approximation: no state crosses between old and new groups, but both complete clips are summed, so the old tail remains audible.
+- The legacy group switch is an explicit approximation: no state crosses between old and new groups, but both complete clips are summed, so the old tail remains audible. The automatic pairwise ledger retains cumulative radiated and loss energy under stable member identity while the new bank starts at zero modal state.
 
 ## Relation to the single-object assembly
 
