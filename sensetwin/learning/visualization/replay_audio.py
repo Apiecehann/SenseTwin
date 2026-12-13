@@ -123,8 +123,7 @@ def load_observation_artifact(path):
     if missing:
         raise ValueError(f"audio observation missing required field(s): "
                          f"{sorted(missing)}")
-    observation = json.loads(json.dumps(encoded), object_hook=lambda value:
-                             _object_hook(value, arrays))
+    observation = restore_object(record, CausalSceneObservation, arrays, _TYPES)
     _validate_duration(observation)
     return observation, int(manifest.get("world", 0))
 def _validate_duration(observation):

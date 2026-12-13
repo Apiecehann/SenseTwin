@@ -44,11 +44,13 @@ flowchart TD
 | `radiation.py` | The shared retarded Rayleigh apertures with the free-field prefactor \(\rho_0\omega/(4\pi)=\rho_0f/2\): rectangular plate (with an optional off-axis receiver and one plane per face side), circular plate, cylinder wall, spherical cap, solid sphere, tube mouths and wall Ritz gain. |
 | `radiation_grids.py` | Where a curved or tubular aperture's nodes sit and the area each one carries: the cylinder wall, spherical cap, sphere and tube-mouth quadratures. |
 | `radiation_diagonal.py` | The body listener's frequency-aligned diagonal projection: bounded node-block accumulation with source-lifetime read-only surface preparation, recursive boundary/coordinate/grouped composition, and complete-projection fallback for mixed frame and posed coordinates. |
+| `radiation_warp.py`, `radiation_warp_kernels.py` | The optional host-compatible accelerator for absolute-phase node propagation and full/effective/diagonal contraction; the existing NumPy output contract remains authoritative. |
+| `radiation_geometry_warp.py`, `radiation_geometry_warp_kernels.py` | The optional FP64 accelerator for static-source/current-receiver distances, including the unchanged CPU static-source solver fallback; moving-source and posed geometry remain in the shared retarded solver. |
 | `radiation_cache.py`, `radiation_surfaces.py` | Component-level reuse of read-only full coordinate Rayleigh projections, with prepared surface geometry kept separate from the per-prepared-render cache lifetime and identity contract. |
 | `listener.py`, `assembly_radiation_source.py` | Retargetable radiation-source contracts and coherent component-to-mode assembly; the historical listener import path re-exports the assembly source. |
 | `radiation_utils.py` | Shared radiation scale and compact-distance validation for body and assembled sources. |
-| `posed_track.py` | Component-motion evaluation in local receiver coordinates: fixed geometry can reuse one projection, while moving components retain sample-aligned retarded evaluation. |
-| `retarded_time.py` | The shared endpoint-clamped retarded-time geometry solver for resolved modal surfaces and compact sources, including convergence diagnostics and the bracketed fallback. |
+| `posed_track.py`, `posed_geometry.py` | Component pose sampling and explicit \(G_i(\tau,t)=Q(\tau)^T[x_r(t)-p(\tau)]-x_i\) geometry; world source-node tracks supply current-distance and source-only speed metadata. |
+| `retarded_time.py` | The shared endpoint-clamped solver for \(R=\lVert x_s(\tau)-x_r(t)\rVert\), \(\tau=t-R/c_0\), with current-time receiver sampling, convergence diagnostics and the source-only bracketed fallback. |
 | `aperture_pose.py` | The single local-to-group rigid transform for live component apertures and compact fallback anchors, with the fixed group-frame reference receiver and compile-time rejection of non-projectable posed surfaces. |
 | `sided_kernel.py` | A thin face's second side: its thickness and the environment behind it (`free`, `blocked`, `cavity`), the side weights the aperture sums, and the direction sets the radiated power averages over. |
 | `apertures.py` | The one aperture builder per face kind; it turns a face and its modal rows into the surface the gain stage integrates. |
@@ -73,7 +75,7 @@ flowchart TD
 ## Contracts
 
 - The engine has one radiation assumption: every resolved surface radiates through the same retarded Rayleigh operator, with one coordinate/SI-unit modal-inertia convention, one physical source convention and `GLOBAL_MIC_GAIN` as the only free scale. Listener evaluation recomputes that operator directly at each true microphone pose. The one-metre receiver remains an independent source-domain power-budget and regression reference, not a waveform stage on the microphone path. A thin face can carry a second side and one environment per side (`free`, `blocked`, `cavity`), which is a boundary condition of the same integral rather than a second gain: a blocked back images the front, a free back cancels towards a dipole, and a cavity leaves the outer side only. A compiled face states an environment only where the object's role fixes it; `body/environment.py` is where that statement is made. The table states `free`, because both faces of its top see air and its legs, not a baffle, carry the load; a body's own contact face states none, because a contact patch covers only part of it. Phase-free processes (pore jets, fluid shear/bubble streams, granular beds, fracture cascades) are registered statistical sources with physical anchors, not a second radiation model. `assumption_audit.py` registers the inputs and the statistical class; `test_single_assumption.py` fails on a new unregistered radiation assumption.
-- Resolved modal surfaces retain complex gains that can be retargeted per audio sample to a moving microphone. Fixed listener and component geometry can reuse a read-only full coordinate projection instead of recomputing it. The real and imaginary parts continue to drive the velocity and acceleration/omega channels. Radiation damping remains the far-field solid-angle mean of coherently summed component gains and is not recomputed from one microphone's pressure. The [listener contract](listener.md) owns static, moving and cached evaluation.
+- Resolved modal surfaces retain complex gains that can be retargeted per audio sample to a moving microphone. Assembly and posed tracks contract each component block into its prepared surface modes before the node kernel contraction, avoiding the full frequency-by-sample-by-coordinate projection for direct surfaces; composed coordinate wrappers retain their complete projection before the same coherent block contraction. Coordinate order remains independent of frequency order, and phase, side weights, prefactor and coherent complex summation are unchanged. Fixed listener and component geometry can reuse a read-only full coordinate projection instead of recomputing it. An assembly track whose receiver samples are all exactly equal, and whose sampler reproduces those samples, evaluates one static gain and broadcasts it. A posed fixed receiver with an exactly constant component pose additionally reuses one assembled gain per component for that exact receiver position, owned by the posed source; moving receivers and varying poses never use that entry. The real and imaginary parts continue to drive the velocity and acceleration/omega channels. Radiation damping remains the far-field solid-angle mean of coherently summed component gains and is not recomputed from one microphone's pressure. The [listener contract](listener.md) owns static, moving and cached evaluation.
 - Direct and compact sources are evaluated from source strength and source-to-microphone geometry with \(1/r\) amplitude and \(r/c_0\) delay. Phase-free statistical sources retain the power-versus-coherence scheduler and require anchors; no source is positioned at an implicit receiver.
 - Plans are immutable records consumed by render; physics does not read evidence or extraction.
 - Compiled modes state their modal inertia, generalized coordinate and SI unit; gains and pickups are scaled once to that coordinate. The existing length-referred mechanical coordinates use m and kg, and a duct uses m³ and kg/m⁴.
@@ -112,7 +114,42 @@ An `AssemblyRadiationSource` may carry component identity aligned with its apert
 
 The component cache key combines that identity with the exact frequency array, including value order, and exact local receiver coordinates. Frequencies and coordinates are not rounded, tolerated or reduced to bands. A hit returns the read-only full frequency-by-coordinate Rayleigh projection; assembled modes then combine those coordinates coherently. This is distinct from the body listener's frequency-aligned diagonal, because an assembled mode can mix coordinates within one component. Prepared surface data may be shared as read-only geometry, but cached projections, cache ownership and cache lifetime remain local to one prepared friction render. There is no global or cross-render cache.
 
+For moving tracks, effective-mode projection has the same node/frequency blocking bound as full projection but retains only the component's assembled mode columns. Static full-coordinate cache entries remain available to the existing prepared-render projection cache; the posed source's one-entry-per-component assembled-gain shortcut is separate, exact-position keyed, and never shared across source instances or renders.
+
 The cache stores radiation projections only. Forces, modal state, pressure and events stay in their existing owners. A silent in-plane component still has a projection contract: `_SilentAperture` returns zeros shaped for the requested frequencies and coordinates in both static and sample-tracked evaluation, so silent coordinates neither disappear from assembly shapes nor become unsupported by the cache.
+
+## Optional Warp radiation projection
+
+The optional Warp stages cover static-source retarded geometry followed by absolute-phase propagation and full, effective-mode or frequency-aligned diagonal contraction. For a static source the exact retarded equation reduces to \(R=\lVert x_s-x_r(t)\rVert\), so the geometry stage evaluates the current receiver once on the host and computes FP64 distances directly on CUDA without a root solve. Endpoint and current-time semantics are unchanged. Moving-source, moving-pose and explicit local-frame geometry still use the shared CPU retarded solver. Surface preparation, wrappers, caching, the free-field prefactor and final frequency scaling remain on the host; device-resident gain tracks and APIC remain outside these stages.
+
+```mermaid
+flowchart LR
+    STATIC[static source + moving receiver] --> SAMPLE[host receiver_at at current times]
+    SAMPLE -->|"CUDA · Warp · at least 65,536 node-samples"| GK[FP64 direct distances N × T]
+    SAMPLE -->|"no CUDA · missing package · small work · error flag"| CPU[unchanged CPU retarded solver]
+    GK --> DIST[distances T × N]
+    CPU --> DIST
+    MOVING[moving source or explicit pose geometry] --> CPU
+    DIST --> HOST[host real / imaginary SoA]
+    HOST -->|"CUDA · Warp · large enough"| K1[kernel 1<br/>fixed 64-node blocks]
+    K1 --> PARTIAL[real / imaginary partials]
+    PARTIAL --> K2[kernel 2<br/>ascending block reduction]
+    K2 --> DOWNLOAD[real / imaginary download]
+    DOWNLOAD --> OUT[existing NumPy complex out]
+    HOST -->|"no CUDA · missing package · small work"| NUMPY[NumPy propagation + einsum]
+    NUMPY --> OUT
+```
+
+The device kernel evaluates the same operator as `radiation_kernel.py`: with \(k=2\pi f/c_0\) and absolute-phase offset zero, \(K(f,R)=\exp(-ikR)/R\). Real and imaginary components are carried separately in float64 SoA arrays, avoiding Warp complex values and complex DLPack interchange. Each `(frequency, sample, output row, node block)` lane serially sums one fixed block; a second kernel reduces blocks in ascending order. There are no unordered atomics, so repeated runs follow a fixed reduction order while retaining coherent complex cancellation.
+
+Torch and Warp are imported lazily only after non-empty work reaches the 65,536-element dispatch threshold. Static geometry downloads FP64 distances and returns them to the existing NumPy projection; zero or non-finite geometry, malformed sampler output, GPU exceptions and kernel error flags return control to the unchanged CPU solver rather than approximating. Missing packages, unavailable CUDA, empty or smaller work likewise use the CPU path. The propagation accelerator downloads its real/imaginary result and adds it to the caller's complex NumPy output. Public APIs, output shapes, complex128 dtype, phase semantics and outer prefactor/frequency scaling are preserved.
+
+The geometry benchmark uses the real 24-frequency, 1,024-sample, 729-node moving-receiver problem and reports static geometry plus assembled `gain_track` with CPU versus Warp geometry. The propagation companion benchmark reports H2D, kernel, D2H and wall time alongside NumPy fallback:
+
+```powershell
+python tests/sensors/pbr_engine/benchmark_static_geometry_warp.py
+python tests/sensors/pbr_engine/benchmark_radiation_warp.py
+```
 
 ## Bilateral continuous traction
 

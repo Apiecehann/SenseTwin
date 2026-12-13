@@ -72,8 +72,9 @@ def test_retarded_distance_passes_compact_position_tracks(monkeypatch):
     seen = {}
 
     def solve(source_at, receiver_at, values, sample_rate,
-              source_now, receiver_now, *, reject_zero):
+              source_now, receiver_now, *, reject_zero, geometry_at):
         assert reject_zero
+        assert geometry_at is None
         seen["source"] = source_now
         seen["receiver"] = receiver_now
         shape = (len(points), len(values))
@@ -107,9 +108,13 @@ def test_broadcast_nonfinite_check_remains_exact(compact):
 
 
 @pytest.mark.parametrize("compact", [False, True])
-def test_broadcast_subsonic_check_remains_exact(compact):
+def test_broadcast_receiver_speed_does_not_enter_source_bound(compact):
     points = np.zeros((2, 3))
     receivers = np.tile([1.0, 0.0, 0.0], (4, 1))
     receivers[:, 0] += 1.1 * C_AIR * np.arange(len(receivers)) / 1000.0
-    with pytest.raises(retarded_time.RetardedTimeError, match="subsonic"):
-        _broadcast_geometry(points, receivers, 1000.0, compact)
+    distance, retarded = _broadcast_geometry(
+        points, receivers, 1000.0, compact)
+    expected = receivers[None, :, 0]
+    np.testing.assert_allclose(
+        distance, np.broadcast_to(expected, distance.shape))
+    assert np.all(np.isfinite(retarded))

@@ -1,4 +1,4 @@
-"""Shared retarded-time geometry for modal and compact propagation."""
+"""Retarded geometry with source emission and current receiver times."""
 from __future__ import annotations
 
 import numpy as np
@@ -16,27 +16,31 @@ class RetardedTimeError(ValueError):
 
 def solve_retarded_geometry(source_at, receiver_at, times, sample_rate,
                             source_now, receiver_now, *, minimum_distance=0.0,
-                            reject_zero=False):
-    """Return distances and emission times for endpoint-clamped tracks."""
+                            reject_zero=False, geometry_at=None):
+    """Solve R=||xs(t-R/c)-xr(t)|| with endpoint-clamped tracks.
+
+    ``source_at`` is evaluated only at candidate emission times. The receiver
+    is sampled once at the current output ``times`` and held fixed while each
+    root is solved. ``source_now`` and ``receiver_now`` are those current-time
+    positions, including any leading source-node broadcast dimensions.
+    ``geometry_at(emission_times, receive_times)`` may explicitly evaluate a
+    local-frame distance while ``source_now`` remains in the speed-bound frame.
+    """
     times, source_now, receiver_now = _inputs(
         times, sample_rate, source_now, receiver_now)
-    ratio = _speed_bound(source_now, receiver_now, sample_rate)
-    if not np.isfinite(ratio) or ratio >= 1.0:
-        raise RetardedTimeError("retarded geometry needs subsonic track motion")
+    ratio = _source_speed_bound(source_now, sample_rate)
+    receiver = _current_receiver(receiver_at, times)
+    geometry = _geometry_callback(
+        source_at, receiver, times, geometry_at, minimum_distance, reject_zero)
     current = _distances(
         source_now - receiver_now, minimum_distance, reject_zero)
     retarded = times - current / C_AIR
-    distance, retarded = _fixed_point(
-        source_at, receiver_at, times, retarded, current,
-        minimum_distance, reject_zero)
+    distance, retarded = _fixed_point(geometry, times, retarded)
     pending = ~_converged(times, retarded, distance)
     if np.any(pending):
         distance, retarded = _fallback(
-            source_at, receiver_at, times, source_now, receiver_now,
-            sample_rate, distance, retarded, current, pending,
-            minimum_distance, reject_zero)
-        _check_residual(source_at, receiver_at, times, distance, retarded,
-                        minimum_distance, reject_zero)
+            geometry, times, ratio, current, distance, retarded, pending)
+        _check_residual(geometry, times, retarded)
     return distance, retarded
 
 
@@ -50,6 +54,15 @@ def _inputs(times, sample_rate, source_now, receiver_now):
         raise ValueError("times must be a finite one-dimensional array")
     _check_positions(source_now, receiver_now)
     return times, source_now, receiver_now
+
+
+def _current_receiver(receiver_at, times):
+    receiver = np.asarray(receiver_at(times), dtype=float)
+    _check_positions(receiver)
+    if receiver.shape != times.shape + (3,):
+        raise ValueError(
+            "receiver_at must return one position per output time")
+    return receiver
 
 
 def _check_positions(*tracks):
@@ -73,48 +86,66 @@ def _distances(offset, minimum_distance, reject_zero):
     return np.maximum(np.sqrt(squared), minimum_distance)
 
 
-def _geometry(source_at, receiver_at, times, minimum_distance, reject_zero):
-    source = np.asarray(source_at(times), dtype=float)
-    receiver = np.asarray(receiver_at(times), dtype=float)
-    _check_positions(source, receiver)
+def _geometry_callback(source_at, receiver, times, geometry_at,
+                       minimum_distance, reject_zero):
+    if geometry_at is None:
+        return lambda emission: _geometry(
+            source_at, receiver, emission, minimum_distance, reject_zero)
+
+    def local(emission):
+        distance = np.asarray(geometry_at(emission, times), dtype=float)
+        return _distances_value(distance, minimum_distance, reject_zero)
+
+    return local
+
+
+def _distances_value(distance, minimum_distance, reject_zero):
+    if reject_zero and np.any(distance <= 0.0):
+        raise ValueError("a microphone must be a finite nonzero distance away")
+    if not np.all(np.isfinite(distance)):
+        raise ValueError("propagation geometry must be finite")
+    return np.maximum(distance, minimum_distance)
+
+
+def _geometry(source_at, receiver, emission_times, minimum_distance,
+              reject_zero):
+    """Evaluate G(emission, current receive time) with a fixed receiver."""
+    source = np.asarray(source_at(emission_times), dtype=float)
+    _check_positions(source)
     return _distances(source - receiver, minimum_distance, reject_zero)
 
 
-def _fixed_point(source_at, receiver_at, times, retarded, current,
-                 minimum_distance, reject_zero):
-    distance = _geometry(
-        source_at, receiver_at, retarded, minimum_distance, reject_zero)
+def _fixed_point(geometry, times, retarded):
+    distance = geometry(retarded)
     pending = ~_converged(times, retarded, distance)
     for _ in range(_FIXED_POINT_LIMIT):
         if not np.any(pending):
             break
         distance, retarded, pending = _advance_fixed_point(
-            source_at, receiver_at, times, retarded, distance, pending,
-            minimum_distance, reject_zero)
+            geometry, times, retarded, distance, pending)
     return distance, retarded
 
 
-def _advance_fixed_point(source_at, receiver_at, times, retarded, distance,
-                         pending, minimum_distance, reject_zero):
+def _advance_fixed_point(geometry, times, retarded, distance, pending):
     updated = times - distance / C_AIR
     done = np.abs(updated - retarded) < _TIME_TOLERANCE_S
     pending = pending & ~done
     if not np.any(pending):
         return distance, retarded, pending
     retarded = np.where(pending, updated, retarded)
-    distance = _geometry(
-        source_at, receiver_at, retarded, minimum_distance, reject_zero)
-    return distance, retarded, pending
+    return geometry(retarded), retarded, pending
 
 
 def _converged(times, retarded, distance):
     return np.abs(times - retarded - distance / C_AIR) < _TIME_TOLERANCE_S
 
 
-def _speed_bound(source_now, receiver_now, sample_rate):
-    source = _maximum_speed(source_now, sample_rate)
-    receiver = _maximum_speed(receiver_now, sample_rate)
-    return (source + receiver) / C_AIR
+def _source_speed_bound(source_now, sample_rate):
+    ratio = _maximum_speed(source_now, sample_rate) / C_AIR
+    if not np.isfinite(ratio) or ratio >= 1.0:
+        raise RetardedTimeError(
+            "retarded geometry needs subsonic source motion")
+    return ratio
 
 
 def _maximum_speed(track, sample_rate):
@@ -125,22 +156,13 @@ def _maximum_speed(track, sample_rate):
     return float(np.max(distances)) * sample_rate
 
 
-def _fallback(source_at, receiver_at, times, source_now, receiver_now,
-              sample_rate, distance, retarded, current, pending,
-              minimum_distance, reject_zero):
-    ratio = _speed_bound(source_now, receiver_now, sample_rate)
-    if not np.isfinite(ratio) or ratio >= 1.0:
-        raise RetardedTimeError("retarded geometry needs subsonic track motion")
+def _fallback(geometry, times, ratio, current, distance, retarded, pending):
     low = current / (1.0 + ratio)
     high = current / (1.0 - ratio)
-    low, high = _bracket(
-        source_at, receiver_at, times, low, high, pending,
-        minimum_distance, reject_zero)
+    low, high = _bracket(geometry, times, low, high, pending)
     for _ in range(_BISECTION_LIMIT):
         middle = 0.5 * (low + high)
-        residual = _residual(
-            source_at, receiver_at, times, middle,
-            minimum_distance, reject_zero)
+        residual = _residual(geometry, times, middle)
         low = np.where(pending & (residual <= 0.0), middle, low)
         high = np.where(pending & (residual > 0.0), middle, high)
     distance = np.where(pending, 0.5 * (low + high), distance)
@@ -148,12 +170,9 @@ def _fallback(source_at, receiver_at, times, source_now, receiver_now,
     return distance, retarded
 
 
-def _bracket(source_at, receiver_at, times, low, high, pending,
-             minimum_distance, reject_zero):
-    lower = _residual(source_at, receiver_at, times, low,
-                      minimum_distance, reject_zero)
-    upper = _residual(source_at, receiver_at, times, high,
-                      minimum_distance, reject_zero)
+def _bracket(geometry, times, low, high, pending):
+    lower = _residual(geometry, times, low)
+    upper = _residual(geometry, times, high)
     tolerance = 1.0e-12 * np.maximum(1.0, high)
     valid = ((lower <= tolerance) & (upper >= -tolerance) & pending)
     if not np.all(valid[pending]):
@@ -161,18 +180,13 @@ def _bracket(source_at, receiver_at, times, low, high, pending,
     return low, high
 
 
-def _residual(source_at, receiver_at, times, distance,
-              minimum_distance, reject_zero):
+def _residual(geometry, times, distance):
     retarded = times - distance / C_AIR
-    actual = _geometry(
-        source_at, receiver_at, retarded, minimum_distance, reject_zero)
-    return distance - actual
+    return distance - geometry(retarded)
 
 
-def _check_residual(source_at, receiver_at, times, distance, retarded,
-                    minimum_distance, reject_zero):
-    actual = _geometry(
-        source_at, receiver_at, retarded, minimum_distance, reject_zero)
+def _check_residual(geometry, times, retarded):
+    actual = geometry(retarded)
     residual = np.abs(times - retarded - actual / C_AIR)
     tolerance = _TIME_TOLERANCE_S + _roundoff_tolerance(times)
     if not np.all(np.isfinite(residual)) or np.any(residual >= tolerance):

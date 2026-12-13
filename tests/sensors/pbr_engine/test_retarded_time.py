@@ -1,4 +1,4 @@
-"""Shared retarded-time geometry against an independent scalar oracle."""
+"""Standard moving-receiver retarded geometry and analytic regressions."""
 from __future__ import annotations
 
 import numpy as np
@@ -28,70 +28,26 @@ def _solve(source, receiver, sample_rate=48_000.0, **options):
 
 
 def _counted_tracks(source, receiver, sample_rate):
-    calls = {"source": 0, "receiver": 0}
+    calls = {"source": [], "receiver": []}
 
     def source_at(values):
-        calls["source"] += 1
+        calls["source"].append(np.array(values, copy=True))
         return clamped_position(source, values, sample_rate)
 
     def receiver_at(values):
-        calls["receiver"] += 1
+        calls["receiver"].append(np.array(values, copy=True))
         return clamped_position(receiver, values, sample_rate)
 
     return source_at, receiver_at, calls
 
 
-def test_converged_fixed_point_skips_redundant_geometry_validation(monkeypatch):
-    times = np.arange(8) / 48_000.0
-    source = np.zeros((8, 3))
-    receiver = np.tile([1.0, 0.0, 0.0], (8, 1))
-    source_at, receiver_at, calls = _counted_tracks(source, receiver, 48_000.0)
-    validations = []
-    monkeypatch.setattr(
-        retarded_time, "_check_residual",
-        lambda *args: validations.append(args))
-
-    distance, retarded = solve_retarded_geometry(
-        source_at, receiver_at, times, 48_000.0, source, receiver)
-
-    assert calls == {"source": 1, "receiver": 1}
-    assert validations == []
-    np.testing.assert_array_equal(distance, np.ones(8))
-    np.testing.assert_array_equal(retarded, times - 1.0 / C_AIR)
-
-
-def test_fixed_point_fallback_retains_geometry_validation(monkeypatch):
-    times, receiver = _linear_track(1.0, 0.5 * C_AIR, 16)
-    source = np.zeros_like(receiver)
-    source_at, receiver_at, calls = _counted_tracks(source, receiver, 48_000.0)
-    fallbacks = []
-    validations = []
-    fallback = retarded_time._fallback
-    check_residual = retarded_time._check_residual
-
-    def counted_fallback(*args):
-        fallbacks.append(args)
-        return fallback(*args)
-
-    def counted_check(*args):
-        validations.append(args)
-        return check_residual(*args)
-
-    monkeypatch.setattr(retarded_time, "_FIXED_POINT_LIMIT", 0)
-    monkeypatch.setattr(retarded_time, "_fallback", counted_fallback)
-    monkeypatch.setattr(retarded_time, "_check_residual", counted_check)
-
-    distance, retarded = solve_retarded_geometry(
-        source_at, receiver_at, times, 48_000.0, source, receiver)
-
-    assert len(fallbacks) == 1
-    assert len(validations) == 1
-    assert calls["source"] == calls["receiver"] > 2
-    np.testing.assert_array_equal(validations[0][2], times)
-    np.testing.assert_array_equal(validations[0][3], distance)
-    np.testing.assert_array_equal(validations[0][4], retarded)
-    assert np.all(np.isfinite(distance))
-    assert np.all(np.isfinite(retarded))
+def _oracle(source, receiver, times, sample_rate, speed):
+    source_at = lambda value: clamped_position(source, value, sample_rate)
+    receiver_at = lambda value: clamped_position(receiver, value, sample_rate)
+    return np.array([
+        bisection_distance(source_at, receiver_at, time, speed)
+        for time in times
+    ])
 
 
 def test_static_geometry_keeps_the_direct_distance_bitwise():
@@ -103,89 +59,136 @@ def test_static_geometry_keeps_the_direct_distance_bitwise():
     np.testing.assert_array_equal(retarded, -expected / C_AIR)
 
 
-def test_negative_emission_clamps_to_the_initial_receiver_pose():
-    times, receiver = _linear_track(1.0, 20.0, 8)
+def test_static_paths_sample_receiver_once_and_skip_final_validation(
+        monkeypatch):
+    times = np.arange(8) / 48_000.0
     source = np.zeros((8, 3))
-    distance, retarded = _solve(source, receiver)
-    assert retarded[0] == pytest.approx(-1.0 / C_AIR)
-    assert distance[0] == pytest.approx(1.0, rel=1.0e-13)
-    assert distance[0] != pytest.approx(1.0 - 20.0 / C_AIR)
+    receiver = np.tile([1.0, 0.0, 0.0], (8, 1))
+    source_at, receiver_at, calls = _counted_tracks(source, receiver, 48_000.0)
+    validations = []
+    monkeypatch.setattr(
+        retarded_time, "_check_residual",
+        lambda *args: validations.append(args))
+    distance, retarded = solve_retarded_geometry(
+        source_at, receiver_at, times, 48_000.0, source, receiver)
+    assert len(calls["source"]) == len(calls["receiver"]) == 1
+    np.testing.assert_array_equal(calls["receiver"][0], times)
+    assert validations == []
+    np.testing.assert_array_equal(distance, np.ones(8))
+    np.testing.assert_array_equal(retarded, times - 1.0 / C_AIR)
 
 
-def test_moving_receiver_matches_independent_bisection():
-    times, receiver = _linear_track(1.0, 20.0, 960)
+@pytest.mark.parametrize("force_fallback", [False, True])
+def test_moving_receiver_analytic_roots_and_time_spies(monkeypatch,
+                                                       force_fallback):
+    sample_rate = 48_000.0
+    times = np.array([0.0, 0.01])
+    _, receiver = _linear_track(1.0, 20.0, 2, sample_rate)
+    receiver[1, 0] = 1.2
     source = np.zeros_like(receiver)
-    distance, retarded = _solve(source, receiver)
-    source_at = lambda value: np.zeros(3)
-    receiver_at = lambda value: clamped_position(receiver, value, 48_000.0)
-    expected = np.array([
-        bisection_distance(source_at, receiver_at, time, 20.0)
-        for time in times
-    ])
+    source_at, receiver_at, calls = _counted_tracks(
+        source, receiver, sample_rate)
+    if force_fallback:
+        monkeypatch.setattr(retarded_time, "_FIXED_POINT_LIMIT", 0)
+    distance, retarded = solve_retarded_geometry(
+        source_at, receiver_at, times, sample_rate, source, receiver)
+    expected = np.array([1.0, 1.2])
+    np.testing.assert_allclose(distance, expected, rtol=0.0, atol=2.0e-15)
+    np.testing.assert_allclose(
+        retarded, times - expected / C_AIR, rtol=0.0, atol=3.0e-17)
+    assert retarded[0] == pytest.approx(-1.0 / C_AIR, abs=1.0e-17)
+    assert all(np.array_equal(value, times) for value in calls["receiver"])
+    assert calls["source"]
+    assert any(np.any(value < 0.0) for value in calls["source"])
+
+
+def test_moving_source_static_receiver_matches_analytic_root_and_oracle():
+    sample_rate = 48_000.0
+    times, source = _linear_track(0.0, -12.0, 1920, sample_rate)
+    receiver = np.tile([4.0, 0.0, 0.0], (1920, 1))
+    distance, retarded = _solve(source, receiver, sample_rate)
+    expected = np.where(
+        times >= 4.0 / C_AIR, (4.0 + 12.0 * times) / (1.0 + 12.0 / C_AIR),
+        4.0)
     np.testing.assert_allclose(distance, expected, rtol=2.0e-13, atol=1.0e-14)
+    np.testing.assert_allclose(
+        retarded, times - expected / C_AIR, rtol=0.0, atol=3.0e-15)
+    oracle = _oracle(source, receiver, times, sample_rate, 12.0)
+    np.testing.assert_allclose(distance, oracle, rtol=2.0e-13, atol=1.0e-14)
+
+
+def test_opposite_motion_has_absolute_delay_and_amplitude_root():
+    sample_rate = 48_000.0
+    times, source = _linear_track(0.0, -20.0, 1920, sample_rate)
+    _, receiver = _linear_track(4.0, 20.0, 1920, sample_rate)
+    distance, retarded = _solve(source, receiver, sample_rate)
+    current = 4.0 + 20.0 * times
+    propagated = (4.0 + 40.0 * times) / (1.0 + 20.0 / C_AIR)
+    expected = np.where(times >= 4.0 / (C_AIR - 20.0), propagated, current)
+    np.testing.assert_allclose(distance, expected, rtol=2.0e-13, atol=1.0e-14)
+    np.testing.assert_allclose(
+        retarded, times - expected / C_AIR, rtol=0.0, atol=3.0e-15)
+    assert distance[-1] < 4.0 + 40.0 * times[-1]
+    assert distance[-1] > 4.0
+
+
+def test_common_translation_uses_emission_time_separation():
+    sample_rate = 48_000.0
+    times, source = _linear_track(0.0, 20.0, 1280, sample_rate)
+    _, receiver = _linear_track(4.0, 20.0, 1280, sample_rate)
+    distance, retarded = _solve(source, receiver, sample_rate)
+    delayed = 4.0 / (1.0 - 20.0 / C_AIR)
+    expected = np.where(
+        times >= delayed / C_AIR, delayed, 4.0 + 20.0 * times)
+    np.testing.assert_allclose(distance, expected, rtol=0.0, atol=1.0e-14)
+    np.testing.assert_allclose(
+        retarded, times - expected / C_AIR, rtol=0.0, atol=5.0e-16)
+
+
+def test_source_only_subsonic_bound_allows_fast_receiver():
+    sample_rate = 48_000.0
+    times, source = _linear_track(0.0, 0.75 * C_AIR, 32, sample_rate)
+    _, receiver = _linear_track(4.0, -0.75 * C_AIR, 32, sample_rate)
+    distance, _ = _solve(source, receiver, sample_rate)
+    expected = _oracle(source, receiver, times, sample_rate, 0.75 * C_AIR)
+    np.testing.assert_allclose(distance, expected, rtol=3.0e-13, atol=1.0e-14)
+
+
+def test_supersonic_source_fails_but_supersonic_receiver_does_not():
+    sample_rate = 48_000.0
+    _, source = _linear_track(0.0, 1.1 * C_AIR, 8, sample_rate)
+    receiver = np.tile([1.0, 0.0, 0.0], (8, 1))
+    with pytest.raises(RetardedTimeError, match="subsonic"):
+        _solve(source, receiver, sample_rate)
+    source = np.zeros_like(receiver)
+    _, receiver = _linear_track(1.0, 1.1 * C_AIR, 8, sample_rate)
+    distance, _ = _solve(source, receiver, sample_rate)
+    np.testing.assert_allclose(
+        distance, 1.0 + 1.1 * C_AIR * np.arange(8) / sample_rate)
+
+
+def test_forced_bisection_handles_fast_source(monkeypatch):
+    monkeypatch.setattr(retarded_time, "_FIXED_POINT_LIMIT", 0)
+    sample_rate = 48_000.0
+    times, source = _linear_track(0.0, 0.9 * C_AIR, 16, sample_rate)
+    receiver = np.tile([2.0, 0.0, 0.0], (16, 1))
+    distance, retarded = _solve(source, receiver, sample_rate)
+    expected = _oracle(source, receiver, times, sample_rate, 0.9 * C_AIR)
+    np.testing.assert_allclose(distance, expected, rtol=3.0e-13, atol=1.0e-14)
     np.testing.assert_allclose(
         retarded, times - expected / C_AIR, rtol=0.0, atol=3.0e-15)
 
 
-def test_long_track_roundoff_matches_oracle_and_is_deterministic():
-    sample_rate = 1000.0
-    times, receiver = _linear_track(0.23, 20.0, 21_600, sample_rate)
-    receiver[:, 1:] = (-0.17, 0.94)
-    source = np.zeros_like(receiver)
-    first = _solve(source, receiver, sample_rate)
-    second = _solve(source, receiver, sample_rate)
-    for left, right in zip(first, second):
-        np.testing.assert_array_equal(left, right)
-    distance, retarded = first
-    source_at = lambda value: np.zeros(3)
-    receiver_at = lambda value: clamped_position(
-        receiver, value, sample_rate)
-    indices = np.array([0, 1, 140, 141, 142, 143, 144, 1_000,
-                        10_799, 21_598, 21_599])
-    expected = np.array([
-        bisection_distance(source_at, receiver_at, times[index], 20.0)
-        for index in indices
-    ])
-    np.testing.assert_allclose(
-        distance[indices], expected, rtol=2.0e-13, atol=1.0e-14)
-    time_roundoff = float(4.0 * np.finfo(float).eps * np.max(
-        np.abs(times[indices])))
-    np.testing.assert_allclose(
-        retarded[indices], times[indices] - expected / C_AIR,
-        rtol=0.0, atol=time_roundoff)
-
-
-def test_moving_source_and_receiver_share_the_same_root():
-    _, source = _linear_track(0.0, -12.0, 128)
-    _, receiver = _linear_track(4.0, 20.0, 128)
-    distance, retarded = _solve(source, receiver)
-    times = np.arange(128) / 48_000.0
-    source_at = lambda value: clamped_position(source, value, 48_000.0)
-    receiver_at = lambda value: clamped_position(receiver, value, 48_000.0)
-    expected = np.array([
-        bisection_distance(source_at, receiver_at, time, 32.0)
-        for time in times
-    ])
-    np.testing.assert_allclose(distance, expected, rtol=2.0e-13)
-    assert np.all(np.isfinite(retarded))
-
-
-def test_fixed_point_fallback_handles_half_the_speed_of_sound():
-    _, receiver = _linear_track(1.0, 0.5 * C_AIR, 16)
-    source = np.zeros_like(receiver)
-    distance, _ = _solve(source, receiver)
-    time = 15.0 / 48_000.0
-    expected = bisection_distance(
-        lambda value: np.zeros(3),
-        lambda value: clamped_position(receiver, value, 48_000.0),
-        time, 0.5 * C_AIR)
-    assert distance[-1] == pytest.approx(expected, rel=2.0e-13)
-
-
-def test_supersonic_motion_fails_explicitly():
-    _, receiver = _linear_track(1.0, 1.1 * C_AIR, 8)
-    with pytest.raises(RetardedTimeError, match="subsonic"):
-        _solve(np.zeros_like(receiver), receiver)
+def test_invalid_fallback_bracket_fails_explicitly(monkeypatch):
+    monkeypatch.setattr(retarded_time, "_FIXED_POINT_LIMIT", 0)
+    times = np.array([0.0])
+    source = np.zeros((1, 3))
+    receiver = np.array([[1.0, 0.0, 0.0]])
+    with pytest.raises(RetardedTimeError, match="bracket"):
+        solve_retarded_geometry(
+            lambda _values: np.array([[100.0, 0.0, 0.0]]),
+            lambda values: np.broadcast_to(receiver[0], values.shape + (3,)),
+            times, 48_000.0, source, receiver)
 
 
 def test_zero_distance_policies_remain_caller_owned():
@@ -204,10 +207,22 @@ def test_non_finite_geometry_is_rejected():
         _solve(source, receiver)
 
 
-def test_repeated_solve_is_bitwise_deterministic():
-    _, receiver = _linear_track(2.0, 30.0, 64)
+def test_long_track_is_deterministic_and_matches_oracle():
+    sample_rate = 1000.0
+    times, receiver = _linear_track(0.23, 20.0, 21_600, sample_rate)
+    receiver[:, 1:] = (-0.17, 0.94)
     source = np.zeros_like(receiver)
-    first = _solve(source, receiver)
-    second = _solve(source, receiver)
+    first = _solve(source, receiver, sample_rate)
+    second = _solve(source, receiver, sample_rate)
     for left, right in zip(first, second):
         np.testing.assert_array_equal(left, right)
+    distance, retarded = first
+    indices = np.array([0, 1, 140, 141, 142, 143, 144, 1_000,
+                        10_799, 21_598, 21_599])
+    expected = _oracle(
+        source, receiver, times[indices], sample_rate, 0.0)
+    np.testing.assert_allclose(
+        distance[indices], expected, rtol=2.0e-13, atol=1.0e-14)
+    np.testing.assert_allclose(
+        retarded[indices], times[indices] - expected / C_AIR,
+        rtol=0.0, atol=3.0e-15)

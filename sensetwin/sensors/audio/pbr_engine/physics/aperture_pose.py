@@ -36,13 +36,17 @@ class PosedAperture:
         values = np.asarray(receiver, dtype=float)
         return (values - self.translation) @ self.rotation
 
-    def local_geometry(self, receivers, receiver_at):
-        positions = self.local_receiver(receivers)
+    def local_geometry(self, receivers, receiver_at, times):
+        world = np.asarray(receiver_at(times), dtype=float)
+        positions = self.local_receiver(world)
 
-        def local_at(times):
-            return self.local_receiver(receiver_at(times))
+        def local_at(_emission):
+            return positions
 
         return positions, local_at
+
+    def track_geometry(self, geometry):
+        return _PosedTrackGeometry(self, geometry)
 
     def gain_at(self, frequency_hz: float) -> np.ndarray:
         from .graph.assembly_radiation import _redirect
@@ -72,6 +76,24 @@ class PosedAperture:
         """Redirect the fixed group-frame receiver, not the member pose."""
         return replace(
             self, reference_receiver=np.asarray(receiver, dtype=float))
+
+
+class _PosedTrackGeometry:
+    """View a component track geometry through one static group pose."""
+
+    def __init__(self, aperture, geometry):
+        self.aperture = aperture
+        self.geometry = geometry
+        self.times = geometry.times
+
+    def current(self, points, times):
+        world = self.geometry.current(points, times)
+        return world @ self.aperture.rotation.T + self.aperture.translation
+
+    def distance(self, points, emission, receive):
+        local = self.geometry.in_frame(
+            self.aperture.rotation, self.aperture.translation)
+        return local.distance(points, emission, receive)
 
 
 def _circular_gain_at(aperture, receiver, frequency_hz):

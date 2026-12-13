@@ -13,12 +13,15 @@ p_k[n]=\sum_m\left(\operatorname{Re}g_{m,k}[n]\,v_m[n]
 
 For a moving microphone, \(g_{m,k}[n]\) is the complex Rayleigh projection recomputed from the resolved surface and the microphone pose at sample \(n\). A static microphone uses one fixed retargeted gain per mode. Python materializes both forms serially on the caller thread, resolving listener `ContextVar`, registered-source and component-cache dependencies before native submission. Fixed gains retain stride `0` and sample tracks retain sample-count stride as internal layouts. The generic synchronous `sdt_pbr_run_jobs` ABI executes listener and bank work; TBB tasks consume prepared native inputs and never call Python. Prepared bilateral-friction banks may reuse component projections within their prepared render's lifetime without changing those layouts.
 
-A direct or compact source is evaluated from its source strength and instantaneous source-to-microphone geometry:
+A direct or compact source is evaluated from its source strength and the standard moving-receiver geometry:
 
 \[
-p_k(t)=\frac{A(t-r_k/c_0)}{r_k},\qquad
-r_k(t)=\lVert\mathbf r_k(t)-\mathbf x_s(t)\rVert .
+p_k(t)=\frac{A(t-R_k/c_0)}{R_k},\qquad
+R_k(t)=\lVert\mathbf x_s(\tau)-\mathbf r_k(t)\rVert,\quad
+\tau=t-R_k/c_0.
 \]
+
+The source is sampled at \(\tau\), while the microphone is sampled at the current time \(t\). Negative \(\tau\) clamps only the source position track; compact strength outside its recorded interval is zero. The shared solver's bisection fallback uses \(D_{\rm now}/(1\pm V_s/c_0)\) with source-only \(V_s<c_0\), so a fast receiver is not rejected for source supersonicity.
 
 On legacy/statistical paths, the one-metre reference is an independent source-domain power-budget and regression quantity. It is never formed as an intermediate waveform and then scaled or delayed into \(p_k\), and final limiting uses each microphone channel's own energy and input credit. Automatic pairwise audio instead uses the object-level modal energy ledger below. Its microphones are pure readout, with no listener credit, budget-only reference render or shared pressure-budget gate. Both paths retain finite-value checks and normalized PCM clipping as output representation limits.
 

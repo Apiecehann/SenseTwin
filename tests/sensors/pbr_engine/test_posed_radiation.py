@@ -4,6 +4,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from retarded_reference import bisection_distance, clamped_position, point_gain
+from sensetwin.sensors.audio.pbr_engine.core.constants import C_AIR
 from sensetwin.sensors.audio.pbr_engine.physics.listener import (
     AssemblyRadiationSource,
     RadiationSource,
@@ -84,32 +86,47 @@ def test_translation_and_rotation_use_the_inverse_aperture_receiver():
         posed.gain(world_from_local), base.gain(local), rtol=2.0e-14)
 
 
-def test_moving_track_transforms_receiver_at_retarded_evaluation_times():
-    base = _source((_aperture((0.1, 0.0, 0.0)),))
+def test_moving_track_uses_world_root_and_current_receiver_times():
+    base = _source((_aperture((0.1, 0.0, 0.0)),), blocks=(np.eye(2),),
+                   amplitudes=(np.zeros(2),))
     sample_rate, count = 1000.0, 6
     times = np.arange(count) / sample_rate
     source = np.column_stack((20.0 * times, np.full(count, 0.1),
                               np.full(count, 0.2)))
+    world_source = source + np.array([0.0, 0.1, 0.0])
     poses = np.column_stack((source, np.tile(_QZ90, (count, 1))))
     receivers = np.column_stack((1.0 + 10.0 * times, np.full(count, 0.3),
                                  np.full(count, 0.5)))
+    seen = []
 
-    def receiver_at(values):
+    def raw_receiver_at(values):
         values = np.asarray(values)
         return np.stack((1.0 + 10.0 * values, np.full_like(values, 0.3),
                          np.full_like(values, 0.5)), axis=-1)
 
-    def local_at(values):
-        source_values = np.clip(values, times[0], times[-1])
-        source_at = np.stack((20.0 * source_values,
-                              np.full_like(values, 0.1),
-                              np.full_like(values, 0.2)), axis=-1)
-        return (receiver_at(values) - source_at) @ _Z90
+    def receiver_at(values):
+        seen.append(np.array(values, copy=True))
+        return raw_receiver_at(values)
 
-    expected = base.gain_track(local_at(times), local_at, sample_rate)
+    def source_at(values):
+        return clamped_position(world_source, values, sample_rate)
+
+    expected_distance = np.array([
+        bisection_distance(source_at, raw_receiver_at, time, 20.0)
+        for time in times
+    ])
+    expected = np.asarray([
+        weight * point_gain(world_source[0], frequency, expected_distance)
+        for frequency, weight in zip(_FREQUENCIES, (1.0, 2.0))
+    ])
     actual = PosedRadiationSource(base, poses).gain_track(
         receivers, receiver_at, sample_rate)
-    np.testing.assert_allclose(actual, expected, rtol=2.0e-13, atol=1.0e-14)
+    np.testing.assert_allclose(
+        actual, expected, rtol=2.0e-13, atol=1.0e-14)
+    assert seen and all(np.array_equal(value, times) for value in seen)
+    assert expected_distance[0] == pytest.approx(
+        np.sqrt(1.0 + 0.1 ** 2 + 0.3 ** 2), rel=1.0e-14)
+    assert times[0] - expected_distance[0] / C_AIR < 0.0
 
 
 def test_fallback_anchor_moves_with_each_component_pose():

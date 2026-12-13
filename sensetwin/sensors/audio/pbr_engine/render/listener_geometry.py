@@ -49,9 +49,11 @@ def retarded_span(source, listener, n: int, span):
     start, stop = span
     positions = np.asarray(source, dtype=float)
     times = (np.arange(stop - start, dtype=float) + start) / SR
+    full_positions = np.broadcast_to(positions[0], (n, 3)).copy()
+    full_positions[start:stop] = positions
 
     def source_at(values):
-        return sample_positions(positions, values * SR - start)
+        return sample_positions(full_positions, values * SR)
 
     distance, retarded = solve_retarded_geometry(
         source_at, listener.receiver_at, times, SR, positions,

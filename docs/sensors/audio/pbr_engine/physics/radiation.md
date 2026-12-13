@@ -45,6 +45,15 @@ The ledger owner is an independent radiating bank or compiled group, identified 
 
 For a microphone at world position \(\mathbf r_\ell\), the same aperture is evaluated with \(R_\ell(\mathbf x)=|\mathbf r_\ell-\mathbf x|\) and the absolute propagation factor \(e^{-jkR_\ell}/R_\ell\). The one-metre formula below factors out \(e^{-jk}/1\) to express a reference gain relative to that receiver. Aperture `gain_at` and `gain_modal` keep that reference normalization; the spatial projection API explicitly selects absolute propagation phase for both fixed and sample-tracked microphones. That normalization does not turn the reference into listener audio: microphone pressure is computed directly from the source surface at \(\mathbf r_\ell\), including per-sample retargeting when the microphone moves.
 
+For moving geometry, each surface point uses the standard emission/current-receiver pair
+
+\[
+R_i(t)=\lVert \mathbf x_i(\tau)-\mathbf x_r(t)\rVert,\qquad
+\tau=t-R_i(t)/c_0.
+\]
+
+The source is sampled at \(\tau\), and the receiver is sampled only at \(t\). The shared solver's convergence fallback brackets \(R_i\) with \(D_{\rm now}/(1\pm V_s/c_0)\), where \(D_{\rm now}=\lVert\mathbf x_i(t)-\mathbf x_r(t)\rVert\) and \(V_s\) bounds source-node speed only. Receiver speed neither enters the bracket nor causes a subsonic rejection. Negative \(\tau\) clamps the source track to its initial pose; it never moves the receiver to an earlier pose. The [listener contract](listener.md) owns the solver API, posed local geometry and failure behavior.
+
 ```mermaid
 flowchart LR
     SURFACE["resolved radiating surface<br/>mode shape + environment"] --> REF["1m reference gain<br/>source power · budget · regression"]

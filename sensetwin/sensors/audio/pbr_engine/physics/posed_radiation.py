@@ -8,6 +8,7 @@ import numpy as np
 
 from .aperture_pose import PosedAperture, _require_projectable
 from .listener import AssemblyRadiationSource, _distance
+from .posed_geometry import _TrackGeometry, _rotate
 from .posed_static_track import fixed_component_track
 from .posed_track import constant_pose, pose_at, pose_tracks
 from .radiation_cache import ComponentRadiationCache
@@ -19,11 +20,11 @@ class PosedRadiationSource:
 
     ``poses`` is one ``(sample, 7)`` track shared by every component, or one
     such track per component in ``base.apertures`` order. Each row contains
-    ``position xyz`` followed by a unit ``quaternion xyzw``. Static evaluation
-    uses sample zero. Track evaluation keeps the existing reduced modal
-    contract: component poses are sampled through ``receiver_at`` at the
-    aperture kernel's retarded evaluation times; no new modal retarded solver
-    is introduced. Compact fallbacks retain their inverse-distance model.
+    ``position xyz`` followed by a unit ``quaternion xyzw``. Track evaluation
+    samples each source component at candidate emission times and the receiver
+    only at the current output time. The shared retarded solver evaluates the
+    standard moving-receiver equation; compact fallbacks keep their existing
+    inverse-distance model.
     """
 
     base: AssemblyRadiationSource
@@ -49,6 +50,11 @@ class PosedRadiationSource:
     def position_bounds(self) -> tuple:
         """Vectorized world-position bounds for each immutable component."""
         return tuple(_track_position_bounds(track) for track in self.poses)
+
+    @cached_property
+    def _constant_gains(self) -> dict:
+        """One exact-receiver assembled gain entry per constant component."""
+        return {}
 
     def gain(self, receiver) -> np.ndarray:
         """Complex pressure per modal velocity at the first component pose."""
@@ -96,10 +102,9 @@ class PosedRadiationSource:
     def _fixed_gain_component(self, index, aperture, block, amplitude, anchor,
                               positions, receiver_at, sample_rate, pose):
         if self.constant_poses[index]:
-            return _static_component(
-                self.base, aperture, block, amplitude, anchor,
-                positions[0], pose[0], self.cache,
-                self._component_key(index))[:, None]
+            gain = self._constant_gain(
+                index, aperture, block, amplitude, anchor, positions[0], pose)
+            return gain[:, None]
         if aperture is not None:
             return self._varying_fixed_component(
                 index, aperture, block, amplitude, anchor, positions,
@@ -107,6 +112,18 @@ class PosedRadiationSource:
         return _track_component(
             self.base, aperture, block, amplitude, anchor, positions,
             receiver_at, sample_rate, pose)
+
+    def _constant_gain(self, index, aperture, block, amplitude, anchor,
+                       receiver, pose):
+        key = tuple(receiver)
+        entry = self._constant_gains.get(index)
+        if entry is not None and entry[0] == key:
+            return entry[1]
+        gain = _static_component(
+            self.base, aperture, block, amplitude, anchor, receiver, pose[0],
+            self.cache, self._component_key(index))
+        self._constant_gains[index] = (key, gain)
+        return gain
 
     def _varying_fixed_component(self, index, aperture, block, amplitude,
                                  anchor, positions, receiver_at, sample_rate,
@@ -119,8 +136,7 @@ class PosedRadiationSource:
         def track(start, stop):
             return _track_component(
                 self.base, aperture, block, amplitude, anchor,
-                positions[start:stop], receiver_at, sample_rate,
-                pose[start:stop])
+                positions, receiver_at, sample_rate, pose, (start, stop))
 
         return fixed_component_track(
             pose, positions, receiver_at, sample_rate, aperture,
@@ -142,10 +158,12 @@ def _static_component(base, aperture, block, amplitude, anchor, receiver,
         return _static_fallback(base, block, amplitude, anchor, receiver,
                                 pose)
     local = _local_receiver(receiver, pose)
-    projected = (base._project(aperture, local) if cache is None else
-                 cache.project(aperture, base.frequencies, local,
-                               component=component))
-    return np.einsum("fc,cf->f", projected, block)
+    effective = np.asarray(block, dtype=complex).T
+    if cache is not None:
+        projected = cache.project(
+            aperture, base.frequencies, local, component=component)
+        return np.einsum("fc,cf->f", projected, block)
+    return base._project(aperture, local, effective_modes=effective)
 
 
 def _track_position_bounds(track):
@@ -169,16 +187,26 @@ def _static_fallback(base, block, amplitude, anchor, receiver, pose):
 
 
 def _track_component(base, aperture, block, amplitude, anchor, receivers,
-                     receiver_at, sample_rate, pose):
+                     receiver_at, sample_rate, pose, span=None):
     if len(pose) != len(receivers):
         raise ValueError("component pose tracks must align with receivers")
+    start, stop = _component_span(span, len(receivers))
+    current = receivers[start:stop]
     if aperture is None:
-        return _track_fallback(base, block, amplitude, anchor, receivers,
-                               sample_rate, pose)
-    local, local_at = _local_track(receivers, receiver_at, sample_rate, pose)
-    projected = base._project_track(
-        aperture, local, local_at, sample_rate)
-    return np.einsum("fsc,cf->fs", projected, block)
+        return _track_fallback(
+            base, block, amplitude, anchor, current, sample_rate,
+            pose[start:stop])
+    times = np.arange(start, stop, dtype=float) / sample_rate
+    world = _positions(receiver_at(times), "receiver")
+    geometry = _TrackGeometry(pose, times, world, sample_rate)
+    effective = np.asarray(block, dtype=complex).T
+    return base._project_track(
+        aperture, world, receiver_at, sample_rate, track_geometry=geometry,
+        effective_modes=effective)
+
+
+def _component_span(span, count):
+    return (0, count) if span is None else span
 
 
 def _track_fallback(base, block, amplitude, anchor, receivers, sample_rate,
@@ -193,16 +221,6 @@ def _track_fallback(base, block, amplitude, anchor, receivers, sample_rate,
     return (block.T @ amplitude)[:, None] / distances[None, :]
 
 
-def _local_track(receivers, receiver_at, sample_rate, pose):
-    def local_at(times):
-        position, quaternion = pose_at(pose, times, sample_rate)
-        world = _positions(receiver_at(times), "receiver")
-        return _rotate(world - position, quaternion, inverse=True)
-
-    times = np.arange(len(receivers), dtype=float) / sample_rate
-    return local_at(times), local_at
-
-
 def _local_receiver(receiver, pose):
     return _rotate(receiver - pose[:3], pose[3:], inverse=True)
 
@@ -213,15 +231,6 @@ def _world_point(point, pose):
 
 def _world_anchor(point, positions, quaternions):
     return positions + _rotate(point, quaternions)
-
-
-def _rotate(values, quaternions, inverse=False):
-    vector = quaternions[..., :3]
-    scalar = quaternions[..., 3:4]
-    cross = np.cross(vector, values)
-    sign = -1.0 if inverse else 1.0
-    return values + 2.0 * sign * scalar * cross + 2.0 * np.cross(vector,
-                                                               cross)
 
 
 def _require_assembly(base):

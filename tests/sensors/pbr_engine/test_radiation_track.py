@@ -7,18 +7,20 @@ import numpy as np
 import pytest
 
 from retarded_reference import bisection_distance
-from sensetwin.sensors.audio.pbr_engine.core.constants import C_AIR, PI, RHO_AIR
+from sensetwin.sensors.audio.pbr_engine.core.constants import (
+    C_AIR, PI, RHO_AIR,
+)
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
 )
 from sensetwin.sensors.audio.pbr_engine.physics import radiation_track
 from sensetwin.sensors.audio.pbr_engine.physics.bodies import BodyGeometrySpec
-from sensetwin.sensors.audio.pbr_engine.physics.graph.boundary_aperture import (
-    BoundaryAperture,
+from sensetwin.sensors.audio.pbr_engine.physics.graph import (
+    boundary_aperture as _boundary,
+    drive_calibration as _drive,
 )
-from sensetwin.sensors.audio.pbr_engine.physics.graph.drive_calibration import (
-    GroupedAperture,
-)
+BoundaryAperture = _boundary.BoundaryAperture
+GroupedAperture = _drive.GroupedAperture
 from sensetwin.sensors.audio.pbr_engine.physics.graph.element_wall import (
     WallAperture,
 )
@@ -163,9 +165,9 @@ def test_track_samples_the_retarded_moving_receiver_per_node():
     frequency = 200.0
     actual = project_aperture_track(
         aperture, [frequency], receivers, moving, sample_rate)
-    assert seen and all(shape == (1, count) for shape in seen)
+    assert seen == [(count,)]
     expected_distance = np.asarray([
-        bisection_distance(lambda _time: np.zeros(3), moving, time, speed)
+        bisection_distance(lambda _time: np.zeros(3), moving, time, 0.0)
         for time in sample_times
     ])
     k = 2.0 * PI * frequency / C_AIR

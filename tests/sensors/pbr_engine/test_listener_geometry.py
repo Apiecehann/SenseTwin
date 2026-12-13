@@ -14,7 +14,7 @@ from sensetwin.sensors.audio.pbr_engine.render.listener import (
     ListenerContext, _sample_axis, listener_gain_track,
 )
 from sensetwin.sensors.audio.pbr_engine.render.listener_geometry import (
-    retarded_geometry,
+    retarded_geometry, retarded_span,
 )
 
 
@@ -139,6 +139,51 @@ def test_span_geometry_matches_full_clip_slice():
     np.testing.assert_array_equal(local_time, full_time[span[0]:span[1]])
 
 
+def test_absolute_span_clamps_only_source_before_zero():
+    count = 4800
+    times = np.arange(count) / SR
+    source = np.column_stack((0.02 * np.sin(2.0 * np.pi * times),
+                              np.full(count, 0.1), np.full(count, 0.2)))
+    listener = _listener(count, moving=True)
+    seen = []
+
+    def receiver_at(values):
+        seen.append(np.array(values, copy=True))
+        return listener.receiver_at(values)
+
+    proxy = SimpleNamespace(
+        positions=listener.positions, receiver_at=receiver_at)
+    span = (1, 128)
+    local, local_time = retarded_geometry(source, proxy, count, span)
+    assert local_time[0] < 0.0
+    expected = np.linalg.norm(source[0] - listener.positions[span[0]])
+    assert local[0] == pytest.approx(expected, rel=1.0e-14)
+    expected_times = (np.arange(span[1] - span[0]) + span[0]) / SR
+    assert seen and all(np.array_equal(value, expected_times)
+                        for value in seen)
+
+
+def test_held_source_span_matches_absolute_full_track():
+    count = 4800
+    start, stop = 960, 2880
+    listener = _listener(count, moving=True)
+    local_source = np.column_stack((
+        0.02 * np.sin(2.0 * np.pi * np.arange(stop - start) / SR),
+        np.full(stop - start, 0.1), np.full(stop - start, 0.2)))
+    full_source = np.broadcast_to(local_source[0], (count, 3)).copy()
+    full_source[start:stop] = local_source
+    full_source[stop:] = local_source[-1]
+    full, full_time = retarded_geometry(full_source, listener, count)
+    local, local_time = retarded_geometry(
+        full_source, listener, count, (start, stop))
+    held, held_time = retarded_span(
+        local_source, listener, count, (start, stop))
+    np.testing.assert_array_equal(local, full[start:stop])
+    np.testing.assert_array_equal(local_time, full_time[start:stop])
+    np.testing.assert_array_equal(held, local)
+    np.testing.assert_array_equal(held_time, local_time)
+
+
 class _RetardedGainSource:
     def gain_track(self, receivers, receiver_at, sample_rate):
         times = np.arange(len(receivers), dtype=float) / sample_rate
@@ -155,7 +200,8 @@ def test_local_moving_listener_gains_use_absolute_retarded_times():
     full = listener_gain_track(bank, len(listener.positions), context=listener)
     local_context = listener.window(start, stop)
     local = listener_gain_track(bank, stop - start, context=local_context)
-    np.testing.assert_allclose(local, full[:, start:stop], rtol=0.0, atol=1e-14)
+    np.testing.assert_allclose(
+        local, full[:, start:stop], rtol=0.0, atol=1e-14)
     assert local_context.start_sample == start
     assert not np.allclose(local, full[:, :stop - start])
 

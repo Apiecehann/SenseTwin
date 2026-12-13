@@ -56,14 +56,18 @@ class AssemblyRadiationSource:
         if np.shape(amplitude) != (size,):
             raise ValueError("Radiation fallback must align with block")
 
-    def _project(self, aperture, receiver):
+    def _project(self, aperture, receiver, *, effective_modes=None):
         from .radiation_track import project_aperture
-        return project_aperture(aperture, self.frequencies, receiver)
+        return project_aperture(
+            aperture, self.frequencies, receiver,
+            effective_modes=effective_modes)
 
-    def _project_track(self, aperture, receivers, receiver_at, sample_rate):
+    def _project_track(self, aperture, receivers, receiver_at, sample_rate,
+                       *, track_geometry=None, effective_modes=None):
         from .radiation_track import project_aperture_track
         return project_aperture_track(
-            aperture, self.frequencies, receivers, receiver_at, sample_rate)
+            aperture, self.frequencies, receivers, receiver_at, sample_rate,
+            track_geometry=track_geometry, effective_modes=effective_modes)
 
     def _fallback_gain(self, receiver, block, amplitude, anchor):
         if not np.any(amplitude):
@@ -90,17 +94,40 @@ class AssemblyRadiationSource:
             if aperture is None:
                 out += self._fallback_gain(receiver, block, amplitude, anchor)
                 continue
-            local = self._project(aperture, receiver)
-            out += np.einsum("fc,cf->f", local, block)
+            effective = np.asarray(block, dtype=complex).T
+            out += self._project(
+                aperture, receiver, effective_modes=effective)
         return out * self.scale
 
     def gain_track(self, receivers, receiver_at, sample_rate) -> np.ndarray:
         receivers = np.asarray(receivers, dtype=float)
         out = np.zeros((self.mode_count, len(receivers)), dtype=complex)
         if len(receivers):
+            fixed = self._fixed_track_gain(
+                receivers, receiver_at, sample_rate)
+            if fixed is not None:
+                return np.broadcast_to(
+                    fixed[:, None], out.shape).copy()
             self._accumulate_track(
                 out, receivers, receiver_at, sample_rate)
         return out * self.scale[:, None]
+
+    def _fixed_track_gain(self, receivers, receiver_at, sample_rate):
+        if not np.all(receivers == receivers[0]):
+            return None
+        if not self._fixed_receiver_samples(receivers, receiver_at,
+                                            sample_rate):
+            return None
+        return self.gain(receivers[0])
+
+    def _fixed_receiver_samples(self, receivers, receiver_at, sample_rate):
+        if not any(aperture is not None for aperture in self.apertures):
+            return False
+        from .radiation_track import _track_sampler
+        _track_sampler(receiver_at, sample_rate)
+        times = np.arange(len(receivers), dtype=float) / sample_rate
+        sampled = np.asarray(receiver_at(times), dtype=float)
+        return np.array_equal(sampled, receivers)
 
     def _accumulate_track(self, out, receivers, receiver_at, sample_rate):
         for aperture, block, amplitude, anchor in zip(
@@ -110,9 +137,10 @@ class AssemblyRadiationSource:
                 out += self._fallback_track(
                     receivers, block, amplitude, anchor)
                 continue
-            local = self._project_track(
-                aperture, receivers, receiver_at, sample_rate)
-            out += np.einsum("fsc,cf->fs", local, block)
+            effective = np.asarray(block, dtype=complex).T
+            out += self._project_track(
+                aperture, receivers, receiver_at, sample_rate,
+                effective_modes=effective)
 
     def with_scale(self, scale) -> "AssemblyRadiationSource":
         return replace(self, scale=self.scale * _mode_scale(

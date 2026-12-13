@@ -106,6 +106,11 @@ def _prepare(aperture, frequencies):
 
 
 def _accumulate_nodes(surface, frequencies, distance, out):
+    from .radiation_warp import dispatch_nodes
+
+    if dispatch_nodes(distance.T, frequencies, surface.weights,
+                      surface.modes, out):
+        return
     frequency_block = max(1, _MAX_KERNEL_ELEMENTS // distance.size)
     for first in range(0, len(frequencies), frequency_block):
         last = first + frequency_block
@@ -123,7 +128,8 @@ def _project_surface(surface, frequencies, receivers, receiver_at,
         raise ValueError("diagonal projection needs one mode per frequency")
     out = np.zeros((len(frequencies), sample_count), dtype=complex)
     times = np.arange(sample_count, dtype=float) / sample_rate
-    nodes, _ = _block_sizes(len(surface.points), sample_count, len(frequencies))
+    nodes, _ = _block_sizes(
+        len(surface.points), sample_count, len(frequencies))
     for first in range(0, len(surface.points), nodes):
         last = first + nodes
         distance = _retarded_distance(

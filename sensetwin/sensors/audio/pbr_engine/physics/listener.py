@@ -69,7 +69,12 @@ class BodyRadiationSource:
         return _ProjectionCache(self.groups)
 
     def _project_track(self, aperture, frequencies, receivers,
-                       receiver_at, sample_rate):
+                       receiver_at, sample_rate, *, track_geometry=None):
+        if track_geometry is not None:
+            from .radiation_track import project_aperture_track
+            return project_aperture_track(
+                aperture, frequencies, receivers, receiver_at, sample_rate,
+                track_geometry=track_geometry)
         return self._diagonal_projection.project(
             aperture, frequencies, receivers, receiver_at, sample_rate)
 
@@ -122,7 +127,8 @@ class CombinedRadiationSource:
     mode_count: int
 
     def __post_init__(self):
-        if sum(source.mode_count for source in self.sources) != self.mode_count:
+        count = sum(source.mode_count for source in self.sources)
+        if count != self.mode_count:
             raise ValueError("Combined radiation mode counts must align")
 
     def gain(self, receiver) -> np.ndarray:
