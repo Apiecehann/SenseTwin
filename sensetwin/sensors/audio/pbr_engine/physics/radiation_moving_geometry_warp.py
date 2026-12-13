@@ -68,7 +68,8 @@ def _ratio(current, sample_rate):
     if current.shape[1] < 2:
         return np.zeros(current.shape[1])
     steps = np.linalg.norm(np.diff(current, axis=1), axis=-1)
-    return np.max(steps, axis=0) * sample_rate / C_AIR
+    maximum = float(np.max(steps)) * sample_rate
+    return np.full(current.shape[1], maximum / C_AIR)
 
 
 def _current_distance(current, receivers):

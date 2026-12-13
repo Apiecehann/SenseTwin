@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from sensetwin.sensors.audio.pbr_engine.core.constants import C_AIR
 from sensetwin.sensors.audio.pbr_engine.physics import (
     radiation_geometry_warp, radiation_moving_geometry_warp as moving,
     radiation_track, radiation_warp,
@@ -68,6 +69,59 @@ def _assert_parity(problem, cuda_runtime, *, sample_rate=1000.0, **kwargs):
     assert actual.flags.writeable
     np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
     return actual
+
+
+@pytest.mark.parametrize("samples", [2, 4])
+def test_ratio_broadcasts_full_track_speed_bound(samples):
+    current = np.zeros((2, samples, 3))
+    current[0, samples // 2, 0] = 0.005
+    current[1, -1, 0] = 0.01
+    ratio = moving._ratio(current, 1000.0)
+    expected = np.full(samples, 0.01 * 1000.0 / C_AIR)
+    np.testing.assert_array_equal(ratio, expected)
+
+
+@pytest.mark.parametrize("samples", [0, 1])
+def test_short_ratio_tracks_are_zero(samples):
+    current = np.zeros((2, samples, 3))
+    np.testing.assert_array_equal(moving._ratio(current, 48000.0),
+                                  np.zeros(samples))
+
+
+def _pose_jump_problem(samples):
+    poses = np.tile([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], (961, 1))
+    poses[960, 0] = 0.005
+    track = pose_track(poses)
+    times = np.asarray(samples, dtype=np.float64) / 48000.0
+    receivers = np.broadcast_to([2.0, 0.0, 0.0], (len(times), 3)).copy()
+
+    def receiver_at(values):
+        return np.broadcast_to([2.0, 0.0, 0.0], values.shape + (3,)).copy()
+
+    geometry = _TrackGeometry(track, times, receivers, 48000.0)
+    return (np.zeros((1, 3)), receivers, times, receiver_at, geometry)
+
+
+def test_pose_jump_uses_full_track_bound_without_flags(cuda_runtime):
+    samples = np.arange(1240)
+    assert 1239 in samples
+    args = _pose_jump_problem(samples)
+    actual = moving.moving_distance(*args[:4], 48000.0, args[4],
+                                    min_elements=0)
+    assert actual is not None
+    expected = radiation_geometry_warp.cpu_tracked_distance(
+        *args[:4], 48000.0, args[4])
+    np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
+
+
+def test_two_samples_cover_last_ratio_index(cuda_runtime):
+    args = _pose_jump_problem([959, 960])
+    actual = moving.moving_distance(*args[:4], 48000.0, args[4],
+                                    min_elements=0)
+    assert actual is not None
+    expected = radiation_geometry_warp.cpu_tracked_distance(
+        *args[:4], 48000.0, args[4])
+    np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
 
 
 def test_moving_source_and_receiver_match_cpu(cuda_runtime):
