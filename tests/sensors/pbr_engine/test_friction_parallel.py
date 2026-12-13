@@ -160,8 +160,7 @@ def test_friction_keeps_forced_zoh_discretization_and_order(
         active_listener.reset(listener_token)
     assert len(spy.calls) == 1
     jobs = spy.calls[0]
-    assert all(job.kind == PbrJobKind.FORCED_AUDIO for job in jobs)
-    assert all(job.kind != PbrJobKind.CONTINUOUS_BANK for job in jobs)
+    assert {job.kind for job in jobs} == {PbrJobKind.FORCED_AUDIO}
     frequencies = [np.ctypeslib.as_array(
         job.data.forced_audio.modes, shape=(1, 4))[0, 0]
         for job in jobs]
@@ -202,3 +201,97 @@ def test_native_status_is_mapped_to_friction_error(monkeypatch):
     renderer = SimpleNamespace(native_batch=FailedBatch())
     with pytest.raises(FrictionRenderError, match="failed with code -2"):
         render_prepared_raw(renderer, _fake_prepared(1), False)
+
+
+def _job_frequencies(calls):
+    return [[np.ctypeslib.as_array(job.data.forced_audio.modes,
+                                  shape=(1, 4))[0, 0]
+             for job in call] for call in calls]
+
+
+def test_native_chunks_preserve_window_boundaries_and_addition_order(
+        monkeypatch):
+    monkeypatch.setattr(friction_batch, "_NATIVE_BANKS_PER_BATCH", 2)
+    prepared = replace(_fake_prepared(5), n_samples=7)
+    spans = ((0, 2, 0), (2, 4, 0), (1, 3, 0), (4, 5, 0), (5, 6, 0))
+    indices = {id(bank.drive): index
+               for index, bank in enumerate(prepared.sources[0].banks)}
+
+    def local_window(_bank, drive, *_args):
+        return spans[indices[id(drive)]]
+
+    monkeypatch.setattr(friction, "_bank_window", local_window)
+    spy = _BatchSpy()
+    audio = np.full(7, 10.0)
+    friction_batch.render_prepared(SimpleNamespace(native_batch=spy),
+                                   prepared, audio)
+    assert _job_frequencies(spy.calls) == [
+        [1000.0, 1001.0], [1002.0, 1003.0], [1004.0]]
+    np.testing.assert_array_equal(audio, [11., 12., 12., 11., 11., 11., 10.])
+
+
+@pytest.mark.parametrize("count, active, expected, output", [
+    (0, (), [], 7.0), (3, (False, True, False), [[1001.0]], 8.0),
+    (3, (False, False, False), [], 7.0),
+], ids=["empty-plans", "empty-window-chunk", "all-empty-windows"])
+def test_native_empty_chunks_skip_only_inactive_banks(
+        monkeypatch, count, active, expected, output):
+    monkeypatch.setattr(friction_batch, "_NATIVE_BANKS_PER_BATCH", 1)
+    remaining = list(active)
+    monkeypatch.setattr(friction, "_bank_window", lambda *_args:
+                        (0, 1, 0) if remaining.pop(0) else None)
+    spy = _BatchSpy()
+    audio = np.array([7.0])
+    friction_batch.render_prepared(SimpleNamespace(native_batch=spy),
+                                   _fake_prepared(count), audio)
+    assert _job_frequencies(spy.calls) == expected
+    np.testing.assert_array_equal(audio, [output])
+
+
+def _fail_second_call(calls, function, *args):
+    calls.append(None)
+    if len(calls) == 2:
+        raise RuntimeError("second chunk failed")
+    return function(*args)
+
+
+@pytest.mark.parametrize("stage", ["prepare", "dispatch"])
+def test_native_later_chunk_failure_leaves_caller_audio_unchanged(
+        monkeypatch, stage):
+    monkeypatch.setattr(friction_batch, "_NATIVE_BANKS_PER_BATCH", 1)
+    monkeypatch.setattr(friction, "_bank_window", lambda *_args: (0, 1, 0))
+    match = "second chunk failed"
+    calls, gain_calls = [], []
+
+    def fail(*args):
+        gain = lambda *_args: (np.ones(1), np.zeros(1), 0)
+        return _fail_second_call(gain_calls, gain, *args)
+
+    if stage == "prepare":
+        monkeypatch.setattr(friction_batch, "local_gains", fail)
+    spy = _BatchSpy()
+    original = spy.run
+    monkeypatch.setattr(spy, "run", lambda jobs:
+                        _fail_second_call(calls, original, jobs))
+    audio = np.array([7.0])
+    with pytest.raises((RuntimeError, FrictionRenderError), match=match):
+        friction_batch.render_prepared(SimpleNamespace(native_batch=spy),
+                                       _fake_prepared(3), audio)
+    np.testing.assert_array_equal(audio, [7.0])
+    observed = gain_calls if stage == "prepare" else calls
+    assert (len(spy.calls), len(observed)) == (1, 2)
+
+
+def test_native_chunks_match_whole_batch_reference(native_lib, monkeypatch):
+    renderer = _renderer(native_lib)
+    plans = tuple((replace(_bank(), frequency_hz=np.array([1000. + index])),
+                   np.full((1, N), index + 1.), 0) for index in range(5))
+    monkeypatch.setattr(friction, "_bank_window", lambda *_args: (0, N, 0))
+    monkeypatch.setattr(friction_batch, "_NATIVE_BANKS_PER_BATCH", 64)
+    expected = np.zeros(N)
+    friction_batch._render_native(renderer, plans, expected, N)
+    monkeypatch.setattr(friction_batch, "_NATIVE_BANKS_PER_BATCH", 2)
+    actual = np.zeros(N)
+    friction_batch._render_native(renderer, plans, actual, N)
+    np.testing.assert_array_equal(actual, expected)
+    assert actual.shape == (N,) and np.max(np.abs(actual)) > 0.0

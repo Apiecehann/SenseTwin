@@ -40,8 +40,8 @@ flowchart TD
 flowchart LR
     subgraph PY["Python caller thread"]
         OBS["observation + prepared plans"] --> CTX["listener ContextVars<br/>registered sources · component cache"]
-        CTX --> GAINS["serial gain/source materialization"]
-        GAINS --> JOBS["ordered PbrJob descriptors"]
+        CTX --> GAINS["serial gain/source materialization<br/>friction: bounded bank chunks"]
+        GAINS --> JOBS["ordered PbrJob descriptors<br/>per friction chunk"]
     end
     JOBS --> ABI["sdt_pbr_run_jobs<br/>synchronous C ABI"]
     subgraph NATIVE["C++ dispatcher + oneTBB"]
@@ -57,7 +57,7 @@ flowchart LR
     end
     SESSION --> RESULT["private result buffers"]
     MERGE --> RESULT
-    RESULT --> COMMIT{"every descriptor succeeds?"}
+    RESULT --> COMMIT{"whole native batch succeeds?"}
     COMMIT -->|"no"| NONE["publish nothing<br/>lowest failing index"]
     COMMIT -->|"yes"| OUT["stable audio + metadata<br/>energy · summaries · checkpoints"]
     click PY href="#native-execution-boundary"
@@ -188,6 +188,24 @@ The approved automatic pairwise path compiles each friction source as a frozen b
 Isolated measured impacts compile only the contact components reachable from their endpoint members. Authored friction fallback likewise compiles only the connected component or components containing the source pair, retaining every authored member and contact in those components. Unrelated scene objects and their loads, preloads and supports are excluded from this compile-only scope, so they cannot change its validation, group/mode metadata, bank count or native audio jobs.
 
 Energy accounting follows the modal ledger rather than a shared source pressure budget. Native forced SI drive, scalar summaries and cumulative-work checkpoints use the generic job ABI. Legacy slides without pair sources keep their previous pressure-budget accounting.
+
+### Bounded native friction submission
+
+Native friction materializes source/bank-ordered local windows in bounded chunks. The internal bank-count budget limits each chunk's host windows, listener gains, local drive and private native output buffers; chunk size is test configuration, not a public renderer or device option. Every chunk keeps the original bank order and uses the same synchronous native ABI, so native scheduling and numerical behavior are unchanged. Empty windows consume no native descriptor and a source with no active window can yield an empty chunk.
+
+```mermaid
+flowchart LR
+    PLANS["ordered source/bank plans"] --> CHUNK["bounded bank chunks<br/>internal budget"]
+    CHUNK --> PREP["local window<br/>listener gains · drive"]
+    PREP --> RUN["synchronous native run<br/>private chunk outputs"]
+    RUN --> ADD["source/bank-order addition<br/>private full-audio staging"]
+    ADD --> NEXT{"more banks?"}
+    NEXT -->|"yes"| CHUNK
+    NEXT -->|"no"| COMMIT["one caller-audio commit"]
+    RUN -->|"failure"| DISCARD["discard staging<br/>caller audio unchanged"]
+```
+
+The staging starts as a private copy of caller audio. Each successful chunk adds its windows in the original order, preserving existing-channel addition order and sample alignment. Only after every chunk succeeds is staging copied back once. Preparation, native dispatch or validation failure therefore leaves caller audio byte-for-byte unchanged, while extending the native whole-batch failure contract across chunks. Native diagnostics retain batch-local descriptor indices, and a failed chunk prevents later chunks from running. This bounds transient source-bank preparation memory by one chunk plus the required full-audio staging; it does not bound the prepared source plans themselves or the final audio allocation.
 
 ## Opt-in forced-device friction audio
 

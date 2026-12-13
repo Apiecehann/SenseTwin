@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import islice
 
 import numpy as np
 
@@ -11,6 +12,9 @@ from .friction_prepared import FrictionRenderError
 from .listener import active_listener
 from .native_batch import PbrJobKind, make_job
 from .rigid.pulse import _native_modes, _native_quad
+
+
+_NATIVE_BANKS_PER_BATCH = 8
 
 
 @dataclass(frozen=True)
@@ -24,18 +28,22 @@ class _ForcedWindow:
 
 
 def render_prepared(renderer, prepared, audio, *, device=False) -> None:
-    """Materialize gains serially, submit once, then accumulate in order."""
+    """Render bounded native chunks, then commit in source/bank order."""
     plans = ((bank.bank, bank.drive, bank.start)
              for source in prepared.sources for bank in source.banks)
     render_banks(renderer, plans, audio, prepared.n_samples, device=device)
 
 
 def render_banks(renderer, plans, audio, n_samples, *, device=False):
-    if device and active_listener.get() is not None:
+    if _device_listener(device):
         plans = tuple(plans)
         if _try_device(plans, audio, n_samples):
             return
     _render_native(renderer, plans, audio, n_samples)
+
+
+def _device_listener(device):
+    return device and active_listener.get() is not None
 
 
 def _try_device(plans, audio, n_samples):
@@ -49,12 +57,22 @@ def _try_device(plans, audio, n_samples):
 
 
 def _render_native(renderer, plans, audio, n_samples):
-    windows = _windows(plans, n_samples)
+    """Render bounded native chunks and commit once in source/bank order."""
+    staging = audio.copy()
+    remaining = iter(plans)
+    while chunk := tuple(islice(remaining, _NATIVE_BANKS_PER_BATCH)):
+        windows = _windows(chunk, n_samples)
+        _accumulate(renderer, windows, staging)
+        del windows
+    audio[...] = staging
+
+
+def _accumulate(renderer, windows, staging):
     descriptors = [_forced_job(item) for item in windows]
     _run(renderer, descriptors)
     for item, job in zip(windows, descriptors):
         count = item.stop - item.start
-        audio[item.start:item.stop] += job._audio_output[:count]
+        staging[item.start:item.stop] += job._audio_output[:count]
 
 
 def _windows(plans, n_samples):
@@ -100,10 +118,9 @@ def render_bank(renderer, bank, drive, audio, offset, n_samples, span=None):
     start, stop, margin = window
     gains = local_gains(bank, start, stop, offset, margin)
     item = _ForcedWindow(bank, drive, offset, start, stop, gains)
-    job = _forced_job(item)
-    _run(renderer, [job])
-    count = stop - start
-    audio[start:stop] += job._audio_output[:count]
+    staging = audio.copy()
+    _accumulate(renderer, (item,), staging)
+    audio[...] = staging
 
 
 def _run(renderer, descriptors):
