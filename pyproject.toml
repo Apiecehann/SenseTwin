@@ -58,3 +58,18 @@ include = ["sensetwin*", "scripts*", "real_world*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+addopts = "-m 'not performance'"
+markers = [
+    "gpu: executes on CUDA or requires a CUDA runtime",
+    "performance: measures wall time, memory, or another resource budget",
+    "serial: must not execute concurrently with another marked test",
+]
+# Default correctness run (performance benchmarks are excluded by addopts):
+#   .venv\Scripts\python -m pytest
+# Recommended complete CPU/GPU correctness regression (run both phases):
+#   .venv\Scripts\python -m pytest -n 8 --dist loadscope --durations=20 -m "not gpu and not performance and not serial"
+#   .venv\Scripts\python -m pytest --durations=20 -m "not performance and (gpu or serial)"
+# The first phase parallelizes CPU tests; the second has no xdist workers, so
+# every GPU correctness test runs serially. Reduce -n on smaller machines.
+# Optional performance benchmark (override addopts to select the marker):
+#   .venv\Scripts\python -m pytest -o addopts='' -m performance
