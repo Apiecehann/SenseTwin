@@ -24,12 +24,13 @@ from .friction_prepared import (
     FrictionRenderError, PreparedFrictionRender, prepare_friction_source,
 )
 from .listener import active_listener
+from .friction_windows import (
+    bank_window_span, clip_window_span, local_drive,
+)
 from .listener_geometry import _MIN_DISTANCE_M, retarded_span
 from .listener_geometry import retarded_geometry as _retarded_geometry
 from .pressure_budget import FULL_FIELD_POWER_SCALE
 from .rigid.pulse import _bank_readout_gains
-from .windows import propagation_margin
-from .windows import render_span
 
 
 class FrictionMixin:
@@ -78,39 +79,22 @@ def _render_bank_into(renderer, bank, drive: np.ndarray, audio: np.ndarray,
 
 
 def _bank_window(bank, drive, drive_start, n_samples, span=None):
-    margin = _bank_propagation_margin(bank, n_samples)
-    start, stop = render_span(bank, drive, drive_start, n_samples)
-    start, stop = _clip_render_span(start, stop, span, n_samples)
-    if stop <= start:
-        return None
-    return start, stop, margin
+    return bank_window_span(
+        bank, drive, drive_start, n_samples,
+        listener=active_listener.get(), span=span)
 
 
 def _bank_propagation_margin(bank, n_samples):
-    listener = active_listener.get()
-    if listener is None:
-        return 0
-    if _fixed_listener_source(bank):
-        return 0
-    return propagation_margin(listener, bank, n_samples)
+    return _bank_window(bank, np.ones((len(bank.frequency_hz), 1)),
+                        0, n_samples)[2]
 
 
 def _clip_render_span(start, stop, span, n_samples):
-    if span is None:
-        return start, stop
-    start = max(start, min(int(span[0]), n_samples))
-    stop = min(stop, max(int(span[1]), start))
-    return start, stop
+    return clip_window_span(start, stop, span, n_samples)
 
 
 def _local_drive(drive, offset, start, stop):
-    first = max(0, start - offset)
-    last = min(drive.shape[1], stop - offset)
-    values = np.zeros((drive.shape[0], stop - start), dtype=np.float64)
-    if last > first:
-        first_out = first - (start - offset)
-        values[:, first_out:first_out + last - first] = drive[:, first:last]
-    return values
+    return local_drive(drive, offset, start, stop)
 
 
 def _readout_gains(bank, n: int, span=None, offset: int = 0):
@@ -161,7 +145,7 @@ def friction_credit(obs) -> np.ndarray:
 
 def _sparse_credit(source, n: int):
     sampled, start = resample_friction_source_active(source, n)
-    if not np.any(sampled.power_w > 0.0):
+    if sampled is None or not np.any(sampled.power_w > 0.0):
         return None
     return start, sampled.power_w, contact_position(sampled)
 

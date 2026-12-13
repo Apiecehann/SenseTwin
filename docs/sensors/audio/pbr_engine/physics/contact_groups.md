@@ -241,6 +241,24 @@ A source names two acoustic members and ports. Both sides must exist in the acou
 
 Isolated measured impacts and authored friction fallback compile only the contact components reachable from the event endpoints or source pair. All authored members and contacts in those components remain in the assembly; unrelated objects and their loads, preloads and supports are excluded from compile-only validation, metadata, banks and native jobs.
 
+### Friction sleep and shared host windows
+
+Friction activity is decided in the core track layer before graph planning. A source with no overlap with the audio clip, or with neither positive power nor nonzero traction in its overlapping samples, is skipped. Zero power with nonzero traction remains active. Skipped sources create no graph, bank, owner, energy audit entry or native job; clip-external silence is not an error. Prepared rendering and legacy credit/work consumption use this same activity decision, and render metadata reports friction as inactive when no friction source survives. Discrete impacts remain independent of friction sleep.
+
+```mermaid
+flowchart LR
+    SRC["source tracks + clip"] --> ACT{"overlap with power<br/>or traction?"}
+    ACT -->|"no"| SLEEP["skip graph · bank · credit · job"]
+    ACT -->|"yes"| PLAN["frozen bilateral plan"]
+    PLAN --> RENDER["active drive + one RT60"]
+    PLAN -->|"listener available"| HIST["bounded retarded geometry history"]
+    RENDER --> GAIN["CPU or device gain backend"]
+    HIST --> GAIN
+    GAIN --> TRIM["trim history to output span"]
+```
+
+CPU gain preparation owns the shared host retarded-window contract used by prepared friction drive trimming and designated for the device backend. The active-plus-RT60 output span and propagation-history margin are separate quantities. Bank and listener tracks use the same absolute geometry window and source offset; only the propagation prefix is trimmed before readout. The helper exposes the render span, bank/listener context, geometry start, offset and trim so later device integration can replace the gain backend without duplicating window rules. This host preparation does not change the automatic pairwise object-energy ledger or microphone independence.
+
 ```mermaid
 flowchart LR
     SRC["pair source<br/>ports · traction · slip · work"] --> ROUTE["bilateral traction routing"]

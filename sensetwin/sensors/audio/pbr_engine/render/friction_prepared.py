@@ -21,6 +21,7 @@ from .friction_geometry import (
 from .friction_source_plan import (
     FrictionRenderError, has_pair_poses, source_plan,
 )
+from .friction_windows import prepare_bank_window
 from .prepared import readonly, readonly_bank
 
 @dataclass(frozen=True)
@@ -83,14 +84,14 @@ def prepare_friction_source(renderer, obs, *, direct: bool | None = None,
     _require_native(renderer)
     enabled = _direct_mode(obs, direct)
     _require_structural(enabled)
-    available = _available_plans(obs, plans)
+    active, silent = _sample_sources(obs)
+    available = _available_plans(obs, plans) if active else ()
     cache = ComponentRadiationCache()
-    prepared = tuple(
-        _prepare_active_source(obs, source, available, cache)
-        for source in obs.friction_sources)
+    prepared = tuple(_prepare_source(obs, source, available, cache, start)
+                     for source, start in active)
     sources, impacts, energy = _prepare_energy(renderer, obs, prepared)
     _freeze(sources)
-    meta = {**_meta(sources, enabled), **energy}
+    meta = {**_meta(sources, enabled, silent), **energy}
     return PreparedFrictionRender(sources, obs.n_samples, meta, impacts, cache)
 
 
@@ -154,7 +155,8 @@ def _freeze(prepared) -> None:
 
 
 def _direct_mode(obs, direct) -> bool:
-    value = getattr(obs, "friction_direct", False) if direct is None else direct
+    value = (getattr(obs, "friction_direct", False)
+             if direct is None else direct)
     if type(value) is not bool:
         raise FrictionRenderError("friction_direct must be boolean")
     return value
@@ -173,9 +175,11 @@ def _plans(obs) -> tuple:
                  for item in timeline.intervals)
 
 
-def _prepare_active_source(obs, source, plans, cache):
-    sampled, start = resample_friction_source_active(source, obs.n_samples)
-    return _prepare_source(obs, sampled, plans, cache, start)
+def _sample_sources(obs):
+    sampled = tuple(resample_friction_source_active(source, obs.n_samples)
+                    for source in obs.friction_sources)
+    active = tuple(item for item in sampled if item[0] is not None)
+    return active, len(sampled) - len(active)
 
 
 def _prepare_source(obs, source, plans, cache, start):
@@ -226,10 +230,21 @@ def _port(compiled, element_id: str, port_id: str):
 
 def _group_frame(compiled, reference: str, port) -> np.ndarray:
     local = assembly_traction_frame(compiled, reference)
-    if port.group_normal is None and port.group_direction is None:
+    normal, direction = _group_axes(port)
+    if normal is None:
         return local
-    return channel_frame(port.group_normal or port.normal,
-                         port.group_direction or port.direction)
+    return channel_frame(normal, direction)
+
+
+def _group_axes(port):
+    if not _has_group_frame(port):
+        return None, None
+    return (port.group_normal or port.normal,
+            port.group_direction or port.direction)
+
+
+def _has_group_frame(port) -> bool:
+    return port.group_normal is not None or port.group_direction is not None
 
 
 def _bank_plan(plan, source, route, members, cache, start) -> FrictionBankPlan:
@@ -240,10 +255,19 @@ def _bank_plan(plan, source, route, members, cache, start) -> FrictionBankPlan:
                     for sign, rows, force in zip(
                         route.signs, route.rows, forces)], axis=0)
     drive = drive / bank.mass_kg[:, None]
+    drive = _prepared_drive(bank, drive, start, start + len(source.power_w))
     members = tuple(sorted(member.id for member in item.group.members))
     return FrictionBankPlan(route.group, bank, np.ascontiguousarray(drive),
                             start=start, members=members,
                             identity=item.compiled.bank)
+
+
+def _prepared_drive(bank, drive, start: int, n_samples: int):
+    window = prepare_bank_window(bank, drive, start, n_samples)
+    if window is None:
+        return drive
+    local = window.drive(drive)
+    return np.pad(local, ((0, 0), (window.start - start, 0)))
 
 
 def _posed_bank(compiled, source, n_samples: int, cache):
@@ -257,10 +281,11 @@ def _posed_bank(compiled, source, n_samples: int, cache):
         base, poses, cache))
 
 
-def _meta(prepared, direct: bool) -> dict:
+def _meta(prepared, direct: bool, silent: int) -> dict:
     groups = {bank.group for item in prepared for bank in item.banks}
     modes = sum(len(bank.bank.frequency_hz)
                 for item in prepared for bank in item.banks)
-    return {"active": True, "mechanism": "group_impact",
+    return {"active": bool(prepared), "mechanism": "group_impact",
             "friction_sources": len(prepared), "groups": len(groups),
-            "modes": int(modes), "friction_direct": direct}
+            "modes": int(modes), "friction_direct": direct,
+            "silent_friction_sources": silent}

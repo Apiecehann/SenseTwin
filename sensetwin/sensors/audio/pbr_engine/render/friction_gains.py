@@ -5,15 +5,15 @@ from dataclasses import replace
 
 import numpy as np
 
+from .friction_windows import window_for_span
 from .listener import active_listener, listener_gain, listener_gain_track
-from .windows import (
-    bank_window, constant_source, geometry_span, listener_window,
-)
+from .windows import constant_source
 
 
 def local_gains(bank, start, stop, offset, margin: int = 0):
     """Output gains with at most Dmax/c earlier retarded pose history."""
     listener = active_listener.get()
+    window = window_for_span(bank, start, stop, margin, offset, listener)
     if listener is None:
         real = np.ascontiguousarray(bank.radiation_gain.real)
         return real, np.ascontiguousarray(bank.radiation_gain.imag), 0
@@ -21,14 +21,11 @@ def local_gains(bank, start, stop, offset, margin: int = 0):
         gains = listener_gain(bank)
         return (np.ascontiguousarray(gains.real),
                 np.ascontiguousarray(gains.imag), 0)
-    first, _ = geometry_span(start, stop, margin, len(listener.positions))
-    local = bank_window(bank, first, stop, offset)
-    context = listener_window(listener, first, stop)
-    gains = listener_gain_track(local, stop - first, context=context)
-    trim = start - first
-    real = np.ascontiguousarray(gains.real[:, trim:])
-    imag = np.ascontiguousarray(gains.imag[:, trim:])
-    return real, imag, stop - start
+    gains = listener_gain_track(
+        window.bank, window.geometry_count,
+        context=window.listener_context())
+    real, imag = window.trim_gains(gains.real, gains.imag)
+    return real, imag, window.count
 
 
 def fixed_listener_source(bank) -> bool:

@@ -126,16 +126,20 @@ def resample_friction_source(
 
 
 def resample_friction_source_active(source, n_samples: int, sr: int = SR):
-    """ZOH powered or forced samples and retain their absolute start."""
+    """ZOH powered or forced samples, or return ``(None, 0)`` for silence.
+
+    Activity is local to the requested clip. A missing overlap or an overlap
+    containing neither positive power nor nonzero traction sleeps before any
+    graph planning; zero power with nonzero traction remains active.
+    """
     _check_source(source)
     _check_request(n_samples, sr)
     query, indices, valid = _active_query(source, n_samples, sr)
     active = np.flatnonzero(_active_sample_mask(source, indices, valid,
                                                len(query)))
-    if len(active):
-        first, last = int(active[0]), int(active[-1]) + 1
-    else:
-        first, last = 0, 1
+    if not len(active):
+        return None, 0
+    first, last = int(active[0]), int(active[-1]) + 1
     query = query[first:last]
     fields = _alignment_fields(len(query), sr, query)
     fields.update(_resampled_tracks(source, query))
@@ -161,7 +165,8 @@ def _active_query(source, n_samples: int, sr: int):
     first = max(0, int(np.floor(source.start_s * sr)) - 1)
     stop = min(n_samples, int(np.ceil(source.end_s * sr)) + 1)
     if stop <= first:
-        raise ValueError("friction source has no audio samples in the clip")
+        return (np.empty(0, dtype=np.float64), np.empty(0, dtype=np.int64),
+                np.empty(0, dtype=bool))
     query = np.arange(first, stop, dtype=np.float64) / float(sr)
     indices = np.searchsorted(source.sample_times_s, query, side="right") - 1
     valid = ((query >= source.start_s) & (query < source.end_s)
