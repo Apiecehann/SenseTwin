@@ -364,30 +364,35 @@ class Twin26DAGScheduler:
             counters[job.gpu_pool] = counters.get(job.gpu_pool, 0) + 1
             job.assigned_slot = slot.slot_id
 
-    def job_state_dir(self, job_id: str) -> Path:
-        key = (
+    @staticmethod
+    def _short_dag_key(job_id: str) -> str:
+        return (
             f"{job_id[:36]}__{hashlib.sha256(job_id.encode('utf-8')).hexdigest()[:12]}"
             if len(job_id) > 50
             else job_id
         )
-        return self.run_root / "_dag_state" / key
+
+    def job_state_dir(self, job_id: str) -> Path:
+        return self.run_root / "_dag_state" / self._short_dag_key(job_id)
 
     def _legacy_job_state_dir(self, job_id: str) -> Path:
         return self.run_root / "_dag_state" / job_id
 
-    def _completed_marker(self, job: DAGJob) -> dict[str, Any] | None:
+    @classmethod
+    def _completed_marker_at(cls, run_root: Path, job: DAGJob) -> dict[str, Any] | None:
         try:
             if not all(Path(out_p).is_file() for out_p in job.expected_outputs):
                 return None
         except OSError:
             return None
-        short_done = self.job_state_dir(job.job_id) / "done.json"
+        dag_state = run_root / "_dag_state"
+        short_done = dag_state / cls._short_dag_key(job.job_id) / "done.json"
         try:
             raw = short_done.read_text(encoding="utf-8")
         except FileNotFoundError:
             if len(job.job_id) <= 50:
                 return None
-            legacy_done = self._legacy_job_state_dir(job.job_id) / "done.json"
+            legacy_done = dag_state / job.job_id / "done.json"
             try:
                 raw = legacy_done.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
@@ -401,6 +406,7 @@ class Twin26DAGScheduler:
             return None
         if not (
             isinstance(doc, dict)
+            and doc.get("job_id", job.job_id) == job.job_id
             and doc.get("status", "done") == "done"
             and doc.get("spec_sha256") == job.spec_sha256()
         ):
@@ -410,8 +416,13 @@ class Twin26DAGScheduler:
             return None
         return doc
 
-    def _validated_done_doc(
-        self,
+    def _completed_marker(self, job: DAGJob) -> dict[str, Any] | None:
+        return self._completed_marker_at(self.run_root, job)
+
+    @classmethod
+    def _validated_done_doc_at(
+        cls,
+        run_root: Path,
         job: DAGJob,
         job_map: Mapping[str, DAGJob],
         memo: dict[str, dict[str, Any] | None],
@@ -419,18 +430,21 @@ class Twin26DAGScheduler:
         if job.job_id in memo:
             return memo[job.job_id]
         memo[job.job_id] = None
-        doc = self._completed_marker(job)
+        doc = cls._completed_marker_at(run_root, job)
         if doc is None:
             return None
         has_up_map = "upstream_completion_ids" in doc
         up_map = doc.get("upstream_completion_ids")
         if has_up_map and not isinstance(up_map, dict):
             return None
+        req_train_sha = job.params.get("upstream_train_spec_sha256") if isinstance(job.params, dict) else None
         for dep_id in job.depends_on:
             parent = job_map.get(dep_id)
             if parent is None:
                 return None
-            parent_doc = self._validated_done_doc(parent, job_map, memo)
+            if req_train_sha and parent.stage == "train" and parent.spec_sha256() != req_train_sha:
+                return None
+            parent_doc = cls._validated_done_doc_at(run_root, parent, job_map, memo)
             if parent_doc is None:
                 return None
             parent_cid = parent_doc.get("completion_id")
@@ -444,6 +458,104 @@ class Twin26DAGScheduler:
                     return None
         memo[job.job_id] = doc
         return doc
+
+    def _validated_done_doc(
+        self,
+        job: DAGJob,
+        job_map: Mapping[str, DAGJob],
+        memo: dict[str, dict[str, Any] | None],
+    ) -> dict[str, Any] | None:
+        return self._validated_done_doc_at(self.run_root, job, job_map, memo)
+
+    @classmethod
+    def allowed_eval_report_paths(cls, run_root: Path) -> tuple[bool, set[Path]]:
+        """Returns `(is_dag_managed, valid_eval_report_paths)` enforcing recursive DAG provenance before table export."""
+        dag_state_root = run_root / "_dag_state"
+        marker_paths = [p for p in sorted(run_root.rglob("done.json")) if p.is_relative_to(dag_state_root)]
+        is_dag_managed = bool(marker_paths) or (run_root / "dag_plan.json").is_file()
+        if not is_dag_managed:
+            return False, set()
+        if not marker_paths:
+            return True, set()
+
+        job_map: dict[str, DAGJob] = {}
+        authoritative_seen: set[str] = set()
+        untyped_legacy_ids: set[str] = set()
+        for mp in marker_paths:
+            try:
+                raw = mp.read_text(encoding="utf-8")
+                doc = json.loads(raw)
+            except (OSError, UnicodeDecodeError, ValueError):
+                continue
+            if not isinstance(doc, dict):
+                continue
+            jraw = doc.get("job")
+            if isinstance(jraw, dict):
+                try:
+                    job = DAGJob(
+                        job_id=str(jraw["job_id"]),
+                        stage=str(jraw["stage"]),
+                        task_id=str(jraw["task_id"]),
+                        policy_id=str(jraw["policy_id"]),
+                        train_seed=int(jraw["train_seed"]),
+                        split_seed=int(jraw["split_seed"]),
+                        gpu_pool=str(jraw["gpu_pool"]),
+                        depends_on=list(jraw.get("depends_on", [])),
+                        params=dict(jraw.get("params", {})),
+                        expected_outputs=list(jraw.get("expected_outputs", [])),
+                        assigned_slot=jraw.get("assigned_slot"),
+                    )
+                except (KeyError, TypeError, ValueError):
+                    continue
+                short_p = dag_state_root / cls._short_dag_key(job.job_id) / "done.json"
+                if mp == short_p:
+                    job_map[job.job_id] = job
+                    authoritative_seen.add(job.job_id)
+                elif mp == (dag_state_root / job.job_id / "done.json") and job.job_id not in authoritative_seen:
+                    job_map[job.job_id] = job
+            elif doc.get("status", "done") == "done" and isinstance(doc.get("job_id"), str):
+                untyped_legacy_ids.add(doc["job_id"])
+
+        missing_legacy = untyped_legacy_ids - set(job_map.keys())
+        if missing_legacy:
+            for sname in (
+                "main_table1_16gpus.json",
+                "track_3d.json",
+                "track_tactile.json",
+                "track_audio.json",
+                "track_omni_ablation_and_causal.json",
+            ):
+                sf = CONFIGS_DIR / "twin26" / sname
+                try:
+                    sdoc = json.loads(sf.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
+                for syn in (False, True):
+                    try:
+                        helper = cls.__new__(cls)
+                        helper.suite_path = sf
+                        helper.suite_doc = sdoc
+                        helper.synthetic_eval = syn
+                        helper.run_root = run_root
+                        helper.dataset_root = Path(sdoc.get("dataset_root") or (REPO_ROOT / "outputs" / "sim2real_bench"))
+                        helper.task_table = _load_canonical_task_table()
+                        helper.eval_proto = _load_canonical_eval_protocol()
+                        helper.cluster = parse_cluster_from_suite(sdoc)
+                        for cj in helper._compile_dag():
+                            if cj.job_id in missing_legacy and cj.job_id not in job_map:
+                                job_map[cj.job_id] = cj
+                    except Exception:
+                        continue
+
+        memo: dict[str, dict[str, Any] | None] = {}
+        allowed: set[Path] = set()
+        for job in job_map.values():
+            if job.stage not in ("eval", "intervene"):
+                continue
+            if cls._validated_done_doc_at(run_root, job, job_map, memo) is not None:
+                for out_p in job.expected_outputs:
+                    allowed.add(Path(out_p))
+        return True, allowed
 
     def is_job_done(
         self,
@@ -694,6 +806,7 @@ class Twin26DAGScheduler:
                     "spec_sha256": None,
                     "target_spec_sha256": job.spec_sha256(),
                     "expected_upstream_completion_ids": pre_upstream_cids,
+                    "job": asdict(job),
                     "slot": slot.slot_id,
                     "started_at": time.time(),
                 }
@@ -724,6 +837,7 @@ class Twin26DAGScheduler:
                         "spec_sha256": job.spec_sha256(),
                         "completion_id": _uuid.uuid4().hex,
                         "upstream_completion_ids": upstream_cids,
+                        "job": asdict(job),
                         "slot": slot.slot_id,
                         "elapsed_s": round(time.monotonic() - t0, 3),
                         "command": cmd,
@@ -791,11 +905,14 @@ def export_icml_markdown_tables(
 ) -> str:
     """Aggregates `eval_*.json` across unique `train_seed`s, refusing surrogate/synthetic contamination by default."""
     root = Path(run_root)
+    is_dag_managed, allowed_dag_reports = Twin26DAGScheduler.allowed_eval_report_paths(root)
     # Deduplicate by (task_id, policy_id, mode, intervention, train_seed) so paired & causal clean never double-count!
     dedup: dict[tuple[str, str, str, str, int], tuple[float, float]] = {}
     skipped_non_pub = 0
 
     for p in sorted(root.rglob("eval*.json")):
+        if is_dag_managed and p not in allowed_dag_reports:
+            continue
         try:
             doc = json.loads(p.read_text(encoding="utf-8"))
         except Exception:

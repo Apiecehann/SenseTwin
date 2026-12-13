@@ -658,6 +658,70 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
     res_race = mini_sched.execute(max_parallel=1)
     assert res_race["failed_count"] >= 1 and res_race["failed_jobs"].get(eval_j.job_id) == "upstream_changed"
     assert mini_sched.is_job_done(eval_j) is False
+    # Round-15: rejected eval_j report (98% stale) MUST NOT contaminate publication or smoke tables before recovery!
+    intervene_j = next(j for j in mini_sched.jobs if j.stage == "intervene")
+    Path(eval_j.expected_outputs[0]).write_text(
+        json.dumps(
+            {
+                "schema_version": "twin26.eval_report.v2",
+                "task_id": eval_j.task_id,
+                "policy_id": eval_j.policy_id,
+                "mode": "paired_contact_start",
+                "train_seed": eval_j.train_seed,
+                "publication_eligible": True,
+                "results_by_intervention": {"clean": {"success_rate": 0.98, "mean_progress_score": 0.98}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    Path(intervene_j.expected_outputs[0]).write_text(
+        json.dumps(
+            {
+                "schema_version": "twin26.eval_report.v2",
+                "task_id": intervene_j.task_id,
+                "policy_id": intervene_j.policy_id,
+                "mode": "paired_contact_start",
+                "train_seed": intervene_j.train_seed,
+                "publication_eligible": True,
+                "results_by_intervention": {
+                    "clean": {"success_rate": 0.24, "mean_progress_score": 0.24},
+                    "mute_audio": {"success_rate": 0.24, "mean_progress_score": 0.24},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    (mini_sched.job_state_dir(intervene_j.job_id) / "done.json").write_text(
+        json.dumps(
+            {
+                "job_id": intervene_j.job_id,
+                "status": "done",
+                "spec_sha256": intervene_j.spec_sha256(),
+                "completion_id": "intervene_against_concurrent_cid",
+                "upstream_completion_ids": {train_j.job_id: "concurrent_writer_cid"},
+                "job": {
+                    "job_id": intervene_j.job_id,
+                    "stage": intervene_j.stage,
+                    "task_id": intervene_j.task_id,
+                    "policy_id": intervene_j.policy_id,
+                    "train_seed": intervene_j.train_seed,
+                    "split_seed": intervene_j.split_seed,
+                    "gpu_pool": intervene_j.gpu_pool,
+                    "depends_on": intervene_j.depends_on,
+                    "params": intervene_j.params,
+                    "expected_outputs": intervene_j.expected_outputs,
+                    "assigned_slot": intervene_j.assigned_slot,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    md_race_strict = export_icml_markdown_tables(tmp_path / "mini_runs")
+    assert "98.0" not in md_race_strict and "24.0" in md_race_strict
+    (mini_sched.job_state_dir(intervene_j.job_id) / "done.json").write_text(
+        json.dumps({"job_id": intervene_j.job_id, "status": "in_progress", "spec_sha256": None}),
+        encoding="utf-8",
+    )
     # Subsequent clean resume re-evaluates both eval and intervene against concurrent_writer_cid and converges!
     mini_sched.build_job_command = orig_builder  # type: ignore[assignment]
     res_race_fix = mini_sched.execute(max_parallel=1)
