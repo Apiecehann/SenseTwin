@@ -7,15 +7,17 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from test_friction_render import (
-    N, _observation, _renderer, native_lib,
-)
+from test_friction_render import N, _observation, _renderer, native_lib
+from test_native_forced import _reference as _forced_reference
 import group_cases as cases
 from fixtures import make_renderer
 from sensetwin.sensors.audio.pbr_engine.core.contact_force import (
     MeasuredContactPreload,
 )
-from sensetwin.sensors.audio.pbr_engine.core.contact_record import ContactRecord
+from sensetwin.sensors.audio.pbr_engine.core.constants import SR
+from sensetwin.sensors.audio.pbr_engine.core.contact_record import (
+    ContactRecord,
+)
 from sensetwin.sensors.audio.pbr_engine.core.microphone import (
     MicrophoneFrame, MicrophonePose, MicrophoneSpec,
 )
@@ -23,17 +25,21 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
     DiscreteStrikeEvent,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.group import GroupObjectFrame
-from sensetwin.sensors.audio.pbr_engine.render import friction_prepared, spatial
+from sensetwin.sensors.audio.pbr_engine.render import (
+    friction_prepared, modal_energy, modal_energy_impacts, spatial,
+)
 from sensetwin.sensors.audio.pbr_engine.render.friction_source_plan import (
     FrictionRenderError,
 )
 from sensetwin.sensors.audio.pbr_engine.render.modal_energy import (
-    ModalEnergyError,
+    ModalEnergyAudit, ModalEnergyError, empty_audit,
 )
 from sensetwin.sensors.audio.pbr_engine.render.prepared import (
     prepare_source_plan,
 )
-from sensetwin.sensors.audio.pbr_engine.render.renderer import _friction_function
+from sensetwin.sensors.audio.pbr_engine.render.renderer import (
+    _friction_function,
+)
 
 
 def _measured_observation():
@@ -65,9 +71,81 @@ def _forbidden(*_args, **_kwargs):
     raise AssertionError("impact-only automatic render used legacy friction")
 
 
+def _reference_drive(impact, bank):
+    spans = []
+    for event, contact in enumerate(impact.impact.contacts):
+        active = np.flatnonzero(impact.pulses[event])
+        assert len(active)
+        onset = int(np.floor(float(contact.time_s) * SR))
+        spans.append((onset + active[0], onset + active[-1] + 1,
+                      event, active[0], active[-1] + 1))
+    assert spans
+    first = min(span[0] for span in spans)
+    last = max(span[1] for span in spans)
+    tail = int(np.ceil(2.0 * np.max(bank.rt60_s, initial=0.0) * SR))
+    drive = np.zeros((len(bank.frequency_hz), last - first + tail))
+    for start, stop, event, left, right in spans:
+        local = impact.pulses[event, left:right]
+        pickup = bank.per_event_pickup_gains[event]
+        drive[:, start - first:stop - first] += (
+            pickup[:, None] * local / bank.mass_kg[:, None])
+    return drive
+
+
+def _cpu_modal_audit(bank, drive):
+    if not drive.shape[1] or not np.any(drive):
+        return empty_audit()
+    modes = np.column_stack((
+        bank.frequency_hz, bank.rt60_s, bank.mass_kg,
+        bank.radiation_gain.real,
+    ))
+    count = len(bank.frequency_hz)
+    zeros = np.zeros(count)
+    _audio, outputs = _forced_reference(
+        modes, bank.radiation_gain.imag, zeros, zeros,
+        bank.radiation_resistance, drive)
+    return ModalEnergyAudit(
+        vibration=float(outputs["energy"][-1]),
+        input_work=float(outputs["work"][-1]),
+        radiated=float(outputs["radiated"][-1]),
+        loss=float(outputs["loss"][-1]),
+        max_residual=float(np.max(np.abs(outputs["residual"]))),
+        max_vibration=float(np.max(outputs["energy"])),
+        max_work=float(np.max(outputs["work"])),
+        max_radiated=float(np.max(outputs["radiated"])),
+        max_loss=float(np.max(outputs["loss"])),
+        samples=drive.shape[1],
+    )
+
+
+def _assert_impact_metadata_matches_reference(renderer, impact, actual):
+    assert len(impact.banks) == 1
+    owners = friction_prepared._owner_map((), (impact,))
+    rows = modal_energy_impacts._direct_audits_many(
+        renderer, (impact,), impact.n, owners, None)
+    owner = rows[0][2] if rows else owners.current_label(tuple(
+        member.id for member in impact.plan.groups[0].group.members))
+    direct = rows[0][3] if rows else empty_audit()
+    bank = impact.banks[0]
+    modal = modal_energy.audit_bank(
+        renderer, bank, _reference_drive(impact, bank))
+    expected = direct + modal
+    assert actual == {owner: pytest.approx(expected.metadata())}
+
+
+def _assert_render_metadata_matches_reference(renderer, metadata):
+    plan = prepare_source_plan(renderer, _measured_observation())
+    try:
+        _assert_impact_metadata_matches_reference(
+            renderer, plan.prepared.impacts[0], metadata["modal_energy"])
+    finally:
+        plan.close()
+
+
 def test_impact_only_automatic_plan_owns_modal_energy(native_lib, monkeypatch):
     monkeypatch.setattr(friction_prepared, "_plans", _forbidden)
-    plan = prepare_source_plan(_renderer(native_lib), _measured_observation())
+    renderer = _renderer(native_lib)
+    plan = prepare_source_plan(renderer, _measured_observation())
     try:
         assert plan.object_energy is True
         assert plan.prepared.sources == ()
@@ -78,6 +156,8 @@ def test_impact_only_automatic_plan_owns_modal_energy(native_lib, monkeypatch):
         assert metadata["friction_sources"] == 0
         assert metadata["modal_energy"]
         assert "pressure_budget" not in metadata
+        _assert_impact_metadata_matches_reference(
+            renderer, impact, metadata["modal_energy"])
     finally:
         plan.close()
 
@@ -155,6 +235,7 @@ def test_impact_only_mono_uses_object_ledger(native_lib, monkeypatch):
     assert np.all(np.isfinite(pcm)) and np.any(pcm != 0.0)
     assert metadata["modal_energy"]
     assert set(metadata["pressure_budget"]) == {"clipped"}
+    _assert_render_metadata_matches_reference(renderer, metadata)
 
 
 def test_impact_only_spatial_channels_skip_legacy_budget(
@@ -185,3 +266,34 @@ def test_impact_only_spatial_channels_skip_legacy_budget(
         assert channel["modal_energy"] == metadata["modal_energy"]
         assert set(channel["pressure_budget"]) == {"clipped"}
         assert channel["pressure_budget"]["clipped"] is False
+    _assert_render_metadata_matches_reference(renderer, metadata)
+
+
+def test_event_drive_normalizes_each_frequency_before_cpu_audit(native_lib):
+    bank = SimpleNamespace(
+        frequency_hz=np.array([1000.0, 2000.0]),
+        rt60_s=np.array([0.2, 0.2]), mass_kg=np.array([2.0, 4.0]),
+        radiation_gain=np.array([1.0 + 0.5j, 2.0 - 0.25j]),
+        radiation_resistance=np.array([0.1, 0.2]),
+        per_event_pickup_gains=np.array([[3.0, 5.0], [7.0, 11.0]]),
+    )
+    pulses = np.zeros((2, 8))
+    pulses[0, 2:5] = [1.0, -2.0, 0.5]
+    pulses[1, 2:5] = [0.25, 3.0, -1.0]
+    impact = SimpleNamespace(
+        pulses=pulses, impact=SimpleNamespace(contacts=(
+            SimpleNamespace(time_s=0.0),
+            SimpleNamespace(time_s=2.0 / SR),
+        )),
+    )
+    drive = modal_energy_impacts._event_drive(
+        bank, impact, {0: (2, 5), 1: (4, 7)})
+    expected = np.zeros((2, 5))
+    expected[:, :3] += np.array([[3.0], [5.0]]) * pulses[0, 2:5]
+    expected[:, 2:5] += np.array([[7.0], [11.0]]) * pulses[1, 2:5]
+    expected /= bank.mass_kg[:, None]
+    np.testing.assert_array_equal(drive, expected)
+    actual = modal_energy.audit_bank(_renderer(native_lib), bank, drive)
+    tail = int(np.ceil(2.0 * np.max(bank.rt60_s) * SR))
+    reference = _cpu_modal_audit(bank, np.pad(drive, ((0, 0), (0, tail))))
+    assert actual.metadata() == pytest.approx(reference.metadata())

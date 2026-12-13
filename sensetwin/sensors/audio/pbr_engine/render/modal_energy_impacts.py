@@ -61,8 +61,7 @@ def _prepare_records(prepared_items, owners):
 
 
 def _diagnostics(records):
-    return [{"prepared_index": index, "event_index": event,
-             "reason": reason}
+    return [{"prepared_index": index, "event_index": event, "reason": reason}
             for index, record in enumerate(records)
             for event, reason in record.diagnostics]
 
@@ -173,15 +172,17 @@ def _group_spec(bank, segments, records):
 
 
 def _event_drive(bank, prepared, extents):
-    width = max((stop - start for start, stop in extents.values()), default=0)
-    drive = np.zeros((len(bank.frequency_hz), width))
     onset = min((start for start, _stop in extents.values()), default=0)
+    width = max((stop - onset for _, stop in extents.values()), default=0)
+    drive = np.zeros((len(bank.frequency_hz), width))
     for event, (first, stop) in extents.items():
         pickup = bank.per_event_pickup_gains[event]
-        local = prepared.pulses[event, first:stop]
+        event_onset = _event_onset(prepared, event)
+        local = prepared.pulses[
+            event, first - event_onset:stop - event_onset]
         offset = first - onset
         drive[:, offset:offset + len(local)] += pickup[:, None] * local
-    drive /= bank.mass_kg
+    drive /= bank.mass_kg[:, None]
     return drive
 
 
