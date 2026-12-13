@@ -36,14 +36,30 @@ flowchart LR
 
 The summary table, fixed-capacity slots and staging buffers are allocated at construction or bind, not on every control step. Reset zeroes their contents while retaining those allocations and the identity bindings for reuse; close and rebind release and reconstruct them. Captured substeps perform device-only work; the single pinned transfer and its synchronization occur outside CUDA Graph. Summary draining has its own destructive interval contract and does not change the repeatable latest-snapshot read. Capacity overflow and invalid clocks fail explicitly. Missing capture intervals remain explicit artifact diagnostics and are handled offline: the producer rejects affected event/preload windows rather than interpolating across a gap. Environment ownership drains once at the completed control boundary, independently of whether an audio observation was requested, and composes with existing specialized solver managers.
 
+## Optional acoustic source stage
+
+`sensetwin.sim.audio` owns optional vibration/audio source simulation. It turns solved force and speed, an explicit control-step duration and current world pose into a device-resident source frame containing sanitized force/speed, impulse, activity, accumulated source energy, the material-weighted linear spectrum and pose. Its state is per environment; repeated delivery of one step id is idempotent, and reset clears only the selected environments and advances a generation.
+
+The source stage runs on demand before the sensor stage when a caller needs its telemetry. It performs no ring buffering, Log-Mel conversion, observation packing, contact-driver recording or offline pressure rendering. `AudioSensor` remains the owner of sampling, ring state and the online Log-Mel observation. The [audio source contract](audio/README.md) owns the frame lifecycle and reset semantics.
+
+```mermaid
+flowchart LR
+    PRE["on-demand pre-step<br/>force · speed · dt · pose · step id"] --> SRC["optional sim.audio source<br/>impulse · activity · energy · linear spectrum"]
+    SRC -->|"latest AudioSourceFrame"| SENSOR["AudioSensor<br/>sampling · ring · Log-Mel"]
+    SRC -->|"source telemetry"| CALLER["explicit caller"]
+    SENSOR --> OBS["policy observation + recording"]
+```
+
 ## Incoming Connections
 
-Higher layers ask simulation to preflight a task config, install or verify a runtime, resolve an upstream backend symbol, declare their Warp-native source, apply process-wide physics settings, construct a Stage, provide a Newton/Warp/OVRTX behavior, or collect raw solver-substep contact forces. Installation requests are validated by the installer and capability checker. Physics requests identify a preset and required sampling margin.
+Higher layers ask simulation to preflight a task config, install or verify a runtime, resolve an upstream backend symbol, declare their Warp-native source, apply process-wide physics settings, construct a Stage, provide a Newton/Warp/OVRTX behavior, collect raw solver-substep contact forces, or update the optional acoustic source stage with solved contact inputs. Installation requests are validated by the installer and capability checker. Physics requests identify a preset and required sampling margin.
 
 ## Outgoing Connections
 
-Simulation returns preflight facts, a booted capability/session record, resolved backend symbols, process-level configuration values, backend objects or callbacks, and requested raw contact-force snapshots. Runtime, sensors, robots, content, tasks, and tooling consume these outputs. Simulation does not know which task is being run.
+Simulation returns preflight facts, a booted capability/session record, resolved backend symbols, process-level configuration values, backend objects or callbacks, requested raw contact-force snapshots, and the latest optional acoustic source frame. Runtime, sensors, robots, content, tasks, and tooling consume these outputs. Simulation does not know which task is being run.
 
 Read [physics.md](physics.md) for preset decisions.
 
 Read [rendering.md](rendering.md) for the OVRTX lifecycle and native multi-view boundary.
+
+Read [audio/README.md](audio/README.md) for the optional source-stage boundary.

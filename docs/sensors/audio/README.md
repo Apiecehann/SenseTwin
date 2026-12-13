@@ -1,6 +1,8 @@
 # Audio Tier (`sensetwin.sensors.audio`)
 
-One-sentence responsibility: turn contact and listener telemetry into a causal `64`-bin online Log-Mel observation and offline `48 kHz` pressure at one or more true world poses.
+One-sentence responsibility: sample source telemetry into a causal `64`-bin online Log-Mel observation and turn contact/listener telemetry into offline `48 kHz` pressure at one or more true world poses.
+
+Optional vibration/audio source simulation belongs to `sensetwin.sim.audio`, not this tier. A caller may run that source stage on demand before `AudioSensor.ingest`; the sensor still owns force/speed sampling, its frame ring and Log-Mel conversion. The source frame's impulse, activity, energy, linear spectrum and pose are inputs/telemetry, not a pre-rendered observation. Neither path moves contact-driver recording or offline pressure rendering into `AudioSensor`. PBR implementation and documentation remain under `sensors/audio/pbr_engine/` for ownership and history, but conceptually belong to the rendering stage, separate from both source simulation and the online sensor patch.
 
 The tier has two consumers and two synthesis paths. The online sensor (`audio_sensor.py`) builds a small, causal patch for a closed-loop policy. The offline engine (`pbr_engine/`) renders `48 kHz` pressure from recorded telemetry for SenseTwin-SonicBench and WorldSonus conditioning, and can also render an authored assembly graph that is not a telemetry recording. They share telemetry, not an implementation: the online patch is not a resampled engine render.
 
@@ -10,7 +12,9 @@ The offline engine can also receive raw Newton contact-force snapshots through `
 
 ```mermaid
 flowchart LR
-  T["physics step: net contact force, end-effector speed"] --> S["AudioSensor.ingest — material-profile Log-Mel"]
+  T["physics step: net contact force, end-effector speed"] --> SRC["optional sim.audio source<br/>on-demand pre-step · linear spectrum"]
+  SRC -->|"source telemetry"| S["AudioSensor.ingest — sampling · ring · material-profile Log-Mel"]
+  T -->|"existing online inputs"| S
   S --> M["64-bin Log-Mel patch per control step"]
   T --> D["contact driver: times, force, speed, activity, fill, impulses, energy"]
   CFG["kind: audio instances<br/>bind · pos · rot"] --> RES["audio entry resolution"]
@@ -36,7 +40,8 @@ flowchart LR
 
 | Concern | Files |
 |---|---|
-| The `kind: audio` entry, its per-step observation, its online patch and driver export | `audio_sensor.py` |
+| Optional device-resident vibration/audio source simulation; no ring or Log-Mel | `sensetwin/sim/audio/` |
+| The `kind: audio` entry, its per-step observation, sampling/ring/Log-Mel and driver export | `audio_sensor.py` |
 | Offline physical acoustic synthesis and listener evaluation | `pbr_engine/` |
 | Newton contact-to-PBR adaptation: legacy measured-preload bridge and automatic-contact runtime/producer | `newton_contact.py`, `automatic_contact_*.py` |
 | Offline ObjectFolder/AudioNet and modal oscillator voices | `audio_object.py`, `audio_modal.py` |
@@ -60,7 +65,9 @@ flowchart LR
 
 **State is per environment.** Modal and contact state is isolated per environment, so a batch of episodes produces a batch of independent sound and never a mix of them.
 
-**The online excitation comes from the step.** `envs/sensed.py` passes net contact force and end-effector speed to `AudioSensor.ingest`; those are the online inputs. Slip velocity, discrete impulses, granular collisions and fluid fill level are inputs of the offline engine or the driver export, not of the online patch.
+**The online excitation comes from the step.** `envs/sensed.py` passes net contact force and end-effector speed to `AudioSensor.ingest`; those are the online inputs. The optional [simulation source stage](../../sim/audio/README.md) may first expose impulse, activity, energy, linear spectrum and pose, but it does not replace those sensor inputs or own the online patch. Slip velocity, discrete impulses, granular collisions and fluid fill level are inputs of the offline engine or the driver export, not of the online patch.
+
+**Source simulation is optional and pre-step.** `AudioSourceSimulator.update` runs only when a caller requests source telemetry. It does not run implicitly from physics, alter environment/policy/recording behavior, or create a second sensor observation. Its latest frame remains valid until the next update or reset; the [source contract](../../sim/audio/README.md) defines that lifetime.
 
 **The driver export is telemetry, not audio.** `contact_driver.npz` carries the episode's `times`, `force_n`, `speed_m_s`, `activity`, `fill_fraction`, impulse times and energies, plus the engine's metadata, so an offline renderer can re-render the episode at its own sample step (`256000` for WorldSonus) instead of resampling the online patch.
 
@@ -78,7 +85,7 @@ flowchart LR
 
 ## Connections
 
-**Incoming.** `envs` states the audio entries, placements and update period; the tactile tier's Newton coupling publishes the contact state the audio tier reads, so the two tiers hear and feel the same contact rather than each computing one. Simulation publishes raw solver-substep contact snapshots for the legacy Newton adapter, control-step solved-contact snapshots plus separately sampled control-step end poses for the automatic runtime, and the bound frames' true world poses for microphone evaluation.
+**Incoming.** `envs` states the audio entries, placements and update period; the tactile tier's Newton coupling publishes the contact state the audio tier reads, so the two tiers hear and feel the same contact rather than each computing one. Simulation publishes raw solver-substep contact snapshots for the legacy Newton adapter, control-step solved-contact snapshots plus separately sampled control-step end poses for the automatic runtime, the bound frames' true world poses for microphone evaluation, and an optional on-demand acoustic source frame. `AudioSensor.ingest` remains the sampling boundary for the online observation.
 
 **Outgoing.** The tier publishes the spectrogram to `envs` for observation and recording, and writes the driver and microphone telemetry as run artefacts. Offline spatial rendering returns `(n_mics, n_samples)` listener pressure. The acoustic engine's own contracts are documented at [pbr_engine](pbr_engine/README.md) and are not restated here.
 
