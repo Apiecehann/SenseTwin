@@ -11,10 +11,10 @@ from dataclasses import dataclass
 
 from ..core.constants import C_AIR, PI
 from .radiation_component_device import (
-    _cuda_tensor, _contract, _representative_delay, _require, _tensor,
+    _cuda_tensor, _representative_delay, _require, _tensor,
 )
 from .radiation_device import DeviceGainTrack
-from .radiation_geometry_device import _moving_payload, _scoped_launch
+from .radiation_geometry_device import _scoped_launch
 from .radiation_readout_delay_warp import _gain_pair, _validate_shapes
 
 _RUNTIME = None
@@ -76,11 +76,15 @@ def _warp_arrays(wp, values):
 def moving_distance_fp32(points, receivers, times, receiver_at, sample_rate,
                          track_geometry, *, minimum_distance=0.0):
     """Return opt-in FP32 moving-source distances on the current stream."""
+    from . import radiation_moving_geometry_warp as moving
+
     torch, wp, geometry, _ = _runtime()
-    prepared = _moving_payload(
+    payload = moving._attempt_inputs(
         points, receivers, times, receiver_at, sample_rate, track_geometry,
         minimum_distance)
-    points, receiver, times, current, track, ratio = prepared
+    _require(payload is not None, "moving FP32 geometry inputs are invalid")
+    prepared, ratio = payload
+    points, receiver, times, current, track = prepared
     device = torch.device("cuda", torch.cuda.current_device())
     with torch.cuda.device(device):
         values = tuple(_tensor32(torch, value, device) for value in
@@ -153,6 +157,19 @@ def _project_fp32(handle, frequency, weight, mode):
                           sample_count, rows, blocks],
                   device=f"cuda:{handle.device.index}")
     return DeviceGainTrack(real, imag, shape, handle.device, stream, "full")
+
+
+def _contract(track, frequencies, block, scale, prefactor):
+    """Contract an experimental full FP32 projection on the current stream."""
+    factor = frequencies * prefactor
+    coefficient = block * factor[:, None]
+    br = coefficient.real
+    bi = coefficient.imag
+    real = (track.real * br[:, None, :]
+            - track.imag * bi[:, None, :]).sum(dim=0).T
+    imag = (track.real * bi[:, None, :]
+            + track.imag * br[:, None, :]).sum(dim=0).T
+    return real * scale[:, None], imag * scale[:, None]
 
 
 def component_gain_fp32(surface, frequencies, block, scale, distance_handle,

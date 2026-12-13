@@ -45,6 +45,21 @@ def _case():
     return problem, surface, block, scale, args
 
 
+def _contraction_case():
+    rng = np.random.default_rng(312)
+    real = rng.normal(size=(3, 5, 2))
+    imag = rng.normal(size=real.shape)
+    frequencies = np.array([180.0, 440.0, 920.0])
+    block = rng.normal(size=(3, 2)) + 1j * rng.normal(size=(3, 2))
+    scale = np.array([0.3, -1.7])
+    prefactor = 0.75 - 0.4j
+    projection = real + 1j * imag
+    coefficient = block * (frequencies * prefactor)[:, None]
+    expected = np.einsum("ftm,fm->mt", projection, coefficient)
+    expected = expected * scale[:, None]
+    return real, imag, frequencies, block, scale, prefactor, expected
+
+
 def _interpolate(values, mode, source):
     if source < 0.0:
         return 0.0
@@ -65,6 +80,87 @@ def _cpu_readout(gain, delay, velocity, accel):
             out[sample] += gain[mode, sample].real * motion
             out[sample] += gain[mode, sample].imag * motion_accel
     return out
+
+
+def test_fp32_experiment_imports_without_production_contraction():
+    code = """
+from sensetwin.sensors.audio.pbr_engine.physics import (
+    radiation_component_device as component,
+    radiation_fp32_experiment as fp32,
+)
+assert fp32._contract.__module__ == fp32.__name__
+assert not hasattr(component, '_contract')
+"""
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True,
+                            text=True, timeout=120, check=False)
+    assert result.returncode == 0, result.stderr
+
+
+def test_fp32_contraction_matches_complex_reference():
+    torch = pytest.importorskip("torch")
+    real, imag, frequencies, block, scale, prefactor, expected = (
+        _contraction_case())
+    values = tuple(torch.tensor(value, dtype=torch.float32)
+                   for value in (real, imag, frequencies, scale))
+    track = fp32.DeviceGainTrack(*values[:2], real.shape, None, None, "full")
+    actual = fp32._contract(
+        track, values[2], torch.tensor(block, dtype=torch.complex64),
+        values[3], prefactor)
+    assert all(value.shape == expected.shape for value in actual)
+    assert all(value.dtype == torch.float32 for value in actual)
+    np.testing.assert_allclose(
+        actual[0].numpy() + 1j * actual[1].numpy(), expected,
+        rtol=2.0e-6, atol=2.0e-6)
+
+
+def test_component_gain_fp32_contracts_on_current_stream(cuda_runtime,
+                                                         monkeypatch):
+    torch = cuda_runtime
+    warp = pytest.importorskip("warp")
+    real, imag, frequencies, block, scale, prefactor, expected = (
+        _contraction_case())
+    device = torch.device("cuda", torch.cuda.current_device())
+    stream = torch.cuda.Stream(device=device)
+    observed = []
+
+    def project(handle, frequency, weight, modes):
+        observed.append(torch.cuda.current_stream(handle.device))
+        values = tuple(torch.tensor(value, dtype=torch.float32, device=device)
+                       for value in (real, imag))
+        return fp32.DeviceGainTrack(
+            *values, real.shape, device, observed[-1], "full")
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("FP32 contraction transferred or globally synced")
+
+    monkeypatch.setattr(fp32, "_project_fp32", project)
+    with torch.cuda.stream(stream):
+        distances = torch.ones((2, 5), dtype=torch.float32, device=device)
+        flags = torch.zeros_like(distances, dtype=torch.int32)
+        handle = fp32.FP32Distance(
+            distances, flags, device, torch.cuda.current_stream(device))
+        surface = _Surface(np.zeros((2, 3)), np.array([0.25, -0.5]),
+                           np.ones((2, 2)), prefactor=prefactor)
+        with monkeypatch.context() as patch:
+            patch.setattr(torch.Tensor, "cpu", forbidden)
+            patch.setattr(torch.Tensor, "numpy", forbidden)
+            patch.setattr(torch.cuda, "synchronize", forbidden)
+            patch.setattr(warp, "synchronize", forbidden)
+            patch.setattr(warp, "synchronize_stream", forbidden)
+            patch.setattr(warp, "synchronize_device", forbidden)
+            actual = fp32.component_gain_fp32(
+                surface, frequencies, block, scale, handle, 1000.0)
+    assert observed == [stream]
+    assert all(value.shape == expected.shape for value in actual)
+    assert all(value.is_cuda for value in actual)
+    assert all(value.dtype == torch.float32 for value in actual)
+    stream.synchronize()
+    np.testing.assert_allclose(
+        actual[0].cpu().numpy() + 1j * actual[1].cpu().numpy(), expected,
+        rtol=2.0e-6, atol=2.0e-6)
+    expected_delay = np.full(expected.shape, 1000.0 / C_AIR)
+    np.testing.assert_allclose(actual[2].cpu().numpy(), expected_delay,
+                               rtol=2.0e-6, atol=1.0e-6)
 
 
 def test_fp32_chain_matches_cpu_reference(cuda_runtime):
