@@ -47,6 +47,7 @@ flowchart TD
 | `radiation_warp.py`, `radiation_warp_kernels.py` | The optional host-compatible accelerator for absolute-phase node propagation and full/effective/diagonal contraction; the existing NumPy output contract remains authoritative. |
 | `radiation_geometry_warp.py`, `radiation_geometry_warp_kernels.py` | The optional FP64 accelerator for static-source/current-receiver distances, including the unchanged CPU static-source solver fallback. |
 | `radiation_moving_geometry_warp.py`, `radiation_moving_geometry_warp_kernels.py` | The optional FP64 accelerator for moving-source and posed retarded geometry: CUDA solves each node-sample through the shared fixed-grid pose semantics and returns host-compatible distances, with the unchanged shared CPU retarded solver as fallback. |
+| `radiation_fp32_experiment.py`, `radiation_fp32_geometry_kernels.py`, `radiation_fp32_signal_kernels.py` | An isolated experimental FP32 CUDA moving-geometry, node-projection, component-gain, representative-delay and modal-readout chain. It has no renderer or production dispatch connection; FP64 and CPU remain authoritative. |
 | `radiation_cache.py`, `radiation_surfaces.py` | Component-level reuse of read-only full coordinate Rayleigh projections, with prepared surface geometry kept separate from the per-prepared-render cache lifetime and identity contract. |
 | `listener.py`, `assembly_radiation_source.py` | Retargetable radiation-source contracts and coherent component-to-mode assembly; the historical listener import path re-exports the assembly source. |
 | `radiation_utils.py` | Shared radiation scale and compact-distance validation for body and assembled sources. |
@@ -147,6 +148,28 @@ flowchart LR
 The device kernel evaluates the same operator as `radiation_kernel.py`: with \(k=2\pi f/c_0\) and absolute-phase offset zero, \(K(f,R)=\exp(-ikR)/R\). Real and imaginary components are carried separately in float64 SoA arrays, avoiding Warp complex values and complex DLPack interchange. Each `(frequency, sample, output row, node block)` lane serially sums one fixed block; a second kernel reduces blocks in ascending order. There are no unordered atomics, so repeated runs follow a fixed reduction order while retaining coherent complex cancellation.
 
 Torch and Warp are imported lazily only after non-empty work reaches the 65,536-element dispatch threshold. The geometry stages download FP64 distances and return them to the existing NumPy projection; zero or non-finite geometry, malformed sampler output, GPU exceptions and kernel error flags return control to the unchanged CPU solver rather than approximating. Missing packages, unavailable CUDA, empty or smaller work likewise use the CPU path. The propagation accelerator downloads its real/imaginary result and adds it to the caller's complex NumPy output. Public APIs, output shapes, complex128 dtype, phase semantics and outer prefactor/frequency scaling are preserved.
+
+### Experimental FP32 opt-in
+
+`radiation_fp32_experiment` is a standalone accelerator for explicit experimental callers. It accepts the same prepared moving-source geometry and radiation surface as the FP64 device chain, but keeps geometry, projection, complex component gain, representative delay and modal readout in FP32 on the current Torch stream. It does not synchronize or transfer results implicitly. No production renderer, default, CPU fallback or FP64 numerical contract selects it.
+
+```mermaid
+flowchart LR
+    CALLER["explicit experimental caller"] --> FP32["isolated FP32 radiation module"]
+    FP32 --> GEO["FP32 retarded distances"]
+    GEO --> GAIN["FP32 projection + component gain"]
+    GAIN --> READ["FP32 representative-delay readout"]
+    READ --> CALLER
+    FP64["existing FP64 device / CPU reference"] -. "authoritative comparison" .-> CALLER
+```
+
+Zero or underflowed FP32 delay is rejected asynchronously; callers must retain the FP64 path for that case so a positive delay cannot become zero and change impulse support. FP32 phase error grows with frequency times distance: the bounded audit measured a wrapped error of 0.25 rad at 10 km and 20 kHz. The experiment is therefore limited to explicitly accepted near-field/normal-band cases and is not a general replacement for absolute-phase FP64 propagation.
+
+The interleaved benchmark uses F=24, S=1024, N=729 and M=8, three warmups per backend, fifteen timed calls per backend in each of two reversed orders, and a CUDA end-event synchronization boundary. Its concise report gives representative CUDA-event timings in magnitude-appropriate units as median [IQR] and min–max, while retaining raw samples and the numerical audit in JSON. On the 2026-12-13 RTX 5070 rerun, moving geometry measured 86 [6] ms (82–103 ms) for FP64 versus 84 [7] ms (78–97 ms) for FP32, approximately 1.03x with an observed 0.98–1.05x across orders; gain/readout measured 41.6 [0.7] ms (40.5–42.4 ms) versus 2.9 [0.3] ms (2.8–4.1 ms), 14.16x (14.14–14.17x); and the full chain measured 125 [4] ms (120–140 ms) versus 100 [3] ms (87–108 ms), approximately 1.25x (1.246–1.252x). Historical full-chain runs reached 1.28–1.36x, illustrating timing noise across runs rather than a confidence interval. These are kernel-chain measurements with host preparation included, not end-to-end simulation timings; they do not establish an 18-second simulation result.
+
+```powershell
+python tests/sensors/pbr_engine/benchmark_radiation_fp32.py --representative
+```
 
 The moving-geometry benchmark compares `radiation_geometry_warp.cpu_tracked_distance` with `radiation_moving_geometry_warp.moving_distance` on moving-source/posed geometry only. Its safe defaults are F=4, S=64 and N=16; `--representative` selects F=24, S=1024 and N=729. It performs small-data CPU/GPU warmups, one CPU timed call and three GPU timed calls. A small warmup extrapolation above 60 seconds automatically reduces S/N. The default small `PosedRadiationSource.gain_track` smoke uses F=4, S=16 and N=16 and verifies that the public source reaches the Warp geometry path.
 
