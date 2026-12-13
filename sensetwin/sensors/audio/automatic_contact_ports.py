@@ -1,8 +1,6 @@
 """Read authored acoustic support ports into the capture group frame."""
 from __future__ import annotations
 
-import math
-
 from .automatic_contact_geometry import Port, unit
 from .automatic_contact_model import AutomaticContactPolicy
 from .newton_contact import GroupFrame
@@ -39,24 +37,6 @@ def pose_source(batch, poses):
     seen = {pose.body_id for pose in contact}
     return contact + tuple(pose for pose in batch.event_body_poses
                            if pose.body_id not in seen)
-
-
-def nearest_port_match(matches, midpoint):
-    """Choose the nearest projected pair; an exact tie stays ambiguous."""
-    if len(matches) <= 1:
-        return matches
-    distances = [_match_distance(a, b, midpoint) for a, b in matches]
-    best = min(distances)
-    tied = tuple(match for match, distance in zip(matches, distances)
-                 if math.isclose(distance, best, rel_tol=0.0, abs_tol=1.0e-12))
-    if len(tied) != 1:
-        raise ValueError(f"contact maps to {len(tied)} equally near ports")
-    return tied
-
-
-def _match_distance(a, b, midpoint):
-    distance = math.dist(a.position, midpoint)
-    return distance + (0.0 if b is None else math.dist(b.position, midpoint))
 
 
 def _element(member, element_id):

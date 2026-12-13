@@ -12,7 +12,6 @@ from .newton_contact import GroupFrame
 Point = tuple[float, float, float]
 Quaternion = tuple[float, float, float, float]
 
-
 @dataclass(frozen=True)
 class FrameTransform:
     """Map Newton body coordinates to acoustic member-local coordinates."""
@@ -22,7 +21,6 @@ class FrameTransform:
     def __post_init__(self) -> None:
         point(self.position_m, "transform position")
         quaternion(self.quaternion_world_xyzw)
-
 
 @dataclass(frozen=True)
 class AutomaticContactPolicy:
@@ -40,20 +38,27 @@ class AutomaticContactPolicy:
     impact_normal_impulse_ns: float = 0.01
     macro_separation_s: float = 0.02
     friction_slip_epsilon_m_s: float = 0.0
+    graph_rotation_drift_deg: float = 15.0
+    graph_normal_drift_deg: float = 10.0
+    graph_position_drift_m: float | None = None
     def __post_init__(self) -> None:
         for name in ("establish_force_n", "establish_speed_m_s",
                      "min_duration_s", "release_duration_s",
                      "capture_radius_m", "preload_window_s",
                      "impact_closing_speed_m_s",
-                     "impact_normal_impulse_ns", "macro_separation_s"):
+                     "impact_normal_impulse_ns", "macro_separation_s",
+                     "graph_rotation_drift_deg", "graph_normal_drift_deg"):
             positive(getattr(self, name), name)
+        _position_drift(self.graph_position_drift_m)
         nonnegative(self.release_force_n, "release_force_n")
         nonnegative(self.friction_slip_epsilon_m_s,
                     "friction_slip_epsilon_m_s")
         if self.release_force_n > self.establish_force_n:
             raise ValueError("release_force_n exceeds establish_force_n")
 
-
+def _position_drift(value):
+    if value is not None:
+        positive(value, "graph_position_drift_m")
 @dataclass(frozen=True)
 class PairAcousticSummary:
     """Measured substep evidence for one canonical unordered shape pair."""
@@ -182,7 +187,6 @@ def _integer(value, name):
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"summary {name} must be an integer")
 
-
 @dataclass(frozen=True)
 class AutomaticContactSpan:
     """One sustained member-member hold or one-ended external support."""
@@ -205,7 +209,6 @@ class AutomaticContactSpan:
         nonnegative(self.mean_force_n, "mean force")
         positive(self.radius_m, "span radius")
 
-
 @dataclass(frozen=True)
 class AutomaticMemberPose:
     """A member's sampled pose in the optional group frame."""
@@ -219,7 +222,6 @@ class AutomaticMemberPose:
         point(self.position_m, "pose position")
         quaternion(self.quaternion_xyzw)
 
-
 @dataclass(frozen=True)
 class AutomaticPreloadWindow:
     """Atomic measured evidence shared by all contacts at one event."""
@@ -229,7 +231,6 @@ class AutomaticPreloadWindow:
     end_s: float
     preloads: tuple[MeasuredContactPreload, ...] = ()
     supports: tuple[MeasuredSupportPreload, ...] = ()
-
 
 @dataclass(frozen=True)
 class AutomaticContactDiagnostics:
@@ -242,7 +243,7 @@ class AutomaticContactDiagnostics:
     rejected_events: tuple[float, ...] = ()
     capture_gaps: tuple[Any, ...] = ()
     unsupported_contacts: tuple[Any, ...] = ()
-
+    compatibility_markers: tuple[str, ...] = ()
 
 @dataclass(frozen=True)
 class AutomaticContactTimeline:

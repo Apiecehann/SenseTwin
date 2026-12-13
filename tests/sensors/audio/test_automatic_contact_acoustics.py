@@ -37,8 +37,7 @@ def summary(*, impulse=0.02, speed=1.0, work=0.01, slip=0.01,
         tangent, work, slip, speed, midpoint, normal)
 def capture(index, *summaries):
     item = batch(index, time_s=(index + 1) * DT)
-    item.pair_summaries = tuple(summaries)
-    return item
+    item.pair_summaries = tuple(summaries); return item
 def derive(captures, *, settings=None, reg=None, scene=None):
     return derive_independent_automatic_contact_acoustics(
         scene or (member("A"), member("B")), captures, reg or registry(),
@@ -56,7 +55,6 @@ def test_zero_closing_table_contacts_never_emit_strikes():
     resting = summary(impulse=0.02, speed=0.0)
     result = derive(tuple(capture(index, resting) for index in range(4)))
     assert not result.strikes
-
 def test_subthreshold_candidate_load_does_not_lock_later_impact():
     low = summary(impulse=0.001, speed=0.0)
     result = derive((capture(0, low),
@@ -70,8 +68,6 @@ def test_summary_impulses_are_newton_seconds_not_milliseconds():
     row = result.friction_sources[0]
     assert row.normal_load_n == pytest.approx(2.0)
     assert row.tangential_force_world_n == pytest.approx((-1.0, 0.0, 0.0))
-
-
 def test_force_jitter_inside_sustained_pair_does_not_restrike():
     result = derive((capture(0, summary()),
                      capture(1, summary(impulse=0.002, speed=0.0))))
@@ -190,8 +186,7 @@ def four_members():
 def four_poses(item):
     item.contact_body_poses += (pose(12), pose(13))
     item.event_body_poses += (pose(12), pose(13))
-    item.body_world = {**item.body_world, 12: 0, 13: 0}
-    return item
+    item.body_world.update({12: 0, 13: 0}); return item
 def test_other_pair_impact_does_not_split_active_friction_segment():
     reg, scene = four_members()
     first = capture(0, summary())
@@ -245,14 +240,17 @@ def test_moving_member_pose_tracks_reach_core_and_absence_holds_last_pose():
         pose(11), pose(-1))
     result = derive((first, capture(1), last),
                     settings=policy(group_frame=GroupFrame((10.0, 0.0, 0.0))))
-    source = continuous_friction_sources(result.friction_sources)[0]
-    assert source.member_pose_frame == "group"
-    assert source.member_a_poses_xyzw[:, :3].ravel() == pytest.approx(
-        [-9.0, 2.0, 3.0, -9.0, 2.0, 3.0, -7.0, 4.0, 5.0])
-    assert source.member_a_poses_xyzw[:, 3:].ravel() == pytest.approx(
-        [0.0, 0.0, root, root] * 3)
-    assert source.member_b_poses_xyzw[:, :3].ravel() == pytest.approx(
-        [-10.0, 0.0, 0.0] * 3)
+    sources = continuous_friction_sources(result.friction_sources)
+    assert len(sources) == 2
+    first, last = sources
+    assert first.member_pose_frame == "group"
+    assert first.member_a_poses_xyzw[:, :3].ravel() == pytest.approx(
+        [-9.0, 2.0, 3.0, -9.0, 2.0, 3.0])
+    assert first.member_a_poses_xyzw[:, 3:].ravel() == pytest.approx(
+        [0.0, 0.0, root, root] * 2)
+    assert first.member_b_poses_xyzw[:, :3].ravel() == pytest.approx(
+        [-10.0, 0.0, 0.0] * 2)
+    assert last.member_a_poses_xyzw[0, :3] == pytest.approx((-7.0, 4.0, 5.0))
 def sticky_scene():
     result = []
     for name in ("A", "B"):
@@ -262,8 +260,7 @@ def sticky_scene():
         element = SimpleNamespace(id="face", ports=ports, material="hardwood")
         spec = SimpleNamespace(elements=(element,),
                                support_ports=("face.p", "face.q"))
-        pose = SimpleNamespace(apply=lambda value: value,
-                               apply_normal=lambda value: value)
+        pose = SimpleNamespace(apply=lambda v: v, apply_normal=lambda v: v)
         result.append(SimpleNamespace(id=name, pose=pose, spec=spec,
                                       mass_kg=0.2, is_static=False))
     return tuple(result)
@@ -275,8 +272,11 @@ def test_sticky_port_change_does_not_restrike_but_recontact_remaps():
     assert len(result.strikes) == 1
     assert result.strikes[0].time_s == pytest.approx(4 * DT)
     assert result.strikes[0].contact.port_a == "A.face.q"
-    assert all(row.port_a == "A.face.p" for row in result.friction_sources
-               if row.start_s < 4 * DT)
+    rows = result.friction_sources
+    assert {row.port_a for row in rows if row.start_s < 4 * DT} == {
+        "A.face.p", "A.face.q"}
+    assert len({row.segment_id for row in rows}) == 3
+    assert len({row.source_id for row in rows}) == 1
 @pytest.mark.parametrize("static,expected", ((False, 1), (True, 0)))
 def test_impulse_only_impact_requires_two_dynamic_members(static, expected):
     scene = (replace(member("A"), is_static=static), member("B"))

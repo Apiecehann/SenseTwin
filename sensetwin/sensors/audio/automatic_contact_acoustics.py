@@ -1,13 +1,21 @@
 """Independent pair-local impacts and current-geometry bilateral friction."""
 from dataclasses import dataclass, field, replace
+
 from .automatic_contact_acoustics_mapping import (
-    continuous_friction_sources, map_summary_batch, material_hints,
-    merge_automatic_contact_events, split_friction_rows,
+    map_summary_batch, material_hints, merge_automatic_contact_events,
+)
+from .automatic_contact_friction_sources import (
+    capture_rows, continuous_friction_sources, occupied_runs, prefix_rows,
+    release_time, segment_change, slip_row, split_friction_rows, tail_row,
+    trailing_rows, zero_rows,
 )
 from .automatic_contact_world import world_batch
 from .pbr_engine.core.contact_record import ContactRecord
 from .pbr_engine.core.observation import DiscreteStrikeEvent
+
 Vector = tuple[float, ...]
+
+
 @dataclass(frozen=True)
 class AutomaticContactFrictionSource:
     source_id: str; segment_id: str; world: int; shape0: int; shape1: int
@@ -17,64 +25,81 @@ class AutomaticContactFrictionSource:
     normal_world: Vector; normal_load_n: float; material_a: str
     material_b: str; occupied: bool; member_a_poses_xyzw: Vector
     member_b_poses_xyzw: Vector
+
+
 @dataclass(frozen=True)
 class AutomaticContactSustainedPair:
     source_id: str; port_a: str; port_b: str; start_s: float
     end_s: float
+
+
 @dataclass(frozen=True)
 class AutomaticContactAcoustics:
     strikes: tuple[DiscreteStrikeEvent, ...] = ()
     friction_sources: tuple[AutomaticContactFrictionSource, ...] = ()
     sustained_pairs: tuple[AutomaticContactSustainedPair, ...] = ()
     diagnostics: dict = field(default_factory=dict)
+
+
 @dataclass
 class _Track:
     source_id: str; state: str = "separated"; segment: int = 0
-    absent_s: float = 0.0; candidate_loaded: bool = False
+    absent_s: float = 0.0; low_s: float = 0.0
+    candidate_loaded: bool = False
     last_occupied_s: float | None = None; last_row: object | None = None
+    frozen_row: object | None = None
     start_s: float | None = None; release_s: float | None = None
+
+
 def derive_independent_automatic_contact_acoustics(
         objects, batches, registry, policy, world: int = 0):
     captures = _captures(batches, world)
     diagnostics = {"unresolved_shapes": [], "ignored_contacts": [],
                    "unsupported_contacts": [], "generated_strikes": 0,
                    "friction_rows": 0, "suppressed_events": [],
-                   "replaced_events": [], "ambiguous_events": []}
+                   "replaced_events": [], "ambiguous_events": [],
+                   "compatibility_markers": []}
     tracks, strikes, rows, sustained = {}, [], [], []
     for batch in captures:
-        sticky = _sticky_rows(tracks)
-        mapping = map_summary_batch(batch, objects, registry, policy,
-                                    sticky=sticky)
+        mapping = map_summary_batch(batch, objects, registry, policy)
         _merge_diagnostics(diagnostics, mapping)
         mapped = _material_rows(mapping.rows, objects)
         _absent_tracks(tracks, mapped, batch, policy, rows, sustained)
-        for key in sorted(mapped):
-            track = tracks.setdefault(key, _Track(mapped[key].source_id))
-            boundaries = _boundaries(track, mapped[key], batch, policy)
-            _advance_pair(track, mapped[key], batch, policy, strikes,
+        for source_id in sorted(mapped):
+            track = tracks.setdefault(source_id, _Track(source_id))
+            row = mapped[source_id]
+            boundaries = _boundaries(track, row, policy)
+            _advance_pair(track, row, batch, policy, strikes,
                           rows, sustained, boundaries)
     return _acoustics(captures, tracks, strikes, rows, sustained, diagnostics)
+
+
 def _captures(batches, world):
     captures = tuple(sorted((world_batch(batch, world) for batch in batches),
                             key=lambda batch: batch.time_s))
     present = any(getattr(item, "pair_summaries", ()) for item in captures)
     return captures if present else ()
-def _sticky_rows(tracks):
-    return {pair: track.last_row for track in tracks.values()
-            if track.state in ("candidate", "sustained")
-            and track.last_row is not None
-            for pair in track.last_row.shape_pairs}
+
+
 def _merge_diagnostics(diagnostics, mapping):
     for name in ("unresolved_shapes", "ignored_contacts",
                  "unsupported_contacts"):
         diagnostics[name] = sorted(set(
             diagnostics[name] + list(getattr(mapping, name))))
+    markers = {marker for row in mapping.rows
+               for marker in row.compatibility_markers}
+    diagnostics["compatibility_markers"] = sorted(
+        set(diagnostics["compatibility_markers"]) | markers)
+
+
 def _material_rows(rows, objects):
     mapped = {}
     for row in rows:
         a, b = material_hints(objects, row.port_a, row.port_b)
-        mapped[row.key] = replace(row, material_a=a, material_b=b)
+        mapped[row.source_id] = replace(row, material_a=a, material_b=b)
     return mapped
+
+
 def _acoustics(captures, tracks, strikes, rows, sustained, diagnostics):
     end = max((item.time_s for item in captures), default=0.0)
     for track in tracks.values():
@@ -90,193 +115,178 @@ def _acoustics(captures, tracks, strikes, rows, sustained, diagnostics):
             event.contact.port_b))), tuple(rows),
         tuple(sorted(sustained, key=lambda span: (
             span.start_s, span.end_s, span.port_a, span.port_b))), diagnostics)
+
+
 def _advance_pair(track, row, batch, policy, strikes, rows, spans, bounds):
     active = track.state in ("candidate", "sustained")
-    event = _present(track, row, batch, policy)
+    started = not active
+    event = _present(track, row, policy)
     if event is not None:
         strikes.append(event)
     current = _friction_rows(track, row, batch, policy, active)
     rows.extend(split_friction_rows(current, track, bounds, active))
-    if track.state == "released" and active:
-        _remember_span(track, row, spans, track.release_s)
-def _boundaries(track, row, batch, policy):
+    if track.state == "released" and (active or started):
+        _remember_span(track, spans, track.release_s)
+
+
+def _boundaries(track, row, policy):
     times = []
-    if (track.state in ("separated", "released")
-            or _promotes(track, row, policy)):
+    if _entry_boundary(track, row, policy):
         times.append(row.first_contact_s)
-    release = _mapped_release(track, row, batch, policy)
+    if segment_change(track, row, policy):
+        times.append(row.start_s)
+        track.frozen_row = row
+    _append_release(times, row, policy)
+    return tuple(sorted(set(times)))
+def _append_release(times, row, policy):
+    release = _internal_release(row, policy)
     if release is not None:
         times.append(release)
-    return tuple(sorted(set(times)))
+def _entry_boundary(track, row, policy):
+    if track.state in ("separated", "released"):
+        return True
+    return _promotes(track, row, policy)
+
+
 def _promotes(track, row, policy):
     if track.state != "candidate" or track.candidate_loaded:
         return False
-    if row.normal_impulse_ns <= 0.0:
-        return False
-    return _can_strike(row, policy)
-def _mapped_release(track, row, batch, policy):
-    absent = max(trailing_s(row, batch), _internal_absence(row, batch))
-    if absent <= 1.0e-12:
-        return None
-    end = row.first_contact_s + row.occupied_duration_s
-    copy = replace(track, last_occupied_s=end, absent_s=0.0)
-    return _release_time(copy, batch, policy, absent)
+    return row.impact_impulse_ns > 0.0 and _can_strike(row, policy)
+def _internal_release(row, policy):
+    runs = occupied_runs(row)
+    for (_, end), (start, _) in zip(runs, runs[1:]):
+        if start - end >= policy.macro_separation_s - 1.0e-12:
+            return end + policy.macro_separation_s
+    return None
+
+
 def _absent_tracks(tracks, mapped, batch, policy, rows, sustained):
-    for key in sorted(set(tracks) - set(mapped)):
-        _absent_track(tracks[key], batch, policy, rows, sustained)
+    for source_id in sorted(set(tracks) - set(mapped)):
+        _absent_track(tracks[source_id], batch, policy, rows, sustained)
+
+
 def _absent_track(track, batch, policy, rows, sustained):
     if track.state not in ("candidate", "sustained"):
         return
-    release = _release_time(track, batch, policy)
+    release = release_time(track, batch, policy)
     end = release or batch.time_s
-    rows.extend(_zero_rows(track, batch.time_s - batch.duration_s, end))
+    rows.extend(zero_rows(track, batch.time_s - batch.duration_s, end))
     if release is not None:
         _release_track(track, release, sustained)
+
+
 def _release_track(track, release, sustained):
     track.release_s = release
     if track.state == "sustained":
-        _remember_span(track, None, sustained, release)
+        _remember_span(track, sustained, release)
         track.state = "released"
     else:
         track.state = "separated"
-def _present(track, row, batch, policy):
+
+
+def _present(track, row, policy):
     if track.state in ("separated", "released"):
         track.segment += 1
         track.start_s = row.first_contact_s
+        track.frozen_row = row
         track.candidate_loaded, track.state = _initial_state(row, policy)
-        return _strike(row, batch) if track.state == "sustained" else None
-    return _candidate_event(track, row, batch, policy)
+        return _strike(row) if track.state == "sustained" else None
+    return _candidate_event(track, row, policy)
+
+
 def _initial_state(row, policy):
-    loaded = (row.normal_impulse_ns >= _impulse_threshold(policy)
+    loaded = (row.impact_impulse_ns >= _impulse_threshold(policy)
               and row.closing_speed_m_s <= 0.0)
     state = "sustained" if _can_strike(row, policy) else "candidate"
     return loaded, state
-def _candidate_event(track, row, batch, policy):
+
+
+def _candidate_event(track, row, policy):
     if (track.state != "candidate" or track.candidate_loaded
-            or row.normal_impulse_ns <= 0.0):
+            or row.impact_impulse_ns <= 0.0):
         return None
     if not _can_strike(row, policy):
         return None
     track.candidate_loaded = True
     track.state = "sustained"
     track.start_s = row.first_contact_s
-    return _strike(row, batch)
+    track.frozen_row = row
+    return _strike(row)
+
+
 def _can_strike(row, policy):
-    if row.normal_impulse_ns <= 0.0:
+    if row.impact_impulse_ns <= 0.0:
         return False
     speed = float(getattr(policy, "impact_closing_speed_m_s", 0.05))
     if row.closing_speed_m_s >= speed:
         return True
-    return (row.normal_impulse_ns >= _impulse_threshold(policy)
+    return (row.impact_impulse_ns >= _impulse_threshold(policy)
             and row.closing_speed_m_s > 0.0
             and not row.static_a and not row.static_b)
+
+
 def _impulse_threshold(policy):
     return float(getattr(policy, "impact_normal_impulse_ns", 0.01))
-def _strike(row, batch):
-    duration = max(row.occupied_duration_s, 1.0e-12)
-    impulse = row.normal_impulse_ns
+
+
+def _strike(row):
+    duration = max(row.representative_duration_s, 1.0e-12)
+    impulse = row.impact_impulse_ns
     contact = ContactRecord(
         row.first_contact_s, row.port_a, row.port_b, row.normal,
-        impulse_ns=row.normal_impulse_ns, duration_s=duration,
+        impulse_ns=impulse, duration_s=duration,
         peak_force_n=impulse / duration, source="automatic")
-    energy = impulse * impulse / (2.0 * _reduced_mass(row))
+    mass = _reduced_mass(row)
+    energy = impulse * impulse / (2.0 * mass)
     return DiscreteStrikeEvent(
-        row.first_contact_s, energy, v_impact_m_s=row.closing_speed_m_s,
+        row.first_contact_s, energy, v_impact_m_s=abs(impulse) / mass,
         tau_c_s=duration, position_m=row.position_world_m, contact=contact)
+
+
 def _reduced_mass(row):
     if row.static_a:
         return row.mass_b
     if row.static_b:
         return row.mass_a
     return row.mass_a * row.mass_b / (row.mass_a + row.mass_b)
+
+
 def _friction_rows(track, row, batch, policy, active):
     track.last_row = row
     track.last_occupied_s = row.first_contact_s + row.occupied_duration_s
     track.absent_s = 0.0
-    rows = [_row(row, row.first_contact_s, track.last_occupied_s, True,
-                 track.segment)]
-    rows = _prefix_rows(rows, track, row, active)
-    rows.extend(_trailing_rows(track, row, batch, policy))
+    release = _internal_release(row, policy) or _low_force_release(
+        track, row, policy)
+    rows = capture_rows(track, row, release)
+    occupied = [item.end_s for item in rows if item.occupied]
+    if occupied:
+        track.last_occupied_s = max(occupied)
+    rows = prefix_rows(rows, track, row, active)
+    rows.extend(trailing_rows(track, row, batch, policy, release))
     epsilon = float(getattr(policy, "friction_slip_epsilon_m_s", 0.0))
-    return tuple(_slip_row(item, epsilon) for item in rows)
-def _prefix_rows(rows, track, row, active):
-    if not _needs_prefix(track, row, active):
-        return rows
-    rows.insert(0, _row(row, row.start_s, row.first_contact_s, False,
-                        track.segment))
-    return rows
-def _needs_prefix(track, row, active):
-    return (active and row.first_offset > 0 and track.start_s is not None
-            and row.first_contact_s > row.start_s)
-def _trailing_rows(track, row, batch, policy):
-    absent = max(trailing_s(row, batch), _internal_absence(row, batch))
-    if absent <= 1.0e-12:
-        return ()
-    end, released = _trailing_release(track, batch, policy, absent)
-    return _tail_row(track, row, end, released)
-def _tail_row(track, row, end, released):
-    if released:
-        track.state = "released"
-    if end <= track.last_occupied_s + 1.0e-12:
-        return ()
-    return (_row(row, track.last_occupied_s, end, False, track.segment),)
-def _internal_absence(row, batch):
-    boundary = row.first_offset + row.substep_count - row.last_offset - 1
-    return max(0, row.longest_absent_substeps - boundary) * (
-        batch.duration_s / row.substep_count)
-def _slip_row(row, epsilon):
-    if not row.occupied or row.slip_speed_m_s > epsilon:
-        return row
-    return replace(row, power_w=0.0, slip_speed_m_s=0.0,
-                   tangential_force_world_n=(0.0, 0.0, 0.0))
-def _trailing_release(track, batch, policy, absent):
-    release = _release_time(track, batch, policy, absent)
-    if release is None:
-        track.absent_s = absent
-        return batch.time_s, False
-    track.release_s = release
-    track.state = "released"
-    return release, True
-def _release_time(track, batch, policy, absent=None):
-    if track.last_occupied_s is None:
+    return tuple(slip_row(item, epsilon) for item in rows)
+
+
+def _low_force_release(track, row, policy):
+    if track.state != "sustained":
         return None
-    track.absent_s += (absent, batch.duration_s)[absent is None]
-    separation = float(getattr(policy, "macro_separation_s", 0.02))
-    if track.absent_s + 1.0e-12 < separation:
+    if not _low_force(row, policy):
+        track.low_s = 0.0
         return None
-    return min(batch.time_s, track.last_occupied_s + separation)
-def _zero_rows(track, start, end):
-    if end is None or end <= start + 1.0e-12 or track.last_row is None:
-        return ()
-    return (_row(track.last_row, start, end, False, track.segment),)
-def _row(row, start, end, occupied, segment):
-    duration = end - start
-    load, slip, power, tangent = _measurements(
-        row, row.end_s - row.start_s, occupied)
-    return AutomaticContactFrictionSource(
-        row.source_id, f"{row.source_id}:segment:{segment}", row.world,
-        row.shape_pairs[0][0], row.shape_pairs[0][1],
-        row.port_a, row.port_b, start, end,
-        row.end_s if occupied else end, power, tangent,
-        slip, row.slip_distance_m if occupied else 0.0,
-        row.position_world_m, row.normal_world, load,
-        row.material_a, row.material_b, occupied,
-        row.member_a_poses_xyzw, row.member_b_poses_xyzw)
-def _measurements(row, duration, occupied):
-    if not occupied:
-        return 0.0, 0.0, 0.0, (0.0, 0.0, 0.0)
-    raw, normal = row.tangential_impulse_ns, row.normal_world
-    axial = sum(value * axis for value, axis in zip(raw, normal))
-    tangent = tuple((value - axial * axis) / duration
-                    for value, axis in zip(raw, normal))
-    return (row.normal_impulse_ns / duration, row.slip_distance_m / duration,
-            row.friction_work_j / duration, tangent)
-def trailing_s(row, batch):
-    dt = batch.duration_s / row.substep_count
-    return (row.substep_count - row.last_offset - 1) * dt
-def _remember_span(track, row, sustained, end=None):
-    if row is not None and track.start_s is None:
-        track.start_s = row.first_contact_s
+    previous = track.low_s
+    track.low_s += row.occupied_duration_s
+    return _low_release_time(track, row, policy, previous)
+def _low_release_time(track, row, policy, previous):
+    if track.low_s < policy.release_duration_s - 1.0e-12:
+        return None
+    elapsed = max(0.0, policy.release_duration_s - previous)
+    return min(row.end_s, row.start_s + elapsed)
+def _low_force(row, policy):
+    load = row.normal_impulse_ns / max(row.occupied_duration_s, 1.0e-12)
+    return load < policy.release_force_n
+
+
+def _remember_span(track, sustained, end=None):
     if track.start_s is None:
         return
     sustained.append(AutomaticContactSustainedPair(

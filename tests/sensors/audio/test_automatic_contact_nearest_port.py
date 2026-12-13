@@ -1,4 +1,4 @@
-"""Measured summaries project to the nearest declared acoustic port."""
+"""Summary and raw mapping both refuse nearest-port guessing."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -16,28 +16,24 @@ def _port(name, x):
                            normal=(0.0, 0.0, 1.0))
 
 
-def test_nearest_summary_projection_chooses_one_of_several_near_ports():
+def test_multiple_summary_matches_remain_ambiguous_without_nearest_branch():
     first = _port("A", 0.0)
     second = _port("A", 0.05)
     policy = AutomaticContactPolicy(capture_radius_m=0.034)
     matches = _matches((first, second), (), (0.026, 0.0, 0.0),
-                       (0.0, 0.0, 1.0), policy, nearest=True)
-    assert matches == ((second, None),)
-
-
-def test_exact_nearest_tie_remains_ambiguous():
-    first = _port("A", 0.0)
-    second = _port("A", 0.05)
-    policy = AutomaticContactPolicy(capture_radius_m=0.034)
-    with pytest.raises(ValueError, match="equally near"):
-        _matches((first, second), (), (0.025, 0.0, 0.0),
-                 (0.0, 0.0, 1.0), policy, nearest=True)
-
-
-def test_legacy_raw_mapping_keeps_multi_match_error_contract():
-    first = _port("A", 0.0)
-    second = _port("A", 0.05)
-    policy = AutomaticContactPolicy(capture_radius_m=0.034)
-    matches = _matches((first, second), (), (0.024, 0.0, 0.0),
                        (0.0, 0.0, 1.0), policy)
     assert len(matches) == 2
+
+
+def test_strict_summary_mapping_does_not_widen_normal_tolerance():
+    first = _port("A", 0.0)
+    policy = AutomaticContactPolicy(capture_radius_m=0.034)
+    assert not _matches((first,), (), (0.0, 0.0, 0.0),
+                        (0.6, 0.0, 0.8), policy)
+
+
+def test_unique_summary_match_is_still_accepted():
+    first = _port("A", 0.0)
+    policy = AutomaticContactPolicy(capture_radius_m=0.034)
+    assert _matches((first,), (), (0.01, 0.0, 0.0),
+                    (0.0, 0.0, 1.0), policy) == ((first, None),)

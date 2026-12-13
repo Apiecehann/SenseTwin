@@ -115,19 +115,21 @@ def test_rotating_sliding_contact_keeps_current_geometry_and_poses():
     last.contact_body_poses = last.event_body_poses
     result = derive((first, last),
                     settings=policy(capture_radius_m=100.0))
-    source = continuous_friction_sources(result.friction_sources)[0]
-    assert source.position_world_m[0] == pytest.approx((1, 2, 3))
-    assert source.position_world_m[1] == pytest.approx((4, 5, 6))
-    assert source.normal[0] == pytest.approx((0, 0, 1))
-    assert source.normal[1] == pytest.approx((0, 1, 0))
-    assert source.tangential_force_world_n[0] == pytest.approx((-1, 0, 0))
-    assert source.tangential_force_world_n[1] == pytest.approx((0, 0, -2))
-    assert source.member_a_poses_xyzw[1, :3] == pytest.approx((1, 0, 0))
-    assert source.member_a_poses_xyzw[1, 3:] == pytest.approx(
+    sources = continuous_friction_sources(result.friction_sources)
+    assert len(sources) == 2
+    first, last = sources
+    assert first.position_world_m[0] == pytest.approx((1, 2, 3))
+    assert last.position_world_m[0] == pytest.approx((4, 5, 6))
+    assert first.normal[0] == pytest.approx((0, 0, 1))
+    assert last.normal[0] == pytest.approx((0, 1, 0))
+    assert first.tangential_force_world_n[0] == pytest.approx((-1, 0, 0))
+    assert last.tangential_force_world_n[0] == pytest.approx((0, 0, -2))
+    assert last.member_a_poses_xyzw[0, :3] == pytest.approx((1, 0, 0))
+    assert last.member_a_poses_xyzw[0, 3:] == pytest.approx(
         (root, 0.0, 0.0, root))
 
 
-def test_multi_shape_aggregation_uses_latest_contact_geometry():
+def test_multi_shape_aggregation_uses_earliest_contact_geometry():
     base = registry()
     reg = replace(base, shape_members={**base.shape_members, 4: "A"})
     early = summary(shapes=(1, 4), first=0, last=9,
@@ -143,10 +145,10 @@ def test_multi_shape_aggregation_uses_latest_contact_geometry():
     mapped = map_summary_batch(item, (member("A"), member("B")), reg,
                                settings).rows[0]
     assert mapped.shape_pairs == ((0, 1), (1, 4))
-    assert mapped.position_world_m == pytest.approx((1.0, 2.0, 3.0))
-    assert mapped.normal_world == pytest.approx((0.0, 1.0, 0.0))
+    assert mapped.position_world_m == pytest.approx((0.0, 0.0, 0.0))
+    assert mapped.normal_world == pytest.approx((0.0, -1.0, 0.0))
     assert mapped.normal == pytest.approx((0.0, 1.0, 0.0))
     result = derive((item,), reg=reg, settings=settings)
     source = continuous_friction_sources(result.friction_sources)[0]
-    assert source.position_world_m[0] == pytest.approx((1.0, 2.0, 3.0))
-    assert source.normal[0] == pytest.approx((0.0, 1.0, 0.0))
+    assert source.position_world_m[0] == pytest.approx((0.0, 0.0, 0.0))
+    assert source.normal[0] == pytest.approx((0.0, -1.0, 0.0))

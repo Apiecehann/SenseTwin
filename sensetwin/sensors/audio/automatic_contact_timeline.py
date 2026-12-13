@@ -19,6 +19,7 @@ class _Track:
     contact: object
     state: str = "candidate"
     candidate_s: float = 0.0
+    absent_s: float = 0.0
     low_s: float = 0.0
     start_s: float | None = None
     normal_impulse: float = 0.0
@@ -43,14 +44,15 @@ def derive_automatic_contact_timeline(objects, batches, registry, event_times,
         evidence) else set()
     span_keys = {(span.kind, span.port_a, span.port_b, span.external_shape)
                  for span in spans}
-    censored_start = bool(first_keys & span_keys)
-    censored_end = bool(last_keys & span_keys)
-    poses = event_member_poses(
-        captures, registry, event_times, policy, rejected)
-    report = replace(diagnostics(evidence), censored_start=censored_start,
-                     censored_end=censored_end, rejected_events=rejected,
-                     capture_gaps=gaps)
-    return AutomaticContactTimeline(tuple(spans), tuple(windows), poses, report)
+    censored = bool(first_keys & span_keys), bool(last_keys & span_keys)
+    poses = event_member_poses(captures, registry, event_times, policy,
+                               rejected)
+    report = replace(diagnostics(evidence), censored_start=censored[0],
+                     censored_end=censored[1], rejected_events=rejected,
+                     capture_gaps=gaps, compatibility_markers=tuple(sorted(
+                         set().union(*(item.compatibility_markers
+                                       for item in evidence)))))
+    return AutomaticContactTimeline(tuple(spans),tuple(windows),poses,report)
 def _evidence(captures, registry, ports, policy):
     evidence, gaps, unknown = [], [], []
     previous = None
@@ -118,8 +120,7 @@ def _contact_impulse(contact, dt):
     if contact.normal_impulse_ns is not None:
         return contact.normal_impulse_ns
     return _normal_force(contact) * dt
-def _active(tracks):
-    return tuple(key for key, track in tracks.items() if track.active)
+def _active(tracks): return tuple(k for k, t in tracks.items() if t.active)
 def _advance_missing(tracks, contacts, dt, policy, unknown, now, spans,
                      summary_mode):
     for key in tuple(tracks):
@@ -131,21 +132,25 @@ def _advance_absent(track, dt, policy, unknown, now, spans, summary_mode):
     track.candidate_s, track.candidate_impulse = 0.0, 0.0
     if unknown:
         return
+    track.absent_s += dt
     track.low_s += dt
-    threshold = _release_threshold(policy, summary_mode)
-    _release_if_due(track, threshold, now, spans)
-def _release_threshold(policy, summary_mode):
-    return (policy.macro_separation_s if summary_mode
-            else policy.release_duration_s)
-def _release_if_due(track, threshold, now, spans):
+    _release_if_due(track, _release_timers(policy, summary_mode), now, spans)
+def _release_timers(policy, summary_mode):
+    absence = policy.macro_separation_s if summary_mode else (
+        policy.release_duration_s)
+    return (absence, policy.release_duration_s)
+def _release_if_due(track, timers, now, spans):
     if not track.active:
         return
-    if track.low_s < threshold - 1e-12:
+    values = (track.absent_s, track.low_s)
+    if not any(value >= threshold - 1e-12
+               for value, threshold in zip(values, timers)):
         return
     spans.append(_span(track, now))
     track.state = "released"
     track.start_s = None
 def _advance_present(track, item, policy, unknown, now, spans):
+    track.absent_s = 0.0
     force = _normal_force(track.contact)
     if track.active:
         if track.contact.normal_impulse_ns is not None:
@@ -156,11 +161,19 @@ def _advance_present(track, item, policy, unknown, now, spans):
         return
     _advance_candidate(track, force, item, policy, unknown)
 def _advance_summary_active(track, item, policy, now, spans):
-    if track.contact.absence_s < policy.macro_separation_s - 1e-12:
+    if track.contact.absence_s >= policy.macro_separation_s - 1e-12:
+        _close_summary(track, now, spans)
+        return
+    _accumulate_summary_low(track, item, policy)
+    if track.low_s >= policy.release_duration_s - 1e-12:
+        _close_summary(track, now, spans)
+def _accumulate_summary_low(track, item, policy):
+    if _normal_force(track.contact) >= policy.release_force_n:
         track.low_s = 0.0
         return
-    spans.append(_span(track, now))
-    track.state = "released"
+    track.low_s += item.batch.duration_s
+def _close_summary(track, now, spans):
+    spans.append(_span(track, now)); track.state = "released"
     track.start_s = None
 def _advance_active(track, force, dt, policy, unknown):
     if force >= policy.release_force_n:
@@ -210,8 +223,7 @@ def _promoted_impulse(track, force):
     if track.contact.normal_impulse_ns is not None:
         return track.candidate_impulse
     return force * track.candidate_s
-def _normal_force(contact):
-    return dot(contact.force, contact.normal)
+def _normal_force(contact): return dot(contact.force, contact.normal)
 def _span(track, end):
     contact = track.contact
     mean = (track.normal_impulse / track.load_duration

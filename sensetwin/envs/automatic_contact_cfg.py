@@ -36,6 +36,9 @@ class AutomaticContactCfg:
     impact_normal_impulse_ns: float = 0.01
     macro_separation_s: float = 0.02
     friction_slip_epsilon_m_s: float = 0.0
+    graph_rotation_drift_deg: float = 15.0
+    graph_normal_drift_deg: float = 10.0
+    graph_position_drift_m: float | None = None
 
     def runtime_policy(self):
         """Build the validated runtime policy only when capture is enabled."""
@@ -57,6 +60,9 @@ class AutomaticContactCfg:
             impact_normal_impulse_ns=self.impact_normal_impulse_ns,
             macro_separation_s=self.macro_separation_s,
             friction_slip_epsilon_m_s=self.friction_slip_epsilon_m_s,
+            graph_rotation_drift_deg=self.graph_rotation_drift_deg,
+            graph_normal_drift_deg=self.graph_normal_drift_deg,
+            graph_position_drift_m=self.graph_position_drift_m,
         )
 
     def __post_init__(self) -> None:
