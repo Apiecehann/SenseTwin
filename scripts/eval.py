@@ -19,7 +19,8 @@ ensure_venv_cuda_ld_path()
 
 _TOOLS_DIR = str(Path(__file__).resolve().parent)
 sys.path[:] = [path for path in sys.path if path != _TOOLS_DIR]
-sys.path.insert(0, _ROOT)
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
 
 from scripts.eval_args import build_parser
 from scripts.eval_artifacts import (

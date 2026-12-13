@@ -5,13 +5,15 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from scripts.eval_rollout import EvaluationRun
-from scripts.eval_setup import EvaluationSetup
 from scripts.video_export import write_mp4
+
+if TYPE_CHECKING:
+    from scripts.eval_rollout import EvaluationRun
+    from scripts.eval_setup import EvaluationSetup
 
 
 def render_rollout(

@@ -75,6 +75,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Explicitly label recorded episodes `success=True` (defaults to `False` until verified)",
     )
+    ap.add_argument(
+        "--twin26",
+        action="store_true",
+        help="Enforce Twin26 >=224x224 RGB & optical tactile grid contract",
+    )
     ap.add_argument("--dry-run", action="store_true", help="Record synthetic loopback trajectory without hardware")
     return ap
 
@@ -106,12 +111,13 @@ def main(argv: list[str] | None = None) -> int:
             if args.tactile == "none"
             else {"pad_left": MockTactileSensor(args.tactile), "pad_right": MockTactileSensor(args.tactile)}
         )
+        aligner = SenseTwinObservationAligner.for_twin26() if args.twin26 else SenseTwinObservationAligner()
         collector = RealTeleopCollector(
             arm=arm,
             teleop=_DryRunTeleop(),
             cameras=cams,
             tactile_pads=tactile,
-            aligner=SenseTwinObservationAligner(),
+            aligner=aligner,
             calibrations=default_camera_calibrations(("scene", "wrist")),
             hz=eff_hz,
             action_space=args.action_space,

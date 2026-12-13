@@ -21,10 +21,10 @@ setting the model it is building cannot hold would be a setting that never lande
 
 ::
 
-    python tools/train_task.py --dataset runs/<task>/<run>/datasets/joint-absolute/hdf5 --epochs 200
-    python tools/train_task.py --dataset <path> --observation policy --chunk 32 --device cpu --epochs 2
-    python tools/train_task.py --dataset <path> --model dp --diffusion-steps 100 --steps 20000
-    python tools/train_task.py --dataset <path> --model-config examples/train-act/model.yml --epochs 200
+    python scripts/train.py --dataset runs/<task>/<run>/datasets/joint-absolute/hdf5 --epochs 200
+    python scripts/train.py --dataset <path> --observation policy --chunk 8 --device cpu --epochs 2
+    python scripts/train.py --dataset <path> --model dp --diffusion-steps 100 --steps 20000
+    python scripts/train.py --dataset <path> --model-config configs/policies/vision_act.yaml --epochs 200
 
 **A model is stated by flags or by a file, and never by both.** ``--model-config`` names a YAML file that says which
 model it configures and what that model's shape is (:mod:`policy.config_file`); the file speaks the *configuration
@@ -118,11 +118,8 @@ from scripts._cuda_env import ensure_venv_cuda_ld_path as _ensure_cuda; _ensure_
 
 import argparse
 import random
-import sys
 from pathlib import Path
 from typing import Any
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np  # noqa: E402
 import torch  # noqa: E402

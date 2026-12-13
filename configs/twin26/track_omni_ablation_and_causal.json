@@ -1,0 +1,55 @@
+{
+  "suite_id": "track_omni_ablation_and_causal",
+  "description": "Twin26 Omni Track (O01-O05, spotlighting O03 Snap-Lock Lunchbox): Small/Large Omni Baselines + 4x2 EventMemory x Decoupled SoftAlign Ablations + Full 9-Mode Counterfactual Causal Interventions",
+  "protocol": {
+    "image_resolution_hw": [224, 224],
+    "tactile_resolution_hw": [224, 224],
+    "chunk_size": 8,
+    "execute_steps": 4,
+    "control_hz": 30,
+    "split_seed": 2026,
+    "train_seeds": [0, 1, 2],
+    "max_steps": 20000,
+    "batch_size": 32,
+    "eval_modes": ["full_episode", "paired_contact_start"],
+    "eval_episodes": 50
+  },
+  "policies": [
+    "full_act",
+    "full_dp",
+    "full_fm",
+    "vla_wam",
+    "fuse_joint8",
+    "roboomni",
+    "openpi_pi05",
+    "fastwam",
+    "ours_short_67ms",
+    "ours_short_67ms_sa",
+    "ours_full_pool",
+    "ours_full_pool_sa",
+    "ours_energy_peak",
+    "ours_energy_peak_sa",
+    "ours_event_query",
+    "ours_event_query_sa",
+    "pi05_event_memory",
+    "fastwam_event_memory"
+  ],
+  "tasks": [
+    "omni_03_snap_lock_lunchbox",
+    "omni_01_power_drill_screw",
+    "omni_02_board_slot_insertion",
+    "omni_04_bimanual_stapler",
+    "omni_05_bimanual_slot_battery"
+  ],
+  "causal_interventions": [
+    "clean",
+    "mute_audio",
+    "mask_touch",
+    "swap_same",
+    "swap_mismatch",
+    "delay_audio_4",
+    "delay_touch_4",
+    "shuffle_history",
+    "matched_energy_random"
+  ]
+}

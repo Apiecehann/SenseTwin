@@ -7,51 +7,23 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from sensetwin.envs.sim2real_bench import all_tasks
 from sensetwin.paths import REPO_ROOT
 
 ROOT = REPO_ROOT
 OUT_ROOT = ROOT / "outputs" / "sim2real_bench"
 PY = sys.executable
 
-ALL_26 = [
-    "3d_01_buzz_wire",
-    "3d_02_hang_mug",
-    "3d_03_tulip_vase",
-    "3d_04_transparent_cup_carrier",
-    "3d_05_elevated_stack_blocks",
-    "3d_06_book_bookshelf",
-    "3d_07_bimanual_wrench_handover",
-    "tac_01_bimanual_cable_sliding",
-    "tac_02_hdmi_insertion",
-    "tac_03_paper_cup_lift",
-    "tac_04_bimanual_cucumber_peel",
-    "tac_05_pencil_sharpener",
-    "tac_06_credit_card_pos",
-    "tac_07_bimanual_bottle_cap",
-    "aud_01_blind_pouring",
-    "aud_02_weight_matched_shake",
-    "aud_03_active_tap_crack",
-    "aud_04_ratchet_click_dial",
-    "aud_05_velcro_scrape",
-    "aud_06_bimanual_zipper",
-    "aud_07_bimanual_snap_latch",
-    "omni_01_scarlett_xlr",
-    "omni_02_bimanual_clear_pour",
-    "omni_03_elevated_console_dock",
-    "omni_04_bimanual_air_shake_sort",
-    "omni_05_power_drill_screw",
-]
 
-ALOHA_8 = [
-    "3d_07_bimanual_wrench_handover",
-    "tac_01_bimanual_cable_sliding",
-    "tac_04_bimanual_cucumber_peel",
-    "tac_07_bimanual_bottle_cap",
-    "aud_06_bimanual_zipper",
-    "aud_07_bimanual_snap_latch",
-    "omni_02_bimanual_clear_pour",
-    "omni_04_bimanual_air_shake_sort",
-]
+def _canonical_task_lists() -> tuple[list[str], list[str]]:
+    reg = all_tasks()
+    all_ids = list(reg.keys())
+    bimanual_ids = [tid for tid, t in reg.items() if getattr(t, "robot_mode", "") == "aloha_bimanual"]
+    return all_ids, bimanual_ids
+
+
+ALL_26, BIMANUAL_9 = _canonical_task_lists()
+ALOHA_8 = BIMANUAL_9  # Backward-compatible alias now resolving to all 9 locked Sim-26 bimanual tasks
 
 
 def _child_command(
@@ -103,7 +75,7 @@ def main():
     ap.add_argument("tasks", nargs="*", help="Task IDs to run")
     ap.add_argument("--headless", action="store_true")
     ap.add_argument("--all", action="store_true")
-    ap.add_argument("--aloha", action="store_true", help="Run all 8 ALOHA 2 bimanual tasks")
+    ap.add_argument("--aloha", action="store_true", help="Run all 9 Sim-26 bimanual tasks")
     ap.add_argument("--tactile-type", choices=("xense", "gelsight", "none"), default="xense")
     ap.add_argument("--width", type=int, default=None)
     ap.add_argument("--height", type=int, default=None)

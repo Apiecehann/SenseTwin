@@ -1,0 +1,47 @@
+{
+  "suite_id": "track_tactile_specialists",
+  "description": "Twin26 Tactile Track (T01-T08): Small (VT-ACT, VT-DP, RDP-Joint8, TempTac4-FM) vs Large (FTP-1, N0-VTLA, N0-VTLA+SoftAlign, OpenVTLA, FastWAM) vs Ours",
+  "protocol": {
+    "image_resolution_hw": [224, 224],
+    "tactile_resolution_hw": [224, 224],
+    "chunk_size": 8,
+    "execute_steps": 4,
+    "control_hz": 30,
+    "split_seed": 2026,
+    "train_seeds": [0, 1, 2],
+    "max_steps": 20000,
+    "batch_size": 32,
+    "eval_modes": ["full_episode", "paired_contact_start"],
+    "eval_episodes": 50
+  },
+  "policies": [
+    "act",
+    "vt_act",
+    "vt_dp",
+    "rdp_joint8",
+    "temp_tac4_fm",
+    "ftp1",
+    "n0_vtla",
+    "n0_vtla_softalign",
+    "openvtla",
+    "fastwam",
+    "ours_event_query_sa",
+    "fastwam_event_memory"
+  ],
+  "tasks": [
+    "tac_01_fragile_chip",
+    "tac_02_automotive_connector",
+    "tac_03_tilt_whiteboard_wipe",
+    "tac_04_lightbulb_screw",
+    "tac_05_card_swipe",
+    "tac_06_bimanual_zipper",
+    "tac_07_bimanual_damped_box",
+    "tac_08_bimanual_bottle_cap"
+  ],
+  "causal_interventions": [
+    "clean",
+    "mask_touch",
+    "delay_touch_4",
+    "shuffle_history"
+  ]
+}

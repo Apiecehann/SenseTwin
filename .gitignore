@@ -1,5 +1,6 @@
 # Third-party checkouts (provisioned by scripts/setup_env.py)
 third-party/
+third_party/
 thrid-party/
 
 # Python bytecode & tool caches

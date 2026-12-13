@@ -1,0 +1,713 @@
+"""Twin26 16-GPU Dual-Pool DAG Orchestrator (`8x RTX PRO 5000 48GB` + `8x RTX 4090 24GB`).
+
+Fixes all Round-3 adversarial audit items:
+- `CUDA_VISIBLE_DEVICES=<slot>` + `--device cuda:0` across `train`, `eval`, and `intervene`.
+- Explicit SSH remote command wrapping for non-localhost slots (refusing silent localhost collapse).
+- Compiles per-task `handoff_step` & `max_steps` from `tasks_twin26.json` and `start_seed=10000` / `episodes=50` from `eval_protocol.json`.
+- Exclusive atomic `os.O_CREAT | os.O_EXCL` lockfiles, `job_spec_sha256` + artifact existence verification in `is_job_done`, and separate `synthetic` state namespace.
+- Publication table exporter rejects `publication_eligible == False` (`surrogate` / `synthetic`) by default and deduplicates `(task_id, policy_id, mode, intervention, train_seed)`.
+"""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import asdict, dataclass, field
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import shlex
+import subprocess
+import sys
+import threading
+import time
+from typing import Any, Mapping
+
+import numpy as np
+
+from sensetwin.learning.twin26.adapter import TWIN26_POLICIES
+from sensetwin.learning.twin26.contracts import (
+    CANONICAL_CHUNK_SIZE,
+    CANONICAL_CONTROL_HZ,
+    CANONICAL_EXECUTE_STEPS,
+    MIN_RESOLUTION_PX,
+    ResolutionContractError,
+    TimingContractError,
+)
+from sensetwin.learning.twin26.event_memory import CAUSAL_INTERVENTIONS
+from sensetwin.paths import CONFIGS_DIR, REPO_ROOT
+
+
+@dataclass(frozen=True, slots=True)
+class GPUSlot:
+    slot_id: str
+    pool: str
+    host: str
+    cuda_device: int
+    vram_gb: int
+    remote_repo_root: str | None = None
+    remote_python: str | None = None
+
+
+@dataclass(slots=True)
+class DAGJob:
+    job_id: str
+    stage: str
+    task_id: str
+    policy_id: str
+    train_seed: int
+    split_seed: int
+    gpu_pool: str
+    depends_on: list[str] = field(default_factory=list)
+    params: dict[str, Any] = field(default_factory=dict)
+    expected_outputs: list[str] = field(default_factory=list)
+    assigned_slot: str | None = None
+
+    def spec_sha256(self) -> str:
+        doc = {
+            "job_id": self.job_id,
+            "stage": self.stage,
+            "task_id": self.task_id,
+            "policy_id": self.policy_id,
+            "train_seed": self.train_seed,
+            "split_seed": self.split_seed,
+            "params": self.params,
+        }
+        return hashlib.sha256(json.dumps(doc, sort_keys=True).encode("utf-8")).hexdigest()[:24]
+
+
+def build_default_16gpu_cluster() -> list[GPUSlot]:
+    slots: list[GPUSlot] = []
+    for i in range(8):
+        slots.append(GPUSlot(f"pro5000_{i}", "pro5000_48gb", "workstation_pro5000", i, 48))
+    for i in range(8):
+        slots.append(GPUSlot(f"rtx4090_{i}", "rtx4090_24gb", "cluster_4090", i, 24))
+    return slots
+
+
+def parse_cluster_from_suite(suite_doc: Mapping[str, Any]) -> list[GPUSlot]:
+    cluster_cfg = suite_doc.get("cluster")
+    if not cluster_cfg:
+        return build_default_16gpu_cluster()
+    slots: list[GPUSlot] = []
+    for pool_entry in cluster_cfg.get("pools", []):
+        pool_name = str(pool_entry["name"])
+        host = str(pool_entry.get("host", "localhost"))
+        vram = int(pool_entry.get("vram_gb", 48 if "5000" in pool_name else 24))
+        rem_repo = pool_entry.get("remote_repo_root")
+        rem_py = pool_entry.get("remote_python")
+        for dev_id in pool_entry.get("gpu_ids", []):
+            slots.append(
+                GPUSlot(
+                    f"{pool_name}_gpu{dev_id}",
+                    pool_name,
+                    host,
+                    int(dev_id),
+                    vram,
+                    remote_repo_root=rem_repo,
+                    remote_python=rem_py,
+                )
+            )
+    return slots or build_default_16gpu_cluster()
+
+
+def _load_canonical_task_table() -> dict[str, dict[str, Any]]:
+    path = CONFIGS_DIR / "twin26" / "tasks_twin26.json"
+    out: dict[str, dict[str, Any]] = {}
+    if path.is_file():
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        for track_list in doc.get("tracks", {}).values():
+            for entry in track_list:
+                out[str(entry["task_id"])] = dict(entry)
+    try:
+        from sensetwin.envs.sim2real_bench import all_tasks
+
+        for tid, tdef in all_tasks().items():
+            out.setdefault(tid, {})["duration_s"] = float(getattr(tdef, "duration_s", 15.0))
+    except Exception:
+        pass
+    return out
+
+
+def _load_canonical_eval_protocol() -> dict[str, Any]:
+    path = CONFIGS_DIR / "twin26" / "eval_protocol.json"
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return {}
+
+
+def validate_suite_config(suite_doc: Mapping[str, Any]) -> None:
+    proto = suite_doc.get("protocol", {})
+    res_hw = proto.get("image_resolution_hw", [MIN_RESOLUTION_PX, MIN_RESOLUTION_PX])
+    tac_hw = proto.get("tactile_resolution_hw", [MIN_RESOLUTION_PX, MIN_RESOLUTION_PX])
+    if min(int(res_hw[0]), int(res_hw[1])) < MIN_RESOLUTION_PX:
+        raise ResolutionContractError(
+            f"Suite image_resolution_hw {res_hw} violates Twin26 >=224x224 minimum resolution law"
+        )
+    if min(int(tac_hw[0]), int(tac_hw[1])) < MIN_RESOLUTION_PX:
+        raise ResolutionContractError(
+            f"Suite tactile_resolution_hw {tac_hw} violates Twin26 >=224x224 minimum resolution law"
+        )
+
+    chunk = int(proto.get("chunk_size", CANONICAL_CHUNK_SIZE))
+    exec_steps = int(proto.get("execute_steps", CANONICAL_EXECUTE_STEPS))
+    hz = int(proto.get("control_hz", CANONICAL_CONTROL_HZ))
+    if (chunk, exec_steps, hz) != (CANONICAL_CHUNK_SIZE, CANONICAL_EXECUTE_STEPS, CANONICAL_CONTROL_HZ):
+        if not bool(proto.get("allow_timing_ablation", False)):
+            raise TimingContractError(
+                f"Suite timing ({chunk}, {exec_steps}, {hz}Hz) violates Twin26 canonical (8, 4, 30Hz) contract"
+            )
+
+    tasks = suite_doc.get("tasks", [])
+    policies = suite_doc.get("policies", [])
+    if not tasks:
+        raise ValueError("Suite JSON declares no tasks")
+    if not policies:
+        raise ValueError("Suite JSON declares no policies")
+
+    unknown_policies = [p for p in policies if p not in TWIN26_POLICIES]
+    if unknown_policies:
+        raise KeyError(f"Suite references unknown Twin26 policies: {unknown_policies}")
+
+    for intv in suite_doc.get("causal_interventions", []):
+        if intv not in CAUSAL_INTERVENTIONS:
+            raise ValueError(f"Suite references unknown causal intervention {intv!r}")
+
+
+def acquire_exclusive_lockfile(lock_path: Path, payload: Mapping[str, Any]) -> bool:
+    """Atomically creates `lock_path` using `O_CREAT | O_EXCL`; returns `False` if already held."""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return False
+    try:
+        os.write(fd, json.dumps(dict(payload)).encode("utf-8"))
+    finally:
+        os.close(fd)
+    return True
+
+
+class Twin26DAGScheduler:
+    """Compiles a Twin26 suite JSON into an executable, resumable, dual-pool multi-GPU job graph."""
+
+    def __init__(
+        self,
+        suite_path: str | Path,
+        *,
+        run_root: str | Path | None = None,
+        dataset_root: str | Path | None = None,
+        synthetic_eval: bool = False,
+    ) -> None:
+        self.suite_path = Path(suite_path)
+        self.suite_doc = json.loads(self.suite_path.read_text(encoding="utf-8"))
+        validate_suite_config(self.suite_doc)
+        self.synthetic_eval = bool(synthetic_eval)
+
+        suite_name = str(self.suite_doc.get("suite_id", self.suite_path.stem))
+        self.run_root = Path(run_root or self.suite_doc.get("run_root") or (REPO_ROOT / "runs" / "twin26" / suite_name))
+        self.dataset_root = Path(
+            dataset_root or self.suite_doc.get("dataset_root") or (REPO_ROOT / "outputs" / "sim2real_bench")
+        )
+        self.task_table = _load_canonical_task_table()
+        self.eval_proto = _load_canonical_eval_protocol()
+        self.cluster = parse_cluster_from_suite(self.suite_doc)
+        self.jobs: list[DAGJob] = self._compile_dag()
+        self._assign_initial_preview_slots()
+
+    def _dataset_h5_for_task(self, task_id: str) -> Path:
+        override = (self.suite_doc.get("dataset_paths") or {}).get(task_id)
+        if override:
+            return Path(override)
+        return self.dataset_root / task_id / "dataset_twin26_224" / f"{task_id}_episodes.h5"
+
+    def _task_eval_timing(self, task_id: str) -> tuple[int, int]:
+        meta = self.task_table.get(task_id, {})
+        handoff = int(meta.get("handoff_step", 45))
+        dur_s = float(meta.get("duration_s", 15.0))
+        max_steps = int(self.suite_doc.get("protocol", {}).get("eval_max_steps", round(dur_s * CANONICAL_CONTROL_HZ)))
+        return handoff, max(handoff + 8, max_steps)
+
+    def _compile_dag(self) -> list[DAGJob]:
+        proto = self.suite_doc.get("protocol", {})
+        eval_defaults = self.eval_proto.get("evaluation", {})
+        split_seed = int(proto.get("split_seed", 2026))
+        train_seeds = [int(s) for s in proto.get("train_seeds", [0, 1, 2])]
+        max_steps = int(proto.get("max_steps", 20000))
+        batch_size = int(proto.get("batch_size", 32))
+        eval_modes = list(proto.get("eval_modes", eval_defaults.get("modes", ["full_episode", "paired_contact_start"])))
+        eval_episodes = int(proto.get("eval_episodes", eval_defaults.get("episodes_per_seed", 50)))
+        start_seed = int(proto.get("eval_start_seed", eval_defaults.get("start_seed", 10000)))
+        interventions = list(self.suite_doc.get("causal_interventions", []))
+        external_mode = str(proto.get("external_mode", "real"))
+        eval_tag = "_synthetic" if self.synthetic_eval else ""
+
+        jobs: list[DAGJob] = []
+        tasks: list[str] = [str(t) for t in self.suite_doc["tasks"]]
+        policies: list[str] = [str(p) for p in self.suite_doc["policies"]]
+
+        for tid in tasks:
+            h5_p = self._dataset_h5_for_task(tid)
+            jobs.append(
+                DAGJob(
+                    job_id=f"verify__{tid}",
+                    stage="verify",
+                    task_id=tid,
+                    policy_id="__dataset__",
+                    train_seed=0,
+                    split_seed=split_seed,
+                    gpu_pool="rtx4090_24gb",
+                    depends_on=[],
+                    params={"dataset_path": str(h5_p)},
+                    expected_outputs=[str(h5_p.with_suffix(".version.json"))],
+                )
+            )
+
+        for tid in tasks:
+            h5_p = self._dataset_h5_for_task(tid)
+            handoff_step, ep_max_steps = self._task_eval_timing(tid)
+            for pid in policies:
+                desc = TWIN26_POLICIES[pid]
+                for t_seed in train_seeds:
+                    train_id = f"train__{tid}__{pid}__s{t_seed}"
+                    out_dir = self.run_root / tid / pid / f"seed_{t_seed}"
+                    ckpt_path = out_dir / "deploy_zero_overhead.pt"
+                    train_job = DAGJob(
+                        job_id=train_id,
+                        stage="train",
+                        task_id=tid,
+                        policy_id=pid,
+                        train_seed=t_seed,
+                        split_seed=split_seed,
+                        gpu_pool=desc.gpu_pool,
+                        depends_on=[f"verify__{tid}"],
+                        params={
+                            "dataset_path": str(h5_p),
+                            "out_dir": str(out_dir),
+                            "max_steps": max_steps,
+                            "batch_size": batch_size,
+                            "external_mode": external_mode,
+                        },
+                        expected_outputs=[str(ckpt_path), str(out_dir / "train_summary.json")],
+                    )
+                    jobs.append(train_job)
+                    upstream_train_sha = train_job.spec_sha256()
+
+                    for emode in eval_modes:
+                        eval_id = f"eval{eval_tag}__{emode}__{tid}__{pid}__s{t_seed}"
+                        eval_out = out_dir / f"eval{eval_tag}_{emode}.json"
+                        jobs.append(
+                            DAGJob(
+                                job_id=eval_id,
+                                stage="eval",
+                                task_id=tid,
+                                policy_id=pid,
+                                train_seed=t_seed,
+                                split_seed=split_seed,
+                                gpu_pool=desc.gpu_pool,
+                                depends_on=[train_id],
+                                params={
+                                    "checkpoint": str(ckpt_path),
+                                    "mode": emode,
+                                    "episodes": eval_episodes,
+                                    "start_seed": start_seed,
+                                    "handoff_step": handoff_step,
+                                    "max_steps": ep_max_steps,
+                                    "synthetic_eval": self.synthetic_eval,
+                                    "external_mode": external_mode,
+                                    "upstream_train_spec_sha256": upstream_train_sha,
+                                    "out_json": str(eval_out),
+                                },
+                                expected_outputs=[str(eval_out)],
+                            )
+                        )
+
+                    if interventions:
+                        intv_id = f"intervene{eval_tag}__{tid}__{pid}__s{t_seed}"
+                        intv_out = out_dir / f"eval{eval_tag}_causal_interventions.json"
+                        jobs.append(
+                            DAGJob(
+                                job_id=intv_id,
+                                stage="intervene",
+                                task_id=tid,
+                                policy_id=pid,
+                                train_seed=t_seed,
+                                split_seed=split_seed,
+                                gpu_pool=desc.gpu_pool,
+                                depends_on=[train_id],
+                                params={
+                                    "checkpoint": str(ckpt_path),
+                                    "mode": "paired_contact_start",
+                                    "interventions": interventions,
+                                    "episodes": eval_episodes,
+                                    "start_seed": start_seed,
+                                    "handoff_step": handoff_step,
+                                    "max_steps": ep_max_steps,
+                                    "synthetic_eval": self.synthetic_eval,
+                                    "external_mode": external_mode,
+                                    "upstream_train_spec_sha256": upstream_train_sha,
+                                    "out_json": str(intv_out),
+                                },
+                                expected_outputs=[str(intv_out)],
+                            )
+                        )
+        return jobs
+
+    def _assign_initial_preview_slots(self) -> None:
+        pool_map: dict[str, list[GPUSlot]] = {"pro5000_48gb": [], "rtx4090_24gb": []}
+        for s in self.cluster:
+            pool_map.setdefault(s.pool, []).append(s)
+        counters = {k: 0 for k in pool_map}
+        for job in self.jobs:
+            candidates = pool_map.get(job.gpu_pool) or self.cluster
+            slot = candidates[counters.get(job.gpu_pool, 0) % len(candidates)]
+            counters[job.gpu_pool] = counters.get(job.gpu_pool, 0) + 1
+            job.assigned_slot = slot.slot_id
+
+    def job_state_dir(self, job_id: str) -> Path:
+        return self.run_root / "_dag_state" / job_id
+
+    def is_job_done(self, job: DAGJob) -> bool:
+        done_p = self.job_state_dir(job.job_id) / "done.json"
+        if not done_p.is_file():
+            return False
+        try:
+            doc = json.loads(done_p.read_text(encoding="utf-8"))
+        except Exception:
+            return False
+        if doc.get("spec_sha256") != job.spec_sha256():
+            return False
+        return all(Path(out_p).is_file() for out_p in job.expected_outputs)
+
+    def plan_summary(self) -> dict[str, Any]:
+        by_stage: dict[str, int] = {}
+        by_pool: dict[str, int] = {}
+        done_count = 0
+        for j in self.jobs:
+            by_stage[j.stage] = by_stage.get(j.stage, 0) + 1
+            by_pool[j.gpu_pool] = by_pool.get(j.gpu_pool, 0) + 1
+            if self.is_job_done(j):
+                done_count += 1
+        return {
+            "suite_id": self.suite_doc.get("suite_id", self.suite_path.stem),
+            "description": self.suite_doc.get("description", ""),
+            "synthetic_eval": self.synthetic_eval,
+            "run_root": str(self.run_root),
+            "total_jobs": len(self.jobs),
+            "completed_jobs": done_count,
+            "pending_jobs": len(self.jobs) - done_count,
+            "jobs_by_stage": by_stage,
+            "jobs_by_gpu_pool": by_pool,
+            "cluster_gpus": len(self.cluster),
+            "cluster_slots": [asdict(s) for s in self.cluster],
+            "contracts": {
+                "min_resolution_px": MIN_RESOLUTION_PX,
+                "chunk_size": CANONICAL_CHUNK_SIZE,
+                "execute_steps": CANONICAL_EXECUTE_STEPS,
+                "control_hz": CANONICAL_CONTROL_HZ,
+            },
+            "sample_jobs": [asdict(j) for j in self.jobs[:12]],
+        }
+
+    @staticmethod
+    def _rebase_path_for_remote(local_path_str: str, remote_repo_root: str) -> str:
+        """Translates coordinator-side paths into POSIX paths under `remote_repo_root` (zero Windows backslashes)."""
+        r_root = PurePosixPath(remote_repo_root.replace("\\", "/"))
+        p_local = Path(local_path_str)
+        try:
+            rel = p_local.resolve().relative_to(REPO_ROOT.resolve())
+            return (r_root / PurePosixPath(*rel.parts)).as_posix()
+        except Exception:
+            pass
+        if not p_local.is_absolute():
+            return (r_root / PurePosixPath(*p_local.parts)).as_posix()
+        posix_raw = str(local_path_str).replace("\\", "/")
+        if posix_raw.startswith("/"):
+            return PurePosixPath(posix_raw).as_posix()
+        # Windows drive path outside REPO_ROOT (e.g. tmp_path in unit tests): map under remote_repo_root/_remote_mapped
+        parts = [pt for pt in p_local.parts if ":" not in pt and pt not in ("\\", "/")]
+        return (r_root / "_remote_mapped" / PurePosixPath(*parts)).as_posix()
+
+    def build_job_command(
+        self,
+        job: DAGJob,
+        slot: GPUSlot,
+        *,
+        use_cuda: bool | None = None,
+    ) -> tuple[list[str], dict[str, str]]:
+        """Builds `(argv, env_overrides)` properly pairing `CUDA_VISIBLE_DEVICES=<slot>` with `--device cuda:0`!"""
+        is_remote = slot.host not in ("localhost", "127.0.0.1")
+        cuda_ok = self._cuda_available() if (use_cuda is None and not is_remote) else (True if use_cuda is None else bool(use_cuda))
+        # Inside CUDA_VISIBLE_DEVICES=<slot.cuda_device>, the visible PyTorch device index is ALWAYS cuda:0!
+        visible_device = "cuda:0" if cuda_ok else "cpu"
+
+        if is_remote:
+            rem_root_str = (slot.remote_repo_root or "/workspace/SenseTwin").replace("\\", "/")
+            rem_root = PurePosixPath(rem_root_str)
+            script = (rem_root / "scripts" / "twin26.py").as_posix()
+            py = (slot.remote_python or "python3").replace("\\", "/")
+            map_p = lambda s: self._rebase_path_for_remote(str(s), rem_root.as_posix())
+        else:
+            rem_root = None
+            script = str(REPO_ROOT / "scripts" / "twin26.py")
+            py = sys.executable
+            map_p = lambda s: str(s)
+
+        if job.stage == "verify":
+            inner = [py, script, "verify-data", "--dataset", map_p(job.params["dataset_path"])]
+        elif job.stage == "train":
+            inner = [
+                py,
+                script,
+                "train",
+                "--policy",
+                job.policy_id,
+                "--dataset",
+                map_p(job.params["dataset_path"]),
+                "--out",
+                map_p(job.params["out_dir"]),
+                "--steps",
+                str(job.params["max_steps"]),
+                "--batch-size",
+                str(job.params["batch_size"]),
+                "--seed",
+                str(job.train_seed),
+                "--split-seed",
+                str(job.split_seed),
+                "--external-mode",
+                str(job.params.get("external_mode", "real")),
+                "--device",
+                visible_device,
+            ]
+        elif job.stage in ("eval", "intervene"):
+            intvs = ",".join(job.params["interventions"]) if job.stage == "intervene" else "clean"
+            inner = [
+                py,
+                script,
+                "eval",
+                "--checkpoint",
+                map_p(job.params["checkpoint"]),
+                "--mode",
+                job.params["mode"],
+                "--episodes",
+                str(job.params["episodes"]),
+                "--start-seed",
+                str(job.params["start_seed"]),
+                "--handoff-step",
+                str(job.params["handoff_step"]),
+                "--max-steps",
+                str(job.params["max_steps"]),
+                "--interventions",
+                intvs,
+                "--device",
+                visible_device,
+                "--out",
+                map_p(job.params["out_json"]),
+            ]
+            if job.params.get("synthetic_eval", False):
+                inner.append("--synthetic-env")
+            if job.params.get("external_mode") == "smoke_surrogate":
+                inner.append("--allow-surrogate")
+        else:
+            raise ValueError(f"Unknown DAG stage {job.stage!r}")
+
+        if is_remote:
+            assert rem_root is not None
+            quoted = " ".join(shlex.quote(part) for part in inner)
+            remote_sh = f"cd {shlex.quote(rem_root.as_posix())} && CUDA_VISIBLE_DEVICES={int(slot.cuda_device)} {quoted}"
+            return ["ssh", "-o", "BatchMode=yes", slot.host, remote_sh], {}
+
+        return inner, {"CUDA_VISIBLE_DEVICES": str(slot.cuda_device)}
+
+    @staticmethod
+    def _cuda_available() -> bool:
+        try:
+            import torch
+
+            return bool(torch.cuda.is_available())
+        except Exception:
+            return False
+
+    def execute(
+        self,
+        *,
+        dry_run: bool = False,
+        resume: bool = True,
+        max_parallel: int | None = None,
+        allow_ssh: bool = False,
+    ) -> dict[str, Any]:
+        self.run_root.mkdir(parents=True, exist_ok=True)
+        plan_path = self.run_root / "dag_plan.json"
+        plan_path.write_text(json.dumps(self.plan_summary(), indent=2, ensure_ascii=False), encoding="utf-8")
+        if dry_run:
+            return self.plan_summary()
+
+        remote_hosts = sorted({s.host for s in self.cluster if s.host not in ("localhost", "127.0.0.1")})
+        if remote_hosts and not allow_ssh:
+            raise RuntimeError(
+                f"Cluster config targets remote SSH host(s) {remote_hosts}. "
+                "Pass allow_ssh=True (--allow-ssh) for distributed SSH dispatch, or set cluster host='localhost'."
+            )
+
+        workers = min(len(self.cluster), int(max_parallel or len(self.cluster)))
+        available_slots = list(self.cluster)
+        slot_lock = threading.Lock()
+
+        def acquire_slot(required_pool: str) -> GPUSlot | None:
+            with slot_lock:
+                for idx, s in enumerate(available_slots):
+                    if s.pool == required_pool:
+                        return available_slots.pop(idx)
+                if required_pool == "rtx4090_24gb":
+                    for idx, s in enumerate(available_slots):
+                        if s.pool == "pro5000_48gb":
+                            return available_slots.pop(idx)
+                if available_slots and all(s.pool != required_pool for s in self.cluster):
+                    return available_slots.pop(0)
+                return None
+
+        def release_slot(slot: GPUSlot) -> None:
+            with slot_lock:
+                available_slots.append(slot)
+
+        completed: set[str] = set()
+        failed: dict[str, str] = {}
+        if resume:
+            for j in self.jobs:
+                if self.is_job_done(j):
+                    completed.add(j.job_id)
+
+        pending = {j.job_id: j for j in self.jobs if j.job_id not in completed}
+
+        def run_one(job: DAGJob, slot: GPUSlot) -> tuple[str, bool, str]:
+            sdir = self.job_state_dir(job.job_id)
+            sdir.mkdir(parents=True, exist_ok=True)
+            lock_p = sdir / "running.lock"
+            log_p = sdir / "job.log"
+            if not acquire_exclusive_lockfile(lock_p, {"slot": slot.slot_id, "pid": os.getpid(), "started": time.time()}):
+                release_slot(slot)
+                return job.job_id, False, f"exclusive_lock_held ({lock_p})"
+
+            cmd, env_overrides = self.build_job_command(job, slot)
+            env = os.environ.copy()
+            env.update(env_overrides)
+            t0 = time.monotonic()
+            try:
+                with open(log_p, "w", encoding="utf-8") as lf:
+                    proc = subprocess.run(cmd, cwd=str(REPO_ROOT), stdout=lf, stderr=subprocess.STDOUT, env=env)
+                if proc.returncode == 0 and all(Path(p).is_file() for p in job.expected_outputs):
+                    done_doc = {
+                        "job_id": job.job_id,
+                        "spec_sha256": job.spec_sha256(),
+                        "slot": slot.slot_id,
+                        "elapsed_s": round(time.monotonic() - t0, 3),
+                        "command": cmd,
+                    }
+                    tmp_done = sdir / f"done.{os.getpid()}.tmp"
+                    tmp_done.write_text(json.dumps(done_doc, indent=2), encoding="utf-8")
+                    os.replace(tmp_done, sdir / "done.json")
+                    return job.job_id, True, ""
+                return job.job_id, False, f"rc={proc.returncode} (see {log_p})"
+            finally:
+                lock_p.unlink(missing_ok=True)
+                release_slot(slot)
+
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+            inflight: dict[Any, DAGJob] = {}
+            while pending or inflight:
+                progress_made = False
+                for jid in list(pending.keys()):
+                    job = pending[jid]
+                    if any(dep in failed for dep in job.depends_on):
+                        failed[jid] = "dependency_failed"
+                        del pending[jid]
+                        progress_made = True
+                        continue
+                    if all(dep in completed for dep in job.depends_on):
+                        slot = acquire_slot(job.gpu_pool)
+                        if slot is not None:
+                            del pending[jid]
+                            fut = pool.submit(run_one, job, slot)
+                            inflight[fut] = job
+                            progress_made = True
+
+                if inflight:
+                    done_fut = next(as_completed(list(inflight.keys())))
+                    del inflight[done_fut]
+                    jid, ok, err = done_fut.result()
+                    if ok:
+                        completed.add(jid)
+                    else:
+                        failed[jid] = err
+                elif not progress_made:
+                    break
+
+        return {
+            "suite_id": self.suite_doc.get("suite_id", self.suite_path.stem),
+            "completed_count": len(completed),
+            "failed_count": len(failed),
+            "failed_jobs": failed,
+            "run_root": str(self.run_root),
+        }
+
+
+def export_icml_markdown_tables(
+    run_root: str | Path,
+    out_md: str | Path | None = None,
+    *,
+    include_non_publication: bool = False,
+) -> str:
+    """Aggregates `eval_*.json` across unique `train_seed`s, refusing surrogate/synthetic contamination by default."""
+    root = Path(run_root)
+    # Deduplicate by (task_id, policy_id, mode, intervention, train_seed) so paired & causal clean never double-count!
+    dedup: dict[tuple[str, str, str, str, int], tuple[float, float]] = {}
+    skipped_non_pub = 0
+
+    for p in sorted(root.rglob("eval*.json")):
+        try:
+            doc = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if doc.get("schema_version") not in ("twin26.eval_report.v1", "twin26.eval_report.v2"):
+            continue
+        pub_ok = bool(doc.get("publication_eligible", False))
+        if not pub_ok and not include_non_publication:
+            skipped_non_pub += 1
+            continue
+
+        # Infer train_seed from report field or parent `seed_<N>` folder
+        t_seed = doc.get("train_seed")
+        if t_seed is None:
+            parent_name = p.parent.name
+            t_seed = int(parent_name.split("_")[-1]) if parent_name.startswith("seed_") else 0
+        t_seed_int = int(t_seed)
+
+        for intv, block in doc.get("results_by_intervention", {}).items():
+            key = (str(doc["task_id"]), str(doc["policy_id"]), str(doc["mode"]), str(intv), t_seed_int)
+            dedup[key] = (float(block["success_rate"]) * 100.0, float(block["mean_progress_score"]) * 100.0)
+
+    grouped: dict[tuple[str, str, str, str], list[tuple[float, float]]] = {}
+    for (tid, pid, mode, intv, _seed), val in sorted(dedup.items()):
+        grouped.setdefault((tid, pid, mode, intv), []).append(val)
+
+    banner = "INCLUDE_SMOKE" if include_non_publication else "PUBLICATION_STRICT"
+    lines = [
+        f"# Twin26 Unified Evaluation Summary (`>=224x224`, `chunk=8 / execute=4 @ 30Hz`, `{banner}`)",
+        "",
+        "| Task | Policy | Mode | Intervention | Seeds | SR (%) | PS (%) |",
+        "|---|---|---|---|---:|---:|---:|",
+    ]
+    for (tid, pid, mode, intv), vals in sorted(grouped.items()):
+        srs = [v[0] for v in vals]
+        pss = [v[1] for v in vals]
+        sr_m, sr_s = float(np.mean(srs)), float(np.std(srs))
+        ps_m, ps_s = float(np.mean(pss)), float(np.std(pss))
+        lines.append(
+            f"| `{tid}` | `{pid}` | `{mode}` | `{intv}` | {len(vals)} | {sr_m:.1f} ± {sr_s:.1f} | {ps_m:.1f} ± {ps_s:.1f} |"
+        )
+    md = "\n".join(lines) + "\n"
+    if out_md is not None:
+        out_p = Path(out_md)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(md, encoding="utf-8")
+    return md

@@ -6,12 +6,14 @@ import json
 import time
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from scripts.collect_setup import CollectionSetup
-from scripts.collect_wave import CollectionSession
 from scripts.video_export import write_mp4
 from sensetwin.sensors.config_snapshot import sensor_config_snapshot
+
+if TYPE_CHECKING:
+    from scripts.collect_setup import CollectionSetup
+    from scripts.collect_wave import CollectionSession
 
 
 def export_dataset(

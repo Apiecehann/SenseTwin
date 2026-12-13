@@ -145,7 +145,6 @@ def _sensors(
     include_wrist: bool,
     dual_wrist: bool,
 ) -> SensorsCfg:
-    tactile = task.modality in ("tactile", "omni")
     audio = task.modality in ("audio", "omni")
     entries = lab_real2sim_entries(
         robot=_robot_profile(task.robot_mode, tactile_type),

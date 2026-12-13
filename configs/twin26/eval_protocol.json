@@ -1,0 +1,47 @@
+{
+  "schema_version": "twin26.eval_protocol.v1",
+  "hard_contracts": {
+    "min_resolution_px": 224,
+    "image_resolution_hw": [224, 224],
+    "tactile_resolution_hw": [224, 224],
+    "forbid_sub_224_crop": true,
+    "chunk_size": 8,
+    "execute_steps": 4,
+    "control_hz": 30,
+    "replan_hz": 7.5,
+    "sensor_stream_hz": 30,
+    "action_space": "joint",
+    "action_representation": "absolute"
+  },
+  "data_and_training": {
+    "split_seed": 2026,
+    "train_seeds": [0, 1, 2],
+    "val_fraction": 0.2,
+    "exact_max_steps_stop": true,
+    "specialist_max_steps": 20000,
+    "foundation_finetune_max_steps": 10000,
+    "roundtrip_max_error_gate": 1e-5
+  },
+  "evaluation": {
+    "modes": ["full_episode", "paired_contact_start"],
+    "episodes_per_seed": 50,
+    "start_seed": 10000,
+    "metrics": ["success_rate", "mean_progress_score", "pairing_coverage_rate", "p50_latency_ms", "p95_latency_ms"],
+    "handoff_fingerprint_tolerances": {
+      "max_qpos_err_rad": 1e-4,
+      "max_object_pose_err_m": 1e-4,
+      "require_history_digest_match": true
+    }
+  },
+  "causal_interventions": [
+    "clean",
+    "mute_audio",
+    "mask_touch",
+    "swap_same",
+    "swap_mismatch",
+    "delay_audio_4",
+    "delay_touch_4",
+    "shuffle_history",
+    "matched_energy_random"
+  ]
+}

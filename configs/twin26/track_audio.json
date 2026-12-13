@@ -1,0 +1,44 @@
+{
+  "suite_id": "track_audio_specialists",
+  "description": "Twin26 Acoustic Track (A01-A05): Small (PlayItByEar-Joint8, ManiWAV-Joint8) vs Large (HEAR, RoboOmni, FastWAM) vs Ours EventMemory+SoftAlign",
+  "protocol": {
+    "image_resolution_hw": [224, 224],
+    "tactile_resolution_hw": [224, 224],
+    "chunk_size": 8,
+    "execute_steps": 4,
+    "control_hz": 30,
+    "split_seed": 2026,
+    "train_seeds": [0, 1, 2],
+    "max_steps": 20000,
+    "batch_size": 32,
+    "eval_modes": ["full_episode", "paired_contact_start"],
+    "eval_episodes": 50
+  },
+  "policies": [
+    "act",
+    "dp_unet",
+    "pibe_joint8",
+    "maniwav_joint8",
+    "hear",
+    "roboomni",
+    "fastwam",
+    "ours_event_query_sa",
+    "fastwam_event_memory"
+  ],
+  "tasks": [
+    "aud_01_blind_pouring",
+    "aud_02_pill_counting",
+    "aud_03_shake_classify_canister",
+    "aud_04_spatula_scrape",
+    "aud_05_bimanual_ukulele_tuning"
+  ],
+  "causal_interventions": [
+    "clean",
+    "mute_audio",
+    "swap_same",
+    "swap_mismatch",
+    "delay_audio_4",
+    "shuffle_history",
+    "matched_energy_random"
+  ]
+}

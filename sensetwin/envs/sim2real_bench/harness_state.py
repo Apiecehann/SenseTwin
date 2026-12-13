@@ -111,57 +111,11 @@ class PreviewState:
         np.savez_compressed(output / "tactile_stream.npz", **payload)
 
 
-def _impulses(
-    times: np.ndarray,
-    forces: np.ndarray,
-    speeds: np.ndarray,
-) -> list[tuple[float, float, str]]:
-    events = []
-    delta = np.diff(forces, prepend=0.0)
-    last = -1.0
-    for index in range(4, len(delta)):
-        event = _impact_event(
-            delta[index],
-            speeds[index],
-            forces[index - 1],
-            times[index],
-            last,
-        )
-        if event is None:
-            continue
-        events.append(event)
-        last = float(times[index])
-    return events
-
-
-def _impact_event(
-    force_delta: float,
-    speed: float,
-    previous_force: float,
-    time_s: float,
-    last_time: float,
-) -> tuple[float, float, str] | None:
-    if not _is_impact(force_delta, speed, previous_force, time_s, last_time):
-        return None
-    energy = min(
-        0.08,
-        max(0.002, 0.0018 * force_delta * (0.15 + speed)),
-    )
-    return float(time_s), float(energy), "contact_impact"
-
-
-def _is_impact(
-    force_delta: float,
-    speed: float,
-    previous_force: float,
-    time_s: float,
-    last_time: float,
-) -> bool:
-    if force_delta <= 2.0:
-        return False
-    if speed <= 0.025 and previous_force >= 0.25:
-        return False
-    return time_s - last_time >= 0.12
+from sensetwin.envs.sim2real_bench.contact_impacts import (
+    detect_contact_impacts as _impulses,
+    impact_event as _impact_event,
+    is_impact as _is_impact,
+)
 
 
 def report(

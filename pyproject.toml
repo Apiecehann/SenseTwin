@@ -41,6 +41,7 @@ sensetwin-run = "scripts.run_task:main"
 sensetwin-deploy-real = "scripts.deploy_real:main"
 sensetwin-calibrate-handeye = "scripts.calibrate_handeye:main"
 sensetwin-assets = "sensetwin.assets.cli:main"
+sensetwin-twin26 = "scripts.twin26:main"
 
 [tool.setuptools.packages.find]
 include = ["sensetwin*", "scripts*", "real_world*"]

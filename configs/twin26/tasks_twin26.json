@@ -1,0 +1,59 @@
+{
+  "schema_version": "twin26.tasks.v1",
+  "total_tasks": 26,
+  "embodiments": {
+    "franka_robotiq": {
+      "real_hardware": "Franka FR3 (7-DoF) + Robotiq 2F-85 + RealSense D405/D435 + Dual XenseWS + Contact Mic",
+      "state_dim": 8,
+      "action_dim": 8,
+      "cameras": ["scene", "wrist"],
+      "tactile_pads": ["pad_left", "pad_right"],
+      "count": 17
+    },
+    "piper_neote": {
+      "sim_robot_mode": "aloha_bimanual",
+      "real_hardware": "Dual AgileX PiPER (2x6-DoF + 2xGripper) + Overhead & Dual Wrist D435 + Quad NeoteAI Optical Tactile + Contact Mic",
+      "state_dim": 14,
+      "action_dim": 14,
+      "cameras": ["scene", "wrist_left", "wrist_right"],
+      "tactile_pads": ["left_pad_left", "left_pad_right", "right_pad_left", "right_pad_right"],
+      "count": 9
+    }
+  },
+  "tracks": {
+    "geometric": [
+      {"code": "D01", "task_id": "3d_01_stack_blocks_three", "embodiment": "franka_robotiq", "handoff_step": 45, "sim2real_tier": "tier1"},
+      {"code": "D02", "task_id": "3d_02_hang_mug", "embodiment": "franka_robotiq", "handoff_step": 50, "sim2real_tier": "tier1"},
+      {"code": "D03", "task_id": "3d_03_roofed_bookshelf", "embodiment": "franka_robotiq", "handoff_step": 55, "sim2real_tier": "sim_only"},
+      {"code": "D04", "task_id": "3d_04_cabinet_door_place", "embodiment": "franka_robotiq", "handoff_step": 60, "sim2real_tier": "sim_only"},
+      {"code": "D05", "task_id": "3d_05_tulip_vase", "embodiment": "franka_robotiq", "handoff_step": 50, "sim2real_tier": "tier2"},
+      {"code": "D06", "task_id": "3d_06_bimanual_pen_capping", "embodiment": "piper_neote", "handoff_step": 55, "sim2real_tier": "tier2"},
+      {"code": "D07", "task_id": "3d_07_bimanual_fold_glasses", "embodiment": "piper_neote", "handoff_step": 50, "sim2real_tier": "sim_only"},
+      {"code": "D08", "task_id": "3d_08_bimanual_hang_frame", "embodiment": "piper_neote", "handoff_step": 60, "sim2real_tier": "sim_only"}
+    ],
+    "tactile": [
+      {"code": "T01", "task_id": "tac_01_fragile_chip", "embodiment": "franka_robotiq", "handoff_step": 36, "sim2real_tier": "tier1"},
+      {"code": "T02", "task_id": "tac_02_automotive_connector", "embodiment": "franka_robotiq", "handoff_step": 48, "sim2real_tier": "tier1"},
+      {"code": "T03", "task_id": "tac_03_tilt_whiteboard_wipe", "embodiment": "franka_robotiq", "handoff_step": 42, "sim2real_tier": "tier2"},
+      {"code": "T04", "task_id": "tac_04_lightbulb_screw", "embodiment": "franka_robotiq", "handoff_step": 50, "sim2real_tier": "sim_only"},
+      {"code": "T05", "task_id": "tac_05_card_swipe", "embodiment": "franka_robotiq", "handoff_step": 40, "sim2real_tier": "tier1"},
+      {"code": "T06", "task_id": "tac_06_bimanual_zipper", "embodiment": "piper_neote", "handoff_step": 52, "sim2real_tier": "tier2"},
+      {"code": "T07", "task_id": "tac_07_bimanual_damped_box", "embodiment": "piper_neote", "handoff_step": 48, "sim2real_tier": "sim_only"},
+      {"code": "T08", "task_id": "tac_08_bimanual_bottle_cap", "embodiment": "piper_neote", "handoff_step": 54, "sim2real_tier": "tier1"}
+    ],
+    "acoustic": [
+      {"code": "A01", "task_id": "aud_01_blind_pouring", "embodiment": "franka_robotiq", "handoff_step": 45, "sim2real_tier": "tier1"},
+      {"code": "A02", "task_id": "aud_02_pill_counting", "embodiment": "franka_robotiq", "handoff_step": 45, "sim2real_tier": "sim_only"},
+      {"code": "A03", "task_id": "aud_03_shake_classify_canister", "embodiment": "franka_robotiq", "handoff_step": 42, "sim2real_tier": "tier1"},
+      {"code": "A04", "task_id": "aud_04_spatula_scrape", "embodiment": "franka_robotiq", "handoff_step": 38, "sim2real_tier": "tier2"},
+      {"code": "A05", "task_id": "aud_05_bimanual_ukulele_tuning", "embodiment": "piper_neote", "handoff_step": 50, "sim2real_tier": "sim_only"}
+    ],
+    "omni": [
+      {"code": "O01", "task_id": "omni_01_power_drill_screw", "embodiment": "franka_robotiq", "handoff_step": 46, "sim2real_tier": "tier2"},
+      {"code": "O02", "task_id": "omni_02_board_slot_insertion", "embodiment": "franka_robotiq", "handoff_step": 48, "sim2real_tier": "tier1"},
+      {"code": "O03", "task_id": "omni_03_snap_lock_lunchbox", "embodiment": "franka_robotiq", "handoff_step": 44, "sim2real_tier": "tier1"},
+      {"code": "O04", "task_id": "omni_04_bimanual_stapler", "embodiment": "piper_neote", "handoff_step": 48, "sim2real_tier": "tier1"},
+      {"code": "O05", "task_id": "omni_05_bimanual_slot_battery", "embodiment": "piper_neote", "handoff_step": 52, "sim2real_tier": "sim_only"}
+    ]
+  }
+}

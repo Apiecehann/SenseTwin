@@ -11,6 +11,7 @@ import numpy as np
 from sensetwin.paths import REPO_ROOT
 from sensetwin.envs.sim2real_bench.collector_audio_fallback import (
     analytic_audio,
+    overlay_pitched_plucks,
 )
 from sensetwin.envs.sim2real_bench.collector_audio_mel import (
     waveform_to_causal_logmel,
@@ -151,7 +152,9 @@ def _synthesize_world(
         )
     finally:
         synth.close()
-    return waveform_to_causal_logmel(wave, total_steps, sr=SR)
+    wave_f64 = np.asarray(wave, dtype=np.float64).copy()
+    overlay_pitched_plucks(wave_f64, impulses, sr=SR)
+    return waveform_to_causal_logmel(wave_f64.astype(np.float32), total_steps, sr=SR)
 
 
 def _valid_impulses(

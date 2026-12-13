@@ -54,6 +54,16 @@ EMBODIMENT_SPECS: dict[str, EmbodimentSpec] = {
         supports_cartesian_eef=False,
         gripper_max_width_m=0.072,
     ),
+    "piper_neote": EmbodimentSpec(
+        name="piper_neote",
+        joint_dim=13,  # 13 + 1 gripper_width scalar -> 14-channel bimanual state [L6+Lgrip, R6+Rgrip]
+        action_dim=14,
+        default_hz=30.0,
+        default_tactile_pads=("left_pad_left", "left_pad_right", "right_pad_left", "right_pad_right"),
+        description="Twin26 Bimanual AgileX PiPER (Dual 6-DoF + Dual Grippers) + Quad NeoteAI Optical Tactile",
+        supports_cartesian_eef=False,
+        gripper_max_width_m=0.072,
+    ),
 }
 
 
@@ -215,6 +225,33 @@ class BimanualAloha2RealArm:
             self._right_grip = _symmetric_to_width_m(float(cmd[13]), self.gripper_max_width_m)
 
 
+class BimanualPiperNeoteRealArm(BimanualAloha2RealArm):
+    """Physical Twin26 Bimanual AgileX PiPER + Quad NeoteAI controller using direct jaw width in meters `[0, 0.072]`."""
+
+    def send_action(self, target_positions: np.ndarray) -> np.ndarray:
+        cmd = np.asarray(target_positions, dtype=np.float32).ravel().copy()
+        if cmd.size != 14 or not np.all(np.isfinite(cmd)):
+            raise ValueError(f"PiPER bimanual command must be finite 14D [L6+Lgrip_m, R6+Rgrip_m]; got shape {cmd.shape}")
+        tol = 1e-4
+        for g_idx, side in ((6, "left"), (13, "right")):
+            g_val = float(cmd[g_idx])
+            if g_val < -tol or g_val > self.gripper_max_width_m + tol:
+                raise ValueError(
+                    f"PiPER {side} gripper command cmd[{g_idx}]={g_val:.5f} m out of physical meter range "
+                    f"[0.0, {self.gripper_max_width_m:.3f}] m"
+                )
+            cmd[g_idx] = float(np.clip(g_val, 0.0, self.gripper_max_width_m))
+        self.last_command = cmd.copy()
+        if self._send_hook is not None:
+            self._send_hook(cmd)
+        elif self.dry_run:
+            self._q[:6] = 0.7 * self._q[:6] + 0.3 * cmd[:6]
+            self._q[6] = float(cmd[6])
+            self._q[7:13] = 0.7 * self._q[7:13] + 0.3 * cmd[7:13]
+            self._right_grip = float(cmd[13])
+        return cmd.copy()
+
+
 class MockRGBDCamera:
     """Deterministic RGB-D camera source for dry-run verification when physical RealSense is absent."""
 
@@ -250,15 +287,18 @@ def default_camera_calibrations(views: tuple[str, ...] = ("scene", "wrist")) -> 
 def make_dry_run_arm(embodiment: str, *, state_dim: int | None = None):
     """Create a loopback arm, optionally checking the expected joint-state width."""
     key = embodiment.lower()
-    spec = EMBODIMENT_SPECS.get("aloha2" if key == "aloha" else key)
+    norm_key = "aloha2" if key == "aloha" else ("piper_neote" if key == "piper" else key)
+    spec = EMBODIMENT_SPECS.get(norm_key)
     if spec is not None and state_dim is not None and state_dim != spec.joint_dim + 1:
         raise ValueError(f"{embodiment} provides {spec.joint_dim + 1}D joint state, got {state_dim}D")
-    if key == "franka":
+    if norm_key == "franka":
         return FrankaRealArm(dry_run=True)
-    if key == "flexiv":
+    if norm_key == "flexiv":
         return FlexivRizonRealArm(dry_run=True)
-    if key in ("aloha2", "aloha"):
+    if norm_key == "aloha2":
         return BimanualAloha2RealArm(dry_run=True)
+    if norm_key == "piper_neote":
+        return BimanualPiperNeoteRealArm(dry_run=True)
     raise ValueError(f"Unknown embodiment {embodiment!r}; expected one of {sorted(EMBODIMENT_SPECS)}")
 
 
@@ -315,6 +355,6 @@ def validate_policy_for_embodiment(
         )
     if action_names:
         names = tuple(str(n) for n in action_names)
-        if embodiment.lower() != "aloha2" and any(n.startswith(("left.", "right.")) for n in names):
+        if embodiment.lower() not in ("aloha2", "piper_neote") and any(n.startswith(("left.", "right.")) for n in names):
             return f"bimanual action channels {list(names[:4])} are incompatible with single-arm {embodiment!r}"
     return None

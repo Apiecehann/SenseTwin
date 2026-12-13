@@ -105,6 +105,7 @@ class SenseTwinObservationAligner:
         fps_points: int = 1024,
         workspace_bounds: tuple[tuple[float, float, float], tuple[float, float, float]] = DEFAULT_WORKSPACE_BOUNDS,
         max_depth_m: float = 2.0,
+        min_raw_hw: tuple[int, int] | None = None,
     ) -> None:
         self.image_size_wh = image_size_wh
         self.tactile_size_wh = tactile_size_wh
@@ -113,7 +114,32 @@ class SenseTwinObservationAligner:
         self.fps_points = fps_points
         self.workspace_bounds = workspace_bounds
         self.max_depth_m = max_depth_m
+        self.min_raw_hw = (int(min_raw_hw[0]), int(min_raw_hw[1])) if min_raw_hw is not None else None
         self._tactile_baselines: dict[str, np.ndarray] = {}
+
+    @classmethod
+    def for_twin26(
+        cls,
+        *,
+        image_size_wh: tuple[int, int] = (224, 224),
+        tactile_size_wh: tuple[int, int] = (224, 224),
+        tactile_repr: str = "diff",
+        tactile_diff_gain: float = 2.0,
+        fps_points: int = 1024,
+    ) -> "SenseTwinObservationAligner":
+        """Constructs a Twin26-compliant Sim2Real observation aligner strictly enforcing `>=224x224` grids."""
+        if min(int(image_size_wh[0]), int(image_size_wh[1])) < 224:
+            raise ValueError(f"Twin26 requires image_size_wh >= (224, 224); got {image_size_wh}")
+        if min(int(tactile_size_wh[0]), int(tactile_size_wh[1])) < 224:
+            raise ValueError(f"Twin26 requires tactile_size_wh >= (224, 224); got {tactile_size_wh}")
+        return cls(
+            image_size_wh=(int(image_size_wh[0]), int(image_size_wh[1])),
+            tactile_size_wh=(int(tactile_size_wh[0]), int(tactile_size_wh[1])),
+            tactile_repr=tactile_repr,
+            tactile_diff_gain=tactile_diff_gain,
+            fps_points=int(fps_points),
+            min_raw_hw=(224, 224),
+        )
 
     def reset_tactile_baseline(self) -> None:
         """Clear stored per-pad unloaded baseline frames (re-captured on next align_frame call)."""
@@ -138,6 +164,31 @@ class SenseTwinObservationAligner:
             or payload.get("manifest", {}).get("sim2real_contract")
             or {}
         )
+        ds_man = payload.get("dataset_manifest") or {}
+        contracts_meta = payload.get("contracts") or {}
+        is_twin26 = (
+            str(payload.get("schema_version", "")).startswith("twin26.")
+            or int(contracts_meta.get("min_resolution_px", 0)) >= 224
+            or "camera_resolutions_hw" in ds_man
+        )
+        if is_twin26:
+            cam_hw_map = ds_man.get("camera_resolutions_hw") or {}
+            tac_hw_map = ds_man.get("tactile_resolutions_hw") or {}
+            first_cam_hw = next(iter(cam_hw_map.values()), (224, 224))
+            first_tac_hw = next(iter(tac_hw_map.values()), (224, 224))
+            img_wh = tuple(contract.get("image_size_wh", (int(first_cam_hw[1]), int(first_cam_hw[0]))))
+            tac_wh = tuple(contract.get("tactile_size_wh", (int(first_tac_hw[1]), int(first_tac_hw[0]))))
+            fps_pts = int(contract.get("pc_points", 1024))
+            t_repr = str(tactile_repr or contract.get("tactile_repr", "diff")).lower().strip()
+            t_gain = float(tactile_diff_gain if tactile_diff_gain is not None else contract.get("tactile_diff_gain", 2.0))
+            return cls.for_twin26(
+                image_size_wh=(int(img_wh[0]), int(img_wh[1])),
+                tactile_size_wh=(int(tac_wh[0]), int(tac_wh[1])),
+                tactile_repr=t_repr,
+                tactile_diff_gain=t_gain,
+                fps_points=fps_pts,
+            )
+
         img_wh = tuple(contract.get("image_size_wh", (160, 120)))
         tac_wh = tuple(contract.get("tactile_size_wh", (160, 120)))
         fps_pts = int(contract.get("pc_points", 1024))
@@ -221,6 +272,12 @@ class SenseTwinObservationAligner:
         }
 
     def _resize_rgb(self, img: np.ndarray, size_wh: tuple[int, int]) -> np.ndarray:
+        if self.min_raw_hw is not None:
+            if int(img.shape[0]) < self.min_raw_hw[0] or int(img.shape[1]) < self.min_raw_hw[1]:
+                raise ValueError(
+                    f"Twin26 raw sensor frame {img.shape[:2]} violates minimum raw resolution {self.min_raw_hw} "
+                    "(refusing sub-224 upsampling)"
+                )
         w, h = size_wh
         if img.shape[1] == w and img.shape[0] == h:
             return np.array(img, dtype=np.uint8, copy=True)

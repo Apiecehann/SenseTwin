@@ -29,6 +29,7 @@ from real_world.interfaces import (
 )
 from real_world.robots import (
     BimanualAloha2RealArm,
+    BimanualPiperNeoteRealArm,
     EMBODIMENT_SPECS,
     EmbodimentSpec,
     FlexivRizonRealArm,
@@ -50,6 +51,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "BimanualAloha2RealArm",
+    "BimanualPiperNeoteRealArm",
     "CameraCalibration",
     "DoctorCheck",
     "EMBODIMENT_SPECS",

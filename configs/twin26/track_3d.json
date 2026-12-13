@@ -1,0 +1,40 @@
+{
+  "suite_id": "track_3d_specialists",
+  "description": "Twin26 3D Geometric Track (D01-D08): Small (DP3, iDP3, Point-FM) vs Large (Lift3D-FM, SpatialVLA-Joint8, BridgeVLA-Joint8, FastWAM)",
+  "protocol": {
+    "image_resolution_hw": [224, 224],
+    "tactile_resolution_hw": [224, 224],
+    "chunk_size": 8,
+    "execute_steps": 4,
+    "control_hz": 30,
+    "split_seed": 2026,
+    "train_seeds": [0, 1, 2],
+    "max_steps": 20000,
+    "batch_size": 32,
+    "eval_modes": ["full_episode", "paired_contact_start"],
+    "eval_episodes": 50
+  },
+  "policies": [
+    "act",
+    "dp_unet",
+    "dp3",
+    "idp3",
+    "point_fm",
+    "lift3d_fm",
+    "spatialvla_joint8",
+    "bridgevla_joint8",
+    "fastwam",
+    "ours_event_query_sa"
+  ],
+  "tasks": [
+    "3d_01_stack_blocks_three",
+    "3d_02_hang_mug",
+    "3d_03_roofed_bookshelf",
+    "3d_04_cabinet_door_place",
+    "3d_05_tulip_vase",
+    "3d_06_bimanual_pen_capping",
+    "3d_07_bimanual_fold_glasses",
+    "3d_08_bimanual_hang_frame"
+  ],
+  "causal_interventions": []
+}

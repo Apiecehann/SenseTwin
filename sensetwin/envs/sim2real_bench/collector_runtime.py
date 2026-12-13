@@ -220,7 +220,7 @@ def _run_step(
     peak_pair, peak_pad = force_peaks(env)
     speed = object_speed(env, previous)
     active = activity(ctx, peak_pair, speed)
-    times.append(float(ctx.time_s))
+    times.append(float(step + 1) / float(CONTROL_HZ))
     forces.append(peak_pair)
     speeds.append(speed)
     activities.append(active)
