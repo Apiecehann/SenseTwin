@@ -59,7 +59,7 @@ flowchart LR
 
 **Spatial pressure is calculated at the microphone.** Resolved modal surfaces recompute their complex Rayleigh projection directly at each microphone pose. Direct and compact sources use source strength and source-to-microphone geometry for \(1/r\) amplitude and \(r/c_0\) delay. Legacy/statistical paths retain an independent one-metre budget/regression reference, never a waveform intermediate. Automatic pairwise audio uses an object-level modal energy ledger and treats microphone pressure as pure readout. `render_spatial_48k` returns `(n_mics, n_samples)` in entry order.
 
-**Listener evaluation has static and moving paths.** Static microphones use the scalar fast path and existing native ABI. A moving microphone uses the new native listener export, which directly outputs listener pressure at the audio sample rate while the old ABI stays available. The [listener contract](pbr_engine/physics/listener.md) owns the split.
+**Listener evaluation has static and moving paths.** Static microphones use the scalar fast path. A moving microphone evaluates listener pressure at the audio sample rate through the generic native job ABI, `sdt_pbr_run_jobs`, which is the sole production native entry point. The [listener contract](pbr_engine/physics/listener.md) owns the split.
 
 **Microphones are omnidirectional and free-field.** The listener architecture adds no room reverb, occlusion or absorption. Phase-free statistical sources keep the power-versus-coherence scheduler and require physical source anchors.
 
