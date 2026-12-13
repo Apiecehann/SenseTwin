@@ -25,6 +25,7 @@ from sensetwin.sensors.audio.audio_pose import (
     validate_audio_pose,
     validate_world_poses,
 )
+from sensetwin.sensors.audio.sampler import AudioDeviceSamplerMixin
 from sensetwin.sim.backends import SensorBaseCfg, configclass, resolve_symbol
 from sensetwin.sensors.kinds import (
     AUDIO_FIELDS,
@@ -75,7 +76,7 @@ class AudioSensorCfg(SensorBaseCfg):
     impulse_force_threshold_n: float = 0.65
     update_period: float = 0.0
 
-class AudioSensor(resolve_symbol("SensorBase")[0]):
+class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
     """Causal contact-physics audio sensor with a resolved microphone pose."""
 
     cfg: AudioSensorCfg
@@ -88,6 +89,7 @@ class AudioSensor(resolve_symbol("SensorBase")[0]):
         self._mel_ring: np.ndarray | None = None
         self._energy_env: np.ndarray | None = None
         self._pose_w: np.ndarray | None = None
+        self._device_sampler = None
         self._traces: list[dict[str, Any]] = []
         bind, pos, rot = validate_audio_pose(cfg.bind, cfg.pos, cfg.rot)
         cfg.bind, cfg.pos, cfg.rot = bind, pos, rot
