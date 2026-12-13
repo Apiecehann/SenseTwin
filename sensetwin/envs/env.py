@@ -300,7 +300,7 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
 
         ids = self._all_env_ids() if env_ids is None else env_ids
         mask = np.zeros((int(self.num_envs),), dtype=bool)
-        mask[np.asarray(ids, dtype=int)] = True
+        mask[np.asarray(_host_mask(ids), dtype=int)] = True
         if env_mask is not None:
             mask &= _host_mask(env_mask)
         device_mask = torch.as_tensor(

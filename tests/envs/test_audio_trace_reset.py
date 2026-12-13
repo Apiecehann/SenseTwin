@@ -4,6 +4,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import torch
 
 from sensetwin.envs.env import ManagerTaskEnv
@@ -44,3 +45,36 @@ def test_audio_reset_touches_only_selected_lanes():
         else:
             assert mask.tolist() == expected.tolist()
             assert mask.device.type == "cpu"
+
+
+@pytest.mark.parametrize(
+    "make_ids",
+    [
+        pytest.param(lambda: [1], id="list"),
+        pytest.param(lambda: np.array([1]), id="numpy"),
+        pytest.param(lambda: torch.tensor([1]), id="cpu-tensor"),
+        pytest.param(
+            lambda: torch.tensor([1], device="cuda"),
+            marks=pytest.mark.skipif(
+                not torch.cuda.is_available(), reason="CUDA is unavailable",
+            ),
+            id="cuda-tensor",
+        ),
+    ],
+)
+def test_no_audio_reset_accepts_host_and_tensor_ids(make_ids):
+    def unexpected_audio_reset(*_args):
+        pytest.fail("no-audio reset touched audio device state")
+
+    sensors = SimpleNamespace(
+        no_audio=True, audio_entries=None, audio_observe=(),
+    )
+    env = SimpleNamespace(
+        num_envs=3, device="cpu",
+        cfg=SimpleNamespace(sensors=sensors),
+        scene={}, _all_env_ids=lambda: [0, 1, 2],
+        _audio_source_runtime=None,
+        _reset_audio_device=unexpected_audio_reset,
+    )
+
+    ManagerTaskEnv._reset_audio_diagnostics(env, make_ids(), None)
