@@ -81,11 +81,17 @@ def test_constant_and_sign_flipped_segments_match_cpu(backend):
     flipped[3:] *= -1.0
     track = pose_track(np.array([first, first, flipped, second,
                                  third, third]))
-    times = np.array([[-1.0, 0.25, 1.0], [1.5, 2.5, 4.5]])
+    times = np.array([[-1.0, 0.25, 1.0], [1.5, 2.5, 5.5]])
     position, quaternion = _assert_parity(track, times, 1.0, backend)
     np.testing.assert_array_equal(quaternion[0, 2], first[3:])
     np.testing.assert_array_equal(quaternion[1, 1], flipped[3:])
     np.testing.assert_array_equal(position[1, 1], second[:3])
+    np.testing.assert_array_equal(position[0, 0], track[0, :3])
+    np.testing.assert_array_equal(position[1, 2], track[-1, :3])
+    np.testing.assert_allclose(quaternion[0, 0], track[0, 3:],
+                               rtol=0.0, atol=3.0e-14)
+    np.testing.assert_allclose(quaternion[1, 2], track[-1, 3:],
+                               rtol=0.0, atol=3.0e-14)
 
 
 @pytest.mark.parametrize("times", [
@@ -94,7 +100,17 @@ def test_constant_and_sign_flipped_segments_match_cpu(backend):
     np.array([[-2.0, -0.5, 0.0], [8.0, 10.0, 30.0]]),
 ])
 def test_negative_and_beyond_end_match_cpu(backend, times):
-    _assert_parity(_moving_track(), times, 1.0, backend)
+    track = _moving_track()
+    position, quaternion = _assert_parity(track, times, 1.0, backend)
+    for mask, endpoint in ((times < 0.0, track[0]),
+                           (times > len(track) - 1, track[-1])):
+        if not np.any(mask):
+            continue
+        np.testing.assert_array_equal(position[mask], np.broadcast_to(
+            endpoint[:3], (np.count_nonzero(mask), 3)))
+        np.testing.assert_allclose(quaternion[mask], np.broadcast_to(
+            endpoint[3:], (np.count_nonzero(mask), 4)),
+            rtol=0.0, atol=3.0e-14)
 
 
 def test_exact_integer_boundaries_use_right_segments(backend):

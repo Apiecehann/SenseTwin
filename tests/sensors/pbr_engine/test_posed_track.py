@@ -13,10 +13,14 @@ def _reference_slerp(quaternions, samples):
     if len(quaternions) == 1:
         return np.broadcast_to(
             quaternions[0], np.shape(samples) + (4,)).copy()
+    samples = np.clip(np.asarray(samples), 0, len(quaternions) - 1)
     indices = np.clip(
         np.searchsorted(np.arange(len(quaternions)), samples, side="right")
         - 1, 0, len(quaternions) - 2)
     starts, ends = quaternions[indices], quaternions[indices + 1]
+    same = (np.all(starts == ends, axis=-1)
+            | np.all(starts == -ends, axis=-1))
+    endpoints = np.where(same[..., None], starts, ends)
     dots = np.sum(starts * ends, axis=-1, keepdims=True)
     signs = np.where(dots < 0.0, -1.0, 1.0)
     ends = ends * signs
@@ -31,7 +35,9 @@ def _reference_slerp(quaternions, samples):
     if np.any(linear):
         result = np.where(
             linear, (1.0 - fraction) * starts + fraction * ends, result)
-    return result / np.linalg.norm(result, axis=-1, keepdims=True)
+    result = result / np.linalg.norm(result, axis=-1, keepdims=True)
+    return np.where(fraction <= 0.0, starts,
+                    np.where(fraction >= 1.0, endpoints, result))
 
 
 def _reference_pose_at(track, times, sample_rate):
@@ -67,6 +73,24 @@ def test_moving_positions_and_constant_rotation_match_reference():
         actual, expected_quaternion, rtol=0.0, atol=2e-15)
     assert actual.shape == times.shape + (4,)
     assert not np.shares_memory(actual, track)
+
+
+def test_pose_at_clamps_position_and_quaternion_at_both_endpoints():
+    angles = np.linspace(0.0, np.pi / 2.0, 4)
+    quaternions = np.column_stack((np.zeros_like(angles), np.zeros_like(angles),
+                                   np.sin(angles / 2), np.cos(angles / 2)))
+    quaternions[-1] *= -1.0
+    track = _moving_track(quaternions)
+    times = np.array([[-0.002, -0.000001], [0.004, 0.02]])
+    position, quaternion = pose_at(track, times, 1000.0)
+    np.testing.assert_array_equal(position[0], np.broadcast_to(
+        track[0, :3], (2, 3)))
+    np.testing.assert_array_equal(position[1], np.broadcast_to(
+        track[-1, :3], (2, 3)))
+    np.testing.assert_allclose(quaternion[0], np.broadcast_to(
+        track[0, 3:], (2, 4)), rtol=0.0, atol=2.0e-15)
+    np.testing.assert_allclose(quaternion[1], np.broadcast_to(
+        track[-1, 3:], (2, 4)), rtol=0.0, atol=2.0e-15)
 
 
 def test_varying_rotations_match_reference_bitwise():
@@ -136,9 +160,12 @@ def test_piecewise_constant_rotation_retains_exact_interpolation():
         [0.0, 0.0, np.sqrt(0.5), np.sqrt(0.5)],
     ])
     times = np.array([-1.0, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.5, 5.0])
+    actual = slerp(quaternions, times)
     np.testing.assert_allclose(
-        slerp(quaternions, times), _reference_slerp(quaternions, times),
+        actual, _reference_slerp(quaternions, times),
         rtol=0.0, atol=2e-15)
+    np.testing.assert_array_equal(actual[0], quaternions[0])
+    np.testing.assert_array_equal(actual[-1], quaternions[-1])
 
 
 @pytest.mark.parametrize("flipped", [False, True])

@@ -22,10 +22,11 @@ def _sample_axes(count):
 
 
 def pose_at(track, times, sample_rate):
-    """Interpolate position and orientation at arbitrary emission times."""
+    """Interpolate position and orientation with endpoint clamping."""
     if not len(track):
         raise ValueError("pose tracks need at least one sample")
     samples = np.asarray(times, dtype=float) * sample_rate
+    samples = np.clip(samples, 0, len(track) - 1)
     shape = samples.shape
     samples = samples.reshape(-1)
     fixed = _fixed_pose_at(track, shape)
@@ -64,13 +65,14 @@ def _fixed_pose_at(track, shape):
 
 
 def slerp(quaternions, samples):
-    """Shortest-arc unit-quaternion interpolation at sample coordinates."""
+    """Shortest-arc unit-quaternion interpolation with endpoint clamping."""
     samples = np.asarray(samples)
     if len(quaternions) == 1 or (
             np.all(quaternions[-1] == quaternions[0])
             and np.all(quaternions == quaternions[0])):
         return np.broadcast_to(
             quaternions[0], samples.shape + (4,)).copy()
+    samples = np.clip(samples, 0, len(quaternions) - 1)
     return _slerp_aligned(
         quaternions, samples, _sample_indices(len(quaternions), samples))
 
@@ -114,7 +116,9 @@ def _slerp_general(starts, ends, samples, indices):
     dots = np.sum(starts * ends, axis=-1, keepdims=True)
     signs = np.where(dots < 0.0, -1.0, 1.0)
     fraction = (samples - indices)[..., None]
-    return _slerp_varying(starts, ends * signs, dots * signs, fraction)
+    result = _slerp_varying(starts, ends * signs, dots * signs, fraction)
+    return np.where(fraction <= 0.0, starts,
+                    np.where(fraction >= 1.0, ends, result))
 
 
 def _slerp_varying(starts, ends, dots, fraction):

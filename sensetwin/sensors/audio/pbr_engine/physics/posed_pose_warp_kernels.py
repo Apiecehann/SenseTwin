@@ -55,10 +55,23 @@ def _aligned(end: wp.vec4d, dot: wp.float64):
 
 
 @wp.func
+def _endpoint_result(start: wp.vec4d, end: wp.vec4d,
+                     fraction: wp.float64, result: wp.vec4d) -> wp.vec4d:
+    if fraction <= 0.0:
+        return start
+    if fraction >= 1.0:
+        return end
+    return result
+
+
+@wp.func
 def _slerp(start: wp.vec4d, end: wp.vec4d,
            fraction: wp.float64) -> wp.vec4d:
     if _same_rotation(start, end):
         return start
+    fraction = wp.max(wp.float64(0.0), wp.min(
+        wp.float64(1.0), fraction))
+    endpoint = end
     end, dot = _aligned(end, start[0] * end[0] + start[1] * end[1]
                         + start[2] * end[2] + start[3] * end[3])
     omega = wp.acos(wp.max(wp.float64(-1.0),
@@ -66,10 +79,12 @@ def _slerp(start: wp.vec4d, end: wp.vec4d,
     sine = wp.sin(omega)
     one = wp.float64(1.0)
     if wp.abs(sine) < wp.float64(1.0e-12):
-        return _normalized((one - fraction) * start + fraction * end)
-    result = (wp.sin((one - fraction) * omega) * start
-              + wp.sin(fraction * omega) * end) / sine
-    return _normalized(result)
+        result = _normalized((one - fraction) * start + fraction * end)
+    else:
+        result = (wp.sin((one - fraction) * omega) * start
+                  + wp.sin(fraction * omega) * end) / sine
+        result = _normalized(result)
+    return _endpoint_result(start, endpoint, fraction, result)
 
 
 @wp.func
