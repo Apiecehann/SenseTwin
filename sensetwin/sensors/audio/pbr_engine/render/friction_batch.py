@@ -8,6 +8,7 @@ import numpy as np
 from ..core.constants import SR
 from .friction_gains import local_gains
 from .friction_prepared import FrictionRenderError
+from .listener import active_listener
 from .native_batch import PbrJobKind, make_job
 from .rigid.pulse import _native_modes, _native_quad
 
@@ -22,14 +23,32 @@ class _ForcedWindow:
     gains: tuple
 
 
-def render_prepared(renderer, prepared, audio) -> None:
+def render_prepared(renderer, prepared, audio, *, device=False) -> None:
     """Materialize gains serially, submit once, then accumulate in order."""
     plans = ((bank.bank, bank.drive, bank.start)
              for source in prepared.sources for bank in source.banks)
-    render_banks(renderer, plans, audio, prepared.n_samples)
+    render_banks(renderer, plans, audio, prepared.n_samples, device=device)
 
 
-def render_banks(renderer, plans, audio, n_samples):
+def render_banks(renderer, plans, audio, n_samples, *, device=False):
+    if device and active_listener.get() is not None:
+        plans = tuple(plans)
+        if _try_device(plans, audio, n_samples):
+            return
+    _render_native(renderer, plans, audio, n_samples)
+
+
+def _try_device(plans, audio, n_samples):
+    from .forced_device import DeviceUnsupported, render_banks_device
+
+    try:
+        render_banks_device(plans, audio, n_samples)
+    except DeviceUnsupported:
+        return False
+    return True
+
+
+def _render_native(renderer, plans, audio, n_samples):
     windows = _windows(plans, n_samples)
     descriptors = [_forced_job(item) for item in windows]
     _run(renderer, descriptors)
@@ -90,6 +109,10 @@ def render_bank(renderer, bank, drive, audio, offset, n_samples, span=None):
 def _run(renderer, descriptors):
     if not descriptors:
         return
+    _dispatch(renderer, descriptors)
+
+
+def _dispatch(renderer, descriptors):
     batch = getattr(renderer, "native_batch", None)
     if batch is None:
         raise FrictionRenderError(

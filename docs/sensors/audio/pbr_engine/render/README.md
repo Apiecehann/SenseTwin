@@ -77,6 +77,7 @@ The numerical policy is double mathematical equivalence: serial, parallel and sc
 | `spatial.py` | Ordered channel dispatch, the one-time world-event observation view, per-observation source-plan lifetime, direct group-space source propagation and legacy geometry-corrected listener credit; automatic pairwise channels remain pure readout. |
 | `prepared.py`, `group_prepared.py` | Supported-mechanism selection, read-only source-plan lifetime, prepared authored group/timeline rendering and legacy fallback. |
 | `friction_prepared.py`, `friction_source_plan.py` | The prepared bilateral-friction source plan shared by legacy reference and listener work, including per-render component radiation reuse and active-span readout; automatic pairwise energy follows the separate ledger boundary. |
+| `friction_batch.py`, `forced_device.py` | Ordered native friction submission and its opt-in CUDA forced-audio equivalent. The device boundary supports one active listener, one posed leaf-surface component per bank and zero initial modal state; all bank outputs share one stream and commit only after finite/shape validation. |
 | Listener evaluation | Caller-thread preparation of fixed gains for static microphones and per-sample gain tracks for moving microphones, including component-cache reuse; the generic native ABI receives materialized read-only inputs. |
 | `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Rigid contact inputs, slide fields, finalization, the pure Python modal fallback, pulse preparation, reusable plans, local listener readout, prepared native bank output and listener-independent direct fragments remain separate responsibilities within the domain. |
 | `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
@@ -173,6 +174,27 @@ Native forced SI drive and the streaming object ledger are implemented. The [ren
 The approved automatic pairwise path compiles each friction source as a frozen bilateral graph and applies signed port work to its modal owners. Structural branches drive both acoustic graphs from the same traction realization with equal-and-opposite generalized forces. Pose-aware radiation evaluates each moving member at the listener's true pose. Same-owner branches retain phase, while independent owners sum pressure according to their source coherence. The uncalibrated `friction_direct` opt-in is rejected on this path; impact direct radiation remains governed by its separate existing event-cluster allowance.
 
 Energy accounting follows the modal ledger rather than a shared source pressure budget. Native forced SI drive, scalar summaries and cumulative-work checkpoints use the generic job ABI. Legacy slides without pair sources keep their previous pressure-budget accounting.
+
+## Opt-in forced-device friction audio
+
+`friction_batch.render_banks` and `render_prepared` accept `device=True`. With an active listener, this boundary first tries `forced_device.render_banks_device`; unsupported sources and unavailable CUDA use the existing native CPU path. Device-side assertions, asynchronous launch failures and nonfinite or malformed results raise `FrictionRenderError` and do not fall back after execution has started.
+
+The device path supports a `PosedRadiationSource` with one component, one leaf radiation surface, no wrapper or compact fallback, and zero initial displacement and velocity. Each local active/decay window retains the same propagation-history margin and absolute listener context as CPU gain materialization. Moving distances, coherent component gain and representative delay, forced velocity/acceleration, and delayed modal readout stay on one explicit Torch stream.
+
+```mermaid
+flowchart LR
+    PLANS["prepared friction banks"] --> CHECK{"active listener and<br/>supported leaf component?"}
+    CHECK -->|"no"| CPU["existing native CPU path"]
+    CHECK -->|"yes"| ENQUEUE["enqueue every local window<br/>on one explicit stream"]
+    ENQUEUE --> SYNC["one stream synchronization"]
+    SYNC --> COPY["all outputs D2H<br/>temporary host buffers"]
+    COPY --> VALIDATE{"finite and expected shape?"}
+    VALIDATE -->|"no"| FAIL["FrictionRenderError<br/>caller audio unchanged"]
+    VALIDATE -->|"yes"| COMMIT["ordered additive commit<br/>caller audio"]
+    CPU --> COMMIT
+```
+
+The delay is the existing component primitive's absolute-weight representative distance in sample units, not per-node exact retarded-state reconstruction. Fractional delays use linear interpolation and retain that primitive's at-most-one-sample pre-ringing behavior. The device path does not change modal energy accounting, native ABI, renderer dispatch or public output representation.
 
 ## Incoming and outgoing connections
 
