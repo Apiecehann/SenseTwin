@@ -13,6 +13,7 @@ from typing import Any
 from zipfile import BadZipFile
 
 from .evidence_index import _ADAPTER_CACHE
+from .evidence_io import _cached, _close_adapter
 from .evidence_paths import _contact_mechanisms_root
 
 
@@ -36,10 +37,12 @@ def compile_generic_channels(row: dict[str, Any], resources: dict[str, Any]) -> 
     try:
         from worldsonus.adapters.omnisense import OmniSenseAdapter
 
-        key = str(resources.get("canonical", "")) + "|" + str(resources.get("contacts", ""))
-        if key not in _ADAPTER_CACHE:
-            _ADAPTER_CACHE[key] = OmniSenseAdapter(resources)
-        raw_scene, _ = _ADAPTER_CACHE[key].compile(dict(row))
+        key = (str(resources.get("canonical", ""))
+               + "|" + str(resources.get("contacts", "")))
+        adapter = _cached(
+            _ADAPTER_CACHE, key, lambda: OmniSenseAdapter(resources),
+            max_entries=4, on_evict=_close_adapter)
+        raw_scene, _ = adapter.compile(dict(row))
         return [(str(c.kind.value), tuple(str(m) for m in c.materials)) for c in raw_scene.channels]
     except Exception:
         return []

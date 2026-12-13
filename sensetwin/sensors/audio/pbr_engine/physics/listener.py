@@ -68,6 +68,13 @@ class BodyRadiationSource:
         from .radiation_diagonal import _ProjectionCache
         return _ProjectionCache(self.groups)
 
+    def clear_cache(self):
+        """Release source-owned prepared surfaces; idempotent."""
+        cache = self.__dict__.get("_diagonal_projection")
+        if cache is not None:
+            cache.clear()
+            del self.__dict__["_diagonal_projection"]
+
     def _project_track(self, aperture, frequencies, receivers,
                        receiver_at, sample_rate, *, track_geometry=None):
         if track_geometry is not None:

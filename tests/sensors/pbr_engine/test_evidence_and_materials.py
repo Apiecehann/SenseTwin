@@ -5,6 +5,8 @@ import math
 from pathlib import Path
 import sys
 
+import numpy as np
+
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -19,6 +21,9 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
     DiscreteStrikeEvent,
 )
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
+from sensetwin.sensors.audio.pbr_engine.material.preset.library import (
+    PBRAcousticLibrary, _StripCache,
+)
 from sensetwin.sensors.audio.pbr_engine.si_materials import (
     SI_MATERIALS,
     _ALIASES,
@@ -27,6 +32,81 @@ from sensetwin.sensors.audio.pbr_engine.si_materials import (
 )
 from sensetwin.sensors.audio.pbr_engine.usd_geometry import read_asset
 from sensetwin.sensors.audio.pbr_engine import release_materials
+
+
+def _write_strip(directory, name, offset=0.0):
+    values = np.concatenate(
+        [[1.5 + offset], np.sin(np.linspace(0., 20., 1023) + offset) * 1.e-5]
+    ).astype("<f8")
+    path = directory / f"{name}.bytes"
+    path.write_bytes(values.tobytes())
+    return path, values
+
+
+def _strip_fixture(tmp_path, count=4):
+    directory = tmp_path / "strips"
+    directory.mkdir()
+    expected = {}
+    for index in range(count):
+        path, values = _write_strip(directory, f"strip_{index}", index * .1)
+        expected[path.stem] = values
+    return directory, expected
+
+
+def test_strip_lru_count_eviction_preserves_raw_and_grain_parity(tmp_path):
+    directory, expected = _strip_fixture(tmp_path)
+    library = PBRAcousticLibrary(scrape_materials_dir=directory)
+    library._strip_cache = _StripCache(max_entries=2)
+    library._strip_grain_cache = _StripCache(max_entries=2)
+    positions = np.linspace(0., .01, 32)
+    reference = PBRAcousticLibrary(scrape_materials_dir=directory)
+    for name in ("strip_0", "strip_1", "strip_0", "strip_2"):
+        heights, _, _ = library.load_scrape_strip(name)
+        np.testing.assert_array_equal(heights, expected[name][1:])
+        envelope = library.eval_scrape_grain_envelope(
+            name, positions, seed=3, depth=.2)
+        expected_envelope = reference.eval_scrape_grain_envelope(
+            name, positions, seed=3, depth=.2)
+        np.testing.assert_array_equal(envelope, expected_envelope)
+    assert len(library._strip_cache) == len(library._strip_grain_cache) == 2
+    assert "strip_1" not in library._strip_cache
+    assert "strip_1" not in library._strip_grain_cache
+
+
+def test_strip_byte_eviction_and_oversized_entry_keep_results(tmp_path):
+    directory, expected = _strip_fixture(tmp_path, count=2)
+    library = PBRAcousticLibrary(scrape_materials_dir=directory)
+    payload = expected["strip_0"][1:].nbytes
+    library._strip_cache = _StripCache(max_bytes=payload)
+    for name in ("strip_0", "strip_1"):
+        heights, _, _ = library.load_scrape_strip(name)
+        np.testing.assert_array_equal(heights, expected[name][1:])
+        assert len(library._strip_cache) == 1
+    assert "strip_0" not in library._strip_cache
+    assert library._strip_cache._bytes == payload
+    library._strip_cache = _StripCache(max_bytes=1)
+    positions = np.linspace(0., .01, 32)
+    envelope = library.eval_scrape_grain_envelope(
+        "strip_0", positions, seed=3)
+    reference = PBRAcousticLibrary(scrape_materials_dir=directory)
+    expected = reference.eval_scrape_grain_envelope(
+        "strip_0", positions, seed=3)
+    np.testing.assert_array_equal(envelope, expected)
+    assert not library._strip_cache
+
+
+def test_strip_cache_clear_releases_arrays_and_is_idempotent(tmp_path):
+    directory, _ = _strip_fixture(tmp_path, count=1)
+    library = PBRAcousticLibrary(scrape_materials_dir=directory)
+    positions = np.linspace(0., .01, 32)
+    expected = library.eval_scrape_grain_envelope("strip_0", positions, seed=3)
+    library.clear_cache()
+    library.clear_cache()
+    assert not library._strip_cache and not library._strip_grain_cache
+    assert library._strip_cache._bytes == 0
+    assert library._strip_grain_cache._bytes == 0
+    np.testing.assert_array_equal(expected, library.eval_scrape_grain_envelope(
+        "strip_0", positions, seed=3))
 
 
 def _registered_material_keys():

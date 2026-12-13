@@ -1,5 +1,6 @@
 """Acoustic library built from material presets."""
 from __future__ import annotations
+from collections import OrderedDict
 from dataclasses import dataclass
 import math
 import os
@@ -58,6 +59,51 @@ _KEYWORD_PRESETS: tuple[_KeywordSpec, ...] = (
 _DEFAULT_PRESET = "wood_medium"
 
 
+def _payload_bytes(value) -> int:
+    """Array bytes retained by a strip or grain cache entry."""
+    if isinstance(value, np.ndarray):
+        return value.nbytes
+    if isinstance(value, tuple):
+        return sum(map(_payload_bytes, value))
+    return 0
+
+
+class _StripCache(OrderedDict):
+    """Count- and array-byte-bounded LRU; oversized values stay uncached."""
+
+    def __init__(self, *, max_entries=64, max_bytes=64 * 1024 * 1024):
+        super().__init__()
+        self.max_entries = max_entries
+        self.max_bytes = max_bytes
+        self._bytes = 0
+
+    def __getitem__(self, key):
+        value = super().__getitem__(key)
+        self.move_to_end(key)
+        return value
+
+    def __setitem__(self, key, value):
+        size = _payload_bytes(value)
+        if size > self.max_bytes:
+            return
+        old = super().pop(key, None)
+        self._bytes -= _payload_bytes(old)
+        while self._full(size):
+            _, evicted = super().popitem(last=False)
+            self._bytes -= _payload_bytes(evicted)
+        super().__setitem__(key, value)
+        self._bytes += size
+
+    def _full(self, size):
+        return bool(self) and (len(self) >= self.max_entries
+                               or self._bytes + size > self.max_bytes)
+
+    def clear(self):
+        """Release all retained arrays; idempotent."""
+        super().clear()
+        self._bytes = 0
+
+
 def _keyword_hit(key: str, keywords: tuple[str, ...],
                  exclusions: tuple[str, ...]) -> bool:
     """Keyword match with the negative filter an entry carries."""
@@ -97,8 +143,13 @@ class PBRAcousticLibrary:
                 if env_scrape
                 else (self.assets_root / "vendor" / "clatter" / "Clatter" / "Clatter.Core" / "Data" / "ScrapeMaterials")
             )
-        self._strip_cache: dict[str, tuple[np.ndarray, float, float]] = {}
-        self._strip_grain_cache: dict[str, tuple[np.ndarray, float]] = {}
+        self._strip_cache = _StripCache()
+        self._strip_grain_cache = _StripCache()
+
+    def clear_cache(self) -> None:
+        """Release prepared strips and grain envelopes; idempotent."""
+        self._strip_cache.clear()
+        self._strip_grain_cache.clear()
 
     def get_material(self, key: str) -> PBRMaterialPreset:
         k = key.strip().lower()
@@ -141,7 +192,9 @@ class PBRAcousticLibrary:
             raw_h = vals[1:].copy()
             if not math.isfinite(rough_ratio) or raw_h.size < 1 or not np.all(np.isfinite(raw_h)):
                 raise ValueError(f"Malformed scrape strip {cand}: header or heights contain non-finite values")
-            self._strip_cache[canon_key] = (raw_h, 0.00001394068, rough_ratio)
+            value = (raw_h, 0.00001394068, rough_ratio)
+            self._strip_cache[canon_key] = value
+            return value
         return self._strip_cache[canon_key]
 
     def spatial_profile(self, strip_name, travel_m, aperture_m, seed, correlation_m):
@@ -211,8 +264,11 @@ class PBRAcousticLibrary:
                 log_env -= gaussian_filter1d(log_env, 12.0, mode="wrap")
                 std_e = max(float(np.std(log_env)), 1.0e-9)
                 norm_env = np.clip(log_env / (2.2 * std_e), -1.0, 1.0)
-                self._strip_grain_cache[canon_key] = (norm_env.astype(np.float64), blk * dx_m)
-            env_cells, cell_dx_m = self._strip_grain_cache[canon_key]
+                env_cells = norm_env.astype(np.float64)
+                cell_dx_m = blk * dx_m
+                self._strip_grain_cache[canon_key] = (env_cells, cell_dx_m)
+            else:
+                env_cells, cell_dx_m = self._strip_grain_cache[canon_key]
         n_cells = len(env_cells)
         start_cell = int((seed * 2654435761) % n_cells)
         coord = start_cell + (pos_m_48k / max(cell_dx_m, 1.0e-4))

@@ -1,6 +1,7 @@
 """Tolerant reading of evidence documents and the caches built from them."""
 from __future__ import annotations
 
+from collections import OrderedDict
 import hashlib
 import json
 from pathlib import Path
@@ -58,8 +59,30 @@ def _folder_documents(root) -> list[Path]:
     return list(Path(root).glob("*.json")) if Path(root).is_dir() else []
 
 
-def _cached(cache: dict, key: str, build: Callable[[], dict]) -> dict:
-    """The indexed map held under `key`, built once per key."""
-    if key not in cache:
-        cache[key] = build()
+def _cached(cache: OrderedDict, key: str, build: Callable[[], dict], *,
+            max_entries: int = 8, on_evict: Callable | None = None) -> dict:
+    """A bounded root-keyed map; eviction changes preparation cost only."""
+    if key in cache:
+        cache.move_to_end(key)
+        return cache[key]
+    value = build()
+    while len(cache) >= max_entries:
+        _, old = cache.popitem(last=False)
+        _notify_evicted(old, on_evict)
+    cache[key] = value
     return cache[key]
+
+
+def _notify_evicted(value, callback) -> None:
+    if callback is not None:
+        callback(value)
+
+
+def _close_adapter(adapter) -> None:
+    """Release an adapter's resources when its contract provides close."""
+    close = getattr(adapter, "close", None)
+    if callable(close):
+        try:
+            close()
+        except Exception:
+            pass

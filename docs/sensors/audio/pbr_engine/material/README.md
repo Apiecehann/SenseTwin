@@ -30,6 +30,23 @@ flowchart LR
 - `PrincipledAcousticKnobs` stays in `[0, 1]`; `to_knobs`/`from_knobs` round-trip through the SI prior.
 - Presets are tribology and library data, not a second physics model. The SI prior remains authoritative for modal and contact physics.
 - The library's default asset root is resolved relative to the engine root or `SENSETWIN_PBR_ASSETS_ROOT`; the measured strips can also be pointed at explicitly with `SENSETWIN_SCRAPE_MATERIALS_DIR`.
+- Measured-strip and grain-envelope preparation are independent source-local LRU caches. Each retains at most 64 entries and 64 MiB of array payload, so fixed asset libraries retain their normal working set while dynamic scrape directories remain bounded. A single oversized entry is used for the current call without being retained. Eviction or an oversized entry changes preparation cost only; heights, spacing, fallback selection and grain envelopes are unchanged. Clearing either cache is explicit and idempotent.
+
+```mermaid
+flowchart LR
+    NAME[requested strip] --> RESOLVE[unchanged canonical resolution]
+    RESOLVE --> RAW[raw-height LRU<br/>64 entries / 64 MiB]
+    RAW -->|miss| LOAD[read and validate bytes]
+    LOAD --> RAW
+    RAW --> GRAIN[grain LRU<br/>64 entries / 64 MiB]
+    GRAIN -->|miss| DERIVE[derive envelope]
+    DERIVE --> GRAIN
+    RAW --> EVAL[unchanged spatial / grain evaluation]
+    GRAIN --> EVAL
+    OVERSIZE[oversized entry] -->|current call only| EVAL
+    CLEAR[explicit clear] -->|release arrays| RAW
+    CLEAR -->|release arrays| GRAIN
+```
 
 ## Incoming and outgoing connections
 

@@ -35,7 +35,22 @@ flowchart TD
 - The output is one `CausalSceneObservation`; each branch raises `StageFinished` with its result instead of threading a sentinel.
 - Every channel is prefix-causal: sample `k` uses only information available up to `k`.
 - Extraction depends on evidence, material, core and the event-kinematics helper in physics; it never compiles a plan or imports render.
-- An evidence document is identified by declared identity (SHA or path), never by task or variant naming. Loading is tolerant: an unreadable or malformed document counts as absent, and each corpus is indexed once per directory.
+- An evidence document is identified by declared identity (SHA or path), never by task or variant naming. Loading is tolerant: an unreadable or malformed document counts as absent, and each corpus is indexed at most once per directory until stale rescan, explicit clearing or LRU eviction. SHA index caches retain at most eight canonical roots/directories per corpus; adapter instances retain at most four resource-root pairs. These process-local LRU bounds affect preparation cost, never lookup precedence or extraction output. Explicit clearing is idempotent and closes cached adapters that provide `close`, including adapters evicted by the bound.
+
+```mermaid
+flowchart LR
+    ROOT[canonical root or evidence directory] --> KEY[root key]
+    KEY --> LRU[SHA index LRU<br/>8 roots per corpus]
+    LRU -->|hit| LOOKUP[unchanged SHA lookup]
+    LRU -->|miss| INDEX[tolerant corpus scan]
+    INDEX --> LRU
+    RES[canonical + contacts roots] --> ADAPTERS[adapter LRU<br/>4 resource pairs]
+    ADAPTERS -->|hit| COMPILE[unchanged channel compile]
+    ADAPTERS -->|miss or eviction| OPEN[adapter creation]
+    OPEN --> COMPILE
+    EVICT[eviction or explicit clear] --> CLOSE[adapter close when available]
+    CLOSE --> ADAPTERS
+```
 - A file earns its role from the naming convention, never from being the first near match: the exact variant slot beats a sibling variant that merely shares a prefix.
 
 ## Continuous friction extraction

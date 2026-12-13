@@ -136,6 +136,20 @@ The component cache key combines that identity with the exact frequency array, i
 
 For moving tracks, effective-mode projection has the same node/frequency blocking bound as full projection but retains only the component's assembled mode columns. Static full-coordinate cache entries remain available to the existing prepared-render projection cache; the posed source's one-entry-per-component assembled-gain shortcut is separate, exact-position keyed, and never shared across source instances or renders.
 
+The body listener's diagonal preparation cache is owned by one `BodyRadiationSource`. Constructor-declared group frequency banks are normalized to float64 tuples and retained as fixed keys. It is an LRU of at most 64 plans and 64 MiB of surface arrays; eviction changes preparation cost only. Frequencies that are not a declared fixed bank are evaluated from a temporary plan and never persisted. Cache clearing is explicit and idempotent; scaling a source creates a separate cache lifetime.
+
+```mermaid
+flowchart LR
+    FIXED[declared group frequency bank] --> KEY[normalized fixed key]
+    KEY --> LRU[source-owned plan LRU<br/>64 entries / 64 MiB]
+    LRU -->|hit| EVAL[diagonal evaluation]
+    LRU -->|miss or eviction| PREP[read-only preparation]
+    PREP --> LRU
+    DYNAMIC[other frequencies] --> TEMP[temporary plan]
+    TEMP --> EVAL
+    CLEAR[explicit clear] -->|release plans| LRU
+```
+
 The cache stores radiation projections only. Forces, modal state, pressure and events stay in their existing owners. A silent in-plane component still has a projection contract: `_SilentAperture` returns zeros shaped for the requested frequencies and coordinates in both static and sample-tracked evaluation, so silent coordinates neither disappear from assembly shapes nor become unsupported by the cache.
 
 ## Optional Warp radiation projection

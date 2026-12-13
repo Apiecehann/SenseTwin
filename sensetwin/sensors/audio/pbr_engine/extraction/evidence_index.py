@@ -1,12 +1,14 @@
 """Resolve the evidence document an observation refers to."""
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from .evidence_io import (
     _cached,
+    _close_adapter,
     _hash_differs,
     _json_bytes,
     _json_document,
@@ -25,15 +27,25 @@ from .evidence_sha import (
 )
 
 
-_ADAPTER_CACHE: dict[str, Any] = {}
+_ADAPTER_CACHE: OrderedDict = OrderedDict()
 
-_FLUID_SHA_CACHE: dict[str, dict[str, dict[str, Any]]] = {}
+_FLUID_SHA_CACHE: OrderedDict = OrderedDict()
 
-_SOURCE_SHA_CACHE: dict[str, dict[str, Path]] = {}
+_SOURCE_SHA_CACHE: OrderedDict = OrderedDict()
 
-_ELASTIC_SHA_CACHE: dict[str, dict[str, dict[str, Any]]] = {}
+_ELASTIC_SHA_CACHE: OrderedDict = OrderedDict()
 
-_ARRIVAL_SHA_CACHE: dict[str, dict[str, list[dict[str, Any]]]] = {}
+_ARRIVAL_SHA_CACHE: OrderedDict = OrderedDict()
+
+
+def clear_caches() -> None:
+    """Clear all process-local evidence indices and adapters; idempotent."""
+    for cache in (_FLUID_SHA_CACHE, _SOURCE_SHA_CACHE, _ELASTIC_SHA_CACHE,
+                  _ARRIVAL_SHA_CACHE):
+        cache.clear()
+    for adapter in tuple(_ADAPTER_CACHE.values()):
+        _close_adapter(adapter)
+    _ADAPTER_CACHE.clear()
 
 
 # --- measured source documents ----------------------------------------------
@@ -59,10 +71,10 @@ def _source_path(key: str, canonical_root: Path, source_sha256: str,
                  ) -> Path | None:
     """The indexed file carrying a content hash, scanning when it is unknown."""
     index = _SOURCE_SHA_CACHE.get(key)
-    if index is None:
-        index = _SOURCE_SHA_CACHE[key] = _source_index(canonical_root)
-    elif source_sha256 not in index:
-        index = _SOURCE_SHA_CACHE[key] = _source_index(canonical_root)
+    if index is not None and source_sha256 not in index:
+        _SOURCE_SHA_CACHE.pop(key, None)
+    index = _cached(_SOURCE_SHA_CACHE, key,
+                    lambda: _source_index(canonical_root))
     return index.get(source_sha256)
 
 

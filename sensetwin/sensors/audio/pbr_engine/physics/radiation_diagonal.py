@@ -1,6 +1,7 @@
 """Frequency-aligned diagonal of the direct listener projection."""
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -12,8 +13,6 @@ from .radiation_track import (
     _retarded_distance, _surfaces,
     _track_positions, _track_sampler, project_aperture_track,
 )
-
-
 @dataclass(frozen=True)
 class _Plan:
     kind: str
@@ -80,7 +79,6 @@ def _live_plan(aperture, frequencies):
     count = (len(surfaces) if len(surfaces) != 1
              else len(surfaces[0].modes))
     return _Plan("surfaces", surfaces=_readonly(surfaces), count=count)
-
 def _wrapper_plan(aperture, frequencies):
     from .graph.boundary_aperture import BoundaryAperture
     from .graph.drive_calibration import GroupedAperture
@@ -95,7 +93,6 @@ def _wrapper_plan(aperture, frequencies):
         if isinstance(aperture, kind):
             return build(aperture, frequencies)
     return None
-
 def _prepare(aperture, frequencies):
     live = _live_plan(aperture, frequencies)
     if live is not None:
@@ -216,30 +213,72 @@ def _evaluate(plan, frequencies, receivers, receiver_at, sample_rate):
         plan, values, receivers, receiver_at, sample_rate)
 
 
+def _plan_bytes(plan):
+    payload = sum(getattr(getattr(surface, name, None), "nbytes", 0)
+                  for surface in plan.surfaces
+                  for name in ("points", "weights", "modes"))
+    return payload + sum(map(_plan_bytes, plan.children))
+def _entry_bytes(key, plan):
+    return 0 if plan is None else _plan_bytes(plan) + 8 * len(key[1])
 class _ProjectionCache:
-    """Prepared read-only surfaces owned by one body source."""
+    """Bounded read-only plans owned by one body source."""
 
-    def __init__(self, groups=()):
-        self._plans = {}
+    def __init__(self, groups=(), *, max_entries=64,
+                 max_bytes=64 * 1024 * 1024):
+        self._plans = OrderedDict()
+        self._fixed_keys = set()
+        self._max_entries = max_entries
+        self._max_bytes = max_bytes
+        self._bytes = 0
         for group in groups:
+            key = self._key(group.aperture, group.frequencies)
+            self._fixed_keys.add(key)
             self._prepare(group.aperture, group.frequencies)
 
+    @staticmethod
+    def _key(aperture, frequencies):
+        return id(aperture), tuple(float(value) for value in frequencies)
+
+    def _store(self, key, plan):
+        size = _entry_bytes(key, plan)
+        if size > self._max_bytes:
+            return
+        old = self._plans.pop(key, None)
+        self._bytes -= _entry_bytes(key, old)
+        while self._full(size):
+            old_key, old_plan = self._plans.popitem(last=False)
+            self._bytes -= _entry_bytes(old_key, old_plan)
+        self._plans[key] = plan
+        self._bytes += size
+
+    def _full(self, size):
+        return bool(self._plans) and (
+            len(self._plans) >= self._max_entries
+            or self._bytes + size > self._max_bytes)
+
     def _prepare(self, aperture, frequencies):
-        key = (id(aperture), tuple(frequencies))
-        if key not in self._plans:
-            self._plans[key] = _prepare(
-                aperture, np.asarray(frequencies, dtype=float))
+        key = self._key(aperture, frequencies)
+        cached = self._plans.get(key)
+        if cached is not None:
+            self._plans.move_to_end(key)
+            return cached
+        plan = _prepare(aperture, np.asarray(frequencies, dtype=float))
+        if key in self._fixed_keys:
+            self._store(key, plan)
+        return plan
+
+    def clear(self):
+        """Release every prepared plan; idempotent."""
+        self._plans.clear()
+        self._bytes = 0
 
     def project(self, aperture, frequencies, receivers, receiver_at,
                 sample_rate):
         values = np.asarray(frequencies, dtype=float)
-        self._prepare(aperture, values)
-        plan = self._plans[(id(aperture), tuple(values))]
+        plan = self._prepare(aperture, values)
         if plan.count != len(values):
             plan = _Plan("full", aperture=aperture, count=len(values))
         return _evaluate(plan, values, receivers, receiver_at, sample_rate)
-
-
 @node_batch()
 def project_aperture_diagonal_track(aperture, frequencies, receivers,
                                     receiver_at, sample_rate) -> np.ndarray:
