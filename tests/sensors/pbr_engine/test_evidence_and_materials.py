@@ -20,6 +20,9 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
     CausalSceneObservation,
     DiscreteStrikeEvent,
 )
+from sensetwin.sensors.audio.pbr_engine.evidence.warnings import (
+    GeometryFallbackWarning,
+)
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
 from sensetwin.sensors.audio.pbr_engine.material.preset.library import (
     PBRAcousticLibrary, _StripCache,
@@ -153,6 +156,42 @@ def test_scene_bodies_fall_back_to_semantic_tags(tmp_path):
     }
     bodies = eg.scene_bodies(scene, tmp_path)
     assert bodies["specimen"]["material"] == "hardwood"
+
+
+def test_scene_declared_shape_precedes_asset_geometry(tmp_path, monkeypatch):
+    from sensetwin.sensors.audio.pbr_engine.evidence import assets
+
+    monkeypatch.setattr(assets, '_resolve_body_asset', lambda *args: {
+        'shape': 'solid_cylinder',
+        'primitives': ('Cylinder',),
+        'primitive_radius_m': 0.02,
+    })
+    scene = {'specimen': {
+        'shape': 'solid_sphere',
+        'spawn': {'size': [0.04, 0.04, 0.04], 'scale': [2., 2., 2.]},
+    }}
+
+    body = eg.scene_bodies(scene, tmp_path)['specimen']
+
+    assert body['shape'] == 'solid_sphere'
+    assert body['primitive_radius_m'] == pytest.approx(0.04)
+
+
+def test_inertia_equivalent_box_preserves_declared_shape(tmp_path, monkeypatch):
+    from sensetwin.sensors.audio.pbr_engine.evidence import assets
+
+    monkeypatch.setattr(assets, '_resolve_body_asset', lambda *args: {
+        'inertia_kg_m2': (0.02, 0.02, 0.02),
+    })
+    scene = {'specimen': {
+        'shape': 'flat_plate',
+        'spawn': {'mass_props': {'mass': 2.0}},
+    }}
+
+    body = eg.scene_bodies(scene, tmp_path)['specimen']
+
+    assert body['shape'] == 'flat_plate'
+    assert body['basis'] == 'inertia_equivalent_box'
 
 
 def test_seam_geometry_preserves_panel_interfaces(tmp_path):
@@ -378,8 +417,10 @@ def Mesh "sheet" {
         encoding="utf-8",
     )
     return {
-        "specimen": {"spawn": {"usd_path": str(usda), "material": "paper"}},
-        "support": {"spawn": {"size": [0.2, 0.2, 0.01],
+        "specimen": {"shape": "solid_block",
+                     "spawn": {"usd_path": str(usda), "material": "paper"}},
+        "support": {"shape": "solid_block",
+                    "spawn": {"size": [0.2, 0.2, 0.01],
                               "scale": [1.0, 1.0, 0.0]}},
     }
 
@@ -565,7 +606,9 @@ def Cylinder "rod" {
         encoding="utf-8",
     )
     obs = CausalSceneObservation("solid_block_slide_impact", 1.0, SR, 1)
-    scene = {"specimen": {"spawn": {"usd_path": str(cylinder_path)}}}
+    scene = {"specimen": {"shape": "solid_cylinder",
+                          "spawn": {"usd_path": str(cylinder_path)}},
+             "support": {"shape": "solid_block", "spawn": {}}}
     eg.apply_scene_geometry(obs, eg.scene_bodies(scene, tmp_path), {}, {})
     return obs
 
@@ -650,9 +693,11 @@ def test_slosh_geometry_comes_from_the_source_vessel():
         "fluid_basin_stir", 1.0, SR, 1, fluid_submode="slosh",
         vessel_floor_thickness_m=0.003)
     bodies_slosh = {
-        "specimen": {"dims_m": (0.08, 0.08, 0.12), "material": "glass",
+        "specimen": {"shape": "solid_block",
+                     "dims_m": (0.08, 0.08, 0.12), "material": "glass",
                      "prim": "Cup", "basis": "config"},
-        "support": {"dims_m": (0.4, 0.4, 0.02),
+        "support": {"shape": "solid_block",
+                    "dims_m": (0.4, 0.4, 0.02),
                     "floor_dims_m": (0.4, 0.4, 0.007),
                     "material": "steel", "prim": "Table", "basis": "config"},
     }
@@ -665,7 +710,8 @@ def test_jet_fall_survives_empty_scene_geometry():
     obs_fill = CausalSceneObservation(
         "fluid_basin_stir", 1.0, SR, 1, fluid_submode="fill",
         jet_fall_m=0.8)
-    eg.apply_scene_geometry(obs_fill, {}, {}, {})
+    with pytest.warns(GeometryFallbackWarning):
+        eg.apply_scene_geometry(obs_fill, {}, {}, {})
     assert obs_fill.jet_fall_m == pytest.approx(0.8)
 
 

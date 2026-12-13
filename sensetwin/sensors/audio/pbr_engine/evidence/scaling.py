@@ -10,17 +10,24 @@ def _apply_spawn_geometry(info, spawn, source):
     dims = spawn.get('size') or info.get('dims_m')
     radius = spawn.get('radius')
     height = spawn.get('height')
-    primitives = info.get('primitives', ())
-    shape = 'solid_block'
     if radius and not source:
         dims = (2.0 * radius, 2.0 * radius, height or 2.0 * radius)
-        shape = 'solid_cylinder' if height else 'solid_sphere'
-    elif primitives == ('Sphere',):
-        shape = 'solid_sphere'
-    elif primitives == ('Cylinder',):
-        shape = 'solid_cylinder'
+    shape = info.get('shape')
+    if not shape:
+        shape = _infer_spawn_shape(info, radius, height, source)
     scale = spawn.get('scale') or (1.0, 1.0, 1.0)
     return dims, shape, scale
+
+
+def _infer_spawn_shape(info, radius, height, source):
+    if radius and not source:
+        return 'solid_cylinder' if height else 'solid_sphere'
+    primitive_shapes = {
+        ('Sphere',): 'solid_sphere',
+        ('Cylinder',): 'solid_cylinder',
+    }
+    primitives = tuple(info.get('primitives', ()))
+    return primitive_shapes.get(primitives, 'solid_block')
 
 
 def _apply_scaled_parts(info, scale, shape):
@@ -130,7 +137,6 @@ def _apply_scaled_dims(info, dims, scale, shape, source, spawn):
                 info['basis'] = 'config'
         else:
             info.pop('dims_m', None)
-            info.pop('shape', None)
             if (all(math.isfinite(x) and x >= 0 for x in scaled)
                     and sum(x > 0 for x in scaled) == 2):
                 info['planar_dims_m'] = scaled

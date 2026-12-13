@@ -97,6 +97,7 @@ def scene_bodies(scene, directory, asset_root=None, assets=None):
             info.setdefault('basis', 'missing_asset')
         mass = spawn.get('mass_props') or {}
         rigid = spawn.get('rigid_props') or {}
+        _apply_declared_shape(info, cfg)
         dims, shape, scale = _apply_spawn_geometry(info, spawn, source)
         _apply_scaled_parts(info, scale, shape)
         _apply_scaled_dims(info, dims, scale, shape, source, spawn)
@@ -107,6 +108,12 @@ def scene_bodies(scene, directory, asset_root=None, assets=None):
             _apply_frame_fields(info, cfg, key)
             bodies[key] = info
     return bodies
+
+
+def _apply_declared_shape(info, cfg):
+    shape = cfg.get('shape')
+    if shape:
+        info['shape'] = str(shape)
 
 
 def _resolve_body_asset(spawn, directory, asset_root, assets):
@@ -171,8 +178,8 @@ def _apply_inertia_dims(info):
                for v in inertia]
     if all(math.isfinite(v) and v > 0 for v in squares):
         info.update(dims_m=tuple(math.sqrt(v) for v in squares),
-                    shape='solid_block',
                     basis='inertia_equivalent_box')
+        info.setdefault('shape', 'solid_block')
 
 
 def _apply_material_names(info, spawn, cfg):

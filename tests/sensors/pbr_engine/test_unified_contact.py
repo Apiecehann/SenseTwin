@@ -61,7 +61,13 @@ def test_driver_samples_fill_event_kinematics(tmp_path):
     contact[5] = .00017
     np.savez(path, times=times, event_energy_j=energy, power_w=np.zeros(30),
              v_impact_m_s=speed, contact_tau_s=contact)
-    row = {"driver": path, "scene_channels": [["deform", ["paper"]]]}
+    config = tmp_path/"config.json"
+    config.write_text(json.dumps({"scene": {
+        "specimen": {"shape": "solid_block", "spawn": {}},
+        "support": {"shape": "solid_block", "spawn": {}},
+    }}))
+    row = {"driver": path, "scene_channels": [["deform", ["paper"]]],
+           "evidence_files": {"config_json": config}}
     obs = extract_scene_observation(
         row, {"canonical": tmp_path, "contacts": tmp_path}, 1.)
     assert [e.energy_j for e in obs.events] == pytest.approx(energy[5:7])
@@ -91,10 +97,12 @@ def test_cantilever_dashpot_shortens_rt60():
 
 def _grain_contact_obs(radius, mass, tmp_path):
     """A single grain event on a bead of the given radius and mass."""
-    scene = {"bead_00": {"spawn": {"radius": radius,
-                                   "mass_props": {"mass": mass}}},
-             "support": {"spawn": {"size": [.18, .12, .006],
-                                   "material": "hardwood"}}}
+    scene = {"bead_00": {"shape": "solid_sphere",
+                        "spawn": {"radius": radius,
+                                  "mass_props": {"mass": mass}}},
+             "support": {"shape": "solid_block",
+                        "spawn": {"size": [.18, .12, .006],
+                                  "material": "hardwood"}}}
     obs = observation("granular_flow", primary_material="bean_grain",
                       power_w_48k=np.full(SR, .01),
                       events=[DiscreteStrikeEvent(.1, .0003, .3,
@@ -275,10 +283,13 @@ def test_release_responds_to_support_geometry(renderer, case):
 
 
 def _template_scene():
-    return {"specimen": {"spawn": {"size": [.04, .03, .02],
+    return {"specimen": {"shape": "solid_block",
+                         "spawn": {"size": [.04, .03, .02],
                                    "mass_props": {"mass": .09}}},
-            "support": {"spawn": {"size": [.24, .18, .008]}},
-            "bead_00": {"spawn": {"radius": .004,
+            "support": {"shape": "solid_block",
+                        "spawn": {"size": [.24, .18, .008]}},
+            "bead_00": {"shape": "solid_sphere",
+                        "spawn": {"radius": .004,
                                   "mass_props": {"mass": .0003}}}}
 
 
@@ -330,9 +341,11 @@ def test_release_pitch_ignores_assembly_mass(renderer, tmp_path):
              event_energy_j=np.zeros(30))
     config = tmp_path/"config.json"
     config.write_text(json.dumps(
-        {"scene": {"mechanism": {"spawn": {"size": [.13, .23, .074],
+        {"scene": {"mechanism": {"shape": "solid_block",
+                                 "spawn": {"size": [.13, .23, .074],
                                            "mass_props": {"mass": 1.}},
-                                 "fixture": {"spawn": {"size": [.001, .001,
+                                 "fixture": {"shape": "solid_block",
+                                             "spawn": {"size": [.001, .001,
                                                                 .001]}}}}}))
     proto = tmp_path/"protocol.json"
     proto.write_text(json.dumps({"beam_dims_m": [.14, .032, .0012],

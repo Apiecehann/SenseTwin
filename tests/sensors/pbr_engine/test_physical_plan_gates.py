@@ -938,6 +938,10 @@ def extracted_contact(channels, *, work, speed, mass, target_mass=.065, protocol
         np.savez(driver, times=[0., .04, .24, .44], power_w=[0., .153 if rolling else 0., 0., 0.],
                  events_json=json.dumps({"events": events}))
         spec = {"specimen": {"mass_kg": mass}, "support": {"mass_kg": target_mass}}
+        config = config or {"scene": {
+            "specimen": {"shape": "solid_block", "spawn": {}},
+            "support": {"shape": "solid_block", "spawn": {}},
+        }}
         if mount is not None:
             spec["mount"] = {"damping_ns_m": mount}
         evidence = {}
@@ -1145,7 +1149,11 @@ def _high_energy_tread():
     """A steel sphere landing on successively lower stone treads."""
     radius = (3*.10/(4*math.pi*material("steel").density_kg_m3))**(1/3)
     tread = extracted_contact([["impact", ["steel", "mineral_stone"]]], work=.14, speed=1., mass=.10,
-                              config={"scene": {"specimen": {"spawn": {"radius": radius}}}})
+                              config={"scene": {
+                                  "specimen": {"shape": "solid_sphere",
+                                               "spawn": {"radius": radius}},
+                                  "support": {"shape": "solid_block",
+                                              "spawn": {}}}})
     return replace(tread, events=[replace(tread.events[0], energy_j=e, time_s=s)
                                   for e, s in ((.14, .03), (.07, .17), (.035, .32))])
 

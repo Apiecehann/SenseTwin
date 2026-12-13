@@ -43,15 +43,15 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
     DiscreteStrikeEvent,
 )
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
-from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
-    extract_scene_observation,
-)
 from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.render.renderer import (
     PBRPhysicalRenderer,
 )
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material as material
 from fixtures import tape_observation
+from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
+    extract_scene_observation,
+)
 from golden import assert_canary
 from test_metadata_projection import CASES
 from test_physical_plan_gates import observation, renderer
@@ -668,8 +668,8 @@ def test_future_meter_bin_supplies_a_later_hold(tmp_path):
 def test_config_spheres_resolve_to_a_tabletop(tmp_path):
     config = tmp_path/"config.json"
     config.write_text(json.dumps({"scene": {
-        "specimen": {"spawn": {"radius": .02, "mass_props": {"mass": .1}, "material": "phenolic_sphere"}},
-        "support": {"spawn": {"radius": .033, "mass_props": {"mass": .4}, "material": "steel"}},
+        "specimen": {"shape": "solid_sphere", "spawn": {"radius": .02, "mass_props": {"mass": .1}, "material": "phenolic_sphere"}},
+        "support": {"shape": "solid_sphere", "spawn": {"radius": .033, "mass_props": {"mass": .4}, "material": "steel"}},
     }}))
     driver = tmp_path/"driver.npz"
     np.savez(driver, times=[0., .05], power_w=[.01, 0.], events_json=json.dumps({
@@ -957,13 +957,15 @@ def test_hinge_leaf_uses_its_bound_mesh():
     from sensetwin.sensors.audio.pbr_engine.core.observation import (
         CausalSceneObservation,
     )
-    leaf = dict(name="Transparent_side_opening_door",material="clear_acrylic",dims_m=(.204,.003,.18))
+    leaf = dict(name="Transparent_side_opening_door",material="clear_acrylic",dims_m=(.204,.003,.18),shape="flat_plate")
     static_leaf = dict(leaf, dims_m=(.5,.01,.45), on_hinge_link=False)
     hinge = dict(prim="hinge", dims_m=(.433,.469,.412), mass_kg=2., shape="solid_block",
                  bound_parts=(static_leaf, dict(leaf, on_hinge_link=True)))
     obs = CausalSceneObservation("joint_lugre_and_seal", .1, 4800, 3, joint_submode="hinge",
                                  primary_material="lubricated_hinge_bearing")
-    apply_scene_geometry(obs, {"hinge":hinge}, {}, {})
+    apply_scene_geometry(obs, {"hinge":hinge,
+                               "support":dict(prim="Support",
+                                              shape="solid_block")}, {}, {})
     assert obs.primary_shape=="flat_plate" and obs.specimen_dims_m==(.204,.18,.003)
     assert material(obs.primary_material)==material("acrylic")
     assert obs.mass_kg==pytest.approx(.204*.18*.003*material("acrylic").density_kg_m3)
@@ -1166,8 +1168,8 @@ def test_loaded_ramp_landing_is_counted_once(tmp_path, ramp_at_descent):
     t = np.arange(8)/30
     track = tmp_path/"ramp.usda"
     track.write_text('#usda 1.0\ncustom string slide_profile_m = "[(0., .1), (.3, 0.)]"')
-    scene = dict(specimen=dict(prim_path="/Specimen", spawn=dict(radius=.03, mass_props=dict(mass=.1))),
-                 support=dict(prim_path="/Support", spawn=dict(usd_path=str(track))))
+    scene = dict(specimen=dict(prim_path="/Specimen", shape="solid_block", spawn=dict(radius=.03, mass_props=dict(mass=.1))),
+                 support=dict(prim_path="/Support", shape="solid_block", spawn=dict(usd_path=str(track))))
     config = tmp_path/"config.json"
     config.write_text(json.dumps(dict(scene=scene)))
     pose = np.zeros((len(t),13))
@@ -1241,8 +1243,11 @@ def test_spinning_face_filters_the_meter_without_borrowing(tmp_path):
     power = np.tile([.04, 0.], 30)
     driver = tmp_path/"driver.npz"
     config = tmp_path/"config.json"
-    config.write_text(json.dumps(dict(scene=dict(specimen=dict(prim_path="/Specimen",
-        spawn=dict(size=[.06,.06,.06],mass_props=dict(mass=.15)))))))
+    config.write_text(json.dumps(dict(scene=dict(
+        specimen=dict(prim_path="/Specimen", shape="solid_block",
+                      spawn=dict(size=[.06,.06,.06],
+                                 mass_props=dict(mass=.15))),
+        support=dict(prim_path="/Support", shape="solid_block", spawn={})))))
     np.savez(driver,times=t,power_w=power,duration_s=2.)
     row = dict(driver=driver,scene_channels=[("slide", ("wood",))],evidence_files=dict(config_json=config))
     roots = dict(canonical=tmp_path, contacts=tmp_path)
@@ -1282,8 +1287,11 @@ def _meter_and_contact(row, side, t, load, count):
 def test_truncated_packets_render_the_same_prefix(tmp_path, renderer, attach):
     driver, side = tmp_path/"driver.npz", tmp_path/"fixture.npz"
     config = tmp_path/"config.json"
-    config.write_text(json.dumps(dict(scene=dict(specimen=dict(spawn=dict(
-        size=[.08, .05, .02], mass_props={"mass": .12}))))))
+    config.write_text(json.dumps(dict(scene=dict(
+        specimen=dict(shape="solid_block",
+                      spawn=dict(size=[.08, .05, .02],
+                                 mass_props={"mass": .12})),
+        support=dict(shape="solid_block", spawn={})))))
     t = np.arange(9)*.025
     load = np.r_[0., 0., 0., 10., 10., .5, 12., 4., 5.]
     power = np.r_[.008, .012, .015, .04, .03, .012, .01, .02, .035]
@@ -1598,7 +1606,8 @@ def _cutting_scene(spec):
                   contact_mu=.35, slip_speed_48k=speed,
                   load_n_48k=np.full(n, 3.))
     support = dict(prim="Support", dims_m=(.28, .3, .02),
-                   material="hardwood", mass_kg=5., kinematic=True)
+                   shape="solid_block", material="hardwood", mass_kg=5.,
+                   kinematic=True)
     apply_scene_geometry(obs, dict(specimen=spec["tool"], support=support),
                          {}, {})
     return obs
@@ -1740,10 +1749,10 @@ def _keyway_capture(tmp_path, renderer):
     config.write_text(json.dumps(dict(
         peg_radius=.01, contact_ke=250000.,
         scene=dict(
-            peg=dict(prim_path="/Peg",
+            peg=dict(prim_path="/Peg", shape="solid_block",
                      spawn=dict(size=[.02, .08, .02],
                                 mass_props=dict(mass=.03))),
-            socket=dict(prim_path="/Socket",
+            socket=dict(prim_path="/Socket", shape="solid_block",
                         init_state=dict(pos=[0., 0., 0.]),
                         spawn=dict(size=[.04, .06, .05]))))))
     roots = dict(canonical=tmp_path, contacts=tmp_path)
@@ -1833,14 +1842,14 @@ def test_captive_contact_decays_within_50_ms(renderer, monkeypatch, joint,
 def articulation_capture(folder, materials, q, channels, settings, watts,
                          packets, protocol=None):
     """A delivery-clock native capture and its matching runtime actuator config."""
-    from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
-        extract_scene_observation,
-    )
 
     folder.mkdir(exist_ok=True)
     t = np.arange(len(q))/30
     joints = list(settings)
-    cfg = {"scene": {"mechanism": {
+    cfg = {"scene": {
+        "specimen": {"shape": "solid_block", "spawn": {}},
+        "support": {"shape": "solid_block", "spawn": {}},
+        "mechanism": {
         "init_state": {"joint_pos": dict.fromkeys(joints, 0.)},
         "actuators": {"drive": {"joint_names_expr": [".*"], "stiffness": {
             name: k for name, (k, c) in settings.items()}, "damping": {
