@@ -147,6 +147,14 @@ def extract_episode_causal_stratum(
     params = dict(ep_params or {})
     if "initial_cents" in params:
         return "pitch_sharp" if float(params["initial_cents"]) >= 0.0 else "pitch_flat"
+    if "n_target" in params:
+        return f"n_target_{int(params['n_target'])}"
+    if "pre_fill_drops" in params:
+        return f"pre_fill_{int(params['pre_fill_drops'])}"
+    if "hidden_pad_m" in params:
+        return f"hidden_pad_{round(float(params['hidden_pad_m']) * 1000.0, 2)}mm"
+    if "hidden_washer_m" in params:
+        return f"washer_{round(float(params['hidden_washer_m']) * 1000.0, 2)}mm"
     if "contents" in params:
         return "contents_" + "_".join(str(x) for x in params["contents"])
     if "cracked_bowl_idx" in params:
@@ -155,13 +163,33 @@ def extract_episode_causal_stratum(
         return f"velcro_{int(params['velcro_idx'])}"
     if "has_beads" in params:
         return f"beads_{int(bool(params['has_beads']))}"
-    for disc_key in ("target_count", "pill_count", "target_clicks", "detent_pitch_deg", "roughness_class", "surface_id"):
+    if "turns_to_free" in params:
+        return "turns_hi" if float(params["turns_to_free"]) >= 1.5 else "turns_lo"
+    if "snag_y_frac" in params:
+        return "snag_hi" if float(params["snag_y_frac"]) >= 0.5 else "snag_lo"
+    for disc_key in (
+        "target_count",
+        "pill_count",
+        "target_clicks",
+        "detent_pitch_deg",
+        "roughness_class",
+        "surface_id",
+        "f_crush_n",
+    ):
         if disc_key in params:
             val = params[disc_key]
             if isinstance(val, float):
                 return f"{disc_key}_hi" if val >= 30.0 else f"{disc_key}_lo"
             return f"{disc_key}_{val}"
-    for cont_key in ("target_fill", "target_level", "perch_dxy"):
+    for cont_key in (
+        "target_fill",
+        "target_level",
+        "perch_dxy",
+        "insert_offset_mm",
+        "stand_azimuth_deg",
+        "socket_thread_yaw",
+        "peg_len_m",
+    ):
         if cont_key in params:
             val = params[cont_key]
             lead = float(val[0]) if isinstance(val, (list, tuple)) else float(val)
@@ -909,6 +937,8 @@ class LiveBenchmarkEnvAdapter:
     def step(self, policy_action: np.ndarray) -> tuple[dict[str, Any], bool, dict[str, Any]]:
         ctx = self.raw_env.context(0)
         ctx.scripted = False
+        # Clear any retained expert waypoint phase name so phase-gated expert callbacks never mutate state during policy rollout!
+        ctx.phase = "policy_rollout"
         ctx.step_idx = self._step_idx
         ctx.time_s = self._step_idx / float(CANONICAL_CONTROL_HZ)
         ctx.custom_activity = 0.0

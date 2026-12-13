@@ -166,13 +166,16 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         checkpoint_publication_eligible=ckpt_pub_ok,
     )
 
-    report = evaluator.evaluate_suite(
-        adapter,
-        seeds=seeds,
-        mode=args.mode,
-        interventions=interventions,
-        out_json=args.out,
-    )
+    try:
+        report = evaluator.evaluate_suite(
+            adapter,
+            seeds=seeds,
+            mode=args.mode,
+            interventions=interventions,
+            out_json=args.out,
+        )
+    finally:
+        adapter.close()
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 0
 

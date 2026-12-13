@@ -191,6 +191,8 @@ def tuning():
                 poses = entity.data.body_link_pose_w.torch[0, [i for i,_ in shells]].cpu().numpy()
                 for (_, points), pose in zip(shells, poses):
                     measure_margin(name, Rotation.from_quat(pose[3:]).apply(points) + pose[:3])
+            if not getattr(c, "scripted", True):
+                return
             measured = uk.data.joint_pos.torch
             if c.phase == "grip_both":
                 for side in ("left", "right"):

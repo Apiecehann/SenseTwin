@@ -774,12 +774,21 @@ class FoundationWorkerClient:
         return act
 
     def close(self) -> None:
+        """Closes this client's TCP socket without terminating the persistent shared worker server."""
+        try:
+            self._sock.close()
+        except Exception:
+            pass
+
+    def shutdown_server(self) -> None:
+        """Explicitly instructs the remote worker server to terminate and closes the client socket."""
         try:
             _send_packet(self._sock, {"op": "shutdown"})
+            _recv_packet(self._sock)
         except Exception:
             pass
         finally:
-            self._sock.close()
+            self.close()
 
 
 def serve_foundation_worker_once_or_loop(
@@ -789,62 +798,66 @@ def serve_foundation_worker_once_or_loop(
     port: int = 0,
     ready_queue: Any | None = None,
     loaded_weights_sha256: str | None = None,
+    max_sessions: int | None = None,
 ) -> None:
-    """Runs a persistent multimodal binary-framed TCP server wrapping any foundation model callable."""
+    """Runs a persistent multi-session multimodal binary-framed TCP server wrapping any foundation model callable."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as srv:
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         srv.bind((host, port))
-        srv.listen(1)
+        srv.listen(8)
         bound_port = srv.getsockname()[1]
         if ready_queue is not None:
             ready_queue.put(bound_port)
-        conn, _ = srv.accept()
-        with conn:
-            while True:
-                try:
-                    hdr, blobs = _recv_packet(conn)
-                except (ConnectionError, OSError):
-                    return
-                op = hdr.get("op")
-                if op == "shutdown":
-                    _send_packet(conn, {"status": "ok"})
-                    return
-                if op == "reset":
-                    exp_sha = hdr.get("expected_weights_sha256")
-                    if exp_sha is not None and loaded_weights_sha256 != exp_sha:
-                        _send_packet(
-                            conn,
-                            {
-                                "status": "error",
-                                "error": f"Worker loaded_weights_sha256={loaded_weights_sha256!r} != expected {exp_sha!r}",
-                            },
-                        )
-                        continue
-                    handler_fn("reset", {}, hdr)
-                    _send_packet(conn, {"status": "ok", "loaded_weights_sha256": loaded_weights_sha256})
-                    continue
-                try:
-                    packet: dict[str, Any] = {"images": {}}
-                    for spec, raw in zip(hdr.get("blobs", []), blobs):
-                        dt = np.uint8 if spec["dtype"] == "uint8" else np.float32
-                        arr = np.frombuffer(raw, dtype=dt).reshape(tuple(spec["shape"]))
-                        bname = str(spec["name"])
-                        if bname.startswith("image:"):
-                            ImageContract().validate_array(arr, source=f"WorkerServer.{bname}")
-                            packet["images"][bname.removeprefix("image:")] = arr
-                        elif bname == "tactile":
-                            ImageContract().validate_hw(arr.shape[1], arr.shape[2], source="WorkerServer.tactile")
-                            packet["tactile"] = arr
-                        else:
-                            packet[bname] = arr
-                    chunk = handler_fn(op, packet, hdr)
-                    if op == "observe":
+        sessions = 0
+        while max_sessions is None or sessions < int(max_sessions):
+            conn, _ = srv.accept()
+            sessions += 1
+            with conn:
+                while True:
+                    try:
+                        hdr, blobs = _recv_packet(conn)
+                    except (ConnectionError, OSError):
+                        break  # Client disconnected; stay alive to accept next evaluation session!
+                    op = hdr.get("op")
+                    if op == "shutdown":
                         _send_packet(conn, {"status": "ok"})
-                    else:
-                        arr_out = np.ascontiguousarray(chunk, dtype=np.float32)
-                        _send_packet(conn, {"status": "ok", "action_shape": list(arr_out.shape)}, [arr_out.tobytes()])
-                except Exception as exc:
-                    _send_packet(conn, {"status": "error", "error": str(exc)})
+                        return
+                    if op == "reset":
+                        exp_sha = hdr.get("expected_weights_sha256")
+                        if exp_sha is not None and loaded_weights_sha256 != exp_sha:
+                            _send_packet(
+                                conn,
+                                {
+                                    "status": "error",
+                                    "error": f"Worker loaded_weights_sha256={loaded_weights_sha256!r} != expected {exp_sha!r}",
+                                },
+                            )
+                            continue
+                        handler_fn("reset", {}, hdr)
+                        _send_packet(conn, {"status": "ok", "loaded_weights_sha256": loaded_weights_sha256})
+                        continue
+                    try:
+                        packet: dict[str, Any] = {"images": {}}
+                        for spec, raw in zip(hdr.get("blobs", []), blobs):
+                            dt = np.uint8 if spec["dtype"] == "uint8" else np.float32
+                            arr = np.frombuffer(raw, dtype=dt).reshape(tuple(spec["shape"]))
+                            bname = str(spec["name"])
+                            if bname.startswith("image:"):
+                                ImageContract().validate_array(arr, source=f"WorkerServer.{bname}")
+                                packet["images"][bname.removeprefix("image:")] = arr
+                            elif bname == "tactile":
+                                ImageContract().validate_hw(arr.shape[1], arr.shape[2], source="WorkerServer.tactile")
+                                packet["tactile"] = arr
+                            else:
+                                packet[bname] = arr
+                        chunk = handler_fn(op, packet, hdr)
+                        if op == "observe":
+                            _send_packet(conn, {"status": "ok"})
+                        else:
+                            arr_out = np.ascontiguousarray(chunk, dtype=np.float32)
+                            _send_packet(conn, {"status": "ok", "action_shape": list(arr_out.shape)}, [arr_out.tobytes()])
+                    except Exception as exc:
+                        _send_packet(conn, {"status": "error", "error": str(exc)})
 
 
 class Joint8FoundationSurrogate(nn.Module):
@@ -975,6 +988,7 @@ def _validate_loadable_weight_file(fpath: Path) -> tuple[int, int]:
             if not tensor_entries:
                 raise RuntimeError(f".safetensors file {fpath} contains zero tensor entries")
             total_numel = 0
+            spans: list[tuple[int, int, str, str]] = []
             for tname, meta in tensor_entries.items():
                 dt = str(meta["dtype"])
                 if dt not in _SAFETENSORS_DTYPE_BYTES:
@@ -989,12 +1003,58 @@ def _validate_loadable_weight_file(fpath: Path) -> tuple[int, int]:
                     raise RuntimeError(
                         f"Corrupt safetensors data_offsets {[start_off, end_off]} vs {expected_bytes}B for {tname}"
                     )
-                if dt in ("F32", "F64") and expected_bytes > 0 and expected_bytes <= 16 * 1024 * 1024:
-                    rf.seek(payload_base + start_off)
-                    arr = np.frombuffer(rf.read(expected_bytes), dtype=np.float32 if dt == "F32" else np.float64)
-                    if not np.isfinite(arr).all():
-                        raise RuntimeError(f"Non-finite values in safetensors tensor {tname} ({fpath})")
+                spans.append((start_off, end_off, tname, dt))
                 total_numel += numel
+
+            # Enforce non-overlapping contiguous payload coverage [0, payload_size)
+            spans.sort(key=lambda item: (item[0], item[1]))
+            cursor = 0
+            for start_off, end_off, tname, _dt in spans:
+                if start_off < cursor:
+                    raise RuntimeError(
+                        f"Overlapping safetensors data_offsets at [{start_off}, {end_off}) for {tname} (cursor={cursor})"
+                    )
+                if start_off != cursor:
+                    raise RuntimeError(
+                        f"Non-contiguous safetensors gap [{cursor}, {start_off}) before {tname} in {fpath}"
+                    )
+                cursor = end_off
+            if cursor != payload_size:
+                raise RuntimeError(
+                    f"Safetensors payload trailing bytes mismatch in {fpath}: covered {cursor}B != payload {payload_size}B"
+                )
+
+            # Stream-check finiteness across EVERY floating-point dtype (F16, BF16, F32, F64, F8_E4M3, F8_E5M2) in 4 MB chunks
+            chunk_cap = 1 << 22  # 4 MiB aligned to 8 bytes
+            for start_off, end_off, tname, dt in spans:
+                if dt not in ("F16", "BF16", "F32", "F64", "F8_E4M3", "F8_E5M2") or end_off <= start_off:
+                    continue
+                rf.seek(payload_base + start_off)
+                rem = end_off - start_off
+                while rem > 0:
+                    step_b = min(chunk_cap, rem)
+                    buf = rf.read(step_b)
+                    if len(buf) != step_b:
+                        raise RuntimeError(f"Unexpected EOF reading safetensors tensor {tname} in {fpath}")
+                    rem -= step_b
+                    if dt == "F32":
+                        ok = bool(np.isfinite(np.frombuffer(buf, dtype=np.dtype("<f4"))).all())
+                    elif dt == "F64":
+                        ok = bool(np.isfinite(np.frombuffer(buf, dtype=np.dtype("<f8"))).all())
+                    elif dt == "F16":
+                        ok = bool(np.isfinite(np.frombuffer(buf, dtype=np.dtype("<f2"))).all())
+                    elif dt == "BF16":
+                        u16 = np.frombuffer(buf, dtype=np.dtype("<u2"))
+                        ok = bool(((u16 & 0x7F80) != 0x7F80).all())
+                    elif dt == "F8_E5M2":
+                        u8 = np.frombuffer(buf, dtype=np.uint8)
+                        ok = bool(((u8 & 0x7C) != 0x7C).all())
+                    else:  # F8_E4M3 (NaN is S.1111.111 = 0x7F / 0xFF)
+                        u8 = np.frombuffer(buf, dtype=np.uint8)
+                        ok = bool(((u8 & 0x7F) != 0x7F).all())
+                    if not ok:
+                        raise RuntimeError(f"Non-finite ({dt}) NaN/Inf values in safetensors tensor {tname} ({fpath})")
+
             if total_numel <= 0:
                 raise RuntimeError(f".safetensors file {fpath} has zero parameters")
             return len(tensor_entries), total_numel

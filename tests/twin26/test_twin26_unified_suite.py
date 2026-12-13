@@ -509,7 +509,7 @@ def test_all_14_external_foundation_sources_bridges_and_tcp_worker(tmp_path: Pat
         assert pred is not None and pred.shape == (8, 8)
         np.testing.assert_allclose(pred, 0.25)
     finally:
-        client.close()
+        client.shutdown_server()
         th.join(timeout=5.0)
 
 
@@ -702,9 +702,12 @@ def test_live_benchmark_env_adapter_protocol() -> None:
 
     obs_e, _, _ = live.step_expert()
     assert obs_e["audio_mel"].shape == (64, 16, 1)
+    fake_raw.context(0).phase = "snap_front"  # Simulate retained expert waypoint phase at contact handoff
 
     act = np.array([0.0, -0.4, 0.0, -2.0, 0.0, 2.2, 0.5, 0.040], dtype=np.float32)
     obs1, done1, info1 = live.step(act)
+    assert fake_raw.context(0).scripted is False
+    assert fake_raw.context(0).phase == "policy_rollout"
     assert done1 is True and info1["progress_score"] == pytest.approx(0.95)
     assert fake_raw.last_step_targets is not None
     assert float(fake_raw.last_step_targets[0, 7].item()) > 0.30
@@ -1324,7 +1327,7 @@ def test_round4_donor_causality_tactile_diff_res_full_sha_ssh_and_real_worker(
     bundle_sha = real_res["upstream_weights_manifest"]["bundle_sha256"]
     ckpt_real = real_res["checkpoints"]["deploy_zero_overhead"]
 
-    # Round-5 P0-2 & P1-2: Worker SHA mismatch rejected; matching worker receives reset, 30 Hz observe, and 72-step EventMemory!
+    # Round-5 P0-2 & Round-6 P1-4: Worker SHA mismatch rejected WITHOUT killing persistent worker server!
     bad_q: queue.Queue[int] = queue.Queue()
     bad_th = threading.Thread(
         target=serve_foundation_worker_once_or_loop,
@@ -1334,9 +1337,45 @@ def test_round4_donor_causality_tactile_diff_res_full_sha_ssh_and_real_worker(
     )
     bad_th.start()
     bad_port = bad_q.get(timeout=5.0)
-    monkeypatch.setenv("SENSETWIN_WORKER_ENDPOINT_FASTWAM", f"127.0.0.1:{bad_port}")
-    with pytest.raises(RuntimeError, match="digest mismatch|reset failed"):
-        load_twin26_checkpoint(ckpt_real)
+    try:
+        monkeypatch.setenv("SENSETWIN_WORKER_ENDPOINT_FASTWAM", f"127.0.0.1:{bad_port}")
+        with pytest.raises(RuntimeError, match="digest mismatch|reset failed"):
+            load_twin26_checkpoint(ckpt_real)
+        # Digest-mismatch cleanup MUST NOT terminate the persistent worker server!
+        assert bad_th.is_alive() is True
+    finally:
+        FoundationWorkerClient("127.0.0.1", bad_port).shutdown_server()
+        bad_th.join(timeout=5.0)
+
+    # Round-6 P1-2: BF16 NaN, F16 NaN, and overlapping data_offsets in .safetensors MUST be rejected!
+    from sensetwin.learning.twin26.external_bridges import _validate_loadable_weight_file
+    import struct as _struct
+
+    bf16_nan_st = tmp_path / "bf16_nan.safetensors"
+    bf16_raw = np.array([0x3F80, 0x7FC0, 0x3F80, 0x3F80], dtype=np.dtype("<u2")).tobytes()  # 0x7FC0 = BF16 qNaN
+    bf16_hdr = json.dumps({"w": {"dtype": "BF16", "shape": [2, 2], "data_offsets": [0, 8]}}).encode("utf-8")
+    bf16_nan_st.write_bytes(_struct.pack("<Q", len(bf16_hdr)) + bf16_hdr + bf16_raw)
+    with pytest.raises(RuntimeError, match="Non-finite.*BF16"):
+        _validate_loadable_weight_file(bf16_nan_st)
+
+    f16_nan_st = tmp_path / "f16_nan.safetensors"
+    f16_raw = np.array([1.0, np.nan, 2.0, 3.0], dtype=np.dtype("<f2")).tobytes()
+    f16_hdr = json.dumps({"w": {"dtype": "F16", "shape": [2, 2], "data_offsets": [0, 8]}}).encode("utf-8")
+    f16_nan_st.write_bytes(_struct.pack("<Q", len(f16_hdr)) + f16_hdr + f16_raw)
+    with pytest.raises(RuntimeError, match="Non-finite.*F16"):
+        _validate_loadable_weight_file(f16_nan_st)
+
+    overlap_st = tmp_path / "overlap.safetensors"
+    ov_raw = np.ones(6, dtype=np.dtype("<f4")).tobytes()  # 24 bytes
+    ov_hdr = json.dumps(
+        {
+            "a": {"dtype": "F32", "shape": [4], "data_offsets": [0, 16]},
+            "b": {"dtype": "F32", "shape": [4], "data_offsets": [8, 24]},
+        }
+    ).encode("utf-8")
+    overlap_st.write_bytes(_struct.pack("<Q", len(ov_hdr)) + ov_hdr + ov_raw)
+    with pytest.raises(RuntimeError, match="Overlapping safetensors data_offsets"):
+        _validate_loadable_weight_file(overlap_st)
 
     worker_events: list[tuple[str, list[str]]] = []
 
@@ -1358,30 +1397,52 @@ def test_round4_donor_causality_tactile_diff_res_full_sha_ssh_and_real_worker(
     ok_th.start()
     ok_port = ok_q.get(timeout=5.0)
     monkeypatch.setenv("SENSETWIN_WORKER_ENDPOINT_FASTWAM", f"127.0.0.1:{ok_port}")
-    ext_adapter, _ = load_twin26_checkpoint(ckpt_real)
     try:
-        ext_adapter.reset(seed=99)
-        obs_sample = {
-            "state": np.full(8, 0.12, dtype=np.float32),
-            "images": {"scene": np.zeros((224, 224, 3), dtype=np.uint8), "wrist": np.zeros((224, 224, 3), dtype=np.uint8)},
-            "tactile": np.full((2, 224, 224, 3), 128, dtype=np.uint8),
-            "pointcloud": np.zeros((128, 6), dtype=np.float32),
-            "audio_mel": np.full((64, 16, 1), -8.0, dtype=np.float32),
-        }
-        for step_i in range(5):
-            ext_adapter.observe_tick(obs_sample)
-            _ = ext_adapter.act_step(sample_seed=step_i)
-        ops_seen = [op for op, _ in worker_events]
-        assert ops_seen.count("reset") >= 2  # Initial handshake + episode reset()
-        assert ops_seen.count("observe") == 5  # Every 30 Hz tick observed!
-        assert ops_seen.count("predict") == 2  # 7.5 Hz replans at steps 0 and 4!
-    finally:
-        ext_adapter.model.client.close()
-        ok_th.join(timeout=5.0)
+        # Session 1 (e.g. eval_full_episode) closes cleanly without killing server
+        ext_adapter, _ = load_twin26_checkpoint(ckpt_real)
+        try:
+            ext_adapter.reset(seed=99)
+            obs_sample = {
+                "state": np.full(8, 0.12, dtype=np.float32),
+                "images": {"scene": np.zeros((224, 224, 3), dtype=np.uint8), "wrist": np.zeros((224, 224, 3), dtype=np.uint8)},
+                "tactile": np.full((2, 224, 224, 3), 128, dtype=np.uint8),
+                "pointcloud": np.zeros((128, 6), dtype=np.float32),
+                "audio_mel": np.full((64, 16, 1), -8.0, dtype=np.float32),
+            }
+            for step_i in range(5):
+                ext_adapter.observe_tick(obs_sample)
+                _ = ext_adapter.act_step(sample_seed=step_i)
+            ops_seen = [op for op, _ in worker_events]
+            assert ops_seen.count("reset") >= 2  # Initial handshake + episode reset()
+            assert ops_seen.count("observe") == 5  # Every 30 Hz tick observed!
+            assert ops_seen.count("predict") == 2  # 7.5 Hz replans at steps 0 and 4!
+        finally:
+            ext_adapter.close()
+        assert ok_th.is_alive() is True
 
-    # 8. Round-5 P1-1, P1-3, P1-4: A05 sharp/flat causal_stratum, 400Hz vs 450Hz pitched pluck audio, and raw vs diff tactile swap!
+        # Session 2 (e.g. eval_paired_contact_start) connects to the same persistent worker server!
+        ext_adapter_2, _ = load_twin26_checkpoint(ckpt_real)
+        try:
+            ext_adapter_2.reset(seed=100)
+            ext_adapter_2.observe_tick(obs_sample)
+            pred2 = ext_adapter_2.act_step(sample_seed=0)
+            assert pred2.shape == (8,)
+        finally:
+            ext_adapter_2.close()
+    finally:
+        FoundationWorkerClient("127.0.0.1", ok_port).shutdown_server()
+        ok_th.join(timeout=5.0)
+    assert ok_th.is_alive() is False
+
+    # 8. Round-5 & Round-6 P1-1, P1-3, P1-4: Full causal_stratum coverage (A01, A02, A04, A05, O01), pitched pluck audio, raw vs diff tactile swap!
     assert extract_episode_causal_stratum("aud_05_bimanual_ukulele_tuning", 0, {"initial_cents": -19.0}) == "pitch_flat"
     assert extract_episode_causal_stratum("aud_05_bimanual_ukulele_tuning", 0, {"initial_cents": +18.5}) == "pitch_sharp"
+    assert extract_episode_causal_stratum("aud_02_pill_counting", 0, {"n_target": 2}) == "n_target_2"
+    assert extract_episode_causal_stratum("aud_02_pill_counting", 0, {"n_target": 4}) == "n_target_4"
+    assert extract_episode_causal_stratum("aud_01_blind_pouring", 0, {"pre_fill_drops": 0}) == "pre_fill_0"
+    assert extract_episode_causal_stratum("aud_01_blind_pouring", 0, {"pre_fill_drops": 2}) == "pre_fill_2"
+    assert extract_episode_causal_stratum("aud_04_spatula_scrape", 0, {"hidden_pad_m": 0.008}) == "hidden_pad_8.0mm"
+    assert extract_episode_causal_stratum("omni_01_spring_latch_holster", 0, {"hidden_washer_m": 0.006}) == "washer_6.0mm"
 
     t_axis = np.array([0.033, 0.066, 0.100, 0.133], dtype=np.float64)
     zeros4 = np.zeros(4, dtype=np.float64)

@@ -218,7 +218,7 @@ def task_omni_01_power_drill_screw() -> BenchTaskDef:
             bit_tip = dp + quat_rotate_vec(dq, (0.0, 0.0, -BIT_LEN))
             sc_head = surf_w + c.screw_s * ax_w
             dist_head = float(np.linalg.norm(bit_tip - sc_head))
-            if c.phase in ("push_drive_engage", "drive_screw_down") and dist_head < 0.038:
+            if (c.phase in ("push_drive_engage", "drive_screw_down") or not getattr(c, "scripted", True)) and dist_head < 0.038:
                 if c.screw_s > w_h:
                     c.screw_s = max(w_h, c.screw_s - 0.0052 * c.dt)
                     set_kinematic_pose(c, "screw", surf_w + c.screw_s * ax_w, sc_q)
@@ -502,7 +502,7 @@ def task_omni_02_board_slot_insertion() -> BenchTaskDef:
             h_norm = float(np.dot(rp - deck_w, n_w))
             lat_err = float(np.linalg.norm((rp - deck_w) - h_norm * n_w))
 
-            if c.phase in ("guide_into_rails", "tactile_even_press") and lat_err < 0.022:
+            if (c.phase in ("guide_into_rails", "tactile_even_press") or not getattr(c, "scripted", True)) and lat_err < 0.022:
                 # Smoothly close white wing latches as gold fingers bottom out (h_norm: 0.045 -> 0.033)
                 prog = float(np.clip((0.045 - h_norm) / 0.011, 0.0, 1.0))
                 target_ang = OPEN_RAD * (1.0 - prog)
@@ -792,6 +792,8 @@ def task_omni_03_snap_lock_lunchbox() -> BenchTaskDef:
             set_kinematic_pose(c, "wing_right", pr, qr)
 
         def on_post(c):
+            if not getattr(c, "scripted", True):
+                return
             f_lid = float(c.pair_forces.get("finger_lid", 0.0))
             if c.phase == "compress_silicone_seal":
                 c.peak_seal_force_n = max(c.peak_seal_force_n, f_lid)

@@ -481,3 +481,9 @@ class UnifiedTwin26PolicyAdapter:
         if return_sim_target:
             return np.asarray(self.codec.policy_action_to_sim_target(policy_act), dtype=np.float32)
         return policy_act.astype(np.float32)
+
+    def close(self) -> None:
+        """Releases any per-session client socket without shutting down shared foundation worker servers."""
+        client = getattr(self.model, "client", None)
+        if client is not None and hasattr(client, "close"):
+            client.close()
