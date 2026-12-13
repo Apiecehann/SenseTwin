@@ -100,15 +100,28 @@ def forced_coefficients(modes, sample_rate):
     Columns are ``[a00, a01, a10, a11, input_q, input_v, omega, gamma]``.
     Input rows contain frequency in Hz, RT60 in seconds, mass, and real
     gain. Mass and gain are validated but do not enter the displacement /
-    velocity ZOH coefficients; no speed coefficients are produced.
+    velocity ZOH coefficients; no speed coefficients are produced. Native
+    remains the production authority; this CPU path is a reference accelerator.
     """
     values = _validate(modes, sample_rate)
     result = np.empty((len(values), 8), dtype=np.float64)
     dt = 1.0 / sample_rate
-    for index, (hz, rt60, _, _) in enumerate(values):
-        omega = 2.0 * _PI * hz
-        gamma = _LN1000 / rt60
+    for index, (hz, rt60, mass, _) in enumerate(values):
+        omega, gamma, omega2, _resistance = _derived_values(
+            float(hz), float(rt60), float(mass))
         a, b, d, a_minus_one = _zoh(omega, gamma, dt)
-        result[index] = (a, b, -omega * omega * b, d,
-                         -a_minus_one / (omega * omega), b, omega, gamma)
+        result[index] = (a, b, -omega2 * b, d,
+                         -a_minus_one / omega2, b, omega, gamma)
+    _require(np.isfinite(result).all(), "forced coefficients must be finite")
     return result
+
+
+def _derived_values(hz, rt60, mass):
+    omega = 2.0 * _PI * hz
+    gamma = _LN1000 / rt60
+    omega2 = omega * omega
+    resistance = 2.0 * mass * gamma
+    _require(all(math.isfinite(value) for value in
+                 (omega, gamma, omega2, resistance)),
+             "derived modal values must be finite")
+    return omega, gamma, omega2, resistance

@@ -156,4 +156,13 @@ inline void cache_mode_coefficients(ForcedMode &mode, double dt) {
     mode.speed_residual = speed.residual;
 }
 
+inline bool coefficients_are_finite(const ForcedMode &mode) {
+    return finite_values({
+        mode.a00, mode.a01, mode.a10, mode.a11,
+        mode.input_q, mode.input_v,
+        mode.speed_q, mode.speed_v, mode.speed_u,
+        mode.speed_scale, mode.speed_mix, mode.speed_residual,
+    });
+}
+
 }  // namespace pbr

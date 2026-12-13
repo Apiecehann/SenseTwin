@@ -7,6 +7,7 @@ import numpy as np
 
 from .radiation_utils import distance as _distance
 from .radiation_utils import mode_scale as _mode_scale
+from .radiation_utils import receiver_is_fixed, validate_fallback_receiver
 
 
 @dataclass(frozen=True)
@@ -82,7 +83,7 @@ class AssemblyRadiationSource:
             return np.zeros((self.mode_count, len(positions)), dtype=complex)
         if anchor is None:
             raise ValueError("Spatial radiation needs a source anchor")
-        _require_fixed_fallback(positions)
+        validate_fallback_receiver(positions, amplitude)
         distances = _distance(positions, np.asarray(anchor))
         return (block.T @ amplitude)[:, None] / distances[None, :]
 
@@ -113,7 +114,7 @@ class AssemblyRadiationSource:
         return out * self.scale[:, None]
 
     def _fixed_track_gain(self, receivers, receiver_at, sample_rate):
-        if not np.all(receivers == receivers[0]):
+        if not receiver_is_fixed(receivers):
             return None
         if not self._fixed_receiver_samples(receivers, receiver_at,
                                             sample_rate):
@@ -145,10 +146,3 @@ class AssemblyRadiationSource:
     def with_scale(self, scale) -> "AssemblyRadiationSource":
         return replace(self, scale=self.scale * _mode_scale(
             scale, self.mode_count))
-
-
-def _require_fixed_fallback(positions):
-    if np.any(positions != positions[0]):
-        raise ValueError(
-            "aperture-free fallback cannot provide moving-listener "
-            "propagation delay")

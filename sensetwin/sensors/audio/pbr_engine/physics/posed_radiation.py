@@ -12,6 +12,8 @@ from .posed_geometry import _TrackGeometry, _rotate
 from .posed_static_track import fixed_component_track
 from .posed_track import constant_pose, pose_at, pose_tracks
 from .radiation_cache import ComponentRadiationCache
+from .radiation_utils import receiver_is_fixed as _fixed_receiver
+from .radiation_utils import validate_fallback_receiver
 
 
 @dataclass(frozen=True)
@@ -175,10 +177,6 @@ def _track_position_bounds(track):
     return np.min(positions, axis=0), np.max(positions, axis=0)
 
 
-def _fixed_receiver(positions) -> bool:
-    return bool(np.all(positions == positions[0]))
-
-
 def _static_fallback(base, block, amplitude, anchor, receiver, pose):
     if not np.any(amplitude):
         return np.zeros(base.mode_count, dtype=complex)
@@ -213,6 +211,7 @@ def _track_fallback(base, block, amplitude, anchor, receivers, sample_rate,
                     pose):
     if not np.any(amplitude):
         return np.zeros((base.mode_count, len(receivers)), dtype=complex)
+    validate_fallback_receiver(receivers, amplitude)
     local_anchor = _required_anchor(anchor)
     times = np.arange(len(receivers), dtype=float) / sample_rate
     positions, quaternions = pose_at(pose, times, sample_rate)

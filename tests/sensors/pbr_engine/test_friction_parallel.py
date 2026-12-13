@@ -66,7 +66,10 @@ def test_audio_render_paths_have_no_python_pool():
     assert not (root / "friction_parallel.py").exists()
 
 
-def test_legacy_workers_argument_matches_serial_moving_banks(native_lib):
+def test_legacy_workers_argument_matches_serial_moving_banks(native_lib,
+                                                             monkeypatch):
+    monkeypatch.setattr(
+        render_tests, "_radiation", _aperture_radiation)
     renderer = _renderer(native_lib)
     observations = _observation((_source("a", local=True),
                                  _source("b", local=True)))

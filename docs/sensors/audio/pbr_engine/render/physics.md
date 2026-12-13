@@ -154,6 +154,8 @@ Radiated and nonradiative increments are \(R_{\mathrm{rad}}\int v^2dt\) and \((2
 
 Forced impacts use an absent seating track as the unit-seating sentinel; an explicit track is accepted only when it is unit. This preserves the forced dynamics without allocating a clip-length all-ones seating buffer.
 
+The native forced bank is the production authority for forced-ZOH validation and coefficients. CPU coefficient generation is an explicit accelerator/reference path, and Warp consumes those coefficients without an implicit host synchronization. CPU and native reject non-finite modal inputs, forcing and initial state; derived angular frequency, damping, resistance and every generated coefficient must also be finite. Warp checks every supplied coefficient plus forcing and initial state without a host readback, and reports device-side validation failures at its existing synchronized consumption boundary (`to_host`), leaving channel launch asynchronous and transfer-free.
+
 Direct impact energy is debited per owner. Within an overlap cluster, waveforms belonging to one owner are summed coherently before their full-space energy is measured. Different owners keep separate self-energy debits; their cross-owner interference is retained in microphone pressure but is not assigned to either ledger. Collision clusters merge overlapping forcing and direct-event spans, then compare each owner's positive modal-work and direct-energy use with the shared event allowance. Signed work may decrease an owner's balance, but opposite owner signs do not cancel the cluster's allowance use.
 
 Microphone pressure remains the direct modal superposition at each true microphone pose. It does not feed back into the ledger, receive listener credit or invoke a budget-only one-metre reference render. Finite float32 conversion and PCM clipping are representation checks only. The [render contract](README.md#automatic-pairwise-modal-energy-ledger) owns the boundary, and the [physics contract](../physics/README.md#modal-group-energy-ownership) owns bank ownership and radiation resistance.
@@ -161,6 +163,8 @@ Microphone pressure remains the direct modal superposition at each true micropho
 ## Continuous bilateral friction
 
 For pair source \(i\), the measured tangential impulse over one control interval gives the traction \(F_i=J_{t,i}/\Delta t\), and its dissipated work gives \(P_i=W_i/\Delta t\). Each observation source is one producer segment identified by `(source_id, segment_id)` and selects or compiles its own frozen graph. The two SI material priors, together with measured normal load and slip, set finite tangential stiffness and damping for that contact graph. Measured traction, load, slip and power tracks drive the realization; the priors do not replace those tracks with \(\mu Nv\).
+
+An isolated source plan keeps authored holds source-oriented: matching is by unordered port pair, but the retained hold is rewritten to the source's `port_a`/`port_b` order and its normal is reversed when necessary because a contact normal drives `port_b`. A missing authored normal uses the source normal, which is already source-oriented. Contact geometry comes from the shared world/body-local contact-position adapter, so either legal geometry representation supplies the same group-space preload position.
 
 The traction is applied to both vector contact ports. Within one group the generalized drive is the difference of the two projections, \(B_aF_i-B_bF_i\); across groups each side receives its own opposite-signed projection. The modal equations remain
 

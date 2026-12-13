@@ -171,9 +171,18 @@ inline bool mode_is_valid(const ForcedBank &bank, int mode) {
     });
 }
 
+inline ForcedMode make_mode(const ForcedBank &bank, int mode);
+
+inline bool mode_coefficients_are_valid(const ForcedBank &bank, int mode) {
+    const auto derived = make_mode(bank, mode);
+    return all_true({coefficients_are_finite(derived),
+                     std::isfinite(derived.nonradiative)});
+}
+
 inline bool modes_are_valid(const ForcedBank &bank) {
     for (int j = 0; j < bank.n_modes; ++j) {
         if (!mode_is_valid(bank, j)) return false;
+        if (!mode_coefficients_are_valid(bank, j)) return false;
     }
     return true;
 }

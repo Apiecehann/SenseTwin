@@ -49,6 +49,13 @@ def _validate(torch, coefficients, forcing, initial_q, initial_v):
              "all inputs must be on the same CUDA device")
 
 
+def _input_finite_mask(torch, values):
+    mask = torch.ones((), dtype=torch.bool, device=values[0].device)
+    for value in values:
+        mask = torch.logical_and(mask, torch.isfinite(value).all())
+    return mask
+
+
 def forced_channels_device(coefficients, forcing, initial_q, initial_v):
     """Return CUDA FP64 ``(velocity, accel)`` channels of shape ``[M, T]``.
 
@@ -60,7 +67,8 @@ def forced_channels_device(coefficients, forcing, initial_q, initial_v):
     primitive has no true propagation delay, so its transient readout must
     not be presented as listener-causal. Inputs are copied only if
     noncontiguous; there is no device synchronization or D2H transfer.
-    Use :func:`to_host` for an explicit synchronized host copy.
+    Use :func:`to_host` for an explicit synchronized host copy; it also
+    reports non-finite inputs or generated channels at that boundary.
     """
     torch, wp, kernels = _load_runtime()
     _validate(torch, coefficients, forcing, initial_q, initial_v)
@@ -78,15 +86,26 @@ def forced_channels_device(coefficients, forcing, initial_q, initial_v):
             sync_enter=False, sync_exit=False):
         wp.launch(kernels.forced_channels, dim=mode_count,
                   inputs=warp_values, device=f"cuda:{device.index}")
+    velocity._forced_input_finite = _input_finite_mask(torch, values)
     return velocity, accel
 
 
 def to_host(channels):
-    """Explicitly synchronize the current stream and copy channels to CPU."""
+    """Synchronize, reject non-finite work, and copy channels to CPU."""
     torch, _, _ = _load_runtime()
     velocity, accel = channels
     with torch.cuda.device(velocity.device):
         stream = torch.cuda.current_stream(velocity.device)
         stream.synchronize()
+    _require_host_finite(torch, velocity, accel)
     return (velocity.detach().cpu().numpy(),
             accel.detach().cpu().numpy())
+
+
+def _require_host_finite(torch, velocity, accel):
+    mask = getattr(velocity, "_forced_input_finite", None)
+    if mask is not None and not bool(mask.item()):
+        raise ValueError("forced modal inputs must be finite")
+    if not all(bool(torch.isfinite(value).all().item())
+               for value in (velocity, accel)):
+        raise ValueError("forced modal channels must be finite")

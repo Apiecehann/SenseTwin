@@ -5,6 +5,8 @@ from dataclasses import replace
 
 import numpy as np
 
+import test_friction_parallel as parallel_tests
+import test_friction_render as render_tests
 from test_friction_render import (
     N, _listener, _observation, _prepare, _renderer, _source, native_lib,
 )
@@ -54,7 +56,10 @@ def test_static_listener_window_preserves_decay_tail(native_lib):
     assert np.any(actual[2880:])
 
 
-def test_moving_listener_prefix_skip_retains_full_tail(native_lib):
+def test_moving_listener_prefix_skip_retains_full_tail(native_lib,
+                                                       monkeypatch):
+    monkeypatch.setattr(
+        render_tests, "_radiation", parallel_tests._aperture_radiation)
     renderer, prepared = _prepared(native_lib, local=True)
     item = prepared.sources[0]
     plan = item.banks[0]

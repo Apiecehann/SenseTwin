@@ -1,12 +1,15 @@
 """Compile isolated friction/impact graphs over contact-connected members."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 
 from ..core.contact_force import MeasuredContactPreload
 from ..core.contact_record import ContactRecord
 from ..physics.group.plan import compile_group_plan
 from .friction_contact import hold_active, source_tangential_contact
+from .friction_geometry import contact_position
 
 
 def standalone_friction_plan(obs, source, objects):
@@ -16,10 +19,10 @@ def standalone_friction_plan(obs, source, objects):
         objects, (hold,), (source.member_a, source.member_b))
     duration = max(source.end_s - source.start_s, 1.0 / 30.0)
     load = max(float(np.max(source.normal_load_n)), 1.0e-9)
-    normal = hold.normal if hold is not None else source.normal[0]
+    normal = hold.normal
     impulse = tuple(value * load * duration for value in normal)
     preload = MeasuredContactPreload(
-        source.port_a, source.port_b, tuple(source.position_world_m[0]),
+        source.port_a, source.port_b, tuple(contact_position(source)[0]),
         tuple(normal), impulse, (0.0, 0.0, 0.0), duration,
         source.start_s, source.start_s + duration,
         source="automatic_friction",
@@ -116,10 +119,23 @@ def _source_hold(obs, source):
     for hold in obs.group_holds:
         ports = {hold.port_a, hold.port_b}
         if ports == pair and hold_active(hold, source.start_s):
-            return hold
+            return _source_oriented_hold(hold, source)
     return ContactRecord.sustained(
         source.start_s, max(source.end_s - source.start_s, 1.0 / 30.0),
         max(float(np.max(source.normal_load_n)), 1.0e-9),
         port_a=source.port_a, port_b=source.port_b,
         normal=tuple(source.normal[0]), source="automatic_friction",
     )
+
+
+def _source_oriented_hold(hold, source):
+    normal = tuple(source.normal[0]) if hold.normal is None else hold.normal
+    if hold.normal is not None and _ports_are_reversed(hold, source):
+        normal = tuple(-np.asarray(normal, dtype=float))
+    return replace(
+        hold, port_a=source.port_a, port_b=source.port_b, normal=normal)
+
+
+def _ports_are_reversed(hold, source):
+    return (source.port_a != source.port_b
+            and hold.port_a == source.port_b and hold.port_b == source.port_a)

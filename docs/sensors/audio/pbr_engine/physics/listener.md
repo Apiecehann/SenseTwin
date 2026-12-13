@@ -79,7 +79,7 @@ Automatic pairwise microphones are pure readout. They receive no listener credit
 
 ### Aperture-free source limitation
 
-An `AssemblyRadiationSource` fallback without a resolved aperture supports static or otherwise constant receiver geometry through its \(1/r\) amplitude only. A nonzero fallback with a moving receiver rejects explicitly: its `gain_track` cannot supply the propagation delay required by per-sample listener evaluation.
+An `AssemblyRadiationSource` or `PosedRadiationSource` fallback without a resolved aperture supports static or otherwise constant receiver geometry through its \(1/r\) amplitude only. The shared fixed-receiver validator applies to both wrappers. A zero-amplitude fallback remains legal for a moving receiver because it contributes no signal and requires no propagation delay; a nonzero fallback with a moving receiver rejects explicitly because its `gain_track` cannot supply the delay required by per-sample listener evaluation.
 
 ## Statistical sources and anchors
 
