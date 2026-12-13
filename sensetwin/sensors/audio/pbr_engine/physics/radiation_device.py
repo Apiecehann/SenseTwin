@@ -69,6 +69,13 @@ def _mode_kind(mode, frequency_count, full_modes):
     return _inferred_kind(frequency_count, mode.shape[0])
 
 
+def _validate_kind(mode, frequency_count, kind):
+    if kind != "diagonal":
+        return
+    _require(mode.shape[0] == frequency_count,
+             "diagonal modes need one row per frequency")
+
+
 def _warp_input(wp, value, device):
     if value.is_cuda:
         return wp.from_torch(value, dtype=wp.float64), None
@@ -180,6 +187,7 @@ def project_nodes_device(distances, frequencies, weights, modes, *,
             torch, distances, frequencies, weights, modes, device)
         distance, frequency, _, mode = prepared
         kind = _mode_kind(mode, len(frequency), full_modes)
+        _validate_kind(mode, len(frequency), kind)
         shape = _output_shape(len(frequency), len(distance), len(mode), kind)
         stream = torch.cuda.current_stream(device)
         warp_stream = wp.stream_from_torch(stream)

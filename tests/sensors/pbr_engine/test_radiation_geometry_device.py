@@ -59,12 +59,13 @@ def _static_problem():
     return points, receivers, times, lambda values: receivers.copy(), 1000.0
 
 
-def _projection_inputs(nodes):
+def _projection_inputs(nodes, full):
     rng = np.random.default_rng(812)
+    rows = 2 if full else 3
     return (np.array([180.0, 440.0, 920.0]),
             rng.uniform(0.01, 0.2, nodes),
-            rng.normal(size=(2, nodes))
-            + 1j * rng.normal(size=(2, nodes)))
+            rng.normal(size=(rows, nodes))
+            + 1j * rng.normal(size=(rows, nodes)))
 
 
 def _distance(kind):
@@ -109,7 +110,8 @@ def test_distance_matches_cpu(cuda_runtime, kind):
 def test_direct_chain_matches_explicit_projection(cuda_runtime, kind,
                                                   full_modes):
     handle, expected = _distance(kind)
-    frequencies, weights, modes = _projection_inputs(expected.shape[0])
+    frequencies, weights, modes = _projection_inputs(
+        expected.shape[0], full_modes)
     expected_track = radiation_device.project_nodes_device(
         expected.T, frequencies, weights, modes,
         full_modes=full_modes).to_host()
@@ -153,7 +155,7 @@ def test_chain_has_cuda_outputs_and_no_transfer_or_global_sync(
     torch, warp = cuda_runtime
     args = {"static": _static_problem,
             "moving": _moving_problem}[kind]()
-    frequencies, weights, modes = _projection_inputs(len(args[0]))
+    frequencies, weights, modes = _projection_inputs(len(args[0]), True)
     pointers = []
 
     def capture_project(distances, *values, **kwargs):

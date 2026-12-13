@@ -79,6 +79,14 @@ def test_full_rows_equal_frequency_count_are_unambiguous(cuda_runtime):
     _finish(diagonal, _expected(inputs, full=False))
 
 
+@pytest.mark.parametrize("rows", [1, 2, 4])
+def test_diagonal_rejects_wrong_frequency_row_count(cuda_runtime, rows):
+    inputs = _inputs(full=True)
+    inputs = inputs[:3] + (inputs[3][:1].repeat(rows, axis=0),)
+    with pytest.raises(ValueError, match="one row per frequency"):
+        project_nodes_device(*inputs, full_modes=False)
+
+
 def test_cuda_inputs_and_outputs_keep_distinct_data_pointers(cuda_runtime):
     torch, _ = cuda_runtime
     inputs = tuple(torch.as_tensor(value, device="cuda") for value in _inputs())
