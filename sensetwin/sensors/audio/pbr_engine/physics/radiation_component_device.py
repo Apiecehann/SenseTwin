@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from ..core.constants import C_AIR
-from .radiation_device import project_nodes_device
+from .radiation_device import _load_runtime
+from .radiation_budget import Budget, fp64_bytes
 from .radiation_geometry_device import DeviceDistance
 
 
@@ -64,16 +65,47 @@ def _prepare(torch, surface, frequencies, block, scale, handle, device):
     return frequency, weight, modes, coefficient, gain_scale
 
 
-def _contract(track, frequencies, block, scale, prefactor):
-    factor = frequencies * prefactor
-    coefficient = block * factor[:, None]
-    br = coefficient.real
-    bi = coefficient.imag
-    real = (track.real * br[:, None, :]
-            - track.imag * bi[:, None, :]).sum(dim=0).T
-    imag = (track.real * bi[:, None, :]
-            + track.imag * br[:, None, :]).sum(dim=0).T
-    return real * scale[:, None], imag * scale[:, None]
+def _buffers(torch, frequency_count, sample_count, mode_count, node_count,
+             device):
+    blocks = (node_count + 63) // 64
+    partial = (mode_count, sample_count, blocks)
+    return {
+        "real": torch.empty((mode_count, sample_count),
+                            dtype=torch.float64, device=device),
+        "imag": torch.empty((mode_count, sample_count),
+                            dtype=torch.float64, device=device),
+        "partial_real": torch.empty(partial, dtype=torch.float64,
+                                    device=device),
+        "partial_imag": torch.empty(partial, dtype=torch.float64,
+                                    device=device),
+    }
+
+
+def _estimate(frequency_count, sample_count, mode_count, node_count):
+    blocks = (node_count + 63) // 64
+    return Budget(device=fp64_bytes(
+        (mode_count, sample_count), (mode_count, sample_count, blocks))
+        * 2).checked()
+
+
+def _launch(wp, kernels, arrays, buffers, sample_count, mode_count,
+            node_count, device):
+    distance, frequency, weight, mode_real, mode_imag = arrays[:5]
+    coefficient_real, coefficient_imag = arrays[5:7]
+    scale = arrays[7]
+    blocks = (node_count + 63) // 64
+    wp.launch(
+        kernels.accumulate_component_partials,
+        dim=mode_count * sample_count * blocks,
+        inputs=[distance, frequency, weight, mode_real, mode_imag,
+                coefficient_real, coefficient_imag, buffers["partial_real"],
+                buffers["partial_imag"], sample_count, mode_count, blocks, 0.0,
+                2.0 * 3.141592653589793 / C_AIR], device=device)
+    wp.launch(
+        kernels.reduce_component_partials, dim=mode_count * sample_count,
+        inputs=[buffers["partial_real"], buffers["partial_imag"], scale,
+                buffers["real"], buffers["imag"], mode_count, blocks],
+        device=device)
 
 
 def _representative_delay(torch, distances, weights, sample_rate, mode_count):
@@ -100,27 +132,46 @@ def component_gain_device(surface, frequencies, block, scale, distance_handle,
     FP64. The returned real, imaginary, and delay tensors each have shape
     ``[M, T]`` and remain on the handle's current Torch stream.
 
-    The full projection stays on CUDA. Flags are asserted asynchronously and
-    no distance validation, host gain transfer, or global synchronization is
-    performed. Delay uses absolute-weight mean distance, falling back to the
-    minimum distance when the absolute weight sum is near zero.
+    The fused 64-node partial reduction stays on CUDA and contracts each
+    frequency block directly into mode-by-sample outputs. No F-by-T-by-C
+    projection is allocated. Flags are asserted asynchronously and no distance
+    validation, host gain transfer, or global synchronization is performed.
+    Delay is the representative-delay approximation, not native parity.
     """
     import torch
 
     if not torch.cuda.is_available():
         raise RuntimeError("device component gain requires CUDA")
+    torch, wp, _ = _load_runtime()
+    from . import radiation_component_device_kernels as kernels
+
     device = torch.device("cuda", torch.cuda.current_device())
     with torch.cuda.device(device):
         frequency, weight, modes, coefficient, gain_scale = _prepare(
             torch, surface, frequencies, block, scale, distance_handle, device)
-        track = project_nodes_device(
-            distance_handle.distances.T, frequency, weight, modes,
-            full_modes=True)
-        real, imag = _contract(track, frequency, coefficient, gain_scale,
-                               surface.prefactor)
+        frequency_count, sample_count = len(frequency), len(
+            distance_handle.distances[0])
+        mode_count, node_count = modes.shape
+        _estimate(frequency_count, sample_count, mode_count, node_count)
+        coefficient = coefficient * (
+            frequency * surface.prefactor)[:, None]
+        values = (distance_handle.distances, frequency, weight, modes,
+                  coefficient, gain_scale)
+        arrays = tuple(wp.from_torch(value) for value in (
+            values[0], values[1], values[2], values[3].real.contiguous(),
+            values[3].imag.contiguous(), values[4].real.contiguous(),
+            values[4].imag.contiguous(), values[5]))
+        buffers = _buffers(
+            torch, frequency_count, sample_count, mode_count, node_count,
+            device)
+        warp_buffers = {name: wp.from_torch(value)
+                        for name, value in buffers.items()}
+        stream = wp.stream_from_torch(torch.cuda.current_stream(device))
+        with wp.ScopedStream(stream, sync_enter=False, sync_exit=False):
+            _launch(wp, kernels, arrays, warp_buffers, sample_count,
+                    mode_count, node_count, f"cuda:{device.index}")
         delay = _representative_delay(
-            torch, distance_handle.distances, weight, sample_rate,
-            modes.shape[0])
+            torch, distance_handle.distances, weight, sample_rate, mode_count)
         torch._assert_async((distance_handle.flags == 0).all(),
                             "device geometry contains invalid distances")
-    return real, imag, delay
+    return buffers["real"], buffers["imag"], delay

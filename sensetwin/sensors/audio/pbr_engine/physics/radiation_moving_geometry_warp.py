@@ -44,8 +44,8 @@ def _sampling(sample_rate, receiver_at):
         raise ValueError("receiver_at must be callable")
 
 
-def _prepared(points, receivers, times, receiver_at, sample_rate,
-              track_geometry):
+def _essential_inputs(points, receivers, times, receiver_at, sample_rate,
+                      track_geometry):
     from .posed_geometry import _TrackGeometry
     from .posed_pose_warp import _track
 
@@ -58,9 +58,18 @@ def _prepared(points, receivers, times, receiver_at, sample_rate,
         raise ValueError("receivers need one position per output time")
     _sampling(sample_rate, receiver_at)
     receiver = _sampled(receiver_at, times)
+    return points, receiver, times, _track(track_geometry.pose)
+
+
+def _prepared(points, receivers, times, receiver_at, sample_rate,
+              track_geometry):
+    essential = _essential_inputs(
+        points, receivers, times, receiver_at, sample_rate, track_geometry)
+    if essential is None:
+        return None
+    points, receiver, times, track = essential
     current = _positions(
         track_geometry.current(points, times), "current source")
-    track = _track(track_geometry.pose)
     return points, receiver, times, current, track
 
 
@@ -154,6 +163,11 @@ def moving_distance(points, receivers, times, receiver_at, sample_rate,
     """Return moving-source distances, or None for the CPU solver."""
     if not _eligible(points, times, min_elements):
         return None
+    from .radiation_budget import Budget, fp64_bytes
+
+    shape = (len(points), len(times))
+    Budget(host=3 * fp64_bytes(shape),
+           device=3 * fp64_bytes(shape)).checked()
     try:
         distance = _attempt(points, receivers, times, receiver_at,
                             sample_rate, track_geometry, minimum_distance)

@@ -5,6 +5,7 @@ import numpy as np
 
 from .radiation import PresetAperture
 from .radiation_kernel import ABSOLUTE_PHASE, propagation_kernel
+from .radiation_warp import defer_scale, flush_nodes, node_batch
 from .radiation_surfaces import (  # noqa: F401  (re-exported for callers)
     _Surface, _circular_modes, _circular_surface, _plate_modes,
     _plate_surface, _surface, _surface_modes, _surfaces, _wall_surface,
@@ -14,20 +15,17 @@ from .radiation_surfaces import (  # noqa: F401  (re-exported for callers)
 _MAX_KERNEL_ELEMENTS = 1_000_000
 _MAX_NODE_BLOCK = 256
 
-
 def _frequencies(values) -> np.ndarray:
     out = np.asarray(values, dtype=float)
     if out.ndim != 1 or not np.all(np.isfinite(out)):
         raise ValueError("frequencies must be a finite one-dimensional array")
     return out
 
-
 def _distance(offset) -> np.ndarray:
     squared = np.sum(offset * offset, axis=-1)
     if np.any(squared <= 0.0) or not np.all(np.isfinite(squared)):
         raise ValueError("a microphone must be a finite nonzero distance away")
     return np.sqrt(squared)
-
 
 def _retarded_distance(points, receivers, times, receiver_at, sample_rate,
                        track_geometry=None):
@@ -112,18 +110,21 @@ def _project_surface(surface, frequencies, receivers, receiver_at,
                 sample_rate, out, track_geometry, effective_modes)
     scale = surface.prefactor * frequencies
     scale = scale.reshape((-1,) + (1,) * (out.ndim - 1))
-    return out * scale
+    defer_scale(out, scale)
+    return out
 
 def _boundary(aperture, frequencies, receivers, receiver_at, sample_rate,
               track_geometry=None):
-    return np.concatenate((
+    parts = [
         project_aperture_track(aperture.base, frequencies, receivers,
                                receiver_at, sample_rate,
                                track_geometry=track_geometry),
         project_aperture_track(aperture.boundary, frequencies, receivers,
                                receiver_at, sample_rate,
                                track_geometry=track_geometry),
-    ), axis=-1)
+    ]
+    flush_nodes()
+    return np.concatenate(parts, axis=-1)
 def _coordinates(aperture, frequencies, receivers, receiver_at, sample_rate,
                  track_geometry=None):
     parts = [project_aperture_track(each, frequencies, receivers,
@@ -133,15 +134,20 @@ def _coordinates(aperture, frequencies, receivers, receiver_at, sample_rate,
     parts.append(project_aperture_track(
         aperture.modal, frequencies, receivers, receiver_at, sample_rate,
         track_geometry=track_geometry))
+    flush_nodes()
     return np.concatenate(parts, axis=-1)
 def _grouped(aperture, frequencies, receivers, receiver_at, sample_rate,
              track_geometry=None):
     out = np.zeros((len(frequencies), len(receivers), aperture.size),
                    dtype=complex)
-    for indices, each in aperture.groups:
-        local = project_aperture_track(each, frequencies, receivers,
-                                       receiver_at, sample_rate,
-                                       track_geometry=track_geometry)
+    parts = [
+        (indices, project_aperture_track(
+            each, frequencies, receivers, receiver_at, sample_rate,
+            track_geometry=track_geometry))
+        for indices, each in aperture.groups
+    ]
+    flush_nodes()
+    for indices, local in parts:
         out[..., indices] = local
     return out
 def _frame(aperture, frequencies, receivers, receiver_at, sample_rate,
@@ -149,6 +155,7 @@ def _frame(aperture, frequencies, receivers, receiver_at, sample_rate,
     local = project_aperture_track(aperture.surface, frequencies, receivers,
                                    receiver_at, sample_rate,
                                    track_geometry=track_geometry)
+    flush_nodes()
     return np.einsum("ij,ftj->fti", aperture.inverse, local)
 
 def _posed(aperture, frequencies, receivers, receiver_at, sample_rate,
@@ -172,25 +179,12 @@ def _silent(aperture, frequencies, receivers, receiver_at, sample_rate,
     return np.zeros((len(frequencies), len(receivers), 1), dtype=complex)
 
 def _wrapper(aperture, frequencies, receivers, receiver_at, sample_rate,
-             track_geometry=None):
-    from .aperture_pose import PosedAperture
-    from .graph.boundary_aperture import BoundaryAperture
-    from .graph.drive_calibration import GroupedAperture
-    from .graph.frame3d_aperture import FrameAperture
-    from .graph.plate_rigid import _Coordinates, _SilentAperture
-    cases = (
-        (_SilentAperture, _silent),
-        (PosedAperture, _posed),
-        (BoundaryAperture, _boundary),
-        (_Coordinates, _coordinates),
-        (GroupedAperture, _grouped),
-        (FrameAperture, _frame),
-    )
-    for kind, project in cases:
-        if isinstance(aperture, kind):
-            return project(aperture, frequencies, receivers, receiver_at,
-                           sample_rate, track_geometry)
-    return None
+              track_geometry=None):
+    from .radiation_track_wrappers import _wrapper as dispatch
+
+    return dispatch(aperture, frequencies, receivers, receiver_at,
+                    sample_rate, track_geometry)
+
 
 def project_aperture(aperture, frequencies, receiver, *,
                      effective_modes=None) -> np.ndarray:
@@ -215,7 +209,6 @@ def _track_positions(receivers) -> np.ndarray:
 def _sample_rate(sample_rate):
     if not np.isfinite(sample_rate) or sample_rate <= 0.0:
         raise ValueError("sample_rate must be finite and positive")
-
 def _track_sampler(receiver_at, sample_rate):
     if not callable(receiver_at):
         raise ValueError("receiver_at must be callable")
@@ -227,11 +220,15 @@ def _varying_surfaces(surfaces, values, positions, receiver_at, sample_rate,
     if effective_modes is None:
         shape += (_projected_modes(surfaces[0], effective_modes).shape[0],)
     out = np.empty(shape, dtype=complex)
-    for index, surface in enumerate(surfaces):
-        out[index] = _project_surface(
+    parts = [
+        _project_surface(
             surface, values[index:index + 1], positions, receiver_at,
-            sample_rate, len(positions), track_geometry,
-            effective_modes)
+            sample_rate, len(positions), track_geometry, effective_modes)
+        for index, surface in enumerate(surfaces)
+    ]
+    flush_nodes()
+    for index, part in enumerate(parts):
+        out[index] = part
     return out
 def _empty_surfaces(aperture, surfaces, sample_count, effective_modes=None):
     if effective_modes is not None:
@@ -264,6 +261,7 @@ def _project_prepared(aperture, surfaces, values, positions, receiver_at,
         full = _project_surfaces(
             aperture, surfaces, values, positions, receiver_at,
             sample_rate, track_geometry)
+        flush_nodes()
         return _effective_contraction(full, effective_modes)
     return _project_surfaces(aperture, surfaces, values, positions,
                              receiver_at, sample_rate, track_geometry,
@@ -279,8 +277,10 @@ def _project_composed(aperture, values, positions, receiver_at, sample_rate,
         )
     if effective_modes is None:
         return full
+    flush_nodes()
     return _effective_contraction(full, effective_modes)
 
+@node_batch()
 def project_aperture_track(aperture, frequencies, receivers, receiver_at,
                            sample_rate, *, track_geometry=None,
                            effective_modes=None) -> np.ndarray:

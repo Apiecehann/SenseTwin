@@ -7,6 +7,7 @@ import pytest
 from sensetwin.sensors.audio.pbr_engine.core.constants import C_AIR, PI
 from sensetwin.sensors.audio.pbr_engine.physics import (
     radiation_diagonal, radiation_track, radiation_warp,
+    radiation_warp_batch,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.radiation import (
     SurfaceAperture,
@@ -180,3 +181,45 @@ def test_track_and_diagonal_dispatch_to_warp(cuda_runtime, monkeypatch):
     np.testing.assert_allclose(full, expected_full, rtol=3e-13, atol=3e-14)
     np.testing.assert_allclose(diagonal, expected_diagonal,
                                rtol=3e-13, atol=3e-14)
+
+
+def test_outer_batch_packs_private_partials_and_one_transfer(cuda_runtime,
+                                                            monkeypatch):
+    torch, warp = cuda_runtime
+    inputs = [_inputs(full=True), _inputs(full=True)]
+    expected = [values[4].copy() for values in inputs]
+    for values, out in zip(inputs, expected):
+        radiation_warp.accumulate_nodes(
+            *values[:4], out, min_elements=10**30)
+    outputs = [values[4].copy() for values in inputs]
+    syncs, transfers, partials = [], [], []
+    original_sync = warp.synchronize
+    original_cpu = torch.Tensor.cpu
+    original_buffers = radiation_warp_batch._task_buffers
+
+    def synchronize(*args, **kwargs):
+        syncs.append(1)
+        return original_sync(*args, **kwargs)
+
+    def transfer(*args, **kwargs):
+        transfers.append(1)
+        return original_cpu(*args, **kwargs)
+
+    def buffers(*args, **kwargs):
+        result = original_buffers(*args, **kwargs)
+        partials.append(result["partial_real"].shape)
+        return result
+
+    monkeypatch.setattr(warp, "synchronize", synchronize)
+    monkeypatch.setattr(torch.Tensor, "cpu", transfer)
+    monkeypatch.setattr(radiation_warp_batch, "_task_buffers", buffers)
+    monkeypatch.setattr(radiation_warp, "_MIN_GPU_ELEMENTS", 0)
+    with radiation_warp.node_batch():
+        for values, out in zip(inputs, outputs):
+            assert radiation_warp.dispatch_nodes(*values[:4], out)
+    assert len(syncs) == 1
+    assert len(transfers) == 1
+    assert len(partials) == 2
+    assert partials == [(3, 5, 4, 3), (3, 5, 4, 3)]
+    for actual, reference in zip(outputs, expected):
+        np.testing.assert_allclose(actual, reference, rtol=3e-13, atol=3e-14)

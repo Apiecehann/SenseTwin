@@ -1,17 +1,22 @@
 """Optional Warp acceleration for absolute-phase radiation contraction."""
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from time import perf_counter
 
 import numpy as np
 
 from ..core.constants import C_AIR, PI
+from .radiation_warp_batch import _gpu_accumulate_batch
 from .radiation_kernel import (
     ABSOLUTE_PHASE, _phase_offset, propagation_kernel,
 )
 
 _MIN_GPU_ELEMENTS = 65_536
 _RUNTIME = None
+_BATCH = ContextVar("radiation_node_batch", default=None)
+_SCALES = ContextVar("radiation_node_scales", default=None)
 
 
 def _import_runtime():
@@ -171,6 +176,67 @@ def _gpu_accumulate(runtime, distance, frequency, weight, modes, out,
     return {"h2d_ms": h2d_ms, "kernel_ms": kernel_ms, "d2h_ms": d2h_ms}
 
 
+
+@contextmanager
+def node_batch():
+    """Defer node projections so an outer call can pack their transfers."""
+    if _BATCH.get() is not None:
+        yield
+        return
+    token = _BATCH.set([])
+    scale_token = _SCALES.set({})
+    try:
+        yield
+        flush_nodes()
+    finally:
+        _SCALES.reset(scale_token)
+        _BATCH.reset(token)
+
+
+def defer_scale(out, scale):
+    """Apply scaling after deferred tasks write their final output array."""
+    tasks = _BATCH.get()
+    if tasks and any(task[5] is out for task in tasks):
+        _SCALES.get()[id(out)] = scale
+    else:
+        out *= scale
+
+
+def flush_nodes():
+    """Finish deferred tasks before a host copy or derived array is made."""
+    tasks = _BATCH.get()
+    if not tasks:
+        return
+    _BATCH.set([])
+    scales = _SCALES.get()
+    _SCALES.set({})
+    _gpu_accumulate_batch(tasks[0][0], tasks)
+    _apply_scales(tasks, scales)
+
+
+def _apply_scales(tasks, scales):
+    for task in tasks:
+        scale = scales.pop(id(task[5]), None)
+        if scale is not None:
+            out = task[5]
+            out *= scale
+
+
+def _batch_task(runtime, distance, frequency, weight, mode, out,
+                frequency_modes):
+    return runtime, distance, frequency, weight, mode, out, frequency_modes
+
+
+def _batch_enqueue(distance, frequency, weight, mode, out, frequency_modes):
+    work = _workload(distance, frequency, mode, out)
+    runtime = _runtime_for(work, _MIN_GPU_ELEMENTS)
+    if runtime is None:
+        return False
+    _BATCH.get().append(_batch_task(
+        runtime, distance, frequency, weight, mode, out, frequency_modes))
+    return True
+
+
 def _workload(distances, frequencies, modes, out):
     rows = 1 if out.ndim == 2 else modes.shape[0]
     return len(frequencies) * len(distances) * rows * distances.shape[1]
@@ -193,11 +259,17 @@ def gpu_worthwhile(distances, frequencies, modes, out, *, min_elements=None):
 
 
 def dispatch_nodes(distances, frequencies, weights, modes, out):
-    """Run the optional GPU stage, returning whether it handled the work."""
-    if not gpu_worthwhile(distances, frequencies, modes, out):
+    """Run or enqueue the optional GPU stage in the active outer batch."""
+    distance, frequency, weight, mode = _prepare(
+        distances, frequencies, weights, modes)
+    frequency_modes = _validate_out(
+        out, len(frequency), len(distance), mode)
+    if _BATCH.get() is not None:
+        return _batch_enqueue(
+            distance, frequency, weight, mode, out, frequency_modes)
+    if not gpu_worthwhile(distance, frequency, mode, out):
         return False
-    accumulate_nodes(distances, frequencies, weights, modes, out,
-                     min_elements=0)
+    accumulate_nodes(distance, frequency, weight, mode, out, min_elements=0)
     return True
 
 

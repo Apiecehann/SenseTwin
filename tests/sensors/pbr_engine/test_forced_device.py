@@ -233,12 +233,13 @@ def test_one_explicit_stream_and_no_presync_transfer(cuda_runtime,
     torch, warp = cuda_runtime
     case = _case()
     stream = torch.cuda.Stream()
-    launches = []
+    launches, workers = [], set()
     original = warp.launch
 
     def launch(kernel, **kwargs):
         current = torch.cuda.current_stream().cuda_stream
-        assert current == stream.cuda_stream
+        assert current != stream.cuda_stream
+        workers.add(current)
         launches.append(kernel.key)
         return original(kernel, **kwargs)
 
@@ -251,6 +252,7 @@ def test_one_explicit_stream_and_no_presync_transfer(cuda_runtime,
             case.n, stream=stream)
     finally:
         active_listener.reset(token)
+    assert len(workers) == 1
     assert "moving_distances" in launches
     assert "forced_channels" in launches
     assert "reduce_mode_blocks" in launches
@@ -275,7 +277,6 @@ def test_nan_sentinel_is_atomic_without_fallback(cuda_runtime, monkeypatch):
     finally:
         active_listener.reset(token)
     np.testing.assert_array_equal(audio, 7.)
-
 
 @pytest.mark.parametrize("missing_cuda", [False, True])
 def test_unsupported_or_missing_cuda_falls_back(monkeypatch, missing_cuda):

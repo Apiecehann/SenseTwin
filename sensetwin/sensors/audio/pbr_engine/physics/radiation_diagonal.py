@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from .radiation_kernel import ABSOLUTE_PHASE, propagation_kernel
+from .radiation_warp import defer_scale, flush_nodes, node_batch
 from .radiation_track import (
     _MAX_KERNEL_ELEMENTS, _block_sizes, _frequencies, _require_live,
     _retarded_distance, _surfaces,
@@ -139,19 +140,24 @@ def _project_surface(surface, frequencies, receivers, receiver_at,
             surface.points[first:last], surface.weights[first:last],
             surface.modes[:, first:last], surface.prefactor)
         _accumulate_nodes(part, frequencies, distance, out)
-    return out * (surface.prefactor * frequencies)[:, None]
+    defer_scale(out, (surface.prefactor * frequencies)[:, None])
+    return out
 
 
 def _varying_surfaces(plan, frequencies, receivers, receiver_at, sample_rate):
     count = len(receivers)
     out = np.empty((len(frequencies), count), dtype=complex)
+    parts = []
     for index, surface in enumerate(plan.surfaces):
         local = type(surface)(
             surface.points, surface.weights, surface.modes[index:index + 1],
             surface.prefactor)
-        out[index] = _project_surface(
+        parts.append(_project_surface(
             local, frequencies[index:index + 1], receivers, receiver_at,
-            sample_rate, count)[0]
+            sample_rate, count))
+    flush_nodes()
+    for index, part in enumerate(parts):
+        out[index] = part[0]
     return out
 
 
@@ -166,17 +172,23 @@ def _project_surfaces(plan, frequencies, receivers, receiver_at, sample_rate):
 
 def _project_concatenated(plan, frequencies, receivers, receiver_at,
                           sample_rate):
-    return np.concatenate([
+    parts = [
         _evaluate(child, frequencies, receivers, receiver_at, sample_rate)
         for child in plan.children
-    ], axis=0)
+    ]
+    flush_nodes()
+    return np.concatenate(parts, axis=0)
 
 
 def _project_grouped(plan, frequencies, receivers, receiver_at, sample_rate):
     out = np.zeros((len(frequencies), len(receivers)), dtype=complex)
-    for indices, child in zip(plan.indices, plan.children):
-        local = _evaluate(child, frequencies, receivers, receiver_at,
-                          sample_rate)
+    parts = [
+        (indices, _evaluate(child, frequencies, receivers, receiver_at,
+                            sample_rate))
+        for indices, child in zip(plan.indices, plan.children)
+    ]
+    flush_nodes()
+    for indices, local in parts:
         out[list(indices)] = local
     return out
 
@@ -184,6 +196,7 @@ def _project_grouped(plan, frequencies, receivers, receiver_at, sample_rate):
 def _project_full(plan, frequencies, receivers, receiver_at, sample_rate):
     full = project_aperture_track(
         plan.aperture, frequencies, receivers, receiver_at, sample_rate)
+    flush_nodes()
     return np.diagonal(full, axis1=0, axis2=2).T
 
 
@@ -227,6 +240,7 @@ class _ProjectionCache:
         return _evaluate(plan, values, receivers, receiver_at, sample_rate)
 
 
+@node_batch()
 def project_aperture_diagonal_track(aperture, frequencies, receivers,
                                     receiver_at, sample_rate) -> np.ndarray:
     """Return frequency-aligned listener gains shaped (frequency, sample)."""
@@ -237,6 +251,7 @@ def project_aperture_diagonal_track(aperture, frequencies, receivers,
     if not len(values) or not len(positions):
         full = project_aperture_track(
             aperture, values, positions, receiver_at, sample_rate)
+        flush_nodes()
         return np.diagonal(full, axis1=0, axis2=2).T
     return _ProjectionCache().project(
         aperture, values, positions, receiver_at, sample_rate)

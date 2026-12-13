@@ -13,6 +13,7 @@ from .posed_static_track import fixed_component_track
 from .posed_track import constant_pose, pose_at, pose_tracks
 from .radiation_cache import ComponentRadiationCache
 from .radiation_utils import receiver_is_fixed as _fixed_receiver
+from .radiation_warp import flush_nodes, node_batch
 from .radiation_utils import validate_fallback_receiver
 
 
@@ -73,6 +74,7 @@ class PosedRadiationSource:
                 pose[0], self.cache, self._component_key(index))
         return out * self.base.scale
 
+    @node_batch()
     def gain_track(self, receivers, receiver_at, sample_rate) -> np.ndarray:
         """Complex gains shaped ``(mode, sample)`` for one receiver track."""
         positions = _track_positions(receivers)
@@ -81,12 +83,18 @@ class PosedRadiationSource:
             return out
         _track_sampler(receiver_at, sample_rate)
         fixed = _fixed_receiver(positions)
-        for index, (aperture, block, amplitude, anchor, pose) in enumerate(zip(
-                self.base.apertures, self.base.blocks,
-                self.base.fallback_amplitudes, self.base.anchors, self.poses)):
-            out += self._gain_component(
+        parts = [
+            self._gain_component(
                 index, aperture, block, amplitude, anchor, positions,
                 receiver_at, sample_rate, pose, fixed)
+            for index, (aperture, block, amplitude, anchor, pose) in enumerate(
+                zip(self.base.apertures, self.base.blocks,
+                    self.base.fallback_amplitudes, self.base.anchors,
+                    self.poses))
+        ]
+        flush_nodes()
+        for part in parts:
+            out += part
         return out * self.base.scale[:, None]
 
     def _gain_component(self, index, aperture, block, amplitude, anchor,

@@ -210,7 +210,7 @@ def _forbid_transfer_or_global_sync(monkeypatch, torch, warp):
 
 
 def test_no_host_gain_track_sync_and_distinct_outputs(cuda_runtime,
-                                                     monkeypatch):
+                                                      monkeypatch):
     torch, warp = cuda_runtime
     surface, args, frequencies, block, scale = _case("static")
     device = torch.device("cuda", torch.cuda.current_device())
@@ -225,34 +225,35 @@ def test_no_host_gain_track_sync_and_distinct_outputs(cuda_runtime,
     pointers = [value.data_ptr() for value in
                 (frequencies, block, scale, cuda_surface.weights,
                  cuda_surface.modes)]
-    calls, tracks = [], []
-    original = component.project_nodes_device
+    shapes, launches = [], []
+    original_buffers, original_launch = component._buffers, component._launch
 
-    def capture(distances, *values, **kwargs):
-        calls.append((distances.data_ptr(), kwargs.get("full_modes")))
-        track = original(distances, *values, **kwargs)
-        tracks.append(track)
-        return track
+    def buffers(*args):
+        result = original_buffers(*args)
+        shapes.append(tuple(value.shape for value in result.values()))
+        return result
 
-    monkeypatch.setattr(component, "project_nodes_device", capture)
+    def launch(*args, **kwargs):
+        launches.append(args[1].accumulate_component_partials.key)
+        return original_launch(*args, **kwargs)
+
+    monkeypatch.setattr(component, "_buffers", buffers)
+    monkeypatch.setattr(component, "_launch", launch)
     stream = torch.cuda.Stream(device=device)
     with torch.cuda.stream(stream):
         handle = _device_distance("static", args)
         with _forbid_transfer_or_global_sync(monkeypatch, torch, warp):
             outputs = component.component_gain_device(
                 cuda_surface, frequencies, block, scale, handle, args[4])
-    assert calls == [(handle.distances.data_ptr(), True)]
-    assert tracks[0].stream == stream
-    assert tracks[0].host_sources == ()
+    assert shapes == [((2, 3), (2, 3), (2, 3, 1), (2, 3, 1))]
+    assert launches == ["accumulate_component_partials"]
     _assert_outputs(torch, outputs, len(scale), len(args[2]))
-    values = (*outputs, tracks[0].real, tracks[0].imag, frequencies, block,
-              scale, cuda_surface.weights, cuda_surface.modes,
-              handle.distances, handle.flags)
+    values = (*outputs, frequencies, block, scale, cuda_surface.weights,
+              cuda_surface.modes, handle.distances, handle.flags)
     assert len({value.data_ptr() for value in values}) == len(values)
     assert pointers == [value.data_ptr() for value in
                         (frequencies, block, scale, cuda_surface.weights,
                          cuda_surface.modes)]
-
 
 def test_invalid_distance_flags_fail_on_stream(cuda_runtime):
     code = """

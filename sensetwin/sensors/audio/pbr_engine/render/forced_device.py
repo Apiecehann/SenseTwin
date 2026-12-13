@@ -10,17 +10,18 @@ from ..physics.modal_forced_coefficients import forced_coefficients
 from ..physics.modal_forced_warp import forced_channels_device
 from ..physics.posed_geometry import _TrackGeometry
 from ..physics.posed_radiation import PosedRadiationSource
+from ..physics.radiation_budget import Budget, fp64_bytes, require_batch
 from ..physics.radiation_component_device import component_gain_device
 from ..physics.radiation_geometry_device import moving_distance_device
 from ..physics.radiation_readout_delay_warp import fused_modal_readout_delayed
 from ..physics.radiation_surfaces import _surfaces
-from .friction import _bank_window, _local_drive
 from .friction_prepared import FrictionRenderError
+from .friction_windows import prepare_host_window
 from .listener import active_listener
 from .rigid.pulse import _native_modes
-from .windows import (
-    bank_window, geometry_span, listener_window, receiver_sampler,
-)
+from .windows import receiver_sampler
+
+_MAX_WORKERS = 256
 
 
 class DeviceUnsupported(Exception):
@@ -37,33 +38,60 @@ class DeviceAudio:
 
 @dataclass(frozen=True)
 class _DeviceWindow:
-    bank: object
-    drive: np.ndarray
+    host: object
     source: PosedRadiationSource
     surface: object
-    listener: object
-    start: int
-    stop: int
-    first: int
+    drive: np.ndarray
+
+    @property
+    def bank(self):
+        return self.host.bank
+
+    @property
+    def start(self):
+        return self.host.start
+
+    @property
+    def stop(self):
+        return self.host.stop
+
+    @property
+    def first(self):
+        return self.host.first
 
 
 def render_banks_device(plans, audio, n_samples, *, stream=None) -> None:
-    """Render supported banks transactionally on one explicit Torch stream."""
+    """Render independent bank windows, then merge once in source order."""
     try:
-        torch, _ = _runtime()
-        stream = _stream(torch, stream)
-        listener = _required_listener()
-        windows = _windows(plans, n_samples, listener)
-        with torch.cuda.device(stream.device), torch.cuda.stream(stream):
-            outputs = [_enqueue(item, stream) for item in windows]
-        stream.synchronize()
-        values = [_host(item, output, stream)
-                  for item, output in zip(windows, outputs)]
-        _commit(windows, values, audio)
+        _render_banks(plans, audio, n_samples, stream)
     except DeviceUnsupported:
         raise
     except (RuntimeError, ValueError, AssertionError) as error:
         raise FrictionRenderError(str(error)) from error
+
+
+def _render_banks(plans, audio, n_samples, stream):
+    torch, _ = _runtime()
+    stream = _stream(torch, stream)
+    listener = _required_listener()
+    windows = _windows(plans, n_samples, listener)
+    if not windows:
+        return
+    _preflight(windows, len(audio))
+    workers = [torch.cuda.Stream(device=stream.device)
+               for _ in windows]
+    try:
+        with torch.cuda.device(stream.device):
+            outputs = [_enqueue_async(item, worker, stream, torch)
+                       for item, worker in zip(windows, workers)]
+            with torch.cuda.stream(stream):
+                merged = _merge(windows, outputs, audio, stream, torch)
+                stream.synchronize()
+                values = merged.detach().cpu().numpy()
+    except (RuntimeError, ValueError, AssertionError):
+        _drain(torch, workers)
+        raise
+    _commit(windows, values, audio)
 
 
 def _required_listener():
@@ -96,17 +124,12 @@ def _stream(torch, stream):
 def _windows(plans, n_samples, listener):
     windows = []
     for bank, drive, offset in plans:
-        span = _bank_window(bank, drive, offset, n_samples)
-        if span is None:
+        host = prepare_host_window(
+            bank, drive, offset, n_samples, listener=listener)
+        if host is None:
             continue
-        start, stop, margin = span
-        first, _ = geometry_span(start, stop, margin, len(listener.positions))
-        local = bank_window(bank, first, stop, offset)
-        source, surface = _component(local)
-        context = listener_window(listener, first, stop)
-        windows.append(_DeviceWindow(
-            local, _local_drive(drive, offset, start, stop), source, surface,
-            context, start, stop, first))
+        source, surface = _component(host.bank)
+        windows.append(_DeviceWindow(host, source, surface, drive))
     return windows
 
 
@@ -144,36 +167,75 @@ def _single_surface(aperture, frequencies):
     return surfaces[0]
 
 
+def _window_estimate(window):
+    host = window.host
+    nodes, samples = len(window.surface.points), host.geometry_count
+    modes = len(window.bank.frequency_hz)
+    blocks = (nodes + 63) // 64
+    essential = fp64_bytes(
+        (len(window.source.poses[0]), 7), (nodes, 3), (samples, 3), (samples,))
+    geometry = essential + fp64_bytes(
+        (nodes, samples), (nodes, samples), (samples,))
+    geometry += 4 * nodes * samples
+    component = 2 * fp64_bytes(
+        (modes, samples), (modes, samples, blocks))
+    motion = 4 * fp64_bytes((modes, samples))
+    return Budget(host=fp64_bytes((samples, 3)),
+                  device=geometry + component + motion)
+
+
+def _preflight(windows, audio_count):
+    if len(windows) > _MAX_WORKERS:
+        raise RuntimeError("device worker budget exceeded")
+    estimates = [_window_estimate(item).checked() for item in windows]
+    estimates.append(Budget(device=fp64_bytes((audio_count,))))
+    require_batch(estimates)
+
+
+def _enqueue_async(window, worker, caller, torch):
+    worker.wait_stream(caller)
+    with torch.cuda.stream(worker):
+        output = _enqueue(window, worker)
+    caller.wait_stream(worker)
+    return DeviceAudio(output.output, caller)
+
+
 def _enqueue(window, stream):
-    source, surface = window.source, window.surface
-    times = np.arange(window.stop - window.first, dtype=float) / SR
-    receiver_at = receiver_sampler(window.listener)
+    host, source, surface = window.host, window.source, window.surface
+    times = np.arange(host.geometry_count, dtype=float) / SR
+    context = host.listener_context()
+    receiver_at = receiver_sampler(context)
     geometry = _TrackGeometry(
         source.poses[0], times, receiver_at(times), SR)
     distance = moving_distance_device(
-        surface.points, window.listener.positions, times, receiver_at, SR,
+        surface.points, context.positions, times, receiver_at, SR,
         geometry)
     real, imag, delay = component_gain_device(
         surface, source.base.frequencies, source.base.blocks[0],
         source.base.scale, distance, SR)
-    trim = window.start - window.first
+    trim = host.trim
     real, imag, delay = real[:, trim:], imag[:, trim:], delay[:, trim:]
-    coefficients = _tensor(forced_coefficients(
-        _native_modes(window.bank), SR))
-    forcing = _tensor(window.drive)
-    zeros = _zeros(len(window.bank.frequency_hz), coefficients)
+    coefficients, forcing = _packed_forced(window)
+    zeros = _zeros(len(host.bank.frequency_hz), coefficients)
     velocity, accel = forced_channels_device(
         coefficients, forcing, zeros, zeros)
-    output = fused_modal_readout_delayed(
-        (real, imag), velocity, accel, delay)
+    output = fused_modal_readout_delayed((real, imag), velocity, accel, delay)
     return DeviceAudio(output, stream)
 
 
-def _tensor(values):
-    import torch as runtime
+def _packed_forced(window):
+    import torch
 
-    return runtime.as_tensor(
-        np.ascontiguousarray(values), dtype=runtime.float64, device="cuda")
+    host = window.host
+    coefficients = forced_coefficients(_native_modes(host.bank), SR)
+    forcing = host.drive(window.drive)
+    packed = np.ascontiguousarray(np.concatenate((
+        coefficients.reshape(-1), forcing.reshape(-1))))
+    tensor = torch.as_tensor(packed, dtype=torch.float64, device="cuda")
+    first = coefficients.size
+    coefficient = tensor[:first].view(coefficients.shape)
+    drive = tensor[first:].view(forcing.shape)
+    return coefficient, drive
 
 
 def _zeros(count, like):
@@ -182,27 +244,32 @@ def _zeros(count, like):
     return torch.zeros(count, dtype=torch.float64, device=like.device)
 
 
-def _host(window, output, stream):
-    if output.stream != stream:
-        raise ValueError("device audio stream ownership changed")
-    values = output.output.detach().cpu().numpy()
-    count = window.stop - window.start
-    if values.shape != (count,):
-        raise ValueError(
-            f"device audio shape {values.shape} does not match {(count,)}")
-    return values
+def _merge(windows, outputs, audio, stream, torch):
+    merged = torch.as_tensor(
+        audio, dtype=torch.float64, device=stream.device)
+    for item, output in zip(windows, outputs):
+        merged[item.start:item.stop] += output.output
+    return merged
+
+
+def _drain(torch, streams):
+    for stream in streams:
+        stream.synchronize()
 
 
 def _validate(windows, values):
-    for window, value in zip(windows, values):
-        count = window.stop - window.start
-        if value.shape != (count,) or not np.isfinite(value).all():
-            raise ValueError("device audio must be finite with expected shape")
+    for window in windows:
+        _validate_window(window, values)
+
+
+def _validate_window(window, values):
+    value = values[window.start:window.stop]
+    if value.shape != (window.stop - window.start,):
+        raise ValueError("device audio must have the expected shape")
+    if not np.isfinite(value).all():
+        raise ValueError("device audio must be finite with expected shape")
 
 
 def _commit(windows, values, audio):
     _validate(windows, values)
-    merged = audio.copy()
-    for window, value in zip(windows, values):
-        merged[window.start:window.stop] += value
-    audio[...] = merged
+    audio[...] = values
