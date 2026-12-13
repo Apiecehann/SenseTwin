@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
 import torch
 
 from sensetwin.sensors.audio.audio_sensor import audio_entity_name
@@ -14,11 +15,13 @@ from sensetwin.sim.audio import (
     AudioStepInputs,
     AudioStepRuntime,
 )
+from sensetwin.sim.audio.excitation import resolve_excitation_config
 
 __all__ = [
     "audio_source_group",
     "prepare_audio_source",
     "reset_audio_source",
+    "select_speed_per_env",
     "start_audio_source",
 ]
 
@@ -37,12 +40,18 @@ def start_audio_source(env: Any, cfg: AudioSourceCfg | None) -> None:
         )
     sensor = env.scene[audio_entity_name(cfg.sensor)]
     device = cfg.device or env.device
+    material, threshold = resolve_excitation_config(
+        cfg.material,
+        cfg.impulse_force_threshold_n,
+        sensor.cfg.audio_material,
+        sensor.cfg.impulse_force_threshold_n,
+    )
     source = AudioSourceSimulator(
         int(env.num_envs),
         n_mels=int(sensor.cfg.n_mels),
-        material=cfg.material,
+        material=material,
         device=device,
-        impulse_force_threshold_n=cfg.impulse_force_threshold_n,
+        impulse_force_threshold_n=threshold,
     )
     adapter = _DeviceAudioInputs(env, sensor, source.device)
     env._audio_source_adapter = adapter
@@ -94,6 +103,25 @@ def _audio_terms(env: Any) -> tuple[str, ...]:
 def runtime_sensor_name(env: Any) -> str:
     """Return the single sensor binding for minimal policy environments."""
     return env._audio_source_runtime.sensor_name
+
+
+def select_speed_per_env(velocity_speed, position_speed):
+    """Select velocity or position fallback independently for every lane."""
+    if velocity_speed is None:
+        return position_speed
+    if position_speed is None:
+        return velocity_speed
+    return _select_speed_backend(velocity_speed, position_speed)
+
+
+def _select_speed_backend(velocity_speed, position_speed):
+    if isinstance(velocity_speed, torch.Tensor):
+        return torch.where(
+            velocity_speed > 1.0e-6, velocity_speed, position_speed
+        )
+    velocity = np.asarray(velocity_speed)
+    position = np.asarray(position_speed)
+    return np.where(velocity > 1.0e-6, velocity, position).astype(np.float32)
 
 
 class _DeviceAudioInputs:
@@ -234,8 +262,7 @@ class _DeviceAudioInputs:
             return self._fallback_speed(position_speed)
         if position_speed is None:
             return velocity_speed
-        use_velocity = velocity_speed.amax() > 1.0e-6
-        return torch.where(use_velocity, velocity_speed, position_speed)
+        return select_speed_per_env(velocity_speed, position_speed)
 
     def _fallback_speed(
         self, position_speed: torch.Tensor | None

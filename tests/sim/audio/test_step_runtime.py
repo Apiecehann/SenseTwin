@@ -255,3 +255,43 @@ def test_same_step_reset_masks_OR_and_intersect_provider(monkeypatch, device):
     assert runtime.source.energy[1] == 0
     assert runtime.source.energy[2] != energy[2]
     assert counts == {"provider": 4, "sample": 4}
+
+
+@pytest.mark.parametrize("device", _DEVICES)
+def test_external_partial_and_empty_reset_are_lane_local(monkeypatch,
+                                                         device):
+    runtime, counts, _ = _runtime(monkeypatch, device, num_envs=3)
+    runtime.prepare(5)
+    ring = runtime.sensor._device_sampler.ring.clone()
+    mask = torch.tensor([True, False, True], device=device)
+    provider = runtime._input_provider
+    resets = []
+    provider_mask = torch.tensor([True, True, False], device=device)
+
+    def wrapped(step):
+        return replace(provider(step), env_mask=provider_mask)
+
+    wrapped.reset = lambda selected: resets.append(selected.clone())
+    runtime._input_provider = wrapped
+    runtime.source.reset(mask)
+    with pytest.raises(RuntimeError, match="not been prepared"):
+        runtime.view()
+    assert len(resets) == 1
+    assert torch.equal(resets[0], mask)
+    assert torch.count_nonzero(runtime.sensor._device_sampler.ring[0] + 8) == 0
+    assert torch.count_nonzero(runtime.sensor._device_sampler.ring[2] + 8) == 0
+    assert torch.equal(runtime.sensor._device_sampler.ring[1], ring[1])
+    runtime.prepare(5)
+    expected = torch.tensor([True, False, False], device=device)
+    assert torch.equal(runtime.source.frame.valid_mask, expected)
+    assert counts == {"provider": 2, "sample": 2}
+    key, view = runtime.key, runtime.view()
+    before_empty = runtime.sensor._device_sampler.ring.clone()
+    generation = runtime.source.generation
+    empty = torch.zeros(3, dtype=torch.bool, device=device)
+    runtime.reset(empty)
+    runtime.source.reset(empty)
+    assert runtime.key == key
+    assert runtime.view() is view
+    assert runtime.source.generation == generation
+    assert torch.equal(runtime.sensor._device_sampler.ring, before_empty)

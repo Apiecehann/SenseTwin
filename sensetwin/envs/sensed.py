@@ -9,7 +9,7 @@ from sensetwin.envs.audio_sensed import (
     audio_source_sensed,
     capture_automatic_audio,
 )
-from sensetwin.envs.audio_source import prepare_audio_source
+from sensetwin.envs.audio_source import prepare_audio_source, select_speed_per_env
 from sensetwin.sensors.audio.audio_pose import resolve_audio_poses
 from sensetwin.sensors.audio.audio_sensor import audio_entity_name
 from sensetwin.sensors.vision.camera import camera_entity_name, pre_render_ovrtx_cameras
@@ -151,36 +151,70 @@ def _contact_force_for_pad(env, pad_name: str) -> np.ndarray:
     return (np.linalg.norm(f6[:, 0:3], axis=-1) + np.linalg.norm(f6[:, 3:6], axis=-1)).astype(np.float32)
 
 
+def _velocity_speed_numpy(data, num_envs: int) -> np.ndarray | None:
+    names = ("body_link_lin_vel_w", "body_com_lin_vel_w", "body_lin_vel_w")
+    values = (getattr(data, name, None) for name in names)
+    velocity = next((value for value in values if value is not None), None)
+    if velocity is None:
+        return None
+    values = _to_numpy(velocity)
+    return np.linalg.norm(values, axis=-1).max(axis=-1).astype(
+        np.float32
+    ).reshape(num_envs)
+
+
+def _same_position_shape(previous, position) -> bool:
+    return previous is not None and previous.shape == position.shape
+
+
+def _valid_position_duration(duration: float) -> bool:
+    return 1.0e-5 < duration < 1.0
+
+
+def _position_history_valid(previous, position, duration: float) -> bool:
+    return _same_position_shape(previous, position) and (
+        _valid_position_duration(duration)
+    )
+
+
+def _position_speed_numpy(env, num_envs: int) -> np.ndarray | None:
+    data = env.scene["robot"].data
+    raw = getattr(data, "body_link_pos_w", None)
+    if raw is None:
+        return None
+    position = _to_numpy(raw).astype(np.float32)
+    now = simulation_time(env)
+    previous = getattr(env, "_sensed_prev_robot_pos", None)
+    previous_time = float(getattr(env, "_sensed_prev_robot_t", -1.0))
+    env._sensed_prev_robot_pos = position.copy()
+    env._sensed_prev_robot_t = float(now)
+    duration = float(now) - previous_time
+    if not _position_history_valid(previous, position, duration):
+        return np.zeros((num_envs,), dtype=np.float32)
+    displacement = np.linalg.norm(position - previous, axis=-1).max(axis=-1)
+    return (displacement / duration).astype(np.float32).reshape(num_envs)
+
+
+def _robot_speeds(env, num_envs: int):
+    if "robot" not in env.scene.keys():
+        return None, None
+    data = env.scene["robot"].data
+    return (
+        _velocity_speed_numpy(data, num_envs),
+        _position_speed_numpy(env, num_envs),
+    )
+
+
 def _ee_speed_per_env(env) -> np.ndarray:
-    """Read end-effector/robot peak linear speed [m/s] per environment for causal friction/impact audio."""
+    """Read peak robot speed with lane-local position fallback."""
     num_envs = int(env.num_envs)
     try:
-        if "robot" in env.scene.keys():
-            rdata = env.scene["robot"].data
-            vel = getattr(rdata, "body_link_lin_vel_w", None)
-            if vel is None:
-                vel = getattr(rdata, "body_com_lin_vel_w", getattr(rdata, "body_lin_vel_w", None))
-            if vel is not None:
-                arr = _to_numpy(vel)
-                spd = np.linalg.norm(arr, axis=-1).max(axis=-1).astype(np.float32).reshape(num_envs)
-                if float(spd.max()) > 1e-6:
-                    return spd
-            # SolverMuJoCo fixed-base articulations update body_link_pos_w via FK without populating body_link_vel_w
-            pos_raw = getattr(rdata, "body_link_pos_w", None)
-            if pos_raw is not None:
-                pos = _to_numpy(pos_raw).astype(np.float32)  # (E, B, 3)
-                now = simulation_time(env)
-                prev = getattr(env, "_sensed_prev_robot_pos", None)
-                prev_t = float(getattr(env, "_sensed_prev_robot_t", -1.0))
-                env._sensed_prev_robot_pos = pos.copy()
-                env._sensed_prev_robot_t = float(now)
-                dt = float(now) - prev_t
-                if prev is not None and prev.shape == pos.shape and 1e-5 < dt < 1.0:
-                    disp = np.linalg.norm(pos - prev, axis=-1).max(axis=-1)
-                    return (disp / dt).astype(np.float32).reshape(num_envs)
+        velocity_speed, position_speed = _robot_speeds(env, num_envs)
     except Exception:
-        pass
-    return np.zeros((num_envs,), dtype=np.float32)
+        return np.zeros((num_envs,), dtype=np.float32)
+    if velocity_speed is None and position_speed is None:
+        return np.zeros((num_envs,), dtype=np.float32)
+    return select_speed_per_env(velocity_speed, position_speed)
 
 
 def sensed_specs(

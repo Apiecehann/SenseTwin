@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 torch = pytest.importorskip("torch")
@@ -10,6 +11,11 @@ torch = pytest.importorskip("torch")
 from sensetwin.envs.audio_source import (  # noqa: E402
     _DeviceAudioInputs,
     reset_audio_source,
+)
+from sensetwin.envs.sensed import _ee_speed_per_env  # noqa: E402
+from sensetwin.sim.audio import (  # noqa: E402
+    AudioSourceSimulator,
+    AudioStepRuntime,
 )
 
 _DEVICES = [
@@ -145,3 +151,76 @@ def test_zero_velocity_fallback_never_reads_cuda_on_host(monkeypatch, device):
     torch.testing.assert_close(
         speed, torch.full((2,), 2.0, device=device)
     )
+
+
+@pytest.mark.parametrize("device", _DEVICES)
+def test_device_speed_selection_is_lane_local(device):
+    adapter, data = _adapter(device)
+    data.body_link_lin_vel_w[:, 0, 0] = torch.tensor(
+        [0.0, 1.0], device=device
+    )
+    torch.testing.assert_close(
+        adapter._speed(), torch.tensor([0.0, 1.0], device=device)
+    )
+    data.body_link_pos_w[:, 0, 0] = torch.tensor(
+        [0.04, 0.0], device=device
+    )
+    torch.testing.assert_close(
+        adapter._speed(), torch.tensor([2.0, 1.0], device=device)
+    )
+    data.body_link_lin_vel_w.zero_()
+    data.body_link_pos_w[0, 0, 0] += 0.04
+    torch.testing.assert_close(
+        adapter._speed(), torch.tensor([2.0, 0.0], device=device)
+    )
+
+
+def test_legacy_speed_selection_is_lane_local():
+    data = _robot_data("cpu", True, True)
+    data.body_link_lin_vel_w[:, 0, 0] = torch.tensor([0.0, 1.0])
+    step = [0]
+    env = SimpleNamespace(
+        num_envs=2,
+        scene={"robot": SimpleNamespace(data=data)},
+        sim=SimpleNamespace(get_physics_step_count=lambda: step[0]),
+        cfg=SimpleNamespace(sim=SimpleNamespace(dt=0.02)),
+    )
+    np.testing.assert_allclose(_ee_speed_per_env(env), [0.0, 1.0])
+    step[0] = 1
+    data.body_link_pos_w[:, 0, 0] = torch.tensor([0.04, 0.0])
+    np.testing.assert_allclose(_ee_speed_per_env(env), [2.0, 1.0])
+    step[0] = 2
+    data.body_link_lin_vel_w.zero_()
+    data.body_link_pos_w[0, 0, 0] += 0.04
+    np.testing.assert_allclose(_ee_speed_per_env(env), [2.0, 0.0])
+
+
+@pytest.mark.parametrize("device", _DEVICES)
+def test_external_generation_reset_clears_selected_fallback_history(
+    monkeypatch, device
+):
+    adapter, data = _adapter(device)
+    pose = torch.zeros((2, 7), dtype=torch.float32, device=device)
+    pose[:, 6] = 1.0
+    monkeypatch.setattr(
+        adapter, "_force", lambda: torch.zeros(2, device=device)
+    )
+    monkeypatch.setattr(adapter, "_pose", lambda: pose)
+    sensor = SimpleNamespace(
+        ingest_device=lambda frame: frame.spectrum,
+        reset_device=lambda mask: None,
+    )
+    source = AudioSourceSimulator(2, n_mels=1, device=device)
+    runtime = AudioStepRuntime(source, sensor, adapter, sensor_name="mic")
+    runtime.prepare(0)
+    data.body_link_pos_w[:, 0, 0] = 0.04
+    runtime.prepare(1)
+    assert runtime.source.frame.speed.tolist() == [2.0, 2.0]
+    source.reset(torch.tensor([True, False], device=device))
+    with pytest.raises(RuntimeError, match="not been prepared"):
+        runtime.view()
+    assert adapter._previous_valid.tolist() == [False, True]
+    data.body_link_pos_w[:, 0, 0] += torch.tensor(
+        [0.04, 0.02], device=device
+    )
+    assert adapter._speed().tolist() == [0.0, 1.0]

@@ -46,7 +46,7 @@ Read [sim2real_bench/rendering.md](sim2real_bench/rendering.md) for the dataset 
 
 ## Optional device audio source
 
-`SensorsCfg.audio_source` is `None` by default. An `AudioSourceCfg` opts one observed `kind: audio` sensor into the [bounded source coordinator](../sim/audio/README.md#bounded-step-coordinator); this integration deliberately supports one source-to-sensor binding rather than inventing multi-microphone routing. The policy group, recording read and environment step explicitly demand preparation for the current physics step. The first demand acquires pre-step device force, speed and world pose once; later demands reuse its `(step id, reset generation)` cache. The policy's native audio group returns the Torch view, while `read_sensed` explicitly consumes the coordinator's host view for recording. Legacy `AudioSensor.ingest` remains the default path and keeps its existing NumPy behavior.
+`SensorsCfg.audio_source` is `None` by default. An `AudioSourceCfg` opts one observed `kind: audio` sensor into the [bounded source coordinator](../sim/audio/README.md#bounded-step-coordinator); this integration deliberately supports one source-to-sensor binding rather than inventing multi-microphone routing. Its material and impulse-threshold settings default to `None`, which inherits the selected sensor's `audio_material` and `impulse_force_threshold_n`; an explicit value overrides only that setting. The policy group, recording read and environment step explicitly demand preparation for the current physics step. The first demand acquires pre-step device force, speed and world pose once; later demands reuse its `(step id, reset generation)` cache. The policy's native audio group returns the Torch view, while `read_sensed` explicitly consumes the coordinator's host view for recording. Legacy `AudioSensor.ingest` remains the default path and keeps its existing NumPy behavior, including the shared excitation and numerical-boundary contract.
 
 ```mermaid
 flowchart LR
@@ -61,9 +61,9 @@ flowchart LR
     RESET["environment reset"] --> RT
 ```
 
-Reset invalidates the coordinator and clears the selected source and sampler rows together. Re-preparing the same physics step updates only lanes selected by both the accumulated reset mask and the provider mask; a later step uses the provider mask normally. The adapter also resets its position-fallback history lane-locally, so unselected lanes retain their previous positions and selected lanes start with no displacement history.
+Reset invalidates the coordinator and clears the selected source and sampler rows together. Re-preparing the same physics step updates only lanes selected by both the accumulated reset mask and the provider mask; a later step uses the provider mask normally. The adapter also resets its position-fallback history lane-locally, so unselected lanes retain their previous positions and selected lanes start with no displacement history. An empty reset is a no-op.
 
-The device speed adapter uses the legacy fixed-base fallback: when the maximum robot linear velocity is at most `1e-6`, it uses body-position displacement over the control duration. It updates position history even when velocity is usable, keeps velocity when positions are unavailable, and performs selection and history updates on-device without host reads.
+The device and legacy speed adapters share per-environment selection: each lane uses its body-position displacement over the control duration only when that lane's peak linear velocity is at most `1e-6`; another environment's velocity cannot change the decision. Both adapters retain position history while velocity is usable, preserve velocity when positions are unavailable, and perform their respective Torch or NumPy updates without cross-environment reductions.
 
 `BenchmarkEnv` shares `BenchmarkEnvCfg` with this sensor configuration but does not implement the source coordinator. It rejects a non-`None` `SensorsCfg.audio_source` during construction instead of silently falling back to legacy audio; the supported environment is `ManagerTaskEnv`.
 

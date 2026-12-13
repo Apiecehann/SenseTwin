@@ -91,28 +91,37 @@ class AudioStepRuntime:
 
     def reset(self, env_mask: torch.Tensor) -> None:
         """Clear source and sampler rows together; invalidate cached views."""
+        generation = self.source.generation
         self.source.reset(env_mask)
+        if self.source.generation == generation:
+            return
+        self.source.consume_reset_mask()
         self.sensor.reset_device(env_mask)
+        self._reset_provider(env_mask)
         self._generation = self.source.generation
+        self._accumulate_pending(env_mask)
+        self._invalidate()
+
+    def _accumulate_pending(self, env_mask: torch.Tensor) -> None:
         if self._pending_reset_mask is None:
             self._pending_reset_mask = env_mask.clone()
         else:
             self._pending_reset_mask = self._pending_reset_mask | env_mask
-        self._invalidate()
 
     def _synchronize_generation(self) -> None:
         if self.source.generation == self._generation:
             return
-        mask = torch.ones(
-            self.source.num_envs,
-            dtype=torch.bool,
-            device=self.source.device,
-        )
+        mask = self.source.consume_reset_mask()
         self.sensor.reset_device(mask)
+        self._reset_provider(mask)
+        self._accumulate_pending(mask)
         self._generation = self.source.generation
-        self._prepared_step_id = None
-        self._pending_reset_mask = None
         self._invalidate()
+
+    def _reset_provider(self, env_mask: torch.Tensor) -> None:
+        reset = getattr(self._input_provider, "reset", None)
+        if callable(reset):
+            reset(env_mask)
 
     def _invalidate(self) -> None:
         self._key = None

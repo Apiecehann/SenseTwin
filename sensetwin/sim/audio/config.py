@@ -11,6 +11,6 @@ class AudioSourceCfg:
     """Opt one observed audio sensor into pre-step device source simulation."""
 
     sensor: str = "mic"
-    material: str = "plastic_hard_2"
+    material: str | None = None
     device: str | None = None
-    impulse_force_threshold_n: float = 0.65
+    impulse_force_threshold_n: float | None = None

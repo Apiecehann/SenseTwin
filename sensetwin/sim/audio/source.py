@@ -1,25 +1,30 @@
 """Optional device-resident vibration/audio source simulation.
 
-This stage mirrors the online sensor's excitation formulas but publishes a
+This stage shares excitation formulas with the online sensor but publishes a
 linear source spectrum. Sampling rings, Log-Mel and observations belong to the
 sensor stage.
 """
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 
 import torch
 
+from sensetwin.sim.audio.excitation import (
+    excitation,
+    friction_spectrum,
+    linear_spectrum,
+    normalize_duration,
+    resolve_excitation_config,
+    sanitize_excitation,
+    step_energy,
+)
 from sensetwin.sim.audio.materials import (
     material_spectrum,
     mel_center_freqs,
 )
 
 __all__ = ["AudioSourceFrame", "AudioSourceSimulator"]
-_DT_MIN = 1.0e-4
-_DT_MAX = 0.25
-_DEFAULT_DT = 1.0 / 30.0
 
 
 def _require_tensor(name: str, value: torch.Tensor) -> None:
@@ -31,12 +36,6 @@ def _positive_int(name: str, value: int) -> int:
     if type(value) is not int or value <= 0:
         raise ValueError(f"{name} must be a positive integer")
     return value
-
-
-def _threshold(value: float) -> float:
-    if not math.isfinite(value) or value < 0.0:
-        raise ValueError("impulse threshold must be finite and non-negative")
-    return float(value)
 
 
 def _resolve_device(device: str | torch.device) -> torch.device:
@@ -75,18 +74,20 @@ class AudioSourceSimulator:
     ) -> None:
         self.num_envs = _positive_int("num_envs", num_envs)
         self.n_mels = _positive_int("n_mels", n_mels)
-        self.material = str(material)
-        self.device = _resolve_device(device)
-        self.impulse_force_threshold_n = _threshold(
-            impulse_force_threshold_n
+        self.material, self.impulse_force_threshold_n = (
+            resolve_excitation_config(
+                material, impulse_force_threshold_n,
+                "plastic_hard_2", 0.65,
+            )
         )
+        self.device = _resolve_device(device)
         freqs = mel_center_freqs(n_mels)
         spectrum, decay = material_spectrum(freqs, self.material)
         self._material_spectrum = torch.as_tensor(
             spectrum, dtype=torch.float32, device=self.device
         )
-        self._friction_spectrum = torch.linspace(
-            0.2, 1.0, n_mels, dtype=torch.float32, device=self.device
+        self._friction_spectrum = friction_spectrum(
+            n_mels, torch, dtype=torch.float32, device=self.device
         )
         self._decay = float(decay)
         self.prev_force = torch.zeros(
@@ -95,12 +96,20 @@ class AudioSourceSimulator:
         self.energy = torch.zeros_like(self.prev_force)
         self.last_step_id: int | None = None
         self.generation = 0
+        self._reset_mask = torch.zeros(
+            num_envs, dtype=torch.bool, device=self.device
+        )
         self._frame = self._empty_frame()
 
     @property
     def frame(self) -> AudioSourceFrame:
         """Return the latest frame without creating a historical copy."""
         return self._frame
+    def consume_reset_mask(self) -> torch.Tensor:
+        """Return and clear resets accumulated since the last consumption."""
+        mask = self._reset_mask.clone()
+        self._reset_mask.zero_()
+        return mask
 
     def _empty_frame(self) -> AudioSourceFrame:
         scalar = dict(dtype=torch.float32, device=self.device)
@@ -145,23 +154,24 @@ class AudioSourceSimulator:
         return self._frame
 
     def reset(self, env_mask: torch.Tensor) -> None:
-        """Clear selected source state and invalidate their frame outputs."""
+        """Clear selected source state and accumulate their reset mask."""
         mask = self._mask(env_mask)
+        if not bool(mask.any()):
+            return
         zero = torch.zeros_like(self.prev_force)
         self.prev_force.copy_(torch.where(mask, zero, self.prev_force))
         self.energy.copy_(torch.where(mask, zero, self.energy))
+        self._reset_mask |= mask
         self._reset_frame(mask)
         self.last_step_id = None
         self.generation += 1
         self._frame.generation = self.generation
-
     def _sanitized_vector(
         self, name: str, value: torch.Tensor
     ) -> torch.Tensor:
         tensor = self._tensor(name, value, ((self.num_envs,), ()))
         vector = tensor.reshape(-1).expand(self.num_envs)
-        clean = torch.nan_to_num(vector, nan=0.0, posinf=0.0, neginf=0.0)
-        return clean.clamp_min(0.0)
+        return sanitize_excitation(vector, torch)
 
     def _duration(self, value: float | torch.Tensor) -> torch.Tensor:
         if isinstance(value, torch.Tensor):
@@ -172,11 +182,9 @@ class AudioSourceSimulator:
                 raise TypeError("dt must be a float or Torch tensor")
             duration = torch.full(
                 (self.num_envs,), float(value),
-                dtype=torch.float32, device=self.device)
-        clean = torch.nan_to_num(
-            duration, nan=_DEFAULT_DT, posinf=_DT_MAX, neginf=_DT_MIN
-        )
-        return clean.clamp(min=_DT_MIN, max=_DT_MAX)
+                dtype=torch.float32, device=self.device,
+            )
+        return normalize_duration(duration, torch)
 
     def _pose_and_mask(
         self, pose: torch.Tensor, env_mask: torch.Tensor | None
@@ -188,17 +196,10 @@ class AudioSourceSimulator:
     def _excitation(
         self, force: torch.Tensor, speed: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        rise = (force - self.prev_force).clamp_min(0.0)
-        impulse = torch.where(
-            rise > self.impulse_force_threshold_n,
-            (0.0025 * rise * (0.12 + speed)).clamp(1.0e-4, 0.5),
-            0.0,
+        return excitation(
+            force, speed, self.prev_force,
+            self.impulse_force_threshold_n, torch,
         )
-        moving = (force > 0.25) & (speed > 0.015)
-        activity = torch.where(
-            moving, (force * speed / 1.5).clamp(0.0, 1.0), 0.0
-        )
-        return impulse, activity
 
     def _commit(
         self,
@@ -210,8 +211,9 @@ class AudioSourceSimulator:
         impulse: torch.Tensor,
         activity: torch.Tensor,
     ) -> None:
-        decay = torch.exp(-self._decay * duration)
-        driven = self.energy * decay + impulse * 28.0 + activity * 0.45
+        driven = step_energy(
+            self.energy, impulse, activity, duration, self._decay, torch
+        )
         next_energy = torch.where(valid, driven, self.energy)
         next_force = torch.where(valid, force, self.prev_force)
         energy = torch.where(valid, next_energy, 0.0)
@@ -219,15 +221,16 @@ class AudioSourceSimulator:
         spectrum = self._linear_spectrum(energy, activity)
         self.energy.copy_(next_energy)
         self.prev_force.copy_(next_force)
-        self._publish(force, speed, pose, valid, impulse, activity,
-                      energy, spectrum)
-
+        self._publish(
+            force, speed, pose, valid, impulse, activity, energy, spectrum
+        )
     def _linear_spectrum(
         self, energy: torch.Tensor, activity: torch.Tensor
     ) -> torch.Tensor:
-        friction = self._friction_spectrum * activity[:, None] * 0.35
-        linear = energy[:, None] * self._material_spectrum + friction
-        return linear.clamp_min(1.0e-8)
+        return linear_spectrum(
+            energy, activity, self._material_spectrum,
+            self._friction_spectrum, torch,
+        )
 
     def _publish(
         self,
@@ -260,7 +263,6 @@ class AudioSourceSimulator:
         self._frame.spectrum.masked_fill_(mask[:, None], 0.0)
         self._frame.pose.masked_fill_(mask[:, None], 0.0)
         self._frame.valid_mask.masked_fill_(mask, False)
-
     def _mask(self, value: torch.Tensor | None) -> torch.Tensor:
         if value is None:
             return torch.ones(
