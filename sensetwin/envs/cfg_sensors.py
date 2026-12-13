@@ -22,6 +22,7 @@ from sensetwin.sensors.vision.renderers import RENDERER_NEWTON_WARP, RendererSpe
 from sensetwin.sensors.tactile.tactile import TACTILE_KIND, pad_spec
 from sensetwin.envs.cfg_cameras import CameraObsCfg
 from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
+from sensetwin.sim.audio.config import AudioSourceCfg
 from sensetwin.envs.mdp.cameras import camera_frames
 
 @configclass
@@ -78,6 +79,7 @@ class SensorsCfg:
     force_observe: bool = False
     depth_profile: str = "clean"
     automatic_contacts: AutomaticContactCfg | None = None
+    audio_source: AudioSourceCfg | None = None
 
     # ------------------------------------------------------------------ what a run carries
 

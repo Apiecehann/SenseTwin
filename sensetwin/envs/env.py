@@ -232,7 +232,10 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
 
         sensors = getattr(cfg, "sensors", None)
         automatic_cfg = getattr(sensors, "automatic_contacts", None)
+        audio_source_cfg = getattr(sensors, "audio_source", None)
         self._automatic_contact_runtime = None
+        self._audio_source_runtime = None
+        self._audio_source_adapter = None
         recorder = None
         if automatic_cfg is not None:
             from sensetwin.sim.backends.newton_contact_force import configure
@@ -257,6 +260,7 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
             register_warp_roots("sensetwin")
             super().__init__(cfg, render_mode, **kwargs)
             self._start_automatic_contacts(automatic_cfg, recorder)
+            self._start_audio_source(audio_source_cfg)
             self._validate_spec_against_runtime()
         except Exception:
             _close_failed_recorder(recorder)
@@ -273,8 +277,32 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
         self._automatic_contact_runtime = AutomaticContactRuntime(cfg, recorder)
         self._automatic_contact_runtime.reset()
 
+    def _start_audio_source(self, cfg) -> None:
+        from sensetwin.envs.audio_source import start_audio_source
+
+        start_audio_source(self, cfg)
+
+    def _reset_idx(self, env_ids=None, *, env_mask=None):
+        """Invalidate prepared audio after the upstream per-environment reset."""
+        result = super()._reset_idx(env_ids, env_mask=env_mask)
+        if self._audio_source_runtime is not None:
+            from sensetwin.envs.audio_source import reset_audio_source
+
+            ids = self._all_env_ids() if env_ids is None else env_ids
+            reset_audio_source(self, ids)
+        return result
+
+    def sensed_group(self, name: str):
+        """Return the explicit device-audio group, or defer to legacy paths."""
+        from sensetwin.envs.audio_source import audio_source_group
+
+        return audio_source_group(self, name)
+
     def step(self, *args, **kwargs):
-        """Drain solved contacts once after the upstream control step."""
+        """Prepare opted-in audio before physics, then drain solved contacts."""
+        from sensetwin.envs.audio_source import prepare_audio_source
+
+        prepare_audio_source(self)
         result = super().step(*args, **kwargs)
         self.capture_automatic_contacts()
         return result

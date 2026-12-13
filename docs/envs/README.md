@@ -44,6 +44,31 @@ The 26 Sim2Real Bench tasks use one native `BenchmarkEnv` and `BenchmarkEnvCfg` 
 
 Read [sim2real_bench/rendering.md](sim2real_bench/rendering.md) for the dataset and observer render channels.
 
+## Optional device audio source
+
+`SensorsCfg.audio_source` is `None` by default. An `AudioSourceCfg` opts one observed `kind: audio` sensor into the [bounded source coordinator](../sim/audio/README.md#bounded-step-coordinator); this integration deliberately supports one source-to-sensor binding rather than inventing multi-microphone routing. The policy group, recording read and environment step explicitly demand preparation for the current physics step. The first demand acquires pre-step device force, speed and world pose once; later demands reuse its `(step id, reset generation)` cache. The policy's native audio group returns the Torch view, while `read_sensed` explicitly consumes the coordinator's host view for recording. Legacy `AudioSensor.ingest` remains the default path and keeps its existing NumPy behavior.
+
+```mermaid
+flowchart LR
+    CFG["SensorsCfg.audio_source<br/>default None"] --> PRE["ManagerTaskEnv pre-step"]
+    STATE["device contact force<br/>robot velocity/positions · microphone pose"] --> PRE
+    PRE --> RT["AudioStepRuntime<br/>step id + reset generation"]
+    RT --> SRC["sim.audio source"]
+    SRC --> MIC["AudioSensor device sampler"]
+    MIC --> POL["policy native audio group<br/>Torch view · no D2H"]
+    MIC --> HOST["explicit host_view"]
+    HOST --> REC["read_sensed recording values"]
+    RESET["environment reset"] --> RT
+```
+
+Reset invalidates the coordinator and clears the selected source and sampler rows together. Re-preparing the same physics step updates only lanes selected by both the accumulated reset mask and the provider mask; a later step uses the provider mask normally. The adapter also resets its position-fallback history lane-locally, so unselected lanes retain their previous positions and selected lanes start with no displacement history.
+
+The device speed adapter uses the legacy fixed-base fallback: when the maximum robot linear velocity is at most `1e-6`, it uses body-position displacement over the control duration. It updates position history even when velocity is usable, keeps velocity when positions are unavailable, and performs selection and history updates on-device without host reads.
+
+`BenchmarkEnv` shares `BenchmarkEnvCfg` with this sensor configuration but does not implement the source coordinator. It rejects a non-`None` `SensorsCfg.audio_source` during construction instead of silently falling back to legacy audio; the supported environment is `ManagerTaskEnv`.
+
+Minimal environments without the opt-in retain the existing automatic audio wiring and do not construct a source or device sampler. When soft pads are declared, the environment must provide a device-resident `contact_force_per_env()` that includes their reaction; the adapter refuses to silently substitute a rigid-only force or introduce a host read.
+
 ## Contact Production Boundary
 
 Environments consume contact evidence and acoustic observations; they do not reconstruct acoustic support ports from task state. Simulation supplies control-step Newton solved-contact snapshots plus separately sampled control-step end poses. The audio tier owns label resolution, capture history, shape/body mapping, canonical manifold aggregation, lifecycle hysteresis, manual-joint precedence and preload-window construction.

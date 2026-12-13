@@ -24,6 +24,8 @@ The configuration, protocol codec, websocket transport, bounded client pool, and
 
 Evaluation and real-world deployment select either a local checkpoint or a Pi0.5 policy file. Remote selection supplies configuration-level server, prompt, camera, state, action-horizon, and execution-mode settings; runtime supplies observation groups and camera frames.
 
+When an environment explicitly opts into the device audio source, its native `audio` sensed group demands the current pre-step preparation and returns the coordinator's cached Torch view. The coordinator, owned by the environment, makes that demand idempotent with recording and `env.step`; the policy performs no D2H at this boundary. Environments without the opt-in keep the existing sensed-array adapter path.
+
 ## Outgoing Connections
 
 Local policies return action chunks directly. Pi0.5 returns one OpenPI request per environment, sends them through a bounded concurrent client pool, validates and truncates the returned chunks, and hands the same `ModelController`/`ActionPrefixExecutor` contract to evaluation or deployment.

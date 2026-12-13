@@ -42,6 +42,8 @@ The summary table, fixed-capacity slots and staging buffers are allocated at con
 
 The source stage runs on demand before the sensor stage when a caller needs its telemetry. It performs no ring buffering, Log-Mel conversion, observation packing, contact-driver recording or offline pressure rendering. `AudioSensor` remains the owner of sampling, ring state and the online Log-Mel observation. The [audio source contract](audio/README.md) owns the frame lifecycle and reset semantics.
 
+The explicit `AudioStepRuntime` composes one source and one named sensor for environments that opt in. It owns the `(physics step id, reset generation)` cache, prepares once before physics, and exposes the resulting Torch view without host reads. A separate host-view helper is the recording D2H boundary. Default environment audio behavior is unchanged.
+
 ```mermaid
 flowchart LR
     PRE["on-demand pre-step<br/>force · speed · dt · pose · step id"] --> SRC["optional sim.audio source<br/>impulse · activity · energy · linear spectrum"]

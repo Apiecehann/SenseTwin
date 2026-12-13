@@ -105,6 +105,21 @@ def test_duplicate_step_returns_same_view_without_advancing() -> None:
     torch.testing.assert_close(first, snapshot)
 
 
+def test_source_generation_change_resamples_same_step() -> None:
+    sampler = AudioMelSampler(2, 3, 3, "cpu")
+    valid = torch.ones(2, dtype=torch.bool)
+    first = sampler.sample(_frame(torch.ones(2, 3), valid, 7))
+    snapshot = first.clone()
+    changed = replace(
+        _frame(torch.full((2, 3), 0.01), valid, 7), generation=1
+    )
+    second = sampler.sample(changed)
+    assert second is not first
+    assert sampler.last_step_id == 7
+    assert sampler._frame_generation == 1
+    assert torch.all(second[:, :, -1] < snapshot[:, :, -1])
+
+
 def test_invalid_environments_do_not_advance_ring() -> None:
     sampler = AudioMelSampler(2, 3, 3, "cpu")
     valid = torch.tensor([True, False])

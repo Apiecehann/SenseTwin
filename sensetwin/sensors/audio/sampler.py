@@ -87,6 +87,7 @@ class AudioMelSampler:
         )
         self.last_step_id: int | None = None
         self.generation = 0
+        self._frame_generation: int | None = None
         self._output: torch.Tensor | None = None
 
     @property
@@ -101,7 +102,10 @@ class AudioMelSampler:
         if not isinstance(frame, AudioSourceFrame):
             raise TypeError("frame must be an AudioSourceFrame")
         step_id = _step_id(frame.step_id)
-        if step_id == self.last_step_id:
+        if (
+            step_id == self.last_step_id
+            and frame.generation == self._frame_generation
+        ):
             return self.output
         spectrum, valid = self._frame_tensors(frame)
         mel = self._log_mel(spectrum)
@@ -109,6 +113,7 @@ class AudioMelSampler:
         self.ring[valid, :, :-1] = self.ring[valid, :, 1:]
         self.ring[valid, :, -1] = mel[valid]
         self.last_step_id = step_id
+        self._frame_generation = frame.generation
         return self.output
 
     def reset(self, env_mask: torch.Tensor) -> None:
@@ -118,6 +123,7 @@ class AudioMelSampler:
         )
         self.ring.masked_fill_(mask[:, None, None], -8.0)
         self.last_step_id = None
+        self._frame_generation = None
         self.generation += 1
         self._output = None
 

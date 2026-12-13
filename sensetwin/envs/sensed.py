@@ -5,6 +5,11 @@ from typing import Literal
 
 import numpy as np
 
+from sensetwin.envs.audio_sensed import (
+    audio_source_sensed,
+    capture_automatic_audio,
+)
+from sensetwin.envs.audio_source import prepare_audio_source
 from sensetwin.sensors.audio.audio_pose import resolve_audio_poses
 from sensetwin.sensors.audio.audio_sensor import audio_entity_name
 from sensetwin.sensors.vision.camera import camera_entity_name, pre_render_ovrtx_cameras
@@ -346,16 +351,22 @@ def read_sensed(env, specs: dict[str, dict] | None = None) -> dict[str, dict]:
                         rot=sensor.cfg.rot,
                     )
                 )
+                # Capture before online ingest. Scripted callers read before
+                # reset; upstream step may already have reset terminated envs.
+                runtime = getattr(env, "_audio_source_runtime", None)
+                if runtime is not None:
+                    prepare_audio_source(env)
+                    capture_automatic_audio(env, now)
+                    output[key] = audio_source_sensed(
+                        env, src, default_timing
+                    )
+                    aud_sensors[src] = sensor
+                    continue
                 if force_n is None:
                     force_n = _contact_force_per_env(env)
                 if ee_speed is None:
                     ee_speed = _ee_speed_per_env(env)
-                # Capture before online ingest. Scripted callers read before
-                # reset; upstream step may already have reset terminated envs.
-                capture = getattr(env, "capture_automatic_contacts", None)
-                if capture is not None:
-                    duration = float(env.cfg.sim.dt) * float(env.cfg.decimation)
-                    capture(now, duration)
+                capture_automatic_audio(env, now)
                 sensor.ingest(now, force_n, ee_speed)
                 aud_sensors[src] = sensor
             sensor = aud_sensors[src]

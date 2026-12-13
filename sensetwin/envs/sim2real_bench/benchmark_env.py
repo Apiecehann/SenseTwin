@@ -40,12 +40,22 @@ from sensetwin.envs.sim2real_bench.benchmark_state import (
 )
 
 
+def _reject_audio_source(cfg: Any) -> None:
+    sensors = getattr(cfg, "sensors", None)
+    if getattr(sensors, "audio_source", None) is not None:
+        raise ValueError(
+            "BenchmarkEnv does not support SensorsCfg.audio_source; "
+            "use ManagerTaskEnv for the device audio source coordinator"
+        )
+
+
 class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
     """One scene containing independently seeded Bench worlds."""
 
     def __init__(self, cfg: Any) -> None:
         from sensetwin.sim.preflight import preflight_launch
 
+        _reject_audio_source(cfg)
         self.preflight = preflight_launch(cfg)
         self.cfg = cfg
         automatic_cfg = getattr(cfg.sensors, "automatic_contacts", None)
