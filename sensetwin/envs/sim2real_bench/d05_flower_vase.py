@@ -146,27 +146,28 @@ class Contacts:
                 (a in one and b in two) or (b in one and a in two) for a, b in pairs
             )
 
+        is_scripted = bool(getattr(ctx, "scripted", True))
         if touch(self.grasp_surfaces, self.table):
             self.scrapes += 1
-        if ctx.phase in ("retract", "settle") and touch(self.robot, self.rose):
+        if (ctx.phase in ("retract", "settle") or (not is_scripted and getattr(ctx.expert, "_policy_released", False))) and touch(self.robot, self.rose):
             self.retract_contacts += 1
-        if ctx.phase in ("align", "insert") and touch(self.rose, self.walls):
+        if (ctx.phase in ("align", "insert") or (not is_scripted and not getattr(ctx.expert, "_policy_released", False) and obj_pos(ctx, "rose")[2] > 0.05)) and touch(self.rose, self.walls):
             self.strikes += 1
         if touch(self.robot, self.walls):
             self.hand_vase += 1
-        if ctx.phase == "rest" and ctx.step_idx >= 8:
+        if (ctx.phase == "rest" or not is_scripted) and 8 <= ctx.step_idx < 45:
             self.last_support = {
                 i for i, h in enumerate(self.heads) if touch(h, self.table)
             }
             self.support |= self.last_support
             self.rest_foliage_ticks += int(touch(self.foliage, self.table))
             self.rest_stem_ticks += int(touch(self.stem, self.table))
-        if ctx.phase in ("close", "feed", "lift", "flip", "align", "insert"):
+        if ctx.phase in ("close", "feed", "lift", "flip", "align", "insert") or (not is_scripted and not getattr(ctx.expert, "_policy_released", False)):
             self.leaf_ticks += int(touch(self.robot, self.leaves))
             self.twig_ticks += int(touch(self.robot, self.foliage-self.leaves-set.union(*self.heads)))
-        if ctx.phase == "settle":
+        if ctx.phase == "settle" or (not is_scripted and getattr(ctx.expert, "_policy_released", False)):
             self.settle_wall_ticks += int(touch(self.rose, self.walls))
-        if ctx.phase in ("release", "retract", "settle"):
+        if ctx.phase in ("release", "retract", "settle") or (not is_scripted and getattr(ctx.expert, "_policy_released", False)):
             leaf_hit = touch(self.robot, self.leaves)
             if leaf_hit and not self.open_leaf_ticks and os.getenv("D05_TRACE"):
                 pair = next((a, b) for a, b in pairs
@@ -177,7 +178,7 @@ class Contacts:
                 self.robot_rose_last = ctx.step_idx
         self.grip_contact = all(touch(p, self.stem) for p in self.pads)
         if (
-            ctx.phase in ("close", "lift", "flip", "align", "insert")
+            (ctx.phase in ("close", "lift", "flip", "align", "insert") or not is_scripted)
             and self.grip_contact
         ):
             self.pinch_ticks += 1
@@ -201,6 +202,10 @@ class Expert:
         self.center = obj_pos(ctx, "vase")
         self.frames = {}
         self.held_pinch = False
+        self.pick_pinch = False
+        self.surface_clearance = 0.020
+        self.release_depth = 0.0
+        self._policy_released = False
         self.release_tilt = 180.0
         self.rest = []
         self.stable = 0
@@ -219,14 +224,20 @@ class Expert:
         return p, R[:, 2]
 
     def observe(self, c):
+        is_scripted = bool(getattr(c, "scripted", True))
         p, d = self.state(c)
-        if c.phase == "rest" and c.step_idx >= 8:
-            self.rest.append(np.r_[p, d, p + Rotation.from_quat(obj_quat_xyzw(c, "rose")).apply(GRASP_LOCAL)])
-        if c.phase in ("flip", "align"):
+        if (c.phase == "rest" or not is_scripted) and 8 <= c.step_idx < 45:
+            rose_rot = Rotation.from_quat(obj_quat_xyzw(c, "rose"))
+            self.rest.append(np.r_[p, d, p + rose_rot.apply(GRASP_LOCAL)])
+            if not is_scripted:
+                self.surface_clearance = float(p[2] + rose_rot.apply(grasp_section())[:, 2].min())
+        if not is_scripted and self.contacts.grip_contact:
+            self.pick_pinch = True
+        if c.phase in ("flip", "align") or (not is_scripted and not self._policy_released):
             self.max_tip = max(self.max_tip, float(p[2]))
             if d[2] > math.cos(math.radians(3)):
                 self.upright_clearance = max(self.upright_clearance, float(p[2]))
-        if c.phase == "insert" and p[2] < MOUTH_Z:
+        if (c.phase == "insert" or (not is_scripted and self.contacts.grip_contact)) and p[2] < MOUTH_Z:
             self.entry_error.append(
                 float(
                     np.linalg.norm(
@@ -235,7 +246,14 @@ class Expert:
                     )
                 )
             )
-        if c.phase == "settle":
+            if not is_scripted:
+                self._policy_had_deep_grip = p[2] <= (MOUTH_Z - 0.100)
+        if not is_scripted and not self._policy_released and getattr(self, "_policy_had_deep_grip", False) and not self.contacts.grip_contact:
+            self._policy_released = True
+            self.held_pinch = True
+            self.release_depth = float(MOUTH_Z - p[2])
+            self.release_tilt = float(np.rad2deg(np.arccos(np.clip(d[2], -1, 1))))
+        if c.phase == "settle" or (not is_scripted and self._policy_released):
             self.final_samples.append(np.r_[p, d])
             inside = (
                 np.linalg.norm(
@@ -379,18 +397,23 @@ class Expert:
 def check(c):
     e = c.expert
     m = e.contacts
-    rest = np.asarray(e.rest)
-    mid = rest[:, 6:9]
     p, d = e.state(c)
-    drift = np.linalg.norm(mid[-1, :2] - mid[0, :2]) * 1000
-    final = np.asarray(e.final_samples)
-    spread = (
-        1000 * np.max(np.linalg.norm(final[-45:, :3] - final[-1, :3], axis=1))
-        if len(final) >= 45
-        else 1000.0
-    )
-    directions = final[-45:, 3:]
-    swing = np.rad2deg(np.arccos(np.clip(directions @ directions[-1], -1.0, 1.0))).max()
+    if len(e.rest) > 0:
+        rest = np.asarray(e.rest, dtype=np.float64).reshape(-1, 9)
+        mid = rest[:, 6:9]
+        drift = float(np.linalg.norm(mid[-1, :2] - mid[0, :2]) * 1000.0)
+    else:
+        g_now = p + Rotation.from_quat(obj_quat_xyzw(c, "rose")).apply(GRASP_LOCAL)
+        mid = np.asarray([g_now], dtype=np.float64)
+        drift = 0.0
+    if len(e.final_samples) >= 45:
+        final = np.asarray(e.final_samples, dtype=np.float64).reshape(-1, 6)
+        spread = float(1000.0 * np.max(np.linalg.norm(final[-45:, :3] - final[-1, :3], axis=1)))
+        directions = final[-45:, 3:]
+        swing = float(np.rad2deg(np.arccos(np.clip(directions @ directions[-1], -1.0, 1.0))).max())
+    else:
+        spread = 1000.0
+        swing = 180.0
     arm = c.scene["robot"].data
     offset = (arm.joint_pos.torch - arm.default_joint_pos.torch)[0, c.servo.arm_ids]
     metrics = {

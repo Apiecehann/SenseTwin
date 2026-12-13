@@ -170,7 +170,7 @@ def _controller(c, bank):
                 ctx.stage = "snag"
         if ctx.snagged and not ctx.cleared:
             ctx.peak_shear = max(ctx.peak_shear,ctx.shear)
-            if ctx.phase=="pull" and min(right)<0.15 and tcp[1]-snag_tcp[1]>0.017:
+            if (ctx.phase=="pull" or not bool(getattr(ctx, "scripted", True))) and min(right)<0.15 and tcp[1]-snag_tcp[1]>0.017:
                 ctx.slipped = True
         if os.getenv("SENSETWIN_TAC_DIAG") and ctx.step_idx % 10 == 0:
             print("zip",ctx.step_idx,ctx.phase,ctx.stage,np.round([*left,*right,ctx.holdback,ctx.shear,progress,*pos],4),flush=True)

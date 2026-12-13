@@ -147,7 +147,8 @@ def _controller(c, bank):
                   round(math.degrees(2*math.atan2(jarq[2],jarq[3])),2),flush=True)
             print("jaw offset, flank N and cap axis",np.round(tcp-obj_pos(ctx,"cap"),5),
                   round(flank_load,3), np.round(normals(ctx,"right"),2), np.round(rel[:2],4), round(quat_up_z(obj_quat_xyzw(ctx,"cap")),4),flush=True)
-        if ctx.phase.startswith("turn") and rm>1.0:
+        is_scripted = bool(getattr(ctx, "scripted", True))
+        if (ctx.phase.startswith("turn") or (not is_scripted and ctx.broken and not ctx.free)) and rm>1.0:
             wrist = ctx.servo.right.hand_rot()[0,:,1].detach().cpu().numpy()
             jaw_angle = math.atan2(wrist[1],wrist[0])
             bodyq = obj_quat_xyzw(ctx,"jar")
@@ -157,7 +158,7 @@ def _controller(c, bank):
                 stroke = (ctx.phase, relative_jaw, ctx.cap_angle)
             gap = math.remainder(relative_jaw-stroke[1]-(ctx.cap_angle-stroke[2]), math.tau)
             ctx.max_clamped_slip = max(ctx.max_clamped_slip,abs(gap))
-        if ctx.free and ctx.phase.startswith(("turn","lift","carry")):
+        if ctx.free and (ctx.phase.startswith(("turn","lift","carry")) or (not is_scripted and rm > 1.0)):
             wrist = ctx.servo.right.hand_rot()[0].detach().cpu().numpy()
             tcp = ctx.servo.right.tool_pos()[0].detach().cpu().numpy()
             offset = wrist.T @ (obj_pos(ctx,"cap")-tcp)
@@ -169,10 +170,10 @@ def _controller(c, bank):
             ctx.carry_tilt_deg = max(ctx.carry_tilt_deg,math.degrees(math.acos(np.clip(vertical@grasp_frame[1],-1.,1.))))
             if os.getenv("SENSETWIN_TAC_DIAG") and ctx.step_idx%12==0:
                 print("carried cap relative slip",ctx.step_idx,round(1000*ctx.carry_shift_m,2),round(ctx.carry_tilt_deg,2),flush=True)
-        if ctx.phase in ("lift","carry"):
+        if ctx.phase in ("lift","carry") or (not is_scripted and ctx.free):
             if rel[2] > .143 and rm>1.0:
                 ctx.lift_clear = True
-            if ctx.lift_clear and rm<.15:
+            if ctx.lift_clear and rm<.15 and (is_scripted or float(obj_pos(ctx, "cap")[2]) > 0.035):
                 ctx.lost_grip = True
 
     c.on_post_physics = post

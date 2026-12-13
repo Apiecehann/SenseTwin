@@ -265,17 +265,21 @@ def pouring():
             c.next_flow_time = c.time_s + (0.20 if len(c.received) >= c.target_parcels - 3 else 0.095)
 
         def measure(c):
+            is_scripted = bool(getattr(c, "scripted", True))
             c.phase_frames.setdefault(c.phase, c.step_idx)
             lip_delta = outlet(c) - obj_pos(c, "mug")
             if np.linalg.norm(lip_delta[:2]) <= 0.036:
                 c.rim_clearance = min(c.rim_clearance, lip_delta[2] - 0.118)
-            if c.phase == "grasp_handle" and not c.handle_locked:
+            if (c.phase == "grasp_handle" or (not is_scripted and len(c.received) <= pre)) and not c.handle_locked:
                 c.pinch_loads.append(
                     [round(c.pair_forces.get(k, 0.0), 3) for k in ("left_handle", "right_handle")]
                 )
                 f_l = c.pair_forces.get("left_handle", 0.0)
                 f_r = c.pair_forces.get("right_handle", 0.0)
                 cur_g = float(getattr(c.servo, "_cmd_grip", 0.032) or 0.032)
+                if not is_scripted:
+                    meas_ang = float(c.servo.robot.data.joint_pos.torch[0, c.servo.driver_ids[0]].item())
+                    cur_g = min(cur_g, 0.5 * float(width_for_angle(meas_ang)))
                 if min(f_l, f_r) > 0.025 or (max(f_l, f_r) > 0.025 and cur_g <= 0.0075) or (len(c.pinch_loads) >= 12 and cur_g <= 0.0045):
                     hand = c.servo.robot.data.body_link_pose_w.torch[:, c.servo.hand_id]
                     bank.set_enabled(
@@ -286,17 +290,31 @@ def pouring():
                     c.handle_locked = True
                     meas_ang = float(c.servo.robot.data.joint_pos.torch[0, c.servo.driver_ids[0]].item())
                     c.locked_grip = float(width_for_angle(meas_ang)) + 0.0004
-                    c.servo._cmd_grip = c.locked_grip
-            if c.phase == "release_handle" and c.handle_locked:
+                    if is_scripted:
+                        c.servo._cmd_grip = c.locked_grip
+            if not is_scripted:
+                up_now = float(np.clip(quat_up_z(obj_quat_xyzw(c, "kettle")), -1.0, 1.0))
+                phys_tilt = math.degrees(math.acos(up_now))
+                c.current_angle = phys_tilt
+                c._policy_max_tilt = max(float(getattr(c, "_policy_max_tilt", 0.0)), phys_tilt)
+                if len(c.received) - pre >= 3 and getattr(c, "_policy_max_tilt", 0.0) >= 70.0 and phys_tilt < 25.0:
+                    c.cutoff = True
+            should_release = (c.phase == "release_handle") if is_scripted else (
+                c.cutoff
+                and obj_pos(c, "kettle")[2] < 0.022
+                and quat_up_z(obj_quat_xyzw(c, "kettle")) > 0.90
+                and float(width_for_angle(float(c.servo.robot.data.joint_pos.torch[0, c.servo.driver_ids[0]].item()))) > c.locked_grip + 0.010
+            )
+            if should_release and c.handle_locked:
                 c.release_up = quat_up_z(obj_quat_xyzw(c, "kettle"))
                 bank.set_enabled("handle_grasp", False)
                 c.handle_locked = False
-            if c.phase in ("tip_and_listen", "pour_and_listen"):
+            if c.phase in ("tip_and_listen", "pour_and_listen") or (not is_scripted and c.handle_locked):
                 outflow(c)
             # Continuum 3D PBF + Marching-Cubes OmniGlass water surface is updated live in fluid_step right before OVRTX render!
             new = c.arrivals
             c.arrivals = 0
-            if new and c.phase.startswith(("tip", "pour")):
+            if new and (c.phase.startswith(("tip", "pour")) or not is_scripted):
                 c.emit(0.0015 * new, "water_inflow")
             # Finite-volume parcels represent water volume; derive air-column length
             # from transported volume and the measured internal meridian.
@@ -305,7 +323,7 @@ def pouring():
             air = 0.110 - depth + 0.6 * 0.029
             hz = 343 / (4 * air)
             c.fill_fraction = float(np.clip((hz - 670) / (735 - 670), 0, 1))
-            if c.phase.startswith(("tip", "pour")) and c.current_angle > 45 and new:
+            if (c.phase.startswith(("tip", "pour")) or not is_scripted) and c.current_angle > 45 and new:
                 c.custom_activity = 0.85
                 c.custom_speed = 0.2
 

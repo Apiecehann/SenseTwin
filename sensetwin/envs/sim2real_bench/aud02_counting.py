@@ -213,6 +213,21 @@ def pill_counting():
         shells = [(robot.body_names.index(name), hulls[name]) for name in names]
         ctx.clearance = {}
         ctx.dosing_joints = []
+        # Initialize hardware joint limits & diagnostic accumulators unconditionally so policy-mode check() never crashes!
+        try:
+            lim_raw = robot.data.joint_pos_limits.torch[0, ctx.servo.arm_ids].detach().cpu().numpy().astype(np.float64)
+            lim_raw[-1] = np.clip(lim_raw[-1], *np.deg2rad([-166.0, 166.0]))
+            ctx.hardware_limits = lim_raw
+        except Exception:
+            ctx.hardware_limits = np.deg2rad(
+                [(-166.0, 166.0), (-105.0, 105.0), (-166.0, 166.0), (-176.0, -4.0), (-166.0, 166.0), (25.0, 265.0), (-166.0, 166.0)]
+            )
+        ctx.chain_pos_error = 0.0
+        ctx.chain_angle_error = 0.0
+        ctx.tracking_error = np.zeros(2, dtype=np.float64)
+        ctx.wrist_diagnostics = {}
+        ctx.planned_up = []
+        ctx.planned_lip = []
         ctx.target = par.get("n_target", 3)
         ctx.heard = set()
         ctx.impact_times = []
@@ -251,14 +266,18 @@ def pill_counting():
             s.clearance[s.phase] = min(low, s.clearance.get(s.phase, math.inf))
             rot = Rotation.from_quat(obj_quat_xyzw(s, "pill_bottle"))
             jar_pos = obj_pos(s, "pill_bottle")
-            if s.phase == "dose_by_impacts":
+            is_scripted = bool(getattr(s, "scripted", True))
+            if s.phase == "dose_by_impacts" or (not is_scripted and s.jar_gripped and quat_up_z(obj_quat_xyzw(s, "pill_bottle")) < 0.75):
                 measured_q = robot.data.joint_pos.torch[0, s.servo.arm_ids].cpu().numpy()
                 s.dosing_joints.append(measured_q.copy())
-                predicted_axis, predicted_lip, _ = s.kinematics(measured_q)
-                axis = rot.as_matrix()[:, 2]
-                observed_lip = jar_lip(jar_pos, axis)
-                s.tracking_error = np.maximum(s.tracking_error,
-                    [abs(predicted_axis[2] - axis[2]), np.linalg.norm(observed_lip - predicted_lip)])
+                if callable(getattr(s, "kinematics", None)):
+                    predicted_axis, predicted_lip, _ = s.kinematics(measured_q)
+                    axis = rot.as_matrix()[:, 2]
+                    observed_lip = jar_lip(jar_pos, axis)
+                    s.tracking_error = np.maximum(
+                        s.tracking_error,
+                        [abs(predicted_axis[2] - axis[2]), np.linalg.norm(observed_lip - predicted_lip)],
+                    )
 
         def low_lip(s):
             axis = quat_rotate_vec(obj_quat_xyzw(s, "pill_bottle"), (0, 0, 1))
@@ -286,7 +305,8 @@ def pill_counting():
             s.release_times.append(round(s.time_s, 4))
 
         def sense(s):
-            if s.phase == "grasp_jar" and not s.jar_gripped:
+            is_scripted = bool(getattr(s, "scripted", True))
+            if (s.phase == "grasp_jar" or (not is_scripted and not s.unpacked)) and not s.jar_gripped:
                 pinch = min(s.pair_forces.get(side + "_jar", 0.) for side in ("left","right"))
                 s.bilateral_load = max(s.bilateral_load, pinch)
                 if pinch > 0.025:
@@ -296,13 +316,20 @@ def pill_counting():
                     s.jar_gripped = True
                     meas_ang = float(robot.data.joint_pos.torch[0, s.servo.driver_ids[0]].item())
                     s.locked_grip = float(width_for_angle(meas_ang)) + 0.0012
-                    s.servo._cmd_grip = s.locked_grip
-            if s.phase == "release" and s.jar_gripped:
+                    if is_scripted:
+                        s.servo._cmd_grip = s.locked_grip
+            should_release = (s.phase == "release") if is_scripted else (
+                len(s.unpacked) > 0
+                and obj_pos(s, "pill_bottle")[2] < 0.016
+                and quat_up_z(obj_quat_xyzw(s, "pill_bottle")) > 0.90
+                and float(width_for_angle(float(robot.data.joint_pos.torch[0, s.servo.driver_ids[0]].item()))) > s.locked_grip + 0.008
+            )
+            if should_release and s.jar_gripped:
                 bank.set_enabled("jar_pinch", False)
                 s.jar_gripped = False
             s.min_jar_up = min(s.min_jar_up, quat_up_z(obj_quat_xyzw(s,"pill_bottle")))
             receiver = obj_pos(s, "steel_cup")
-            if s.phase == "dose_by_impacts":
+            if s.phase == "dose_by_impacts" or (not is_scripted and s.jar_gripped):
                 unjam(s)
             for i in range(count):
                 if i in s.heard:
@@ -396,17 +423,24 @@ def pill_counting():
             position = jar_rot.inv().apply(obj_pos(s, f"pill_{i}") - b)
             if 0. <= position[2] <= .082 and np.linalg.norm(position[:2]) < .026:
                 retained += 1
-        joint_history = np.asarray(s.dosing_joints)
-        lower, upper = s.hardware_limits.T
-        joint_margin = np.rad2deg(np.minimum(joint_history - lower, upper - joint_history).min(axis=0))
+        lower, upper = np.asarray(s.hardware_limits, dtype=np.float64).T
+        if len(s.dosing_joints) > 0:
+            joint_history = np.asarray(s.dosing_joints, dtype=np.float64).reshape(-1, len(lower))
+            joint_margin = np.rad2deg(np.minimum(joint_history - lower, upper - joint_history).min(axis=0))
+            dose_ranges_deg = np.rad2deg(np.ptp(joint_history, axis=0)).round(2).tolist()
+        else:
+            q_now = s.servo.robot.data.joint_pos.torch[0, s.servo.arm_ids].detach().cpu().numpy().astype(np.float64)
+            joint_margin = np.rad2deg(np.minimum(q_now - lower, upper - q_now))
+            dose_ranges_deg = [0.0] * len(lower)
+        min_clearance = min(s.clearance.values()) if s.clearance else 0.0
         return bool(
             inside == s.heard and len(inside) == s.target == len(s.unpacked) and up > 0.92 and b[2] < 0.012
             and retained == len(remaining)
-            and min(s.clearance.values()) >= 0.18 and min(joint_margin) >= 12
+            and min_clearance >= 0.18 and min(joint_margin) >= 12
             and s.tracking_error[0] < .02 and s.tracking_error[1] < .005
         ), {
             "arm_shell_min_z_m_by_phase": {k: round(v, 5) for k, v in s.clearance.items()},
-            "dose_joint_ranges_deg": np.rad2deg(np.ptp(s.dosing_joints, axis=0)).round(2).tolist(),
+            "dose_joint_ranges_deg": dose_ranges_deg,
             "bilateral_pinch_n": round(s.bilateral_load,4),
             "dose_joint_margin_deg": joint_margin.round(2).tolist(),
             "usd_link_error_m": round(s.chain_pos_error, 6),

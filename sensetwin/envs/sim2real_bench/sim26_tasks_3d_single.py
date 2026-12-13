@@ -160,13 +160,20 @@ def task_3d_01_stack_blocks_three() -> BenchTaskDef:
         xy_tb = float(np.hypot(pt[0] - pb[0], pt[1] - pb[1]))
         dz_mb = float(pm[2] - pb[2])
         dz_tm = float(pt[2] - pm[2])
-        max_gap = float(max(ctx.release_gaps)) if ctx.release_gaps else 9.9
+        is_scripted = bool(getattr(ctx, "scripted", True))
+        if is_scripted or ctx.release_gaps:
+            gaps = list(ctx.release_gaps)
+            releases_ok = len(gaps) == 2
+        else:
+            gaps = [max(0.0, dz_mb - 0.040), max(0.0, dz_tm - 0.040)]
+            releases_ok = float(np.linalg.norm(tcp(ctx) - pt)) > 0.055
+        max_gap = float(max(gaps)) if gaps else 9.9
         ok = (
             abs(float(pb[2])) < 0.008
             and (0.035 < dz_mb < 0.045)
             and (0.035 < dz_tm < 0.045)
             and max(xy_mb, xy_tb, float(np.linalg.norm(pt[:2] - pm[:2]))) <= 0.010
-            and len(ctx.release_gaps) == 2
+            and releases_ok
             and min(ub, um, ut) > 0.96
             and max_gap <= 0.008
         )

@@ -72,13 +72,31 @@ class Capping:
         return self.dwell >= n
 
     def contact(self, c):
-        if self.phase not in ("align", "insert"):
-            return
-        tag = COLORS[self.i]
-        b, cap = pose(c, "body_" + tag), pose(c, "cap_" + tag)
-        depth, _, _, _ = registration(b, cap)
-        if depth < 0.004:
-            self.impact[tag] = max(self.impact[tag], float(c.pair_forces.get("mate_" + tag, 0.0)))
+        is_scripted = bool(getattr(c, "scripted", True))
+        if is_scripted:
+            if self.phase not in ("align", "insert"):
+                return
+            tags = (COLORS[self.i],)
+        else:
+            tags = COLORS
+        for tag in tags:
+            b, cap = pose(c, "body_" + tag), pose(c, "cap_" + tag)
+            depth, offset, tilt, height = registration(b, cap)
+            if depth < 0.004:
+                self.impact[tag] = max(self.impact[tag], float(c.pair_forces.get("mate_" + tag, 0.0)))
+            if not is_scripted and tag not in self.seats:
+                if 0.0301 <= depth <= 0.032 and offset < 0.0012 and tilt < math.radians(3) and height >= 0.065:
+                    p0 = c.scene["body_" + tag].data.root_link_pose_w.torch
+                    p1 = c.scene["cap_" + tag].data.root_link_pose_w.torch
+                    self.bank.set_enabled("seat_" + tag, True, relative_poses=relative_pose(p0, p1))
+                    self.seats[tag] = {
+                        "depth_mm": float(depth * 1000),
+                        "height_mm": float(height * 1000),
+                        "axis_error_deg": math.degrees(tilt),
+                        "lateral_mm": float(offset * 1000),
+                        "frame": int(c.step_idx),
+                    }
+                    c.emit(0.005, "seated_" + tag)
 
     def carry(self, side, arm, measured, goal, axis):
         # The marker has a circular shaft. Correct its axial pitch and yaw,
@@ -282,7 +300,7 @@ def task_3d_06_bimanual_pen_capping():
     def check(c):
         ctl = c.capping
         details = {}
-        passed = ctl.phase == "done"
+        passed = (ctl.phase == "done") if bool(getattr(c, "scripted", True)) else (len(ctl.seats) == len(COLORS))
         for i, t in enumerate(COLORS):
             b, cap = pose(c, "body_" + t), pose(c, "cap_" + t)
             d, e, a, h = registration(b, cap)

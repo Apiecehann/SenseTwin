@@ -166,19 +166,23 @@ def _controller(c):
         return np.array([*(nominal + align_trim), z])
 
     def post(ctx):
-        if ctx.phase == "above_plug":
+        is_scripted = bool(getattr(ctx, "scripted", True))
+        if ctx.phase == "above_plug" or (not is_scripted and ctx.step_idx < 40):
             ctx.source_table_load = max(ctx.source_table_load, ctx.pair_forces["plug_table"])
         f = ctx.pair_forces["plug_receptacle"]
         ctx.peak_mate = max(ctx.peak_mate, f)
         ctx.peak_pad = max(ctx.peak_pad, *ctx.pad_forces.values())
-        if ctx.butt_seen and not ctx.drop_seen and ctx.phase == "insert":
+        if ctx.butt_seen and not ctx.drop_seen and (ctx.phase == "insert" or not is_scripted):
             ctx.search_loads.append(f)
-        if ctx.phase in ("insert", "release", "withdraw"):
+        if ctx.phase in ("insert", "release", "withdraw") or not is_scripted:
             ctx.min_rim_gap = min(ctx.min_rim_gap, _tool(ctx)[2] - RIM)
-        if DECK - obj_pos(ctx, "plug")[2] < 0.002:
+        cur_depth = DECK - obj_pos(ctx, "plug")[2]
+        if not is_scripted and max(ctx.pad_forces.values(), default=0.0) >= 0.15:
+            ctx.depth_before_release = max(ctx.depth_before_release, float(cur_depth))
+        if cur_depth < 0.002:
             ctx.butt_force = max(ctx.butt_force, ctx.pair_forces["blade_deck"])
-        if (ctx.phase == "withdraw" and _tool(ctx)[2] > RIM + 0.052
-                and max(ctx.pad_forces.values()) < 0.1 and DECK - obj_pos(ctx, "plug")[2] >= 0.015):
+        if ((ctx.phase == "withdraw" or not is_scripted) and _tool(ctx)[2] > RIM + 0.052
+                and max(ctx.pad_forces.values()) < 0.1 and cur_depth >= 0.015):
             ctx.release_frames += 1
         else:
             ctx.release_frames = 0

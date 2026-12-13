@@ -464,6 +464,19 @@ def _install_physics(ctx, bank: WeldBank):
         q = float(robot.joint_pos.torch[0, j])
         lo, hi = robot.joint_pos_limits.torch[0, j].tolist()
         c.min_q7_margin = min(c.min_q7_margin, q - lo, hi - q)
+        if not bool(getattr(c, "scripted", True)):
+            pc = obj_pos(c, "chip_c")
+            z_rest = float(c.ep_spec.params["chip_rest_z_m"])
+            tgt_xy = np.asarray(c.ep_spec.params["target_xy"], dtype=np.float64)
+            if pinch > 0.05 and float(pc[2]) > z_rest + 0.012:
+                c._policy_held = True
+            if getattr(c, "_policy_held", False) and float(np.hypot(pc[0] - tgt_xy[0], pc[1] - tgt_xy[1])) <= TARGET_RADIUS_M:
+                f_sup = float(c.pair_forces.get("target_support", 0.0))
+                if f_sup >= 0.005:
+                    c.touchdown_detected = True
+                    c.touchdown_force_n = max(c.touchdown_force_n, f_sup)
+                if c.release_drop_height_mm is None and (f_sup >= 0.005 or pinch < 0.015):
+                    c.release_drop_height_mm = round(max(0.0, (float(pc[2]) - z_rest) * 1000.0), 2)
 
     def fracture(c, time_s):
         c.peak_housing_plate_n = max(c.peak_housing_plate_n, c.pair_forces["housing_plate"])

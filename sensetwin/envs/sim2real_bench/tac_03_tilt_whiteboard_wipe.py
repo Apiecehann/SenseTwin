@@ -189,12 +189,13 @@ def _monitor(c):
 
     def post(ctx):
         nonlocal last_s
+        is_scripted = bool(getattr(ctx, "scripted", True))
         if ctx.phase not in ctx.phase_eraser_positions:
             ctx.phase_eraser_positions[ctx.phase] = obj_pos(ctx, "eraser").round(5).tolist()
-        if ctx.phase == "above_eraser":
+        if ctx.phase == "above_eraser" or (not is_scripted and ctx.step_idx < 40):
             ctx.initial_table_support_n = max(ctx.initial_table_support_n, ctx.pair_forces["eraser_table"])
         f = ctx.pair_forces["wipe"]
-        ctx.mean_load = float(np.mean(loads["wipe"].samples))
+        ctx.mean_load = float(np.mean(loads["wipe"].samples)) if loads["wipe"].samples else float(f)
         if f > ctx.peak_surface:
             ctx.peak_surface, ctx.peak_surface_phase = f, ctx.phase
         ctx.peak_pad = max(ctx.peak_pad, *ctx.pad_forces.values())
@@ -205,7 +206,7 @@ def _monitor(c):
         s = float((sole - origin) @ tangent)
         ds = s - last_s if last_s is not None else 0
         last_s = s
-        if ctx.phase == "wipe":
+        if ctx.phase == "wipe" or (not is_scripted and f >= 1.5 and 0.00005 < ds < 0.004):
             if ctx.stroke_start_s is None:
                 ctx.stroke_start_s = s - ds
             ctx.stroke_distance = s - ctx.stroke_start_s
@@ -221,7 +222,7 @@ def _monitor(c):
             endpoints = origin + x * tangent + np.array([-0.031*across, 0.031*across]) - sole
             covers = (max(abs(endpoints @ ex)) < 0.023 and max(abs(endpoints @ ey)) < 0.054
                       and max(abs(endpoints @ ez)) <= 0.0012)
-            sliding = 0.00005 < ds < 0.004 and ctx.phase == "wipe"
+            sliding = 0.00005 < ds < 0.004 and (ctx.phase == "wipe" or not is_scripted)
             zone_samples = loads[f"zone_{i}"].samples
             sustained = (2.2 <= np.mean(zone_samples) and load <= 11.0
                          and ctx.mean_load >= 2.5 and f <= 10.5)
@@ -413,10 +414,10 @@ def _check(c):
         sustained_frames=c.zone_max_runs, sustained_physics_steps=c.zone_max_physics_runs,
         peak_surface_n=c.peak_surface, peak_surface_phase=c.peak_surface_phase, peak_jaw_n=c.peak_pad, ink_depth_mm=ink_depth,
         measured_stroke_mm=1000*c.stroke_distance,
-        min_tool_above_surface_mm=1000*c.housing_height_min,
-        stroke_force_range_n=[float(f.min()), float(f.max())],
-        stroke_force_median_n=float(np.median(f)),
-        stroke_in_band_fraction=float(np.mean(in_band)), **c.ep_spec.params)
+        min_tool_above_surface_mm=1000*c.housing_height_min if math.isfinite(c.housing_height_min) else None,
+        stroke_force_range_n=[float(f.min()), float(f.max())] if f.size else [0.0, 0.0],
+        stroke_force_median_n=float(np.median(f)) if f.size else 0.0,
+        stroke_in_band_fraction=float(np.mean(in_band)) if f.size else 0.0, **c.ep_spec.params)
 
 
 def task_tac_03_tilt_whiteboard_wipe() -> BenchTaskDef:

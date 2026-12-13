@@ -136,9 +136,10 @@ def factory(c):
     o.debug = lambda c: {"hinge_deg": round(np.rad2deg(angle()), 2)}
 
     def watch(c):
-        if c.phase.startswith("pull") or c.phase in ("pinch_bar", "ungrip", "clear_handle"):
+        is_scripted = bool(getattr(c, "scripted", True))
+        if c.phase.startswith("pull") or c.phase in ("pinch_bar", "ungrip", "clear_handle") or not is_scripted:
             o.hits["pull_cam_door"] += int(o.touching("wrist_cam", "door") or o.touching("wrist_cam", "roof"))
-        if c.phase.startswith("pull") or c.phase == "pinch_bar":
+        if c.phase.startswith("pull") or c.phase == "pinch_bar" or not is_scripted:
             if all(o.touching(k, "bar") for k in ("left", "right")):
                 o.hits["bilateral_bar"] += 1
                 c.peak_angle = max(c.peak_angle, np.rad2deg(angle()))
@@ -153,22 +154,23 @@ def factory(c):
             "release_cube",
             "withdraw",
             "clear",
-        ):
-            strikes = [(i, j) for i in ("robot", "wrist_cam", "block") for j in ("door", "roof", "left_wall", "right_wall", "back_wall") if o.touching(i, j)]
-            o.hits["routing_collisions"] += int(bool(strikes))
-            for i, j in strikes:
-                o.hits[i + "_" + j] += 1
-                if o.hits[i + "_" + j] == 1:
-                    pair = next(
-                        (a, b)
-                        for a, b in o.pairs
-                        if (a in o.groups[i] and b in o.groups[j])
-                        or (b in o.groups[i] and a in o.groups[j])
-                    )
-                    print("First routing contact", c.phase, [o.names[k] for k in pair], flush=True)
+        ) or (not is_scripted and not all(o.touching(k, "bar") for k in ("left", "right"))):
+            if is_scripted or all(o.touching(k, "block") for k in ("left", "right")) or c.peak_angle >= 30.0:
+                strikes = [(i, j) for i in ("robot", "wrist_cam", "block") for j in ("door", "roof", "left_wall", "right_wall", "back_wall") if o.touching(i, j)]
+                o.hits["routing_collisions"] += int(bool(strikes))
+                for i, j in strikes:
+                    o.hits[i + "_" + j] += 1
+                    if o.hits[i + "_" + j] == 1:
+                        pair = next(
+                            (a, b)
+                            for a, b in o.pairs
+                            if (a in o.groups[i] and b in o.groups[j])
+                            or (b in o.groups[i] and a in o.groups[j])
+                        )
+                        print("First routing contact", c.phase, [o.names[k] for k in pair], flush=True)
             if all(o.touching(k, "block") for k in ("left", "right")):
                 o.hits["bilateral_cube"] += 1
-        if c.phase == "clear":
+        if c.phase == "clear" or not is_scripted:
             c.clear_frames = (
                 c.clear_frames + 1
                 if o.touching("block", "floor") and not o.touching("block", "robot")

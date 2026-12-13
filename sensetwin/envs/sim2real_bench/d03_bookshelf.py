@@ -159,11 +159,9 @@ def factory(c):
     c.stable = 0
 
     def watch(c):
-        if all(o.touching(k, "target") for k in ("left", "right")) and c.phase in (
-            "pinch",
-            "lift",
-            "align",
-            "insert",
+        is_scripted = bool(getattr(c, "scripted", True))
+        if all(o.touching(k, "target") for k in ("left", "right")) and (
+            c.phase in ("pinch", "lift", "align", "insert") or not is_scripted
         ):
             o.hits["bilateral_book"] += 1
         if c.phase in (
@@ -175,12 +173,12 @@ def factory(c):
             "behind_spine",
             "push_spine",
             "back_out",
-        ):
+        ) or not is_scripted:
             o.hits["roof_contacts"] += int(o.touching("roof", "target") or o.touching("roof", "robot"))
             o.hits["shelf_robot_contacts"] += int(o.touching("shelf_any", "robot"))
             o.hits["wrist_cam_contacts"] += int(o.touching("shelf_any", "wrist_cam"))
             o.hits["neighbor_contacts"] += int(o.touching("target", "fixed"))
-        if c.phase == "clear":
+        if c.phase == "clear" or not is_scripted:
             c.stable = (
                 c.stable + 1
                 if o.touching("target", "support") and not o.touching("target", "robot")

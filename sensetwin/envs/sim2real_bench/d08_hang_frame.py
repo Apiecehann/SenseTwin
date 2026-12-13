@@ -329,10 +329,18 @@ def task_3d_08_bimanual_hang_frame() -> BenchTaskDef:
         ctx.rel_tcp_r = None
 
         def on_post(c):
-            if c.released_step is not None:
-                fp = obj_pos(c, "frame")
-                if float(fp[2]) > board_origin[2] + 0.060:
+            fp = obj_pos(c, "frame")
+            if bool(getattr(c, "scripted", True)):
+                if c.released_step is not None and float(fp[2]) > board_origin[2] + 0.060:
                     c.hang_settled_steps += 1
+            else:
+                lt = tcp(c.servo.left)
+                rt = tcp(c.servo.right)
+                hands_clear = (np.linalg.norm(lt - fp) > 0.095) and (np.linalg.norm(rt - fp) > 0.095)
+                if hands_clear and float(fp[2]) > board_origin[2] + 0.060:
+                    c.hang_settled_steps += 1
+                else:
+                    c.hang_settled_steps = 0
 
         ctx.on_post_physics = on_post
 

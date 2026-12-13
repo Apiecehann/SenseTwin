@@ -268,22 +268,23 @@ def spatula_scrape() -> BenchTaskDef:
                 tip = sp_p + quat_rotate_vec(sp_q, (BLADE_TIP_X, 0., BLADE_Z_OFFSET))
                 print(f"[A04] {c.step_idx} {c.phase} local={np.round(on_blade*1000,1)} patty={np.round(patty*1000,1)} tip={np.round(tip*1000,1)} F={f_plate:.2f}", flush=True)
             last_phase = c.phase
-            if c.phase in ("set_on_target", "withdraw_blade") and not c.landing_heard and c.pair_forces.get("patty_target", 0.0) > 0.06:
+            is_scripted = bool(getattr(c, "scripted", True))
+            if (c.phase in ("set_on_target", "withdraw_blade") or not is_scripted) and not c.landing_heard and c.pair_forces.get("patty_target", 0.0) > 0.06:
                 c.emit(0.016, "patty_landed_on_stoneware")
                 c.landing_heard = True
-            if c.phase in ("acoustic_touchdown", "scoop_slide_under"):
+            if c.phase in ("acoustic_touchdown", "scoop_slide_under") or not is_scripted:
                 c.peak_scrape_force_n = max(c.peak_scrape_force_n, f_plate)
                 if os.environ.get("A04_TRACE") == "1" and f_plate > 0.05:
                     pp_t = obj_pos(c, "patty")
                     print(f"[BEG TR n={len(c.scrape_forces):02d} {c.phase[:6]} ty={cur_ty:.4f} tz={cur_tz:.4f} hz={(c.latched_handle_z or 0):.4f} fp={f_plate:.2f} p=({pp_t[0]:.3f},{pp_t[1]:.3f},{pp_t[2]:.4f})]", flush=True)
 
-            if c.phase in ("acoustic_touchdown", "scoop_slide_under") and c.latched_handle_z is None and f_plate >= 0.15 and cur_tz <= 0.105:
+            if (c.phase in ("acoustic_touchdown", "scoop_slide_under") or not is_scripted) and c.latched_handle_z is None and f_plate >= 0.15 and cur_tz <= 0.105:
                 c.latch_z0 = cur_tz
                 c.glide_y = cur_ty
                 c.latched_handle_z = cur_tz - 0.00072
                 c.emit(0.010, "blade_grazing_onset")
 
-            if c.phase in ("acoustic_touchdown", "scoop_slide_under") and f_plate > 0.06:
+            if (c.phase in ("acoustic_touchdown", "scoop_slide_under") or not is_scripted) and f_plate > 0.06:
                 c.scrape_contact_steps += 1
                 c.scrape_forces.append(f_plate)
                 c.custom_activity = float(np.clip(0.55 + 0.12 * f_plate, 0.55, 0.96))

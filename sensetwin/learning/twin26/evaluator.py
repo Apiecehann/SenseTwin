@@ -143,7 +143,11 @@ def extract_episode_causal_stratum(
     ep_params: Mapping[str, Any] | None = None,
     object_poses: np.ndarray | None = None,
 ) -> str:
-    """Determines the task-specific physical causal condition stratum for `swap_same` vs `swap_mismatch` pairing."""
+    """Determines the task-specific physical causal condition stratum for `swap_same` vs `swap_mismatch` pairing.
+
+    Continuous physical stop/torque parameters (such as O01 `hidden_washer_m` in `[2, 5] mm` or T08 `breakaway_nm`)
+    are binned into predefined physical regime bands so 50-seed suites have balanced multi-seed strata with zero singletons.
+    """
     params = dict(ep_params or {})
     if "initial_cents" in params:
         return "pitch_sharp" if float(params["initial_cents"]) >= 0.0 else "pitch_flat"
@@ -152,11 +156,29 @@ def extract_episode_causal_stratum(
     if "pre_fill_drops" in params:
         return f"pre_fill_{int(params['pre_fill_drops'])}"
     if "hidden_pad_m" in params:
-        return f"hidden_pad_{round(float(params['hidden_pad_m']) * 1000.0, 2)}mm"
+        # Discrete {0, 4, 8, 12} mm pad heights in A04; bin to nearest 2 mm band if continuous
+        pad_mm = float(params["hidden_pad_m"]) * 1000.0
+        band_mm = int(round(pad_mm / 4.0) * 4)
+        return f"hidden_pad_{band_mm}.0mm"
     if "hidden_washer_m" in params:
-        return f"washer_{round(float(params['hidden_washer_m']) * 1000.0, 2)}mm"
+        # O01 samples hidden_washer_m ~ Uniform(2.0 mm, 5.0 mm): predefined 1 mm physical thickness bands
+        w_mm = float(params["hidden_washer_m"]) * 1000.0
+        if w_mm < 3.0:
+            return "washer_thin_2to3mm"
+        if w_mm < 4.0:
+            return "washer_mid_3to4mm"
+        return "washer_thick_4to5mm"
     if "contents" in params:
         return "contents_" + "_".join(str(x) for x in params["contents"])
+    if "size_profile" in params:
+        return f"profile_{params['size_profile']}"
+    if "breakaway_nm" in params:
+        return "breakaway_hi" if float(params["breakaway_nm"]) >= 0.102 else "breakaway_lo"
+    if "peg_len_m" in params:
+        peg_mm = round(float(params["peg_len_m"]) * 1000.0, 1)
+        return f"peg_{peg_mm}mm"
+    if "reader_yaw_deg" in params:
+        return "reader_yaw_pos" if float(params["reader_yaw_deg"]) >= 0.0 else "reader_yaw_neg"
     if "cracked_bowl_idx" in params:
         return f"cracked_{int(params['cracked_bowl_idx'])}"
     if "velcro_idx" in params:
@@ -179,7 +201,8 @@ def extract_episode_causal_stratum(
         if disc_key in params:
             val = params[disc_key]
             if isinstance(val, float):
-                return f"{disc_key}_hi" if val >= 30.0 else f"{disc_key}_lo"
+                thresh = 1.70 if disc_key == "f_crush_n" else 30.0
+                return f"{disc_key}_hi" if val >= thresh else f"{disc_key}_lo"
             return f"{disc_key}_{val}"
     for cont_key in (
         "target_fill",
@@ -188,17 +211,57 @@ def extract_episode_causal_stratum(
         "insert_offset_mm",
         "stand_azimuth_deg",
         "socket_thread_yaw",
-        "peg_len_m",
     ):
         if cont_key in params:
             val = params[cont_key]
             lead = float(val[0]) if isinstance(val, (list, tuple)) else float(val)
             return f"{cont_key}_pos" if lead >= 0.0 else f"{cont_key}_neg"
-    if int(variant_id) != 0:
+    if "jack_h_mm" in params or int(variant_id) != 0:
         return f"variant_{int(variant_id)}"
+    if task_id == "3d_05_tulip_vase" and object_poses is not None and object_poses.size >= 1:
+        return "rose_x_far" if float(object_poses[0]) >= 0.445 else "rose_x_near"
+    if object_poses is not None and object_poses.size >= 7:
+        qx, qy, qz, qw = (
+            float(object_poses[3]),
+            float(object_poses[4]),
+            float(object_poses[5]),
+            float(object_poses[6]),
+        )
+        qnorm = qx * qx + qy * qy + qz * qz + qw * qw
+        if qnorm > 0.5:
+            yaw = math.atan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz))
+            if abs(yaw) > 1e-6:
+                return f"v{int(variant_id)}_yaw_pos" if yaw >= 0.0 else f"v{int(variant_id)}_yaw_neg"
     if object_poses is not None and object_poses.size >= 2 and abs(float(object_poses[1])) > 1e-6:
         return f"v{int(variant_id)}_y_pos" if float(object_poses[1]) >= 0.0 else f"v{int(variant_id)}_y_neg"
     return f"variant_{int(variant_id)}"
+
+
+def validate_donor_strata_coverage(
+    strata_by_seed: Mapping[int, str],
+    interventions: Sequence[str],
+) -> dict[str, int]:
+    """Validates upfront before donor dispatch that `swap_same` has zero singletons and `swap_mismatch` has >=2 strata."""
+    counts: dict[str, int] = {}
+    for st in strata_by_seed.values():
+        counts[str(st)] = counts.get(str(st), 0) + 1
+    if "swap_same" in interventions:
+        singletons = [
+            f"seed={s} ({st})"
+            for s, st in strata_by_seed.items()
+            if counts.get(str(st), 0) < 2
+        ]
+        if singletons:
+            raise ValueError(
+                f"Causal intervention 'swap_same' blocked before dispatch: singleton causal_stratum episodes "
+                f"lack a distinct-seed same-condition donor: {singletons[:8]} (strata_counts={counts})"
+            )
+    if "swap_mismatch" in interventions and len(counts) < 2:
+        raise ValueError(
+            f"Causal intervention 'swap_mismatch' blocked before dispatch: requires >=2 distinct causal_stratum "
+            f"groups across evaluated seeds, got strata_counts={counts}"
+        )
+    return counts
 
 
 @dataclass(frozen=True, slots=True)
@@ -1362,6 +1425,12 @@ class Twin26ClosedLoopEvaluator:
                 all_trials.append(clean_trial)
                 if is_matched:
                     matched_trials.append(clean_trial)
+
+            if intv == "clean" and any(x in ordered_interventions for x in ("swap_same", "swap_mismatch")):
+                validate_donor_strata_coverage(
+                    {int(h["seed"]): str(h["causal_stratum"]) for h in clean_histories},
+                    ordered_interventions,
+                )
 
             if intv not in interventions:
                 continue

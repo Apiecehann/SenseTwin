@@ -447,8 +447,9 @@ def _controller(c):
 
     def post(ctx):
         nonlocal held, contact_z, entry_z, previous_yaw, drop_yaw, contact_force, unloaded
+        is_scripted = bool(getattr(ctx, "scripted", True))
         p = obj_pos(ctx,"bulb")
-        if ctx.phase == "transfer":
+        if ctx.phase == "transfer" or (not is_scripted and p[2] > 0.045):
             # The origin is the solder contact. Include the tilted outer tip edge.
             up_z = float(np.clip(quat_up_z(obj_quat_xyzw(ctx, "bulb")), -1., 1.))
             tip_z = p[2] - 0.008 * math.sqrt(1. - up_z**2)
@@ -466,8 +467,8 @@ def _controller(c):
             ctx.damage_reason="socket overload"
         if min(fl,fr)>=0.8:
             held=True
-        if held and ctx.phase in ("lift","transfer","insert") and not ctx.seated:
-            supported_regrasp = (ctx.search_stage=="regrasp" and p[2]<=PERCH+0.0018
+        if held and (ctx.phase in ("lift","transfer","insert") or (not is_scripted and p[2] > 0.035)) and not ctx.seated:
+            supported_regrasp = ((ctx.search_stage=="regrasp" or not is_scripted) and p[2]<=PERCH+0.0018
                                  and np.linalg.norm(p[:2]-dst[:2])<0.004)
             if not supported_regrasp:
                 ctx.min_held_pinch = min(ctx.min_held_pinch,fl,fr)
@@ -479,7 +480,7 @@ def _controller(c):
             ctx.damage_event=dict(reason=ctx.damage_reason, step=ctx.step_idx, phase=ctx.phase,
                                   left_n=fl,right_n=fr,socket_n=load)
         qyaw = quat_yaw(obj_quat_xyzw(ctx,"bulb"))
-        if ctx.phase=="insert":
+        if ctx.phase=="insert" or not is_scripted:
             gate_load = ctx.pair_forces["gate_load"]
             if contact_z is None and gate_load>0.8 and abs(p[2]-PERCH)<0.002:
                 contact_z=p[2]
@@ -504,7 +505,7 @@ def _controller(c):
                         ctx.entry_kind="indexed"
                         ctx.drop_depth=contact_z-p[2]
                         drop_yaw=qyaw
-                if gate_load and ctx.search_stage=="search":
+                if gate_load and (ctx.search_stage=="search" or not is_scripted):
                     ctx.preload=gate_load if not ctx.preload else 0.95*ctx.preload+0.05*gate_load
             if ctx.thread_dropped and previous_yaw is not None:
                 ctx.clockwise -= math.remainder(qyaw-previous_yaw,2*math.pi)
@@ -514,7 +515,7 @@ def _controller(c):
                     ctx.seat_load=ctx.pair_forces["stop_load"]
                 ctx.seated=True
         previous_yaw=qyaw
-        if (ctx.phase=="withdraw" and max(fl,fr)<0.1 and ctx.pair_forces["stop_load"]>0.08
+        if ((ctx.phase=="withdraw" or not is_scripted) and max(fl,fr)<0.1 and ctx.pair_forces["stop_load"]>0.08
                 and np.linalg.norm(_tool(ctx)-p)>0.09):
             ctx.released_frames+=1
             withdraw = np.array([*dst[:2], z+0.045])-axis()*0.035

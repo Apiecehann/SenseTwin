@@ -521,11 +521,22 @@ def task_omni_02_board_slot_insertion() -> BenchTaskDef:
                     c.emit(0.038, "ddr4_dual_wing_latch_click")
 
             # Once dual wing latches physically snap into the side notches, hold the locked RAM seated in the sloped slot!
-            if c.latch_clicked and c.phase in ("release_on_click", "retract_clear"):
+            is_scripted = bool(getattr(c, "scripted", True))
+            if c.latch_clicked and (c.phase in ("release_on_click", "retract_clear") or not is_scripted):
                 seated_p = deck_w + 0.0318 * n_w
                 set_kinematic_pose(c, "ram", seated_p, q_deck)
                 if c.release_time_s is None:
-                    c.release_time_s = c.time_s
+                    if is_scripted:
+                        c.release_time_s = c.time_s
+                    else:
+                        from sensetwin.robots.robotiq import width_for_angle
+
+                        cur_tcp = c.servo.tool_pos()[0].detach().cpu().numpy()
+                        tcp_h = float(np.dot(cur_tcp - deck_w, n_w))
+                        meas_ang = float(c.servo.robot.data.joint_pos.torch[0, c.servo.driver_ids[0]].item())
+                        meas_w = float(width_for_angle(meas_ang))
+                        if meas_w >= 0.022 or tcp_h >= 0.062:
+                            c.release_time_s = c.time_s
 
         ctx.on_post_physics = on_post
 

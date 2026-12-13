@@ -59,21 +59,24 @@ def factory(c):
         return torch.as_tensor(rot.as_matrix(), device=c.device, dtype=torch.float32)
 
     def watch(c):
+        is_scripted = bool(getattr(c, "scripted", True))
         p, r = pose(c, "mug")
         if not o.touching("mug", "table") and p[2] > 0.06:
             c.peak_flip = max(c.peak_flip, np.rad2deg(np.arccos(np.clip(r.as_matrix()[2, 2], -1, 1))))
-        if c.phase in ("lift", "align"):
+        if c.phase in ("lift", "align") or (not is_scripted and o.touching("mug", "robot") and thread_depth(c) < 0.002):
             o.hits["turn_peg_contacts"] += int(o.touching("mug", "neighbors") or o.touching("mug", "peg"))
-        if c.phase in ("pinch", "lift", "align", "thread") and all(
+        if (c.phase in ("pinch", "lift", "align", "thread") or not is_scripted) and all(
             o.touching(k, "wall") for k in ("left", "right")
         ):
             o.hits["bilateral_rim"] += 1
-        if c.phase in ("align", "thread", "seat", "withdraw", "clear"):
+        if not is_scripted and o.touching("mug", "robot"):
+            c.pre_release_depth = max(c.pre_release_depth, float(thread_depth(c)))
+        if c.phase in ("align", "thread", "seat", "withdraw", "clear") or not is_scripted:
             for k in ("robot", "wall", "ear"):
                 for l in ("peg", "post", "foot", "neighbors"):
                     if o.touching(k, l):
                         o.hits[k + "_" + l] += 1
-        if c.phase == "clear":
+        if c.phase == "clear" or not is_scripted:
             other_support = any(
                 o.touching("mug", k) for k in ("robot", "table", "post", "foot", "neighbors")
             ) or o.touching("wall", "peg")

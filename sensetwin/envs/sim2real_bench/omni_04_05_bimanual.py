@@ -256,36 +256,81 @@ def task_omni_04_bimanual_stapler() -> BenchTaskDef:
         def on_post(c):
             lt = tcp(c.servo.left)
             rt = tcp(c.servo.right)
-            if c.phase == "grasp_card":
-                c.card_carried = True
-            if c.card_carried and not c.card_placed:
-                q_use = q_deck if c.phase in ("align_throat_3d", "feed_to_backstop", "press_stapler_clinch", "release_stapler_head", "withdraw_stapled_card") else (0.0, 0.0, 0.0, 1.0)
-                c.card_pose_q = q_use
-                c.card_pose_p = lt - quat_rotate_vec(np.asarray(q_use), grip_local)
+            is_scripted = bool(getattr(c, "scripted", True))
+            if is_scripted:
+                if c.phase == "grasp_card":
+                    c.card_carried = True
+                if c.card_carried and not c.card_placed:
+                    q_use = q_deck if c.phase in ("align_throat_3d", "feed_to_backstop", "press_stapler_clinch", "release_stapler_head", "withdraw_stapled_card") else (0.0, 0.0, 0.0, 1.0)
+                    c.card_pose_q = q_use
+                    c.card_pose_p = lt - quat_rotate_vec(np.asarray(q_use), grip_local)
 
-            if c.phase in ("feed_to_backstop", "press_stapler_clinch"):
-                rel_c = float(np.dot(c.card_pose_p - deck_w, y_w))
-                if rel_c <= 0.095 and not c.backstop_seated:
-                    c.backstop_seated = True
-                    c.emit(0.008, "card_seated_on_throat_backstop")
+                if c.phase in ("feed_to_backstop", "press_stapler_clinch"):
+                    rel_c = float(np.dot(c.card_pose_p - deck_w, y_w))
+                    if rel_c <= 0.095 and not c.backstop_seated:
+                        c.backstop_seated = True
+                        c.emit(0.008, "card_seated_on_throat_backstop")
 
-            if c.phase == "press_stapler_clinch":
+                if c.phase == "press_stapler_clinch":
+                    hz_r = float(np.dot(rt - deck_w, n_w))
+                    prog = float(np.clip((0.088 - hz_r) / 0.022, 0.0, 1.0))
+                    c.head_rad = HEAD_OPEN_RAD * (1.0 - prog)
+                    if prog >= 0.78 and c.backstop_seated and not c.staple_clinched:
+                        c.staple_clinched = True
+                        c.head_rad = math.radians(1.0)
+                        c.emit(0.042, "deli_stapler_metal_pierce_clinch")
+                elif c.phase in ("release_stapler_head", "withdraw_stapled_card", "place_finished_tray", "release_tray", "retract_both"):
+                    c.head_rad = min(HEAD_OPEN_RAD, c.head_rad + 0.045)
+                    if c.head_rad >= HEAD_OPEN_RAD * 0.85:
+                        c.head_rebounded = True
+
+                if c.phase == "release_tray":
+                    c.card_placed = True
+                    c.card_pose_p = np.array([def_tray[0], def_tray[1], 0.0085], dtype=np.float64)
+                    c.card_pose_q = (0.0, 0.0, 0.0, 1.0)
+            else:
+                lg_w = float(c.servo.left.robot.data.joint_pos.torch[0, c.servo.left.finger_ids[0]].item())
+                pick_anchor = c.card_pose_p + quat_rotate_vec(np.asarray(c.card_pose_q), grip_local)
+                if not c.card_carried and not c.card_placed and lg_w < 0.016 and float(np.linalg.norm(lt - pick_anchor)) < 0.036:
+                    c.card_carried = True
+                if c.card_carried and not c.card_placed:
+                    q_use = q_deck if float(np.linalg.norm(lt - deck_w)) < 0.22 else (0.0, 0.0, 0.0, 1.0)
+                    c.card_pose_q = q_use
+                    c.card_pose_p = lt - quat_rotate_vec(np.asarray(q_use), grip_local)
+                    lx_c = float(np.dot(c.card_pose_p - deck_w, x_w))
+                    ly_c = float(np.dot(c.card_pose_p - deck_w, y_w))
+                    lz_c = float(np.dot(c.card_pose_p - deck_w, n_w))
+                    if abs(lx_c) < 0.032 and 0.012 <= lz_c <= 0.055 and ly_c <= 0.095 and not c.backstop_seated:
+                        c.backstop_seated = True
+                        c.emit(0.008, "card_seated_on_throat_backstop")
+
+                rx_d = float(np.dot(rt - deck_w, x_w))
+                ry_d = float(np.dot(rt - deck_w, y_w))
                 hz_r = float(np.dot(rt - deck_w, n_w))
-                prog = float(np.clip((0.088 - hz_r) / 0.022, 0.0, 1.0))
-                c.head_rad = HEAD_OPEN_RAD * (1.0 - prog)
-                if prog >= 0.78 and c.backstop_seated and not c.staple_clinched:
-                    c.staple_clinched = True
-                    c.head_rad = math.radians(1.0)
-                    c.emit(0.042, "deli_stapler_metal_pierce_clinch")
-            elif c.phase in ("release_stapler_head", "withdraw_stapled_card", "place_finished_tray", "release_tray", "retract_both"):
-                c.head_rad = min(HEAD_OPEN_RAD, c.head_rad + 0.045)
-                if c.head_rad >= HEAD_OPEN_RAD * 0.85:
-                    c.head_rebounded = True
+                if abs(rx_d) < 0.038 and -0.040 <= ry_d <= 0.050 and hz_r < 0.088:
+                    prog = float(np.clip((0.088 - hz_r) / 0.022, 0.0, 1.0))
+                    c.head_rad = HEAD_OPEN_RAD * (1.0 - prog)
+                    if prog >= 0.78 and c.backstop_seated and not c.staple_clinched:
+                        c.staple_clinched = True
+                        c.head_rad = math.radians(1.0)
+                        c.emit(0.042, "deli_stapler_metal_pierce_clinch")
+                elif c.staple_clinched and hz_r >= 0.092:
+                    c.head_rad = min(HEAD_OPEN_RAD, c.head_rad + 0.045)
+                    if c.head_rad >= HEAD_OPEN_RAD * 0.85:
+                        c.head_rebounded = True
 
-            if c.phase == "release_tray":
-                c.card_placed = True
-                c.card_pose_p = np.array([def_tray[0], def_tray[1], 0.0085], dtype=np.float64)
-                c.card_pose_q = (0.0, 0.0, 0.0, 1.0)
+                if (
+                    c.card_carried
+                    and c.staple_clinched
+                    and c.head_rebounded
+                    and math.hypot(float(c.card_pose_p[0]) - def_tray[0], float(c.card_pose_p[1]) - def_tray[1]) < 0.045
+                    and float(c.card_pose_p[2]) < 0.040
+                    and lg_w >= 0.018
+                ):
+                    c.card_placed = True
+                    c.card_carried = False
+                    c.card_pose_p = np.array([def_tray[0], def_tray[1], 0.0085], dtype=np.float64)
+                    c.card_pose_q = (0.0, 0.0, 0.0, 1.0)
 
             _sync_props(c)
 
@@ -553,51 +598,96 @@ def task_omni_05_bimanual_slot_battery() -> BenchTaskDef:
         def on_post(c):
             lt = tcp(c.servo.left)
             rt = tcp(c.servo.right)
-            if c.phase == "brace_and_grasp":
-                c.carrying_cell = True
-                if np.linalg.norm(lt - (deck_w + 0.088 * y_w + 0.030 * n_w)) < 0.030:
-                    c.left_braced = True
+            is_scripted = bool(getattr(c, "scripted", True))
+            if is_scripted:
+                if c.phase == "brace_and_grasp":
+                    c.carrying_cell = True
+                    if np.linalg.norm(lt - (deck_w + 0.088 * y_w + 0.030 * n_w)) < 0.030:
+                        c.left_braced = True
 
-            if c.carrying_cell and not c.cell_seated:
-                if c.phase == "angle_neg_to_spring":
-                    c.cell_q = quat_mul_xyzw(q_deck, euler_quat(rx=math.radians(-12.0)))
-                elif c.phase in ("compress_helical_spring", "seat_pos_terminal"):
-                    c.cell_q = q_deck
+                if c.carrying_cell and not c.cell_seated:
+                    if c.phase == "angle_neg_to_spring":
+                        c.cell_q = quat_mul_xyzw(q_deck, euler_quat(rx=math.radians(-12.0)))
+                    elif c.phase in ("compress_helical_spring", "seat_pos_terminal"):
+                        c.cell_q = q_deck
+                    else:
+                        c.cell_q = (0.0, 0.0, 0.0, 1.0)
+                    c.cell_p = rt - 0.004 * n_w
+
+                if c.phase in ("compress_helical_spring", "seat_pos_terminal"):
+                    ly_r = float(np.dot(rt - deck_w, y_w))
+                    comp = float(np.clip(ly_r - (-0.024), 0.0, 0.0055))
+                    if comp > c.spring_comp_m:
+                        c.spring_comp_m = comp
+                    if c.spring_comp_m >= 0.0025 and not c.spring_compressed:
+                        c.spring_compressed = True
+                        c.emit(0.010, "helical_spring_compressed")
+
+                if c.phase == "seat_pos_terminal":
+                    lz_r = float(np.dot(rt - deck_w, n_w))
+                    if lz_r <= 0.048 and c.spring_compressed and not c.cell_seated:
+                        c.cell_seated = True
+                        c.carrying_cell = False
+                        c.spring_comp_m = 0.0020
+                        c.cell_p = deck_w + (-0.0225) * y_w + 0.0268 * n_w
+                        c.cell_q = q_deck
+                        c.emit(0.024, "battery_pos_clip_seated")
+
+                if c.phase == "press_test_button" and c.cell_seated:
+                    lz_r = float(np.dot(rt - deck_w, n_w))
+                    c.btn_dep_m = float(np.clip(0.048 - lz_r, 0.0, 0.0032))
+                    if c.btn_dep_m >= 0.0012:
+                        c.custom_activity = 0.90
+                        c.custom_speed = 0.22
+                        c.fill_fraction = 0.92
+                        if not c.buzzer_heard:
+                            c.buzzer_heard = True
+                            c.emit(0.034, "test_button_2p4khz_power_beep")
                 else:
-                    c.cell_q = (0.0, 0.0, 0.0, 1.0)
-                c.cell_p = rt - 0.004 * n_w
-
-            if c.phase in ("compress_helical_spring", "seat_pos_terminal"):
-                ly_r = float(np.dot(rt - deck_w, y_w))
-                comp = float(np.clip(ly_r - (-0.024), 0.0, 0.0055))
-                if comp > c.spring_comp_m:
-                    c.spring_comp_m = comp
-                if c.spring_comp_m >= 0.0025 and not c.spring_compressed:
-                    c.spring_compressed = True
-                    c.emit(0.010, "helical_spring_compressed")
-
-            if c.phase == "seat_pos_terminal":
-                lz_r = float(np.dot(rt - deck_w, n_w))
-                if lz_r <= 0.048 and c.spring_compressed and not c.cell_seated:
-                    c.cell_seated = True
-                    c.carrying_cell = False
-                    c.spring_comp_m = 0.0020
-                    c.cell_p = deck_w + (-0.0225) * y_w + 0.0268 * n_w
-                    c.cell_q = q_deck
-                    c.emit(0.024, "battery_pos_clip_seated")
-
-            if c.phase == "press_test_button" and c.cell_seated:
-                lz_r = float(np.dot(rt - deck_w, n_w))
-                c.btn_dep_m = float(np.clip(0.048 - lz_r, 0.0, 0.0032))
-                if c.btn_dep_m >= 0.0012:
-                    c.custom_activity = 0.90
-                    c.custom_speed = 0.22
-                    c.fill_fraction = 0.92
-                    if not c.buzzer_heard:
-                        c.buzzer_heard = True
-                        c.emit(0.034, "test_button_2p4khz_power_beep")
+                    c.btn_dep_m = max(0.0, c.btn_dep_m - 0.0008)
             else:
-                c.btn_dep_m = max(0.0, c.btn_dep_m - 0.0008)
+                lg_w = float(c.servo.left.robot.data.joint_pos.torch[0, c.servo.left.finger_ids[0]].item())
+                rg_w = float(c.servo.right.robot.data.joint_pos.torch[0, c.servo.right.finger_ids[0]].item())
+                ear_w = deck_w + 0.088 * y_w + 0.030 * n_w
+                if lg_w < 0.016 and float(np.linalg.norm(lt - ear_w)) < 0.034:
+                    c.left_braced = True
+                if not c.carrying_cell and not c.cell_seated and rg_w < 0.016 and float(np.linalg.norm(rt - (c.cell_p + 0.004 * n_w))) < 0.034:
+                    c.carrying_cell = True
+                if c.carrying_cell and not c.cell_seated:
+                    c.cell_q = q_deck if float(np.linalg.norm(rt - deck_w)) < 0.16 else (0.0, 0.0, 0.0, 1.0)
+                    c.cell_p = rt - 0.004 * n_w
+                    lx_r = float(np.dot(rt - deck_w, x_w))
+                    ly_r = float(np.dot(rt - deck_w, y_w))
+                    lz_r = float(np.dot(rt - deck_w, n_w))
+                    if abs(lx_r) < 0.028 and -0.036 <= ly_r <= 0.016 and lz_r <= 0.062:
+                        comp = float(np.clip(ly_r - (-0.024), 0.0, 0.0055))
+                        if comp > c.spring_comp_m:
+                            c.spring_comp_m = comp
+                        if c.spring_comp_m >= 0.0025 and not c.spring_compressed:
+                            c.spring_compressed = True
+                            c.emit(0.010, "helical_spring_compressed")
+                        if lz_r <= 0.048 and c.spring_compressed and -0.034 <= ly_r <= -0.012:
+                            c.cell_seated = True
+                            c.carrying_cell = False
+                            c.spring_comp_m = 0.0020
+                            c.cell_p = deck_w + (-0.0225) * y_w + 0.0268 * n_w
+                            c.cell_q = q_deck
+                            c.emit(0.024, "battery_pos_clip_seated")
+
+                rx_b = float(np.dot(rt - deck_w, x_w))
+                ry_b = float(np.dot(rt - deck_w, y_w))
+                lz_b = float(np.dot(rt - deck_w, n_w))
+                if c.cell_seated and abs(rx_b) < 0.026 and abs(ry_b - (-0.074)) < 0.026 and lz_b <= 0.048:
+                    c.btn_dep_m = float(np.clip(0.048 - lz_b, 0.0, 0.0032))
+                    if c.btn_dep_m >= 0.0012:
+                        c.custom_activity = 0.90
+                        c.custom_speed = 0.22
+                        c.fill_fraction = 0.92
+                        if not c.buzzer_heard:
+                            c.buzzer_heard = True
+                            c.emit(0.034, "test_button_2p4khz_power_beep")
+                else:
+                    c.btn_dep_m = max(0.0, c.btn_dep_m - 0.0008)
 
             _sync(c)
 

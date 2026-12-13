@@ -42,6 +42,8 @@ from sensetwin.learning.twin26.evaluator import (
     SyntheticBenchEnv,
     TaskPhysicsMonitor,
     Twin26ClosedLoopEvaluator,
+    extract_episode_causal_stratum,
+    validate_donor_strata_coverage,
 )
 from sensetwin.learning.twin26.event_memory import (
     CAUSAL_INTERVENTIONS,

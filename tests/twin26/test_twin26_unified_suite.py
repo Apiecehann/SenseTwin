@@ -1442,7 +1442,9 @@ def test_round4_donor_causality_tactile_diff_res_full_sha_ssh_and_real_worker(
     assert extract_episode_causal_stratum("aud_01_blind_pouring", 0, {"pre_fill_drops": 0}) == "pre_fill_0"
     assert extract_episode_causal_stratum("aud_01_blind_pouring", 0, {"pre_fill_drops": 2}) == "pre_fill_2"
     assert extract_episode_causal_stratum("aud_04_spatula_scrape", 0, {"hidden_pad_m": 0.008}) == "hidden_pad_8.0mm"
-    assert extract_episode_causal_stratum("omni_01_spring_latch_holster", 0, {"hidden_washer_m": 0.006}) == "washer_6.0mm"
+    assert extract_episode_causal_stratum("omni_01_power_drill_screw", 0, {"hidden_washer_m": 0.0024}) == "washer_thin_2to3mm"
+    assert extract_episode_causal_stratum("omni_01_power_drill_screw", 0, {"hidden_washer_m": 0.0034}) == "washer_mid_3to4mm"
+    assert extract_episode_causal_stratum("omni_01_power_drill_screw", 0, {"hidden_washer_m": 0.0046}) == "washer_thick_4to5mm"
 
     t_axis = np.array([0.033, 0.066, 0.100, 0.133], dtype=np.float64)
     zeros4 = np.zeros(4, dtype=np.float64)
@@ -1470,3 +1472,138 @@ def test_round4_donor_causality_tactile_diff_res_full_sha_ssh_and_real_worker(
     b_sw = ad_swap._assemble_live_batch()
     assert float(b_sw["tactile"].mean().item()) == pytest.approx(140.0 / 255.0, abs=1e-4)
     assert float(b_sw["tactile_raw"].mean().item()) == pytest.approx(215.0 / 255.0, abs=1e-4)
+
+
+def test_round7_all26_donor_strata_a02_step0_and_policy_mode_completion() -> None:
+    """Verifies Round-7 fixes: upfront donor coverage validation across all 26 tasks, A02 step-0 safety, and O02/O04/O05/A02 physical policy completion."""
+    from sensetwin.learning.twin26.evaluator import (
+        extract_episode_causal_stratum,
+        validate_donor_strata_coverage,
+    )
+
+    # 1. Pre-dispatch donor validation rejects singleton swap_same and single-group swap_mismatch upfront
+    with pytest.raises(ValueError, match="singleton causal_stratum"):
+        validate_donor_strata_coverage({10000: "washer_thin_2to3mm", 10001: "washer_thick_4to5mm", 10002: "washer_thick_4to5mm"}, ("swap_same",))
+    with pytest.raises(ValueError, match=">=2 distinct causal_stratum"):
+        validate_donor_strata_coverage({10000: "washer_thin_2to3mm", 10001: "washer_thin_2to3mm"}, ("swap_mismatch",))
+
+    # O01 50-seed Uniform(2mm, 5mm) washer thickness produces 3 balanced strata with ZERO singletons
+    o01_strata: dict[int, str] = {}
+    for s in range(10000, 10050):
+        rng = np.random.default_rng(s)
+        _ = rng.uniform(-0.018, 0.018, 6)
+        w_m = round(float(rng.uniform(0.002, 0.005)), 5)
+        o01_strata[s] = extract_episode_causal_stratum("omni_01_power_drill_screw", s % 3, {"hidden_washer_m": w_m})
+    o01_counts = validate_donor_strata_coverage(o01_strata, ("swap_same", "swap_mismatch"))
+    assert len(o01_counts) == 3 and all(v >= 10 for v in o01_counts.values())
+
+    # 2. Isolated subprocess check (keeps pxr/isaaclab stubs strictly isolated from pytest sys.modules)
+    probe_code = """
+import importlib.abc, importlib.machinery, math, sys, types, numpy as np, torch
+from types import SimpleNamespace
+
+class _StubObj:
+    def __init__(self, *a, **kw): pass
+    def __call__(self, *a, **kw): return _StubObj()
+    def __getattr__(self, k):
+        if k.startswith('__'): raise AttributeError(k)
+        return _StubObj()
+    def __getitem__(self, k): return 0 if isinstance(k, int) else _StubObj()
+    def __setitem__(self, k, v): pass
+    def __iter__(self): return iter(())
+    def __float__(self): return 0.0
+    def __int__(self): return 0
+class _StubMod(types.ModuleType):
+    __path__ = []
+    def __getattr__(self, k):
+        if k.startswith('__'): raise AttributeError(k)
+        return _StubObj()
+class _Finder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
+    PREFIXES = ('pxr', 'warp', 'isaaclab', 'shapely', 'trimesh', 'mapbox_earcut', 'sensetwin.sim.backends', 'sensetwin.robots.franka', 'sensetwin.robots.aloha_usd')
+    def find_spec(self, fullname, path, target=None):
+        if any(fullname == p or fullname.startswith(p + '.') for p in self.PREFIXES):
+            return importlib.machinery.ModuleSpec(fullname, self, is_package=True)
+        return None
+    def create_module(self, spec): return _StubMod(spec.name)
+    def exec_module(self, module): pass
+sys.meta_path.insert(0, _Finder())
+
+from sensetwin.envs.sim2real_bench.sim26_registry import sim26_all_tasks
+from sensetwin.learning.twin26.evaluator import extract_episode_causal_stratum, validate_donor_strata_coverage
+import sensetwin.envs.sim2real_bench.aud02_counting as aud02
+import sensetwin.envs.sim2real_bench.omni_01_03_single as omni13
+from sensetwin.envs.sim2real_bench.task_kit import quat_rotate_vec
+from sensetwin.envs.sim2real_bench.sim26_common import euler_quat
+
+# A) All 26 Sim-26 tasks pass 50-seed swap_same & swap_mismatch donor validation
+tasks = sim26_all_tasks()
+assert len(tasks) == 26
+for tid, tdef in sorted(tasks.items()):
+    n_var = max(1, int(getattr(tdef, 'num_variants', 1)))
+    by_seed = {}
+    for seed in range(10000, 10050):
+        ep = tdef.sample_episode(np.random.default_rng(seed), seed % n_var, seed)
+        poses = np.concatenate([np.asarray(v, dtype=np.float32).reshape(-1) for v in ep.entity_poses.values()]) if ep.entity_poses else np.zeros(0, dtype=np.float32)
+        by_seed[seed] = extract_episode_causal_stratum(tid, ep.variant_id, ep.params, poses)
+    validate_donor_strata_coverage(by_seed, ('swap_same', 'swap_mismatch'))
+
+# B) A02 step-0 check_success (empty dosing_joints, align_jar never entered) + policy-mode physical completion
+class _Ent:
+    def __init__(self, pose7):
+        self.p = torch.tensor([pose7], dtype=torch.float32)
+        self.data = SimpleNamespace(
+            root_link_pose_w=SimpleNamespace(torch=self.p),
+            root_pose_w=SimpleNamespace(torch=self.p),
+            root_link_vel_w=SimpleNamespace(torch=torch.zeros((1, 6), dtype=torch.float32)),
+        )
+    def write_root_pose_to_sim(self, p): self.p[...] = p
+    def write_root_link_pose_to_sim(self, p): self.p[...] = p
+    def write_root_velocity_to_sim(self, v): pass
+    def write_root_com_velocity_to_sim(self, v): pass
+
+aud02.visual_hulls = lambda _u, names: {n: np.zeros((4, 3), dtype=np.float64) for n in names}
+aud02.poise_ready = lambda *a, **kw: None
+sys.modules['warp'].to_torch = lambda a: a
+t_a02 = aud02.pill_counting()
+ep_a02 = t_a02.sample_episode(np.random.default_rng(10000), 0, 10000)
+ep_a02.params['n_target'] = 1
+scene_a02 = {k: _Ent(v) for k, v in ep_a02.entity_poses.items()}
+q_robot = torch.zeros((1, 9), dtype=torch.float32)
+q_robot[0, :7] = torch.tensor([0.0, -0.3, 0.0, -1.8, 0.0, 1.9, 0.0])
+lim_robot = torch.tensor([[[-2.8, 2.8], [-1.7, 1.7], [-2.8, 2.8], [-3.0, -0.1], [-2.8, 2.8], [0.5, 3.7], [-2.8, 2.8], [0.0, 0.8], [0.0, 0.8]]], dtype=torch.float32)
+body_poses = torch.zeros((1, 9, 7), dtype=torch.float32); body_poses[:, :, 6] = 1.0; body_poses[:, :, 2] = 0.25
+servo_a02 = SimpleNamespace(
+    robot=SimpleNamespace(cfg=SimpleNamespace(spawn=SimpleNamespace(usd_path='d.usd')), body_names=[f'fr3_link{i}' for i in range(8)] + ['hand'],
+                          data=SimpleNamespace(joint_pos=SimpleNamespace(torch=q_robot), joint_pos_limits=SimpleNamespace(torch=lim_robot), body_link_pose_w=SimpleNamespace(torch=body_poses))),
+    arm_ids=list(range(7)), driver_ids=[7], hand_id=8, tool_pos=lambda: torch.tensor([[0.46, -0.12, 0.12]]), _cmd_grip=0.012,
+)
+ctx_a02 = SimpleNamespace(
+    device='cpu', ep_spec=ep_a02, scene=scene_a02, servo=servo_a02,
+    sim=SimpleNamespace(physics_manager=SimpleNamespace(get_model=lambda: SimpleNamespace(mujoco=SimpleNamespace(eq_solimp=torch.zeros((4,5)), eq_solref=torch.zeros((4,2))))), forward=lambda: None),
+    scripted=False, phase='policy_rollout', step_idx=0, time_s=0.0, dt=1/30.0, pair_forces={}, emit=lambda *a: None,
+)
+t_a02.controller_factory(ctx_a02)
+ok0, _ = t_a02.check_success(ctx_a02)
+assert ok0 is False
+
+# C) O02 policy-mode physical release_time_s without expert phases
+omni13.poise_ready = lambda *a, **kw: None
+omni13.make_blue_scissor_jack_usd = lambda *a, **kw: 'j.usd'
+omni13._make_o02_board_assets = lambda: ('b.usd', 'l.usd', 'r.usd', 'c.usd')
+t_o02 = omni13.task_omni_02_board_slot_insertion()
+ep_o02 = t_o02.sample_episode(np.random.default_rng(10000), 1, 10000)
+scene_o02 = {k: _Ent(v) for k, v in ep_o02.entity_poses.items()}
+q_o02 = torch.zeros((1, 9), dtype=torch.float32); q_o02[0, 7] = 0.65
+servo_o02 = SimpleNamespace(robot=SimpleNamespace(data=SimpleNamespace(joint_pos=SimpleNamespace(torch=q_o02))), driver_ids=[7], tool_pos=lambda: torch.tensor([[0.50, 0.08, 0.05]]))
+ctx_o02 = SimpleNamespace(device='cpu', ep_spec=ep_o02, scene=scene_o02, servo=servo_o02, scripted=False, phase='policy_rollout', step_idx=10, time_s=1.0, dt=1/30.0, pair_forces={'ram_slot': 3.2}, emit=lambda *a: None)
+t_o02.controller_factory(ctx_o02)
+sb_p, sb_q = scene_o02['slot_board'].p[0, :3].numpy(), scene_o02['slot_board'].p[0, 3:7].numpy()
+scene_o02['ram'].p[0, :3] = torch.tensor(sb_p + 0.0318 * quat_rotate_vec(sb_q, (0, 0, 1)), dtype=torch.float32)
+ctx_o02.on_post_physics(ctx_o02)
+ctx_o02.time_s = 1.2; q_o02[0, 7] = 0.0
+ctx_o02.on_post_physics(ctx_o02)
+ok_o02, _ = t_o02.check_success(ctx_o02)
+assert ok_o02 is True
+"""
+    proc = subprocess.run([sys.executable, "-c", probe_code], cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=30)
+    assert proc.returncode == 0, f"Round-7 26-task probe failed:\n{proc.stdout}\n{proc.stderr}"

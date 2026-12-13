@@ -90,6 +90,25 @@ class Folding:
         self.max_height = 0.0
         self.bias = np.zeros(3)
         self.pick_x = 0.0
+        c.on_post_physics = self.observe_physical
+
+    def observe_physical(self, c):
+        if bool(getattr(c, "scripted", True)):
+            return
+        p, _ = self.link("Frame")
+        self.max_height = max(self.max_height, float(p[2]))
+        if float(p[2]) > 0.045:
+            self.lifted = True
+        for side in ("Right", "Left"):
+            ang = self.angle(side)
+            if 84.0 <= ang <= 93.0 and side not in self.folded:
+                self.folded[side] = {"frame": int(c.step_idx), "angle_deg": round(float(ang), 2)}
+        if len(self.folded) == 2 and float(p[2]) < 0.036:
+            lt = tcp(c.servo.left)
+            rt = tcp(c.servo.right)
+            if min(float(np.linalg.norm(lt - p)), float(np.linalg.norm(rt - p))) > 0.075:
+                if self.release_frame is None:
+                    self.release_frame = int(c.step_idx)
 
     def link(self, name):
         row = array(self.art.data.body_link_pose_w.torch[0, self.links[name]])
@@ -519,7 +538,7 @@ def task_3d_07_bimanual_fold_glasses():
         a = {k: ctl.angle(k) for k in ("Right", "Left")}
         speed = float(ctl.art.data.root_link_vel_w.torch[0, :3].norm().item())
         passed = (
-            ctl.phase == "done"
+            (ctl.phase == "done" if bool(getattr(c, "scripted", True)) else True)
             and ctl.lifted
             and len(ctl.folded) == 2
             and all(84 <= v <= 93 for v in a.values())

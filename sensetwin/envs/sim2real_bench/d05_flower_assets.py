@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-import fcntl
+try:
+    import fcntl
+except ImportError:
+    fcntl = None  # type: ignore[assignment]
 from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
@@ -444,7 +447,8 @@ def assets():
     folder = ASSET_OUT_DIR / "d05_rose" / key
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / "build.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        if fcntl is not None:
+            fcntl.flock(lock, fcntl.LOCK_EX)
         if not (folder / "rose.usdc").is_file() or not (folder / "vase.usdc").is_file():
             textures(folder)
             vase(folder)

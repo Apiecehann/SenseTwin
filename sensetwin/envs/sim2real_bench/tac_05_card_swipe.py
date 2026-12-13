@@ -149,15 +149,16 @@ def task_tac_05_card_swipe() -> BenchTaskDef:
 
         def observe(c):
             nonlocal previous_y
+            is_scripted = bool(getattr(c, "scripted", True))
             low,along=bottom(c)
             p=local(low)
-            if c.phase in ("lift","retry_lift") and low[2]>.035: c.lifted=True
+            if (c.phase in ("lift","retry_lift") or not is_scripted) and low[2]>.035: c.lifted=True
             if c.phase not in c.grip_history:
                 c.grip_history[c.phase] = dict(card_xyz_m=obj_pos(c,"card").round(5).tolist(),
                                                tcp_xyz_m=c.servo.tool_pos()[0].tolist(),
                                                left_n=c.pair_forces["left_card"],
                                                right_n=c.pair_forces["right_card"])
-            if c.phase!="swipe": return
+            if c.phase!="swipe" and is_scripted: return
             c.peak_housing=max(c.peak_housing,c.pair_forces["housing_reader"])
             if (c.step_idx-tick)%30==0:
                 ez=quat_rotate_vec(obj_quat_xyzw(c,"card"),(0,0,1))

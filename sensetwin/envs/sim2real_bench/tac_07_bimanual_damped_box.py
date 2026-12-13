@@ -205,7 +205,8 @@ def _controller(c, seal):
             damping_force[0,0,2] = drag
             ctx.scene["base"].permanent_wrench_composer.set_forces_and_torques_index(forces=damping_force,is_global=True)
             ctx.scene["lid"].permanent_wrench_composer.set_forces_and_torques_index(forces=-damping_force,is_global=True)
-        if ctx.phase in ("pinch","equalize","lift") and not ctx.drop_seen:
+        is_scripted = bool(getattr(ctx, "scripted", True))
+        if (ctx.phase in ("pinch","equalize","lift") or not is_scripted) and not ctx.drop_seen:
             load_ref = max(load_ref,ctx.break_load or 0.)
             if ctx.left_load < -0.25:
                 load_ref = max(load_ref, ctx.load)
@@ -225,7 +226,7 @@ def _controller(c, seal):
         ctx.max_lift = max(ctx.max_lift, base[2]-src[2])
         ctx.max_gap = max(ctx.max_gap, lid[2]-base[2])
         at_rest = (ctx.pair_forces["lid_support"] > 0.55*LID_MASS*9.81 and ctx.pair_forces["base_support"] > 0.55*BASE_MASS*9.81
-                   and max(*left, *right) < 0.1 and ctx.phase == "withdraw")
+                   and max(*left, *right) < 0.1 and (ctx.phase == "withdraw" or not is_scripted))
         ctx.rest_frames = ctx.rest_frames+1 if at_rest else 0
         ctx.trace.append([ctx.time_s, *left, *right, ctx.left_load, ctx.load, base[2], lid[2],
                           np.linalg.norm(base[:2]-lid[:2])])
