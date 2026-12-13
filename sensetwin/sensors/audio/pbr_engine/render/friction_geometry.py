@@ -78,15 +78,8 @@ def tangential_force(source) -> np.ndarray:
 
 
 def frozen_traction_force(source, member: str = "member_b") -> np.ndarray:
-    """Express measured traction in the source graph's first-pose frame."""
-    force = tangential_force(source)
-    poses = getattr(source, f"{member}_poses_xyzw", None)
-    if poses is None:
-        return force
-    rotations = Rotation.from_quat(poses[:, 3:]).as_matrix()
-    relative = np.einsum(
-        "ij,njk->nik", rotations[0].T, rotations.transpose(0, 2, 1))
-    return np.einsum("nij,nj->ni", relative, force)
+    """Keep measured traction in the frozen graph's assembly/group frame."""
+    return tangential_force(source)
 
 
 def contact_position(source) -> np.ndarray:

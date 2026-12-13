@@ -55,7 +55,7 @@ def test_credited_work_includes_friction_and_impact_joules():
         4 * 0.01 / 48000 + obs.events[0].energy_j, rel=1.0e-15)
 
 
-def test_traction_rotates_into_the_frozen_first_pose_frame():
+def test_traction_stays_in_the_frozen_graph_group_frame():
     source = _observation().friction_sources[0]
     poses = np.array([[0., 0., 0., 0., 0., 0., 1.],
                       [0., 0., 0., 0., 0., 2 ** -0.5, 2 ** -0.5]])
@@ -70,5 +70,5 @@ def test_traction_rotates_into_the_frozen_first_pose_frame():
         member_b_poses_xyzw=poses,
         tangential_force_world_n=np.array([[1., 0., 0.]] * 2))
     np.testing.assert_allclose(
-        frozen_traction_force(source), [[1., 0., 0.], [0., -1., 0.]],
+        frozen_traction_force(source), [[1., 0., 0.], [1., 0., 0.]],
         atol=1.0e-15)

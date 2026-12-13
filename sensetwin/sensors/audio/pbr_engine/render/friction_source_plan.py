@@ -6,6 +6,7 @@ from dataclasses import replace
 from ..physics.group.external import active_supports
 from ..physics.group.plan import compile_group_plan
 from .friction_contact import hold_active, source_tangential_contact
+from .friction_plan import connected_objects
 
 _SPAN_TOLERANCE_S = 1.0e-9
 
@@ -15,7 +16,7 @@ class FrictionRenderError(ValueError):
 
 
 def source_plan(obs, source, plans):
-    """Select an authored interval or compile this pair in isolation."""
+    """Select an authored interval or compile this pair's connected scope."""
     if authored_pair_plan(obs, source):
         return standalone_plan(obs, source)
     matching = matching_plans(plans, source)
@@ -58,15 +59,32 @@ def standalone_plan(obs, source):
     holds = tuple(hold for hold in obs.group_holds
                   if hold_active(hold, source.start_s))
     objects = objects_at(obs, source.start_s, source)
-    supports = active_supports(obs.group_supports, source.start_s,
-                               source.end_s)
+    objects, holds, members = connected_objects(
+        objects, holds, (source.member_a, source.member_b))
+    supports = active_supports(
+        _port_records(obs.group_supports, members), source.start_s,
+        source.end_s)
     return compile_group_plan(
-        objects, holds, loads=obs.group_loads, friction=obs.contact_mu,
-        preloads=obs.group_preloads, supports=supports,
-        support_preloads=obs.group_support_preloads,
+        objects, holds, loads=_port_records(obs.group_loads, members),
+        friction=obs.contact_mu,
+        preloads=_pair_records(obs.group_preloads, members), supports=supports,
+        support_preloads=_port_records(obs.group_support_preloads, members),
         auto_measured=obs.group_auto_measured,
         validate_geometry=not obs.group_auto_measured,
         tangential_contact=source_tangential_contact(obs, source),
+    )
+
+
+def _port_records(records, members):
+    return tuple(item for item in records
+                 if item.port.partition(".")[0] in members)
+
+
+def _pair_records(records, members):
+    return tuple(
+        item for item in records
+        if item.port_a.partition(".")[0] in members
+        and item.port_b.partition(".")[0] in members
     )
 
 

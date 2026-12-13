@@ -1,4 +1,4 @@
-"""Compile one bilateral friction source as an isolated two-member graph."""
+"""Compile isolated friction/impact graphs over contact-connected members."""
 from __future__ import annotations
 
 import numpy as np
@@ -11,9 +11,9 @@ from .friction_contact import hold_active, source_tangential_contact
 
 def standalone_friction_plan(obs, source, objects):
     """Freeze the source pair with its own measured normal-load evidence."""
-    members = tuple(item for item in objects
-                    if item.id in (source.member_a, source.member_b))
     hold = _source_hold(obs, source)
+    objects, holds, _ = connected_objects(
+        objects, (hold,), (source.member_a, source.member_b))
     duration = max(source.end_s - source.start_s, 1.0 / 30.0)
     load = max(float(np.max(source.normal_load_n)), 1.0e-9)
     normal = hold.normal if hold is not None else source.normal[0]
@@ -25,7 +25,7 @@ def standalone_friction_plan(obs, source, objects):
         source="automatic_friction",
     )
     return compile_group_plan(
-        members, (hold,), loads=(), friction=obs.contact_mu,
+        objects, holds, loads=(), friction=obs.contact_mu,
         preloads=(preload,), supports=(), support_preloads=(),
         auto_measured=True, validate_geometry=False,
         tangential_contact=source_tangential_contact(obs, source),
@@ -36,12 +36,49 @@ def standalone_impact_plan(obs, event):
     """Freeze one measured impact at its recorded event-time member poses."""
     objects = _event_objects(obs, event.time_s)
     hold = _impact_hold(event)
+    objects, holds, _ = connected_objects(
+        objects, (hold,), _hold_members(hold))
     return compile_group_plan(
-        objects, (hold,), events=(event.contact,), loads=(),
+        objects, holds, events=(event.contact,), loads=(),
         friction=obs.contact_mu, preloads=(_impact_preload(event, hold),),
         supports=(),
         support_preloads=(), auto_measured=True, validate_geometry=False,
     )
+
+
+def connected_objects(objects, holds, member_ids):
+    """Select only contact components reachable from the named members."""
+    selected = set(member_ids)
+    indices = _connected_hold_indices(holds, selected)
+    scoped = tuple(item for item in objects if item.id in selected)
+    active = tuple(hold for index, hold in enumerate(holds)
+                   if index in indices)
+    return scoped, active, selected
+
+
+def _connected_hold_indices(holds, selected):
+    chosen = set()
+    while True:
+        reached = {index for index, hold in enumerate(holds)
+                   if _touches(hold, selected)}
+        added = reached - chosen
+        if not added:
+            return chosen
+        chosen.update(added)
+        _add_hold_members(selected, holds, added)
+
+
+def _touches(hold, selected):
+    return bool(selected.intersection(_hold_members(hold)))
+
+
+def _add_hold_members(selected, holds, indices):
+    for index in indices:
+        selected.update(_hold_members(holds[index]))
+
+
+def _hold_members(hold):
+    return (hold.port_a.partition(".")[0], hold.port_b.partition(".")[0])
 
 
 def _impact_hold(event):
