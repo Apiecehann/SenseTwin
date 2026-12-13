@@ -100,7 +100,9 @@ class EvaluationWave:
         setup.env.drain_episodes()
         setup.controller.reset()
         if self._has_audio():
-            self._audio_sensor().reset_traces()
+            sensor = self._audio_sensor()
+            sensor.reset_traces()
+            sensor.set_trace_intent(False)
 
     def _capture(self, _step: int) -> None:
         if not self._capture_episode_zero():
