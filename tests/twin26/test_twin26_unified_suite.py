@@ -1764,9 +1764,58 @@ t_a05.controller_factory(ctx_a05)
 assert ctx_a05.gear_parked is True and ctx_a05.clutched is False
 ctx_a05.on_post_physics(ctx_a05)
 assert ctx_a05.gear_parked is False and ctx_a05.clutched is True
+# Round-9: retained expert turn_stop at handoff MUST clear without disengaging active policy peg clutch!
+ctx_a05.turn_stop = (0.0, 1.0)
+ctx_a05.on_contact_substep(ctx_a05, 0.25)
+assert ctx_a05.turn_stop is None and ctx_a05.clutched is True and ctx_a05.gear_parked is False
 qr_5[0, 0] = 0.025  # Release peg -> clutch disengages & gear_brake re-parks!
 ctx_a05.on_post_physics(ctx_a05)
 assert ctx_a05.clutched is False and ctx_a05.gear_parked is True
+
+# Round-9: O04 lateral 110 mm displacement after backstop touch MUST clear backstop_seated & refuse clinch!
+ctx_o04_lat = SimpleNamespace(device='cpu', ep_spec=ep_o04, scene=scene_o04, servo=SimpleNamespace(left=servo_l, right=servo_r), scripted=False, phase='policy_rollout', step_idx=1, time_s=0.1, dt=1/30.0, pair_forces={}, emit=lambda *a: None)
+t_o04.controller_factory(ctx_o04_lat)
+deck4, _, n_w4, x_w4, y_w4 = omni45._sloped_deck_frame(ep_o04.params['jack_xy'], ep_o04.params['jack_h_mm'], ep_o04.params['tilt_deg'], math.radians(ep_o04.params['jack_yaw_deg']))
+ql_4[0, 0] = 0.005
+lt_4['p'] = ctx_o04_lat.card_pose_p + np.array([0.0, 0.035, 0.011])
+ctx_o04_lat.on_post_physics(ctx_o04_lat)
+lt_4['p'] = deck4 + 0.110 * y_w4 + 0.033 * n_w4
+rt_4['p'] = deck4 + 0.006 * y_w4 + 0.115 * n_w4
+ctx_o04_lat.on_post_physics(ctx_o04_lat)
+assert ctx_o04_lat.backstop_seated is True
+# Shift card 110 mm laterally outside throat before pressing stapler head!
+lt_4['p'] = deck4 + 0.110 * x_w4 + 0.110 * y_w4 + 0.033 * n_w4
+rt_4['p'] = deck4 + 0.006 * y_w4 + 0.058 * n_w4
+ctx_o04_lat.on_post_physics(ctx_o04_lat)
+assert ctx_o04_lat.backstop_seated is False and ctx_o04_lat.staple_clinched is False
+
+# Round-9: O05 withdrawing battery or losing brace after spring compression MUST reset compression before seating!
+ctx_o05_reb = SimpleNamespace(device='cpu', ep_spec=ep_o05, scene=scene_o05, servo=SimpleNamespace(left=servo_l, right=servo_r), scripted=False, phase='policy_rollout', step_idx=1, time_s=0.1, dt=1/30.0, pair_forces={}, emit=lambda *a: None)
+t_o05.controller_factory(ctx_o05_reb)
+deck5, _, n_w5, x_w5, y_w5 = omni45._sloped_deck_frame(ep_o05.params['jack_xy'], ep_o05.params['jack_h_mm'], ep_o05.params['tilt_deg'], math.radians(ep_o05.params['jack_yaw_deg']))
+ql_4[0, 0] = 0.007; qr_4[0, 0] = 0.007
+lt_4['p'] = deck5 + 0.088 * y_w5 + 0.030 * n_w5
+rt_4['p'] = ctx_o05_reb.cell_p + 0.004 * n_w5
+ctx_o05_reb.on_post_physics(ctx_o05_reb)
+rt_4['p'] = deck5 - 0.017 * y_w5 + 0.038 * n_w5
+ctx_o05_reb.on_post_physics(ctx_o05_reb)
+assert ctx_o05_reb.spring_compressed is True
+# Withdraw battery to hover height (0.055 m) EVEN WHILE BRACED -> unseated spring rebounds to 0!
+rt_4['p'] = deck5 - 0.020 * y_w5 + 0.055 * n_w5
+ctx_o05_reb.on_post_physics(ctx_o05_reb)
+assert ctx_o05_reb.spring_compressed is False and ctx_o05_reb.spring_comp_m == 0.0
+# Compress again, then drop brace -> unseated spring rebounds to 0!
+rt_4['p'] = deck5 - 0.017 * y_w5 + 0.038 * n_w5
+ctx_o05_reb.on_post_physics(ctx_o05_reb)
+assert ctx_o05_reb.spring_compressed is True
+ql_4[0, 0] = 0.030
+ctx_o05_reb.on_post_physics(ctx_o05_reb)
+assert ctx_o05_reb.spring_compressed is False and ctx_o05_reb.spring_comp_m == 0.0
+# Re-brace and lower straight to seat height WITHOUT fresh >=2.5mm spring compression -> MUST NOT seat!
+ql_4[0, 0] = 0.007
+rt_4['p'] = deck5 - 0.0225 * y_w5 + 0.034 * n_w5
+ctx_o05_reb.on_post_physics(ctx_o05_reb)
+assert ctx_o05_reb.cell_seated is False
 """
     proc = subprocess.run([sys.executable, "-c", probe_code], cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=30)
     assert proc.returncode == 0, f"Round-7 26-task probe failed:\n{proc.stdout}\n{proc.stderr}"

@@ -177,6 +177,9 @@ def tuning():
             brake(c, True)
 
         def stop_at_pitch(c, _time):
+            if not getattr(c, "scripted", True):
+                c.turn_stop = None
+                return
             if c.turn_stop is None:
                 return
             goal, direction = c.turn_stop

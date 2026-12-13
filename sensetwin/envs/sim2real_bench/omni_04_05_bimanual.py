@@ -317,18 +317,35 @@ def task_omni_04_bimanual_stapler() -> BenchTaskDef:
                         lx_c = float(np.dot(c.card_pose_p - deck_w, x_w))
                         ly_c = float(np.dot(c.card_pose_p - deck_w, y_w))
                         lz_c = float(np.dot(c.card_pose_p - deck_w, n_w))
-                        if abs(lx_c) < 0.032 and 0.012 <= lz_c <= 0.055 and ly_c <= 0.095 and not c.backstop_seated:
-                            c.backstop_seated = True
-                            c.emit(0.008, "card_seated_on_throat_backstop")
+                        in_throat = abs(lx_c) < 0.032 and 0.065 <= ly_c <= 0.098 and 0.012 <= lz_c <= 0.055
+                        if not c.staple_clinched:
+                            if in_throat and ly_c <= 0.095:
+                                if not c.backstop_seated:
+                                    c.backstop_seated = True
+                                    if not getattr(c, "_emitted_backstop", False):
+                                        c._emitted_backstop = True
+                                        c.emit(0.008, "card_seated_on_throat_backstop")
+                            elif not in_throat:
+                                c.backstop_seated = False
+                if not c.card_carried and not c.staple_clinched:
+                    c.backstop_seated = False
 
                 rx_d = float(np.dot(rt - deck_w, x_w))
                 ry_d = float(np.dot(rt - deck_w, y_w))
                 hz_r = float(np.dot(rt - deck_w, n_w))
+                lx_c_now = float(np.dot(c.card_pose_p - deck_w, x_w))
                 ly_c_now = float(np.dot(c.card_pose_p - deck_w, y_w))
+                lz_c_now = float(np.dot(c.card_pose_p - deck_w, n_w))
+                card_aligned_now = (
+                    c.card_carried
+                    and abs(lx_c_now) < 0.032
+                    and 0.065 <= ly_c_now <= 0.098
+                    and 0.012 <= lz_c_now <= 0.055
+                )
                 if abs(rx_d) < 0.038 and -0.040 <= ry_d <= 0.050 and hz_r < 0.088:
                     prog = float(np.clip((0.088 - hz_r) / 0.022, 0.0, 1.0))
                     c.head_rad = HEAD_OPEN_RAD * (1.0 - prog)
-                    if prog >= 0.78 and c.card_carried and c.backstop_seated and ly_c_now <= 0.098 and not c.staple_clinched:
+                    if prog >= 0.78 and card_aligned_now and c.backstop_seated and not c.staple_clinched:
                         c.staple_clinched = True
                         c.head_rad = math.radians(1.0)
                         c.emit(0.042, "deli_stapler_metal_pierce_clinch")
@@ -657,6 +674,9 @@ def task_omni_05_bimanual_slot_battery() -> BenchTaskDef:
                 currently_braced = bool(lg_w < 0.016 and float(np.linalg.norm(lt - ear_w)) < 0.034)
                 if not c.buzzer_heard:
                     c.left_braced = currently_braced
+                if not c.cell_seated and not currently_braced:
+                    c.spring_comp_m = 0.0
+                    c.spring_compressed = False
                 if not c.carrying_cell and not c.cell_seated and rg_w < 0.016 and float(np.linalg.norm(rt - (c.cell_p + 0.004 * n_w))) < 0.034:
                     c.carrying_cell = True
                 if c.carrying_cell and not c.cell_seated:
@@ -673,20 +693,31 @@ def task_omni_05_bimanual_slot_battery() -> BenchTaskDef:
                         lx_r = float(np.dot(rt - deck_w, x_w))
                         ly_r = float(np.dot(rt - deck_w, y_w))
                         lz_r = float(np.dot(rt - deck_w, n_w))
-                        if currently_braced and abs(lx_r) < 0.028 and -0.036 <= ly_r <= 0.016 and lz_r <= 0.062:
+                        in_spring_contact = (
+                            currently_braced
+                            and abs(lx_r) < 0.022
+                            and -0.024 < ly_r <= 0.012
+                            and 0.022 <= lz_r <= 0.046
+                        )
+                        if in_spring_contact:
                             comp = float(np.clip(ly_r - (-0.024), 0.0, 0.0055))
-                            if comp > c.spring_comp_m:
-                                c.spring_comp_m = comp
-                            if c.spring_comp_m >= 0.0025 and not c.spring_compressed:
+                            c.spring_comp_m = comp
+                            if comp >= 0.0025 and not c.spring_compressed:
                                 c.spring_compressed = True
-                                c.emit(0.010, "helical_spring_compressed")
-                            if lz_r <= 0.048 and c.spring_compressed and -0.034 <= ly_r <= -0.012:
+                                if not getattr(c, "_emitted_spring", False):
+                                    c._emitted_spring = True
+                                    c.emit(0.010, "helical_spring_compressed")
+                            if lz_r <= 0.0365 and c.spring_compressed and -0.0238 < ly_r <= -0.0195:
                                 c.cell_seated = True
                                 c.carrying_cell = False
                                 c.spring_comp_m = 0.0020
                                 c.cell_p = deck_w + (-0.0225) * y_w + 0.0268 * n_w
                                 c.cell_q = q_deck
                                 c.emit(0.024, "battery_pos_clip_seated")
+                        else:
+                            # Elastic helical spring rebounds immediately whenever spring contact or brace is lost before seating!
+                            c.spring_comp_m = 0.0
+                            c.spring_compressed = False
 
                 rx_b = float(np.dot(rt - deck_w, x_w))
                 ry_b = float(np.dot(rt - deck_w, y_w))

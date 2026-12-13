@@ -1035,8 +1035,10 @@ class LiveBenchmarkEnvAdapter:
     def step(self, policy_action: np.ndarray) -> tuple[dict[str, Any], bool, dict[str, Any]]:
         ctx = self.raw_env.context(0)
         ctx.scripted = False
-        # Clear any retained expert waypoint phase name so phase-gated expert callbacks never mutate state during policy rollout!
+        # Clear any retained expert waypoint phase name or pending pitch stop target at handoff!
         ctx.phase = "policy_rollout"
+        if hasattr(ctx, "turn_stop"):
+            ctx.turn_stop = None
         ctx.step_idx = self._step_idx
         ctx.time_s = self._step_idx / float(CANONICAL_CONTROL_HZ)
         ctx.custom_activity = 0.0

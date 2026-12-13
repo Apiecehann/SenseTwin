@@ -365,7 +365,12 @@ class Twin26DAGScheduler:
             job.assigned_slot = slot.slot_id
 
     def job_state_dir(self, job_id: str) -> Path:
-        return self.run_root / "_dag_state" / job_id
+        key = (
+            f"{job_id[:36]}__{hashlib.sha256(job_id.encode('utf-8')).hexdigest()[:12]}"
+            if len(job_id) > 50
+            else job_id
+        )
+        return self.run_root / "_dag_state" / key
 
     def is_job_done(self, job: DAGJob) -> bool:
         done_p = self.job_state_dir(job.job_id) / "done.json"
