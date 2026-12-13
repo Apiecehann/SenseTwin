@@ -590,7 +590,7 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
     (legacy_dir / "done.json").write_text(valid_doc_raw, encoding="utf-8")
     assert mini_sched.is_job_done(lj) is True
 
-    # Round-12: failed replacement run MUST atomically stage incomplete marker before launch so rollback rejects mutated outputs!
+    # Round-12/13: failed replacement run MUST atomically stage incomplete marker before launch AND transitively invalidate downstream eval/intervene!
     mini_suite_5 = json.loads(json.dumps(mini_suite))
     mini_suite_5["protocol"]["max_steps"] = 5
     suite_p5 = tmp_path / "mini_suite_5.json"
@@ -601,13 +601,30 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
     sched_fail.build_job_command = lambda _job, _slot, **kw: ([sys.executable, "-c", "import sys; sys.exit(1)"], {})  # type: ignore[assignment]
     res_fail = sched_fail.execute(max_parallel=1)
     assert res_fail["failed_count"] >= 1
-    # Rolling back to original 3-step suite MUST see affected train/eval jobs as NOT done!
-    assert any(not mini_sched.is_job_done(j) for j in mini_sched.jobs if j.stage == "train")
-    # Restore valid markers for table export assertions below
-    for j in mini_sched.jobs:
-        sd = mini_sched.job_state_dir(j.job_id)
-        sd.mkdir(parents=True, exist_ok=True)
-        (sd / "done.json").write_text(json.dumps({"job_id": j.job_id, "status": "done", "spec_sha256": j.spec_sha256()}), encoding="utf-8")
+    # Rolling back to original 3-step suite MUST see ALL affected train, eval, AND intervene jobs as NOT done!
+    assert all(not mini_sched.is_job_done(j) for j in mini_sched.jobs if j.stage in ("train", "eval", "intervene"))
+    # Even after train finishes with a new completion_id, downstream eval/intervene remain invalid until rerun against the new checkpoint!
+    train_j = next(j for j in mini_sched.jobs if j.stage == "train")
+    verify_j = next(j for j in mini_sched.jobs if j.stage == "verify")
+    verify_cid = json.loads((mini_sched.job_state_dir(verify_j.job_id) / "done.json").read_text(encoding="utf-8")).get("completion_id")
+    (mini_sched.job_state_dir(train_j.job_id) / "done.json").write_text(
+        json.dumps(
+            {
+                "job_id": train_j.job_id,
+                "status": "done",
+                "spec_sha256": train_j.spec_sha256(),
+                "completion_id": "fresh_recovered_train_cid",
+                "upstream_completion_ids": {verify_j.job_id: verify_cid},
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert mini_sched.is_job_done(train_j) is True
+    assert all(not mini_sched.is_job_done(j) for j in mini_sched.jobs if j.stage in ("eval", "intervene"))
+    # Re-invalidate train so full recovery execute() genuinely reruns train -> eval -> intervene end-to-end!
+    (mini_sched.job_state_dir(train_j.job_id) / "done.json").unlink()
+    res_recover = mini_sched.execute(max_parallel=1)
+    assert res_recover["failed_count"] == 0 and res_recover["completed_count"] == 4
     assert mini_sched.plan_summary()["pending_jobs"] == 0
 
     # Strict publication export skips synthetic runs; include_non_publication=True exports smoke table
@@ -1009,13 +1026,27 @@ def test_scheduler_exclusive_lock_and_spec_sha_resume(tmp_path: Path) -> None:
     eval_syn = next(j for j in sched_syn.jobs if j.stage == "eval")
     assert eval_real.job_id != eval_syn.job_id and "_synthetic" in eval_syn.job_id
 
-    # Fake done.json WITH output vs WITHOUT output vs mutated spec
+    # Fake done.json WITH output vs missing upstream ancestors vs WITH upstream ancestors vs WITHOUT output
     out_file = Path(eval_real.expected_outputs[0])
     out_file.parent.mkdir(parents=True, exist_ok=True)
     out_file.write_text("{}", encoding="utf-8")
     done_p = sched_real.job_state_dir(eval_real.job_id) / "done.json"
     done_p.parent.mkdir(parents=True, exist_ok=True)
     done_p.write_text(json.dumps({"spec_sha256": eval_real.spec_sha256()}), encoding="utf-8")
+    # Without completed upstream verify/train ancestors, downstream eval MUST NOT be considered done!
+    assert sched_real.is_job_done(eval_real) is False
+
+    jmap_real = {j.job_id: j for j in sched_real.jobs}
+    train_anc = jmap_real[eval_real.depends_on[0]]
+    verify_anc = jmap_real[train_anc.depends_on[0]]
+    for anc in (verify_anc, train_anc):
+        for anc_out in anc.expected_outputs:
+            ap = Path(anc_out)
+            ap.parent.mkdir(parents=True, exist_ok=True)
+            ap.write_text("{}", encoding="utf-8")
+        ad = sched_real.job_state_dir(anc.job_id) / "done.json"
+        ad.parent.mkdir(parents=True, exist_ok=True)
+        ad.write_text(json.dumps({"spec_sha256": anc.spec_sha256()}), encoding="utf-8")
     assert sched_real.is_job_done(eval_real) is True
 
     out_file.unlink()

@@ -375,44 +375,97 @@ class Twin26DAGScheduler:
     def _legacy_job_state_dir(self, job_id: str) -> Path:
         return self.run_root / "_dag_state" / job_id
 
-    def is_job_done(self, job: DAGJob) -> bool:
+    def _completed_marker(self, job: DAGJob) -> dict[str, Any] | None:
         try:
             if not all(Path(out_p).is_file() for out_p in job.expected_outputs):
-                return False
+                return None
         except OSError:
-            return False
+            return None
         short_done = self.job_state_dir(job.job_id) / "done.json"
         try:
             raw = short_done.read_text(encoding="utf-8")
         except FileNotFoundError:
             if len(job.job_id) <= 50:
-                return False
+                return None
             legacy_done = self._legacy_job_state_dir(job.job_id) / "done.json"
             try:
                 raw = legacy_done.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
-                return False
+                return None
         except (OSError, UnicodeDecodeError):
             # Current shortened marker path exists (unreadable/corrupt UTF-8/directory) -> authoritative reject!
-            return False
+            return None
         try:
             doc = json.loads(raw)
         except ValueError:
-            return False
-        return (
+            return None
+        if not (
             isinstance(doc, dict)
             and doc.get("status", "done") == "done"
             and doc.get("spec_sha256") == job.spec_sha256()
-        )
+        ):
+            return None
+        cid = doc.get("completion_id")
+        if cid is not None and (not isinstance(cid, str) or not cid):
+            return None
+        return doc
+
+    def _validated_done_doc(
+        self,
+        job: DAGJob,
+        job_map: Mapping[str, DAGJob],
+        memo: dict[str, dict[str, Any] | None],
+    ) -> dict[str, Any] | None:
+        if job.job_id in memo:
+            return memo[job.job_id]
+        memo[job.job_id] = None
+        doc = self._completed_marker(job)
+        if doc is None:
+            return None
+        has_up_map = "upstream_completion_ids" in doc
+        up_map = doc.get("upstream_completion_ids")
+        if has_up_map and not isinstance(up_map, dict):
+            return None
+        for dep_id in job.depends_on:
+            parent = job_map.get(dep_id)
+            if parent is None:
+                return None
+            parent_doc = self._validated_done_doc(parent, job_map, memo)
+            if parent_doc is None:
+                return None
+            parent_cid = parent_doc.get("completion_id")
+            if has_up_map:
+                assert isinstance(up_map, dict)
+                if dep_id not in up_map or up_map[dep_id] != parent_cid:
+                    return None
+            else:
+                # Legacy child marker without upstream_completion_ids is valid ONLY if parent is also legacy
+                if parent_cid is not None:
+                    return None
+        memo[job.job_id] = doc
+        return doc
+
+    def is_job_done(
+        self,
+        job: DAGJob,
+        *,
+        _job_map: Mapping[str, DAGJob] | None = None,
+        _memo: dict[str, dict[str, Any] | None] | None = None,
+    ) -> bool:
+        jmap = _job_map if _job_map is not None else {j.job_id: j for j in self.jobs}
+        memo = _memo if _memo is not None else {}
+        return self._validated_done_doc(job, jmap, memo) is not None
 
     def plan_summary(self) -> dict[str, Any]:
         by_stage: dict[str, int] = {}
         by_pool: dict[str, int] = {}
         done_count = 0
+        jmap = {j.job_id: j for j in self.jobs}
+        memo: dict[str, dict[str, Any] | None] = {}
         for j in self.jobs:
             by_stage[j.stage] = by_stage.get(j.stage, 0) + 1
             by_pool[j.gpu_pool] = by_pool.get(j.gpu_pool, 0) + 1
-            if self.is_job_done(j):
+            if self.is_job_done(j, _job_map=jmap, _memo=memo):
                 done_count += 1
         return {
             "suite_id": self.suite_doc.get("suite_id", self.suite_path.stem),
@@ -599,8 +652,10 @@ class Twin26DAGScheduler:
         completed: set[str] = set()
         failed: dict[str, str] = {}
         if resume:
+            jmap_init = {j.job_id: j for j in self.jobs}
+            memo_init: dict[str, dict[str, Any] | None] = {}
             for j in self.jobs:
-                if self.is_job_done(j):
+                if self.is_job_done(j, _job_map=jmap_init, _memo=memo_init):
                     completed.add(j.job_id)
 
         pending = {j.job_id: j for j in self.jobs if j.job_id not in completed}
@@ -636,10 +691,24 @@ class Twin26DAGScheduler:
                 with open(log_p, "w", encoding="utf-8") as lf:
                     proc = subprocess.run(cmd, cwd=str(REPO_ROOT), stdout=lf, stderr=subprocess.STDOUT, env=env)
                 if proc.returncode == 0 and all(Path(p).is_file() for p in job.expected_outputs):
+                    import uuid as _uuid
+
+                    jmap_now = {j.job_id: j for j in self.jobs}
+                    memo_now: dict[str, dict[str, Any] | None] = {}
+                    upstream_cids: dict[str, str | None] = {}
+                    for dep_id in job.depends_on:
+                        dep_job = jmap_now.get(dep_id)
+                        dep_doc = self._validated_done_doc(dep_job, jmap_now, memo_now) if dep_job is not None else None
+                        if dep_doc is None:
+                            return job.job_id, False, f"upstream_incomplete ({dep_id})"
+                        upstream_cids[dep_id] = dep_doc.get("completion_id")
+
                     done_doc = {
                         "job_id": job.job_id,
                         "status": "done",
                         "spec_sha256": job.spec_sha256(),
+                        "completion_id": _uuid.uuid4().hex,
+                        "upstream_completion_ids": upstream_cids,
                         "slot": slot.slot_id,
                         "elapsed_s": round(time.monotonic() - t0, 3),
                         "command": cmd,
