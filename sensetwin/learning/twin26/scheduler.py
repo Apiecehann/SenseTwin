@@ -674,6 +674,18 @@ class Twin26DAGScheduler:
             env.update(env_overrides)
             t0 = time.monotonic()
             try:
+                # Snapshot upstream completion IDs BEFORE launching child so concurrent writers replacing an
+                # upstream artifact mid-run are detected and rejected before publishing done.json!
+                jmap_pre = {j.job_id: j for j in self.jobs}
+                memo_pre: dict[str, dict[str, Any] | None] = {}
+                pre_upstream_cids: dict[str, str | None] = {}
+                for dep_id in job.depends_on:
+                    dep_job = jmap_pre.get(dep_id)
+                    dep_doc = self._validated_done_doc(dep_job, jmap_pre, memo_pre) if dep_job is not None else None
+                    if dep_doc is None:
+                        return job.job_id, False, f"upstream_incomplete ({dep_id})"
+                    pre_upstream_cids[dep_id] = dep_doc.get("completion_id")
+
                 # Invalidate any prior completion marker BEFORE launching child so a failed replacement run
                 # that partially overwrites artifacts can never be mistakenly accepted on rollback!
                 stage_doc = {
@@ -681,6 +693,7 @@ class Twin26DAGScheduler:
                     "status": "in_progress",
                     "spec_sha256": None,
                     "target_spec_sha256": job.spec_sha256(),
+                    "expected_upstream_completion_ids": pre_upstream_cids,
                     "slot": slot.slot_id,
                     "started_at": time.time(),
                 }
@@ -702,6 +715,8 @@ class Twin26DAGScheduler:
                         if dep_doc is None:
                             return job.job_id, False, f"upstream_incomplete ({dep_id})"
                         upstream_cids[dep_id] = dep_doc.get("completion_id")
+                    if upstream_cids != pre_upstream_cids:
+                        return job.job_id, False, "upstream_changed"
 
                     done_doc = {
                         "job_id": job.job_id,

@@ -621,10 +621,47 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
     )
     assert mini_sched.is_job_done(train_j) is True
     assert all(not mini_sched.is_job_done(j) for j in mini_sched.jobs if j.stage in ("eval", "intervene"))
-    # Re-invalidate train so full recovery execute() genuinely reruns train -> eval -> intervene end-to-end!
-    (mini_sched.job_state_dir(train_j.job_id) / "done.json").unlink()
+    eval_j = next(j for j in mini_sched.jobs if j.stage == "eval")
+    prev_eval_cid = json.loads((mini_sched.job_state_dir(eval_j.job_id) / "done.json").read_text(encoding="utf-8")).get("completion_id")
+    # Stage authoritative in_progress marker on train (never unlink, which would uncover legacy_dir!) and verify 3 pending jobs!
+    (mini_sched.job_state_dir(train_j.job_id) / "done.json").write_text(
+        json.dumps({"job_id": train_j.job_id, "status": "in_progress", "spec_sha256": None}),
+        encoding="utf-8",
+    )
+    assert mini_sched.plan_summary()["pending_jobs"] == 3
     res_recover = mini_sched.execute(max_parallel=1)
     assert res_recover["failed_count"] == 0 and res_recover["completed_count"] == 4
+    assert mini_sched.plan_summary()["pending_jobs"] == 0
+    rec_train_cid = json.loads((mini_sched.job_state_dir(train_j.job_id) / "done.json").read_text(encoding="utf-8"))["completion_id"]
+    rec_eval_doc = json.loads((mini_sched.job_state_dir(eval_j.job_id) / "done.json").read_text(encoding="utf-8"))
+    assert rec_train_cid != "fresh_recovered_train_cid"
+    assert rec_eval_doc["completion_id"] != prev_eval_cid
+    assert rec_eval_doc["upstream_completion_ids"][train_j.job_id] == rec_train_cid
+
+    # Round-14: concurrent writer replacing upstream train completion_id mid-eval MUST fail eval with upstream_changed!
+    (mini_sched.job_state_dir(eval_j.job_id) / "done.json").write_text(
+        json.dumps({"job_id": eval_j.job_id, "status": "in_progress", "spec_sha256": None}),
+        encoding="utf-8",
+    )
+    orig_builder = mini_sched.build_job_command
+    train_done_path = mini_sched.job_state_dir(train_j.job_id) / "done.json"
+    concurrent_script = (
+        "import json, pathlib; p = pathlib.Path(r'"
+        + str(train_done_path)
+        + "'); d = json.loads(p.read_text(encoding='utf-8')); d['completion_id'] = 'concurrent_writer_cid'; p.write_text(json.dumps(d), encoding='utf-8')"
+    )
+    mini_sched.build_job_command = (  # type: ignore[assignment]
+        lambda j, slot, **kw: ([sys.executable, "-c", concurrent_script], {})
+        if j.job_id == eval_j.job_id
+        else orig_builder(j, slot, **kw)
+    )
+    res_race = mini_sched.execute(max_parallel=1)
+    assert res_race["failed_count"] >= 1 and res_race["failed_jobs"].get(eval_j.job_id) == "upstream_changed"
+    assert mini_sched.is_job_done(eval_j) is False
+    # Subsequent clean resume re-evaluates both eval and intervene against concurrent_writer_cid and converges!
+    mini_sched.build_job_command = orig_builder  # type: ignore[assignment]
+    res_race_fix = mini_sched.execute(max_parallel=1)
+    assert res_race_fix["failed_count"] == 0 and res_race_fix["completed_count"] == 4
     assert mini_sched.plan_summary()["pending_jobs"] == 0
 
     # Strict publication export skips synthetic runs; include_non_publication=True exports smoke table
