@@ -4,10 +4,11 @@ from __future__ import annotations
 import math
 import numpy as np
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 _BASE_WIDTHS = {"contacts": 27, "contact_poses": 10, "event_poses": 10}
-WIDTHS = {**_BASE_WIDTHS, "pair_summaries": 23}
-VERSION_WIDTHS = {1: _BASE_WIDTHS, 2: WIDTHS}
+WIDTHS = {**_BASE_WIDTHS, "pair_summaries": 24}
+VERSION_WIDTHS = {1: _BASE_WIDTHS, 2: {**_BASE_WIDTHS,
+                                    "pair_summaries": 23}, 3: WIDTHS}
 _BASE_UNITS = {"time": "s", "length": "m", "force": "N", "torque": "N.m"}
 PAIR_SUMMARY_UNITS = {
     "world": "index", "shape0": "index", "shape1": "index",
@@ -18,11 +19,16 @@ PAIR_SUMMARY_UNITS = {
     "tangential_impulse_ns": "N.s", "friction_work_j": "J",
     "slip_distance_m": "m", "first_closing_speed_m_s": "m/s",
     "first_midpoint_world_m": "m", "first_normal_a_to_b": "unit",
+    "occupancy_packed_bits": "packed_substep_bits",
+    "first_contact_normal_impulse_ns": "N.s",
 }
 UNITS = {**_BASE_UNITS, "impulse": "N.s", "friction_work": "J",
          "slip_distance": "m", "closing_speed": "m/s"}
-VERSION_UNITS = {1: _BASE_UNITS, 2: UNITS}
-
+VERSION_UNITS = {1: _BASE_UNITS, 2: UNITS, 3: UNITS}
+_PAIR_UNITS_V2 = {name: unit for name, unit in PAIR_SUMMARY_UNITS.items()
+                  if name not in ("occupancy_packed_bits",
+                                  "first_contact_normal_impulse_ns")}
+VERSION_PAIR_UNITS = {2: _PAIR_UNITS_V2, 3: PAIR_SUMMARY_UNITS}
 def validate_artifact_data(manifest, arrays, batches) -> None:
     """Validate restored numeric rows against their versioned manifest."""
     version = _manifest(manifest)
@@ -53,11 +59,11 @@ def _widths(manifest, version):
     expected = VERSION_WIDTHS[version]
     if manifest.get("array_widths", expected) != expected:
         raise ValueError("unsupported automatic-contact array widths")
-    if version == 2:
-        _pair_units(manifest)
+    if version in VERSION_PAIR_UNITS:
+        _pair_units(manifest, version)
 
-def _pair_units(manifest):
-    if manifest.get("pair_summary_units") != PAIR_SUMMARY_UNITS:
+def _pair_units(manifest, version):
+    if manifest.get("pair_summary_units") != VERSION_PAIR_UNITS[version]:
         raise ValueError("unsupported pair-summary units")
 
 def _arrays(manifest, arrays):
@@ -106,7 +112,7 @@ def _batch(batch, item, version, capacity):
         raise ValueError("artifact batch metadata disagrees")
     _clock(batch)
     _maps(batch)
-    _samples(batch)
+    _samples(batch, item)
     _summary_count(batch, item, version, capacity)
 
 def _summary_count(batch, item, version, capacity):
@@ -130,25 +136,37 @@ def _legacy_count(count):
     if count:
         raise ValueError("schema v1 cannot contain pair summaries")
 
-def _samples(batch):
+def _samples(batch, item):
     for sample in batch.contacts:
         _contact(sample, batch)
     for pose in batch.contact_body_poses + batch.event_body_poses:
         _pose(pose, batch)
     _summaries(batch)
+    _occupancy(batch, item)
 
 def _summaries(batch):
     seen = set()
     for sample in batch.pair_summaries:
-        _summary(sample, batch)
+        _summary_identity(sample, batch)
         key = (sample.world, sample.shape0, sample.shape1)
         if key in seen:
             raise ValueError("duplicate pair summary")
         seen.add(key)
 
-def _summary(sample, batch):
-    _summary_identity(sample, batch)
-
+def _occupancy(batch, item):
+    rows = batch.pair_summaries
+    if not rows:
+        return
+    values = item.get("pair_summary_occupancy", [None] * len(rows))
+    _occupancy_count(values, len(rows))
+    for sample, bits in zip(rows, values):
+        _occupancy_matches(sample, bits)
+def _occupancy_matches(sample, bits):
+    if bits != sample.occupancy_packed_bits:
+        raise ValueError("pair-summary occupancy metadata disagrees")
+def _occupancy_count(values, count):
+    if not isinstance(values, list) or len(values) != count:
+        raise ValueError("pair-summary occupancy count disagrees")
 def _summary_identity(sample, batch):
     names = ("world", "shape0", "shape1", "substep_count",
              "occupied_substeps", "first_occupied_substep",
@@ -159,7 +177,6 @@ def _summary_identity(sample, batch):
     _ids((sample.shape0, sample.shape1), batch.shape_labels, "shape")
     for shape in (sample.shape0, sample.shape1):
         _summary_shape(shape, sample, batch)
-
 def _summary_order(sample):
     if sample.world < 0:
         raise ValueError("summary world must be nonnegative")
@@ -277,8 +294,6 @@ def _sequence_order(manifest, batches, name):
                               manifest[f"last_{name}"]):
         raise ValueError("artifact endpoint metadata disagrees")
 
-def _endpoints(values):
-    return (values[0] if values else None, values[-1] if values else None)
+def _endpoints(v): return (v[0] if v else None, v[-1] if v else None)
 
-def _increasing(values):
-    return all(after > before for before, after in zip(values, values[1:]))
+def _increasing(v): return all(a < b for a, b in zip(v, v[1:]))

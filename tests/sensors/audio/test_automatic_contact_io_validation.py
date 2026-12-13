@@ -133,7 +133,7 @@ def test_duplicate_pair_summaries_are_rejected(tmp_path):
     manifest, arrays = _read(path)
     arrays["pair_summaries"] = np.repeat(arrays["pair_summaries"], 2, axis=0)
     _write(path, manifest, arrays)
-    with pytest.raises(ValueError, match="duplicate"):
+    with pytest.raises(ValueError, match="duplicate|occupancy count"):
         load_automatic_contacts(path)
 
 

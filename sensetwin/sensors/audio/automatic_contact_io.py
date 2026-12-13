@@ -1,5 +1,4 @@
 """Portable, pickle-free IO for offline automatic-contact evidence."""
-from __future__ import annotations
 from dataclasses import dataclass
 from io import BytesIO
 import json
@@ -9,7 +8,9 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 import numpy as np
 from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
-from .automatic_contact_model import AutomaticContactPolicy, PairAcousticSummary
+from .automatic_contact_model import (
+    AutomaticContactPolicy, PairAcousticSummary,
+)
 from .newton_contact import GroupFrame
 from .automatic_contact_io_validation import (
     PAIR_SUMMARY_UNITS, SCHEMA_VERSION, UNITS, VERSION_WIDTHS, WIDTHS,
@@ -17,13 +18,11 @@ from .automatic_contact_io_validation import (
 )
 @dataclass(frozen=True)
 class AutomaticContactArtifact:
-    """Restored label configuration, CPU captures and provenance manifest."""
     cfg: AutomaticContactCfg
     batches: tuple[object, ...]
     manifest: dict
 @dataclass(frozen=True)
 class AutomaticContactBatch:
-    """CPU capture with the WP1 control-step field contract."""
     sample_index: int
     capture_sequence: int
     time_s: float
@@ -38,14 +37,7 @@ class AutomaticContactBatch:
     body_world: dict
     dropped_samples: int = 0
     pair_summaries: tuple = ()
-@dataclass(frozen=True)
-class _Pose:
-    world: int
-    body_id: int
-    position_world_m: tuple
-    quaternion_world_xyzw: tuple
 def save_automatic_contacts(cfg, batches, path) -> None:
-    """Write one archive containing a JSON manifest and numeric NPZ arrays."""
     batches = tuple(batches)
     if not isinstance(cfg, AutomaticContactCfg):
         raise ValueError("automatic-contact cfg must be AutomaticContactCfg")
@@ -58,7 +50,6 @@ def save_automatic_contacts(cfg, batches, path) -> None:
             _manifest(cfg, batches), sort_keys=True))
         archive.writestr("arrays.npz", payload.getvalue())
 def load_automatic_contacts(path) -> AutomaticContactArtifact:
-    """Restore and validate an artifact without executing serialized objects."""
     with ZipFile(path) as archive:
         manifest = json.loads(archive.read("manifest.json"))
         version = manifest.get("schema_version")
@@ -70,7 +61,8 @@ def load_automatic_contacts(path) -> AutomaticContactArtifact:
                 arrays = {name: payload[name]
                           for name in VERSION_WIDTHS[version]}
             except KeyError as error:
-                raise ValueError("artifact numeric array is missing") from error
+                raise ValueError(
+                    "artifact numeric array is missing") from error
     validate_artifact_arrays(manifest, arrays)
     cfg = _cfg(manifest["cfg"])
     batches = _batches(manifest, arrays)
@@ -91,7 +83,8 @@ def _manifest(cfg, batches):
         "world_semantics": {"body_id_-1": "global_static",
                             "shape_id_-1": "unresolved_sentinel",
                             "world": "newton_world_index"},
-        "cfg": _cfg_values(cfg), "policy": _policy_values(cfg.runtime_policy()),
+        "cfg": _cfg_values(cfg),
+        "policy": _policy_values(cfg.runtime_policy()),
         "batches": [_batch_values(batch) for batch in batches],
         "first_sample_index": first_sample, "last_sample_index": last_sample,
         "first_capture_sequence": first_sequence,
@@ -100,16 +93,16 @@ def _manifest(cfg, batches):
     }
 def _endpoints(batches, name):
     values = [getattr(batch, name) for batch in batches]
-    return (values[0] if values else None, values[-1] if values else None)
-
+    return tuple(values[index] if values else None for index in (0, -1))
 def _cfg_values(cfg):
     return {"shape_members": dict(cfg.shape_members),
             "body_members": dict(cfg.body_members),
             "external_shapes": list(cfg.external_shapes),
             "ignored_shapes": list(cfg.ignored_shapes),
             "external_radii_m": dict(cfg.external_radii_m),
-            "body_to_member": {member: _transform_values(value)
-                               for member, value in cfg.body_to_member.items()},
+            "body_to_member": {
+                member: _transform_values(value)
+                for member, value in cfg.body_to_member.items()},
             "policy_values": _policy_values(cfg.runtime_policy())["values"],
             "world_frame": _policy_values(cfg.runtime_policy())["group_frame"],
             "summary_capacity": cfg.summary_capacity}
@@ -118,7 +111,6 @@ def _transform_values(value):
         return {name: list(value[name]) for name in (
             "position_m", "quaternion_world_xyzw")}
     return [list(value.position_m), list(value.quaternion_world_xyzw)]
-
 def _policy_values(policy):
     names = ("establish_force_n", "release_force_n",
              "establish_speed_m_s", "min_duration_s", "release_duration_s",
@@ -128,15 +120,13 @@ def _policy_values(policy):
     return {"values": {name: getattr(policy, name) for name in names},
             "group_frame": _frame_values(policy.group_frame)}
 
-
 def _frame_values(frame):
     if frame is None:
         return None
     return {"origin_world_m": list(frame.origin_world_m),
             "world_to_group_rotation": _rotation(
                 frame.world_to_group_rotation)}
-def _rotation(value):
-    return None if value is None else [list(row) for row in value]
+def _rotation(v): return None if v is None else [list(r) for r in v]
 def _cfg(values):
     policy = values.get("policy_values")
     if policy is None:
@@ -166,7 +156,10 @@ def _batch_values(batch):
             "shape_world": _map(batch.shape_world),
             "body_world": _map(batch.body_world),
             "dropped_samples": int(getattr(batch, "dropped_samples", 0)),
-            "pair_summary_count": len(getattr(batch, "pair_summaries", ()))}
+            "pair_summary_count": len(getattr(batch, "pair_summaries", ())),
+            "pair_summary_occupancy": [
+                getattr(row, "occupancy_packed_bits", None)
+                for row in getattr(batch, "pair_summaries", ())]}
 def _map(values):
     items = values.items() if hasattr(values, "items") else enumerate(values)
     return {str(key): value for key, value in items}
@@ -251,8 +244,7 @@ def _batch(item, rows):
         tuple(_pose(row) for row in rows["contact_poses"]),
         tuple(_pose(row) for row in rows["event_poses"]), **maps,
         dropped_samples=item["dropped_samples"],
-        pair_summaries=tuple(_summary(row)
-                             for row in rows.get("pair_summaries", ())))
+        pair_summaries=_summaries(item, rows.get("pair_summaries", ())))
 def _contact(row):
     names = ("world", "shape0", "shape1", "body0", "body1",
              "point0_world_m", "point1_world_m", "midpoint_world_m",
@@ -262,26 +254,41 @@ def _contact(row):
                                     for i in range(9, 27, 3)))
     return SimpleNamespace(**dict(zip(names, values)))
 def _pose(row):
-    return _Pose(int(row[1]), int(row[2]), _point(row[3:6]), _point(row[6:10]))
-def _summary(row):
+    return SimpleNamespace(world=int(row[1]), body_id=int(row[2]),
+                           position_world_m=_point(row[3:6]),
+                           quaternion_world_xyzw=_point(row[6:10]))
+def _summaries(item, rows):
+    if len(rows) == 0:
+        return ()
+    values = item.get("pair_summary_occupancy", [None] * len(rows))
+    if len(values) != len(rows):
+        raise ValueError("pair-summary occupancy count disagrees")
+    return tuple(_summary(row, bits) for row, bits in zip(rows, values))
+def _summary(row, bits):
     names = ("world", "shape0", "shape1", "substep_count",
              "occupied_substeps", "first_occupied_substep",
              "last_occupied_substep", "longest_absent_substeps",
              "normal_impulse_ns", "tangential_impulse_ns", "friction_work_j",
              "slip_distance_m", "first_closing_speed_m_s",
-             "first_midpoint_world_m", "first_normal_a_to_b")
+             "first_midpoint_world_m", "first_normal_a_to_b",
+             "occupancy_packed_bits", "first_contact_normal_impulse_ns")
+    if len(row) == 24 and row[23] < 0 and row[23] != -1:
+        raise ValueError("invalid representative impulse sentinel")
+    impulse = None if len(row) == 23 or row[23] < 0 else float(row[23])
     values = (*map(int, row[2:10]), float(row[10]), _point(row[11:14]),
               float(row[14]), float(row[15]), float(row[16]),
-              _point(row[17:20]), _point(row[20:23]))
+              _point(row[17:20]), _point(row[20:23]), bits, impulse)
     return PairAcousticSummary(**dict(zip(names, values)))
 def _summary_row(sample):
+    impulse = getattr(sample, "first_contact_normal_impulse_ns", None)
     return (sample.world, sample.shape0, sample.shape1, sample.substep_count,
             sample.occupied_substeps, sample.first_occupied_substep,
             sample.last_occupied_substep, sample.longest_absent_substeps,
             sample.normal_impulse_ns, *sample.tangential_impulse_ns,
             sample.friction_work_j, sample.slip_distance_m,
             sample.first_closing_speed_m_s, *sample.first_midpoint_world_m,
-            *sample.first_normal_a_to_b)
+            *sample.first_normal_a_to_b,
+            -1.0 if impulse is None else impulse)
 def _capacity(cfg, batches):
     for batch in batches:
         count = len(getattr(batch, "pair_summaries", ()))

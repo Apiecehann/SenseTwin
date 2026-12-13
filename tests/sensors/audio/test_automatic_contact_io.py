@@ -60,7 +60,7 @@ def test_empty_roundtrip_preserves_cfg_and_array_widths(tmp_path):
             assert arrays["contacts"].shape == (0, 27)
             assert arrays["contact_poses"].shape == (0, 10)
             assert arrays["event_poses"].shape == (0, 10)
-            assert arrays["pair_summaries"].shape == (0, 23)
+            assert arrays["pair_summaries"].shape == (0, 24)
 
 
 def test_nonempty_roundtrip_materializes_cpu_tuples(tmp_path):
@@ -82,12 +82,12 @@ def test_pair_summary_roundtrip_preserves_measured_fields(tmp_path):
     restored = artifact.batches[0]
     assert restored.pair_summaries == (_summary(),)
     assert artifact.manifest["batches"][0]["pair_summary_count"] == 1
-    assert artifact.manifest["array_widths"]["pair_summaries"] == 23
+    assert artifact.manifest["array_widths"]["pair_summaries"] == 24
     assert artifact.manifest["pair_summary_units"]["normal_impulse_ns"] == (
         "N.s")
     with ZipFile(path) as archive:
         with np.load(BytesIO(archive.read("arrays.npz"))) as arrays:
-            assert arrays["pair_summaries"].shape == (1, 23)
+            assert arrays["pair_summaries"].shape == (1, 24)
 
 
 def test_summary_capacity_and_new_policy_are_serialized(tmp_path):
@@ -203,7 +203,7 @@ def _rewritten_array(payload, name, value):
     return stream.getvalue()
 
 
-@pytest.mark.parametrize("version", [0, 3, None])
+@pytest.mark.parametrize("version", [0, 4, None])
 def test_invalid_schema_is_rejected(tmp_path, version):
     path, _ = _roundtrip(tmp_path, _captures())
     with ZipFile(path) as archive:
@@ -218,7 +218,7 @@ def test_invalid_schema_is_rejected(tmp_path, version):
                                   "pair_summaries"])
 def test_nonfinite_arrays_are_rejected(tmp_path, name):
     path, _ = _roundtrip(tmp_path, _captures())
-    width = {"contacts": 27, "pair_summaries": 23}.get(name, 10)
+    width = {"contacts": 27, "pair_summaries": 24}.get(name, 10)
     value = np.zeros((1, width))
     value[0, -1] = np.nan
     _rewrite(path, array=name, value=value)

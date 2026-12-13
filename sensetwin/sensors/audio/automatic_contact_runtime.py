@@ -90,9 +90,10 @@ def _summary_batch(batch, summary):
 def _audio_summaries(rows):
     from .automatic_contact_model import PairAcousticSummary
 
-    names = tuple(PairAcousticSummary.__dataclass_fields__)
+    fields = PairAcousticSummary.__dataclass_fields__
+    names = tuple(name for name in fields if fields[name].init)
     return tuple(PairAcousticSummary(**{
-        name: getattr(row, name) for name in names
+        name: getattr(row, name, fields[name].default) for name in names
     }) for row in rows)
 
 
