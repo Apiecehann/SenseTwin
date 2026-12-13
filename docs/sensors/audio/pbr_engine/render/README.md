@@ -196,6 +196,31 @@ flowchart LR
 
 The delay is the existing component primitive's absolute-weight representative distance in sample units, not per-node exact retarded-state reconstruction. Fractional delays use linear interpolation and retain that primitive's at-most-one-sample pre-ringing behavior. The device path does not change modal energy accounting, native ABI, renderer dispatch or public output representation.
 
+## Forced-device end-to-end benchmark
+
+`tests/sensors/pbr_engine/benchmark_forced_device.py` compares `friction_batch.render_prepared` with `device=False` and `device=True` on the same prepared source. It reuses the real compiled fixed and moving banks from the friction render tests, including `prepare_friction_source`, `_cross_plan` and the local bilateral source, with an active listener. The benchmark verifies that the device entry was called, so a silent CPU fallback cannot appear as a GPU result.
+
+Run from the repository root with bytecode disabled and an isolated Warp cache:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE = "1"
+$env:WARP_CACHE_PATH = "C:\temp\SenseTwin\forced-mvp-benchmark\"
+.\.venv\Scripts\python.exe tests/sensors/pbr_engine/benchmark_forced_device.py
+```
+
+The default is one warmup and five measured repeats per backend. After each warmup, the script estimates the measured phase from observed wall time plus repeat count and fails before large work if one call or the remaining phase would exceed 60 seconds. `--representative` explicitly raises only the repeat count to 25 and remains subject to the same guard; it does not enlarge the compiled source. The outer command must still enforce a 600-second hard timeout.
+
+The JSON report records the Python, NumPy, Torch, CUDA, Warp, GPU and native-library environment; per-repeat wall times; CPU/GPU p50 and nearest-rank p95; the p50-based GPU speedup over CPU; and CPU/GPU maximum absolute magnitude, nonzero sample counts and finite checks. `max_abs_diff` is the largest absolute CPU/GPU sample difference observed across measured repeats. GPU accuracy is a representative-delay approximation, not a native-bitwise equivalence gate; nonzero and finite output are useful smoke signals, while `max_abs_diff` characterizes the approximation rather than enforcing native parity.
+
+Recorded local smoke evidence from 2026-12-13 used the default one warmup plus five repeats on Python 3.12.14, NumPy 2.5.5, Torch 2.15.0+cu132, CUDA 13.2, Warp 1.20.0 and an NVIDIA GeForce RTX 5070 (`sm_120`), with `build/native-tbb-d3/Release/pbr_principled.dll`. These are local observations, not portable performance gates.
+
+| Backend | Warmup (ms) | p50 wall (ms) | p95 wall (ms) |
+|---|---:|---:|---:|
+| Native CPU | 33.343 | 27.654 | 28.392 |
+| Forced GPU | 1308.194 | 9.007 | 11.752 |
+
+The steady-state p50 GPU speedup over CPU was `3.070x`; the GPU warmup included Warp kernel compilation. All six expected GPU calls completed, confirming `6/6` device entries and no silent CPU fallback. Both backends were finite on every repeat; the final outputs had `3840` CPU and `3560` GPU nonzero samples. `max_abs_diff` was `0.154891`, larger than either backend's peak magnitude (`0.142944` CPU, `0.172826` GPU). That is the expected representative-delay time-shift approximation changing waveform phase, not evidence of native parity; it motivates separate approximation tolerances before broader GPU correctness coverage.
+
 ## Incoming and outgoing connections
 
 Incoming: `sensetwin.sensors.audio` renderer constructors and WorldSonus scripts. Outgoing: core, material, evidence, physics, native.
