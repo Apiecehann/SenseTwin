@@ -84,7 +84,7 @@ def test_source_and_owner_audits_use_two_caller_thread_batches(
     first, second = (jobs for _thread, jobs in spy.calls)
     assert len(first) == 4 and len(second) == 2
     assert {job.kind for job in first + second} == {
-        int(PbrJobKind.FORCED_SUMMARY)}
+        int(PbrJobKind.FORCED_SPARSE_SUMMARY)}
     assert spy.batch.parallelism == 8
     assert list(actual.meta["modal_energy"]) == ["A", "B"]
 
@@ -128,5 +128,6 @@ def test_native_status_mapping_preserves_modal_energy_error(code, message):
 
 def test_missing_native_batch_has_no_energy_fallback():
     renderer = SimpleNamespace(native_batch=None)
-    with pytest.raises(ModalEnergyError, match="native_batch.*run|NoneType.*run"):
+    message = "native_batch.*run|NoneType.*run"
+    with pytest.raises(ModalEnergyError, match=message):
         audit_bank(renderer, _bank(), np.ones((1, 4)))

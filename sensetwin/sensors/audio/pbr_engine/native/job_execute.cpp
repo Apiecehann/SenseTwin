@@ -38,7 +38,8 @@ int execute_pulse_bank(const PbrJob &job, double *const *out, size_t budget) {
     return render_principled_bank_from_pulses_impl(
         d.modes, d.n_modes, d.quad, d.listener_real, d.listener_imag,
         d.listener_stride, d.pickup, d.events, d.n_events, d.seating_decay,
-        job.sample_rate, out[0], d.pulses, d.pulse_stride, d.n_samples, budget);
+        job.sample_rate, out[0], d.pulses, d.pulse_stride, d.n_samples,
+        budget);
 }
 
 int execute_continuous(const PbrJob &job, double *const *out, size_t budget) {
@@ -49,7 +50,8 @@ int execute_continuous(const PbrJob &job, double *const *out, size_t budget) {
         d.n_samples, budget);
 }
 
-int execute_forced_audio(const PbrJob &job, double *const *out, size_t budget) {
+int execute_forced_audio(const PbrJob &job, double *const *out,
+                         size_t budget) {
     const auto &d = job.data.forced_audio;
     return render_principled_bank_from_forcing_impl(
         d.modes, d.n_modes, d.quad, d.initial_q, d.initial_v,
@@ -57,7 +59,8 @@ int execute_forced_audio(const PbrJob &job, double *const *out, size_t budget) {
         job.sample_rate, out[0], d.n_samples, budget);
 }
 
-int execute_modal_energy(const PbrJob &job, double *const *out, size_t budget) {
+int execute_modal_energy(const PbrJob &job, double *const *out,
+                         size_t budget) {
     const auto &d = job.data.modal_energy;
     return measure_principled_modal_energy_impl(
         d.modes, d.n_modes, d.quad, d.radiation_resistance, d.drive_tracks,
@@ -91,6 +94,16 @@ int execute_checkpoints(const PbrJob &job, double *const *out, size_t budget) {
         d.n_checkpoints, out[1], budget);
 }
 
+int execute_sparse_summary(const PbrJob &job, double *const *out,
+                           size_t budget) {
+    const auto &d = job.data.forced_sparse_summary;
+    return measure_principled_modal_energy_sparse_summary_impl(
+        d.modes, d.n_modes, d.quad, d.initial_q, d.initial_v,
+        d.radiation_resistance, d.forcing_tracks, d.allowance_tracks,
+        d.interval_offsets, d.interval_lengths, d.n_intervals,
+        d.n_drive_samples, d.tail_samples, job.sample_rate, out[0], budget);
+}
+
 int execute_fluid(const PbrJob &job, double *const *out, size_t budget) {
     (void)budget;
 #ifdef PBR_WITH_SDT
@@ -119,7 +132,7 @@ constexpr Executor kExecutors[] = {
     execute_prepare, execute_impact, execute_pulse_bank,
     execute_continuous, execute_forced_audio, execute_modal_energy,
     execute_forced_energy, execute_summary, execute_checkpoints,
-    execute_fluid, execute_lugre,
+    execute_fluid, execute_lugre, execute_sparse_summary,
 };
 
 }  // namespace

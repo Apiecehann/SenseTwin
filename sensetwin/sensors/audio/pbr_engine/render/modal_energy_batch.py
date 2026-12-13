@@ -17,6 +17,13 @@ from .rigid.pulse import _native_modes
 _SUMMARY_SIZE = 10
 
 
+@dataclass(frozen=True)
+class SparseDrive:
+    offsets: np.ndarray
+    lengths: np.ndarray
+    tracks: np.ndarray
+
+
 @dataclass
 class _AuditRequest:
     job: object = None
@@ -24,6 +31,67 @@ class _AuditRequest:
     work: np.ndarray | None = None
     samples: int = 0
     empty: tuple = (empty_audit(), None)
+
+
+def _trim_segment(start, drive):
+    active = np.flatnonzero(np.any(drive != 0.0, axis=0))
+    if not len(active):
+        return None
+    first, last = int(active[0]), int(active[-1]) + 1
+    return start + first, np.ascontiguousarray(drive[:, first:last])
+
+
+def _starts_group(group, start, end):
+    return bool(group) and start > end
+
+
+def _ordered_segments(segments):
+    ordered = []
+    for item in segments:
+        trimmed = _trim_segment(*item)
+        if trimmed is not None:
+            ordered.append(trimmed)
+    return sorted(ordered, key=lambda item: item[0])
+
+
+def _finish_groups(groups, group):
+    if group:
+        groups.append(group)
+    return groups
+
+
+def _interval_groups(segments):
+    groups = []
+    group = []
+    end = -1
+    for start, drive in _ordered_segments(segments):
+        if _starts_group(group, start, end):
+            groups.append(group)
+            group = []
+        group.append((start, drive))
+        end = max(end, start + drive.shape[1])
+    return _finish_groups(groups, group)
+
+
+def _merge_group(group):
+    first = min(start for start, _drive in group)
+    last = max(start + drive.shape[1] for start, drive in group)
+    merged = np.zeros((group[0][1].shape[0], last - first))
+    for start, drive in group:
+        offset = start - first
+        merged[:, offset:offset + drive.shape[1]] += drive
+    return first, merged
+
+
+def sparse_drive(bank, segments) -> SparseDrive:
+    """Coalesce overlaps while allocating only non-silent intervals."""
+    groups = [_merge_group(group) for group in _interval_groups(segments)]
+    offsets = np.array([start for start, _drive in groups], dtype=np.int32)
+    lengths = np.array([drive.shape[1] for _start, drive in groups],
+                       dtype=np.int32)
+    tracks = (np.concatenate([drive for _start, drive in groups], axis=1)
+              if groups else np.zeros((len(bank.frequency_hz), 0)))
+    return SparseDrive(offsets, lengths, np.ascontiguousarray(tracks))
 
 
 def run_audits(renderer, specs):
@@ -37,9 +105,17 @@ def run_audits(renderer, specs):
 
 def _prepare_audit(spec):
     bank, drive, allowance, start, checkpoints = spec
+    if isinstance(drive, SparseDrive):
+        return _prepare_sparse(bank, drive, allowance, start, checkpoints)
     if checkpoints is None:
         return _prepare_summary(bank, drive, allowance, start)
     return _prepare_checkpoints(bank, drive, allowance, start, checkpoints)
+
+
+def _prepare_sparse(bank, drive, allowance, start, checkpoints):
+    if checkpoints is not None:
+        raise ModalEnergyError("Sparse audits do not support checkpoints")
+    return _prepare_sparse_summary(bank, drive, allowance, start)
 
 
 def _prepare_summary(bank, drive, allowance, start):
@@ -65,6 +141,27 @@ def _prepare_checkpoints(bank, drive, allowance, start, checkpoints):
     return _checkpoint_request(bank, local, limits, relative)
 
 
+def _prepare_sparse_summary(bank, drive, allowance, start):
+    if not len(bank.frequency_hz) or not len(drive.offsets):
+        return _AuditRequest()
+    energy._require_drive(drive.tracks, bank)
+    limits = _sparse_allowance(drive, allowance, start)
+    tail = energy.decay_tail_samples(bank)
+    return _sparse_request(bank, drive, limits, tail)
+
+
+def _sparse_allowance(drive, allowance, start):
+    if allowance is None:
+        return None
+    first = int(drive.offsets[0]) - start
+    last = int(drive.offsets[-1] + drive.lengths[-1]) - start
+    values = energy._allowance_values(allowance, first, last)
+    return np.ascontiguousarray(np.concatenate([
+        values[int(offset) - start:int(offset + length) - start]
+        for offset, length in zip(drive.offsets, drive.lengths)
+    ]))
+
+
 def _summary_request(bank, local, limits):
     modes = _native_modes(bank)
     summary = np.zeros(_SUMMARY_SIZE, dtype=np.float64)
@@ -75,6 +172,22 @@ def _summary_request(bank, local, limits):
         radiation_resistance=_resistance(bank), forcing_tracks=local,
         allowance_tracks=limits, out_summary=summary, n_samples=local.shape[1])
     return _AuditRequest(job, summary, samples=local.shape[1])
+
+
+def _sparse_request(bank, drive, limits, tail):
+    modes = _native_modes(bank)
+    summary = np.zeros(_SUMMARY_SIZE, dtype=np.float64)
+    job = make_job(
+        PbrJobKind.FORCED_SPARSE_SUMMARY, sample_rate=SR,
+        modes=modes, n_modes=len(modes), quad=_checked_quad(bank),
+        initial_q=None, initial_v=None,
+        radiation_resistance=_resistance(bank), forcing_tracks=drive.tracks,
+        allowance_tracks=limits, interval_offsets=drive.offsets,
+        interval_lengths=drive.lengths, out_summary=summary,
+        n_intervals=len(drive.offsets), n_drive_samples=drive.tracks.shape[1],
+        tail_samples=tail)
+    samples = int(np.sum(drive.lengths)) + tail
+    return _AuditRequest(job, summary, samples=samples)
 
 
 def _checkpoint_request(bank, local, limits, points):

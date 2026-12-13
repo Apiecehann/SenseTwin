@@ -11,7 +11,7 @@ from .modal_energy import (
     ModalEnergyError, _accumulate, _metadata, cumulative_allowance,
     empty_audit,
 )
-from .modal_energy_batch import run_audits
+from .modal_energy_batch import run_audits, sparse_drive
 
 
 class OwnerMap:
@@ -246,12 +246,12 @@ def _audit_groups(renderer, groups):
 
 def _group_spec(group, allowance=None, allowance_start=0):
     (_owner, _key), (_owner, bank, segments) = group
-    drive = _segment_drive(bank, segments)
-    first = min((start for start, _drive in segments), default=0)
-    return bank, drive, allowance, first - allowance_start, None
+    drive = sparse_drive(bank, segments)
+    return bank, drive, allowance, allowance_start, None
 
 
 def _segment_drive(bank, segments) -> np.ndarray:
+    """Dense impact-checkpoint adapter retained for ABI compatibility."""
     if not segments:
         return np.zeros((len(bank.frequency_hz), 0))
     first = min(start for start, _drive in segments)

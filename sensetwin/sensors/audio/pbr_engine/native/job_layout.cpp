@@ -198,6 +198,9 @@ constexpr std::array<LayoutExecutor, PBR_JOB_KIND_COUNT> kLayoutExecutors = {{
     [](LayoutBuilder &b, const PbrJob &j) {
         return lugre_layout(b, j.data.lugre);
     },
+    [](LayoutBuilder &b, const PbrJob &j) {
+        return sparse_summary_layout(b, j.data.forced_sparse_summary);
+    },
 }};
 
 }  // namespace

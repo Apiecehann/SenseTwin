@@ -46,6 +46,20 @@ int measure_principled_modal_energy_forced_summary_impl(
     double *out_summary, int n_samples,
     size_t scratch_budget = scratch_limit_bytes());
 
+// Versioned sparse object-audit entry: disjoint sorted intervals share one
+// continuous modal state. Silent gaps use exact ZOH advancement and analytic
+// speed integrals, without materializing or scanning zero-filled drive. The
+// output is the same ten-value summary as the dense entry; tail_samples adds
+// unforced decay after the final interval.
+int measure_principled_modal_energy_sparse_summary_impl(
+    const double *modes, int n_modes, const double *quad,
+    const double *initial_q, const double *initial_v,
+    const double *radiation_resistance, const double *forcing_tracks,
+    const double *allowance_tracks, const int *interval_offsets,
+    const int *interval_lengths, int n_intervals, int n_drive_samples,
+    int tail_samples, double sample_rate, double *out_summary,
+    size_t scratch_budget = scratch_limit_bytes());
+
 // Same single-pass ledger, with cumulative signed input work at each sorted
 // sample boundary. Boundaries lie in [0, n_samples] and duplicates are legal.
 // Zero checkpoints permit null checkpoint buffers. Validation and rendering

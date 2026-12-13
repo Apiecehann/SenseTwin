@@ -32,6 +32,7 @@ struct ForcedBank {
     int n_checkpoints = 0;
     int n_modes = 0;
     int n_samples = 0;
+    int n_drive_samples = 0;
     int listener_stride = 0;
     double sample_rate = 0.0;
     bool measure_energy = false;
@@ -171,6 +172,30 @@ inline bool mode_is_valid(const ForcedBank &bank, int mode) {
     });
 }
 
+inline bool sparse_interval_valid(int offset, int length, int end) {
+    return length > 0 && offset >= end
+        && offset <= std::numeric_limits<int>::max() - length;
+}
+
+inline bool sparse_interval_total(const int *offsets, const int *lengths,
+                                  int count, int drive_samples) {
+    int64_t total = 0;
+    int end = 0;
+    for (int i = 0; i < count; ++i) {
+        if (!sparse_interval_valid(offsets[i], lengths[i], end)) return false;
+        total += lengths[i];
+        end = offsets[i] + lengths[i];
+    }
+    return total == drive_samples;
+}
+
+inline bool sparse_intervals_valid(const int *offsets, const int *lengths,
+                                   int count, int drive_samples) {
+    if (!all_true({offsets != nullptr, lengths != nullptr, count > 0,
+                   drive_samples > 0})) return false;
+    return sparse_interval_total(offsets, lengths, count, drive_samples);
+}
+
 inline ForcedMode make_mode(const ForcedBank &bank, int mode);
 
 inline bool mode_coefficients_are_valid(const ForcedBank &bank, int mode) {
@@ -191,6 +216,17 @@ inline int content_error(const ForcedBank &bank) {
     if (!inputs_are_finite(bank)) return -2;
     if (!modes_are_valid(bank)) return -2;
     return 0;
+}
+
+inline int validate_sparse(const ForcedBank &bank, const int *offsets,
+                           const int *lengths, int count, int tail) {
+    if (!all_true({bank.n_drive_samples > 0, count > 0, tail >= 0,
+                   table_is_addressable(bank),
+                   sparse_intervals_valid(offsets, lengths, count,
+                                          bank.n_drive_samples)})) {
+        return -1;
+    }
+    return content_error(bank);
 }
 
 inline int validate(const ForcedBank &bank) {

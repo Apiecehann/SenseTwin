@@ -2,6 +2,7 @@
 #include "forced_bank.h"
 
 #include "forced_energy_internal.hpp"
+#include "forced_sparse_summary.hpp"
 
 #include <array>
 

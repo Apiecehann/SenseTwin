@@ -5,6 +5,8 @@
 #include "energy_blocks.hpp"
 #include "pbr_common.h"
 
+#include <limits>
+
 namespace pbr {
 namespace {
 
@@ -158,6 +160,55 @@ bool summary_layout(LayoutBuilder &b, const PbrForcedSummaryJob &d) {
         forced_summary_inputs(b, d),
         b.output(d.out_summary, PBR_SUMMARY_SIZE, false),
         summary_scratch(b, d.n_samples),
+    });
+}
+
+bool sparse_interval_valid(int32_t offset, int32_t length, int32_t end) {
+    return length > 0 && offset >= end
+        && offset <= std::numeric_limits<int32_t>::max() - length;
+}
+
+bool sparse_interval_total(int32_t count, int32_t drive_samples,
+                           const int32_t *offsets,
+                           const int32_t *lengths) {
+    int64_t total = 0;
+    int32_t end = 0;
+    for (int32_t i = 0; i < count; ++i) {
+        if (!sparse_interval_valid(offsets[i], lengths[i], end)) return false;
+        total += lengths[i];
+        end = offsets[i] + lengths[i];
+    }
+    return total == drive_samples;
+}
+
+bool sparse_intervals_valid(int32_t count, int32_t drive_samples,
+                            const int32_t *offsets,
+                            const int32_t *lengths) {
+    if (!all_true({count > 0, drive_samples > 0,
+                   offsets != nullptr, lengths != nullptr})) return false;
+    return sparse_interval_total(count, drive_samples, offsets, lengths);
+}
+
+bool sparse_summary_layout(LayoutBuilder &b,
+                           const PbrForcedSparseSummaryJob &d) {
+    if (!all_true({b.modes(d.n_modes), d.tail_samples >= 0,
+                   sparse_intervals_valid(d.n_intervals, d.n_drive_samples,
+                                          d.interval_offsets,
+                                          d.interval_lengths)})) {
+        return false;
+    }
+    return all_true({
+        b.mode_inputs(d.modes, d.n_modes, d.quad),
+        b.optional_input(d.initial_q, d.n_modes, sizeof(double)),
+        b.optional_input(d.initial_v, d.n_modes, sizeof(double)),
+        b.required_input(d.radiation_resistance, d.n_modes, sizeof(double)),
+        b.table_input(d.forcing_tracks, d.n_modes, d.n_drive_samples),
+        b.optional_input(d.allowance_tracks, d.n_drive_samples,
+                         sizeof(double)),
+        b.optional_input(d.interval_offsets, d.n_intervals, sizeof(int32_t)),
+        b.optional_input(d.interval_lengths, d.n_intervals, sizeof(int32_t)),
+        b.output(d.out_summary, PBR_SUMMARY_SIZE, false),
+        b.scratch_product(d.n_modes, 256),
     });
 }
 

@@ -82,6 +82,7 @@ PBR_DECLARE_LAYOUT(modal_energy, PbrModalEnergyJob);
 PBR_DECLARE_LAYOUT(forced_energy, PbrForcedEnergyJob);
 PBR_DECLARE_LAYOUT(summary, PbrForcedSummaryJob);
 PBR_DECLARE_LAYOUT(checkpoints, PbrForcedCheckpointsJob);
+PBR_DECLARE_LAYOUT(sparse_summary, PbrForcedSparseSummaryJob);
 PBR_DECLARE_LAYOUT(fluid, PbrFluidJob);
 PBR_DECLARE_LAYOUT(lugre, PbrLugreJob);
 

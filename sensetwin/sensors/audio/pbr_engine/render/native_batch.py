@@ -17,7 +17,7 @@ class PbrJobKind(IntEnum):
     IMPACT, PULSE_BANK, CONTINUOUS_BANK = 1, 2, 3
     FORCED_AUDIO, MODAL_ENERGY, FORCED_ENERGY = 4, 5, 6
     FORCED_SUMMARY, FORCED_CHECKPOINTS, SDT_FLUID = 7, 8, 9
-    SDT_LUGRE, KIND_COUNT = 10, 11
+    SDT_LUGRE, FORCED_SPARSE_SUMMARY, KIND_COUNT = 10, 11, 12
 
 
 class PbrStatus(IntEnum):
@@ -37,8 +37,7 @@ _LISTENER_FIELDS = [("listener_real", DoublePtr), ("listener_imag", DoublePtr),
 _ENERGY_OUTPUTS = [
     ("out_energy", DoublePtr), ("out_input_work", DoublePtr),
     ("out_radiated_energy", DoublePtr), ("out_nonradiative_loss", DoublePtr),
-    ("out_balance_residual", DoublePtr),
-]
+    ("out_balance_residual", DoublePtr)]
 
 
 class PbrPreparePulsesJob(C.Structure):
@@ -103,8 +102,7 @@ class PbrForcedSummaryJob(C.Structure):
     _fields_ = _MODE_FIELDS + _STATE_FIELDS + [
         ("radiation_resistance", DoublePtr), ("forcing_tracks", DoublePtr),
         ("allowance_tracks", DoublePtr), ("out_summary", DoublePtr),
-        ("n_samples", C.c_int32),
-    ]
+        ("n_samples", C.c_int32)]
 
 
 class PbrForcedCheckpointsJob(C.Structure):
@@ -112,8 +110,16 @@ class PbrForcedCheckpointsJob(C.Structure):
         ("radiation_resistance", DoublePtr), ("forcing_tracks", DoublePtr),
         ("allowance_tracks", DoublePtr), ("out_summary", DoublePtr),
         ("n_samples", C.c_int32), ("checkpoints", Int32Ptr),
-        ("n_checkpoints", C.c_int32), ("out_checkpoint_work", DoublePtr),
-    ]
+        ("n_checkpoints", C.c_int32), ("out_checkpoint_work", DoublePtr)]
+
+
+class PbrForcedSparseSummaryJob(C.Structure):
+    _fields_ = _MODE_FIELDS + _STATE_FIELDS + [
+        ("radiation_resistance", DoublePtr), ("forcing_tracks", DoublePtr),
+        ("allowance_tracks", DoublePtr), ("interval_offsets", Int32Ptr),
+        ("interval_lengths", Int32Ptr), ("out_summary", DoublePtr),
+        ("n_intervals", C.c_int32), ("n_drive_samples", C.c_int32),
+        ("tail_samples", C.c_int32)]
 
 
 class PbrFluidJob(C.Structure):
@@ -129,8 +135,7 @@ class PbrFluidJob(C.Structure):
         ("drop_times_s", DoublePtr), ("drop_radii_m", DoublePtr),
         ("drop_amps", DoublePtr), ("n_drops", C.c_int32),
         ("seed", C.c_uint64), ("out_audio", DoublePtr),
-        ("n_samples", C.c_int32),
-    ]
+        ("n_samples", C.c_int32)]
 
 
 class PbrLugreJob(C.Structure):
@@ -143,19 +148,18 @@ class PbrLugreJob(C.Structure):
         ("bristle_dissipation", C.c_double), ("viscosity", C.c_double),
         ("noisiness", C.c_double), ("seed", C.c_uint64),
         ("slip_vel_m_s", DoublePtr), ("normal_force_n", DoublePtr),
-        ("out_audio", DoublePtr), ("n_samples", C.c_int32),
-    ]
+        ("out_audio", DoublePtr), ("n_samples", C.c_int32)]
 
 
 class PbrJobData(C.Union):
     _fields_ = list(zip(
         ("prepare_pulses", "impact", "pulse_bank", "continuous_bank",
          "forced_audio", "modal_energy", "forced_energy", "forced_summary",
-         "forced_checkpoints", "fluid", "lugre"),
+         "forced_checkpoints", "forced_sparse_summary", "fluid", "lugre"),
         (PbrPreparePulsesJob, PbrImpactJob, PbrPulseBankJob,
          PbrContinuousBankJob, PbrForcedAudioJob, PbrModalEnergyJob,
          PbrForcedEnergyJob, PbrForcedSummaryJob, PbrForcedCheckpointsJob,
-         PbrFluidJob, PbrLugreJob),
+         PbrForcedSparseSummaryJob, PbrFluidJob, PbrLugreJob),
     ))
 
 
@@ -168,8 +172,10 @@ class PbrBatchOptions(C.Structure):
     _fields_ = [("parallelism", C.c_int32)]
 
 
-_PAYLOAD_NAMES = {
-    kind: name for kind, (name, _) in zip(PbrJobKind, PbrJobData._fields_)}
+_PAYLOAD_NAMES = dict(zip(PbrJobKind, (
+    "prepare_pulses impact pulse_bank continuous_bank forced_audio "
+    "modal_energy forced_energy forced_summary forced_checkpoints "
+    "fluid lugre forced_sparse_summary").split()))
 
 
 def _assert_fixed_parallelism() -> None:

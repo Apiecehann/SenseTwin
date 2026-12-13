@@ -44,7 +44,8 @@ typedef enum PbrJobKind {
     PBR_JOB_FORCED_CHECKPOINTS = 8,
     PBR_JOB_SDT_FLUID = 9,
     PBR_JOB_SDT_LUGRE = 10,
-    PBR_JOB_KIND_COUNT = 11
+    PBR_JOB_FORCED_SPARSE_SUMMARY = 11,
+    PBR_JOB_KIND_COUNT = 12
 } PbrJobKind;
 
 typedef struct PbrPreparePulsesJob {
@@ -185,6 +186,24 @@ typedef struct PbrForcedCheckpointsJob {
     double *out_checkpoint_work;
 } PbrForcedCheckpointsJob;
 
+// Sparse intervals share state; gaps skip dense drive. Summary matches dense.
+typedef struct PbrForcedSparseSummaryJob {
+    const double *modes;
+    int32_t n_modes;
+    const double *quad;
+    const double *initial_q;
+    const double *initial_v;
+    const double *radiation_resistance;
+    const double *forcing_tracks;
+    const double *allowance_tracks;
+    const int32_t *interval_offsets;
+    const int32_t *interval_lengths;
+    double *out_summary;
+    int32_t n_intervals;
+    int32_t n_drive_samples;
+    int32_t tail_samples;
+} PbrForcedSparseSummaryJob;
+
 typedef struct PbrFluidJob {
     const double *power_w;
     const double *aux_power_w;
@@ -242,6 +261,7 @@ typedef union PbrJobData {
     PbrForcedEnergyJob forced_energy;
     PbrForcedSummaryJob forced_summary;
     PbrForcedCheckpointsJob forced_checkpoints;
+    PbrForcedSparseSummaryJob forced_sparse_summary;
     PbrFluidJob fluid;
     PbrLugreJob lugre;
 } PbrJobData;
@@ -259,14 +279,14 @@ typedef struct PbrBatchOptions {
 // Status: 0 success; -1 invalid/unsupported/alias/scratch rejection;
 // -2 invalid native content/state or non-finite result; -3 contact pulse
 // integration failure; -99 escaping C++ allocation/worker exception.
-// The batch return is the lowest-index nonzero descriptor status. Any preflight
-// rejection sets every descriptor to -1; execution keeps each job's own status.
+// Batch return is the lowest-index nonzero status. Preflight rejection
+// sets every descriptor to -1; execution keeps each job's own status.
 // Inputs are read-only and borrowed only for this synchronous call. No pointer
 // is retained. Output/input overlap and partial output/output overlap reject
-// the batch; exact output ranges may be shared across descriptors and commit in
-// descriptor order. Pure SDT batches require one common sample rate and run
-// under one session. Audio contribution jobs are additive; impact, pulse-table,
-// SDT audio and all metadata jobs replace their outputs. Statuses are the only
+// the batch; exact output ranges may be shared and commit in descriptor
+// order. Pure SDT batches require one common sample rate and run
+// under one session. Audio jobs are additive; impact, pulse-table, SDT audio
+// and all metadata jobs replace their outputs. Statuses are the only
 // diagnostic writes on failure; user payload buffers are never published.
 PBR_ABI int sdt_pbr_run_jobs(const PbrJob *jobs, int n_jobs,
                              const PbrBatchOptions *options,

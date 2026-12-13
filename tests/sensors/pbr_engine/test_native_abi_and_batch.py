@@ -90,7 +90,9 @@ def _extra_contact(plan):
     [(_short_seating, "seating_decay"), (_extra_contact, "ev_pickup_a")],
     ids=["short-seating", "extra-contact"],
 )
-def test_native_render_rejects_an_unrenderable_plan(renderer, malform, message):
+def test_native_render_rejects_an_unrenderable_plan(
+    renderer, malform, message,
+):
     wood = resolve_si_material("hardwood")
     g = BodyGeometrySpec("hardwood", "solid_block", 0.1, (0.05, 0.05, 0.05))
     plan = compile_two_body_impact_plan(
@@ -185,7 +187,8 @@ def test_release_manifest_rejects_an_invalid_inventory():
     with pytest.raises(ValueError, match="364"):
         batch.validate_release_manifest([])
     valid_slots = [
-        {"slot_key": f"P1_{i:02d}_{v}", "id": f"P1/{i:02d}_scene", "variant": v}
+        {"slot_key": f"P1_{i:02d}_{v}", "id": f"P1/{i:02d}_scene",
+         "variant": v}
         for i in range(1, 92)
         for v in ("A", "B", "C", "D")
     ]
