@@ -32,9 +32,9 @@ def _distance(offset) -> np.ndarray:
 def _retarded_distance(points, receivers, times, receiver_at, sample_rate,
                        track_geometry=None):
     if track_geometry is not None:
-        from .radiation_geometry_warp import cpu_tracked_distance
+        from .radiation_moving_geometry_warp import dispatch_moving_distance
 
-        return cpu_tracked_distance(
+        return dispatch_moving_distance(
             points, receivers, times, receiver_at, sample_rate, track_geometry)
     from .radiation_geometry_warp import dispatch_static_distance
 
