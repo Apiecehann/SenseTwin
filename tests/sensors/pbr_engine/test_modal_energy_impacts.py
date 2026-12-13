@@ -11,9 +11,14 @@ import pytest
 from test_friction_render import _bank, _cross_plan, _renderer
 from test_native_parity import native_lib  # noqa: F401
 from sensetwin.sensors.audio.pbr_engine.core.constants import SR
-from sensetwin.sensors.audio.pbr_engine.core.contact_record import ContactRecord
+from sensetwin.sensors.audio.pbr_engine.core.contact_record import (
+    ContactRecord,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.bank import ModalBank
-from sensetwin.sensors.audio.pbr_engine.render import modal_energy_impacts
+from sensetwin.sensors.audio.pbr_engine.render import (
+    modal_energy_impact_drives as drives,
+    modal_energy_impacts,
+)
 from sensetwin.sensors.audio.pbr_engine.render.friction_prepared import (
     _owner_map,
 )
@@ -118,7 +123,7 @@ def test_opposite_owner_work_cannot_cancel_allowance_use():
         _require_global_cluster((modal,), ((0, 0),), 0, 2, {})
 
 
-def test_same_sign_owner_work_is_counted_once_per_owner():
+def test_shared_collision_allowance_is_checked_per_owner():
     contact = SimpleNamespace(time_s=0.0, mass_eff_kg=1.0, velocity_m_s=2.0)
     prepared = SimpleNamespace(
         plan=SimpleNamespace(events=(SimpleNamespace(energy_j=1.0),)),
@@ -128,8 +133,7 @@ def test_same_sign_owner_work_is_counted_once_per_owner():
     modal = _ModalRecord(
         prepared, work={"A": {0: 0.0, 2: 0.75}, "B": {0: 0.0, 2: 0.75}},
         event_owners={0: {"A", "B"}})
-    with pytest.raises(ModalEnergyError, match="allowance"):
-        _require_global_cluster((modal,), ((0, 0),), 0, 2, {})
+    _require_global_cluster((modal,), ((0, 0),), 0, 2, {})
 
 
 def test_disjoint_impact_checkpoints_do_not_leak_across_spans():
@@ -142,7 +146,7 @@ def test_disjoint_impact_checkpoints_do_not_leak_across_spans():
     totals = {}
     summaries = ((empty_audit(), np.array([0.0, 3.0, 3.0, 3.0])),
                  (empty_audit(), np.array([0.0, 0.0, 0.0, 7.0])))
-    with patch.object(modal_energy_impacts, "run_audits",
+    with patch.object(drives, "run_audits",
                       side_effect=[[result] for result in summaries]):
         for start in (0, 5):
             modal_energy_impacts._audit_group(
@@ -159,7 +163,9 @@ def test_direct_row_merges_disjoint_forcing_allowances_and_debits_once():
     pulses[1, 0] = 1.0
     prepared = SimpleNamespace(
         plan=SimpleNamespace(events=tuple(
-            SimpleNamespace(energy_j=6.0) for _contact in contacts)),
+            SimpleNamespace(energy_j=6.0,
+                            contact=SimpleNamespace(collision_id="shared"))
+            for _contact in contacts)),
         impact=SimpleNamespace(contacts=contacts), pulses=pulses, n=20)
     record = _ModalRecord(
         prepared, work={"A": {0: 0.0, 1: 0.0, 10: 0.0, 11: 0.0}},
@@ -167,7 +173,7 @@ def test_direct_row_merges_disjoint_forcing_allowances_and_debits_once():
     row = (0, ((0, 0), (0, 1)), "A", None, 5.0)
     with patch.object(modal_energy_impacts, "_require_cluster_work") as check:
         modal_energy_impacts._require_global_clusters((record,), (row,), 20)
-    check.assert_called_once_with(5.0, 12.0)
+    check.assert_called_once_with(5.0, 6.0)
 
 
 def test_none_seating_is_unit_but_nonunit_seating_is_rejected():
@@ -189,7 +195,7 @@ def test_overlapping_bank_checkpoints_hold_final_work_after_each_end():
     record = _ModalRecord(prepared)
     summaries = ((empty_audit(), np.array([0.0, 1.0, 2.0, 2.0])),
                  (empty_audit(), np.array([0.0, 0.0, 3.0, 6.0])))
-    with patch.object(modal_energy_impacts, "run_audits",
+    with patch.object(drives, "run_audits",
                       side_effect=[[result] for result in summaries]):
         for start in (0, 5):
             modal_energy_impacts._audit_group(
@@ -234,24 +240,19 @@ def test_short_measured_load_uses_bounded_local_tail():
 
 
 def test_shared_bank_across_prepared_is_audited_once_coherently():
-    bank = _bank()
+    bank = replace(_bank(), per_event_pickup_gains=np.ones((1, 1)))
+    plan = replace(_cross_plan(), groups=_cross_plan().groups[:1])
     items = []
     for _index in range(2):
         contact = SimpleNamespace(time_s=0.0)
         items.append(SimpleNamespace(
             direct=False, radiation=None, seating=np.ones(1),
-            pulses=np.ones((1, 1)), n=1,
-            plan=SimpleNamespace(events=(SimpleNamespace(energy_j=10.0),)),
+            pulses=np.ones((1, 1)), n=1, banks=(bank,), plan=replace(
+                plan, events=(SimpleNamespace(energy_j=10.0),)),
             impact=SimpleNamespace(contacts=(contact,))))
-    group = ("A", bank, [(0, 0, np.ones((1, 1))),
-                         (1, 0, np.ones((1, 1)))])
-    with patch.object(modal_energy_impacts, "_global_impact_groups",
-                      return_value=(group,)), patch.object(
-                          modal_energy_impacts, "_register_events"
-                      ), patch.object(
-                          modal_energy_impacts, "run_audits",
-                          return_value=[(empty_audit(),
-                                         np.zeros(2))]) as audit:
+    with patch.object(modal_energy_impacts, "run_audits",
+                      return_value=[(empty_audit(),
+                                     np.zeros(2))]) as audit:
         metadata = modal_energy_impacts.audit_impacts(None, items, 1)
     assert audit.call_count == 1
     np.testing.assert_array_equal(audit.call_args.args[1][0][1], [[2.0]])

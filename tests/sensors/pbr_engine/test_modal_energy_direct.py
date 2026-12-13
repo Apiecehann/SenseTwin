@@ -26,6 +26,7 @@ class _Renderer:
 def _item(owner, onset, source):
     contact = SimpleNamespace(time_s=onset / SR, measured_load=None)
     endpoint = SimpleNamespace(port_b=f"{owner}.element.p")
+    endpoint.collision_id = "shared"
     event = SimpleNamespace(contact=endpoint)
     plan = SimpleNamespace(punch_mass_kg=0.0)
     radiation = SimpleNamespace(event_index=0, contact=contact,

@@ -13,13 +13,15 @@ from .modal_energy import ModalEnergyAudit, ModalEnergyError, _finite
 from .modal_energy_objects import OwnerMap
 
 
-def _direct_audits_many(renderer, prepared_items, n_samples: int, owners):
+def _direct_audits_many(renderer, prepared_items, n_samples: int, owners,
+                        records=None):
     """Debit each owner's coherent self energy within overlap clusters."""
     prepared_items = tuple(prepared_items)
-    clusters = _direct_overlap_clusters(prepared_items, n_samples)
+    clusters = _direct_overlap_clusters(prepared_items, n_samples, records)
     rows = []
     for start, stop, entries in clusters:
-        grouped = _cluster_owner_entries(prepared_items, entries, owners)
+        grouped = _cluster_owner_entries(prepared_items, entries, owners,
+                                         records)
         for owner, owner_entries in grouped.items():
             rows.append(_owner_direct_row(renderer, prepared_items, start,
                                           stop, owner, owner_entries))
@@ -38,10 +40,27 @@ def _owner_direct_row(renderer, prepared_items, start, stop, owner, entries):
     return start, entries, owner, audit, total
 
 
-def _direct_overlap_clusters(prepared_items, n_samples):
-    spans = _direct_event_spans(prepared_items, n_samples)
-    clusters = []
+def _direct_overlap_clusters(prepared_items, n_samples, records=None):
+    spans = _direct_event_spans(prepared_items, n_samples, records)
+    grouped = {}
     for start, stop, entry in spans:
+        grouped.setdefault(_direct_pool(prepared_items, entry), []).append(
+            (start, stop, entry))
+    clusters = [_pool_clusters(rows) for rows in grouped.values()]
+    return tuple(cluster for group in clusters for cluster in group)
+
+
+def _direct_pool(prepared_items, entry):
+    index, event = entry
+    data = prepared_items[index].plan.events[event]
+    contact = getattr(data, "contact", data)
+    identity = getattr(contact, "collision_id", None)
+    return ("collision", identity) if identity else ("event", index, event)
+
+
+def _pool_clusters(spans):
+    clusters = []
+    for start, stop, entry in sorted(spans):
         if clusters and start < clusters[-1][2]:
             old_entries, old_start, old_stop = clusters[-1]
             clusters[-1] = (old_entries + (entry,), old_start,
@@ -52,21 +71,31 @@ def _direct_overlap_clusters(prepared_items, n_samples):
                  for entries, start, stop in clusters)
 
 
-def _direct_event_spans(prepared_items, n_samples):
+def _direct_event_spans(prepared_items, n_samples, records=None):
     spans = []
     for prepared_index, prepared in enumerate(prepared_items):
-        spans.extend(_prepared_spans(prepared_index, prepared, n_samples))
+        spans.extend(_prepared_spans(prepared_index, prepared, n_samples,
+                                     records))
     return sorted(spans)
 
 
-def _prepared_spans(prepared_index, prepared, n_samples):
+def _prepared_spans(prepared_index, prepared, n_samples, records=None):
     spans = []
-    for event in _radiating_events(prepared):
+    valid = _valid_event_ids(records, prepared_index)
+    for event in _valid_radiating_events(prepared, valid):
         start = _event_onset(prepared, event)
         stop = _event_end(prepared, event, n_samples)
         if stop > start:
             spans.append((start, stop, (prepared_index, event)))
     return spans
+
+
+def _valid_event_ids(records, index):
+    return None if records is None else records[index].valid
+
+
+def _valid_radiating_events(prepared, valid):
+    yield from _radiating_events(prepared, valid)
 
 
 def _direct_cluster_audio(renderer, prepared_items, start, stop, entries):
@@ -160,12 +189,18 @@ def _radiation_event(prepared, event_index):
                 if event.event_index == event_index)
 
 
-def _radiating_events(prepared):
+def _radiating_events(prepared, valid=None):
     if not prepared.direct or not prepared.radiation:
         return ()
     return tuple(event.event_index for event in prepared.radiation[1]
-                 if len(event.sources) or _has_driven_load(prepared,
-                                                          event.event_index))
+                 if _is_radiating(prepared, event, valid))
+
+
+def _is_radiating(prepared, event, valid):
+    index = event.event_index
+    if valid is not None and index not in valid:
+        return False
+    return bool(len(event.sources) or _has_driven_load(prepared, index))
 
 
 def _shifted_event(event, base, stop):
@@ -187,12 +222,25 @@ def _event_onset(prepared, event: int) -> int:
     return int(np.floor(float(contact.time_s) * SR))
 
 
-def _cluster_owner_entries(prepared_items, entries, owners: OwnerMap):
+def _cluster_owner_entries(prepared_items, entries, owners: OwnerMap,
+                           records=None):
     grouped = {}
     for index, event in entries:
-        owner = _direct_owner(prepared_items[index].plan.events[event], owners)
-        grouped.setdefault(owner, []).append((index, event))
+        for owner in _event_direct_owners(prepared_items, index, event,
+                                          owners, records):
+            grouped.setdefault(owner, []).append((index, event))
     return {owner: tuple(group) for owner, group in grouped.items()}
+
+
+def _event_direct_owners(prepared_items, index, event, owners, records):
+    data = prepared_items[index].plan.events[event]
+    member = object_of(getattr(data, "contact", data).port_b)
+    if records is not None:
+        current = tuple(owner for owner in records[index].event_owners.get(
+            event, ()) if member in owner.split("|"))
+        if current:
+            return current
+    return (_direct_owner(data, owners),)
 
 
 def _direct_owner(event, owners: OwnerMap) -> str:

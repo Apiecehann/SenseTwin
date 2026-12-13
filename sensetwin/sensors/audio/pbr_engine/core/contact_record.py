@@ -55,6 +55,7 @@ class ContactRecord:
     kind: str = "strike"
     holds: tuple[ContactRecord, ...] = ()
     source: str = "authored"
+    collision_id: str | None = None
 
     def __post_init__(self) -> None:
         _check_time(self.time_s)
@@ -63,12 +64,14 @@ class ContactRecord:
         object.__setattr__(self, "intervals", _intervals(self.intervals))
         object.__setattr__(self, "holds", _holds(self.holds))
         _check_source(self.source)
+        _check_collision_id(self.collision_id)
         _check_kind(self)
 
     @classmethod
-    def measured(cls, time_s: float, summary, holds=()) -> ContactRecord:
+    def measured(cls, time_s: float, summary, holds=(),
+                 collision_id: str | None = None) -> ContactRecord:
         """A strike from an optional (impulse, duration, peak) summary."""
-        fields = dict(time_s=time_s, holds=holds)
+        fields = dict(time_s=time_s, holds=holds, collision_id=collision_id)
         if summary:
             fields.update(impulse_ns=summary[0], duration_s=summary[1],
                           peak_force_n=summary[2])
@@ -84,7 +87,8 @@ class ContactRecord:
         """A sustained contact: one force span and no impulse."""
         span = (0.0, duration_s, force_n, compliance_m_n)
         return cls(time_s=time_s, port_a=port_a, port_b=port_b,
-                   normal=normal, intervals=(span,), kind="hold", source=source)
+                   normal=normal, intervals=(span,), kind="hold",
+                   source=source)
 
     @property
     def measured_load(self) -> tuple[float, float, float] | None:
@@ -121,9 +125,15 @@ def _check_source(source: str) -> None:
     if not isinstance(source, str) or not source.strip():
         raise ContactRecordError("Contact source must be a non-empty string")
 
+def _check_collision_id(value) -> None:
+    if value is not None and (not isinstance(value, str) or not value.strip()):
+        raise ContactRecordError("collision_id must be a non-empty string")
+
+
 def _check_time(time_s: float) -> None:
     if not math.isfinite(time_s) or time_s < 0.0:
-        raise ContactRecordError("Contact time must be finite and non-negative")
+        raise ContactRecordError(
+            "Contact time must be finite and non-negative")
 
 
 def _check_identity(port_a: str, port_b: str,

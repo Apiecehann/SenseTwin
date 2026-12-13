@@ -199,14 +199,17 @@ def test_empty_sources_return_empty_scalar_metadata(native_lib):
     assert metadata == {"modal_energy": {}, "source_energy": {}}
 
 
-def test_persistent_owner_union_survives_group_changes():
+def test_stable_ledger_identity_is_separate_from_render_owner():
     first = SimpleNamespace(banks=(SimpleNamespace(
         owner="AB", members=("A", "B")),))
     second = SimpleNamespace(banks=(SimpleNamespace(
         owner="AC", members=("A", "C")),))
     owners = OwnerMap((first, second))
+    assert owners.stable_label(("A",)) == "A|B|C"
+    assert owners.stable_label(("B",)) == "A|B|C"
+    assert owners.current_label(("A",)) == "A"
+    assert owners.current_label(("B",)) == "B"
     assert owners.label(("A",)) == "A|B|C"
-    assert owners.label(("B",)) == "A|B|C"
 
 
 def test_bank_identity_keeps_old_and_new_compiled_banks_separate():

@@ -15,17 +15,20 @@ from .modal_energy_batch import run_audits
 
 
 class OwnerMap:
-    """Persistent connected-object owners across changing contact groups."""
+    """Stable ledger identity plus a render-local connectivity snapshot."""
 
     def __init__(self, sources):
         self.parent = {}
+        self.components = []
         for item in sources:
             for bank in item.banks:
                 self.register(bank.members or (bank.owner,))
 
     def register(self, members) -> None:
+        members = tuple(members)
         for member in members:
             self.parent.setdefault(member, member)
+        self.components.append(members)
         for member in members[1:]:
             self._union(members[0], member)
 
@@ -41,11 +44,31 @@ class OwnerMap:
             self.parent[right] = left
 
     def label(self, members) -> str:
+        """Current render-local component; historical edges are excluded."""
+        wanted = set(members)
+        connected = set(wanted)
+        changed = True
+        while changed:
+            previous = set(connected)
+            for component in self.components:
+                connected.update(_connected_members(connected, component))
+            changed = connected != previous
+        return "|".join(sorted(connected or wanted))
+
+    def current_label(self, members) -> str:
+        """One compiled group's current owner snapshot."""
+        return "|".join(sorted(set(members) or {"unknown"}))
+
+    def stable_label(self, members) -> str:
         members = tuple(members) or ("unknown",)
         roots = {self._find(member) for member in members
                  if member in self.parent}
         return "|".join(sorted(member for member in self.parent
                                if self._find(member) in roots))
+
+
+def _connected_members(wanted, component):
+    return component if wanted.intersection(component) else ()
 
 
 def source_key(item) -> str:
@@ -67,7 +90,7 @@ def grouped_bank_drives(sources, owners: OwnerMap) -> dict:
 
 
 def _group_bank(groups, bank, owners: OwnerMap) -> None:
-    owner = owners.label(bank.members or (bank.owner,))
+    owner = owners.current_label(bank.members or (bank.owner,))
     key = (owner, bank_key(bank))
     if key not in groups:
         groups[key] = (owner, bank.bank, [])
@@ -82,6 +105,10 @@ def prepare_energy_sources(renderer, sources, n_samples: int,
     fitted = _fit_sources(renderer, sources)
     audits = _object_audits(
         renderer, tuple(item for item, _total in fitted), owners)
+    stable = {}
+    for key, audit in audits.items():
+        _accumulate(stable, owners.stable_label(key.split("|")), audit)
+    audits = stable
     details = {source_key(item): {**total.metadata(), "scale": item.scale}
                for item, total in fitted}
     return tuple(item for item, _total in fitted), _metadata(audits, details)
