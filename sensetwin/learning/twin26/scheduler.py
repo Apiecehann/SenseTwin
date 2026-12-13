@@ -390,16 +390,20 @@ class Twin26DAGScheduler:
             legacy_done = self._legacy_job_state_dir(job.job_id) / "done.json"
             try:
                 raw = legacy_done.read_text(encoding="utf-8")
-            except OSError:
+            except (OSError, UnicodeDecodeError):
                 return False
-        except OSError:
-            # Current shortened marker path exists (e.g., unreadable/directory) -> authoritative reject!
+        except (OSError, UnicodeDecodeError):
+            # Current shortened marker path exists (unreadable/corrupt UTF-8/directory) -> authoritative reject!
             return False
         try:
             doc = json.loads(raw)
         except ValueError:
             return False
-        return isinstance(doc, dict) and doc.get("spec_sha256") == job.spec_sha256()
+        return (
+            isinstance(doc, dict)
+            and doc.get("status", "done") == "done"
+            and doc.get("spec_sha256") == job.spec_sha256()
+        )
 
     def plan_summary(self) -> dict[str, Any]:
         by_stage: dict[str, int] = {}
@@ -615,11 +619,26 @@ class Twin26DAGScheduler:
             env.update(env_overrides)
             t0 = time.monotonic()
             try:
+                # Invalidate any prior completion marker BEFORE launching child so a failed replacement run
+                # that partially overwrites artifacts can never be mistakenly accepted on rollback!
+                stage_doc = {
+                    "job_id": job.job_id,
+                    "status": "in_progress",
+                    "spec_sha256": None,
+                    "target_spec_sha256": job.spec_sha256(),
+                    "slot": slot.slot_id,
+                    "started_at": time.time(),
+                }
+                tmp_stage = sdir / f"done.{os.getpid()}.tmp"
+                tmp_stage.write_text(json.dumps(stage_doc, indent=2), encoding="utf-8")
+                os.replace(tmp_stage, sdir / "done.json")
+
                 with open(log_p, "w", encoding="utf-8") as lf:
                     proc = subprocess.run(cmd, cwd=str(REPO_ROOT), stdout=lf, stderr=subprocess.STDOUT, env=env)
                 if proc.returncode == 0 and all(Path(p).is_file() for p in job.expected_outputs):
                     done_doc = {
                         "job_id": job.job_id,
+                        "status": "done",
                         "spec_sha256": job.spec_sha256(),
                         "slot": slot.slot_id,
                         "elapsed_s": round(time.monotonic() - t0, 3),
@@ -635,6 +654,8 @@ class Twin26DAGScheduler:
                             pass
                     return job.job_id, True, ""
                 return job.job_id, False, f"rc={proc.returncode} (see {log_p})"
+            except OSError as exc:
+                return job.job_id, False, f"os_error={exc}"
             finally:
                 lock_p.unlink(missing_ok=True)
                 release_slot(slot)

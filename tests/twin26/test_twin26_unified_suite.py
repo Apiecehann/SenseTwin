@@ -577,12 +577,38 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
     (legacy_dir / "done.json").write_text(valid_doc_raw, encoding="utf-8")
     short_done.unlink()
     assert mini_sched.is_job_done(lj) is True
-    # When shortened marker is present (mismatched sha or malformed JSON), it MUST override stale legacy marker!
-    for bad_payload in ('{"spec_sha256": "newer_30k_run"}', "[]", "null", "{"):
+    # When shortened marker is present (mismatched sha, in_progress, malformed JSON, or invalid UTF-8), it MUST override stale legacy marker!
+    for bad_payload in ('{"spec_sha256": "newer_30k_run"}', '{"status": "in_progress", "spec_sha256": null}', "[]", "null", "{"):
         short_done.write_text(bad_payload, encoding="utf-8")
         assert mini_sched.is_job_done(lj) is False
-    short_done.write_text(valid_doc_raw, encoding="utf-8")
+    short_done.write_bytes(b"\xff\xfe\x00\x81")
+    assert mini_sched.is_job_done(lj) is False
+    assert mini_sched.plan_summary()["pending_jobs"] >= 1
+    short_done.unlink()
+    (legacy_dir / "done.json").write_bytes(b"\xff\xfe\x00\x81")
+    assert mini_sched.is_job_done(lj) is False
+    (legacy_dir / "done.json").write_text(valid_doc_raw, encoding="utf-8")
     assert mini_sched.is_job_done(lj) is True
+
+    # Round-12: failed replacement run MUST atomically stage incomplete marker before launch so rollback rejects mutated outputs!
+    mini_suite_5 = json.loads(json.dumps(mini_suite))
+    mini_suite_5["protocol"]["max_steps"] = 5
+    suite_p5 = tmp_path / "mini_suite_5.json"
+    suite_p5.write_text(json.dumps(mini_suite_5), encoding="utf-8")
+    sched_fail = Twin26DAGScheduler(suite_p5, run_root=tmp_path / "mini_runs", synthetic_eval=True)
+    sched_fail.task_table["omni_03_snap_lock_lunchbox"] = {"handoff_step": 8, "duration_s": 0.54}
+    sched_fail.jobs = sched_fail._compile_dag()
+    sched_fail.build_job_command = lambda _job, _slot, **kw: ([sys.executable, "-c", "import sys; sys.exit(1)"], {})  # type: ignore[assignment]
+    res_fail = sched_fail.execute(max_parallel=1)
+    assert res_fail["failed_count"] >= 1
+    # Rolling back to original 3-step suite MUST see affected train/eval jobs as NOT done!
+    assert any(not mini_sched.is_job_done(j) for j in mini_sched.jobs if j.stage == "train")
+    # Restore valid markers for table export assertions below
+    for j in mini_sched.jobs:
+        sd = mini_sched.job_state_dir(j.job_id)
+        sd.mkdir(parents=True, exist_ok=True)
+        (sd / "done.json").write_text(json.dumps({"job_id": j.job_id, "status": "done", "spec_sha256": j.spec_sha256()}), encoding="utf-8")
+    assert mini_sched.plan_summary()["pending_jobs"] == 0
 
     # Strict publication export skips synthetic runs; include_non_publication=True exports smoke table
     md_strict = export_icml_markdown_tables(tmp_path / "mini_runs")
