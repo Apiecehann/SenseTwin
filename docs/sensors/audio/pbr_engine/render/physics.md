@@ -76,7 +76,7 @@ The direct term is a property of the contact and its force history, not of the b
 
 ## Automatic-contact observations
 
-Render consumes the automatic producer's observation through the same group and event boundaries; it does not classify Newton contacts or reconstruct poses. On the legacy hold/preload path, object-object holds and external-support evidence select sustained contact sets, coherent measured preloads select their static loads, and event-time sampled `GroupObject` frames place ports and radiating faces for interval-group compilation. The pairwise path instead compiles each measured impact as an isolated event-time graph and each friction producer segment as a frozen bilateral graph. A member pose sample comes from its event's control-step end state, separately from the pre-step pose association of solved contact evidence; render does not interpolate that event-frame sequence. Pairwise friction supplies explicit member pose tracks for its producer segment, which update radiation geometry while measured traction is rotated into the frozen graph's first-pose frame.
+Render consumes the automatic producer's observation through the same group and event boundaries; it does not classify Newton contacts or reconstruct poses. On the legacy hold/preload path, object-object holds and external-support evidence select sustained contact sets, coherent measured preloads select their static loads, and event-time sampled `GroupObject` frames place ports and radiating faces for interval-group compilation. The pairwise path instead compiles each measured impact as an isolated event-time graph and each friction producer segment as a frozen bilateral graph. A member pose sample comes from its event's control-step end state, separately from the pre-step pose association of solved contact evidence; render does not interpolate that event-frame sequence. Pairwise friction supplies explicit member pose tracks for its producer segment, which update radiation geometry while measured traction and the frozen graph's modal traction maps remain in the same assembly/group frame.
 
 ```mermaid
 flowchart LR
@@ -92,6 +92,10 @@ flowchart LR
     LEDGER --> PRESSURE["pose-aware modal pressure"]
     PRESSURE --> MIC["microphone pure readout"]
     LEDGER --> META["modal_energy per owner"]
+    click OBS href="../core/README.md"
+    click GROUP href="../physics/contact_groups.md"
+    click PAIR href="../physics/contact_groups.md#pairwise-continuous-friction"
+    click LEDGER href="README.md#automatic-pairwise-modal-energy-ledger"
 ```
 
 Automatic mode supplies measured loads directly from instantaneous solved-wrench samples: there is no analytic statics fallback, no control-duration impulse reinterpretation and no redistribution of Newton wrenches. Internal member-member preloads set junction stiffness only; external-support reactions alone enter equilibrium residuals. Residuals diagnose mismatch without changing the drive. Rigid point/area contacts are the only automatic mapping; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Transient collisions never enter static pre-resolution. The [automatic contact model](../physics/contact_groups.md#automatic-production-contact-model) owns production rules.
@@ -174,7 +178,7 @@ The traction is applied to both vector contact ports. Within one group the gener
 Q_{i,m}[n]=\sum_p B_{p,m}\,F_{i,p}[n].
 \]
 
-The frozen segment graph's eigenmodes carry the response through its boundary and edge coordinates. Measured traction is rotated from each sample's member frame into the graph's first-pose frame before projection onto the frozen modes. Explicit member pose tracks update radiation geometry without recompiling the graph or reducing traction to a radiation-only effect. Pressure uses the same complex velocity/acceleration readout as other modal sources. Same-owner structural branches are coherent; independent owners combine pressure according to their source coherence. The automatic pairwise path explicitly rejects `friction_direct`; impact direct radiation remains under its separate existing event-cluster allowance.
+The frozen segment graph's eigenmodes carry the response through its boundary and edge coordinates. Measured traction and the graph's modal traction maps are consumed in the same frozen assembly/group frame before projection onto those modes. Explicit member pose tracks update radiation geometry without recompiling the graph, rotating traction into a member-local frame, or reducing traction to a radiation-only effect. Pressure uses the same complex velocity/acceleration readout as other modal sources. Same-owner structural branches are coherent; independent owners combine pressure according to their source coherence. The automatic pairwise path explicitly rejects `friction_direct`; impact direct radiation remains under its separate existing event-cluster allowance.
 
 ### Component radiation reuse
 

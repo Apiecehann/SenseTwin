@@ -28,6 +28,10 @@ flowchart LR
     AUTO --> OUT["microphone pressure<br/>pure readout · n_mics × n_samples"]
     OLD --> OUT
     AUDIO --> REC["environment observations<br/>online Log-Mel + telemetry recording"]
+    click ENV href="#audio-listener-boundary"
+    click AUDIO href="../sensors/audio/README.md"
+    click OBS href="../sensors/audio/pbr_engine/core/microphone.md"
+    click PBR href="../sensors/audio/pbr_engine/render/README.md"
 ```
 
 `render_spatial_48k` calculates listener audio directly at the microphone poses. Resolved modal surfaces recompute complex Rayleigh gains there; direct and compact sources use source-to-microphone \(1/r\) amplitude and \(r/c_0\) delay. Legacy/statistical paths retain the independent one-metre budget/regression reference. Automatic pairwise audio instead records vibration, radiated energy and loss per modal owner, with microphones acting as pure readout rather than receiving credit or applying a shared pressure-budget gate. Static microphones keep the scalar fast path; moving microphones evaluate listener pressure through the generic `sdt_pbr_run_jobs` native job ABI, the sole production native entry point.
@@ -88,6 +92,22 @@ flowchart LR
 `SensorsCfg.automatic_contacts` defaults to `None`; an `AutomaticContactCfg` enables capture and declares the label mappings, external/ignored shapes, radii, member transforms and lifecycle/window policy. Manager environments construct the recorder before the upstream environment, capture once after each completed control interval, reset capture history with the episode and close recorder resources with the environment. Bench collection writes `ep_<index>_automatic_contacts.npz` beside a successful episode's driver; disabled episodes and failed collection attempts write no sidecar. Preview writes `automatic_contacts.npz` when automatic capture is enabled. Minimal environments without `cfg` or `sensors` are treated as disabled. The sidecar uses the versioned ZIP/NPZ schema documented by the [audio tier](../sensors/audio/README.md).
 
 Automatic mode never falls back to analytic statics or redistributes Newton loads. Event-time frames use the pose sampled at that event's control step. Transient collisions stay on the existing event path, and rigid point/area contacts are the only automatic mapping; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Manual declarations are limited to hardcoded glue, weld and bolt joints: an exact duplicate wins with a diagnostic and a conflict is an error. The [automatic contact model](../sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model) is authoritative.
+
+## Task Catalog Consistency
+
+The acoustic coverage catalog and task registry share one resolvability invariant: every catalog task ID resolves through `sensetwin.envs.registry.registration`, and resolving the returned canonical ID yields the same registration. Catalog names are coverage metadata, not a second registration table.
+
+```mermaid
+flowchart LR
+    CATALOG["acoustic coverage catalog<br/>task IDs"] -->|"every ID"| REGISTRY["task registry<br/>registration + canonical ID"]
+    REGISTRY -->|"same registration"| CATALOG
+    RETIRED["OSL-AudioPush-Warp-v0<br/>isolated env + contact-meter backend"] -. "retired together" .-> CATALOG
+    PUSH["SenseTwin-PushBlock-v0"] --> REGISTRY
+    click CATALOG href="../../sensetwin/envs/audio_physical/catalog.py"
+    click REGISTRY href="../../sensetwin/envs/registry.py"
+```
+
+`OSL-AudioPush-Warp-v0`, its isolated audio-push environment and its dedicated Newton contact-meter backend are retired together. The ordinary `SenseTwin-PushBlock-v0` task remains registered. Registry tests enforce catalog resolvability and the retired entry's absence.
 
 ## Incoming Connections
 

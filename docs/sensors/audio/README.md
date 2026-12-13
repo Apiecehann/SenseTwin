@@ -36,6 +36,12 @@ flowchart LR
   AUTO --> MIC["microphone pressure<br/>pure readout"]
   OLD --> MIC
   MIC --> W["SonicBench renders and WorldSonus conditioning"]
+  click SRC href="../../sim/audio/README.md"
+  click S href="#contracts"
+  click DS href="#contracts"
+  click OBS href="pbr_engine/core/README.md"
+  click P href="pbr_engine/render/README.md"
+  click AUTO href="pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger"
 ```
 
 ## Source ownership
@@ -71,11 +77,11 @@ flowchart LR
 
 **State is per environment.** Modal and contact state is isolated per environment, so a batch of episodes produces a batch of independent sound and never a mix of them.
 
-**The online excitation comes from the step.** `envs/sensed.py` passes net contact force and end-effector speed to `AudioSensor.ingest`; those are the online inputs. The optional [simulation source stage](../../sim/audio/README.md) may first expose impulse, activity, energy, linear spectrum and pose, but it does not replace those sensor inputs or own the online patch. Slip velocity, discrete impulses, granular collisions and fluid fill level are inputs of the offline engine or the driver export, not of the online patch.
+**The online excitation comes from the step and has one formula authority.** `envs/sensed.py` passes net contact force and end-effector speed to the legacy `AudioSensor.ingest` path or to the opt-in [simulation source stage](../../sim/audio/README.md). Both paths use the pure functions in `sensetwin.sim.audio.excitation` for configuration, duration normalization, impulse, activity, energy and linear spectrum. The source stage may expose those values plus pose before device sampling; it owns neither the frame ring nor the online Log-Mel patch. Slip velocity, granular collisions and fluid fill level remain inputs of the offline engine or driver export, not of the online patch.
 
 **Source simulation is optional and pre-step.** `AudioSourceSimulator.update` runs only when a caller requests source telemetry. It does not run implicitly from physics, alter environment/policy/recording behavior, or create a second sensor observation. Its latest frame remains valid until the next update or reset; the [source contract](../../sim/audio/README.md) defines that lifetime.
 
-**The driver export is telemetry, not audio.** `contact_driver.npz` carries the episode's `times`, `force_n`, `speed_m_s`, `activity`, `fill_fraction`, impulse times and energies, plus the engine's metadata, so an offline renderer can re-render the episode at its own sample step (`256000` for WorldSonus) instead of resampling the online patch. Trace capture requires explicit caller intent; a generic run with no driver consumer records no trace. Episode and per-environment resets clear only selected lanes. Legacy NPZ exports remain available to collect/eval/bench, which enable intent before sampling.
+**The driver export is telemetry, not audio.** `contact_driver.npz` carries the episode's `times`, `force_n`, `speed_m_s`, `activity`, `fill_fraction`, impulse times and energies, plus the engine's metadata, so an offline renderer can re-render the episode at its own sample step (`256000` for WorldSonus) instead of resampling the online patch. Trace capture is off by default and requires explicit caller intent; a generic run with no driver consumer records no trace. `collect_loop` enables only environment 0 for the first wave when it will save that wave's driver, then disables intent after export; eval resets keep trace intent off. Episode and per-environment resets clear only selected lanes. Legacy NPZ exports remain available to collect/eval/bench.
 
 **Long captures stream through injected artifact storage.** The audio and automatic-contact boundaries accept duck-typed diagnostic and chunk-spool collaborators from runtime; sensors never import runtime implementations. In streaming mode the spool is the complete scientific artifact and retained RAM stays bounded by one batch. Missing or altered chunks fail finalization instead of producing a trusted partial artifact. Diagnostic failures are counted by the collaborator and never change control; scientific-artifact failures propagate. The legacy NPZ writer remains the compatibility boundary for short collect/eval/bench products.
 
@@ -95,13 +101,13 @@ flowchart LR
 
 ## Connections
 
-**Incoming.** `envs` states the audio entries, placements and update period; the tactile tier's Newton coupling publishes the contact state the audio tier reads, so the two tiers hear and feel the same contact rather than each computing one. Simulation publishes raw solver-substep contact snapshots for the legacy Newton adapter, control-step solved-contact snapshots plus separately sampled control-step end poses for the automatic runtime, the bound frames' true world poses for microphone evaluation, and an optional on-demand acoustic source frame. `AudioSensor.ingest` remains the legacy force/speed sampling boundary; `AudioSensor.ingest_device` accepts the source frame for device-resident ring/Log-Mel sampling.
+**Incoming.** `envs` states the audio entries, placements and update period; the tactile tier's Newton coupling publishes the contact state the audio tier reads, so the two tiers hear and feel the same contact rather than each computing one. Simulation publishes raw solver-substep contact snapshots for the legacy Newton adapter, control-step solved-contact snapshots plus separately sampled control-step end poses for the automatic runtime, the bound frames' true world poses for microphone evaluation, and an optional on-demand acoustic source frame. `AudioSensor.ingest` remains the legacy force/speed sampling boundary; `AudioSensor.ingest_device` accepts the source frame for device-resident ring/Log-Mel sampling. Runtime may inject a duck-typed diagnostic telemetry collaborator and strict per-environment artifact-spool collaborators; sensors never import runtime implementations. Diagnostic failures are isolated from control, while incomplete scientific artifacts fail finalization. The receiving behavior is owned here and the producer boundary is linked from [runtime telemetry](../../runtime/telemetry/README.md).
 
 **Outgoing.** The tier publishes the spectrogram to `envs` for observation and recording, exposes the device sampler's current Log-Mel view to device consumers, and writes the driver and microphone telemetry as run artefacts. Under the explicit environment opt-in, policy reads the cached Torch view through the native audio group and recording converts that same view at the separate host boundary defined by the [source coordinator](../../sim/audio/README.md#bounded-step-coordinator). Offline spatial rendering returns `(n_mics, n_samples)` listener pressure. The acoustic engine's own contracts are documented at [pbr_engine](pbr_engine/README.md) and are not restated here.
 
 ## Extending
 
-A new online material is a row in `_MATERIAL_PROFILES`; an unknown `audio_material` currently falls back to `plastic_hard_2`, so a study that needs a distinct timbre must add the row. The offline engine is separate: it resolves `SI_MATERIALS` and refuses an unknown name rather than guessing.
+A new online material is a row in `MATERIAL_PROFILES` in [`sensetwin/sim/audio/materials.py`](../../../sensetwin/sim/audio/materials.py); an unknown `audio_material` currently falls back to `plastic_hard_2`, so a study that needs a distinct timbre must add the row. `audio_driver` re-exports these shared profiles for compatibility rather than owning a second table. The offline engine is separate: it resolves `SI_MATERIALS` and refuses an unknown name rather than guessing.
 
 A new offline contact mechanism is a new extraction branch and, if it radiates differently, a new voice in the renderer — the engine's dependency direction is enforced by test, so a voice may read the observation payload and the material priors and nothing above them.
 
@@ -116,6 +122,22 @@ The approved automatic pairwise render path tracks vibration, radiated energy an
 Native forced SI drive, object-owned streaming energy summaries and cumulative-work checkpoints are implemented. Without friction sources, only all-measured impact-only automatic observations route to the forced object ledger; sustained group evidence keeps legacy mono/spatial group rendering, and a mixture of measured and authored impact-only events is rejected explicitly. Final full-suite and real-render acceptance metrics are recorded separately from this implementation status. The [engine architecture](pbr_engine/README.md#automatic-pairwise-and-legacy-accounting), [physics ownership contract](pbr_engine/physics/README.md#modal-group-energy-ownership) and [render boundary](pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger) own the detailed design.
 
 Artifact schema v2 adds optional pair summaries while retaining read-only schema v1 compatibility. Schema v3 preserves every v2 field and adds exact occupancy and representative-impact evidence: packed occupancy bits support canonical-pair unions without a `min(longest_absent_substeps)` gap, while the normal impulse, closing speed, midpoint and normal for first contact share one substep. The accumulated normal impulse remains separately available for span integration. Older summaries remain readable and expose explicit missing-occupancy and missing-representative-impulse compatibility markers; consumers must treat those markers as unavailable evidence and use their conservative fallback rather than inventing substep detail. The independent automatic acoustic path requires measured summaries; an artifact without them, including a v1 artifact, continues to support the previous hold/preload behavior without inventing substep evidence.
+
+## Device acceleration and production authority
+
+Native forced-ZOH dynamics and current-state readout remain the production authority for automatic pairwise audio. The opt-in `device=True` friction accelerator keeps the public renderer signatures unchanged and adds no device parameter to `PBRPhysicalRenderer`. It shares the CPU active/decay host window, runs supported bank windows on independent streams, and merges them in source order with one synchronization and one merged D2H. Moving retarded geometry and fused mode-by-sample component gain stay on CUDA.
+
+The FP64 device chain uses representative-delay readout for moving banks, so nonzero-delay output is an approximation rather than native parity. The standalone FP32 radiation experiment has no production dispatch. The [render device boundary](pbr_engine/render/README.md#opt-in-forced-device-friction-audio) owns scheduling and commit, and the [physics authority boundary](pbr_engine/physics/README.md#execution-authority-and-approximation-boundaries) owns the numerical distinction.
+
+```mermaid
+flowchart LR
+    NATIVE["native forced audio<br/>current-state authority"] --> AUDIO["automatic pairwise pressure"]
+    DEVICE["FP64 device accelerator<br/>representative-delay approximation"] --> AUDIO
+    FP32["isolated FP32 experiment"] -. "no production dispatch" .-> AUDIO
+    click NATIVE href="pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger"
+    click DEVICE href="pbr_engine/render/README.md#opt-in-forced-device-friction-audio"
+    click FP32 href="pbr_engine/physics/README.md#experimental-fp32-opt-in"
+```
 
 ## Offline replay audio
 

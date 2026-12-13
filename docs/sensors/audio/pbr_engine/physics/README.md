@@ -111,6 +111,23 @@ Automatic pairwise compilation assigns energy to independent radiating `ModalBan
 
 The ownership key is the stable physical member identity, not a transient graph or interval id. A group switch leaves the old bank ringing and starts the new bank with zero modal state; cumulative radiated and physical loss energy remains attached to the member and is never reset by a switch or recontact. The automatic pairwise path rejects `friction_direct` because its pressure coefficient and owner/work allocation are not calibrated or audited; default structural friction remains supported, while impact direct radiation retains its separate existing event-cluster allowance. Physics supplies each bank's `radiation_resistance` and structural loss so render can separate vibration, radiated energy and loss without deriving any of them from microphone pressure. The [complex radiation contract](radiation.md#radiation-resistance-and-modal-ownership) owns the resistance formula, and the [render contract](../render/README.md#automatic-pairwise-modal-energy-ledger) owns accumulation and metadata. The native forced ledger is implemented; [render regression status](../regression.md#verification-status) records verification.
 
+## Execution authority and approximation boundaries
+
+Native forced-ZOH dynamics and native current-state readout are the production authority for automatic pairwise forced audio. CPU coefficient generation is an accelerator/reference path; the opt-in FP64 device chain is an accelerator with representative-delay readout, and the isolated FP32 experiment has no production dispatch. These paths share physical inputs and energy ownership, but their numerical acceptance boundaries differ.
+
+```mermaid
+flowchart LR
+    NATIVE["native forced bank<br/>current gain × current state"] -->|"production authority"| OUT["automatic pairwise audio"]
+    CPU["CPU coefficient reference"] -->|"accelerates"| DEVICE["FP64 device chain<br/>representative-delay approximation"]
+    DEVICE -->|"explicit device opt-in"| OUT
+    FP32["isolated FP32 experiment"] -. "no production dispatch" .-> OUT
+    click NATIVE href="../render/README.md#automatic-pairwise-modal-energy-ledger"
+    click DEVICE href="#device-representative-delay-readout"
+    click FP32 href="#experimental-fp32-opt-in"
+```
+
+Zero-delay device cases retain native parity; nonzero-delay cases are characterized as approximations. The [render boundary](../render/README.md#opt-in-forced-device-friction-audio) owns stream scheduling, ordered commit and the shared host-window contract. The [forced-bank physics](../render/physics.md#object-level-modal-energy-ledger) owns dynamics and coefficients without duplicating their formulas here.
+
 ## Component radiation caching
 
 An `AssemblyRadiationSource` may carry component identity aligned with its apertures. The graph radiation model populates that identity from the original immutable `ElementSpec`, so a display or assembled name is not the cache identity. When no component identity is available, the cache uses the aperture object itself. Cache entries retain strong references to their identity and aperture objects for the prepared render's lifetime.
@@ -214,7 +231,7 @@ Parity tests compile a test-only oracle from the explicit SDT upstream snapshot 
 
 ## Bilateral continuous traction
 
-Continuous friction sources compile into segmented contact plans rather than center-anchored statistical slides. A segment freezes the sustained-contact modal graph and its measured preload; control-step poses transform vector traction and radiation geometry until a port or group-state change starts another segment. A vector contact port maps physical three-axis force to generalized force through the same reciprocal `B f` / `B.T q` relation used by graph junctions. Two ends in one group receive the difference of their port projections; ends in different groups receive opposite signed drives.
+Continuous friction sources compile into segmented contact plans rather than center-anchored statistical slides. A segment freezes the sustained-contact modal graph and its measured preload; measured traction and the graph's modal traction maps are consumed in that frozen assembly/group frame, while explicit member pose tracks update radiation geometry only. A port or group-state change starts another segment. A vector contact port maps physical three-axis force to generalized force through the same reciprocal `B f` / `B.T q` relation used by graph junctions. Two ends in one group receive the difference of their port projections; ends in different groups receive opposite signed drives.
 
 These compiled graphs provide the modal-owner boundary for the approved energy ledger. The renderer's native forced SI drive advances these modal owners directly; the compile-time bilateral contract above defines the signed port-work input to that ledger.
 

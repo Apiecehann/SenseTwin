@@ -26,6 +26,10 @@ flowchart TD
     OLD_MIC --> LIMIT["legacy per-channel energy/credit<br/>finite float32 · PCM clip"]
     BUDGET --> LIMIT
     AUTO_MIC --> AUTO_FINAL["finite float32 · PCM clip<br/>no pressure-budget gate"]
+    click DISP href="#native-execution-boundary"
+    click OWNER href="../physics/README.md#modal-group-energy-ownership"
+    click CACHE href="../physics/README.md#component-radiation-caching"
+    click PLAN href="#continuous-friction-rendering"
 ```
 
 ## Native execution boundary
@@ -56,6 +60,9 @@ flowchart LR
     RESULT --> COMMIT{"every descriptor succeeds?"}
     COMMIT -->|"no"| NONE["publish nothing<br/>lowest failing index"]
     COMMIT -->|"yes"| OUT["stable audio + metadata<br/>energy · summaries · checkpoints"]
+    click PY href="#native-execution-boundary"
+    click ABI href="../README.md#native-execution-architecture"
+    click NATIVE href="../README.md#native-execution-architecture"
 ```
 
 C++ owns scheduling. The compiled native configuration fixes \(P=8\); Python exposes no worker-count control. Modes are partitioned into fixed \(K=8\) blocks, with a short final block when needed. A wave admits \(B=\min(8,\text{remaining blocks},\text{scratch admission})\) blocks, so at most eight block tasks execute concurrently. Block partials use double precision and merge in ascending block order. The default 256 MiB scratch cap deterministically falls back to serial admission when needed. A synchronous call returns only after all results are committed; any failure leaves all caller-visible outputs unchanged and reports the lowest failing descriptor index.
@@ -77,7 +84,7 @@ The numerical policy is double mathematical equivalence: serial, parallel and sc
 | `spatial.py` | Ordered channel dispatch, the one-time world-event observation view, per-observation source-plan lifetime, direct group-space source propagation and legacy geometry-corrected listener credit; automatic pairwise channels remain pure readout. |
 | `prepared.py`, `group_prepared.py` | Supported-mechanism selection, read-only source-plan lifetime, prepared authored group/timeline rendering and legacy fallback. |
 | `friction_prepared.py`, `friction_source_plan.py` | The prepared bilateral-friction source plan shared by legacy reference and listener work, including per-render component radiation reuse and active-span readout; automatic pairwise energy follows the separate ledger boundary. |
-| `friction_batch.py`, `forced_device.py` | Ordered native friction submission and its opt-in CUDA forced-audio equivalent. The device boundary supports one active listener, one posed leaf-surface component per bank and zero initial modal state; all bank outputs share one stream and commit only after finite/shape validation. |
+| `friction_batch.py`, `forced_device.py` | Ordered native friction submission and its opt-in CUDA forced-audio accelerator. The public renderer signatures are unchanged. The device boundary supports one active listener, one posed leaf-surface component per bank and zero initial modal state; independent bank streams merge in source order and commit only after finite/shape validation. |
 | Listener evaluation | Caller-thread preparation of fixed gains for static microphones and per-sample gain tracks for moving microphones, including component-cache reuse; the generic native ABI receives materialized read-only inputs. |
 | `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Rigid contact inputs, slide fields, finalization, the pure Python modal fallback, pulse preparation, reusable plans, local listener readout, prepared native bank output and listener-independent direct fragments remain separate responsibilities within the domain. |
 | `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
@@ -163,6 +170,9 @@ flowchart LR
     RAD --> META["modal_energy per stable member"]
     LOSS --> META
     VIB --> META
+    click WORK href="../physics/README.md#modal-group-energy-ownership"
+    click VIB href="physics.md#object-level-modal-energy-ledger"
+    click MIC href="#automatic-pairwise-modal-energy-ledger"
 ```
 
 Group switches and recontacts preserve cumulative radiated and loss energy under stable physical member identity. The old bank continues its decay while the new bank starts at zero modal state; neither switch resets the member's cumulative physical output. Stable ledger identity is separate from the current render owner: grouping and work budgets use each compiled group's current connected-member snapshot, while historical or other-interval connections cannot enlarge that group or its budget. Metadata retains stable ledger identity under the [physics contract](../physics/README.md#modal-group-energy-ownership), not from a transient interval or compiled graph name.
@@ -173,7 +183,7 @@ Native forced SI drive and the streaming object ledger are implemented. The [ren
 
 ## Continuous friction rendering
 
-The approved automatic pairwise path compiles each friction source as a frozen bilateral graph and applies signed port work to its modal owners. Structural branches drive both acoustic graphs from the same traction realization with equal-and-opposite generalized forces. Measured traction and the rotated modal traction maps are consumed in the same assembly/group frame; member pose tracks update radiation geometry without rotating traction into a first-local frame. Pose-aware radiation evaluates each moving member at the listener's true pose. Same-owner branches retain phase, while independent owners sum pressure according to their source coherence. The uncalibrated `friction_direct` opt-in is rejected on this path; impact direct radiation remains governed by its separate existing event-cluster allowance.
+The approved automatic pairwise path compiles each friction source as a frozen bilateral graph and applies signed port work to its modal owners. Structural branches drive both acoustic graphs from the same traction realization with equal-and-opposite generalized forces. Measured traction and the frozen graph's modal traction maps are consumed in the same assembly/group frame; member pose tracks update radiation geometry only. Pose-aware radiation evaluates each moving member at the listener's true pose. Same-owner branches retain phase, while independent owners sum pressure according to their source coherence. The uncalibrated `friction_direct` opt-in is rejected on this path; impact direct radiation remains governed by its separate existing event-cluster allowance.
 
 Isolated measured impacts compile only the contact components reachable from their endpoint members. Authored friction fallback likewise compiles only the connected component or components containing the source pair, retaining every authored member and contact in those components. Unrelated scene objects and their loads, preloads and supports are excluded from this compile-only scope, so they cannot change its validation, group/mode metadata, bank count or native audio jobs.
 
@@ -181,24 +191,35 @@ Energy accounting follows the modal ledger rather than a shared source pressure 
 
 ## Opt-in forced-device friction audio
 
-`friction_batch.render_banks` and `render_prepared` accept `device=True`. With an active listener, this boundary first tries `forced_device.render_banks_device`; unsupported sources and unavailable CUDA use the existing native CPU path. Device-side assertions, asynchronous launch failures and nonfinite or malformed results raise `FrictionRenderError` and do not fall back after execution has started.
+`friction_batch.render_banks` and `render_prepared` accept `device=True`. The public renderer APIs gain no device parameter: `PBRPhysicalRenderer` construction and the mono/spatial entry signatures remain unchanged. With an active listener, the friction boundary first tries `forced_device.render_banks_device`; unsupported sources and unavailable CUDA use the existing native CPU path. Device-side assertions, asynchronous launch failures and nonfinite or malformed results raise `FrictionRenderError` and do not fall back after execution has started.
 
-The device path supports a `PosedRadiationSource` with one component, one leaf radiation surface, no wrapper or compact fallback, and zero initial displacement and velocity. Each local active/decay window retains the same propagation-history margin and absolute listener context as CPU gain materialization. Moving distances, coherent component gain and representative delay, forced velocity/acceleration, and delayed modal readout stay on one explicit Torch stream.
+The device path supports a `PosedRadiationSource` with one component, one leaf radiation surface, no wrapper or compact fallback, and zero initial displacement and velocity. CPU and device share the host-window rule: active forcing plus the RT60 decay tail is the output span, and the conservative propagation-history margin is separate and trimmed only before readout. Absolute sample time and listener context therefore stay identical across backends.
+
+Each supported bank/local window runs on its own Torch stream. A window performs moving retarded geometry, coherent component gain, representative delay, forced velocity/acceleration and delayed modal readout without intermediate host transfers. Current distances and source speed ratios are derived on CUDA from packed pose, surface-point, receiver and time inputs; the device path does not materialize host current/offset `N×T×3` arrays. Component gain fuses the frequency-block contraction with 64-node private partials and reduces them directly to mode-by-sample (`M×T`) output, rather than allocating a frequency-by-sample-by-coordinate projection. The caller waits for each worker once, merges their outputs additively in source order, synchronizes the caller stream once, and performs one merged D2H. Validation and commit happen on the host, so any failure leaves caller audio unchanged.
 
 ```mermaid
-flowchart LR
-    PLANS["prepared friction banks"] --> CHECK{"active listener and<br/>supported leaf component?"}
+flowchart TD
+    PLANS["prepared friction banks"] --> WINDOW["shared host active/decay window<br/>+ propagation history"]
+    WINDOW --> CHECK{"active listener and<br/>supported leaf component?"}
     CHECK -->|"no"| CPU["existing native CPU path"]
-    CHECK -->|"yes"| ENQUEUE["enqueue every local window<br/>on one explicit stream"]
-    ENQUEUE --> SYNC["one stream synchronization"]
-    SYNC --> COPY["all outputs D2H<br/>temporary host buffers"]
+    CHECK -->|"yes"| WORKERS["independent bank streams<br/>moving geometry · fused M×T gain · forced readout"]
+    WORKERS --> MERGE["source-order additive merge<br/>on caller stream"]
+    MERGE --> SYNC["one caller-stream synchronization"]
+    SYNC --> COPY["one merged D2H"]
     COPY --> VALIDATE{"finite and expected shape?"}
     VALIDATE -->|"no"| FAIL["FrictionRenderError<br/>caller audio unchanged"]
-    VALIDATE -->|"yes"| COMMIT["ordered additive commit<br/>caller audio"]
+    VALIDATE -->|"yes"| COMMIT["ordered commit<br/>caller audio"]
     CPU --> COMMIT
+    click WINDOW href="physics.md#automatic-contact-observations"
+    click WORKERS href="../physics/README.md#device-representative-delay-readout"
+    click CPU href="#native-execution-boundary"
 ```
 
-The delay is the existing component primitive's absolute-weight representative distance in sample units, not per-node exact retarded-state reconstruction. Fractional delays use linear interpolation and retain that primitive's at-most-one-sample pre-ringing behavior. The device path does not change modal energy accounting, native ABI, renderer dispatch or public output representation.
+The optional Warp listener projection has a related but host-compatible boundary: it batches node/surface/component work with private partials, one packed H2D, one synchronization and one packed D2H, then adds task outputs in ascending order. The [physics projection contract](../physics/README.md#optional-warp-radiation-projection) owns that path. Both paths preflight estimated allocations: 512 MiB for host geometry or packed payload, 8 GiB for one estimated allocation group, 8 GiB for aggregate asynchronous allocations, and at most 256 device-audio workers. Exceeding a cap fails before allocation or upload; it does not select an unbounded CPU fallback.
+
+The delay is the existing component primitive's absolute-weight representative distance in sample units, not per-node exact retarded-state reconstruction. Fractional delays use linear interpolation and retain that primitive's at-most-one-sample pre-ringing behavior. Native forced audio reads current-sample gain with current modal state and remains the production authority. Nonzero-delay device output is an approximation, not native parity; the device path does not change modal energy accounting, native ABI, renderer dispatch or public output representation.
+
+The T8 component-gain microbenchmark reduced the measured partial footprint from 37.75 MB to 1.57 MB. Small shapes were about 3% slower, so the fused contraction is a bounded-memory optimization rather than a universal speedup. These local microbenchmark observations are not portable performance gates and do not use the obsolete full-projection estimate as a device allocation claim.
 
 ## Forced-device end-to-end benchmark
 

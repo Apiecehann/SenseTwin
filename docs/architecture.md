@@ -31,8 +31,27 @@ flowchart TD
   SENSORS --> CONFIG
   SENSORS --> SIM
   SIM --> STACK[IsaacLab, Newton, Warp, OVRTX]
+  SIM --> SIM_AUDIO[optional sim.audio source]
+  SENSORS -->|"shared excitation + source telemetry"| SIM_AUDIO
+  RUNTIME --> TELEMETRY[runtime.telemetry]
+  TELEMETRY -. "injected diagnostic/artifact protocols" .-> SENSORS
+  TELEMETRY -. "injected diagnostic/artifact protocols" .-> ENVS
   TOOLING --> RUNS
   TOOLING --> RUNTIME
+  click RUNTIME href="runtime/README.md"
+  click TELEMETRY href="runtime/telemetry/README.md"
+  click ENGINE href="runtime/README.md"
+  click ENVS href="envs/README.md"
+  click SENSORS href="sensors/README.md"
+  click SIM href="sim/README.md"
+  click SIM_AUDIO href="sim/audio/README.md"
+  click CONFIG href="config/README.md"
+  click CONTENT href="content/README.md"
+  click ROBOTS href="extending.md"
+  click MATH href="math/README.md"
+  click REC href="learning/recording/README.md"
+  click RUNS href="runs/README.md"
+  click POLICY href="learning/policies/README.md"
 ```
 
 ## Ownership
@@ -111,6 +130,32 @@ flowchart LR
 ```
 
 All four declared modes enter this flow in simulation. The deployment contract accepts the three joint modes; `delta_eef` is refused before the websocket pool is opened because the physical arm contract has no Cartesian-delta command. In this checkout `deploy_real.py` supports the dry-run/loopback path; a non-dry-run request returns `2` until a physical hardware driver is wired.
+
+## Acoustic Execution and Telemetry
+
+The acoustic path separates optional source simulation, online sensing, offline rendering and runtime-owned collaborators. `sim.audio` and the legacy sensor share one excitation/material authority; the sensor owns sampling and Log-Mel. Runtime injects telemetry and artifact protocols without making sensors import runtime. Native forced audio is the production authority, while device representative-delay output and the FP32 experiment are explicitly bounded alternatives.
+
+```mermaid
+flowchart LR
+    EXC["sim.audio<br/>shared excitation · materials · source frame"] -->|"outgoing source telemetry"| AUDIO["sensors.audio<br/>sampling · ring · Log-Mel"]
+    RT["runtime.telemetry<br/>diagnostic + scientific-artifact collaborators"] -. "injected protocols" .-> AUDIO
+    RT -. "injected protocols" .-> ENV["envs<br/>audio source + automatic-contact wiring"]
+    ENV -->|"opt-in preparation"| EXC
+    AUDIO --> RENDER["offline render<br/>automatic pairwise modal ledger"]
+    NATIVE["native forced audio<br/>current-state production authority"] --> RENDER
+    DEVICE["FP64 device accelerator<br/>representative-delay approximation"] -. "explicit device opt-in" .-> RENDER
+    FP32["isolated FP32 experiment"] -. "no production dispatch" .-> RENDER
+    click EXC href="sim/audio/README.md"
+    click AUDIO href="sensors/audio/README.md"
+    click RT href="runtime/telemetry/README.md"
+    click ENV href="envs/README.md"
+    click RENDER href="sensors/audio/pbr_engine/render/README.md"
+    click NATIVE href="sensors/audio/pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger"
+    click DEVICE href="sensors/audio/pbr_engine/render/README.md#opt-in-forced-device-friction-audio"
+    click FP32 href="sensors/audio/pbr_engine/physics/README.md#experimental-fp32-opt-in"
+```
+
+Connection behavior stays with the receiving module: [sensors/audio](sensors/audio/README.md#connections) owns injected telemetry and source-frame consumption, [envs](envs/README.md#optional-device-audio-source) owns opt-in source preparation, and the [render contract](sensors/audio/pbr_engine/render/README.md#opt-in-forced-device-friction-audio) owns device scheduling and approximation boundaries. Producers declare outgoing payloads and link here rather than duplicating those rules.
 
 ## Sensor Tiers
 

@@ -26,9 +26,38 @@ flowchart LR
     MERGE --> COMMIT["all-or-nothing batch commit<br/>lowest failing descriptor index"]
     COMMIT --> OUT["stable audio · energy · summary · checkpoint outputs"]
     DISP --> SDT["pure-SDT batch<br/>one SdtSession · serial"]
+    click PY href="sensors/audio/pbr_engine/render/README.md#native-execution-boundary"
+    click ABI href="sensors/audio/pbr_engine/README.md#native-execution-architecture"
+    click DISP href="sensors/audio/pbr_engine/README.md#native-execution-architecture"
+    click TBB href="sensors/audio/pbr_engine/regression.md#onetbb-refactor-recorded-acceptance"
 ```
 
 The [engine architecture](sensors/audio/pbr_engine/README.md#native-execution-architecture) owns the job and scheduling contract, the [render boundary](sensors/audio/pbr_engine/render/README.md#native-execution-boundary) owns serial materialization and output stability, and [regression acceptance](sensors/audio/pbr_engine/regression.md#onetbb-refactor-recorded-acceptance) records the passed gates. Existing goldens remain unchanged; numerical equivalence is double-precision mathematical agreement against analytic/reference tolerances and physical invariants, not bitwise equality.
+
+## Shared Excitation, Telemetry and Device Boundaries
+
+The optional `sim.audio` source stage and the legacy online sensor share the pure excitation, duration, energy and linear-spectrum functions in `sim.audio.excitation`; material profiles live in `sim.audio.materials`. The source stage publishes source telemetry, while the sensor owns sampling, ring history and Log-Mel conversion. The receiving sensor contract is in [sensors/audio](sensors/audio/README.md), and the producing source boundary is in [sim/audio](sim/audio/README.md).
+
+Runtime owns concrete telemetry and scientific-artifact collaborators and injects their duck-typed protocols into lower-layer producers. Sensors accept those collaborators without importing runtime; diagnostic failures stay isolated from control, while incomplete scientific artifacts fail finalization. The receiving audio behavior is in [sensors/audio connections](sensors/audio/README.md#connections), and runtime's producer boundary is in [runtime telemetry](runtime/telemetry/README.md).
+
+Native forced-ZOH dynamics and current-state readout are the production authority. The opt-in FP64 device friction path is an accelerator with representative-delay approximation for moving banks; the isolated FP32 radiation experiment has no production dispatch. The public renderer signatures are unchanged. The [render device boundary](sensors/audio/pbr_engine/render/README.md#opt-in-forced-device-friction-audio) owns execution and commit, and the [physics authority boundary](sensors/audio/pbr_engine/physics/README.md#execution-authority-and-approximation-boundaries) owns numerical acceptance.
+
+```mermaid
+flowchart LR
+    SIMAUDIO["sim.audio<br/>shared excitation + source telemetry"] -->|"outgoing source frame"| SENSORS["sensors.audio<br/>sampling · ring · Log-Mel"]
+    RUNTIME["runtime telemetry<br/>diagnostic + artifact collaborators"] -->|"injected protocols"| SENSORS
+    RUNTIME -->|"injected protocols"| ENVS["envs<br/>audio wiring + capture"]
+    NATIVE["native forced audio<br/>production authority"] --> PRESSURE["automatic pairwise pressure"]
+    DEVICE["FP64 device accelerator<br/>representative-delay approximation"] --> PRESSURE
+    FP32["isolated FP32 experiment"] -. "no production dispatch" .-> PRESSURE
+    click SIMAUDIO href="sim/audio/README.md"
+    click SENSORS href="sensors/audio/README.md"
+    click RUNTIME href="runtime/telemetry/README.md"
+    click ENVS href="envs/README.md"
+    click NATIVE href="sensors/audio/pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger"
+    click DEVICE href="sensors/audio/pbr_engine/render/README.md#opt-in-forced-device-friction-audio"
+    click FP32 href="sensors/audio/pbr_engine/physics/README.md#experimental-fp32-opt-in"
+```
 
 ## Automatic-Contact Boundary
 
@@ -49,11 +78,19 @@ flowchart LR
     PREP -->|"cached static projections · retarded moving tracks"| RENDER
     LEGACY["Legacy/statistical sources<br/>unchanged pressure-budget path"] --> BUDGET["Independent source-domain budget"]
     AUDIO --> ENV["Environments<br/>observations + diagnostics"]
+    click SIM href="sim/README.md"
+    click RT href="runtime/README.md"
+    click AUDIO href="sensors/audio/README.md"
+    click CORE href="sensors/audio/pbr_engine/core/README.md"
+    click PHYS href="sensors/audio/pbr_engine/physics/README.md"
+    click RENDER href="sensors/audio/pbr_engine/render/README.md"
+    click PREP href="sensors/audio/pbr_engine/render/README.md#component-radiation-cache"
+    click ENV href="envs/README.md"
 ```
 
 The [automatic contact model](sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model) owns mapping, lifecycle, manual precedence, preload integrity, event-time poses and unsupported-scope rules. Its observation carries the artifact policy's rigid world-to-group frame: microphones, event positions and registered anchors remain world-space, while group objects, ports and apertures are group-space. The render entry creates a group-space event view once, and the listener boundary transforms microphone poses independently; source and anchor APIs then stay in group coordinates without a second transform. An absent frame is identity; the [core contract](sensors/audio/pbr_engine/core/README.md) owns the transform and the [contact-group contract](sensors/audio/pbr_engine/physics/contact_groups.md#coordinate-frames) owns its evaluation boundary. Sustained-contact groups require complete measured preload evidence; analytic statics and load redistribution are removed, while telemetry without sustained-contact evidence stays on the two-body path. Per-contact Coulomb diagnostics are independent of grounded equilibrium evaluation, and grounded groups mark residuals unevaluated rather than balanced.
 
-Schema v2 adds optional device-accumulated pair summaries for each canonical pair and control step. Schema v3 retains read-only v1/v2 compatibility and adds optional packed per-substep occupancy plus the first-contact representative substep normal impulse; occupancy is unioned by canonical pair, and event geometry is not combined across different substeps. Legacy summaries carry explicit missing-evidence compatibility markers for conservative downstream handling. The offline automatic-contact producer classifies impacts and contact lifecycle, joins the measured pair to acoustic ports and materials, and suppresses jitter only when attribution to one sustained pair is unique. Artifacts without pair summaries, including schema v1, retain the legacy hold/preload path. Pairwise friction emits one source per `(source_id, segment_id)`: a stable `source_id` follows the pair across recontacts, while `segment_id` identifies a producer segment. Each segment freezes a vector-traction group graph and measured preload, applies equal-and-opposite force to both acoustic members, rotates measured traction into that graph's first-pose frame, and uses explicit member pose tracks to update radiation as the bodies move. The approved automatic pairwise path instead assigns energy to independent radiating modal owners and evaluates microphones as pure readout. See [contact groups](sensors/audio/pbr_engine/physics/contact_groups.md#pairwise-continuous-friction), the [render boundary](sensors/audio/pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger) and [render physics](sensors/audio/pbr_engine/render/physics.md#object-level-modal-energy-ledger).
+Schema v2 adds optional device-accumulated pair summaries for each canonical pair and control step. Schema v3 retains read-only v1/v2 compatibility, persists graph-drift policy, and adds optional packed per-substep occupancy plus the first-contact representative substep normal impulse; occupancy is unioned by canonical pair, and event geometry is not combined across different substeps. Legacy summaries carry explicit missing-evidence compatibility markers for conservative downstream handling. The offline automatic-contact producer classifies impacts and contact lifecycle, joins the measured pair to acoustic ports and materials, and suppresses jitter only when attribution to one sustained pair is unique. Artifacts without pair summaries, including schema v1, retain the legacy hold/preload path. Pairwise friction emits one source per `(source_id, segment_id)`: a stable `source_id` follows the pair across recontacts, while `segment_id` identifies a producer segment. Each segment freezes a vector-traction group graph and measured preload, applies equal-and-opposite force to both acoustic members, and consumes measured traction with the graph's modal traction maps in that frozen assembly/group frame. Explicit member pose tracks update only radiation geometry as the bodies move; the force realization stays in the frozen graph frame. The approved automatic pairwise path instead assigns energy to independent radiating modal owners and evaluates microphones as pure readout. See [contact groups](sensors/audio/pbr_engine/physics/contact_groups.md#pairwise-continuous-friction), the [render boundary](sensors/audio/pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger) and [render physics](sensors/audio/pbr_engine/render/physics.md#object-level-modal-energy-ledger).
 
 ## Object-Level Modal Energy Ledger
 
@@ -115,7 +152,7 @@ The [microphone contract](sensors/audio/pbr_engine/core/microphone.md) and [list
 - [Content](content/README.md)
 - [Environments](envs/README.md)
 - Robots — profiles, USD assembly, kinematics and motion-planning adapters; registration is covered in [extending.md](extending.md).
-- [Runtime](runtime/README.md)
+- [Runtime](runtime/README.md) · [Telemetry](runtime/telemetry/README.md)
 - [Recording](learning/recording/README.md)
 - [Policies](learning/policies/README.md)
 - [Runs](runs/README.md)
