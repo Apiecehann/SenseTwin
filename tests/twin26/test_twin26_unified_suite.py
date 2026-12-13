@@ -566,15 +566,22 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
     assert res1["failed_count"] == 0 and res1["completed_count"] == 4
     assert mini_sched.plan_summary()["pending_jobs"] == 0
 
-    # Round-10: backward-compatible resume lookup when an older run wrote unshortened _dag_state/<full_job_id>/done.json
+    # Round-10/11: backward-compatible resume lookup + authoritative shortened marker precedence
     long_jobs = [j for j in mini_sched.jobs if len(j.job_id) > 50]
     assert len(long_jobs) >= 1
     lj = long_jobs[0]
     short_done = mini_sched.job_state_dir(lj.job_id) / "done.json"
+    valid_doc_raw = short_done.read_text(encoding="utf-8")
     legacy_dir = mini_sched._legacy_job_state_dir(lj.job_id)
     legacy_dir.mkdir(parents=True, exist_ok=True)
-    (legacy_dir / "done.json").write_text(short_done.read_text(encoding="utf-8"), encoding="utf-8")
+    (legacy_dir / "done.json").write_text(valid_doc_raw, encoding="utf-8")
     short_done.unlink()
+    assert mini_sched.is_job_done(lj) is True
+    # When shortened marker is present (mismatched sha or malformed JSON), it MUST override stale legacy marker!
+    for bad_payload in ('{"spec_sha256": "newer_30k_run"}', "[]", "null", "{"):
+        short_done.write_text(bad_payload, encoding="utf-8")
+        assert mini_sched.is_job_done(lj) is False
+    short_done.write_text(valid_doc_raw, encoding="utf-8")
     assert mini_sched.is_job_done(lj) is True
 
     # Strict publication export skips synthetic runs; include_non_publication=True exports smoke table

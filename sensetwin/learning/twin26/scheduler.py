@@ -376,21 +376,30 @@ class Twin26DAGScheduler:
         return self.run_root / "_dag_state" / job_id
 
     def is_job_done(self, job: DAGJob) -> bool:
-        if not all(Path(out_p).is_file() for out_p in job.expected_outputs):
+        try:
+            if not all(Path(out_p).is_file() for out_p in job.expected_outputs):
+                return False
+        except OSError:
             return False
-        candidates = [self.job_state_dir(job.job_id) / "done.json"]
-        if len(job.job_id) > 50:
-            candidates.append(self._legacy_job_state_dir(job.job_id) / "done.json")
-        for done_p in candidates:
+        short_done = self.job_state_dir(job.job_id) / "done.json"
+        try:
+            raw = short_done.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            if len(job.job_id) <= 50:
+                return False
+            legacy_done = self._legacy_job_state_dir(job.job_id) / "done.json"
             try:
-                if not done_p.is_file():
-                    continue
-                doc = json.loads(done_p.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            if doc.get("spec_sha256") == job.spec_sha256():
-                return True
-        return False
+                raw = legacy_done.read_text(encoding="utf-8")
+            except OSError:
+                return False
+        except OSError:
+            # Current shortened marker path exists (e.g., unreadable/directory) -> authoritative reject!
+            return False
+        try:
+            doc = json.loads(raw)
+        except ValueError:
+            return False
+        return isinstance(doc, dict) and doc.get("spec_sha256") == job.spec_sha256()
 
     def plan_summary(self) -> dict[str, Any]:
         by_stage: dict[str, int] = {}
@@ -619,6 +628,11 @@ class Twin26DAGScheduler:
                     tmp_done = sdir / f"done.{os.getpid()}.tmp"
                     tmp_done.write_text(json.dumps(done_doc, indent=2), encoding="utf-8")
                     os.replace(tmp_done, sdir / "done.json")
+                    if len(job.job_id) > 50:
+                        try:
+                            (self._legacy_job_state_dir(job.job_id) / "done.json").unlink(missing_ok=True)
+                        except OSError:
+                            pass
                     return job.job_id, True, ""
                 return job.job_id, False, f"rc={proc.returncode} (see {log_p})"
             finally:
