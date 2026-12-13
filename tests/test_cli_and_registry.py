@@ -6,6 +6,7 @@ import sys
 
 import pytest
 
+from sensetwin.envs.audio_physical.catalog import TASKS as AUDIO_CATALOG_TASKS
 from sensetwin.envs.registry import LEGACY_TASK_ALIASES, registration, task_ids
 from sensetwin.envs.sim2real_bench import TRACK_NAMES, all_tasks, tasks_by_track
 from sensetwin.paths import CONFIGS_DIR, REPO_ROOT
@@ -46,6 +47,15 @@ def test_sensetwin_bench_26_tasks_across_four_tracks() -> None:
 def test_legacy_osl_aliases_resolve_cleanly() -> None:
     for old_id, new_id in LEGACY_TASK_ALIASES.items():
         assert registration(old_id).task_id == new_id
+
+
+def test_audio_catalog_task_ids_all_resolve() -> None:
+    for name, definition in AUDIO_CATALOG_TASKS.items():
+        resolved = registration(definition.task_id)
+        assert registration(resolved.task_id) == resolved, name
+    assert "OSL-AudioPush-Warp-v0" not in {
+        definition.task_id for definition in AUDIO_CATALOG_TASKS.values()
+    }
 
 
 def test_calibrated_robot_profiles_registered() -> None:

@@ -131,14 +131,3 @@ STATISTICAL_SOURCES = {
                   "not a resolved fracture field",
     },
 }
-
-
-def is_allowed_input(name: str) -> bool:
-    """Whether a named constant is a registered measured/physical input."""
-    return name in ALLOWED_INPUTS
-
-
-def migration_targets() -> dict[str, set[str]]:
-    """Files that still carry a second assumption, and the tokens to remove."""
-    return {path: set(tokens)
-            for path, tokens in MIGRATION_ALLOWLIST.items()}

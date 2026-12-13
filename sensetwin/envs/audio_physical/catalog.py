@@ -1,4 +1,4 @@
-"""Audio coverage targets; registration separately states runnable robot tasks."""
+"""Audio coverage targets whose task IDs resolve in the task registry."""
 
 from __future__ import annotations
 
@@ -27,7 +27,6 @@ _ROWS = (
     ("tap", "rigid", "Repeated impacts on a supported specimen"),
     ("place", "rigid", "Lower, release, and withdraw"),
     ("collide", "rigid", "Free body strikes another free body"),
-    ("push", "rigid", "Push a block to its goal and let it settle"),
     ("slide", "rigid", "Loaded sliding contact"),
     ("scrape", "rigid", "Held specimen across geometric ridges"),
     ("wipe", "deformable", "Reciprocating compliant pad"),
@@ -60,7 +59,6 @@ _ROWS = (
 _REUSED = {
     "collide": ("OSL-AudioCollide-Warp-v0", "audio_collide", 900),
     "place": ("OSL-AudioPlace-Warp-v0", "scripted", 1800),
-    "push": ("OSL-AudioPush-Warp-v0", "push_scripted", 900),
     "button": ("OSL-SpringButton-Warp-v0", "button_scripted", 1800),
     "drawer": ("OSL-DrawerCycle-Warp-v0", "drawer_scripted", 1800),
     "screw": ("OSL-ThreadCycle-Warp-v0", "thread_scripted", 10000),
@@ -93,7 +91,10 @@ def _binding(name, family):
 TASKS = {
     name: TaskDefinition(
         i, name, family, description, *_binding(name, family),
-        config_path=None if name in {"tap", "place", "collide", "push"} else f'examples/configs/audio-{name.replace("_", "-")}.yml',
+        config_path=(
+            None if name in {"tap", "place", "collide"}
+            else f'examples/configs/audio-{name.replace("_", "-")}.yml'
+        ),
     )
     for i, (name, family, description) in enumerate(_ROWS, 1)
 }
