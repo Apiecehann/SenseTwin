@@ -185,7 +185,10 @@ class PairAcousticAccumulator:
         return self.read_summary(time_s)
     def _read_buffers(self):
         if self._staging is not None:
-            return _staging_views(self)
+            return self._staging.drain(
+                self._arrays, self._drain_arrays,
+                wp.get_stream(self.device),
+            )
         else:
             views = {name: _cpu(array)
                      for name, array in self._drain_arrays.items()}
@@ -258,21 +261,6 @@ def _summary(views, index, substep_count):
         _mask_bits(views, index),
         float(views["first_contact_normal_impulse_ns"][index]),
     )
-def _staging_views(owner):
-    staging = owner._staging
-    packed = staging.device_arrays
-    names = tuple(name for name, _dtype, _fill in kernels.DRAIN_SPECS)
-    inputs = [owner._drain_arrays[name] for name in names]
-    inputs.extend(owner._arrays[name] for name in kernels.PAIR_FIELDS)
-    outputs = [packed[name] for name in names]
-    outputs.extend(packed[name] for name in kernels.PAIR_FIELDS)
-    stream = wp.get_stream(owner.device)
-    wp.launch(kernels.pack_pair_summary, dim=owner.pair_capacity,
-              inputs=inputs, outputs=outputs, device=owner.device)
-    with staging._torch.cuda.stream(wp.stream_to_torch(stream)):
-        staging.host_buffer.copy_(staging.device_buffer, non_blocking=True)
-    wp.synchronize_stream(stream)
-    return staging.host_arrays
 def _mask_bits(views, index):
     bits = 0
     for word in range(8):

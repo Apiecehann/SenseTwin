@@ -115,68 +115,27 @@ def _find_or_insert(
     return -1
 
 
-@wp.kernel(enable_backward=False)
-def pack_pair_summary(
-    substep_count: wp.array(dtype=wp.int32),
-    capture_sequence: wp.array(dtype=wp.int32),
-    duration_s: wp.array(dtype=wp.float32),
-    overflowed: wp.array(dtype=wp.int32),
-    dropped_rows: wp.array(dtype=wp.int32),
-    world: wp.array(dtype=wp.int32),
-    shape0: wp.array(dtype=wp.int32),
-    shape1: wp.array(dtype=wp.int32),
-    first_occupied: wp.array(dtype=wp.int32),
-    last_occupied: wp.array(dtype=wp.int32),
-    occupied: wp.array(dtype=wp.int32),
-    longest_absent: wp.array(dtype=wp.int32),
-    normal_impulse: wp.array(dtype=wp.float32),
-    tangent_impulse: wp.array(dtype=wp.vec3),
-    work: wp.array(dtype=wp.float32),
-    slip: wp.array(dtype=wp.float32),
-    closing: wp.array(dtype=wp.float32),
-    midpoint: wp.array(dtype=wp.vec3),
-    normal: wp.array(dtype=wp.vec3),
-    out_substep_count: wp.array(dtype=wp.int32),
-    out_capture_sequence: wp.array(dtype=wp.int32),
-    out_duration_s: wp.array(dtype=wp.float32),
-    out_overflowed: wp.array(dtype=wp.int32),
-    out_dropped_rows: wp.array(dtype=wp.int32),
-    out_world: wp.array(dtype=wp.int32),
-    out_shape0: wp.array(dtype=wp.int32),
-    out_shape1: wp.array(dtype=wp.int32),
-    out_first_occupied: wp.array(dtype=wp.int32),
-    out_last_occupied: wp.array(dtype=wp.int32),
-    out_occupied: wp.array(dtype=wp.int32),
-    out_longest_absent: wp.array(dtype=wp.int32),
-    out_normal_impulse: wp.array(dtype=wp.float32),
-    out_tangent_impulse: wp.array(dtype=wp.vec3),
-    out_work: wp.array(dtype=wp.float32),
-    out_slip: wp.array(dtype=wp.float32),
-    out_closing: wp.array(dtype=wp.float32),
-    out_midpoint: wp.array(dtype=wp.vec3),
-    out_normal: wp.array(dtype=wp.vec3),
-):
-    i = wp.tid()
-    if i == 0:
-        out_substep_count[0] = substep_count[0]
-        out_capture_sequence[0] = capture_sequence[0]
-        out_duration_s[0] = duration_s[0]
-        out_overflowed[0] = overflowed[0]
-        out_dropped_rows[0] = dropped_rows[0]
-    out_world[i] = world[i]
-    out_shape0[i] = shape0[i]
-    out_shape1[i] = shape1[i]
-    out_first_occupied[i] = first_occupied[i]
-    out_last_occupied[i] = last_occupied[i]
-    out_occupied[i] = occupied[i]
-    out_longest_absent[i] = longest_absent[i]
-    out_normal_impulse[i] = normal_impulse[i]
-    out_tangent_impulse[i] = tangent_impulse[i]
-    out_work[i] = work[i]
-    out_slip[i] = slip[i]
-    out_closing[i] = closing[i]
-    out_midpoint[i] = midpoint[i]
-    out_normal[i] = normal[i]
+def __getattr__(name):
+    """Keep the former kernel import as an alias of the schema authority."""
+    if name == "pack_pair_summary":
+        from . import newton_contact_accumulator_kernels as kernels
+
+        return kernels.pack_pair_summary
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def _launch_pack(arrays, drain_arrays, packed, device, capacity):
+    from . import newton_contact_accumulator_kernels as kernels
+
+    names = tuple(name for name, _dtype, _count in kernels.DRAIN_SPECS)
+    inputs = [drain_arrays[name] for name in names]
+    inputs.extend(arrays[name] for name in kernels.PAIR_FIELDS)
+    outputs = [packed[name] for name in names]
+    outputs.extend(packed[name] for name in kernels.PAIR_FIELDS)
+    wp.launch(
+        kernels.pack_pair_summary, dim=capacity,
+        inputs=inputs, outputs=outputs, device=device,
+    )
 
 
 def check_drain_capture(device):
@@ -247,18 +206,9 @@ class PinnedPairStaging:
         }
 
     def drain(self, arrays, drain_arrays, stream):
-        from . import newton_contact_accumulator_kernels as kernels
-
-        packed = self.device_arrays
-        inputs = [*(drain_arrays[name] for name, _dtype, _count
-                    in kernels.DRAIN_SPECS)]
-        inputs.extend(arrays[name] for name in kernels.PAIR_FIELDS)
-        outputs = [*(packed[name] for name, _dtype, _count
-                     in kernels.DRAIN_SPECS)]
-        outputs.extend(packed[name] for name in kernels.PAIR_FIELDS)
-        wp.launch(
-            pack_pair_summary, dim=self.capacity,
-            inputs=inputs, outputs=outputs, device=self.device,
+        _launch_pack(
+            arrays, drain_arrays, self.device_arrays,
+            self.device, self.capacity,
         )
         torch_stream = wp.stream_to_torch(stream)
         with self._torch.cuda.stream(torch_stream):

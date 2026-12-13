@@ -80,6 +80,35 @@ def _run_scenario(device):
     return drain
 
 
+def test_legacy_pack_kernel_aliases_schema_authority():
+    assert module.staging.pack_pair_summary is module.kernels.pack_pair_summary
+
+
+@pytest.mark.skipif(not wp.get_cuda_devices(), reason="CUDA device required")
+def test_staging_drain_uses_schema_v3_kernel_and_new_fields(monkeypatch):
+    accumulator = _accumulator("cuda:0")
+    accumulator._arrays["occupancy_word_7"].fill_(19)
+    accumulator._arrays["first_contact_normal_impulse_ns"].fill_(2.5)
+    staging = accumulator._staging
+    launches = []
+    original_launch = wp.launch
+
+    def launch(kernel, **kwargs):
+        launches.append(kernel)
+        return original_launch(kernel, **kwargs)
+
+    monkeypatch.setattr(wp, "launch", launch)
+    views = staging.drain(
+        accumulator._arrays, accumulator._drain_arrays,
+        wp.get_stream(accumulator.device),
+    )
+    assert launches == [module.kernels.pack_pair_summary]
+    assert set(module.kernels.PAIR_FIELDS) <= views.keys()
+    assert np.all(views["occupancy_word_7"] == 19)
+    assert np.all(views["first_contact_normal_impulse_ns"] == 2.5)
+    accumulator.close()
+
+
 @pytest.mark.skipif(not wp.get_cuda_devices(), reason="CUDA device required")
 def test_cuda_matches_cpu_field_for_field():
     assert astuple(_run_scenario("cuda:0")) == astuple(_run_scenario("cpu"))
@@ -91,9 +120,16 @@ def test_cuda_drain_uses_one_pinned_copy_and_one_stream_sync(monkeypatch):
     accumulator.capture(_contacts("cuda:0", [(0, 1, False)]),
                         _state("cuda:0"), 0, 0.1)
     staging = accumulator._staging
-    copies, syncs = [], []
+    copies, syncs, drains = [], [], []
     original_copy = staging._torch.Tensor.copy_
     original_sync = wp.synchronize_stream
+    original_drain = staging.drain
+
+    def drain(*args):
+        drains.append(args)
+        return original_drain(*args)
+
+    monkeypatch.setattr(staging, "drain", drain)
 
     def copy(tensor, source, *args, **kwargs):
         if tensor is staging.host_buffer:
@@ -114,6 +150,7 @@ def test_cuda_drain_uses_one_pinned_copy_and_one_stream_sync(monkeypatch):
     monkeypatch.setattr(module, "_cpu", forbidden_cpu)
     drain = accumulator.read_summary()
     assert staging.host_buffer.is_pinned()
+    assert len(drains) == 1
     assert len(copies) == 1 and len(syncs) == 1
     assert len(drain.summaries) == 1
     accumulator.close()
