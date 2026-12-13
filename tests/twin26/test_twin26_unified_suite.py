@@ -859,6 +859,27 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
         assert res_upg["failed_count"] == 0 and res_upg["completed_count"] == 4 and launched_on_upgrade == []
         post_upg_train_cid = json.loads((mini_sched.job_state_dir(train_j.job_id) / "done.json").read_text(encoding="utf-8"))["completion_id"]
         assert post_upg_train_cid == pre_upg_train_cid
+
+        # Round-19 mixed-version export regression: reusing Round-17 relative train marker while rerunning eval & intervene
+        # under canonical Round-19/20 scheduler MUST validate and export both new reports (while preserving train CID)!
+        for dj in upg_sched.jobs:
+            if dj.stage in ("eval", "intervene"):
+                (upg_sched.job_state_dir(dj.job_id) / "done.json").write_text(
+                    json.dumps({"job_id": dj.job_id, "status": "in_progress", "spec_sha256": None}),
+                    encoding="utf-8",
+                )
+        launched_mixed: list[str] = []
+        upg_sched.build_job_command = (  # type: ignore[assignment]
+            lambda j, _slot, **kw: (launched_mixed.append(j.stage) or [sys.executable, "-c", "pass"], {})
+        )
+        res_mixed = upg_sched.execute(max_parallel=1, resume=True)
+        assert res_mixed["failed_count"] == 0 and res_mixed["completed_count"] == 4 and sorted(launched_mixed) == ["eval", "intervene"]
+        mixed_train_doc = json.loads((mini_sched.job_state_dir(train_j.job_id) / "done.json").read_text(encoding="utf-8"))
+        assert mixed_train_doc["completion_id"] == pre_upg_train_cid and mixed_train_doc["spec_sha256"] == rel_train_sha
+        is_dag_mixed, allowed_mixed = Twin26DAGScheduler.allowed_eval_report_paths(tmp_path / "mini_runs")
+        assert is_dag_mixed is True and len(allowed_mixed) == 2
+        md_mixed = export_icml_markdown_tables(tmp_path / "mini_runs", include_non_publication=True)
+        assert "ours_event_query_sa" in md_mixed and "mute_audio" in md_mixed
     finally:
         _sched_mod.REPO_ROOT = orig_repo_root
 

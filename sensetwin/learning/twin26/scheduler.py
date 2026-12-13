@@ -603,6 +603,21 @@ class Twin26DAGScheduler:
             parent_docs[dep_id] = parent_doc
             if parent.stage == "train":
                 valid_train_shas.add(parent.spec_sha256())
+                norm_parent = DAGJob(
+                    job_id=parent.job_id,
+                    stage=parent.stage,
+                    task_id=parent.task_id,
+                    policy_id=parent.policy_id,
+                    train_seed=parent.train_seed,
+                    split_seed=parent.split_seed,
+                    gpu_pool=parent.gpu_pool,
+                    depends_on=list(parent.depends_on),
+                    params=cls._canonicalize_params_for_equivalence(parent.params),
+                    expected_outputs=[str(cls._resolve_repo_or_abs_path(p)) for p in parent.expected_outputs],
+                    assigned_slot=parent.assigned_slot,
+                )
+                valid_train_shas.add(norm_parent.spec_sha256())
+                valid_train_shas |= cls._untyped_legacy_equivalent_shas(norm_parent)
                 p_rec_sha = parent_doc.get("spec_sha256")
                 if isinstance(p_rec_sha, str) and p_rec_sha:
                     valid_train_shas.add(p_rec_sha)
