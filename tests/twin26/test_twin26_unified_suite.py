@@ -566,6 +566,17 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
     assert res1["failed_count"] == 0 and res1["completed_count"] == 4
     assert mini_sched.plan_summary()["pending_jobs"] == 0
 
+    # Round-10: backward-compatible resume lookup when an older run wrote unshortened _dag_state/<full_job_id>/done.json
+    long_jobs = [j for j in mini_sched.jobs if len(j.job_id) > 50]
+    assert len(long_jobs) >= 1
+    lj = long_jobs[0]
+    short_done = mini_sched.job_state_dir(lj.job_id) / "done.json"
+    legacy_dir = mini_sched._legacy_job_state_dir(lj.job_id)
+    legacy_dir.mkdir(parents=True, exist_ok=True)
+    (legacy_dir / "done.json").write_text(short_done.read_text(encoding="utf-8"), encoding="utf-8")
+    short_done.unlink()
+    assert mini_sched.is_job_done(lj) is True
+
     # Strict publication export skips synthetic runs; include_non_publication=True exports smoke table
     md_strict = export_icml_markdown_tables(tmp_path / "mini_runs")
     assert "ours_event_query_sa" not in md_strict
@@ -1788,6 +1799,19 @@ lt_4['p'] = deck4 + 0.110 * x_w4 + 0.110 * y_w4 + 0.033 * n_w4
 rt_4['p'] = deck4 + 0.006 * y_w4 + 0.058 * n_w4
 ctx_o04_lat.on_post_physics(ctx_o04_lat)
 assert ctx_o04_lat.backstop_seated is False and ctx_o04_lat.staple_clinched is False
+# Round-10: O04 card raised to 50 mm height (outside modeled 18-28 mm throat gap) MUST NOT seat or clinch!
+lt_4['p'] = deck4 + 0.110 * y_w4 + (0.050 + 0.011) * n_w4
+rt_4['p'] = deck4 + 0.006 * y_w4 + 0.058 * n_w4
+ctx_o04_lat.on_post_physics(ctx_o04_lat)
+assert ctx_o04_lat.backstop_seated is False and ctx_o04_lat.staple_clinched is False
+# Nominal throat height (22 mm inside [18, 28] mm) seats on tick 1 and clinches on tick 2!
+lt_4['p'] = deck4 + 0.110 * y_w4 + 0.033 * n_w4
+rt_4['p'] = deck4 + 0.006 * y_w4 + 0.095 * n_w4
+ctx_o04_lat.on_post_physics(ctx_o04_lat)
+assert ctx_o04_lat.backstop_seated is True and ctx_o04_lat.staple_clinched is False
+rt_4['p'] = deck4 + 0.006 * y_w4 + 0.058 * n_w4
+ctx_o04_lat.on_post_physics(ctx_o04_lat)
+assert ctx_o04_lat.staple_clinched is True
 
 # Round-9: O05 withdrawing battery or losing brace after spring compression MUST reset compression before seating!
 ctx_o05_reb = SimpleNamespace(device='cpu', ep_spec=ep_o05, scene=scene_o05, servo=SimpleNamespace(left=servo_l, right=servo_r), scripted=False, phase='policy_rollout', step_idx=1, time_s=0.1, dt=1/30.0, pair_forces={}, emit=lambda *a: None)
@@ -1816,6 +1840,18 @@ ql_4[0, 0] = 0.007
 rt_4['p'] = deck5 - 0.0225 * y_w5 + 0.034 * n_w5
 ctx_o05_reb.on_post_physics(ctx_o05_reb)
 assert ctx_o05_reb.cell_seated is False
+# Round-10: +/-21 mm lateral offset (outside combined cell/spring radii & cradle walls) MUST NOT compress or seat!
+rt_4['p'] = deck5 + 0.021 * x_w5 - 0.017 * y_w5 + 0.038 * n_w5
+ctx_o05_reb.on_post_physics(ctx_o05_reb)
+assert ctx_o05_reb.spring_compressed is False and ctx_o05_reb.cell_seated is False
+# Round-10: single-tick jump into overlap band MUST NOT compress and seat on the same tick!
+rt_4['p'] = deck5 - 0.0205 * y_w5 + 0.034 * n_w5
+ctx_o05_reb.on_post_physics(ctx_o05_reb)
+assert ctx_o05_reb.spring_compressed is True and ctx_o05_reb.cell_seated is False
+# Subsequent tick during unbroken spring contact cleanly seats!
+rt_4['p'] = deck5 - 0.0225 * y_w5 + 0.034 * n_w5
+ctx_o05_reb.on_post_physics(ctx_o05_reb)
+assert ctx_o05_reb.cell_seated is True
 """
     proc = subprocess.run([sys.executable, "-c", probe_code], cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=30)
     assert proc.returncode == 0, f"Round-7 26-task probe failed:\n{proc.stdout}\n{proc.stderr}"

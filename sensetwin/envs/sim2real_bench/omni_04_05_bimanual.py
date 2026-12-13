@@ -289,6 +289,7 @@ def task_omni_04_bimanual_stapler() -> BenchTaskDef:
                     c.card_pose_p = np.array([def_tray[0], def_tray[1], 0.0085], dtype=np.float64)
                     c.card_pose_q = (0.0, 0.0, 0.0, 1.0)
             else:
+                was_backstop_seated_prev = bool(c.backstop_seated)
                 lg_w = float(c.servo.left.robot.data.joint_pos.torch[0, c.servo.left.finger_ids[0]].item())
                 pick_anchor = c.card_pose_p + quat_rotate_vec(np.asarray(c.card_pose_q), grip_local)
                 if not c.card_carried and not c.card_placed and lg_w < 0.016 and float(np.linalg.norm(lt - pick_anchor)) < 0.036:
@@ -317,15 +318,16 @@ def task_omni_04_bimanual_stapler() -> BenchTaskDef:
                         lx_c = float(np.dot(c.card_pose_p - deck_w, x_w))
                         ly_c = float(np.dot(c.card_pose_p - deck_w, y_w))
                         lz_c = float(np.dot(c.card_pose_p - deck_w, n_w))
-                        in_throat = abs(lx_c) < 0.032 and 0.065 <= ly_c <= 0.098 and 0.012 <= lz_c <= 0.055
+                        # Modeled stapler throat gap is Z in [0.018, 0.028] m, anvil/backstop width +/-16 mm
+                        in_throat = abs(lx_c) <= 0.016 and 0.070 <= ly_c <= 0.095 and 0.018 <= lz_c <= 0.028
                         if not c.staple_clinched:
-                            if in_throat and ly_c <= 0.095:
+                            if in_throat:
                                 if not c.backstop_seated:
                                     c.backstop_seated = True
                                     if not getattr(c, "_emitted_backstop", False):
                                         c._emitted_backstop = True
                                         c.emit(0.008, "card_seated_on_throat_backstop")
-                            elif not in_throat:
+                            else:
                                 c.backstop_seated = False
                 if not c.card_carried and not c.staple_clinched:
                     c.backstop_seated = False
@@ -338,14 +340,14 @@ def task_omni_04_bimanual_stapler() -> BenchTaskDef:
                 lz_c_now = float(np.dot(c.card_pose_p - deck_w, n_w))
                 card_aligned_now = (
                     c.card_carried
-                    and abs(lx_c_now) < 0.032
-                    and 0.065 <= ly_c_now <= 0.098
-                    and 0.012 <= lz_c_now <= 0.055
+                    and abs(lx_c_now) <= 0.016
+                    and 0.070 <= ly_c_now <= 0.095
+                    and 0.018 <= lz_c_now <= 0.028
                 )
                 if abs(rx_d) < 0.038 and -0.040 <= ry_d <= 0.050 and hz_r < 0.088:
                     prog = float(np.clip((0.088 - hz_r) / 0.022, 0.0, 1.0))
                     c.head_rad = HEAD_OPEN_RAD * (1.0 - prog)
-                    if prog >= 0.78 and card_aligned_now and c.backstop_seated and not c.staple_clinched:
+                    if prog >= 0.78 and card_aligned_now and was_backstop_seated_prev and c.backstop_seated and not c.staple_clinched:
                         c.staple_clinched = True
                         c.head_rad = math.radians(1.0)
                         c.emit(0.042, "deli_stapler_metal_pierce_clinch")
@@ -693,13 +695,15 @@ def task_omni_05_bimanual_slot_battery() -> BenchTaskDef:
                         lx_r = float(np.dot(rt - deck_w, x_w))
                         ly_r = float(np.dot(rt - deck_w, y_w))
                         lz_r = float(np.dot(rt - deck_w, n_w))
+                        # Modeled 18650 cradle clear half-width is 11.0 mm, spring coil radius 7.4 mm, positive brass clip +/-6.0 mm
                         in_spring_contact = (
                             currently_braced
-                            and abs(lx_r) < 0.022
+                            and abs(lx_r) <= 0.009
                             and -0.024 < ly_r <= 0.012
                             and 0.022 <= lz_r <= 0.046
                         )
                         if in_spring_contact:
+                            was_compressed_prev = bool(c.spring_compressed)
                             comp = float(np.clip(ly_r - (-0.024), 0.0, 0.0055))
                             c.spring_comp_m = comp
                             if comp >= 0.0025 and not c.spring_compressed:
@@ -707,7 +711,12 @@ def task_omni_05_bimanual_slot_battery() -> BenchTaskDef:
                                 if not getattr(c, "_emitted_spring", False):
                                     c._emitted_spring = True
                                     c.emit(0.010, "helical_spring_compressed")
-                            if lz_r <= 0.0365 and c.spring_compressed and -0.0238 < ly_r <= -0.0195:
+                            if (
+                                was_compressed_prev
+                                and abs(lx_r) <= 0.006
+                                and lz_r <= 0.0365
+                                and -0.0238 < ly_r <= -0.0195
+                            ):
                                 c.cell_seated = True
                                 c.carrying_cell = False
                                 c.spring_comp_m = 0.0020

@@ -372,17 +372,25 @@ class Twin26DAGScheduler:
         )
         return self.run_root / "_dag_state" / key
 
+    def _legacy_job_state_dir(self, job_id: str) -> Path:
+        return self.run_root / "_dag_state" / job_id
+
     def is_job_done(self, job: DAGJob) -> bool:
-        done_p = self.job_state_dir(job.job_id) / "done.json"
-        if not done_p.is_file():
+        if not all(Path(out_p).is_file() for out_p in job.expected_outputs):
             return False
-        try:
-            doc = json.loads(done_p.read_text(encoding="utf-8"))
-        except Exception:
-            return False
-        if doc.get("spec_sha256") != job.spec_sha256():
-            return False
-        return all(Path(out_p).is_file() for out_p in job.expected_outputs)
+        candidates = [self.job_state_dir(job.job_id) / "done.json"]
+        if len(job.job_id) > 50:
+            candidates.append(self._legacy_job_state_dir(job.job_id) / "done.json")
+        for done_p in candidates:
+            try:
+                if not done_p.is_file():
+                    continue
+                doc = json.loads(done_p.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if doc.get("spec_sha256") == job.spec_sha256():
+                return True
+        return False
 
     def plan_summary(self) -> dict[str, Any]:
         by_stage: dict[str, int] = {}
