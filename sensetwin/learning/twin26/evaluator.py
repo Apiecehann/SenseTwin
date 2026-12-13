@@ -137,16 +137,31 @@ def _set_kinematic_pose_sim(
     ent.write_root_com_velocity_to_sim(zero_vel)
 
 
+_CANONICAL_STRATUM_ENTITY: dict[str, str] = {
+    "3d_01_stack_blocks_three": "block_base",
+    "3d_02_hang_mug": "mug",
+    "3d_03_roofed_bookshelf": "target_book",
+    "3d_04_cabinet_door_place": "block",
+    "3d_05_tulip_vase": "rose",
+    "3d_06_bimanual_pen_capping": "body_red",
+    "3d_07_bimanual_fold_glasses": "glasses",
+    "tac_07_bimanual_damped_box": "base",
+}
+
+
 def extract_episode_causal_stratum(
     task_id: str,
     variant_id: int,
     ep_params: Mapping[str, Any] | None = None,
     object_poses: np.ndarray | None = None,
+    *,
+    entity_poses: Mapping[str, Any] | None = None,
 ) -> str:
     """Determines the task-specific physical causal condition stratum for `swap_same` vs `swap_mismatch` pairing.
 
     Continuous physical stop/torque parameters (such as O01 `hidden_washer_m` in `[2, 5] mm` or T08 `breakaway_nm`)
     are binned into predefined physical regime bands so 50-seed suites have balanced multi-seed strata with zero singletons.
+    When `entity_poses` is provided, selects an explicit named primary entity independent of dict insertion vs sort order.
     """
     params = dict(ep_params or {})
     if "initial_cents" in params:
@@ -218,22 +233,31 @@ def extract_episode_causal_stratum(
             return f"{cont_key}_pos" if lead >= 0.0 else f"{cont_key}_neg"
     if "jack_h_mm" in params or int(variant_id) != 0:
         return f"variant_{int(variant_id)}"
-    if task_id == "3d_05_tulip_vase" and object_poses is not None and object_poses.size >= 1:
-        return "rose_x_far" if float(object_poses[0]) >= 0.445 else "rose_x_near"
-    if object_poses is not None and object_poses.size >= 7:
+
+    primary_pose: np.ndarray | None = None
+    if entity_poses:
+        pref_key = _CANONICAL_STRATUM_ENTITY.get(task_id)
+        chosen_key = pref_key if (pref_key is not None and pref_key in entity_poses) else sorted(entity_poses)[0]
+        primary_pose = np.asarray(entity_poses[chosen_key], dtype=np.float64).reshape(-1)
+    elif object_poses is not None and object_poses.size > 0:
+        primary_pose = np.asarray(object_poses, dtype=np.float64).reshape(-1)
+
+    if task_id == "3d_05_tulip_vase" and primary_pose is not None and primary_pose.size >= 1:
+        return "rose_x_far" if float(primary_pose[0]) >= 0.445 else "rose_x_near"
+    if primary_pose is not None and primary_pose.size >= 7:
         qx, qy, qz, qw = (
-            float(object_poses[3]),
-            float(object_poses[4]),
-            float(object_poses[5]),
-            float(object_poses[6]),
+            float(primary_pose[3]),
+            float(primary_pose[4]),
+            float(primary_pose[5]),
+            float(primary_pose[6]),
         )
         qnorm = qx * qx + qy * qy + qz * qz + qw * qw
         if qnorm > 0.5:
             yaw = math.atan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz))
             if abs(yaw) > 1e-6:
                 return f"v{int(variant_id)}_yaw_pos" if yaw >= 0.0 else f"v{int(variant_id)}_yaw_neg"
-    if object_poses is not None and object_poses.size >= 2 and abs(float(object_poses[1])) > 1e-6:
-        return f"v{int(variant_id)}_y_pos" if float(object_poses[1]) >= 0.0 else f"v{int(variant_id)}_y_neg"
+    if primary_pose is not None and primary_pose.size >= 2 and abs(float(primary_pose[1])) > 1e-6:
+        return f"v{int(variant_id)}_y_pos" if float(primary_pose[1]) >= 0.0 else f"v{int(variant_id)}_y_neg"
     return f"variant_{int(variant_id)}"
 
 
@@ -693,6 +717,7 @@ class LiveBenchmarkEnvAdapter:
         self._activities: list[float] = []
         self._prev_entities: dict[str, np.ndarray] = {}
         self._tactile_baseline: np.ndarray | None = None
+        self._episode_stratum: str | None = None
         self._seed: int = 0
 
     @classmethod
@@ -761,6 +786,7 @@ class LiveBenchmarkEnvAdapter:
                 self._current_variant_id = desired_vid
                 self._sensed_specs = None
         self._step_idx = 0
+        self._episode_stratum: str | None = None
         self._times.clear()
         self._forces.clear()
         self._speeds.clear()
@@ -959,8 +985,17 @@ class LiveBenchmarkEnvAdapter:
         ctx = self.raw_env.context(0)
         ep_spec = getattr(ctx, "ep_spec", None)
         var_id = int(getattr(ep_spec, "variant_id", getattr(self.raw_env, "variant_id", self._current_variant_id)))
-        ep_params = getattr(ep_spec, "params", None)
-        stratum = extract_episode_causal_stratum(self.task_id, var_id, ep_params, flat_poses)
+        if getattr(self, "_episode_stratum", None) is None:
+            ep_params = getattr(ep_spec, "params", None)
+            named_poses = getattr(ep_spec, "entity_poses", None) or poses_map or self._prev_entities
+            self._episode_stratum = extract_episode_causal_stratum(
+                self.task_id,
+                var_id,
+                ep_params,
+                flat_poses,
+                entity_poses=named_poses,
+            )
+        stratum = self._episode_stratum
         return {
             "state": policy_state,
             "images": imgs,

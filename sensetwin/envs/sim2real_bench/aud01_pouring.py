@@ -270,45 +270,63 @@ def pouring():
             lip_delta = outlet(c) - obj_pos(c, "mug")
             if np.linalg.norm(lip_delta[:2]) <= 0.036:
                 c.rim_clearance = min(c.rim_clearance, lip_delta[2] - 0.118)
-            if (c.phase == "grasp_handle" or (not is_scripted and len(c.received) <= pre)) and not c.handle_locked:
-                c.pinch_loads.append(
-                    [round(c.pair_forces.get(k, 0.0), 3) for k in ("left_handle", "right_handle")]
-                )
-                f_l = c.pair_forces.get("left_handle", 0.0)
-                f_r = c.pair_forces.get("right_handle", 0.0)
-                cur_g = float(getattr(c.servo, "_cmd_grip", 0.032) or 0.032)
-                if not is_scripted:
-                    meas_ang = float(c.servo.robot.data.joint_pos.torch[0, c.servo.driver_ids[0]].item())
-                    cur_g = min(cur_g, 0.5 * float(width_for_angle(meas_ang)))
-                if min(f_l, f_r) > 0.025 or (max(f_l, f_r) > 0.025 and cur_g <= 0.0075) or (len(c.pinch_loads) >= 12 and cur_g <= 0.0045):
-                    hand = c.servo.robot.data.body_link_pose_w.torch[:, c.servo.hand_id]
-                    bank.set_enabled(
-                        "handle_grasp",
-                        True,
-                        relative_poses=relative_pose(hand, c.scene["kettle"].data.root_link_pose_w.torch),
+            if is_scripted:
+                if c.phase == "grasp_handle" and not c.handle_locked:
+                    c.pinch_loads.append(
+                        [round(c.pair_forces.get(k, 0.0), 3) for k in ("left_handle", "right_handle")]
                     )
-                    c.handle_locked = True
-                    meas_ang = float(c.servo.robot.data.joint_pos.torch[0, c.servo.driver_ids[0]].item())
-                    c.locked_grip = float(width_for_angle(meas_ang)) + 0.0004
-                    if is_scripted:
+                    f_l = c.pair_forces.get("left_handle", 0.0)
+                    f_r = c.pair_forces.get("right_handle", 0.0)
+                    cur_g = float(getattr(c.servo, "_cmd_grip", 0.032) or 0.032)
+                    if min(f_l, f_r) > 0.025 or (max(f_l, f_r) > 0.025 and cur_g <= 0.0075) or (len(c.pinch_loads) >= 12 and cur_g <= 0.0045):
+                        hand = c.servo.robot.data.body_link_pose_w.torch[:, c.servo.hand_id]
+                        bank.set_enabled(
+                            "handle_grasp",
+                            True,
+                            relative_poses=relative_pose(hand, c.scene["kettle"].data.root_link_pose_w.torch),
+                        )
+                        c.handle_locked = True
+                        meas_ang = float(c.servo.robot.data.joint_pos.torch[0, c.servo.driver_ids[0]].item())
+                        c.locked_grip = float(width_for_angle(meas_ang)) + 0.0004
                         c.servo._cmd_grip = c.locked_grip
-            if not is_scripted:
+                if c.phase == "release_handle" and c.handle_locked:
+                    c.release_up = quat_up_z(obj_quat_xyzw(c, "kettle"))
+                    bank.set_enabled("handle_grasp", False)
+                    c.handle_locked = False
+            else:
+                meas_ang = float(c.servo.robot.data.joint_pos.torch[0, c.servo.driver_ids[0]].item())
+                meas_half_w = float(width_for_angle(meas_ang))
+                if not c.handle_locked and not c.cutoff:
+                    f_l = float(c.pair_forces.get("left_handle", 0.0))
+                    f_r = float(c.pair_forces.get("right_handle", 0.0))
+                    tcp_w = c.servo.tool_pos()[0].detach().cpu().numpy()
+                    handle_w = obj_pos(c, "kettle") + quat_rotate_vec(obj_quat_xyzw(c, "kettle"), handle)
+                    near_handle = float(np.linalg.norm(tcp_w - handle_w)) < 0.030
+                    if near_handle and min(f_l, f_r) > 0.025 and meas_half_w <= 0.012:
+                        c.pinch_loads.append([round(f_l, 3), round(f_r, 3)])
+                        c._policy_handle_ticks = int(getattr(c, "_policy_handle_ticks", 0)) + 1
+                    else:
+                        c._policy_handle_ticks = 0
+                    if int(getattr(c, "_policy_handle_ticks", 0)) >= 3:
+                        hand = c.servo.robot.data.body_link_pose_w.torch[:, c.servo.hand_id]
+                        bank.set_enabled(
+                            "handle_grasp",
+                            True,
+                            relative_poses=relative_pose(hand, c.scene["kettle"].data.root_link_pose_w.torch),
+                        )
+                        c.handle_locked = True
+                        c.locked_grip = meas_half_w + 0.0004
                 up_now = float(np.clip(quat_up_z(obj_quat_xyzw(c, "kettle")), -1.0, 1.0))
                 phys_tilt = math.degrees(math.acos(up_now))
                 c.current_angle = phys_tilt
                 c._policy_max_tilt = max(float(getattr(c, "_policy_max_tilt", 0.0)), phys_tilt)
                 if len(c.received) - pre >= 3 and getattr(c, "_policy_max_tilt", 0.0) >= 70.0 and phys_tilt < 25.0:
                     c.cutoff = True
-            should_release = (c.phase == "release_handle") if is_scripted else (
-                c.cutoff
-                and obj_pos(c, "kettle")[2] < 0.022
-                and quat_up_z(obj_quat_xyzw(c, "kettle")) > 0.90
-                and float(width_for_angle(float(c.servo.robot.data.joint_pos.torch[0, c.servo.driver_ids[0]].item()))) > c.locked_grip + 0.010
-            )
-            if should_release and c.handle_locked:
-                c.release_up = quat_up_z(obj_quat_xyzw(c, "kettle"))
-                bank.set_enabled("handle_grasp", False)
-                c.handle_locked = False
+                if c.handle_locked and meas_half_w > c.locked_grip + 0.010:
+                    c.release_up = quat_up_z(obj_quat_xyzw(c, "kettle"))
+                    bank.set_enabled("handle_grasp", False)
+                    c.handle_locked = False
+                    c._policy_handle_ticks = 0
             if c.phase in ("tip_and_listen", "pour_and_listen") or (not is_scripted and c.handle_locked):
                 outflow(c)
             # Continuum 3D PBF + Marching-Cubes OmniGlass water surface is updated live in fluid_step right before OVRTX render!

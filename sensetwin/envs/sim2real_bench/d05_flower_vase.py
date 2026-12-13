@@ -206,6 +206,8 @@ class Expert:
         self.surface_clearance = 0.020
         self.release_depth = 0.0
         self._policy_released = False
+        self._policy_inserting = False
+        self._prev_tip_z = None
         self.release_tilt = 180.0
         self.rest = []
         self.stable = 0
@@ -237,7 +239,17 @@ class Expert:
             self.max_tip = max(self.max_tip, float(p[2]))
             if d[2] > math.cos(math.radians(3)):
                 self.upright_clearance = max(self.upright_clearance, float(p[2]))
-        if (c.phase == "insert" or (not is_scripted and self.contacts.grip_contact)) and p[2] < MOUTH_Z:
+        if not is_scripted:
+            if not self.contacts.grip_contact or float(p[2]) >= MOUTH_Z:
+                self._policy_inserting = False
+            elif (
+                not self._policy_inserting
+                and self.upright_clearance > MOUTH_Z + 0.010
+                and self._prev_tip_z is not None
+                and self._prev_tip_z >= MOUTH_Z > float(p[2])
+            ):
+                self._policy_inserting = True
+        if (c.phase == "insert" if is_scripted else self._policy_inserting) and p[2] < MOUTH_Z:
             self.entry_error.append(
                 float(
                     np.linalg.norm(
@@ -248,6 +260,7 @@ class Expert:
             )
             if not is_scripted:
                 self._policy_had_deep_grip = p[2] <= (MOUTH_Z - 0.100)
+        self._prev_tip_z = float(p[2])
         if not is_scripted and not self._policy_released and getattr(self, "_policy_had_deep_grip", False) and not self.contacts.grip_contact:
             self._policy_released = True
             self.held_pinch = True

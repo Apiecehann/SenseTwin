@@ -294,23 +294,41 @@ def task_omni_04_bimanual_stapler() -> BenchTaskDef:
                 if not c.card_carried and not c.card_placed and lg_w < 0.016 and float(np.linalg.norm(lt - pick_anchor)) < 0.036:
                     c.card_carried = True
                 if c.card_carried and not c.card_placed:
-                    q_use = q_deck if float(np.linalg.norm(lt - deck_w)) < 0.22 else (0.0, 0.0, 0.0, 1.0)
-                    c.card_pose_q = q_use
-                    c.card_pose_p = lt - quat_rotate_vec(np.asarray(q_use), grip_local)
-                    lx_c = float(np.dot(c.card_pose_p - deck_w, x_w))
-                    ly_c = float(np.dot(c.card_pose_p - deck_w, y_w))
-                    lz_c = float(np.dot(c.card_pose_p - deck_w, n_w))
-                    if abs(lx_c) < 0.032 and 0.012 <= lz_c <= 0.055 and ly_c <= 0.095 and not c.backstop_seated:
-                        c.backstop_seated = True
-                        c.emit(0.008, "card_seated_on_throat_backstop")
+                    if lg_w >= 0.018:
+                        if (
+                            c.staple_clinched
+                            and c.head_rebounded
+                            and math.hypot(float(c.card_pose_p[0]) - def_tray[0], float(c.card_pose_p[1]) - def_tray[1]) < 0.045
+                            and float(c.card_pose_p[2]) < 0.040
+                        ):
+                            c.card_placed = True
+                            c.card_carried = False
+                            c.card_pose_p = np.array([def_tray[0], def_tray[1], 0.0085], dtype=np.float64)
+                            c.card_pose_q = (0.0, 0.0, 0.0, 1.0)
+                        else:
+                            # Premature left-gripper release drops the card onto the table surface!
+                            c.card_carried = False
+                            c.card_pose_p = np.array([float(c.card_pose_p[0]), float(c.card_pose_p[1]), 0.002], dtype=np.float64)
+                            c.card_pose_q = (0.0, 0.0, 0.0, 1.0)
+                    else:
+                        q_use = q_deck if float(np.linalg.norm(lt - deck_w)) < 0.22 else (0.0, 0.0, 0.0, 1.0)
+                        c.card_pose_q = q_use
+                        c.card_pose_p = lt - quat_rotate_vec(np.asarray(q_use), grip_local)
+                        lx_c = float(np.dot(c.card_pose_p - deck_w, x_w))
+                        ly_c = float(np.dot(c.card_pose_p - deck_w, y_w))
+                        lz_c = float(np.dot(c.card_pose_p - deck_w, n_w))
+                        if abs(lx_c) < 0.032 and 0.012 <= lz_c <= 0.055 and ly_c <= 0.095 and not c.backstop_seated:
+                            c.backstop_seated = True
+                            c.emit(0.008, "card_seated_on_throat_backstop")
 
                 rx_d = float(np.dot(rt - deck_w, x_w))
                 ry_d = float(np.dot(rt - deck_w, y_w))
                 hz_r = float(np.dot(rt - deck_w, n_w))
+                ly_c_now = float(np.dot(c.card_pose_p - deck_w, y_w))
                 if abs(rx_d) < 0.038 and -0.040 <= ry_d <= 0.050 and hz_r < 0.088:
                     prog = float(np.clip((0.088 - hz_r) / 0.022, 0.0, 1.0))
                     c.head_rad = HEAD_OPEN_RAD * (1.0 - prog)
-                    if prog >= 0.78 and c.backstop_seated and not c.staple_clinched:
+                    if prog >= 0.78 and c.card_carried and c.backstop_seated and ly_c_now <= 0.098 and not c.staple_clinched:
                         c.staple_clinched = True
                         c.head_rad = math.radians(1.0)
                         c.emit(0.042, "deli_stapler_metal_pierce_clinch")
@@ -318,19 +336,6 @@ def task_omni_04_bimanual_stapler() -> BenchTaskDef:
                     c.head_rad = min(HEAD_OPEN_RAD, c.head_rad + 0.045)
                     if c.head_rad >= HEAD_OPEN_RAD * 0.85:
                         c.head_rebounded = True
-
-                if (
-                    c.card_carried
-                    and c.staple_clinched
-                    and c.head_rebounded
-                    and math.hypot(float(c.card_pose_p[0]) - def_tray[0], float(c.card_pose_p[1]) - def_tray[1]) < 0.045
-                    and float(c.card_pose_p[2]) < 0.040
-                    and lg_w >= 0.018
-                ):
-                    c.card_placed = True
-                    c.card_carried = False
-                    c.card_pose_p = np.array([def_tray[0], def_tray[1], 0.0085], dtype=np.float64)
-                    c.card_pose_q = (0.0, 0.0, 0.0, 1.0)
 
             _sync_props(c)
 
@@ -649,35 +654,44 @@ def task_omni_05_bimanual_slot_battery() -> BenchTaskDef:
                 lg_w = float(c.servo.left.robot.data.joint_pos.torch[0, c.servo.left.finger_ids[0]].item())
                 rg_w = float(c.servo.right.robot.data.joint_pos.torch[0, c.servo.right.finger_ids[0]].item())
                 ear_w = deck_w + 0.088 * y_w + 0.030 * n_w
-                if lg_w < 0.016 and float(np.linalg.norm(lt - ear_w)) < 0.034:
-                    c.left_braced = True
+                currently_braced = bool(lg_w < 0.016 and float(np.linalg.norm(lt - ear_w)) < 0.034)
+                if not c.buzzer_heard:
+                    c.left_braced = currently_braced
                 if not c.carrying_cell and not c.cell_seated and rg_w < 0.016 and float(np.linalg.norm(rt - (c.cell_p + 0.004 * n_w))) < 0.034:
                     c.carrying_cell = True
                 if c.carrying_cell and not c.cell_seated:
-                    c.cell_q = q_deck if float(np.linalg.norm(rt - deck_w)) < 0.16 else (0.0, 0.0, 0.0, 1.0)
-                    c.cell_p = rt - 0.004 * n_w
-                    lx_r = float(np.dot(rt - deck_w, x_w))
-                    ly_r = float(np.dot(rt - deck_w, y_w))
-                    lz_r = float(np.dot(rt - deck_w, n_w))
-                    if abs(lx_r) < 0.028 and -0.036 <= ly_r <= 0.016 and lz_r <= 0.062:
-                        comp = float(np.clip(ly_r - (-0.024), 0.0, 0.0055))
-                        if comp > c.spring_comp_m:
-                            c.spring_comp_m = comp
-                        if c.spring_comp_m >= 0.0025 and not c.spring_compressed:
-                            c.spring_compressed = True
-                            c.emit(0.010, "helical_spring_compressed")
-                        if lz_r <= 0.048 and c.spring_compressed and -0.034 <= ly_r <= -0.012:
-                            c.cell_seated = True
-                            c.carrying_cell = False
-                            c.spring_comp_m = 0.0020
-                            c.cell_p = deck_w + (-0.0225) * y_w + 0.0268 * n_w
-                            c.cell_q = q_deck
-                            c.emit(0.024, "battery_pos_clip_seated")
+                    if rg_w >= 0.018:
+                        # Premature right-gripper release drops the cylindrical battery onto the table!
+                        c.carrying_cell = False
+                        c.spring_comp_m = 0.0
+                        c.spring_compressed = False
+                        c.cell_p = np.array([float(c.cell_p[0]), float(c.cell_p[1]), 0.0093], dtype=np.float64)
+                        c.cell_q = (0.0, 0.0, 0.0, 1.0)
+                    else:
+                        c.cell_q = q_deck if float(np.linalg.norm(rt - deck_w)) < 0.16 else (0.0, 0.0, 0.0, 1.0)
+                        c.cell_p = rt - 0.004 * n_w
+                        lx_r = float(np.dot(rt - deck_w, x_w))
+                        ly_r = float(np.dot(rt - deck_w, y_w))
+                        lz_r = float(np.dot(rt - deck_w, n_w))
+                        if currently_braced and abs(lx_r) < 0.028 and -0.036 <= ly_r <= 0.016 and lz_r <= 0.062:
+                            comp = float(np.clip(ly_r - (-0.024), 0.0, 0.0055))
+                            if comp > c.spring_comp_m:
+                                c.spring_comp_m = comp
+                            if c.spring_comp_m >= 0.0025 and not c.spring_compressed:
+                                c.spring_compressed = True
+                                c.emit(0.010, "helical_spring_compressed")
+                            if lz_r <= 0.048 and c.spring_compressed and -0.034 <= ly_r <= -0.012:
+                                c.cell_seated = True
+                                c.carrying_cell = False
+                                c.spring_comp_m = 0.0020
+                                c.cell_p = deck_w + (-0.0225) * y_w + 0.0268 * n_w
+                                c.cell_q = q_deck
+                                c.emit(0.024, "battery_pos_clip_seated")
 
                 rx_b = float(np.dot(rt - deck_w, x_w))
                 ry_b = float(np.dot(rt - deck_w, y_w))
                 lz_b = float(np.dot(rt - deck_w, n_w))
-                if c.cell_seated and abs(rx_b) < 0.026 and abs(ry_b - (-0.074)) < 0.026 and lz_b <= 0.048:
+                if currently_braced and c.cell_seated and abs(rx_b) < 0.026 and abs(ry_b - (-0.074)) < 0.026 and lz_b <= 0.048:
                     c.btn_dep_m = float(np.clip(0.048 - lz_b, 0.0, 0.0032))
                     if c.btn_dep_m >= 0.0012:
                         c.custom_activity = 0.90
@@ -685,6 +699,7 @@ def task_omni_05_bimanual_slot_battery() -> BenchTaskDef:
                         c.fill_fraction = 0.92
                         if not c.buzzer_heard:
                             c.buzzer_heard = True
+                            c.left_braced = True
                             c.emit(0.034, "test_button_2p4khz_power_beep")
                 else:
                     c.btn_dep_m = max(0.0, c.btn_dep_m - 0.0008)

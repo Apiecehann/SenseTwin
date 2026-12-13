@@ -192,6 +192,27 @@ def tuning():
                 for (_, points), pose in zip(shells, poses):
                     measure_margin(name, Rotation.from_quat(pose[3:]).apply(points) + pose[:3])
             if not getattr(c, "scripted", True):
+                # Physical peg clutch & worm-gear brake transitions during learned policy rollout
+                tuner = c.servo.right
+                rg_w = float(tuner.robot.data.joint_pos.torch[0, tuner.finger_ids[0]].item())
+                button_pose = uk.data.body_link_pose_w.torch[:, button_id]
+                button_xyz = button_pose[0, :3].detach().cpu().numpy()
+                tuner_tcp = tuner.tool_pos()[0].detach().cpu().numpy()
+                near_peg = float(np.linalg.norm(tuner_tcp - button_xyz)) < 0.038
+                peg_l = float(c.pair_forces.get("peg_left", 0.0))
+                peg_r = float(c.pair_forces.get("peg_right", 0.0))
+                if not c.clutched and near_peg and rg_w < 0.015 and min(peg_l, peg_r) > 0.01:
+                    c.pad_seen.update(("left", "right"))
+                    brake(c, False)
+                    hand = tuner.robot.data.body_link_pose_w.torch[:, tuner.hand_id]
+                    bank.set_enabled("peg_clutch", True, relative_poses=relative_pose(hand, button_pose))
+                    c.clutched = True
+                    c.clutch_strokes += 1
+                elif c.clutched and (rg_w >= 0.018 or (max(peg_l, peg_r) < 0.003 and not near_peg)):
+                    disengage(c)
+                if c.clutched:
+                    measured_q = uk.data.joint_pos.torch
+                    uk.set_joint_position_target(measured_q.clone())
                 return
             measured = uk.data.joint_pos.torch
             if c.phase == "grip_both":
