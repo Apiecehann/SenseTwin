@@ -718,6 +718,42 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
     )
     md_race_strict = export_icml_markdown_tables(tmp_path / "mini_runs")
     assert "98.0" not in md_race_strict and "24.0" in md_race_strict
+    # Round-16 P1-1: parent folder, task subfolder, and relative DAG root MUST all enforce the same owning-DAG provenance!
+    md_race_parent = export_icml_markdown_tables(tmp_path)
+    md_race_task = export_icml_markdown_tables(tmp_path / "mini_runs" / eval_j.task_id)
+    assert "98.0" not in md_race_parent and "24.0" in md_race_parent
+    assert "98.0" not in md_race_task and "24.0" in md_race_task
+    import os as _os
+
+    prev_cwd = _os.getcwd()
+    try:
+        _os.chdir(tmp_path)
+        md_race_rel = export_icml_markdown_tables(Path("mini_runs"))
+        assert "98.0" not in md_race_rel and "24.0" in md_race_rel
+    finally:
+        _os.chdir(prev_cwd)
+
+    # Round-16 P1-2: mid-export writer invalidating provenance between before_prov and after_prov MUST discard torn report!
+    orig_read_text = Path.read_text
+    intervene_out_res = Path(intervene_j.expected_outputs[0]).resolve()
+    fired_mid_export = {"hit": False}
+
+    def _racing_read_text(self_p: Path, *r_args, **r_kwargs):  # type: ignore[no-untyped-def]
+        content = orig_read_text(self_p, *r_args, **r_kwargs)
+        if not fired_mid_export["hit"] and self_p.resolve() == intervene_out_res:
+            fired_mid_export["hit"] = True
+            td = json.loads(orig_read_text(train_done_path, encoding="utf-8"))
+            td["completion_id"] = "mid_export_replacement_cid"
+            train_done_path.write_text(json.dumps(td), encoding="utf-8")
+        return content
+
+    Path.read_text = _racing_read_text  # type: ignore[method-assign]
+    try:
+        md_torn = export_icml_markdown_tables(tmp_path / "mini_runs")
+    finally:
+        Path.read_text = orig_read_text  # type: ignore[method-assign]
+    assert fired_mid_export["hit"] is True and "24.0" not in md_torn and "98.0" not in md_torn
+
     (mini_sched.job_state_dir(intervene_j.job_id) / "done.json").write_text(
         json.dumps({"job_id": intervene_j.job_id, "status": "in_progress", "spec_sha256": None}),
         encoding="utf-8",

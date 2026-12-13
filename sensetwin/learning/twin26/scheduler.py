@@ -380,12 +380,13 @@ class Twin26DAGScheduler:
 
     @classmethod
     def _completed_marker_at(cls, run_root: Path, job: DAGJob) -> dict[str, Any] | None:
+        root_res = Path(run_root).resolve()
         try:
-            if not all(Path(out_p).is_file() for out_p in job.expected_outputs):
+            if not all(Path(out_p).resolve().is_file() for out_p in job.expected_outputs):
                 return None
         except OSError:
             return None
-        dag_state = run_root / "_dag_state"
+        dag_state = root_res / "_dag_state"
         short_done = dag_state / cls._short_dag_key(job.job_id) / "done.json"
         try:
             raw = short_done.read_text(encoding="utf-8")
@@ -467,16 +468,40 @@ class Twin26DAGScheduler:
     ) -> dict[str, Any] | None:
         return self._validated_done_doc_at(self.run_root, job, job_map, memo)
 
+    @staticmethod
+    def _is_dag_root_dir(candidate_dir: Path) -> bool:
+        try:
+            if (candidate_dir / "dag_plan.json").is_file():
+                return True
+        except OSError:
+            pass
+        dag_dir = candidate_dir / "_dag_state"
+        is_dir_fn = getattr(dag_dir, "is_dir", None)
+        if callable(is_dir_fn):
+            try:
+                return bool(is_dir_fn())
+            except OSError:
+                return False
+        return any(True for _ in dag_dir.rglob("done.json"))
+
     @classmethod
-    def allowed_eval_report_paths(cls, run_root: Path) -> tuple[bool, set[Path]]:
-        """Returns `(is_dag_managed, valid_eval_report_paths)` enforcing recursive DAG provenance before table export."""
-        dag_state_root = run_root / "_dag_state"
-        marker_paths = [p for p in sorted(run_root.rglob("done.json")) if p.is_relative_to(dag_state_root)]
-        is_dag_managed = bool(marker_paths) or (run_root / "dag_plan.json").is_file()
+    def _find_owning_dag_root(cls, resolved_report_path: Path) -> Path | None:
+        for parent_dir in resolved_report_path.parents:
+            if cls._is_dag_root_dir(parent_dir):
+                return parent_dir
+        return None
+
+    @classmethod
+    def validated_eval_report_tokens(cls, run_root: Path) -> tuple[bool, dict[Path, tuple[Any, ...]]]:
+        """Returns `(is_dag_managed, {resolved_report_path: provenance_token})` for a DAG `run_root`."""
+        root_res = Path(run_root).resolve()
+        dag_state_root = root_res / "_dag_state"
+        marker_paths = [p.resolve() for p in sorted(root_res.rglob("done.json")) if p.resolve().is_relative_to(dag_state_root)]
+        is_dag_managed = bool(marker_paths) or cls._is_dag_root_dir(root_res)
         if not is_dag_managed:
-            return False, set()
+            return False, {}
         if not marker_paths:
-            return True, set()
+            return True, {}
 
         job_map: dict[str, DAGJob] = {}
         authoritative_seen: set[str] = set()
@@ -507,11 +532,12 @@ class Twin26DAGScheduler:
                     )
                 except (KeyError, TypeError, ValueError):
                     continue
-                short_p = dag_state_root / cls._short_dag_key(job.job_id) / "done.json"
+                short_p = (dag_state_root / cls._short_dag_key(job.job_id) / "done.json").resolve()
+                legacy_p = (dag_state_root / job.job_id / "done.json").resolve()
                 if mp == short_p:
                     job_map[job.job_id] = job
                     authoritative_seen.add(job.job_id)
-                elif mp == (dag_state_root / job.job_id / "done.json") and job.job_id not in authoritative_seen:
+                elif mp == legacy_p and job.job_id not in authoritative_seen:
                     job_map[job.job_id] = job
             elif doc.get("status", "done") == "done" and isinstance(doc.get("job_id"), str):
                 untyped_legacy_ids.add(doc["job_id"])
@@ -536,7 +562,7 @@ class Twin26DAGScheduler:
                         helper.suite_path = sf
                         helper.suite_doc = sdoc
                         helper.synthetic_eval = syn
-                        helper.run_root = run_root
+                        helper.run_root = root_res
                         helper.dataset_root = Path(sdoc.get("dataset_root") or (REPO_ROOT / "outputs" / "sim2real_bench"))
                         helper.task_table = _load_canonical_task_table()
                         helper.eval_proto = _load_canonical_eval_protocol()
@@ -548,14 +574,46 @@ class Twin26DAGScheduler:
                         continue
 
         memo: dict[str, dict[str, Any] | None] = {}
-        allowed: set[Path] = set()
+        tokens: dict[Path, tuple[Any, ...]] = {}
         for job in job_map.values():
             if job.stage not in ("eval", "intervene"):
                 continue
-            if cls._validated_done_doc_at(run_root, job, job_map, memo) is not None:
+            vdoc = cls._validated_done_doc_at(root_res, job, job_map, memo)
+            if vdoc is not None:
+                up_raw = vdoc.get("upstream_completion_ids")
+                up_tuple = (
+                    tuple(sorted((str(k), v) for k, v in up_raw.items()))
+                    if isinstance(up_raw, dict)
+                    else ()
+                )
+                tok = (job.job_id, vdoc.get("spec_sha256"), vdoc.get("completion_id"), up_tuple)
                 for out_p in job.expected_outputs:
-                    allowed.add(Path(out_p))
-        return True, allowed
+                    tokens[Path(out_p).resolve()] = tok
+        return True, tokens
+
+    @classmethod
+    def allowed_eval_report_paths(cls, run_root: Path) -> tuple[bool, set[Path]]:
+        """Returns `(is_dag_managed, valid_eval_report_paths)` enforcing recursive DAG provenance before table export."""
+        is_dag, tokens = cls.validated_eval_report_tokens(run_root)
+        return is_dag, set(tokens.keys())
+
+    @classmethod
+    def snapshot_report_provenance(cls, report_paths: list[Path]) -> dict[Path, tuple[Any, ...]]:
+        """Snapshots per-report provenance tokens (resolving nearest owning DAG root per file)."""
+        snap: dict[Path, tuple[Any, ...]] = {}
+        owner_cache: dict[Path, dict[Path, tuple[Any, ...]]] = {}
+        for p in report_paths:
+            path_res = p.resolve()
+            owner = cls._find_owning_dag_root(path_res)
+            if owner is None:
+                snap[path_res] = ("standalone",)
+            else:
+                if owner not in owner_cache:
+                    ok, tok_map = cls.validated_eval_report_tokens(owner)
+                    owner_cache[owner] = tok_map if ok else {}
+                if path_res in owner_cache[owner]:
+                    snap[path_res] = (owner, owner_cache[owner][path_res])
+        return snap
 
     def is_job_done(
         self,
@@ -904,17 +962,26 @@ def export_icml_markdown_tables(
     include_non_publication: bool = False,
 ) -> str:
     """Aggregates `eval_*.json` across unique `train_seed`s, refusing surrogate/synthetic contamination by default."""
-    root = Path(run_root)
-    is_dag_managed, allowed_dag_reports = Twin26DAGScheduler.allowed_eval_report_paths(root)
+    root = Path(run_root).resolve()
+    candidate_reports = sorted({p.resolve() for p in root.rglob("eval*.json")})
+    before_prov = Twin26DAGScheduler.snapshot_report_provenance(candidate_reports)
+    raw_payloads: dict[Path, str] = {}
+    for p in sorted(before_prov.keys()):
+        try:
+            raw_payloads[p] = p.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+    after_prov = Twin26DAGScheduler.snapshot_report_provenance(sorted(raw_payloads.keys()))
+
     # Deduplicate by (task_id, policy_id, mode, intervention, train_seed) so paired & causal clean never double-count!
     dedup: dict[tuple[str, str, str, str, int], tuple[float, float]] = {}
     skipped_non_pub = 0
 
-    for p in sorted(root.rglob("eval*.json")):
-        if is_dag_managed and p not in allowed_dag_reports:
+    for p in sorted(raw_payloads.keys()):
+        if before_prov[p] != after_prov.get(p):
             continue
         try:
-            doc = json.loads(p.read_text(encoding="utf-8"))
+            doc = json.loads(raw_payloads[p])
         except Exception:
             continue
         if doc.get("schema_version") not in ("twin26.eval_report.v1", "twin26.eval_report.v2"):
