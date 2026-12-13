@@ -52,13 +52,33 @@ flowchart LR
     SENSOR --> OBS["policy observation + recording"]
 ```
 
+## Warp 1.17 APIC/Torch State Bridge
+
+`sensetwin.sim.backends.apic_torch` is the optional state boundary for Warp 1.17 API Capture (APIC) graphs. It accepts only the validated 1.17.0 runtime and defaults to FP64 without converting data. Torch views retain their shape, strides, and storage offset; their Warp wrappers use allocation-wide bounds so independently wrapped views of one Torch storage share an APIC region. `wrap` initializes Warp before using the Torch adapter, so it also works as the first bridge call in a fresh process.
+
+`LoadedGraph` requires an explicit `layouts` mapping with one `TensorLayout` per bound template and graph parameter. Each layout records the capture-side Warp dtype, Warp-adapter shape and byte strides, Torch storage offset in bytes, and whole-storage byte size. Warp 1.17 loaded-graph metadata retains only region byte size, so these caller-supplied capture facts cannot be recovered from the graph. The bridge rejects missing, extra, or mismatched names and validates dtype, shape, strides, storage offset, allocation size, and graph-region size exactly before binding. Equal byte size alone never establishes compatibility, including between `vec3d`, `float64`, `int64`, and `uint64`.
+
+```mermaid
+flowchart LR
+    T["Torch-owned state<br/>strided views · storage offsets"] --> W["allocation-wide Warp views"]
+    W --> L["live APIC CUDA graph<br/>Warp-owned capture stream"]
+    L --> T
+    T -->|"Torch D2D push"| G["loaded APIC graph regions"]
+    G -->|"Torch D2D pull"| T
+    G --> R["CUDA Graph replay<br/>same graph stream"]
+```
+
+A live graph records a Warp-only target on a Warp-owned stream, with Torch routed to that stream for replay and state mutation. The caller preloads kernel modules and keeps source tensors alive; the bridge retains every captured region base, including capture-time scratch, until close. Native Warp 1.17 live APIC replay keeps that scratch allocation and persists its contents across replays unless a recorded operation overwrites them. A loaded graph instead serializes graph-scoped scratch by size and relies on the recorded operations to reconstruct the scratch needed for replay; it does not inherit the live capture's scratch history. Scratch-dependent loaded results therefore follow the recorded-operation baseline rather than prior live replays. The bridge does not insert device-to-host copies or resets to hide this difference. A loaded graph owns its parameter regions and exposes their stable `get_param_ptr` addresses as Torch views. Push, pull, and replay enter the exposed `torch_stream` themselves, and callers route other Torch state mutations through it. These operations use no host copies or steady-state synchronization. Outstanding Torch aliases retain their loaded graph, and close synchronizes only during teardown.
+
+Warp 1.17's native `set_param` and `get_param` are not part of this boundary: they issue host/device copies even for device pointers, and `get_param` synchronizes. APIC save remains an explicit boundary outside steady state and snapshots device regions to host. Capture targets must not contain Torch operations because APIC serialization records Warp operations only. The bridge depends on private Warp 1.17 internals: `wp._src.types.type_size_in_bytes`, array `_ref`/`_owner` retention, and `graph._apic_capture._regions` for live-region lifetime inspection. The exact-version guard limits this exposure but does not make those internals a public contract. Other Warp versions are rejected until their bridge behavior is validated.
+
 ## Incoming Connections
 
 Higher layers ask simulation to preflight a task config, install or verify a runtime, resolve an upstream backend symbol, declare their Warp-native source, apply process-wide physics settings, construct a Stage, provide a Newton/Warp/OVRTX behavior, collect raw solver-substep contact forces, or update the optional acoustic source stage with solved contact inputs. Installation requests are validated by the installer and capability checker. Physics requests identify a preset and required sampling margin.
 
 ## Outgoing Connections
 
-Simulation returns preflight facts, a booted capability/session record, resolved backend symbols, process-level configuration values, backend objects or callbacks, requested raw contact-force snapshots, and the latest optional acoustic source frame. Runtime, sensors, robots, content, tasks, and tooling consume these outputs. Simulation does not know which task is being run.
+Simulation returns preflight facts, a booted capability/session record, resolved backend symbols, process-level configuration values, backend objects or callbacks, requested raw contact-force snapshots, the latest optional acoustic source frame, and optional Warp 1.17 APIC/Torch state bridges. Runtime, sensors, robots, content, tasks, and tooling consume these outputs. Simulation does not know which task is being run.
 
 Read [physics.md](physics.md) for preset decisions.
 
