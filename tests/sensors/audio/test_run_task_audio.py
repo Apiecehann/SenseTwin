@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -162,17 +163,17 @@ def test_acceptance_group_specs_compile_with_bounded_mode_counts():
     assert sum(sizes) > 0
 
 
-def test_table_capture_grid_uses_nearest_port_and_reports_ties():
+def test_table_capture_grid_accepts_unique_match_and_reports_ties():
     observer = AcceptanceAudioObserver(_env())
-    policy = observer.contacts.runtime_policy()
+    policy = replace(
+        observer.contacts.runtime_policy(), capture_radius_m=0.026)
     ports = tuple(port for port in authored_ports(observer.objects(), policy)
                   if port.member_id == "table")
     centre = next(port for port in ports if port.position == (0.0, 0.0, 0.0))
-    assert len(_matches(ports, (), centre.position, centre.normal,
-                        policy, nearest=True)) == 1
-    with pytest.raises(ValueError, match="equally near ports"):
-        _matches(ports, (), (0.025, 0.0, 0.0), centre.normal,
-                 policy, nearest=True)
+    assert _matches(ports, (), centre.position, centre.normal,
+                    policy) == ((centre, None),)
+    assert len(_matches(ports, (), (0.025, 0.0, 0.0), centre.normal,
+                        policy)) == 2
 
 
 def test_label_probe_binds_exact_shapes_and_bodies():
@@ -209,7 +210,7 @@ def test_ready_model_proxy_pose_preserves_finger_contact_mapping():
     specimen = next(port for port in ports if port.member_id == "specimen"
                     and port.normal == (0.0, 0.0, -1.0))
     matches = _matches((finger,), (specimen,), (0.5, -0.14, 0.0),
-                       (0.0, 0.0, 1.0), policy, nearest=True)
+                       (0.0, 0.0, 1.0), policy)
     assert len(matches) == 1
     assert matches[0][0].member_id == "left_finger"
     assert matches[0][1].member_id == "specimen"
