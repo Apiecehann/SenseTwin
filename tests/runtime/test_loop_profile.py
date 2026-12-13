@@ -91,3 +91,35 @@ def test_cuda_profile_synchronizes_once(monkeypatch) -> None:
         "camera_acquisition": 0.25,
         "sensed_acquisition": 0.25,
     }
+
+
+def test_cuda_ring_drains_without_losing_intervals(monkeypatch) -> None:
+    class Event:
+        def __init__(self, *, enable_timing: bool) -> None:
+            assert enable_timing is True
+
+        def record(self) -> None:
+            return None
+
+        def elapsed_time(self, other: "Event") -> float:
+            return 250.0
+
+    calls = SimpleNamespace(sync=0)
+
+    def synchronize(device: object) -> None:
+        calls.sync += 1
+
+    cuda = SimpleNamespace(Event=Event, is_available=lambda: True,
+                           synchronize=synchronize)
+    torch = SimpleNamespace(cuda=cuda, device=lambda value: value)
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    profile = LoopProfile(0.02, clock=_Clock(), device="cuda:0",
+                          max_segments=2)
+    for _ in range(5):
+        profile.interval("controller")
+    summary = profile.summary()
+    assert calls.sync == 3
+    assert summary["cuda"]["components_device_s"] == {"controller": 1.25}
+    assert summary["cuda"]["dropped_count"] == 0
+    assert summary["cuda"]["max_segments"] == 2
+    assert summary["cuda"]["retained_segments"] == 0

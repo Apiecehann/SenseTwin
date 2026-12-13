@@ -14,7 +14,9 @@ Entry points provide command-line arguments, task or checkpoint selectors, simul
 
 Runtime returns process exit codes, run directories, episode metrics, terminal summaries, replay assets, and recording adapters supplied to `learning.recording`. The run directory remains the provenance boundary for resolved configuration, dependency state, policy identity, episodes, and recording manifests.
 
-When automatic contacts are enabled for the Sonic Collide acceptance scene, the control-step wave also captures acoustic member and microphone poses and writes `audio_observation.npz` plus `automatic_contacts.npz` before episode reset. These sidecars let the audio tier render offline without rerunning physics; scalar force diagnostics remain a separate recording product.
+When automatic contacts are enabled for the Sonic Collide acceptance scene, the control-step wave also captures acoustic member and microphone poses and writes `audio_observation.npz` plus `automatic_contacts.npz` before episode reset. These sidecars let the audio tier render offline without rerunning physics; scalar force diagnostics remain a separate recording product. Capture appends internally and takes tuple snapshots only at artifact boundaries; streaming collaborators preserve bounded retained RAM and reject incomplete scientific output.
+
+Runtime owns injected diagnostic and artifact collaborators. Sensor trace intent is explicit and disabled for generic runs without a driver consumer. Trial and environment resets apply the same environment mask to legacy and device audio state and diagnostic traces. Diagnostic collaborator failures do not alter control results; strict scientific artifact failures propagate.
 
 Read [runner.md](runner.md) for the execution-engine split.
 

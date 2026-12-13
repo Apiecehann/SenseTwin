@@ -1,58 +1,37 @@
 """Contact-driven spatial audio sensor (``kind: audio``).
-
 The online causal Log-Mel algorithm is unchanged. Each named sensor also
 resolves a world or scene-bound microphone pose and exports it with the exact
 WorldSonus contact driver.
 """
 from __future__ import annotations
-
 from pathlib import Path
 from typing import Any
-
 import numpy as np
-
 from sensetwin.sensors.audio.audio_driver import (
-    AudioSensorData,
-    record_trace,
-    render_audio_diagnostic,
-    reset_sensor_traces,
-    save_contact_driver,
+    AudioSensorData, empty_audio_trace, record_trace, render_audio_diagnostic,
+    reset_sensor_traces, save_contact_driver, trace_mask,
 )
 from sensetwin.sensors.audio.audio_pose import (
-    validate_audio_pose,
-    validate_world_poses,
+    validate_audio_pose, validate_world_poses,
 )
 from sensetwin.sensors.audio.sampler import AudioDeviceSamplerMixin
 from sensetwin.sim.audio.excitation import (
-    elapsed_duration,
-    excitation,
-    friction_spectrum,
-    linear_spectrum,
-    resolve_excitation_config,
-    sanitize_excitation,
-    step_energy,
+    elapsed_duration, excitation, friction_spectrum, linear_spectrum,
+    resolve_excitation_config, sanitize_excitation, step_energy,
 )
 from sensetwin.sim.audio.materials import material_spectrum, mel_center_freqs
 from sensetwin.sim.backends import SensorBaseCfg, configclass, resolve_symbol
 from sensetwin.sensors.kinds import (
-    AUDIO_FIELDS,
-    ROLE_OBSERVE,
-    ROLE_RECORD,
-    SensorCfg,
-    SensorKind,
+    AUDIO_FIELDS, ROLE_OBSERVE, ROLE_RECORD, SensorCfg, SensorKind,
 )
-
 __all__ = [
     "AUDIO_ENTITY_PREFIX", "AUDIO_FIELDS", "AUDIO_KIND", "AudioKind",
     "AudioSensor", "AudioSensorCfg", "AudioSensorData", "audio_entity_name",
-    "render_audio_diagnostic",
-]
-
+    "render_audio_diagnostic"]
 AUDIO_ENTITY_PREFIX: str = "audio_"
 _DEFAULT_PROMPT = (
     "A robotic arm manipulates objects on a matte laboratory workbench."
 )
-
 def audio_entity_name(name: str) -> str:
     text = str(name)
     if not text.isidentifier():
@@ -61,14 +40,9 @@ def audio_entity_name(name: str) -> str:
             f"underscores (becomes scene entity audio_{text})"
         )
     return f"{AUDIO_ENTITY_PREFIX}{text}"
-
-
 def _vector(value: Any, count: int) -> np.ndarray:
-    return np.broadcast_to(
-        np.asarray(value, dtype=np.float32), (count,)
-    ).copy()
-
-
+    values = np.asarray(value, dtype=np.float32)
+    return np.broadcast_to(values, (count,)).copy()
 def _valid_envs(pose: np.ndarray, env_mask: np.ndarray | None,
                 time_valid: bool) -> np.ndarray:
     valid = np.isfinite(pose).all(axis=1)
@@ -105,11 +79,9 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
         )
         self._mel_freqs = mel_center_freqs(int(cfg.n_mels))
         self._material_spectrum, self._decay = material_spectrum(
-            self._mel_freqs, material
-        )
-        self._friction_spectrum = friction_spectrum(
-            int(cfg.n_mels), np, dtype=np.float32
-        )
+            self._mel_freqs, material)
+        self._friction_spectrum = friction_spectrum(int(cfg.n_mels), np,
+                                                    dtype=np.float32)
         self._impulse_threshold = threshold
         self._prev_force: np.ndarray | None = None
         self._prev_time: float = -1.0
@@ -119,6 +91,12 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
         self._pose_w: np.ndarray | None = None
         self._device_sampler = None
         self._traces: list[dict[str, Any]] = []
+        self._trace_mask = np.zeros((0,), dtype=bool)
+        self._trace_spool_factory = None
+        self._trace_spools: list[Any | None] = []
+        self._trace_record_factory = None
+        self._trace_seq: list[int] = []
+        self._telemetry = None
         bind, pos, rot = validate_audio_pose(cfg.bind, cfg.pos, cfg.rot)
         cfg.bind, cfg.pos, cfg.rot = bind, pos, rot
         super().__init__(cfg)
@@ -163,20 +141,41 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
         self._valid_mask = np.zeros((e,), dtype=bool)
         self._mel_ring = np.full(
             (e, int(self.cfg.n_mels), int(self.cfg.n_frames)),
-            -8.0,
-            dtype=np.float32,
-        )
+            -8.0, dtype=np.float32)
         self._data.mel_patch = self._mel_ring.copy()
         self._data.force_n = np.zeros((e,), dtype=np.float32)
         self._data.speed_m_s = np.zeros((e,), dtype=np.float32)
         self._data.impulse_j = np.zeros((e,), dtype=np.float32)
         self._data.activity = np.zeros((e,), dtype=np.float32)
+        self._trace_mask = np.zeros((e,), dtype=bool)
+        self._trace_spools = [None for _ in range(e)]
+        self._trace_seq = [0 for _ in range(e)]
+        self._traces = [empty_audio_trace() for _ in range(e)]
         self.reset_traces()
-    def reset_traces(self) -> None:
-        """Clear accumulated episode contact-driver and microphone traces."""
-        reset_sensor_traces(self)
+    def reset_traces(self, env_mask=None) -> None:
+        """Clear selected diagnostic traces and online episode state."""
+        reset_sensor_traces(self, env_mask)
         if self._valid_mask is not None:
-            self._valid_mask.fill(False)
+            mask = trace_mask(env_mask, int(self._num_envs))
+            self._valid_mask[mask] = False
+    def set_trace_intent(self, enabled=True, env_mask=None) -> None:
+        """Opt selected environments into contact-driver trace capture."""
+        self._trace_mask[:] = trace_mask(env_mask, int(self._num_envs))
+        if not enabled:
+            self._trace_mask.fill(False)
+    def set_trace_spool(self, factory, record_factory) -> None:
+        """Inject strict per-environment storage and a record builder."""
+        self._trace_spool_factory = factory
+        self._trace_record_factory = record_factory
+    def set_telemetry(self, telemetry) -> None:
+        """Inject the runtime diagnostic protocol without importing runtime."""
+        self._telemetry = telemetry
+    def _diagnostic(self, name, value) -> None:
+        try:
+            if self._telemetry is not None:
+                self._telemetry.scalar(name, value)
+        except Exception:
+            return
     def _update_buffers_impl(self, env_mask: Any) -> None:
         if self._data.mel_patch is None and self._mel_ring is not None:
             self._data.mel_patch = self._mel_ring.copy()
@@ -234,11 +233,15 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
         self._record_valid(
             valid, sim_time_s, force, speed, fill, activity, impulse, pose
         )
+        if self._telemetry is not None:
+            self._diagnostic("audio.force_sum", float(force.sum()))
         return self._data.mel_patch
     def _record_valid(
         self, valid, time_s, force, speed, fill, activity, impulse, pose
     ) -> None:
-        for index in np.flatnonzero(valid):
+        if not self._trace_mask.any():
+            return
+        for index in np.flatnonzero(valid & self._trace_mask):
             record_trace(
                 self, int(index), time_s, force, speed, activity, fill,
                 impulse > 0.0, impulse, pose,
@@ -248,9 +251,7 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
         if self._data.mel_patch is None:
             return np.full(
                 (self._num_envs, int(self.cfg.n_mels),
-                 int(self.cfg.n_frames), 1),
-                -8.0, dtype=np.float32,
-            )
+                 int(self.cfg.n_frames), 1), -8.0, dtype=np.float32)
         return self._data.mel_patch[..., None].astype(np.float32)
     def save_contact_driver(
         self, path: str | Path, *, env: int = 0,
@@ -263,7 +264,6 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
         )
 class AudioKind(SensorKind):
     """The placed-microphone audio kind."""
-
     name = "audio"
     fields = AUDIO_FIELDS
     roles = (ROLE_OBSERVE, ROLE_RECORD)

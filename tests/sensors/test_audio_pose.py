@@ -222,6 +222,7 @@ def test_driver_round_trip_preserves_old_fields_and_adds_microphone(
         (1, 2, 3, 0, 0, 0, 1),
         (4, 5, 6, 0, 0, 0, 1),
     ], dtype=np.float32))
+    sensor.set_trace_intent()
     sensor.ingest(1.0, 2.0, 0.5, 0.25)
     sensor.set_pose_w(np.array([
         (1.1, 2, 3, 0, 0, 0, 1),
@@ -246,7 +247,9 @@ def test_driver_round_trip_preserves_old_fields_and_adds_microphone(
 
 def test_reset_clears_pose_trace_but_keeps_resolved_pose(make_sensor):
     sensor = make_sensor()
+    sensor.set_trace_intent()
     sensor.ingest(0.0, 1.0)
-    sensor.reset_traces()
+    sensor.reset_traces(np.array([True, False]))
     assert sensor._traces[0]["mic_pose"] == []
+    assert len(sensor._traces[1]["times"]) == 1
     np.testing.assert_allclose(sensor.pose_w()[0], (0, 0, 0, 0, 0, 0, 1))

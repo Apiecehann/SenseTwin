@@ -256,7 +256,8 @@ def test_collection_keeps_aggregate_driver_semantics(monkeypatch):
     run, saved = _collection(True, audio=True)
     driver = []
     sensor = SimpleNamespace(
-        save_contact_driver=lambda *args, **kw: driver.append((args, kw)))
+        save_contact_driver=lambda *args, **kw: driver.append((args, kw)),
+        set_trace_intent=lambda *args, **kw: None)
     monkeypatch.setattr(CollectionRun, "_audio_sensor", lambda self: sensor)
     run._save_driver()
     assert len(saved) == len(driver) == 1

@@ -38,6 +38,7 @@ def make_sensor(monkeypatch):
 
 def test_invalid_lane_freezes_history_and_publishes_zero_frame(make_sensor):
     sensor = make_sensor()
+    sensor.set_trace_intent()
     sensor.ingest(0.0, np.array([1.0, 2.0]), np.array([0.5, 0.5]))
     ring = sensor._mel_ring.copy()
     energy = sensor._energy_env.copy()
@@ -61,6 +62,7 @@ def test_invalid_lane_freezes_history_and_publishes_zero_frame(make_sensor):
 @pytest.mark.parametrize("time_s", [float("nan"), float("inf"), float("-inf")])
 def test_nonfinite_time_does_not_write_clock_or_state(make_sensor, time_s):
     sensor = make_sensor()
+    sensor.set_trace_intent()
     sensor.ingest(0.2, np.array([1.0, 2.0]), np.array([0.5, 0.5]))
     ring = sensor._mel_ring.copy()
     energy = sensor._energy_env.copy()

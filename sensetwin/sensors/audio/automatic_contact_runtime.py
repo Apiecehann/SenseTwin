@@ -15,23 +15,62 @@ if TYPE_CHECKING:
 class AutomaticContactRuntime:
     """Resolve authored labels at capture time and retain immutable batches."""
 
-    def __init__(self, cfg: AutomaticContactCfg, recorder):
+    def __init__(self, cfg: AutomaticContactCfg, recorder, *,
+                 spool_factory=None, record_factory=None):
         self.cfg = cfg
         self.recorder = recorder
-        self.batches: tuple[object, ...] = ()
+        self._batches: list[object] = []
+        self._spool_factory = spool_factory
+        self._spool = None
+        self._spool_seq = 0
+        self._last_batch = None
+        self._record_factory = record_factory
+        self._telemetry = None
         self.resolved_registry: ContactIdentityRegistry | None = None
         self._registry_labels: tuple[
             tuple[str, ...], tuple[str, ...]] | None = None
 
+    @property
+    def batches(self) -> tuple[object, ...]:
+        """Return an immutable episode snapshot at an explicit boundary."""
+        return tuple(self._batches)
+
     def capture(self, manager, time_s: float, duration_s: float):
         """Drain one control interval, ignoring repeated same-time reads."""
-        if self.batches and self.batches[-1].time_s == time_s:
-            return self.batches[-1]
+        if self._last_batch is not None:
+            if self._last_batch.time_s == time_s:
+                return self._last_batch
         batch = self.recorder.read(manager, time_s, duration_s)
         batch = self._with_pair_summaries(batch, time_s)
         self._resolve(batch)
-        self.batches = (*self.batches, batch)
+        self._append(batch)
+        self._diagnostic("automatic_contact.capture_duration_s", duration_s)
         return batch
+
+    def _append(self, batch) -> None:
+        if self._spool_factory is None:
+            self._batches.append(batch)
+            self._last_batch = batch
+            return
+        if self._spool is None:
+            self._spool = self._spool_factory()
+        record = self._record_factory(
+            "automatic_contact.batch", _batch_payload(batch),
+            seq=self._spool_seq)
+        self._spool_seq += 1
+        self._spool.append(record)
+        self._last_batch = batch
+
+    def set_telemetry(self, telemetry) -> None:
+        """Inject runtime diagnostics without changing capture semantics."""
+        self._telemetry = telemetry
+
+    def _diagnostic(self, name, value) -> None:
+        try:
+            if self._telemetry is not None:
+                self._telemetry.scalar(name, value)
+        except Exception:
+            return
 
     def _with_pair_summaries(self, batch, time_s):
         drain = getattr(self.recorder, "read_acoustic_summary", None)
@@ -62,21 +101,62 @@ class AutomaticContactRuntime:
         self._registry_labels = labels
 
     def reset(self) -> None:
-        """Start a fresh capture history and reset the snapshot sequence."""
-        self.batches = ()
+        """Release history and finalize any strict streamed artifact."""
+        self._batches.clear()
+        self._last_batch = None
+        self._close_spool()
         self.resolved_registry = None
         self._registry_labels = None
         self.recorder.reset()
 
     def save(self, path: Path) -> None:
-        """Delegate persistence to WP4b's automatic-contact IO contract."""
-        from .automatic_contact_io import save_automatic_contacts
+        """Finalize streaming evidence or write the legacy NPZ snapshot."""
+        try:
+            if self._spool is not None:
+                self._close_spool()
+                return
+            from .automatic_contact_io import save_automatic_contacts
 
-        save_automatic_contacts(self.cfg, self.batches, path)
+            save_automatic_contacts(self.cfg, self.batches, path)
+        finally:
+            self._batches.clear()
 
     def close(self) -> None:
-        """Release recorder callbacks and device resources."""
-        self.recorder.close()
+        """Release retained history, artifact and recorder resources."""
+        self._batches.clear()
+        self._last_batch = None
+        try:
+            self._close_spool()
+        finally:
+            self.recorder.close()
+
+    def _close_spool(self) -> None:
+        spool, self._spool = self._spool, None
+        self._spool_seq = 0
+        if spool is not None:
+            spool.close()
+
+
+def _batch_payload(batch) -> dict:
+    from dataclasses import asdict
+
+    return _json_value(asdict(batch))
+
+
+def _json_value(value):
+    import numpy as np
+
+    if is_dataclass(value):
+        return _batch_payload(value)
+    if isinstance(value, dict):
+        return {str(key): _json_value(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_json_value(item) for item in value]
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, np.generic):
+        return value.item()
+    return value
 
 
 def _summary_batch(batch, summary):

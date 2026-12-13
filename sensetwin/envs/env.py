@@ -290,7 +290,31 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
 
             ids = self._all_env_ids() if env_ids is None else env_ids
             reset_audio_source(self, ids)
+        self._reset_audio_diagnostics(env_ids, env_mask)
         return result
+
+    def _reset_audio_diagnostics(self, env_ids, env_mask) -> None:
+        """Clear only reset audio lanes, including lazily unused samplers."""
+        import numpy as np
+        import torch
+
+        ids = self._all_env_ids() if env_ids is None else env_ids
+        mask = np.zeros((int(self.num_envs),), dtype=bool)
+        mask[np.asarray(ids, dtype=int)] = True
+        if env_mask is not None:
+            mask &= _host_mask(env_mask)
+        device_mask = torch.as_tensor(
+            mask, dtype=torch.bool, device=self.device)
+        for name in _audio_sensor_names(self.cfg):
+            sensor = self.scene[f"audio_{name}"]
+            sensor.reset_traces(mask)
+            self._reset_audio_device(sensor, device_mask)
+    def _reset_audio_device(self, sensor, device_mask) -> None:
+        source = getattr(self, "_audio_source_runtime", None)
+        owned = source is not None and sensor is source.sensor
+        sampler = getattr(sensor, "_device_sampler", None)
+        if not owned and sampler is not None:
+            sensor.reset_device(device_mask)
 
     def sensed_group(self, name: str):
         """Return the explicit device-audio group, or defer to legacy paths."""
@@ -338,6 +362,18 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
         if runtime is not None:
             runtime.close()
         super().close()
+
+
+def _audio_sensor_names(cfg) -> tuple[str, ...]:
+    sensors = getattr(cfg, "sensors", None)
+    entries = getattr(sensors, "audio_entries", None)
+    if entries is not None:
+        return tuple(entry.name for entry in entries())
+    return tuple(getattr(sensors, "audio_observe", ()))
+
+
+def _host_mask(value: Any):
+    return value.detach().cpu().numpy() if hasattr(value, "detach") else value
 
 
 def _close_failed_recorder(recorder) -> None:

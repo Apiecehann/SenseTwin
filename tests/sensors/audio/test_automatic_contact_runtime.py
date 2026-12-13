@@ -154,6 +154,7 @@ def test_runtime_drains_pair_summaries_once_per_control_time():
         friction_work_j=0.01, slip_distance_m=0.02,
         first_closing_speed_m_s=0.1, first_midpoint_world_m=(0, 0, 0),
         first_normal_a_to_b=(0, 0, -1),
+        occupancy_packed_bits=0b10, first_contact_normal_impulse_ns=0.2,
     )
 
     class SummaryRecorder(FakeRecorder):
@@ -173,6 +174,8 @@ def test_runtime_drains_pair_summaries_once_per_control_time():
     assert second is first
     assert recorder.summary_reads == [0.02]
     assert first.pair_summaries[0].friction_work_j == 0.01
+    assert first.pair_summaries[0].occupancy_packed_bits == 0b10
+    assert first.pair_summaries[0].first_contact_normal_impulse_ns == 0.2
 
 
 def test_runtime_refuses_overflowed_pair_summary():
