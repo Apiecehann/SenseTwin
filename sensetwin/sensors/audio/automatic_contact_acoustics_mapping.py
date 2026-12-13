@@ -1,5 +1,6 @@
-"""Map measured shape-pair summaries onto canonical bilateral ports."""
+"""Map and aggregate current shape-pair summaries onto bilateral ports."""
 from dataclasses import dataclass, replace
+from .automatic_contact_friction_sources import continuous_friction_sources
 from .automatic_contact_geometry import dot, member_frame, scale, unit
 from .automatic_contact_mapping import _matches, _series_radius, placed_ports
 from .automatic_contact_ports import authored_ports
@@ -125,7 +126,8 @@ def _record(summary, shapes, match, batch, first, registry, policy):
         _member_pose(batch, registry, a.member_id, policy),
         _member_pose(batch, registry, b.member_id, policy))
 def _member_pose(batch, reg, member, policy):
-    bodies = {body for body, name in reg.body_members.items() if name == member}
+    bodies = {body for body, name in reg.body_members.items()
+              if name == member}
     poses = tuple(pose for pose in batch.event_body_poses
                   if pose.body_id in bodies)
     if len(poses) != 1:
@@ -170,8 +172,10 @@ def _merge(first, second):
         slip_distance_m=first.slip_distance_m + second.slip_distance_m,
         closing_speed_m_s=max(first.closing_speed_m_s,
                               second.closing_speed_m_s),
-        position_world_m=earliest.position_world_m,
-        normal_world=earliest.normal_world, normal=earliest.normal,
+        position_world_m=latest.position_world_m,
+        normal_world=latest.normal_world, normal=latest.normal,
+        member_a_poses_xyzw=latest.member_a_poses_xyzw,
+        member_b_poses_xyzw=latest.member_b_poses_xyzw,
         first_offset=min(first.first_offset, second.first_offset),
         last_offset=max(first.last_offset, second.last_offset),
         longest_absent_substeps=min(first.longest_absent_substeps,
@@ -188,10 +192,12 @@ def _material(objects, reference):
     element = next(item for item in member.spec.elements
                    if item.id == element_id)
     if not any(port.id == port_id for port in element.ports):
-        raise ValueError(f"Unknown support port {reference!r}")
+        raise ValueError(
+            f"Unknown support port {reference!r}")
     material = getattr(element, "material", None)
     if not isinstance(material, str) or not material.strip():
-        raise ValueError(f"contact port {reference!r} has no acoustic material")
+        raise ValueError(
+            f"contact port {reference!r} has no acoustic material")
     return material
 def merge_automatic_contact_events(existing, generated, sustained,
                                    diagnostics=None):
@@ -267,33 +273,3 @@ def _internal_cuts(row, pending):
 def _segment_row(row, start, end, segment):
     return replace(row, start_s=start, end_s=end,
                    segment_id=f"{row.source_id}:segment:{segment}")
-def continuous_friction_sources(rows):
-    """Project plain causal rows into the core immutable source contract."""
-    groups = {}
-    for row in rows:
-        groups.setdefault((row.source_id, row.segment_id), []).append(row)
-    return tuple(_continuous_source(group)
-                 for _, group in sorted(groups.items())
-                 if any(row.power_w > 1.0e-12 for row in group))
-def _continuous_source(group):
-    from .pbr_engine.core.friction_source import ContinuousFrictionSource
-    group = sorted(group, key=lambda row: row.sample_time_s)
-    first = group[0]
-    return ContinuousFrictionSource(
-        source_id=first.source_id, member_a=first.port_a.partition(".")[0],
-        port_a=first.port_a, member_b=first.port_b.partition(".")[0],
-        port_b=first.port_b, start_s=min(row.start_s for row in group),
-        end_s=max(row.end_s for row in group), n_samples=len(group),
-        sample_times_s=tuple(row.sample_time_s for row in group),
-        normal=tuple(row.normal_world for row in group),
-        normal_load_n=tuple(row.normal_load_n for row in group),
-        slip_speed_m_s=tuple(row.slip_speed_m_s for row in group),
-        power_w=tuple(row.power_w for row in group),
-        material_a=first.material_a, material_b=first.material_b,
-        segment_id=first.segment_id, provenance="automatic_measured",
-        tangential_force_world_n=tuple(row.tangential_force_world_n
-                                       for row in group),
-        position_world_m=tuple(row.position_world_m for row in group),
-        member_a_poses_xyzw=tuple(row.member_a_poses_xyzw for row in group),
-        member_b_poses_xyzw=tuple(row.member_b_poses_xyzw for row in group),
-        member_pose_frame="group")

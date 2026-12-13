@@ -1,4 +1,4 @@
-"""Independent measured impact and bilateral friction from pair summaries."""
+"""Independent pair-local impacts and current-geometry bilateral friction."""
 from dataclasses import dataclass, field, replace
 from .automatic_contact_acoustics_mapping import (
     continuous_friction_sources, map_summary_batch, material_hints,
@@ -47,10 +47,10 @@ def derive_independent_automatic_contact_acoustics(
                                     sticky=sticky)
         _merge_diagnostics(diagnostics, mapping)
         mapped = _material_rows(mapping.rows, objects)
-        boundaries = _boundaries(tracks, mapped, batch, policy)
         _absent_tracks(tracks, mapped, batch, policy, rows, sustained)
         for key in sorted(mapped):
             track = tracks.setdefault(key, _Track(mapped[key].source_id))
+            boundaries = _boundaries(track, mapped[key], batch, policy)
             _advance_pair(track, mapped[key], batch, policy, strikes,
                           rows, sustained, boundaries)
     return _acoustics(captures, tracks, strikes, rows, sustained, diagnostics)
@@ -99,40 +99,26 @@ def _advance_pair(track, row, batch, policy, strikes, rows, spans, bounds):
     rows.extend(split_friction_rows(current, track, bounds, active))
     if track.state == "released" and active:
         _remember_span(track, row, spans, track.release_s)
-def _boundaries(tracks, mapped, batch, policy):
-    times = [row.first_contact_s for key, row in mapped.items()
-             if key not in tracks or tracks[key].state in ("separated",
-                                                           "released")]
-    times.extend(_promotion_boundaries(tracks, mapped, policy))
-    times.extend(_release_boundaries(tracks, mapped, batch, policy))
+def _boundaries(track, row, batch, policy):
+    times = []
+    if (track.state in ("separated", "released")
+            or _promotes(track, row, policy)):
+        times.append(row.first_contact_s)
+    release = _mapped_release(track, row, batch, policy)
+    if release is not None:
+        times.append(release)
     return tuple(sorted(set(times)))
-def _promotion_boundaries(tracks, mapped, policy):
-    return [row.first_contact_s for key, row in mapped.items()
-            if key in tracks and _promotes(tracks[key], row, policy)]
 def _promotes(track, row, policy):
     if track.state != "candidate" or track.candidate_loaded:
         return False
     if row.normal_impulse_ns <= 0.0:
         return False
     return _can_strike(row, policy)
-def _release_boundaries(tracks, mapped, batch, policy):
-    result = []
-    for key, track in tracks.items():
-        release = _boundary_release(key, track, mapped, batch, policy)
-        if release is not None:
-            result.append(release)
-    return result
-def _boundary_release(key, track, mapped, batch, policy):
-    if track.state not in ("candidate", "sustained"):
-        return None
-    if key in mapped:
-        return _mapped_release(track, mapped[key], batch, policy)
-    return _release_time(replace(track), batch, policy)
 def _mapped_release(track, row, batch, policy):
     absent = max(trailing_s(row, batch), _internal_absence(row, batch))
     if absent <= 1.0e-12:
         return None
-    end = row.start_s + row.occupied_duration_s
+    end = row.first_contact_s + row.occupied_duration_s
     copy = replace(track, last_occupied_s=end, absent_s=0.0)
     return _release_time(copy, batch, policy, absent)
 def _absent_tracks(tracks, mapped, batch, policy, rows, sustained):
@@ -157,12 +143,14 @@ def _present(track, row, batch, policy):
     if track.state in ("separated", "released"):
         track.segment += 1
         track.start_s = row.first_contact_s
-        track.candidate_loaded = (
-            row.normal_impulse_ns >= _impulse_threshold(policy)
-            and row.closing_speed_m_s <= 0.0)
-        track.state = "sustained" if _can_strike(row, policy) else "candidate"
+        track.candidate_loaded, track.state = _initial_state(row, policy)
         return _strike(row, batch) if track.state == "sustained" else None
     return _candidate_event(track, row, batch, policy)
+def _initial_state(row, policy):
+    loaded = (row.normal_impulse_ns >= _impulse_threshold(policy)
+              and row.closing_speed_m_s <= 0.0)
+    state = "sustained" if _can_strike(row, policy) else "candidate"
+    return loaded, state
 def _candidate_event(track, row, batch, policy):
     if (track.state != "candidate" or track.candidate_loaded
             or row.normal_impulse_ns <= 0.0):
@@ -202,11 +190,8 @@ def _reduced_mass(row):
         return row.mass_a
     return row.mass_a * row.mass_b / (row.mass_a + row.mass_b)
 def _friction_rows(track, row, batch, policy, active):
-    if track.last_row is not None:
-        row = replace(row, normal_world=track.last_row.normal_world,
-                      position_world_m=track.last_row.position_world_m)
     track.last_row = row
-    track.last_occupied_s = row.start_s + row.occupied_duration_s
+    track.last_occupied_s = row.first_contact_s + row.occupied_duration_s
     track.absent_s = 0.0
     rows = [_row(row, row.first_contact_s, track.last_occupied_s, True,
                  track.segment)]
