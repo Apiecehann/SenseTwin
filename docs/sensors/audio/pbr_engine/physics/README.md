@@ -148,12 +148,23 @@ The device kernel evaluates the same operator as `radiation_kernel.py`: with \(k
 
 Torch and Warp are imported lazily only after non-empty work reaches the 65,536-element dispatch threshold. The geometry stages download FP64 distances and return them to the existing NumPy projection; zero or non-finite geometry, malformed sampler output, GPU exceptions and kernel error flags return control to the unchanged CPU solver rather than approximating. Missing packages, unavailable CUDA, empty or smaller work likewise use the CPU path. The propagation accelerator downloads its real/imaginary result and adds it to the caller's complex NumPy output. Public APIs, output shapes, complex128 dtype, phase semantics and outer prefactor/frequency scaling are preserved.
 
-The geometry benchmark uses the real 24-frequency, 1,024-sample, 729-node moving-receiver problem and reports static geometry plus assembled `gain_track` with CPU versus Warp geometry. The propagation companion benchmark reports H2D, kernel, D2H and wall time alongside NumPy fallback:
+The moving-geometry benchmark compares `radiation_geometry_warp.cpu_tracked_distance` with `radiation_moving_geometry_warp.moving_distance` on moving-source/posed geometry only. Its safe defaults are F=4, S=64 and N=16; `--representative` selects F=24, S=1024 and N=729. It performs small-data CPU/GPU warmups, one CPU timed call and three GPU timed calls. A small warmup extrapolation above 60 seconds automatically reduces S/N. The default small `PosedRadiationSource.gain_track` smoke uses F=4, S=16 and N=16 and verifies that the public source reaches the Warp geometry path.
 
 ```powershell
-python tests/sensors/pbr_engine/benchmark_static_geometry_warp.py
-python tests/sensors/pbr_engine/benchmark_radiation_warp.py
+python tests/sensors/pbr_engine/benchmark_moving_geometry_warp.py --representative
 ```
+
+Measured on 2026-12-13 with Windows, Python 3.12.14, NumPy 2.5.5, Torch 2.15.0+cu132, Warp 1.20.0, CUDA toolkit/driver 13.4/13.5 and an NVIDIA GeForce RTX 5070; the CPU was an Intel Core Ultra 7 265K. The small warmup estimated 22.714 s for the full CPU case, so no S/N reduction occurred. The geometry-only results were:
+
+| Case | Wall time (ms) |
+|---|---:|
+| CPU `cpu_tracked_distance`, one timed call | 155,198.885 |
+| GPU `moving_distance`, timed call 1 | 2,417.480 |
+| GPU `moving_distance`, timed call 2 | 102.156 |
+| GPU `moving_distance`, timed call 3 | 103.510 |
+| GPU median of three timed calls | 103.510 |
+
+The measured CPU/GPU-median wall-time ratio was 1,499.36x. GPU timed calls included Torch profiler collection; median profiled device time was 0.370 ms H2D, 4.887 ms for the moving-distance launch and 1.232 ms D2H. Every timed GPU distance matched the single CPU result at `rtol=3e-13`, `atol=3e-14`. The default gain-track smoke made one Warp moving-geometry call and returned finite gains shaped `(4, 16)` in 4.564 ms. No complete render or large CPU gain-track case was run.
 
 ## Bilateral continuous traction
 
