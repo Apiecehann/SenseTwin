@@ -396,8 +396,149 @@ class Twin26DAGScheduler:
     def _legacy_job_state_dir(self, job_id: str) -> Path:
         return self._resolve_repo_or_abs_path(self.run_root) / "_dag_state" / job_id
 
+    _PATH_PARAM_KEYS: tuple[str, ...] = ("dataset_path", "out_dir", "checkpoint", "out_json")
+
     @classmethod
-    def _completed_marker_at(cls, run_root: Path, job: DAGJob) -> dict[str, Any] | None:
+    def _canonicalize_params_for_equivalence(
+        cls,
+        params: Mapping[str, Any],
+        *,
+        ignore_upstream_train_sha: bool = False,
+    ) -> dict[str, Any]:
+        norm: dict[str, Any] = {}
+        for k, v in params.items():
+            if ignore_upstream_train_sha and k == "upstream_train_spec_sha256":
+                continue
+            if k in cls._PATH_PARAM_KEYS and isinstance(v, (str, Path)):
+                norm[k] = str(cls._resolve_repo_or_abs_path(v))
+            else:
+                norm[k] = v
+        return norm
+
+    @classmethod
+    def _untyped_legacy_equivalent_shas(
+        cls,
+        job: DAGJob,
+        valid_train_shas: set[str] | None = None,
+    ) -> set[str]:
+        repo_res = Path(REPO_ROOT).resolve()
+        param_choices: dict[str, list[Any]] = {}
+        for k, v in job.params.items():
+            if k == "upstream_train_spec_sha256" and valid_train_shas:
+                param_choices[k] = sorted(valid_train_shas | {str(v)})
+            elif k in cls._PATH_PARAM_KEYS and isinstance(v, (str, Path)):
+                resolved = cls._resolve_repo_or_abs_path(v)
+                variants = [str(resolved), resolved.as_posix()]
+                if resolved.is_relative_to(repo_res):
+                    rel = resolved.relative_to(repo_res)
+                    variants.extend([str(rel), rel.as_posix()])
+                param_choices[k] = list(dict.fromkeys(variants))
+            else:
+                param_choices[k] = [v]
+
+        keys = list(param_choices.keys())
+        combos: list[dict[str, Any]] = [{}]
+        for k in keys:
+            combos = [{**c, k: opt} for c in combos for opt in param_choices[k]]
+        shas: set[str] = set()
+        for p_variant in combos:
+            cand = DAGJob(
+                job_id=job.job_id,
+                stage=job.stage,
+                task_id=job.task_id,
+                policy_id=job.policy_id,
+                train_seed=job.train_seed,
+                split_seed=job.split_seed,
+                gpu_pool=job.gpu_pool,
+                depends_on=list(job.depends_on),
+                params=p_variant,
+                expected_outputs=list(job.expected_outputs),
+            )
+            shas.add(cand.spec_sha256())
+        return shas
+
+    @classmethod
+    def _marker_matches_job_spec(
+        cls,
+        job: DAGJob,
+        doc: Mapping[str, Any],
+        *,
+        valid_train_shas: set[str] | None = None,
+    ) -> bool:
+        rec_sha = doc.get("spec_sha256")
+        if not isinstance(rec_sha, str) or not rec_sha:
+            return False
+        if rec_sha == job.spec_sha256():
+            jraw_exact = doc.get("job")
+            if isinstance(jraw_exact, dict):
+                rec_up = (jraw_exact.get("params") or {}).get("upstream_train_spec_sha256")
+                if valid_train_shas and rec_up and rec_up not in valid_train_shas:
+                    return False
+            return True
+
+        jraw = doc.get("job")
+        if isinstance(jraw, dict):
+            try:
+                rec_job = DAGJob(
+                    job_id=str(jraw["job_id"]),
+                    stage=str(jraw["stage"]),
+                    task_id=str(jraw["task_id"]),
+                    policy_id=str(jraw["policy_id"]),
+                    train_seed=int(jraw["train_seed"]),
+                    split_seed=int(jraw["split_seed"]),
+                    gpu_pool=str(jraw["gpu_pool"]),
+                    depends_on=list(jraw.get("depends_on", [])),
+                    params=dict(jraw.get("params", {})),
+                    expected_outputs=list(jraw.get("expected_outputs", [])),
+                    assigned_slot=jraw.get("assigned_slot"),
+                )
+            except (KeyError, TypeError, ValueError):
+                return False
+            if rec_job.spec_sha256() != rec_sha:
+                return False
+            if (
+                rec_job.job_id,
+                rec_job.stage,
+                rec_job.task_id,
+                rec_job.policy_id,
+                rec_job.train_seed,
+                rec_job.split_seed,
+                list(rec_job.depends_on),
+            ) != (
+                job.job_id,
+                job.stage,
+                job.task_id,
+                job.policy_id,
+                job.train_seed,
+                job.split_seed,
+                list(job.depends_on),
+            ):
+                return False
+            rec_outs = [str(cls._resolve_repo_or_abs_path(p)) for p in rec_job.expected_outputs]
+            cur_outs = [str(cls._resolve_repo_or_abs_path(p)) for p in job.expected_outputs]
+            if rec_outs != cur_outs:
+                return False
+            ignore_up = job.stage in ("eval", "intervene")
+            if cls._canonicalize_params_for_equivalence(
+                rec_job.params, ignore_upstream_train_sha=ignore_up
+            ) != cls._canonicalize_params_for_equivalence(job.params, ignore_upstream_train_sha=ignore_up):
+                return False
+            if ignore_up and valid_train_shas is not None:
+                rec_up_sha = rec_job.params.get("upstream_train_spec_sha256")
+                if rec_up_sha and rec_up_sha not in valid_train_shas:
+                    return False
+            return True
+
+        return rec_sha in cls._untyped_legacy_equivalent_shas(job, valid_train_shas)
+
+    @classmethod
+    def _completed_marker_at(
+        cls,
+        run_root: Path,
+        job: DAGJob,
+        *,
+        valid_train_shas: set[str] | None = None,
+    ) -> dict[str, Any] | None:
         root_res = cls._resolve_repo_or_abs_path(run_root)
         try:
             if not all(cls._resolve_repo_or_abs_path(out_p).is_file() for out_p in job.expected_outputs):
@@ -427,7 +568,7 @@ class Twin26DAGScheduler:
             isinstance(doc, dict)
             and doc.get("job_id", job.job_id) == job.job_id
             and doc.get("status", "done") == "done"
-            and doc.get("spec_sha256") == job.spec_sha256()
+            and cls._marker_matches_job_spec(job, doc, valid_train_shas=valid_train_shas)
         ):
             return None
         cid = doc.get("completion_id")
@@ -449,23 +590,39 @@ class Twin26DAGScheduler:
         if job.job_id in memo:
             return memo[job.job_id]
         memo[job.job_id] = None
-        doc = cls._completed_marker_at(run_root, job)
+
+        parent_docs: dict[str, dict[str, Any]] = {}
+        valid_train_shas: set[str] = set()
+        for dep_id in job.depends_on:
+            parent = job_map.get(dep_id)
+            if parent is None:
+                return None
+            parent_doc = cls._validated_done_doc_at(run_root, parent, job_map, memo)
+            if parent_doc is None:
+                return None
+            parent_docs[dep_id] = parent_doc
+            if parent.stage == "train":
+                valid_train_shas.add(parent.spec_sha256())
+                p_rec_sha = parent_doc.get("spec_sha256")
+                if isinstance(p_rec_sha, str) and p_rec_sha:
+                    valid_train_shas.add(p_rec_sha)
+
+        req_train_sha = job.params.get("upstream_train_spec_sha256") if isinstance(job.params, dict) else None
+        if req_train_sha and valid_train_shas and req_train_sha not in valid_train_shas:
+            return None
+
+        doc = cls._completed_marker_at(
+            run_root,
+            job,
+            valid_train_shas=valid_train_shas if valid_train_shas else None,
+        )
         if doc is None:
             return None
         has_up_map = "upstream_completion_ids" in doc
         up_map = doc.get("upstream_completion_ids")
         if has_up_map and not isinstance(up_map, dict):
             return None
-        req_train_sha = job.params.get("upstream_train_spec_sha256") if isinstance(job.params, dict) else None
-        for dep_id in job.depends_on:
-            parent = job_map.get(dep_id)
-            if parent is None:
-                return None
-            if req_train_sha and parent.stage == "train" and parent.spec_sha256() != req_train_sha:
-                return None
-            parent_doc = cls._validated_done_doc_at(run_root, parent, job_map, memo)
-            if parent_doc is None:
-                return None
+        for dep_id, parent_doc in parent_docs.items():
             parent_cid = parent_doc.get("completion_id")
             if has_up_map:
                 assert isinstance(up_map, dict)

@@ -806,6 +806,59 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
         finally:
             _os.chdir(prev_cwd3)
         ev_done_p.write_text(ev_done_orig, encoding="utf-8")
+
+        # Round-18 upgrade regression: pre-canonicalization markers with REPO_ROOT-relative params & relative spec_sha256
+        # MUST resume with ZERO relaunched jobs (preserving train completion_id & checkpoint), while still rejecting real param changes!
+        def _relativize(abs_str: str) -> str:
+            return str(Path(abs_str).resolve().relative_to(tmp_path.resolve()))
+
+        pre_upg_train_cid = json.loads((mini_sched.job_state_dir(train_j.job_id) / "done.json").read_text(encoding="utf-8"))["completion_id"]
+        rel_train_sha: str | None = None
+        for mj in mini_sched.jobs:
+            mp = mini_sched.job_state_dir(mj.job_id) / "done.json"
+            mdoc = json.loads(mp.read_text(encoding="utf-8"))
+            rel_params = dict(mj.params)
+            for pk in ("dataset_path", "out_dir", "checkpoint", "out_json"):
+                if pk in rel_params:
+                    rel_params[pk] = _relativize(str(rel_params[pk]))
+            if mj.stage in ("eval", "intervene") and rel_train_sha is not None:
+                rel_params["upstream_train_spec_sha256"] = rel_train_sha
+            rel_outs = [_relativize(op) for op in mj.expected_outputs]
+            rel_job_dict = {
+                "job_id": mj.job_id,
+                "stage": mj.stage,
+                "task_id": mj.task_id,
+                "policy_id": mj.policy_id,
+                "train_seed": mj.train_seed,
+                "split_seed": mj.split_seed,
+                "gpu_pool": mj.gpu_pool,
+                "depends_on": list(mj.depends_on),
+                "params": rel_params,
+                "expected_outputs": rel_outs,
+                "assigned_slot": mj.assigned_slot,
+            }
+            from sensetwin.learning.twin26.scheduler import DAGJob as _DAGJob
+
+            rel_job_obj = _DAGJob(**rel_job_dict)
+            if mj.stage == "train":
+                rel_train_sha = rel_job_obj.spec_sha256()
+                assert rel_train_sha != mj.spec_sha256()
+            mdoc["spec_sha256"] = rel_job_obj.spec_sha256()
+            mdoc["job"] = rel_job_dict
+            mp.write_text(json.dumps(mdoc), encoding="utf-8")
+
+        upg_sched = Twin26DAGScheduler(suite_p, run_root=tmp_path / "mini_runs", synthetic_eval=True)
+        upg_sched.task_table["omni_03_snap_lock_lunchbox"] = {"handoff_step": 8, "duration_s": 0.54}
+        upg_sched.jobs = upg_sched._compile_dag()
+        assert upg_sched.plan_summary()["pending_jobs"] == 0
+        launched_on_upgrade: list[str] = []
+        upg_sched.build_job_command = (  # type: ignore[assignment]
+            lambda j, _slot, **kw: (launched_on_upgrade.append(j.job_id) or [sys.executable, "-c", "pass"], {})
+        )
+        res_upg = upg_sched.execute(max_parallel=1, resume=True)
+        assert res_upg["failed_count"] == 0 and res_upg["completed_count"] == 4 and launched_on_upgrade == []
+        post_upg_train_cid = json.loads((mini_sched.job_state_dir(train_j.job_id) / "done.json").read_text(encoding="utf-8"))["completion_id"]
+        assert post_upg_train_cid == pre_upg_train_cid
     finally:
         _sched_mod.REPO_ROOT = orig_repo_root
 
