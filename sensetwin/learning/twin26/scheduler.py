@@ -199,27 +199,43 @@ class Twin26DAGScheduler:
         dataset_root: str | Path | None = None,
         synthetic_eval: bool = False,
     ) -> None:
-        self.suite_path = Path(suite_path)
+        self.suite_path = Path(suite_path).resolve()
         self.suite_doc = json.loads(self.suite_path.read_text(encoding="utf-8"))
         validate_suite_config(self.suite_doc)
         self.synthetic_eval = bool(synthetic_eval)
 
         suite_name = str(self.suite_doc.get("suite_id", self.suite_path.stem))
-        self.run_root = Path(run_root or self.suite_doc.get("run_root") or (REPO_ROOT / "runs" / "twin26" / suite_name))
-        self.dataset_root = Path(
-            dataset_root or self.suite_doc.get("dataset_root") or (REPO_ROOT / "outputs" / "sim2real_bench")
-        )
+        if run_root is not None:
+            self.run_root = Path(run_root).resolve()
+        elif self.suite_doc.get("run_root"):
+            self.run_root = self._resolve_repo_or_abs_path(self.suite_doc["run_root"])
+        else:
+            self.run_root = (Path(REPO_ROOT) / "runs" / "twin26" / suite_name).resolve()
+
+        if dataset_root is not None:
+            self.dataset_root = Path(dataset_root).resolve()
+        elif self.suite_doc.get("dataset_root"):
+            self.dataset_root = self._resolve_repo_or_abs_path(self.suite_doc["dataset_root"])
+        else:
+            self.dataset_root = (Path(REPO_ROOT) / "outputs" / "sim2real_bench").resolve()
         self.task_table = _load_canonical_task_table()
         self.eval_proto = _load_canonical_eval_protocol()
         self.cluster = parse_cluster_from_suite(self.suite_doc)
         self.jobs: list[DAGJob] = self._compile_dag()
         self._assign_initial_preview_slots()
 
+    @staticmethod
+    def _resolve_repo_or_abs_path(raw_path: str | Path) -> Path:
+        p = Path(raw_path)
+        if p.is_absolute():
+            return p.resolve()
+        return (Path(REPO_ROOT) / p).resolve()
+
     def _dataset_h5_for_task(self, task_id: str) -> Path:
         override = (self.suite_doc.get("dataset_paths") or {}).get(task_id)
         if override:
-            return Path(override)
-        return self.dataset_root / task_id / "dataset_twin26_224" / f"{task_id}_episodes.h5"
+            return self._resolve_repo_or_abs_path(override)
+        return (self._resolve_repo_or_abs_path(self.dataset_root) / task_id / "dataset_twin26_224" / f"{task_id}_episodes.h5").resolve()
 
     def _task_eval_timing(self, task_id: str) -> tuple[int, int]:
         meta = self.task_table.get(task_id, {})
@@ -229,6 +245,8 @@ class Twin26DAGScheduler:
         return handoff, max(handoff + 8, max_steps)
 
     def _compile_dag(self) -> list[DAGJob]:
+        self.run_root = self._resolve_repo_or_abs_path(self.run_root)
+        self.dataset_root = self._resolve_repo_or_abs_path(self.dataset_root)
         proto = self.suite_doc.get("protocol", {})
         eval_defaults = self.eval_proto.get("evaluation", {})
         split_seed = int(proto.get("split_seed", 2026))
@@ -373,16 +391,16 @@ class Twin26DAGScheduler:
         )
 
     def job_state_dir(self, job_id: str) -> Path:
-        return self.run_root / "_dag_state" / self._short_dag_key(job_id)
+        return self._resolve_repo_or_abs_path(self.run_root) / "_dag_state" / self._short_dag_key(job_id)
 
     def _legacy_job_state_dir(self, job_id: str) -> Path:
-        return self.run_root / "_dag_state" / job_id
+        return self._resolve_repo_or_abs_path(self.run_root) / "_dag_state" / job_id
 
     @classmethod
     def _completed_marker_at(cls, run_root: Path, job: DAGJob) -> dict[str, Any] | None:
-        root_res = Path(run_root).resolve()
+        root_res = cls._resolve_repo_or_abs_path(run_root)
         try:
-            if not all(Path(out_p).resolve().is_file() for out_p in job.expected_outputs):
+            if not all(cls._resolve_repo_or_abs_path(out_p).is_file() for out_p in job.expected_outputs):
                 return None
         except OSError:
             return None
@@ -588,7 +606,7 @@ class Twin26DAGScheduler:
                 )
                 tok = (job.job_id, vdoc.get("spec_sha256"), vdoc.get("completion_id"), up_tuple)
                 for out_p in job.expected_outputs:
-                    tokens[Path(out_p).resolve()] = tok
+                    tokens[cls._resolve_repo_or_abs_path(out_p)] = tok
         return True, tokens
 
     @classmethod
@@ -874,7 +892,7 @@ class Twin26DAGScheduler:
 
                 with open(log_p, "w", encoding="utf-8") as lf:
                     proc = subprocess.run(cmd, cwd=str(REPO_ROOT), stdout=lf, stderr=subprocess.STDOUT, env=env)
-                if proc.returncode == 0 and all(Path(p).is_file() for p in job.expected_outputs):
+                if proc.returncode == 0 and all(self._resolve_repo_or_abs_path(p).is_file() for p in job.expected_outputs):
                     import uuid as _uuid
 
                     jmap_now = {j.job_id: j for j in self.jobs}

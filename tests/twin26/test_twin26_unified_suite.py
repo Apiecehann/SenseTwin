@@ -774,6 +774,41 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
     )
     assert "ours_event_query_sa" in md_smoke and "mute_audio" in md_smoke
 
+    # Round-17: relative --run-root canonicalization + REPO_ROOT-relative persisted marker CWD independence
+    prev_cwd2 = _os.getcwd()
+    try:
+        _os.chdir(tmp_path)
+        rel_sched = Twin26DAGScheduler(suite_p, run_root=Path("rel_check_runs"), synthetic_eval=True)
+        assert rel_sched.run_root.is_absolute()
+        assert all(Path(op).is_absolute() for rj in rel_sched.jobs for op in rj.expected_outputs)
+    finally:
+        _os.chdir(prev_cwd2)
+
+    # Simulate an existing persisted REPO_ROOT-relative expected_outputs marker exported from a non-REPO_ROOT working directory!
+    import sensetwin.learning.twin26.scheduler as _sched_mod
+
+    orig_repo_root = _sched_mod.REPO_ROOT
+    _sched_mod.REPO_ROOT = tmp_path
+    try:
+        ev_done_p = mini_sched.job_state_dir(eval_j.job_id) / "done.json"
+        ev_done_orig = ev_done_p.read_text(encoding="utf-8")
+        ev_doc_rel = json.loads(ev_done_orig)
+        rel_out_str = str(Path(eval_j.expected_outputs[0]).resolve().relative_to(tmp_path.resolve()))
+        ev_doc_rel["job"]["expected_outputs"] = [rel_out_str]
+        ev_done_p.write_text(json.dumps(ev_doc_rel), encoding="utf-8")
+        sub_cwd = tmp_path / "other_cwd"
+        sub_cwd.mkdir(parents=True, exist_ok=True)
+        prev_cwd3 = _os.getcwd()
+        try:
+            _os.chdir(sub_cwd)
+            md_from_sub = export_icml_markdown_tables(tmp_path / "mini_runs", include_non_publication=True)
+            assert "ours_event_query_sa" in md_from_sub
+        finally:
+            _os.chdir(prev_cwd3)
+        ev_done_p.write_text(ev_done_orig, encoding="utf-8")
+    finally:
+        _sched_mod.REPO_ROOT = orig_repo_root
+
     srv = make_http_server("127.0.0.1", 0, LANCoordinatorState())
     lan_port = srv.server_address[1]
     srv_th = threading.Thread(target=srv.serve_forever, daemon=True)
