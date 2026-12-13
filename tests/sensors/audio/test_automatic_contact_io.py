@@ -97,6 +97,9 @@ def test_summary_capacity_and_new_policy_are_serialized(tmp_path):
     settings.impact_normal_impulse_ns = 0.3
     settings.macro_separation_s = 0.4
     settings.friction_slip_epsilon_m_s = 0.005
+    settings.graph_rotation_drift_deg = 30.0
+    settings.graph_normal_drift_deg = 20.0
+    settings.graph_position_drift_m = 0.004
     original = batch(0)
     original.pair_summaries = (_summary(),)
     path = tmp_path / "contacts.sensetwin"
@@ -108,6 +111,13 @@ def test_summary_capacity_and_new_policy_are_serialized(tmp_path):
     assert policy.impact_normal_impulse_ns == 0.3
     assert policy.macro_separation_s == 0.4
     assert policy.friction_slip_epsilon_m_s == 0.005
+    assert policy.graph_rotation_drift_deg == 30.0
+    assert policy.graph_normal_drift_deg == 20.0
+    assert policy.graph_position_drift_m == 0.004
+    restored = artifact.cfg.runtime_policy()
+    assert restored.graph_rotation_drift_deg == 30.0
+    assert restored.graph_normal_drift_deg == 20.0
+    assert restored.graph_position_drift_m == 0.004
     original.pair_summaries = (_summary(), _summary(shape0=1, shape1=2))
     with pytest.raises(ValueError, match="capacity"):
         save_automatic_contacts(settings, (original,), path)

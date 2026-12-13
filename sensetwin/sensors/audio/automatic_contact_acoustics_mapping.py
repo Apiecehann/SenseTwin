@@ -13,7 +13,6 @@ from .automatic_contact_summary_evidence import (
 )
 from .newton_contact import GroupFrame
 
-
 @dataclass(frozen=True)
 class MappedPairSummary:
     """One control interval aggregated by canonical acoustic port pair."""
@@ -53,15 +52,12 @@ class MappedPairSummary:
     mass_b: float = 0.0
     static_a: bool = False
     static_b: bool = False
-
-
 @dataclass(frozen=True)
 class SummaryMapping:
     rows: tuple[MappedPairSummary, ...]
     unresolved_shapes: tuple[int, ...]
     ignored_contacts: tuple[tuple[int, int], ...]
     unsupported_contacts: tuple[str, ...]
-
 def map_summary_batch(batch, objects, registry, policy, ports=None,
                       sticky=None):
     """Map every occupied summary without requiring raw manifold rows."""
@@ -78,7 +74,6 @@ def map_summary_batch(batch, objects, registry, policy, ports=None,
     return SummaryMapping(
         _aggregate(rows), tuple(sorted(set(unresolved))),
         tuple(sorted(set(ignored))), tuple(sorted(set(unsupported))))
-
 def _map_or_diagnose(summary, placed, registry, policy, batch, rows,
                      unresolved, ignored, unsupported, objects):
     mapped = _map_one(summary, placed, registry, policy, batch)
@@ -118,7 +113,6 @@ def _map_one(summary, ports, registry, policy, batch):
     if len(matches) != 1:
         raise ValueError(f"contact maps to {len(matches)} support-port pairs")
     return _record(summary, shapes, matches[0], batch, first, registry, policy)
-
 def _record(summary, shapes, match, batch, first, registry, policy):
     a, b = sorted(match, key=lambda port: port.name)
     dt = batch.duration_s / summary.substep_count
@@ -145,7 +139,6 @@ def _record(summary, shapes, match, batch, first, registry, policy):
         _member_pose(batch, registry, a.member_id, policy),
         _member_pose(batch, registry, b.member_id, policy),
         summary.compatibility_markers)
-
 def _member_pose(batch, reg, member, policy):
     bodies = {b for b, n in reg.body_members.items() if n == member}
     poses = tuple(pose for pose in batch.event_body_poses
@@ -156,7 +149,6 @@ def _member_pose(batch, reg, member, policy):
     origin, rotation = member_frame(
         poses[0], reg.body_to_member[member], frame)
     return tuple(origin) + tuple(rotation)
-
 def _diagnose(summary, registry, unresolved, ignored, unsupported):
     shapes = tuple(sorted((summary.shape0, summary.shape1)))
     if any(shape in registry.ignored_shapes for shape in shapes):
@@ -168,14 +160,24 @@ def _diagnose(summary, registry, unresolved, ignored, unsupported):
                                and shape not in registry.external_shapes))
     else:
         unsupported.append(f"bilateral friction unavailable: {shapes}")
-
 def _aggregate(rows):
+    _reject_member_port_conflicts(rows)
     found = {}
     for row in rows:
         previous = found.get(row.key)
         found[row.key] = row if previous is None else _merge(previous, row)
     return tuple(found[key] for key in sorted(found))
 
+def _reject_member_port_conflicts(rows):
+    found = {}
+    for row in rows:
+        pair = tuple(sorted((row.member_a, row.member_b)))
+        ports = tuple(sorted((row.port_a, row.port_b)))
+        previous = found.setdefault(pair, ports)
+        if previous != ports:
+            raise ValueError(
+                f"member pair {pair} maps to multiple canonical port pairs: "
+                f"{previous}, {ports}")
 def _merge(first, second):
     if dot(first.normal, second.normal) < 1.0 - 1.0e-6:
         raise ValueError("summary normals disagree for one canonical contact")

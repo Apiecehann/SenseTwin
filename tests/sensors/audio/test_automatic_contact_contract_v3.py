@@ -107,6 +107,19 @@ def test_summary_mapping_rejects_multiple_unique_port_candidates():
                           scene, registry(), policy(capture_radius_m=0.6))
 
 
+def test_same_member_pair_rejects_multiple_port_pairs_in_one_capture():
+    first = _exact(midpoint=(0.0, 0.0, 0.0))
+    second = _exact(shapes=(1, 4), midpoint=(1.0, 0.0, 0.0),
+                    normal=(0.0, 0.0, -1.0))
+    with pytest.raises(ValueError) as error:
+        map_summary_batch(capture(0, first, second), sticky_scene(),
+                          _two_shape_registry(), policy())
+    message = str(error.value)
+    assert "member pair ('A', 'B')" in message
+    assert "A.face.p" in message and "B.face.p" in message
+    assert "A.face.q" in message and "B.face.q" in message
+
+
 def test_summary_low_force_releases_without_absence():
     low = summary(impulse=0.005, speed=0.0)
     captures = []

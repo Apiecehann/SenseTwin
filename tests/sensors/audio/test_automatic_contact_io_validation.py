@@ -13,11 +13,14 @@ from sensetwin.sensors.audio.automatic_contact_io import (
     load_automatic_contacts, save_automatic_contacts,
 )
 from sensetwin.sensors.audio.automatic_contact_io_validation import (
-    _BASE_UNITS,
+    _BASE_UNITS, PAIR_SUMMARY_UNITS, UNITS,
 )
 from tests.sensors.audio.automatic_contact_fixtures import batch, contact
 from tests.sensors.audio.test_automatic_contact_apply import cfg
 from tests.sensors.audio.test_automatic_contact_io import _summary
+
+_DRIFT_FIELDS = ("graph_rotation_drift_deg", "graph_normal_drift_deg",
+                 "graph_position_drift_m")
 
 
 def _capture():
@@ -57,20 +60,65 @@ def _mutate(path, changes):
     _write(path, manifest, arrays)
 
 
+def _legacy_version(path, version):
+    manifest, arrays = _read(path)
+    manifest["schema_version"] = version
+    manifest["units"] = _BASE_UNITS if version == 1 else UNITS
+    _drop_drift_fields(manifest)
+    if version == 1:
+        manifest.pop("array_widths")
+        manifest["batches"][0].pop("pair_summary_count")
+        arrays.pop("pair_summaries")
+    else:
+        manifest["array_widths"] = {
+            **manifest["array_widths"], "pair_summaries": 23}
+        manifest["pair_summary_units"] = {
+            name: unit for name, unit in PAIR_SUMMARY_UNITS.items()
+            if name not in ("occupancy_packed_bits",
+                            "first_contact_normal_impulse_ns")}
+        arrays["pair_summaries"] = arrays["pair_summaries"][:, :23]
+    return manifest, arrays
+
+
+def _drop_drift_fields(manifest):
+    for values in (manifest["policy"]["values"],
+                   manifest["cfg"]["policy_values"]):
+        for name in _DRIFT_FIELDS:
+            values.pop(name)
+
+
+def _assert_drift_defaults(artifact):
+    policy = artifact.manifest["policy"]
+    assert policy.graph_rotation_drift_deg == 15.0
+    assert policy.graph_normal_drift_deg == 10.0
+    assert policy.graph_position_drift_m is None
+    restored = artifact.cfg.runtime_policy()
+    assert restored.graph_rotation_drift_deg == 15.0
+    assert restored.graph_normal_drift_deg == 10.0
+    assert restored.graph_position_drift_m is None
+
+
 def test_schema_v1_loads_without_inventing_pair_summaries(tmp_path):
     path = _save(tmp_path)
-    manifest, arrays = _read(path)
-    manifest["schema_version"] = 1
-    manifest["units"] = _BASE_UNITS
-    manifest.pop("array_widths")
-    manifest.pop("pair_summary_units")
-    manifest["batches"][0].pop("pair_summary_count")
-    arrays.pop("pair_summaries")
+    manifest, arrays = _legacy_version(path, 1)
     _write(path, manifest, arrays)
     artifact = load_automatic_contacts(path)
     assert artifact.batches[0].pair_summaries == ()
     assert artifact.cfg.summary_capacity == 4096
     assert artifact.manifest["policy"].impact_closing_speed_m_s == 0.05
+    _assert_drift_defaults(artifact)
+
+
+@pytest.mark.parametrize("version", [1, 2, 3])
+def test_missing_graph_drift_fields_use_policy_defaults(tmp_path, version):
+    path = _save(tmp_path)
+    manifest, arrays = _read(path)
+    if version < 3:
+        manifest, arrays = _legacy_version(path, version)
+    else:
+        _drop_drift_fields(manifest)
+    _write(path, manifest, arrays)
+    _assert_drift_defaults(load_automatic_contacts(path))
 
 
 @pytest.mark.parametrize("changes, message", [
@@ -175,6 +223,9 @@ def test_pair_summary_schema_metadata_is_validated(tmp_path, field):
     {"impact_normal_impulse_ns": -1.0},
     {"macro_separation_s": 0.0},
     {"friction_slip_epsilon_m_s": -0.1},
+    {"graph_rotation_drift_deg": 0.0},
+    {"graph_normal_drift_deg": -1.0},
+    {"graph_position_drift_m": 0.0},
 ])
 def test_new_configuration_values_are_validated(values):
     settings = cfg()
@@ -182,6 +233,24 @@ def test_new_configuration_values_are_validated(values):
         setattr(settings, name, value)
     with pytest.raises(ValueError):
         settings.runtime_policy()
+
+
+@pytest.mark.parametrize("name,value", [
+    ("graph_rotation_drift_deg", 0.0),
+    ("graph_normal_drift_deg", -1.0),
+    ("graph_position_drift_m", 0.0),
+])
+@pytest.mark.parametrize("location", ["policy", "cfg"])
+def test_invalid_artifact_graph_drift_is_rejected(
+        tmp_path, name, value, location):
+    path = _save(tmp_path)
+    manifest, arrays = _read(path)
+    values = (manifest["policy"]["values"] if location == "policy"
+              else manifest["cfg"]["policy_values"])
+    values[name] = value
+    _write(path, manifest, arrays)
+    with pytest.raises(ValueError, match=name):
+        load_automatic_contacts(path)
 
 
 def test_empty_summary_occupancy_convention_is_accepted():

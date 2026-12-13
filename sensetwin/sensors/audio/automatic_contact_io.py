@@ -35,8 +35,7 @@ class AutomaticContactBatch:
     shape_body: dict
     shape_world: dict
     body_world: dict
-    dropped_samples: int = 0
-    pair_summaries: tuple = ()
+    dropped_samples: int = 0; pair_summaries: tuple = ()
 def save_automatic_contacts(cfg, batches, path) -> None:
     batches = tuple(batches)
     if not isinstance(cfg, AutomaticContactCfg):
@@ -116,10 +115,11 @@ def _policy_values(policy):
              "establish_speed_m_s", "min_duration_s", "release_duration_s",
              "capture_radius_m", "preload_window_s",
              "impact_closing_speed_m_s", "impact_normal_impulse_ns",
-             "macro_separation_s", "friction_slip_epsilon_m_s")
+             "macro_separation_s", "friction_slip_epsilon_m_s",
+             "graph_rotation_drift_deg", "graph_normal_drift_deg",
+             "graph_position_drift_m")
     return {"values": {name: getattr(policy, name) for name in names},
             "group_frame": _frame_values(policy.group_frame)}
-
 def _frame_values(frame):
     if frame is None:
         return None
@@ -131,7 +131,7 @@ def _cfg(values):
     policy = values.get("policy_values")
     if policy is None:
         policy = _policy_values(AutomaticContactPolicy())["values"]
-    return AutomaticContactCfg(
+    cfg = AutomaticContactCfg(
         dict(values["shape_members"]), dict(values["body_members"]),
         tuple(values["external_shapes"]), tuple(values["ignored_shapes"]),
         dict(values["external_radii_m"]),
@@ -139,6 +139,8 @@ def _cfg(values):
          for member, value in values["body_to_member"].items()},
         summary_capacity=values.get("summary_capacity", 4096),
         **policy, world_frame=values.get("world_frame"))
+    cfg.runtime_policy()
+    return cfg
 def _policy(values):
     frame = values["group_frame"]
     group = None if frame is None else GroupFrame(
@@ -294,5 +296,4 @@ def _capacity(cfg, batches):
         count = len(getattr(batch, "pair_summaries", ()))
         if count > cfg.summary_capacity:
             raise ValueError("pair summary count exceeds summary_capacity")
-def _point(values):
-    return tuple(float(value) for value in values)
+def _point(values): return tuple(float(value) for value in values)
