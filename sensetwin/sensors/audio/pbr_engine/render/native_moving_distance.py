@@ -39,14 +39,14 @@ def _output_array(value, dtype, shape):
 def moving_distance_job(
         pose_track, points, receivers, times, current, ratios, travel, *,
         sample_rate, minimum_distance=0.0, out_distances=None,
-        out_flags=None):
-    """Build one moving retarded-distance job and its FP64/int32 outputs."""
+        out_flags=None, validate_pose=True):
+    """Build a job, optionally deferring pose checks to native execution."""
     arrays = [np.ascontiguousarray(value, dtype=np.float64) for value in
               (pose_track, points, receivers, times, current, ratios, travel)]
     track, nodes, receiver, clock, distance, ratio, bound = arrays
     shape = (len(nodes), len(clock))
     if not _valid_shapes(track, nodes, receiver, clock, distance, ratio,
-                         bound) or not _valid_pose(track):
+                         bound) or (validate_pose and not _valid_pose(track)):
         raise ValueError("Invalid moving-distance arrays or pose quaternions")
     distances = _output_array(out_distances, np.float64, shape)
     flags = _output_array(out_flags, np.int32, shape)

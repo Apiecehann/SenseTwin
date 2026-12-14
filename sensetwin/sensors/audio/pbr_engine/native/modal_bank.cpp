@@ -170,10 +170,6 @@ void render_block(const BankContext &bank, int block, ModalSlot &slot) {
         std::fill(slot.drive.begin(), slot.drive.end(), 0.0);
         accumulate_drive(bank, j, mode.mass, slot.drive.data());
         run_poles(mode, j, slot.drive, bank, slot.partial);
-        if (!finite_array(slot.partial.data(), slot.partial.size())) {
-            slot.valid = false;
-            return;
-        }
     }
 }
 

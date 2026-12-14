@@ -6,11 +6,16 @@
 #include <limits>
 
 #include "moving_pose.h"
+#include "moving_distance_reuse.h"
+#include "moving_distance_checks.h"
 #include "pbr_parallel.h"
 
 namespace pbr {
 namespace {
 
+using moving_detail::fixed_receiver;
+using moving_detail::reused_cell;
+using moving_detail::store_cell;
 constexpr double kAirSpeed = 343.0;
 constexpr double kTimeTolerance = 1.0e-10 / 48'000.0;
 constexpr int kFixedPointLimit = 32;
@@ -156,20 +161,18 @@ bool valid_result(double now, double retarded, double distance) {
     return std::isfinite(error) && error < result_tolerance(now);
 }
 
-bool valid_pose_row(const double *pose) {
-    for (int axis = 0; axis < 7; ++axis) {
-        if (!std::isfinite(pose[axis])) return false;
-    }
-    const double norm = std::sqrt(pose[3] * pose[3] + pose[4] * pose[4]
-                                  + pose[5] * pose[5] + pose[6] * pose[6]);
-    return std::abs(norm - 1.0) <= 1.0e-9;
-}
-
 bool valid_pose_track(const double *track, int count) {
+    bool valid = true;
     for (int row = 0; row < count; ++row) {
-        if (!valid_pose_row(track + row * 7)) return false;
+        const double *pose = track + row * 7;
+        for (int axis = 0; axis < 7; ++axis) {
+            valid &= std::isfinite(pose[axis]);
+        }
+        const double norm = std::sqrt(pose[3] * pose[3] + pose[4] * pose[4]
+                                      + pose[5] * pose[5] + pose[6] * pose[6]);
+        valid &= std::abs(norm - 1.0) <= 1.0e-9;
     }
-    return true;
+    return valid;
 }
 
 bool nonnegative_finite(double value) {
@@ -213,10 +216,18 @@ bool valid_root(const PbrMovingDistanceJob &job, const Vec3 &point,
         && valid_result(now, root.retarded, root.distance);
 }
 
-void solve_item(const PbrMovingDistanceJob &job, size_t item,
-                double sample_rate, double *distances, int32_t *flags) {
-    const size_t node = item % static_cast<size_t>(job.n_nodes);
-    const size_t sample = item / static_cast<size_t>(job.n_nodes);
+void commit_root(const PbrMovingDistanceJob &job, const Vec3 &point,
+                 const Vec3 &receiver, double sample_rate, double now,
+                 size_t index, const Root &root, double *distances,
+                 int32_t *flags) {
+    if (!valid_root(job, point, receiver, sample_rate, now, root)) return;
+    distances[index] = root.distance;
+    flags[index] = 0;
+}
+
+void solve_item(const PbrMovingDistanceJob &job, size_t node, size_t sample,
+                double sample_rate, double *distances, int32_t *flags,
+                MovingDistanceReuse *reuse) {
     const size_t index = node * static_cast<size_t>(job.n_samples) + sample;
     const double *point_row = job.points + node * 3;
     const double *receiver_row = job.receivers + sample * 3;
@@ -225,28 +236,63 @@ void solve_item(const PbrMovingDistanceJob &job, size_t item,
     distances[index] = std::numeric_limits<double>::quiet_NaN();
     flags[index] = 1;
     if (!valid_item(job, index, sample, point, receiver)) return;
+    if (reused_cell(reuse, job, index, sample, sample_rate,
+                    &distances[index], &flags[index])) return;
     const Root root = solve(job, point, receiver, sample_rate,
                             job.times[sample], job.current[index],
                             job.ratios[sample], job.travel[sample],
                             job.minimum_distance);
-    if (!valid_root(job, point, receiver, sample_rate, job.times[sample],
-                    root)) return;
-    distances[index] = root.distance;
-    flags[index] = 0;
+    commit_root(job, point, receiver, sample_rate, job.times[sample], index,
+                root, distances, flags);
+    store_cell(reuse, job, root.retarded, sample_rate, index, distances,
+               flags);
+}
+
+void render_fixed_receiver(const PbrMovingDistanceJob &job, double sample_rate,
+                           size_t nodes, size_t samples, double *distances,
+                           int32_t *flags) {
+    const size_t width = std::max(size_t{1}, (nodes + 7) / 8);
+    ParallelRuntime::instance().run_range((nodes + width - 1) / width,
+        [&](size_t block) {
+            for (size_t node = block * width;
+                 node < std::min(nodes, (block + 1) * width); ++node) {
+                MovingDistanceReuse reuse;
+                for (size_t sample = 0; sample < samples; ++sample) {
+                    solve_item(job, node, sample, sample_rate, distances,
+                               flags, &reuse);
+                }
+            }
+        });
+}
+
+void render_moving_receiver(const PbrMovingDistanceJob &job, double sample_rate,
+                            size_t nodes, size_t samples, double *distances,
+                            int32_t *flags) {
+    ParallelRuntime::instance().run_range(nodes * samples, [&](size_t item) {
+        solve_item(job, item % nodes, item / nodes, sample_rate, distances,
+                   flags, nullptr);
+    });
+}
+
+bool valid_execution(const PbrMovingDistanceJob &job, double sample_rate) {
+    return std::isfinite(sample_rate) && sample_rate > 0.0
+        && valid_pose_track(job.pose_track, job.n_poses);
 }
 
 }  // namespace
 
 int execute_moving_distance(const PbrMovingDistanceJob &job, double sample_rate,
                             double *distances, int32_t *flags) {
-    if (!std::isfinite(sample_rate) || sample_rate <= 0.0
-        || !valid_pose_track(job.pose_track, job.n_poses)) return -1;
+    if (!valid_execution(job, sample_rate)) return -1;
     const size_t nodes = static_cast<size_t>(job.n_nodes);
-    const size_t count = nodes * static_cast<size_t>(job.n_samples);
-    ParallelRuntime::instance().run_range(count, [&](size_t item) {
-        solve_item(job, item, sample_rate, distances, flags);
-    });
+    const size_t samples = static_cast<size_t>(job.n_samples);
+    if (fixed_receiver(job)) {
+        render_fixed_receiver(job, sample_rate, nodes, samples, distances,
+                              flags);
+    } else {
+        render_moving_receiver(job, sample_rate, nodes, samples, distances,
+                               flags);
+    }
     return 0;
 }
-
 }  // namespace pbr

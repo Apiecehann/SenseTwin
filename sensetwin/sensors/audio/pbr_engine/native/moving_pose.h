@@ -26,5 +26,6 @@ Vec3 rotate_inverse(Vec3 value, const Quat &q);
 bool finite(const Vec3 &value);
 Pose pose_at(const double *track, int count, double emission,
              double sample_rate);
+int pose_segment(int count, double sample);
 
 }  // namespace pbr

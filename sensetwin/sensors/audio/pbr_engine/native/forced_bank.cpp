@@ -20,11 +20,11 @@ struct ForcedSlot {
 void render_mode(const ForcedBank &bank, ForcedMode &mode, int mode_index,
                  std::vector<double> &partial) {
     const double *row = bank.modes + 4 * static_cast<size_t>(mode_index);
+    const double omega2 = mode.omega * mode.omega;
     for (int sample = 0; sample < bank.n_samples; ++sample) {
         const double u = bank.forcing[
             forced_detail::drive_index(bank, mode_index, sample)];
         forced_step(mode, u);
-        const double omega2 = mode.omega * mode.omega;
         const double accel = (u - 2.0 * mode.gamma * mode.v - omega2
                               * mode.q) / mode.omega;
         const double real = forced_detail::readout_component(
@@ -44,10 +44,6 @@ void render_block(const ForcedBank &bank, int block, ForcedSlot &slot) {
     for (int j = first; j < end; ++j) {
         ForcedMode mode = forced_detail::make_mode(bank, j);
         render_mode(bank, mode, j, slot.partial);
-        if (!finite_array(slot.partial.data(), slot.partial.size())) {
-            slot.valid = false;
-            return;
-        }
     }
 }
 

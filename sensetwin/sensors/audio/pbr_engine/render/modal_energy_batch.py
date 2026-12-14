@@ -33,12 +33,15 @@ class _AuditRequest:
     empty: tuple = (empty_audit(), None)
 
 
-def _trim_segment(start, drive):
+def _trim_segments(start, drive):
     active = np.flatnonzero(np.any(drive != 0.0, axis=0))
     if not len(active):
-        return None
-    first, last = int(active[0]), int(active[-1]) + 1
-    return start + first, np.ascontiguousarray(drive[:, first:last])
+        return ()
+    splits = np.flatnonzero(np.diff(active) > 1) + 1
+    return tuple(
+        (start + int(group[0]),
+         np.ascontiguousarray(drive[:, group[0]:group[-1] + 1]))
+        for group in np.split(active, splits))
 
 
 def _starts_group(group, start, end):
@@ -48,9 +51,7 @@ def _starts_group(group, start, end):
 def _ordered_segments(segments):
     ordered = []
     for item in segments:
-        trimmed = _trim_segment(*item)
-        if trimmed is not None:
-            ordered.append(trimmed)
+        ordered.extend(_trim_segments(*item))
     return sorted(ordered, key=lambda item: item[0])
 
 

@@ -106,6 +106,10 @@ Vec3 interpolate_position(const double *start, const double *end,
 
 }  // namespace
 
+int pose_segment(int count, double sample) {
+    return segment_index(count, sample);
+}
+
 Vec3 subtract(const Vec3 &a, const Vec3 &b) {
     return {a.x - b.x, a.y - b.y, a.z - b.z};
 }
@@ -132,7 +136,7 @@ Pose pose_at(const double *track, int count, double emission,
     const double sample = std::max(0.0, std::min(
         static_cast<double>(count - 1),
         snapped_sample(emission * sample_rate)));
-    const int index = segment_index(count, sample);
+    const int index = pose_segment(count, sample);
     const double *start = track + index * kPoseWidth;
     const double *end = start + kPoseWidth;
     if (constant_pose(start, end)) {

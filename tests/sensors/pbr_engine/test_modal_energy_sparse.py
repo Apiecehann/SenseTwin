@@ -59,6 +59,19 @@ def test_sparse_matches_dense_with_and_without_gaps(native_lib, gap):
                               + modal_energy.decay_tail_samples(bank))
 
 
+def test_internal_zero_runs_become_sparse_intervals(native_lib):
+    bank = _bank()
+    drive = np.array([[0.01, 0.02, 0.0, 0.0, -0.01, 0.03]])
+    sparse = batch.sparse_drive(bank, [(11, drive)])
+    np.testing.assert_array_equal(sparse.offsets, [11, 15])
+    np.testing.assert_array_equal(sparse.lengths, [2, 2])
+    renderer = _renderer(native_lib)
+    actual = batch.run_audits(
+        renderer, ((bank, sparse, None, 0, None),))[0][0]
+    expected = modal_energy.audit_bank(renderer, bank, drive)
+    _assert_parity(actual, expected)
+
+
 def test_shared_bank_overlaps_are_summed_before_state_handoff(native_lib):
     bank = _bank()
     identity = object()
