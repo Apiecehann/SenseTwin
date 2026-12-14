@@ -30,6 +30,12 @@ EXIT_USAGE = 3
 ROOT = Path(__file__).resolve().parents[3]
 
 
+def _renderable_event(event, duration_s):
+    return (np.isfinite(event.time_s)
+            and 0.0 <= event.time_s < duration_s
+            and np.isfinite(event.energy_j) and event.energy_j > 0.0)
+
+
 def _validate_excitation(observation):
     if not observation.microphones:
         raise ValueError(
@@ -38,7 +44,9 @@ def _validate_excitation(observation):
                   if field.name.endswith("_48k"))
     finite = all(np.isfinite(getattr(observation, name)).all()
                  for name in names)
-    if not finite or not (observation.events or observation.friction_sources
+    events = any(_renderable_event(event, observation.duration_s)
+                 for event in observation.events)
+    if not finite or not (events or observation.friction_sources
                           or any(np.any(getattr(observation, name))
                                  for name in names)):
         raise ValueError("audio observation has no finite excitation input")
