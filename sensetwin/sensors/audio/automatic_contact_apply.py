@@ -8,6 +8,9 @@ from .automatic_contact_acoustics import (
 )
 from .automatic_contact_mapping import participating_members
 from .automatic_contact_model import FrameTransform
+from .automatic_contact_poses import (
+    capture_time, event_frames, event_time_aliases,
+)
 from .automatic_contact_ports import AutomaticContactPortContext
 from .automatic_contact_registry import ContactIdentityRegistry
 from .automatic_contact_timeline import derive_automatic_contact_timeline
@@ -15,10 +18,7 @@ from .automatic_contact_world import world_batch
 from .pbr_engine.core.acoustic_frame import AcousticFrame
 from .pbr_engine.core.contact_record import ContactRecord, LoadInterval
 from .pbr_engine.physics.group.external import ExternalSupportRecord
-from .pbr_engine.physics.group.frames import GroupObjectFrame
-from .pbr_engine.physics.group.model import (
-    GroupObject, ObjectPose,
-)
+from .pbr_engine.physics.group.model import GroupObject
 _LOCAL_SUPPORT_KINDS = {"support", "ground", "line_support"}
 def apply_automatic_contacts(observation, artifact, *, world: int = 0):
     """Return an observation with automatic holds, supports and event poses."""
@@ -53,7 +53,8 @@ def apply_automatic_contacts(observation, artifact, *, world: int = 0):
     kept_supports = _authored_supports(
         objects, observation.group_supports, supports, diagnostics)
     preloads, support_preloads = _preloads(timeline, kept_supports)
-    frames = _frames(objects, timeline.member_poses)
+    frames = event_frames(
+        objects, timeline.member_poses, event_time_aliases(acoustics, selected))
     if acoustics is not None:
         diagnostics.update(acoustics.diagnostics)
     return replace(
@@ -87,11 +88,8 @@ def _event_times(events, acoustics, _changes, selected):
     if acoustics is None:
         return times
     acoustic = [event.time_s for event in acoustics.strikes]
-    return times + [_sample_time(time, selected) for time in acoustic]
-def _sample_time(time_s, selected):
-    return next((batch.time_s for batch in selected
-                 if batch.time_s - batch.duration_s - 1.0e-12 <= time_s
-                 <= batch.time_s + 1.0e-12), time_s)
+    return times + [capture_time(time, selected) for time in acoustic]
+
 def _empty_diagnostics():
     return {"authored_duplicates": [], "support_duplicates": [],
             "telemetry_replaced": 0, "automatic_holds": 0,
@@ -273,27 +271,3 @@ def _without_telemetry(values):
             continue
         kept.append(value)
     return tuple(kept)
-def _frames(objects, poses):
-    times = {}
-    for pose in poses:
-        times.setdefault(pose.time_s, {})[pose.member_id] = pose
-    frames = []
-    for time_s, members in sorted(times.items()):
-        placed = _frame(members, objects)
-        frames.append(GroupObjectFrame(time_s, placed))
-    return tuple(frames)
-def _frame(members, objects):
-    if set(members) != {member.id for member in objects}:
-        raise ValueError("automatic event frame must contain every member")
-    return tuple(replace(member, pose=ObjectPose(
-        members[member.id].position_m,
-        _rotation(members[member.id].quaternion_xyzw)))
-        for member in objects)
-def _rotation(quaternion):
-    x, y, z, w = quaternion
-    return ((1 - 2 * (y * y + z * z), 2 * (x * y - z * w),
-             2 * (x * z + y * w)),
-            (2 * (x * y + z * w), 1 - 2 * (x * x + z * z),
-             2 * (y * z - x * w)),
-            (2 * (x * z - y * w), 2 * (y * z + x * w),
-             1 - 2 * (x * x + y * y)))

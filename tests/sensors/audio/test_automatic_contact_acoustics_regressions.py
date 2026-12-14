@@ -7,8 +7,14 @@ import pytest
 from sensetwin.sensors.audio.automatic_contact_acoustics import (
     continuous_friction_sources,
 )
+from sensetwin.sensors.audio.automatic_contact_apply import (
+    apply_automatic_contacts,
+)
 from sensetwin.sensors.audio.automatic_contact_acoustics_mapping import (
     map_summary_batch,
+)
+from sensetwin.sensors.audio.pbr_engine.render.friction_plan import (
+    standalone_impact_plan,
 )
 from tests.sensors.audio.automatic_contact_fixtures import (
     DT, policy, registry,
@@ -16,6 +22,23 @@ from tests.sensors.audio.automatic_contact_fixtures import (
 from tests.sensors.audio.test_automatic_contact_acoustics import (
     capture, derive, four_members, four_poses, member, pose, summary,
 )
+from tests.sensors.audio.test_automatic_contact_apply import (
+    artifact, observation,
+)
+
+
+def test_interior_summary_impact_keeps_event_time_frame(tmp_path):
+    captures = (capture(0, summary(first=5, last=9, absent=5)),)
+    original = replace(observation((member("A"), member("B"))), events=())
+    result, _ = apply_automatic_contacts(original, artifact(tmp_path, captures))
+    assert len(result.events) == 1
+    strike = result.events[0]
+    assert strike.time_s == pytest.approx(0.005)
+    assert tuple(frame.time_s for frame in result.group_object_frames) == (
+        pytest.approx((0.005, 0.01)))
+    plan = standalone_impact_plan(result, strike)
+    assert len(plan.groups) == 1
+    assert {item.id for item in plan.groups[0].group.members} == {"A", "B"}
 
 
 @pytest.mark.parametrize("last", (7, 8, 9))
