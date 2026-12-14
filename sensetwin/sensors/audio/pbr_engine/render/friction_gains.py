@@ -7,7 +7,7 @@ import numpy as np
 
 from .friction_windows import window_for_span
 from .listener import active_listener, listener_gain, listener_gain_track
-from .windows import constant_source
+from .windows import _window_poses, _window_source, constant_source
 
 
 def local_gains(bank, start, stop, offset, margin: int = 0):
@@ -45,9 +45,8 @@ def expanded_bank(bank, n: int, offset: int = 0):
     source = bank.radiation_source
     if not hasattr(source, "poses"):
         return bank
-    indices = np.clip(np.arange(n) - offset, 0, len(source.poses[0]) - 1)
-    poses = tuple(track[indices] for track in source.poses)
-    return replace(bank, radiation_source=replace(source, poses=poses))
+    poses = _window_poses(source.poses, 0, n, offset)
+    return replace(bank, radiation_source=_window_source(source, poses))
 
 
 def full_gains(bank, n: int, offset: int = 0):

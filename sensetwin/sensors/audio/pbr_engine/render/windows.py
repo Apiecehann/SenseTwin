@@ -144,6 +144,34 @@ def listener_window(listener, start: int, stop: int):
         start, listener.moving)
 
 
+def _window_poses(tracks, start: int, stop: int, offset: int):
+    """Return read-only pose views, preserving endpoint clamp outside tracks."""
+    from ..physics.posed_track import trusted_pose_tracks
+
+    count = len(tracks[0])
+    first, last = start - offset, stop - offset
+    if first >= 0 and last <= count:
+        return trusted_pose_tracks(
+            tuple(track[first:last] for track in tracks), len(tracks))
+    indices = np.clip(np.arange(start, stop) - offset, 0, count - 1)
+    return trusted_pose_tracks(
+        tuple(track[indices] for track in tracks), len(tracks))
+
+
+def _window_source(source, poses):
+    from dataclasses import replace
+
+    from ..physics.posed_radiation import PosedRadiationSource
+
+    if type(source) is PosedRadiationSource:
+        window = object.__new__(type(source))
+        for name in ("base", "poses", "cache"):
+            value = poses if name == "poses" else getattr(source, name)
+            object.__setattr__(window, name, value)
+        return window
+    return replace(source, poses=poses)
+
+
 def bank_window(bank, start: int, stop: int, offset: int):
     """Sample active pose tracks only over one absolute geometry window."""
     source = getattr(bank, "radiation_source", None)
@@ -154,7 +182,5 @@ def bank_window(bank, start: int, stop: int, offset: int):
     tracks = source.poses
     if not tracks:
         return bank
-    indices = np.clip(np.arange(start, stop) - offset,
-                      0, len(tracks[0]) - 1)
-    poses = tuple(track[indices] for track in tracks)
-    return replace(bank, radiation_source=replace(source, poses=poses))
+    poses = _window_poses(tracks, start, stop, offset)
+    return replace(bank, radiation_source=_window_source(source, poses))

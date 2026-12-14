@@ -1,7 +1,9 @@
 """Conservative aperture bounds and local render-window contracts."""
+from dataclasses import dataclass
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from sensetwin.sensors.audio.pbr_engine.core.constants import C_AIR, SR
 from sensetwin.sensors.audio.pbr_engine.physics.aperture_pose import (
@@ -29,8 +31,12 @@ from sensetwin.sensors.audio.pbr_engine.render.listener import (
 from sensetwin.sensors.audio.pbr_engine.render.window_bounds import (
     bound_distance, source_bounds,
 )
+from sensetwin.sensors.audio.pbr_engine.render.friction_gains import (
+    expanded_bank,
+)
 from sensetwin.sensors.audio.pbr_engine.render.windows import (
-    _sample_axis, geometry_span, impact_span, propagation_margin, render_span,
+    _sample_axis, bank_window, geometry_span, impact_span, propagation_margin,
+    render_span,
 )
 
 
@@ -57,10 +63,15 @@ def _real_posed_source(moving=True):
     return PosedRadiationSource(base, poses)
 
 
+@dataclass(frozen=True)
+class _Bank:
+    frequency_hz: np.ndarray
+    rt60_s: np.ndarray
+    radiation_source: object
+
+
 def _bank(source):
-    return SimpleNamespace(
-        frequency_hz=np.array((100.0,)), rt60_s=np.array((0.2,)),
-        radiation_source=source)
+    return _Bank(np.array((100.0,)), np.array((0.2,)), source)
 
 
 def _listener():
@@ -198,6 +209,52 @@ def test_fixed_pose_flags_are_cached_for_boundary_only_motion(
         assert friction._fixed_listener_source(_bank(fixed))
     finally:
         active_listener.reset(token)
+
+
+@pytest.mark.parametrize("window", ["bank", "expanded"])
+@pytest.mark.parametrize("start, stop, offset", [
+    (0, 4, 0), (2, 4, 0), (4, 8, 2), (0, 2, -5), (8, 10, 0),
+])
+def test_pose_windows_are_trusted_views_with_clamped_fallback(
+        monkeypatch, window, start, stop, offset):
+    source = _real_posed_source()
+    source.position_bounds
+    bank = _bank(source)
+    window_start, window_stop = start, stop
+    if window == "expanded":
+        window_start, window_stop = 0, stop - start
+    expected = tuple(np.clip(
+        np.arange(window_start, window_stop) - offset, 0, len(track) - 1)
+        for track in source.poses)
+    expected = tuple(track[indices] for track, indices
+                     in zip(source.poses, expected))
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("window construction must not revalidate poses")
+
+    monkeypatch.setattr(
+        "sensetwin.sensors.audio.pbr_engine.physics.posed_track.pose_track",
+        forbidden)
+    monkeypatch.setattr(
+        "sensetwin.sensors.audio.pbr_engine.physics.posed_track.pose_tracks",
+        forbidden)
+    if window == "bank":
+        actual = bank_window(bank, start, stop, offset)
+    else:
+        actual = expanded_bank(bank, stop - start, offset)
+    np.testing.assert_array_equal(actual.radiation_source.poses[0], expected[0])
+    np.testing.assert_array_equal(
+        actual.radiation_source.position_bounds[0][0],
+        np.min(expected[0][:, :3], axis=0))
+    np.testing.assert_array_equal(
+        actual.radiation_source.position_bounds[0][1],
+        np.max(expected[0][:, :3], axis=0))
+    assert not actual.radiation_source.poses[0].flags.writeable
+    first = window_start - offset
+    last = window_stop - offset
+    if first >= 0 and last <= len(source.poses[0]):
+        assert np.shares_memory(actual.radiation_source.poses[0],
+                                source.poses[0])
 
 
 def test_sample_axis_cache_is_bounded():
