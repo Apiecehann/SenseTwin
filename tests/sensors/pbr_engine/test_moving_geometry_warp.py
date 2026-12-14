@@ -8,18 +8,17 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from sensetwin.sensors.audio.pbr_engine.core.constants import C_AIR
 from sensetwin.sensors.audio.pbr_engine.physics import (
     radiation_geometry_warp, radiation_moving_geometry_warp as moving,
     radiation_track,
-)
-from sensetwin.sensors.audio.pbr_engine.physics.aperture_pose import (
-    PosedAperture, _PosedTrackGeometry,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.posed_geometry import (
     _TrackGeometry,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.posed_track import pose_track
+from sensetwin.sensors.audio.pbr_engine.physics.retarded_time import (
+    RetardedTimeError,
+)
 from sensetwin.sensors.audio.pbr_engine.render.native_batch import NativeBatch
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -83,26 +82,6 @@ def _assert_parity(problem, native_batch, *, sample_rate=1000.0, **kwargs):
     return actual
 
 
-@pytest.mark.parametrize("samples", [0, 1, 2, 4])
-def test_ratio_broadcasts_full_track_speed_bound(samples):
-    current = np.zeros((2, samples, 3))
-    if samples:
-        current[0, samples // 2, 0] = 0.005
-        current[1, -1, 0] = 0.01
-    ratio = moving._ratio(current, 1000.0)
-    expected = np.full(samples, 0.0 if samples < 2 else 0.01 * 1000.0 / C_AIR)
-    np.testing.assert_array_equal(ratio, expected)
-
-
-def test_ratio_uses_hold_interval_for_zero_order_hold_track():
-    hold = 1600
-    current = np.zeros((2, 2 * hold, 3))
-    current[:, hold:, 0] = 0.02
-    ratio = moving._ratio(current, 48_000.0)
-    expected = 0.02 * 48_000.0 / hold / C_AIR
-    np.testing.assert_array_equal(ratio, np.full(2 * hold, expected))
-
-
 def _pose_jump_problem(samples):
     poses = np.tile([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], (961, 1))
     poses[960, 0] = 0.005
@@ -123,27 +102,28 @@ def test_pose_jump_uses_full_track_bound_without_flags(native_batch, samples):
                    sample_rate=48000.0)
 
 
-def test_moving_source_and_receiver_match_cpu(native_batch):
+def test_native_samples_receiver_without_world_current(native_batch):
     problem = list(_problem())
+    expected = radiation_geometry_warp.cpu_tracked_distance(
+        *problem[:4], 1000.0, problem[4])
     calls = []
-    original = problem[4].current
-
-    def counted(points, times):
-        calls.append(times.copy())
-        return original(points, times)
-
-    problem[4].current = counted
     sampler = problem[3]
 
     def receiver_at(values):
         calls.append(values.copy())
         return sampler(values)
 
+    def forbidden_current(*_args):
+        raise AssertionError("native path materialized world current positions")
+
     problem[3] = receiver_at
-    _assert_parity(problem, native_batch)
-    assert len(calls) == 4
-    for values in calls:
-        np.testing.assert_array_equal(values, problem[2])
+    problem[4].current = forbidden_current
+    with moving.native_batch_scope(native_batch):
+        actual = moving.moving_distance(
+            *problem[:4], 1000.0, problem[4])
+    np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
+    assert len(calls) == 1
+    np.testing.assert_array_equal(calls[0], problem[2])
 
 
 def test_constant_pose_and_receiver_match_cpu(native_batch):
@@ -257,42 +237,22 @@ def test_track_dispatch_uses_native_then_shared_cpu(native_batch, monkeypatch):
     np.testing.assert_allclose(fallback, expected, rtol=3e-13, atol=3e-14)
 
 
-def _nested_problem():
-    base_problem = _problem()
-    first = PosedAperture(None, np.array([[0.0, -1.0, 0.0],
-                                         [1.0, 0.0, 0.0],
-                                         [0.0, 0.0, 1.0]]),
-                          np.array([0.3, -0.2, 0.1]), None, None)
-    second = PosedAperture(None, np.diag([-1.0, 1.0, -1.0]),
-                           np.array([-0.4, 0.5, 0.2]), None, None)
-    nested = _PosedTrackGeometry(
-        second, _PosedTrackGeometry(first, base_problem[4]))
-    sampler = base_problem[3]
-
-    def receiver_at(values):
-        local = sampler(values) @ first.rotation.T + first.translation
-        return local @ second.rotation.T + second.translation
-
-    receivers = receiver_at(base_problem[2])
-    return base_problem, (base_problem[0], receivers, base_problem[2],
-                          receiver_at, nested)
-
-
-def test_nested_posed_geometry_matches_base_cpu(native_batch):
-    base, nested = _nested_problem()
+def test_supersonic_source_requests_cpu_rejection(native_batch):
+    track = pose_track(np.array([
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0],
+        [0.4, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0],
+    ]))
+    times = np.array([0.0, 0.001])
+    receivers = np.tile([2.0, 0.0, 0.0], (2, 1))
+    sampler = lambda values: receivers.copy()
+    geometry = _TrackGeometry(track, times, receivers, 1000.0)
+    points = np.zeros((1, 3))
     with moving.native_batch_scope(native_batch):
-        actual = moving.moving_distance(*nested[:4], 1000.0, nested[4])
-    expected = radiation_geometry_warp.cpu_tracked_distance(
-        *base[:4], 1000.0, base[4])
-    np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
-
-
-def test_nested_posed_cpu_fallback_matches_base_cpu():
-    base, nested = _nested_problem()
-    actual = moving.dispatch_moving_distance(*nested[:4], 1000.0, nested[4])
-    expected = radiation_geometry_warp.cpu_tracked_distance(
-        *base[:4], 1000.0, base[4])
-    np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
+        assert moving.moving_distance(
+            points, receivers, times, sampler, 1000.0, geometry) is None
+    with pytest.raises(RetardedTimeError, match="subsonic"):
+        radiation_geometry_warp.cpu_tracked_distance(
+            points, receivers, times, sampler, 1000.0, geometry)
 
 
 def test_unsupported_geometry_returns_none(native_batch):

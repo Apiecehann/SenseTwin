@@ -10,6 +10,10 @@ from sensetwin.sensors.audio.pbr_engine.physics import (
     radiation_budget as budget,
     radiation_moving_geometry_warp as moving,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.posed_geometry import (
+    _TrackGeometry,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.posed_track import pose_track
 from sensetwin.sensors.audio.pbr_engine.render import forced_device
 
 
@@ -33,18 +37,22 @@ def test_batch_budget_rejects_combined_async_allocations(monkeypatch):
             [budget.Budget(device=12), budget.Budget(device=12)])
 
 
-def test_moving_host_fallback_budget_does_not_materialize(monkeypatch):
+def test_moving_host_budget_does_not_materialize(monkeypatch):
     points = np.zeros((256, 3))
     times = np.arange(256) / 1000.0
     receivers = np.tile([1.0, 0.0, 0.0], (256, 1))
+    track = pose_track(np.tile([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0],
+                               (2, 1)))
+    geometry = _TrackGeometry(track, times, receivers, 1000.0)
     monkeypatch.setattr(budget, "_HOST_GEOMETRY_BYTES", 1)
     monkeypatch.setattr(
-        moving, "_attempt_inputs", lambda *_args: pytest.fail(
-            "budget failure attempted CPU geometry"))
-    with pytest.raises(RuntimeError, match="host geometry budget"):
-        moving.moving_distance(
-            points, receivers, times, lambda values: receivers.copy(),
-            1000.0, None, min_elements=0)
+        moving, "_current_distance", lambda *_args: pytest.fail(
+            "budget failure materialized local geometry"))
+    with moving.native_batch_scope(object()):
+        with pytest.raises(RuntimeError, match="host geometry budget"):
+            moving.moving_distance(
+                points, receivers, times, lambda values: receivers.copy(),
+                1000.0, geometry)
 
 
 def test_forced_preflight_rejects_huge_window_without_allocation():

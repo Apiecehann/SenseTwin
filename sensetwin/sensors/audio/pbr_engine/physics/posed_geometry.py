@@ -18,6 +18,30 @@ class _TrackGeometry:
         self.sample_rate = sample_rate
 
     @cached_property
+    def motion_speeds(self):
+        if len(self.pose) < 2:
+            return 0.0, 0.0
+        positions = self.pose[:, :3]
+        steps = np.diff(positions, axis=0)
+        holds = _step_holds(np.any(steps != 0.0, axis=1))
+        translation = float(np.max(
+            np.linalg.norm(steps, axis=1) * self.sample_rate / holds))
+        quaternions = self.pose[:, 3:]
+        same = (np.all(quaternions[:-1] == quaternions[1:], axis=1)
+                | np.all(quaternions[:-1] == -quaternions[1:], axis=1))
+        rotation_holds = _step_holds(~same)
+        dots = np.abs(np.sum(quaternions[:-1] * quaternions[1:], axis=1))
+        angles = 2.0 * np.arccos(np.clip(dots, 0.0, 1.0))
+        rotation = float(np.max(angles * self.sample_rate / rotation_holds))
+        return translation, rotation
+
+    @cached_property
+    def bracket_bound(self):
+        from .retarded_time import _bracket_bound
+
+        return _bracket_bound(self.pose[:, :3], self.sample_rate)
+
+    @cached_property
     def minimum_hold_steps(self):
         from .retarded_time import _minimum_hold_steps
 
@@ -32,6 +56,12 @@ class _TrackGeometry:
             points[None, :, :], quaternion[:, None, :])
         world = world.reshape(shape + (len(points), 3))
         return np.moveaxis(world, -2, 0)
+
+    def local_receiver(self, receiver):
+        position, quaternion = pose_at(
+            self.pose, self.times, self.sample_rate)
+        return _rotate(
+            np.asarray(receiver) - position, quaternion, inverse=True)
 
     def distance(self, points, emission, receive):
         values = _emission_values(emission, receive, self.times)
@@ -52,6 +82,19 @@ class _TrackGeometry:
         world = (self.world - translation) @ rotation
         return _TrackGeometry(
             self.pose, self.times, world, self.sample_rate)
+
+
+def _step_holds(changed):
+    holds = np.ones(len(changed), dtype=float)
+    indices = np.flatnonzero(changed) + 1
+    if not len(indices):
+        return holds
+    bounds = np.concatenate(([0], indices, [len(changed) + 1]))
+    for index in range(len(indices)):
+        left = bounds[index + 1] - bounds[index]
+        right = bounds[index + 2] - bounds[index + 1]
+        holds[bounds[index + 1] - 1] = min(left, right)
+    return holds
 
 
 def _emission_values(emission, receive, times):

@@ -45,41 +45,62 @@ struct Root {
     bool pending;
 };
 
+bool settled(double now, double retarded, double distance) {
+    return converged(now, retarded, distance)
+        || std::abs(now - distance / kAirSpeed - retarded) < kTimeTolerance;
+}
+
+Root iterate_fixed_point(const PbrMovingDistanceJob &job, const Vec3 &point,
+                         const Vec3 &receiver, double sample_rate, double now,
+                         double retarded, double distance, double minimum) {
+    for (int iteration = 0; iteration < kFixedPointLimit; ++iteration) {
+        if (distance <= 0.0) return {distance, retarded, true};
+        if (settled(now, retarded, distance)) {
+            return {distance, retarded, false};
+        }
+        retarded = now - distance / kAirSpeed;
+        distance = geometry(
+            job, point, receiver, sample_rate, now, retarded, minimum);
+    }
+    return {distance, retarded, !settled(now, retarded, distance)};
+}
+
 Root fixed_point(const PbrMovingDistanceJob &job, const Vec3 &point,
                  const Vec3 &receiver, double sample_rate, double now,
                  double current, double minimum) {
-    double retarded = now - current / kAirSpeed;
-    double distance = positive_clamped(geometry(
-        job, point, receiver, sample_rate, now, retarded, minimum), minimum);
-    for (int iteration = 0; iteration < kFixedPointLimit; ++iteration) {
-        if (converged(now, retarded, distance)) {
-            return {distance, retarded, false};
-        }
-        if (distance <= 0.0) return {distance, retarded, true};
-        const double updated = now - distance / kAirSpeed;
-        if (std::abs(updated - retarded) < kTimeTolerance) {
-            return {distance, retarded, false};
-        }
-        retarded = updated;
-        distance = positive_clamped(geometry(
-            job, point, receiver, sample_rate, now,
-            retarded, minimum), minimum);
-    }
-    return {distance, retarded, !converged(now, retarded, distance)};
+    const double retarded = now - current / kAirSpeed;
+    const double distance = geometry(
+        job, point, receiver, sample_rate, now, retarded, minimum);
+    return iterate_fixed_point(job, point, receiver, sample_rate, now,
+                               retarded, distance, minimum);
 }
 
 double residual(const PbrMovingDistanceJob &job, const Vec3 &point,
                 const Vec3 &receiver, double sample_rate, double now,
                 double distance, double minimum) {
-    const double actual = positive_clamped(geometry(
+    const double actual = geometry(
         job, point, receiver, sample_rate, now,
-        now - distance / kAirSpeed, minimum), minimum);
+        now - distance / kAirSpeed, minimum);
     return distance - actual;
+}
+
+bool valid_endpoints(const PbrMovingDistanceJob &job, const Vec3 &point,
+                     const Vec3 &receiver, double sample_rate, double now,
+                     double low, double high, double minimum) {
+    const double lower = geometry(
+        job, point, receiver, sample_rate, now, now - low / kAirSpeed,
+        minimum);
+    const double upper = geometry(
+        job, point, receiver, sample_rate, now, now - high / kAirSpeed,
+        minimum);
+    return lower > 0.0 && upper > 0.0;
 }
 
 bool valid_bracket(const PbrMovingDistanceJob &job, const Vec3 &point,
                    const Vec3 &receiver, double sample_rate, double now,
                    double low, double high, double minimum) {
+    if (!valid_endpoints(job, point, receiver, sample_rate, now,
+                         low, high, minimum)) return false;
     const double tolerance = 1.0e-12 * std::max(1.0, high);
     const double lower = residual(job, point, receiver, sample_rate, now,
                                   low, minimum);
@@ -88,15 +109,22 @@ bool valid_bracket(const PbrMovingDistanceJob &job, const Vec3 &point,
     return lower <= tolerance && upper >= -tolerance;
 }
 
+struct Bracket {
+    double low;
+    double high;
+};
+
+Bracket bracket_limits(double current, double ratio, double travel) {
+    if (ratio >= 1.0) return {0.0, current + travel};
+    return {current / (1.0 + ratio), current / (1.0 - ratio)};
+}
+
 Root bisect(const PbrMovingDistanceJob &job, const Vec3 &point,
             const Vec3 &receiver, double sample_rate, double now,
             double current, double ratio, double travel, double minimum) {
-    double low = 0.0;
-    double high = current + travel;
-    if (ratio < 1.0) {
-        low = current / (1.0 + ratio);
-        high = current / (1.0 - ratio);
-    }
+    const Bracket bracket = bracket_limits(current, ratio, travel);
+    double low = bracket.low;
+    double high = bracket.high;
     if (!valid_bracket(job, point, receiver, sample_rate, now,
                        low, high, minimum)) {
         return {-1.0, now, true};
@@ -112,18 +140,45 @@ Root bisect(const PbrMovingDistanceJob &job, const Vec3 &point,
     return {distance, now - distance / kAirSpeed, false};
 }
 
-bool valid_result(double now, double retarded, double distance) {
-    if (distance <= 0.0 || !std::isfinite(distance)) return false;
-    const double error = std::abs(now - retarded - distance / kAirSpeed);
-    const double tolerance = kTimeTolerance
+bool positive_finite(double value) {
+    return value > 0.0 && std::isfinite(value);
+}
+
+double result_tolerance(double now) {
+    return kTimeTolerance
         + 32.0 * std::numeric_limits<double>::epsilon()
         * std::max(1.0, std::abs(now));
-    return std::isfinite(error) && error < tolerance;
+}
+
+bool valid_result(double now, double retarded, double distance) {
+    if (!positive_finite(distance)) return false;
+    const double error = std::abs(now - retarded - distance / kAirSpeed);
+    return std::isfinite(error) && error < result_tolerance(now);
+}
+
+bool valid_pose_row(const double *pose) {
+    for (int axis = 0; axis < 7; ++axis) {
+        if (!std::isfinite(pose[axis])) return false;
+    }
+    const double norm = pose[3] * pose[3] + pose[4] * pose[4]
+        + pose[5] * pose[5] + pose[6] * pose[6];
+    return std::abs(norm - 1.0) <= 1.0e-9;
+}
+
+bool valid_pose_track(const double *track, int count) {
+    for (int row = 0; row < count; ++row) {
+        if (!valid_pose_row(track + row * 7)) return false;
+    }
+    return true;
+}
+
+bool nonnegative_finite(double value) {
+    return value >= 0.0 && std::isfinite(value);
 }
 
 bool valid_input(double current, double ratio, double travel) {
-    return current > 0.0 && std::isfinite(current) && std::isfinite(ratio)
-        && ratio >= 0.0 && std::isfinite(travel) && travel >= 0.0;
+    return positive_finite(current) && nonnegative_finite(ratio)
+        && nonnegative_finite(travel);
 }
 
 Root solve(const PbrMovingDistanceJob &job, const Vec3 &point,
@@ -136,6 +191,28 @@ Root solve(const PbrMovingDistanceJob &job, const Vec3 &point,
                   current, ratio, travel, minimum);
 }
 
+bool valid_positions(const Vec3 &point, const Vec3 &receiver) {
+    return finite(point) && finite(receiver);
+}
+
+bool valid_item(const PbrMovingDistanceJob &job, size_t index, size_t sample,
+                const Vec3 &point, const Vec3 &receiver) {
+    return valid_input(job.current[index], job.ratios[sample],
+                       job.travel[sample])
+        && std::isfinite(job.times[sample])
+        && valid_positions(point, receiver);
+}
+
+bool valid_root(const PbrMovingDistanceJob &job, const Vec3 &point,
+                const Vec3 &receiver, double sample_rate, double now,
+                const Root &root) {
+    const double final_distance = geometry(
+        job, point, receiver, sample_rate, now, root.retarded,
+        job.minimum_distance);
+    return !root.pending && final_distance > 0.0
+        && valid_result(now, root.retarded, root.distance);
+}
+
 void solve_item(const PbrMovingDistanceJob &job, size_t item,
                 double sample_rate, double *distances, int32_t *flags) {
     const size_t node = item % static_cast<size_t>(job.n_nodes);
@@ -145,23 +222,15 @@ void solve_item(const PbrMovingDistanceJob &job, size_t item,
     const double *receiver_row = job.receivers + sample * 3;
     const Vec3 point{point_row[0], point_row[1], point_row[2]};
     const Vec3 receiver{receiver_row[0], receiver_row[1], receiver_row[2]};
-    const double current = job.current[index];
-    const double ratio = job.ratios[sample];
-    const double travel = job.travel[sample];
     distances[index] = std::numeric_limits<double>::quiet_NaN();
     flags[index] = 1;
-    if (!valid_input(current, ratio, travel)
-        || !std::isfinite(job.times[sample])
-        || !finite(point) || !finite(receiver)) {
-        return;
-    }
+    if (!valid_item(job, index, sample, point, receiver)) return;
     const Root root = solve(job, point, receiver, sample_rate,
-                            job.times[sample], current, ratio, travel,
+                            job.times[sample], job.current[index],
+                            job.ratios[sample], job.travel[sample],
                             job.minimum_distance);
-    if (root.pending || !valid_result(job.times[sample], root.retarded,
-                                      root.distance)) {
-        return;
-    }
+    if (!valid_root(job, point, receiver, sample_rate, job.times[sample],
+                    root)) return;
     distances[index] = root.distance;
     flags[index] = 0;
 }
@@ -170,7 +239,8 @@ void solve_item(const PbrMovingDistanceJob &job, size_t item,
 
 int execute_moving_distance(const PbrMovingDistanceJob &job, double sample_rate,
                             double *distances, int32_t *flags) {
-    if (!std::isfinite(sample_rate) || sample_rate <= 0.0) return -1;
+    if (!std::isfinite(sample_rate) || sample_rate <= 0.0
+        || !valid_pose_track(job.pose_track, job.n_poses)) return -1;
     const size_t nodes = static_cast<size_t>(job.n_nodes);
     const size_t count = nodes * static_cast<size_t>(job.n_samples);
     ParallelRuntime::instance().run_range(count, [&](size_t item) {

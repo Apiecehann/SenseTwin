@@ -78,14 +78,11 @@ def _native_inputs(problem, sample_rate=1000.0, minimum=0.0):
     local_receiver = moving._local_receiver(
         moving._sampled(receiver_at, times), transforms)
     track = base.pose
-    current = moving._positions(base.current(points, times), "current source")
-    from sensetwin.sensors.audio.pbr_engine.physics.retarded_time import (
-        _bracket_bound,
-    )
-    ratio, travel = _bracket_bound(current, sample_rate)
+    ratio, travel = base.bracket_bound
     ratios = np.full(len(times), ratio)
     travel = np.full(len(times), travel)
-    distances = moving._current_distance(current, local_receiver)
+    distances = moving._current_distance(
+        points, base.local_receiver(local_receiver))
     assert distances is not None
     distances = np.maximum(distances, minimum)
     return (track, points, local_receiver, times, distances, ratios, travel)
@@ -180,6 +177,22 @@ def test_pose_jump_near_retarded_seam_matches_cpu(native_batch):
                                rtol=3e-13, atol=3e-14)
 
 
+def test_held_track_uses_hold_bound_and_matches_cpu(native_batch):
+    hold = 1600
+    poses = np.tile([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], (2 * hold, 1))
+    poses[hold:, 0] = 0.02
+    track = pose_track(poses)
+    times = np.arange(2 * hold) / 48_000.0
+    receivers = np.tile([1.0, 0.0, 0.0], (len(times), 1))
+    sampler = lambda values: receivers.copy()
+    geometry = _TrackGeometry(track, times, receivers, 48_000.0)
+    problem = (np.zeros((1, 3)), receivers, times, sampler, geometry)
+    actual, flags = _run(native_batch, problem, sample_rate=48_000.0)
+    np.testing.assert_array_equal(flags, 0)
+    np.testing.assert_allclose(actual, _expected(problem, 48_000.0),
+                               rtol=3e-13, atol=3e-14)
+
+
 def test_minimum_distance_matches_cpu(native_batch):
     problem = _problem()
     actual, flags = _run(native_batch, problem, minimum=2.0)
@@ -224,6 +237,34 @@ def test_many_calls_execute_in_one_native_batch(native_batch):
         flags = np.ctypeslib.as_array(payload.out_flags, shape=shape)
         np.testing.assert_array_equal(flags, 0)
         np.testing.assert_allclose(actual, wanted, rtol=3e-13, atol=3e-14)
+
+
+def test_job_constructor_rejects_nonunit_quaternion():
+    arrays = list(_native_inputs(_problem()))
+    arrays[0] = arrays[0].copy()
+    arrays[0][0, 3:] *= 2.0
+    with pytest.raises(ValueError, match="pose quaternions"):
+        moving_distance_job(*arrays, sample_rate=1000.0)
+
+
+def test_native_rejects_nonunit_quaternion_without_commit(native_batch):
+    arrays = list(_native_inputs(_problem()))
+    arrays[0] = arrays[0].copy()
+    arrays[0][0, 3:] *= 2.0
+    track, points, receiver, times, current, ratios, travel = arrays
+    shape = current.shape
+    distances = np.full(shape, np.nan)
+    flags = np.full(shape, 7, dtype=np.int32)
+    job = abi.make_job(
+        abi.PbrJobKind.MOVING_DISTANCE, sample_rate=1000.0,
+        pose_track=track, n_poses=len(track), points=points,
+        n_nodes=len(points), receivers=receiver, n_samples=len(times),
+        times=times, current=current, ratios=ratios, travel=travel,
+        minimum_distance=0.0, out_distances=distances, out_flags=flags)
+    with pytest.raises(ValueError, match="rejected input"):
+        native_batch.run([job])
+    assert np.all(np.isnan(distances))
+    np.testing.assert_array_equal(flags, 7)
 
 
 def test_moving_descriptor_matches_c_abi_layout():

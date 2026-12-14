@@ -19,9 +19,14 @@ Quat quat_at(const double *row) {
 }
 
 bool same_rotation(const Quat &a, const Quat &b) {
-    const bool same = a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w;
-    const bool flipped = a.x == -b.x && a.y == -b.y && a.z == -b.z
-        && a.w == -b.w;
+    bool same = true;
+    bool flipped = true;
+    const double left[] = {a.x, a.y, a.z, a.w};
+    const double right[] = {b.x, b.y, b.z, b.w};
+    for (int axis = 0; axis < 4; ++axis) {
+        same = same && left[axis] == right[axis];
+        flipped = flipped && left[axis] == -right[axis];
+    }
     return same || flipped;
 }
 
@@ -41,23 +46,28 @@ Quat normalize(Quat q) {
     return multiply(q, 1.0 / std::sqrt(dot(q, q)));
 }
 
-Quat slerp(const Quat &start, const Quat &end, double fraction) {
-    if (same_rotation(start, end)) return start;
-    fraction = std::max(0.0, std::min(1.0, fraction));
+Quat slerp_general(const Quat &start, const Quat &end, double fraction) {
     const double sign = dot(start, end) < 0.0 ? -1.0 : 1.0;
     const Quat aligned = multiply(end, sign);
     const double cosine = std::max(-1.0, std::min(1.0, dot(start, aligned)));
     const double omega = std::acos(cosine);
     const double sine = std::sin(omega);
-    const bool linear = std::abs(sine) < 1.0e-12;
-    const Quat blended = linear
-        ? add(multiply(start, 1.0 - fraction), multiply(aligned, fraction))
-        : multiply(add(multiply(start, std::sin((1.0 - fraction) * omega)),
-                       multiply(aligned, std::sin(fraction * omega))),
-                   1.0 / sine);
+    if (std::abs(sine) < 1.0e-12) {
+        return normalize(add(
+            multiply(start, 1.0 - fraction),
+            multiply(aligned, fraction)));
+    }
+    return normalize(add(
+        multiply(start, std::sin((1.0 - fraction) * omega)),
+        multiply(aligned, std::sin(fraction * omega))));
+}
+
+Quat slerp(const Quat &start, const Quat &end, double fraction) {
+    if (same_rotation(start, end)) return start;
+    fraction = std::max(0.0, std::min(1.0, fraction));
     if (fraction <= 0.0) return start;
     if (fraction >= 1.0) return end;
-    return normalize(blended);
+    return slerp_general(start, end, fraction);
 }
 
 bool constant_pose(const double *start, const double *end) {

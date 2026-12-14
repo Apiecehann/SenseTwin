@@ -5,8 +5,10 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 import numpy as np
+from scipy.spatial.distance import cdist
 
 from ..core.constants import C_AIR
+from .radiation_budget import Budget, fp64_bytes
 
 _native_batch: ContextVar[object | None] = ContextVar(
     "pbr_moving_native_batch", default=None)
@@ -91,25 +93,59 @@ def _local_inputs(points, receivers, times, receiver_at, sample_rate,
     return points, receiver, times, base.pose, base
 
 
-def _ratio(current, sample_rate, hold=None):
-    if current.shape[1] < 2:
-        return np.zeros(current.shape[1])
-    from .retarded_time import _maximum_speed
-
-    maximum = _maximum_speed(current, sample_rate, hold)
-    return np.full(current.shape[1], maximum / C_AIR)
-
-
-def _current_distance(current, receivers):
-    offset = current - receivers[None, :, :]
-    squared = np.sum(offset * offset, axis=-1)
-    if np.any(squared <= 0.0) or not np.all(np.isfinite(squared)):
+def _current_distance(points, receivers):
+    distance = cdist(points, receivers)
+    if np.any(distance <= 0.0) or not np.all(np.isfinite(distance)):
         return None
-    return np.sqrt(squared)
+    return distance
+
+
+def _subsonic_bound(points, geometry):
+    translation, rotation = geometry.motion_speeds
+    radius = float(np.max(np.linalg.norm(points, axis=1)))
+    return (translation + rotation * radius) / C_AIR < 1.0
 
 
 def _valid_ratio(ratio):
     return bool(np.all(np.isfinite(ratio)) and np.all(ratio >= 0.0))
+
+
+def _host_budget(points, receiver, times, track):
+    shape = (len(points), len(times))
+    host = fp64_bytes(points.shape, receiver.shape, times.shape,
+                      track.shape, shape, shape) + 4 * shape[0] * shape[1]
+    Budget(host=host).checked()
+
+
+def _bracket_arrays(base, count):
+    ratio, travel = base.bracket_bound
+    ratios = np.full(count, ratio)
+    travel = np.full(count, travel)
+    return (ratios, travel) if _valid_ratio(ratios) else None
+
+
+def _distance_inputs(points, receiver, times, track, base, sample_rate,
+                     minimum_distance):
+    _host_budget(points, receiver, times, track)
+    if not _subsonic_bound(points, base):
+        return None
+    bracket = _bracket_arrays(base, len(times))
+    distance = _current_distance(points, base.local_receiver(receiver))
+    if bracket is None or distance is None:
+        return None
+    return np.maximum(distance, minimum_distance), *bracket
+
+
+def _prepare_native(points, receivers, times, receiver_at, sample_rate,
+                    track_geometry, minimum_distance):
+    local = _local_inputs(
+        points, receivers, times, receiver_at, sample_rate, track_geometry)
+    if local is None or not len(local[0]) or not len(local[2]):
+        return None
+    points, receiver, times, track, base = local
+    arrays = _distance_inputs(
+        points, receiver, times, track, base, sample_rate, minimum_distance)
+    return None if arrays is None else (track, points, receiver, times, *arrays)
 
 
 def moving_distance(points, receivers, times, receiver_at, sample_rate,
@@ -118,23 +154,12 @@ def moving_distance(points, receivers, times, receiver_at, sample_rate,
     batch = _native_batch.get()
     if batch is None:
         return None
-    local = _local_inputs(
-        points, receivers, times, receiver_at, sample_rate, track_geometry)
-    if local is None:
+    prepared = _prepare_native(
+        points, receivers, times, receiver_at, sample_rate, track_geometry,
+        minimum_distance)
+    if prepared is None:
         return None
-    points, receiver, times, track, base = local
-    current = _positions(base.current(points, times), "current source")
-    from .retarded_time import _bracket_bound
-
-    ratio, travel = _bracket_bound(current, sample_rate)
-    ratio = np.full(len(times), ratio)
-    travel = np.full(len(times), travel)
-    if not _valid_ratio(ratio):
-        return None
-    distance = _current_distance(current, receiver)
-    if distance is None:
-        return None
-    current = np.maximum(distance, minimum_distance)
+    track, points, receiver, times, current, ratio, travel = prepared
     return batch.moving_distance(
         track, points, receiver, times, current, ratio, travel,
         sample_rate=sample_rate, minimum_distance=minimum_distance)

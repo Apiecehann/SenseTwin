@@ -30,17 +30,20 @@ bool output_clear_of_inputs(const ByteRange &range,
     return true;
 }
 
-bool output_pair_is_clear(const ByteRange &range, const OutputRange &output,
-                          bool same_job) {
-    const ByteRange other = output_range(output);
-    if (!overlaps(range, other)) return true;
-    return !same_job && same_range(range, other);
+bool output_pair_is_clear(const ByteRange &range, const OutputRange &current,
+                          const OutputRange &other, bool same_job) {
+    const ByteRange other_range = output_range(other);
+    if (!overlaps(range, other_range)) return true;
+    return !same_job && same_range(range, other_range)
+        && current.element_size == other.element_size
+        && current.additive == other.additive;
 }
 
-bool output_at_is_clear(const ByteRange &range, const OutputRange &output,
-                        bool same_job, bool same_output) {
+bool output_at_is_clear(const ByteRange &range, const OutputRange &current,
+                        const OutputRange &other, bool same_job,
+                        bool same_output) {
     if (same_output) return true;
-    return output_pair_is_clear(range, output, same_job);
+    return output_pair_is_clear(range, current, other, same_job);
 }
 
 bool same_output_location(size_t job, size_t out,
@@ -49,23 +52,26 @@ bool same_output_location(size_t job, size_t out,
 }
 
 bool single_layout_outputs_are_clear(
-    const ByteRange &range, const JobLayout &layout, size_t job,
+    const ByteRange &range, const OutputRange &current,
+    const JobLayout &layout, size_t job,
     size_t current_job, size_t current_output) {
     for (size_t out = 0; out < layout.outputs.size(); ++out) {
         const bool same_output = same_output_location(
             job, out, current_job, current_output);
-        if (!output_at_is_clear(range, layout.outputs[out],
+        if (!output_at_is_clear(range, current, layout.outputs[out],
                                 job == current_job, same_output)) return false;
     }
     return true;
 }
 
 bool output_clear_of_outputs(const ByteRange &range,
+                             const OutputRange &current,
                              const std::vector<JobLayout> &layouts,
                              size_t current_job, size_t current_output) {
     for (size_t job = 0; job < layouts.size(); ++job) {
-        if (!single_layout_outputs_are_clear(range, layouts[job], job,
-                                             current_job, current_output)) {
+        if (!single_layout_outputs_are_clear(range, current, layouts[job],
+                                             job, current_job,
+                                             current_output)) {
             return false;
         }
     }
@@ -78,7 +84,7 @@ bool output_is_clear(const OutputRange &output,
     if (output.count == 0) return true;
     const ByteRange range = output_range(output);
     return output_clear_of_inputs(range, layouts)
-        && output_clear_of_outputs(range, layouts, current_job,
+        && output_clear_of_outputs(range, output, layouts, current_job,
                                    current_output);
 }
 

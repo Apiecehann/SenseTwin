@@ -9,14 +9,18 @@
 namespace pbr {
 namespace {
 
+bool same_commit_output(const CommitRange &range, const OutputRange &output) {
+    return range.element_size == output.element_size
+        && range.values.size() / range.element_size == output.count
+        && range.additive == output.additive;
+}
+
 CommitRange *find_commit(std::vector<CommitRange> &plan,
                          const OutputRange &output, bool &compatible) {
     compatible = true;
     for (CommitRange &range : plan) {
         if (range.target != output.target) continue;
-        if (range.element_size != output.element_size
-            || range.values.size() / range.element_size != output.count
-            || range.additive != output.additive) {
+        if (!same_commit_output(range, output)) {
             compatible = false;
             return nullptr;
         }

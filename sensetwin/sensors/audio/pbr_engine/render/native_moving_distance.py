@@ -6,6 +6,36 @@ import numpy as np
 from .native_batch import PbrJobKind, make_job
 
 
+def _matrix(value, width):
+    return value.ndim == 2 and value.shape[1] == width
+
+
+def _valid_shapes(track, nodes, receiver, clock, distance, ratio, bound):
+    shape = (len(nodes), len(clock))
+    return all((
+        _matrix(track, 7), len(track) > 0,
+        _matrix(nodes, 3), len(nodes) > 0,
+        receiver.shape == (len(clock), 3), clock.ndim == 1,
+        distance.shape == shape, ratio.shape == (len(clock),),
+        bound.shape == (len(clock),),
+    ))
+
+
+def _valid_pose(track):
+    if not np.all(np.isfinite(track)):
+        return False
+    norms = np.linalg.norm(track[:, 3:], axis=1)
+    return bool(np.all(np.abs(norms - 1.0) <= 1.0e-9))
+
+
+def _output_array(value, dtype, shape):
+    output = (np.empty(shape, dtype=dtype) if value is None
+              else np.ascontiguousarray(value, dtype=dtype))
+    if output.shape != shape:
+        raise ValueError("Moving-distance outputs have the wrong shape")
+    return output
+
+
 def moving_distance_job(
         pose_track, points, receivers, times, current, ratios, travel, *,
         sample_rate, minimum_distance=0.0, out_distances=None,
@@ -15,19 +45,11 @@ def moving_distance_job(
               (pose_track, points, receivers, times, current, ratios, travel)]
     track, nodes, receiver, clock, distance, ratio, bound = arrays
     shape = (len(nodes), len(clock))
-    valid = (track.ndim == 2 and track.shape[1] == 7 and len(track) > 0
-             and nodes.ndim == 2 and nodes.shape[1] == 3 and len(nodes) > 0
-             and receiver.shape == (len(clock), 3) and clock.ndim == 1
-             and distance.shape == shape and ratio.shape == (len(clock),)
-             and bound.shape == (len(clock),))
-    if not valid:
-        raise ValueError("Invalid moving-distance array shapes")
-    distances = (np.empty(shape, dtype=np.float64) if out_distances is None
-                 else np.ascontiguousarray(out_distances, dtype=np.float64))
-    flags = (np.empty(shape, dtype=np.int32) if out_flags is None
-             else np.ascontiguousarray(out_flags, dtype=np.int32))
-    if distances.shape != shape or flags.shape != shape:
-        raise ValueError("Moving-distance outputs have the wrong shape")
+    if not _valid_shapes(track, nodes, receiver, clock, distance, ratio,
+                         bound) or not _valid_pose(track):
+        raise ValueError("Invalid moving-distance arrays or pose quaternions")
+    distances = _output_array(out_distances, np.float64, shape)
+    flags = _output_array(out_flags, np.int32, shape)
     job = make_job(
         PbrJobKind.MOVING_DISTANCE, sample_rate=sample_rate,
         pose_track=track, n_poses=len(track), points=nodes, n_nodes=len(nodes),
