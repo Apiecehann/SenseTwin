@@ -13,7 +13,6 @@ from .automatic_contact_summary_evidence import (
     merge_occupancy, representative_duration, summary_occupancy,
 )
 from .newton_contact import GroupFrame
-
 @dataclass(frozen=True)
 class MappedPairSummary:
     """One control interval aggregated by canonical acoustic port pair."""

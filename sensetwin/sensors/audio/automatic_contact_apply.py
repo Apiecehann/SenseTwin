@@ -1,8 +1,6 @@
 """Apply offline automatic-contact evidence to a causal observation."""
 from __future__ import annotations
-from dataclasses import replace
-import math
-
+from dataclasses import replace; import math
 from . import automatic_contact_apply_inputs as apply_inputs
 from .automatic_contact_acoustics import (
     continuous_friction_sources, derive_independent_automatic_contact_acoustics,
