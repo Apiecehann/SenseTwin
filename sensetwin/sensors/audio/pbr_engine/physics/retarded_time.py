@@ -16,7 +16,7 @@ class RetardedTimeError(ValueError):
 
 def solve_retarded_geometry(source_at, receiver_at, times, sample_rate,
                             source_now, receiver_now, *, minimum_distance=0.0,
-                            reject_zero=False, geometry_at=None):
+                            reject_zero=False, geometry_at=None, source_hold=None):
     """Solve R=||xs(t-R/c)-xr(t)|| with endpoint-clamped tracks.
 
     ``source_at`` is evaluated only at candidate emission times. The receiver
@@ -28,7 +28,7 @@ def solve_retarded_geometry(source_at, receiver_at, times, sample_rate,
     """
     times, source_now, receiver_now = _inputs(
         times, sample_rate, source_now, receiver_now)
-    ratio = _source_speed_bound(source_now, sample_rate)
+    ratio = _source_speed_bound(source_now, sample_rate, source_hold)
     receiver = _current_receiver(receiver_at, times)
     geometry = _geometry_callback(
         source_at, receiver, times, geometry_at, minimum_distance, reject_zero)
@@ -140,20 +140,34 @@ def _converged(times, retarded, distance):
     return np.abs(times - retarded - distance / C_AIR) < _TIME_TOLERANCE_S
 
 
-def _source_speed_bound(source_now, sample_rate):
-    ratio = _maximum_speed(source_now, sample_rate) / C_AIR
+def _source_speed_bound(source_now, sample_rate, hold=None):
+    ratio = _maximum_speed(source_now, sample_rate, hold) / C_AIR
     if not np.isfinite(ratio) or ratio >= 1.0:
         raise RetardedTimeError(
             "retarded geometry needs subsonic source motion")
     return ratio
 
 
-def _maximum_speed(track, sample_rate):
+def _maximum_speed(track, sample_rate, hold=None):
     if track.shape[-2] < 2:
         return 0.0
     steps = np.diff(track, axis=-2)
     distances = np.linalg.norm(steps, axis=-1)
-    return float(np.max(distances)) * sample_rate
+    hold = _minimum_hold_steps(track) if hold is None else hold
+    return float(np.max(distances)) * sample_rate / hold
+
+
+def _minimum_hold_steps(track):
+    """Shortest constant-pose run, distinguishing ZOH from sampled motion."""
+    rows = np.reshape(track, (-1, track.shape[-2], track.shape[-1]))
+    minimum = track.shape[-2]
+    for row in rows:
+        changed = np.flatnonzero(np.any(row[1:] != row[:-1], axis=1)) + 1
+        if not len(changed):
+            continue
+        bounds = np.concatenate(([0], changed, [len(row)]))
+        minimum = min(minimum, int(np.min(np.diff(bounds))))
+    return max(minimum, 1)
 
 
 def _fallback(geometry, times, ratio, current, distance, retarded, pending):

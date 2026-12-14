@@ -1,6 +1,8 @@
 """Posed component geometry with distinct emission and receive times."""
 from __future__ import annotations
 
+from functools import cached_property
+
 import numpy as np
 
 from .posed_track import pose_at
@@ -14,6 +16,12 @@ class _TrackGeometry:
         self.times = np.asarray(times, dtype=float)
         self.world = np.asarray(world, dtype=float)
         self.sample_rate = sample_rate
+
+    @cached_property
+    def minimum_hold_steps(self):
+        from .retarded_time import _minimum_hold_steps
+
+        return _minimum_hold_steps(self.pose)
 
     def current(self, points, times):
         values = np.asarray(times, dtype=float)

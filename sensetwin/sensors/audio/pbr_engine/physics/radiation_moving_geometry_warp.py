@@ -73,11 +73,12 @@ def _prepared(points, receivers, times, receiver_at, sample_rate,
     return points, receiver, times, current, track
 
 
-def _ratio(current, sample_rate):
+def _ratio(current, sample_rate, hold=None):
     if current.shape[1] < 2:
         return np.zeros(current.shape[1])
-    steps = np.linalg.norm(np.diff(current, axis=1), axis=-1)
-    maximum = float(np.max(steps)) * sample_rate
+    from .retarded_time import _maximum_speed
+
+    maximum = _maximum_speed(current, sample_rate, hold)
     return np.full(current.shape[1], maximum / C_AIR)
 
 
@@ -120,7 +121,8 @@ def _attempt_inputs(points, receivers, times, receiver_at, sample_rate,
                          track_geometry)
     if prepared is None:
         return None
-    ratio = _ratio(prepared[3], sample_rate)
+    ratio = _ratio(prepared[3], sample_rate,
+                   track_geometry.minimum_hold_steps)
     if not _valid_ratio(ratio):
         return None
     return _attempt_payload(prepared, ratio, minimum)

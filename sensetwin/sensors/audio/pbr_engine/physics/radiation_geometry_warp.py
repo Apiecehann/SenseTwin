@@ -173,7 +173,8 @@ def cpu_tracked_distance(points, receivers, times, receiver_at, sample_rate,
     distance, _ = solve_retarded_geometry(
         source_at, receiver_at, times, sample_rate,
         source_now, receivers[None, :, :], reject_zero=True,
-        geometry_at=geometry_at)
+        geometry_at=geometry_at,
+        source_hold=track_geometry.minimum_hold_steps)
     return distance
 
 
