@@ -198,6 +198,17 @@ def test_label_probe_binds_exact_shapes_and_bodies():
     assert env._automatic_contact_runtime.cfg is bound
 
 
+def test_label_probe_preserves_graph_drift_policy():
+    env = _env(); contacts = env.cfg.sensors.automatic_contacts
+    contacts.graph_rotation_drift_deg = 30.0
+    contacts.graph_normal_drift_deg = 45.0
+    contacts.graph_position_drift_m = 0.004
+    bound = AcceptanceAudioObserver(env).contacts
+    assert bound.graph_rotation_drift_deg == pytest.approx(30.0)
+    assert bound.graph_normal_drift_deg == pytest.approx(45.0)
+    assert bound.graph_position_drift_m == pytest.approx(0.004)
+
+
 def test_ready_model_proxy_pose_preserves_finger_contact_mapping():
     observer = AcceptanceAudioObserver(_env())
     objects = {item.id: item for item in observer.objects()}

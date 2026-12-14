@@ -166,21 +166,11 @@ def _probe_mappings(shapes, bodies, shape_body):
         body_members[body] = member
     return shape_members, body_members
 
-def _contact_policy(cfg):
-    names = (
-        "establish_force_n", "release_force_n", "establish_speed_m_s",
-        "min_duration_s", "release_duration_s", "capture_radius_m",
-        "preload_window_s", "impact_closing_speed_m_s",
-        "impact_normal_impulse_ns", "macro_separation_s",
-        "friction_slip_epsilon_m_s", "world_frame", "summary_capacity")
-    return {name: getattr(cfg, name) for name in names}
-
 def _replace_contact_cfg(env, bound):
     env.cfg.sensors.automatic_contacts = bound
     runtime = getattr(env, "_automatic_contact_runtime", None)
     if runtime is not None:
         runtime.cfg = bound
-
 def bind_automatic_contact_labels(env):
     """Replace provisional maps with exact labels read from the built model."""
     recorder = getattr(env, "_automatic_contact_recorder", None)
@@ -198,8 +188,7 @@ def bind_automatic_contact_labels(env):
         external_shapes=(), ignored_shapes=(), external_radii_m={},
         body_to_member=_body_transforms(),
     )
-    bound = AutomaticContactCfg(
-        **values, **_contact_policy(env.cfg.sensors.automatic_contacts))
+    bound = replace(env.cfg.sensors.automatic_contacts, **values)
     _replace_contact_cfg(env, bound)
     return bound
 
