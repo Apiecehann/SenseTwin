@@ -138,6 +138,7 @@ bool LayoutBuilder::event_input(const double *events, int32_t n_events) {
 }
 
 bool LayoutBuilder::input_range(const void *pointer, size_t bytes) {
+    if (bytes == 0) return true;
     const uintptr_t begin = reinterpret_cast<uintptr_t>(pointer);
     if (bytes > std::numeric_limits<uintptr_t>::max() - begin) return false;
     layout.inputs.push_back({begin, begin + bytes});
