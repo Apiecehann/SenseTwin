@@ -167,6 +167,46 @@ def test_supersonic_source_fails_but_supersonic_receiver_does_not():
         distance, 1.0 + 1.1 * C_AIR * np.arange(8) / sample_rate)
 
 
+def test_held_track_speed_uses_hold_interval():
+    hold = 1600
+    source = np.zeros((3 * hold, 3))
+    source[:, 0] = np.repeat([0.0, 0.02, 0.04], hold)
+    receiver = np.tile([1.0, 0.0, 0.0], (len(source), 1))
+
+    distance, retarded = _solve(source, receiver)
+
+    assert np.isfinite(distance).all()
+    assert np.isfinite(retarded).all()
+
+
+def test_zoh_correction_keeps_continuous_interpolation_bracket(monkeypatch):
+    monkeypatch.setattr(retarded_time, "_FIXED_POINT_LIMIT", 0)
+    sample_rate = 48_000.0
+    hold = 960
+    source = np.zeros((2 * hold + 1, 3))
+    source[-1, 0] = 0.005
+    receiver = np.tile([2.0, 0.0, 0.0], (len(source), 1))
+
+    distance, retarded = _solve(source, receiver, sample_rate)
+
+    expected = _oracle(source, receiver, np.arange(len(source)) / sample_rate,
+                       sample_rate, 240.0)
+    np.testing.assert_allclose(distance, expected, rtol=3.0e-13, atol=1.0e-14)
+    np.testing.assert_allclose(
+        retarded, np.arange(len(source)) / sample_rate - expected / C_AIR,
+        rtol=0.0, atol=3.0e-15)
+
+
+def test_held_track_still_rejects_supersonic_physical_motion():
+    hold = 1600
+    source = np.zeros((3 * hold, 3))
+    source[:, 0] = np.repeat([0.0, 12.0, 24.0], hold)
+    receiver = np.tile([1.0, 0.0, 0.0], (len(source), 1))
+
+    with pytest.raises(RetardedTimeError, match="subsonic"):
+        _solve(source, receiver)
+
+
 def test_forced_bisection_handles_fast_source(monkeypatch):
     monkeypatch.setattr(retarded_time, "_FIXED_POINT_LIMIT", 0)
     sample_rate = 48_000.0

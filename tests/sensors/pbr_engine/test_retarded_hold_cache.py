@@ -35,6 +35,17 @@ def test_minimum_hold_is_cached_on_geometry(monkeypatch):
     assert calls == [(8, 7)]
 
 
+def test_held_pose_rotation_is_not_mistaken_for_zoh():
+    poses = np.zeros((8, 7))
+    poses[:, 6] = 1.0
+    poses[4:, 3] = np.sin(0.1)
+    poses[4:, 6] = np.cos(0.1)
+    geometry = _TrackGeometry(
+        pose_track(poses), np.arange(8) / 48_000.0,
+        np.tile([1.0, 0.0, 0.0], (8, 1)), 48_000.0)
+    assert geometry.minimum_hold_steps == 1
+
+
 def test_maximum_speed_uses_supplied_hold_without_rescan(monkeypatch):
     def forbidden(_track):
         raise AssertionError("cached hold must not rescan the track")

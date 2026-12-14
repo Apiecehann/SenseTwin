@@ -14,9 +14,10 @@ class RetardedTimeError(ValueError):
     """The source/receiver tracks have no resolved retarded geometry."""
 
 
-def solve_retarded_geometry(source_at, receiver_at, times, sample_rate,
-                            source_now, receiver_now, *, minimum_distance=0.0,
-                            reject_zero=False, geometry_at=None, source_hold=None):
+def solve_retarded_geometry(
+        source_at, receiver_at, times, sample_rate, source_now, receiver_now, *,
+        minimum_distance=0.0, reject_zero=False, geometry_at=None,
+        source_hold=None):
     """Solve R=||xs(t-R/c)-xr(t)|| with endpoint-clamped tracks.
 
     ``source_at`` is evaluated only at candidate emission times. The receiver
@@ -29,6 +30,7 @@ def solve_retarded_geometry(source_at, receiver_at, times, sample_rate,
     times, source_now, receiver_now = _inputs(
         times, sample_rate, source_now, receiver_now)
     ratio = _source_speed_bound(source_now, sample_rate, source_hold)
+    bracket_ratio, travel = _bracket_bound(source_now, sample_rate)
     receiver = _current_receiver(receiver_at, times)
     geometry = _geometry_callback(
         source_at, receiver, times, geometry_at, minimum_distance, reject_zero)
@@ -39,7 +41,8 @@ def solve_retarded_geometry(source_at, receiver_at, times, sample_rate,
     pending = ~_converged(times, retarded, distance)
     if np.any(pending):
         distance, retarded = _fallback(
-            geometry, times, ratio, current, distance, retarded, pending)
+            geometry, times, bracket_ratio, travel, current, distance,
+            retarded, pending)
         _check_residual(geometry, times, retarded)
     return distance, retarded
 
@@ -158,21 +161,45 @@ def _maximum_speed(track, sample_rate, hold=None):
 
 
 def _minimum_hold_steps(track):
-    """Shortest constant-pose run, distinguishing ZOH from sampled motion."""
+    """Shortest ZOH run, excluding interpolated translation and rotation."""
     rows = np.reshape(track, (-1, track.shape[-2], track.shape[-1]))
     minimum = track.shape[-2]
     for row in rows:
-        changed = np.flatnonzero(np.any(row[1:] != row[:-1], axis=1)) + 1
-        if not len(changed):
-            continue
-        bounds = np.concatenate(([0], changed, [len(row)]))
-        minimum = min(minimum, int(np.min(np.diff(bounds))))
+        minimum = min(minimum, _row_hold_steps(row))
     return max(minimum, 1)
 
 
-def _fallback(geometry, times, ratio, current, distance, retarded, pending):
-    low = current / (1.0 + ratio)
-    high = current / (1.0 - ratio)
+def _row_hold_steps(row):
+    changed = np.flatnonzero(np.any(row[1:] != row[:-1], axis=1)) + 1
+    if not len(changed):
+        return len(row)
+    if _continuous_pose_change(row, changed):
+        return 1
+    bounds = np.concatenate(([0], changed, [len(row)]))
+    return int(np.min(np.diff(bounds)))
+
+
+def _continuous_pose_change(row, changed):
+    """Consecutive motion or quaternion interpolation is not ZOH."""
+    if np.any(np.diff(changed) == 1):
+        return True
+    return row.shape[-1] == 7 and bool(np.any(row[1:, 3:] != row[:-1, 3:]))
+
+
+def _bracket_bound(source_now, sample_rate):
+    """Bound continuous paths independently of the physical ZOH correction."""
+    if source_now.shape[-2] < 2:
+        return 0.0, 0.0
+    steps = np.linalg.norm(np.diff(source_now, axis=-2), axis=-1)
+    # A sampled quaternion chord can be shorter than its arc by at most pi/2.
+    ratio = 2.0 * float(np.max(steps)) * sample_rate / C_AIR
+    travel = 2.0 * float(np.max(np.sum(steps, axis=-1)))
+    return ratio, travel
+
+
+def _fallback(geometry, times, ratio, travel, current, distance, retarded,
+              pending):
+    low, high = _bracket_limits(ratio, travel, current)
     low, high = _bracket(geometry, times, low, high, pending)
     for _ in range(_BISECTION_LIMIT):
         middle = 0.5 * (low + high)
@@ -182,6 +209,12 @@ def _fallback(geometry, times, ratio, current, distance, retarded, pending):
     distance = np.where(pending, 0.5 * (low + high), distance)
     retarded = np.where(pending, times - distance / C_AIR, retarded)
     return distance, retarded
+
+
+def _bracket_limits(ratio, travel, current):
+    if ratio < 1.0:
+        return current / (1.0 + ratio), current / (1.0 - ratio)
+    return np.zeros_like(current), current + travel
 
 
 def _bracket(geometry, times, low, high, pending):
