@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import math
 from types import SimpleNamespace
 
 import pytest
 
+from sensetwin.sensors.audio import automatic_contact_mapping as mapping
 from sensetwin.sensors.audio.automatic_contact_mapping import (
-    ContactIdentityRegistry, authored_ports, capture_evidence,
+    ContactIdentityRegistry, Port, authored_ports, capture_evidence,
 )
 from sensetwin.sensors.audio.automatic_contact_model import FrameTransform
 from sensetwin.sensors.audio.automatic_contact_timeline import (
@@ -64,6 +66,99 @@ def test_ambiguous_port_mapping_is_an_error():
         derive_automatic_contact_timeline(
             objects((port,)), [batch(0, (contact(),))], registry(),
             (), policy())
+
+
+def _grid_ports():
+    return tuple(
+        Port(f"{member}{index}", member, (x, 0, 0), (0, 0, -1), 0.01,
+             (x, 0, 0), (0, 0, -1))
+        for member in ("A", "B") for index, x in enumerate((0, 0.02)))
+
+
+@pytest.mark.parametrize("external", (False, True))
+def test_normal_drift_within_policy_is_accepted(external):
+    angle = math.radians(8)
+    normal = (math.sin(angle), 0, math.cos(angle))
+    sample = support(normal=normal) if external else contact(normal=normal)
+    evidence = capture_evidence(
+        batch(0, (sample,)), registry(external=external),
+        authored_ports(objects(), policy()),
+        policy(graph_normal_drift_deg=9))
+    assert len(evidence.contacts) == 1
+
+
+@pytest.mark.parametrize("external", (False, True))
+def test_nearest_compatible_port_is_selected(external):
+    sample = support(midpoint=(0.008, 0, 0)) if external else contact(
+        midpoint=(0.008, 0, 0))
+    evidence = capture_evidence(
+        batch(0, (sample,)), registry(external=external), _grid_ports(),
+        policy(capture_radius_m=0.021))
+    assert evidence.contacts[0].port_a.name == "A0"
+    assert evidence.contacts[0].key[2] == ("" if external else "B0")
+
+
+@pytest.mark.parametrize("external,count,description", (
+    (False, 4, "support-port pairs"), (True, 2, "acoustic ports")))
+def test_equal_summed_distance_ties_are_rejected(external, count, description):
+    sample = support(midpoint=(0.01, 0, 0)) if external else contact(
+        midpoint=(0.01, 0, 0))
+    with pytest.raises(
+            ValueError, match=f"{count} {description}.*equal summed distance"):
+        capture_evidence(
+            batch(0, (sample,)), registry(external=external), _grid_ports(),
+            policy(capture_radius_m=0.021))
+
+
+@pytest.mark.parametrize("external,per_contact", ((False, 4), (True, 2)))
+def test_matching_scores_each_port_once_and_cosines_once_per_capture(
+        monkeypatch, external, per_contact):
+    distances, cosines = [], []
+    distance, cosine = mapping.math.dist, mapping.math.cos
+
+    def counted_distance(first, second):
+        distances.append((first, second))
+        return distance(first, second)
+
+    def counted_cosine(value):
+        cosines.append(value)
+        return cosine(value)
+
+    monkeypatch.setattr(mapping.math, "dist", counted_distance)
+    monkeypatch.setattr(mapping.math, "cos", counted_cosine)
+    sample = support(midpoint=(0.008, 0, 0)) if external else contact(
+        midpoint=(0.008, 0, 0))
+    capture_evidence(
+        batch(0, (sample, sample)), registry(external=external), _grid_ports(),
+        policy(capture_radius_m=0.021))
+    assert len(distances) == 2 * per_contact
+    assert len(cosines) == 1
+
+
+def test_member_port_index_preserves_authored_order():
+    ports = tuple(SimpleNamespace(member_id=member)
+                  for member in ("B", "A", "B"))
+    indexed = mapping._index_ports(ports)
+    assert indexed == {"B": (ports[0], ports[2]), "A": (ports[1],)}
+
+
+@pytest.mark.parametrize("external,count,description", (
+    (False, 2, "support-port pairs"), (True, 2, "acoustic ports")))
+def test_tie_count_only_includes_nearest_compatible_matches(
+        external, count, description):
+    positions = {"A": (0, 0.004, 1), "B": (0, 1)}
+    ports = tuple(
+        Port(f"{member}{index}", member, (x, 0, 0), (0, 0, -1), 0.01,
+             (x, 0, 0), (0, 0, -1))
+        for member, values in positions.items()
+        for index, x in enumerate(values))
+    sample = support(midpoint=(0.002, 0, 0)) if external else contact(
+        midpoint=(0.002, 0, 0))
+    with pytest.raises(
+            ValueError, match=f"{count} {description}.*equal summed distance"):
+        capture_evidence(
+            batch(0, (sample,)), registry(external=external), ports,
+            policy(capture_radius_m=0.01))
 
 
 def test_line_and_ring_automatic_mapping_is_explicitly_unsupported():

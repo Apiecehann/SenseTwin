@@ -5,6 +5,11 @@ import math
 from .automatic_contact_geometry import (
     Port, add, cross, dot, member_frame, rotate, scale, unit,
 )
+from .automatic_contact_matching import (
+    _compatible_distance, _compatible_ports, _index_ports, _match_count,
+    _match_limits, _matches, _nearest_match, _nearest_scored, _scored_matches,
+    _second_candidates, _select_match,
+)
 from .automatic_contact_model import Point
 from .automatic_contact_motion import contact_speeds, member_velocities
 from .automatic_contact_ports import authored_ports, pose_source
@@ -82,12 +87,15 @@ def _participants(sample, registry):
     return tuple(set((first, second)) & registry.body_to_member.keys())
 def _map_samples(batch, registry, ports, frame, policy):
     found = {}
+    ports_by_member = _index_ports(ports)
+    limits = _match_limits(policy)
     for sample in batch.contacts:
-        evidence = _sample_evidence(sample, registry, ports, frame, policy)
+        evidence = _sample_evidence(
+            sample, registry, ports_by_member, limits, frame, policy)
         if evidence is not None:
             _accumulate(found, evidence)
     return found
-def _sample_evidence(sample, registry, ports, frame, policy):
+def _sample_evidence(sample, registry, ports, limits, frame, policy):
     first = registry.shape_members.get(sample.shape0)
     second = registry.shape_members.get(sample.shape1)
     if _skip_contact(sample, registry, first, second):
@@ -96,7 +104,7 @@ def _sample_evidence(sample, registry, ports, frame, policy):
     normal = unit(frame.vector(sample.normal_a_to_b))
     force0 = frame.vector(sample.force_on_body0_world_n)
     return _member_contact(sample, first, second, midpoint, normal, force0,
-                           registry, ports, frame, policy)
+                           registry, ports, limits, frame, policy)
 def _skip_contact(sample, registry, first, second):
     if _zero_force(sample):
         return True
@@ -119,31 +127,28 @@ def _unresolved_endpoint(sample, registry, first, second):
     if first is None and sample.shape0 not in external: return True
     return second is None and sample.shape1 not in external
 def _member_contact(sample, first, second, midpoint, normal, force0,
-                    registry, ports, frame, policy):
+                    registry, ports, limits, frame, policy):
     if first in registry.body_to_member and second in registry.body_to_member:
         return _hold(sample, first, second, midpoint, normal, force0,
-                     registry, ports, frame, policy)
+                     registry, ports, limits, frame, policy)
     member = first if first in registry.body_to_member else second
     return _support(sample, member, midpoint, normal, force0,
-                    registry, ports, policy)
+                    registry, ports, limits, policy)
 def _hold(sample, first, second, midpoint, normal, force0, registry, ports,
-          frame, policy):
-    firsts = tuple(port for port in ports if port.member_id == first)
-    seconds = tuple(port for port in ports if port.member_id == second)
-    matches = _matches(firsts, seconds, midpoint, normal, policy)
-    if len(matches) != 1:
-        raise ValueError(f"contact maps to {len(matches)} support-port pairs")
-    a, b = sorted(matches[0], key=lambda port: port.name)
+          limits, frame, policy):
+    pair = _nearest_match(
+        ports.get(first, ()), ports.get(second, ()), midpoint, normal,
+        limits, "support-port pairs")
+    a, b = sorted(pair, key=lambda port: port.name)
     factor = -1.0 if registry.body_members.get(
         sample.body0) != b.member_id else 1.0
     return _oriented(sample, a, b, None, midpoint, normal, force0, frame,
                      factor, _series_radius(a.radius, b.radius))
-def _support(sample, member, midpoint, normal, force, registry, ports, policy):
-    members = tuple(port for port in ports if port.member_id == member)
-    matches = _matches(members, (), midpoint, normal, policy)
-    if len(matches) != 1:
-        raise ValueError(f"support maps to {len(matches)} acoustic ports")
-    port = matches[0][0]
+def _support(sample, member, midpoint, normal, force, registry, ports, limits,
+             policy):
+    port = _nearest_match(
+        ports.get(member, ()), (), midpoint, normal, limits, "acoustic ports",
+        owner="support")[0]
     factor = _endpoint_factor(sample, registry, member)
     shape = _external_shape(sample, registry)
     radius = _series_radius(port.radius, registry.external_radii_m[shape])
@@ -197,16 +202,6 @@ def _direction(force, normal):
     if dot(force, direction) < -tolerance:
         raise ValueError("force is not compressive on the acoustic member")
     return direction
-def _matches(firsts, seconds, midpoint, normal, policy):
-    tolerance = _TOLERANCE
-    found = tuple(
-        (a, b) for a in firsts for b in (seconds or (None,))
-        if math.dist(a.position, midpoint) <= policy.capture_radius_m
-        and (b is None or math.dist(b.position, midpoint)
-             <= policy.capture_radius_m)
-        and abs(dot(a.normal, normal)) >= 1 - tolerance
-        and (b is None or abs(dot(b.normal, normal)) >= 1 - tolerance))
-    return found
 def _accumulate(found, evidence):
     previous = found.get(evidence.key)
     if previous is None:
