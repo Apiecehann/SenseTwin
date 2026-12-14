@@ -110,11 +110,17 @@ def _valid_ratio(ratio):
     return bool(np.all(np.isfinite(ratio)) and np.all(ratio >= 0.0))
 
 
-def _host_budget(points, receiver, times, track):
-    shape = (len(points), len(times))
-    host = fp64_bytes(points.shape, receiver.shape, times.shape,
-                      track.shape, shape, shape) + 4 * shape[0] * shape[1]
+def _plan_budget(receiver, times, track):
+    host = fp64_bytes(receiver.shape, times.shape, track.shape)
+    host += fp64_bytes(receiver.shape, times.shape, times.shape)
     Budget(host=host).checked()
+    return host
+
+
+def _block_budget(points, times):
+    shape = (len(points), len(times))
+    host = fp64_bytes(points.shape, shape, shape)
+    return host + 4 * shape[0] * shape[1]
 
 
 def _bracket_arrays(base, count):
@@ -124,45 +130,98 @@ def _bracket_arrays(base, count):
     return (ratios, travel) if _valid_ratio(ratios) else None
 
 
-def _distance_inputs(points, receiver, times, track, base, sample_rate,
-                     minimum_distance):
-    _host_budget(points, receiver, times, track)
-    if not _subsonic_bound(points, base):
-        return None
-    bracket = _bracket_arrays(base, len(times))
-    distance = _current_distance(points, base.local_receiver(receiver))
-    if bracket is None or distance is None:
-        return None
-    return np.maximum(distance, minimum_distance), *bracket
+class PreparedMovingDistance:
+    """Reuse receiver, bracket and pose work across surface node blocks."""
+
+    def __init__(self, batch, track, receiver, current_receiver, times,
+                 base, sample_rate, minimum_distance, ratios, travel,
+                 plan_bytes):
+        self.batch = batch
+        self.track = track
+        self.receiver = receiver
+        self.current_receiver = current_receiver
+        self.times = times
+        self.base = base
+        self.sample_rate = sample_rate
+        self.minimum_distance = minimum_distance
+        self.ratios = ratios
+        self.travel = travel
+        self.plan_bytes = plan_bytes
+
+    def distance(self, points):
+        points = _positions(points, "points")
+        host = self.plan_bytes + _block_budget(points, self.times)
+        Budget(host=host).checked()
+        distance = _current_distance(points, self.current_receiver)
+        if distance is None:
+            return None
+        current = np.maximum(distance, self.minimum_distance)
+        return self.batch.moving_distance(
+            self.track, points, self.receiver, self.times, current,
+            self.ratios, self.travel, sample_rate=self.sample_rate,
+            minimum_distance=self.minimum_distance)
+
+    def fallback(self, points):
+        from .posed_geometry import _TrackGeometry
+        from .radiation_geometry_warp import cpu_tracked_distance
+
+        reference = _TrackGeometry(
+            self.base.pose, self.times, self.receiver, self.sample_rate)
+        return cpu_tracked_distance(
+            points, self.receiver, self.times, lambda _values: self.receiver,
+            self.sample_rate, reference)
 
 
-def _prepare_native(points, receivers, times, receiver_at, sample_rate,
-                    track_geometry, minimum_distance):
+def _prepare_local(points, receivers, times, receiver_at, sample_rate,
+                   track_geometry):
     local = _local_inputs(
         points, receivers, times, receiver_at, sample_rate, track_geometry)
     if local is None or not len(local[0]) or not len(local[2]):
         return None
-    points, receiver, times, track, base = local
-    arrays = _distance_inputs(
-        points, receiver, times, track, base, sample_rate, minimum_distance)
-    return None if arrays is None else (track, points, receiver, times, *arrays)
+    plan_bytes = _plan_budget(local[1], local[2], local[3])
+    return local, plan_bytes
+
+
+def _plan_arrays(points, base, times):
+    if not _subsonic_bound(points, base):
+        return None
+    return _bracket_arrays(base, len(times))
+
+
+def _build_plan(batch, local, plan_bytes, sample_rate, minimum_distance):
+    _points, receiver, times, track, base = local
+    bracket = _plan_arrays(_points, base, times)
+    if bracket is None:
+        return None
+    ratios, travel = bracket
+    return PreparedMovingDistance(
+        batch, track, receiver, base.local_receiver(receiver), times, base,
+        sample_rate, minimum_distance, ratios, travel, plan_bytes)
+
+
+def prepare_moving_distance(points, receivers, times, receiver_at,
+                            sample_rate, track_geometry, *,
+                            minimum_distance=0.0):
+    """Prepare shared native inputs once for one moving surface projection."""
+    batch = _native_batch.get()
+    if batch is None:
+        return None
+    prepared = _prepare_local(
+        points, receivers, times, receiver_at, sample_rate, track_geometry)
+    if prepared is None:
+        return None
+    local, plan_bytes = prepared
+    return _build_plan(
+        batch, local, plan_bytes, sample_rate, minimum_distance)
 
 
 def moving_distance(points, receivers, times, receiver_at, sample_rate,
                     track_geometry, *, minimum_distance=0.0):
     """Return native distances, or None when the native job is unavailable."""
-    batch = _native_batch.get()
-    if batch is None:
-        return None
-    prepared = _prepare_native(
+    plan = prepare_moving_distance(
         points, receivers, times, receiver_at, sample_rate, track_geometry,
-        minimum_distance)
-    if prepared is None:
-        return None
-    track, points, receiver, times, current, ratio, travel = prepared
-    return batch.moving_distance(
-        track, points, receiver, times, current, ratio, travel,
-        sample_rate=sample_rate, minimum_distance=minimum_distance)
+        minimum_distance=minimum_distance)
+    return None if plan is None else plan.distance(points)
 
 
 def dispatch_moving_distance(points, receivers, times, receiver_at, sample_rate,

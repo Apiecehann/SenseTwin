@@ -48,6 +48,9 @@ def test_moving_host_budget_does_not_materialize(monkeypatch):
     monkeypatch.setattr(
         moving, "_current_distance", lambda *_args: pytest.fail(
             "budget failure materialized local geometry"))
+    monkeypatch.setattr(
+        moving, "_bracket_arrays", lambda *_args: pytest.fail(
+            "budget failure allocated bracket arrays"))
     with moving.native_batch_scope(object()):
         with pytest.raises(RuntimeError, match="host geometry budget"):
             moving.moving_distance(

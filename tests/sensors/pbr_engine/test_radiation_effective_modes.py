@@ -6,6 +6,7 @@ import pytest
 
 from sensetwin.sensors.audio.pbr_engine.physics import (
     assembly_radiation_source as assembly, posed_radiation, radiation_track,
+    radiation_track_blocks,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph.boundary_aperture import (
     BoundaryAperture,
@@ -92,8 +93,8 @@ def test_effective_mode_frequency_blocking_matches_full(monkeypatch):
     expected = np.einsum(
         "fsc,cf->fs", _full_track(
             aperture, receivers, _fixed(_RECEIVER), 1000.), block)
-    monkeypatch.setattr(radiation_track, "_MAX_KERNEL_ELEMENTS", 8)
-    monkeypatch.setattr(radiation_track, "_MAX_NODE_BLOCK", 2)
+    monkeypatch.setattr(radiation_track_blocks, "_MAX_KERNEL_ELEMENTS", 8)
+    monkeypatch.setattr(radiation_track_blocks, "_MAX_NODE_BLOCK", 2)
     actual = project_aperture_track(
         aperture, _FREQUENCIES, receivers, _fixed(_RECEIVER), 1000.,
         effective_modes=block.T)

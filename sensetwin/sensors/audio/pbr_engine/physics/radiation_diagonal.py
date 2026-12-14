@@ -8,9 +8,9 @@ import numpy as np
 
 from .radiation_kernel import ABSOLUTE_PHASE, propagation_kernel
 from .radiation_warp import defer_scale, flush_nodes, node_batch
+from .radiation_track_blocks import _MAX_KERNEL_ELEMENTS, _block_sizes
 from .radiation_track import (
-    _MAX_KERNEL_ELEMENTS, _block_sizes, _frequencies, _require_live,
-    _retarded_distance, _surfaces,
+    _frequencies, _require_live, _retarded_distance, _surfaces,
     _track_positions, _track_sampler, project_aperture_track,
 )
 @dataclass(frozen=True)

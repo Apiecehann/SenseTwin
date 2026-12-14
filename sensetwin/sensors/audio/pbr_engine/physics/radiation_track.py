@@ -4,16 +4,14 @@ from __future__ import annotations
 import numpy as np
 
 from .radiation import PresetAperture
-from .radiation_kernel import ABSOLUTE_PHASE, propagation_kernel
+from .radiation_track_blocks import (
+    _accumulate_nodes, _block_sizes, _projected_modes)
 from .radiation_warp import defer_scale, flush_nodes, node_batch
 from .radiation_surfaces import (  # noqa: F401  (re-exported for callers)
     _Surface, _circular_modes, _circular_surface, _plate_modes,
     _plate_surface, _surface, _surface_modes, _surfaces, _wall_surface,
     _wall_surfaces,
 )
-
-_MAX_KERNEL_ELEMENTS = 1_000_000
-_MAX_NODE_BLOCK = 256
 
 def _frequencies(values) -> np.ndarray:
     out = np.asarray(values, dtype=float)
@@ -40,57 +38,43 @@ def _retarded_distance(points, receivers, times, receiver_at, sample_rate,
         points, receivers, times, receiver_at, sample_rate)
 
 
-def _block_sizes(node_count, sample_count, frequency_count):
-    nodes = min(node_count, _MAX_NODE_BLOCK,
-                max(1, _MAX_KERNEL_ELEMENTS // sample_count))
-    frequencies = max(1, _MAX_KERNEL_ELEMENTS // (nodes * sample_count))
-    return nodes, min(frequency_count, frequencies)
-
-
-def _node_rows(modes, out, first, last):
-    if out.ndim == 2:
-        return modes[first:last], "fn,fnt->ft"
-    return modes, "rn,fnt->ftr"
-
-
-def _accumulate_nodes(surface, frequencies, part, out):
-    """Contract propagated kernels with full or effective surface rows."""
-    from .radiation_warp import dispatch_nodes
-
-    if dispatch_nodes(part.T, frequencies, surface.weights,
-                      surface.modes, out):
-        return
-    frequency_block = max(1, _MAX_KERNEL_ELEMENTS // part.size)
-    for first_hz in range(0, len(frequencies), frequency_block):
-        last_hz = first_hz + frequency_block
-        kernel = propagation_kernel(
-            part[None], frequencies[first_hz:last_hz, None, None],
-            ABSOLUTE_PHASE)
-        modes, equation = _node_rows(
-            surface.modes, out, first_hz, last_hz)
-        out[first_hz:last_hz] += np.einsum(
-            equation, modes, kernel * surface.weights[None, :, None])
-
-def _projected_modes(surface, effective_modes):
-    """Form frequency-by-node rows before the propagation contraction."""
-    return (surface.modes if effective_modes is None
-            else effective_modes @ surface.modes)
-
 def _accumulate(surface, frequencies, receivers, times, receiver_at,
                 sample_rate, out, track_geometry=None, effective_modes=None):
     node_count = len(surface.points)
     nodes, _ = _block_sizes(node_count, len(times), len(frequencies))
+    plan = _moving_plan(
+        surface.points, receivers, times, receiver_at, sample_rate,
+        track_geometry)
     for first_node in range(0, node_count, nodes):
         last_node = first_node + nodes
-        part = _retarded_distance(
-            surface.points[first_node:last_node], receivers, times,
-            receiver_at, sample_rate, track_geometry)
+        points = surface.points[first_node:last_node]
+        part = _block_distance(
+            plan, points, receivers, times, receiver_at, sample_rate,
+            track_geometry)
         modes = _projected_modes(surface, effective_modes)
         modes = modes[:, first_node:last_node]
         weight = surface.weights[first_node:last_node]
-        local = _Surface(surface.points[first_node:last_node], weight,
-                         modes, surface.prefactor)
+        local = _Surface(points, weight, modes, surface.prefactor)
         _accumulate_nodes(local, frequencies, part, out)
+
+
+def _moving_plan(points, receivers, times, receiver_at, sample_rate,
+                 track_geometry):
+    if track_geometry is None:
+        return None
+    from .radiation_moving_geometry_warp import prepare_moving_distance
+
+    return prepare_moving_distance(
+        points, receivers, times, receiver_at, sample_rate, track_geometry)
+
+
+def _block_distance(plan, points, receivers, times, receiver_at, sample_rate,
+                    track_geometry):
+    if plan is None:
+        return _retarded_distance(
+            points, receivers, times, receiver_at, sample_rate, track_geometry)
+    distance = plan.distance(points)
+    return plan.fallback(points) if distance is None else distance
 
 def _surface_times(sample_count, sample_rate, track_geometry):
     return (track_geometry.times if track_geometry is not None

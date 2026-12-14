@@ -13,7 +13,9 @@ from sensetwin.sensors.audio.pbr_engine.core.constants import (
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
 )
-from sensetwin.sensors.audio.pbr_engine.physics import radiation_track
+from sensetwin.sensors.audio.pbr_engine.physics import (
+    radiation_track, radiation_track_blocks,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.bodies import BodyGeometrySpec
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     boundary_aperture as _boundary,
@@ -193,8 +195,8 @@ def test_track_chunking_preserves_the_direct_result(monkeypatch):
         seen.append(times.size)
         return _fixed(receivers[0])(times)
 
-    monkeypatch.setattr(radiation_track, "_MAX_KERNEL_ELEMENTS", 8)
-    monkeypatch.setattr(radiation_track, "_MAX_NODE_BLOCK", 2)
+    monkeypatch.setattr(radiation_track_blocks, "_MAX_KERNEL_ELEMENTS", 8)
+    monkeypatch.setattr(radiation_track_blocks, "_MAX_NODE_BLOCK", 2)
     actual = project_aperture_track(
         aperture, [200.0, 500.0], receivers, sampled, 1000.0)
     np.testing.assert_allclose(actual, expected, rtol=2.0e-14, atol=1.0e-14)
