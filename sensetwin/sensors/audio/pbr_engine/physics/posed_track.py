@@ -165,6 +165,8 @@ def pose_tracks(poses, count):
 
 def trusted_pose_tracks(poses, count):
     """Normalize already validated tracks without copying or revalidation."""
+    if not isinstance(poses, np.ndarray):
+        return component_pose_tracks(poses, count, trusted=True)
     values = pose_array(poses)
     if values is None:
         return component_pose_tracks(poses, count, trusted=True)
