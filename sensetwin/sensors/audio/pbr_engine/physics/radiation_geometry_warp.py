@@ -143,7 +143,8 @@ def static_distance(points, receivers, times, receiver_at, sample_rate, *,
     return distance
 
 
-def cpu_static_distance(points, receivers, times, receiver_at, sample_rate):
+def cpu_static_distance(points, receivers, times, receiver_at, sample_rate, *,
+                        minimum_distance=0.0):
     """Authoritative static-source fallback with unchanged solver semantics."""
     from .retarded_time import solve_retarded_geometry
 
@@ -152,13 +153,14 @@ def cpu_static_distance(points, receivers, times, receiver_at, sample_rate):
 
     distance, _ = solve_retarded_geometry(
         source_at, receiver_at, times, sample_rate,
-        points[:, None, :], receivers[None, :, :], reject_zero=True,
+        points[:, None, :], receivers[None, :, :],
+        minimum_distance=minimum_distance, reject_zero=True,
         geometry_at=None)
     return distance
 
 
 def cpu_tracked_distance(points, receivers, times, receiver_at, sample_rate,
-                         track_geometry):
+                         track_geometry, *, minimum_distance=0.0):
     """Unchanged shared-solver path for moving or explicitly posed sources."""
     from .retarded_time import solve_retarded_geometry
 
@@ -172,18 +174,21 @@ def cpu_tracked_distance(points, receivers, times, receiver_at, sample_rate,
 
     distance, _ = solve_retarded_geometry(
         source_at, receiver_at, times, sample_rate,
-        source_now, receivers[None, :, :], reject_zero=True,
+        source_now, receivers[None, :, :],
+        minimum_distance=minimum_distance, reject_zero=True,
         geometry_at=geometry_at,
         source_hold=track_geometry.minimum_hold_steps)
     return distance
 
 
 def dispatch_static_distance(points, receivers, times, receiver_at,
-                             sample_rate):
+                             sample_rate, *, minimum_distance=0.0):
     """Try static-source GPU geometry before the general CPU solver."""
     distance = static_distance(
-        points, receivers, times, receiver_at, sample_rate)
+        points, receivers, times, receiver_at, sample_rate,
+        minimum_distance=minimum_distance)
     if distance is not None:
         return distance
     return cpu_static_distance(
-        points, receivers, times, receiver_at, sample_rate)
+        points, receivers, times, receiver_at, sample_rate,
+        minimum_distance=minimum_distance)

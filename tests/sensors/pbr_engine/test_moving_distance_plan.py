@@ -126,6 +126,38 @@ def test_plan_fallback_matches_direct_cpu_solver():
     np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
 
 
+def test_plan_fallback_applies_minimum_distance():
+    from sensetwin.sensors.audio.pbr_engine.physics import (
+        radiation_geometry_warp,
+    )
+
+    problem = _problem()
+    with moving.native_batch_scope(RecordingBatch()):
+        plan = moving.prepare_moving_distance(
+            problem[0], problem[1], problem[2], problem[3], 1000.0,
+            problem[4], minimum_distance=2.0)
+    assert plan is not None
+    actual = plan.fallback(problem[0])
+    expected = radiation_geometry_warp.cpu_tracked_distance(
+        *problem[:4], 1000.0, problem[4], minimum_distance=2.0)
+    np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
+    assert np.all(actual >= 2.0)
+
+
+def test_dispatch_cpu_fallback_applies_minimum_distance():
+    from sensetwin.sensors.audio.pbr_engine.physics import (
+        radiation_geometry_warp,
+    )
+
+    problem = _problem()
+    actual = moving.dispatch_moving_distance(
+        *problem[:4], 1000.0, problem[4], minimum_distance=2.0)
+    expected = radiation_geometry_warp.cpu_tracked_distance(
+        *problem[:4], 1000.0, problem[4], minimum_distance=2.0)
+    np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
+    assert np.all(actual >= 2.0)
+
+
 def test_posed_plan_fallback_matches_base_cpu():
     from test_moving_geometry_nested import _nested_problem
     from sensetwin.sensors.audio.pbr_engine.physics import (

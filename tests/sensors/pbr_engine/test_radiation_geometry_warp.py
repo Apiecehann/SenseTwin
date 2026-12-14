@@ -154,13 +154,13 @@ def test_track_and_diagonal_actually_dispatch_geometry(
     original = geometry.dispatch_static_distance
     original_cpu = geometry.cpu_static_distance
 
-    def counted(*args):
+    def counted(*args, **kwargs):
         calls.append(1)
-        return original(*args)
+        return original(*args, **kwargs)
 
-    def counted_cpu(*args):
+    def counted_cpu(*args, **kwargs):
         cpu_calls.append(1)
-        return original_cpu(*args)
+        return original_cpu(*args, **kwargs)
 
     monkeypatch.setattr(geometry, "dispatch_static_distance", counted)
     monkeypatch.setattr(geometry, "cpu_static_distance", counted_cpu)
@@ -189,14 +189,22 @@ def test_track_dispatch_failure_uses_cpu_solver(cuda_runtime, monkeypatch):
     calls = []
     original = geometry.cpu_static_distance
 
-    def counted(*args):
+    def counted(*args, **kwargs):
         calls.append(1)
-        return original(*args)
+        return original(*args, **kwargs)
 
-    monkeypatch.setattr(geometry, "static_distance", lambda *args: None)
+    monkeypatch.setattr(geometry, "static_distance", lambda *a, **k: None)
     monkeypatch.setattr(geometry, "cpu_static_distance", counted)
     points, receivers, times = _problem()
     actual = radiation_track._retarded_distance(
         points, receivers, times, _sampler(receivers), 1000.0)
     assert calls
     np.testing.assert_array_equal(actual, _expected(points, receivers))
+
+
+def test_static_cpu_solver_applies_minimum_distance():
+    points, receivers, times = _problem()
+    actual = geometry.cpu_static_distance(
+        points, receivers, times, _sampler(receivers), 1000.0,
+        minimum_distance=2.0)
+    assert np.all(actual >= 2.0)

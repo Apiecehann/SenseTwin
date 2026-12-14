@@ -170,7 +170,8 @@ class PreparedMovingDistance:
             self.base.pose, self.times, self.receiver, self.sample_rate)
         return cpu_tracked_distance(
             points, self.receiver, self.times, lambda _values: self.receiver,
-            self.sample_rate, reference)
+            self.sample_rate, reference,
+            minimum_distance=self.minimum_distance)
 
 
 def _prepare_local(points, receivers, times, receiver_at, sample_rate,
@@ -240,9 +241,10 @@ def dispatch_moving_distance(points, receivers, times, receiver_at, sample_rate,
         points, receivers, times, receiver_at, sample_rate, track_geometry)
     if local is None:
         return cpu_tracked_distance(
-            points, receivers, times, receiver_at, sample_rate, track_geometry)
+            points, receivers, times, receiver_at, sample_rate, track_geometry,
+            minimum_distance=minimum_distance)
     points, receiver, times, _track, base = local
     reference = _TrackGeometry(base.pose, times, receiver, sample_rate)
     return cpu_tracked_distance(
         points, receiver, times, lambda _values: receiver,
-        sample_rate, reference)
+        sample_rate, reference, minimum_distance=minimum_distance)
