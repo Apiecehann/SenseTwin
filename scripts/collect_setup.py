@@ -185,7 +185,10 @@ def _configure_sensors(args: argparse.Namespace, cfg: Any, factory: Any,
         *task_audio,
     )
     if pbr:
-        _enable_pbr_contacts(cfg)
+        _enable_pbr_contacts(
+            cfg,
+            normal_drift_deg=55.0 if args.controller == "uniform_push" else 45.0,
+        )
         _configure_pbr_horizon(args, cfg)
 
 
@@ -198,12 +201,12 @@ def _configure_pbr_horizon(args: argparse.Namespace, cfg: Any) -> None:
     cfg.terminations.success = None
 
 
-def _enable_pbr_contacts(cfg: Any) -> None:
+def _enable_pbr_contacts(cfg: Any, *, normal_drift_deg: float) -> None:
     from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
 
     cfg.sensors.automatic_contacts = AutomaticContactCfg(
         capture_radius_m=0.1,
-        graph_normal_drift_deg=45.0,
+        graph_normal_drift_deg=normal_drift_deg,
     )
 
 

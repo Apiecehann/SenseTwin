@@ -34,6 +34,7 @@ from sensetwin.envs.controllers.audio_collide import AudioCollideController
 from sensetwin.envs.controllers.audio_soft import AudioSoftController
 from sensetwin.envs.controllers.audio_hinge import AudioHingeController
 from sensetwin.envs.controllers.audio_contents import AudioContentsController
+from sensetwin.envs.controllers.uniform_push import UniformPushController
 from sensetwin.envs.controllers.button import ButtonScriptedController
 from sensetwin.envs.controllers.peg import PegScriptedController
 from sensetwin.envs.controllers.thread import ThreadCycleScriptedController
@@ -58,6 +59,7 @@ CONTROLLERS: tuple[str, ...] = ("zero", "random", "teleport", "scripted", "bulb_
 CONTROLLERS += ('daily_manipulation', 'daily_cloth', 'charger_insertion')
 CONTROLLERS += ('audio_hinge',)
 CONTROLLERS += ('audio_contents',)
+CONTROLLERS += ('uniform_push',)
 """Controller names a run may ask for, blunt about what each proves.
 
 ``zero`` proves the environment steps, ``random`` proves actions reach the physics, and ``teleport`` forces the success
@@ -111,6 +113,7 @@ def build_controller(name: str, seed: int | None = None) -> Controller:
         "audio_soft": AudioSoftController,
         "audio_hinge": AudioHingeController,
         "audio_contents": AudioContentsController,
+        "uniform_push": UniformPushController,
         "button_scripted": ButtonScriptedController,
         "peg_scripted": PegScriptedController,
         "thread_scripted": ThreadCycleScriptedController,

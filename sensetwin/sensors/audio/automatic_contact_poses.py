@@ -12,6 +12,8 @@ from .newton_contact import GroupFrame
 from .pbr_engine.physics.group.frames import GroupObjectFrame
 from .pbr_engine.physics.group.model import ObjectPose
 
+_TIME_TOLERANCE_S = 1.0e-9
+
 
 def capture_time(time_s, captures):
     """Return the capture end whose interval contains the event time."""
@@ -101,6 +103,9 @@ def event_frames(objects, poses, aliases=None):
     for pose in poses:
         times.setdefault(pose.time_s, {})[pose.member_id] = pose
     for event_time, capture_time in (aliases or {}).items():
+        if any(abs(event_time - existing) <= _TIME_TOLERANCE_S
+               for existing in times):
+            continue
         times[event_time] = times[capture_time]
     return tuple(GroupObjectFrame(time_s, _frame(members, objects))
                  for time_s, members in sorted(times.items()))

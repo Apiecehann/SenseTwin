@@ -13,6 +13,10 @@ from sensetwin.sensors.audio.automatic_contact_apply import (
 from sensetwin.sensors.audio.automatic_contact_io import (
     load_automatic_contacts, save_automatic_contacts,
 )
+from sensetwin.sensors.audio.automatic_contact_model import (
+    AutomaticMemberPose,
+)
+from sensetwin.sensors.audio.automatic_contact_poses import event_frames
 from sensetwin.sensors.audio.pbr_engine.core.acoustic_frame import AcousticFrame
 from sensetwin.sensors.audio.pbr_engine.core.contact_force import (
     MeasuredContactPreload,
@@ -118,6 +122,20 @@ def test_moving_event_poses_become_rotation_matrices(tmp_path):
     assert frame.objects[0].pose.rotation[1] == pytest.approx((1, 0, 0))
     assert frame.objects[0].pose.rotation[2] == pytest.approx((0, 1, 0))
     assert result.group_objects[0].pose == ObjectPose()
+
+
+def test_event_time_alias_does_not_duplicate_float_neighbor_frame():
+    sampled = 0.13333333333333333
+    physical = 0.13333333333333336
+    poses = tuple(
+        AutomaticMemberPose(sampled, name, (0.0, 0.0, 0.0), (0, 0, 0, 1))
+        for name in ("A", "B")
+    )
+    frames = event_frames(
+        (member("A"), member("B")), poses, {physical: sampled}
+    )
+    assert len(frames) == 1
+    assert frames[0].time_s == sampled
 
 
 def _authored(result, **changes):
