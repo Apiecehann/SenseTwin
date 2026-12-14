@@ -60,14 +60,15 @@ class SummaryMapping:
     ignored_contacts: tuple[tuple[int, int], ...]
     unsupported_contacts: tuple[str, ...]
 def map_summary_batch(batch, objects, registry, policy, ports=None,
-                      sticky=None):
+                      sticky=None, port_context=None):
     """Map every occupied summary without requiring raw manifold rows."""
-    ports = authored_ports(objects, policy) if ports is None else ports
+    ports = (port_context.authored if port_context is not None else
+             authored_ports(objects, policy)) if ports is None else ports
     summaries = tuple(sorted(_summaries(batch), key=lambda summary: (
         summary.world, min(summary.shape0, summary.shape1),
         max(summary.shape0, summary.shape1))))
     members = _members(summaries, registry)
-    placed = _placed(batch, registry, policy, ports, members)
+    placed = _placed(batch, registry, policy, ports, members, port_context)
     rows, unresolved, ignored, unsupported = [], [], [], []
     for summary in summaries:
         _map_or_diagnose(summary, placed, registry, policy, batch, rows,
@@ -95,10 +96,10 @@ def _members(summaries, registry):
                      for shape in (item.shape0, item.shape1)
                      if shape in registry.shape_members)
 
-def _placed(batch, registry, policy, ports, members):
+def _placed(batch, registry, policy, ports, members, port_context):
     return ports if not members else placed_ports(
         ports, batch, registry, policy.group_frame or GroupFrame(),
-        members=members)
+        members=members, port_context=port_context)
 
 def _map_one(summary, ports, registry, policy, batch):
     shapes = tuple(sorted((summary.shape0, summary.shape1)))

@@ -58,13 +58,15 @@ class CaptureEvidence:
     @property
     def complete(self) -> bool:
         return not (self.unresolved_shapes or self.unsupported_contacts)
-def capture_evidence(batch, registry, ports, policy, previous=None):
+def capture_evidence(batch, registry, ports, policy, previous=None,
+                     port_context=None):
     """Map and aggregate every manifold point before lifecycle thresholds."""
     frame = _frame(policy)
     members = participating_members(batch, registry)
     positions = member_positions(batch, registry, frame, members)
     if members:
-        ports = placed_ports(ports, batch, registry, frame, members=members)
+        ports = placed_ports(ports, batch, registry, frame, members=members,
+                             port_context=port_context)
     unresolved, ignored, unsupported = contact_roles(batch, registry)
     before, dt = _previous_state(previous, batch)
     velocities = member_velocities(positions, before, dt)
@@ -240,7 +242,11 @@ def _earlier_impulse(first, second):
     return (first.impact_impulse_ns
             if first.first_occupied_substep < second.first_occupied_substep
             else second.impact_impulse_ns)
-def placed_ports(ports, batch, registry, frame, poses=None, *, members=None):
+def placed_ports(ports, batch, registry, frame, poses=None, *, members=None,
+                 port_context=None):
+    if (port_context is not None and ports is port_context.authored):
+        return port_context.placed(batch, registry, frame, poses,
+                                   members=members)
     frames = _member_frames(batch, registry, frame, poses, members)
     placed = []
     for port in ports:

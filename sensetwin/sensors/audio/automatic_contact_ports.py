@@ -38,6 +38,31 @@ def pose_source(batch, poses):
     return contact + tuple(pose for pose in batch.event_body_poses
                            if pose.body_id not in seen)
 
+class AutomaticContactPortContext:
+    """Cache authored ports and placements by exact member pose per apply."""
+    def __init__(self, objects, policy: AutomaticContactPolicy):
+        self.authored = authored_ports(objects, policy)
+        self._placed = {}
+    def placed(self, batch, registry, frame, poses=None, *, members=None):
+        selected = pose_source(batch, poses)
+        key = (id(registry), _frame_key(frame), _member_key(members),
+               tuple(sorted(_pose_key(pose) for pose in selected)))
+        if key not in self._placed:
+            from .automatic_contact_mapping import placed_ports
+            self._placed[key] = placed_ports(
+                self.authored, batch, registry, frame, selected,
+                members=members)
+        return self._placed[key]
+def _member_key(members):
+    return None if members is None else tuple(sorted(members))
+def _frame_key(frame):
+    rotation = frame.world_to_group_rotation
+    rows = None if rotation is None else tuple(tuple(row) for row in rotation)
+    return tuple(frame.origin_world_m), rows
+def _pose_key(pose):
+    return (pose.body_id, tuple(pose.position_world_m),
+            tuple(pose.quaternion_world_xyzw))
+
 
 def _element(member, element_id):
     for element in member.spec.elements:

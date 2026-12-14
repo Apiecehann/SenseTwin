@@ -2,6 +2,7 @@
 from __future__ import annotations
 from dataclasses import replace
 import math
+
 from . import automatic_contact_apply_inputs as apply_inputs
 from .automatic_contact_acoustics import (
     continuous_friction_sources, derive_independent_automatic_contact_acoustics,
@@ -9,6 +10,7 @@ from .automatic_contact_acoustics import (
 )
 from .automatic_contact_mapping import participating_members
 from .automatic_contact_model import FrameTransform
+from .automatic_contact_ports import AutomaticContactPortContext
 from .automatic_contact_registry import ContactIdentityRegistry
 from .automatic_contact_timeline import derive_automatic_contact_timeline
 from .automatic_contact_world import world_batch
@@ -31,13 +33,15 @@ def apply_automatic_contacts(observation, artifact, *, world: int = 0):
     if not summaries and not any(
             participating_members(batch, registry) for batch in selected):
         return observation, _empty_diagnostics()
+    ports = AutomaticContactPortContext(
+        objects, artifact.manifest["policy"])
     acoustics = _independent_acoustics(
-        objects, artifact, registry, world, summaries)
+        objects, artifact, registry, world, summaries, ports)
     changes = _acoustic_changes(observation, acoustics)
     event_times = _event_times(observation.events, acoustics, changes, selected)
     timeline = derive_automatic_contact_timeline(
         objects, artifact.batches, registry, event_times,
-        artifact.manifest["policy"], world=world)
+        artifact.manifest["policy"], world=world, port_context=ports)
     _reject_events(timeline.diagnostics.rejected_events)
     auto = tuple(_hold(span) for span in timeline.spans if span.kind == "hold")
     supports = tuple(_support(span) for span in timeline.spans
@@ -64,12 +68,13 @@ def apply_automatic_contacts(observation, artifact, *, world: int = 0):
         group_object_frames=frames, group_auto_measured=True,
         acoustic_frame=AcousticFrame.from_record(
             artifact.manifest["policy"].group_frame), **changes), diagnostics
-def _independent_acoustics(objects, artifact, registry, world, summaries):
+def _independent_acoustics(objects, artifact, registry, world, summaries,
+                           port_context):
     if not summaries:
         return None
     return derive_independent_automatic_contact_acoustics(
         objects, artifact.batches, registry, artifact.manifest["policy"],
-        world=world)
+        world=world, port_context=port_context)
 def _acoustic_changes(observation, acoustics):
     if acoustics is None:
         return {}
@@ -89,7 +94,6 @@ def _sample_time(time_s, selected):
     return next((batch.time_s for batch in selected
                  if batch.time_s - batch.duration_s - 1.0e-12 <= time_s
                  <= batch.time_s + 1.0e-12), time_s)
-
 def _empty_diagnostics():
     return {"authored_duplicates": [], "support_duplicates": [],
             "telemetry_replaced": 0, "automatic_holds": 0,

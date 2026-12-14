@@ -52,7 +52,8 @@ class _Track:
 
 
 def derive_independent_automatic_contact_acoustics(
-        objects, batches, registry, policy, world: int = 0):
+        objects, batches, registry, policy, world: int = 0,
+        port_context=None):
     captures = _captures(batches, world)
     diagnostics = {"unresolved_shapes": [], "ignored_contacts": [],
                    "unsupported_contacts": [], "generated_strikes": 0,
@@ -61,7 +62,8 @@ def derive_independent_automatic_contact_acoustics(
                    "compatibility_markers": []}
     tracks, strikes, rows, sustained = {}, [], [], []
     for batch in captures:
-        mapping = map_summary_batch(batch, objects, registry, policy)
+        mapping = map_summary_batch(batch, objects, registry, policy,
+                                    port_context=port_context)
         _merge_diagnostics(diagnostics, mapping)
         mapped = _material_rows(mapping.rows, objects)
         _absent_tracks(tracks, mapped, batch, policy, rows, sustained)

@@ -3,14 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 import math
 from .automatic_contact_geometry import dot
-from .automatic_contact_mapping import (
-    authored_ports, capture_evidence,
-)
+from .automatic_contact_mapping import capture_evidence
 from .automatic_contact_model import (
     AutomaticContactSpan, AutomaticContactTimeline,
 )
-from .automatic_contact_poses import event_member_poses, event_port_positions
-from .automatic_contact_preload import IncompletePreloadError, preload_window
+from .automatic_contact_event_windows import event_windows
+from .automatic_contact_poses import event_member_poses
+from .automatic_contact_ports import AutomaticContactPortContext
 from .automatic_contact_registry import diagnostics
 from .automatic_contact_summary_evidence import summary_evidence_batch
 from .automatic_contact_world import world_batch
@@ -29,15 +28,19 @@ class _Track:
     def active(self):
         return self.state == "sustained"
 def derive_automatic_contact_timeline(objects, batches, registry, event_times,
-                                      policy, world: int = 0):
+                                      policy, world: int = 0,
+                                      port_context=None):
     """Produce automatic spans, atomic windows and sampled member poses."""
+    port_context = port_context or AutomaticContactPortContext(objects, policy)
     captures = tuple(sorted((world_batch(batch, world) for batch in batches),
                             key=lambda batch: batch.time_s))
-    ports = authored_ports(objects, policy)
-    evidence, gaps, unknown = _evidence(captures, registry, ports, policy)
+    ports = port_context.authored
+    evidence, gaps, unknown = _evidence(captures, registry, ports, policy,
+                                        port_context)
     _, spans, active_history = _lifecycle(evidence, policy, unknown)
-    windows, rejected = _events(evidence, active_history, gaps, event_times,
-                                policy, captures, registry, ports)
+    windows, rejected = event_windows(
+        evidence, active_history, gaps, event_times, policy, captures,
+        registry, ports, port_context)
     first_keys = {contact.key for contact in evidence[0].contacts} if (
         evidence) else set()
     last_keys = {contact.key for contact in evidence[-1].contacts} if (
@@ -52,8 +55,8 @@ def derive_automatic_contact_timeline(objects, batches, registry, event_times,
                      capture_gaps=gaps, compatibility_markers=tuple(sorted(
                          set().union(*(item.compatibility_markers
                                        for item in evidence)))))
-    return AutomaticContactTimeline(tuple(spans),tuple(windows),poses,report)
-def _evidence(captures, registry, ports, policy):
+    return AutomaticContactTimeline(tuple(spans), tuple(windows), poses, report)
+def _evidence(captures, registry, ports, policy, port_context):
     evidence, gaps, unknown = [], [], []
     previous = None
     for batch in captures:
@@ -63,7 +66,8 @@ def _evidence(captures, registry, ports, policy):
         unknown.append(gap is not None)
         evidence_batch = summary_evidence_batch(batch)
         item = capture_evidence(
-            evidence_batch, registry, ports, policy, previous)
+            evidence_batch, registry, ports, policy, previous,
+            port_context=port_context)
         evidence.append(item)
         previous = item
     return tuple(evidence), tuple(gaps), tuple(unknown)
@@ -232,66 +236,3 @@ def _span(track, end):
         contact.key[0], contact.port_a.name,
         contact.port_b.name if contact.port_b else "", track.start_s, end,
         contact.normal, mean, contact.radius, contact.external_shape)
-def _events(evidence, active_history, gaps, event_times, policy, captures,
-            registry, ports):
-    windows, rejected = [], []
-    events = tuple(sorted(set(event_times)))
-    cursor = 0
-    for count in range(len(evidence) + 1):
-        while _event_due(events, cursor, count, evidence):
-            _dispatch_event(
-                events[cursor], count, evidence, active_history, gaps,
-                policy, windows, rejected, captures, registry, ports)
-            cursor += 1
-    return tuple(windows), tuple(rejected)
-def _dispatch_event(event, count, evidence, active_history, gaps, policy,
-                    windows, rejected, captures, registry, ports):
-    active = _active_at(active_history, count)
-    following = _active_at(active_history, count + 1)
-    if _active_changed(active, following):
-        rejected.append(event)
-        return
-    _event(evidence[:count], active, gaps, event, policy, windows, rejected,
-           captures, registry, ports)
-def _active_at(active_history, count):
-    if count <= 0 or not active_history:
-        return ()
-    return active_history[min(count - 1, len(active_history) - 1)]
-
-
-def _active_changed(active, following):
-    return bool(active) and following != active
-def _event_due(events, cursor, count, evidence):
-    if cursor >= len(events):
-        return False
-    if count == len(evidence):
-        return True
-    return events[cursor] < evidence[count].batch.time_s - 1e-12
-def _event(evidence, active, gaps, event, policy, windows, rejected,
-           captures, registry, ports):
-    if _in_gap(event, gaps):
-        rejected.append(event)
-        return
-    if not active:
-        return
-    positions = _load_positions(event_port_positions(
-        captures, registry, ports, policy, event), active)
-    _try_window(evidence, active, event, policy, positions, windows, rejected)
-def _try_window(evidence, active, event, policy, positions, windows, rejected):
-    try:
-        windows.append(preload_window(evidence, active, event, policy,
-                                      positions))
-    except IncompletePreloadError:
-        rejected.append(event)
-def _load_positions(positions, active):
-    result = {}
-    for key in active:
-        result[key] = positions[_load_port(key)]
-        result[_load_key(key)] = result[key]
-    return result
-def _load_port(key):
-    return key[2] if key[0] == "hold" else key[1]
-def _load_key(key):
-    return (key[1], key[2]) if key[0] == "hold" else (key[1],)
-def _in_gap(event, gaps):
-    return any(start - 1e-12 <= event < end - 1e-12 for start, end in gaps)

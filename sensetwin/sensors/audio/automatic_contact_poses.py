@@ -23,14 +23,16 @@ def event_member_poses(captures, registry, event_times, policy, rejected=()):
         result, key=lambda pose: (pose.time_s, pose.member_id)))
 
 
-def event_port_positions(captures, registry, ports, policy, event):
+def event_port_positions(captures, registry, ports, policy, event,
+                         port_context=None):
     """Place authored ports at the event's own sampled body poses."""
     batch = next((item for item in captures if item.time_s == event), None)
     if batch is None:
         return {}
     frame = policy.group_frame or GroupFrame()
     placed = placed_ports(
-        ports, batch, registry, frame, batch.event_body_poses)
+        ports, batch, registry, frame, batch.event_body_poses,
+        port_context=port_context)
     return {port.name: port.position for port in placed}
 
 
