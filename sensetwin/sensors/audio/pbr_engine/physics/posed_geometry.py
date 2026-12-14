@@ -35,12 +35,10 @@ class _TrackGeometry:
         local = _rotate(
             world.reshape(-1, 1, 3) - position[:, None, :],
             quaternion[:, None, :], inverse=True)
-        distance = np.linalg.norm(local - points[None, :, :], axis=-1)
-        distance = distance.reshape(
-            (len(flat), len(self.times), len(points)))
-        if values.ndim > 1:
-            return np.einsum("ntn->nt", distance).reshape(shape)
-        return np.moveaxis(distance[0], -1, 0)
+        distance = np.linalg.norm(
+            local.reshape(len(flat), len(self.times), 3)
+            - points[:, None, :], axis=-1)
+        return distance if values.ndim == 1 else distance.reshape(shape)
 
     def in_frame(self, rotation, translation):
         world = (self.world - translation) @ rotation
