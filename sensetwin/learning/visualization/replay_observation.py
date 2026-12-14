@@ -102,9 +102,26 @@ def _compact_frame(source, indices, arrays):
     return {"time_s": source.time_s, "objects": rows}
 
 
+def _freeze(value):
+    if isinstance(value, np.ndarray):
+        return value.shape, value.tobytes()
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze(item) for item in value)
+    if isinstance(value, dict):
+        return tuple(sorted((key, _freeze(item))
+                            for key, item in value.items()))
+    if isinstance(value, set):
+        return frozenset(_freeze(item) for item in value)
+    if is_dataclass(value):
+        return type(value).__name__, tuple(
+            (field.name, _freeze(getattr(value, field.name)))
+            for field in fields(value))
+    return value
+
+
 def _member_key(member):
-    return (member.id, member.spec, member.mass_kg, member.center_m,
-            member.is_static)
+    return (member.id, _freeze(member.spec), member.mass_kg,
+            _freeze(member.center_m), member.is_static)
 
 
 def load_observation_artifact(path):

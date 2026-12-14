@@ -76,6 +76,27 @@ def test_legacy_v1_artifact_remains_readable(tmp_path):
     _assert_observation_equal(restored, source)
 
 
+def test_unhashable_spec_fields_round_trip(tmp_path):
+    source = _framed_observation()
+
+    def unhashable(member):
+        elements = tuple(replace(element, dims_m=list(element.dims_m))
+                         for element in member.spec.elements)
+        return replace(member, spec=replace(member.spec, elements=elements))
+
+    source.group_objects = tuple(map(unhashable, source.group_objects))
+    source.group_object_frames = tuple(
+        GroupObjectFrame(frame.time_s, tuple(map(unhashable, frame.objects)))
+        for frame in source.group_object_frames)
+    path = tmp_path / "unhashable.npz"
+    replay_audio.save_observation_artifact(source, path)
+    restored, _ = replay_audio.load_observation_artifact(path)
+    assert replay_observation._freeze(restored.group_objects) == (
+        replay_observation._freeze(source.group_objects))
+    assert replay_observation._freeze(restored.group_object_frames) == (
+        replay_observation._freeze(source.group_object_frames))
+
+
 def test_non_shared_frame_spec_falls_back_to_full_records(tmp_path):
     source = _framed_observation()
     changed = replace(source.group_object_frames[0].objects[0],

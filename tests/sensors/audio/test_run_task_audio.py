@@ -244,8 +244,8 @@ def test_capture_saves_base_observation_before_automatic_artifact(tmp_path):
     assert observation["events"] == []
     assert observation["friction_sources"] == []
     assert len(observation["group_objects"]) == 6
-    frames = observation["group_object_frames"]
-    assert [frame["fields"]["time_s"] for frame in frames] == pytest.approx(
+    frames = observation["group_object_frames"]["__compact_frames__"]
+    assert [frame["time_s"] for frame in frames] == pytest.approx(
         [0.0, 1.0 / 30.0, 2.0 / 30.0])
     mic_frames = observation["microphone_frames"]
     assert len(mic_frames) == 3

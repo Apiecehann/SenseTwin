@@ -61,7 +61,7 @@ class PBRPhysicalRenderer(
 
     def render_spatial_48k(self, obs: CausalSceneObservation):
         """Render ordered channels with per-channel pressure budgets."""
-        with native_batch_scope(self.native_batch):
+        with native_batch_scope(getattr(self, "native_batch", None)):
             return render_spatial_48k(self, obs)
 
     def render_mono_48k(self, obs: CausalSceneObservation):
@@ -74,7 +74,7 @@ class PBRPhysicalRenderer(
             fn = _mechanism_dispatch(self).get(obs.mechanism_kind)
         _require_function(fn, obs)
         _validate_track_channels(self, obs, n, fn)
-        with native_batch_scope(self.native_batch):
+        with native_batch_scope(getattr(self, "native_batch", None)):
             return fn(obs)
 
 
