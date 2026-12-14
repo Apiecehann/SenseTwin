@@ -28,16 +28,19 @@ def event_time_aliases(acoustics, captures):
             for event in acoustics.strikes}
 
 
-def event_member_poses(captures, registry, event_times, policy, rejected=()):
+def event_member_poses(captures, registry, event_times, policy, rejected=(),
+                       aliases=None):
     """Use each event's own end-state poses; never interpolate captures."""
     frame = policy.group_frame or GroupFrame()
     by_time = {batch.time_s: batch for batch in captures}
+    aliases = aliases or {}
     result = []
     for event in sorted(set(event_times) - set(rejected)):
-        batch = by_time.get(event)
+        sampled = aliases.get(event, event)
+        batch = by_time.get(sampled)
         if batch is None:
             raise ValueError(f"event {event} has no sampled end-state poses")
-        result.extend(_member_poses(event, batch, registry, frame))
+        result.extend(_member_poses(sampled, batch, registry, frame))
     return tuple(sorted(
         result, key=lambda pose: (pose.time_s, pose.member_id)))
 
@@ -118,5 +121,5 @@ def _rotation(quaternion):
              2 * (x * z + y * w)),
             (2 * (x * y + z * w), 1 - 2 * (x * x + z * z),
              2 * (y * z - x * w)),
-            (2 * (x * z + y * w), 2 * (y * z + x * w),
+            (2 * (x * z - y * w), 2 * (y * z + x * w),
              1 - 2 * (x * x + y * y)))

@@ -29,7 +29,7 @@ class _Track:
         return self.state == "sustained"
 def derive_automatic_contact_timeline(objects, batches, registry, event_times,
                                       policy, world: int = 0,
-                                      port_context=None):
+                                      port_context=None, event_aliases=None):
     """Produce automatic spans, atomic windows and sampled member poses."""
     port_context = port_context or AutomaticContactPortContext(objects, policy)
     captures = tuple(sorted((world_batch(batch, world) for batch in batches),
@@ -40,7 +40,7 @@ def derive_automatic_contact_timeline(objects, batches, registry, event_times,
     _, spans, active_history = _lifecycle(evidence, policy, unknown)
     windows, rejected = event_windows(
         evidence, active_history, gaps, event_times, policy, captures,
-        registry, ports, port_context)
+        registry, ports, port_context, event_aliases)
     first_keys = {contact.key for contact in evidence[0].contacts} if (
         evidence) else set()
     last_keys = {contact.key for contact in evidence[-1].contacts} if (
@@ -49,7 +49,7 @@ def derive_automatic_contact_timeline(objects, batches, registry, event_times,
                  for span in spans}
     censored = bool(first_keys & span_keys), bool(last_keys & span_keys)
     poses = event_member_poses(captures, registry, event_times, policy,
-                               rejected)
+                               rejected, event_aliases)
     report = replace(diagnostics(evidence), censored_start=censored[0],
                      censored_end=censored[1], rejected_events=rejected,
                      capture_gaps=gaps, compatibility_markers=tuple(sorted(

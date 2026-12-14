@@ -4,28 +4,38 @@ from .automatic_contact_poses import event_port_positions
 from .automatic_contact_preload import IncompletePreloadError, preload_window
 
 def event_windows(evidence, active_history, gaps, event_times, policy,
-                  captures, registry, ports, port_context=None):
+                  captures, registry, ports, port_context=None,
+                  event_aliases=None):
     windows, rejected = [], []
     events = tuple(sorted(set(event_times)))
+    aliases = event_aliases or {}
     cursor = 0
     for count in range(len(evidence) + 1):
         while _event_due(events, cursor, count, evidence):
+            event = events[cursor]
             _dispatch_event(
-                events[cursor], count, evidence, active_history, gaps,
-                policy, windows, rejected, captures, registry, ports,
-                port_context)
+                event, aliases.get(event, event), count, evidence,
+                active_history, gaps, policy, windows, rejected, captures,
+                registry, ports, port_context)
             cursor += 1
     return tuple(windows), tuple(rejected)
-def _dispatch_event(event, count, evidence, active_history, gaps, policy,
-                    windows, rejected, captures, registry, ports,
+def _dispatch_event(event, sampled, count, evidence, active_history, gaps,
+                    policy, windows, rejected, captures, registry, ports,
                     port_context):
     active = _active_at(active_history, count)
     following = _active_at(active_history, count + 1)
     if _active_changed(active, following):
         rejected.append(event)
         return
-    _event(evidence[:count], active, gaps, event, policy, windows, rejected,
+    selected = _event_evidence(evidence, count, event, sampled)
+    _event(selected, active, gaps, event, sampled, policy, windows, rejected,
            captures, registry, ports, port_context)
+def _event_evidence(evidence, count, event, sampled):
+    if event == sampled:
+        return evidence[:count]
+    stop = next((index + 1 for index, item in enumerate(evidence)
+                 if item.batch.time_s == sampled), count)
+    return evidence[:stop]
 def _active_at(active_history, count):
     if count <= 0 or not active_history:
         return ()
@@ -38,7 +48,7 @@ def _event_due(events, cursor, count, evidence):
     if count == len(evidence):
         return True
     return events[cursor] < evidence[count].batch.time_s - 1e-12
-def _event(evidence, active, gaps, event, policy, windows, rejected,
+def _event(evidence, active, gaps, event, sampled, policy, windows, rejected,
            captures, registry, ports, port_context):
     if _in_gap(event, gaps):
         rejected.append(event)
@@ -46,11 +56,13 @@ def _event(evidence, active, gaps, event, policy, windows, rejected,
     if not active:
         return
     positions = _load_positions(event_port_positions(
-        captures, registry, ports, policy, event, port_context), active)
-    _try_window(evidence, active, event, policy, positions, windows, rejected)
-def _try_window(evidence, active, event, policy, positions, windows, rejected):
+        captures, registry, ports, policy, sampled, port_context), active)
+    _try_window(evidence, active, event, sampled, policy, positions, windows,
+                rejected)
+def _try_window(evidence, active, event, sampled, policy, positions, windows,
+                rejected):
     try:
-        windows.append(preload_window(evidence, active, event, policy,
+        windows.append(preload_window(evidence, active, sampled, policy,
                                       positions))
     except IncompletePreloadError:
         rejected.append(event)

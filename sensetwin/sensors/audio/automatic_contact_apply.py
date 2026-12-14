@@ -8,9 +8,7 @@ from .automatic_contact_acoustics import (
 )
 from .automatic_contact_mapping import participating_members
 from .automatic_contact_model import FrameTransform
-from .automatic_contact_poses import (
-    capture_time, event_frames, event_time_aliases,
-)
+from .automatic_contact_poses import event_frames, event_time_aliases
 from .automatic_contact_ports import AutomaticContactPortContext
 from .automatic_contact_registry import ContactIdentityRegistry
 from .automatic_contact_timeline import derive_automatic_contact_timeline
@@ -36,10 +34,12 @@ def apply_automatic_contacts(observation, artifact, *, world: int = 0):
     acoustics = _independent_acoustics(
         objects, artifact, registry, world, summaries, ports)
     changes = _acoustic_changes(observation, acoustics)
-    event_times = _event_times(observation.events, acoustics, changes, selected)
+    aliases = event_time_aliases(acoustics, selected)
+    event_times = _event_times(observation.events, acoustics, changes)
     timeline = derive_automatic_contact_timeline(
         objects, artifact.batches, registry, event_times,
-        artifact.manifest["policy"], world=world, port_context=ports)
+        artifact.manifest["policy"], world=world, port_context=ports,
+        event_aliases=aliases)
     _reject_events(timeline.diagnostics.rejected_events)
     auto = tuple(_hold(span) for span in timeline.spans if span.kind == "hold")
     supports = tuple(_support(span) for span in timeline.spans
@@ -53,8 +53,7 @@ def apply_automatic_contacts(observation, artifact, *, world: int = 0):
     kept_supports = _authored_supports(
         objects, observation.group_supports, supports, diagnostics)
     preloads, support_preloads = _preloads(timeline, kept_supports)
-    frames = event_frames(
-        objects, timeline.member_poses, event_time_aliases(acoustics, selected))
+    frames = event_frames(objects, timeline.member_poses, aliases)
     if acoustics is not None:
         diagnostics.update(acoustics.diagnostics)
     return replace(
@@ -83,12 +82,11 @@ def _acoustic_changes(observation, acoustics):
     return {"events": events, "friction_sources": (
         observation.friction_sources
         + continuous_friction_sources(acoustics.friction_sources))}
-def _event_times(events, acoustics, _changes, selected):
+def _event_times(events, acoustics, _changes):
     times = [event.time_s for event in events]
     if acoustics is None:
         return times
-    acoustic = [event.time_s for event in acoustics.strikes]
-    return times + [capture_time(time, selected) for time in acoustic]
+    return times + [event.time_s for event in acoustics.strikes]
 
 def _empty_diagnostics():
     return {"authored_duplicates": [], "support_duplicates": [],

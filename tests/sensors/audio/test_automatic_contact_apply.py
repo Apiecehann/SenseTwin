@@ -106,18 +106,17 @@ def test_static_contact_application_preserves_base_objects(tmp_path):
 
 def test_moving_event_poses_become_rotation_matrices(tmp_path):
     captures = list(static_captures())
-    root = 2 ** -0.5
     captures[-1] = batch(2, (contact(),), event_poses=(
-        pose(10, (0.1, 0.2, 0.3), (0, 0, root, root)),
+        pose(10, (0.1, 0.2, 0.3), (0.5, 0.5, 0.5, 0.5)),
         pose(11, (0.2, 0.1, 0.0), (0, 0, 0, 1))))
     result, _ = apply_automatic_contacts(
         observation((member("A"), member("B"))),
         artifact(tmp_path, captures))
     frame = result.group_object_frames[0]
     assert frame.objects[0].pose.position == (0.1, 0.2, 0.3)
-    assert frame.objects[0].pose.rotation[0] == pytest.approx((0, -1, 0))
+    assert frame.objects[0].pose.rotation[0] == pytest.approx((0, 0, 1))
     assert frame.objects[0].pose.rotation[1] == pytest.approx((1, 0, 0))
-    assert frame.objects[0].pose.rotation[2] == pytest.approx((0, 0, 1))
+    assert frame.objects[0].pose.rotation[2] == pytest.approx((0, 1, 0))
     assert result.group_objects[0].pose == ObjectPose()
 
 
@@ -293,6 +292,7 @@ def test_friction_start_does_not_enter_preload_event_times():
     source = SimpleNamespace(start_s=3 * DT)
     acoustics = SimpleNamespace(strikes=(event(2 * DT),))
     changes = {"friction_sources": (source,)}
-    assert _event_times((event(DT),), acoustics, changes,
-                        static_captures()) == [DT, 2 * DT]
+    assert _event_times((event(DT),), acoustics, changes) == [DT, 2 * DT]
+    interior = SimpleNamespace(strikes=(event(2 * DT + 0.005),))
+    assert _event_times((), interior, {}) == [2 * DT + 0.005]
     assert changes["friction_sources"] == (source,)

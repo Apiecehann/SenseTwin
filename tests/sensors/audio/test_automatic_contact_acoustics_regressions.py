@@ -10,8 +10,14 @@ from sensetwin.sensors.audio.automatic_contact_acoustics import (
 from sensetwin.sensors.audio.automatic_contact_apply import (
     apply_automatic_contacts,
 )
+from sensetwin.sensors.audio.automatic_contact_timeline import (
+    derive_automatic_contact_timeline,
+)
 from sensetwin.sensors.audio.automatic_contact_acoustics_mapping import (
     map_summary_batch,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.graph import (
+    AssemblySpec, PortSpec,
 )
 from sensetwin.sensors.audio.pbr_engine.render.friction_plan import (
     standalone_impact_plan,
@@ -39,6 +45,38 @@ def test_interior_summary_impact_keeps_event_time_frame(tmp_path):
     plan = standalone_impact_plan(result, strike)
     assert len(plan.groups) == 1
     assert {item.id for item in plan.groups[0].group.members} == {"A", "B"}
+
+
+def _two_port_member(name):
+    base = member(name)
+    element = base.spec.elements[0]
+    ports = (element.ports[0], PortSpec(
+        "q", "point", (1.0, 0.0, 0.0), (0.0, 0.0, -1.0), 0.01))
+    refs = ("face.p", "face.q")
+    spec = AssemblySpec((replace(element, ports=ports),), (),
+                        contact_ports=refs, support_ports=refs)
+    return replace(base, spec=spec)
+
+
+def test_later_port_change_does_not_reject_interior_summary_impact():
+    resting = summary(impulse=0.1, speed=0.0, work=0.0, slip=0.0,
+                      tangent=(0.0, 0.0, 0.0))
+    moved = summary(impulse=0.1, speed=0.0, work=0.0, slip=0.0,
+                    tangent=(0.0, 0.0, 0.0), midpoint=(1.0, 0.0, 0.0))
+    captures = (capture(0, resting), capture(1, resting),
+                capture(2, resting), capture(3, moved))
+    event_time = 2 * DT + 0.005
+    timeline = derive_automatic_contact_timeline(
+        tuple(_two_port_member(name) for name in ("A", "B")), captures,
+        registry(), (event_time,), policy(),
+        event_aliases={event_time: 3 * DT})
+    assert len(timeline.preload_windows) == 1
+    window = timeline.preload_windows[0]
+    assert window.event_time_s == pytest.approx(3 * DT)
+    assert window.end_s == pytest.approx(3 * DT)
+    assert not timeline.diagnostics.rejected_events
+    assert tuple(pose.time_s for pose in timeline.member_poses) == (
+        pytest.approx((3 * DT, 3 * DT)))
 
 
 @pytest.mark.parametrize("last", (7, 8, 9))
