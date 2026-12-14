@@ -156,8 +156,40 @@ def _maximum_speed(track, sample_rate, hold=None):
         return 0.0
     steps = np.diff(track, axis=-2)
     distances = np.linalg.norm(steps, axis=-1)
+    if track.ndim < 3:
+        return _planar_maximum_speed(track, distances, sample_rate, hold)
+    holds = _track_step_holds(track)
+    return float(np.max(distances * sample_rate / holds))
+
+
+def _planar_maximum_speed(track, distances, sample_rate, hold):
     hold = _minimum_hold_steps(track) if hold is None else hold
     return float(np.max(distances)) * sample_rate / hold
+
+
+def _track_step_holds(track):
+    rows = np.reshape(track, (-1, track.shape[-2], track.shape[-1]))
+    return np.stack([_row_step_holds(row) for row in rows])
+
+
+def _row_step_holds(row):
+    changed = np.flatnonzero(np.any(row[1:] != row[:-1], axis=1)) + 1
+    holds = np.ones(len(row) - 1)
+    if not len(changed):
+        return holds
+    bounds = np.concatenate(([0], changed, [len(row)]))
+    for index in range(len(changed)):
+        holds[bounds[index + 1] - 1] = _change_hold(bounds, index)
+    return holds
+
+
+def _change_hold(bounds, index):
+    change = bounds[index + 1]
+    left = change - bounds[index]
+    right = bounds[index + 2] - change
+    if left > 1 and right > 1:
+        return min(left, right)
+    return 1
 
 
 def _minimum_hold_steps(track):

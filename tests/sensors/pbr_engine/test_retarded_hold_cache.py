@@ -54,3 +54,10 @@ def test_maximum_speed_uses_supplied_hold_without_rescan(monkeypatch):
     track = np.zeros((2, 4, 3))
     track[:, 2:, 0] = 0.02
     assert retarded_time._maximum_speed(track, 48_000.0, 2) == 480.0
+
+
+def test_local_hold_does_not_hide_continuous_motion():
+    track = np.zeros((2, 5, 3))
+    track[0, 2:, 0] = 0.0001
+    track[1, :, 0] = np.arange(5) * 0.001
+    assert retarded_time._maximum_speed(track, 48_000.0, 2) == 48.0
