@@ -36,9 +36,6 @@ class ContactEvidence:
     absence_s: float = 0.0
     source: str = "newton_control_step"
     occupancy: object | None = None
-    impact_impulse_ns: float | None = None
-    first_occupied_substep: int = -1
-    compatibility_markers: tuple[str, ...] = ()
 
 @dataclass(frozen=True)
 class CaptureEvidence:
@@ -50,11 +47,6 @@ class CaptureEvidence:
     unresolved_shapes: tuple[int, ...] = ()
     ignored_contacts: tuple[tuple[int, int], ...] = ()
     unsupported_contacts: tuple[str, ...] = ()
-    @property
-    def compatibility_markers(self) -> tuple[str, ...]:
-        return tuple(sorted({marker for contact in self.contacts
-                             for marker in getattr(
-                                 contact, "compatibility_markers", ())}))
     @property
     def complete(self) -> bool:
         return not (self.unresolved_shapes or self.unsupported_contacts)
@@ -173,6 +165,9 @@ def _external_shape(sample, registry):
 def _oriented(sample, a, b, external, midpoint, normal, force0, frame, factor,
               radius):
     force = scale(force0, factor)
+    is_summary = getattr(sample, "pair_summary", False)
+    impulse, occupied, absence, source = _sample_measures(
+        sample, is_summary)
     _compressive(force0, normal)
     torque0 = frame.vector(sample.torque_on_body0_contact_nm)
     torque = add(scale(torque0, factor), cross(midpoint, force))
@@ -181,13 +176,15 @@ def _oriented(sample, a, b, external, midpoint, normal, force0, frame, factor,
     position = a.position if b is None else b.position
     return ContactEvidence(
         key, a, b, position, direction, force, torque, radius, external,
-        normal_impulse_ns=getattr(sample, "normal_impulse_ns", None),
-        absence_s=getattr(sample, "absence_s", 0.0),
-        source=getattr(sample, "source", "newton_control_step"),
-        occupancy=getattr(sample, "occupancy", None),
-        impact_impulse_ns=getattr(sample, "impact_impulse_ns", None),
-        first_occupied_substep=getattr(sample, "first_occupied_substep", -1),
-        compatibility_markers=getattr(sample, "compatibility_markers", ()))
+        normal_impulse_ns=impulse, absence_s=absence, source=source,
+        occupancy=occupied)
+
+
+def _sample_measures(sample, is_summary):
+    if not is_summary:
+        return None, None, 0.0, "newton_control_step"
+    return (sample.normal_impulse_ns, sample.occupancy, sample.absence_s,
+            sample.source)
 def _contact_key(a, b, external):
     if b is None:
         return "support", a.name, "", external
@@ -215,11 +212,8 @@ def _accumulate(found, evidence):
         previous, force=add(previous.force, evidence.force),
         torque=add(previous.torque, evidence.torque),
         normal_impulse_ns=_summary_impulse(previous, evidence),
-        impact_impulse_ns=_representative_impulse(previous, evidence),
         absence_s=_summary_absence(previous, evidence),
-        occupancy=_summary_occupancy(previous, evidence),
-        compatibility_markers=tuple(sorted(set(
-            previous.compatibility_markers + evidence.compatibility_markers))))
+        occupancy=_summary_occupancy(previous, evidence))
 def _summary_impulse(first, second):
     if first.normal_impulse_ns is None:
         return None
@@ -232,21 +226,15 @@ def _summary_occupancy(first, second):
     if first.occupancy is None or second.occupancy is None:
         return None
     return merge_occupancy(first.occupancy, second.occupancy)
-def _representative_impulse(first, second):
-    if None in (first.impact_impulse_ns, second.impact_impulse_ns):
-        return None
-    if first.first_occupied_substep == second.first_occupied_substep:
-        return first.impact_impulse_ns + second.impact_impulse_ns
-    return _earlier_impulse(first, second)
-def _earlier_impulse(first, second):
-    return (first.impact_impulse_ns
-            if first.first_occupied_substep < second.first_occupied_substep
-            else second.impact_impulse_ns)
 def placed_ports(ports, batch, registry, frame, poses=None, *, members=None,
                  port_context=None):
     if (port_context is not None and ports is port_context.authored):
         return port_context.placed(batch, registry, frame, poses,
                                    members=members)
+    return _placed_ports(ports, batch, registry, frame, poses, members)
+
+
+def _placed_ports(ports, batch, registry, frame, poses, members):
     frames = _member_frames(batch, registry, frame, poses, members)
     placed = []
     for port in ports:

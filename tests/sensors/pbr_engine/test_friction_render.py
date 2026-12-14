@@ -213,6 +213,15 @@ def test_each_source_is_limited_by_its_own_power(native_lib):
     assert np.all(np.isfinite(audio))
 
 
+def test_friction_and_impact_work_are_additive_report_fields(native_lib):
+    prepared = _prepare(_renderer(native_lib), _observation((_source(),)))
+    metadata = prepared.meta
+    assert metadata["impact_input_work_j"] == 0.0
+    assert metadata["friction_input_work_j"] > 0.0
+    assert metadata["friction_input_work_j"] == pytest.approx(sum(
+        row["input_work_j"] for row in metadata["modal_energy"].values()))
+
+
 def test_object_energy_is_microphone_independent(native_lib):
     renderer = _renderer(native_lib)
     obs = _observation((_source("a", position=(1., 0., 0.)),

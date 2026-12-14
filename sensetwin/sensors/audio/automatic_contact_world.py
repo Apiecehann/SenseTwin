@@ -21,10 +21,13 @@ def world_batch(batch, world):
         contacts=tuple(contact for contact in batch.contacts
                        if contact.world == world),
         contact_body_poses=contact_poses, event_body_poses=event_poses,
-        shape_body=getattr(batch, "shape_body", {}),
+        shape_body=batch.shape_body,
         pair_summaries=tuple(
-            summary for summary in getattr(batch, "pair_summaries", ())
-            if summary.world == world))
+            summary for summary in batch.pair_summaries
+            if summary.world == world),
+        pair_impact_runs=tuple(
+            run for run in batch.pair_impact_runs
+            if run.world == world))
 
 
 def _body_in_world(body_world, body_id, world):

@@ -296,3 +296,24 @@ def test_friction_start_does_not_enter_preload_event_times():
     interior = SimpleNamespace(strikes=(event(2 * DT + 0.005),))
     assert _event_times((), interior, {}) == [2 * DT + 0.005]
     assert changes["friction_sources"] == (source,)
+
+
+def test_v4_impact_run_round_trip_replaces_measured_event(tmp_path):
+    from tests.sensors.audio.test_automatic_contact_v4_impacts import (
+        capture, measured, run,
+    )
+    summary = measured(0b1111, impulse=0.002, speed=0.0)
+    summary = replace(summary, friction_work_j=0.01, slip_distance_m=0.01,
+                      tangential_impulse_ns=(0.01, 0.0, 0.0))
+    witness = run(summary, first=2, peak=0.0325, peak_index=3,
+                  peak_force=13.0)
+    captures = (capture(0, (summary, (witness,))),)
+    original = observation((member("A"), member("B")), [event(0.005)])
+    result, diagnostics = apply_automatic_contacts(
+        original, artifact(tmp_path, captures))
+    assert len(result.events) == 1
+    assert result.events[0].time_s == pytest.approx(0.005)
+    assert result.events[0].contact.impulse_ns == pytest.approx(0.002)
+    assert result.events[0].contact.source == "automatic"
+    assert diagnostics["replaced_events"] == [event(0.005)]
+    assert len(result.friction_sources) == 1

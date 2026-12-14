@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
 
 import pytest
 
-from scripts import collect_audio, collect_loop
+from scripts import collect_artifacts, collect_audio, collect_loop
 from scripts.collect_loop import CollectionRun, start_collection
 from scripts.collect_wave import CollectWave
 
@@ -218,6 +219,49 @@ def test_pbr_render_failure_propagates_before_mux(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="native render failed"):
         collect_audio.export_audio(
             setup, SimpleNamespace(), tmp_path / "video_silent.mp4")
+
+
+def test_pbr_export_preserves_additive_render_report(tmp_path, monkeypatch):
+    setup = _export_setup(tmp_path)
+    report = {"sample_rate": 48000, "wav": {"peak_dbfs": None},
+              "energy_audit": {"modal_input_work_j": 0.0}}
+
+    def render(observation, out, **_kwargs):
+        out.write_bytes(b"wav")
+        return report
+
+    monkeypatch.setattr(
+        "sensetwin.learning.visualization.replay_audio."
+        "render_observation_file", render)
+    monkeypatch.setattr(collect_audio.subprocess, "run", lambda *a, **k: None)
+    monkeypatch.setattr(collect_audio, "_ffmpeg_executable", lambda: "ffmpeg")
+    result = collect_audio.export_audio(
+        setup, SimpleNamespace(), tmp_path / "video_silent.mp4")
+    assert result["render"] is report
+    assert result["render"]["energy_audit"]["modal_input_work_j"] == 0.0
+
+
+def test_summary_json_contains_additive_audio_render(tmp_path):
+    setup = SimpleNamespace(
+        args=SimpleNamespace(task="SenseTwin-Sonic-Collide-v0", scenery="",
+                             robot="robot", renderer="newton_warp",
+                             depth_profile="clean"),
+        paths=SimpleNamespace(root=tmp_path), spec_hash="hash", target_eps=1,
+        trial_plan=SimpleNamespace(summary=lambda: {}), fps=30.0,
+        started_at=0.0)
+    session = SimpleNamespace(
+        collected_episodes=[SimpleNamespace(success=True, length=2)],
+        attempted_episodes=1, episode_outcomes=[], ep0_scene_frames=[1],
+        ep0_success=True, ep_sensed_records=[{}])
+    audio = {"strategy": "pbr", "render": {
+        "wav": {"peak_dbfs": None}, "energy_audit": {
+            "modal_input_work_j": 0.0}}}
+    summary = collect_artifacts.write_summary(
+        setup, session, (tmp_path / "data.h5", ""), {}, {}, audio,
+        tmp_path / "silent.mp4")
+    saved = json.loads((tmp_path / "summary.json").read_text())
+    assert saved["audio"]["render"] == audio["render"]
+    assert summary["audio"]["render"]["wav"]["peak_dbfs"] is None
 
 
 def test_pbr_mux_failure_propagates(tmp_path, monkeypatch):

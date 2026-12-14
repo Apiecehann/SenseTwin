@@ -42,6 +42,7 @@ def _cfg(**changes):
             "A": {"position_m": (1, 0, 0)},
             "B": {"quaternion_world_xyzw": (0, 0, 0, 1)},
         },
+        summary_capacity=4096, impact_run_capacity=4096,
     )
     values.update(changes)
     return SimpleNamespace(**values)
@@ -141,10 +142,12 @@ def test_runtime_drains_pair_summaries_once_per_control_time():
 
     @dataclass(frozen=True)
     class Batch:
+        sample_index: int = 0
         shape_labels: tuple = ("a", "b", "ground")
         body_labels: tuple = ("body_a", "body_b")
         time_s: float = 0.02
         pair_summaries: tuple = ()
+        pair_impact_runs: tuple = ()
 
     row = SimpleNamespace(
         world=0, shape0=0, shape1=1, substep_count=2,
@@ -154,7 +157,7 @@ def test_runtime_drains_pair_summaries_once_per_control_time():
         friction_work_j=0.01, slip_distance_m=0.02,
         first_closing_speed_m_s=0.1, first_midpoint_world_m=(0, 0, 0),
         first_normal_a_to_b=(0, 0, -1),
-        occupancy_packed_bits=0b10, first_contact_normal_impulse_ns=0.2,
+        occupancy_packed_bits=0b10,
     )
 
     class SummaryRecorder(FakeRecorder):
@@ -165,7 +168,8 @@ def test_runtime_drains_pair_summaries_once_per_control_time():
         def read_acoustic_summary(self, time_s):
             self.summary_reads.append(time_s)
             return SimpleNamespace(
-                summaries=(row,), overflowed=False)
+                summaries=(row,), impact_runs=(), overflowed=False,
+                dropped_impact_runs=0, dropped_contact_rows=0)
 
     recorder = SummaryRecorder()
     runtime = AutomaticContactRuntime(_cfg(), recorder)
@@ -175,7 +179,7 @@ def test_runtime_drains_pair_summaries_once_per_control_time():
     assert recorder.summary_reads == [0.02]
     assert first.pair_summaries[0].friction_work_j == 0.01
     assert first.pair_summaries[0].occupancy_packed_bits == 0b10
-    assert first.pair_summaries[0].first_contact_normal_impulse_ns == 0.2
+    assert first.pair_impact_runs == ()
 
 
 def test_runtime_refuses_overflowed_pair_summary():
@@ -187,10 +191,13 @@ def test_runtime_refuses_overflowed_pair_summary():
         body_labels: tuple = ("body_a", "body_b")
         time_s: float = 0.02
         pair_summaries: tuple = ()
+        pair_impact_runs: tuple = ()
 
     class OverflowRecorder(FakeRecorder):
         def read_acoustic_summary(self, time_s):
-            return SimpleNamespace(summaries=(), overflowed=True)
+            return SimpleNamespace(
+                summaries=(), impact_runs=(), overflowed=True,
+                dropped_impact_runs=0, dropped_contact_rows=0)
 
     runtime = AutomaticContactRuntime(
         _cfg(), OverflowRecorder([Batch()]))

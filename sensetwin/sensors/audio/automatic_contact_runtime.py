@@ -76,7 +76,8 @@ class AutomaticContactRuntime:
         drain = getattr(self.recorder, "read_acoustic_summary", None)
         if drain is None:
             return batch
-        return _summary_batch(batch, drain(time_s))
+        summary = _summary_batch(batch, drain(time_s), self.cfg)
+        return summary
 
     def _resolve(self, batch) -> None:
         labels = (batch.shape_labels, batch.body_labels)
@@ -110,7 +111,7 @@ class AutomaticContactRuntime:
         self.recorder.reset()
 
     def save(self, path: Path) -> None:
-        """Finalize streaming evidence or write the legacy NPZ snapshot."""
+        """Finalize streaming evidence or write the NPZ snapshot."""
         try:
             if self._spool is not None:
                 self._close_spool()
@@ -148,10 +149,24 @@ def _json_value(value):
 
     if is_dataclass(value):
         return _batch_payload(value)
+    return _json_nonrecord(value)
+
+
+def _json_nonrecord(value):
     if isinstance(value, dict):
         return {str(key): _json_value(item) for key, item in value.items()}
+    return _json_sequence(value)
+
+
+def _json_sequence(value):
     if isinstance(value, (tuple, list)):
         return [_json_value(item) for item in value]
+    return _json_array(value)
+
+
+def _json_array(value):
+    import numpy as np
+
     if isinstance(value, np.ndarray):
         return value.tolist()
     if isinstance(value, np.generic):
@@ -159,22 +174,44 @@ def _json_value(value):
     return value
 
 
-def _summary_batch(batch, summary):
-    if summary.overflowed:
-        raise RuntimeError("acoustic pair summary capacity exceeded")
+def _summary_batch(batch, summary, cfg):
+    _reject_incomplete(summary)
+    _check_capacities(summary, cfg)
     if not is_dataclass(batch):
         raise TypeError("automatic capture needs a dataclass batch")
-    return replace(batch, pair_summaries=_audio_summaries(summary.summaries))
+    return replace(
+        batch, pair_summaries=_audio_summaries(summary.summaries),
+        pair_impact_runs=_audio_impacts(
+            summary.impact_runs, batch.sample_index))
+
+
+def _reject_incomplete(summary):
+    if (summary.overflowed or summary.dropped_impact_runs
+            or summary.dropped_contact_rows):
+        raise RuntimeError("acoustic pair acquisition capacity exceeded")
+
+
+def _check_capacities(summary, cfg):
+    if len(summary.summaries) > cfg.summary_capacity:
+        raise RuntimeError("acoustic pair summary capacity exceeded")
+    if len(summary.impact_runs) > cfg.impact_run_capacity:
+        raise RuntimeError("acoustic impact run capacity exceeded")
 
 
 def _audio_summaries(rows):
     from .automatic_contact_model import PairAcousticSummary
 
-    fields = PairAcousticSummary.__dataclass_fields__
-    names = tuple(name for name in fields if fields[name].init)
+    names = PairAcousticSummary.__dataclass_fields__
     return tuple(PairAcousticSummary(**{
-        name: getattr(row, name, fields[name].default) for name in names
-    }) for row in rows)
+        name: getattr(row, name) for name in names}) for row in rows)
+
+
+def _audio_impacts(rows, sample_index):
+    from .automatic_contact_model import PairImpactRun
+
+    return tuple(PairImpactRun(**{
+        name: sample_index if name == "sample_index" else getattr(row, name)
+        for name in PairImpactRun.__dataclass_fields__}) for row in rows)
 
 
 def _transforms(records: dict[str, dict]) -> dict[str, object]:

@@ -52,9 +52,7 @@ def derive_automatic_contact_timeline(objects, batches, registry, event_times,
                                rejected, event_aliases)
     report = replace(diagnostics(evidence), censored_start=censored[0],
                      censored_end=censored[1], rejected_events=rejected,
-                     capture_gaps=gaps, compatibility_markers=tuple(sorted(
-                         set().union(*(item.compatibility_markers
-                                       for item in evidence)))))
+                     capture_gaps=gaps)
     return AutomaticContactTimeline(tuple(spans), tuple(windows), poses, report)
 def _evidence(captures, registry, ports, policy, port_context):
     evidence, gaps, unknown = [], [], []

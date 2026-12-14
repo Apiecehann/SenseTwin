@@ -49,4 +49,6 @@ flowchart LR
     click FINAL href="../sensors/audio/README.md#audio-renderer-strategies"
 ```
 
+PBR finalization returns the replay report's additive encoded-WAV and energy fields under `audio.render` in `summary.json`: per-channel/full peak and dBFS, full RMS, 25 ms non-overlap gated RMS with a -60 dBFS gate, gated duration/fraction, event summary/timing, captured friction work, resampled allowance, signed modal input work, radiated/loss/vibration/residual energy and allowance-utilization diagnostics. Existing render fields remain present. Finite digital silence is legal; hard peak/RMS scene gates belong only to the explicit benchmark acceptance command.
+
 This path is currently restricted to `SenseTwin-Sonic-Collide-v0`; unsupported tasks and `--no-audio` combinations fail clearly. `--dub-audio` remains the separate WorldSonus opt-in and cannot be combined with PBR. Collection writes no RRD and does not pass through the recording-dependent replay API. A future shared render/finalization helper may serve collection and recorded replay, but the replay loader remains a recording consumer while collection supplies same-run sidecars directly.

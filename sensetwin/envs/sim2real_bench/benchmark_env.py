@@ -82,7 +82,9 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
             self.cfg.sim.physics = configure(physics)
         # Register before build_benchmark_scene fires PHYSICS_READY.
         recorder = LatestContactRecorder(summary_capacity=getattr(
-            automatic_cfg, "summary_capacity", 4096))
+            automatic_cfg, "summary_capacity", 4096),
+            impact_run_capacity=getattr(
+                automatic_cfg, "impact_run_capacity", 4096))
         self._automatic_contact_recorder = recorder
         return recorder
 

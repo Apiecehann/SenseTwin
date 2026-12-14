@@ -1,0 +1,126 @@
+"""Synthetic version-4 pair evidence and acoustic scenes."""
+from dataclasses import replace
+from types import SimpleNamespace
+
+from sensetwin.sensors.audio.automatic_contact_acoustics import (
+    derive_independent_automatic_contact_acoustics,
+)
+from sensetwin.sensors.audio.automatic_contact_model import PairAcousticSummary
+from sensetwin.sensors.audio.pbr_engine.physics.graph import (
+    AssemblySpec, ElementSpec, PortSpec,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.group import GroupObject
+from tests.sensors.audio.automatic_contact_fixtures import (
+    DT, batch, policy, registry,
+)
+
+
+def member(name):
+    return GroupObject(name, member_spec(), mass_kg=0.2)
+
+
+def member_spec():
+    return AssemblySpec((member_element(),), (), contact_ports=("face.p",),
+                        support_ports=("face.p",))
+
+
+def member_element():
+    port = PortSpec("p", "point", radius_m=0.01)
+    return ElementSpec("face", "solid", "hardwood", (0.1, 0.1, 0.1),
+                       ports=(port,))
+
+
+def derive(captures, *, settings=None, reg=None, scene=None):
+    return derive_independent_automatic_contact_acoustics(
+        default_scene(scene), captures, default_registry(reg),
+        default_settings(settings))
+
+
+def default_scene(scene):
+    return (member("A"), member("B")) if scene is None else scene
+
+
+def default_registry(reg):
+    return registry() if reg is None else reg
+
+
+def default_settings(settings):
+    return policy() if settings is None else settings
+
+
+def measured(mask, *, impulse=0.02, shapes=(0, 1), speed=1.0,
+             midpoint=(0.0, 0.0, 0.0), normal=(0.0, 0.0, 1.0), count=None):
+    count, indices, longest = occupancy_measurements(mask, count)
+    return PairAcousticSummary(
+        0, *shapes, count, len(indices), indices[0], indices[-1],
+        longest, impulse, (0.0, 0.0, 0.0), 0.0, 0.0,
+        speed, midpoint, normal, occupancy_packed_bits=mask)
+
+
+def occupancy_measurements(mask, count):
+    count = mask.bit_length() if count is None else count
+    indices = tuple(index for index in range(count) if mask & (1 << index))
+    return count, indices, longest_absence(mask, count)
+
+
+def longest_absence(mask, count):
+    longest = current = 0
+    for index in range(count):
+        current = 0 if mask & (1 << index) else current + 1
+        longest = max(longest, current)
+    return longest
+
+
+def run(summary, *, first=None, impulse=None, speed=None, peak=None,
+        peak_index=None, midpoint=None, normal=None, sample_index=None,
+        sequence=None, rise=None, peak_force=None, duration=DT):
+    first = summary.first_occupied_substep if first is None else first
+    impulse = summary.normal_impulse_ns if impulse is None else impulse
+    peak = summary.normal_impulse_ns if peak is None else peak
+    values = dict(
+        sample_index=summary.world, world=summary.world,
+        shape0=summary.shape0, shape1=summary.shape1,
+        first_positive_substep=first,
+        first_positive_normal_impulse_ns=impulse,
+        first_positive_closing_speed_m_s=summary.first_closing_speed_m_s,
+        midpoint_world_m=summary.first_midpoint_world_m,
+        normal_a_to_b=summary.first_normal_a_to_b,
+        peak_substep_normal_impulse_ns=peak,
+        peak_substep_index=first if peak_index is None else peak_index,
+        rise_normal_impulse_ns=impulse if rise is None else rise,
+        peak_normal_force_n=(peak / (duration / summary.substep_count)
+                             if peak_force is None else peak_force))
+    values.update(provided(
+        sample_index=sample_index, first_positive_substep=first,
+        first_positive_normal_impulse_ns=impulse,
+        first_positive_closing_speed_m_s=speed,
+        peak_substep_normal_impulse_ns=peak, peak_substep_index=peak_index,
+        midpoint_world_m=midpoint, normal_a_to_b=normal,
+        rise_normal_impulse_ns=rise))
+    return SimpleNamespace(**values)
+
+
+def provided(**values):
+    return {name: value for name, value in values.items() if value is not None}
+
+
+def capture(index, *pairs, duration=DT):
+    item = batch(index, time_s=(index + 1) * duration, duration=duration)
+    summaries, runs = [], []
+    for summary, witnesses in pairs:
+        summaries.append(summary)
+        runs.extend(SimpleNamespace(**{
+            **vars(witness), "sample_index": item.sample_index})
+                    for witness in witnesses)
+    item.pair_summaries = tuple(summaries)
+    item.pair_impact_runs = tuple(runs)
+    return item
+
+
+def one(summary, *runs, duration=DT):
+    return capture(0, (summary, runs), duration=duration)
+
+
+def extra_registry():
+    base = registry()
+    return replace(base, shape_members={**base.shape_members, 4: "A"})

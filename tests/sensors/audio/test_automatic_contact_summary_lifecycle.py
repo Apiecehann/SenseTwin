@@ -8,10 +8,10 @@ import pytest
 from sensetwin.sensors.audio.automatic_contact_timeline import (
     derive_automatic_contact_timeline,
 )
+from sensetwin.sensors.audio.automatic_contact_model import PairAcousticSummary
 from tests.sensors.audio.automatic_contact_fixtures import (
     DT, batch, objects, policy, registry,
 )
-from tests.sensors.audio.test_automatic_contact_io import _summary
 
 
 def _capture(index, *summaries, duration=DT):
@@ -27,12 +27,20 @@ def _derive(captures, events=(), *, settings=None, reg=None):
 
 
 def _measured_summary(**changes):
-    values = dict(normal_impulse_ns=0.2, substep_count=4,
+    values = dict(world=0, shape0=0, shape1=1,
+                  normal_impulse_ns=0.2, substep_count=4,
                   first_midpoint_world_m=(0.0, 0.0, 0.0),
+                  first_normal_a_to_b=(0.0, 0.0, 1.0),
+                  tangential_impulse_ns=(0.0, 0.0, 0.0),
+                  friction_work_j=0.0, slip_distance_m=0.0,
+                  first_closing_speed_m_s=1.0,
                   occupied_substeps=4, first_occupied_substep=0,
                   last_occupied_substep=3, longest_absent_substeps=0)
     values.update(changes)
-    return _summary(**values)
+    first = values["first_occupied_substep"]
+    occupied = values["occupied_substeps"]
+    values["occupancy_packed_bits"] = ((1 << occupied) - 1) << first
+    return PairAcousticSummary(**values)
 
 
 def test_summary_only_hold_uses_impulse_duration_and_provenance():
@@ -118,3 +126,8 @@ def test_summary_window_still_rejects_a_capture_gap():
         min_duration_s=DT, preload_window_s=2 * DT))
     assert timeline.diagnostics.rejected_events == (4 * DT,)
     assert not timeline.preload_windows
+
+
+def test_v4_diagnostics_do_not_expose_legacy_compatibility_markers():
+    timeline = _derive([_capture(0, _measured_summary())])
+    assert not hasattr(timeline.diagnostics, "compatibility_markers")

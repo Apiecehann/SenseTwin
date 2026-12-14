@@ -3,7 +3,8 @@ from __future__ import annotations
 from dataclasses import replace; import math
 from . import automatic_contact_apply_inputs as apply_inputs
 from .automatic_contact_acoustics import (
-    continuous_friction_sources, derive_independent_automatic_contact_acoustics,
+    continuous_friction_sources,
+    derive_independent_automatic_contact_acoustics,
     merge_automatic_contact_events,
 )
 from .automatic_contact_mapping import participating_members
@@ -25,7 +26,7 @@ def apply_automatic_contacts(observation, artifact, *, world: int = 0):
     apply_inputs.require_captures(artifact)
     registry = resolve_registry(artifact.cfg, artifact.batches)
     selected = tuple(world_batch(batch, world) for batch in artifact.batches)
-    summaries = any(getattr(batch, "pair_summaries", ()) for batch in selected)
+    summaries = _has_acoustic_evidence(selected)
     if not summaries and not any(
             participating_members(batch, registry) for batch in selected):
         return observation, _empty_diagnostics()
@@ -73,6 +74,11 @@ def _independent_acoustics(objects, artifact, registry, world, summaries,
     return derive_independent_automatic_contact_acoustics(
         objects, artifact.batches, registry, artifact.manifest["policy"],
         world=world, port_context=port_context)
+
+
+def _has_acoustic_evidence(batches):
+    return any(batch.pair_summaries or batch.pair_impact_runs
+               for batch in batches)
 def _acoustic_changes(observation, acoustics):
     if acoustics is None:
         return {}

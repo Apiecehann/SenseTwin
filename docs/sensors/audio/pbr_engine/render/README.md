@@ -227,6 +227,10 @@ The benchmark requires every native distance to match the CPU reference at `rtol
 
 `scripts/benchmark_sonic_collide.py` loads the existing replay artifacts, applies automatic contacts and either prepares the friction source plan or performs a complete `render_spatial_48k` render. A worker process enforces a 300-second cap while the parent samples CPU and GPU use.
 
+Full-render reports use schema `sensetwin.sonic_collide_benchmark.v3`. The explicit benchmark path evaluates the encoded stereo WAV, not the pre-quantization renderer array: per-channel and full peak in linear full scale and dBFS, full RMS, and non-overlapping 25 ms gated RMS with a -60 dBFS gate. It also reports gated duration/fraction, event count and first/last event times. Engineering acceptance ranges are peak `[-36, -1]` dBFS and gated RMS `[-50, -18]` dBFS; these are scene/reporting gates, not calibration claims and never applied to ordinary replay or collection.
+
+The report distinguishes captured friction work integrated from measured source timestamps and power from the renderer's 48 kHz-resampled work allowance. Actual signed modal input work, radiated energy, physical loss, remaining vibration and balance residual remain separate. Allowance utilization is reported only when a positive, available allowance exists; a floored renderer `max_work_ratio` is retained as a diagnostic and is never proof that captured work funded the render. Resource evidence records requested sample interval, actual sample count and elapsed sampling interval, process CPU percent and capacity-normalized CPU percent, process peak RSS, and GPU availability/device/memory when observable.
+
 ```powershell
 # Setup and friction-plan compilation only
 python scripts/benchmark_sonic_collide.py

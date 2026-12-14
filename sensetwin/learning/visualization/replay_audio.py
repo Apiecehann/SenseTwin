@@ -25,6 +25,10 @@ from .replay_observation import (
 from ...sensors.audio.automatic_contact_apply import apply_automatic_contacts
 from ...sensors.audio.automatic_contact_io import load_automatic_contacts
 from ...sensors.audio.pbr_engine.core.observation import CausalSceneObservation
+from .audio_report import (
+    energy_audit as _energy_audit, event_metrics as _event_metrics,
+    wav_metrics as _wav_metrics,
+)
 
 EXIT_USAGE = 3
 ROOT = Path(__file__).resolve().parents[3]
@@ -124,8 +128,12 @@ def _render_observation(observation, out, *, renderer, automatic, world,
     _validate_excitation(observation)
     audio, render_meta = renderer.render_spatial_48k(observation)
     peak = _write_wav(out, audio)
+    wav = _wav_metrics(out)
     return {"sample_rate": SAMPLE_RATE, "channels": 2,
             "duration": duration, "peak": peak,
+            "wav": wav, "events_summary": _event_metrics(
+                observation.events, duration),
+            "energy_audit": _energy_audit(observation, render_meta),
             "events": len(observation.events),
             "friction_sources": len(observation.friction_sources),
             "automatic_contacts": diagnostics,

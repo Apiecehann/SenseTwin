@@ -1,16 +1,17 @@
 """Map and aggregate current shape-pair summaries onto bilateral ports."""
 from dataclasses import dataclass, replace
-import math
 
-from .automatic_contact_friction_sources import (
-    continuous_friction_sources, split_friction_rows,
-)
+from .automatic_contact_impact_evidence import impact_candidates
 from .automatic_contact_geometry import dot, member_frame, scale, unit
 from .automatic_contact_mapping import (
     _matches, _select_match, _series_radius, placed_ports)
 from .automatic_contact_ports import authored_ports
+from .automatic_contact_run_mapping import (
+    map_runs, matching_runs, run_friction,
+)
 from .automatic_contact_summary_evidence import (
-    merge_occupancy, representative_duration, summary_occupancy,
+    impact_evidence_batch, merge_occupancy, representative_duration,
+    summary_occupancy,
 )
 from .newton_contact import GroupFrame
 @dataclass(frozen=True)
@@ -41,13 +42,12 @@ class MappedPairSummary:
     last_offset: int
     substep_count: int
     occupancy: object
-    impact_impulse_ns: float
     representative_duration_s: float
     material_a: str
     material_b: str
     member_a_poses_xyzw: tuple[float, ...]
     member_b_poses_xyzw: tuple[float, ...]
-    compatibility_markers: tuple[str, ...]
+    impact_candidates: tuple[object, ...] = ()
     mass_a: float = 0.0
     mass_b: float = 0.0
     static_a: bool = False
@@ -61,8 +61,8 @@ class SummaryMapping:
 def map_summary_batch(batch, objects, registry, policy, ports=None,
                       sticky=None, port_context=None):
     """Map every occupied summary without requiring raw manifold rows."""
-    ports = (port_context.authored if port_context is not None else
-             authored_ports(objects, policy)) if ports is None else ports
+    ports = _resolve_ports(objects, policy, ports, port_context)
+    batch = impact_evidence_batch(batch)
     summaries = tuple(sorted(_summaries(batch), key=lambda summary: (
         summary.world, min(summary.shape0, summary.shape1),
         max(summary.shape0, summary.shape1))))
@@ -73,21 +73,54 @@ def map_summary_batch(batch, objects, registry, policy, ports=None,
         _map_or_diagnose(summary, placed, registry, policy, batch, rows,
                          unresolved, ignored, unsupported, objects)
     return SummaryMapping(
-        _aggregate(rows), tuple(sorted(set(unresolved))),
+        _aggregate(rows, policy), tuple(sorted(set(unresolved))),
         tuple(sorted(set(ignored))), tuple(sorted(set(unsupported))))
+
+
+def _resolve_ports(objects, policy, ports, port_context):
+    if ports is not None:
+        return ports
+    if port_context is not None:
+        return port_context.authored
+    return authored_ports(objects, policy)
 def _map_or_diagnose(summary, placed, registry, policy, batch, rows,
-                     unresolved, ignored, unsupported, objects):
+                      unresolved, ignored, unsupported, objects):
+    runs = matching_runs(summary, batch)
+    if not runs:
+        _append_summary_row(summary, placed, registry, policy, batch,
+                            unresolved, ignored, unsupported, objects, rows)
+        return
+    mapped, representative = map_runs(
+        summary, runs, _map_one, placed, registry, policy, batch)
+    if mapped is None:
+        _diagnose(summary, registry, unresolved, ignored, unsupported)
+        return
+    _append_run_rows(summary, mapped, representative, batch, objects, rows)
+
+
+def _append_run_rows(summary, mapped, representative, batch, objects, rows):
+    for run, row in mapped:
+        row = run_friction(summary, row, run, representative, batch)
+        rows.append(_with_members(row, objects))
+
+
+def _append_summary_row(summary, placed, registry, policy, batch,
+                        unresolved, ignored, unsupported, objects, rows):
     mapped = _map_one(summary, placed, registry, policy, batch)
     if mapped is None:
         _diagnose(summary, registry, unresolved, ignored, unsupported)
         return
+    rows.append(_with_members(mapped, objects))
+
+
+def _with_members(mapped, objects):
     a = next(item for item in objects if item.id == mapped.member_a)
     b = next(item for item in objects if item.id == mapped.member_b)
-    rows.append(replace(mapped, mass_a=a.mass_kg, mass_b=b.mass_kg,
-                        static_a=a.is_static, static_b=b.is_static))
+    return replace(mapped, mass_a=a.mass_kg, mass_b=b.mass_kg,
+                   static_a=a.is_static, static_b=b.is_static)
 
 def _summaries(batch):
-    return tuple(item for item in getattr(batch, "pair_summaries", ())
+    return tuple(item for item in batch.pair_summaries
                  if item.world == getattr(batch, "world", item.world))
 
 def _members(summaries, registry):
@@ -122,8 +155,6 @@ def _record(summary, shapes, match, batch, first, registry, policy):
     normal_world = unit(summary.first_normal_a_to_b)
     tangent = tuple(-sign * value for value in summary.tangential_impulse_ns)
     occupancy = summary_occupancy(summary, batch.duration_s)
-    impulse = summary.first_contact_normal_impulse_ns
-    impact = summary.normal_impulse_ns if impulse is None else impulse
     members = tuple(sorted((a.member_id, b.member_id)))
     return MappedPairSummary(
         ("hold", a.name, b.name, None), f"automatic:{members[0]}:{members[1]}",
@@ -135,10 +166,10 @@ def _record(summary, shapes, match, batch, first, registry, policy):
         tuple(summary.first_midpoint_world_m), normal_world,
         scale(normal_world, sign), summary.first_occupied_substep,
         summary.last_occupied_substep, summary.substep_count, occupancy,
-        impact, representative_duration(occupancy), "", "",
+        representative_duration(occupancy), "", "",
         _member_pose(batch, registry, a.member_id, policy),
         _member_pose(batch, registry, b.member_id, policy),
-        summary.compatibility_markers)
+        ())
 def _member_pose(batch, reg, member, policy):
     bodies = {b for b, n in reg.body_members.items() if n == member}
     poses = tuple(pose for pose in batch.event_body_poses
@@ -160,77 +191,45 @@ def _diagnose(summary, registry, unresolved, ignored, unsupported):
                                and shape not in registry.external_shapes))
     else:
         unsupported.append(f"bilateral friction unavailable: {shapes}")
-def _aggregate(rows):
-    _reject_member_port_conflicts(rows)
+
+
+def _aggregate(rows, policy):
     found = {}
     for row in rows:
         previous = found.get(row.key)
         found[row.key] = row if previous is None else _merge(previous, row)
-    return tuple(found[key] for key in sorted(found))
+    return tuple(_with_candidates(found[key], policy) for key in sorted(found))
 
-def _reject_member_port_conflicts(rows):
-    found = {}
-    for row in rows:
-        pair = tuple(sorted((row.member_a, row.member_b)))
-        ports = tuple(sorted((row.port_a, row.port_b)))
-        previous = found.setdefault(pair, ports)
-        if previous != ports:
-            raise ValueError(
-                f"member pair {pair} maps to multiple canonical port pairs: "
-                f"{previous}, {ports}")
+
+def _with_candidates(row, policy):
+    candidates = impact_candidates(
+        row.occupancy, row.impact_candidates, row.start_s,
+        policy.macro_separation_s)
+    if candidates:
+        first = candidates[0]
+        row = replace(
+            row, first_contact_s=first.first_contact_s,
+            closing_speed_m_s=first.closing_speed_m_s,
+            position_world_m=first.midpoint_world_m,
+            normal_world=first.normal_world,
+            first_offset=first.first_substep,
+            representative_duration_s=first.duration_s)
+    return replace(row, impact_candidates=candidates)
+
 def _merge(first, second):
-    if dot(first.normal, second.normal) < 1.0 - 1.0e-6:
-        raise ValueError("summary normals disagree for one canonical contact")
     occupancy = merge_occupancy(first.occupancy, second.occupancy)
-    representative, other = _representative(first, second)
     return replace(
         first, shape_pairs=tuple(sorted(set(
             first.shape_pairs + second.shape_pairs))),
-        first_contact_s=representative.first_contact_s,
         occupied_duration_s=occupancy.duration_s,
         normal_impulse_ns=first.normal_impulse_ns + second.normal_impulse_ns,
         tangential_impulse_ns=tuple(a + b for a, b in zip(
             first.tangential_impulse_ns, second.tangential_impulse_ns)),
         friction_work_j=first.friction_work_j + second.friction_work_j,
         slip_distance_m=first.slip_distance_m + second.slip_distance_m,
-        closing_speed_m_s=representative.closing_speed_m_s,
-        position_world_m=representative.position_world_m,
-        normal_world=representative.normal_world, normal=representative.normal,
-        member_a_poses_xyzw=representative.member_a_poses_xyzw,
-        member_b_poses_xyzw=representative.member_b_poses_xyzw,
-        first_offset=representative.first_offset,
         last_offset=max(first.last_offset, second.last_offset),
-        occupancy=occupancy, impact_impulse_ns=_impact(representative, other),
-        representative_duration_s=_representative_duration(
-            representative, occupancy, other),
-        compatibility_markers=tuple(sorted(set(
-            first.compatibility_markers + second.compatibility_markers))))
-
-def _representative(first, second):
-    if first.first_contact_s < second.first_contact_s:
-        return first, second
-    if second.first_contact_s < first.first_contact_s:
-        return second, first
-    _same_geometry(first, second)
-    return first, second
-
-def _same_geometry(first, second):
-    position = math.dist(first.position_world_m, second.position_world_m)<=1e-9
-    normal = dot(first.normal, second.normal) >= 1.0 - 1.0e-6
-    poses = (first.member_a_poses_xyzw == second.member_a_poses_xyzw
-             and first.member_b_poses_xyzw == second.member_b_poses_xyzw)
-    if not (position and normal and poses):
-        raise ValueError("earliest summary substeps have conflicting geometry")
-
-def _impact(first, other):
-    if first.first_contact_s != other.first_contact_s:
-        return first.impact_impulse_ns
-    return first.impact_impulse_ns + other.impact_impulse_ns
-
-def _representative_duration(first, occupancy, other):
-    if first.first_contact_s != other.first_contact_s:
-        return first.representative_duration_s
-    return representative_duration(occupancy)
+        occupancy=occupancy,
+        impact_candidates=first.impact_candidates + second.impact_candidates)
 
 def material_hints(objects, port_a, port_b):
     """Read the declared element material for each canonical port."""

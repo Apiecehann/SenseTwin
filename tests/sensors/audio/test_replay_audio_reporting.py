@@ -1,0 +1,129 @@
+"""Encoded-WAV metrics and additive replay energy reporting."""
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from scipy.io import wavfile
+
+from sensetwin.learning.visualization import replay_audio
+from sensetwin.sensors.audio.pbr_engine.core.friction_source import (
+    ContinuousFrictionSource,
+)
+from tests.sensors.audio.test_replay_audio import (
+    FakeRenderer, observation, recording,
+)
+
+
+def test_encoded_wav_metrics_quantize_gate_and_time_events(tmp_path):
+    audio = np.zeros((2, 4800), dtype=np.float32)
+    audio[0, :1200] = 0.5
+    audio[1, 2400:3600] = -0.25
+    audio[:, 3600:] = 0.0001
+    out = tmp_path / "metrics.wav"
+    peak = replay_audio._write_wav(out, audio)
+    metrics = replay_audio._wav_metrics(out)
+
+    rate, pcm = wavfile.read(out)
+    assert rate == 48000 and pcm.shape == (4800, 2)
+    assert peak == metrics["peak"] == pytest.approx(0.5)
+    assert metrics["peak_dbfs"] == pytest.approx(20 * np.log10(0.5))
+    assert metrics["channel_metrics"][1]["peak"] == pytest.approx(0.25)
+    expected_rms = np.sqrt(np.mean((pcm.astype(float) / 32768) ** 2))
+    assert metrics["full_rms"] == pytest.approx(expected_rms)
+    gated = metrics["gated"]
+    assert gated["window_count"] == 2
+    assert gated["duration_s"] == pytest.approx(0.05)
+    assert gated["fraction"] == pytest.approx(0.5)
+    assert gated["rms"] == pytest.approx(
+        np.sqrt((0.5 ** 2 + 0.25 ** 2) / 4))
+
+    source = observation(n=4800)
+    source.duration_s = 0.1
+    events = replay_audio._event_metrics(source.events, source.duration_s)
+    assert events["in_clip_count"] == 0
+    assert events["first_time_s"] is None
+    events = replay_audio._event_metrics(source.events, 0.5)
+    assert events["first_time_s"] == events["last_time_s"] == 0.25
+    assert events["times_s"] == [0.25]
+
+
+def test_encoded_silence_metrics_are_legal(tmp_path):
+    out = tmp_path / "silence.wav"
+    assert replay_audio._write_wav(out, np.zeros((2, 4800))) == 0.0
+    metrics = replay_audio._wav_metrics(out)
+    assert metrics["peak"] == metrics["full_rms"] == 0.0
+    assert metrics["peak_dbfs"] is None
+    assert metrics["full_rms_dbfs"] is None
+    assert metrics["gated"]["rms_dbfs"] is None
+    assert metrics["gated"]["fraction"] == 0.0
+
+
+def _friction_source():
+    return ContinuousFrictionSource(
+        source_id="pair", member_a="A", port_a="A.p",
+        member_b="B", port_b="B.p", start_s=0.0, end_s=0.03,
+        n_samples=2, sample_times_s=np.array([0.0, 0.01]),
+        normal=np.tile((0.0, 0.0, 1.0), (2, 1)),
+        normal_load_n=np.ones(2), slip_speed_m_s=np.ones(2),
+        power_w=np.array([10.0, 20.0]), material_a="steel",
+        material_b="steel", segment_id="segment", provenance="test",
+        tangential_force_world_n=np.tile((1.0, 0.0, 0.0), (2, 1)),
+        position_world_m=np.zeros((2, 3)),
+    )
+
+
+def _modal_metadata():
+    row = {"input_work_j": 2.0, "radiated_energy_j": 1.0,
+           "nonradiative_loss_j": 0.5, "vibration_energy_j": 0.5,
+           "audited_samples": 100, "max_work_ratio": 1.0}
+    return {"modal_energy": {"A": row},
+            "friction_input_work_j": 1.5, "impact_input_work_j": 0.5}
+
+
+def test_allowance_distinguishes_captured_resampled_and_actual_work():
+    source = _friction_source()
+    obs = SimpleNamespace(friction_sources=(source,), n_samples=1440)
+    audit = replay_audio._energy_audit(obs, _modal_metadata())
+
+    assert audit["captured_friction_work_j"] == pytest.approx(0.15)
+    assert audit["friction_work_allowance_j"] == pytest.approx(0.5)
+    assert audit["friction_input_work_j"] == 1.5
+    assert audit["impact_input_work_j"] == 0.5
+    assert audit["modal_input_work_j"] == 2.0
+    assert audit["balance_residual_j"] == pytest.approx(0.0)
+    utilization = audit["allowance_utilization"]
+    assert utilization["available"]
+    assert utilization["ratio"] == pytest.approx(1.5 / 0.5)
+    assert utilization["renderer_max_work_ratio"] == 1.0
+
+
+def test_unavailable_or_zero_allowance_never_claims_funding():
+    obs = SimpleNamespace(friction_sources=(), n_samples=1440)
+    metadata = _modal_metadata()
+    metadata.pop("friction_input_work_j")
+    audit = replay_audio._energy_audit(obs, metadata)
+    assert audit["allowance_utilization"]["ratio"] is None
+    assert audit["allowance_utilization"]["reason"] == (
+        "friction_work_unavailable")
+    metadata["friction_input_work_j"] = 0.0
+    audit = replay_audio._energy_audit(obs, metadata)
+    assert not audit["allowance_utilization"]["available"]
+    assert audit["allowance_utilization"]["reason"] == "zero_friction_allowance"
+
+
+def test_render_report_is_additive_and_accepts_legal_silence(tmp_path):
+    class SilentRenderer(FakeRenderer):
+        def render_spatial_48k(self, obs):
+            return np.zeros((2, obs.n_samples), dtype=np.float32), (
+                _modal_metadata())
+
+    result = replay_audio.render_replay_audio(
+        recording(), observation(), tmp_path / "legal.wav",
+        renderer=SilentRenderer())
+    assert result["peak"] == 0.0
+    assert result["wav"]["gated"]["fraction"] == 0.0
+    assert result["events"] == result["events_summary"]["count"] == 1
+    assert result["energy_audit"]["modal_input_work_j"] == 2.0
+    json_keys = {"sample_rate", "duration", "peak", "events", "wav",
+                 "events_summary", "energy_audit", "render_metadata"}
+    assert json_keys <= result.keys()

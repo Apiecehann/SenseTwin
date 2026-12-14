@@ -14,7 +14,7 @@ from sensetwin.sensors.audio.automatic_contact_apply import (
     apply_automatic_contacts,
 )
 from sensetwin.sensors.audio.automatic_contact_model import (
-    FrameTransform, PairAcousticSummary,
+    FrameTransform, PairAcousticSummary, PairImpactRun,
 )
 from sensetwin.sensors.audio.newton_contact import GroupFrame
 from sensetwin.sensors.audio.pbr_engine.core.observation import (
@@ -31,12 +31,24 @@ def summary(*, impulse=0.02, speed=1.0, work=0.01, slip=0.01,
             normal=(0.0, 0.0, 1.0), occupied=None, substeps=10,
             midpoint=(0.0, 0.0, 0.0)):
     occupied = last - first + 1 if occupied is None else occupied
+    mask = ((1 << occupied) - 1) << first
     return PairAcousticSummary(
         0, *shapes, substeps, occupied, first, last, absent, impulse,
-        tangent, work, slip, speed, midpoint, normal)
+        tangent, work, slip, speed, midpoint, normal,
+        occupancy_packed_bits=mask)
 def capture(index, *summaries):
     item = batch(index, time_s=(index + 1) * DT)
-    item.pair_summaries = tuple(summaries); return item
+    item.pair_summaries = tuple(summaries)
+    item.pair_impact_runs = tuple(
+        PairImpactRun(
+            item.sample_index, row.world, row.shape0, row.shape1,
+            row.first_occupied_substep, row.normal_impulse_ns,
+            row.first_closing_speed_m_s, row.first_midpoint_world_m,
+            row.first_normal_a_to_b, row.normal_impulse_ns,
+            row.first_occupied_substep, row.normal_impulse_ns,
+            row.normal_impulse_ns / (DT / row.substep_count))
+        for row in summaries if row.normal_impulse_ns > 0.0)
+    return item
 def derive(captures, *, settings=None, reg=None, scene=None):
     return derive_independent_automatic_contact_acoustics(
         scene or (member("A"), member("B")), captures, reg or registry(),
@@ -50,10 +62,10 @@ def test_zero_force_candidate_then_first_low_speed_impulse_strikes_once():
     assert len(result.strikes) == 1
     assert result.strikes[0].time_s == pytest.approx(DT)
     assert result.strikes[0].contact.impulse_ns == pytest.approx(0.0148)
-def test_zero_closing_table_contacts_never_emit_strikes():
+def test_zero_closing_dynamic_contacts_qualify_by_impulse_once():
     resting = summary(impulse=0.02, speed=0.0)
     result = derive(tuple(capture(index, resting) for index in range(4)))
-    assert not result.strikes
+    assert len(result.strikes) == 1
 def test_subthreshold_candidate_load_does_not_lock_later_impact():
     low = summary(impulse=0.001, speed=0.0)
     result = derive((capture(0, low),
@@ -135,18 +147,18 @@ def test_summary_only_contact_maps_and_applies_without_manifold_rows(tmp_path):
     captures = (capture(0, summary()), capture(1, summary()))
     assert all(not item.contacts for item in captures)
     result, diagnostics = apply_automatic_contacts(
-        observation((member("A"), member("B")), [event(DT)]),
+        observation((member("A"), member("B")), [event(0.0)]),
         artifact(tmp_path, captures))
     assert len(result.events) == 1
     assert result.events[0].contact.source == "automatic"
     assert result.events[0].measured_load is not None
     assert len(result.friction_sources) == 1
-    assert diagnostics["replaced_events"] == [event(DT)]
+    assert diagnostics["replaced_events"] == [event(0.0)]
 def test_event_dedup_prefers_measured_and_preserves_unrelated(tmp_path):
     unrelated = DiscreteStrikeEvent(3 * DT, 1.0)
     result, diagnostics = apply_automatic_contacts(
         observation((member("A"), member("B")),
-                    [event(DT), event(2 * DT), unrelated]),
+                        [event(0.0), event(2 * DT), unrelated]),
         artifact(tmp_path, (capture(0, summary()), capture(1, summary()),
                             capture(2, summary()))))
     assert result.events == (result.events[0], unrelated)
@@ -251,20 +263,21 @@ def test_moving_member_pose_tracks_reach_core_and_absence_holds_last_pose():
         [-10.0, 0.0, 0.0] * 2)
     assert last.member_a_poses_xyzw[0, :3] == pytest.approx((-7.0, 4.0, 5.0))
 def test_sticky_port_change_does_not_restrike_but_recontact_remaps():
-    low = summary(speed=0.0)
     moved = summary(speed=1.0, midpoint=(1.0, 0.0, 0.0))
-    result = derive((capture(0, low), capture(1, moved), capture(2),
+    result = derive((capture(0, summary()), capture(1, moved), capture(2),
                      capture(3), capture(4, moved)), scene=sticky_scene())
-    assert len(result.strikes) == 1
-    assert result.strikes[0].time_s == pytest.approx(4 * DT)
-    assert result.strikes[0].contact.port_a == "A.face.q"
+    assert len(result.strikes) == 2
+    assert [item.time_s for item in result.strikes] == pytest.approx(
+        [0.0, 4 * DT])
+    assert [item.contact.port_a for item in result.strikes] == [
+        "A.face.p", "A.face.q"]
     rows = result.friction_sources
     assert {row.port_a for row in rows if row.start_s < 4 * DT} == {
         "A.face.p", "A.face.q"}
     assert len({row.segment_id for row in rows}) == 3
     assert len({row.source_id for row in rows}) == 1
-@pytest.mark.parametrize("static,expected", ((False, 1), (True, 0)))
-def test_impulse_only_impact_requires_two_dynamic_members(static, expected):
+@pytest.mark.parametrize("static", (False, True))
+def test_impulse_only_impact_allows_one_static_member(static):
     scene = (replace(member("A"), is_static=static), member("B"))
     mapped = map_summary_batch(capture(0, summary()), scene, registry(),
                                policy()).rows[0]
@@ -274,7 +287,7 @@ def test_impulse_only_impact_requires_two_dynamic_members(static, expected):
     result = derive((capture(0, summary(impulse=0.0, speed=0.0)),
                      capture(1, summary(impulse=0.02, speed=0.004))),
                     scene=scene)
-    assert len(result.strikes) == expected
+    assert len(result.strikes) == 1
 def test_prefix_truncation_preserves_all_prior_strikes_and_friction_rows():
     captures = (capture(0, summary()), capture(1, summary()), capture(2),
                 capture(3, summary(impulse=0.001, speed=0.0)))

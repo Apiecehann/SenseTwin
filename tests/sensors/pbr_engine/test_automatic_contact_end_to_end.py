@@ -138,7 +138,7 @@ def _artifact(tmp_path, cfg, batches):
     artifact = load_automatic_contacts(path)
     assert all(isinstance(batch, AutomaticContactBatch)
                for batch in artifact.batches)
-    assert artifact.manifest["schema_version"] == 3
+    assert artifact.manifest["schema_version"] == 4
     assert artifact.manifest["time_semantics"]["batch_time"] == "control_end"
     assert not artifact.manifest["missing"]["capture_gaps"]
     return artifact
@@ -184,6 +184,9 @@ def test_control_capture_roundtrip_applies_and_renders_automatic_hold(
     captures = tuple(_batch(i, empty=i == 0) for i in range(4))
     artifact = _artifact(tmp_path, cfg, captures)
     assert artifact.batches[0].contacts == ()
+    assert all(batch.pair_summaries == ()
+               and batch.pair_impact_runs == ()
+               for batch in artifact.batches)
     assert [batch.capture_sequence for batch in artifact.batches] == [
         0, 200, 400, 600,
     ]

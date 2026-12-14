@@ -182,10 +182,7 @@ def _append_run(rows, track, row, previous, start, end, release):
 
 
 def occupied_runs(row):
-    """Return exact occupied intervals or one conservative legacy span."""
-    if not row.occupancy.complete:
-        end = row.first_contact_s + row.occupied_duration_s
-        return ((row.first_contact_s, end),)
+    """Return exact occupied intervals from the mandatory occupancy mask."""
     return tuple(run_time(row, index) for index in run_starts(row))
 
 

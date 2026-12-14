@@ -20,8 +20,9 @@ class _ConcreteManagerTaskEnv(ManagerTaskEnv):
 class FakeRecorder:
     instances = []
 
-    def __init__(self, summary_capacity=4096):
+    def __init__(self, summary_capacity=4096, impact_run_capacity=4096):
         self.summary_capacity = summary_capacity
+        self.impact_run_capacity = impact_run_capacity
         self.resets, self.closed, self.reads = 0, False, []
         self.__class__.instances.append(self)
 
@@ -180,6 +181,7 @@ def test_bench_configures_production_hook_before_scene(monkeypatch):
     events = []
     cfg = _patch_bench(monkeypatch, events)
     cfg.sensors.automatic_contacts.summary_capacity = 17
+    cfg.sensors.automatic_contacts.impact_run_capacity = 9
     configured = object()
 
     def configure(physics):
@@ -192,6 +194,7 @@ def test_bench_configures_production_hook_before_scene(monkeypatch):
     assert events == ["configure", "recorder", "build"]
     assert cfg.sim.physics is configured
     assert FakeRecorder.instances[-1].summary_capacity == 17
+    assert FakeRecorder.instances[-1].impact_run_capacity == 9
 
 
 def test_bench_failed_build_closes_recorder(monkeypatch):

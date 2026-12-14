@@ -28,13 +28,15 @@ _CONTACT_FIELDS = snapshot_kernels.CONTACT_FIELDS
 class LatestContactRecorder:
     """Keep only the latest solved substep until the next CPU drain."""
 
-    def __init__(self, manager=None, event=None, summary_capacity=4096):
+    def __init__(self, manager=None, event=None, summary_capacity=4096,
+                 impact_run_capacity=4096):
         self._manager = manager or resolve_symbol("NewtonManager")[0]
         existing = getattr(self._manager, "automatic_contact_recorder", None)
         if existing is not None:
             raise RuntimeError("contact recorder already installed")
         event = event or resolve_symbol("PhysicsEvent")[0]
         self.summary_capacity = summary_capacity
+        self.impact_run_capacity = impact_run_capacity
         self.handle = self._manager.register_callback(
             self._ready, event=event.PHYSICS_READY)
         self.ready = False
@@ -68,7 +70,8 @@ class LatestContactRecorder:
         self._close_acoustic()
         self._allocate(model.body_count)
         self._acoustic_accumulator = PairAcousticAccumulator(
-            self.device, self.summary_capacity)
+            self.device, self.summary_capacity,
+            impact_run_capacity=self.impact_run_capacity)
         self._acoustic_accumulator.bind(model)
         from newton import Contacts
         self.solved = Contacts(
@@ -111,7 +114,6 @@ class LatestContactRecorder:
 
     def _reset_metadata(self):
         self.sample_index = 0
-        self._substep_index = 0
         self._pre_step_source = None
         self._pre_step_state = None
 
@@ -136,8 +138,7 @@ class LatestContactRecorder:
             wp.copy(self.contact_body_qd, state_pre.body_qd)
         self._launch(contacts)
         self._acoustic_accumulator.capture(
-            contacts, state_pre, self._substep_index, dt)
-        self._substep_index += 1
+            contacts, state_pre, None, dt)
 
     def _launch(self, contacts):
         inputs = [
@@ -179,7 +180,6 @@ class LatestContactRecorder:
         if not self.ready:
             raise RuntimeError("contact snapshot recorder is not ready")
         summary = self._acoustic_accumulator.read_acoustic_summary(time_s)
-        self._substep_index = 0
         return summary
 
     def _read_buffers(self, manager):

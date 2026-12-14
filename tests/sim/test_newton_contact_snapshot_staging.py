@@ -123,10 +123,12 @@ def test_qd_preserved_and_summary_drain_restarts_substeps(monkeypatch):
     monkeypatch.setattr(recorder._acoustic_accumulator, "capture", capture)
     recorder.capture(_contacts("cpu"), preserved, 0.002)
     recorder.capture(_contacts("cpu"), preserved, 0.002)
-    recorder.read_acoustic_summary(0.02)
-    assert recorder._substep_index == 0
+    drained = recorder.read_acoustic_summary(0.02)
+    assert drained.substep_count == 2
+    assert drained.summaries[0].first_occupied_substep == 0
+    assert drained.summaries[0].last_occupied_substep == 1
     recorder.capture(_contacts("cpu"), preserved, 0.002)
-    assert indices == [0, 1, 0]
+    assert indices == [None, None, None]
 
 
 def test_cpu_fallback_keeps_fifteen_direct_buffer_reads(monkeypatch):

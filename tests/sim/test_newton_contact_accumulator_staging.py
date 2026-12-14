@@ -80,15 +80,14 @@ def _run_scenario(device):
     return drain
 
 
-def test_legacy_pack_kernel_aliases_schema_authority():
-    assert module.staging.pack_pair_summary is module.kernels.pack_pair_summary
-
-
 @pytest.mark.skipif(not wp.get_cuda_devices(), reason="CUDA device required")
-def test_staging_drain_uses_schema_v3_kernel_and_new_fields(monkeypatch):
+def test_staging_drain_uses_schema_v4_kernels_and_fields(monkeypatch):
     accumulator = _accumulator("cuda:0")
     accumulator._arrays["occupancy_word_7"].fill_(19)
-    accumulator._arrays["first_contact_normal_impulse_ns"].fill_(2.5)
+    accumulator._run_arrays["peak_substep_normal_impulse_ns"].fill_(2.5)
+    accumulator._run_arrays["rise_normal_impulse_ns"].fill_(3.5)
+    accumulator._run_arrays["peak_normal_force_n"].fill_(12.9)
+    accumulator._drain_arrays["impact_run_count"].fill_(1)
     staging = accumulator._staging
     launches = []
     original_launch = wp.launch
@@ -101,11 +100,17 @@ def test_staging_drain_uses_schema_v3_kernel_and_new_fields(monkeypatch):
     views = staging.drain(
         accumulator._arrays, accumulator._drain_arrays,
         wp.get_stream(accumulator.device),
+        accumulator._run_arrays,
     )
-    assert launches == [module.kernels.pack_pair_summary]
+    assert launches == [module.kernels.pack_pair_summary,
+                        module.kernels.pack_pair_impact_runs]
     assert set(module.kernels.PAIR_FIELDS) <= views.keys()
+    assert "run_sample" not in views
+    assert "run_sample" not in staging.device_arrays
     assert np.all(views["occupancy_word_7"] == 19)
-    assert np.all(views["first_contact_normal_impulse_ns"] == 2.5)
+    assert views["run_peak_substep_normal_impulse_ns"][0] == 2.5
+    assert views["run_rise_normal_impulse_ns"][0] == 3.5
+    assert views["run_peak_normal_force_n"][0] == 12.9
     accumulator.close()
 
 
@@ -190,7 +195,7 @@ def test_graph_capture_and_replay_exclude_copy_sync_and_python(monkeypatch):
     with wp.ScopedStream(stream):
         wp.capture_begin(
             device=accumulator.device, stream=stream, force_module_load=False)
-        accumulator.capture(contacts, state, 2, 0.1)
+        accumulator.capture(contacts, state, None, 0.1)
         with pytest.raises(RuntimeError, match="drain cannot run"):
             accumulator.read_summary()
         graph = wp.capture_end(device=accumulator.device, stream=stream)
@@ -209,13 +214,72 @@ def test_graph_capture_and_replay_exclude_copy_sync_and_python(monkeypatch):
         monkeypatch.setattr(wp, "launch", original_launch)
         drain = accumulator.read_summary()
     summary = drain.summaries[0]
-    assert drain.substep_count == 4
-    assert (drain.first_sequence, drain.last_sequence) == (1, 4)
-    assert drain.duration_s == pytest.approx(0.4)
+    assert drain.substep_count == 2
+    assert (drain.first_sequence, drain.last_sequence) == (1, 2)
+    assert drain.duration_s == pytest.approx(0.2)
     assert summary.occupied_substeps == 2
-    assert summary.first_occupied_substep == 2
-    assert summary.last_occupied_substep == 3
-    assert summary.longest_absent_substeps == 2
+    assert summary.first_occupied_substep == 0
+    assert summary.last_occupied_substep == 1
+    assert summary.longest_absent_substeps == 0
     assert summary.normal_impulse_ns == pytest.approx(2.0)
+    assert len(drain.impact_runs) == 1
+    assert drain.impact_runs[0].first_positive_substep == 0
+    assert drain.impact_runs[0].peak_substep_index == 0
     assert len(copies) == 1 and len(syncs) == 1
+    accumulator.close()
+
+
+@pytest.mark.skipif(not wp.get_cuda_devices(), reason="CUDA device required")
+def test_multi_node_graph_replay_and_reset_keep_device_clock(monkeypatch):
+    accumulator = _accumulator("cuda:0")
+    contacts = _contacts("cuda:0", [(0, 1, False)])
+    state = _state("cuda:0")
+    accumulator.capture(contacts, state, dt=0.1)
+    wp.synchronize()
+    accumulator.reset()
+    wp.synchronize()
+    stream = wp.Stream(device=accumulator.device)
+    clocks = []
+    original_launch = wp.launch
+
+    def launch(kernel, **kwargs):
+        if kernel.__name__ == "begin_pair_capture":
+            clocks.append(kwargs["inputs"][2])
+        return original_launch(kernel, **kwargs)
+
+    monkeypatch.setattr(wp, "launch", launch)
+    with wp.ScopedStream(stream):
+        wp.capture_begin(
+            device=accumulator.device, stream=stream, force_module_load=False)
+        for _ in range(4):
+            accumulator.capture(contacts, state, dt=0.1)
+        graph = wp.capture_end(device=accumulator.device, stream=stream)
+    assert clocks == [-1, -1, -1, -1]
+
+    def replay_twice():
+        with wp.ScopedStream(stream):
+            wp.capture_launch(graph, stream=stream)
+            wp.capture_launch(graph, stream=stream)
+            return accumulator.read_summary()
+
+    for restart in ("drain", "reset"):
+        if restart == "reset":
+            with wp.ScopedStream(stream):
+                wp.capture_launch(graph, stream=stream)
+                wp.capture_launch(graph, stream=stream)
+                accumulator.reset()
+        drain = replay_twice()
+        assert drain.substep_count == 8
+        assert (drain.first_sequence, drain.last_sequence) == (1, 8)
+        assert drain.duration_s == pytest.approx(0.8)
+        summary = drain.summaries[0]
+        assert summary.occupied_substeps == 8
+        assert summary.first_occupied_substep == 0
+        assert summary.last_occupied_substep == 7
+        assert summary.longest_absent_substeps == 0
+        assert summary.normal_impulse_ns == pytest.approx(8.0)
+        assert len(drain.impact_runs) == 1
+        assert drain.impact_runs[0].first_positive_substep == 0
+        assert drain.impact_runs[0].peak_substep_index == 0
+        assert drain.impact_runs[0].peak_normal_force_n == pytest.approx(10.0)
     accumulator.close()

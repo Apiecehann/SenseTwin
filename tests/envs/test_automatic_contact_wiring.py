@@ -19,8 +19,9 @@ class _ConcreteManagerTaskEnv(ManagerTaskEnv):
 class FakeRecorder:
     instances = []
 
-    def __init__(self, summary_capacity=4096):
+    def __init__(self, summary_capacity=4096, impact_run_capacity=4096):
         self.summary_capacity = summary_capacity
+        self.impact_run_capacity = impact_run_capacity
         self.resets, self.closed, self.reads = 0, False, []
         self.__class__.instances.append(self)
 
@@ -87,9 +88,11 @@ def test_enabled_env_installs_the_contact_capture_manager(monkeypatch):
     cfg = _cfg(True)
     cfg.sim.physics = object()
     cfg.sensors.automatic_contacts.summary_capacity = 23
+    cfg.sensors.automatic_contacts.impact_run_capacity = 17
     _ConcreteManagerTaskEnv(cfg)
     assert configured == [cfg.sim.physics]
     assert FakeRecorder.instances[-1].summary_capacity == 23
+    assert FakeRecorder.instances[-1].impact_run_capacity == 17
 
 
 def test_disabled_env_never_constructs_recorder(monkeypatch):

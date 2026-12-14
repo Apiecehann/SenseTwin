@@ -22,20 +22,22 @@ def event_windows(evidence, active_history, gaps, event_times, policy,
 def _dispatch_event(event, sampled, count, evidence, active_history, gaps,
                     policy, windows, rejected, captures, registry, ports,
                     port_context):
-    active = _active_at(active_history, count)
-    following = _active_at(active_history, count + 1)
-    if _active_changed(active, following):
-        rejected.append(event)
-        return
-    selected = _event_evidence(evidence, count, event, sampled)
-    _event(selected, active, gaps, event, sampled, policy, windows, rejected,
-           captures, registry, ports, port_context)
-def _event_evidence(evidence, count, event, sampled):
+    stop = _evidence_stop(evidence, count, event, sampled)
     if event == sampled:
-        return evidence[:count]
-    stop = next((index + 1 for index, item in enumerate(evidence)
+        active = _active_at(active_history, count)
+        following = _active_at(active_history, count + 1)
+        if _active_changed(active, following):
+            rejected.append(event)
+            return
+    else:
+        active = _active_at(active_history, stop)
+    _event(evidence[:stop], active, gaps, event, sampled, policy, windows,
+           rejected, captures, registry, ports, port_context)
+def _evidence_stop(evidence, count, event, sampled):
+    if event == sampled:
+        return count
+    return next((index + 1 for index, item in enumerate(evidence)
                  if item.batch.time_s == sampled), count)
-    return evidence[:stop]
 def _active_at(active_history, count):
     if count <= 0 or not active_history:
         return ()

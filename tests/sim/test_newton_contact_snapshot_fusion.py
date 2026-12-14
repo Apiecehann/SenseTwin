@@ -239,12 +239,13 @@ def test_capture_uses_expected_launches_without_sequence_kernel(monkeypatch):
     assert _read(recorder, manager).capture_sequence == 1
 
 
-def test_public_batch_schema_is_unchanged():
+def test_public_batch_schema_includes_v4_evidence():
     names = tuple(field.name for field in fields(snapshot.ControlContactBatch))
     assert names == (
         "sample_index", "capture_sequence", "time_s", "duration_s", "contacts",
         "contact_body_poses", "event_body_poses", "shape_labels", "body_labels",
-        "shape_body", "shape_world", "body_world", "pair_summaries")
+        "shape_body", "shape_world", "body_world", "pair_summaries",
+        "pair_impact_runs", "dropped_samples")
 
 
 @pytest.mark.skipif(not wp.get_cuda_devices(), reason="CUDA device required")
@@ -252,15 +253,19 @@ def test_cuda_graph_replay_needs_no_python_capture_wrapper(monkeypatch):
     recorder, manager = _recorder("cuda:0")
     device = recorder.device
     stream = wp.Stream(device=device)
+    contacts = _contacts(device=device)
+    contact_state = _state(device=device)
     zero_contacts = _contacts(0, device=device)
     zero_state = _state(device=device)
-    recorder.capture(_contacts(device=device), _state(device=device), 0.002)
+    recorder.capture(contacts, contact_state, 0.002)
     recorder.capture(zero_contacts, zero_state, 0.002)
     wp.synchronize()
     recorder.reset()
+    wp.synchronize()
     with wp.ScopedStream(stream):
         wp.capture_begin(
             device=device, stream=stream, force_module_load=False)
+        recorder.capture(contacts, contact_state, 0.002)
         recorder.capture(zero_contacts, zero_state, 0.002)
         graph = wp.capture_end(device=device, stream=stream)
 
@@ -280,5 +285,12 @@ def test_cuda_graph_replay_needs_no_python_capture_wrapper(monkeypatch):
         wp.capture_launch(graph, stream=stream)
         monkeypatch.setattr(wp, "launch", original_launch)
         batch = _read(recorder, manager)
-    assert batch.capture_sequence == 2
+        acoustic = recorder.read_acoustic_summary(0.008)
+    assert batch.capture_sequence == 4
     assert batch.contacts == ()
+    assert acoustic.substep_count == 4
+    assert (acoustic.first_sequence, acoustic.last_sequence) == (1, 4)
+    assert acoustic.duration_s == pytest.approx(0.008)
+    assert acoustic.summaries[0].occupied_substeps == 2
+    assert acoustic.summaries[0].first_occupied_substep == 0
+    assert acoustic.summaries[0].last_occupied_substep == 2

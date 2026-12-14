@@ -77,6 +77,8 @@ python scripts/collect.py \
 
 The run directory contains `audio/audio_observation.npz`, `audio/automatic_contacts.npz`, `audio/rendered.wav` and `video_pbr.mp4`. PBR is a sidecar/render product: the dataset and HDF5 online audio remain Log-Mel. Collection still does not write RRD and does not use the recording-dependent offline replay API. WorldSonus remains the opt-in `--dub-audio` path and is not called by PBR collection.
 
+`summary.json` carries the additive PBR report under `audio.render`, including encoded-WAV peak/RMS/gated-RMS metrics, event timing and modal-energy allowance diagnostics. Silence is legal during ordinary collection. The explicit `python scripts/benchmark_sonic_collide.py --render` acceptance path instead emits report schema `sensetwin.sonic_collide_benchmark.v3` and applies engineering level gates; it is not part of the collect CLI.
+
 ## Flag groups that carry a design decision
 
 The table below states `scripts/collect.py`'s defaults; `scripts/run_task.py` and `scripts/eval.py` have their own task, controller and episode defaults.

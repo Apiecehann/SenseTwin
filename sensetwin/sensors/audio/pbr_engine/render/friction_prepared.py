@@ -125,9 +125,18 @@ def _prepare_energy(renderer, obs, prepared):
     owners = _owner_map(prepared, impacts)
     sources, energy = prepare_energy_sources(
         renderer, prepared, obs.n_samples, owners)
-    energy = _audit_impacts(renderer, impacts, obs.n_samples, owners, energy,
-                            merge_energy_metadata, audit_impacts)
+    impact_metadata = audit_impacts(renderer, impacts, obs.n_samples, owners)
+    friction_work = _input_work(energy)
+    impact_work = _input_work(impact_metadata)
+    energy = merge_energy_metadata(energy, impact_metadata)
+    energy.update({"friction_input_work_j": friction_work,
+                   "impact_input_work_j": impact_work})
     return sources, impacts, energy
+
+
+def _input_work(energy):
+    return float(sum(row["input_work_j"]
+                     for row in energy.get("modal_energy", {}).values()))
 
 
 def _owner_map(prepared, impacts):
@@ -138,12 +147,6 @@ def _owner_map(prepared, impacts):
             group = compiled_group.group
             owners.register(tuple(member.id for member in group.members))
     return owners
-
-
-def _audit_impacts(renderer, impacts, n_samples, owners, energy,
-                   merge_metadata, audit_impacts):
-    metadata = audit_impacts(renderer, impacts, n_samples, owners)
-    return merge_metadata(energy, metadata)
 
 
 def _freeze(prepared) -> None:

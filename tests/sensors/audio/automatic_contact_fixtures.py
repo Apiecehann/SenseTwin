@@ -23,7 +23,8 @@ def contact(*, shape0=0, shape1=1, body0=10, body1=11,
             midpoint=(0.0, 0.0, 0.0), normal=(0, 0, 1),
             force=(0, 0, -10), torque=(0, 0, 0)):
     return SimpleNamespace(
-        world=0, world_id=0, shape0=shape0, shape1=shape1, body0=body0, body1=body1,
+        world=0, world_id=0, shape0=shape0, shape1=shape1,
+        body0=body0, body1=body1,
         point0_world_m=midpoint, point1_world_m=midpoint,
         midpoint_world_m=midpoint, normal_a_to_b=normal,
         force_on_body0_world_n=force, torque_on_body0_contact_nm=torque)
@@ -43,7 +44,8 @@ def batch(index, contacts=(), *, a=(0, 0, 0), b=(0, 0, 0), sequence=None,
         body_labels={10: "A", 11: "B", -1: "global"},
         shape_body={0: 10, 1: 11, 2: -1, 3: -1},
         shape_world={0: 0, 1: 0, 2: 0, 3: 0},
-        body_world={10: 0, 11: 0, -1: 0})
+        body_world={10: 0, 11: 0, -1: 0}, dropped_samples=0,
+        pair_summaries=(), pair_impact_runs=())
 
 
 def objects(extra_ports=()):
@@ -84,7 +86,8 @@ def sticky_scene():
     return tuple(result)
 
 
-def registry(*, transforms=None, external=False, ignored=(2,), extra_ports=False):
+def registry(*, transforms=None, external=False, ignored=(2,),
+             extra_ports=False):
     external_shapes = frozenset({2}) if external else frozenset()
     ignored_shapes = frozenset(ignored) - external_shapes
     radii = {2: 0.5} if external else {}
@@ -114,5 +117,6 @@ def reversed_contact(value):
                    body0=value.body1, body1=value.body0,
                    normal=tuple(-item for item in value.normal_a_to_b),
                    force=tuple(-item for item in value.force_on_body0_world_n),
-                   torque=tuple(-item for item in value.torque_on_body0_contact_nm),
+                    torque=tuple(
+                        -item for item in value.torque_on_body0_contact_nm),
                    midpoint=value.midpoint_world_m)

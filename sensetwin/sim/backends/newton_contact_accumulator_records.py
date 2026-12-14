@@ -1,0 +1,122 @@
+"""Immutable CPU records produced by an acoustic pair accumulator drain."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Iterator
+
+from .newton_contact_accumulator_schema import RUN_FIELDS
+
+Point = tuple[float, float, float]
+
+
+@dataclass(frozen=True)
+class PairAcousticSummary:
+    """One canonical unordered pair accumulated over a control-step batch."""
+    world: int
+    shape0: int
+    shape1: int
+    substep_count: int
+    occupied_substeps: int
+    first_occupied_substep: int
+    last_occupied_substep: int
+    longest_absent_substeps: int
+    normal_impulse_ns: float
+    tangential_impulse_ns: Point
+    friction_work_j: float
+    slip_distance_m: float
+    first_closing_speed_m_s: float
+    first_midpoint_world_m: Point
+    first_normal_a_to_b: Point
+    occupancy_packed_bits: int
+
+
+@dataclass(frozen=True)
+class PairImpactRun:
+    """One maximal positive-impulse run within occupied pair-substeps."""
+    world: int
+    shape0: int
+    shape1: int
+    first_positive_substep: int
+    first_positive_normal_impulse_ns: float
+    first_positive_closing_speed_m_s: float
+    midpoint_world_m: Point
+    normal_a_to_b: Point
+    peak_substep_normal_impulse_ns: float
+    peak_substep_index: int
+    rise_normal_impulse_ns: float
+    peak_normal_force_n: float
+
+
+@dataclass(frozen=True)
+class PairAcousticDrain:
+    """CPU drain; sequence bounds include sparse substep gaps."""
+    summaries: tuple[PairAcousticSummary, ...]
+    substep_count: int
+    time_s: float
+    duration_s: float
+    overflowed: bool
+    dropped_contact_rows: int
+    first_sequence: int
+    last_sequence: int
+    impact_runs: tuple[PairImpactRun, ...] = ()
+    dropped_impact_runs: int = 0
+
+    def __iter__(self) -> Iterator[PairAcousticSummary]:
+        return iter(self.summaries)
+
+    def __len__(self) -> int:
+        return len(self.summaries)
+
+    def __getitem__(self, index):
+        return self.summaries[index]
+
+
+def point(values):
+    return tuple(float(value) for value in values)
+
+
+def summary(views, index, substep_count):
+    first = int(views["first_occupied"][index])
+    last = int(views["last_occupied"][index])
+    longest = max(int(views["longest_absent_substeps"][index]), first,
+                  substep_count - 1 - last)
+    return PairAcousticSummary(
+        int(views["world"][index]), int(views["shape0"][index]),
+        int(views["shape1"][index]), substep_count,
+        int(views["occupied_substeps"][index]),
+        int(views["first_occupied"][index]),
+        last, longest,
+        float(views["normal_impulse_ns"][index]),
+        point(views["tangential_impulse_ns"][index]),
+        float(views["friction_work_j"][index]),
+        float(views["slip_distance_m"][index]),
+        float(views["first_closing_speed_m_s"][index]),
+        point(views["first_midpoint_world_m"][index]),
+        point(views["first_normal_a_to_b"][index]),
+        mask_bits(views, index),
+    )
+
+
+def mask_bits(views, index):
+    bits = 0
+    for word in range(8):
+        value = int(views[f"occupancy_word_{word}"][index]) & 0xFFFFFFFF
+        bits |= value << (32 * word)
+    return bits
+
+
+def impact_run(views, index):
+    values = {name: views[f"run_{name}"][index]
+               for name in RUN_FIELDS}
+    return PairImpactRun(
+        *(int(values[name]) for name in (
+            "world", "shape0", "shape1", "first_positive_substep")),
+        float(values["first_positive_normal_impulse_ns"]),
+        float(values["first_positive_closing_speed_m_s"]),
+        point(values["midpoint_world_m"]),
+        point(values["normal_a_to_b"]),
+        float(values["peak_substep_normal_impulse_ns"]),
+        int(values["peak_substep_index"]),
+        float(values["rise_normal_impulse_ns"]),
+        float(values["peak_normal_force_n"]),
+    )

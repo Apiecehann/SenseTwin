@@ -12,4 +12,6 @@ Sim2Real Bench tasks enter the system through the normal task registry. Their na
 
 All three entry points now assign trial `i` the seed `start_seed + i`. Environment-level resets apply that seed directly, so changing wave width does not change a trial's layout.
 
+Post-close PBR finalization returns the audio render report unchanged into the collection summary's `audio.render` field. That report describes the encoded WAV and the energy ledger; runtime does not reinterpret modal work as microphone credit or impose scene-level loudness gates. The explicit Sonic Collide benchmark command owns those acceptance gates and its resource report.
+
 When a run records only selected environments, the runner passes that recording scope to the camera read. The camera selects environments on its own device before copying RGB and depth to host memory, while full-batch policy and sensed paths continue to request the complete camera batch.

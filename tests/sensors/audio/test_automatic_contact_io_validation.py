@@ -1,4 +1,4 @@
-"""Focused schema-v2 pair-summary and legacy compatibility validation."""
+"""Focused schema-v4 pair-summary evidence validation."""
 from __future__ import annotations
 
 from io import BytesIO
@@ -13,15 +13,13 @@ from sensetwin.sensors.audio.automatic_contact_io import (
     load_automatic_contacts, save_automatic_contacts,
 )
 from sensetwin.sensors.audio.automatic_contact_io_validation import (
-    _BASE_UNITS, PAIR_SUMMARY_UNITS, UNITS,
+    SCHEMA_VERSION,
 )
 from tests.sensors.audio.automatic_contact_fixtures import batch, contact
 from tests.sensors.audio.test_automatic_contact_apply import cfg
-from tests.sensors.audio.test_automatic_contact_io import _summary
-
-_DRIFT_FIELDS = ("graph_rotation_drift_deg", "graph_normal_drift_deg",
-                 "graph_position_drift_m")
-
+from tests.sensors.audio.test_automatic_contact_v4_io import (
+    _read, _rewrite, _roundtrip, _summary,
+)
 
 def _capture():
     item = batch(0, (contact(),))
@@ -60,65 +58,63 @@ def _mutate(path, changes):
     _write(path, manifest, arrays)
 
 
-def _legacy_version(path, version):
+def _ordered_captures():
+    return tuple(batch(index, time_s=(index + 1) * 0.01)
+                 for index in range(3))
+
+
+def _reorder_batches(path, captures, permutation):
     manifest, arrays = _read(path)
-    manifest["schema_version"] = version
-    manifest["units"] = _BASE_UNITS if version == 1 else UNITS
-    _drop_drift_fields(manifest)
-    if version == 1:
-        manifest.pop("array_widths")
-        manifest["batches"][0].pop("pair_summary_count")
-        arrays.pop("pair_summaries")
-    else:
-        manifest["array_widths"] = {
-            **manifest["array_widths"], "pair_summaries": 23}
-        manifest["pair_summary_units"] = {
-            name: unit for name, unit in PAIR_SUMMARY_UNITS.items()
-            if name not in ("occupancy_packed_bits",
-                            "first_contact_normal_impulse_ns")}
-        arrays["pair_summaries"] = arrays["pair_summaries"][:, :23]
-    return manifest, arrays
-
-
-def _drop_drift_fields(manifest):
-    for values in (manifest["policy"]["values"],
-                   manifest["cfg"]["policy_values"]):
-        for name in _DRIFT_FIELDS:
-            values.pop(name)
-
-
-def _assert_drift_defaults(artifact):
-    policy = artifact.manifest["policy"]
-    assert policy.graph_rotation_drift_deg == 15.0
-    assert policy.graph_normal_drift_deg == 10.0
-    assert policy.graph_position_drift_m is None
-    restored = artifact.cfg.runtime_policy()
-    assert restored.graph_rotation_drift_deg == 15.0
-    assert restored.graph_normal_drift_deg == 10.0
-    assert restored.graph_position_drift_m is None
-
-
-def test_schema_v1_loads_without_inventing_pair_summaries(tmp_path):
-    path = _save(tmp_path)
-    manifest, arrays = _legacy_version(path, 1)
+    counts = {
+        "contacts": tuple(len(item.contacts) for item in captures),
+        "contact_poses": tuple(len(item.contact_body_poses)
+                               for item in captures),
+        "event_poses": tuple(len(item.event_body_poses) for item in captures),
+        "pair_summaries": tuple(len(item.pair_summaries)
+                                for item in captures),
+        "pair_impact_runs": tuple(len(item.pair_impact_runs)
+                                  for item in captures),
+    }
+    for name, values in tuple(arrays.items()):
+        chunks, offset = [], 0
+        for count in counts[name]:
+            chunks.append(values[offset:offset + count])
+            offset += count
+        arrays[name] = np.concatenate(
+            [chunks[index] for index in permutation], axis=0)
+    manifest["batches"] = [manifest["batches"][index]
+                           for index in permutation]
+    ordered = [captures[index] for index in permutation]
+    for name in ("sample_index", "capture_sequence"):
+        manifest[f"first_{name}"] = getattr(ordered[0], name)
+        manifest[f"last_{name}"] = getattr(ordered[-1], name)
     _write(path, manifest, arrays)
-    artifact = load_automatic_contacts(path)
-    assert artifact.batches[0].pair_summaries == ()
-    assert artifact.cfg.summary_capacity == 4096
-    assert artifact.manifest["policy"].impact_closing_speed_m_s == 0.05
-    _assert_drift_defaults(artifact)
 
 
-@pytest.mark.parametrize("version", [1, 2, 3])
-def test_missing_graph_drift_fields_use_policy_defaults(tmp_path, version):
-    path = _save(tmp_path)
+@pytest.mark.parametrize("permutation", [(1, 0, 2), (2, 1, 0)])
+def test_swapped_or_reversed_artifact_batches_are_rejected(
+        tmp_path, permutation):
+    captures = _ordered_captures()
+    path = _save(tmp_path, captures)
+    _reorder_batches(path, captures, permutation)
+    with pytest.raises(ValueError, match="out of order"):
+        load_automatic_contacts(path)
+
+
+@pytest.mark.parametrize("name", ["sample_index", "capture_sequence"])
+@pytest.mark.parametrize("endpoint", ["first", "last"])
+def test_artifact_endpoint_metadata_must_match_batches(
+        tmp_path, name, endpoint):
+    path = _save(tmp_path, _ordered_captures())
     manifest, arrays = _read(path)
-    if version < 3:
-        manifest, arrays = _legacy_version(path, version)
-    else:
-        _drop_drift_fields(manifest)
+    manifest[f"{endpoint}_{name}"] += 1
     _write(path, manifest, arrays)
-    _assert_drift_defaults(load_automatic_contacts(path))
+    with pytest.raises(ValueError, match="endpoint metadata"):
+        load_automatic_contacts(path)
+
+
+def test_v4_schema_and_policy_are_explicit():
+    assert SCHEMA_VERSION == 4
 
 
 @pytest.mark.parametrize("changes, message", [
@@ -128,9 +124,9 @@ def test_missing_graph_drift_fields_use_policy_defaults(tmp_path, version):
     ({9: 2}, "absence"),
     ({6: 2, 7: 1, 8: 2, 9: 0}, "absence"),
     ({22: 0.5}, "unit"),
-    ({10: -1.0}, "nonnegative"),
-    ({14: -1.0}, "nonnegative"),
-    ({15: -1.0}, "nonnegative"),
+    ({10: -1.0}, "non-negative"),
+    ({14: -1.0}, "non-negative"),
+    ({15: -1.0}, "non-negative"),
     ({6: 1.5}, "integers"),
     ({3: 1, 4: 0}, "canonical"),
 ])
@@ -172,7 +168,7 @@ def test_pair_summary_rows_require_matching_sequence_and_sample(tmp_path):
         load_automatic_contacts(path)
     path = _save(tmp_path)
     _mutate(path, {0: 99})
-    with pytest.raises(ValueError, match="unclaimed"):
+    with pytest.raises(ValueError, match="unclaimed|occupancy count"):
         load_automatic_contacts(path)
 
 
@@ -180,8 +176,20 @@ def test_duplicate_pair_summaries_are_rejected(tmp_path):
     path = _save(tmp_path)
     manifest, arrays = _read(path)
     arrays["pair_summaries"] = np.repeat(arrays["pair_summaries"], 2, axis=0)
+    manifest["row_counts"]["pair_summaries"] = 2
+    manifest["batches"][0]["pair_summary_count"] = 2
+    manifest["batches"][0]["pair_summary_occupancy"] = [7, 7]
     _write(path, manifest, arrays)
     with pytest.raises(ValueError, match="duplicate|occupancy count"):
+        load_automatic_contacts(path)
+
+
+def test_impact_peak_force_must_match_joined_substep_duration(tmp_path):
+    path, _ = _roundtrip(tmp_path)
+    manifest, arrays = _read(path)
+    arrays["pair_impact_runs"][0, 16] = 12.9
+    _rewrite(path, manifest=manifest, arrays=arrays)
+    with pytest.raises(ValueError, match="peak normal force"):
         load_automatic_contacts(path)
 
 
@@ -198,7 +206,7 @@ def test_pair_summary_capacity_is_validated_on_load(tmp_path):
         load_automatic_contacts(path)
 
 
-def test_schema_v2_requires_pair_summary_array(tmp_path):
+def test_v4_requires_pair_summary_array(tmp_path):
     path = _save(tmp_path)
     manifest, arrays = _read(path)
     arrays.pop("pair_summaries")
@@ -221,6 +229,7 @@ def test_pair_summary_schema_metadata_is_validated(tmp_path, field):
 @pytest.mark.parametrize("values", [
     {"impact_closing_speed_m_s": 0.0},
     {"impact_normal_impulse_ns": -1.0},
+    {"impact_peak_force_n": 0.0},
     {"macro_separation_s": 0.0},
     {"friction_slip_epsilon_m_s": -0.1},
     {"graph_rotation_drift_deg": 0.0},
@@ -256,7 +265,8 @@ def test_invalid_artifact_graph_drift_is_rejected(
 def test_empty_summary_occupancy_convention_is_accepted():
     summary = _summary(
         occupied_substeps=0, first_occupied_substep=-1,
-        last_occupied_substep=-1, longest_absent_substeps=4)
+        last_occupied_substep=-1, longest_absent_substeps=4,
+        occupancy_packed_bits=0)
     assert summary.occupied_substeps == 0
 
 
@@ -264,5 +274,5 @@ def test_empty_summary_occupancy_convention_is_accepted():
 def test_automatic_contact_cfg_rejects_invalid_capacity(capacity):
     values = cfg().__dict__.copy()
     values["summary_capacity"] = capacity
-    with pytest.raises(ValueError, match="summary_capacity"):
+    with pytest.raises(ValueError, match="capacity"):
         AutomaticContactCfg(**values)

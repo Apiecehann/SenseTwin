@@ -31,7 +31,8 @@ def _port_record(member, ref, port, frame):
 
 def pose_source(batch, poses):
     """Prefer solved-contact poses, then fill summary-only member poses."""
-    if poses is not None or not getattr(batch, "pair_summaries", ()):
+    evidence = batch.pair_summaries or batch.pair_impact_runs
+    if poses is not None or not evidence:
         return batch.contact_body_poses if poses is None else poses
     contact = batch.contact_body_poses
     seen = {pose.body_id for pose in contact}

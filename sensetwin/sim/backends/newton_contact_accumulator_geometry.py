@@ -1,0 +1,94 @@
+"""Warp helpers for canonical contact geometry and pre-step motion."""
+from __future__ import annotations
+
+import warp as wp
+
+from .newton_contact_accumulator_schema import I32, Spatial, V3, Xform
+
+
+@wp.func
+def _body_transform(body: int, body_q: Xform):
+    if body < 0:
+        return wp.transform_identity()
+    return body_q[body]
+
+
+@wp.func
+def _endpoint(shape: int, point: wp.vec3, shape_body: I32, body_q: Xform):
+    body = shape_body[shape]
+    transform = _body_transform(body, body_q)
+    return wp.transform_point(transform, point)
+
+
+@wp.func
+def _contact_world(shape_world: I32, a: int, b: int):
+    world = shape_world[a]
+    if world < 0:
+        world = shape_world[b]
+    return world
+
+
+@wp.func
+def _row_is_valid(i: int, count: int, a: int, b: int):
+    return wp.int32(i < count) * wp.int32(a >= 0) * wp.int32(
+        b >= 0) * wp.int32(a != b)
+
+
+@wp.func
+def _canonical_row(
+    i: int, count: int, shapes_a: I32, shapes_b: I32,
+    points_a: V3, points_b: V3, normals: V3, forces: Spatial,
+    shape_body: I32, shape_world: I32, body_q: Xform,
+):
+    a = shapes_a[i]
+    b = shapes_b[i]
+    if _row_is_valid(i, count, a, b) == 0:
+        return -1, -1, -1, wp.vec3(), wp.vec3(), wp.vec3(), wp.vec3()
+    world = _contact_world(shape_world, a, b)
+    normal = normals[i]
+    force = wp.spatial_top(forces[i])
+    if a <= b:
+        point0 = _endpoint(a, points_a[i], shape_body, body_q)
+        point1 = _endpoint(b, points_b[i], shape_body, body_q)
+        return world, a, b, point0, point1, normal, force
+    point0 = _endpoint(b, points_b[i], shape_body, body_q)
+    point1 = _endpoint(a, points_a[i], shape_body, body_q)
+    return world, b, a, point0, point1, -normal, -force
+
+
+@wp.func
+def _point_velocity(body: int, point: wp.vec3,
+                    body_q: Xform, body_qd: Spatial):
+    if body < 0:
+        return wp.vec3()
+    velocity = body_qd[body]
+    center = wp.transform_get_translation(body_q[body])
+    angular = wp.spatial_bottom(velocity)
+    return wp.spatial_top(velocity) + wp.cross(angular, point - center)
+
+
+@wp.func
+def _relative_velocity(
+    shape0: int, shape1: int, point0: wp.vec3, point1: wp.vec3,
+    shape_body: I32, body_q: Xform, body_qd: Spatial,
+):
+    body0 = shape_body[shape0]
+    body1 = shape_body[shape1]
+    velocity0 = _point_velocity(body0, point0, body_q, body_qd)
+    velocity1 = _point_velocity(body1, point1, body_q, body_qd)
+    return velocity0 - velocity1
+
+
+@wp.func
+def _first_contact_values(
+    row: int, count: I32, shapes_a: I32, shapes_b: I32,
+    points_a: V3, points_b: V3, normals: V3, forces: Spatial,
+    shape_body: I32, shape_world: I32, body_q: Xform, body_qd: Spatial,
+):
+    _world, a, b, p0, p1, normal, _force = _canonical_row(
+        row, count[0], shapes_a, shapes_b, points_a, points_b, normals,
+        forces, shape_body, shape_world, body_q)
+    relative = _relative_velocity(
+        a, b, p0, p1, shape_body, body_q, body_qd)
+    closing = max(0.0, -wp.dot(relative, normal))
+    return closing, 0.5 * (p0 + p1), normal

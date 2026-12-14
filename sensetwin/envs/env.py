@@ -248,7 +248,9 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
                 cfg.sim.physics = configure(physics)
             # Register before super(): model construction fires PHYSICS_READY.
             recorder = LatestContactRecorder(summary_capacity=getattr(
-                automatic_cfg, "summary_capacity", 4096))
+                automatic_cfg, "summary_capacity", 4096),
+                impact_run_capacity=getattr(
+                    automatic_cfg, "impact_run_capacity", 4096))
             self._automatic_contact_recorder = recorder
         try:
             self.preflight = preflight_launch(
@@ -442,4 +444,3 @@ class ManipulationTaskEnv(
 
     contact_dimension_bodies: ClassVar[tuple[str, ...]] = ()
     """Body-label substrings whose colliders get a full contact dimension (the objects alone)."""
-

@@ -32,8 +32,10 @@ class AutomaticContactCfg:
     preload_window_s: float = 0.02
     world_frame: dict | None = None
     summary_capacity: int = 4096
+    impact_run_capacity: int = 4096
     impact_closing_speed_m_s: float = 0.05
     impact_normal_impulse_ns: float = 0.01
+    impact_peak_force_n: float = 10.0
     macro_separation_s: float = 0.02
     friction_slip_epsilon_m_s: float = 0.0
     graph_rotation_drift_deg: float = 15.0
@@ -58,6 +60,7 @@ class AutomaticContactCfg:
             group_frame=frame,
             impact_closing_speed_m_s=self.impact_closing_speed_m_s,
             impact_normal_impulse_ns=self.impact_normal_impulse_ns,
+            impact_peak_force_n=self.impact_peak_force_n,
             macro_separation_s=self.macro_separation_s,
             friction_slip_epsilon_m_s=self.friction_slip_epsilon_m_s,
             graph_rotation_drift_deg=self.graph_rotation_drift_deg,
@@ -74,6 +77,7 @@ class AutomaticContactCfg:
         _external_coverage(self)
         _external_overlap(self)
         _summary_capacity(self.summary_capacity)
+        _summary_capacity(self.impact_run_capacity)
         if set(self.body_to_member) != set(self.body_members.values()):
             raise ValueError(
                 "body_to_member must cover exactly the acoustic members")
@@ -82,7 +86,7 @@ class AutomaticContactCfg:
 
 def _summary_capacity(value: int) -> None:
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        raise ValueError("summary_capacity must be a finite positive integer")
+        raise ValueError("contact capacity must be a finite positive integer")
 
 
 def _mapping_labels(values: dict[str, str], name: str) -> None:

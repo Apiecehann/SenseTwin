@@ -115,19 +115,10 @@ def _find_or_insert(
     return -1
 
 
-def __getattr__(name):
-    """Keep the former kernel import as an alias of the schema authority."""
-    if name == "pack_pair_summary":
-        from . import newton_contact_accumulator_kernels as kernels
-
-        return kernels.pack_pair_summary
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
 def _launch_pack(arrays, drain_arrays, packed, device, capacity):
     from . import newton_contact_accumulator_kernels as kernels
 
-    names = tuple(name for name, _dtype, _count in kernels.DRAIN_SPECS)
+    names = tuple(name for name, _dtype, _count in kernels.DRAIN_SPECS[:5])
     inputs = [drain_arrays[name] for name in names]
     inputs.extend(arrays[name] for name in kernels.PAIR_FIELDS)
     outputs = [packed[name] for name in names]
@@ -135,6 +126,24 @@ def _launch_pack(arrays, drain_arrays, packed, device, capacity):
     wp.launch(
         kernels.pack_pair_summary, dim=capacity,
         inputs=inputs, outputs=outputs, device=device,
+    )
+
+
+def _launch_run_pack(run_arrays, drain_arrays, packed, device, capacity):
+    from . import newton_contact_accumulator_kernels as kernels
+
+    names = tuple(name for name, _dtype, _fill in kernels.RUN_SPECS)
+    outputs = tuple(
+        packed[name] for name in (
+            *(f"run_{name}" for name in kernels.RUN_FIELDS),
+            "impact_run_count"))
+    inputs = (
+        drain_arrays["impact_run_count"],
+        *(run_arrays[name] for name in names),
+    )
+    wp.launch(
+        kernels.pack_pair_impact_runs, dim=capacity,
+        inputs=list(inputs), outputs=list(outputs), device=device,
     )
 
 
@@ -176,7 +185,7 @@ def _typed_values(values, dtype, count, torch):
 class PinnedPairStaging:
     """Own fixed contiguous device and pinned host drain storage."""
 
-    def __init__(self, device, capacity):
+    def __init__(self, device, capacity, run_capacity):
         import torch
 
         from . import newton_contact_accumulator_kernels as kernels
@@ -184,10 +193,13 @@ class PinnedPairStaging:
         self._torch = torch
         self.device = wp.get_device(device)
         self.capacity = capacity
+        self.run_capacity = run_capacity
         specs = (
             *kernels.DRAIN_SPECS,
             *((name, dtype, capacity)
               for name, dtype, _fill in kernels.PAIR_SPECS),
+            *((f"run_{name}", dtype, run_capacity)
+              for name, dtype, _fill in kernels.RUN_SPECS),
         )
         units = sum(wp.types.type_size_in_bytes(dtype) // 4 * count
                     for _name, dtype, count in specs)
@@ -205,11 +217,16 @@ class PinnedPairStaging:
             name: view.numpy() for name, view in host_views.items()
         }
 
-    def drain(self, arrays, drain_arrays, stream):
+    def drain(self, arrays, drain_arrays, stream, run_arrays=None):
         _launch_pack(
             arrays, drain_arrays, self.device_arrays,
             self.device, self.capacity,
         )
+        if run_arrays is not None:
+            _launch_run_pack(
+                run_arrays, drain_arrays, self.device_arrays,
+                self.device, self.run_capacity,
+            )
         torch_stream = wp.stream_to_torch(stream)
         with self._torch.cuda.stream(torch_stream):
             self.host_buffer.copy_(self.device_buffer, non_blocking=True)
