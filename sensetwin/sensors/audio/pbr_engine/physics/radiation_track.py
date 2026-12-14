@@ -240,6 +240,9 @@ def _effective_contraction(full, effective_modes):
     return np.einsum("fsc,cf->fs", full, effective_modes.T)
 def _project_prepared(aperture, surfaces, values, positions, receiver_at,
                       sample_rate, track_geometry, effective_modes):
+    if not len(values):
+        return _empty_surfaces(
+            aperture, surfaces, len(positions), effective_modes)
     if (effective_modes is not None
             and effective_modes.shape[1] != surfaces[0].modes.shape[0]):
         full = _project_surfaces(
