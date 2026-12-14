@@ -72,7 +72,9 @@ def test_retarded_distance_passes_compact_position_tracks(monkeypatch):
     seen = {}
 
     def solve(source_at, receiver_at, values, sample_rate,
-              source_now, receiver_now, *, reject_zero, geometry_at):
+              source_now, receiver_now, *, minimum_distance, reject_zero,
+              geometry_at):
+        assert minimum_distance == 0.0
         assert reject_zero
         assert geometry_at is None
         seen["source"] = source_now
