@@ -86,6 +86,10 @@ class _PosedTrackGeometry:
         self.geometry = geometry
         self.times = geometry.times
 
+    @property
+    def minimum_hold_steps(self):
+        return self.geometry.minimum_hold_steps
+
     def current(self, points, times):
         world = self.geometry.current(points, times)
         return world @ self.aperture.rotation.T + self.aperture.translation
