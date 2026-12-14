@@ -45,16 +45,16 @@ def _accumulate(surface, frequencies, receivers, times, receiver_at,
     plan = _moving_plan(
         surface.points, receivers, times, receiver_at, sample_rate,
         track_geometry)
+    modes = _projected_modes(surface, effective_modes)
     for first_node in range(0, node_count, nodes):
         last_node = first_node + nodes
         points = surface.points[first_node:last_node]
         part = _block_distance(
             plan, points, receivers, times, receiver_at, sample_rate,
             track_geometry)
-        modes = _projected_modes(surface, effective_modes)
-        modes = modes[:, first_node:last_node]
+        local_modes = modes[:, first_node:last_node]
         weight = surface.weights[first_node:last_node]
-        local = _Surface(points, weight, modes, surface.prefactor)
+        local = _Surface(points, weight, local_modes, surface.prefactor)
         _accumulate_nodes(local, frequencies, part, out)
 
 

@@ -155,7 +155,8 @@ class PreparedMovingDistance:
         distance = _current_distance(points, self.current_receiver)
         if distance is None:
             return None
-        current = np.maximum(distance, self.minimum_distance)
+        current = np.maximum(
+            distance, self.minimum_distance, out=distance)
         return self.batch.moving_distance(
             self.track, points, self.receiver, self.times, current,
             self.ratios, self.travel, sample_rate=self.sample_rate,
