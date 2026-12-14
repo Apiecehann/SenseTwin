@@ -6,7 +6,8 @@ from .automatic_contact_friction_sources import (
     continuous_friction_sources, split_friction_rows,
 )
 from .automatic_contact_geometry import dot, member_frame, scale, unit
-from .automatic_contact_mapping import _matches, _series_radius, placed_ports
+from .automatic_contact_mapping import (
+    _matches, _select_match, _series_radius, placed_ports)
 from .automatic_contact_ports import authored_ports
 from .automatic_contact_summary_evidence import (
     merge_occupancy, representative_duration, summary_occupancy,
@@ -110,9 +111,8 @@ def _map_one(summary, ports, registry, policy, batch):
     firsts = tuple(port for port in ports if port.member_id == first)
     seconds = tuple(port for port in ports if port.member_id == second)
     matches = _matches(firsts, seconds, midpoint, normal, policy)
-    if len(matches) != 1:
-        raise ValueError(f"contact maps to {len(matches)} support-port pairs")
-    return _record(summary, shapes, matches[0], batch, first, registry, policy)
+    match = _select_match(matches, midpoint, "support-port pairs")
+    return _record(summary, shapes, match, batch, first, registry, policy)
 def _record(summary, shapes, match, batch, first, registry, policy):
     a, b = sorted(match, key=lambda port: port.name)
     dt = batch.duration_s / summary.substep_count

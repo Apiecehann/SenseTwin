@@ -15,6 +15,8 @@ flowchart LR
   RUN --> REC["recording adapter"]
   RUN --> EXP["dataset export"]
   RUN --> MET["episode metrics and run logs"]
+  RUN --> AUD["episode-0 audio sidecars"]
+  AUD --> FIN["post-close PBR finalization"]
 ```
 
 ## Entry points
@@ -39,6 +41,42 @@ The console entry points in `pyproject.toml` (`sensetwin-collect`, `sensetwin-tr
 
 `--depth-profile` is where stereo realism enters: `clean` is exact metric ground truth, `d435` / `d455` / `d405` apply that sensor's baseline, axial noise, quantization and dropout, and a `*_completed` profile adds hole completion on top of the raw holes. The default is `clean`, because a study that wants noise should be able to say so.
 
+## Audio renderer selection
+
+`--audio-renderer` selects the offline strategy for task-declared `kind: audio` entries. Its values match the entry's `renderer` strategy: `worldsonus` preserves the existing default, while `pbr` selects the physical acoustic engine. The strategy does not add a sensor kind or change the online Log-Mel observation.
+
+| Selection | Behavior |
+|---|---|
+| `--audio-renderer worldsonus` | Keeps the backward-compatible entry strategy. Neural Foley still requires the separate `--dub-audio` opt-in. |
+| `--audio-renderer pbr` | Preserves the task's audio entries, enables automatic-contact capture for Sonic Collide, and requests post-close PBR audio/video finalization. |
+| `--dub-audio` | Runs the existing WorldSonus dubbing path for episode 0. It is mutually exclusive with `--audio-renderer pbr`. |
+
+PBR collection is currently supported only for `SenseTwin-Sonic-Collide-v0`; another task fails clearly instead of producing a partial sidecar set. Combining `--no-audio` with `--audio-renderer pbr` is also invalid. These checks apply before collection starts. PBR collection uses a fixed horizon: success termination is disabled and the episode timeout is extended beyond `--max-steps`, so the final acoustic state is saved before any automatic reset and the episode is recorded as a max-steps truncation.
+
+```mermaid
+sequenceDiagram
+    participant CLI as collect CLI
+    participant ENV as Sonic Collide environment
+    participant CAP as same-run audio capture
+    participant PBR as PBR finalization
+    CLI->>ENV: preserve task audio entries + enable automatic contacts
+    ENV->>CAP: episode 0 control-step observation and resolved poses
+    CAP->>CAP: save audio/audio_observation.npz and audio/automatic_contacts.npz before reset
+    ENV->>ENV: close
+    CAP->>PBR: apply saved automatic contacts to the observation
+    PBR-->>CLI: audio/rendered.wav and video_pbr.mp4
+```
+
+For example:
+
+```bash
+python scripts/collect.py \
+  --task SenseTwin-Sonic-Collide-v0 --audio-renderer pbr \
+  --episodes 1 --out outputs/sonic_collide_pbr
+```
+
+The run directory contains `audio/audio_observation.npz`, `audio/automatic_contacts.npz`, `audio/rendered.wav` and `video_pbr.mp4`. PBR is a sidecar/render product: the dataset and HDF5 online audio remain Log-Mel. Collection still does not write RRD and does not use the recording-dependent offline replay API. WorldSonus remains the opt-in `--dub-audio` path and is not called by PBR collection.
+
 ## Flag groups that carry a design decision
 
 The table below states `scripts/collect.py`'s defaults; `scripts/run_task.py` and `scripts/eval.py` have their own task, controller and episode defaults.
@@ -55,7 +93,9 @@ The table below states `scripts/collect.py`'s defaults; `scripts/run_task.py` an
 | `--voxel-size-mm` / `--voxel-fine-mm` | `10` / `8` | The coarse and fine grid edges of the exported voxel representation, in millimetres. |
 | `--export-dense-voxel-h5` | off | Embeds dense occupancy + colour grids in the HDF5; off keeps the archive small. |
 | `--hdf5-compression` / `--no-zarr` | `lzf` / off | Storage choices for the archive, not for the observation contract. |
-| `--save-3d-video` / `--dub-audio` | off | Render a 3D point-cloud/voxel MP4, and optionally re-render its audio through an external neural Foley root. |
+| `--save-3d-video` | off | Render a 3D point-cloud/voxel MP4. |
+| `--audio-renderer` | `worldsonus` | Select the offline audio strategy; `pbr` is the Sonic Collide same-run render path described above. |
+| `--dub-audio` | off | Optionally re-render episode-0 audio through an external neural Foley root; mutually exclusive with PBR. |
 
 ## Precedence: a recorded block beats a flag
 
@@ -92,3 +132,4 @@ A checkpoint collected before the block existed falls back to the flags, and the
 - [Recording schema](../learning/recording/schema.md) — what a run writes and how it is read back.
 - [Policy presets](../learning/policies/configs.md) — the shipped configurations and the chunk-execution knob.
 - [Runner](runner.md) — the execution-engine split behind these scripts.
+- [Audio tier](../sensors/audio/README.md) — entry renderer strategies, same-run capture and offline listener pressure.

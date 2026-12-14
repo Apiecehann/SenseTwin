@@ -10,8 +10,11 @@ from typing import Any
 
 from scripts.collect_args import (
     SINGLE_ENV_SONIC_TASKS,
+    audio_renderer,
     resolve_controller_and_horizon,
+    validate_audio_renderer,
 )
+from sensetwin.runtime.runner.run_task_audio import open_run_task_audio
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,12 +46,12 @@ class CollectionSetup:
     spec_hash: str
     state_groups: tuple[str, ...]
     started_at: float
+    audio_capture: Any = None
 
 
 def prepare_collection(args: argparse.Namespace) -> CollectionSetup:
     """Builds the environment while preserving collection defaults."""
     from sensetwin.envs.registry import (
-        load_cfg,
         load_env,
         register_all,
         resolve_task_id,
@@ -70,17 +73,13 @@ def prepare_collection(args: argparse.Namespace) -> CollectionSetup:
     args.max_steps = horizon
     cfg = _configure_task(args, canonical, num_envs)
     env = load_env(canonical)(cfg=cfg)
+    audio_capture = open_run_task_audio(env, paths.audio)
     fps = float(
         round(1.0 / (float(cfg.sim.dt) * float(cfg.decimation)), 3)
     )
     specs = _sensor_specs(env, args)
     state_groups = _state_groups(env)
-    recorder = _episode_recorder(
-        env,
-        args,
-        fps,
-        state_groups,
-    )
+    recorder = _episode_recorder(env, args, fps, state_groups)
     return CollectionSetup(
         args=args,
         paths=paths,
@@ -96,6 +95,7 @@ def prepare_collection(args: argparse.Namespace) -> CollectionSetup:
         spec_hash=env.spec.spec_hash(),
         state_groups=state_groups,
         started_at=started_at,
+        audio_capture=audio_capture,
     )
 
 
@@ -136,21 +136,14 @@ def _configure_task(
     canonical: str,
     num_envs: int,
 ) -> Any:
-    from sensetwin.envs.registry import load_cfg
-    from sensetwin.envs.sim2real_bench.benchmark_config import (
-        BenchmarkEnvCfg,
-    )
     from sensetwin.sensors.presets import lab_real2sim_entries
     from sensetwin.sensors.tactile.backends.newton_pad import (
         PAD_COUPLING_PROXY,
     )
 
-    cfg = load_cfg(canonical)()
-    if isinstance(cfg, BenchmarkEnvCfg):
-        raise ValueError(
-            f"{canonical} is a Bench task; collect it with "
-            f"`python scripts/bench.py collect {canonical}`."
-        )
+    pbr = audio_renderer(args) == "pbr"
+    validate_audio_renderer(args, canonical)
+    cfg = _load_task_cfg(canonical)
     cfg.scene.num_envs = num_envs
     cfg.sim.render_interval = cfg.decimation
     use_default_scenery = (
@@ -165,11 +158,61 @@ def _configure_task(
     cfg.sensors.force_observe = True
     cfg.sensors.depth_profile = str(args.depth_profile)
     cfg.sensors.pad_coupling = PAD_COUPLING_PROXY
-    cfg.sensors.entries = _sensor_entries(args, lab_real2sim_entries)
+    _configure_sensors(args, cfg, lab_real2sim_entries, pbr=pbr)
     return cfg
 
 
-def _sensor_entries(args: argparse.Namespace, factory: Any) -> Any:
+def _load_task_cfg(canonical: str) -> Any:
+    from sensetwin.envs.registry import load_cfg
+    from sensetwin.envs.sim2real_bench.benchmark_config import (
+        BenchmarkEnvCfg,
+    )
+
+    cfg = load_cfg(canonical)()
+    if isinstance(cfg, BenchmarkEnvCfg):
+        raise ValueError(
+            f"{canonical} is a Bench task; collect it with "
+            f"`python scripts/bench.py collect {canonical}`."
+        )
+    return cfg
+
+
+def _configure_sensors(args: argparse.Namespace, cfg: Any, factory: Any,
+                       *, pbr: bool) -> None:
+    task_audio = cfg.sensors.audio_entries() if pbr else ()
+    cfg.sensors.entries = (
+        *_sensor_entries(args, factory, include_audio=not pbr),
+        *task_audio,
+    )
+    if pbr:
+        _enable_pbr_contacts(cfg)
+        _configure_pbr_horizon(args, cfg)
+
+
+def _configure_pbr_horizon(args: argparse.Namespace, cfg: Any) -> None:
+    """Keep capture ahead of automatic reset for the full collection wave."""
+    steps = int(getattr(args, "max_steps", 0) or 0)
+    control_dt = float(cfg.sim.dt) * float(cfg.decimation)
+    cfg.episode.length_s = max(
+        float(cfg.episode.length_s), steps * control_dt + 1.0)
+    cfg.terminations.success = None
+
+
+def _enable_pbr_contacts(cfg: Any) -> None:
+    from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
+
+    cfg.sensors.automatic_contacts = AutomaticContactCfg(
+        capture_radius_m=0.1,
+        graph_normal_drift_deg=45.0,
+    )
+
+
+def _sensor_entries(
+    args: argparse.Namespace,
+    factory: Any,
+    *,
+    include_audio: bool,
+) -> Any:
     return factory(
         robot=str(args.robot),
         renderer=str(args.renderer),
@@ -178,7 +221,7 @@ def _sensor_entries(args: argparse.Namespace, factory: Any) -> Any:
         include_wrist=not args.no_wrist,
         include_second_scene=not args.no_second_scene,
         include_tactile=not args.no_tactile,
-        include_audio=not args.no_audio,
+        include_audio=include_audio,
         tactile_renderer="vbts",
         tactile_width=int(args.tactile_width),
         tactile_height=int(args.tactile_height),

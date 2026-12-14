@@ -49,6 +49,7 @@ class PresetOptions:
     audio_material: str
     audio_mechanism: str
     audio_prompt: str
+    audio_renderer: str
     update_period: float
 
 
@@ -143,6 +144,7 @@ def _audio_entries(
             name="mic",
             kind="audio",
             role="observe",
+            renderer=options.audio_renderer,
             audio_material=options.audio_material,
             audio_mechanism=options.audio_mechanism,
             audio_prompt=options.audio_prompt,
@@ -194,6 +196,7 @@ def lab_real2sim_entries(
     tactile_gel_contact_pressure: float = 2.9666e7,
     tactile_width: int = 160,
     tactile_height: int = 120,
+    audio_renderer: str = "worldsonus",
     audio_material: str = "plastic_hard_2",
     audio_mechanism: str = "impact",
     audio_prompt: str = (
@@ -219,6 +222,7 @@ def lab_real2sim_entries(
         tactile_gel_contact_pressure=tactile_gel_contact_pressure,
         tactile_width=tactile_width,
         tactile_height=tactile_height,
+        audio_renderer=audio_renderer,
         audio_material=audio_material,
         audio_mechanism=audio_mechanism,
         audio_prompt=audio_prompt,

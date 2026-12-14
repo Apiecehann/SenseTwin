@@ -124,7 +124,7 @@ With a static listener and fixed components, each distinct projection is compute
 
 ## Stage-3 Listener Architecture
 
-The listener architecture is implemented and its native execution boundary is the generic job ABI. Existing `kind: audio` entries gain `bind`, `pos` and `rot` and may have multiple named instances. The runtime records true world poses, and offline PBR receives `MicrophoneSpec`, `MicrophonePose` and `MicrophoneFrame` in `CausalSceneObservation`.
+The listener architecture is implemented and its native execution boundary is the generic job ABI. Existing `kind: audio` entries gain `bind`, `pos`, `rot` and `renderer` and may have multiple named instances. The runtime records true world poses, and offline PBR receives `MicrophoneSpec`, `MicrophonePose` and `MicrophoneFrame` in `CausalSceneObservation`.
 
 ```mermaid
 flowchart LR
@@ -144,6 +144,31 @@ flowchart LR
 Resolved modal surfaces recompute complex Rayleigh gains directly at each microphone pose with absolute propagation phase. Direct and compact sources use source strength and source-to-microphone geometry for \(1/r\) amplitude and \(r/c_0\) delay. Legacy/statistical paths retain an independent one-metre budget/regression reference, never a waveform intermediate. Automatic pairwise audio instead accounts for vibration, radiation and loss per modal owner; its microphones are pure readout with no listener credit or shared pressure-budget gate. Phase-free statistical sources retain the power-versus-coherence scheduler, use stable shared-event identity for coherent branches, and require anchors.
 
 The [microphone contract](sensors/audio/pbr_engine/core/microphone.md) and [listener contract](sensors/audio/pbr_engine/physics/listener.md) own the detailed boundaries. The online Log-Mel algorithm is unchanged; the later reviewed modal-inertia correction upgrades the exact-float32 baseline to `golden_v10` with v9 preserved; the real desktop 562 Hz measurement remains pending by user decision; `RobotSourceSlot` remains silent. Microphones are omnidirectional, with no room reverb, occlusion or absorption.
+
+## Same-run PBR collection connection
+
+Audio renderer strategy is a property of `kind: audio`: `worldsonus` preserves the existing default and opt-in `--dub-audio` path, while `pbr` selects the physical renderer. Sonic Collide declares ordered world-frame `left` and `right` PBR entries; its acoustic observer derives microphone specifications and frames from those scene entries and resolved runtime poses. `AudioKind` remains the sole microphone registration mechanism.
+
+```mermaid
+flowchart LR
+    ENVS["envs<br/>Sonic Collide audio entries + automatic-contact scene wiring"] -->|"ordered entries + resolved poses"| AUDIO["sensors.audio<br/>entry resolution + acoustic observation"]
+    CLI["runtime collect<br/>--audio-renderer pbr"] -->|"preserve entries + enable capture"| ENVS
+    CLI -->|"episode-0 lifecycle · save before reset · close"| CAP["same-run capture<br/>audio observation + automatic contacts"]
+    AUDIO --> CAP
+    CAP -->|"saved sidecar payload"| FINAL["runtime post-close finalization"]
+    FINAL -->|"apply contacts + render request"| PBR["sensors.audio PBRPhysicalRenderer"]
+    PBR -->|"listener pressure"| FINAL
+    FINAL --> SIDE["audio/rendered.wav<br/>video_pbr.mp4"]
+    AUDIO --> DATA["dataset / HDF5<br/>online Log-Mel unchanged"]
+    click ENVS href="envs/README.md#audio-listener-boundary"
+    click AUDIO href="sensors/audio/README.md#audio-renderer-strategies"
+    click CLI href="runtime/cli.md#audio-renderer-selection"
+    click CAP href="runtime/README.md#same-run-pbr-audio-collection"
+    click FINAL href="runtime/README.md#same-run-pbr-audio-collection"
+    click PBR href="sensors/audio/pbr_engine/render/README.md"
+```
+
+The receiving lifecycle belongs to [runtime](runtime/README.md#same-run-pbr-audio-collection): it saves `audio/audio_observation.npz` and `audio/automatic_contacts.npz` for episode 0 before reset, closes the environment, applies contacts and renders the WAV/MP4. The producing scene and payload contracts belong to [envs](envs/README.md#audio-listener-boundary) and [sensors/audio](sensors/audio/README.md#audio-renderer-strategies). Collection writes no RRD and does not use the recording-dependent replay API; a later shared official render/finalization helper may converge the two consumers while preserving that boundary. PBR is a sidecar/render product, not a replacement for dataset Log-Mel.
 
 ## Module Documents
 

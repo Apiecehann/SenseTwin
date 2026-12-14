@@ -197,12 +197,8 @@ def _recording_duration(recording):
         raise ValueError("recording must contain rows and a finite frame rate")
     return recording.rows / float(recording.fps)
 
-def render_replay_audio(recording, observation, out, *, renderer,
-                        automatic=None, world=0):
-    duration = _recording_duration(recording)
-    if abs(observation.duration_s - duration) > 1.0 / SAMPLE_RATE:
-        raise ValueError(f"audio observation duration {observation.duration_s} "
-                         f"does not match recording duration {duration}")
+def _render_observation(observation, out, *, renderer, automatic, world,
+                        duration):
     diagnostics = {}
     if automatic is not None:
         observation, diagnostics = apply_automatic_contacts(
@@ -216,6 +212,37 @@ def render_replay_audio(recording, observation, out, *, renderer,
             "friction_sources": len(observation.friction_sources),
             "automatic_contacts": diagnostics,
             "render_metadata": render_meta}
+
+def render_replay_audio(recording, observation, out, *, renderer,
+                        automatic=None, world=0):
+    duration = _recording_duration(recording)
+    if abs(observation.duration_s - duration) > 1.0 / SAMPLE_RATE:
+        raise ValueError(f"audio observation duration {observation.duration_s} "
+                         f"does not match recording duration {duration}")
+    return _render_observation(
+        observation, out, renderer=renderer, automatic=automatic,
+        world=world, duration=duration)
+
+def render_observation_file(observation_path, out, *, automatic_path=None,
+                            sdt_library=None, world=0):
+    """Render a saved same-run observation without reading an RRD."""
+    artifact = Path(observation_path)
+    if not artifact.is_file():
+        raise FileNotFoundError(f"missing audio observation: {artifact}")
+    observation, recorded_world = load_observation_artifact(artifact)
+    automatic = (load_automatic_contacts(automatic_path)
+                 if automatic_path else None)
+    selected_world = _selected_world(world, recorded_world)
+    metadata = _render_observation(
+        observation, out, renderer=_renderer(_native_path(sdt_library)),
+        automatic=automatic, world=selected_world,
+        duration=observation.duration_s)
+    metadata.update({
+        "out": str(out), "world": selected_world,
+        "observation_file": str(artifact),
+        "automatic_contacts_file": str(automatic_path or ""),
+    })
+    return metadata
 def parse_args(argv: Sequence[str] | None = None):
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("recording", "task-config", "out"):

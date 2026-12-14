@@ -11,6 +11,10 @@ from sensetwin.sensors.audio.audio_driver import (
     AudioSensorData, empty_audio_trace, record_trace, render_audio_diagnostic,
     reset_sensor_traces, save_contact_driver, trace_mask,
 )
+from sensetwin.sensors.audio.audio_entry import (
+    AUDIO_ENTITY_PREFIX, AUDIO_RENDERERS, audio_entity_name,
+    resolve_audio_renderer,
+)
 from sensetwin.sensors.audio.audio_pose import (
     validate_audio_pose, validate_world_poses,
 )
@@ -25,21 +29,12 @@ from sensetwin.sensors.kinds import (
     AUDIO_FIELDS, ROLE_OBSERVE, ROLE_RECORD, SensorCfg, SensorKind,
 )
 __all__ = [
-    "AUDIO_ENTITY_PREFIX", "AUDIO_FIELDS", "AUDIO_KIND", "AudioKind",
-    "AudioSensor", "AudioSensorCfg", "AudioSensorData", "audio_entity_name",
-    "render_audio_diagnostic"]
-AUDIO_ENTITY_PREFIX: str = "audio_"
+    "AUDIO_ENTITY_PREFIX", "AUDIO_FIELDS", "AUDIO_KIND", "AUDIO_RENDERERS",
+    "AudioKind", "AudioSensor", "AudioSensorCfg", "AudioSensorData",
+    "audio_entity_name", "render_audio_diagnostic", "resolve_audio_renderer"]
 _DEFAULT_PROMPT = (
     "A robotic arm manipulates objects on a matte laboratory workbench."
 )
-def audio_entity_name(name: str) -> str:
-    text = str(name)
-    if not text.isidentifier():
-        raise ValueError(
-            f"{text!r} is not an audio sensor name: use letters, digits, and "
-            f"underscores (becomes scene entity audio_{text})"
-        )
-    return f"{AUDIO_ENTITY_PREFIX}{text}"
 def _vector(value: Any, count: int) -> np.ndarray:
     values = np.asarray(value, dtype=np.float32)
     return np.broadcast_to(values, (count,)).copy()
@@ -63,6 +58,7 @@ class AudioSensorCfg(SensorBaseCfg):
     audio_material: str = "plastic_hard_2"
     audio_mechanism: str = "impact"
     audio_prompt: str = _DEFAULT_PROMPT
+    renderer: str = "worldsonus"
     sample_rate: int = 48000
     n_mels: int = 64
     n_frames: int = 16
@@ -72,6 +68,7 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
     """Causal contact-physics audio sensor with a resolved microphone pose."""
     cfg: AudioSensorCfg
     def __init__(self, cfg: AudioSensorCfg):
+        cfg.renderer = resolve_audio_renderer(cfg.renderer)
         self._data = AudioSensorData()
         material, threshold = resolve_excitation_config(
             cfg.audio_material, cfg.impulse_force_threshold_n,
@@ -282,6 +279,7 @@ class AudioKind(SensorKind):
         return AudioSensorCfg(
             prim_path=robot,
             name=entry.name,
+            renderer=resolve_audio_renderer(entry.renderer),
             bind=bind,
             pos=pos,
             rot=rot,

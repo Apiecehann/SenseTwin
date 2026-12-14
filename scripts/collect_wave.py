@@ -44,6 +44,8 @@ class CollectionSession:
     ep0_mel_cols: list[np.ndarray] = field(default_factory=list)
     ep0_driver_saved: bool = False
     ep0_success: bool = False
+    audio_capture: Any = None
+    ep0_audio_saved: bool = False
 
     def wave(
         self,
@@ -143,6 +145,8 @@ class CollectWave(CaptureMixin, ShowcaseMixin, EpisodeMixin):
         step: int,
     ) -> None:
         """Commits the exporter and prints the established progress line."""
+        if self.wave_index == 0 and self.session.audio_capture is not None:
+            self.session.audio_capture.capture_step()
         self.session.ep_recorder.after_step(self.session.env, actions)
         if step % 30 and step != int(self.session.args.max_steps) - 1:
             return

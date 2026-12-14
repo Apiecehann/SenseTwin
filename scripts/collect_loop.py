@@ -71,6 +71,18 @@ class CollectionRun:
                 self._should_save_driver(),
                 env_mask=[env == 0 for env in range(setup.num_envs)],
             )
+        self._start_audio(pairs)
+
+    def _start_audio(self, pairs: tuple[tuple[int, int], ...]) -> None:
+        audio = getattr(self.setup, "audio_capture", None)
+        if self.wave_index != 0 or audio is None:
+            return
+        trial = next(
+            (trial for env, trial in pairs if env == 0),
+            None,
+        )
+        if trial is not None:
+            audio.start_episode(self.setup.trial_plan.seed_of(trial))
 
     def _save_driver(self) -> None:
         self._save_automatic_contacts()
@@ -92,6 +104,8 @@ class CollectionRun:
             sensor.set_trace_intent(False)
 
     def _save_automatic_contacts(self) -> None:
+        if getattr(self.setup, "audio_capture", None) is not None:
+            return
         enabled = (
             getattr(self.setup.cfg.sensors, "automatic_contacts", None)
             is not None
@@ -134,6 +148,7 @@ def start_collection(setup: CollectionSetup) -> CollectionSession:
         num_envs=setup.num_envs,
         target_eps=setup.target_eps,
         started_at=setup.started_at,
+        audio_capture=getattr(setup, "audio_capture", None),
     )
 
 

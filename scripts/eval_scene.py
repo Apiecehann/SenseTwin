@@ -60,6 +60,7 @@ def _configure_regular_task(
         tactile_renderer="vbts",
         tactile_width=int(args.tactile_width),
         tactile_height=int(args.tactile_height),
+        audio_renderer=getattr(args, "audio_renderer", "worldsonus"),
         audio_material=getattr(args, "audio_material", "plastic_hard_2"),
         audio_mechanism=getattr(args, "audio_mechanism", "impact"),
         audio_prompt=getattr(

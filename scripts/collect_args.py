@@ -89,6 +89,38 @@ def resolve_controller_and_horizon(
     return control, int(steps)
 
 
+def audio_renderer(args: argparse.Namespace) -> str:
+    """Return the offline audio strategy with legacy argument defaults."""
+    return str(getattr(args, "audio_renderer", "worldsonus"))
+
+
+def validate_audio_renderer(
+    args: argparse.Namespace,
+    canonical: str,
+) -> None:
+    """Refuse unsupported PBR collection combinations before building env."""
+    if audio_renderer(args) == "pbr":
+        _validate_pbr_collection(args, canonical)
+
+
+def _validate_pbr_collection(
+    args: argparse.Namespace,
+    canonical: str,
+) -> None:
+    if canonical != "SenseTwin-Sonic-Collide-v0":
+        raise ValueError(
+            "--audio-renderer pbr requires task SenseTwin-Sonic-Collide-v0"
+        )
+    if getattr(args, "no_audio", False):
+        raise ValueError(
+            "--audio-renderer pbr cannot be combined with --no-audio"
+        )
+    if getattr(args, "dub_audio", False):
+        raise ValueError(
+            "--audio-renderer pbr cannot be combined with --dub-audio"
+        )
+
+
 def _task_defaults(
     canonical: str,
     family: str,

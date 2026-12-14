@@ -20,6 +20,15 @@ def add_lab_audio_args(parser: argparse.ArgumentParser) -> None:
         help="Clatter/WorldSonus mechanism.",
     )
     parser.add_argument(
+        "--audio-renderer",
+        choices=("worldsonus", "pbr"),
+        default="worldsonus",
+        help=(
+            "Microphone rendering strategy for audio sensors; independent "
+            "of the camera --renderer option."
+        ),
+    )
+    parser.add_argument(
         "--audio-prompt",
         default=(
             "A robotic arm grasps a plastic cube and places it onto "

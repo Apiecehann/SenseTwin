@@ -14,14 +14,17 @@ Environments use `sensors.vision.camera_frames` when scene construction must rea
 
 ## Audio Listener Boundary
 
-The approved stage-3 architecture extends existing `kind: audio` entries with `bind`, `pos` and `rot` and permits multiple named microphone instances. Environments resolve those entries through the sensor registry and expose the runtime transforms of their bound frames. The audio tier composes each placement with its bound frame's true world pose and records microphone specifications, poses and frames; environments do not substitute a fixed acoustic receiver for that pose.
+The approved stage-3 architecture extends existing `kind: audio` entries with `bind`, `pos`, `rot` and `renderer` and permits multiple named microphone instances. Environments resolve those entries through the sensor registry and expose the runtime transforms of their bound frames. The audio tier composes each placement with its bound frame's true world pose and records microphone specifications, poses and frames; environments do not substitute a fixed acoustic receiver for that pose.
+
+Sonic Collide declares two ordered world-frame audio entries, `left` and `right`, using `renderer: pbr`. Its acoustic observer derives `MicrophoneSpec` and `MicrophoneFrame` from those scene entries and their resolved runtime poses. `AudioKind` remains the only microphone registration mechanism; PBR is an offline strategy on the existing audio kind, not another sensor kind. Collection preserves these declarations and enables the scene's automatic-contact capture, as owned by the [runtime collection boundary](../runtime/README.md#same-run-pbr-audio-collection).
 
 ```mermaid
 flowchart LR
-    CFG["task audio entries<br/>bind · pos · rot · multiple instances"] --> ENV["environment<br/>sensor assembly"]
-    ENV --> AUDIO["audio tier<br/>specification resolution"]
+    CFG["task audio entries<br/>bind · pos · rot · renderer · ordered instances"] --> ENV["environment<br/>sensor assembly"]
+    ENV --> AUDIO["audio tier<br/>specification + frame resolution"]
     SIM["runtime bound-frame transforms"] --> AUDIO
     AUDIO --> OBS["CausalSceneObservation<br/>MicrophoneSpec · MicrophonePose · MicrophoneFrame"]
+    COLLECT["Sonic Collide collection<br/>preserves entries · enables automatic contacts"] --> ENV
     OBS --> PBR["offline PBR<br/>render_spatial_48k"]
     PBR --> AUTO["automatic pairwise<br/>object/modal-group energy ledger"]
     PBR --> OLD["legacy/statistical<br/>pressure budget"]
@@ -29,6 +32,7 @@ flowchart LR
     OLD --> OUT
     AUDIO --> REC["environment observations<br/>online Log-Mel + telemetry recording"]
     click ENV href="#audio-listener-boundary"
+    click COLLECT href="../runtime/README.md#same-run-pbr-audio-collection"
     click AUDIO href="../sensors/audio/README.md"
     click OBS href="../sensors/audio/pbr_engine/core/microphone.md"
     click PBR href="../sensors/audio/pbr_engine/render/README.md"

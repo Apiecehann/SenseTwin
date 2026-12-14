@@ -121,6 +121,7 @@ class EpisodeMixin:
     ) -> None:
         episode = self.session.ep_recorder.close(env, success=success)
         length = episode.length
+        self._finish_audio(env, length)
         self.session.collected_episodes.append(
             replace(
                 episode,
@@ -151,6 +152,15 @@ class EpisodeMixin:
                 "reason": reason,
             }
         )
+
+    def _finish_audio(self, env: int, length: int) -> None:
+        if (self.wave_index, env) != (0, 0):
+            return
+        audio = self.session.audio_capture
+        if audio is None or self.session.ep0_audio_saved:
+            return
+        audio.finish_episode(length)
+        self.session.ep0_audio_saved = True
 
     def _series_map(self, env: int, length: int) -> dict[str, Any]:
         from sensetwin.learning.export.sensors import SensorSeries

@@ -81,6 +81,15 @@ def test_ratio_broadcasts_full_track_speed_bound(samples):
     np.testing.assert_array_equal(ratio, expected)
 
 
+def test_ratio_uses_hold_interval_for_zero_order_hold_track():
+    hold = 1600
+    current = np.zeros((2, 2 * hold, 3))
+    current[:, hold:, 0] = 0.02
+    ratio = moving._ratio(current, 48_000.0)
+    expected = 0.02 * 48_000.0 / hold / C_AIR
+    np.testing.assert_array_equal(ratio, np.full(2 * hold, expected))
+
+
 @pytest.mark.parametrize("samples", [0, 1])
 def test_short_ratio_tracks_are_zero(samples):
     current = np.zeros((2, samples, 3))

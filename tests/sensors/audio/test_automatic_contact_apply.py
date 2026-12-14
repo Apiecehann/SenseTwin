@@ -8,7 +8,7 @@ import pytest
 
 from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
 from sensetwin.sensors.audio.automatic_contact_apply import (
-    apply_automatic_contacts,
+    _event_times, apply_automatic_contacts,
 )
 from sensetwin.sensors.audio.automatic_contact_io import (
     load_automatic_contacts, save_automatic_contacts,
@@ -287,3 +287,12 @@ def test_acoustic_frame_round_trips_through_artifact(tmp_path, world_frame):
             (0, 1, 0))
         assert result.group_object_frames[0].objects[0].pose.position == (
             pytest.approx((2, -1, -3)))
+
+
+def test_friction_start_does_not_enter_preload_event_times():
+    source = SimpleNamespace(start_s=3 * DT)
+    acoustics = SimpleNamespace(strikes=(event(2 * DT),))
+    changes = {"friction_sources": (source,)}
+    assert _event_times((event(DT),), acoustics, changes,
+                        static_captures()) == [DT, 2 * DT]
+    assert changes["friction_sources"] == (source,)

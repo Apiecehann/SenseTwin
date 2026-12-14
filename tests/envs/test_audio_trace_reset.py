@@ -47,6 +47,42 @@ def test_audio_reset_touches_only_selected_lanes():
             assert mask.device.type == "cpu"
 
 
+def test_audio_reset_accepts_warp_environment_mask():
+    class WarpMask:
+        def numpy(self):
+            return np.array([False, True, False])
+
+    calls = []
+
+    def reset_trace(mask):
+        calls.append(("trace", mask.copy()))
+
+    def reset_device(mask):
+        calls.append(("device", mask.clone()))
+
+    sensor = SimpleNamespace(
+        reset_traces=reset_trace, _device_sampler=object(),
+        reset_device=reset_device,
+    )
+    sensors = SimpleNamespace(
+        audio_entries=lambda: (SimpleNamespace(name="mic"),))
+    env = SimpleNamespace(
+        num_envs=3, device="cpu",
+        cfg=SimpleNamespace(sensors=sensors),
+        scene={"audio_mic": sensor}, _all_env_ids=lambda: [0, 1, 2],
+        _audio_source_runtime=None,
+    )
+    env._reset_audio_device = lambda item, mask: (
+        ManagerTaskEnv._reset_audio_device(env, item, mask)
+    )
+
+    ManagerTaskEnv._reset_audio_diagnostics(env, [1], WarpMask())
+
+    expected = np.array([False, True, False])
+    np.testing.assert_array_equal(calls[0][1], expected)
+    assert calls[1][1].tolist() == expected.tolist()
+
+
 @pytest.mark.parametrize(
     "make_ids",
     [

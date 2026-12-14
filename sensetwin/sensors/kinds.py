@@ -102,6 +102,7 @@ nothing is inherited — which is why those have no defaults that mean "the tier
 CONTACT_FIELDS: tuple[str, ...] = ("bodies", "history_length", "force_threshold", "update_period")
 
 AUDIO_FIELDS: tuple[str, ...] = (
+    "renderer",
     "audio_material",
     "audio_mechanism",
     "audio_prompt",
@@ -354,11 +355,15 @@ class SensorCfg:
         role: What this run does with the sensor, one of the roles :attr:`kind` offers, or ``""`` for the kind's own
             default. A role the kind does not offer is refused — including any role at all on a kind that offers none.
         renderer: The implementation this sensor is drawn by [-]: one of
-            :data:`sensetwin.sensors.renderers.RENDERER_TYPES` for a camera — the backend it renders with — or one of
-            :data:`sensetwin.sensors.tactile.TACTILE_RENDERERS` for a pad. Empty means the run's own for a camera
-            (``tasks.cfg.SensorsCfg.renderer``) and the tier's only one for a pad. Two cameras of one run may name
-            different backends and are then drawn in the same process, which is what makes one view a tracer frame and
-            another an RTX one (``docs/sensors/README.md``).
+            :data:`sensetwin.sensors.renderers.RENDERER_TYPES` for a camera,
+            :data:`sensetwin.sensors.tactile.TACTILE_RENDERERS` for a pad, or
+            :data:`sensetwin.sensors.audio.audio_sensor.AUDIO_RENDERERS` for
+            a microphone's offline strategy. Empty means the run's own for a
+            camera (``tasks.cfg.SensorsCfg.renderer``), the tier's only one for
+            a pad, and ``worldsonus`` for audio. Two cameras of one run may
+            name different backends and are then drawn in the same process,
+            which makes one view a tracer frame and another an RTX one
+            (``docs/sensors/README.md``).
         bind: What the sensor is bolted to, as a prim path within one environment or ``"world"`` for a camera, and as a
             **body name** for a tactile sensor, whose pad follows it; see
             :attr:`sensetwin.sensors.camera.CameraMount.bind`.

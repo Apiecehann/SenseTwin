@@ -1,6 +1,6 @@
 # Runtime
 
-Runtime owns execution orchestration: command-line adaptation, run plans, trial assignment, environment lifecycle, diagnostics, recording adapters, and run logs.
+Runtime owns execution orchestration: command-line adaptation, run plans, trial assignment, environment lifecycle, diagnostics, recording adapters, post-close audio finalization, and run logs.
 
 Source ownership is `sensetwin/runtime/`. Runtime may depend on all lower layers and is the only module that coordinates live environments with policies and persistent recordings.
 
@@ -25,3 +25,28 @@ Read [cli.md](cli.md) for the command-line surface: entry points, the flag group
 See [profiling.md](profiling.md) for host and CUDA stage timing.
 
 Read [telemetry/README.md](telemetry/README.md) for structured diagnostics, bounded live history, single-writer output, and complete scientific chunk artifacts.
+
+## Same-run PBR audio collection
+
+The collection entry point owns the post-close boundary for `--audio-renderer pbr`. It preserves the task's audio entries and enables the scene's automatic-contact capture, saves the episode-0 acoustic observation and contact evidence under `audio/` before reset, closes the environment, then applies the saved contacts and invokes the audio tier's physical renderer. The resulting `audio/rendered.wav` and `video_pbr.mp4` are render products beside the normal dataset, whose online audio remains Log-Mel. PBR collection disables success termination and keeps the episode timeout beyond the requested wave so automatic reset cannot discard the final captured state; the fixed-horizon episode is stored as a max-steps truncation.
+
+```mermaid
+flowchart LR
+    TASK["Sonic Collide task<br/>ordered world-frame audio entries"] --> ENV["environment<br/>resolved microphone poses"]
+    CLI["collect --audio-renderer pbr"] --> CAP["same-run audio capture<br/>episode 0 · before reset"]
+    CLI --> CONTACT["automatic-contact capture<br/>enabled for this scene"]
+    ENV --> CAP
+    CONTACT --> CAP
+    CAP --> SIDE["audio sidecars<br/>audio_observation.npz · automatic_contacts.npz"]
+    ENV --> CLOSE["environment close"]
+    SIDE --> FINAL["post-close PBR finalization<br/>apply contacts · render listener pressure"]
+    CLOSE --> FINAL
+    FINAL --> WAV["audio/rendered.wav"]
+    FINAL --> MP4["video_pbr.mp4"]
+    ENV --> DATA["dataset audio<br/>online Log-Mel unchanged"]
+    click TASK href="../envs/README.md#audio-listener-boundary"
+    click CAP href="../sensors/audio/README.md#audio-renderer-strategies"
+    click FINAL href="../sensors/audio/README.md#audio-renderer-strategies"
+```
+
+This path is currently restricted to `SenseTwin-Sonic-Collide-v0`; unsupported tasks and `--no-audio` combinations fail clearly. `--dub-audio` remains the separate WorldSonus opt-in and cannot be combined with PBR. Collection writes no RRD and does not pass through the recording-dependent replay API. A future shared render/finalization helper may serve collection and recorded replay, but the replay loader remains a recording consumer while collection supplies same-run sidecars directly.

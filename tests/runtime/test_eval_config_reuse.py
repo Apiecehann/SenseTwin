@@ -55,6 +55,7 @@ def _eval_args() -> SimpleNamespace:
         no_audio=False,
         tactile_width=32,
         tactile_height=24,
+        audio_renderer="worldsonus",
         audio_material="plastic_hard_2",
         audio_mechanism="impact",
         audio_prompt="smoke",
@@ -131,6 +132,7 @@ def test_collect_and_eval_share_lab_sensor_defaults() -> None:
         "tactile_width",
         "tactile_height",
         "depth_profile",
+        "audio_renderer",
         "audio_material",
         "audio_mechanism",
         "audio_prompt",
@@ -140,6 +142,24 @@ def test_collect_and_eval_share_lab_sensor_defaults() -> None:
         "no_second_scene",
     ):
         assert getattr(evaluate, field) == getattr(collect, field)
+
+
+def test_eval_forwards_audio_renderer_to_sensor_preset(monkeypatch) -> None:
+    from sensetwin.sensors import presets
+
+    calls = []
+
+    def preset(**kwargs):
+        calls.append(kwargs)
+        return ()
+
+    monkeypatch.setattr(presets, "lab_real2sim_entries", preset)
+    args = _eval_args()
+    args.audio_renderer = "pbr"
+
+    _configure_regular_task(args, CubePlateCfg(), 1)
+
+    assert calls[0]["audio_renderer"] == "pbr"
 
 
 def test_checkpoint_provenance_reads_dataset_source(

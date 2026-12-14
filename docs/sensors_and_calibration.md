@@ -48,11 +48,11 @@ Further reading: [tactile tier](sensors/tactile/README.md).
 
 ## 4. Real-Time Physics-Driven Contact Audio
 
-Net contact force and end-effector speed stream from the physics step into a causal `64`-bin Log-Mel patch at under `0.4 ms` of CPU per control step. The offline physical engine takes the recorded driver — tangential slip velocity, discrete impulses, granular collisions and fluid fill level — and renders `48 kHz` pressure for SenseTwin-SonicBench and WorldSonus. No sound is drawn from a task label: the engine has no task identifiers and no per-variant branches, so the same robot on the same material sounds the same in any task.
+Net contact force and end-effector speed stream from the physics step into a causal `64`-bin Log-Mel patch at under `0.4 ms` of CPU per control step. The offline physical engine takes contact/listener telemetry and renders `48 kHz` pressure for SenseTwin-SonicBench and WorldSonus conditioning. Sonic Collide declares ordered world-frame `left` and `right` PBR microphones as ordinary `kind: audio` entries; `collect.py --audio-renderer pbr` captures the same-run acoustic observation and automatic contacts, then renders `audio/rendered.wav` and `video_pbr.mp4` after environment close. Those files are sidecars, while dataset/HDF5 audio remains Log-Mel. No sound is drawn from a task label: the engine has no task identifiers and no per-variant branches, so the same robot on the same material sounds the same in any task.
 
 ![Real-Time Physics-Driven Audio Streaming](media/demos/capability_audio_streaming.gif)
 
-Further reading: [audio tier](sensors/audio/README.md) and the [acoustic engine](sensors/audio/pbr_engine/README.md).
+Further reading: [audio tier](sensors/audio/README.md#audio-renderer-strategies), the [PBR collection CLI](runtime/cli.md#audio-renderer-selection) and the [acoustic engine](sensors/audio/pbr_engine/README.md).
 
 ## 5. Provenance
 

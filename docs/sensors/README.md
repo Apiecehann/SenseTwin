@@ -10,8 +10,10 @@ flowchart TB
   STUDY["sensor concern file — roles"] --> ROLE["views — observe / record, panel order"]
   REG --> CAM["vision — kind: camera"]
   REG --> PAD["tactile — kind: tactile, kind: contact"]
-  REG --> AUD["audio — kind: audio<br/>bind · pos · rot · multiple instances"]
+  REG --> AUD["audio — kind: audio<br/>bind · pos · rot · renderer · multiple instances"]
   AUD --> WAVE["causal Log-Mel patch + contact/listener telemetry"]
+  AUD --> STRAT["offline strategy<br/>worldsonus default · pbr"]
+  STRAT --> RENDER["offline render products"]
   SIM["runtime bound-frame transforms"] --> MPOSE["true world microphone poses"]
   MPOSE --> WAVE
   CAM --> RGBD["RGB-D frame, pose, acquisition time"]
@@ -36,9 +38,9 @@ flowchart TB
 
 ## Contracts
 
-**A sensor is a statement, not an inheritance.** An entry names a kind, a name and the fields its kind declares; a field belonging to another kind is refused by name. Nothing in the tier is a calibration a task inherits — the two camera mounts, both tactile pads and the audio policy are measured data in a shipped preset, a sheet or `assets/` — so resizing a pad or moving a camera is an edit to a statement rather than to code. The approved stage-3 audio extension keeps `kind: audio` and adds `bind`, `pos` and `rot`; multiple named instances represent multiple microphones, not a new kind.
+**A sensor is a statement, not an inheritance.** An entry names a kind, a name and the fields its kind declares; a field belonging to another kind is refused by name. Nothing in the tier is a calibration a task inherits — the two camera mounts, both tactile pads and the audio policy are measured data in a shipped preset, a sheet or `assets/` — so resizing a pad or moving a camera is an edit to a statement rather than to code. The approved stage-3 audio extension keeps `kind: audio` and adds `bind`, `pos`, `rot` and `renderer`; multiple named instances represent multiple microphones, and `worldsonus` / `pbr` select offline strategies rather than sensor kinds.
 
-**The audio tier publishes listener telemetry as well as the online patch.** The runtime records true world microphone poses. Offline PBR receives `MicrophoneSpec`, `MicrophonePose` and `MicrophoneFrame` through `CausalSceneObservation` and returns `(n_mics, n_samples)` from `render_spatial_48k`. The [audio tier](audio/README.md) owns entry resolution and recording; [core](audio/pbr_engine/core/microphone.md) owns the observation contract and [render](audio/pbr_engine/render/README.md) owns direct listener evaluation. The online Log-Mel algorithm is unchanged.
+**The audio tier publishes listener telemetry as well as the online patch.** The runtime records true world microphone poses. Offline PBR receives `MicrophoneSpec`, `MicrophonePose` and `MicrophoneFrame` through `CausalSceneObservation` and returns `(n_mics, n_samples)` from `render_spatial_48k`. Sonic Collide declares ordered world-frame `left` and `right` audio entries with the PBR strategy; its acoustic observer derives microphone specifications and frames from those scene entries and resolved runtime poses. The [audio tier](audio/README.md#audio-renderer-strategies) owns entry resolution and recording; [core](audio/pbr_engine/core/microphone.md) owns the observation contract and [render](audio/pbr_engine/render/README.md) owns direct listener evaluation. The online Log-Mel algorithm is unchanged, and PBR sidecars do not become dataset audio.
 
 **A kind answers three questions.** What an entry of it becomes in a scene, which field of the scene carries it, and what a per-step read of it is when a recording stores a view of it. A kind added later answers those three itself instead of being branched on in the runner — including kinds a study cannot decline, which declare no roles and are therefore always built (`kind: contact` is one, because the controller reads its forces).
 
@@ -52,7 +54,7 @@ flowchart TB
 
 **Incoming.** `envs` states the entries, the roles and the update period; `sim` provides the stage, model and backend lifecycle a reading is produced on.
 
-**Outgoing.** The module depends on typed settings from `config`, numerical primitives from `math`, path resolution from `paths` and the asset cache, and publishes readings to `envs`, which is the only consumer.
+**Outgoing.** The module depends on typed settings from `config`, numerical primitives from `math`, path resolution from `paths` and the asset cache, and publishes readings to `envs`, which is the only consumer of per-step readings. For same-run PBR collection it also publishes the saved acoustic observation/contact payload and offline listener pressure to [runtime finalization](../runtime/README.md#same-run-pbr-audio-collection); that receiving boundary owns artifact saving, environment close and render ordering.
 
 The acoustic engine inside `audio/pbr_engine` is organized into six domains whose import graph is enforced by test. Its own README is the authority for those boundaries; this page is only the tier's contract with the rest of the framework.
 

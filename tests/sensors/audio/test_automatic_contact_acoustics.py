@@ -1,7 +1,6 @@
 """Independent summary-aware acoustic lifecycle and event merge tests."""
 from __future__ import annotations
 from dataclasses import replace
-from types import SimpleNamespace
 import pytest
 from sensetwin.sensors.audio.automatic_contact_acoustics import (
     AutomaticContactSustainedPair, continuous_friction_sources,
@@ -22,7 +21,7 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
     DiscreteStrikeEvent,
 )
 from tests.sensors.audio.automatic_contact_fixtures import (
-    DT, batch, pose, policy, registry,
+    DT, batch, pose, policy, registry, sticky_scene,
 )
 from tests.sensors.audio.test_automatic_contact_apply import (
     artifact, event, member, observation,
@@ -251,19 +250,6 @@ def test_moving_member_pose_tracks_reach_core_and_absence_holds_last_pose():
     assert first.member_b_poses_xyzw[:, :3].ravel() == pytest.approx(
         [-10.0, 0.0, 0.0] * 2)
     assert last.member_a_poses_xyzw[0, :3] == pytest.approx((-7.0, 4.0, 5.0))
-def sticky_scene():
-    result = []
-    for name in ("A", "B"):
-        ports = tuple(SimpleNamespace(
-            id=ref, kind="point", position=(x, 0, 0), normal=(0, 0, -1),
-            radius_m=0.01) for ref, x in (("p", 0), ("q", 1)))
-        element = SimpleNamespace(id="face", ports=ports, material="hardwood")
-        spec = SimpleNamespace(elements=(element,),
-                               support_ports=("face.p", "face.q"))
-        pose = SimpleNamespace(apply=lambda v: v, apply_normal=lambda v: v)
-        result.append(SimpleNamespace(id=name, pose=pose, spec=spec,
-                                      mass_kg=0.2, is_static=False))
-    return tuple(result)
 def test_sticky_port_change_does_not_restrike_but_recontact_remaps():
     low = summary(speed=0.0)
     moved = summary(speed=1.0, midpoint=(1.0, 0.0, 0.0))

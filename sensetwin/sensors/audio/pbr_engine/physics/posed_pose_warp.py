@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .posed_track import pose_at as _cpu_pose_at
+from .posed_track import _snap_samples, pose_at as _cpu_pose_at
 
 _MIN_GPU_ELEMENTS = 1024
 _RUNTIME = None
@@ -41,7 +41,7 @@ def _track(values):
 
 def _inputs(track, times, sample_rate):
     track = _track(track)
-    samples = np.asarray(times, dtype=np.float64) * sample_rate
+    samples = _snap_samples(np.asarray(times, dtype=np.float64) * sample_rate)
     return track, np.ascontiguousarray(samples.reshape(-1)), samples.shape
 
 

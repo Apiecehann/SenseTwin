@@ -373,7 +373,10 @@ def _audio_sensor_names(cfg) -> tuple[str, ...]:
 
 
 def _host_mask(value: Any):
-    return value.detach().cpu().numpy() if hasattr(value, "detach") else value
+    if hasattr(value, "detach"):
+        return value.detach().cpu().numpy()
+    numpy = getattr(value, "numpy", None)
+    return numpy() if callable(numpy) else value
 
 
 def _close_failed_recorder(recorder) -> None:

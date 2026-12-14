@@ -79,13 +79,11 @@ def _acoustic_changes(observation, acoustics):
     return {"events": events, "friction_sources": (
         observation.friction_sources
         + continuous_friction_sources(acoustics.friction_sources))}
-def _event_times(events, acoustics, changes, selected):
+def _event_times(events, acoustics, _changes, selected):
     times = [event.time_s for event in events]
     if acoustics is None:
         return times
     acoustic = [event.time_s for event in acoustics.strikes]
-    acoustic.extend(source.start_s
-                    for source in changes.get("friction_sources", ()))
     return times + [_sample_time(time, selected) for time in acoustic]
 def _sample_time(time_s, selected):
     return next((batch.time_s for batch in selected

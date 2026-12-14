@@ -62,6 +62,28 @@ def objects(extra_ports=()):
     return tuple(result)
 
 
+def sticky_scene():
+    """Two members with two authored ports for nearest-mapping tests."""
+    result = []
+    for name in ("A", "B"):
+        ports = tuple(
+            SimpleNamespace(
+                id=ref, kind="point", position=(x, 0, 0),
+                normal=(0, 0, -1), radius_m=0.01,
+            )
+            for ref, x in (("p", 0), ("q", 1))
+        )
+        element = SimpleNamespace(
+            id="face", ports=ports, material="hardwood")
+        spec = SimpleNamespace(
+            elements=(element,), support_ports=("face.p", "face.q"))
+        pose = SimpleNamespace(
+            apply=lambda value: value, apply_normal=lambda value: value)
+        result.append(SimpleNamespace(
+            id=name, pose=pose, spec=spec, mass_kg=0.2, is_static=False))
+    return tuple(result)
+
+
 def registry(*, transforms=None, external=False, ignored=(2,), extra_ports=False):
     external_shapes = frozenset({2}) if external else frozenset()
     ignored_shapes = frozenset(ignored) - external_shapes

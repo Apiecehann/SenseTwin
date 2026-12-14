@@ -8,10 +8,12 @@ import math
 import numpy as np
 
 from sensetwin.content.audio_geometry.collide import BLOCKS, block_geometry
-from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
-from sensetwin.sensors.audio.pbr_engine.core.microphone import (
-    MicrophoneFrame, MicrophonePose, MicrophoneSpec,
+from sensetwin.envs.audio_motion.acceptance_microphones import (
+    microphone_entries, microphone_specs, microphones,
+    resolved_microphone_pose,
 )
+from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
+from sensetwin.sensors.audio.pbr_engine.core.microphone import MicrophoneFrame
 from sensetwin.sensors.audio.pbr_engine.core.observation import (
     CausalSceneObservation,
 )
@@ -207,13 +209,6 @@ def _body_transforms():
         "quaternion_world_xyzw": (0.0, 0.0, 0.0, 1.0),
     } for member in MEMBERS}
 
-def microphones():
-    """Two fixed world-frame listeners bracketing the collision area."""
-    poses = (MicrophonePose((0.22, -0.38, 0.28)),
-             MicrophonePose((0.78, 0.38, 0.28)))
-    return tuple(MicrophoneSpec(name, pose) for name, pose in zip(
-        ("left", "right"), poses))
-
 def _tensor_values(value):
     if hasattr(value, "detach"):
         value = value.detach().cpu().numpy()
@@ -242,7 +237,9 @@ class AcceptanceAudioObserver:
             raise ValueError("acceptance audio artifacts require num_envs=1")
         self.env = env
         self.specs = group_specs(env.cfg)
-        self.mics = microphones()
+        self._mic_entries = microphone_entries(env.cfg)
+        self.mics = (microphone_specs(self._mic_entries)
+                     if self._mic_entries else microphones())
         self.contacts = bind_automatic_contact_labels(env)
         self.body_entities = {
             member: label.rsplit("/", 1)[-1]
@@ -271,8 +268,12 @@ class AcceptanceAudioObserver:
         return tuple(objects)
 
     def microphone_frame(self, time_s):
-        return MicrophoneFrame(
-            float(time_s), tuple(spec.pose for spec in self.mics))
+        if not self._mic_entries:
+            poses = tuple(spec.pose for spec in self.mics)
+        else:
+            poses = tuple(resolved_microphone_pose(self.env, entry)
+                          for entry in self._mic_entries)
+        return MicrophoneFrame(float(time_s), poses)
 
     def observation(self, duration_s, seed, objects, frames, mic_frames):
         table_dims = tuple(self.env.cfg.scene.table.spawn.size)

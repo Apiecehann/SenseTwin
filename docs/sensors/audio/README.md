@@ -1,10 +1,38 @@
 # Audio Tier (`sensetwin.sensors.audio`)
 
-One-sentence responsibility: sample source telemetry into a causal `64`-bin online Log-Mel observation and turn contact/listener telemetry into offline `48 kHz` pressure at one or more true world poses.
+One-sentence responsibility: sample source telemetry into a causal `64`-bin online Log-Mel observation and turn contact/listener telemetry into offline `48 kHz` pressure at one or more true world poses through the entry's selected renderer strategy.
 
 Optional vibration/audio source simulation belongs to `sensetwin.sim.audio`, not this tier. A caller may run that source stage on demand before sensor sampling. The existing `AudioSensor.ingest` path still owns force/speed sampling, its NumPy frame ring and Log-Mel conversion. The device path, `AudioMelSampler`, consumes only the source stage's `AudioSourceFrame.spectrum` and validity information; it owns a separate float32 Torch ring and Log-Mel conversion. The source frame's impulse, activity, energy, linear spectrum and pose remain source telemetry, not a pre-rendered observation. Neither path moves contact-driver recording or offline pressure rendering into the sampler. PBR implementation and documentation remain under `sensors/audio/pbr_engine/` for ownership and history, but conceptually belong to the rendering stage, separate from both source simulation and the online sensor patch.
 
-The tier has two consumers and two synthesis paths. The online sensor (`audio_sensor.py`) builds a small, causal patch for a closed-loop policy. The offline engine (`pbr_engine/`) renders `48 kHz` pressure from recorded telemetry for SenseTwin-SonicBench and WorldSonus conditioning, and can also render an authored assembly graph that is not a telemetry recording. They share telemetry, not an implementation: the online patch is not a resampled engine render.
+The tier has two consumers and two synthesis paths. The online sensor (`audio_sensor.py`) builds a small, causal patch for a closed-loop policy. The offline engine (`pbr_engine/`) renders `48 kHz` pressure from recorded telemetry for SenseTwin-SonicBench, same-run Sonic Collide collection and WorldSonus conditioning, and can also render an authored assembly graph that is not a telemetry recording. They share telemetry, not an implementation: the online patch is not a resampled engine render.
+
+## Audio renderer strategies
+
+An audio entry's `renderer` selects how its offline product is produced. `worldsonus` is the default and preserves existing entries and the opt-in neural Foley path; `pbr` selects physical rendering from the acoustic observation and contact evidence. The strategy belongs to `kind: audio`, which remains the sole microphone registration mechanism. Multiple ordered entries still represent multiple microphones, not a new sensor kind.
+
+Sonic Collide declares two ordered world-frame microphone entries, `left` and `right`, with `renderer: pbr`. The scene's acoustic observer derives `MicrophoneSpec` and `MicrophoneFrame` from those entries and their resolved runtime poses. It does not own a parallel microphone registry.
+
+```mermaid
+flowchart LR
+    ENTRIES["task kind: audio entries<br/>renderer: worldsonus default · pbr"] --> OBS["online observation<br/>causal Log-Mel unchanged"]
+    ENTRIES --> RESOLVE["audio entry resolution<br/>ordered microphone identity"]
+    POSES["resolved runtime world poses"] --> OBSDATA["CausalSceneObservation<br/>specifications · poses · frames"]
+    RESOLVE --> OBSDATA
+    WS["WorldSonus<br/>explicit --dub-audio opt-in"] --> DUB["neural Foley product"]
+    SAME["same-run Sonic Collide sidecars<br/>observation + automatic contacts"] --> APPLY["apply automatic contacts"]
+    OBSDATA --> APPLY
+    APPLY --> PBR["PBRPhysicalRenderer"]
+    PBR --> WAV["audio/rendered.wav"]
+    PBR --> MP4["video_pbr.mp4"]
+    OBS --> DATA["dataset / HDF5 audio<br/>Log-Mel only"]
+    click ENTRIES href="#contracts"
+    click RESOLVE href="#contracts"
+    click OBSDATA href="pbr_engine/core/README.md"
+    click SAME href="../../runtime/README.md#same-run-pbr-audio-collection"
+    click PBR href="pbr_engine/render/README.md"
+```
+
+For collection, runtime owns capture, validation and finalization order; the receiving lifecycle is documented in [runtime](../../runtime/README.md#same-run-pbr-audio-collection), and the public flags are in the [CLI](../../runtime/cli.md#audio-renderer-selection). PBR consumes the same-run acoustic observation and automatic-contact evidence without WorldSonus or manual event/PCM edits. It currently supports only `SenseTwin-Sonic-Collide-v0`. The dataset/HDF5 online audio remains Log-Mel; PBR outputs are sidecars.
 
 The approved stage-3 listener architecture extends the existing `kind: audio` with `bind`, `pos` and `rot`, allowing multiple named microphone instances. The runtime records each microphone's true world pose, and offline PBR consumes microphone specifications, poses and frames through `CausalSceneObservation`. `render_spatial_48k` returns `(n_mics, n_samples)` in stable entry order; the existing mono renderer remains the static one-microphone path.
 
@@ -19,7 +47,7 @@ flowchart LR
   S --> M["64-bin Log-Mel patch per control step"]
   DS --> DM["device-resident Log-Mel view"]
   T --> D["contact driver: times, force, speed, activity, fill, impulses, energy"]
-  CFG["kind: audio instances<br/>bind · pos · rot"] --> RES["audio entry resolution"]
+  CFG["kind: audio instances<br/>bind · pos · rot · renderer"] --> RES["audio entry resolution"]
   SIM["runtime frame transforms"] --> POSE["true world MicrophonePose"]
   RES --> SPEC["MicrophoneSpec"]
   SPEC --> OBS["CausalSceneObservation<br/>microphone specs · poses · frames"]
@@ -59,7 +87,7 @@ flowchart LR
 
 ## Contracts
 
-**Audio entries are placed microphones.** The existing `kind: audio` extends its declared fields with `bind`, `pos` and `rot`, and multiple named instances may coexist. The audio tier resolves each entry to a microphone specification and records the bound frame's true runtime world pose. A static binding still has a measured world pose; it is not replaced by an assumed receiver location.
+**Audio entries are placed microphones with an offline strategy.** The existing `kind: audio` extends its declared fields with `bind`, `pos`, `rot` and `renderer`; multiple named instances may coexist. `worldsonus` is the default strategy, while `pbr` requests physical offline rendering. The audio tier resolves each entry to a microphone specification and records the bound frame's true runtime world pose. A static binding still has a measured world pose; it is not replaced by an assumed receiver location. Sonic Collide's ordered `left` and `right` entries are world-frame PBR microphones, and its acoustic observer derives specifications and frames from those entries rather than registering microphones separately.
 
 **Offline listener data crosses the core observation.** `CausalSceneObservation` carries `MicrophoneSpec`, `MicrophonePose` and `MicrophoneFrame`. Specifications preserve stable microphone identity and order, poses supply time-stamped world geometry, and frames align every microphone channel to one sample interval. The [microphone contract](pbr_engine/core/microphone.md) owns these roles.
 
@@ -101,9 +129,9 @@ flowchart LR
 
 ## Connections
 
-**Incoming.** `envs` states the audio entries, placements and update period; the tactile tier's Newton coupling publishes the contact state the audio tier reads, so the two tiers hear and feel the same contact rather than each computing one. Simulation publishes raw solver-substep contact snapshots for the legacy Newton adapter, control-step solved-contact snapshots plus separately sampled control-step end poses for the automatic runtime, the bound frames' true world poses for microphone evaluation, and an optional on-demand acoustic source frame. `AudioSensor.ingest` remains the legacy force/speed sampling boundary; `AudioSensor.ingest_device` accepts the source frame for device-resident ring/Log-Mel sampling. Runtime may inject a duck-typed diagnostic telemetry collaborator and strict per-environment artifact-spool collaborators; sensors never import runtime implementations. Diagnostic failures are isolated from control, while incomplete scientific artifacts fail finalization. The receiving behavior is owned here and the producer boundary is linked from [runtime telemetry](../../runtime/telemetry/README.md).
+**Incoming.** `envs` states the audio entries, placements, renderer strategies and update period; the tactile tier's Newton coupling publishes the contact state the audio tier reads, so the two tiers hear and feel the same contact rather than each computing one. Simulation publishes raw solver-substep contact snapshots for the legacy Newton adapter, control-step solved-contact snapshots plus separately sampled control-step end poses for the automatic runtime, the bound frames' true world poses for microphone evaluation, and an optional on-demand acoustic source frame. `AudioSensor.ingest` remains the legacy force/speed sampling boundary; `AudioSensor.ingest_device` accepts the source frame for device-resident ring/Log-Mel sampling. For same-run Sonic Collide collection, runtime supplies the saved acoustic observation and automatic-contact evidence to the offline PBR finalization boundary after environment close; the [runtime collection contract](../../runtime/README.md#same-run-pbr-audio-collection) owns that lifecycle. Runtime may inject a duck-typed diagnostic telemetry collaborator and strict per-environment artifact-spool collaborators; sensors never import runtime implementations. Diagnostic failures are isolated from control, while incomplete scientific artifacts fail finalization. The receiving behavior is owned here and the producer boundary is linked from [runtime telemetry](../../runtime/telemetry/README.md).
 
-**Outgoing.** The tier publishes the spectrogram to `envs` for observation and recording, exposes the device sampler's current Log-Mel view to device consumers, and writes the driver and microphone telemetry as run artefacts. Under the explicit environment opt-in, policy reads the cached Torch view through the native audio group and recording converts that same view at the separate host boundary defined by the [source coordinator](../../sim/audio/README.md#bounded-step-coordinator). Offline spatial rendering returns `(n_mics, n_samples)` listener pressure. The acoustic engine's own contracts are documented at [pbr_engine](pbr_engine/README.md) and are not restated here.
+**Outgoing.** The tier publishes the spectrogram to `envs` for observation and recording, exposes the device sampler's current Log-Mel view to device consumers, and writes the driver and microphone telemetry as run artefacts. For same-run PBR collection it also supplies listener pressure for the final WAV and presentation video; [runtime](../../runtime/README.md#same-run-pbr-audio-collection) owns saving and finalizing those sidecar products. Under the explicit environment opt-in, policy reads the cached Torch view through the native audio group and recording converts that same view at the separate host boundary defined by the [source coordinator](../../sim/audio/README.md#bounded-step-coordinator). Offline spatial rendering returns `(n_mics, n_samples)` listener pressure. The acoustic engine's own contracts are documented at [pbr_engine](pbr_engine/README.md) and are not restated here.
 
 ## Extending
 
@@ -142,6 +170,8 @@ flowchart LR
 ## Offline replay audio
 
 A physics-only `run_task` recording of the Sonic Collide acceptance scene carries a pickle-free `audio_observation.npz` sidecar containing the causal acoustic observation, group graph, microphones and clip metadata, alongside `automatic_contacts.npz`, saved before episode reset. `python -m sensetwin.learning.visualization.replay_audio --recording <run> --task-config <config> --out <audio.wav>` loads the recording and sidecars without stepping physics, applies automatic contact evidence, renders 48 kHz stereo pressure, and writes a finite PCM16 WAV. Its result metadata is printed as JSON to stdout; it does not write a JSON metadata file or invoke FFmpeg. Scalar force diagnostics alone are insufficient to reconstruct contact geometry; the observation sidecar is the explicit producer contract. Combining the replay presentation video and WAV into the final H.264/AAC MP4 is a separate FFmpeg step.
+
+Same-run `collect.py --audio-renderer pbr` uses the equivalent capture lifecycle directly and finalizes after environment close, as described in [runtime](../../runtime/README.md#same-run-pbr-audio-collection). It does not create an RRD or load a recording through the replay API. Both paths converge on applying automatic contacts and rendering listener pressure; a shared official render/finalization helper may be introduced later without moving recording ownership into collection.
 
 ## Failure modes
 

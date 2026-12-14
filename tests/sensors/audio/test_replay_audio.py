@@ -229,3 +229,52 @@ def test_cli_prints_metadata_without_loading_simulator(
     assert metadata["body_pose_count"] == 1
     assert metadata["recorded_microphones"] == ["audio:mic"]
     assert out.is_file()
+
+
+def test_render_observation_file_uses_sidecars_without_recording(
+    tmp_path, monkeypatch,
+):
+    artifact = tmp_path / "audio_observation.npz"
+    automatic = tmp_path / "automatic_contacts.npz"
+    replay_audio.save_observation_artifact(observation(), artifact, world=2)
+    automatic.write_bytes(b"automatic")
+    calls = []
+
+    def load(path):
+        calls.append(("load", path))
+        return object()
+
+    def apply(obs, evidence, *, world):
+        calls.append(("apply", obs, evidence, world))
+        return obs, {"automatic_holds": 1}
+
+    monkeypatch.setattr(replay_audio, "load_automatic_contacts", load)
+    monkeypatch.setattr(replay_audio, "apply_automatic_contacts", apply)
+    monkeypatch.setattr(replay_audio, "_renderer", lambda _path: FakeRenderer())
+    monkeypatch.setattr(replay_audio, "_native_path", lambda _path: Path("lib"))
+    monkeypatch.setattr(
+        replay_audio, "read_recording",
+        lambda _path: pytest.fail("non-RRD helper read a recording"),
+    )
+    out = tmp_path / "rendered.wav"
+
+    result = replay_audio.render_observation_file(
+        artifact, out, automatic_path=automatic, world=4)
+
+    rate, pcm = wavfile.read(out)
+    assert rate == 48000 and pcm.shape == (96000, 2)
+    assert calls[0] == ("load", automatic)
+    assert calls[1][0] == "apply" and calls[1][3] == 4
+    assert result["world"] == 4
+    assert result["observation_file"] == str(artifact)
+    assert result["automatic_contacts_file"] == str(automatic)
+    assert result["automatic_contacts"] == {"automatic_holds": 1}
+    assert result["render_metadata"] == {"rendered": True}
+
+
+def test_recording_duration_validation_is_preserved(tmp_path):
+    with pytest.raises(ValueError, match="does not match recording duration"):
+        replay_audio.render_replay_audio(
+            recording(rows=30), observation(), tmp_path / "mismatch.wav",
+            renderer=FakeRenderer())
+    assert not (tmp_path / "mismatch.wav").exists()

@@ -75,6 +75,18 @@ def test_moving_positions_and_constant_rotation_match_reference():
     assert not np.shares_memory(actual, track)
 
 
+def test_audio_grid_roundoff_does_not_create_intermediate_held_pose():
+    track = np.zeros((6, 7))
+    track[:, 6] = 1.0
+    track[3:, 0] = 1.0
+    times = np.arange(6) / 48_000.0
+
+    position, quaternion = pose_at(track, times, 48_000.0)
+
+    np.testing.assert_array_equal(position[:, 0], [0, 0, 0, 1, 1, 1])
+    np.testing.assert_array_equal(quaternion[:, 3], np.ones(6))
+
+
 def test_pose_at_clamps_position_and_quaternion_at_both_endpoints():
     angles = np.linspace(0.0, np.pi / 2.0, 4)
     quaternions = np.column_stack((np.zeros_like(angles), np.zeros_like(angles),

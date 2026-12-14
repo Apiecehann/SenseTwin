@@ -54,7 +54,14 @@ PXR_WORK_THREAD_LIMIT=1 python scripts/collect.py \
 
 # Representation measurements over that dataset
 python scripts/eval_scaling.py --dataset outputs/cubeplate_full_showcase/dataset/franka_robotiq_gelsight.h5
+
+# Sonic Collide same-run physical audio render
+python scripts/collect.py \
+  --task SenseTwin-Sonic-Collide-v0 --audio-renderer pbr \
+  --episodes 1 --out outputs/sonic_collide_pbr
 ```
+
+The PBR run writes `audio/audio_observation.npz` and `audio/automatic_contacts.npz` for episode 0 before reset, then `audio/rendered.wav` and `video_pbr.mp4` after environment close. These are sidecar/render products; the dataset and HDF5 online audio remain causal Log-Mel. PBR collection currently supports only `SenseTwin-Sonic-Collide-v0`, cannot be combined with `--dub-audio`, and is invalid with `--no-audio`.
 
 Ready-made archives, the 26-task rollouts and the 348 SonicBench videos are on Hugging Face (`Apiecehann/SenseTwin`). The full flag surface, its defaults and the precedence between flags and recorded provenance are in the [CLI reference](runtime/cli.md).
 
