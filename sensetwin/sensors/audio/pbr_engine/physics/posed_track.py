@@ -5,6 +5,8 @@ from functools import lru_cache
 
 import numpy as np
 
+from ..core.validation import validation_enabled
+
 _QUATERNION_TOLERANCE = 1.0e-9
 
 
@@ -25,7 +27,7 @@ def pose_at(track, times, sample_rate):
     """Interpolate position and orientation with endpoint clamping."""
     if not len(track):
         raise ValueError("pose tracks need at least one sample")
-    samples = np.asarray(times, dtype=float) * sample_rate
+    samples = _snap_samples(np.asarray(times, dtype=float) * sample_rate)
     samples = np.clip(samples, 0, len(track) - 1)
     shape = samples.shape
     samples = samples.reshape(-1)
@@ -64,9 +66,27 @@ def _fixed_pose_at(track, shape):
     return None
 
 
+def _snap_samples(samples, *, copy=False):
+    """Remove time-to-index roundoff at exact audio sample boundaries."""
+    samples = np.asarray(samples)
+    nearest = np.rint(samples)
+    delta = samples - nearest
+    if delta.ndim:
+        np.abs(delta, out=delta)
+    else:
+        delta = np.abs(delta)
+    mask = delta <= 1.0e-9
+    if not np.any(mask):
+        return samples
+    if copy or not samples.flags.writeable:
+        samples = samples.copy()
+    np.copyto(samples, nearest, where=mask)
+    return samples
+
+
 def slerp(quaternions, samples):
     """Shortest-arc unit-quaternion interpolation with endpoint clamping."""
-    samples = np.asarray(samples)
+    samples = _snap_samples(np.asarray(samples), copy=True)
     if len(quaternions) == 1 or (
             np.all(quaternions[-1] == quaternions[0])
             and np.all(quaternions == quaternions[0])):
@@ -143,6 +163,14 @@ def pose_tracks(poses, count):
     return shaped_pose_tracks(values, poses, count)
 
 
+def trusted_pose_tracks(poses, count):
+    """Normalize already validated tracks without copying or revalidation."""
+    values = pose_array(poses)
+    if values is None:
+        return component_pose_tracks(poses, count, trusted=True)
+    return shaped_pose_tracks(values, poses, count, trusted=True)
+
+
 def pose_array(poses):
     try:
         return np.asarray(poses, dtype=float)
@@ -150,20 +178,22 @@ def pose_array(poses):
         return None
 
 
-def shaped_pose_tracks(values, poses, count):
+def shaped_pose_tracks(values, poses, count, *, trusted=False):
     if values.ndim == 2:
-        track = pose_track(values)
+        track = (trusted_pose_track(values) if trusted
+                 else pose_track(values))
         return (track,) * count
     if values.ndim == 3:
-        return component_pose_tracks(poses, count)
+        return component_pose_tracks(poses, count, trusted=trusted)
     raise ValueError("component poses must have shape (n_samples, 7)")
 
 
-def component_pose_tracks(poses, count):
+def component_pose_tracks(poses, count, *, trusted=False):
     rows = tuple(poses)
     if len(rows) != count:
         raise ValueError("pose tracks must align with base.apertures")
-    tracks = tuple(pose_track(row) for row in rows)
+    constructor = trusted_pose_track if trusted else pose_track
+    tracks = tuple(constructor(row) for row in rows)
     if len({len(track) for track in tracks}) > 1:
         raise ValueError("component poses must have equal sample counts")
     return tracks
@@ -171,13 +201,25 @@ def component_pose_tracks(poses, count):
 
 def pose_track(values):
     out = np.array(values, dtype=float, copy=True)
+    if validation_enabled():
+        validate_pose_track(out)
+    out.setflags(write=False)
+    return out
+
+
+def trusted_pose_track(values):
+    """Return a read-only view of an already validated internal track."""
+    out = np.asarray(values, dtype=float)
+    out.setflags(write=False)
+    return out
+
+
+def validate_pose_track(out):
     if out.ndim != 2 or out.shape[1] != 7:
         raise ValueError("component poses must have shape (n_samples, 7)")
     if not np.all(np.isfinite(out)):
         raise ValueError("component poses must be finite")
     normalize_quaternions(out)
-    out.setflags(write=False)
-    return out
 
 
 def normalize_quaternions(poses):
