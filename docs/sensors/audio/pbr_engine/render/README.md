@@ -79,7 +79,7 @@ The numerical policy is double mathematical equivalence: serial, parallel and sc
 | `coordinates.py` | Acoustic-frame identity detection and world-to-group microphone point and quaternion transforms. |
 | `listener.py` | Listener validation, native gain retargeting and sample-aligned listener contexts. |
 | `listener_geometry.py` | Full-clip or absolute-time-span retarded geometry for \(R=\lVert x_s(\tau)-x_r(t)\rVert\), retaining the complete source track for exact endpoint interpolation and the receiver at the current absolute time. |
-| `windows.py`, `window_bounds.py` | Active forcing, RT60 decay and conservative propagation spans; local listener and component-pose windows retain absolute sample time, with bounded read-only sample-axis and pose-metadata caches. |
+| `windows.py`, `window_bounds.py` | Active forcing, RT60 decay and conservative propagation spans; local listener and component-pose windows retain absolute sample time, with bounded read-only sample-axis and pose-metadata caches. Contained pose windows reuse trusted read-only track views; endpoint-clamped windows retain their explicit sampling semantics. |
 | `modal_energy*.py` | Object-owned scalar modal ledgers, native summary/checkpoint binding, coherent bank aggregation, signed-work funding and collision/direct-impact checkpoints. Microphone pressure never enters these audits. |
 | `spatial.py` | Ordered channel dispatch, the one-time world-event observation view, per-observation source-plan lifetime, direct group-space source propagation and legacy geometry-corrected listener credit; automatic pairwise channels remain pure readout. |
 | `prepared.py`, `group_prepared.py` | Supported-mechanism selection, read-only source-plan lifetime, prepared authored group/timeline rendering and legacy fallback. |
@@ -128,7 +128,7 @@ The numerical policy is double mathematical equivalence: serial, parallel and sc
 
 ## Component radiation cache
 
-The component cache belongs to one `PreparedFrictionRender`; it is not global and is never reused by another render. Its entries use immutable authored component identity when available, falling back to aperture object identity, together with exact frequencies and exact local receiver coordinates. Entries retain strong references and expose read-only full coordinate Rayleigh projections so assembled mode blocks preserve coherent coordinate sums. The [physics contract](../physics/README.md#component-radiation-caching) owns this identity and projection contract.
+The component cache belongs to one `PreparedFrictionRender`; it is not global and is never reused by another render. Its entries use immutable authored component identity when available, falling back to aperture object identity, together with exact frequencies and exact local receiver coordinates. Entries retain strong references and expose read-only full coordinate Rayleigh projections so assembled mode blocks preserve coherent coordinate sums. Retention is bounded to 256 exact-key entries by LRU. A moving component whose pose rows are all distinct bypasses full-projection retention for its unique runs; repeated poses keep the cache. The [physics contract](../physics/README.md#component-radiation-caching) owns this identity and projection contract.
 
 The render boundary applies the world-to-group rigid transform to complete friction vector and position tracks as array matrix operations. It does not traverse samples through scalar point/vector callbacks; component-local transforms are likewise shared by each component's sub-surfaces.
 

@@ -20,6 +20,9 @@ flowchart LR
     LAW --> PHYS
     CAL[calibration] --> EXT
     CAL --> REND
+    VAL["validation policy<br/>debug · release"] --> BOUND["public pose/plan boundaries"]
+    BOUND --> PHYS
+    BOUND --> REND
 ```
 
 ## Source ownership
@@ -27,6 +30,7 @@ flowchart LR
 | File | Owns |
 |---|---|
 | `constants.py` | Sample rate, air properties, gravity and the RT60 amplitude ratio. |
+| `validation.py` | Debug/release validation policy shared by public acoustic boundaries. |
 | `shapes.py` | Body shape and support-boundary vocabulary. |
 | `flow.py` | `StageFinished`, the signal a staged computation raises to return its result. |
 | `acoustic_frame.py` | `AcousticFrame`, the optional rigid world-to-group transform carried by the observation. |
@@ -41,6 +45,7 @@ flowchart LR
 ## Contracts
 
 - `CausalSceneObservation` is the boundary object. Producers fill it; physics and render only read it. Core declares the payload and depends on no physics module.
+- Public acoustic boundaries validate once in `debug` mode and skip those checks in `release` mode. The default is `debug`; `SENSETWIN_PBR_VALIDATION=release` or `set_validation_mode("release")` selects unchecked boundaries. Internal render windows reuse trusted read-only pose views and do not repeat public validation. Release mode trusts caller-provided shapes, finite values and unit quaternions.
 - `AcousticFrame` is a rigid, finite affine transform from world coordinates to group coordinates, with a world-space origin and an orthonormal `world_to_group_rotation`. Point and vector transforms are distinct: translation applies only to points. The observation's frame defaults to `None`, meaning identity, and group geometry uses group coordinates while microphones, strike positions and registered anchors remain in world coordinates. Core owns the frame contract; automatic-contact producers attach the capture policy's frame without moving listener or event coordinates.
 - `MicrophoneSpec`, `MicrophonePose` and `MicrophoneFrame` carry resolved microphone identity, true time-stamped world geometry and the aligned per-microphone sample clip. They describe listener input, not a fixed receiver constant. Core owns the [microphone contract](microphone.md); render owns direct listener evaluation.
 - The observation's authored group timeline carries objects, holds, declared group loads and measured group preloads required for sustained contacts. These are inputs to contact-group construction and rendering, not a solver owned by core. Render validates their identities, timeline and pose/contact consistency at the boundary before dispatch; physics consumes the validated plan inputs.
