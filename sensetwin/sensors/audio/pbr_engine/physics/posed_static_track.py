@@ -6,10 +6,14 @@ import numpy as np
 from ..core.constants import C_AIR
 from .radiation_warp import flush_nodes
 
+# Bound moving-geometry working sets while amortizing per-seam GPU launches.
+_MAX_TRACK_SECONDS = 0.25
+_MAX_TRACK_SAMPLES = 12_000
+
 
 def fixed_component_track(pose, positions, receiver_at, sample_rate, aperture,
                           frequencies, static, track, mode_count):
-    """Reuse static projections outside retarded pose-seam neighborhoods."""
+    """Reuse static runs and bound nearby moving-seam batch working sets."""
     count = len(pose)
     out = np.zeros((mode_count, count), dtype=complex)
     if _constant(aperture, pose):
@@ -18,10 +22,12 @@ def fixed_component_track(pose, positions, receiver_at, sample_rate, aperture,
     runs = _runs(pose)
     margin = _margin(pose, positions[0], aperture, frequencies, sample_rate)
     safe = _safe_runs(runs, margin, count)
-    for index, (start, stop) in enumerate(runs):
-        _fill_run(out, pose, static, safe, start, stop)
-    _fill_seams(out, pose, positions, receiver_at, sample_rate, runs, safe,
-                margin, track)
+    covered = _fill_seams(
+        out, pose, positions, receiver_at, sample_rate, runs, safe, margin,
+        track)
+    reusable = safe & ~covered
+    for start, stop in runs:
+        _fill_run(out, pose, static, reusable, start, stop)
     return out
 
 
@@ -50,16 +56,58 @@ def _fill_run(out, pose, static, safe, start, stop):
 
 def _fill_seams(out, pose, positions, receiver_at, sample_rate, runs, safe,
                 margin, track):
+    covered = np.zeros(len(pose), dtype=bool)
     unsafe = np.flatnonzero(~safe)
     if not len(unsafe):
-        return
+        return covered
     groups = np.split(unsafe, np.flatnonzero(np.diff(unsafe) > 1) + 1)
-    for group in groups:
-        start = max(0, int(group[0]) - margin)
-        stop = min(len(pose), int(group[-1]) + 1 + margin)
+    batches = _seam_batches(groups, margin, len(pose), sample_rate)
+    for start, stop in batches:
         local = track(start, stop)
         flush_nodes()
         out[:, start:stop] = local
+        covered[start:stop] = True
+    return covered
+
+
+def _seam_batches(groups, margin, count, sample_rate):
+    """Bridge only cheap gaps and never exceed the moving-track budget."""
+    duration = int(round(sample_rate * _MAX_TRACK_SECONDS))
+    limit = max(1, min(_MAX_TRACK_SAMPLES, duration))
+    chunks = _seam_chunks(groups, margin, count, limit)
+    batch = None
+    for start, stop in chunks:
+        if _joins_batch(batch, start, stop, margin, limit):
+            batch = (batch[0], stop)
+            continue
+        yield from _finished_batch(batch)
+        first = start if batch is None else max(start, batch[1])
+        batch = (first, stop)
+    yield from _finished_batch(batch)
+
+
+def _seam_chunks(groups, margin, count, limit):
+    for group in groups:
+        start = max(0, int(group[0]) - margin)
+        stop = min(count, int(group[-1]) + 1 + margin)
+        yield from _bounded_chunks(start, stop, limit)
+
+
+def _bounded_chunks(start, stop, limit):
+    while start < stop:
+        end = min(stop, start + limit)
+        yield start, end
+        start = end
+
+
+def _joins_batch(batch, start, stop, margin, limit):
+    """Bridge gaps costing at most one margin, within the total span cap."""
+    return (batch is not None and start - batch[1] <= margin
+            and stop - batch[0] <= limit)
+
+
+def _finished_batch(batch):
+    return () if batch is None else (batch,)
 
 
 def _margin(pose, receiver, aperture, frequencies, sample_rate):
