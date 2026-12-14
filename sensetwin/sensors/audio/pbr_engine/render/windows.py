@@ -164,12 +164,16 @@ def _window_source(source, poses):
     from ..physics.posed_radiation import PosedRadiationSource
 
     if type(source) is PosedRadiationSource:
-        window = object.__new__(type(source))
-        for name in ("base", "poses", "cache"):
-            value = poses if name == "poses" else getattr(source, name)
-            object.__setattr__(window, name, value)
-        return window
+        return _copy_posed_source(source, poses)
     return replace(source, poses=poses)
+
+
+def _copy_posed_source(source, poses):
+    window = object.__new__(type(source))
+    for name in ("base", "poses", "cache"):
+        value = poses if name == "poses" else getattr(source, name)
+        object.__setattr__(window, name, value)
+    return window
 
 
 def bank_window(bank, start: int, stop: int, offset: int):

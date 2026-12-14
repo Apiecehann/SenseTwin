@@ -70,17 +70,24 @@ def _snap_samples(samples, *, copy=False):
     """Remove time-to-index roundoff at exact audio sample boundaries."""
     samples = np.asarray(samples)
     nearest = np.rint(samples)
-    delta = samples - nearest
-    if delta.ndim:
-        np.abs(delta, out=delta)
-    else:
-        delta = np.abs(delta)
-    mask = delta <= 1.0e-9
+    mask = _snap_delta(samples, nearest) <= 1.0e-9
     if not np.any(mask):
         return samples
-    if copy or not samples.flags.writeable:
-        samples = samples.copy()
+    samples = _writable_samples(samples, copy)
     np.copyto(samples, nearest, where=mask)
+    return samples
+
+
+def _snap_delta(samples, nearest):
+    delta = samples - nearest
+    if delta.ndim:
+        return np.abs(delta, out=delta)
+    return np.abs(delta)
+
+
+def _writable_samples(samples, copy):
+    if copy or not samples.flags.writeable:
+        return samples.copy()
     return samples
 
 
@@ -182,23 +189,29 @@ def pose_array(poses):
 
 def shaped_pose_tracks(values, poses, count, *, trusted=False):
     if values.ndim == 2:
-        track = (trusted_pose_track(values) if trusted
-                 else pose_track(values))
-        return (track,) * count
+        return (_shared_pose_track(values, trusted),) * count
     if values.ndim == 3:
         return component_pose_tracks(poses, count, trusted=trusted)
     raise ValueError("component poses must have shape (n_samples, 7)")
+
+
+def _shared_pose_track(values, trusted):
+    return trusted_pose_track(values) if trusted else pose_track(values)
 
 
 def component_pose_tracks(poses, count, *, trusted=False):
     rows = tuple(poses)
     if len(rows) != count:
         raise ValueError("pose tracks must align with base.apertures")
-    constructor = trusted_pose_track if trusted else pose_track
+    constructor = _pose_constructor(trusted)
     tracks = tuple(constructor(row) for row in rows)
     if len({len(track) for track in tracks}) > 1:
         raise ValueError("component poses must have equal sample counts")
     return tracks
+
+
+def _pose_constructor(trusted):
+    return trusted_pose_track if trusted else pose_track
 
 
 def pose_track(values):
