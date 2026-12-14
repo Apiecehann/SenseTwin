@@ -1,8 +1,8 @@
-"""Reproducible setup-only benchmark for SenseTwin-Sonic-Collide-v0.
+"""Reproducible setup or full-render benchmark for SenseTwin-Sonic-Collide-v0.
 
-Loads the existing replay artifacts, applies automatic contacts, and compiles
-friction source plans without rendering audio or stepping physics. A worker
-process enforces the 300-second cap while the parent samples CPU and GPU use.
+Loads the existing replay artifacts, applies automatic contacts, and optionally
+renders audio without stepping physics. A worker process enforces the
+300-second cap while the parent samples CPU and GPU use.
 """
 from __future__ import annotations
 import argparse
@@ -28,7 +28,10 @@ def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifacts", type=Path, default=DEFAULT_ARTIFACTS)
     parser.add_argument("--out", type=Path, default=(
-        DEFAULT_ARTIFACTS / "setup_benchmark.json"))
+        DEFAULT_ARTIFACTS / "benchmark.json"))
+    parser.add_argument("--render", action="store_true")
+    parser.add_argument("--wav-out", type=Path, default=(
+        DEFAULT_ARTIFACTS / "rendered_benchmark.wav"))
     parser.add_argument("--skip-friction-compile", action="store_true")
     parser.add_argument("--sample-interval", type=float, default=0.1)
     args = parser.parse_args(argv)
@@ -42,7 +45,28 @@ def _timed(stages, name, operation):
     stages[name] = time.perf_counter() - started
     return value
 
-def _measure(artifacts, skip_compile):
+def _compile_plan(renderer, applied, stages):
+    from sensetwin.sensors.audio.pbr_engine.render.prepared import (
+        prepare_source_plan,
+    )
+    plan = _timed(stages, "friction_source_compile_s", lambda: (
+        prepare_source_plan(renderer, applied)))
+    if plan is not None:
+        plan.close()
+
+
+def _render_audio(renderer, applied, wav_out, stages):
+    from sensetwin.learning.visualization.replay_audio import _write_wav
+
+    audio, metadata = _timed(
+        stages, "render_spatial_48k_s", lambda: renderer.render_spatial_48k(
+            applied))
+    peak = _timed(stages, "write_wav_s", lambda: _write_wav(wav_out, audio))
+    return {"audio_shape": list(audio.shape), "peak": peak,
+            "render_metadata": metadata}
+
+
+def _measure(artifacts, skip_compile, render, wav_out):
     artifacts = Path(artifacts)
     from sensetwin.learning.visualization.replay_audio import (
         _native_path, _renderer, load_observation_artifact,
@@ -63,17 +87,13 @@ def _measure(artifacts, skip_compile):
     applied, diagnostics = _timed(
         stages, "automatic_contact_apply_s", lambda: apply_automatic_contacts(
             observation, automatic, world=world))
-    if not skip_compile:
-        from sensetwin.sensors.audio.pbr_engine.render.prepared import (
-            prepare_source_plan,
-        )
+    renderer = None
+    if render or not skip_compile:
         renderer = _timed(stages, "renderer_init_s", lambda: _renderer(
             _native_path(None)))
-        plan = _timed(stages, "friction_source_compile_s", lambda: (
-            prepare_source_plan(renderer, applied)))
-        if plan is not None:
-            plan.close()
-    return {"stages_s": stages, "world": world, "counts": {
+    if not skip_compile and not render:
+        _compile_plan(renderer, applied, stages)
+    result = {"stages_s": stages, "world": world, "counts": {
         "group_objects": len(observation.group_objects),
         "restored_frames": len(observation.group_object_frames),
         "applied_frames": len(applied.group_object_frames),
@@ -82,10 +102,15 @@ def _measure(artifacts, skip_compile):
         "automatic_holds": diagnostics.get("automatic_holds", 0),
         "automatic_supports": diagnostics.get("automatic_supports", 0),
     }}
+    if render:
+        result.update(_render_audio(renderer, applied, wav_out, stages))
+    return result
 
-def _worker(artifacts, skip_compile, queue):
+
+def _worker(artifacts, skip_compile, render, wav_out, queue):
     try:
-        queue.put({"ok": True, "result": _measure(artifacts, skip_compile)})
+        result = _measure(artifacts, skip_compile, render, wav_out)
+        queue.put({"ok": True, "result": result})
     except BaseException:
         queue.put({"ok": False, "error": traceback.format_exc()})
 
@@ -187,7 +212,8 @@ def _execute_worker(args, artifacts):
     context = mp.get_context("spawn")
     queue = context.Queue()
     process = context.Process(target=_worker, args=(
-        str(artifacts), args.skip_friction_compile, queue))
+        str(artifacts), args.skip_friction_compile, args.render,
+        str(args.wav_out), queue))
     started = time.perf_counter()
     process.start()
     sampler = _Sampler(process, args.sample_interval)
@@ -204,21 +230,27 @@ def run_benchmark(args):
     artifacts = args.artifacts.resolve()
     _require_artifacts(artifacts)
     elapsed, timed_out, samples, payload = _execute_worker(args, artifacts)
-    report = {"schema": "sensetwin.sonic_collide_setup_benchmark.v1",
+    environment = _environment()
+    logical = max(environment["logical_cpus"], 1)
+    report = {"schema": "sensetwin.sonic_collide_benchmark.v2",
               "timestamp_utc": datetime.now(timezone.utc).isoformat(),
               "artifacts": str(artifacts), "artifact_metadata": (
                   _artifact_metadata(artifacts)),
-              "environment": _environment(), "cap_s": CAP_SECONDS,
+              "environment": environment, "cap_s": CAP_SECONDS,
               "elapsed_s": elapsed, "within_cap": not timed_out,
               "timed_out": timed_out, "skip_friction_compile": (
-                  args.skip_friction_compile), "resources": {
+                  args.skip_friction_compile), "render": args.render,
+              "wav_out": str(args.wav_out) if args.render else None,
+              "resources": {
                   "cpu_percent": _summary(samples, "cpu_percent"),
+                  "cpu_capacity_percent": _summary(
+                      samples, "cpu_percent", scale=1.0 / logical),
                   "gpu_utilization_percent": _summary(
                       samples, "utilization_percent"),
                   "gpu_memory_used_mib": _summary(
                       samples, "memory_used_mib")}, **payload}
     if report["ok"]:
-        report["setup_total_s"] = sum(
+        report["measured_total_s"] = sum(
             report["result"]["stages_s"].values())
     return report
 
