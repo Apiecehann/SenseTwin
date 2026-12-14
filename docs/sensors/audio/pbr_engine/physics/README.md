@@ -46,13 +46,13 @@ flowchart TD
 | `radiation_diagonal.py` | The body listener's frequency-aligned diagonal projection: bounded node-block accumulation with source-lifetime read-only surface preparation, recursive boundary/coordinate/grouped composition, and complete-projection fallback for mixed frame and posed coordinates. |
 | `radiation_warp.py`, `radiation_warp_kernels.py`, `radiation_warp_batch.py` | The optional host-compatible accelerator for absolute-phase node propagation and full/effective/diagonal contraction; the existing NumPy output contract remains authoritative. |
 | `radiation_geometry_warp.py`, `radiation_geometry_warp_kernels.py` | The optional FP64 accelerator for static-source/current-receiver distances, including the unchanged CPU static-source solver fallback. |
-| `radiation_moving_geometry_warp.py`, `radiation_moving_geometry_warp_kernels.py` | The optional FP64 accelerator for moving-source and posed retarded geometry. The device path uploads only pose, surface-point and current-receiver tracks; CUDA derives current distances and speed ratios and solves each node-sample, so no host current/offset N-by-T-by-3 arrays are materialized. The host-compatible API retains the shared CPU retarded fallback within its byte budget. |
+| `radiation_moving_geometry_warp.py` | The historical module name now owns production native moving-source and posed retarded geometry. Inside a renderer's native batch scope it submits FP64 distance jobs through the sole `sdt_pbr_run_jobs` ABI; per-surface preparation reuses receiver tracks, cached motion bounds and current pose-local receiver coordinates across bounded node blocks. Standalone reference calls and unsupported native results retain the CPU solver. |
 | `radiation_geometry_device.py`, `radiation_device.py`, `radiation_component_device.py`, `radiation_budget.py`, `radiation_moving_geometry_device_kernels.py`, `radiation_component_device_kernels.py` | The CUDA-only chain used by opt-in friction audio: moving retarded geometry and absolute-phase component gain stay device-resident, with packed essential-input uploads, representative delay, asynchronous validity assertions and explicit preflight byte budgets. The fused 64-node block contraction produces assembled mode-by-sample gain directly rather than materializing a frequency-by-sample-by-coordinate projection. |
 | `radiation_fp32_experiment.py`, `radiation_fp32_geometry_kernels.py`, `radiation_fp32_signal_kernels.py` | An isolated experimental FP32 CUDA moving-geometry, node-projection, component-gain, representative-delay and modal-readout chain. It has no renderer or production dispatch connection; FP64 and CPU remain authoritative. |
 | `radiation_cache.py`, `radiation_surfaces.py` | Component-level reuse of read-only full coordinate Rayleigh projections, with prepared surface geometry kept separate from the per-prepared-render cache lifetime and identity contract. The cache retains at most 256 exact-key entries by LRU; unique moving-pose runs bypass full-projection retention. |
 | `listener.py`, `assembly_radiation_source.py` | Retargetable radiation-source contracts and coherent component-to-mode assembly; the historical listener import path re-exports the assembly source. |
 | `radiation_utils.py` | Shared radiation scale and compact-distance validation for body and assembled sources. |
-| `posed_track.py`, `posed_pose_warp.py`, `posed_pose_warp_kernels.py`, `posed_geometry.py` | Endpoint-clamped component position and shortest-arc quaternion sampling, its optional FP64 Warp counterpart, and explicit \(G_i(\tau,t)=Q(\tau)^T[x_r(t)-p(\tau)]-x_i\) geometry; world source-node tracks supply current-distance and source-only speed metadata for the host reference, while device geometry evaluates those quantities on CUDA. Host distance evaluation pairs each node with its own receiver sample in \(O(PT)\) work, and immutable geometry caches the shortest constant-pose run used by the source-speed bound. |
+| `posed_track.py`, `posed_pose_warp.py`, `posed_pose_warp_kernels.py`, `posed_geometry.py` | Endpoint-clamped component position and shortest-arc quaternion sampling, its optional FP64 Warp counterpart, and explicit \(G_i(\tau,t)=Q(\tau)^T[x_r(t)-p(\tau)]-x_i\) geometry. Native moving geometry evaluates current distances in the current pose-local frame and solves each node-sample there; CPU reference evaluation retains equivalent local-frame semantics. Immutable geometry caches continuous-path bracket metadata, while physical preflight uses hold-corrected translation and rotation bounds. |
 | `retarded_time.py` | The shared endpoint-clamped solver for \(R=\lVert x_s(\tau)-x_r(t)\rVert\), \(\tau=t-R/c_0\), with current-time receiver sampling, convergence diagnostics and the source-only bracketed fallback. Physical ZOH speed checks use per-transition hold lengths, so continuous motion elsewhere cannot erase an isolated held segment; the solver's conservative bracket separately bounds the continuous sampled path, including quaternion arc travel. |
 | `aperture_pose.py` | The single local-to-group rigid transform for live component apertures and compact fallback anchors, with the fixed group-frame reference receiver and compile-time rejection of non-projectable posed surfaces. |
 | `sided_kernel.py` | A thin face's second side: its thickness and the environment behind it (`free`, `blocked`, `cavity`), the side weights the aperture sums, and the direction sets the radiated power averages over. |
@@ -152,34 +152,55 @@ flowchart LR
 
 The cache stores radiation projections only. Forces, modal state, pressure and events stay in their existing owners. A silent in-plane component still has a projection contract: `_SilentAperture` returns zeros shaped for the requested frequencies and coordinates in both static and sample-tracked evaluation, so silent coordinates neither disappear from assembly shapes nor become unsupported by the cache.
 
-## Optional Warp radiation projection
+## Native moving retarded geometry
 
-The optional Warp stages cover static-source and moving-source/posed retarded geometry followed by absolute-phase propagation and full, effective-mode or frequency-aligned diagonal contraction. For a static source the exact retarded equation reduces to \(R=\lVert x_s-x_r(t)\rVert\), so the geometry stage evaluates the current receiver once on the host and computes FP64 distances directly on CUDA without a root solve. Moving-source and explicit local-frame pose geometry use `radiation_moving_geometry_warp`: the host samples the current receiver and source geometry once, then CUDA solves the retarded equation independently for each node-sample with the shared fixed-grid pose semantics and source-only speed bracket. The optional host-compatible paths return host-compatible distances. The explicit device chain performs the same current-distance and speed-ratio preparation on CUDA and never materializes host N-by-T-by-3 geometry. Unsupported geometry, missing CUDA or packages, empty or small work, invalid geometry, convergence errors and GPU failures use the unchanged shared CPU retarded solver within a bounded host byte budget. Endpoint and current-time semantics are unchanged. Surface preparation, wrappers, caching, the free-field prefactor and final frequency scaling remain on the host. `DeviceGainTrack` and the fused device component path remain explicit opt-ins; no public renderer device parameter is added.
+Production moving-source and posed geometry uses C++/oneTBB through the sole `sdt_pbr_run_jobs` ABI (`PBR_JOB_MOVING_DISTANCE = 12`, fixed \(P=8\)). The renderer binds its `NativeBatch` through `native_batch_scope`; no Warp or CUDA dispatch is involved in this production path. The historical module name `radiation_moving_geometry_warp.py` remains, but now owns native preparation and CPU fallback.
+
+For each moving surface, `PreparedMovingDistance` computes the receiver once in the base-local frame and once in the current pose-local frame. It reuses both receivers, the pose track, the cached continuous-path bracket bounds and physical subsonic preflight across node blocks of at most 256 nodes. Current distances use SciPy `cdist(points, current_pose_local_receivers)`; the host materializes no world-current \(N\times T\times3\) or offset arrays. The continuous-path bracket remains separate from the physical preflight, whose translation and rotation bounds use per-step hold lengths so an isolated held segment cannot hide motion elsewhere.
 
 ```mermaid
 flowchart LR
-    STATIC[static source + moving receiver] --> SAMPLE[host receiver_at at current times]
-    SAMPLE -->|"CUDA · Warp · at least 65,536 node-samples"| GK[FP64 direct distances N × T]
-    SAMPLE -->|"no CUDA · missing package · small work · error flag"| CPU[unchanged CPU retarded solver]
-    GK --> DIST[distances T × N]
+    SCOPE["renderer native_batch_scope"] --> PREP["per-surface PreparedMovingDistance<br/>base-local + current pose-local receivers"]
+    TRACK["posed component track"] --> PREP
+    PREP --> PLAN["plan-resident host budget<br/>receiver tracks · cached bracket bounds"]
+    PLAN --> BLOCK["node blocks ≤ 256"]
+    BLOCK --> CURRENT["SciPy cdist<br/>current pose-local distances"]
+    CURRENT --> JOB["PBR_JOB_MOVING_DISTANCE<br/>FP64 distances · int32 flags"]
+    JOB --> ABI["sdt_pbr_run_jobs<br/>C++ / oneTBB · fixed P = 8"]
+    ABI --> OUT["FP64 retarded distances"]
+    ABI -->|"per-cell flags or unsupported input"| CPU["shared CPU retarded solver"]
+    CPU --> OUT
+    STANDALONE["no native scope<br/>CPU reference call"] --> CPU
+```
+
+The native job solves each node-sample from pose, surface point, current pose-local receiver, current distance and cached bracket data. Whole-batch validation rejects malformed inputs and incompatible shared-output aliasing. FP64 distance and int32 flag outputs remain separate; multiple additive jobs accumulate correctly. Any flagged or invalid cell selects the existing CPU reference for that surface block. Unsupported geometry, absent native scope and standalone no-scope calls retain CPU behavior rather than claiming native execution.
+
+Host preflight accounts for plan-resident receiver, time and pose arrays plus the current per-block arrays. It rejects work above the existing 512 MiB host-geometry cap before allocation; it does not trigger an unbounded CPU materialization fallback. Surface wrappers, absolute-phase propagation, the free-field prefactor and final frequency scaling retain their existing contracts.
+
+## Optional Warp static-source projection
+
+The optional Warp stages still cover static-source geometry followed by absolute-phase propagation and full, effective-mode or frequency-aligned diagonal contraction. For a static source the exact retarded equation reduces to \(R=\lVert x_s-x_r(t)\rVert\), so the geometry stage evaluates the current receiver once on the host and computes FP64 distances directly on CUDA without a root solve. This static-source accelerator is separate from production native moving geometry.
+
+```mermaid
+flowchart LR
+    STATIC["static source + moving receiver"] --> SAMPLE["host receiver_at at current times"]
+    SAMPLE -->|"CUDA · Warp · at least 65,536 node-samples"| GK["FP64 direct distances N × T"]
+    SAMPLE -->|"no CUDA · missing package · small work · error flag"| CPU["unchanged CPU distance path"]
+    GK --> DIST["distances T × N"]
     CPU --> DIST
-    MOVING[moving source or explicit pose geometry] --> MSAMPLE[host receiver_at and current source once]
-    MSAMPLE -->|"CUDA · Warp · at least 65,536 node-samples"| MGK[FP64 retarded root solve N × T]
-    MSAMPLE -->|"unsupported · no CUDA · small work · error flag"| CPU
-    MGK --> DIST
-    DIST --> HOST[host real / imaginary SoA]
-    HOST -->|"CUDA · Warp · large enough"| K1[kernel 1<br/>fixed 64-node blocks]
-    K1 --> PARTIAL[real / imaginary partials]
-    PARTIAL --> K2[kernel 2<br/>ascending block reduction]
-    K2 --> DOWNLOAD[real / imaginary download]
-    DOWNLOAD --> OUT[existing NumPy complex out]
-    HOST -->|"no CUDA · missing package · small work"| NUMPY[NumPy propagation + einsum]
+    DIST --> HOST["host real / imaginary SoA"]
+    HOST -->|"CUDA · Warp · large enough"| K1["kernel 1<br/>fixed 64-node blocks"]
+    K1 --> PARTIAL["real / imaginary partials"]
+    PARTIAL --> K2["kernel 2<br/>ascending block reduction"]
+    K2 --> DOWNLOAD["real / imaginary download"]
+    DOWNLOAD --> OUT["existing NumPy complex out"]
+    HOST -->|"no CUDA · missing package · small work"| NUMPY["NumPy propagation + einsum"]
     NUMPY --> OUT
 ```
 
-The device kernel evaluates the same operator as `radiation_kernel.py`: with \(k=2\pi f/c_0\) and absolute-phase offset zero, \(K(f,R)=\exp(-ikR)/R\). Real and imaginary components are carried separately in float64 SoA arrays, avoiding Warp complex values and complex DLPack interchange. Each `(frequency, sample, output row, node block)` lane serially sums one fixed block; a second kernel reduces blocks in ascending order. There are no unordered atomics, so repeated runs follow a fixed reduction order while retaining coherent complex cancellation.
+The optional propagation kernel evaluates the same operator as `radiation_kernel.py`: with \(k=2\pi f/c_0\) and absolute-phase offset zero, \(K(f,R)=\exp(-ikR)/R\). Real and imaginary components are carried separately in float64 SoA arrays, avoiding Warp complex values and complex DLPack interchange. Each `(frequency, sample, output row, node block)` lane serially sums one fixed block; a second kernel reduces blocks in ascending order. There are no unordered atomics, so repeated runs follow a fixed reduction order while retaining coherent complex cancellation.
 
-Torch and Warp are imported lazily only after non-empty work reaches the 65,536-element dispatch threshold. The optional geometry stages download FP64 distances and return them to the existing NumPy projection; zero or non-finite geometry, malformed sampler output, GPU exceptions and kernel error flags return control to the unchanged CPU solver rather than approximating. Estimated allocations above the internal device/host budget fail explicitly before upload or allocation; they never trigger an unbounded CPU materialization fallback. Missing packages, unavailable CUDA, empty or smaller work likewise use the CPU path. Listener projection batches node-block work at the outer projection boundary: host geometry is prepared in the existing deterministic order, all node/surface/component tasks keep private partials, one packed H2D feeds the kernels, one synchronization and one packed D2H return their outputs, and the host adds task outputs in ascending order. CPU accumulation remains sequential. Internal preflight caps estimated host geometry or packed payload at 512 MiB, one estimated allocation group at 8 GiB, and aggregate asynchronous allocations at 8 GiB. Exceeding a cap raises before allocation or upload and never selects an unbounded CPU materialization fallback. Public APIs, output shapes, complex128 dtype, phase semantics and outer prefactor/frequency scaling are preserved.
+Torch and Warp are imported lazily only after non-empty work reaches the 65,536-element dispatch threshold. The optional static geometry stage downloads FP64 distances and returns them to the existing NumPy projection; zero or non-finite geometry, malformed sampler output, GPU exceptions and kernel error flags return control to the unchanged CPU solver rather than approximating. Estimated allocations above the internal device/host budget fail explicitly before upload or allocation; they never trigger an unbounded CPU materialization fallback. Missing packages, unavailable CUDA, empty or smaller work likewise use the CPU path. Listener projection batches node-block work at the outer projection boundary: host geometry is prepared in the existing deterministic order, all node/surface/component tasks keep private partials, one packed H2D feeds the kernels, one synchronization and one packed D2H return their outputs, and the host adds task outputs in ascending order. CPU accumulation remains sequential. Internal preflight caps estimated host geometry or packed payload at 512 MiB, one estimated allocation group at 8 GiB, and aggregate asynchronous allocations at 8 GiB. Exceeding a cap raises before allocation or upload and never selects an unbounded CPU materialization fallback. Public APIs, output shapes, complex128 dtype, phase semantics and outer prefactor/frequency scaling are preserved.
 
 ### Device representative-delay readout
 
@@ -217,23 +238,15 @@ The interleaved benchmark uses F=24, S=1024, N=729 and M=8, three warmups per ba
 python tests/sensors/pbr_engine/benchmark_radiation_fp32.py --representative
 ```
 
-The moving-geometry benchmark compares `radiation_geometry_warp.cpu_tracked_distance` with `radiation_moving_geometry_warp.moving_distance` on moving-source/posed geometry only. Its safe defaults are F=4, S=64 and N=16; `--representative` selects F=24, S=1024 and N=729. It performs small-data CPU/GPU warmups, one CPU timed call and three GPU timed calls. A small warmup extrapolation above 60 seconds automatically reduces S/N. The default small `PosedRadiationSource.gain_track` smoke uses F=4, S=16 and N=16 and verifies that the public source reaches the Warp geometry path.
+### Native moving-geometry benchmark
+
+`tests/sensors/pbr_engine/benchmark_moving_geometry_warp.py` retains its historical filename but now compares the CPU reference `radiation_geometry_warp.cpu_tracked_distance` with native C++/oneTBB `radiation_moving_geometry_warp.moving_distance` under an explicit `native_batch_scope`. It does not benchmark Warp or CUDA. Safe defaults are F=4, S=64 and N=16; `--representative` selects F=24, S=1024 and N=729. The script performs small CPU/native warmups, one CPU timed call and three native timed calls, automatically reducing S/N if the warmup extrapolation exceeds 60 seconds. Every native result must match the CPU result at `rtol=3e-13`, `atol=3e-14`; a CPU fallback fails the benchmark. The default small `PosedRadiationSource.gain_track` smoke uses F=4, S=16 and N=16 and also requires native execution.
 
 ```powershell
 python tests/sensors/pbr_engine/benchmark_moving_geometry_warp.py --representative
 ```
 
-Measured on 2026-12-13 with Windows, Python 3.12.14, NumPy 2.5.5, Torch 2.15.0+cu132, Warp 1.20.0, CUDA toolkit/driver 13.4/13.5 and an NVIDIA GeForce RTX 5070; the CPU was an Intel Core Ultra 7 265K. The small warmup estimated 22.714 s for the full CPU case, so no S/N reduction occurred. The geometry-only results were:
-
-| Case | Wall time (ms) |
-|---|---:|
-| CPU `cpu_tracked_distance`, one timed call | 155,198.885 |
-| GPU `moving_distance`, timed call 1 | 2,417.480 |
-| GPU `moving_distance`, timed call 2 | 102.156 |
-| GPU `moving_distance`, timed call 3 | 103.510 |
-| GPU median of three timed calls | 103.510 |
-
-The measured CPU/GPU-median wall-time ratio was 1,499.36x. GPU timed calls included Torch profiler collection; median profiled device time was 0.370 ms H2D, 4.887 ms for the moving-distance launch and 1.232 ms D2H. Every timed GPU distance matched the single CPU result at `rtol=3e-13`, `atol=3e-14`. The default gain-track smoke made one Warp moving-geometry call and returned finite gains shaped `(4, 16)` in 4.564 ms. No complete render or large CPU gain-track case was run.
+The script loads `build/native/Release/pbr_principled.dll` by default; set `PBR_NATIVE_LIB` to select another build. No current CPU/native timing result is recorded here. The earlier Warp moving-distance timings described a retired benchmark path and are not production evidence.
 
 ## Optional Warp LuGre voice
 

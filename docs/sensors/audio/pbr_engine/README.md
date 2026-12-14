@@ -191,7 +191,7 @@ Automatic mode supports rigid point/area auto mapping only; line/ring auto mappi
 
 ## Native execution architecture
 
-The implemented production surface exposes one generic synchronous C ABI, `sdt_pbr_run_jobs(const PbrJob*, int, const PbrBatchOptions*, int32_t*)`; the 13 legacy exports are removed from both production `pbr_principled` and `pbr_sdt`. Instrumented and test-only entry points remain separately named and are not production exports. Job kinds cover impact, continuous/forced banks, direct listener readout, fluid and friction voices, and modal-energy/summary/checkpoint work. Public Python renderer signatures, returned audio/metadata and listener `ContextVar` semantics do not change.
+The implemented production surface exposes one generic synchronous C ABI, `sdt_pbr_run_jobs(const PbrJob*, int, const PbrBatchOptions*, int32_t*)`; the 13 legacy exports are removed from both production `pbr_principled` and `pbr_sdt`. Instrumented and test-only entry points remain separately named and are not production exports. Job kinds cover impact, continuous/forced banks, moving retarded distance, direct listener readout, fluid and friction voices, and modal-energy/summary/checkpoint work. Public Python renderer signatures, returned audio/metadata and listener `ContextVar` semantics do not change.
 
 C++ is the sole dispatcher. Python keeps its existing orchestration and validation but serially materializes every gain or source value that depends on the active listener `ContextVar`, registered listener sources or a `ComponentRadiationCache` on the caller thread before native submission. Python thread pools are removed. Submitted job inputs are read-only for the synchronous call, and oneTBB tasks never enter Python or mutate Python context.
 
@@ -205,6 +205,7 @@ flowchart TD
     DESC --> ABI["sdt_pbr_run_jobs<br/>synchronous batch boundary"]
     subgraph CPP["C++ native execution"]
         ABI --> VALIDATE["validate entire batch<br/>classify SDT policy"]
+        VALIDATE -->|"moving distance"| MOVING["FP64 distances · int32 flags<br/>node-sample tasks"]
         VALIDATE --> POLICY{"batch composition"}
         POLICY -->|"SDT and non-SDT"| REJECT["reject mixed batch"]
         POLICY -->|"pure SDT"| SERIAL["one SdtSession<br/>serial execution"]
@@ -213,7 +214,8 @@ flowchart TD
         WAVE --> TASK["oneTBB native tasks<br/>independent mode blocks"]
         TASK --> PARTIAL["double block partials"]
         PARTIAL --> MERGE["merge ascending block order"]
-        SERIAL --> RESULT["double result buffers"]
+        SERIAL --> RESULT["private result buffers"]
+        MOVING --> RESULT
         MERGE --> RESULT
     end
     RESULT --> COMMIT{"all jobs valid and complete?"}

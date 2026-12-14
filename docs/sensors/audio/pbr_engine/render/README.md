@@ -2,7 +2,7 @@
 
 One-sentence responsibility: render `48 kHz` listener pressure directly at true microphone poses, accumulate the approved automatic pairwise object-level modal energy ledger, and keep legacy/statistical pressure-budget accounting independent.
 
-`render_spatial_48k` returns `(n_mics, n_samples)` in stable microphone order. That public signature, float32 output and metadata remain unchanged by the approved oneTBB refactor. Python serially materializes fixed gains for static microphones and per-sample gain tracks for moving microphones, including listener `ContextVar`, registered-source and `ComponentRadiationCache` dependencies, on the caller thread before native submission. Prepared observations continue to reuse read-only source plans. Automatic pairwise rendering keeps its modal energy ledger and native forced SI drive rather than the legacy pressure budget. The production native boundary is the generic synchronous `sdt_pbr_run_jobs` ABI described below; the 13 legacy production exports are removed.
+`render_spatial_48k` returns `(n_mics, n_samples)` in stable microphone order. That public signature, float32 output and metadata remain unchanged by the approved oneTBB refactor. Python serially materializes fixed gains for static microphones and per-sample gain tracks for moving microphones, including listener `ContextVar`, registered-source and `ComponentRadiationCache` dependencies, on the caller thread before native submission. The renderer binds its `NativeBatch` through `native_batch_scope` so moving retarded geometry also uses the production C++/oneTBB path. Prepared observations continue to reuse read-only source plans. Automatic pairwise rendering keeps its modal energy ledger and native forced SI drive rather than the legacy pressure budget. The production native boundary is the generic synchronous `sdt_pbr_run_jobs` ABI described below; the 13 legacy production exports are removed.
 
 ```mermaid
 flowchart TD
@@ -47,6 +47,7 @@ flowchart LR
     subgraph NATIVE["C++ dispatcher + oneTBB"]
         ABI --> CHECK["whole-batch validation"]
         CHECK --> SDT{"SDT composition"}
+        CHECK -->|"moving distance"| MOVING["FP64 distances · int32 flags<br/>node-sample tasks"]
         SDT -->|"mixed"| REJECT["reject batch"]
         SDT -->|"pure SDT"| SESSION["one SdtSession<br/>serial"]
         SDT -->|"non-SDT"| WAVE["fixed P = 8<br/>K = 8 mode blocks"]
@@ -56,6 +57,7 @@ flowchart LR
         PARTIAL --> MERGE["ascending block-order merge"]
     end
     SESSION --> RESULT["private result buffers"]
+    MOVING --> RESULT
     MERGE --> RESULT
     RESULT --> COMMIT{"whole native batch succeeds?"}
     COMMIT -->|"no"| NONE["publish nothing<br/>lowest failing index"]
@@ -66,6 +68,8 @@ flowchart LR
 ```
 
 C++ owns scheduling. The compiled native configuration fixes \(P=8\); Python exposes no worker-count control. Modes are partitioned into fixed \(K=8\) blocks, with a short final block when needed. A wave admits \(B=\min(8,\text{remaining blocks},\text{scratch admission})\) blocks, so at most eight block tasks execute concurrently. Block partials use double precision and merge in ascending block order. The default 256 MiB scratch cap deterministically falls back to serial admission when needed. A synchronous call returns only after all results are committed; any failure leaves all caller-visible outputs unchanged and reports the lowest failing descriptor index.
+
+Moving retarded geometry uses the same ABI as `PBR_JOB_MOVING_DISTANCE = 12`. Its native transaction supports separate FP64 distance and int32 flag outputs, rejects incompatible shared-output aliasing, and accumulates multiple additive jobs correctly. The [physics moving-geometry contract](../physics/README.md#native-moving-retarded-geometry) owns per-surface preparation, current pose-local distance evaluation, host budgets and CPU fallback. Invalid or unsupported native cells fall back to the CPU reference; standalone no-scope reference calls remain CPU-only.
 
 Pure-SDT batches execute serially under one `SdtSession`. Mixed SDT/non-SDT batches are rejected before execution and must be split by the caller. This policy covers SDT fluid and friction audio as well as non-SDT listener, modal-energy, streaming-summary and checkpoint jobs.
 
@@ -84,7 +88,7 @@ The numerical policy is double mathematical equivalence: serial, parallel and sc
 | `spatial.py` | Ordered channel dispatch, the one-time world-event observation view, per-observation source-plan lifetime, direct group-space source propagation and legacy geometry-corrected listener credit; automatic pairwise channels remain pure readout. |
 | `prepared.py`, `group_prepared.py` | Supported-mechanism selection, read-only source-plan lifetime, prepared authored group/timeline rendering and legacy fallback. |
 | `friction_prepared.py`, `friction_source_plan.py` | The prepared bilateral-friction source plan shared by legacy reference and listener work, including per-render component radiation reuse and active-span readout; automatic pairwise energy follows the separate ledger boundary. |
-| `friction_batch.py`, `forced_device.py` | Ordered native friction submission and its opt-in CUDA forced-audio accelerator. The public renderer signatures are unchanged. The device boundary supports one active listener, one posed leaf-surface component per bank and zero initial modal state; independent bank streams merge in source order and commit only after finite/shape validation. |
+| `friction_batch.py`, `forced_device.py` | Ordered native friction submission, production moving-distance jobs through the shared native batch, and the existing opt-in CUDA forced-audio accelerator. The public renderer signatures are unchanged. The device boundary supports one active listener, one posed leaf-surface component per bank and zero initial modal state; independent bank streams merge in source order and commit only after finite/shape validation. |
 | Listener evaluation | Caller-thread preparation of fixed gains for static microphones and per-sample gain tracks for moving microphones, including component-cache reuse; the generic native ABI receives materialized read-only inputs. |
 | `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Rigid contact inputs, slide fields, finalization, the pure Python modal fallback, pulse preparation, reusable plans, local listener readout, prepared native bank output and listener-independent direct fragments remain separate responsibilities within the domain. |
 | `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
@@ -100,7 +104,7 @@ The numerical policy is double mathematical equivalence: serial, parallel and sc
 ## Contracts
 
 - `render_spatial_48k` returns float32 listener pressure with shape `(n_mics, n_samples)` plus metadata. Microphone order is the resolved entry order. `render_mono_48k` remains the legacy static one-microphone path.
-- Microphone pressure is calculated directly. Resolved modal surfaces recompute complex Rayleigh gains at each microphone pose, including per-sample retargeting for motion. Direct and compact sources use source strength, retarded source-to-microphone \(1/R\) amplitude and \(R/c_0\) delay. Moving geometry distinguishes source emission time \(\tau=t-R/c_0\) from the receiver's current time \(t\); negative \(\tau\) clamps only source sampling, and the source-only subsonic bound owns fallback rejection. No one-metre or reference waveform is scaled, delayed or converted into listener audio.
+- Microphone pressure is calculated directly. Resolved modal surfaces recompute complex Rayleigh gains at each microphone pose, including per-sample retargeting for motion. Direct and compact sources use source strength, retarded source-to-microphone \(1/R\) amplitude and \(R/c_0\) delay. Moving geometry distinguishes source emission time \(\tau=t-R/c_0\) from the receiver's current time \(t\); negative \(\tau\) clamps only source sampling, and the source-only subsonic bound owns fallback rejection. Production moving distances use the native C++/oneTBB job with current pose-local SciPy `cdist` preparation and cached bracket bounds, not host world-current \(N\times T\times3\) arrays. No one-metre or reference waveform is scaled, delayed or converted into listener audio.
 - The render entry applies the observation's rigid world-to-group frame once. It creates an observation view whose world event positions are group points, while the listener boundary independently transforms microphone positions as points and composes orientations as `q_group = q_frame * q_world`. Group objects, ports, apertures and the source/anchor APIs remain in group coordinates, so spatial propagation and credit do not transform them again. Point translation never applies to vectors. An absent or identity frame preserves the existing arithmetic, and the no-listener reference keeps its independent source-domain coordinates.
 - Python materializes listener gains serially on the caller thread. Static microphones supply one fixed retargeted gain per mode; moving microphones supply per-sample gain tracks. The existing fixed-stride-`0` and sample-count-stride meanings remain internal data-layout contracts. `ContextVar` values, registered sources and component-cache-sensitive gains are resolved before `sdt_pbr_run_jobs`; oneTBB tasks receive no Python context. The [listener contract](../physics/listener.md) owns geometry and serial materialization.
 - A supported legacy/statistical spatial observation prepares one source-domain plan for its independent reference and every microphone. Rigid primary, rail and landing plans keep separate pulse tables; each authored timeline interval likewise keeps its own table. Modal banks, pulse/derivative tables and direct source fragments are read-only and live only for that `render_spatial_48k` call. A prepared friction render's component radiation cache has that same per-plan lifetime. Listener gains, output audio, source-anchor registries and pressure budgets are per channel. Reference and listener outputs retain separate finalizers.
@@ -189,6 +193,8 @@ Isolated measured impacts compile only the contact components reachable from the
 
 Energy accounting follows the modal ledger rather than a shared source pressure budget. Native forced SI drive, scalar summaries and cumulative-work checkpoints use the generic job ABI. Legacy slides without pair sources keep their previous pressure-budget accounting.
 
+Offline automatic-contact application caches authored support-port placements per exact member pose within one apply. Repeated snapshots with unchanged pose reuse those placements; changed poses rebuild them. Replay audio observation artifact v2 stores compact frame records that reference base objects instead of repeating them, and remains v1-readable. These producer and replay details do not change the renderer's observation boundary.
+
 ### Bounded native friction submission
 
 Native friction materializes source/bank-ordered local windows in bounded chunks. The internal bank-count budget limits each chunk's host windows, listener gains, local drive and private native output buffers; chunk size is test configuration, not a public renderer or device option. Every chunk keeps the original bank order and uses the same synchronous native ABI, so native scheduling and numerical behavior are unchanged. Empty windows consume no native descriptor and a source with no active window can yield an empty chunk.
@@ -207,7 +213,33 @@ flowchart LR
 
 The staging starts as a private copy of caller audio. Each successful chunk adds its windows in the original order, preserving existing-channel addition order and sample alignment. Only after every chunk succeeds is staging copied back once. Preparation, native dispatch or validation failure therefore leaves caller audio byte-for-byte unchanged, while extending the native whole-batch failure contract across chunks. Native diagnostics retain batch-local descriptor indices, and a failed chunk prevents later chunks from running. This bounds transient source-bank preparation memory by one chunk plus the required full-audio staging; it does not bound the prepared source plans themselves or the final audio allocation.
 
+### Production moving-geometry benchmark
+
+`tests/sensors/pbr_engine/benchmark_moving_geometry_warp.py` retains its historical filename but benchmarks the CPU retarded-distance reference against native C++/oneTBB moving distance, not Warp. The default native library is `build/native/Release/pbr_principled.dll`; set `PBR_NATIVE_LIB` for another build.
+
+```powershell
+python tests/sensors/pbr_engine/benchmark_moving_geometry_warp.py --representative
+```
+
+The benchmark requires every native distance to match the CPU reference at `rtol=3e-13`, `atol=3e-14` and fails on CPU fallback. Its defaults are F=4, S=64 and N=16; `--representative` selects F=24, S=1024 and N=729. The [physics benchmark contract](../physics/README.md#native-moving-geometry-benchmark) owns warmup, automatic size reduction and smoke details.
+
+### Sonic Collide setup and full-render benchmark
+
+`scripts/benchmark_sonic_collide.py` loads the existing replay artifacts, applies automatic contacts and either prepares the friction source plan or performs a complete `render_spatial_48k` render. A worker process enforces a 300-second cap while the parent samples CPU and GPU use.
+
+```powershell
+# Setup and friction-plan compilation only
+python scripts/benchmark_sonic_collide.py
+
+# Full render and WAV output
+python scripts/benchmark_sonic_collide.py --render
+```
+
+The final local full-render run completed within the cap in 165.6 seconds total, with 144.0 seconds in `render_spatial_48k`. It produced audio shaped `(2, 864000)` with peak `0.000457763671875`. These are local observations for the existing replay artifacts, not a portable performance gate.
+
 ## Opt-in forced-device friction audio
+
+The explicit `device=True` forced-device path predates the native moving-geometry production path and remains available as an opt-in diagnostic. Production moving retarded geometry defaults to C++/oneTBB through `sdt_pbr_run_jobs`; the CUDA path below has not been removed.
 
 `friction_batch.render_banks` and `render_prepared` accept `device=True`. The public renderer APIs gain no device parameter: `PBRPhysicalRenderer` construction and the mono/spatial entry signatures remain unchanged. With an active listener, the friction boundary first tries `forced_device.render_banks_device`; unsupported sources and unavailable CUDA use the existing native CPU path. Device-side assertions, asynchronous launch failures and nonfinite or malformed results raise `FrictionRenderError` and do not fall back after execution has started.
 
@@ -233,7 +265,7 @@ flowchart TD
     click CPU href="#native-execution-boundary"
 ```
 
-The optional Warp listener projection has a related but host-compatible boundary: it batches node/surface/component work with private partials, one packed H2D, one synchronization and one packed D2H, then adds task outputs in ascending order. The [physics projection contract](../physics/README.md#optional-warp-radiation-projection) owns that path. Both paths preflight estimated allocations: 512 MiB for host geometry or packed payload, 8 GiB for one estimated allocation group, 8 GiB for aggregate asynchronous allocations, and at most 256 device-audio workers. Exceeding a cap fails before allocation or upload; it does not select an unbounded CPU fallback.
+The optional Warp static-source listener projection has a related but host-compatible boundary: it batches node/surface/component work with private partials, one packed H2D, one synchronization and one packed D2H, then adds task outputs in ascending order. The [physics projection contract](../physics/README.md#optional-warp-static-source-projection) owns that path. Both paths preflight estimated allocations: 512 MiB for host geometry or packed payload, 8 GiB for one estimated allocation group, 8 GiB for aggregate asynchronous allocations, and at most 256 device-audio workers. Exceeding a cap fails before allocation or upload; it does not select an unbounded CPU fallback.
 
 The delay is the existing component primitive's absolute-weight representative distance in sample units, not per-node exact retarded-state reconstruction. Fractional delays use linear interpolation and retain that primitive's at-most-one-sample pre-ringing behavior. Native forced audio reads current-sample gain with current modal state and remains the production authority. Nonzero-delay device output is an approximation, not native parity; the device path does not change modal energy accounting, native ABI, renderer dispatch or public output representation.
 
