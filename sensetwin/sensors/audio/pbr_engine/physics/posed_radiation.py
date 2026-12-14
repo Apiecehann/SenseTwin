@@ -138,10 +138,13 @@ class PosedRadiationSource:
     def _varying_fixed_component(self, index, aperture, block, amplitude,
                                  anchor, positions, receiver_at, sample_rate,
                                  pose):
+        unique = not np.any(np.all(pose[1:] == pose[:-1], axis=1))
+        cache = None if unique else self.cache
+
         def static(row):
             return _static_component(
                 self.base, aperture, block, amplitude, anchor, positions[0],
-                row, self.cache, self._component_key(index))
+                row, cache, self._component_key(index))
 
         def track(start, stop):
             return _track_component(
@@ -235,15 +238,12 @@ def _local_receiver(receiver, pose):
 def _world_point(point, pose):
     return pose[:3] + _rotate(point, pose[3:])
 
-
 def _world_anchor(point, positions, quaternions):
     return positions + _rotate(point, quaternions)
-
 
 def _require_assembly(base):
     if not isinstance(base, AssemblyRadiationSource):
         raise ValueError("base must be an AssemblyRadiationSource")
-
 
 def _validate_geometry(base):
     for aperture, anchor in zip(base.apertures, base.anchors):

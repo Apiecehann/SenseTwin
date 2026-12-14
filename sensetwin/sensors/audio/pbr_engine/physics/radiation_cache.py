@@ -1,6 +1,7 @@
 """Render-lifetime cache for fixed component radiation projections."""
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass
 
 import numpy as np
@@ -27,10 +28,16 @@ class ComponentRadiationCache:
     Component specs are immutable physical identities. Manual sources without
     one retain aperture identity as the conservative fallback. Entries strongly
     retain their aperture so object-id reuse cannot alias a cached projection.
+    At most ``max_entries`` least-recently-used projections are retained, so a
+    fixed microphone observing moving components cannot grow the cache without
+    bound. Eviction changes reuse only; every key still denotes an exact field.
     """
 
-    def __init__(self):
-        self._entries = {}
+    def __init__(self, max_entries: int = 256):
+        if not isinstance(max_entries, int) or max_entries <= 0:
+            raise ValueError("max_entries must be a positive integer")
+        self.max_entries = max_entries
+        self._entries = OrderedDict()
         self._hits = 0
         self._misses = 0
 
@@ -42,12 +49,15 @@ class ComponentRadiationCache:
         entry = self._entries.get(key)
         if entry is not None:
             self._hits += 1
+            self._entries.move_to_end(key)
             return entry.projection
         self._misses += 1
         projection = np.asarray(project_aperture(
             aperture, values, position), dtype=complex)
         projection.setflags(write=False)
         self._entries[key] = _Entry(aperture, projection)
+        if len(self._entries) > self.max_entries:
+            self._entries.popitem(last=False)
         return projection
 
     def _key(self, aperture, frequencies, receiver, component):

@@ -100,6 +100,20 @@ def test_piecewise_pose_track_matches_direct_retarded_projection():
     assert cache.stats["misses"] == 2
 
 
+def test_unique_pose_run_does_not_retain_full_projections():
+    base = _source()
+    poses = np.tile(_pose(), (300, 1))
+    poses[:, 0] = 0.001 * np.arange(300)
+    receivers = np.tile(_RECEIVER, (300, 1))
+    expected = PosedRadiationSource(base, poses).gain_track(
+        receivers, _fixed(_RECEIVER), 1000.0)
+    cache = ComponentRadiationCache(max_entries=2)
+    actual = PosedRadiationSource(base, poses, cache).gain_track(
+        receivers, _fixed(_RECEIVER), 1000.0)
+    np.testing.assert_allclose(actual, expected, rtol=1.0e-14, atol=1.0e-15)
+    assert cache.stats == {"hits": 0, "misses": 0, "entries": 0}
+
+
 def test_component_key_reuses_field_across_compiled_sources(monkeypatch):
     first = replace(_source(), component_keys=("part",))
     second = replace(_source(blocks=(2.0 * np.ones((1, 2)),)),

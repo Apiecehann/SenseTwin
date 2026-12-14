@@ -64,6 +64,42 @@ def test_frequency_receiver_and_component_changes_miss_cache(monkeypatch):
     assert cache.stats == {"hits": 0, "misses": 4, "entries": 4}
 
 
+def test_lru_retention_is_bounded_and_preserves_exact_keys(monkeypatch):
+    calls = []
+    original = radiation_cache.project_aperture
+
+    def counted(*args):
+        calls.append(args)
+        return original(*args)
+
+    monkeypatch.setattr(radiation_cache, "project_aperture", counted)
+    cache = ComponentRadiationCache(max_entries=2)
+    aperture = _aperture()
+    frequencies = np.asarray([180.0, 360.0])
+    receivers = np.asarray([[0.3, -0.2, 0.8], [0.4, -0.2, 0.8],
+                            [0.5, -0.2, 0.8]])
+    first = cache.project(aperture, frequencies, receivers[0], component="part")
+    cache.project(aperture, frequencies, receivers[1], component="part")
+    assert cache.project(
+        aperture, frequencies, receivers[0], component="part") is first
+    cache.project(aperture, frequencies, receivers[2], component="part")
+    assert cache.stats == {"hits": 1, "misses": 3, "entries": 2}
+    assert cache.project(
+        aperture, frequencies, receivers[0], component="part") is first
+    evicted = cache.project(
+        aperture, frequencies, receivers[1], component="part")
+    assert len(calls) == 4
+    assert cache.stats == {"hits": 2, "misses": 4, "entries": 2}
+    np.testing.assert_array_equal(
+        evicted, original(aperture, frequencies, receivers[1]))
+
+
+@pytest.mark.parametrize("limit", [0, -1, 1.5])
+def test_cache_requires_a_positive_entry_limit(limit):
+    with pytest.raises(ValueError, match="positive integer"):
+        ComponentRadiationCache(max_entries=limit)
+
+
 def test_missing_component_key_uses_aperture_identity(monkeypatch):
     calls = []
     original = radiation_cache.project_aperture
