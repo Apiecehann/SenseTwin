@@ -113,7 +113,7 @@ def _moving_payload(points, receivers, times, receiver_at, sample_rate,
                     track_geometry):
     from . import radiation_moving_geometry_warp as geometry
 
-    payload = geometry._essential_inputs(
+    payload = geometry._local_inputs(
         points, receivers, times, receiver_at, sample_rate, track_geometry)
     if payload is None:
         raise ValueError("moving device geometry inputs are invalid")
@@ -134,7 +134,7 @@ def moving_distance_device(points, receivers, times, receiver_at, sample_rate,
     torch, wp = _load_runtime()
     from . import radiation_moving_geometry_device_kernels as kernels
 
-    points, receiver, times, track = _moving_payload(
+    points, receiver, times, track, _base = _moving_payload(
         points, receivers, times, receiver_at, sample_rate, track_geometry)
     _moving_estimate(points, receiver, track).checked()
     device = torch.device("cuda", torch.cuda.current_device())

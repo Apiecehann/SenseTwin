@@ -11,6 +11,7 @@ import numpy as np
 from ..core.calibration import SDTFluidControls
 from ..core.observation import CausalSceneObservation
 from ..material.preset.library import PBRAcousticLibrary
+from ..physics.radiation_moving_geometry_warp import native_batch_scope
 from .assembly import AssemblyMixin
 from .container_contact import ContainerContactMixin
 from .fluid.mixin import FluidMixin
@@ -60,7 +61,8 @@ class PBRPhysicalRenderer(
 
     def render_spatial_48k(self, obs: CausalSceneObservation):
         """Render ordered channels with per-channel pressure budgets."""
-        return render_spatial_48k(self, obs)
+        with native_batch_scope(self.native_batch):
+            return render_spatial_48k(self, obs)
 
     def render_mono_48k(self, obs: CausalSceneObservation):
         n = obs.n_samples
@@ -72,7 +74,8 @@ class PBRPhysicalRenderer(
             fn = _mechanism_dispatch(self).get(obs.mechanism_kind)
         _require_function(fn, obs)
         _validate_track_channels(self, obs, n, fn)
-        return fn(obs)
+        with native_batch_scope(self.native_batch):
+            return fn(obs)
 
 
 def _friction_function(renderer, obs):

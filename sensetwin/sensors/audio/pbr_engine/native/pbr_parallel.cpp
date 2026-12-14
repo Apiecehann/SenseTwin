@@ -122,6 +122,17 @@ void ParallelRuntime::run_independent(
 #endif
 }
 
+void ParallelRuntime::run_range(
+    size_t count, const std::function<void(size_t)> &execute) {
+#ifdef PBR_ENABLE_TBB
+    shared_arena().execute([&] {
+        tbb::parallel_for(size_t{0}, count, execute, tbb::simple_partitioner{});
+    });
+#else
+    for (size_t i = 0; i < count; ++i) execute(i);
+#endif
+}
+
 void ParallelRuntime::run_one(
     int index, const std::function<void(int)> &execute) {
     (void)index;

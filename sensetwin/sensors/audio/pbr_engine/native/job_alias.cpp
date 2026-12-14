@@ -16,7 +16,7 @@ bool same_range(const ByteRange &a, const ByteRange &b) {
 
 ByteRange output_range(const OutputRange &output) {
     const uintptr_t begin = reinterpret_cast<uintptr_t>(output.target);
-    const size_t bytes = output.count * sizeof(double);
+    const size_t bytes = output.count * output.element_size;
     return {begin, begin + bytes};
 }
 

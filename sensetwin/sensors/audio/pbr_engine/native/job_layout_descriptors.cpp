@@ -258,4 +258,26 @@ bool lugre_layout(LayoutBuilder &b, const PbrLugreJob &d) {
     });
 }
 
+bool moving_distance_layout(LayoutBuilder &b,
+                            const PbrMovingDistanceJob &d) {
+    if (!all_true({d.n_poses > 0, d.n_nodes > 0, b.samples(d.n_samples),
+                   std::isfinite(d.minimum_distance),
+                   d.minimum_distance >= 0.0})) {
+        return false;
+    }
+    size_t cells = 0;
+    if (!b.cells(d.n_nodes, d.n_samples, cells)) return false;
+    return all_true({
+        b.required_input(d.pose_track, d.n_poses, 7 * sizeof(double)),
+        b.required_input(d.points, d.n_nodes, 3 * sizeof(double)),
+        b.required_input(d.receivers, d.n_samples, 3 * sizeof(double)),
+        b.required_input(d.times, d.n_samples, sizeof(double)),
+        b.required_input(d.current, cells, sizeof(double)),
+        b.required_input(d.ratios, d.n_samples, sizeof(double)),
+        b.required_input(d.travel, d.n_samples, sizeof(double)),
+        b.output(d.out_distances, cells, false),
+        b.output_i32(d.out_flags, cells),
+    });
+}
+
 }  // namespace pbr

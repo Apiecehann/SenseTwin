@@ -15,8 +15,9 @@ struct ByteRange {
 };
 
 struct OutputRange {
-    double *target = nullptr;
+    void *target = nullptr;
     size_t count = 0;
+    size_t element_size = sizeof(double);
     bool additive = false;
 };
 
@@ -24,7 +25,7 @@ struct JobLayout {
     std::vector<ByteRange> inputs;
     std::vector<OutputRange> outputs;
     size_t scratch_bytes = 0;
-    size_t output_cells = 0;
+    size_t output_bytes = 0;
 };
 
 bool valid_job_kind(int kind);

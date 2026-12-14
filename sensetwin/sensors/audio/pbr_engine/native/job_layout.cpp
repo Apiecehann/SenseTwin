@@ -50,30 +50,36 @@ bool LayoutBuilder::required_input(const void *pointer, size_t count,
     return input_range(pointer, bytes);
 }
 
-static bool output_pointer_valid(const double *pointer, size_t count,
-                                 size_t &bytes) {
+static bool output_pointer_valid(const void *pointer, size_t count,
+                                 size_t width, size_t &bytes) {
     if (pointer == nullptr) return count == 0;
-    if (!product(count, sizeof(double), bytes)) return false;
+    if (!product(count, width, bytes)) return false;
     const uintptr_t begin = reinterpret_cast<uintptr_t>(pointer);
     return bytes <= std::numeric_limits<uintptr_t>::max() - begin;
 }
 
-static bool reserve_output_cells(LayoutBuilder &builder, size_t count) {
-    size_t cells = 0;
-    if (!add_size(builder.layout.output_cells, count, cells)) return false;
-    builder.layout.output_cells = cells;
-    return true;
-}
-
-static bool reserve_output(LayoutBuilder &builder, size_t count) {
-    return reserve_output_cells(builder, count);
+static bool reserve_output(LayoutBuilder &builder, size_t bytes) {
+    return add_size(builder.layout.output_bytes, bytes,
+                    builder.layout.output_bytes);
 }
 
 bool LayoutBuilder::output(double *pointer, size_t count, bool additive) {
     size_t bytes = 0;
-    if (!output_pointer_valid(pointer, count, bytes)) return false;
-    if (!reserve_output(*this, count)) return false;
-    layout.outputs.push_back({pointer, count, additive});
+    if (!output_pointer_valid(pointer, count, sizeof(double), bytes)) {
+        return false;
+    }
+    if (!reserve_output(*this, bytes)) return false;
+    layout.outputs.push_back({pointer, count, sizeof(double), additive});
+    return true;
+}
+
+bool LayoutBuilder::output_i32(int32_t *pointer, size_t count) {
+    size_t bytes = 0;
+    if (!output_pointer_valid(pointer, count, sizeof(int32_t), bytes)) {
+        return false;
+    }
+    if (!reserve_output(*this, bytes)) return false;
+    layout.outputs.push_back({pointer, count, sizeof(int32_t), false});
     return true;
 }
 
@@ -200,6 +206,9 @@ constexpr std::array<LayoutExecutor, PBR_JOB_KIND_COUNT> kLayoutExecutors = {{
     },
     [](LayoutBuilder &b, const PbrJob &j) {
         return sparse_summary_layout(b, j.data.forced_sparse_summary);
+    },
+    [](LayoutBuilder &b, const PbrJob &j) {
+        return moving_distance_layout(b, j.data.moving_distance);
     },
 }};
 

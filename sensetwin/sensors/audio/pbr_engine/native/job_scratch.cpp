@@ -15,9 +15,7 @@ bool add_checked(size_t &total, size_t bytes) {
 }
 
 bool staged_output_bytes(const JobLayout &layout, size_t &staged) {
-    if (layout.output_cells
-        > std::numeric_limits<size_t>::max() / sizeof(double)) return false;
-    staged = layout.output_cells * sizeof(double);
+    staged = layout.output_bytes;
     return true;
 }
 

@@ -14,7 +14,8 @@ FIELD = re.compile(r"^\s*((?:const )?\w+\s*\*?)\s*(\w+);$", re.M)
 TYPES = {
     "double": C.c_double, "int32_t": C.c_int32, "uint64_t": C.c_uint64,
     "const double *": abi.DoublePtr, "double *": abi.DoublePtr,
-    "const int32_t *": abi.Int32Ptr, "PbrJobData": abi.PbrJobData,
+    "const int32_t *": abi.Int32Ptr, "int32_t *": abi.Int32Ptr,
+    "PbrJobData": abi.PbrJobData,
 }
 SIZES = {
     "PbrPreparePulsesJob": 40, "PbrImpactJob": 176,
@@ -23,15 +24,18 @@ SIZES = {
     "PbrForcedEnergyJob": 104, "PbrForcedSummaryJob": 80,
     "PbrForcedCheckpointsJob": 104, "PbrForcedSparseSummaryJob": 104,
     "PbrFluidJob": 184,
-    "PbrLugreJob": 144, "PbrJob": 200, "PbrBatchOptions": 4,
+    "PbrLugreJob": 144, "PbrMovingDistanceJob": 104,
+    "PbrJob": 200, "PbrBatchOptions": 4,
 }
 
 
 def _declarations():
+    text = HEADER.read_text(encoding="utf-8") + "\n"
+    text += (HEADER.parent / "pbr_moving_job.h").read_text(encoding="utf-8")
     return {
         name: [(" ".join(decl.split()), field)
                for decl, field in FIELD.findall(body)]
-        for name, body in BLOCK.findall(HEADER.read_text(encoding="utf-8"))
+        for name, body in BLOCK.findall(text)
     }
 
 

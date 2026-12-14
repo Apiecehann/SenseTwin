@@ -6,6 +6,7 @@ import pytest
 
 from retarded_reference import bisection_distance, clamped_position, point_gain
 from sensetwin.sensors.audio.pbr_engine.core.constants import C_AIR
+from sensetwin.sensors.audio.pbr_engine.physics import radiation_warp
 from sensetwin.sensors.audio.pbr_engine.physics.listener import (
     AssemblyRadiationSource,
     RadiationSource,
@@ -86,7 +87,8 @@ def test_translation_and_rotation_use_the_inverse_aperture_receiver():
         posed.gain(world_from_local), base.gain(local), rtol=2.0e-14)
 
 
-def test_moving_track_uses_world_root_and_current_receiver_times():
+def test_moving_track_uses_world_root_and_current_receiver_times(monkeypatch):
+    monkeypatch.setattr(radiation_warp, "_load_runtime", lambda: None)
     base = _source((_aperture((0.1, 0.0, 0.0)),), blocks=(np.eye(2),),
                    amplitudes=(np.zeros(2),))
     sample_rate, count = 1000.0, 6
@@ -235,7 +237,8 @@ def test_receivers_are_never_implicitly_placed():
         posed.gain_track(np.zeros((2, 2)), _fixed(_RECEIVER), 1000.0)
 
 
-def test_rotating_pose_track_has_a_deterministic_prefix():
+def test_rotating_pose_track_has_a_deterministic_prefix(monkeypatch):
+    monkeypatch.setattr(radiation_warp, "_load_runtime", lambda: None)
     count = 8
     angles = np.linspace(0.0, np.pi / 2.0, count)
     quaternions = np.column_stack((np.zeros(count), np.zeros(count),

@@ -4,6 +4,8 @@
 
 #include <stdint.h>
 
+#include "pbr_moving_job.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -45,7 +47,8 @@ typedef enum PbrJobKind {
     PBR_JOB_SDT_FLUID = 9,
     PBR_JOB_SDT_LUGRE = 10,
     PBR_JOB_FORCED_SPARSE_SUMMARY = 11,
-    PBR_JOB_KIND_COUNT = 12
+    PBR_JOB_MOVING_DISTANCE = 12,
+    PBR_JOB_KIND_COUNT = 13
 } PbrJobKind;
 
 typedef struct PbrPreparePulsesJob {
@@ -56,7 +59,6 @@ typedef struct PbrPreparePulsesJob {
     int32_t pulse_stride;
     int32_t n_samples;
 } PbrPreparePulsesJob;
-
 typedef struct PbrImpactJob {
     const double *modes_a;
     int32_t n_modes_a;
@@ -83,7 +85,6 @@ typedef struct PbrImpactJob {
     int32_t pulse_stride;
     int32_t n_samples;
 } PbrImpactJob;
-
 typedef struct PbrPulseBankJob {
     const double *modes;
     int32_t n_modes;
@@ -100,7 +101,6 @@ typedef struct PbrPulseBankJob {
     double *out_audio;
     int32_t n_samples;
 } PbrPulseBankJob;
-
 typedef struct PbrContinuousBankJob {
     const double *modes;
     int32_t n_modes;
@@ -264,6 +264,7 @@ typedef union PbrJobData {
     PbrForcedSparseSummaryJob forced_sparse_summary;
     PbrFluidJob fluid;
     PbrLugreJob lugre;
+    PbrMovingDistanceJob moving_distance;
 } PbrJobData;
 
 typedef struct PbrJob {
@@ -291,7 +292,6 @@ typedef struct PbrBatchOptions {
 PBR_ABI int sdt_pbr_run_jobs(const PbrJob *jobs, int n_jobs,
                              const PbrBatchOptions *options,
                              int32_t *statuses);
-
 #ifdef __cplusplus
 }  // extern "C"
 #endif

@@ -1,25 +1,18 @@
 """Synchronous ctypes binding for the unified native PBR job ABI."""
 from __future__ import annotations
-
 import ctypes as C
 from enum import IntEnum
-
 import numpy as np
-
 PBR_FIXED_PARALLELISM, PBR_SUMMARY_SIZE = 8, 10
 PBR_EVENT_ROW_SIZE, PBR_MODE_ROW_SIZE = 6, 4
-
 DoublePtr, Int32Ptr = C.POINTER(C.c_double), C.POINTER(C.c_int32)
-
-
 class PbrJobKind(IntEnum):
     PREPARE_IMPACT_PULSES = 0
     IMPACT, PULSE_BANK, CONTINUOUS_BANK = 1, 2, 3
     FORCED_AUDIO, MODAL_ENERGY, FORCED_ENERGY = 4, 5, 6
     FORCED_SUMMARY, FORCED_CHECKPOINTS, SDT_FLUID = 7, 8, 9
-    SDT_LUGRE, FORCED_SPARSE_SUMMARY, KIND_COUNT = 10, 11, 12
-
-
+    SDT_LUGRE, FORCED_SPARSE_SUMMARY = 10, 11
+    MOVING_DISTANCE, KIND_COUNT = 12, 13
 class PbrStatus(IntEnum):
     SUCCESS = 0
     INVALID = -1
@@ -27,8 +20,6 @@ class PbrStatus(IntEnum):
     PULSE = -3
     NONFINITE = -4
     EXCEPTION = -99
-
-
 _MODE_FIELDS = [("modes", DoublePtr), ("n_modes", C.c_int32),
                 ("quad", DoublePtr)]
 _STATE_FIELDS = [("initial_q", DoublePtr), ("initial_v", DoublePtr)]
@@ -39,12 +30,10 @@ _ENERGY_OUTPUTS = [
     ("out_radiated_energy", DoublePtr), ("out_nonradiative_loss", DoublePtr),
     ("out_balance_residual", DoublePtr)]
 
-
 class PbrPreparePulsesJob(C.Structure):
     _fields_ = [("events", DoublePtr), ("n_events", C.c_int32),
                 ("out_pulses", DoublePtr), ("out_derivatives", DoublePtr),
                 ("pulse_stride", C.c_int32), ("n_samples", C.c_int32)]
-
 
 class PbrImpactJob(C.Structure):
     _fields_ = [
@@ -62,7 +51,6 @@ class PbrImpactJob(C.Structure):
         ("pulse_stride", C.c_int32), ("n_samples", C.c_int32),
     ]
 
-
 class PbrPulseBankJob(C.Structure):
     _fields_ = _MODE_FIELDS + _LISTENER_FIELDS + [
         ("pickup", DoublePtr), ("events", DoublePtr), ("n_events", C.c_int32),
@@ -71,13 +59,11 @@ class PbrPulseBankJob(C.Structure):
         ("n_samples", C.c_int32),
     ]
 
-
 class PbrContinuousBankJob(C.Structure):
     _fields_ = _MODE_FIELDS + _LISTENER_FIELDS + [
         ("drive_tracks", DoublePtr), ("out_audio", DoublePtr),
         ("n_samples", C.c_int32),
     ]
-
 
 class PbrForcedAudioJob(C.Structure):
     _fields_ = _MODE_FIELDS + _STATE_FIELDS + _LISTENER_FIELDS + [
@@ -85,25 +71,21 @@ class PbrForcedAudioJob(C.Structure):
         ("n_samples", C.c_int32),
     ]
 
-
 class PbrModalEnergyJob(C.Structure):
     _fields_ = _MODE_FIELDS + [
         ("radiation_resistance", DoublePtr), ("drive_tracks", DoublePtr),
     ] + _ENERGY_OUTPUTS + [("n_samples", C.c_int32)]
-
 
 class PbrForcedEnergyJob(C.Structure):
     _fields_ = _MODE_FIELDS + _STATE_FIELDS + [
         ("radiation_resistance", DoublePtr), ("forcing_tracks", DoublePtr),
     ] + _ENERGY_OUTPUTS + [("n_samples", C.c_int32)]
 
-
 class PbrForcedSummaryJob(C.Structure):
     _fields_ = _MODE_FIELDS + _STATE_FIELDS + [
         ("radiation_resistance", DoublePtr), ("forcing_tracks", DoublePtr),
         ("allowance_tracks", DoublePtr), ("out_summary", DoublePtr),
         ("n_samples", C.c_int32)]
-
 
 class PbrForcedCheckpointsJob(C.Structure):
     _fields_ = _MODE_FIELDS + _STATE_FIELDS + [
@@ -112,7 +94,6 @@ class PbrForcedCheckpointsJob(C.Structure):
         ("n_samples", C.c_int32), ("checkpoints", Int32Ptr),
         ("n_checkpoints", C.c_int32), ("out_checkpoint_work", DoublePtr)]
 
-
 class PbrForcedSparseSummaryJob(C.Structure):
     _fields_ = _MODE_FIELDS + _STATE_FIELDS + [
         ("radiation_resistance", DoublePtr), ("forcing_tracks", DoublePtr),
@@ -120,7 +101,6 @@ class PbrForcedSparseSummaryJob(C.Structure):
         ("interval_lengths", Int32Ptr), ("out_summary", DoublePtr),
         ("n_intervals", C.c_int32), ("n_drive_samples", C.c_int32),
         ("tail_samples", C.c_int32)]
-
 
 class PbrFluidJob(C.Structure):
     _fields_ = [
@@ -137,7 +117,6 @@ class PbrFluidJob(C.Structure):
         ("seed", C.c_uint64), ("out_audio", DoublePtr),
         ("n_samples", C.c_int32)]
 
-
 class PbrLugreJob(C.Structure):
     _fields_ = [
         ("frequency_hz", DoublePtr), ("rt60_s", DoublePtr),
@@ -151,36 +130,44 @@ class PbrLugreJob(C.Structure):
         ("out_audio", DoublePtr), ("n_samples", C.c_int32)]
 
 
+class PbrMovingDistanceJob(C.Structure):
+    _fields_ = [
+        ("pose_track", DoublePtr), ("n_poses", C.c_int32),
+        ("points", DoublePtr), ("n_nodes", C.c_int32),
+        ("receivers", DoublePtr), ("n_samples", C.c_int32),
+        ("times", DoublePtr), ("current", DoublePtr),
+        ("ratios", DoublePtr), ("travel", DoublePtr),
+        ("minimum_distance", C.c_double),
+        ("out_distances", DoublePtr), ("out_flags", Int32Ptr),
+    ]
+
 class PbrJobData(C.Union):
     _fields_ = list(zip(
         ("prepare_pulses", "impact", "pulse_bank", "continuous_bank",
          "forced_audio", "modal_energy", "forced_energy", "forced_summary",
-         "forced_checkpoints", "forced_sparse_summary", "fluid", "lugre"),
+         "forced_checkpoints", "forced_sparse_summary", "fluid", "lugre",
+         "moving_distance"),
         (PbrPreparePulsesJob, PbrImpactJob, PbrPulseBankJob,
          PbrContinuousBankJob, PbrForcedAudioJob, PbrModalEnergyJob,
          PbrForcedEnergyJob, PbrForcedSummaryJob, PbrForcedCheckpointsJob,
-         PbrForcedSparseSummaryJob, PbrFluidJob, PbrLugreJob),
+         PbrForcedSparseSummaryJob, PbrFluidJob, PbrLugreJob,
+          PbrMovingDistanceJob),
     ))
-
 
 class PbrJob(C.Structure):
     _fields_ = [("kind", C.c_int32), ("sample_rate", C.c_double),
                 ("data", PbrJobData)]
 
-
 class PbrBatchOptions(C.Structure):
     _fields_ = [("parallelism", C.c_int32)]
-
 
 _PAYLOAD_NAMES = dict(zip(PbrJobKind, (
     "prepare_pulses impact pulse_bank continuous_bank forced_audio "
     "modal_energy forced_energy forced_summary forced_checkpoints "
-    "fluid lugre forced_sparse_summary").split()))
-
+    "fluid lugre forced_sparse_summary moving_distance").split()))
 
 def _assert_fixed_parallelism() -> None:
     assert PBR_FIXED_PARALLELISM == 8, "PBR ABI requires fixed P=8"
-
 
 def _array_pointer(array, target):
     dtype = np.int32 if isinstance(target, Int32Ptr) else np.float64
@@ -190,13 +177,11 @@ def _array_pointer(array, target):
     pointer = {np.int32: Int32Ptr, np.float64: DoublePtr}[dtype]
     return values.ctypes.data_as(pointer), values
 
-
 def _field_value(value, target):
     if not isinstance(value, np.ndarray):
         return value, ()
     pointer, owner = _array_pointer(value, target)
     return pointer, (owner,)
-
 
 def _assign_fields(payload, fields):
     owners = []
@@ -208,7 +193,6 @@ def _assign_fields(payload, fields):
         owners.extend(kept)
     return owners
 
-
 def _fill_data(data, payload, fields):
     if payload is None:
         return _assign_fields(data, fields)
@@ -217,10 +201,8 @@ def _fill_data(data, payload, fields):
     C.memmove(C.byref(data), C.byref(payload), C.sizeof(data))
     return []
 
-
 def make_job(kind, *, sample_rate=48000.0, payload=None, **fields):
     """Build one descriptor; NumPy fields become owning ctypes pointers.
-
     Raw payload copies require run(..., owners=...) for external buffers.
     """
     kind = PbrJobKind(kind)
@@ -233,7 +215,6 @@ def make_job(kind, *, sample_rate=48000.0, payload=None, **fields):
     job._owners = _fill_data(data, payload, fields)
     return job
 
-
 def _pointers(value):
     if isinstance(value, (C.Structure, C.Union)):
         for field, _ in value._fields_:
@@ -241,13 +222,11 @@ def _pointers(value):
     else:
         yield value
 
-
 def _descriptor_owners(jobs):
     owners = [owner for job in jobs for owner in getattr(job, "_owners", ())]
     return owners + [
         owner for job in jobs for pointer in _pointers(job.data)
         for owner in (getattr(pointer, "_objects", None) or {}).values()]
-
 
 def raise_for_status(code, *, index=None) -> None:
     """Map native diagnostics to the existing Python error vocabulary."""
@@ -258,17 +237,14 @@ def raise_for_status(code, *, index=None) -> None:
         raise ValueError(f"Native PBR {scope} rejected input (status {code})")
     raise RuntimeError(f"Native PBR {scope} failed with code {code}")
 
-
 def _validate_jobs(jobs) -> None:
     if any(not isinstance(job, PbrJob) for job in jobs):
         raise TypeError("NativeBatch requires PbrJob descriptors")
     if len(jobs) > np.iinfo(np.int32).max:
         raise ValueError("Too many native PBR jobs")
 
-
 class NativeBatch:
     """Own the binding; descriptors and buffers remain call-local."""
-
     def __init__(self, sdt_so) -> None:
         _assert_fixed_parallelism()
         self.sdt_so = sdt_so
@@ -277,6 +253,18 @@ class NativeBatch:
                                    C.POINTER(PbrBatchOptions), Int32Ptr]
         self._run_jobs.restype = C.c_int
         self.parallelism = PBR_FIXED_PARALLELISM
+
+    def moving_distance(self, pose_track, points, receivers, times, current,
+                        ratios, travel, *, sample_rate,
+                        minimum_distance=0.0):
+        """Render one moving geometry call through the native TBB job."""
+        from .native_moving_distance import moving_distance_job
+
+        job, distances, flags = moving_distance_job(
+            pose_track, points, receivers, times, current, ratios, travel,
+            sample_rate=sample_rate, minimum_distance=minimum_distance)
+        self.run([job])
+        return None if np.any(flags) else distances
 
     def run(self, jobs, *, owners=()):
         """Submit synchronously and return a copied status array."""
@@ -293,6 +281,5 @@ class NativeBatch:
         for index, status in enumerate(result):
             raise_for_status(int(status), index=index)
         return result
-
 
 _assert_fixed_parallelism()

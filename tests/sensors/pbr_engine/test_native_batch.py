@@ -19,7 +19,8 @@ EXPECTED_KINDS = (
     ("CONTINUOUS_BANK", 3), ("FORCED_AUDIO", 4), ("MODAL_ENERGY", 5),
     ("FORCED_ENERGY", 6), ("FORCED_SUMMARY", 7),
     ("FORCED_CHECKPOINTS", 8), ("SDT_FLUID", 9), ("SDT_LUGRE", 10),
-    ("FORCED_SPARSE_SUMMARY", 11), ("KIND_COUNT", 12))
+    ("FORCED_SPARSE_SUMMARY", 11), ("MOVING_DISTANCE", 12),
+    ("KIND_COUNT", 13))
 CANDIDATES = (
     (Path(os.environ["PBR_NATIVE_LIB"]),)
     if os.environ.get("PBR_NATIVE_LIB") else ()
@@ -67,7 +68,7 @@ def test_job_kind_enum_matches_native_header():
     assert entries == EXPECTED_KINDS
     assert tuple((kind.name, int(kind))
                  for kind in abi.PbrJobKind) == EXPECTED_KINDS
-    for kind in range(11):
+    for kind in range(12):
         job = abi.make_job(kind)
         payload = getattr(job.data, abi._PAYLOAD_NAMES[kind])
         assert job.kind == kind and isinstance(payload, C.Structure)
@@ -78,11 +79,10 @@ def test_payload_names_match_native_union():
     native = tuple(re.findall(r"Pbr\w+Job\s+(\w+);", block))
     fields = abi.PbrJobData._fields_
     assert tuple(name for name, _kind in fields) == native
-    expected = (
-        "prepare_pulses", "impact", "pulse_bank", "continuous_bank",
-        "forced_audio", "modal_energy", "forced_energy", "forced_summary",
-        "forced_checkpoints", "fluid", "lugre", "forced_sparse_summary")
-    assert tuple(abi._PAYLOAD_NAMES[kind] for kind in range(12)) == expected
+    assert tuple(abi._PAYLOAD_NAMES[kind] for kind in range(13)) == tuple(
+        "prepare_pulses impact pulse_bank continuous_bank forced_audio "
+        "modal_energy forced_energy forced_summary forced_checkpoints "
+        "fluid lugre forced_sparse_summary moving_distance".split())
     assert all(getattr(abi.PbrJobData, name).offset == 0 for name in native)
 
 

@@ -5,6 +5,7 @@
 #include "forced_bank.h"
 #include "job_layout.h"
 #include "modal_energy.h"
+#include "moving_distance.h"
 #include "principled_kernel.h"
 
 #ifdef PBR_WITH_SDT
@@ -126,13 +127,20 @@ int execute_lugre(const PbrJob &job, double *const *out, size_t budget) {
 #endif
 }
 
+int execute_moving(const PbrJob &job, double *const *out, size_t budget) {
+    (void)budget;
+    const auto &d = job.data.moving_distance;
+    return execute_moving_distance(d, job.sample_rate, out[0],
+                                   reinterpret_cast<int32_t *>(out[1]));
+}
+
 using Executor = int (*)(const PbrJob &, double *const *, size_t);
 
 constexpr Executor kExecutors[] = {
     execute_prepare, execute_impact, execute_pulse_bank,
     execute_continuous, execute_forced_audio, execute_modal_energy,
     execute_forced_energy, execute_summary, execute_checkpoints,
-    execute_fluid, execute_lugre, execute_sparse_summary,
+    execute_fluid, execute_lugre, execute_sparse_summary, execute_moving,
 };
 
 }  // namespace

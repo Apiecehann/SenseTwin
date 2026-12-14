@@ -53,6 +53,7 @@ public:
 
     // Independent non-SDT descriptors use this same arena, never a new pool.
     void run_independent(int count, const std::function<void(int)> &execute);
+    void run_range(size_t count, const std::function<void(size_t)> &execute);
 
 #ifdef PBR_PARALLEL_INSTRUMENTATION
     struct Stats {

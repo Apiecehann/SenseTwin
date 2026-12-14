@@ -190,6 +190,31 @@ def test_additive_matches_independent_reference(native_lib):
     np.testing.assert_allclose(native, reference, rtol=1e-9, atol=1e-12)
 
 
+def test_two_additive_jobs_accumulate_in_one_batch(native_lib):
+    modes, quad, pickup, real, imag = _partition_case()
+    events = _case()["event"]
+    pulses = np.ones((1, 512))
+    audio = np.full(2048, 0.25)
+    jobs = [abi.make_job(
+        abi.PbrJobKind.PULSE_BANK, sample_rate=SR, modes=modes,
+        n_modes=len(modes), quad=quad, listener_real=real, listener_imag=imag,
+        listener_stride=0, pickup=pickup, events=events, n_events=len(events),
+        seating_decay=np.ones(2048), pulses=pulses, pulse_stride=512,
+        out_audio=audio, n_samples=2048) for _ in range(2)]
+    single = np.full(2048, 0.25)
+    assert _invoke_additive(
+        native_lib, modes, quad, real, imag, 0, pickup, events,
+        np.ones(2048), single, pulses) == 0
+    delta = single - 0.25
+    np.testing.assert_array_equal(
+        abi.NativeBatch(native_lib).run(jobs), np.zeros(2, np.int32))
+    np.testing.assert_allclose(audio, 0.25 + 2.0 * delta, rtol=0, atol=1e-15)
+    assert _invoke_additive(
+        native_lib, modes, quad, real, imag, 0, pickup, events,
+        np.ones(2048), audio, pulses) == 0
+    np.testing.assert_allclose(audio, 0.25 + 3.0 * delta, rtol=0, atol=1e-15)
+
+
 def test_additive_export_parameter_order():
     assert [name for name, _ in abi.PbrPulseBankJob._fields_] == [
         "modes", "n_modes", "quad", "listener_real", "listener_imag",

@@ -20,6 +20,7 @@ public:
     bool optional_input(const void *pointer, size_t count, size_t width);
     bool required_input(const void *pointer, size_t count, size_t width);
     bool output(double *pointer, size_t count, bool additive);
+    bool output_i32(int32_t *pointer, size_t count);
     bool scratch_cells(size_t count);
     bool scratch_bytes(size_t bytes);
     bool cells(size_t a, size_t b, size_t &result);
@@ -85,6 +86,7 @@ PBR_DECLARE_LAYOUT(checkpoints, PbrForcedCheckpointsJob);
 PBR_DECLARE_LAYOUT(sparse_summary, PbrForcedSparseSummaryJob);
 PBR_DECLARE_LAYOUT(fluid, PbrFluidJob);
 PBR_DECLARE_LAYOUT(lugre, PbrLugreJob);
+PBR_DECLARE_LAYOUT(moving_distance, PbrMovingDistanceJob);
 
 #undef PBR_DECLARE_LAYOUT
 
