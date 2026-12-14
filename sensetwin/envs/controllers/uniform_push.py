@@ -46,7 +46,10 @@ class UniformPushController:
         if self.servo is not None:
             return
         self.servo = PoseServo(env, max_tool_step=0.008)
-        self.rotation = self.servo.rotation(env).clone()
+        self.rotation = torch.tensor(
+            ((0.0, 1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, -1.0)),
+            device=env.device,
+        ).expand(env.num_envs, -1, -1)
         self.start = self.servo.position(env).clone()
         block = env.scene["specimen"].data.root_link_pose_w.torch
         self.above = block[:, :3].clone()

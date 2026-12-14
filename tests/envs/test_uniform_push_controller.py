@@ -66,7 +66,13 @@ def test_phase_timing_and_constant_push_speed(monkeypatch):
     env = _environment(monkeypatch)
     controller = UniformPushController()
 
-    for _ in range(60):
+    controller.act(env)
+    expected = torch.tensor(
+        ((0.0, 1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, -1.0))
+    ).unsqueeze(0)
+    assert torch.equal(controller.rotation, expected)
+
+    for _ in range(59):
         controller.act(env)
     assert controller.phase == "descend"
 
