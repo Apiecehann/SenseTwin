@@ -15,7 +15,11 @@ Vec3 cross(const Vec3 &a, const Vec3 &b) {
 }
 
 Quat quat_at(const double *row) {
-    return {row[3], row[4], row[5], row[6]};
+    const double norm = std::sqrt(row[3] * row[3] + row[4] * row[4]
+                                  + row[5] * row[5] + row[6] * row[6]);
+    const double inverse = 1.0 / norm;
+    return {row[3] * inverse, row[4] * inverse,
+            row[5] * inverse, row[6] * inverse};
 }
 
 bool same_rotation(const Quat &a, const Quat &b) {

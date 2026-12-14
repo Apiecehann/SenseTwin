@@ -148,6 +148,20 @@ def test_sign_flipped_quaternion_seam_matches_cpu(native_batch):
                                atol=3e-14)
 
 
+@pytest.mark.parametrize("error", (4.0e-10, 5.0e-10))
+def test_near_unit_quaternion_matches_normalized_cpu(native_batch, error):
+    problem = _problem()
+    arrays = list(_native_inputs(problem))
+    arrays[0] = arrays[0].copy()
+    arrays[0][:, 3:] *= 1.0 + error
+    job, distances, flags = moving_distance_job(
+        *arrays, sample_rate=1000.0)
+    np.testing.assert_array_equal(native_batch.run([job]), [0])
+    np.testing.assert_array_equal(flags, 0)
+    np.testing.assert_allclose(distances, _expected(problem), rtol=3e-13,
+                               atol=3e-14)
+
+
 def test_near_speed_source_matches_cpu(native_batch):
     track = pose_track(np.array([
         [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0],

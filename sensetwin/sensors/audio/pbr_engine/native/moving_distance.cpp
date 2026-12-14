@@ -160,8 +160,8 @@ bool valid_pose_row(const double *pose) {
     for (int axis = 0; axis < 7; ++axis) {
         if (!std::isfinite(pose[axis])) return false;
     }
-    const double norm = pose[3] * pose[3] + pose[4] * pose[4]
-        + pose[5] * pose[5] + pose[6] * pose[6];
+    const double norm = std::sqrt(pose[3] * pose[3] + pose[4] * pose[4]
+                                  + pose[5] * pose[5] + pose[6] * pose[6]);
     return std::abs(norm - 1.0) <= 1.0e-9;
 }
 
