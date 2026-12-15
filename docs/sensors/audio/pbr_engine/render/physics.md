@@ -76,7 +76,21 @@ The direct term is a property of the contact and its force history, not of the b
 
 ## Automatic-contact observations
 
-Render consumes the automatic producer's observation through the same group and event boundaries; it does not classify Newton contacts or reconstruct poses. On the legacy hold/preload path, object-object holds and external-support evidence select sustained contact sets, coherent measured preloads select their static loads, and event-time sampled `GroupObject` frames place ports and radiating faces for interval-group compilation. The pairwise path instead compiles each measured impact as an isolated event-time graph and each friction producer segment as a frozen bilateral graph. A member pose sample comes from its event's control-step end state, separately from the pre-step pose association of solved contact evidence; render does not interpolate that event-frame sequence. Pairwise friction supplies explicit member pose tracks for its producer segment, which update radiation geometry while measured traction and the frozen graph's modal traction maps remain in the same assembly/group frame.
+Render consumes the automatic producer's observation through the same group and event boundaries; it does not classify Newton contacts or reconstruct contact evidence. On the legacy hold/preload path, object-object holds and external-support evidence select sustained contact sets, coherent measured preloads select their static loads, and event-time sampled `GroupObject` frames place ports and radiating faces for interval-group compilation. The pairwise path instead compiles each measured impact as an isolated event-time graph and each friction producer segment as a frozen bilateral graph. A member pose sample comes from its event's control-step end state, separately from the pre-step pose association of solved contact evidence. When an impact falls between captured frames, render interpolates that event-time sequence: position is linear and rotation follows the shortest-arc SLERP. Pairwise friction supplies explicit member pose tracks for its producer segment, which update radiation geometry while measured traction and the frozen graph's modal traction maps remain in the same assembly/group frame.
+
+For \(F\) ordered frames and \(B\) group members, one event-time lookup costs \(O(\log F)+O(B)\). An exact sampled time returns the captured frame unchanged. Otherwise the adjacent frames are located by binary search, the fraction is computed on the absolute capture clock, and each matching member is rebuilt with interpolated pose while retaining its physical metadata. Frames must contain the same members; duplicate exact samples and events outside the captured interval are rejected. An absent rotation is treated as identity only for interpolation, so a member can acquire orientation between a pose without rotation and one with rotation. This interpolation changes event placement only: it does not move pre-step contact evidence, retime events or interpolate friction producer tracks.
+
+```mermaid
+flowchart LR
+    EVENT["measured impact time"] --> EXACT{"exact captured frame?"}
+    EXACT -->|"yes"| SAME["captured event-time frame"]
+    EXACT -->|"no"| BRACKET["binary-search adjacent frames<br/>O(log F)"]
+    BRACKET --> POSE["matching members<br/>linear position + shortest-arc SLERP<br/>O(B)"]
+    POSE --> GRAPH["isolated event-time impact graph"]
+    SAME --> GRAPH
+    EVIDENCE["pre-step solved-contact evidence"] --> CONTACT["contact geometry and preload<br/>unchanged"]
+    FRICTION["explicit friction pose tracks"] --> RADIATION["friction radiation geometry<br/>unchanged"]
+```
 
 ```mermaid
 flowchart LR

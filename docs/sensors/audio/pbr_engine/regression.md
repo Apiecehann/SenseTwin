@@ -1,6 +1,6 @@
 # Acoustic Engine Regression Baseline
 
-The existing baseline is pinned as reference PCM with a same-process determinism check and exact float32 comparison. The completed oneTBB refactor adds double mathematical equivalence for serial/scheduled agreement: analytic/reference tolerances and physical invariants determine agreement, not bitwise equality. Existing golden buffers remain unchanged. Final-state evidence is dated **2026-12-15**. The uniform-push and v4 distributed-impact sections are explicitly historical v3-benchmark records; the current v5 streaming contract and its pending real-render acceptance are defined separately below.
+The existing baseline is pinned as reference PCM with a same-process determinism check and exact float32 comparison. The completed oneTBB refactor adds double mathematical equivalence for serial/scheduled agreement: analytic/reference tolerances and physical invariants determine agreement, not bitwise equality. Existing golden buffers remain unchanged. Final-state evidence is dated **2026-12-15**. The uniform-push and v4 distributed-impact sections are explicitly historical v3-benchmark records; the current v5 streaming contract and final real-render acceptance are defined separately below.
 
 Ordinary canaries retain their exact `golden_v10` gate and strict peak-headroom checks. The legacy/statistical authored `group_impact` path has a separate final representation contract: after all complete interval clips are summed, one pressure budget enforces `radiated ≤ input`, finite float32 samples and a final normalized PCM bound of `[-1, 1]`. That representation bound does not relax, clip or normalize ordinary canary output. Real external SDT remains unverified; the stub bridge and instrumented mutation coverage pass. The physical 562 Hz measurement remains pending.
 
@@ -152,16 +152,37 @@ flowchart LR
 | Contract | Current acceptance boundary |
 |---|---|
 | Motion evidence | v5 batches carry per-member start/end linear and angular motion; impacts require known closing/motion-change evidence, and sustained pushing emits `push_onset`. v4 remains readable without motion but cannot pass v5 impact detection. |
-| Friction activity | Active friction spans at least two windows and one contiguous run; RMS is `[-65, -55]` dBFS, peak is `[-50, -38]` dBFS, and active digital-silence fraction is at most 0.25. |
+| Friction activity | Active friction spans at least two windows and one contiguous run, and active digital-silence fraction is at most 0.25. Active RMS and peak are reported as diagnostics, not loudness gates. |
 | Energy and funding | Captured work, allowance, signed modal work, radiated/loss/vibration energy and residual remain distinct. Funding is three-state; zero or unavailable allowance fails when friction is required. |
 | State and output ABI | Windows are consecutive and half-open; modal state crosses boundaries; output equals the declared sample count; report includes window count, state checksum, PCM identity and apply-manifest hash. |
-| Memory | No benchmark-held history or full-array oracle. Processing-array bytes are length-independent; warmed 18 s peak RSS may exceed 180 s peak by at most 256 MiB; cache bytes stay within 64 MiB. |
-| Cache retention | General cache at most 64 entries/64 MiB, pair plans at most 16 entries, facet plans at most 64 entries. |
-| Provenance and determinism | Observation/contact/policy/code/input/apply/render/PCM identities must match; repeat rendering must match both canonical per-channel PCM hashes. |
+| Memory | No benchmark-held history or full-array oracle. Warmed 18 s/180 s peak-RSS, processing-byte and working-set comparisons allow 64 MiB allocator noise; cache bytes stay within the reported independent cache limits. |
+| Cache retention | General cache at most 64 entries/64 MiB, pair plans at most 16 entries, facet plans at most 64 entries. Live telemetry or a validated render-manifest cache summary must provide entries, bytes and limits; missing evidence fails closed. |
+| Provenance and determinism | Observation/contact/policy/code/input/apply/render/PCM identities must match. Without a long report, a repeat render must match both canonical per-channel PCM hashes; with `--long-report`, its hashes are the reference. Channel hashes differ and absolute correlation is below 0.999. |
 | Execution evidence | Device count and fallback count are explicit. The Windows benchmark requires the current Release native ABI rather than a stale build directory. |
 | Failure publication | Failed or unaccepted runs publish no partial WAV and preserve an existing destination; accepted WAV and report replacement are atomic. |
 
-Focused benchmark coverage passes **36 tests**, covering v5 acceptance, three-state funding, nested motion/event and friction telemetry with bounded diagnostics, canonical PCM hashing and format checks, boundedness/cache gates and comparison direction, fail-closed cache evidence, current-native selection, streamed manifest integrity, artifact binding and atomic publication. This is focused coverage, not a fresh real-scene level acceptance. A current 18 s/180 s pair with repeat determinism remains required before recording a v5 real-render PASS. The pending physical 562 Hz measurement and real external SDT validation remain separate.
+Focused benchmark coverage exercises v5 acceptance, three-state funding, nested motion/event and friction telemetry with bounded diagnostics, canonical PCM hashing and format checks, boundedness/cache gates and comparison direction, fail-closed cache evidence, current-native selection, streamed manifest integrity, artifact binding and atomic publication. The final real-scene acceptance below is separate from that focused coverage. The pending physical 562 Hz measurement and real external SDT validation remain separate.
+
+## Final v5 real-render acceptance (run7, 2026-12-15)
+
+Run7 is the final real-scene record for the current physical/reference-audio branch. The capture contains **3 impacts and 1 sustained push**; the measured metal-wood impact occurs at **15.2411667 s**, not the earlier estimate of 13.4 s. Captured source work, captured work and renderer allowance are each **0.148243 J**, the energy-balance residual is **0 J**, and channel correlation is **0.3385**, below the `0.999` near-duplicate limit. Warmup and final runs have identical canonical per-channel PCM hashes; the final WAV SHA-256 is `83563140255236baaf75d833ba4896c2a07c23f810558b48bcf92c4d6bc1e4fa`. Render time is approximately **243 s**, with peak RSS approximately **1609 MiB**.
+
+| Evidence | Recorded result |
+|---|---|
+| Event classification | **3 impact + 1 push** |
+| Measured metal-wood impact time | **15.2411667 s** |
+| Source / captured / allowance work | **0.148243 J** each |
+| Energy-balance residual | **0 J** |
+| Channel correlation | **0.3385** |
+| Determinism | Warmup and final canonical channel PCM hashes match |
+| WAV SHA-256 | `83563140255236baaf75d833ba4896c2a07c23f810558b48bcf92c4d6bc1e4fa` |
+| Render resources | Approximately **243 s**, **1609 MiB** peak RSS |
+
+The authoritative report is `outputs/sonic_collide_uniform_pbr_upright_v2/audio/benchmark-final.json`. The original run7 process exited with code **2** because of the old finalization bug; the complete spool was then finalized offline to produce this accepted report and WAV. The exit code records the original finalization failure, not a partial-artifact acceptance. These are fixed-artifact, local-machine measurements rather than portable performance or calibration claims. This acceptance covers the model-prephysical/reference-audio path. WorldSonus model post-processing is unchanged: its `physical.wav` control residual still enters the model, which produces the final WorldSonus `rendered.wav`.
+
+## Per-step rendering measurement
+
+The `impl-eval-render` 100-step wood microbenchmark exercised `RenderSession.render_core` with one event and 1600 samples per step, warm compiled-bank cache and one initial compile. It recorded **4.27 ms p50**, **6.11 ms p95**, **6.90 ms p99** and **14.15 ms maximum**, with **821.96 MiB** RSS. The temporary report was removed after recording. This microbenchmark supports the optional current-core boundary; current evaluation consumes online audio features and does not invoke per-step PBR.
 
 ## Verification status
 

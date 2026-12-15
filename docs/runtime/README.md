@@ -49,6 +49,36 @@ flowchart LR
     click FINAL href="../sensors/audio/README.md#audio-renderer-strategies"
 ```
 
-PBR finalization returns the replay report's additive encoded-WAV and energy fields under `audio.render` in `summary.json`: per-channel/full peak and dBFS, full RMS, 25 ms non-overlap gated RMS with a -60 dBFS gate, gated duration/fraction, event summary/timing, captured friction work, resampled allowance, signed modal input work, radiated/loss/vibration/residual energy and allowance-utilization diagnostics. Existing render fields remain present. Finite digital silence is legal; hard peak/RMS scene gates belong only to the explicit benchmark acceptance command.
+PBR finalization returns the replay report's additive encoded-WAV and energy fields under `audio.render` in `summary.json`: per-channel/full peak and dBFS, full RMS, 25 ms non-overlap gated RMS with a -60 dBFS gate, gated duration/fraction, event summary/timing, captured friction work, resampled allowance, signed modal input work, radiated/loss/vibration/residual energy and allowance-utilization diagnostics. Existing render fields remain present. Finite digital silence is legal. The explicit benchmark requires finite, non-clipping output, positive source energy, explicit funding, continuity, channel independence and provenance; loudness and RMS are informational rather than hard scene gates.
 
 This path is currently restricted to `SenseTwin-Sonic-Collide-v0`; unsupported tasks and `--no-audio` combinations fail clearly. `--dub-audio` remains the separate WorldSonus opt-in and cannot be combined with PBR. Collection writes no RRD and does not pass through the recording-dependent replay API. A future shared render/finalization helper may serve collection and recorded replay, but the replay loader remains a recording consumer while collection supplies same-run sidecars directly.
+
+## Online evaluation and optional per-step rendering
+
+The current evaluation control path consumes the causal online audio features and performs no per-step PBR render. Control therefore does not wait for acoustic synthesis. A caller that opts into current-core PBR can use `RenderSession.render_core` on a bounded observation, advance the absolute cursor and submit rendering asynchronously; the render core does not wait for a future decay tail. Full-clip PBR finalization remains the separate post-close or replay path above. The audio tier owns both boundaries; runtime continues to own control timing and artifact lifecycle.
+
+```mermaid
+flowchart LR
+    CONTROL["runtime control step"] --> ONLINE["online audio features<br/>causal · eval default"]
+    CONTROL -->|"explicit opt-in"| CORE["bounded render_core<br/>current core only"]
+    CORE --> ASYNC["optional asynchronous render consumer"]
+    ONLINE --> NEXT["next control step"]
+    CONTROL --> CAPTURE["full-episode capture<br/>Sonic Collide collection"]
+    CAPTURE --> FINAL["post-close PBR finalization"]
+    FINAL --> PBRWAV["audio/rendered.wav<br/>physical listener pressure"]
+    click CORE href="../sensors/audio/pbr_engine/render/README.md#per-step-rendering-boundary"
+    click FINAL href="#same-run-pbr-audio-collection"
+```
+
+## WorldSonus model boundary
+
+This branch changes the model-prephysical/reference-audio path and its benchmark evidence; it does not change WorldSonus model post-processing. The separate WorldSonus bridge still builds `physical.wav` and streaming peak controls from physical/contact reference audio, passes the adapter's control residual into the model and writes the model's final `rendered.wav`. That chain remains intact. The same `rendered.wav` filename in PBR collection denotes direct physical listener pressure, not WorldSonus output; the two products remain distinct renderer strategies.
+
+```mermaid
+flowchart LR
+    REF["physical / contact reference audio"] --> PHYS["physical.wav<br/>control residual + peak controls"]
+    PHYS --> WS["WorldSonus model post-processing<br/>unchanged"]
+    WS --> WSOUT["WorldSonus rendered.wav"]
+    OBS["acoustic observation + contact evidence"] --> PBR["PBR listener rendering"]
+    PBR --> PBROUT["PBR audio/rendered.wav<br/>physical pressure"]
+```

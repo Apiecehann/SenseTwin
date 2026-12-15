@@ -19,6 +19,7 @@ flowchart LR
     POSES["resolved runtime world poses"] --> OBSDATA["CausalSceneObservation<br/>specifications · poses · frames"]
     RESOLVE --> OBSDATA
     WS["WorldSonus<br/>explicit --dub-audio opt-in"] --> DUB["neural Foley product"]
+    PHYS["physical reference audio<br/>physical.wav + peak controls"] --> WS
     SAME["same-run Sonic Collide sidecars<br/>observation + automatic contacts"] --> APPLY["apply automatic contacts"]
     OBSDATA --> APPLY
     APPLY --> PBR["PBRPhysicalRenderer"]
@@ -33,6 +34,23 @@ flowchart LR
 ```
 
 For collection, runtime owns capture, validation and finalization order; the receiving lifecycle is documented in [runtime](../../runtime/README.md#same-run-pbr-audio-collection), and the public flags are in the [CLI](../../runtime/cli.md#audio-renderer-selection). PBR consumes the same-run acoustic observation and automatic-contact evidence without WorldSonus or manual event/PCM edits. It currently supports only `SenseTwin-Sonic-Collide-v0`. The dataset/HDF5 online audio remains Log-Mel; PBR outputs are sidecars.
+
+WorldSonus is a separate model-postprocessing boundary: `physical.wav` supplies the control residual and peak controls, and the model produces its final `rendered.wav`. The physical/reference-audio branch does not alter that chain. PBR's `audio/rendered.wav` is instead direct physical listener pressure; the shared filename does not make the two strategies interchangeable.
+
+## Evaluation and per-step use
+
+Evaluation currently consumes only the causal online audio features; it does not render PBR at every control step. The optional per-step PBR boundary renders a bounded current core through `RenderSession.render_core`, without pre-roll or future-tail waiting. A caller may submit that work asynchronously and continue control independently, while retaining one absolute cursor and modal state across calls. Compiled rigid bank templates use a bounded `ByteLRU`, so repeated control-step impacts can reuse preparation without sharing mutable acoustic state. The [render boundary](pbr_engine/render/README.md#per-step-rendering-boundary) owns scheduling and reuse; full-clip collection and replay still use the bounded streaming session.
+
+```mermaid
+flowchart LR
+    STEP["control step"] --> FEATURES["online audio features<br/>eval default"]
+    STEP --> OPT{"per-step PBR opt-in"}
+    OPT -->|"no"| NEXT["next control step"]
+    OPT -->|"yes"| CORE["render_core<br/>current core only"]
+    CORE --> CACHE["bounded compiled-bank reuse"]
+    CORE --> AUDIO["pressure result<br/>sync or async consumer"]
+    click CORE href="pbr_engine/render/README.md#per-step-rendering-boundary"
+```
 
 The approved stage-3 listener architecture extends the existing `kind: audio` with `bind`, `pos` and `rot`, allowing multiple named microphone instances. The runtime records each microphone's true world pose, and offline PBR consumes microphone specifications, poses and frames through `CausalSceneObservation`. `render_spatial_48k` returns `(n_mics, n_samples)` in stable entry order; the existing mono renderer remains the static one-microphone path.
 
@@ -150,6 +168,8 @@ A new observation shape is an entry field for `n_mels` and `sample_rate`; the fr
 Automatic acoustic production combines sustained holds/preloads with an independent impact-and-friction lifecycle. The offline producer validates and joins version-matched pair impact runs to their canonical shape-pair evidence, maps measured pairs to acoustic ports and materials, classifies first impact, micro-contact dropout and macro separation, and preserves candidate-period friction work. Schema v5 impact classification is motion-first: closing speed and either measured passive-member change or sustained passive velocity directed into the contact normal are required, and sustained pushing without that witness emits `push_onset`. Stationary body-state samples fall back to the separately captured event poses, so coupled proxy motion is not lost. It suppresses force-jitter events only when exactly one sustained pair is attributable; ambiguous matches are retained for diagnosis. The existing hold/preload producer remains responsible for group modes and measured-load evidence.
 
 The approved automatic pairwise render path tracks vibration, radiated energy and physical loss for each independent radiating modal owner. Bilateral sides receive signed port work; contacts sharing a group share one ledger, and a shared bench owns one ledger. Switching groups preserves the old bank's decay and starts the new bank at zero modal state, while cumulative radiation and loss stay with stable physical member identity across switches and recontacts. Metadata reports `modal_energy` per object/modal owner. Microphones only read the resulting pressure: they receive no energy credit and do not gate the path through the legacy shared pressure budget. The uncalibrated `friction_direct` opt-in is rejected; default structural friction remains supported, while impact direct radiation keeps its separate existing event-cluster allowance.
+
+Measured impacts use the captured event-time `GroupObject` sequence. Exact samples retain the captured frame; an event between samples uses linear position and shortest-arc SLERP over matching members, at \(O(\log F)+O(B)\) per event for \(F\) frames and \(B\) members. This placement step does not alter pre-step contact evidence or explicit friction pose tracks. The [render physics](pbr_engine/render/physics.md#automatic-contact-observations) owns the interpolation contract.
 
 Native forced SI drive, object-owned streaming energy summaries and cumulative-work checkpoints are implemented. Without friction sources, only all-measured impact-only automatic observations route to the forced object ledger; sustained group evidence keeps legacy mono/spatial group rendering, and a mixture of measured and authored impact-only events is rejected explicitly. Final full-suite and real-render acceptance metrics are recorded separately from this implementation status. The [engine architecture](pbr_engine/README.md#automatic-pairwise-and-legacy-accounting), [physics ownership contract](pbr_engine/physics/README.md#modal-group-energy-ownership) and [render boundary](pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger) own the detailed design.
 
