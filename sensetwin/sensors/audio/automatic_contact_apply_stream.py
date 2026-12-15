@@ -204,6 +204,7 @@ class StreamingApplyTransformer:
                               if start <= item.window_end_s < stop)
         return replace(
             observation, events=shift_events(events, -offset),
+            group_auto_measured=True,
             group_holds=local_holds(
                 holds, observation.duration_s, offset),
             group_supports=local_supports(

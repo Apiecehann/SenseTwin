@@ -75,6 +75,7 @@ def test_streaming_apply_emits_once_and_returns_bounded_metrics():
     assert len(events.events) == 1
     assert events.events[0].payload["kind"] == "impact"
     assert all(item.window.batches for item in applied)
+    assert all(item.observation.group_auto_measured for item in applied)
     assert set(applied[0].metrics) == {
         "captured_work_j", "allowance_work_j", "active_friction_samples",
         "push_onset_count", "motion_unknown_count"}

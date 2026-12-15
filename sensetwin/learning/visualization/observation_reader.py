@@ -196,7 +196,8 @@ def _window_observation(reader, first: int, last: int):
     window.duration_s = window.n_samples / 48000.0
     window.events = reader.stream_events(first, last)
     window.droplet_events = reader.stream_droplets(first, last)
-    window.group_object_frames = reader.stream_frames(first, last)
+    window.group_object_frames = _local_frames(
+        reader.stream_frames(first, last), first)
     window.microphone_frames = reader.stream_microphone_frames(first, last)
     return window
 
@@ -221,6 +222,12 @@ def _droplets(droplets, first, last):
             continue
         selected.append(((at - first) / 48000.0, *original[1:]))
     return selected
+
+
+def _local_frames(frames, first):
+    return tuple(replace(frame, time_s=(
+        round(frame.time_s * 48000) - first) / 48000.0)
+        for frame in frames)
 
 
 def _microphone_frames(frames, first):

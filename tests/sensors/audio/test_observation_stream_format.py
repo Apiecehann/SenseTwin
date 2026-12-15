@@ -96,6 +96,9 @@ def test_window_microphone_frames_bracket_listener_domain(tmp_path):
                                    tail_s=0.2) as reader:
         windows = tuple(reader.iter_windows())
     window = windows[1].observation
+    assert window.group_object_frames[0].time_s == 0.0
+    assert all(frame.time_s >= 0.0
+               for frame in window.group_object_frames)
     assert window.microphone_frames[0].time_s <= 0.0
     assert window.microphone_frames[-1].time_s >= window.duration_s
     track = build_listener_track(
