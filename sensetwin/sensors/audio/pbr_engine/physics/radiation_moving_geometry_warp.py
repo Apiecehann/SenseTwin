@@ -218,6 +218,38 @@ def _build_plan(batch, local, plan_bytes, sample_rate, minimum_distance):
         sample_rate, minimum_distance, ratios, travel, plan_bytes)
 
 
+def _attempt_geometry(points, receiver, base, times, plan_bytes,
+                      minimum_distance):
+    """Validate brackets and budget, then prepare bounded current distances."""
+    bracket = _plan_arrays(points, base, times)
+    if bracket is None:
+        return None
+    host = plan_bytes + _block_budget(points, times)
+    Budget(host=host).checked()
+    current = _current_distance(points, base.local_receiver(receiver))
+    if current is None:
+        return None
+    np.maximum(current, minimum_distance, out=current)
+    return bracket[0], current
+
+
+def _attempt_inputs(points, receivers, times, receiver_at, sample_rate,
+                    track_geometry, minimum_distance):
+    """Prepare bounded native inputs without requiring a renderer batch."""
+    prepared = _prepare_local(
+        points, receivers, times, receiver_at, sample_rate, track_geometry)
+    if prepared is None:
+        return None
+    local, plan_bytes = prepared
+    points, receiver, times, track, base = local
+    geometry = _attempt_geometry(
+        points, receiver, base, times, plan_bytes, minimum_distance)
+    if geometry is None:
+        return None
+    ratio, current = geometry
+    return (points, receiver, times, current, track), ratio
+
+
 def prepare_moving_distance(points, receivers, times, receiver_at,
                             sample_rate, track_geometry, *,
                             minimum_distance=0.0):

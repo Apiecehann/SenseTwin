@@ -9,6 +9,13 @@ def source_bounds(bank):
     source = getattr(bank, "radiation_source", None)
     if source is None:
         return None
+    cached = getattr(source, "_render_bounds", None)
+    if cached is not None:
+        return cached
+    return _source_bounds(source)
+
+
+def _source_bounds(source):
     poses = getattr(source, "poses", None)
     if poses:
         return _posed_bounds(source, poses)
@@ -23,6 +30,13 @@ def _unposed_bounds(source):
 
 
 def _posed_bounds(source, poses):
+    result = _accumulate_bounds(source, poses)
+    if result is not None:
+        object.__setattr__(source, "_render_bounds", result)
+    return result
+
+
+def _accumulate_bounds(source, poses):
     low = np.full(3, np.inf)
     high = np.full(3, -np.inf)
     apertures = getattr(source.base, "apertures", ())
@@ -31,9 +45,9 @@ def _posed_bounds(source, poses):
         radius = _indexed_radius(apertures, anchors, index)
         if radius is None:
             return None
-        local, high = _expand_bounds(
+        low, high = _expand_bounds(
             low, high, _pose_position_bounds(source, index, pose), radius)
-    return _bounds_result(local, high)
+    return _bounds_result(low, high)
 
 
 def _pose_position_bounds(source, index, pose):

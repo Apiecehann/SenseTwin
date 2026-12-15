@@ -67,7 +67,7 @@ def test_continuum_render_matches_submode_signature(
     monkeypatch.setattr(renderer, "_call_lugre_c", silent_bearing)
     events = [DiscreteStrikeEvent(x, .00038, .28, .0001) for x in np.arange(.17, 1.8, .22)] if tears else []
     obs = fixture("soft_deform_fracture", soft_submode=submode, power_w_48k=gate*watts, events=events)
-    y, meta = renderer.render_mono_48k(obs)
+    y, meta = renderer.render_stream_window(obs)
     _, center, _, (act, peak) = listen_metrics(y)
     assert centroid[0] < center < centroid[1] and rms[0] < act < rms[1]
     assert peak < -2 and not np.any(y[:np.flatnonzero(gate)[0]])
@@ -78,10 +78,10 @@ def test_continuum_render_matches_submode_signature(
 
 def test_future_tear_changes_post_onset_audio(renderer):
     obs = fixture("soft_deform_fracture", soft_submode="paper_tear", power_w_48k=.008*active())
-    base = renderer.render_mono_48k(obs)[0]
+    base = renderer.render_stream_window(obs)[0]
     ev = DiscreteStrikeEvent(.9, .00038, .28, .0001)
-    y = renderer.render_mono_48k(replace(obs, events=[ev]))[0]
-    louder = renderer.render_mono_48k(replace(obs, events=[replace(ev, energy_j=.0038)]))[0]
+    y = renderer.render_stream_window(replace(obs, events=[ev]))[0]
+    louder = renderer.render_stream_window(replace(obs, events=[replace(ev, energy_j=.0038)]))[0]
     k = round(ev.time_s*SR)
     np.testing.assert_array_equal(y[:k], base[:k])
     assert np.max(abs(louder[k:k+240])) > np.max(abs(y[k:k+240]))
@@ -105,7 +105,7 @@ def _grain_flow(renderer, grain, wall):
         events=[DiscreteStrikeEvent(
             t, .00015, .38, .0001, event_role="grain")
             for t in np.arange(.17, 1.8, .08)])
-    audio, meta = renderer.render_mono_48k(obs)
+    audio, meta = renderer.render_stream_window(obs)
     return obs, audio, meta
 
 
@@ -122,7 +122,7 @@ def test_grain_spectrum_occupies_wall_band(renderer, grain, wall, band):
     ids=GRAIN_IDS)
 def test_grain_contact_follows_receiver_softness(renderer, grain, wall):
     obs, _, meta = _grain_flow(renderer, grain, wall)
-    _, swapped = renderer.render_mono_48k(
+    _, swapped = renderer.render_stream_window(
         replace(obs, secondary_material="elastic_rubber"))
     assert swapped["grain_contact_s"] > meta["grain_contact_s"]
 
@@ -134,7 +134,7 @@ def test_low_traction_roll_matches_quiet_band(renderer, watts, speed):
     gate = active()
     obs = fixture("solid_sphere_roll_collide", primary_material="wood_medium", secondary_material="hardwood",
                   mass_kg=.142, load_n_48k=1.39*gate, power_w_48k=watts*gate, travel_speed_48k=speed*gate)
-    signal, _ = renderer.render_mono_48k(obs)
+    signal, _ = renderer.render_stream_window(obs)
     _, center, _, (rms, peak) = listen_metrics(signal)
     assert -46 < rms < -36 and -33 < peak < -24 and 250 < center < 650
     assert not np.any(signal[~gate])
@@ -148,7 +148,7 @@ def test_low_traction_roll_matches_quiet_band(renderer, watts, speed):
 def test_low_load_guided_contact_stays_quiet(renderer, sub, a, b):
     obs = fixture("planar_guided_slide", primary_material=a, secondary_material=b, slide_submode=sub,
                   load_n_48k=3.*active(), slip_speed_48k=.03*active())
-    assert -48 < listen_metrics(renderer.render_mono_48k(obs)[0])[3][0] < -40
+    assert -48 < listen_metrics(renderer.render_stream_window(obs)[0])[3][0] < -40
 
 
 def test_inference_sweeps_return_calibrated_values():
@@ -216,8 +216,8 @@ def test_dem_coarsening_preserves_grain_tuning(renderer):
     assert obs.grain_rate_scale == 8
     # Fixed measured packet flux and measured continuous work.
     obs = replace(obs, grain_rate_hz_48k=500*np.ones(obs.n_samples), power_w_48k=np.full(obs.n_samples,.008))
-    single, first = renderer.render_mono_48k(replace(obs, grain_rate_scale=1))
-    coarse, second = renderer.render_mono_48k(obs)
+    single, first = renderer.render_stream_window(replace(obs, grain_rate_scale=1))
+    coarse, second = renderer.render_stream_window(obs)
     assert second["grain_modes_hz"] == first["grain_modes_hz"]
     assert second["grain_contact_s"] == first["grain_contact_s"]
     assert not np.array_equal(single, coarse)
@@ -233,7 +233,7 @@ def test_fluid_submode_drives_native_controls(renderer, monkeypatch):
     obs = fixture("fluid_basin_stir", fluid_submode="fill", bubble_rate_48k=250.*active(),
                   power_w_48k=.1*active(), flow_mod_48k=1.*active(), fill_fraction_48k=np.linspace(0,.85,2*SR))
     for sub, visc in [("fill",1.), ("pour",20.), ("slosh",1.)]:
-        renderer.render_mono_48k(replace(obs, fluid_submode=sub, viscosity_cst=visc))
+        renderer.render_stream_window(replace(obs, fluid_submode=sub, viscosity_cst=visc))
     water, thick, slosh = calls
     assert water["min_r"] < thick["min_r"] and water["rise_f"] > thick["rise_f"]
     assert water["cup_q"] == 5.4
@@ -248,7 +248,7 @@ def test_woven_sheet_stays_in_band(renderer, submode):
     renderer.lib._dry_fir_cache = {}
     renderer._shelf_2k_sos = butter(2, 2000., btype="high", fs=SR, output="sos")
     obs = fixture("soft_deform_fracture", soft_submode=submode, power_w_48k=.01*active())
-    y, _ = renderer.render_mono_48k(obs)
+    y, _ = renderer.render_stream_window(obs)
     assert 1000 < listen_metrics(y)[1] < 2300
 
 
@@ -273,7 +273,7 @@ def _water_plunge(renderer, monkeypatch, liquid):
         primary_material="ceramic", secondary_material="water_coffee",
         events=[DiscreteStrikeEvent(
             .3, .0003, .38, .0002, event_role="dry_chute_grain")])
-    return renderer.render_mono_48k(obs)
+    return renderer.render_stream_window(obs)
 
 
 def test_water_entry_preserves_dry_grains(renderer, monkeypatch):
@@ -326,7 +326,7 @@ def test_engine_dispatch_ignores_case_identifiers():
 def test_discrete_event_yields_confined_strike(renderer, kind, fields, role):
     ev = DiscreteStrikeEvent(.3, .00035, .35, .00012, event_role=role)
     obs = fixture(kind, events=[ev], **fields)
-    y, _ = renderer.render_mono_48k(obs)
+    y, _ = renderer.render_stream_window(obs)
     assert len(y) == obs.n_samples and not np.any(y[:round(.3*SR)])
     assert np.max(abs(y)) > .001 and not np.any(y[SR:])
 

@@ -123,7 +123,8 @@ def _stream(torch, stream):
 
 def _windows(plans, n_samples, listener):
     windows = []
-    for bank, drive, offset in plans:
+    for plan in plans:
+        bank, drive, offset = plan[:3]
         host = prepare_host_window(
             bank, drive, offset, n_samples, listener=listener)
         if host is None:

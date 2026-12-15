@@ -219,7 +219,7 @@ def test_full_elastic_box_renders_finite_nonzero_pressure():
         assembly_spec=spec,
         events=[DiscreteStrikeEvent(.005, .01, 1.0, .0003, contact=contact)],
     )
-    pcm, metadata = make_renderer().render_mono_48k(observation)
+    pcm, metadata = make_renderer().render_stream_window(observation)
     assert metadata["modes"] > 20
     assert np.all(np.isfinite(pcm))
     assert np.max(np.abs(pcm)) > 0.0

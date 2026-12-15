@@ -134,7 +134,7 @@ def test_native_listener_readout_is_used_only_for_an_active_listener():
 
 
 class _OrderedRenderer(PressureBudgetMixin):
-    def render_mono_48k(self, obs):
+    def render_stream_window(self, obs):
         context = active_listener.get()
         strength = np.zeros(obs.n_samples)
         strength[100] = 1.0
@@ -203,8 +203,8 @@ def test_legacy_mono_ignores_microphone_payload_and_is_unchanged():
               MicrophoneFrame(obs.duration_s, (spec.pose,)))
     spatial_obs = replace(obs, microphones=(spec,), microphone_frames=frames)
     renderer = make_renderer()
-    expected, expected_meta = renderer.render_mono_48k(obs)
-    actual, actual_meta = renderer.render_mono_48k(spatial_obs)
+    expected, expected_meta = renderer._render_window_mono(obs)
+    actual, actual_meta = renderer._render_window_mono(spatial_obs)
     np.testing.assert_array_equal(actual, expected)
     assert actual_meta == expected_meta
 

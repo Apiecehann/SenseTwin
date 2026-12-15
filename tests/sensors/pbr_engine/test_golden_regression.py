@@ -106,7 +106,7 @@ def test_debt_ledger_stays_empty():
 
 def test_the_guide_canary_uses_the_measured_contact_contract():
     """Telemetry without measured preloads renders as two coherent banks."""
-    pcm, meta = make_renderer().render_mono_48k(rail_observation())
+    pcm, meta = make_renderer().render_stream_window(rail_observation())
     assert meta["contact_plan"] == "two_bank"
     assert meta["two_bank_reason"] == "missing_measured_preloads"
     assert np.all(np.isfinite(pcm))
@@ -115,8 +115,8 @@ def test_the_guide_canary_uses_the_measured_contact_contract():
 
 def test_render_is_deterministic():
     obs = golden_observations()["box_center"]
-    first = make_renderer().render_mono_48k(obs)[0]
-    second = make_renderer().render_mono_48k(obs)[0]
+    first = make_renderer().render_stream_window(obs)[0]
+    second = make_renderer().render_stream_window(obs)[0]
     assert first.dtype == second.dtype == np.dtype("float32")
     np.testing.assert_array_equal(first, second)
 

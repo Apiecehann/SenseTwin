@@ -221,7 +221,7 @@ def test_render_responds_to_authored_contact_interface(
                           slip_speed_48k=2*power, travel_speed_48k=2*power)
         apply_scene_geometry(obs, bodies,
                              {"*/AudioSupport/*": {"mu": mu, "kd": kd}}, {})
-        return renderer.render_mono_48k(obs)[0]
+        return renderer.render_stream_window(obs)[0]
 
     first, repeat = run(.35, 320), run(.35, 320)
     changed = run(.56, 576)
@@ -258,7 +258,7 @@ def _release_obs(case):
 @pytest.mark.parametrize("case", _RELEASE_CASES, ids=_RELEASE_IDS)
 def test_release_onset_is_causal(renderer, case):
     obs = _release_obs(case)
-    signal, _ = renderer.render_mono_48k(obs)
+    signal, _ = renderer.render_stream_window(obs)
     event = obs.events[0]
     assert not signal[:round(event.time_s*SR)].any()
     assert np.isfinite(signal).all()
@@ -266,7 +266,7 @@ def test_release_onset_is_causal(renderer, case):
 
 @pytest.mark.parametrize("case", _RELEASE_CASES, ids=_RELEASE_IDS)
 def test_release_spectrum_is_broadband(renderer, case):
-    signal, _ = renderer.render_mono_48k(_release_obs(case))
+    signal, _ = renderer.render_stream_window(_release_obs(case))
     spectrum = abs(np.fft.rfft(signal))**2
     peak = spectrum.argmax()
     assert 0 < spectrum.sum()
@@ -276,8 +276,8 @@ def test_release_spectrum_is_broadband(renderer, case):
 @pytest.mark.parametrize("case", _RELEASE_CASES, ids=_RELEASE_IDS)
 def test_release_responds_to_support_geometry(renderer, case):
     obs = _release_obs(case)
-    signal, _ = renderer.render_mono_48k(obs)
-    changed, _ = renderer.render_mono_48k(
+    signal, _ = renderer.render_stream_window(obs)
+    changed, _ = renderer.render_stream_window(
         replace(obs, support_dims_m=(.18, .10, .006)))
     assert not np.array_equal(signal, changed)
 
@@ -357,7 +357,7 @@ def test_release_pitch_ignores_assembly_mass(renderer, tmp_path):
                             "protocol_json": proto}},
         {"canonical": tmp_path, "contacts": tmp_path}, 1.)
     obs.events = [DiscreteStrikeEvent(.12, .0282)]
-    y, meta = renderer.render_mono_48k(obs)
+    y, meta = renderer.render_stream_window(obs)
     assert not np.any(y[:int(.12*SR)])
     assert meta["modes_hz"][0] == pytest.approx(50.08, rel=.01)
     assert meta["modes_hz"][1]/meta["modes_hz"][0] == pytest.approx(
@@ -399,7 +399,7 @@ def test_seated_joint_radiates_sub_milliwatt_work(renderer,monkeypatch):
                       primary_material="lubricated_hinge_bearing",secondary_material="steel",
                       specimen_dims_m=(.433,.469,.412),support_dims_m=(.14,.14,.006),
                       slip_speed_48k=work/(.35*2*9.81),load_n_48k=np.where(work>0,2*9.81,0))
-    signal,_ = renderer.render_mono_48k(obs)
+    signal,_ = renderer.render_stream_window(obs)
     assert not signal[:SR//4].any()
     rms = np.sqrt(np.mean(signal[SR//4:3*SR//4]**2))
     assert -58 < 20*np.log10(rms) < -44
@@ -435,8 +435,8 @@ def _spatula_obs(tmp_path):
 
 def test_scrape_energy_tracks_sliding_load(renderer, tmp_path):
     obs = _spatula_obs(tmp_path)
-    blade, _ = renderer.render_mono_48k(obs)
-    quiet, _ = renderer.render_mono_48k(
+    blade, _ = renderer.render_stream_window(obs)
+    quiet, _ = renderer.render_stream_window(
         replace(obs, load_n_48k=obs.load_n_48k/4))
     assert np.linalg.norm(blade) == pytest.approx(
         2*np.linalg.norm(quiet), rel=.03)
@@ -445,8 +445,8 @@ def test_scrape_energy_tracks_sliding_load(renderer, tmp_path):
 
 def test_tooth_strike_energy_stays_at_onset(renderer, tmp_path):
     ridge = replace(_spatula_obs(tmp_path), slide_submode="ridged_scrape")
-    bed, _ = renderer.render_mono_48k(ridge)
-    click, _ = renderer.render_mono_48k(
+    bed, _ = renderer.render_stream_window(ridge)
+    click, _ = renderer.render_stream_window(
         replace(ridge, events=[DiscreteStrikeEvent(.5, .0003, .1, .0002)]))
     residual = click - bed
     assert not residual[:SR//2].any()
@@ -462,9 +462,9 @@ def test_grain_delivery_ceiling_holds_at_both_rates(renderer, monkeypatch):
         "sensetwin.sensors.audio.pbr_engine.render.granular.render_grains",
         lambda *_:(drive,np.zeros(SR),{}),
     )
-    quiet,_ = renderer.render_mono_48k(obs)
+    quiet,_ = renderer.render_stream_window(obs)
     np.testing.assert_array_equal(quiet,(.95*np.tanh(drive/.95)).astype(np.float32))
     drive[SR//3:SR//2] = 3.
-    hot,_ = renderer.render_mono_48k(obs)
+    hot,_ = renderer.render_stream_window(obs)
     assert .80 < max(np.max(np.abs(hot)),np.max(np.abs(resample_poly(hot,1,2)))) < .85
 

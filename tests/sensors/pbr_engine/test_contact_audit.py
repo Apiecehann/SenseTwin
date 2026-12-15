@@ -471,7 +471,7 @@ def test_slide_surface_transfer_happens_at_landing(renderer, monkeypatch):
         return original(obs, plan, speed, power, *args, **kwargs)
 
     monkeypatch.setattr(renderer, "_principled_slide", record)
-    renderer.render_mono_48k(obs)[0]
+    renderer.render_stream_window(obs)[0]
     (upper, launch), (lower, landed) = calls
     assert (upper, lower) == (material("mineral_stone").scrape_strip,
                               material("steel").scrape_strip)
@@ -482,12 +482,12 @@ def test_slide_surface_transfer_happens_at_landing(renderer, monkeypatch):
 
 def test_catchplate_landing_trace_is_prefix_exact(renderer):
     obs, hit = _landing_scene()
-    signal = renderer.render_mono_48k(obs)[0]
+    signal = renderer.render_stream_window(obs)[0]
     split = math.ceil(hit.time_s*SR)
     prefix = replace(obs, events=[], duration_s=hit.time_s, n_samples=split,
                      slip_speed_48k=obs.slip_speed_48k[:split],
                      power_w_48k=obs.power_w_48k[:split])
-    np.testing.assert_array_equal(renderer.render_mono_48k(prefix)[0],
+    np.testing.assert_array_equal(renderer.render_stream_window(prefix)[0],
                                   signal[:split])
 
 
@@ -608,11 +608,11 @@ def test_guided_dashpot_prefix_is_exact_before_landing(renderer):
                   slide_surface_material="hardwood", slide_dims_m=(.28, .19, .008),
                   scene_bodies={"specimen": {}, "support": {}}, contact_kd=1000.,
                   slip_speed_48k=np.full(n, .2), power_w_48k=np.full(n, .01))
-    full = renderer.render_mono_48k(obs)[0]
+    full = renderer.render_stream_window(obs)[0]
     cut = math.ceil(hit.time_s*SR)
     prefix = replace(obs, events=[], n_samples=cut, duration_s=cut/SR,
                      slip_speed_48k=obs.slip_speed_48k[:cut], power_w_48k=obs.power_w_48k[:cut])
-    upper = renderer.render_mono_48k(prefix)[0]
+    upper = renderer.render_stream_window(prefix)[0]
     assert np.any(upper)
     np.testing.assert_array_equal(upper, full[:cut])
 
@@ -696,7 +696,7 @@ def test_pure_rolling_drives_the_backed_pad_shear(renderer):
                   support_boundary_b=b.support_boundary, secondary_material=rubber.name,
                   slide_surface_material=rubber.name, travel_speed_48k=np.full(4800, .2),
                   load_n_48k=np.ones(4800), slip_speed_48k=np.zeros(4800), duration_s=.1, n_samples=4800)
-    signal, _ = renderer.render_mono_48k(obs)
+    signal, _ = renderer.render_stream_window(obs)
     assert 0 < np.max(abs(signal)) < 1.
 
 
@@ -854,8 +854,8 @@ def test_lateral_rail_adds_an_independent_slide_path(renderer, monkeypatch):
 
     monkeypatch.setattr(render_finalize, "compile_two_body_slide_plan",
                         observe)
-    both = renderer.render_mono_48k(obs)[0]
-    floor = renderer.render_mono_48k(
+    both = renderer.render_stream_window(obs)[0]
+    floor = renderer.render_stream_window(
         replace(obs, rail_load_n_48k=np.empty(0)))[0]
     assert (("wood_medium", [.05, .8, 1.2]) in pairs
             and ("steel", [.012, .018, .38]) in pairs)
@@ -874,7 +874,7 @@ def test_rail_and_floor_share_the_metered_budget(renderer, monkeypatch):
 
     monkeypatch.setattr(renderer, "_principled_slide", capture)
     meter = np.full(n, .006)
-    metered = renderer.render_mono_48k(replace(obs, power_w_48k=meter))[0]
+    metered = renderer.render_stream_window(replace(obs, power_w_48k=meter))[0]
     assert len(allocations) == 2
     np.testing.assert_array_equal(allocations[0][0], obs.load_n_48k)
     assert np.any(allocations[1][1][n//2:] > 0)
@@ -1113,7 +1113,7 @@ _SLIDE_IDS = [
 @pytest.mark.parametrize("case", _SLIDE_CASES, ids=_SLIDE_IDS)
 def test_spatial_slide_trace_spends_only_its_credit(renderer, case):
     obs = case()
-    y = renderer.render_mono_48k(obs)[0]
+    y = renderer.render_stream_window(obs)[0]
     assert 0 < np.max(abs(y)) < .90 and np.mean(y == 0) < .01
     energy = 4*math.pi*np.sum((y/GLOBAL_MIC_GAIN)**2)/(SR*AIR_IMPEDANCE)
     assert energy < (obs.contact_mu
@@ -1123,12 +1123,12 @@ def test_spatial_slide_trace_spends_only_its_credit(renderer, case):
 @pytest.mark.parametrize("case", _SLIDE_CASES, ids=_SLIDE_IDS)
 def test_spatial_slide_trace_is_prefix_exact(renderer, case):
     obs = case()
-    y = renderer.render_mono_48k(obs)[0]
+    y = renderer.render_stream_window(obs)[0]
     j = 5739
     prefix = replace(obs, duration_s=j/SR, n_samples=j,
                      load_n_48k=obs.load_n_48k[:j],
                      slip_speed_48k=obs.slip_speed_48k[:j])
-    np.testing.assert_array_equal(y[:j], renderer.render_mono_48k(prefix)[0])
+    np.testing.assert_array_equal(y[:j], renderer.render_stream_window(prefix)[0])
 
 
 @pytest.mark.parametrize("case", _SLIDE_CASES, ids=_SLIDE_IDS)
@@ -1152,7 +1152,7 @@ def test_distinct_stock_pairs_give_distinct_spectra(renderer):
     from scipy.signal import welch
     spectra = []
     for case in _SLIDE_CASES:
-        y = renderer.render_mono_48k(case())[0]
+        y = renderer.render_stream_window(case())[0]
         sp = welch(y, SR, nperseg=2048)[1]
         spectra.append(sp/np.linalg.norm(sp))
     cosines = (np.asarray(spectra) @ np.asarray(spectra).T)[
@@ -1304,7 +1304,7 @@ def test_truncated_packets_render_the_same_prefix(tmp_path, renderer, attach):
         row = attach(row, side, t, load, count)
         obs = extract_scene_observation(
             row, dict(canonical=tmp_path, contacts=tmp_path), count*.025)
-        return renderer.render_mono_48k(obs)[0]
+        return renderer.render_stream_window(obs)[0]
 
     full = render(len(t))
     assert np.any(full)
@@ -1327,9 +1327,9 @@ def test_active_rail_makes_the_zero_load_prefix_audible(renderer):
         rail_load_n_48k=np.ones(n), scene_bodies={"guide_left":{"prim":"rail","dims_m":(.012,.38,.018)}})
     short = replace(obs, duration_s=.05, n_samples=n//2, slip_speed_48k=obs.slip_speed_48k[:n//2],
                     load_n_48k=obs.load_n_48k[:n//2], rail_load_n_48k=obs.rail_load_n_48k[:n//2])
-    a = renderer.render_mono_48k(short)[0]
+    a = renderer.render_stream_window(short)[0]
     assert np.any(a)
-    np.testing.assert_array_equal(a, renderer.render_mono_48k(obs)[0][:len(a)])
+    np.testing.assert_array_equal(a, renderer.render_stream_window(obs)[0][:len(a)])
 
 
 def _screw_capture(tmp_path, renderer, monkeypatch):
@@ -1347,7 +1347,7 @@ def _screw_capture(tmp_path, renderer, monkeypatch):
         np.savez(side, times=t, signed_velocity=velocity,
                  metadata=json.dumps(dict(unit=unit, radius_m=.013)))
         obs = extract_scene_observation(row, roots, .2)
-        return obs, renderer.render_mono_48k(obs)[0]
+        return obs, renderer.render_stream_window(obs)[0]
 
     return capture, np.r_[0., np.ones(10), -np.ones(9)]
 
@@ -1505,14 +1505,14 @@ def test_meter_funds_simultaneous_events_first():
 
 def test_descriptive_stock_leaves_rigid_impact_unchanged(renderer):
     obs = observation("wood")
-    expected = renderer.render_mono_48k(obs)[0]
+    expected = renderer.render_stream_window(obs)[0]
     assert np.any(expected)
-    np.testing.assert_array_equal(expected, renderer.render_mono_48k(
+    np.testing.assert_array_equal(expected, renderer.render_stream_window(
         replace(obs, source_body_material="brushed_stainless_steel"))[0])
 
 
 def test_geometry_free_tape_matches_canary(renderer):
-    pcm = renderer.render_mono_48k(tape_observation())[0]
+    pcm = renderer.render_stream_window(tape_observation())[0]
     assert_canary("tape", pcm)
 
 
@@ -1566,8 +1566,8 @@ def test_penalty_packets_sustain_the_sliding_face(tmp_path, renderer, face):
     np.testing.assert_array_equal(prefix.power_w_48k,
                                   full.power_w_48k[:prefix.n_samples])
     np.testing.assert_array_equal(
-        renderer.render_mono_48k(prefix)[0],
-        renderer.render_mono_48k(full)[0][:prefix.n_samples])
+        renderer.render_stream_window(prefix)[0],
+        renderer.render_stream_window(full)[0][:prefix.n_samples])
 
 
 def test_spinning_face_selects_the_spin_submode(tmp_path):
@@ -1634,7 +1634,7 @@ def test_loaded_cutting_face_radiates_broadband_shear(renderer, case):
         smooth_patch=True, contact_kd=obs.contact_kd,
         edge_contact=spec["edge_contact"])
     assert (1-plan.click_share)*(1-plan.structural_share) > .4
-    y = renderer.render_mono_48k(obs)[0]
+    y = renderer.render_stream_window(obs)[0]
     hz, spectrum = welch(y[SR//4:], SR, nperseg=2048)
     band = spectrum[(hz >= 200) & (hz <= 8000)]
     assert 10*np.log10(spectrum.max()/np.median(band)) < 25.
@@ -1696,7 +1696,7 @@ def test_sustained_rolling_excites_finite_wood_receiver(tmp_path, renderer,
                    evidence_files=dict(config_json=config))
         obs = extract_scene_observation(
             row, dict(contacts=tmp_path, canonical=tmp_path), count/30)
-        return renderer.render_mono_48k(obs)[0]
+        return renderer.render_stream_window(obs)[0]
 
     y = capture(len(t))
     np.testing.assert_array_equal(capture(39), y[:39*SR//30])
@@ -1725,7 +1725,7 @@ def test_thread_prescribed_slip_cannot_self_excite(tmp_path, renderer):
         obs = extract_scene_observation(row, roots, count/30)
         assert obs.load_n_48k.max() == pytest.approx(.008/(.013*obs.contact_mu))
         # The first speed sample cannot create an inferred clamp spike.
-        y = renderer.render_mono_48k(obs)[0].astype(float)
+        y = renderer.render_stream_window(obs)[0].astype(float)
         credit = (np.repeat(power, SR//30)*GLOBAL_MIC_GAIN**2
                   * AIR_IMPEDANCE*SR/(4*math.pi))
         assert np.max(np.cumsum(y*y-credit)) <= 1.e-7
@@ -1779,7 +1779,7 @@ def _keyway_capture(tmp_path, renderer):
                  metadata=json.dumps(dict(unit="m/s", fps=30., first_row=0,
                                           frames=len(t))))
         obs = extract_scene_observation(row, roots, count/30)
-        return obs, renderer.render_mono_48k(obs)[0]
+        return obs, renderer.render_stream_window(obs)[0]
 
     return capture
 
@@ -1830,7 +1830,7 @@ def test_captive_contact_decays_within_50_ms(renderer, monkeypatch, joint,
                   slip_speed_48k=slip, load_n_48k=np.full_like(slip, 2.),
                   power_w_48k=2.*obs.contact_mu*slip,
                   events=[DiscreteStrikeEvent(strike/SR, .00003)])
-    y, _ = renderer.render_mono_48k(obs)
+    y, _ = renderer.render_stream_window(obs)
     # Check both drive shutoff and an isolated subsequent impact at the mic.
     # The peak envelope must have fallen at least 60 dB after 50 ms.
     for excitation, tail in ((y[:stop], y[stop:strike]), (y[strike:], y[strike:])):
@@ -1878,10 +1878,10 @@ def test_strip_boundary_seating_preserves_the_zip(renderer):
     obs = replace(observation("wood", []), mechanism_kind="joint_lugre_and_seal", joint_submode="tape_measure",
                   primary_material="steel", secondary_material="rigid_chute", duration_s=n/SR, n_samples=n,
                   power_w_48k=np.where(np.arange(n)<n//3, .06, 0.))
-    zip_only = renderer.render_mono_48k(obs)[0]
+    zip_only = renderer.render_stream_window(obs)[0]
     reference = replace(obs, mechanism_kind="planar_guided_slide", slide_submode="strip", joint_submode="hinge")
-    np.testing.assert_array_equal(zip_only, renderer.render_mono_48k(reference)[0])
-    wet = renderer.render_mono_48k(replace(obs, events=[stop]))[0]
+    np.testing.assert_array_equal(zip_only, renderer.render_stream_window(reference)[0])
+    wet = renderer.render_stream_window(replace(obs, events=[stop]))[0]
     at = round(SR*stop.time_s)
     np.testing.assert_array_equal(wet[:at], zip_only[:at])
     impact = wet[at:]-zip_only[at:]
@@ -1909,7 +1909,7 @@ def _pawl_banks(tmp_path, renderer, monkeypatch):
             {"travel_speed": np.zeros(n), "max_tooth_force": np.zeros(n)},
             {"spring": (300., c), "travel": (0., .5)}, np.zeros(n), event)
         observations.append(obs)
-        renderer.render_mono_48k(obs)
+        renderer.render_stream_window(obs)
     return observations, banks
 
 
@@ -1990,7 +1990,7 @@ def _seated_release(mode):
                          ids=["spring-latch", "plug"])
 def test_seated_release_is_a_passive_finite_click(renderer, mode):
     obs, event = _seated_release(mode)
-    y = renderer.render_mono_48k(obs)[0]
+    y = renderer.render_stream_window(obs)[0]
     at = round(event.time_s*SR)
     assert not y[:at].any() and np.count_nonzero(y) > 100
     assert 0.01 < max(abs(y)) < .65 and max(abs(np.diff(y))) < .5
@@ -2003,11 +2003,11 @@ def test_seated_release_is_a_passive_finite_click(renderer, mode):
                          ids=["spring-latch", "plug"])
 def test_seated_release_trace_is_prefix_exact(renderer, mode):
     obs, event = _seated_release(mode)
-    y = renderer.render_mono_48k(obs)[0]
+    y = renderer.render_stream_window(obs)[0]
     cut = round(event.time_s*SR)+7
     short = replace(obs, n_samples=cut, duration_s=cut/SR,
                     power_w_48k=np.zeros(cut))
-    np.testing.assert_array_equal(renderer.render_mono_48k(short)[0], y[:cut])
+    np.testing.assert_array_equal(renderer.render_stream_window(short)[0], y[:cut])
 
 
 def _cork_observation(tmp_path):
@@ -2044,7 +2044,7 @@ def test_compact_glass_rings_above_60_hz(tmp_path, renderer, monkeypatch):
     # exercised separately by the full delivery replay.
     monkeypatch.setattr(renderer, "_call_lugre_c",
                         lambda **args: np.zeros(obs.n_samples))
-    rub = renderer.render_mono_48k(replace(obs, events=[]))[0]
+    rub = renderer.render_stream_window(replace(obs, events=[]))[0]
     power = abs(np.fft.rfft(rub))**2
     assert power.sum() > 0
     assert power[np.fft.rfftfreq(len(rub), 1/SR) < 60].sum() < .1*power.sum()

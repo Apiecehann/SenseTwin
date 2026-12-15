@@ -124,9 +124,10 @@ typedef struct PbrForcedAudioJob {
     int32_t listener_stride;
     const double *forcing_tracks;
     double *out_audio;
+    double *final_q;
+    double *final_v;
     int32_t n_samples;
 } PbrForcedAudioJob;
-
 typedef struct PbrModalEnergyJob {
     const double *modes;
     int32_t n_modes;
@@ -140,7 +141,6 @@ typedef struct PbrModalEnergyJob {
     double *out_balance_residual;
     int32_t n_samples;
 } PbrModalEnergyJob;
-
 typedef struct PbrForcedEnergyJob {
     const double *modes;
     int32_t n_modes;
@@ -169,7 +169,6 @@ typedef struct PbrForcedSummaryJob {
     double *out_summary;
     int32_t n_samples;
 } PbrForcedSummaryJob;
-
 typedef struct PbrForcedCheckpointsJob {
     const double *modes;
     int32_t n_modes;
@@ -203,7 +202,6 @@ typedef struct PbrForcedSparseSummaryJob {
     int32_t n_drive_samples;
     int32_t tail_samples;
 } PbrForcedSparseSummaryJob;
-
 typedef struct PbrFluidJob {
     const double *power_w;
     const double *aux_power_w;
@@ -229,7 +227,6 @@ typedef struct PbrFluidJob {
     double *out_audio;
     int32_t n_samples;
 } PbrFluidJob;
-
 typedef struct PbrLugreJob {
     const double *frequency_hz;
     const double *rt60_s;
@@ -250,7 +247,6 @@ typedef struct PbrLugreJob {
     double *out_audio;
     int32_t n_samples;
 } PbrLugreJob;
-
 typedef union PbrJobData {
     PbrPreparePulsesJob prepare_pulses;
     PbrImpactJob impact;
@@ -275,7 +271,11 @@ typedef struct PbrJob {
 
 typedef struct PbrBatchOptions {
     int32_t parallelism;
+    int32_t abi_version;
 } PbrBatchOptions;
+
+// Version 2 requires forced-audio final state; other versions reject early.
+#define PBR_JOB_ABI_VERSION 2
 
 // Status: 0 success; -1 invalid/unsupported/alias/scratch rejection;
 // -2 invalid native content/state or non-finite result; -3 contact pulse

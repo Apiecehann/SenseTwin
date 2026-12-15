@@ -17,10 +17,10 @@ SR = 48000
 CANDIDATES = (
     Path(os.environ["PBR_NATIVE_LIB"]) if os.environ.get("PBR_NATIVE_LIB")
     else None,
+    ROOT / "build/native/Release/pbr_principled.dll",
     ROOT / "build/native-tbb-d3/Release/pbr_principled.dll",
     ROOT / "build/native-serial-d3/Release/pbr_principled.dll",
     ROOT / "build/native-sdt-stub-d3/Release/pbr_principled.dll",
-    ROOT / "build/native/Release/pbr_principled.dll",
     ROOT / "build/native/pbr_principled.dll",
     ROOT / "build/native-sdt-gate/Release/pbr_sdt.dll",
     ROOT / "build/native-sdt-gate/pbr_sdt.dll",

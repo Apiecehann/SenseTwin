@@ -84,7 +84,7 @@ def _observation(spec: AssemblySpec) -> CausalSceneObservation:
 
 
 def _render(spec: AssemblySpec) -> np.ndarray:
-    pcm, _ = make_renderer().render_mono_48k(_observation(spec))
+    pcm, _ = make_renderer().render_stream_window(_observation(spec))
     return pcm.astype(float)
 
 

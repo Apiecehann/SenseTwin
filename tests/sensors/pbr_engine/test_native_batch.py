@@ -25,6 +25,7 @@ CANDIDATES = (
     (Path(os.environ["PBR_NATIVE_LIB"]),)
     if os.environ.get("PBR_NATIVE_LIB") else ()
 ) + (
+    ROOT / "build/native/Release/pbr_principled.dll",
     ROOT / "build/native-tbb-d7/Release/pbr_principled.dll",
     ROOT / "build/native-serial-d7/Release/pbr_principled.dll",
     ROOT / "build/native-sdt-stub-d7/Release/pbr_principled.dll",
@@ -43,6 +44,7 @@ def _batch(result=0, statuses=()):
     def run(jobs, count, options, output):
         assert isinstance(options._obj, abi.PbrBatchOptions)
         assert options._obj.parallelism == 8
+        assert options._obj.abi_version == abi.PBR_JOB_ABI_VERSION
         assert len(jobs) == count
         for index, status in enumerate(statuses):
             output[index] = status
@@ -207,7 +209,7 @@ def test_owner_lifetime_and_no_batch_pointer_retention():
     del values
     np.testing.assert_array_equal(batch.run([job]), [0])
     assert seen == [1.0]
-    assert set(vars(batch)) == {"sdt_so", "_run_jobs", "parallelism"}
+    assert set(vars(batch)) == {"sdt_so", "_run_jobs", "parallelism", "_lock"}
     del pointer, job
     assert reference() is None
 

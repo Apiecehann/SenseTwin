@@ -51,7 +51,7 @@ class _ImpulseRenderer(PressureBudgetMixin):
         self.seen = []
         self.reference_pcm = None
 
-    def render_mono_48k(self, obs):
+    def render_stream_window(self, obs):
         context = active_listener.get()
         self.seen.append(context.spec.id if context else "reference")
         source = np.zeros(obs.n_samples)
@@ -120,7 +120,7 @@ def test_each_channel_has_an_independent_conservative_pressure_budget():
 
 
 class _LocalAnchorRenderer(PressureBudgetMixin):
-    def render_mono_48k(self, obs):
+    def render_stream_window(self, obs):
         context = active_listener.get()
         if context is not None:
             register_source_position(context.positions[0])
@@ -139,7 +139,7 @@ def test_source_anchor_budget_registry_is_reset_between_channels():
 
 
 class _LegacyRenderer(PressureBudgetMixin):
-    def render_mono_48k(self, obs):
+    def render_stream_window(self, obs):
         pcm = np.linspace(-0.25, 0.5, obs.n_samples, dtype=np.float32)
         return pcm, {"active": True, "mechanism": "legacy"}
 
@@ -151,7 +151,7 @@ def test_no_microphones_preserves_legacy_mono_bitwise_and_metadata():
     obs = SimpleNamespace(n_samples=48, duration_s=0.001, microphones=(),
                           microphone_frames=())
     renderer = _LegacyRenderer()
-    expected, expected_meta = renderer.render_mono_48k(obs)
+    expected, expected_meta = renderer.render_stream_window(obs)
     actual, actual_meta = render_spatial_48k(renderer, obs)
     np.testing.assert_array_equal(actual.view(np.uint32),
                                   expected[None, :].view(np.uint32))
@@ -166,7 +166,7 @@ def test_no_microphones_ignore_nonidentity_frame_bitwise():
     obs = SimpleNamespace(n_samples=48, duration_s=0.001, microphones=(),
                           microphone_frames=(), acoustic_frame=frame)
     renderer = _LegacyRenderer()
-    expected, expected_meta = renderer.render_mono_48k(obs)
+    expected, expected_meta = renderer.render_stream_window(obs)
     actual, actual_meta = render_spatial_48k(renderer, obs)
     np.testing.assert_array_equal(actual.view(np.uint32),
                                   expected[None, :].view(np.uint32))
@@ -178,9 +178,9 @@ def test_invalid_registered_anchor_shapes_are_rejected():
     obs = _observation((1.0, 2.0), count=48)
 
     class _InvalidRenderer(_ImpulseRenderer):
-        def render_mono_48k(self, obs):
+        def render_stream_window(self, obs):
             register_source_position((0.0, 0.0))
-            return super().render_mono_48k(obs)
+            return super().render_stream_window(obs)
 
     with pytest.raises(ValueError, match="source position"):
         render_spatial_48k(_InvalidRenderer(0.01), obs)

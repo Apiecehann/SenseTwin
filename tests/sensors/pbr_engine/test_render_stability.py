@@ -49,7 +49,7 @@ def test_high_stiffness_guided_slide_stays_stable(renderer):
         scene_bodies={"specimen": {"dims_m": (0.04, 0.04, 0.02)}, "support": {"dims_m": (0.08, 0.064, 0.003)}},
         load_n_48k=np.ones(n), slip_speed_48k=np.full(n, 0.1),
     )
-    y, _ = renderer.render_mono_48k(obs)
+    y, _ = renderer.render_stream_window(obs)
     assert np.all(np.isfinite(y))
     assert float(np.max(np.abs(y))) > 0.0
 
@@ -85,7 +85,7 @@ def _slip_with_power_channel():
 def test_pure_slip_rolling_contact_is_not_silenced(renderer, case):
     # Slip alone must radiate when the sphere has no center travel.
     obs, peak_floor = case()
-    y, _ = renderer.render_mono_48k(obs)
+    y, _ = renderer.render_stream_window(obs)
     assert np.all(np.isfinite(y)) and float(np.max(np.abs(y))) > peak_floor
 
 
@@ -108,8 +108,8 @@ def test_late_strike_preserves_earlier_samples(renderer):
                   contact=ContactRecord.measured(0.070, (), (hold,)))
     o_free = replace(obs_base, primary_material="aluminum", secondary_material="hardwood", events=[ev0])
     o_both = replace(o_free, events=[ev0, ev1])
-    y_free, _ = renderer.render_mono_48k(o_free)
-    y_both, _ = renderer.render_mono_48k(o_both)
+    y_free, _ = renderer.render_stream_window(o_free)
+    y_both, _ = renderer.render_stream_window(o_both)
     cut = int(0.069 * SR)
     np.testing.assert_allclose(y_free[:cut], y_both[:cut], atol=1.0e-6, rtol=1.0e-5)
 
@@ -154,7 +154,7 @@ def test_wood_drawer_keeps_float32_headroom(renderer):
         specimen_dims_m=(0.3, 0.25, 0.1), mass_kg=1.0, contact_mu=0.35,
         load_n_48k=np.full(n_d, 100.0), slip_speed_48k=np.full(n_d, 0.12),
     )
-    y_dr, _ = renderer.render_mono_48k(obs_dr)
+    y_dr, _ = renderer.render_stream_window(obs_dr)
     # Full scale is 1.0; the drawer keeps its peak below 0.96 in float32.
     assert y_dr.dtype == np.float32 and float(np.max(np.abs(y_dr))) < 0.96
 
@@ -188,7 +188,7 @@ def test_lugre_handles_degenerate_input(renderer):
         beam_dims_m=(0.01, 0.008, 0.007), mass_kg=0.004,
         events=[DiscreteStrikeEvent(0.01, 0.01)],
     )
-    y_cant, meta_c = renderer.render_mono_48k(obs_cant)
+    y_cant, meta_c = renderer.render_stream_window(obs_cant)
     assert meta_c["modes_hz"] == []
     assert float(np.max(np.abs(y_cant))) > 1.0e-4
 
@@ -218,8 +218,8 @@ def test_cardboard_tear_differs_from_paper(renderer):
         primary_material="paper", power_w_48k=np.full(n, 0.008),
     )
     obs_crd = replace(obs_pap, primary_material="cardboard")
-    y_pap, _ = renderer.render_mono_48k(obs_pap)
-    y_crd, _ = renderer.render_mono_48k(obs_crd)
+    y_pap, _ = renderer.render_stream_window(obs_pap)
+    y_crd, _ = renderer.render_stream_window(obs_crd)
     assert not np.allclose(y_pap, y_crd)
 
 
@@ -231,7 +231,7 @@ def test_low_power_open_cell_foam_is_not_silenced(renderer):
         primary_material="open_cell_foam", secondary_material="hardwood",
         power_w_48k=np.full(n, 0.02), slip_speed_48k=np.zeros(n),
     )
-    y_foam, _ = renderer.render_mono_48k(obs_foam)
+    y_foam, _ = renderer.render_stream_window(obs_foam)
     assert float(np.max(np.abs(y_foam))) > 1.0e-3
 
 
@@ -243,8 +243,8 @@ def test_coincident_strike_split_preserves_energy(renderer):
         events=[DiscreteStrikeEvent(0.02, 1.0e-5)],
     )
     o2 = replace(o1, events=[DiscreteStrikeEvent(0.02, 5.0e-6), DiscreteStrikeEvent(0.02, 5.0e-6)])
-    y1, _ = renderer.render_mono_48k(o1)
-    y2, _ = renderer.render_mono_48k(o2)
+    y1, _ = renderer.render_stream_window(o1)
+    y2, _ = renderer.render_stream_window(o2)
     np.testing.assert_allclose(y1, y2, rtol=1.0e-5, atol=1.0e-7)
 
 
@@ -277,7 +277,7 @@ def test_droplets_are_sorted_before_native_call(renderer):
         primary_material="water", secondary_material="ceramic",
         droplet_events=[(0.075, 0.003, 0.2), (0.010, 0.002, 0.1)],
     )
-    y_fl, _ = fluid_renderer.render_mono_48k(obs_fl)
+    y_fl, _ = fluid_renderer.render_stream_window(obs_fl)
     assert captured["times"] == pytest.approx([0.010, 0.075])
     assert captured["radii"] == pytest.approx([0.002, 0.003])
     assert captured["amps"] == pytest.approx([0.1, 0.2])
@@ -313,7 +313,7 @@ def test_native_fluid_starts_sorted_train_early(renderer):
     if library is None:
         pytest.skip("native SDT fluid library not available")
     real_r = PBRPhysicalRenderer(renderer.lib, library)
-    y_real, _ = real_r.render_mono_48k(obs_fl)
+    y_real, _ = real_r.render_stream_window(obs_fl)
     nz_real = int(np.flatnonzero(np.abs(y_real) > 1.0e-6)[0])
     # 600 samples is 12.5 ms; the sorted train starts with the 10 ms drop.
     assert nz_real < 600
@@ -326,7 +326,7 @@ def test_viscous_lift_mixes_discrete_water_slaps(renderer):
         primary_material="water", secondary_material="ceramic",
         events=[DiscreteStrikeEvent(0.02, 0.005, event_role="water_slap")],
     )
-    y_vl, _ = renderer.render_mono_48k(obs_vl)
+    y_vl, _ = renderer.render_stream_window(obs_vl)
     assert float(np.max(np.abs(y_vl))) > 1.0e-4
 
 
@@ -393,8 +393,8 @@ def test_late_grain_impact_preserves_earlier_samples(renderer):
         events=[DiscreteStrikeEvent(0.005, 0.001, 0.4, event_role="grain")],
     )
     o_g2 = replace(o_g1, events=o_g1.events + [DiscreteStrikeEvent(0.15, 2.0, 2.0, event_role="grain")])
-    yg1, _ = renderer.render_mono_48k(o_g1)
-    yg2, _ = renderer.render_mono_48k(o_g2)
+    yg1, _ = renderer.render_stream_window(o_g1)
+    yg2, _ = renderer.render_stream_window(o_g2)
     np.testing.assert_array_equal(yg1[:5000], yg2[:5000])
 
 
@@ -468,8 +468,8 @@ def _seam_observation(mu_pair):
 
 def test_seam_panels_use_their_own_friction(renderer):
     n = 4800
-    y_35_0, _ = renderer.render_mono_48k(_seam_observation((0.35, 0.0)))
-    y_0_35, _ = renderer.render_mono_48k(_seam_observation((0.0, 0.35)))
+    y_35_0, _ = renderer.render_stream_window(_seam_observation((0.35, 0.0)))
+    y_0_35, _ = renderer.render_stream_window(_seam_observation((0.0, 0.35)))
     # 25 ms after the seam the first panel's resonant tail has decayed: a frictionless second panel stays silent.
     assert float(np.sqrt(np.mean(y_35_0[n // 2 + 1200 :] ** 2))) < 1.0e-6
     assert float(np.sqrt(np.mean(y_0_35[n // 2 + 1200 :] ** 2))) > 1.0e-3
@@ -482,7 +482,7 @@ def test_hot_glass_grain_packet_stays_below_clip(renderer):
         support_dims_m=(0.12, 0.108, 0.001),
         events=[DiscreteStrikeEvent(0.02, 0.2, 2.0, event_role="grain")],
     )
-    y_hot, _ = renderer.render_mono_48k(obs_hot)
+    y_hot, _ = renderer.render_stream_window(obs_hot)
     assert max(float(np.max(np.abs(y_hot))), float(np.max(np.abs(resample_poly(y_hot, 1, 2))))) < 0.85
 
 

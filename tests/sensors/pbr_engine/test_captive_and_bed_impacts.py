@@ -18,7 +18,7 @@ from sensetwin.sensors.audio.pbr_engine.render.renderer import (
 
 def checked_render(obs):
     renderer = object.__new__(PBRPhysicalRenderer)
-    pcm, meta = renderer.render_mono_48k(obs)
+    pcm, meta = renderer.render_stream_window(obs)
     budget = np.zeros(obs.n_samples)
     for e in obs.events:
         budget[round(SR*e.time_s)] += e.energy_j
@@ -29,7 +29,7 @@ def checked_render(obs):
     cut = round(SR*obs.events[0].time_s)+70
     short = replace(obs, n_samples=cut, duration_s=cut/SR,
                     events=[e for e in obs.events if e.time_s < cut/SR])
-    np.testing.assert_array_equal(renderer.render_mono_48k(short)[0], pcm[:cut])
+    np.testing.assert_array_equal(renderer.render_stream_window(short)[0], pcm[:cut])
     return pcm, meta
 
 

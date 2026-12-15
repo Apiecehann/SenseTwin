@@ -79,7 +79,7 @@ class _ModalDirectRenderer(PressureBudgetMixin):
         self.observations = []
         self.reference = None
 
-    def render_mono_48k(self, obs):
+    def render_stream_window(self, obs):
         self.observations.append(obs)
         pulse = np.zeros(obs.n_samples)
         pulse[10] = 1.0e-3

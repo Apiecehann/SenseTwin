@@ -10,6 +10,7 @@ from types import MappingProxyType
 
 import numpy as np
 
+from ...core.cache import DEFAULT_CACHE_BYTES, ByteLRU
 from .elements import build_component as _registry_build_component
 from .model import ComponentModel
 from .spec import ElementSpec
@@ -91,9 +92,10 @@ class ComponentBuildCache:
     source. The cache is intentionally private to a preparation/render scope.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, max_entries: int = 256, *,
+                 max_bytes: int = DEFAULT_CACHE_BYTES) -> None:
         self._lock = Lock()
-        self._entries: dict[tuple[ElementSpec, frozenset[str]], Future] = {}
+        self._entries = ByteLRU(max_entries, max_bytes)
         self._hits = 0
         self._misses = 0
 
@@ -106,6 +108,11 @@ class ComponentBuildCache:
     def misses(self) -> int:
         with self._lock:
             return self._misses
+
+    @property
+    def byte_stats(self) -> dict[str, int]:
+        with self._lock:
+            return self._entries.byte_stats
 
     @property
     def stats(self) -> dict[str, int]:
@@ -128,11 +135,17 @@ class ComponentBuildCache:
             snapshot = _snapshot(build_component(*key), False)
         except BaseException as error:
             with self._lock:
-                self._entries.pop(key, None)
+                self._entries.discard(key)
             future.set_exception(error)
             raise
         future.set_result(snapshot)
+        with self._lock:
+            self._store(key, future)
         return _snapshot(snapshot, True)
+
+    def _store(self, key, future) -> None:
+        if key in self._entries:
+            self._entries.put(key, future)
 
     def _claim(self, key) -> tuple[Future, bool]:
         with self._lock:
@@ -141,7 +154,7 @@ class ComponentBuildCache:
                 self._hits += 1
                 return future, False
             future = Future()
-            self._entries[key] = future
+            self._entries.put(key, future)
             self._misses += 1
             return future, True
 

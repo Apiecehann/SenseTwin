@@ -115,8 +115,8 @@ def test_negative_drawer_stroke_matches_positive(renderer):
         specimen_dims_m=(0.3, 0.25, 0.1), mass_kg=1.0, contact_mu=0.35,
         load_n_48k=np.full(n, 20.0), slip_speed_48k=np.full(n, -0.12),
     )
-    y_pos, _ = renderer.render_mono_48k(obs_pos)
-    y_neg, _ = renderer.render_mono_48k(obs_neg)
+    y_pos, _ = renderer.render_stream_window(obs_pos)
+    y_neg, _ = renderer.render_stream_window(obs_neg)
     assert float(np.sqrt(np.mean(y_neg ** 2))) > 1.0e-4
     assert float(np.sqrt(np.mean(y_neg ** 2))) == pytest.approx(
         float(np.sqrt(np.mean(y_pos ** 2))), rel=0.05)

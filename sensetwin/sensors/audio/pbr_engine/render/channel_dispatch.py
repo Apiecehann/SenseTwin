@@ -120,7 +120,10 @@ def _close_channel(plan, source_plan):
 def _render_with_plan(renderer, obs, source_plan):
     if source_plan is not None:
         return source_plan.render()
-    return renderer.render_mono_48k(obs)
+    fn = getattr(renderer, "_render_window_mono", None)
+    if fn is None:
+        fn = renderer.render_stream_window
+    return fn(obs)
 
 
 def _assemble(obs, track, reference_meta, results):

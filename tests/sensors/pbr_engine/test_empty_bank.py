@@ -47,7 +47,7 @@ def _render(spec: AssemblySpec, port_id: str):
         events=[DiscreteStrikeEvent(
             0.005, 0.01, 1.0, 0.0003, contact=contact)],
     )
-    return make_renderer().render_mono_48k(observation)
+    return make_renderer().render_stream_window(observation)
 
 
 def test_a_plate_with_no_audible_mode_states_an_empty_bank():

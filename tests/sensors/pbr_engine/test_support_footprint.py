@@ -49,8 +49,8 @@ def _observation(spec):
 
 def test_a_rim_support_changes_the_rendered_pressure():
     renderer = make_renderer()
-    soft = renderer.render_mono_48k(_observation(_scene(1.0e3)))[0]
-    stiff = renderer.render_mono_48k(_observation(_scene(1.0e8)))[0]
+    soft = renderer.render_stream_window(_observation(_scene(1.0e3)))[0]
+    stiff = renderer.render_stream_window(_observation(_scene(1.0e8)))[0]
     assert np.all(np.isfinite(soft)) and np.all(np.isfinite(stiff))
     assert np.max(np.abs(soft)) > 0.0 and np.max(np.abs(stiff)) > 0.0
     assert not np.allclose(soft, stiff, rtol=1.0e-3, atol=1.0e-9)

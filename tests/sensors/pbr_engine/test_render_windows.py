@@ -257,9 +257,7 @@ def test_pose_windows_are_trusted_views_with_clamped_fallback(
                                 source.poses[0])
 
 
-def test_sample_axis_cache_is_bounded():
-    _sample_axis.cache_clear()
+def test_sample_axis_is_read_only_and_not_retained():
     for length in range(40):
-        _sample_axis(length)
-    assert _sample_axis.cache_info().currsize == 32
-    _sample_axis.cache_clear()
+        assert not _sample_axis(length).flags.writeable
+    assert not np.shares_memory(_sample_axis(1000), _sample_axis(1000))

@@ -103,7 +103,7 @@ def test_dry_drop_uses_shell_on_ceramic(tmp_path, renderer):
     dry = _egg_drop(tmp_path, wet=False)
     materials = (dry.primary_material, dry.secondary_material)
     assert materials == ("eggshell", "ceramic")
-    sound, _ = renderer.render_mono_48k(dry)
+    sound, _ = renderer.render_stream_window(dry)
     assert np.max(abs(sound)) > .02
 
 
@@ -158,7 +158,7 @@ def test_fluid_controls_order_by_liquid_viscosity(renderer, monkeypatch):
     spectra = []
     for name in ("milk_liquid", "clear_water", "brewed_coffee"):
         liquid = resolve_si_material(name)
-        y, _ = renderer.render_mono_48k(
+        y, _ = renderer.render_stream_window(
             replace(obs, primary_material=name,
                     viscosity_cst=liquid.viscosity_cst))
         spectra.append(spectrum(y))
@@ -177,7 +177,7 @@ def test_fluid_controls_stay_continuous_across_viscosity(
     calls = _capture_fluid_controls(renderer, monkeypatch)
     obs = _pour_obs()
     for nu in (7.999, 8.001):
-        renderer.render_mono_48k(replace(obs, viscosity_cst=nu))
+        renderer.render_stream_window(replace(obs, viscosity_cst=nu))
     for key in ("min_r", "max_r", "exp_r", "rise_f"):
         assert calls[-1][key] == pytest.approx(calls[-2][key], rel=.001)
 
@@ -238,7 +238,7 @@ def test_seated_object_mutes_residual_power(tmp_path, native_renderer):
     ee[12] = .002
     np.savez(row["driver"], times=t, event_energy_j=ee, power_w=np.full_like(t, .045))
     obs = extract_scene_observation(row, roots, 4.)
-    y = native_renderer.render_mono_48k(obs)[0]
+    y = native_renderer.render_stream_window(obs)[0]
     assert not y[:SR//2].any()
     assert np.std(y[2*SR:]) < .003*np.std(y[SR//2:SR])
     assert [e.event_role for e in obs.events] == ["water_slap", "submerged_floor"]
@@ -248,7 +248,7 @@ def test_native_fluid_bands_follow_delivered_work(
         tmp_path, native_renderer):
     row, roots = driver(tmp_path, "A silicone turner in water")
     obs = extract_scene_observation(row, roots, 2.)
-    slap = native_renderer.render_mono_48k(obs)[0][SR//4:SR//4+2400]
+    slap = native_renderer.render_stream_window(obs)[0][SR//4:SR//4+2400]
     f, psd = welch(slap, SR, nperseg=512)
     assert psd[(f>800)&(f<4500)].sum() > .35*psd.sum()
     t = np.arange(3*SR)/SR
@@ -257,7 +257,7 @@ def test_native_fluid_bands_follow_delivered_work(
     milk = CausalSceneObservation("fluid_basin_stir", 3., len(t), 8, primary_material="milk_liquid",
                                   viscosity_cst=2.6, fluid_submode="shake_pour", power_w_48k=power,
                                   aux_power_w_48k=shake, bubble_rate_48k=600*power)
-    y = native_renderer.render_mono_48k(milk)[0]
+    y = native_renderer.render_stream_window(milk)[0]
     for section, lo, hi in [(y[:SR], 450, 1350), (y[2*SR:], 550, 1650)]:
         f, psd = welch(section, SR, nperseg=1024)
         assert psd[(f>lo)&(f<hi)].sum() > .4*psd.sum()
@@ -270,10 +270,10 @@ def test_native_liquid_submodes_spend_delivered_work(native_renderer):
     obs = CausalSceneObservation("fluid_basin_stir", 1., SR, 51, primary_material="clear_water",
                                 viscosity_cst=1., fluid_submode="pour", power_w_48k=.11*gate,
                                 bubble_rate_48k=100*gate, flow_mod_48k=gate)
-    pour = render.render_mono_48k(obs)[0]
+    pour = render.render_stream_window(obs)[0]
     for sub, watts in [("slosh", .020), ("stir", .045), ("wall_stir", .15)]:
         gentle = replace(obs, fluid_submode=sub, power_w_48k=watts*gate, bubble_rate_48k=6*gate)
-        y = render.render_mono_48k(gentle)[0]
+        y = render.render_stream_window(gentle)[0]
         assert np.sqrt(np.mean(y**2)/np.mean(pour**2)) < .42
         centroid = spectrum(y)[0]
         if sub == "slosh":
@@ -285,7 +285,7 @@ def test_native_liquid_submodes_spend_delivered_work(native_renderer):
         cut = 17593
         shorter = replace(gentle, n_samples=cut, duration_s=cut/SR, power_w_48k=gentle.power_w_48k[:cut],
                           bubble_rate_48k=gentle.bubble_rate_48k[:cut], flow_mod_48k=gate[:cut])
-        np.testing.assert_array_equal(render.render_mono_48k(shorter)[0], y[:cut])
+        np.testing.assert_array_equal(render.render_stream_window(shorter)[0], y[:cut])
         assert max(np.cumsum(4*np.pi*(y.astype(float)/GLOBAL_MIC_GAIN)**2/AIR_IMPEDANCE-watts)/SR) <= 1e-12
 
 

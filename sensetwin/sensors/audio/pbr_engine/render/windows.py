@@ -2,16 +2,16 @@
 from __future__ import annotations
 
 import math
-from functools import lru_cache
-
 import numpy as np
 
 from ..core.constants import C_AIR, SR
 from .window_bounds import bound_distance, source_bounds
 
 
-@lru_cache(maxsize=32)
 def _sample_axis(length):
+    axis = np.arange(length)
+    axis.setflags(write=False)
+    return axis
     axis = np.arange(length)
     axis.setflags(write=False)
     return axis
@@ -173,6 +173,8 @@ def _copy_posed_source(source, poses):
     for name in ("base", "poses", "cache"):
         value = poses if name == "poses" else getattr(source, name)
         object.__setattr__(window, name, value)
+    object.__setattr__(window, "_render_bounds",
+                       getattr(source, "render_bounds", None))
     return window
 
 

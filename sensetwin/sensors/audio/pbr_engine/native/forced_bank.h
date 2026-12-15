@@ -19,7 +19,7 @@ int render_principled_bank_from_forcing_impl(
     const double *initial_q, const double *initial_v,
     const double *listener_real, const double *listener_imag,
     int listener_stride, const double *forcing_tracks, double sample_rate,
-    double *out_audio, int n_samples,
+    double *out_audio, double *final_q, double *final_v, int n_samples,
     size_t scratch_budget = scratch_limit_bytes());
 
 int measure_principled_modal_energy_forced_impl(

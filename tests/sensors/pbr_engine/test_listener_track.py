@@ -88,11 +88,18 @@ def test_duplicate_specs_and_unaligned_frames_are_rejected():
 
 
 @pytest.mark.parametrize("times", ((0.001, 0.0), (0.0, 0.0),
-                                  (0.0, 0.002), (0.001, 0.002)))
+                                  (0.001, 0.002)))
 def test_frame_times_must_be_sorted_unique_and_cover_clip(times):
     frames = tuple(MicrophoneFrame(time, (_pose(),)) for time in times)
     with pytest.raises(ValueError, match="sorted|cover"):
         build_listener_track((MicrophoneSpec("mic"),), frames, 48, 0.001)
+
+
+def test_listener_accepts_frames_bracketing_the_clip():
+    frames = (MicrophoneFrame(0.0, (_pose(),)),
+              MicrophoneFrame(0.002, (_pose(),)))
+    track = build_listener_track((MicrophoneSpec("mic"),), frames, 48, 0.001)
+    assert track.contexts[0].positions.shape == (48, 3)
 
 
 def test_non_finite_and_non_unit_poses_are_rejected():

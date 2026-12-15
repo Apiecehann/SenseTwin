@@ -90,7 +90,7 @@ def test_receiver_at_caches_exact_static_position_check(moving, monkeypatch):
     assert "_static_positions" not in repr(listener)
 
 
-def test_moving_receiver_at_reuses_cached_read_only_axis(monkeypatch):
+def test_moving_receiver_at_uses_read_only_local_axis(monkeypatch):
     listener = _listener(count=17, moving=True)
     axis = _sample_axis(len(listener.positions))
     original_interp = np.interp
@@ -104,9 +104,10 @@ def test_moving_receiver_at_reuses_cached_read_only_axis(monkeypatch):
     listener.receiver_at(np.array([0.0, 0.5]))
     listener.receiver_at(0.25)
     assert len(seen) == 6
-    assert all(xp is axis for xp in seen)
-    assert _sample_axis(len(listener.positions)) is axis
-    assert _sample_axis(len(listener.positions) + 1) is not axis
+    assert all(np.array_equal(xp, axis) for xp in seen)
+    assert not np.shares_memory(_sample_axis(len(listener.positions)), axis)
+    assert not np.shares_memory(
+        _sample_axis(len(listener.positions) + 1), axis)
     assert not axis.flags.writeable
     with pytest.raises(ValueError, match="read-only"):
         axis[0] = 99

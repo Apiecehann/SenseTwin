@@ -19,13 +19,12 @@ _registered_sources: ContextVar[tuple] = ContextVar(
 def render_spatial_48k(renderer, obs):
     """Render one independently budgeted channel per declared microphone."""
     from .channel_dispatch import render_channels
+    from .listener_cache import listener_track
 
     frame = getattr(obs, "acoustic_frame", None)
-    track = listener_api.build_listener_track(
-        obs.microphones, obs.microphone_frames, obs.n_samples, obs.duration_s,
-        acoustic_frame=frame)
+    track = listener_track(renderer, obs, frame)
     if not track.contexts:
-        pcm, meta = renderer.render_mono_48k(obs)
+        pcm, meta = _render_mono(renderer, obs)
         return pcm[None, :], {
             **meta, "microphone_ids": [], "channels": [meta]}
     obs = _group_observation(obs, frame)
@@ -39,6 +38,13 @@ def render_spatial_48k(renderer, obs):
     finally:
         if source_plan is not None:
             source_plan.close()
+
+
+def _render_mono(renderer, obs):
+    fn = getattr(renderer, "_render_window_mono", None)
+    if fn is None:
+        fn = renderer.render_stream_window
+    return fn(obs)
 
 
 def _prepare_source_plan(renderer, obs):
@@ -106,7 +112,7 @@ def _reference_render(renderer, obs, source_plan=None):
     try:
         if source_plan is not None:
             return source_plan.render()
-        return renderer.render_mono_48k(obs)
+        return _render_mono(renderer, obs)
     finally:
         _registered_sources.reset(sources_token)
         _active_listener.reset(token)

@@ -165,7 +165,7 @@ def test_direct_events_radiate_once_without_early_leakage(
         return original(audio, plan, pulses, derivatives, seed)
 
     monkeypatch.setattr(renderer, "_radiate_contacts", record)
-    pcm, meta = renderer.render_mono_48k(scenario.observation)
+    pcm, meta = renderer._render_window_mono(scenario.observation)
     assert calls == [(time_s,) for time_s in EVENT_TIMES_S]
     assert np.all(np.isfinite(pcm))
     assert meta["events"] == 4 and meta["intervals"] == 4
@@ -198,7 +198,7 @@ def test_each_segment_adds_only_its_own_event_and_ringdown(
         return pressure, metadata
 
     monkeypatch.setattr(view, "render_group_plan", capture)
-    pcm, meta = renderer.render_mono_48k(scenario.observation)
+    pcm, meta = renderer._render_window_mono(scenario.observation)
     assert len(pressures) == 4
     expected = np.zeros(scenario.observation.n_samples)
     for index, (pressure, interval) in enumerate(

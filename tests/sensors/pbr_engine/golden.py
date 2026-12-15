@@ -48,7 +48,9 @@ def render_canaries(renderer) -> dict[str, np.ndarray]:
 
     arrays = {}
     for name, obs in golden_observations().items():
-        pcm = renderer.render_mono_48k(obs)[0]
+        pcm = renderer.render_stream_window(obs)[0]
+        if pcm.shape[0] == 1:
+            pcm = pcm[0]
         arrays[name] = np.asarray(pcm, dtype="<f4")
     return arrays
 

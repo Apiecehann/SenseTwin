@@ -2,9 +2,6 @@
 from __future__ import annotations
 
 from dataclasses import fields, is_dataclass, replace
-from io import BytesIO
-import json
-from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
 
@@ -37,8 +34,9 @@ from ...sensors.audio.pbr_engine.physics.group.statics import (
     AppliedLoad, StaticSolution)
 
 FORMAT = "sensetwin.replay_audio_observation"
-VERSION = 2
+VERSION = 4
 SAMPLE_RATE = 48000
+STREAM_BLOCK_SAMPLES = SAMPLE_RATE
 _TYPES = {cls.__name__: cls for cls in (
     CausalSceneObservation, DiscreteStrikeEvent, RobotSourceSlot,
     ContactRecord, LoadInterval, ContinuousFrictionSource, AcousticFrame,
@@ -51,98 +49,84 @@ _TYPES = {cls.__name__: cls for cls in (
 
 def _json_default(value, arrays):
     if isinstance(value, np.ndarray):
-        name = f"array_{len(arrays)}"
-        arrays[name] = value
-        return {"__array__": name}
+        return _array_reference(value, arrays)
     if is_dataclass(value):
-        return {"__type__": type(value).__name__, "fields": {
-            field.name: getattr(value, field.name)
-            for field in fields(value)}}
+        return _dataclass_record(value)
+    return _scalar_default(value)
+
+
+def _scalar_default(value):
     if isinstance(value, np.generic):
         return value.item()
     raise TypeError(f"cannot serialize {type(value).__name__}")
 
 
-def save_observation_artifact(observation, path, *, world=0):
-    arrays = {}
-    record = _json_default(observation, arrays)
-    _compact_frame_records(record, observation, arrays)
-    payload = {"format": FORMAT, "version": VERSION, "world": int(world),
-               "observation": record}
-    text = json.dumps(payload, default=lambda value: _json_default(
-        value, arrays))
-    buffer = BytesIO()
-    np.savez_compressed(buffer, **arrays)
-    with ZipFile(path, "w", ZIP_DEFLATED) as archive:
-        archive.writestr("manifest.json", text)
-        archive.writestr("arrays.npz", buffer.getvalue())
+def _array_reference(value, arrays):
+    name = (arrays.next_name() if hasattr(arrays, "next_name")
+            else f"array_{len(arrays)}")
+    arrays[name] = value
+    return {"__array__": name, "__shape__": value.shape,
+            "__dtype__": np.lib.format.dtype_to_descr(value.dtype)}
 
 
-def _compact_frame_records(record, observation, arrays):
-    encoded = record.get("fields", {})
-    bases = tuple(observation.group_objects)
-    if not observation.group_object_frames or not bases:
-        return
-    indices = {_member_key(member): index
-               for index, member in enumerate(bases)}
-    compact = [_compact_frame(source, indices, arrays)
-               for source in observation.group_object_frames]
-    if all(frame is not None for frame in compact):
-        encoded["group_object_frames"] = {"__compact_frames__": compact}
+def _dataclass_record(value):
+    return {"__type__": type(value).__name__, "fields": {
+        field.name: getattr(value, field.name) for field in fields(value)}}
 
 
-def _compact_frame(source, indices, arrays):
-    rows = []
-    for member in source.objects:
-        index = indices.get(_member_key(member))
-        if index is None:
-            return None
-        rows.append({"__member__": index,
-                     "pose": _json_default(member.pose, arrays)})
-    return {"time_s": source.time_s, "objects": rows}
+def save_observation_artifact(observation, path, *, world=0,
+                               stream_records, audio_blocks):
+    """Write v4 from explicit single-pass stream and audio-block inputs."""
+    from .observation_writer import save_observation_artifact as save
+
+    return save(observation, path, world=world, stream_records=stream_records,
+                audio_blocks=audio_blocks)
+
+
+def _stream_records(observation):
+    groups = (("droplet", observation.droplet_events),
+              ("event", observation.events),
+              ("frame", observation.group_object_frames),
+              ("microphone", observation.microphone_frames))
+    for name, values in groups:
+        for value in values:
+            yield name, value
+
+
+def _stream_time(value):
+    if hasattr(value, "time_s"):
+        return value.time_s
+    return _encoded_stream_time(value)
+
+
+def _encoded_stream_time(value):
+    fields = value.get("fields", value) if isinstance(value, dict) else value
+    return fields["time_s"] if "time_s" in fields else fields[0]
 
 
 def _freeze(value):
     if isinstance(value, np.ndarray):
         return value.shape, value.tobytes()
+    if is_dataclass(value):
+        return type(value).__name__, tuple(
+            (field.name, _freeze(getattr(value, field.name)))
+            for field in fields(value))
+    return _freeze_collection(value)
+
+
+def _freeze_collection(value):
     if isinstance(value, (list, tuple)):
         return tuple(_freeze(item) for item in value)
     if isinstance(value, dict):
         return tuple(sorted((key, _freeze(item))
                             for key, item in value.items()))
+    return _freeze_set(value)
+
+
+def _freeze_set(value):
     if isinstance(value, set):
         return frozenset(_freeze(item) for item in value)
-    if is_dataclass(value):
-        return type(value).__name__, tuple(
-            (field.name, _freeze(getattr(value, field.name)))
-            for field in fields(value))
     return value
-
-
-def _member_key(member):
-    return (member.id, _freeze(member.spec), member.mass_kg,
-            _freeze(member.center_m), member.is_static)
-
-
-def load_observation_artifact(path):
-    with ZipFile(path) as archive:
-        manifest = json.loads(archive.read("manifest.json"))
-        stated = manifest.get("format"), manifest.get("version")
-        if stated[0] != FORMAT or stated[1] not in (1, VERSION):
-            raise ValueError("unsupported replay-audio observation format")
-        with np.load(BytesIO(archive.read("arrays.npz")),
-                     allow_pickle=False) as payload:
-            arrays = {name: payload[name] for name in payload.files}
-    encoded = manifest.get("observation", {})
-    record = encoded.get("fields", encoded)
-    required = {"mechanism_kind", "duration_s", "n_samples", "seed"}
-    missing = required - set(record)
-    if missing:
-        raise ValueError("audio observation missing required field(s): "
-                         f"{sorted(missing)}")
-    observation = _restore_observation(record, arrays)
-    _validate_duration(observation)
-    return observation, int(manifest.get("world", 0))
 
 
 def _restore_observation(record, arrays):

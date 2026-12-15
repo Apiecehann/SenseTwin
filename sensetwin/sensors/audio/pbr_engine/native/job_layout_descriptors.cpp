@@ -122,6 +122,8 @@ bool forced_audio_layout(LayoutBuilder &b, const PbrForcedAudioJob &d) {
                       d.listener_stride, d.n_samples),
         b.table_input(d.forcing_tracks, d.n_modes, d.n_samples),
         b.output(d.out_audio, d.n_samples, true),
+        b.output(d.final_q, d.n_modes, false),
+        b.output(d.final_v, d.n_modes, false),
         audio_slot_scratch(b, d.n_samples, false, 0),
     });
 }

@@ -66,6 +66,7 @@ void test_continuous_waves() {
     auto &runtime = pbr::ParallelRuntime::instance();
     runtime.reset_stats();
     std::vector<double> parallel(kSamples, 0.25), serial(kSamples, 0.25);
+    std::vector<double> final_q(kModes), final_v(kModes);
     require(pbr::render_principled_bank_from_tracks_impl(
         rows.data(), kModes, nullptr, nullptr, nullptr, 0, forcing.data(),
         kRate, parallel.data(), kSamples, 3 * slot) == 0, "continuous TBB");
@@ -97,17 +98,20 @@ void test_forced_waves() {
     std::vector<double> parallel(kSamples, 0.25), serial(kSamples, 0.25);
     require(pbr::render_principled_bank_from_forcing_impl(
         rows.data(), kModes, nullptr, nullptr, nullptr, nullptr, nullptr, 0,
-        forcing.data(), kRate, parallel.data(), kSamples, 8 * slot) == 0,
+        forcing.data(), kRate, parallel.data(), final_q.data(),
+        final_v.data(), kSamples, 8 * slot) == 0,
         "forced TBB");
     require(pbr::render_principled_bank_from_forcing_impl(
         rows.data(), kModes, nullptr, nullptr, nullptr, nullptr, nullptr, 0,
-        forcing.data(), kRate, serial.data(), kSamples, slot) == 0,
+        forcing.data(), kRate, serial.data(), final_q.data(),
+        final_v.data(), kSamples, slot) == 0,
         "forced serial");
     compare(parallel, serial, "forced TBB-vs-serial");
     const auto before = serial;
     require(pbr::render_principled_bank_from_forcing_impl(
         rows.data(), kModes, nullptr, nullptr, nullptr, nullptr, nullptr, 0,
-        forcing.data(), kRate, serial.data(), kSamples, slot - 1) == -1,
+        forcing.data(), kRate, serial.data(), final_q.data(),
+        final_v.data(), kSamples, slot - 1) == -1,
         "minimal scratch rejection");
     compare(serial, before, "forced scratch no-write");
 }

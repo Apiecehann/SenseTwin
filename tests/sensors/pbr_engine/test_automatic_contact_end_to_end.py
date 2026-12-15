@@ -1,18 +1,25 @@
 """CPU end-to-end automatic-contact capture, persistence and group render."""
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
 import group_cases as cases
 from fixtures import make_renderer
 from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
-from sensetwin.sensors.audio.automatic_contact_apply import (
-    apply_automatic_contacts,
+from sensetwin.sensors.audio.automatic_contact_apply_window import (
+    apply_automatic_contact_window,
 )
 from sensetwin.sensors.audio.automatic_contact_io import (
     AutomaticContactBatch,
+)
+from tests.sensors.audio.automatic_contact_reader_fixtures import (
     load_automatic_contacts,
+)
+from sensetwin.runtime.telemetry import (
+    BinaryChunkSpool, Record, iter_spool_records,
 )
 from sensetwin.sensors.audio.automatic_contact_runtime import (
     AutomaticContactRuntime,
@@ -129,18 +136,31 @@ def _batch(index, external=False, empty=False):
 
 
 def _artifact(tmp_path, cfg, batches):
-    runtime = AutomaticContactRuntime(cfg, _Recorder(batches))
+    spool = BinaryChunkSpool(tmp_path / "contacts.spool", chunk_size=2)
+    count = len(batches[0].body_labels)
+    poses = np.zeros((count, 7))
+    poses[:, 3] = 1.0
+    manager = SimpleNamespace(get_state_1=lambda: SimpleNamespace(
+        body_q=poses, body_qd=np.zeros((count, 6))))
+    runtime = AutomaticContactRuntime(
+        cfg, _Recorder(batches), spool_factory=lambda: spool,
+        record_reader=iter_spool_records,
+        record_factory=lambda name, fields, *, seq: Record(
+            "event", name, seq=seq, fields=tuple(fields.items())))
     for batch in batches:
-        runtime.capture(None, batch.time_s, batch.duration_s)
+        runtime.capture(manager, batch.time_s, batch.duration_s)
     path = tmp_path / "automatic_contacts.npz"
     runtime.save(path)
     runtime.close()
     artifact = load_automatic_contacts(path)
     assert all(isinstance(batch, AutomaticContactBatch)
                for batch in artifact.batches)
-    assert artifact.manifest["schema_version"] == 4
+    assert len(artifact.batches) == len(batches)
+    assert [bool(batch.contacts) for batch in artifact.batches] == [
+        bool(batch.contacts) for batch in batches]
+    assert artifact.manifest["schema_version"] == 5
     assert artifact.manifest["time_semantics"]["batch_time"] == "control_end"
-    assert not artifact.manifest["missing"]["capture_gaps"]
+    assert not artifact.manifest["missing"]["capture_gap_count"]
     return artifact
 
 
@@ -166,7 +186,7 @@ def _event(port_a, port_b):
 
 
 def _assert_render(observation):
-    pcm, metadata = make_renderer().render_mono_48k(observation)
+    pcm, metadata = make_renderer().render_stream_window(observation)
     assert pcm.shape == (observation.n_samples,)
     assert pcm.dtype == np.float32
     assert np.all(np.isfinite(pcm))
@@ -183,7 +203,6 @@ def test_control_capture_roundtrip_applies_and_renders_automatic_hold(
     cfg = _cfg()
     captures = tuple(_batch(i, empty=i == 0) for i in range(4))
     artifact = _artifact(tmp_path, cfg, captures)
-    assert artifact.batches[0].contacts == ()
     assert all(batch.pair_summaries == ()
                and batch.pair_impact_runs == ()
                for batch in artifact.batches)
@@ -203,7 +222,8 @@ def test_control_capture_roundtrip_applies_and_renders_automatic_hold(
         objects, _event("bench.plate.p0", "A.plate.p0"),
         group_holds=(telemetry,),
     )
-    applied, diagnostics = apply_automatic_contacts(observation, artifact)
+    applied, diagnostics = apply_automatic_contact_window(
+        observation, artifact)
     assert diagnostics["telemetry_replaced"] == 1
     assert applied.group_auto_measured is True
     assert len(applied.group_holds) == 1
@@ -234,7 +254,8 @@ def test_external_support_roundtrip_applies_and_renders_side_load(tmp_path):
         group_loads=(BoundaryLoad("A.plate.p0", (1.0, 0.0, 0.0)),),
         contact_mu=0.5,
     )
-    applied, diagnostics = apply_automatic_contacts(observation, artifact)
+    applied, diagnostics = apply_automatic_contact_window(
+        observation, artifact)
     assert diagnostics["automatic_supports"] == 1
     assert applied.group_auto_measured is True
     assert not applied.group_holds

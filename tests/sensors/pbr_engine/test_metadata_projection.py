@@ -260,7 +260,7 @@ def test_unmetered_roll_renders_collision_audio(tmp_path, renderer):
     obs = extract_scene_observation(dict(driver=str(drv),contact_npz_path=str(side),
             scene_channels=[["roll",["wood","hardwood"]]]),{"canonical":tmp_path,"contacts":tmp_path},.6)
     assert not len(obs.power_w_48k) and obs.events[0].energy_j == .002
-    audio,_ = renderer.render_mono_48k(obs)
+    audio,_ = renderer.render_stream_window(obs)
     assert np.any(audio[:int(.39*SR)])
 
 
@@ -335,7 +335,7 @@ def test_resolved_contact_requires_physical_spec(renderer, basis, resolved):
                   primary_dims_m=(.025,.06,.025), secondary_dims_m=(.24,.16,.018),
                   support_boundary_b="rail_supported", target_mass_kg=.45)
     assert obs.reduced_contact_radius_m is None and not obs.scene_bodies
-    _, meta = renderer.render_mono_48k(obs)
+    _, meta = renderer.render_stream_window(obs)
     assert meta["resolved_contact"] is resolved
 
 
@@ -500,7 +500,7 @@ def _single_tap_hit(renderer, spacing=.17):
     from scripts.measure_single_tap import measure
 
     obs, event = _rail_tap_observation(spacing)
-    y, _ = renderer.render_mono_48k(obs)
+    y, _ = renderer.render_stream_window(obs)
     return measure(y, SR, event.time_s)
 
 

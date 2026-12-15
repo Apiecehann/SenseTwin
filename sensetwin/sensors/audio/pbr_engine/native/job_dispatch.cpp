@@ -27,7 +27,8 @@ bool buffers_valid(const PbrJob *jobs, int count, int32_t *statuses) {
 
 bool options_valid(const PbrBatchOptions *options) {
     return options != nullptr
-        && options->parallelism == kFixedParallelism;
+        && options->parallelism == kFixedParallelism
+        && options->abi_version == PBR_JOB_ABI_VERSION;
 }
 
 void reject_arguments(int count, int32_t *statuses) {

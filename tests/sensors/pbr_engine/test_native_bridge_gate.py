@@ -127,7 +127,7 @@ def test_bridge_exports_symbols_python_binds(bridge_library):
 @needs_cmake
 def test_renderer_renders_with_the_bridge_library(bridge_library):
     renderer = PBRPhysicalRenderer(PBRAcousticLibrary(), bridge_library)
-    mono, _ = renderer.render_mono_48k(observation("wood"))
+    mono, _ = renderer.render_stream_window(observation("wood"))
     assert mono.shape == (int(0.45 * 48000),)
     assert np.all(np.isfinite(mono))
     assert float(np.max(np.abs(mono))) > 1.0e-3
@@ -174,12 +174,12 @@ def fluid_observation() -> CausalSceneObservation:
 def test_sdt_voices_run_through_the_bridge(bridge_library):
     """Both SDT entry points must accept the arguments Python sends them."""
     renderer = PBRPhysicalRenderer(fixture_library(), bridge_library)
-    friction, _ = renderer.render_mono_48k(friction_observation())
+    friction, _ = renderer.render_stream_window(friction_observation())
     assert friction.shape == (4800,)
     assert np.all(np.isfinite(friction))
     assert float(np.max(np.abs(friction))) > 1.0e-3
     # The stub generates no liquid sound, so this covers the call, not audio.
-    fluid, _ = renderer.render_mono_48k(fluid_observation())
+    fluid, _ = renderer.render_stream_window(fluid_observation())
     assert fluid.shape == (4800,)
     assert np.all(np.isfinite(fluid))
 
@@ -194,12 +194,12 @@ def test_debug_impact_kernel_renders_without_sdt():
     assert renderer.native_batch._run_jobs is renderer.sdt_so.sdt_pbr_run_jobs
     assert build_native.verify(built_library(
         build_dir, "pbr_principled"), EXPORTS) == set(EXPORTS)
-    mono, _ = renderer.render_mono_48k(observation("wood"))
+    mono, _ = renderer.render_stream_window(observation("wood"))
     assert np.isfinite(mono).all()
     assert np.max(np.abs(mono)) > 1.0e-3
     for obs in (fluid_observation(), friction_observation()):
         with pytest.raises(RuntimeError, match="Native SDT"):
-            renderer.render_mono_48k(obs)
+            renderer.render_stream_window(obs)
 
 
 def test_wheel_contains_calibration_and_buildable_native_sources(tmp_path):

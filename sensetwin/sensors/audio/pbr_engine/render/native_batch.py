@@ -2,9 +2,11 @@
 from __future__ import annotations
 import ctypes as C
 from enum import IntEnum
+from threading import RLock
 import numpy as np
 PBR_FIXED_PARALLELISM, PBR_SUMMARY_SIZE = 8, 10
 PBR_EVENT_ROW_SIZE, PBR_MODE_ROW_SIZE = 6, 4
+PBR_JOB_ABI_VERSION = 2
 DoublePtr, Int32Ptr = C.POINTER(C.c_double), C.POINTER(C.c_int32)
 class PbrJobKind(IntEnum):
     PREPARE_IMPACT_PULSES = 0
@@ -68,6 +70,7 @@ class PbrContinuousBankJob(C.Structure):
 class PbrForcedAudioJob(C.Structure):
     _fields_ = _MODE_FIELDS + _STATE_FIELDS + _LISTENER_FIELDS + [
         ("forcing_tracks", DoublePtr), ("out_audio", DoublePtr),
+        ("final_q", DoublePtr), ("final_v", DoublePtr),
         ("n_samples", C.c_int32),
     ]
 
@@ -159,7 +162,8 @@ class PbrJob(C.Structure):
                 ("data", PbrJobData)]
 
 class PbrBatchOptions(C.Structure):
-    _fields_ = [("parallelism", C.c_int32)]
+    _fields_ = [("parallelism", C.c_int32),
+                ("abi_version", C.c_int32)]
 
 _PAYLOAD_NAMES = dict(zip(PbrJobKind, (
     "prepare_pulses impact pulse_bank continuous_bank forced_audio "
@@ -253,6 +257,7 @@ class NativeBatch:
                                    C.POINTER(PbrBatchOptions), Int32Ptr]
         self._run_jobs.restype = C.c_int
         self.parallelism = PBR_FIXED_PARALLELISM
+        self._lock = RLock()
 
     def moving_distance(self, pose_track, points, receivers, times, current,
                         ratios, travel, *, sample_rate,
@@ -279,10 +284,12 @@ class NativeBatch:
         _validate_jobs(items)
         descriptors = (PbrJob * len(items))(*items)
         statuses = np.zeros(len(items), dtype=np.int32)
-        options = PbrBatchOptions(self.parallelism)
+        options = PbrBatchOptions(self.parallelism, PBR_JOB_ABI_VERSION)
         keepalive = list(owners) + _descriptor_owners(items)
-        code = self._run_jobs(descriptors, len(items), C.byref(options),
-                              statuses.ctypes.data_as(Int32Ptr))
+        with self._lock:
+            code = self._run_jobs(
+                descriptors, len(items), C.byref(options),
+                statuses.ctypes.data_as(Int32Ptr))
         result = statuses.copy()
         raise_for_status(code)
         for index, status in enumerate(result):

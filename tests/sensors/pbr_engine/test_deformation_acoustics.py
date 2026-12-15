@@ -44,7 +44,7 @@ def _open_cell_foam():
 @pytest.mark.parametrize("surface", [_fabric_sheet, _open_cell_foam],
                          ids=["fabric-rub", "open-cell-foam"])
 def test_soft_deform_bed_radiates_diffusely(renderer, surface):
-    y, _ = renderer.render_mono_48k(surface())
+    y, _ = renderer.render_stream_window(surface())
     center, hz, power = spectrum(y)
     assert 500 < center < 2100
     assert np.sum(power[hz > 3000])/power.sum() < .10
@@ -54,14 +54,14 @@ def test_soft_deform_bed_radiates_diffusely(renderer, surface):
 
 def test_open_cell_foam_without_flow_is_silent(renderer):
     quiet = replace(_open_cell_foam(), flow_mod_48k=np.zeros(SR))
-    assert not renderer.render_mono_48k(quiet)[0].any()
+    assert not renderer.render_stream_window(quiet)[0].any()
 
 
 def test_polymer_crinkle_is_a_brief_broadband_snap(renderer):
     snap = observation("polymer_crinkle", "thin_polymer_shell",
                        events=[DiscreteStrikeEvent(.25, .0005)])
     snap.power_w_48k[:] = 0.
-    y = renderer.render_mono_48k(snap)[0][SR//4:]
+    y = renderer.render_stream_window(snap)[0][SR//4:]
     assert np.sum(y[round(.0035*SR):]**2) < 1.e-4*np.sum(y**2)
     psd = abs(np.fft.rfft(y[:512]))**2
     hz = np.fft.rfftfreq(512, 1/SR)
@@ -70,8 +70,8 @@ def test_polymer_crinkle_is_a_brief_broadband_snap(renderer):
 
 
 def test_foam_aperture_lowers_radiation(renderer):
-    wide = renderer.render_mono_48k(_open_cell_foam())[0]
-    pinched = renderer.render_mono_48k(
+    wide = renderer.render_stream_window(_open_cell_foam())[0]
+    pinched = renderer.render_stream_window(
         replace(_open_cell_foam(), scene_bodies={"deforming_surface": {
             "sphere_diameter_m": .05, "pad_area_m2": .00017}}))[0]
     assert -14 < 10*np.log10(np.mean(pinched**2)/np.mean(wide**2)) < -10
@@ -79,7 +79,7 @@ def test_foam_aperture_lowers_radiation(renderer):
 
 
 def test_open_cell_foam_high_passes_its_flow(renderer):
-    wide = renderer.render_mono_48k(_open_cell_foam())[0]
+    wide = renderer.render_stream_window(_open_cell_foam())[0]
     _, hz_w, pwr_w = spectrum(wide)
     assert np.sum(pwr_w[hz_w < 500])/np.sum(pwr_w) < 0.05
 
@@ -91,8 +91,8 @@ def test_sheet_gauge_scales_with_thickness(renderer):
     thick = replace(thin, specimen_dims_m=(.22, .18, .00022))
     ratio = sheet_gauge(thick, paper)/sheet_gauge(thin, paper)
     assert ratio == pytest.approx(22/12)
-    thin_y = renderer.render_mono_48k(thin)[0]
-    thick_y = renderer.render_mono_48k(thick)[0]
+    thin_y = renderer.render_stream_window(thin)[0]
+    thick_y = renderer.render_stream_window(thick)[0]
     assert spectrum(thick_y)[0] > spectrum(thin_y)[0]*1.1
 
 
@@ -133,22 +133,22 @@ def _textured_pair(mode, material):
 @pytest.mark.parametrize("mode, material", _TEXTURE_CASES, ids=_TEXTURE_IDS)
 def test_coarse_texture_alters_the_timbre(renderer, mode, material):
     obs, coarse = _textured_pair(mode, material)
-    base = renderer.render_mono_48k(obs)[0]
-    changed = renderer.render_mono_48k(coarse)[0]
+    base = renderer.render_stream_window(obs)[0]
+    changed = renderer.render_stream_window(coarse)[0]
     assert abs(np.corrcoef(base, changed)[0, 1]) < .99
 
 
 @pytest.mark.parametrize("mode, material", _TEXTURE_CASES, ids=_TEXTURE_IDS)
 def test_future_work_keeps_the_rendered_prefix(renderer, mode, material):
     obs, _ = _textured_pair(mode, material)
-    base = renderer.render_mono_48k(obs)[0]
+    base = renderer.render_stream_window(obs)[0]
     k = SR//3
     changed_power = obs.power_w_48k.copy()
     changed_power[k:] *= 5.
     perturbed = replace(obs, power_w_48k=changed_power,
                         events=[DiscreteStrikeEvent(.65, .004)])
     np.testing.assert_array_equal(
-        base[:k], renderer.render_mono_48k(perturbed)[0][:k])
+        base[:k], renderer.render_stream_window(perturbed)[0][:k])
 
 
 _PROGRESS = np.array([0., .2, .45, .7, .93, 1., 1.])
@@ -205,8 +205,8 @@ _RELEASE_IDS = ["wood-fan-snap", "polymer-crinkle", "wood-cleave",
 def test_release_event_adds_energy_at_onset(renderer, mode, material):
     event = DiscreteStrikeEvent(.52, .0007)
     obs = observation(mode, material, events=[event])
-    y = renderer.render_mono_48k(obs)[0]
-    bed = renderer.render_mono_48k(replace(obs, events=[]))[0]
+    y = renderer.render_stream_window(obs)[0]
+    bed = renderer.render_stream_window(replace(obs, events=[]))[0]
     k = round(SR*event.time_s)
     np.testing.assert_array_equal(y[:k], bed[:k])
     assert np.max(abs(y[k:k+900] - bed[k:k+900])) > 4*np.sqrt(np.mean(bed**2))
@@ -215,7 +215,7 @@ def test_release_event_adds_energy_at_onset(renderer, mode, material):
 def test_crisp_slice_bed_is_brightly_banded(renderer):
     obs = observation("crisp_fruit_slice", "crisp_produce",
                       events=[DiscreteStrikeEvent(.52, .0007)])
-    bed = renderer.render_mono_48k(replace(obs, events=[]))[0]
+    bed = renderer.render_stream_window(replace(obs, events=[]))[0]
     center, hz, power = spectrum(bed)
     assert 2200 < center < 4800
     assert power[(hz > 1500) & (hz < 5500)].sum() > .78*power.sum()
@@ -223,7 +223,7 @@ def test_crisp_slice_bed_is_brightly_banded(renderer):
 
 def test_cardboard_score_bed_is_bright(renderer):
     cardboard = observation("cardboard_score", "cardboard")
-    assert spectrum(renderer.render_mono_48k(cardboard)[0])[0] > 1600
+    assert spectrum(renderer.render_stream_window(cardboard)[0])[0] > 1600
 
 
 def test_torsion_changes_yarn_creak(renderer):
@@ -231,7 +231,7 @@ def test_torsion_changes_yarn_creak(renderer):
     axial = observation("yarn_creak", "braided_rope", slip_speed_48k=v,
                         specimen_dims_m=(.06, .04, .04))
     twist = replace(axial, angular_speed_48k=v/.02)
-    a, b = [renderer.render_mono_48k(o)[0] for o in (axial, twist)]
+    a, b = [renderer.render_stream_window(o)[0] for o in (axial, twist)]
     assert abs(np.corrcoef(a, b)[0, 1]) < .9
 
 
@@ -271,8 +271,8 @@ def test_surface_properties_count_fastener_panels():
 
 def test_free_fold_ignores_fixture_damping(renderer):
     fold = observation("fabric_fold", "fabric")
-    first = renderer.render_mono_48k(fold)[0]
-    fixed = renderer.render_mono_48k(replace(fold, contact_kd=1000.))[0]
+    first = renderer.render_stream_window(fold)[0]
+    fixed = renderer.render_stream_window(replace(fold, contact_kd=1000.))[0]
     np.testing.assert_array_equal(first, fixed)
 
 

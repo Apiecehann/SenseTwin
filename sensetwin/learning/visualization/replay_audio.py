@@ -1,9 +1,4 @@
-"""Render recorded PBR audio without constructing or stepping a simulator.
-
-A run's ``audio_observation.npz`` holds one pickle-free causal observation.
-Scalar force diagnostics cannot recover its geometry or contact identities.
-Optional automatic-contact evidence is applied before spatial rendering.
-"""
+"""Bounded, atomic PBR replay from recorded evidence without simulation."""
 from __future__ import annotations
 
 import argparse
@@ -13,31 +8,24 @@ import os
 from pathlib import Path
 import sys
 from typing import Mapping, Sequence
-import wave
 
 import numpy as np
 import yaml
 
 from ..recording.reader import recording_path, read_recording
 from ..recording.schema import ROLE_SCENE, RecordingError, scene_path
-from .replay_observation import (
-    SAMPLE_RATE, load_observation_artifact, save_observation_artifact)
-from ...sensors.audio.automatic_contact_apply import apply_automatic_contacts
-from ...sensors.audio.automatic_contact_io import load_automatic_contacts
-from ...sensors.audio.pbr_engine.core.observation import CausalSceneObservation
+from .observation_reader import open_observation_artifact
+from .replay_observation import save_observation_artifact
 from .audio_report import (
     energy_audit as _energy_audit, event_metrics as _event_metrics,
     wav_metrics as _wav_metrics,
 )
+from ...sensors.audio.pbr_engine.core.observation import CausalSceneObservation
+from ...sensors.audio.pbr_engine.render.session import run_streaming_render
 
 EXIT_USAGE = 3
 ROOT = Path(__file__).resolve().parents[3]
-
-
-def _renderable_event(event, duration_s):
-    return (np.isfinite(event.time_s)
-            and 0.0 <= event.time_s < duration_s
-            and np.isfinite(event.energy_j) and event.energy_j > 0.0)
+SAMPLE_RATE = 48000
 
 
 def _validate_excitation(observation):
@@ -50,10 +38,16 @@ def _validate_excitation(observation):
                  for name in names)
     events = any(_renderable_event(event, observation.duration_s)
                  for event in observation.events)
-    if not finite or not (events or observation.friction_sources
-                          or any(np.any(getattr(observation, name))
-                                 for name in names)):
+    active = events or observation.friction_sources or any(
+        np.any(getattr(observation, name)) for name in names)
+    if not finite or not active:
         raise ValueError("audio observation has no finite excitation input")
+
+
+def _renderable_event(event, duration_s):
+    return (np.isfinite(event.time_s)
+            and 0.0 <= event.time_s < duration_s
+            and np.isfinite(event.energy_j) and event.energy_j > 0.0)
 
 
 def _recording_inputs(recording):
@@ -94,77 +88,92 @@ def _native_path(explicit):
     return library_path(ROOT / "build" / "native", "pbr_principled")
 
 
-def _pcm(audio):
-    values = np.asarray(audio, dtype=np.float32)
-    if values.ndim != 2 or values.shape[0] != 2:
-        raise ValueError("PBR renderer must return stereo [2, samples]")
-    if not np.isfinite(values).all():
-        raise ValueError("PBR renderer returned non-finite samples")
-    return np.clip(values.T, -1.0, 1.0)
-
-
-def _write_wav(path, audio):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    pcm = (np.rint(_pcm(audio) * 32767.0)).astype("<i2")
-    with wave.open(str(path), "wb") as output:
-        output.setparams((2, 2, SAMPLE_RATE, 0, "NONE", "not compressed"))
-        output.writeframes(pcm.tobytes())
-    return float(np.max(np.abs(pcm.astype(np.float32))) / 32768.0)
-
-
 def _recording_duration(recording):
     if recording.rows <= 0 or not np.isfinite(recording.fps):
         raise ValueError("recording must contain rows and a finite frame rate")
     return recording.rows / float(recording.fps)
 
 
-def _render_observation(observation, out, *, renderer, automatic, world,
-                        duration):
-    diagnostics = {}
+def _write_wav(path, audio):
+    from ...sensors.audio.pbr_engine.render.pcm import OrderedPCMWriter
+    values = np.asarray(audio, dtype=np.float32)
+    with OrderedPCMWriter(path, values.shape[0], SAMPLE_RATE) as writer:
+        writer.write_window(values, 0)
+        writer.commit()
+    return float(np.max(np.abs(values))) if values.size else 0.0
+
+
+def _base_manifest(observation_reader, *, path="", contacts_path="",
+                   telemetry_root=None, policy_hash=""):
+    scene = observation_reader.scene
+    return {
+        "path": path, "observation_path": str(observation_reader.path),
+        "contacts_path": contacts_path, "telemetry_root": telemetry_root,
+        "input_hash": "", "policy_hash": policy_hash,
+        "code_hash": "",
+        "sample_rate": SAMPLE_RATE, "n_samples": observation_reader.n_samples,
+        "channel_count": len(scene.microphones) or 1,
+        "window": {"core_s": observation_reader.core_s,
+                   "pre_roll_s": observation_reader.pre_roll_s,
+                   "tail_s": observation_reader.tail_s},
+        "event_count": 0, "friction_chunk_count": 0, "metrics": {},
+    }
+
+
+def _render_observation(observation_reader, out, *, renderer, automatic=None,
+                        world=0, duration=None):
+    scene = observation_reader.scene
+    first = next(observation_reader.iter_windows()).observation
+    _validate_excitation(first)
     if automatic is not None:
-        observation, diagnostics = apply_automatic_contacts(
-            observation, automatic, world=world)
-    _validate_excitation(observation)
-    audio, render_meta = renderer.render_spatial_48k(observation)
-    peak = _write_wav(out, audio)
-    wav = _wav_metrics(out)
-    return {"sample_rate": SAMPLE_RATE, "channels": 2,
-            "duration": duration, "peak": peak,
-            "wav": wav, "events_summary": _event_metrics(
-                observation.events, duration),
-            "energy_audit": _energy_audit(observation, render_meta),
-            "events": len(observation.events),
-            "friction_sources": len(observation.friction_sources),
-            "automatic_contacts": diagnostics,
-            "render_metadata": render_meta}
+        from ...sensors.audio.automatic_contact_io import (
+            open_automatic_contacts)
+        path = str(automatic)
+        contact_reader = open_automatic_contacts(path)
+        manifest = _base_manifest(
+            observation_reader, path=path, contacts_path=path,
+            telemetry_root=Path(path).parent)
+    else:
+        manifest = _base_manifest(observation_reader)
+    result = run_streaming_render(manifest, out, renderer=renderer)
+    metrics = result.metrics
+    metadata = {**metrics, **result}
+    summary = metadata.get("modal_energy_summary")
+    if summary is not None:
+        metadata["modal_energy"] = {"aggregate": summary}
+    return {"sample_rate": SAMPLE_RATE,
+            "channels": result.channels, "duration": duration,
+            "peak": metrics["peak"], "wav": _wav_metrics(out),
+            "events_summary": {"count": result.event_count},
+            "energy_audit": _energy_audit(scene, metadata),
+            "events": result.event_count,
+            "friction_sources": result.friction_chunk_count,
+            "automatic_contacts": {}, "render_metadata": dict(result)}
 
 
-def render_replay_audio(recording, observation, out, *, renderer,
+def render_replay_audio(recording, observation_reader, out, *, renderer,
                         automatic=None, world=0):
     duration = _recording_duration(recording)
-    if abs(observation.duration_s - duration) > 1.0 / SAMPLE_RATE:
-        raise ValueError(f"audio observation duration {observation.duration_s} "
+    expected = observation_reader.scene.duration_s
+    if abs(expected - duration) > 1.0 / SAMPLE_RATE:
+        raise ValueError(f"audio observation duration {expected} "
                          f"does not match recording duration {duration}")
     return _render_observation(
-        observation, out, renderer=renderer, automatic=automatic,
+        observation_reader, out, renderer=renderer, automatic=automatic,
         world=world, duration=duration)
 
 
 def render_observation_file(observation_path, out, *, automatic_path=None,
                             sdt_library=None, world=0):
-    """Render a saved same-run observation without reading an RRD."""
     artifact = Path(observation_path)
     if not artifact.is_file():
         raise FileNotFoundError(f"missing audio observation: {artifact}")
-    observation, recorded_world = load_observation_artifact(artifact)
-    automatic = (load_automatic_contacts(automatic_path)
-                 if automatic_path else None)
-    selected_world = recorded_world if world is None else world
-    metadata = _render_observation(
-        observation, out, renderer=_renderer(_native_path(sdt_library)),
-        automatic=automatic, world=selected_world,
-        duration=observation.duration_s)
+    with open_observation_artifact(artifact) as reader:
+        selected_world = reader.world if world is None else world
+        metadata = _render_observation(
+            reader, out, renderer=_renderer(_native_path(sdt_library)),
+            automatic=automatic_path, world=selected_world,
+            duration=reader.scene.duration_s)
     metadata.update({
         "out": str(out), "world": selected_world,
         "observation_file": str(artifact),
@@ -212,20 +221,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         inputs = _recording_inputs(recording)
         run_dir = recording.path.parent
         artifact = _artifact_path(args.observation, run_dir)
-        observation, recorded_world = load_observation_artifact(artifact)
         automatic_path = _automatic_path(args, run_dir)
-        automatic = (load_automatic_contacts(automatic_path)
-                     if automatic_path else None)
-        world = _selected_world(args.world, recorded_world)
-        metadata = render_replay_audio(
-            recording, observation, args.out, renderer=_renderer(
-                _native_path(args.sdt_library)), automatic=automatic,
-            world=world)
+        with open_observation_artifact(artifact) as reader:
+            metadata = render_replay_audio(
+                recording, reader, args.out, renderer=_renderer(
+                    _native_path(args.sdt_library)),
+                automatic=automatic_path, world=args.world)
     except (OSError, ValueError, RecordingError) as exc:
         print(f"[replay-audio] {exc}", file=sys.stderr)
         return EXIT_USAGE
     metadata.update(inputs)
-    metadata.update({"out": str(args.out), "world": world,
+    metadata.update({"out": str(args.out), "world": args.world,
                      "automatic_contacts_file": str(automatic_path or "")})
     print(json.dumps(metadata, sort_keys=True))
     return 0

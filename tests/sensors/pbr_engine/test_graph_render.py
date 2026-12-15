@@ -36,7 +36,7 @@ def _observation(spec, port_id="lid.center", n_samples=4800, energy=0.01,
 
 
 def test_assembly_impact_returns_finite_pcm():
-    pcm, meta = make_renderer().render_mono_48k(
+    pcm, meta = make_renderer().render_stream_window(
         _observation(sealed_box_lid())
     )
     assert pcm.shape == (4800,)
@@ -49,7 +49,7 @@ def test_assembly_impact_returns_finite_pcm():
 
 def test_unknown_assembly_port_is_rejected():
     with pytest.raises(ValueError):
-        make_renderer().render_mono_48k(
+        make_renderer().render_stream_window(
             _observation(sealed_box_lid(), port_id="lid.missing")
         )
 
@@ -58,21 +58,23 @@ def test_a_missing_port_id_is_rejected():
     obs = _observation(sealed_box_lid())
     obs.events[0] = DiscreteStrikeEvent(0.005, 0.01, 1.0, 0.0003)
     with pytest.raises(ValueError):
-        make_renderer().render_mono_48k(obs)
+        make_renderer().render_stream_window(obs)
 
 
 def test_an_event_free_assembly_is_silent():
     obs = _observation(sealed_box_lid())
     obs.events = []
-    pcm, meta = make_renderer().render_mono_48k(obs)
+    pcm, meta = make_renderer().render_stream_window(obs)
     assert np.all(pcm == 0.0)
     assert meta["active"] is True
 
 
 def test_ten_seconds_stay_finite_and_bounded():
-    pcm, _ = make_renderer().render_mono_48k(
-        _observation(sealed_box_lid(), n_samples=10 * SR)
-    )
+    renderer = make_renderer()
+    parts = [renderer.render_stream_window(
+        _observation(sealed_box_lid(), n_samples=5 * SR))[0]
+        for _ in range(2)]
+    pcm = np.concatenate(parts)
     assert pcm.shape == (10 * SR,)
     assert np.all(np.isfinite(pcm))
     assert np.max(np.abs(pcm)) < 1.0e3

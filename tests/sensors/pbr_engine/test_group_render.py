@@ -215,9 +215,9 @@ def test_the_old_group_rings_and_the_new_one_starts_from_rest(renderer):
     switch = int(0.06 * SR)
     old_obs = _switch_observation("a")
     new_obs = _switch_observation("b")
-    y_old, _ = renderer.render_mono_48k(old_obs)
-    y_new, _ = renderer.render_mono_48k(new_obs)
-    y_switch, _ = renderer.render_mono_48k(_switch_observation("ab"))
+    y_old, _ = renderer.render_stream_window(old_obs)
+    y_new, _ = renderer.render_stream_window(new_obs)
+    y_switch, _ = renderer.render_stream_window(_switch_observation("ab"))
     assert float(np.max(np.abs(y_old[:switch]))) > 0.0
     assert np.all(y_new[:switch] == 0.0)
     assert float(np.max(np.abs(y_new[switch:]))) > 0.0
@@ -239,14 +239,14 @@ def test_the_old_group_rings_and_the_new_one_starts_from_rest(renderer):
 def test_authored_timeline_is_prefix_exact(renderer):
     full_obs = _switch_observation("a")
     cut = int(0.06 * SR)
-    full, _ = renderer.render_mono_48k(full_obs)
+    full, _ = renderer.render_stream_window(full_obs)
     short_obs = replace(
         full_obs, duration_s=cut / SR, n_samples=cut,
         power_w_48k=np.ones(cut),
         group_holds=(cases.hold(
             "bench_a.plate.p0", "A.block.p0", 0.0, cut / SR),),
     )
-    short, _ = renderer.render_mono_48k(short_obs)
+    short, _ = renderer.render_stream_window(short_obs)
     np.testing.assert_array_equal(short, full[:cut])
 
 
@@ -289,8 +289,8 @@ def _authored_observation(kind):
 
 def test_the_assembly_entry_states_modes_without_direct_terms(renderer):
     obs = _authored_observation("assembly_impact")
-    assembly, meta_a = renderer.render_mono_48k(obs)
-    group, meta_g = renderer.render_mono_48k(
+    assembly, meta_a = renderer.render_stream_window(obs)
+    group, meta_g = renderer.render_stream_window(
         _authored_observation("group_impact"))
     assert np.all(np.isfinite(assembly))
     assert float(np.max(np.abs(assembly))) > 0.0

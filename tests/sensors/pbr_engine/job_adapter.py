@@ -16,7 +16,7 @@ def run_job(library, kind, *, sample_rate=48000.0, **fields):
     batch = abi.NativeBatch(library)
     jobs = (abi.PbrJob * 1)(job)
     statuses = np.zeros(1, dtype=np.int32)
-    options = abi.PbrBatchOptions(8)
+    options = abi.PbrBatchOptions(8, abi.PBR_JOB_ABI_VERSION)
     owners = list(job._owners)
     code = batch._run_jobs(jobs, 1, C.byref(options),
                            statuses.ctypes.data_as(abi.Int32Ptr))

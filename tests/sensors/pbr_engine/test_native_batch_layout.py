@@ -20,12 +20,12 @@ TYPES = {
 SIZES = {
     "PbrPreparePulsesJob": 40, "PbrImpactJob": 176,
     "PbrPulseBankJob": 112, "PbrContinuousBankJob": 72,
-    "PbrForcedAudioJob": 88, "PbrModalEnergyJob": 88,
+    "PbrForcedAudioJob": 104, "PbrModalEnergyJob": 88,
     "PbrForcedEnergyJob": 104, "PbrForcedSummaryJob": 80,
     "PbrForcedCheckpointsJob": 104, "PbrForcedSparseSummaryJob": 104,
     "PbrFluidJob": 184,
     "PbrLugreJob": 144, "PbrMovingDistanceJob": 104,
-    "PbrJob": 200, "PbrBatchOptions": 4,
+    "PbrJob": 200, "PbrBatchOptions": 8,
 }
 
 

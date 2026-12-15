@@ -164,8 +164,8 @@ def _validate_frame(frame, count):
 
 def _covers(times: np.ndarray, duration_s: float) -> bool:
     tolerance = 1.0e-12
-    return bool(abs(times[0]) <= tolerance
-                and abs(times[-1] - duration_s) <= tolerance)
+    return bool(times[0] <= tolerance
+                and times[-1] >= duration_s - tolerance)
 
 
 def _sample_count(n_samples: int, duration_s: float) -> int:

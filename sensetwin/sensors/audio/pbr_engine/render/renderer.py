@@ -58,13 +58,82 @@ class PBRPhysicalRenderer(
             sys.path.insert(0, str(ws_root))
         self.sdt_so = C.CDLL(str(sdt_fluid_so_path))
         self.native_batch = NativeBatch(self.sdt_so)
+        self._derived_cache = {}
+        self.modal_state = {}
+        self._stream_batch_count = 0
+        self._stream_fallback_count = 0
+        self._stream_metadata = {}
+        self._stream_energy = {
+            "energy_balance_residual_j": 0.0, "radiated_energy_j": 0.0,
+            "loss_energy_j": 0.0, "unradiated_energy_j": 0.0}
+        self._stream_cache_stats = {}
 
-    def render_spatial_48k(self, obs: CausalSceneObservation):
-        """Render ordered channels with per-channel pressure budgets."""
+    def render_stream_window(self, obs: CausalSceneObservation):
+        """Render one bounded window; full-episode arrays are not accepted."""
+        self._ensure_stream_state()
+        self._prepare_window(obs)
+        audio, meta = self._render_spatial_window(obs)
+        self._stream_batch_count += 1
+        self._stream_metadata = {
+            "device": "cpu", "fallback": self._stream_fallback_count,
+            "derived_cache_entries": len(self._derived_cache),
+            "fallback_count": self._stream_fallback_count,
+            **_scalar_metadata(meta),
+        }
+        self._accumulate_energy(meta)
+        self._accumulate_cache(meta)
+        audio = _mono_audio(obs, audio)
+        return audio, meta
+
+    def _prepare_window(self, obs) -> None:
+        if not hasattr(obs, "_stream_core_count"):
+            self.modal_state = {}
+            self._stream_energy = dict.fromkeys(self._stream_energy, 0.0)
+        if obs.n_samples > 8 * 48000:
+            raise ValueError("render_stream_window accepts bounded windows")
+
+    def _ensure_stream_state(self) -> None:
+        if not hasattr(self, "_stream_batch_count"):
+            self._stream_batch_count = 0
+            self._stream_fallback_count = 0
+            self._stream_metadata = {}
+            self._derived_cache = {}
+            self.modal_state = {}
+            self._stream_energy = {
+                "energy_balance_residual_j": 0.0, "radiated_energy_j": 0.0,
+                "loss_energy_j": 0.0, "unradiated_energy_j": 0.0}
+            self._stream_cache_stats = {}
+
+
+    def _accumulate_energy(self, meta) -> None:
+        energy = meta.get("energy", meta)
+        if "impact_allowance_shared" in energy:
+            self._stream_energy = _energy_totals(energy)
+            return
+        for row in energy.get("pair_energy", ()):
+            self._add_energy(row)
+
+    def _add_energy(self, row) -> None:
+        for name, value in _energy_values(row).items():
+            self._stream_energy[name] += value
+
+    def _render_spatial_window(self, obs):
+        from .native_batch_guard import locked_batch
+        from .friction_batch import render_span
+        token = render_span.set(getattr(obs, "_stream_span", None))
         with native_batch_scope(getattr(self, "native_batch", None)):
-            return render_spatial_48k(self, obs)
+            with locked_batch(self):
+                try:
+                    return render_spatial_48k(self, obs)
+                finally:
+                    render_span.reset(token)
 
-    def render_mono_48k(self, obs: CausalSceneObservation):
+    def _accumulate_cache(self, meta) -> None:
+        stats = meta.get("cache")
+        if isinstance(stats, dict):
+            self._stream_cache_stats = dict(stats)
+
+    def _render_window_mono(self, obs: CausalSceneObservation):
         n = obs.n_samples
         if obs.verified_non_contact:
             return np.zeros(n, dtype=np.float32), {
@@ -74,8 +143,47 @@ class PBRPhysicalRenderer(
             fn = _mechanism_dispatch(self).get(obs.mechanism_kind)
         _require_function(fn, obs)
         _validate_track_channels(self, obs, n, fn)
-        with native_batch_scope(getattr(self, "native_batch", None)):
-            return fn(obs)
+        return fn(obs)
+
+
+def _scalar_metadata(meta) -> dict:
+    result = {key: value for key, value in meta.items()
+              if isinstance(value, (str, int, float, bool))
+              and key not in ("device", "fallback")}
+    rows = meta.get("modal_energy", {})
+    if rows:
+        names = ("input_work_j", "radiated_energy_j",
+                 "nonradiative_loss_j", "vibration_energy_j")
+        result["modal_energy_summary"] = {
+            name: sum(float(row.get(name, 0.0)) for row in rows.values())
+            for name in names}
+    return result
+
+
+def _mono_audio(obs, audio):
+    if not obs.microphones and audio.ndim == 2 and audio.shape[0] == 1:
+        return audio[0]
+    return audio
+
+
+def _energy_values(row) -> dict:
+    radiated = float(row.get("R_tex", 0.0)) + float(row.get("R_mod", 0.0))
+    loss = float(row.get("L_mod", 0.0)) + float(row.get("V_mod", 0.0))
+    unradiated = float(row.get("W_unradiated", 0.0))
+    residual = float(row.get("W_allowance", 0.0)) - radiated - loss - unradiated
+    return {"radiated_energy_j": radiated, "loss_energy_j": loss,
+            "unradiated_energy_j": unradiated,
+            "energy_balance_residual_j": residual}
+
+
+def _energy_totals(energy) -> dict:
+    totals = dict.fromkeys(("radiated_energy_j", "loss_energy_j",
+                            "unradiated_energy_j",
+                            "energy_balance_residual_j"), 0.0)
+    for row in energy.get("pair_energy", ()):
+        for name, value in _energy_values(row).items():
+            totals[name] += value
+    return totals
 
 
 def _friction_function(renderer, obs):

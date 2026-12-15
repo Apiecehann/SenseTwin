@@ -50,7 +50,7 @@ def solve(data, duration=3., funnel=False):
 
 def render(obs):
     renderer = object.__new__(PBRPhysicalRenderer)
-    pcm, _ = renderer.render_mono_48k(obs)
+    pcm, _ = renderer.render_stream_window(obs)
     budget = np.zeros(len(pcm))
     for track in (obs.power_w_48k, obs.aux_power_w_48k):
         budget += track/SR

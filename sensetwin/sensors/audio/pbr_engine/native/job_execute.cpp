@@ -57,7 +57,7 @@ int execute_forced_audio(const PbrJob &job, double *const *out,
     return render_principled_bank_from_forcing_impl(
         d.modes, d.n_modes, d.quad, d.initial_q, d.initial_v,
         d.listener_real, d.listener_imag, d.listener_stride, d.forcing_tracks,
-        job.sample_rate, out[0], d.n_samples, budget);
+        job.sample_rate, out[0], out[1], out[2], d.n_samples, budget);
 }
 
 int execute_modal_energy(const PbrJob &job, double *const *out,

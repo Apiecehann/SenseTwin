@@ -10,10 +10,12 @@ import pytest
 from benchmark_moving_geometry_warp import _problem
 from sensetwin.sensors.audio.pbr_engine.core.constants import C_AIR
 from sensetwin.sensors.audio.pbr_engine.physics import (
+    radiation_budget as budget,
     radiation_component_device as component,
     radiation_fp32_experiment as fp32,
     radiation_geometry_device as geometry,
     radiation_geometry_warp as cpu_geometry,
+    radiation_moving_geometry_warp as moving,
     radiation_track,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.radiation_surfaces import (
@@ -80,6 +82,45 @@ def _cpu_readout(gain, delay, velocity, accel):
             out[sample] += gain[mode, sample].real * motion
             out[sample] += gain[mode, sample].imag * motion_accel
     return out
+
+
+def test_fp32_geometry_inputs_preserve_local_frame_and_distance_floor():
+    _problem, _surface, _block, _scale, args = _case()
+    points = args[0]
+    times, receiver_at = args[2:4]
+    payload, ratio = moving._attempt_inputs(*args, 2.0)
+    local_points, receiver, local_times, current, track = payload
+    base = args[-1]
+    expected = np.linalg.norm(
+        local_points[:, None, :] - base.local_receiver(receiver)[None, :, :],
+        axis=-1)
+    np.testing.assert_array_equal(track, base.pose)
+    np.testing.assert_array_equal(local_points, points)
+    np.testing.assert_array_equal(receiver, receiver_at(times))
+    np.testing.assert_array_equal(local_times, times)
+    np.testing.assert_allclose(current, np.maximum(expected, 2.0))
+    np.testing.assert_array_equal(
+        ratio, np.full(len(times), base.bracket_bound[0]))
+
+
+def test_fp32_geometry_inputs_reject_empty_and_unbounded_work(monkeypatch):
+    _problem, _surface, _block, _scale, args = _case()
+    points, receivers, times, receiver_at, sample_rate, track_geometry = args
+    assert moving._attempt_inputs(
+        points[:0], *args[1:], 0.0) is None
+    monkeypatch.setattr(
+        moving, "_plan_arrays", lambda *_args: None)
+    assert moving._attempt_inputs(*args, 0.0) is None
+
+
+def test_fp32_geometry_budget_precedes_distance_allocation(monkeypatch):
+    _problem, _surface, _block, _scale, args = _case()
+    monkeypatch.setattr(budget, "_HOST_GEOMETRY_BYTES", 1)
+    monkeypatch.setattr(moving, "_current_distance",
+                        lambda *_args: pytest.fail(
+                            "budget allocated distances"))
+    with pytest.raises(RuntimeError, match="host geometry budget"):
+        moving._attempt_inputs(*args, 0.0)
 
 
 def test_fp32_experiment_imports_without_production_contraction():

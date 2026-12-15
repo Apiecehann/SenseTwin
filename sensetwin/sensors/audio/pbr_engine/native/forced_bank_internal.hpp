@@ -21,6 +21,8 @@ struct ForcedBank {
     const double *radiation = nullptr;
     const double *allowance = nullptr;
     double *audio = nullptr;
+    double *final_q = nullptr;
+    double *final_v = nullptr;
     double *energy = nullptr;
     double *work = nullptr;
     double *radiated = nullptr;
@@ -55,7 +57,10 @@ inline bool checkpoints_are_present(const ForcedBank &bank) {
 }
 
 inline bool outputs_are_present(const ForcedBank &bank) {
-    if (!bank.measure_energy) return bank.audio != nullptr;
+    if (!bank.measure_energy) {
+        return bank.audio != nullptr && bank.final_q != nullptr
+            && bank.final_v != nullptr;
+    }
     if (bank.summary != nullptr) {
         return all_true({bank.allowance != nullptr,
                          checkpoints_are_present(bank)});

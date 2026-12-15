@@ -37,13 +37,14 @@ def _invoke_energy(lib, modes, quad, initial_q, initial_v, radiation,
 
 
 def _invoke_audio(lib, modes, quad, initial_q, initial_v, real, imag, stride,
-                  forcing, audio, rate=SR):
+                   forcing, audio, rate=SR):
+    final_q, final_v = np.zeros(len(modes)), np.zeros(len(modes))
     return run_job(
         lib, PbrJobKind.FORCED_AUDIO, sample_rate=rate,
         modes=modes, n_modes=len(modes), quad=quad, initial_q=initial_q,
         initial_v=initial_v, listener_real=real, listener_imag=imag,
         listener_stride=stride, forcing_tracks=forcing, out_audio=audio,
-        n_samples=len(audio))
+        final_q=final_q, final_v=final_v, n_samples=len(audio))
 
 
 def _mode(ratio=0.01, frequency=1000.0, mass=2.0):

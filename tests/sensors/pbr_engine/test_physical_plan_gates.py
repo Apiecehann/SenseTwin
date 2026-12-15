@@ -192,7 +192,8 @@ def test_engine_source_has_no_scene_identity_branches():
 
 def test_render_dispatch_routes_to_rigid_contact():
     cls = PBRPhysicalRenderer
-    tree = ast.parse(textwrap.dedent(inspect.getsource(cls.render_mono_48k)))
+    tree = ast.parse(textwrap.dedent(
+        inspect.getsource(cls._render_window_mono)))
     assert any(
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)
@@ -339,7 +340,7 @@ def test_contact_solver_reconciles_work_with_speed(body, renderer):
     assert contact(.045, None)[0].velocity_m_s == .045 and not contact(.045, 0.)
     # The inferred speed drives the native force, radiation and bandwidth.
     expected = replace(obs, events=[replace(obs.events[0], v_impact_m_s=work_speed)])
-    np.testing.assert_array_equal(renderer.render_mono_48k(obs)[0], renderer.render_mono_48k(expected)[0])
+    np.testing.assert_array_equal(renderer.render_stream_window(obs)[0], renderer.render_stream_window(expected)[0])
 
 
 def test_strong_hardwood_strike_contact_time(renderer):
@@ -352,7 +353,7 @@ def test_strong_hardwood_strike_contact_time(renderer):
 
 def test_strong_hardwood_strike_keeps_headroom(renderer):
     obs = canary_observations()["wood_strong"]
-    y, _ = renderer.render_mono_48k(obs)
+    y, _ = renderer.render_stream_window(obs)
     assert np.isfinite(y).all() and .01 < max(abs(y)) < 1.0
 
 
@@ -392,7 +393,7 @@ def test_a_resting_bowl_stiffens_its_foot(renderer):
 
 def test_supported_bowl_render_spectrum(renderer):
     obs = canary_observations()["nest"]
-    y, _ = renderer.render_mono_48k(obs)
+    y, _ = renderer.render_stream_window(obs)
     # The migrated vessel adds coherent wall/floor rim radiation to the nested
     # bowl: the controlled canary's centroid moves from 4.37 kHz to 6.71 kHz.
     assert 3000 < centroid(y) < 7500 and 1-high_fraction(y, 300) < .10
@@ -401,7 +402,7 @@ def test_supported_bowl_render_spectrum(renderer):
     # diminishing contacts during the shell ring-down.
     strikes = [replace(obs.events[0], energy_j=.097/2**i, time_s=.01+i*.015) for i in range(3)]
     stress_obs = replace(obs, events=strikes)
-    stress, _ = renderer.render_mono_48k(stress_obs)
+    stress, _ = renderer.render_stream_window(stress_obs)
     assert np.isfinite(stress).all()
     radiated = 4 * math.pi * np.sum(
         (stress.astype(float) / GLOBAL_MIC_GAIN) ** 2
@@ -420,14 +421,14 @@ def test_canary_plans_conserve_recorded_work():
 
 def test_canary_renders_stay_below_headroom(renderer):
     for case, obs in canary_observations().items():
-        audio, _ = renderer.render_mono_48k(obs)
+        audio, _ = renderer.render_stream_window(obs)
         assert np.isfinite(audio).all() and 0 < max(abs(audio)) < 1.0, case
 
 
 def test_slide_miss_preserves_hit_prefix(renderer):
     observations = canary_observations()
-    hit, _ = renderer.render_mono_48k(observations["slide_hit"])
-    miss, _ = renderer.render_mono_48k(observations["slide_miss"])
+    hit, _ = renderer.render_stream_window(observations["slide_hit"])
+    miss, _ = renderer.render_stream_window(observations["slide_miss"])
     start = round(observations["slide_hit"].events[0].time_s*SR)
     np.testing.assert_array_equal(miss[:start], hit[:start])
 
@@ -577,7 +578,7 @@ def test_vessel_pickups_separate_strike_zones():
 
 def test_vessel_render_reports_strike_zones(renderer):
     obs = observation("cup", [(.036, 0., .145), (0., 0., 0.)])
-    y, meta = renderer.render_mono_48k(obs)
+    y, meta = renderer.render_stream_window(obs)
     assert meta["strike_zones"] == ["rim", "inner_floor"] and np.max(abs(y)) > .001
     assert np.max(abs(y[int(.02*SR):int(.10*SR)])) > 1e-4
 
@@ -616,7 +617,7 @@ def test_render_levels_stay_within_range(renderer):
     recorded = canary_observations()
     cases = {"wood": recorded["wood_light"], "box": recorded["box_center"],
              "mat": recorded["mat"], "nest": recorded["nest"]}
-    y = {case: renderer.render_mono_48k(obs)[0]
+    y = {case: renderer.render_stream_window(obs)[0]
          for case, obs in cases.items()}
     for audio in y.values():
         assert np.isfinite(audio).all() and .0005 < np.max(abs(audio)) < 1
@@ -627,7 +628,7 @@ def test_render_levels_stay_within_range(renderer):
 
 
 def test_material_spectra_separate(renderer):
-    y = {case: renderer.render_mono_48k(observation(case))[0] for case in ("nest", "wood", "box", "mat")}
+    y = {case: renderer.render_stream_window(observation(case))[0] for case in ("nest", "wood", "box", "mat")}
     assert high_fraction(y["wood"], 1500) > .20
     assert high_fraction(y["box"], 1500) < .1*high_fraction(y["wood"], 1500)
     # Exact Hunt-Crossley inversion for e=0.4705 realizes true b=1.60 damping (previously underdamped at 0.79).
@@ -649,8 +650,8 @@ def _loaded_slide_hit():
 def test_slide_hit_preserves_miss_prefix(renderer):
     hit = _loaded_slide_hit()
     miss = replace(hit, events=[], seed=9999)
-    y_hit, _ = renderer.render_mono_48k(hit)
-    y_miss, meta = renderer.render_mono_48k(miss)
+    y_hit, _ = renderer.render_stream_window(hit)
+    y_miss, meta = renderer.render_stream_window(miss)
     assert meta["events_count"] == 0
     np.testing.assert_array_equal(y_hit[:int(.21*SR)], y_miss[:int(.21*SR)])
     assert np.max(abs(y_miss[:300])) == 0 < np.max(abs(y_miss[300:]))
@@ -707,8 +708,8 @@ def listen_metrics(audio):
 
 def test_collision_onset_raises_listening_level(renderer):
     cases = canary_observations()
-    hit = renderer.render_mono_48k(cases["slide_hit"])[0]
-    miss = renderer.render_mono_48k(cases["slide_miss"])[0]
+    hit = renderer.render_stream_window(cases["slide_hit"])[0]
+    miss = renderer.render_stream_window(cases["slide_miss"])[0]
     start = round(1.096*SR)
     np.testing.assert_array_equal(hit[:start], miss[:start])
     wet = listen_metrics(hit)[0]
@@ -722,7 +723,7 @@ def test_collision_onset_raises_listening_level(renderer):
 
 def test_slide_miss_keeps_listening_bands(renderer):
     cases = canary_observations()
-    miss = renderer.render_mono_48k(cases["slide_miss"])[0]
+    miss = renderer.render_stream_window(cases["slide_miss"])[0]
     _, _, bands, (active, peak) = listen_metrics(miss)
     assert bands(2000, np.inf) < .025 and bands(600, 1400) > .40
     assert -56 < active < -47 and -40 < peak < -32
@@ -736,7 +737,7 @@ def test_wood_strike_keeps_listening_bands(renderer):
     # 2 kHz, against 0.10 / 0.04 and 0.83 / 0.93 for the legless bench.
     cases = canary_observations()
     for key in ("wood_light", "wood_strong"):
-        _, _, fraction, _ = listen_metrics(renderer.render_mono_48k(cases[key])[0])
+        _, _, fraction, _ = listen_metrics(renderer.render_stream_window(cases[key])[0])
         assert fraction(400, 1400) > .07 and fraction(2000, np.inf) > .08
 
 
@@ -749,18 +750,18 @@ def test_support_change_stays_local_to_strike(renderer):
     first = replace(o, load_n_48k=load)
     later = replace(o.events[0], time_s=.20)
     both = replace(first, events=[o.events[0], later])
-    a = renderer.render_mono_48k(first)[0]
-    b = renderer.render_mono_48k(replace(first, events=[later]))[0]
-    together = renderer.render_mono_48k(both)[0]
+    a = renderer.render_stream_window(first)[0]
+    b = renderer.render_stream_window(replace(first, events=[later]))[0]
+    together = renderer.render_stream_window(both)[0]
     np.testing.assert_array_equal(a[:int(.20*SR)], together[:int(.20*SR)])
     np.testing.assert_allclose(together, a+b, atol=1e-7, rtol=1e-6)
-    flying = renderer.render_mono_48k(replace(first, load_n_48k=np.zeros(n), events=[later]))[0]
+    flying = renderer.render_stream_window(replace(first, load_n_48k=np.zeros(n), events=[later]))[0]
     assert np.max(abs(b-flying)) > .001
 
 
 def test_cup_render_falls_in_anchor_bands(renderer):
     o = canary_observations()["cup"]
-    y, _ = renderer.render_mono_48k(o)
+    y, _ = renderer.render_stream_window(o)
     _, hz, fraction, (active, _) = listen_metrics(y)
     # The corrected pi/H axial shape puts the measured cup's Donnell lobes
     # at 3.62 and 5.50 kHz; coherent radiation now centers at 4.24 kHz. H3
@@ -773,7 +774,7 @@ def test_cup_render_falls_in_anchor_bands(renderer):
 
 def test_cup_floor_ring_outlasts_rim(renderer):
     o = canary_observations()["cup"]
-    y, _ = renderer.render_mono_48k(o)
+    y, _ = renderer.render_stream_window(o)
     rim = listen_metrics(y[:4*SR])
     floor = listen_metrics(y[4*SR:])
     # The old floor tail carried 55% of its energy at 450-520 Hz. The migrated
@@ -799,9 +800,9 @@ def test_textile_breath_follows_contact_force(renderer, monkeypatch):
     c, = compile_obs(mat).contacts
     vent, = c.volume_radiators
     assert 220 < vent.breath_band_hz[0] < vent.breath_band_hz[1] < 600
-    y, _ = renderer.render_mono_48k(mat)
+    y, _ = renderer.render_stream_window(mat)
     monkeypatch.setattr(PBRPhysicalRenderer, "_porous_breath", staticmethod(lambda p, band, seed: np.zeros_like(p)))
-    thud, _ = renderer.render_mono_48k(mat)
+    thud, _ = renderer.render_stream_window(mat)
     breath = y.astype(float)-thud
     assert np.all(breath[:int(c.time_s*SR)] == 0)
     # The pad's compression now radiates a physical piston, so the thud is
@@ -824,19 +825,19 @@ def _nested_vessel():
     (_nested_vessel, 3000, 7500),
 ], ids=["cup", "nest"])
 def test_shell_render_stays_in_band(case, low, high, renderer):
-    y, _ = renderer.render_mono_48k(case())
+    y, _ = renderer.render_stream_window(case())
     assert low <= centroid(y) <= high and np.max(abs(y)) < 1
 
 
 def test_nest_render_keeps_active_level(renderer):
-    y, _ = renderer.render_mono_48k(canary_observations()["nest"])
+    y, _ = renderer.render_stream_window(canary_observations()["nest"])
     assert -30 <= active_rms_and_peak(y)[0] <= -18
 
 
 def test_radiated_energy_stays_below_input(renderer):
     for obs in (_rim_and_floor_cup(), _nested_vessel(), observation("wood"),
                 observation("box"), observation("mat")):
-        y, _ = renderer.render_mono_48k(obs)
+        y, _ = renderer.render_stream_window(obs)
         radiated_j = 4*math.pi*np.sum((y.astype(float)/GLOBAL_MIC_GAIN)**2)/(AIR_IMPEDANCE*SR)
         incoming_j = sum(.5*c.mass_eff_kg*c.velocity_m_s**2 for c in compile_obs(obs).contacts)
         assert 0 < radiated_j < incoming_j
@@ -874,7 +875,7 @@ def test_box_strike_position_shifts_centroid(renderer):
     for dx, low, high, active_band, peak_band in (
             (0., 560, 660, (-40, -28), (-26, -14)),
             (.42*a, 580, 680, (-55, -28), (-40, -14))):
-        y, _ = renderer.render_mono_48k(observation("box", [(dx, 0., 0.)]))
+        y, _ = renderer.render_stream_window(observation("box", [(dx, 0., 0.)]))
         centroids.append(centroid(y))
         assert low <= centroids[-1] <= high
         assert high_fraction(y, 1500) < .03
@@ -911,7 +912,7 @@ def test_table_extension_adds_no_mass(thickness):
 @pytest.mark.parametrize("thickness", [.010, .0125, .015])
 def test_backed_mat_render_falls_in_band(thickness, renderer):
     obs = observation("mat", support_dims_m=(.35, .28, thickness))
-    y, _ = renderer.render_mono_48k(obs)
+    y, _ = renderer.render_stream_window(obs)
     assert 115 <= centroid(y) <= 225
     assert high_fraction(y, 1000) < .015 and high_fraction(y, 350) < .10
     active, peak = active_rms_and_peak(y)
@@ -982,8 +983,8 @@ def test_sphere_collision_gain_is_causal(renderer):
     contact, = compile_obs(obs).contacts
     assert .5*contact.mass_eff_kg*contact.velocity_m_s**2 == pytest.approx(.006)
     obs = replace(obs, travel_speed_48k=.30*(obs.power_w_48k > 0))
-    full, _ = renderer.render_mono_48k(obs)
-    coast, _ = renderer.render_mono_48k(replace(obs, events=[]))
+    full, _ = renderer.render_stream_window(obs)
+    coast, _ = renderer.render_stream_window(replace(obs, events=[]))
     assert not np.any(coast[obs.power_w_48k == 0])
     assert not np.any(obs.power_w_48k[math.ceil(.24*SR):])
     np.testing.assert_array_equal(full[:int(.27*SR)], coast[:int(.27*SR)])
@@ -1002,7 +1003,7 @@ def test_sphere_collision_gain_is_causal(renderer):
 def test_coasting_sphere_stays_in_band(renderer):
     obs = _rolled_sphere_obs()
     obs = replace(obs, travel_speed_48k=.30*(obs.power_w_48k > 0))
-    coast, _ = renderer.render_mono_48k(replace(obs, events=[]))
+    coast, _ = renderer.render_stream_window(replace(obs, events=[]))
     assert 250 < centroid(coast) < 600 and high_fraction(coast, 2000) < .01
     _, _, _, (rms, peak) = listen_metrics(coast)
     assert -46 < rms < -38 and -38 < peak < -24
@@ -1017,9 +1018,9 @@ def test_planar_rolling_load_drives_support_contact(renderer, ball):
     active = np.arange(obs.n_samples)/SR < .2
     obs = replace(obs, events=[], power_w_48k=np.empty(0), load_n_48k=1.2*active,
                   slip_speed_48k=np.zeros(obs.n_samples), travel_speed_48k=.25*active)
-    signal, _ = renderer.render_mono_48k(obs)
+    signal, _ = renderer.render_stream_window(obs)
     assert np.max(abs(signal)) > 1.e-5 and not np.any(signal[~active])
-    silent, _ = renderer.render_mono_48k(replace(obs, power_w_48k=np.zeros(obs.n_samples)))
+    silent, _ = renderer.render_stream_window(replace(obs, power_w_48k=np.zeros(obs.n_samples)))
     assert not np.any(silent)
 
 
@@ -1039,7 +1040,7 @@ def test_dish_geometry_conserves_declared_mass(name, renderer):
 @pytest.mark.parametrize("name", ["porcelain", "ceramic", "glass"])
 def test_dish_clink_falls_in_band(name, renderer):
     obs = extracted_contact([["impact", [name, "stainless_steel"]]], work=.080, speed=1., mass=.097)
-    signal, _ = renderer.render_mono_48k(obs)
+    signal, _ = renderer.render_stream_window(obs)
     # The shallow cap's high-order rings now carry their full multipole
     # radiation; the old statistical normalization kept them artificially low.
     assert 8000 < listen_metrics(signal)[1] < 10000
@@ -1077,7 +1078,7 @@ def test_backed_pad_landing_stays_in_band(renderer, striker, work):
     obs = extracted_contact([["impact", [striker, "vulcanized_rubber"]]],
                             work=work, speed=1., mass=.10)
     plan = compile_obs(obs)
-    signal, _ = renderer.render_mono_48k(obs)
+    signal, _ = renderer.render_stream_window(obs)
     _, center, band, (active, _) = listen_metrics(signal)
     a, b, _ = renderer._contact_geometry(obs)
     frequency, inertia, pressure = shear_reference(b, a, work)
@@ -1101,8 +1102,8 @@ def test_mount_damping_persists(renderer):
     rim = bare_bank.labels.index("shell")
     assert damped_bank.rt60_s[rim] < bare_bank.rt60_s[rim]/2
     tail = slice(round(.32*SR), None)
-    plain = renderer.render_mono_48k(bare)[0][tail]
-    mounted = renderer.render_mono_48k(damped)[0][tail]
+    plain = renderer.render_stream_window(bare)[0][tail]
+    mounted = renderer.render_stream_window(damped)[0][tail]
     assert np.linalg.norm(mounted) < .5*np.linalg.norm(plain)
 
 
@@ -1117,7 +1118,7 @@ def test_box_volume_pressure_is_band_limited(renderer, point, floor):
     plan = compile_obs(obs)
     contact, = plan.contacts
     assert all(port.coherent_bandwidth_hz < contact.cutoff_hz for port in contact.volume_radiators)
-    signal, _ = renderer.render_mono_48k(obs)
+    signal, _ = renderer.render_stream_window(obs)
     bypass = replace(contact, volume_radiators=tuple(port._replace(coherent_bandwidth_hz=math.inf)
                                                      for port in contact.volume_radiators))
     modal, _, _, force, df = renderer._principled_native(plan, obs.n_samples, np.ones(obs.n_samples))
@@ -1167,7 +1168,7 @@ def test_tread_strike_uses_sphere_geometry(renderer):
                          ids=["nest", "tread"])
 def test_high_energy_impact_keeps_headroom(case, renderer):
     obs = case()
-    signal, _ = renderer.render_mono_48k(obs)
+    signal, _ = renderer.render_stream_window(obs)
     assert np.isfinite(signal).all() and np.max(abs(signal)) > .05
     radiated = 4 * math.pi * np.sum(
         (signal.astype(float) / GLOBAL_MIC_GAIN) ** 2
@@ -1205,7 +1206,7 @@ def test_guided_slide_material_matches_surface(renderer, mode, moving, surface, 
     obs = guided_observation(mode, moving, surface)
     a, b, table = renderer._contact_geometry(obs)
     assert b == table and b.material == surface
-    signal, meta = renderer.render_mono_48k(obs)
+    signal, meta = renderer.render_stream_window(obs)
     _, center, band, _ = listen_metrics(signal)
     assert low < center < high and band(6000, 12000) < .02
     assert meta["slide_surface_material"] == surface
@@ -1236,7 +1237,7 @@ def test_metal_guided_slide_uses_small_contact(renderer, mode, moving, surface):
     ids=["planar", "wood-spin"])
 def test_wood_guided_slide_stays_audible(renderer, mode, moving, surface):
     obs = guided_observation(mode, moving, surface)
-    signal, _ = renderer.render_mono_48k(obs)
+    signal, _ = renderer.render_stream_window(obs)
     _, _, _, (active, _) = listen_metrics(signal)
     assert -34 < active < -26
 
@@ -1249,8 +1250,8 @@ def test_wood_guided_slide_stays_audible(renderer, mode, moving, surface):
 def test_guided_discrete_work_is_causal(renderer, mode, moving, surface, role):
     obs = guided_observation(mode, moving, surface)
     event = DiscreteStrikeEvent(.30, .00065, .14, .0002, event_role=role)
-    dry, _ = renderer.render_mono_48k(obs)
-    wet, meta = renderer.render_mono_48k(replace(obs, events=[event]))
+    dry, _ = renderer.render_stream_window(obs)
+    wet, meta = renderer.render_stream_window(replace(obs, events=[event]))
     at = round(.30*SR)
     np.testing.assert_array_equal(dry[:at], wet[:at])
     assert meta["events_count"] == 1 and meta["tau_c_s"][0] > 0
@@ -1276,7 +1277,7 @@ def _tape_measure_joint():
     (_tape_measure_joint, 2000, 3200)],
     ids=["wood-drawer", "tape-measure"])
 def test_joint_coast_falls_in_band(renderer, joint, low, high):
-    coast, _ = renderer.render_mono_48k(joint())
+    coast, _ = renderer.render_stream_window(joint())
     assert low < listen_metrics(coast)[1] < high
 
 
@@ -1284,9 +1285,9 @@ def test_joint_coast_falls_in_band(renderer, joint, low, high):
                          ids=["wood-drawer", "tape-measure"])
 def test_joint_stop_preserves_coast_prefix(renderer, joint):
     obs = joint()
-    coast, _ = renderer.render_mono_48k(obs)
+    coast, _ = renderer.render_stream_window(obs)
     event = DiscreteStrikeEvent(.3, .001, .2, .00015, event_role="stop")
-    full, meta = renderer.render_mono_48k(replace(obs, events=[event]))
+    full, meta = renderer.render_stream_window(replace(obs, events=[event]))
     np.testing.assert_array_equal(coast[:int(.3*SR)], full[:int(.3*SR)])
     assert meta["events_count"] == 1 and np.max(abs(full-coast)) > .006
 
@@ -1306,7 +1307,7 @@ def test_joint_mount_reads_velocity_in_si(renderer, monkeypatch, joint, key, old
         return velocity.copy()
     monkeypatch.setattr(renderer, "_call_lugre_c", velocity_probe)
     monkeypatch.setattr(renderer, "_render_modal_impacts", lambda *args, **kw: np.zeros(obs.n_samples))
-    signal, _ = renderer.render_mono_48k(obs)
+    signal, _ = renderer.render_stream_window(obs)
     _, center, band, (level, _) = listen_metrics(signal)
     assert target[0] < level < target[1] and abs(center-600) < 5 and band(2000, 12000) < .001
 
@@ -1331,7 +1332,7 @@ def test_missing_power_meter_keeps_rolling_audible(renderer):
     with tempfile.TemporaryDirectory(dir=ROOT) as folder:
         row, resources = _rolling_sidecar(folder, "none")
         obs = extract_scene_observation(row, resources, .30)
-        signal, _ = renderer.render_mono_48k(obs)
+        signal, _ = renderer.render_stream_window(obs)
         assert not len(obs.power_w_48k) and np.max(abs(signal[int(.20*SR):])) > .004
 
 
@@ -1339,7 +1340,7 @@ def test_rolling_power_tracks_motion(renderer):
     with tempfile.TemporaryDirectory(dir=ROOT) as folder:
         row, resources = _rolling_sidecar(folder, "rolling_dissipation")
         obs = extract_scene_observation(row, resources, .30)
-        signal, _ = renderer.render_mono_48k(obs)
+        signal, _ = renderer.render_stream_window(obs)
         assert len(obs.power_w_48k) == obs.n_samples
         assert np.any(signal) and not np.any(signal[obs.power_w_48k == 0.])
 
@@ -1354,7 +1355,7 @@ def _cantilever_render(renderer, monkeypatch):
     tip = np.zeros(obs.n_samples)
     tip[at:] = .95*np.arctanh(10**(-2.3/20)/.95)*np.exp(-np.arange(len(tip)-at)/(.03*SR))
     monkeypatch.setattr(renderer, "_render_modal_impacts", lambda *args, **kw: tip.copy())
-    signal, _ = renderer.render_mono_48k(obs)
+    signal, _ = renderer.render_stream_window(obs)
     return obs, signal
 
 
@@ -1367,7 +1368,7 @@ def test_cantilever_ignores_future_power(renderer, monkeypatch):
     obs, signal = _cantilever_render(renderer, monkeypatch)
     future = obs.power_w_48k.copy()
     future[int(.4*SR):] *= 20
-    np.testing.assert_array_equal(signal, renderer.render_mono_48k(replace(obs, power_w_48k=future))[0])
+    np.testing.assert_array_equal(signal, renderer.render_stream_window(replace(obs, power_w_48k=future))[0])
 
 
 def test_damped_contact_fits_native_force_stride(renderer):
@@ -1563,6 +1564,5 @@ def test_impact_planner_event_annotation_resolves():
     from typing import get_type_hints
 
     assert get_type_hints(compile_two_body_impact_plan)["events"] == Sequence[ImpactEvent]
-
 
 

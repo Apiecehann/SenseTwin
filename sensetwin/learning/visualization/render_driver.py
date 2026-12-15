@@ -1,0 +1,219 @@
+"""Bounded streaming render driver and provenance validation."""
+from __future__ import annotations
+
+import hashlib
+import os
+from dataclasses import replace
+from pathlib import Path
+
+from sensetwin.sensors.audio.pbr_engine.render.manifest import (
+    RenderManifest, build_manifest)
+from sensetwin.sensors.audio.pbr_engine.render.session import (
+    RenderSession)
+
+
+def _render_factory(renderer=None):
+    if renderer is not None:
+        return renderer
+    from sensetwin.sensors.audio import pbr_engine
+    path = os.environ.get("SENSETWIN_PBR_SDT_LIBRARY")
+    if path is None:
+        from scripts.build_native import library_path
+        root = Path(__file__).resolve().parents[5]
+        path = library_path(root / "build" / "native", "pbr_principled")
+    return pbr_engine.PBRPhysicalRenderer(
+        pbr_engine.PBRAcousticLibrary(), Path(path))
+
+
+def run_streaming_render(apply_manifest, pcm_path, *, renderer=None
+                         ) -> RenderManifest:
+    """Consume bounded applied windows and atomically publish ordered PCM."""
+    manifest = apply_manifest
+    input_hash, apply_hash, reader = _open_render(manifest)
+    session = RenderSession(
+        _render_factory(renderer), pcm_path,
+        sample_rate=_value(manifest, "sample_rate"),
+        channels=_value(manifest, "channel_count"))
+    session.statistical_friction = bool(_value(manifest, "path"))
+    with session.begin() as writer:
+        last = _consume_windows(session, writer, manifest, reader)
+        _check_length(session, _value(manifest, "n_samples"))
+        _flush_tail(session, writer, last, _value(manifest, "n_samples"))
+        session.checksum()
+        writer.commit()
+    return build_manifest(session, input_hash, apply_hash,
+                          str(_value(manifest, "policy_hash")),
+                          str(_value(manifest, "code_hash")),
+                          session.event_count, session.friction_chunk_count)
+
+
+def _open_render(manifest):
+    from sensetwin.sensors.audio.automatic_contact_io import (
+        open_automatic_contacts)
+    input_hash, apply_hash = _hashes(manifest)
+    reader = None
+    if _value(manifest, "path"):
+        reader = open_automatic_contacts(_value(manifest, "contacts_path"))
+    return input_hash, apply_hash, reader
+
+
+def _hashes(manifest):
+    if not _value(manifest, "path"):
+        return (_file_hash(Path(_value(manifest, "observation_path"))), "")
+    input_hash = _file_hash(Path(_value(manifest, "contacts_path")))
+    if input_hash != _value(manifest, "input_hash"):
+        raise ValueError("automatic contact input hash mismatch")
+    return input_hash, _file_hash(Path(_value(manifest, "path")))
+
+
+def _consume_windows(session, writer, manifest, reader):
+    last = None
+    expected = int(_value(manifest, "n_samples"))
+    with _sinks(manifest) as sinks:
+        for window in _iter_applied(reader, manifest, sinks):
+            window = _bounded_window(window, expected)
+            if window is None:
+                continue
+            last = window
+            _render_one(session, writer, window)
+    return last
+
+
+def _bounded_window(window, expected):
+    if window.start_sample >= expected:
+        return None
+    if window.stop_sample <= expected:
+        return window
+    return replace(window, stop_sample=expected)
+
+
+def _render_one(session, writer, window) -> None:
+    from sensetwin.sensors.audio.pbr_engine.render.statistical_session import (
+        render_statistical, without_structural_friction,
+    )
+    observation = without_structural_friction(session, window.observation)
+    audio = session.render_window(
+        observation, window.start_sample,
+        pre_roll_samples=(window.start_sample
+                          - window.pre_roll_start_sample),
+        core_count=window.stop_sample - window.start_sample)
+    if session.statistical_friction:
+        _add_friction_activity(session, window, audio)
+    writer.write_window(audio, window.start_sample)
+    session.metrics.add(
+        audio, window.start_sample, session.state_checksum,
+        active_friction=(_active_friction(window)
+                         and not session.statistical_friction),
+        energy=_window_energy(
+            window, session.renderer, session._energy_cursor))
+    session.position = window.stop_sample
+    session.event_count += _event_count(window)
+    session.friction_chunk_count += len(getattr(window, "friction_chunks", ()))
+
+
+def _add_friction_activity(session, window, audio) -> None:
+    from sensetwin.sensors.audio.pbr_engine.render.statistical_session import (
+        render_statistical)
+    activity = render_statistical(session, window, audio)
+    previous = session._activity_cursor
+    session._activity_cursor = activity
+    windows = activity[0] - previous[0]
+    runs = activity[1] - previous[1]
+    session.metrics.add_activity(windows, runs, audio if windows > 0 else None)
+
+
+def _check_length(session, expected) -> None:
+    if session.position > expected:
+        raise ValueError("streaming render exceeded episode length")
+
+
+def _flush_tail(session, writer, last, expected) -> None:
+    remaining = expected - session.position
+    if last is None or remaining <= 0:
+        return
+    tail = session.flush_tail(last.observation)[:, :remaining]
+    writer.write_window(tail, session.position)
+    session.metrics.add(tail, session.position, session.state_checksum)
+    session.position += tail.shape[1]
+    if session.position != expected:
+        raise ValueError("streaming render final sample count mismatch")
+
+
+def _iter_applied(reader, manifest, sinks):
+    from sensetwin.learning.visualization.observation_reader import (
+        open_observation_artifact)
+    if not _value(manifest, "path"):
+        window = _value(manifest, "window")
+        with open_observation_artifact(
+                _value(manifest, "observation_path"), **window) as opened:
+            yield from opened.iter_windows()
+        return
+    from sensetwin.sensors.audio.automatic_contact_apply import (
+        StreamingApplyTransformer)
+    from sensetwin.sensors.audio.automatic_contact_stream_apply import (
+        windowed_contact_reader,
+    )
+    window = _value(manifest, "window")
+    with open_observation_artifact(
+            _value(manifest, "observation_path"), **window) as observation:
+        reader = windowed_contact_reader(reader, observation)
+        transformer = StreamingApplyTransformer(observation, reader, *sinks)
+        yield from transformer.iter_windows()
+
+
+def _sinks(manifest):
+    from sensetwin.runtime.telemetry.records import Record
+    from sensetwin.runtime.telemetry.spool import ChunkSpool
+    from sensetwin.sensors.audio.pbr_engine.render.render_telemetry import (
+        render_sinks)
+    return render_sinks(manifest, _value, spool_factory=ChunkSpool,
+                        record_factory=Record)
+
+
+def _file_hash(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _value(manifest, name):
+    if isinstance(manifest, dict):
+        return manifest[name]
+    return getattr(manifest, name)
+
+
+def _active_friction(window) -> bool:
+    chunks = getattr(window, "friction_chunks", ())
+    return any(bool(getattr(chunk, "active", True)) for chunk in chunks)
+
+
+def _event_count(window) -> int:
+    first = window.pre_roll_start_sample
+    events = getattr(window.observation, "events", ())
+    return sum(window.start_sample <= first + round(event.time_s * 48000)
+               < window.stop_sample for event in events)
+
+
+def _window_energy(window, renderer, cursor) -> dict:
+    energy = _chunk_energy(window)
+    return _energy_delta(getattr(renderer, "_stream_energy", energy),
+                         energy, cursor)
+
+
+def _chunk_energy(window) -> dict:
+    energy = {}
+    for chunk in getattr(window, "friction_chunks", ()):
+        for name in ("energy_balance_residual_j", "radiated_energy_j"):
+            energy[name] = energy.get(name, 0.0) + float(
+                getattr(chunk, name, 0.0))
+    return energy
+
+
+def _energy_delta(source, energy, cursor) -> dict:
+    for name, value in source.items():
+        previous = cursor.get(name, 0.0)
+        energy[name] = energy.get(name, 0.0) + float(value) - previous
+        cursor[name] = float(value)
+    return energy

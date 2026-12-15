@@ -111,6 +111,8 @@ def _bank(symbol, job, continuous=False, forced=False):
         drive = _array(data.forcing_tracks, (data.n_modes, data.n_samples))
         rc = symbol._reference_bank_from_forcing(
             *args, None, None, drive, job.sample_rate, audio, data.n_samples)
+        _write(data.final_q, np.zeros(data.n_modes))
+        _write(data.final_v, np.zeros(data.n_modes))
     else:
         events = _array(data.events, (data.n_events, 6))
         pulses = _array(data.pulses, (data.n_events, data.pulse_stride))

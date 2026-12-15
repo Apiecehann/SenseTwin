@@ -6,6 +6,8 @@ import pytest
 from scipy.io import wavfile
 
 from sensetwin.learning.visualization import replay_audio
+from sensetwin.learning.visualization.observation_writer import _audio_blocks
+from sensetwin.learning.visualization.replay_observation import _stream_records
 from sensetwin.sensors.audio.pbr_engine.core.friction_source import (
     ContinuousFrictionSource,
 )
@@ -108,18 +110,29 @@ def test_unavailable_or_zero_allowance_never_claims_funding():
     metadata["friction_input_work_j"] = 0.0
     audit = replay_audio._energy_audit(obs, metadata)
     assert not audit["allowance_utilization"]["available"]
-    assert audit["allowance_utilization"]["reason"] == "zero_friction_allowance"
+    reason = audit["allowance_utilization"]["reason"]
+    assert reason == "zero_friction_allowance"
 
 
 def test_render_report_is_additive_and_accepts_legal_silence(tmp_path):
     class SilentRenderer(FakeRenderer):
-        def render_spatial_48k(self, obs):
-            return np.zeros((2, obs.n_samples), dtype=np.float32), (
-                _modal_metadata())
+        def __init__(self):
+            self.calls = 0
 
-    result = replay_audio.render_replay_audio(
-        recording(), observation(), tmp_path / "legal.wav",
-        renderer=SilentRenderer())
+        def render_stream_window(self, obs):
+            self.calls += 1
+            metadata = _modal_metadata() if self.calls == 1 else {}
+            return np.zeros((2, obs.n_samples), dtype=np.float32), metadata
+
+    artifact = tmp_path / "obs.npz"
+    source = observation()
+    replay_audio.save_observation_artifact(
+        source, artifact, stream_records=iter(_stream_records(source)),
+        audio_blocks=iter(_audio_blocks(source)))
+    with replay_audio.open_observation_artifact(artifact, tail_s=0) as reader:
+        result = replay_audio.render_replay_audio(
+            recording(), reader, tmp_path / "legal.wav",
+            renderer=SilentRenderer())
     assert result["peak"] == 0.0
     assert result["wav"]["gated"]["fraction"] == 0.0
     assert result["events"] == result["events_summary"]["count"] == 1
