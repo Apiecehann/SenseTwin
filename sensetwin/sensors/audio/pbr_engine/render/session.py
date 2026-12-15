@@ -169,5 +169,10 @@ class RenderSession:
         self.checksum()
 
 
-from sensetwin.learning.visualization.render_driver import (
-    run_streaming_render)
+def run_streaming_render(apply_manifest, pcm_path, *, renderer=None
+                          ) -> RenderManifest:
+    """Load the driver lazily to avoid a session/driver import cycle."""
+    from sensetwin.learning.visualization.render_driver import (
+        run_streaming_render as _run_streaming_render,
+    )
+    return _run_streaming_render(apply_manifest, pcm_path, renderer=renderer)
