@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from scripts import benchmark_sonic_collide as benchmark
+from scripts import benchmark_sonic_collide_render as benchmark_render
 from scripts.benchmark_sonic_collide_metrics import PCMMetrics, measure_wav
 from scripts.benchmark_sonic_collide_render import bounded_evidence
 from scripts.benchmark_sonic_collide_sampling import MAX_SAMPLES, Sampler
@@ -88,6 +89,65 @@ def test_encoded_wav_requires_pcm16_at_48khz(tmp_path):
         wav.writeframes(np.zeros((1200, 2), dtype="<i2").tobytes())
     with pytest.raises(ValueError, match="48 kHz"):
         measure_wav(path, 1200 / 48000)
+
+
+@pytest.mark.parametrize("path_type", [str, Path], ids=["str", "path"])
+def test_repeat_render_accepts_str_and_path_and_cleans_up(
+        tmp_path, monkeypatch, path_type):
+    from sensetwin.sensors.audio.pbr_engine.render import session
+
+    wav_out = tmp_path / "rendered.wav"
+    repeat_path = wav_out.with_name(wav_out.name + ".repeat")
+    renderer = object()
+    calls = []
+
+    def render(_manifest, output, *, renderer):
+        calls.append(("render", output, renderer))
+        repeat_path.write_bytes(b"repeat")
+
+    def measure(path, duration):
+        calls.append(("measure", path, duration))
+        return {"sha256": ["left", "right"]}
+
+    monkeypatch.setattr(session, "run_streaming_render", render)
+    monkeypatch.setattr(benchmark_render, "streaming_renderer",
+                        lambda _root: renderer)
+    monkeypatch.setattr(benchmark_render, "measure_wav", measure)
+
+    digest = benchmark_render._repeat_render(
+        tmp_path, object(), {"n_samples": 480, "sample_rate": 48},
+        path_type(wav_out))
+
+    assert digest == ["left", "right"]
+    assert calls == [("render", str(repeat_path), renderer),
+                     ("measure", repeat_path, 10.)]
+    assert not repeat_path.exists()
+
+
+def test_repeat_render_cleans_up_partial_output_on_failure(tmp_path,
+                                                           monkeypatch):
+    from sensetwin.sensors.audio.pbr_engine.render import session
+
+    wav_out = tmp_path / "rendered.wav"
+    repeat_path = wav_out.with_name(wav_out.name + ".repeat")
+
+    def render(_manifest, output, *, renderer):
+        repeat_path.write_bytes(b"partial repeat")
+
+    def measure(_path, _duration):
+        raise RuntimeError("measurement failed")
+
+    monkeypatch.setattr(session, "run_streaming_render", render)
+    monkeypatch.setattr(benchmark_render, "streaming_renderer",
+                        lambda _root: object())
+    monkeypatch.setattr(benchmark_render, "measure_wav", measure)
+
+    with pytest.raises(RuntimeError, match="measurement failed"):
+        benchmark_render._repeat_render(
+            tmp_path, object(), {"n_samples": 480, "sample_rate": 48},
+            str(wav_out))
+
+    assert not repeat_path.exists()
 
 
 def test_long_run_compares_reference_short_peak_in_correct_direction(tmp_path):

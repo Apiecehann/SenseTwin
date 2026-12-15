@@ -71,6 +71,7 @@ def _repeat_render(root, manifest, mapping, wav_out):
     from sensetwin.sensors.audio.pbr_engine.render.session import (
         run_streaming_render,
     )
+    wav_out = Path(wav_out)
     path = wav_out.with_name(wav_out.name + ".repeat")
     try:
         run_streaming_render(
