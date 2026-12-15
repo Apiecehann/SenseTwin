@@ -8,6 +8,7 @@ from .automatic_contact_acoustics import (
     derive_independent_automatic_contact_acoustics,
 )
 from .automatic_contact_apply import resolve_registry
+from .automatic_contact_event_merge import merge_events as _merge_events
 from .automatic_contact_friction_stream import chunk_from_window
 from .automatic_contact_impact_stream import MotionImpactDetector
 from .automatic_contact_poses import event_time_aliases
@@ -16,6 +17,10 @@ from .automatic_contact_stream import (
     audio_origin, audio_window, observed_start, observed_stop,
 )
 from .automatic_contact_timeline import derive_automatic_contact_timeline
+from .automatic_contact_window_clock import (
+    local_holds, local_supports, sample_times, shift_events, shift_holds,
+    shift_preloads, shift_supports, window_offset,
+)
 
 @dataclass(frozen=True)
 class AppliedWindow:
@@ -112,7 +117,9 @@ class StreamingApplyTransformer:
         generated = tuple(record.payload["event"]
                           for record in events.records
                           if record.payload["kind"] == "impact")
-        merged = _merge_events(observation.events, generated)
+        offset = window_offset(observed)
+        authored = shift_events(observation.events, offset)
+        merged = _merge_events(authored, generated)
         if self._audio_origin is None:
             self._audio_origin = audio_origin(window, batches, observed)
         audible = audio_window(
@@ -121,7 +128,7 @@ class StreamingApplyTransformer:
         self._metrics(events.records, chunks, acoustics)
         changed = self._observation(
             observation, acoustics, merged, batches, registry, policy,
-            objects, ports, window)
+            objects, ports, window, offset)
         self._write(events.records, chunks)
         return AppliedWindow(
             audible.start_sample, audible.stop_sample,
@@ -168,7 +175,7 @@ class StreamingApplyTransformer:
                      for _, rows in sorted(groups.items()))
 
     def _observation(self, observation, acoustics, events, batches,
-                     registry, policy, objects, ports, window):
+                     registry, policy, objects, ports, window, offset):
         from .automatic_contact_apply import (
             _authored_holds, _authored_supports, _hold, _preloads, _support,
         )
@@ -178,7 +185,7 @@ class StreamingApplyTransformer:
         timeline = derive_automatic_contact_timeline(
             objects, window.batches, registry, times, policy,
             port_context=ports, event_aliases=aliases)
-        start, stop = _sample_times(batches)
+        start, stop = sample_times(batches)
         spans = tuple(span for span in timeline.spans
                       if start <= span.start_s < stop)
         auto = tuple(_hold(span) for span in spans if span.kind == "hold")
@@ -186,29 +193,29 @@ class StreamingApplyTransformer:
                          if span.kind == "support")
         diagnostics = {"authored_duplicates": [], "support_duplicates": [],
                        "telemetry_replaced": 0}
-        holds = _authored_holds(observation.group_holds, auto, diagnostics)
+        holds = _authored_holds(
+            shift_holds(observation.group_holds, offset), auto, diagnostics)
         kept = _authored_supports(
-            objects, observation.group_supports, supports, diagnostics)
+            objects, shift_supports(observation.group_supports, offset),
+            supports, diagnostics)
         allowed = {support.port for support in kept}
         preloads, support_preloads = _preloads(timeline, allowed)
         core_preloads = tuple(item for item in preloads
                               if start <= item.window_end_s < stop)
         return replace(
-            observation, events=events, group_holds=holds,
-            group_supports=kept,
-            group_preloads=_core_preloads(
-                observation.group_preloads, core_preloads),
-            group_support_preloads=_core_preloads(
-                observation.group_support_preloads, support_preloads),
+            observation, events=shift_events(events, -offset),
+            group_holds=local_holds(
+                holds, observation.duration_s, offset),
+            group_supports=local_supports(
+                kept, observation.duration_s, offset),
+            group_preloads=shift_preloads(_core_preloads(
+                shift_preloads(observation.group_preloads, offset),
+                core_preloads), -offset),
+            group_support_preloads=shift_preloads(_core_preloads(
+                shift_preloads(observation.group_support_preloads, offset),
+                support_preloads), -offset),
             friction_sources=observation.friction_sources
             + continuous_friction_sources(acoustics.friction_sources))
-
-
-def _sample_times(batches):
-    if not batches:
-        return 0.0, 0.0
-    return (batches[0].time_s - batches[0].duration_s,
-            batches[-1].time_s)
 
 
 def _core_rows(rows, start, stop):
@@ -229,71 +236,3 @@ def _reject_mixed_authored_friction(observation):
            and event.contact.source == "authored"
            for event in observation.events):
         raise ValueError("authored events cannot mix with measured friction")
-
-
-def _merge_events(authored, generated):
-    """Linear stable merge; measured unique matches replace authored rows."""
-    left = tuple(sorted(authored, key=lambda event: event.time_s))
-    right = tuple(sorted(generated, key=lambda event: event.time_s))
-    return _merge_step(left, right, 0, 0, [])
-
-
-def _merge_step(left, right, first, second, merged):
-    while first < len(left) or second < len(right):
-        if _take_authored(left, right, first, second):
-            merged.append(left[first])
-            first += 1
-            continue
-        first, second = _merge_group(left, right, first, second, merged)
-    return tuple(merged)
-
-
-def _merge_group(left, right, first, second, merged):
-    stop = _group_stop(right, second)
-    group = right[second:stop]
-    matched = _unique_match(left, first, group)
-    merged.extend(group if matched is None else (matched,))
-    first += int(matched is not None)
-    return first, stop
-
-
-def _take_authored(left, right, first, second):
-    if second >= len(right):
-        return True
-    return first < len(left) and left[first].time_s < right[second].time_s
-
-
-def _group_stop(events, start):
-    stop = start + 1
-    while stop < len(events) and events[stop].time_s == events[start].time_s:
-        stop += 1
-    return stop
-
-
-def _unique_match(authored, first, generated):
-    if first >= len(authored) or len(generated) != 1:
-        return None
-    event, candidate = authored[first], generated[0]
-    return _match_event(event, candidate)
-
-
-def _match_event(event, candidate):
-    if not _same_pair(event, candidate):
-        return None
-    if not _within_contact(event, candidate):
-        return None
-    return candidate
-
-
-def _same_pair(event, candidate):
-    left = event.contact
-    right = candidate.contact
-    if left is None or right is None:
-        return False
-    return tuple(sorted((left.port_a, left.port_b))) == tuple(
-        sorted((right.port_a, right.port_b)))
-
-
-def _within_contact(event, candidate):
-    end = candidate.time_s + candidate.contact.duration_s + 1e-12
-    return event.time_s <= end
