@@ -191,7 +191,7 @@ def test_automatic_hold_with_measured_event_uses_legacy_group_render():
     obs = replace(
         _measured_observation(), group_holds=(hold,),
         group_preloads=(preload,))
-    pcm, metadata = make_renderer().render_mono_48k(obs)
+    pcm, metadata = make_renderer().render_stream_window(obs)
     assert pcm.shape == (N,) and np.all(np.isfinite(pcm))
     assert np.any(pcm != 0.0)
     assert metadata["pressure_budget"]["credited_work_j"] > 0.0
@@ -228,7 +228,7 @@ def test_impact_only_mono_uses_object_ledger(native_lib, monkeypatch):
     monkeypatch.setattr(renderer, "_finalize_object_pressure", finalize_object)
     monkeypatch.setattr(renderer, "_finalize_pressure", _forbidden)
     monkeypatch.setattr(friction_prepared, "_plans", _forbidden)
-    pcm, metadata = renderer.render_mono_48k(_measured_observation())
+    pcm, metadata = renderer.render_stream_window(_measured_observation())
 
     assert finalized == [(N,)]
     assert pcm.shape == (N,) and pcm.dtype == np.float32

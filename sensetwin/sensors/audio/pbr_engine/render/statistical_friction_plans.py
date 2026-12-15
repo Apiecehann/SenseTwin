@@ -1,0 +1,107 @@
+"""Bounded pair-plan and facet-plan caches for statistical sliding."""
+from __future__ import annotations
+
+from collections import OrderedDict
+from ..physics.slide.plan import compile_two_body_slide_plan
+
+_MAX_PAIRS = 16
+_DEFAULT_BYTES = 64 * 1024 * 1024
+
+
+def deep_size(value):
+    """Conservative recursive size including NumPy buffers and plan graphs."""
+    buffer = getattr(value, "nbytes", None)
+    if buffer is not None:
+        return int(buffer)
+    return _container_size(value)
+
+
+def _container_size(value):
+    if isinstance(value, dict):
+        return _mapping_size(value)
+    return _sequence_size(value)
+
+
+def _sequence_size(value):
+    if isinstance(value, (tuple, list, set)):
+        return sum(deep_size(item) for item in value)
+    return _object_size(value)
+
+
+def _object_size(value):
+    fields = getattr(value, "__dict__", None)
+    return deep_size(fields) if fields is not None else 64
+
+
+def _mapping_size(value):
+    return sum(deep_size(key) + deep_size(item)
+               for key, item in value.items())
+
+
+class PairPlanCache:
+    """Compile each canonical pair at most once with fixed capacity."""
+    def __init__(self, max_pairs=_MAX_PAIRS, max_bytes=_DEFAULT_BYTES,
+                 max_facets=64):
+        self.max_pairs = max_pairs
+        self.max_bytes = max_bytes
+        self.max_facets = max_facets
+        self.pairs = OrderedDict()
+        self.facets = OrderedDict()
+        self.bytes_used = 0
+        self.compiles = 0
+        self.evictions = 0
+
+    def get_or_compile(self, key, geom_a, geom_b, preload_n):
+        if key in self.pairs:
+            self.pairs.move_to_end(key)
+            return self.pairs[key]
+        plan = compile_two_body_slide_plan(
+            geom_a.material_prior, geom_b.material_prior, geom_a, geom_b, None,
+            preload_n=max(float(preload_n), 1.e-12), guided=False,
+            rolling=False)
+        size = deep_size(plan)
+        if size > self.max_bytes:
+            raise ValueError("Pair plan exceeds statistical cache byte limit")
+        self._make_room(size, 1)
+        self.pairs[key] = plan
+        self.bytes_used += size
+        self.compiles += 1
+        return plan
+
+    def facet(self, key, factory):
+        if key in self.facets:
+            self.facets.move_to_end(key)
+            return self.facets[key]
+        value = factory()
+        size = self._make_facet_room(value)
+        self.facets[key] = value
+        self.bytes_used += size
+        return value
+
+    def _make_facet_room(self, value):
+        size = deep_size(value)
+        while self.facets and (len(self.facets) >= self.max_facets
+                               or self.bytes_used + size > self.max_bytes):
+            _, old = self.facets.popitem(last=False)
+            self.bytes_used -= deep_size(old)
+            self.evictions += 1
+        return size
+
+    def _make_room(self, size, count):
+        while self.pairs and (len(self.pairs) + count > self.max_pairs
+                              or self.bytes_used + size > self.max_bytes):
+            _, old = self.pairs.popitem(last=False)
+            self.bytes_used -= deep_size(old)
+            self.evictions += 1
+
+    def clear(self):
+        self.pairs.clear()
+        self.facets.clear()
+        self.bytes_used = 0
+
+    def stats(self):
+        return {"pair_plans": len(self.pairs), "facet_plans": len(self.facets),
+                "pair_limit": self.max_pairs, "facet_limit": self.max_facets,
+                "bytes_used": self.bytes_used,
+                "byte_limit": self.max_bytes, "compiles": self.compiles,
+                "evictions": self.evictions}

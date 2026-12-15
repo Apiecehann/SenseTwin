@@ -136,7 +136,7 @@ def friction_row(row, start, end, occupied, segment):
     return AutomaticContactFrictionSource(
         row.source_id, f"{row.source_id}:segment:{segment}", row.world,
         row.shape_pairs[0][0], row.shape_pairs[0][1],
-        row.port_a, row.port_b, start, end, end, power, tangent,
+        row.port_a, row.port_b, start, end, start, power, tangent,
         slip, row.slip_distance_m if occupied else 0.0,
         row.position_world_m, row.normal_world, load,
         row.material_a, row.material_b, occupied,
