@@ -33,7 +33,8 @@ def _assemble_contact(state, radius, hardness):
         state, radius, hardness)
     radiation = _event_radiation(
         state, law, m, v, dynamic, indentation, force, patch, radius)
-    cutoff, direct, texture, puff, radiators, skin, fronts = radiation
+    (cutoff, direct, direct_cutoff, texture, puff, radiators, skin,
+     fronts) = radiation
     engaged = _engaged_radius(state, law, m, v, radius)
     return CompiledContact(
         state.ev.time_s, v, m, law, cutoff, direct, texture, puff,
@@ -44,6 +45,7 @@ def _assemble_contact(state, radius, hardness):
                          if state.ev.position_m is not None
                          else state.points_b[state.i]),
         point_a_m=tuple(state.points_a[state.i]),
+        direct_cutoff_hz=direct_cutoff,
     )
 
 

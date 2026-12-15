@@ -1,4 +1,4 @@
-"""Bounded calibrated pressure transients for measured direct impacts."""
+"""Compiled direct-impact sources with modal energy reservation."""
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
@@ -10,30 +10,26 @@ from ..core.constants import AIR_IMPEDANCE, C_AIR, SR
 from .listener import active_listener, register_source_position
 from .listener_geometry import retarded_geometry
 
-IMPACT_ETA = 0.1
-_MIN_DURATION_S = 0.005
-_MAX_DURATION_S = 0.025
 _FULL_FIELD_SCALE = 4.0 * np.pi / (AIR_IMPEDANCE * SR)
 
 
 @dataclass(frozen=True)
 class ImpactTransientInput:
-    """Physical event inputs before modal radiation is reserved."""
+    """One compiled direct source before modal radiation is reserved."""
 
     energy_j: float
     material: tuple[str, ...]
     normal: tuple[float, float, float]
     position_m: tuple[float, float, float]
     time_s: float
-    contact_duration_s: float
+    pressure: np.ndarray
 
 
 @dataclass(frozen=True)
 class ImpactTransientEvent:
-    """One fixed-length source pulse and its calibrated energy debit."""
+    """One fixed source waveform and its physical energy debit."""
 
     source: ImpactTransientInput
-    envelope: np.ndarray
     pressure: np.ndarray
     reserved_j: float
     radiated_j: float
@@ -51,18 +47,17 @@ class ImpactTransientEvent:
 
 @dataclass(frozen=True)
 class ImpactTransient:
-    """Deterministic event pulses with no clip-sized source history."""
+    """Deterministic compiled event pulses with no clip-sized history."""
 
     events: tuple[ImpactTransientEvent, ...]
-    eta: float = IMPACT_ETA
 
     def calibrate(self, reserved_j) -> ImpactTransient:
-        """Allocate only the unspent fraction of each event's radiation cap."""
+        """Allocate only the event energy left after modal reservation."""
         values = tuple(reserved_j)
         if len(values) != len(self.events):
             raise ValueError("reserved energy must align with transient events")
         return replace(self, events=tuple(
-            _calibrated(event, reserved, self.eta)
+            _calibrated(event, reserved)
             for event, reserved in zip(self.events, values)))
 
     def render_into(self, audio, base: int = 0, indices=None) -> None:
@@ -72,41 +67,55 @@ class ImpactTransient:
             _render_event(audio, self.events[index], base)
 
 
-def build_impact_transient(inputs, *, eta: float = IMPACT_ETA
-                           ) -> ImpactTransient:
-    """Freeze bounded sin^4 pulses; calibration only attenuates them."""
-    _require_eta(eta)
+def build_impact_transient(inputs) -> ImpactTransient:
+    """Freeze compiled source waveforms without a synthesized efficiency."""
     events = tuple(_build_event(value) for value in inputs)
-    return ImpactTransient(events, eta).calibrate(np.zeros(len(events)))
-
-
-def _require_eta(eta: float) -> None:
-    if not math.isfinite(eta) or not 0.0 <= eta < 1.0:
-        raise ValueError("impact efficiency must be finite and in [0, 1)")
+    return ImpactTransient(events).calibrate(np.zeros(len(events)))
 
 
 def _build_event(source: ImpactTransientInput) -> ImpactTransientEvent:
     energy = _nonnegative(source.energy_j, "event energy")
-    duration = float(source.contact_duration_s)
-    if not math.isfinite(duration) or duration < 0.0:
-        raise ValueError("contact duration must be finite and nonnegative")
     position = _point(source.position_m, "source position")
     normal = _point(source.normal, "contact normal")
-    onset = float(source.time_s)
-    if not math.isfinite(onset) or onset < 0.0:
-        raise ValueError("event time must be finite and nonnegative")
+    onset = _event_time(source.time_s)
     clean = replace(source, energy_j=energy, position_m=position,
                     normal=normal, time_s=onset)
-    samples = round(_pulse_duration(duration) * SR)
-    phase = np.arange(samples, dtype=np.float64) / samples
-    envelope = np.sin(np.pi * phase) ** 4
-    envelope[0] = envelope[-1] = 0.0
-    return ImpactTransientEvent(clean, envelope, np.zeros(samples), 0.0, 0.0)
+    pressure, measured = _compiled_pressure(clean)
+    clean = replace(clean, pressure=pressure)
+    return ImpactTransientEvent(clean, pressure, 0.0, measured)
 
 
-def _pulse_duration(contact_duration_s: float) -> float:
-    return min(_MAX_DURATION_S,
-               max(_MIN_DURATION_S, 4.0 * contact_duration_s))
+def _event_time(value):
+    onset = float(value)
+    if not math.isfinite(onset) or onset < 0.0:
+        raise ValueError("event time must be finite and nonnegative")
+    return onset
+
+
+def _compiled_pressure(source):
+    pressure = _pressure_array(source.pressure)
+    measured = _source_energy(pressure)
+    _require_source_budget(measured, source.energy_j)
+    return pressure, measured
+
+
+def _pressure_array(value):
+    pressure = np.array(value, dtype=np.float64, copy=True)
+    if pressure.ndim != 1 or not len(pressure) or not np.all(np.isfinite(
+            pressure)):
+        raise ValueError("compiled direct source must be finite and nonempty")
+    return pressure
+
+
+def _require_source_budget(measured, energy):
+    if measured <= 0.0:
+        raise ValueError("compiled direct source must radiate positive energy")
+    if measured > energy:
+        raise ValueError("compiled direct source exceeds event energy")
+
+
+def _source_energy(pressure) -> float:
+    return float(np.sum(pressure ** 2) * _FULL_FIELD_SCALE)
 
 
 def _point(value, name: str) -> tuple[float, float, float]:
@@ -123,33 +132,21 @@ def _nonnegative(value: float, name: str) -> float:
     return number
 
 
-def _calibrated(event: ImpactTransientEvent, reserved: float,
-                eta: float) -> ImpactTransientEvent:
+def _calibrated(event: ImpactTransientEvent,
+                reserved: float) -> ImpactTransientEvent:
     energy = event.source.energy_j
     reserve = min(energy, _nonnegative(reserved, "reserved energy"))
-    remaining = max(0.0, energy - reserve)
-    budget = min(eta * remaining, max(0.0, eta * energy - reserve))
-    norm = float(np.sum(event.envelope ** 2))
-    if budget <= 0.0 or norm <= 0.0:
-        return replace(event, reserved_j=reserve, pressure=np.zeros_like(
-            event.pressure), radiated_j=0.0)
-    pressure = _budget_pressure(event, budget, norm)
-    measured = float(np.sum(pressure ** 2)) * _FULL_FIELD_SCALE
-    if measured > budget:
-        pressure *= math.sqrt(budget / measured)
-        measured = budget
+    budget = max(0.0, energy - reserve)
+    measured = _source_energy(event.pressure)
+    if measured <= 0.0:
+        return replace(event, reserved_j=reserve, radiated_j=0.0)
+    factor = math.sqrt(min(1.0, budget / measured))
+    if factor < 1.0:
+        factor *= 1.0 - 8.0 * np.finfo(float).eps
+    pressure = event.pressure * factor
+    radiated = _source_energy(pressure)
     return replace(event, reserved_j=reserve, pressure=pressure,
-                   radiated_j=measured)
-
-
-def _budget_pressure(event, budget, norm):
-    scale = budget / (_FULL_FIELD_SCALE * norm)
-    if not math.isfinite(scale):
-        raise ValueError("calibrated impact pressure must be finite")
-    pressure = event.envelope * math.sqrt(scale)
-    if not np.all(np.isfinite(pressure)):
-        raise ValueError("calibrated impact pressure must be finite")
-    return pressure
+                   radiated_j=radiated)
 
 
 def _render_event(audio, event: ImpactTransientEvent, base: int) -> None:

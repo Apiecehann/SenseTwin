@@ -57,16 +57,48 @@ def _with_direct_transient(prepared):
     )
     from .modal_energy_impact_drives import _event_energy
 
+    sources = _compiled_sources(prepared)
+    materials = _event_materials(prepared)
     transient = build_impact_transient(
         ImpactTransientInput(
             _event_energy(prepared, event),
-            _event_materials(prepared),
+            materials,
             _event_normal(prepared, event),
             _event_position(prepared, event),
             _event_time(prepared, event),
-            _contact_duration(prepared, event),
+            _compiled_event_pressure(sources, event),
         ) for event in range(len(prepared.impact.contacts)))
     return replace(prepared, direct_transient=transient)
+
+
+def _compiled_sources(prepared):
+    from .modal_energy import ModalEnergyError
+
+    radiation = getattr(prepared, "radiation", None)
+    if radiation is None:
+        raise ModalEnergyError(
+            "Measured impact has no compiled direct radiation source")
+    return {event.event_index: event.sources for event in radiation[1]}
+
+
+def _compiled_event_pressure(sources, event):
+    from .modal_energy import ModalEnergyError
+
+    tracks = sources.get(event, ())
+    length = max((len(source) for source in tracks), default=0)
+    if length <= 0:
+        raise ModalEnergyError(
+            "Measured impact has no compiled direct radiation source")
+    if len(tracks) == 1:
+        return tracks[0]
+    return _sum_sources(tracks, length)
+
+
+def _sum_sources(tracks, length):
+    pressure = np.zeros(length, dtype=np.float64)
+    for source in tracks:
+        pressure[:len(source)] += source
+    return pressure
 
 
 def _event_materials(prepared):
@@ -93,13 +125,6 @@ def _event_position(prepared, event):
 
 def _event_time(prepared, event):
     return float(prepared.impact.contacts[event].time_s)
-
-
-def _contact_duration(prepared, event):
-    contact = prepared.impact.contacts[event]
-    measured = getattr(contact, "measured_load", None)
-    fallback = measured[1] if measured is not None else 0.0
-    return float(getattr(getattr(contact, "law", None), "tau_c_s", fallback))
 
 
 def render_friction_impacts(renderer, impacts, n_samples: int, audio=None):

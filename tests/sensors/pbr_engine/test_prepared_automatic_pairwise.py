@@ -155,6 +155,7 @@ def test_impact_only_automatic_plan_owns_modal_energy(native_lib, monkeypatch):
         metadata = plan.reference_metadata()
         assert metadata["friction_sources"] == 0
         assert metadata["modal_energy"]
+        assert metadata["impact_direct"]
         assert "pressure_budget" not in metadata
         _assert_impact_metadata_matches_reference(
             renderer, impact, metadata["modal_energy"])

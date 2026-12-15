@@ -3,16 +3,16 @@ from __future__ import annotations
 
 import math
 
-from ...core.constants import C_AIR, PI, RHO_AIR
+from ...core.constants import AIR_IMPEDANCE, C_AIR, PI, RHO_AIR
 from .fields import _dipole_cross_integral, _volume_radiators
 from .panel_fronts import _bending_front
 
 
 def _event_radiation(state, law, m, v, dynamic, indentation, peak_force,
-                     patch, radius):
+                      patch, radius):
     """Resolve directivity, texture, radiators and bending fronts."""
     cutoff = min(.8/law.tau_c_s, 8500.)
-    direct = _dipole_amplitude(state, law)
+    direct, direct_cutoff = _direct_amplitude(state, law)
     texture = _texture(state, law, direct, radius)
     compliances = _surface_compliances(state, dynamic)
     radiators, fronts, skin = [], [], 0.
@@ -25,7 +25,66 @@ def _event_radiation(state, law, m, v, dynamic, indentation, peak_force,
         fronts.extend(side_fronts)
         skin += _skin(mat, geom, patch, compliances, index, side_skin)
     puff = math.hypot(*(port.puff_pa_per_n for port in radiators))
-    return cutoff, direct, texture, puff, radiators, skin, fronts
+    return (cutoff, direct, direct_cutoff, texture, puff, radiators,
+            skin, fronts)
+
+
+def _direct_amplitude(state, law):
+    """Use projected-body radiation for measured strikes, dipole otherwise."""
+    if (state.ev.measured_load is None or state.rail_punch
+            or not state.resolved):
+        return _dipole_amplitude(state, law), 0.0
+    return _measured_amplitude(state, law), _measured_cutoff(state)
+
+
+def _measured_amplitude(state, law):
+    """Coherent compact-body pressure per force from projected face areas."""
+    normal = state.ev.normal
+    first = _area_per_mass(state.geom_a, state.ma, state.geom_a.is_static,
+                           normal)
+    second = _area_per_mass(state.geom_b, state.mb, state.geom_b.is_static,
+                            normal)
+    alpha = PI * _dipole_separation(state) / max(C_AIR * law.tau_c_s,
+                                                1.0e-12)
+    mean_sq = max(
+        0.0, first * first + second * second
+        - 2.0 * first * second * math.exp(-0.3 * alpha * alpha))
+    return RHO_AIR * (1.0 - state.pore) ** 2 * math.sqrt(mean_sq) / (
+        4.0 * PI)
+
+
+def _area_per_mass(geom, mass, is_static, normal):
+    if is_static:
+        return 0.0
+    return _projected_area(geom, normal) / mass
+
+
+def _projected_area(geom, normal):
+    if geom.contact_model != "block" or normal is None:
+        return geom.area_m2
+    x, y, z = geom.dims_m
+    nx, ny, nz = (abs(value) for value in normal)
+    return nx * y * z + ny * x * z + nz * x * y
+
+
+def _measured_cutoff(state):
+    areas = [_projected_area(geom, state.ev.normal)
+             for geom, static in ((state.geom_a, state.geom_a.is_static),
+                                  (state.geom_b, state.geom_b.is_static))
+             if not static]
+    radius = math.sqrt(max(areas) / PI)
+    return C_AIR / (2.0 * PI * radius)
+
+
+def piston_radiation_resistance(area_m2: float, frequency_hz: float) -> float:
+    """Free-field piston resistance closing the power as R times v^2."""
+    if area_m2 <= 0.0 or frequency_hz <= 0.0:
+        raise ValueError("Piston area and frequency must be positive")
+    radius = math.sqrt(area_m2 / PI)
+    wavenumber = 2.0 * PI * frequency_hz / C_AIR
+    ka = wavenumber * radius
+    return (AIR_IMPEDANCE * area_m2 * area_m2 * wavenumber ** 2
+            / (4.0 * PI * (1.0 + ka * ka)))
 
 
 def _texture(state, law, direct, radius):

@@ -23,6 +23,7 @@ class ImpactEvent:
     # Optional world/group-frame acoustic anchor, independent of local modal
     # sampling coordinates in point_a/point_b.
     position_m: tuple[float, float, float] | None = None
+    normal: tuple[float, float, float] | None = None
 
 @dataclass(frozen=True)
 class CompiledContact:
@@ -31,7 +32,7 @@ class CompiledContact:
     mass_eff_kg: float
     law: ContactLaw
     cutoff_hz: float
-    direct_pa_per_n_s: float    # pressure per (N/s)
+    direct_pa_per_n_s: float    # Pa/N for measured resolved, Pa/(N/s) legacy
     texture_pa_per_n: float
     puff_pa_per_n: float
     volume_radiators: tuple[VolumeRadiator, ...]
@@ -46,6 +47,8 @@ class CompiledContact:
     # points still drive modal sampling; these place acoustic propagation.
     position_m: tuple[float, float, float] | None = None
     point_a_m: tuple[float, float, float] | None = None
+    # Derived free-field piston cutoff; zero keeps the legacy dipole.
+    direct_cutoff_hz: float = 0.0
 
 @dataclass(frozen=True)
 class CompiledImpactPlan:

@@ -7,7 +7,7 @@ import math
 import numpy as np
 
 from ..core.constants import SR
-from .impact_transient import IMPACT_ETA, _FULL_FIELD_SCALE, _add_source
+from .impact_transient import _FULL_FIELD_SCALE, _add_source
 from .modal_energy import ModalEnergyError
 
 
@@ -140,6 +140,8 @@ def transient_ledger(prepared_items, direct_rows, modal_totals, owners):
         energy = row["event_energy_j"]
         if energy > 0.0:
             row["direct_efficiency"] = row["direct_radiated_j"] / energy
+            total = row["modal_reserved_j"] + row["direct_radiated_j"]
+            row["impact_eta"] = total / row["impact_cap_j"]
     return rows
 
 
@@ -157,7 +159,8 @@ def _ledger_row(modal_totals, owner):
         "modal_radiated_j": _modal_radiated(modal_totals, owner),
         "modal_reserved_j": 0.0,
         "direct_radiated_j": 0.0, "event_energy_j": 0.0,
-        "direct_efficiency": 0.0, "impact_eta": IMPACT_ETA, "events": [],
+        "impact_cap_j": 0.0, "direct_efficiency": 0.0,
+        "impact_eta": 0.0, "events": [],
     }
 
 
@@ -184,6 +187,7 @@ def _prepared_event_rows(prepared, rows, owners, modal_totals):
     for index, event in enumerate(transient.events):
         energy = _event_energy(prepared, index)
         row["event_energy_j"] += energy
+        row["impact_cap_j"] += energy
         row["modal_reserved_j"] += event.reserved_j
         row["events"].append({
             "energy_j": energy,
@@ -195,12 +199,12 @@ def _prepared_event_rows(prepared, rows, owners, modal_totals):
 
 
 def _require_cap(row):
-    cap = IMPACT_ETA * row["event_energy_j"]
+    cap = row["impact_cap_j"]
     total = row["modal_reserved_j"] + row["direct_radiated_j"]
     tolerance = 64.0 * np.finfo(float).eps * max(cap, total)
     if total > cap + tolerance:
         raise ModalEnergyError(
-            "Impact modal + direct radiation exceeds calibrated efficiency")
+            "Impact modal + direct radiation exceeds event energy")
 
 
 def impact_diagnostics(records):

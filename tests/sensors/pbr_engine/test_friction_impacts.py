@@ -4,13 +4,18 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from sensetwin.sensors.audio.pbr_engine.render.friction_impacts import (
+    _compiled_event_pressure,
     prepare_friction_impacts,
     render_friction_impacts,
 )
 from sensetwin.sensors.audio.pbr_engine.render.friction_prepared import (
     PreparedFrictionRender,
+)
+from sensetwin.sensors.audio.pbr_engine.render.modal_energy import (
+    ModalEnergyError,
 )
 
 
@@ -62,3 +67,15 @@ def test_friction_render_raw_adds_discrete_impact_pressure():
     audio, meta = prepared.render_raw(object(), False)
     np.testing.assert_allclose(audio, [1.0, 1.0])
     assert meta["friction_direct"] is False
+
+
+def test_compiled_event_pressure_sums_sources_in_order():
+    first = np.array([0.0, 1.0])
+    second = np.array([0.0, -0.5, 0.25])
+    pressure = _compiled_event_pressure({0: (first, second)}, 0)
+    np.testing.assert_array_equal(pressure, [0.0, 0.5, 0.25])
+
+
+def test_missing_compiled_event_pressure_fails_closed():
+    with pytest.raises(ModalEnergyError, match="no compiled direct"):
+        _compiled_event_pressure({}, 0)

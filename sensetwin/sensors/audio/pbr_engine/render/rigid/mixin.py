@@ -259,10 +259,10 @@ def _mode_listener_gain(track, bank, event_index, mode_index, start, tail,
     return gains.real * pickup / mass, gains.imag * pickup / mass
 
 def _contact_front_source(plan, contact, force, direct, size, count,
-                          start, pair_seed):
+                           start, pair_seed):
     """Resolved acceleration or legacy texture transfer at the contact."""
     if plan.resolved_contact:
-        return direct*contact.direct_pa_per_n_s
+        return _resolved_front_source(contact, force, direct, count)
     excitation = np.zeros(count)
     excitation[:len(direct)] = direct*contact.direct_pa_per_n_s
     rng = np.random.default_rng(pair_seed + start)
@@ -270,6 +270,16 @@ def _contact_front_source(plan, contact, force, direct, size, count,
                           * contact.texture_pa_per_n)
     return sosfilt(
         butter(4, contact.cutoff_hz, fs=SR, output="sos"), excitation)
+
+
+def _resolved_front_source(contact, force, direct, count):
+    cutoff = getattr(contact, "direct_cutoff_hz", 0.0)
+    if cutoff <= 0.0:
+        return direct * contact.direct_pa_per_n_s
+    source = force[:count] * contact.direct_pa_per_n_s
+    lowpass = butter(1, min(0.45 * SR, cutoff), fs=SR, output="sos")
+    return sosfilt(lowpass, source)
+
 
 def _register_contact_listener(contact) -> None:
     if active_listener.get() is None:
