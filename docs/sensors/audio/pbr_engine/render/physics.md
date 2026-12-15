@@ -162,7 +162,7 @@ Measured impacts compile direct radiation from projected-body impedance and cont
 M_o+D_o\le C_o.
 \]
 
-Direct output is the compiled physical model's result, not a waveform calibrated to a fixed fraction of event energy. The ratio \(\eta_o=(M_o+D_o)/C_o\) is diagnostic only. Overlapping direct pulses for one owner are summed before self-energy is measured, so coherent double counting cannot hide inside the cap. Cross-owner interference remains in listener pressure but is not charged to either owner. The renderer rejects a ledger whose reserved-plus-direct energy exceeds the cap; the benchmark additionally requires at least one owner with \(D_o>64\epsilon C_o\), where \(\epsilon\) is float64 machine epsilon. This rejects effectively non-radiating events while allowing physically low efficiency and finite-duration or coherent-overlap attenuation. Reports keep only scalar modal radiation, reserved modal energy, direct radiation, event energy, cap and actual efficiency, not historical events. Zero-impact scenes are not applicable to this radiation gate.
+Direct output is the compiled physical model's result, not a waveform calibrated to a fixed fraction of event energy. The ratio \(\eta_o=(M_o+D_o)/C_o\) is diagnostic only: it neither drives direct-pressure synthesis nor defines an impact funding target. Overlapping direct pulses for one owner are summed before self-energy is measured, so coherent double counting cannot hide inside the cap. Cross-owner interference remains in listener pressure but is not charged to either owner. The renderer rejects a ledger whose reserved-plus-direct energy exceeds the cap; the benchmark additionally requires at least one owner with \(D_o>64\epsilon C_o\), where \(\epsilon\) is float64 machine epsilon. This rejects effectively non-radiating events while allowing physically low efficiency and finite-duration or coherent-overlap attenuation. Reports keep only scalar modal radiation, reserved modal energy, direct radiation, event energy, cap and actual efficiency, not historical events. Zero-impact scenes are not applicable to this radiation gate.
 
 At a group switch, the old bank retains its modal state and continues decaying, while the new bank starts with zero modal state. Cumulative radiated and loss energy are not transferred to a new graph or reset: they remain attached to the stable physical member identity across switches and recontacts. Render reports these quantities as `modal_energy` per object, keyed by its stable modal owner.
 
@@ -228,9 +228,33 @@ This fixed-geometry reuse changes neither the native stride contract nor the zer
 
 On the legacy/statistical pressure-budget path, the source's credited work is \(\sum_n P_i[n]/f_s\), counted once across both bodies and all of its branches. Per-source listener geometry credit is summed before the shared finalizer; the bilateral response never creates a second energy allowance. Automatic pairwise sources instead update their modal owners' signed-work, vibration, radiated and loss ledger and create no listener credit or budget-only reference render.
 
+### Material-pair pressure calibration and allowance
+
+Physics compiles one slide plan per cached canonical material pair from the pair's geometry, materials, measured friction coefficient and reference load available at first use. The plan supplies the pressure-per-square-root-work calibration and the click and structural power shares. These are pair-specific compiled outputs, not a global friction efficiency. Window-varying load, traction, slip and power remain runtime evidence: they control causal activity and modulate excitation while the cached plan and its reference-load calibration stay fixed. A cache hit therefore avoids recompilation without freezing the measured realization.
+
+For pair \(i\), let \(c_{\mathrm{pair},i}\) be the compiled pressure calibration in \(\mathrm{Pa}/\sqrt{\mathrm{W}}\), and let \(s_{\mathrm{click},i}\) and \(s_{\mathrm{struct},i}\) be its click and structural power shares. The texture branch has pressure calibration
+
+\[
+c_{\mathrm{tex},i}=c_{\mathrm{pair},i}
+\sqrt{(1-s_{\mathrm{click},i})(1-s_{\mathrm{struct},i})},
+\qquad
+\eta_{\mathrm{tex},i}=\frac{4\pi c_{\mathrm{tex},i}^2}{Z_0},
+\]
+
+where \(Z_0=\mathrm{AIR\_IMPEDANCE}=\rho_0c_0\). Thus the pair's acoustic allowance is \(A_{p,i}=\eta_{\mathrm{tex},i}W_{a,i}\), with \(W_{a,i}\) the measured chunk work. The efficiency is derived from the compiled texture-branch pressure output; it is not an independently chosen constant.
+
+The renderer forms statistical texture pressure from that calibration and measured power, applies the causal activity/release gate, then projects it to the actual microphone PCM samples. For \(M\) microphone channels, their committed full-space energy is
+
+\[
+E_{\mathrm{PCM},i}=\frac{4\pi}{Z_0f_sM}
+\sum_{k=1}^{M}\sum_n p_{i,k}[n]^2.
+\]
+
+If this energy exceeds the pair's remaining allowance \(A_{p,i}-R_{\mathrm{tex},i}\), the renderer scales the chunk by \(\sqrt{(A_{p,i}-R_{\mathrm{tex},i})/E_{\mathrm{PCM},i}}\) before committing it and records the capped energy. Consequently \(R_{\mathrm{tex},i}\le A_{p,i}\), including release-held samples, and the unradiated remainder is \(\max(0,W_{a,i}-R_{\mathrm{tex},i})\). The cap uses actual projected PCM energy rather than treating source-domain pressure calibration as proof of radiation.
+
 ### Statistical friction ledger and activity
 
-For each stable pair/segment, the statistical path retains scalar captured work \(W_c\), measured-work allowance \(W_a\), texture work \(R_t\), modal loss \(L_m\), viscous loss \(V_m\) and unradiated work. The acoustic and texture allowances are \(A_p=\eta W_a\) with \(\eta=4\pi/412\); texture work is capped by \(A_p\), and the remainder is unradiated. This accounting is independent of the impact allowance and does not share a modal-owner budget. No per-sample work or travel array is retained.
+For each stable pair/segment, the statistical path retains scalar captured work \(W_c\), measured-work allowance \(W_a\), PCM-radiated texture work \(R_t\) and unradiated work. The acoustic and texture allowance is the plan-derived \(A_p=\eta_{\mathrm{tex}}W_a\) above, and actual texture work is capped by that allowance. This accounting is independent of the impact allowance and does not share an automatic modal-owner budget. No per-sample work or travel array is retained.
 
 The causal activity gate turns on when sampled power, tangential-force magnitude, normal load and slip simultaneously exceed their thresholds. Release occurs when any falls below half threshold or power/force vanishes, subject to a bounded 20 ms hold. A window is active when its applied friction evidence is active; active-window PCM contributes to the active RMS/peak and exact digital-silence ratio. Contiguous active windows form one run. The benchmark's level and continuity limits are recorded in the [render contract](README.md#statistical-friction-energy-and-activity).
 

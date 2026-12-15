@@ -118,7 +118,7 @@ Each worker receives a copied `ContextVar` environment, sets its own listener co
 | `friction_prepared.py`, `friction_source_plan.py` | The prepared bilateral-friction source plan shared by reference and listener work, including per-render component-build and radiation reuse, shared compiled state with channel-local cache clones, and active-span readout; automatic pairwise energy follows the separate ledger boundary. |
 | `friction_batch.py`, `forced_device.py` | Ordered native friction submission, production moving-distance jobs through the shared native batch, and the existing opt-in CUDA forced-audio accelerator. The public renderer signatures are unchanged. The device boundary supports one active listener, one posed leaf-surface component per bank and zero initial modal state; independent bank streams merge in source order and commit only after finite/shape validation. |
 | `session.py`, `pcm.py`, `metrics.py` | Bounded render-session lifecycle, consecutive absolute windows, fixed modal-state continuity/checksum, ordered atomic PCM16 publication, and incremental audio/activity/energy metrics. Output is trimmed to the apply manifest's declared sample count. |
-| `statistical_friction_*.py` | Per-pair scalar energy ledgers, causal activity/release masks, bounded pair/facet plan caches and measured statistical texture realization. Pair chunks and aggregation come from the core friction-stream contract; detailed history stays in telemetry. |
+| `statistical_friction_*.py` | Per-pair scalar energy ledgers, causal activity/release masks, bounded canonical-pair/facet plan caches and measured statistical texture realization. The cached physics slide plan owns pressure calibration and branch shares; runtime evidence modulates excitation, and committed PCM is capped by the pair's plan-derived acoustic allowance. Pair chunks and aggregation come from the core friction-stream contract; detailed history stays in telemetry. |
 | Listener evaluation | Per-channel worker preparation of fixed gains for static microphones and per-sample gain tracks for moving microphones, including component-cache reuse; the generic native ABI receives materialized read-only inputs. |
 | `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Rigid contact inputs, slide fields, finalization, the pure Python modal fallback, pulse preparation, reusable plans, local listener readout, prepared native bank output and listener-independent direct fragments remain separate responsibilities within the domain. |
 | `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
@@ -185,7 +185,7 @@ Forced impacts use the absence of a seating track as the unit-seating sentinel, 
 
 Overlapping direct impact events are audited per owner. Events assigned to one owner are summed coherently before measuring that owner's direct self-energy; events assigned to different owners retain separate self-energy debits, while their cross-owner interference remains in microphone readout and is not charged to either owner's ledger. Impact allowance belongs to a physical collision pool, identified by the optional contact `collision_id`; absent or invalid identity gives each prepared event an independent conservative pool. Time overlap alone never pools unrelated collisions. One collision spanning groups shares its single allowance across those groups, and each owner's positive modal work plus direct self-energy must fit that allowance independently. Invalid or nonfinite event payloads are omitted from this audit and reported in `impact_diagnostics`; they cannot change another event's allowance. Native descriptors retain whole-batch failure atomicity.
 
-Measured impacts compile direct transients from projected-body impedance and contact force after modal radiation is reserved. Each owner's `impact_cap_j` is the sum of its measured event energies, and reserved modal energy plus coherent direct self-energy must fit that cap. Direct radiation is the physical model's output rather than a synthesized fixed-efficiency target; `impact_eta` is a diagnostic ratio only. A fully modal-reserved event correctly has zero direct output, but an impact-only scene where every owner is effectively silent cannot pass radiation acceptance. The ledger reports modal radiation, reserved modal energy, direct radiation, event energy and cap as scalars. Benchmark acceptance rejects missing ledgers for positive impact counts, direct output at or below the numerical noise floor, double counting and any owner above its cap; zero-impact scenes are explicitly not applicable.
+Measured impacts compile direct transients from projected-body impedance and contact force after modal radiation is reserved. Each owner's `impact_cap_j` is the sum of its measured event energies, and reserved modal energy plus coherent direct self-energy must fit that cap. Direct radiation is the physical model's output rather than a synthesized fixed-efficiency target; `impact_eta` is a diagnostic ratio only and neither synthesizes pressure nor sets funding. A fully modal-reserved event correctly has zero direct output, but an impact-only scene where every owner is effectively silent cannot pass radiation acceptance. The ledger reports modal radiation, reserved modal energy, direct radiation, event energy and cap as scalars. Benchmark acceptance rejects missing ledgers for positive impact counts, direct output at or below the numerical noise floor, double counting and any owner above its cap; zero-impact scenes are explicitly not applicable.
 
 Friction chunk transport preserves producer ownership: each bounded chunk covers one canonical pair's half-open current applied interval, while stable source/segment identity and cumulative state continue across windows. Splitting a window never creates a second contact, repeats work or resets impact/friction lifecycle state.
 
@@ -229,7 +229,29 @@ The approved automatic pairwise path compiles each friction source as a frozen b
 
 ### Statistical friction energy and activity
 
-Statistical friction keeps a scalar ledger per stable pair/segment. Captured work, allowance, texture work, modal loss, viscous loss and unradiated energy accumulate without retaining sample or travel history. The acoustic and texture allowances share the pair's measured-work scale; impacts and modal owners do not acquire a second shared allowance. Funding is reported as `funded`, `unfunded` or `not-applicable`, and an absent or zero allowance is never accepted vacuously.
+Statistical friction keeps a scalar ledger per stable pair/segment. Physics compiles a material-pair slide plan once per cached canonical pair, using its geometry, materials, measured friction coefficient and reference load available at compilation. That plan owns the friction-pressure calibration and the click/structural branch shares; there is no engine-wide friction efficiency constant. Later window-varying load, traction and friction evidence modulate runtime activity and excitation without recompiling or mutating the cached plan. Captured work, plan-derived acoustic allowance, PCM-radiated texture energy and unradiated work accumulate without retaining sample or travel history. Impacts and automatic modal-owner ledgers keep separate allowances. Funding is reported as `funded`, `unfunded` or `not-applicable`, and an absent or zero allowance is never accepted vacuously.
+
+```mermaid
+flowchart LR
+    PAIR["canonical material pair<br/>geometry · measured μ · reference load"] --> COMPILE["physics slide-plan compilation<br/>once per cached pair"]
+    COMPILE --> CAL["plan-derived pressure calibration<br/>click + structural branch shares"]
+    TRACKS["window-varying measured<br/>power · load · traction"] --> GATE["causal activity + release<br/>runtime modulation"]
+    CAL --> TEXTURE["statistical texture excitation"]
+    GATE --> TEXTURE
+    TEXTURE --> PCM["actual microphone PCM projection"]
+    PCM --> ENERGY["full-space energy<br/>measured from committed samples"]
+    WORK["measured chunk work"] --> ALLOW["plan-derived pair efficiency<br/>× measured work"]
+    ALLOW --> REMAIN["remaining acoustic allowance"]
+    ENERGY --> CAP{"PCM energy exceeds<br/>remaining allowance?"}
+    REMAIN --> CAP
+    CAP -->|"no"| COMMIT["commit PCM + scalar ledger"]
+    CAP -->|"yes"| SCALE["scale PCM to allowance<br/>count the capped energy"]
+    SCALE --> COMMIT
+    click COMPILE href="physics.md#material-pair-pressure-calibration-and-allowance"
+    click PCM href="physics.md#statistical-friction-ledger-and-activity"
+```
+
+The allowance is reserved before PCM commit from the compiled plan's texture-branch efficiency and the chunk's measured work. After microphone projection, the ledger measures the samples' actual full-space radiated energy and scales them only if they exceed the pair's remaining acoustic allowance; release-held samples consume that same allowance. The [rendering formulas](physics.md#material-pair-pressure-calibration-and-allowance) define the calibration, PCM energy and cap.
 
 Activity is causal and measured. Excitation turns on only when sampled power, tangential force, normal load and slip all satisfy their thresholds; release uses half-threshold hysteresis with a bounded 20 ms hold. Explicit no-slip grip evidence can suppress a finger/specimen pair. Zero power with nonzero force remains visible to the energy audit. Active-friction acceptance requires at least two active windows, one contiguous active run and an active-window digital-silence fraction no greater than 0.25. Active RMS and peak are reported for diagnosis without loudness bands; these are engineering evidence gates, not absolute-pressure calibration.
 

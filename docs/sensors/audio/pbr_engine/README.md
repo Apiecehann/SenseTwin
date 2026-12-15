@@ -1,6 +1,6 @@
 # Principled Physical Acoustic Engine
 
-One-sentence responsibility: turn authored simulation telemetry, USD/config geometry and SI material priors into 48 kHz listener pressure directly at true microphone poses, with an object-level modal energy ledger for automatic pairwise audio and unchanged legacy pressure-budget accounting, without task identifiers or variant-letter branches in the physics.
+One-sentence responsibility: turn authored simulation telemetry, USD/config geometry and SI material priors into 48 kHz listener pressure directly at true microphone poses, with an object-level modal energy ledger for automatic pairwise audio, plan-derived per-pair allowance caps for statistical friction and unchanged legacy pressure-budget accounting, without task identifiers or variant-letter branches in the physics.
 
 The engine is organized by domain, not by historical layer number. Each domain may import only the domains below it; the module-level import graph is enforced by `tests/sensors/pbr_engine/test_architecture.py`. Extraction is the one consumer of a physics helper: it calls `resolve_strike_kinematics` to complete event speeds and contact times, but it never compiles a plan and never imports render.
 
@@ -74,7 +74,7 @@ flowchart TD
 | `evidence/` | USD parsing, asset inventory, geometry/material join and shape warnings. | [evidence](evidence/README.md) |
 | `physics/` | Modal banks with coordinate/SI-unit inertia metadata, the generic element/junction graph compiler, scene templates, contact laws, impact/slide plans, held receiver with exact acceleration, required measured preloads and strike completion. | [physics](physics/README.md) |
 | `extraction/` | Prefix-causal observation extraction, including granular scheduling. | [extraction](extraction/README.md) |
-| `render/` | Per-mechanism 48 kHz listener pressure at true microphone poses, radiation kernels, the approved automatic pairwise modal energy ledger, legacy source-domain accounting and native binding. | [render](render/README.md) |
+| `render/` | Per-mechanism 48 kHz listener pressure at true microphone poses, radiation kernels, the approved automatic pairwise modal energy ledger, plan-derived statistical-friction allowance caps, legacy source-domain accounting and native binding. | [render](render/README.md) |
 | `supplement.py` | Controlled WorldSonus neural fluid texture blended onto a physical track. | This page |
 | `native/` | The native execution boundary: the generic synchronous job ABI, fixed-oneTBB dispatcher, transactional outputs and optional SDT session policy. Production libraries export only `sdt_pbr_run_jobs`. | This page |
 
@@ -97,7 +97,7 @@ A few function-local imports remain for lazy registry lookups and optional heavy
 
 ## Automatic pairwise and legacy accounting
 
-The approved automatic pairwise path and the legacy/statistical path share source compilation and direct microphone propagation, but not energy accounting. Automatic pairwise audio assigns vibration, radiated energy and physical loss to independent radiating modal owners; microphones are pure pressure readout. Legacy/statistical paths keep their existing one-metre source-domain pressure budget and listener-credit checks. The automatic path performs no budget-only reference render and grants no listener credit.
+The approved automatic pairwise path and the legacy/statistical path share source compilation and direct microphone propagation, but not energy accounting. Automatic pairwise audio assigns vibration, radiated energy and physical loss to independent radiating modal owners; microphones are pure pressure readout. Statistical friction derives pressure calibration and acoustic efficiency from a physics-compiled material-pair slide plan, then caps actual projected PCM energy by the resulting per-pair allowance. Legacy/statistical paths retain their one-metre source-domain pressure budget and listener-credit checks around those source outputs. The automatic path performs no budget-only reference render and grants no listener credit.
 
 ```mermaid
 flowchart TD
@@ -110,9 +110,14 @@ flowchart TD
     OLD["legacy/statistical sources"] --> BUDGET["unchanged one-metre pressure budget"]
     BUDGET --> OLD_OUT["legacy listener credit + finalizer"]
     OLD_OUT --> OLD_MIC["legacy microphone pressure"]
+    STAT["statistical friction<br/>measured pair work + dynamic excitation"] --> SLIDE["physics material-pair slide plan<br/>compile once per canonical pair"]
+    SLIDE --> CAL["plan-derived pressure + efficiency<br/>click and structural shares"]
+    CAL --> STAT_PCM["actual microphone PCM projection"]
+    STAT_PCM --> STAT_CAP["per-pair acoustic allowance cap<br/>energy measured from committed PCM"]
+    STAT_CAP --> STAT_OUT["statistical listener pressure<br/>+ scalar pair ledger"]
 ```
 
-A stable owner keeps cumulative radiated and loss energy across group switches and recontacts. A switch leaves the old bank decaying and starts the new bank at zero modal state; it does not reset cumulative physical output. The uncalibrated `friction_direct` opt-in is rejected because it has no audited owner/work allocation; default structural friction remains supported, and impact direct radiation keeps its separate physical event allowance. Measured impacts compile direct radiation from projected-body impedance and contact force, while modal radiation is reserved first. Each owner's `impact_cap_j` sums its measured event energies, and reserved modal plus coherent direct self-energy must fit that cap. Direct output is not calibrated to a fixed fraction; \(\eta\) is diagnostic only. Overlapping direct sources for one owner are measured coherently, and double counting or exceeding the cap is an error. Native forced SI drive and the streaming object ledger are implemented. Test and real-render acceptance are recorded in [regression status](regression.md#verification-status), separately from the pending physical measurement. The [render boundary](render/README.md#automatic-pairwise-modal-energy-ledger) owns accumulation, direct-source compilation and microphone independence; the [physics ownership contract](physics/README.md#modal-group-energy-ownership) owns stable modal-group identity and radiation resistance.
+A stable owner keeps cumulative radiated and loss energy across group switches and recontacts. A switch leaves the old bank decaying and starts the new bank at zero modal state; it does not reset cumulative physical output. The uncalibrated `friction_direct` opt-in is rejected because it has no audited owner/work allocation; default structural friction remains supported, and impact direct radiation keeps its separate physical event allowance. Measured impacts compile direct radiation from projected-body impedance and contact force, while modal radiation is reserved first. Each owner's `impact_cap_j` sums its measured event energies, and reserved modal plus coherent direct self-energy must fit that cap. Direct output is not calibrated to a fixed fraction; impact efficiency is diagnostic only and does not drive synthesis or funding. Overlapping direct sources for one owner are measured coherently, and double counting or exceeding the cap is an error. Native forced SI drive and the streaming object ledger are implemented. Test and real-render acceptance are recorded in [regression status](regression.md#verification-status), separately from the pending physical measurement. The [render boundary](render/README.md#automatic-pairwise-modal-energy-ledger) owns accumulation, direct-source compilation and microphone independence; the [physics ownership contract](physics/README.md#modal-group-energy-ownership) owns stable modal-group identity and radiation resistance. The [statistical-friction contract](render/README.md#statistical-friction-energy-and-activity) owns runtime modulation, plan reuse and the PCM-derived allowance cap.
 
 ## Listener and legacy-reference separation
 
