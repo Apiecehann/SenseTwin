@@ -79,4 +79,5 @@ def without_structural_friction(session, obs):
         return obs
     window = copy(obs)
     window.friction_sources = ()
+    window._stream_statistical_friction = True
     return window

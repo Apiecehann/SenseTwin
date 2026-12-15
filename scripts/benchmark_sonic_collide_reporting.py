@@ -38,13 +38,22 @@ def apply_metrics(manifest):
     friction = getattr(
         manifest, "friction_chunk_count",
         metrics.get("friction_chunk_count", 0))
+    working = working_set_bytes()
     metrics.update({
         "sample_count": int(manifest.n_samples),
-        "working_set_bytes": working_set_bytes(),
+        "working_set_bytes": working,
+        "apply_peak_rss_bytes": peak_rss_bytes(),
+        "apply_working_set_bytes": working,
         "warmup_complete": metrics.get("window_count", 0) >= 2,
         "record_count": events + friction,
     })
     return metrics
+
+
+def render_metrics():
+    """Capture render-boundary RSS and process peak through that boundary."""
+    return {"render_peak_rss_bytes": peak_rss_bytes(),
+            "render_working_set_bytes": working_set_bytes()}
 
 
 def environment():

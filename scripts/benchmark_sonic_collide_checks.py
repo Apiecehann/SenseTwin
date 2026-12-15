@@ -10,9 +10,11 @@ from scripts.benchmark_sonic_collide_events import audit_events
 from scripts.benchmark_sonic_collide_impacts import (
     impact_checks, impact_summary,
 )
+from scripts.benchmark_sonic_collide_memory import (
+    ALLOCATOR_NOISE_BYTES, bounded_result,
+)
 
 MIB = 1024 * 1024
-ALLOCATOR_NOISE_BYTES = 64 * MIB
 CACHE_FIELDS = ("cache_entries", "cache_bytes", "pair_plans", "facet_plans",
                 "cache_limit_bytes", "pair_plan_limit", "facet_plan_limit",
                 "cache_entry_limit", "cache_budget_count",
@@ -176,10 +178,20 @@ def valid_pcm_hashes(value):
 def _pcm_deterministic(result, digests):
     if not valid_pcm_hashes(digests):
         return False
+    primary = result.get("per_channel_sha256")
+    if primary is not None and primary != digests:
+        return False
     reference = result.get("reference_pcm_sha256")
-    if valid_pcm_hashes(reference):
-        return digests == reference
-    return result.get("repeat_pcm_sha256") == digests
+    repeat = result.get("repeat_run_sha256",
+                        result.get("repeat_pcm_sha256"))
+    legacy_repeat = result.get("repeat_pcm_sha256")
+    if repeat is not None and legacy_repeat is not None:
+        if repeat != legacy_repeat:
+            return False
+    if reference is None:
+        return repeat is not None and repeat == digests
+    return (valid_pcm_hashes(reference) and digests == reference
+            and (repeat is None or repeat == digests))
 
 
 def cache_manifest(rendered):
@@ -243,53 +255,5 @@ def acceptance(result, friction_required=True):
             "funding_state": state, "policy": "v5_engineering_not_calibration"}
 
 
-def bounded_result(short, long, processing_bytes, cache_bytes,
-                   cache_limit=64 * MIB):
-    """Check the 18 s versus 180 s working-set and fixed-cache limits."""
-    short_peak = short.get("peak_rss_bytes")
-    long_peak = long.get("peak_rss_bytes")
-    warm = short.get("warmup_complete") is True and long.get(
-        "warmup_complete") is True
-    values = list(processing_bytes or ())
-    checks = {"warmup_complete": warm,
-              "peak_rss_ok": _peak_rss_ok(short_peak, long_peak),
-              "processing_ok": _bounded_processing_bytes(values),
-              "working_set_ok": _working_sets_ok(
-                  values, short_peak, long_peak),
-              "cache_ok": _cache_limit_ok(cache_bytes, cache_limit)}
-    return {"passed": all(checks.values()), **checks,
-            "short_peak_rss_bytes": short_peak,
-            "long_peak_rss_bytes": long_peak, "processing_bytes": values,
-            "cache_bytes": cache_bytes, "cache_limit_bytes": cache_limit,
-            "allocator_noise_bytes": ALLOCATOR_NOISE_BYTES}
-
-
 def _nonnegative(value):
     return _finite(value) and value >= 0.0
-
-
-def _peak_rss_ok(short_peak, long_peak):
-    return (_nonnegative(short_peak) and _nonnegative(long_peak)
-            and long_peak <= short_peak + ALLOCATOR_NOISE_BYTES)
-
-
-def _bounded_processing_bytes(values):
-    return (len(values) == 2 and all(_nonnegative(value) for value in values)
-            and max(values) - min(values) <= ALLOCATOR_NOISE_BYTES)
-
-
-def _working_sets_ok(values, short_peak, long_peak):
-    if not _bounded_processing_bytes(values):
-        return False
-    return (_working_set_ok(values[0], short_peak)
-            and _working_set_ok(values[1], long_peak))
-
-
-def _working_set_ok(value, peak):
-    return (_nonnegative(value) and _nonnegative(peak)
-            and value <= peak + ALLOCATOR_NOISE_BYTES)
-
-
-def _cache_limit_ok(cache_bytes, cache_limit):
-    return (_nonnegative(cache_bytes) and _nonnegative(cache_limit)
-            and cache_bytes <= cache_limit)

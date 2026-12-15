@@ -67,13 +67,16 @@ def _render_forced_banks_into(renderer, prepared, audio, unit):
     if not unit:
         raise ModalEnergyError(
             "Impact energy audit requires unit seating decay")
+    if not prepared.banks:
+        return
     extents = _pulse_extents(prepared)
     first = min((item[0] for item in extents), default=0)
     last = max((item[1] for item in extents), default=0)
     plans = []
-    for bank in prepared.banks:
+    for compiled, bank in zip(prepared.plan.groups, prepared.banks):
         drive = _forced_bank_drive(bank, prepared, extents, first, last)
-        plans.append((bank, drive, first))
+        members = tuple(member.id for member in compiled.group.members)
+        plans.append((bank, drive, first, (compiled.group.id, members)))
     render_banks(renderer, plans, audio, prepared.n)
 
 

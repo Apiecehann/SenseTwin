@@ -12,6 +12,9 @@ from scripts.benchmark_sonic_collide_checks import (
     audit_events, bounded_result, cache_checks, valid_pcm_hashes,
 )
 from scripts.benchmark_sonic_collide_metrics import measure_wav
+from scripts.benchmark_sonic_collide_repeat_render import (
+    isolated_repeat_render,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -70,21 +73,16 @@ def _validate_render_bindings(rendered, mapping):
 
 
 def _repeat_render(root, manifest, mapping, wav_out):
-    from sensetwin.sensors.audio.pbr_engine.render.session import (
-        run_streaming_render,
-    )
-    wav_out = Path(wav_out)
-    path = wav_out.with_name(wav_out.name + ".repeat")
+    """Render again in a fresh process, never sharing CUDA/native state."""
     repeat_root = Path(root) / "repeat-render"
+    temporary = repeat_root / "temporary"
+    temporary.mkdir(parents=True, exist_ok=True)
+    path = repeat_root / "rendered.wav"
     repeat_manifest = replace(
         manifest, telemetry_root=str(repeat_root))
     try:
-        run_streaming_render(
-            repeat_manifest, str(path), renderer=streaming_renderer(root))
-        duration = mapping["n_samples"] / mapping["sample_rate"]
-        return measure_wav(path, duration)["sha256"]
+        return isolated_repeat_render(repeat_manifest, path, temporary)
     finally:
-        path.unlink(missing_ok=True)
         rmtree(repeat_root, ignore_errors=True)
 
 
@@ -101,17 +99,69 @@ def expected_bindings(artifacts, contacts_path):
         "code": reader.manifest.get("code_hash")}
 
 
-def bounded_evidence(current, short_report, metrics, cache_bytes):
+def bounded_evidence(current, short_report, metrics, cache_bytes, *,
+                     render_metrics=None):
+    """Compare apply boundaries only; keep render resources separate."""
     reference = read_json(short_report) if short_report else {"resources": {}}
-    long_metrics = reference.get("result", {}).get("metrics", {})
-    reference["resources"].setdefault(
-        "warmup_complete", long_metrics.get("warmup_complete", False))
-    current = {**current, "warmup_complete": metrics.get("warmup_complete")}
-    return bounded_result(
-        reference["resources"], current,
-        [long_metrics.get("working_set_bytes"),
-         metrics.get("working_set_bytes")],
+    long_apply = _long_apply_resources(reference)
+    current_apply = _current_apply_resources(
+        current, metrics, render_metrics is not None)
+    result = bounded_result(
+        long_apply, current_apply,
+        [long_apply.get("working_set_bytes"),
+         current_apply.get("working_set_bytes")],
         cache_bytes, metrics.get("cache_total_limit_bytes", 64 * 1024 * 1024))
+    result["comparison_stage"] = "apply"
+    result["long_apply_source"] = long_apply["source"]
+    result["short_apply_peak_rss_bytes"] = current_apply.get("peak_rss_bytes")
+    result["long_apply_working_set_bytes"] = long_apply.get(
+        "working_set_bytes")
+    result["short_apply_working_set_bytes"] = current_apply.get(
+        "working_set_bytes")
+    if render_metrics is not None:
+        result["render"] = _render_resources(current, render_metrics)
+    return result
+
+
+def _long_apply_resources(report):
+    resources = report.get("resources", {})
+    metrics = report.get("result", {}).get("metrics", {})
+    warmup = metrics.get("warmup_complete", resources.get(
+        "warmup_complete", False))
+    peak = metrics.get("apply_peak_rss_bytes")
+    working = metrics.get("apply_working_set_bytes")
+    if peak is not None and working is not None:
+        source = "apply_boundary_metrics"
+    elif report.get("render") is not True and not report.get("wav_out"):
+        peak = resources.get("peak_rss_bytes")
+        working = metrics.get("working_set_bytes")
+        source = "legacy_apply_only_report"
+    else:
+        peak, working, source = None, None, "unavailable_full_render_report"
+    return {"peak_rss_bytes": peak, "working_set_bytes": working,
+            "warmup_complete": warmup, "source": source}
+
+
+def _current_apply_resources(current, metrics, require_explicit):
+    if require_explicit:
+        peak = metrics.get("apply_peak_rss_bytes")
+        working = metrics.get("apply_working_set_bytes")
+    else:
+        peak = metrics.get("apply_peak_rss_bytes",
+                           current.get("peak_rss_bytes"))
+        working = metrics.get("apply_working_set_bytes",
+                              metrics.get("working_set_bytes"))
+    return {"peak_rss_bytes": peak, "working_set_bytes": working,
+            "warmup_complete": metrics.get("warmup_complete")}
+
+
+def _render_resources(current, metrics):
+    return {
+        "peak_rss_bytes": metrics.get("render_peak_rss_bytes",
+                                      current.get("peak_rss_bytes")),
+        "working_set_bytes": metrics.get("render_working_set_bytes",
+                                         metrics.get("working_set_bytes")),
+    }
 
 
 def pcm_reference(long_report):

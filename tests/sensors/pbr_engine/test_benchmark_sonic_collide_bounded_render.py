@@ -3,6 +3,7 @@ import json
 from types import SimpleNamespace
 
 from scripts import benchmark_sonic_collide as benchmark
+from scripts import benchmark_sonic_collide_reporting as reporting
 from scripts.benchmark_sonic_collide_checks import cache_checks
 
 
@@ -35,6 +36,8 @@ def test_render_uses_no_wav_bounded_report_for_repeat(tmp_path, monkeypatch):
     monkeypatch.setattr(automatic_contact_stream, "run_streaming_apply",
                         lambda *_args, **_kwargs: manifest)
     monkeypatch.setattr(benchmark, "_peak_rss_bytes", lambda: 4096)
+    monkeypatch.setattr(reporting, "peak_rss_bytes", lambda: 4096)
+    monkeypatch.setattr(reporting, "working_set_bytes", lambda: 4096)
     captured = {}
 
     def render(*_args):
@@ -54,3 +57,5 @@ def test_render_uses_no_wav_bounded_report_for_repeat(tmp_path, monkeypatch):
     assert result["reference_pcm_sha256"] is None
     assert result["bounded"]["passed"] is True
     assert result["bounded"]["processing_bytes"] == [4096, 4096]
+    assert result["per_channel_sha256"] == ["a", "b"]
+    assert result["repeat_run_sha256"] == ["a", "b"]

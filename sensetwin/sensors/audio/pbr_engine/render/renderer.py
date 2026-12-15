@@ -119,9 +119,24 @@ class PBRPhysicalRenderer(
             return
         energy = meta.get("energy", meta)
         if "impact_allowance_shared" in energy:
-            self._stream_energy = _energy_totals(energy)
+            self._accumulate_statistical_energy(energy)
             return
         self._accumulate_pair_energy(energy)
+
+    def _accumulate_statistical_energy(self, energy) -> None:
+        impact = {
+            name: self._stream_energy[name]
+            for name in _CONTRIBUTION_NAMES
+            if name.startswith("impact_")}
+        totals = _energy_totals(energy)
+        totals.update(impact)
+        for name in _ENERGY_NAMES[:-1]:
+            totals[name] = (totals[f"friction_{name}"]
+                            + totals[f"impact_{name}"])
+        totals["energy_balance_residual_j"] = (
+            totals["input_work_j"] - totals["radiated_energy_j"]
+            - totals["loss_energy_j"] - totals["unradiated_energy_j"])
+        self._stream_energy = totals
 
     def _accumulate_modal_energy(self, meta) -> None:
         self._add_energy(modal_energy_totals(meta))

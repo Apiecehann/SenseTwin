@@ -2,6 +2,7 @@
 import ast
 import json
 import hashlib
+import os
 from dataclasses import asdict
 from pathlib import Path
 import tracemalloc
@@ -12,6 +13,7 @@ import pytest
 
 from scripts import benchmark_sonic_collide as benchmark
 from scripts import benchmark_sonic_collide_render as benchmark_render
+from scripts import benchmark_sonic_collide_repeat_render as repeat_render
 from scripts.benchmark_sonic_collide_metrics import PCMMetrics, measure_wav
 from scripts.benchmark_sonic_collide_render import bounded_evidence
 from scripts.benchmark_sonic_collide_sampling import MAX_SAMPLES, Sampler
@@ -103,10 +105,9 @@ def test_encoded_wav_requires_pcm16_at_48khz(tmp_path):
         measure_wav(path, 1200 / 48000)
 
 
-def test_repeat_render_isolates_telemetry_without_mutating_manifest(
-        tmp_path, monkeypatch):
-    from sensetwin.sensors.audio.pbr_engine.render import session
-
+@pytest.mark.parametrize("path_type", [str, Path], ids=["str", "path"])
+def test_repeat_render_uses_isolated_process_paths_and_cleans_up(
+        tmp_path, monkeypatch, path_type):
     telemetry_root = tmp_path / "telemetry"
     first_render = telemetry_root / "render" / "first.bin"
     first_render.parent.mkdir(parents=True)
@@ -114,91 +115,43 @@ def test_repeat_render_isolates_telemetry_without_mutating_manifest(
     manifest = _repeat_manifest(telemetry_root)
     original = asdict(manifest)
     repeat_root = tmp_path / "repeat-render"
+    repeat_path = repeat_root / "rendered.wav"
+    temporary = repeat_root / "temporary"
     received = []
 
-    def render(repeat_manifest, _output, *, renderer):
-        received.append(repeat_manifest)
+    def isolated(repeat_manifest, output, temp_root):
+        received.append((repeat_manifest, output, temp_root))
+        assert output == repeat_path
+        assert temp_root == temporary
+        assert temp_root.is_dir()
         record = repeat_root / "render" / "repeat.bin"
         record.parent.mkdir(parents=True)
         record.write_bytes(b"repeat render")
+        output.write_bytes(b"repeat")
+        return ["left", "right"]
 
-    monkeypatch.setattr(session, "run_streaming_render", render)
-    monkeypatch.setattr(benchmark_render, "streaming_renderer",
-                        lambda _root: object())
-    monkeypatch.setattr(benchmark_render, "measure_wav",
-                        lambda *_args: {"sha256": ["left", "right"]})
+    monkeypatch.setattr(benchmark_render, "isolated_repeat_render", isolated)
 
-    benchmark_render._repeat_render(
+    digest = benchmark_render._repeat_render(
         tmp_path, manifest, {"n_samples": 480, "sample_rate": 48},
-        tmp_path / "rendered.wav")
+        path_type(tmp_path / "rendered.wav"))
 
+    assert digest == ["left", "right"]
     assert len(received) == 1
-    assert received[0] is not manifest
-    assert received[0].telemetry_root == str(repeat_root)
+    repeat_manifest, output, temp_root = received[0]
+    assert repeat_manifest is not manifest
+    assert repeat_manifest.telemetry_root == str(repeat_root)
+    assert output == repeat_path and temp_root == temporary
     expected = {**original, "telemetry_root": str(repeat_root)}
-    assert asdict(received[0]) == expected
+    assert asdict(repeat_manifest) == expected
     assert asdict(manifest) == original
     assert first_render.read_bytes() == b"first render"
     assert not repeat_root.exists()
 
 
-@pytest.mark.parametrize("path_type", [str, Path], ids=["str", "path"])
-def test_repeat_render_accepts_str_and_path_and_cleans_up(
-        tmp_path, monkeypatch, path_type):
-    from sensetwin.sensors.audio.pbr_engine.render import session
-
-    wav_out = tmp_path / "rendered.wav"
-    repeat_path = wav_out.with_name(wav_out.name + ".repeat")
-    repeat_root = tmp_path / "repeat-render"
-    first_telemetry = tmp_path / "telemetry" / "render" / "first.bin"
-    first_telemetry.parent.mkdir(parents=True)
-    first_telemetry.write_bytes(b"first render")
-    manifest = _repeat_manifest(first_telemetry.parent.parent)
-    original = asdict(manifest)
-    renderer = object()
-    calls = []
-
-    def render(received, output, *, renderer):
-        calls.append((asdict(received), received))
-        assert received is not manifest
-        assert received.telemetry_root == str(repeat_root)
-        telemetry = repeat_root / "render" / "repeat.bin"
-        telemetry.parent.mkdir(parents=True)
-        telemetry.write_bytes(b"repeat render")
-        calls.append(("render", output, renderer))
-        repeat_path.write_bytes(b"repeat")
-
-    def measure(path, duration):
-        calls.append(("measure", path, duration))
-        return {"sha256": ["left", "right"]}
-
-    monkeypatch.setattr(session, "run_streaming_render", render)
-    monkeypatch.setattr(benchmark_render, "streaming_renderer",
-                        lambda _root: renderer)
-    monkeypatch.setattr(benchmark_render, "measure_wav", measure)
-
-    digest = benchmark_render._repeat_render(
-        tmp_path, manifest, {"n_samples": 480, "sample_rate": 48},
-        path_type(wav_out))
-
-    assert digest == ["left", "right"]
-    received = calls[0][1]
-    expected = {**original, "telemetry_root": str(repeat_root)}
-    assert calls == [
-        (expected, received), ("render", str(repeat_path), renderer),
-        ("measure", repeat_path, 10.)]
-    assert not repeat_path.exists()
-    assert not repeat_root.exists()
-    assert first_telemetry.read_bytes() == b"first render"
-    assert asdict(manifest) == original
-
-
 def test_repeat_render_cleans_up_partial_output_on_failure(tmp_path,
-                                                           monkeypatch):
-    from sensetwin.sensors.audio.pbr_engine.render import session
-
+                                                            monkeypatch):
     wav_out = tmp_path / "rendered.wav"
-    repeat_path = wav_out.with_name(wav_out.name + ".repeat")
     repeat_root = tmp_path / "repeat-render"
     first_telemetry = tmp_path / "telemetry" / "render" / "first.bin"
     first_telemetry.parent.mkdir(parents=True)
@@ -206,29 +159,66 @@ def test_repeat_render_cleans_up_partial_output_on_failure(tmp_path,
     manifest = _repeat_manifest(first_telemetry.parent.parent)
     original = asdict(manifest)
 
-    def render(received, output, *, renderer):
-        repeat_path.write_bytes(b"partial repeat")
+    def isolated(received, output, _temporary):
+        output.write_bytes(b"partial repeat")
         telemetry = Path(received.telemetry_root) / "render" / "repeat.bin"
         telemetry.parent.mkdir(parents=True)
         telemetry.write_bytes(b"partial repeat telemetry")
-
-    def measure(_path, _duration):
         raise RuntimeError("measurement failed")
 
-    monkeypatch.setattr(session, "run_streaming_render", render)
-    monkeypatch.setattr(benchmark_render, "streaming_renderer",
-                        lambda _root: object())
-    monkeypatch.setattr(benchmark_render, "measure_wav", measure)
+    monkeypatch.setattr(benchmark_render, "isolated_repeat_render", isolated)
 
     with pytest.raises(RuntimeError, match="measurement failed"):
         benchmark_render._repeat_render(
             tmp_path, manifest, {"n_samples": 480, "sample_rate": 48},
             str(wav_out))
 
-    assert not repeat_path.exists()
     assert not repeat_root.exists()
     assert first_telemetry.read_bytes() == b"first render"
     assert asdict(manifest) == original
+
+
+def test_repeat_worker_builds_fresh_renderer_and_hashes_private_pcm(
+        tmp_path, monkeypatch):
+    from sensetwin.sensors.audio.pbr_engine.render import session
+
+    temporary = tmp_path / "temporary"
+    output = tmp_path / "rendered.wav"
+    renderer = object()
+    calls = []
+    monkeypatch.setenv("TEMP", "original-temp")
+    monkeypatch.setattr(benchmark_render, "streaming_renderer",
+                        lambda _root: renderer)
+
+    def render(manifest, path, *, renderer):
+        calls.append((manifest, path, renderer))
+        Path(path).write_bytes(b"pcm")
+
+    def measure(path, duration):
+        calls.append(("measure", path, duration))
+        return {"sha256": ["left", "right"]}
+
+    monkeypatch.setattr(session, "run_streaming_render", render)
+    monkeypatch.setattr(benchmark_render, "measure_wav", measure)
+
+    class Sender:
+        def __init__(self):
+            self.payload = None
+
+        def send(self, payload):
+            self.payload = payload
+
+        def close(self):
+            pass
+
+    sender = Sender()
+    manifest = _repeat_manifest(tmp_path / "repeat-render")
+    repeat_render._repeat_worker(manifest, output, temporary, sender)
+
+    assert calls[0] == (manifest, str(output), renderer)
+    assert calls[1] == ("measure", output, 10.)
+    assert sender.payload == {"ok": True, "sha256": ["left", "right"]}
+    assert os.environ["TEMP"] == str(temporary.resolve())
 
 
 def test_long_run_compares_reference_short_peak_in_correct_direction(tmp_path):

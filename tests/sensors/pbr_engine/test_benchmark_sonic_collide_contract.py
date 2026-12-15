@@ -114,6 +114,17 @@ def test_bounded_working_set_must_stay_below_peak_rss():
     assert not bounded_result(short, long, values, 0)["working_set_ok"]
 
 
+def test_bounded_working_sets_use_their_own_stage_peak():
+    short = {"peak_rss_bytes": 100, "warmup_complete": True}
+    long = {"peak_rss_bytes": 200, "warmup_complete": True}
+    assert bounded_result(short, long, [200, 100], 0)["working_set_ok"]
+    excess = ALLOCATOR_NOISE_BYTES + 1
+    assert not bounded_result(short, long, [200 + excess, 100], 0)[
+        "working_set_ok"]
+    assert not bounded_result(short, long, [200, 100 + excess], 0)[
+        "working_set_ok"]
+
+
 def test_bounded_processing_growth_is_rejected_beyond_fixed_tolerance():
     short_peak = 300 * 1024 * 1024
     short = {"peak_rss_bytes": short_peak, "warmup_complete": True}
@@ -136,6 +147,64 @@ def test_bounded_evidence_propagates_reference_metric_warmup(tmp_path):
     assert result["passed"]
 
 
+def _write_apply_report(path, peak, working, *, render=None):
+    metrics = {"working_set_bytes": working, "warmup_complete": True}
+    if render is None:
+        metrics.update(apply_peak_rss_bytes=peak,
+                       apply_working_set_bytes=working)
+    report = {"resources": {"peak_rss_bytes": peak,
+                            "warmup_complete": True},
+              "result": {"metrics": metrics}}
+    if render is not None:
+        report["render"] = render
+    path.write_text(json.dumps(report), encoding="utf-8")
+
+
+def test_bounded_evidence_compares_apply_stage_not_render_working_set(
+        tmp_path):
+    mib = 1024 * 1024
+    report = tmp_path / "long.json"
+    _write_apply_report(report, 100 * mib, 90 * mib)
+    metrics = {"apply_peak_rss_bytes": 100 * mib,
+               "apply_working_set_bytes": 90 * mib,
+               "working_set_bytes": 900 * mib, "warmup_complete": True}
+    rendered = {"render_peak_rss_bytes": 1000 * mib,
+                "render_working_set_bytes": 900 * mib}
+    result = bounded_evidence({"peak_rss_bytes": 1000 * mib}, report,
+                              metrics, 0, render_metrics=rendered)
+    assert result["passed"], result
+    assert result["comparison_stage"] == "apply"
+    assert result["processing_bytes"] == [90 * mib, 90 * mib]
+    assert result["render"]["working_set_bytes"] == 900 * mib
+
+
+def test_bounded_evidence_legacy_apply_only_fallback_is_explicit(tmp_path):
+    report = tmp_path / "legacy.json"
+    _write_apply_report(report, 100, 90, render=False)
+    metrics = {"apply_peak_rss_bytes": 100, "apply_working_set_bytes": 90,
+               "working_set_bytes": 900, "warmup_complete": True}
+    result = bounded_evidence({"peak_rss_bytes": 900}, report, metrics, 0,
+                              render_metrics={"working_set_bytes": 900})
+    assert result["passed"]
+    assert result["long_apply_source"] == "legacy_apply_only_report"
+
+
+def test_bounded_evidence_rejects_cross_stage_legacy_fallback(tmp_path):
+    report = tmp_path / "legacy-render.json"
+    _write_apply_report(report, 100, 900, render=True)
+    metrics = {"apply_peak_rss_bytes": 100, "apply_working_set_bytes": 90,
+               "working_set_bytes": 900, "warmup_complete": True}
+    result = bounded_evidence({"peak_rss_bytes": 900}, report, metrics, 0,
+                              render_metrics={"working_set_bytes": 900})
+    assert not result["passed"]
+    assert result["long_apply_source"] == "unavailable_full_render_report"
+    metrics.pop("apply_peak_rss_bytes")
+    metrics.pop("apply_working_set_bytes")
+    result = bounded_evidence({"peak_rss_bytes": 900}, report, metrics, 0,
+                              render_metrics={"working_set_bytes": 900})
+    assert not result["passed"]
+
+
 def _pcm_result(reference=None, repeat=None):
     return {"wav": {"sha256": ["left", "right"]},
             "reference_pcm_sha256": reference, "repeat_pcm_sha256": repeat}
@@ -146,6 +215,24 @@ def test_pcm_determinism_accepts_exact_long_report_reference():
     assert acceptance(result)["checks"]["pcm_determinism"]
     result = _pcm_result(reference=["left", "RIGHT"],
                          repeat=["left", "right"])
+    assert not acceptance(result)["checks"]["pcm_determinism"]
+
+
+def test_pcm_determinism_rejects_repeat_mismatch_with_matching_reference():
+    result = _pcm_result(reference=["left", "right"],
+                         repeat=["left", "different"])
+    assert not acceptance(result)["checks"]["pcm_determinism"]
+
+
+def test_pcm_determinism_checks_canonical_fields_and_legacy_aliases():
+    result = _pcm_result(repeat=["left", "right"])
+    result.update(per_channel_sha256=["left", "right"],
+                  repeat_run_sha256=["left", "right"])
+    assert acceptance(result)["checks"]["pcm_determinism"]
+    result["repeat_run_sha256"] = ["left", "different"]
+    assert not acceptance(result)["checks"]["pcm_determinism"]
+    result["repeat_run_sha256"] = ["left", "right"]
+    result["per_channel_sha256"] = ["different", "right"]
     assert not acceptance(result)["checks"]["pcm_determinism"]
 
 

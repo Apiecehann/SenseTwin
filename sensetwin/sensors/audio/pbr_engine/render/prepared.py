@@ -86,7 +86,8 @@ def _uses_friction_prepared(obs) -> bool:
 def _measured_event_route(obs) -> bool:
     if not getattr(obs, "group_auto_measured", False):
         return False
-    if _has_sustained_group_evidence(obs):
+    statistical = getattr(obs, "_stream_statistical_friction", False)
+    if _has_sustained_group_evidence(obs) and not statistical:
         return False
     return _all_events_measured(obs)
 

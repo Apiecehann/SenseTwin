@@ -1,0 +1,62 @@
+"""Run a repeat render in a fresh process with isolated runtime state."""
+from __future__ import annotations
+
+import multiprocessing as mp
+import os
+from pathlib import Path
+import traceback
+
+REPEAT_TIMEOUT_S = 600.0
+
+
+def isolated_repeat_render(manifest, pcm_path, temporary):
+    """Return channel hashes from a spawned, independent render worker."""
+    receiver, sender = mp.get_context("spawn").Pipe(duplex=False)
+    process = mp.get_context("spawn").Process(
+        target=_repeat_worker, args=(manifest, pcm_path, temporary, sender))
+    try:
+        process.start()
+        sender.close()
+        if not receiver.poll(REPEAT_TIMEOUT_S):
+            raise TimeoutError("repeat render worker timed out")
+        payload = receiver.recv()
+        if not payload.get("ok"):
+            raise RuntimeError(payload["error"])
+        return payload["sha256"]
+    finally:
+        receiver.close()
+        if process.pid is not None:
+            process.join(timeout=5)
+            if process.is_alive():
+                process.terminate()
+                process.join(timeout=5)
+            if process.is_alive():
+                process.kill()
+                process.join(timeout=5)
+
+
+def _repeat_worker(manifest, pcm_path, temporary, sender):
+    try:
+        _isolated_environment(temporary)
+        from scripts.benchmark_sonic_collide_render import (
+            REPO_ROOT, measure_wav, streaming_renderer,
+        )
+        from sensetwin.sensors.audio.pbr_engine.render.session import (
+            run_streaming_render,
+        )
+        run_streaming_render(
+            manifest, str(pcm_path), renderer=streaming_renderer(REPO_ROOT))
+        duration = manifest.n_samples / manifest.sample_rate
+        hashes = measure_wav(pcm_path, duration)["sha256"]
+        sender.send({"ok": True, "sha256": hashes})
+    except BaseException:
+        sender.send({"ok": False, "error": traceback.format_exc()})
+    finally:
+        sender.close()
+
+
+def _isolated_environment(temporary):
+    temporary = Path(temporary).resolve()
+    temporary.mkdir(parents=True, exist_ok=True)
+    for name in ("TEMP", "TMP", "SENSETWIN_BENCHMARK_TEMP"):
+        os.environ[name] = str(temporary)

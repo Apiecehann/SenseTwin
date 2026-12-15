@@ -176,6 +176,18 @@ def test_apply_report_schema_contains_resource_and_acceptance_evidence(
     assert report["result"]["metrics"]["sample_count"] == 19200
 
 
+def test_apply_metrics_capture_peak_and_working_set_at_apply_boundary(
+        monkeypatch):
+    monkeypatch.setattr(reporting, "working_set_bytes", lambda: 4096)
+    monkeypatch.setattr(reporting, "peak_rss_bytes", lambda: 8192)
+    manifest = SimpleNamespace(n_samples=19200, metrics={"window_count": 4},
+                               event_count=2, friction_chunk_count=3)
+    metrics = reporting.apply_metrics(manifest)
+    assert metrics["apply_peak_rss_bytes"] == 8192
+    assert metrics["apply_working_set_bytes"] == 4096
+    assert metrics["working_set_bytes"] == 4096
+
+
 def test_apply_acceptance_rejects_clock_or_record_mismatch():
     result = {"apply_manifest": {
         "sample_rate": 48000., "n_samples": 19200,

@@ -34,6 +34,7 @@ from scripts.benchmark_sonic_collide_reporting import (
     apply_metrics as _apply_metrics, build_report as _build_report,
     cap_seconds as _cap_seconds, environment as _environment,
     peak_rss_bytes as _peak_rss_bytes,
+    render_metrics as _render_metrics,
     single_thread_environment as _single_thread_environment,
 )
 from scripts.benchmark_sonic_collide_repeat import (
@@ -159,16 +160,21 @@ def _measure_in_root(root, artifacts, render, wav_out, repeat, long_report,
             apply["telemetry_root"], apply,
             observation_ports(observation.scene))
         metrics = {**apply["metrics"], **rendered["metrics"]}
+        metrics.update(_render_metrics())
         metrics["allowance_utilization"] = allowance_utilization(metrics)
+        # These are per-channel PCM digests, not identifiers of render runs.
         result.update(wav=wav, bindings=bindings, events_summary=events,
-                      repeat_pcm_sha256=repeat_hash,
+                       per_channel_sha256=wav["sha256"],
+                       repeat_run_sha256=repeat_hash,
+                       repeat_pcm_sha256=repeat_hash,
                       reference_pcm_sha256=reference_hashes,
                       cache_metrics=cache_manifest(rendered),
                       telemetry_root=str(apply["telemetry_root"]),
                       cache_checks=cache)
         result["bounded"] = bounded_evidence(
             {"peak_rss_bytes": _peak_rss_bytes()}, long_report,
-            metrics, max(cache["bytes"], metrics.get("cache_bytes") or 0))
+            metrics, max(cache["bytes"], metrics.get("cache_bytes") or 0),
+            render_metrics=rendered["metrics"])
         result["metrics"] = metrics
     return result
 
