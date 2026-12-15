@@ -158,6 +158,12 @@ Radiated and nonradiative increments are \(R_{\mathrm{rad}}\int v^2dt\) and \((2
 
 Object-level audits aggregate one stable bank as ordered sparse drive intervals. A silent gap allocates no zero-filled dense drive and contributes no forcing scan, but it is not discarded: the interval evaluator advances the same terminal displacement/velocity state through the gap and carries that state, cumulative work, radiated energy, loss and diagnostics into the next interval. Equivalent native sparse descriptors preserve this handoff. No interval starts again from zero state except the first, and audit results remain the sum of one continuous trajectory rather than the sum of independently restarted segment audits. Dense zero-filled and sparse interval execution must agree on signed work, input, radiated and loss energy, maximum work ratio and the two-RT60 tail within the documented double-precision parity tolerance.
 
+### Window and state continuity
+
+A streaming render window is half-open in absolute sample time. If window \(w\) starts at \(s_w\), pre-roll reconstructs receiver/source history from \(s_w-h_w\), while modal displacement and velocity enter from the preceding window's terminal state. The emitted core is \([s_w,\min(s_w+c_w,N))\); pre-roll samples are never emitted twice. The final output length is exactly \(N\), so any decay tail after \(N\) is discarded rather than extending the declared clip.
+
+The state checksum hashes stable bank identities and their ordered terminal displacement/velocity values. It changes with the physical state trajectory and is reported with window count and PCM identity; it is not a hash of the whole observation or a replacement for artifact provenance. Energy summaries use cumulative cursor differences, so a window reports only newly accumulated work/radiation/loss instead of recounting earlier windows.
+
 Forced impacts use an absent seating track as the unit-seating sentinel; an explicit track is accepted only when it is unit. This preserves the forced dynamics without allocating a clip-length all-ones seating buffer.
 
 The native forced bank is the production authority for forced-ZOH validation and coefficients. CPU coefficient generation is an explicit accelerator/reference path, and Warp consumes those coefficients without an implicit host synchronization. CPU and native reject non-finite modal inputs, forcing and initial state; derived angular frequency, damping, resistance and every generated coefficient must also be finite. Warp checks every supplied coefficient plus forcing and initial state without a host readback, and reports device-side validation failures at its existing synchronized consumption boundary (`to_host`), leaving channel launch asynchronous and transfer-free.
@@ -197,6 +203,12 @@ The native continuous recurrence begins at the first active drive sample: all ea
 This fixed-geometry reuse changes neither the native stride contract nor the zero gains outside the active span. The cache stores radiation projections only, never forces, modal state, pressure or events. Silent component apertures return correctly shaped zero static and track projections. The [render contract](README.md#component-radiation-cache) owns the lifetime and channel boundary, and the [physics contract](../physics/README.md#component-radiation-caching) owns projection identity.
 
 On the legacy/statistical pressure-budget path, the source's credited work is \(\sum_n P_i[n]/f_s\), counted once across both bodies and all of its branches. Per-source listener geometry credit is summed before the shared finalizer; the bilateral response never creates a second energy allowance. Automatic pairwise sources instead update their modal owners' signed-work, vibration, radiated and loss ledger and create no listener credit or budget-only reference render.
+
+### Statistical friction ledger and activity
+
+For each stable pair/segment, the statistical path retains scalar captured work \(W_c\), measured-work allowance \(W_a\), texture work \(R_t\), modal loss \(L_m\), viscous loss \(V_m\) and unradiated work. The acoustic and texture allowances are \(A_p=\eta W_a\) with \(\eta=4\pi/412\); texture work is capped by \(A_p\), and the remainder is unradiated. This accounting is independent of the impact allowance and does not share a modal-owner budget. No per-sample work or travel array is retained.
+
+The causal activity gate turns on when sampled power, tangential-force magnitude, normal load and slip simultaneously exceed their thresholds. Release occurs when any falls below half threshold or power/force vanishes, subject to a bounded 20 ms hold. A window is active when its applied friction evidence is active; active-window PCM contributes to the active RMS/peak and exact digital-silence ratio. Contiguous active windows form one run. The benchmark's level and continuity limits are recorded in the [render contract](README.md#statistical-friction-energy-and-activity).
 
 ## Rigid contact pulse
 

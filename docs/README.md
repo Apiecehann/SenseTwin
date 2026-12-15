@@ -65,11 +65,11 @@ flowchart LR
 
 ## Automatic-Contact Boundary
 
-Simulation supplies control-step solved-contact snapshots and separately sampled control-step end poses. The audio runtime retains the CPU evidence in a versioned artifact; offline application selects one world, maps contacts to acoustic members, external kinematic supports or ignored ground, and constructs sustained-contact evidence. The acoustic engine consumes that evidence through its existing observation, physics and render boundaries.
+Simulation supplies control-step solved-contact snapshots and separately sampled control-step end poses. The audio runtime streams bounded CPU evidence into a versioned artifact or an injected chunk spool; offline application selects one world, maps contacts to acoustic members, external kinematic supports or ignored ground, and constructs sustained-contact evidence. The acoustic engine consumes that evidence through its existing observation, physics and bounded render-session boundaries. Detailed event and friction history belongs to ordered telemetry, not benchmark-held arrays.
 
 ```mermaid
 flowchart LR
-    SIM["Simulation<br/>latest contacts + poses"] --> RT["Audio runtime<br/>capture history + artifact"]
+    SIM["Simulation<br/>latest contacts + poses"] --> RT["Audio runtime<br/>bounded capture + artifact/spool"]
     SUB["Simulation<br/>per-pair occupancy bits + pair_impact_runs"] --> RT
     RT --> AUDIO["Audio<br/>offline automatic-contact producer"]
     AUDIO --> CORE["Acoustic core<br/>contact · preload · coordinate contracts"]
@@ -82,6 +82,7 @@ flowchart LR
     PREP -->|"cached static projections · retarded moving tracks"| RENDER
     LEGACY["Legacy/statistical sources<br/>unchanged pressure-budget path"] --> BUDGET["Independent source-domain budget"]
     AUDIO --> ENV["Environments<br/>observations + diagnostics"]
+    RT --> TEL["runtime telemetry<br/>ordered event/friction/cache records"]
     click SIM href="sim/README.md"
     click RT href="runtime/README.md"
     click AUDIO href="sensors/audio/README.md"
@@ -94,7 +95,33 @@ flowchart LR
 
 The [automatic contact model](sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model) owns mapping, lifecycle, manual precedence, preload integrity, event-time poses and unsupported-scope rules. Its observation carries the artifact policy's rigid world-to-group frame: microphones, event positions and registered anchors remain world-space, while group objects, ports and apertures are group-space. The render entry creates a group-space event view once, and the listener boundary transforms microphone poses independently; source and anchor APIs then stay in group coordinates without a second transform. An absent frame is identity; the [core contract](sensors/audio/pbr_engine/core/README.md) owns the transform and the [contact-group contract](sensors/audio/pbr_engine/physics/contact_groups.md#coordinate-frames) owns its evaluation boundary. Sustained-contact groups require complete measured preload evidence; analytic statics and load redistribution are removed, while telemetry without sustained-contact evidence stays on the two-body path. Per-contact Coulomb diagnostics are independent of grounded equilibrium evaluation, and grounded groups mark residuals unevaluated rather than balanced.
 
-Schema v4 requires exact per-shape-pair substep occupancy in every pair summary and a separate `pair_impact_runs` table for representative-first-positive and peak evidence. It rejects schema versions 1–3 and does not accept or synthesize optional occupancy, compatibility markers or legacy-schema fallbacks. The offline automatic-contact producer classifies impacts and contact lifecycle, joins the measured pair to acoustic ports and materials, and suppresses jitter only when attribution to one sustained pair is unique. Captures with pair evidence require complete v4 summaries and runs; captures without pair evidence use the raw-contact hold/preload path rather than a compatibility conversion. Pairwise friction emits one source per `(source_id, segment_id)`: a stable `source_id` follows the pair across recontacts, while `segment_id` identifies a producer segment. Each segment freezes a vector-traction group graph and measured preload, applies equal-and-opposite force to both acoustic members, and consumes measured traction with the graph's modal traction maps in that frozen assembly/group frame. Explicit member pose tracks update only radiation geometry as the bodies move; the force realization stays in the frozen graph frame. The approved automatic pairwise path instead assigns energy to independent radiating modal owners and evaluates microphones as pure readout. See [contact groups](sensors/audio/pbr_engine/physics/contact_groups.md#pairwise-continuous-friction), the [render boundary](sensors/audio/pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger) and [render physics](sensors/audio/pbr_engine/render/physics.md#object-level-modal-energy-ledger).
+Schema v5 requires exact per-shape-pair substep occupancy in every pair summary, a separate `pair_impact_runs` table for representative-first-positive and peak evidence, and per-member start/end linear and angular motion. Schema v4 remains readable with `member_motion=None`; v5 impact detection requires known motion evidence rather than inventing it. The offline producer is motion-first: a qualifying impact requires closing motion and measured pre/post member-motion change, while sustained pushing records `push_onset` only. Captures with pair evidence require complete v5 summaries and runs; captures without pair evidence use the raw-contact hold/preload path rather than a compatibility conversion. Pairwise friction emits one source per `(source_id, segment_id)`: a stable `source_id` follows the pair across recontacts, while `segment_id` identifies a producer segment. Each segment freezes a vector-traction group graph and measured preload, applies equal-and-opposite force to both acoustic members, and consumes measured traction with the graph's modal traction maps in that frozen assembly/group frame. Explicit member pose tracks update only radiation geometry as the bodies move; the force realization stays in the frozen graph frame. The approved automatic pairwise path assigns energy to independent radiating modal owners and evaluates microphones as pure readout. See [contact groups](sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model), the [render boundary](sensors/audio/pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger) and [render physics](sensors/audio/pbr_engine/render/physics.md#object-level-modal-energy-ledger).
+
+## Bounded Audio Benchmark and State Boundary
+
+The v5 benchmark composes lazy observation/contact readers, streaming contact application, ordered telemetry and a bounded render session. Each render session carries absolute sample position and fixed modal state across consecutive windows; pre-roll reconstructs retarded receiver history without retaining the clip. Encoded PCM16 output, per-window scalar metrics and scalar energy summaries stream to disk. Processing-array retention must be independent of clip length, and the 18 s versus 180 s check requires the warmed short-run peak RSS to exceed the long-run peak by no more than 256 MiB.
+
+Observation artifact format v3 keeps event, droplet, group-frame and microphone-frame rows in ordered streams consumed by a forward-only cursor with fixed overlap retention. Writers require explicit stream and audio-block iterators and serialize only the fixed scene, never streaming history. Readers require streamed microphone frames and reject manifests that retain them. Legacy observation formats fail fast; benchmark acceptance never hides that failure by materializing old stream rows.
+
+```mermaid
+flowchart LR
+    OBS["lazy observation reader"] --> APPLY["streaming apply<br/>bounded windows"]
+    CONTACT["lazy v4/v5 contact reader"] --> APPLY
+    APPLY --> TEL["ordered telemetry<br/>events · friction · motion · cache"]
+    APPLY --> SESSION["render session<br/>absolute time + modal state"]
+    SESSION --> PCM["ordered PCM16 writer<br/>atomic commit"]
+    SESSION --> METRICS["fixed scalar/window metrics<br/>energy · activity · state checksum"]
+    PCM --> BENCH["v5 benchmark<br/>hash binding + acceptance"]
+    METRICS --> BENCH
+    TEL --> BENCH
+    BENCH -->|"accepted only"| WAV["published WAV + report"]
+    click APPLY href="sensors/audio/README.md"
+    click TEL href="runtime/telemetry/README.md"
+    click SESSION href="sensors/audio/pbr_engine/render/README.md#streaming-render-session"
+    click BENCH href="sensors/audio/pbr_engine/render/README.md#sonic-collide-setup-and-full-render-benchmark"
+```
+
+The benchmark binds observation, contact, policy, code, input, apply/render manifest and per-channel PCM identities. Its active-friction engineering gates are RMS `[-65, -55]` dBFS and peak `[-50, -38]` dBFS, with active friction spanning at least two windows and one contiguous run; these are not absolute-pressure calibration claims. Funding is explicitly `funded`, `unfunded` or `not-applicable`, so a zero allowance cannot pass vacuously. General caches are limited to 64 entries and 64 MiB, pair plans to 16 entries and facet plans to 64 entries. Failed validation leaves an existing WAV untouched; accepted WAV and report publication use atomic replacement. Device use and CPU fallback counts remain visible in the report.
 
 ## Object-Level Modal Energy Ledger
 
@@ -172,7 +199,7 @@ flowchart LR
     click PBR href="sensors/audio/pbr_engine/render/README.md"
 ```
 
-The receiving lifecycle belongs to [runtime](runtime/README.md#same-run-pbr-audio-collection): it saves `audio/audio_observation.npz` and `audio/automatic_contacts.npz` for episode 0 before reset, closes the environment, applies contacts and renders the WAV/MP4. The producing scene and payload contracts belong to [envs](envs/README.md#audio-listener-boundary) and [sensors/audio](sensors/audio/README.md#audio-renderer-strategies). Collection writes no RRD and does not use the recording-dependent replay API; a later shared official render/finalization helper may converge the two consumers while preserving that boundary. PBR is a sidecar/render product, not a replacement for dataset Log-Mel.
+The receiving lifecycle belongs to [runtime](runtime/README.md#same-run-pbr-audio-collection): it saves `audio/audio_observation.npz` and `audio/automatic_contacts.npz` for episode 0 before reset, closes the environment, applies contacts and renders the WAV/MP4. The producing scene and payload contracts belong to [envs](envs/README.md#audio-listener-boundary) and [sensors/audio](sensors/audio/README.md#audio-renderer-strategies). Collection writes no RRD and does not use the recording-dependent replay API. Both consumers use the streaming apply/render boundary while retaining their distinct recording and same-run lifecycles. PBR is a sidecar/render product, not a replacement for dataset Log-Mel.
 
 ## Module Documents
 

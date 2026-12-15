@@ -1,6 +1,6 @@
 # Acoustic Engine Regression Baseline
 
-The existing baseline is pinned as reference PCM with a same-process determinism check and exact float32 comparison. The completed oneTBB refactor adds double mathematical equivalence for serial/scheduled agreement: analytic/reference tolerances and physical invariants determine agreement, not bitwise equality. Existing golden buffers remain unchanged. New final-state evidence, including uniform-push acceptance, is dated **2026-12-15**; historical regression sections below are retained unchanged.
+The existing baseline is pinned as reference PCM with a same-process determinism check and exact float32 comparison. The completed oneTBB refactor adds double mathematical equivalence for serial/scheduled agreement: analytic/reference tolerances and physical invariants determine agreement, not bitwise equality. Existing golden buffers remain unchanged. Final-state evidence is dated **2026-12-15**. The uniform-push and v4 distributed-impact sections are explicitly historical v3-benchmark records; the current v5 streaming contract and its pending real-render acceptance are defined separately below.
 
 Ordinary canaries retain their exact `golden_v10` gate and strict peak-headroom checks. The legacy/statistical authored `group_impact` path has a separate final representation contract: after all complete interval clips are summed, one pressure budget enforces `radiated ≤ input`, finite float32 samples and a final normalized PCM bound of `[-1, 1]`. That representation bound does not relax, clip or normalize ordinary canary output. Real external SDT remains unverified; the stub bridge and instrumented mutation coverage pass. The physical 562 Hz measurement remains pending.
 
@@ -71,11 +71,11 @@ The final nine-round benchmark used the final serial and TBB **D7 DLLs**, prebui
 
 The worst forced residual ratio was **1.517779e-12** against the **5e-12** limit; the small case was **2.049448e-14**. Process peak RSS was **1,295,241,216 bytes**. This is a whole-process measurement, not a measurement or proof of the 256 MiB native scratch cap. Speedups characterize the benchmark workload and do not promise the same ratio for every job kind.
 
-## Uniform-push final acceptance (2026-12-15)
+## Historical uniform-push final acceptance (2026-12-15)
 
 <a id="uniform-push-final-acceptance-2026-12-15"></a>
 
-The completed uniform-push optimization preserves the public renderer contract, exact graph radiation operator, legacy bridged-seam coverage, static-run reuse, native moving-geometry path and automatic pairwise energy ledger. Reuse is confined to per-render component builds and per-channel radiation-cache clones. There is no source coalescing, load quantization, or gain, event or source change. The architecture contracts are in [render preparation and channel execution](render/README.md#uniform-push-preparation-and-channel-execution), [component model reuse](physics/README.md#component-model-reuse) and [compact unsafe-seam projection](physics/README.md#compact-unsafe-seam-projection).
+This section is a historical v3-benchmark record, not current v5 acceptance. The completed uniform-push optimization preserves the public renderer contract, exact graph radiation operator, legacy bridged-seam coverage, static-run reuse, native moving-geometry path and automatic pairwise energy ledger. Reuse is confined to per-render component builds and per-channel radiation-cache clones. There is no source coalescing, load quantization, or gain, event or source change. The architecture contracts are in [render preparation and channel execution](render/README.md#uniform-push-preparation-and-channel-execution), [component model reuse](physics/README.md#component-model-reuse) and [compact unsafe-seam projection](physics/README.md#compact-unsafe-seam-projection).
 
 Three clean independent full benchmark processes used queue-first completion: result receipt ended timed work, followed by a 5-second cleanup grace outside the measured interval. Compile preparation was approximately **12.1–12.2 s**. All three runs passed all **9** Sonic Collide acceptance checks and completed within the **300 s** cap.
 
@@ -89,11 +89,11 @@ The fixed replay produced **3 events, 268 friction sources, 95 holds, 109 active
 
 Final regression recorded **3322 passed, 19 skipped and 1 known pre-existing failure** in the PBR engine suite. The sole failure is the FP32 experiment's missing `radiation_moving_geometry_warp._attempt_inputs` helper, reproduced in isolation. The automatic-audio suite passed **384 tests**, PBR collection **13 tests**, and the benchmark lifecycle suite **15 tests**.
 
-## Final v4 distributed-impact acceptance (2026-12-15)
+## Historical final v4 distributed-impact acceptance (2026-12-15)
 
 <a id="final-v4-distributed-impact-acceptance-2026-12-15"></a>
 
-Recorded **2026-12-15** on the final production sources. This is the automatic-contact capture contract for that artifact and supersedes earlier checkpoint counts; the uniform-push section above records the later full-render optimization acceptance. The capture, benchmark reports and WAV were temporary evidence and were removed after recording; the default artifact under `outputs/sonic_collide_pbr_official_fixed/audio/` is historical and is correctly rejected by the v4 reader.
+This section is a historical schema-v4/v3-benchmark record, not current v5 acceptance. Recorded **2026-12-15** on the then-final production sources. The capture, benchmark reports and WAV were temporary evidence and were removed after recording; the default artifact under `outputs/sonic_collide_pbr_official_fixed/audio/` is historical and is not a current v5 fixture. Every metric and PASS/FAIL status below applies only to that removed capture and the historical benchmark gates.
 
 | Area | Status | Recorded evidence |
 |---|---|---|
@@ -118,7 +118,7 @@ The benchmark entry point is `python scripts/benchmark_sonic_collide.py --render
 | 2 | **78.3158979** | **2,864,779,264** | **Passed** | **All true** |
 | 3 | **80.1677846** | **2,864,349,184** | **Passed** | **All true** |
 
-Each run produced **7 events, 22 friction segments and 9 automatic holds**, with total energy **0.2539548966107394 J** and energy-balance residual **1.196959198423997e-16 J**. The 48 kHz stereo, 18 s WAV measured peak **-15.398134659 dBFS**, full RMS **-60.855313185 dBFS** and 25 ms non-overlap gated RMS **-41.833747166 dBFS**, inside the existing `[-50, -18]` dBFS gate. The three renders over the final artifacts were byte-identical.
+Each run produced **7 events, 22 friction segments and 9 automatic holds**, with total energy **0.2539548966107394 J** and energy-balance residual **1.196959198423997e-16 J**. The 48 kHz stereo, 18 s WAV measured peak **-15.398134659 dBFS**, full RMS **-60.855313185 dBFS** and 25 ms non-overlap gated RMS **-41.833747166 dBFS**, inside the historical `[-50, -18]` dBFS gate. The three renders over the final artifacts were byte-identical.
 
 ### Final grouped verification
 
@@ -129,6 +129,39 @@ Each run produced **7 events, 22 friction segments and 9 automatic holds**, with
 | Simulation/environment/runtime | Initial grouped run: **358 passed, 20 skipped, 1 failed**. The failure was the known Windows CUDA invalid-resource-handle error and the same test **passed in isolation**. Final grouped rerun: **359 passed, 20 skipped**, with no failures. |
 | Snapshot fusion | Printed **19 passing dots**, then hit the known Windows `close_staging` teardown access violation. This is **not a clean pass**. |
 | Graph, boundary and migration focused | Graph-focused suites passed; **273 boundary-focused** and **70 migration-focused** tests passed. The full final audio suite is the **383 passed** result above. |
+
+## V5 streaming benchmark contract
+
+Schema v5 replaces the historical whole-clip benchmark with lazy artifact readers, bounded contact windows, ordered telemetry and a stateful PCM16 render session. This subsection defines current acceptance; it does not inherit the historical v3/v4 PASS rows above.
+
+```mermaid
+flowchart LR
+    V5["v4/v5 lazy artifacts"] --> APPLY["bounded streaming apply"]
+    APPLY --> TEL["ordered telemetry<br/>motion · event · friction · cache"]
+    APPLY --> RENDER["stateful window render<br/>exact declared clip length"]
+    RENDER --> PCM["encoded PCM16<br/>per-channel hashes"]
+    RENDER --> METRICS["scalar energy/activity/state metrics"]
+    PCM --> GATE["v5 acceptance"]
+    METRICS --> GATE
+    TEL --> GATE
+    LONG["warmed 180 s report"] --> BOUND["18 s / 180 s boundedness"]
+    GATE --> BOUND
+    BOUND --> PUB["atomic WAV + report publication"]
+```
+
+| Contract | Current acceptance boundary |
+|---|---|
+| Motion evidence | v5 batches carry per-member start/end linear and angular motion; impacts require known closing/motion-change evidence, and sustained pushing emits `push_onset`. v4 remains readable without motion but cannot pass v5 impact detection. |
+| Friction activity | Active friction spans at least two windows and one contiguous run; RMS is `[-65, -55]` dBFS, peak is `[-50, -38]` dBFS, and active digital-silence fraction is at most 0.25. |
+| Energy and funding | Captured work, allowance, signed modal work, radiated/loss/vibration energy and residual remain distinct. Funding is three-state; zero or unavailable allowance fails when friction is required. |
+| State and output ABI | Windows are consecutive and half-open; modal state crosses boundaries; output equals the declared sample count; report includes window count, state checksum, PCM identity and apply-manifest hash. |
+| Memory | No benchmark-held history or full-array oracle. Processing-array bytes are length-independent; warmed 18 s peak RSS may exceed 180 s peak by at most 256 MiB; cache bytes stay within 64 MiB. |
+| Cache retention | General cache at most 64 entries/64 MiB, pair plans at most 16 entries, facet plans at most 64 entries. |
+| Provenance and determinism | Observation/contact/policy/code/input/apply/render/PCM identities must match; repeat rendering must match both canonical per-channel PCM hashes. |
+| Execution evidence | Device count and fallback count are explicit. The Windows benchmark requires the current Release native ABI rather than a stale build directory. |
+| Failure publication | Failed or unaccepted runs publish no partial WAV and preserve an existing destination; accepted WAV and report replacement are atomic. |
+
+Focused benchmark coverage passes **36 tests**, covering v5 acceptance, three-state funding, nested motion/event and friction telemetry with bounded diagnostics, canonical PCM hashing and format checks, boundedness/cache gates and comparison direction, fail-closed cache evidence, current-native selection, streamed manifest integrity, artifact binding and atomic publication. This is focused coverage, not a fresh real-scene level acceptance. A current 18 s/180 s pair with repeat determinism remains required before recording a v5 real-render PASS. The pending physical 562 Hz measurement and real external SDT validation remain separate.
 
 ## Verification status
 
@@ -207,17 +240,17 @@ flowchart LR
 | Event-time poses | Application and group-auto tests require one complete sampled frame per event and keep it separate from pre-step contact poses. |
 | Diagnostics | Mapping, lifecycle, application, IO and group-auto tests expose rejected events, capture gaps, unsupported inputs, precedence decisions and equilibrium residuals. |
 | Unsupported scope | Automatic mapping accepts rigid point/area contacts only; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts fail explicitly. |
-| Artifact schema | `test_automatic_contact_io.py`, `test_automatic_contact_io_validation.py` and `test_automatic_contact_v4_io.py` cover schema-v4 writes, exact occupancy and impact-run rows, required evidence arrays and row counts, manifest semantics, numeric widths, pickle-free loading, finite values, quaternion norms, identity/world maps, sample ordering, and rejection of schema versions 1–3 without compatibility maps. |
+| Artifact schema | `test_automatic_contact_io.py`, `test_automatic_contact_io_validation.py` and `test_automatic_contact_v4_io.py` cover bounded schema-v4 test fixtures, exact occupancy and impact-run rows, required evidence arrays and row counts, manifest semantics, numeric widths, pickle-free lazy loading, finite values, quaternion norms, identity/world maps, sample ordering, and rejection of schema versions 1–3 without compatibility maps. |
 | Legacy end-to-end render | The recorded `test_automatic_contact_end_to_end.py` coverage sends WP1-shaped `ControlContactBatch` values through `AutomaticContactRuntime`, save/load, `apply_automatic_contacts` and the legacy group renderer. It includes an empty capture, `capture_sequence` jumps of 200 per control step, telemetry-hold replacement, populated event-time frames/preloads, an external-support side-load case, finite output and the legacy pressure budget. It is not modal-ledger acceptance. |
 | Automatic pairwise modal ledger | Implemented: per-object vibration, radiated and nonradiative loss energy; signed bilateral port work; exact native ZOH dynamics; scalar summaries and cumulative-work checkpoints; stable ownership across group switches/recontacts; `modal_energy` metadata; per-owner direct self-energy with collision-cluster debits; microphone independence; explicit rejection of uncalibrated `friction_direct`; and all-measured impact-only automatic routing with explicit mixed-event rejection. Sustained group evidence keeps legacy mono/spatial group rendering. Focused coverage and the final 2026-12-13 full-suite/serial-TBB benchmark acceptance are recorded above; real external SDT remains unverified. |
 | Historical GPU runtime acceptance | On RTX 5070, `SenseTwin-CubePlate-v0` ran five control steps with automatic contacts enabled, CUDA Graph capture active and `ovrtx`. Device capture sequences advanced `200, 400, 600, 800, 1000` despite zero Python hook calls during replay. Save/load and offline application produced one measured external support and one preload window; the group render emitted finite float32 PCM with no clipping and radiated energy below credited work. |
 | Regression isolation | Existing authored canaries and strict golden equality remain unchanged. No golden buffer, material prior, dependency pin or physics formula changes in WP1–WP5. |
 
-## Encoded replay and benchmark acceptance
+## Historical encoded replay and v3 benchmark acceptance
 
-Ordinary PBR collection and replay report encoded-WAV diagnostics and remain legal for finite digital silence. Metrics are measured after 16-bit PCM quantization and include per-channel/full peak and dBFS, full RMS, 25 ms non-overlap gated RMS with a -60 dBFS gate, gated duration/fraction, and event timing. Energy reporting keeps captured friction work, the 48 kHz-resampled allowance, actual signed modal input work, radiated energy, loss, vibration and residual distinct. A floored `max_work_ratio` is diagnostic only and does not establish funding.
+This subsection records the historical v3 benchmark contract; the current contract is [v5 streaming benchmark acceptance](#v5-streaming-benchmark-contract). Ordinary PBR collection and replay report encoded-WAV diagnostics and remain legal for finite digital silence. Historical metrics were measured after 16-bit PCM quantization and included per-channel/full peak and dBFS, full RMS, 25 ms non-overlap gated RMS with a -60 dBFS gate, gated duration/fraction, and event timing. Energy reporting kept captured friction work, the 48 kHz-resampled allowance, actual signed modal input work, radiated energy, loss, vibration and residual distinct. A floored `max_work_ratio` was diagnostic only and did not establish funding.
 
-`scripts/benchmark_sonic_collide.py --render` emits `sensetwin.sonic_collide_benchmark.v3` and applies explicit scene gates of peak `[-36, -1]` dBFS and gated RMS `[-50, -18]` dBFS to the encoded WAV. These engineering gates do not calibrate absolute pressure and are not applied by ordinary collection or replay. The benchmark report includes event and energy acceptance plus expanded CPU/GPU/RSS sampling evidence. Focused tests cover metric arithmetic, allowance semantics, benchmark schema/resources and legal silence; real-scene level acceptance remains a separate recorded run.
+The historical `scripts/benchmark_sonic_collide.py --render` emitted `sensetwin.sonic_collide_benchmark.v3` and applied explicit scene gates of peak `[-36, -1]` dBFS and gated RMS `[-50, -18]` dBFS to the encoded WAV. Those gates did not calibrate absolute pressure and were not applied by ordinary collection or replay. The report included event and energy acceptance plus expanded CPU/GPU/RSS sampling evidence. Its real-scene results are the historical records above, not evidence for the current v5 motion-first/active-friction gates.
 
 Historical WP5 full-suite result, before the reviewed v8 → v9 correction: `2347 passed, 7 failed, 6 skipped`. The first run exposed one WP4a sidecar bug: a minimal Bench environment without `cfg` raised instead of behaving as disabled. Collection and preview now use defensive configuration lookup, with direct regression tests. At that checkpoint the seven remaining failures were three known `guide` golden-drift failures against `golden_v8` with `max_abs_diff ≈ 0.00915186`, three policy-runner tests passing an unsupported `state_dim` argument, and one Kit-preflight test expecting a forbidden-module error that the current launcher did not raise. The four non-golden failures reproduced on pre-feature commit `9fae814`, and the guide failures reproduced on clean pre-WP5 commit `21d5efc`. Four skips required the external SDT fluid binary; two required `SENSETWIN_CAPTURE_AUDIT=1` for a real scene build. At that checkpoint `golden_v8`, `DEBT` and expected-failure markers were intentionally unchanged. The v8 → v9 review superseded the guide failures, and the later H3 review recorded `golden_v9` as the current baseline; the formal desktop 562 Hz load-removal measurement remains pending, and the CPU end-to-end test does not claim GPU runtime validation.
 

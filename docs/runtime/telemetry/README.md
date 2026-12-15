@@ -2,6 +2,23 @@
 
 Telemetry owns structured diagnostic records, bounded live history, scalar aggregation, and complete chunked scientific artifacts. It is separate from standard-library `logging`, which remains the caller's human-readable output channel.
 
+## Automatic-contact audio connection
+
+The streaming audio producer sends ordered event, friction, motion, cache and diagnostic records to an injected chunk-spool collaborator. Runtime composition supplies the concrete spool, record factory and framed-record reader; the audio producer owns only their duck-typed contracts and the pure canonical provenance helpers. The spool is the detailed-history authority: consumers scan its verified, sequential chunks and retain counters or fixed-size metrics, while the runtime and benchmark do not keep episode-length event or friction arrays. A manifest is complete only after the writer closes successfully; missing, altered, truncated or out-of-order chunks fail consumption rather than yielding a trusted partial artifact.
+
+```mermaid
+flowchart LR
+    AUDIO["audio streaming producer"] -->|"ordered records"| SPOOL["ChunkSpool<br/>bounded write buffer"]
+    SPOOL --> CHUNKS["hash-verified JSONL chunks"]
+    SPOOL --> MANIFEST["complete manifest"]
+    CHUNKS --> APPLY["apply audit<br/>scalar counters"]
+    CHUNKS --> BENCH["benchmark audit<br/>energy · motion · cache limits"]
+    MANIFEST --> APPLY
+    MANIFEST --> BENCH
+```
+
+The receiving record semantics and failure behavior are owned here; the [audio producer contract](../sensors/audio/README.md#connections) declares its outgoing payload, and the [runtime lifecycle](README.md#same-run-pbr-audio-collection) owns injection and finalization order. Diagnostic failures remain isolated from control, whereas incomplete scientific output fails finalization.
+
 ## Boundaries
 
 ```mermaid

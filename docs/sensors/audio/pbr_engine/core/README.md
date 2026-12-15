@@ -18,6 +18,8 @@ flowchart LR
     FORCE[contact_force] --> OBS
     LAW[contact_law] --> EXT[extraction]
     LAW --> PHYS
+    FRICTION["friction_stream<br/>bounded pair chunks + pair aggregation"] --> REND
+    FRICTION --> PRODUCER["audio automatic-contact producer"]
     CAL[calibration] --> EXT
     CAL --> REND
     VAL["validation policy<br/>debug · release"] --> BOUND["public pose/plan boundaries"]
@@ -37,6 +39,7 @@ flowchart LR
 | `observation.py` | `CausalSceneObservation`, the boundary payload physics and render read: authored objects and their contact timeline, required measured evidence for sustained-contact groups, optional assembly spec, the coordinate frame of group geometry, `MicrophoneSpec`/`MicrophonePose`/`MicrophoneFrame`, optional independent `ContinuousFrictionSource` records, and a provenance-only robot source slot. `DiscreteStrikeEvent` is one strike and the contact it caused; its measured-load, load-interval and port fields are views of that contact record. |
 | `friction_source.py` | Immutable pair-segment identity and measured friction-track validation. |
 | `friction_tracks.py` | Prefix-causal zero-order-hold resampling and immutable track handling. |
+| `friction_stream.py` | Bounded friction chunk and pair-evidence contracts plus canonical contact-row adaptation and pair aggregation. |
 | `contact_record.py` | One contact: its two ports, the direction it drives the ported body, its kind and its force history. |
 | `contact_force.py` | `MeasuredContactPreload`, the required static-load evidence for sustained-contact group compilation and equilibrium diagnostics. |
 | `contact_law.py` | Reduced modulus, curvature radius, Hertz duration and the Hunt-Crossley inversion used by extraction, granular scheduling and physics. |
@@ -66,6 +69,8 @@ flowchart LR
 
 The observation may additionally carry independent `ContinuousFrictionSource` records. Each source names one acoustic contact pair, its causal sample-aligned contact geometry, measured normal load, tangential traction and power, slip and material identity. A stable `source_id` follows the canonical pair across recontacts; `segment_id` identifies the producer segment, including a change of acoustic port or compiled graph. Each `(source_id, segment_id)` identifies exactly one emitted source, so `source_id` alone is not unique. Positions and forces remain world-space evidence, while member and port identities address group-space acoustic geometry.
 
+Schema-v5 automatic batches additionally carry per-member start/end linear and angular motion. That evidence qualifies impacts before strike construction: known closing motion and either passive-member change or directed sustained passive velocity are required, while tangential sustained pushing is a `push_onset`. Core treats this as producer evidence crossing the observation boundary; it does not infer motion from force or synthesize missing v4 motion. Bounded render windows retain absolute sample time and only the configured pre-roll/tail needed by physics and retarded listener evaluation.
+
 ```mermaid
 flowchart LR
     SRC["continuous friction sources<br/>pair · ports · pose · traction · power"] --> OBS["CausalSceneObservation"]
@@ -75,9 +80,11 @@ flowchart LR
 
 A stable `source_id` may span several recontact segments; each `(source_id, segment_id)` pair is unique. Tangential force and the source normal act on `member_b`/`port_b`, with the opposite reaction on `member_a`/`port_a`, matching the existing contact-record drive convention. Render adapts an authored hold to that source orientation even when its port pair is stored in reverse order; a missing hold normal falls back to the source normal. Source geometry declares exactly one world or body-local position track, and render reuses the shared contact-position adapter rather than assuming world coordinates. Optional member pose tracks state their frame explicitly; automatic producers use group-frame acoustic member poses, while other callers may provide world poses. Core owns immutable track validation and prefix-causal zero-order-hold resampling. The active render span retains the union of positive sampled power and nonzero sampled traction, so leading or terminal zero-power force remains visible to the renderer's funding audit instead of being trimmed away. Core does not classify contacts, join materials, compile graphs, choose material fallbacks or own energy accounting. The [render boundary](render/README.md#automatic-pairwise-modal-energy-ledger) assigns automatic pairwise work to object-level modal ledgers and treats microphones as pure readout; legacy/statistical pressure-budget behavior is unchanged. The legacy global continuous channels remain available for older observations; they are not a substitute for pair identity in automatic acoustic mode.
 
+The audio automatic-contact producer and render share the bounded friction chunk and canonical pair-evidence contract in `core/friction_stream.py`. Core owns row adaptation and aggregation; the producer owns window grouping, while render consumes only the shared contract. This keeps render independent of the audio producer and preserves one aggregation authority.
+
 ## Incoming and outgoing connections
 
-Incoming: every engine module. Outgoing: none.
+Incoming: every engine module and the audio automatic-contact producer. Outgoing: none.
 
 ## Documents
 

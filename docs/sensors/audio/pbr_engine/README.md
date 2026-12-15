@@ -69,7 +69,7 @@ flowchart TD
 
 | Module | Responsibility | Documents |
 |---|---|---|
-| `core/` | Shared contracts: constants, shape vocabulary, staged signal, observation payload, contact law and calibration. | [core](core/README.md) |
+| `core/` | Shared contracts: constants, shape vocabulary, staged signal, observation payload, contact law, bounded friction chunks/pair aggregation and calibration. | [core](core/README.md) |
 | `material/` | SI material priors, knobs, authored presets and the measured-strip library. | [material](material/README.md) |
 | `evidence/` | USD parsing, asset inventory, geometry/material join and shape warnings. | [evidence](evidence/README.md) |
 | `physics/` | Modal banks with coordinate/SI-unit inertia metadata, the generic element/junction graph compiler, scene templates, contact laws, impact/slide plans, held receiver with exact acceleration, required measured preloads and strike completion. | [physics](physics/README.md) |
@@ -169,11 +169,13 @@ The later reviewed modal-inertia correction upgrades the exact-float32 legacy ba
 
 ## Automatic-contact production boundary
 
-The engine continues to consume objects, holds, events and measured preload evidence; it does not import simulation or classify Newton contacts inside physics or render. The implemented producer lives in the audio tier and crosses the existing observation boundary. `AutomaticContactRuntime` resolves configured labels against each control-step batch, retains immutable CPU captures and saves a versioned artifact. Offline loading and application select one Newton world, map shape/body identities to acoustic members, external kinematic supports or ignored ground, aggregate manifold points by canonical port pair, and classify candidate, sustained and released states with hysteresis before constructing records.
+The engine continues to consume objects, holds, events and measured preload evidence; it does not import simulation or classify Newton contacts inside physics or render. The implemented producer lives in the audio tier and crosses the existing observation boundary. `AutomaticContactRuntime` resolves configured labels against each control-step batch, retains bounded CPU capture state and saves a versioned artifact or streams complete chunks. Offline loading and application select one Newton world, map shape/body identities to acoustic members, external kinematic supports or ignored ground, aggregate manifold points by canonical port pair, and classify candidate, sustained and released states with hysteresis before constructing records. Schema v5 adds measured member motion: impacts are motion-first, using passive change or directed sustained passive velocity, while tangential pushing emits `push_onset`; stationary body-state members use bounded event-pose finite differences. V4 remains readable without that evidence but cannot claim v5 impact detection.
+
+The audio producer and render both consume the bounded friction chunk, row-adaptation and pair-aggregation contract in `core/friction_stream.py`. The producer retains window grouping and render retains statistical pressure synthesis; neither direction imports the other.
 
 ```mermaid
 flowchart LR
-    SIM["simulation<br/>control-step solved contacts + separate end poses"] --> RT["audio automatic-contact runtime<br/>label resolution · CPU history"]
+    SIM["simulation<br/>control-step solved contacts + separate end poses"] --> RT["audio automatic-contact runtime<br/>label resolution · bounded CPU state"]
     RT --> IO["versioned artifact<br/>manifest + numeric arrays"]
     IO --> AUTO["offline producer<br/>world filter · mapping · lifecycle"]
     MAN["manual declarations<br/>hardcoded glue · weld · bolt only"] --> AUTO
@@ -185,7 +187,16 @@ flowchart LR
     OBS --> LEGACY["legacy/statistical render<br/>unchanged pressure budget"]
     AUTO -. "transient collision" .-> EV["pairwise impact and segment producer"]
     EV --> OBS
+    RT --> TEL["ordered telemetry<br/>events · friction · motion · cache"]
+    OBS --> SESSION["bounded render session<br/>absolute sample position + modal state"]
+    SESSION --> PCM["ordered PCM16 stream<br/>declared clip length"]
 ```
+
+## Streaming render-session boundary
+
+The streaming session owns the connection between bounded applied windows and ordered PCM output. It requires consecutive absolute sample boundaries, carries modal state across windows, reconstructs only configured pre-roll, and publishes exactly the observation's declared sample count. A final decay tail beyond the clip is discarded. Window metrics and state checksums stream alongside PCM; no consumer needs a full-clip audio, work, radiated-energy or event array.
+
+The [render session contract](render/README.md#streaming-render-session) owns window/state behavior and failure atomicity. The [physics boundary](physics/README.md#modal-group-energy-ownership) owns stable energy identity, while [runtime telemetry](../../runtime/telemetry/README.md#automatic-contact-audio-connection) owns detailed record history. The v5 benchmark adds provenance, device/fallback, cache and 18 s/180 s boundedness gates without changing ordinary renderer signatures.
 
 Automatic mode supports rigid point/area auto mapping only; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Event-time poses are sampled snapshots, not continuous time-varying modes. Exact duplicate manual declarations win with a diagnostic and conflicts are errors. Telemetry holds and preloads are replaced. Each preload window is atomic: all active contacts must share complete consecutive control captures, and a gap or active-set change rejects the whole window. The [automatic contact model](physics/contact_groups.md#automatic-production-contact-model) is authoritative for production evidence. The approved [modal-ledger render boundary](render/README.md#automatic-pairwise-modal-energy-ledger) replaces shared pressure-budget accounting only for automatic pairwise audio; its native SI drive integration and streaming ledger are implemented, with verification recorded in [regression status](regression.md#verification-status). [Regression.md](regression.md) records existing acceptance gates and remaining physical-validation limits.
 
@@ -251,9 +262,9 @@ The acoustic coverage catalog and the task registry share one resolvability inva
 
 ## Incoming and outgoing connections
 
-Incoming: `sensetwin.sensors.audio` constructors (`PBRAcousticLibrary`, `PBRPhysicalRenderer`, `extract_scene_observation`) and the WorldSonus conditioning scripts (`scripts/render_sonic_bench_pbr.py`, which builds the native library and renders the 364-slot release).
+Incoming: `sensetwin.sensors.audio` constructors (`PBRAcousticLibrary`, `PBRPhysicalRenderer`, `extract_scene_observation`), lazy observation/contact readers for the streaming session, and the WorldSonus conditioning scripts (`scripts/render_sonic_bench_pbr.py`, which builds the native library and renders the 364-slot release).
 
-Outgoing: ordered 48 kHz finite float32 listener pressure clipped to normalized PCM \([-1,1]\), plus path-appropriate metadata: object-owned modal energy for automatic pairwise audio or independent source-domain credited work for legacy/statistical callers. `render_mono_48k` remains the legacy static one-microphone interface, with automatic measured observations selecting their object-ledger route. The engine never writes datasets or videos itself.
+Outgoing: ordered 48 kHz finite float32 listener pressure clipped to normalized PCM \([-1,1]\), plus path-appropriate metadata: object-owned modal energy for automatic pairwise audio or independent source-domain credited work for legacy/statistical callers. The streaming session additionally publishes ordered PCM16 bytes, fixed window/scalar metrics and a modal-state checksum bound to its apply manifest. `render_mono_48k` remains the legacy static one-microphone interface, with automatic measured observations selecting their object-ledger route. The engine never writes datasets or videos itself.
 
 ## Verification
 
