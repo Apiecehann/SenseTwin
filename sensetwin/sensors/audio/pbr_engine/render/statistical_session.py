@@ -9,12 +9,15 @@ import numpy as np
 
 
 def render_statistical(session, window, audio) -> tuple[int, int]:
-    renderer = _ensure_renderer(session, window.observation)
+    renderer = _ensure_renderer(
+        session, window.observation, window.pre_roll_start_sample)
     obs = window.observation
     first = window.start_sample - window.pre_roll_start_sample
     stop = window.stop_sample - window.pre_roll_start_sample
-    view = SimpleNamespace(start_sample=first, stop_sample=stop,
-                           chunk_index=session.window_count)
+    view = SimpleNamespace(
+        start_sample=first, stop_sample=stop,
+        absolute_start_sample=window.pre_roll_start_sample,
+        chunk_index=session.window_count)
     chunks = tuple(_local_chunk(chunk, window.pre_roll_start_sample,
                                 obs.n_samples) for chunk in
                    getattr(window, "friction_chunks", ()))
@@ -39,7 +42,7 @@ def _add_core(audio, sink, first, stop):
         audio += friction
 
 
-def _ensure_renderer(session, obs):
+def _ensure_renderer(session, obs, origin_sample):
     if session.statistical is None:
         from .statistical_friction import StatisticalFrictionRenderer
         session.statistical = StatisticalFrictionRenderer(
@@ -48,7 +51,9 @@ def _ensure_renderer(session, obs):
     track = build_listener_track(
         obs.microphones, obs.microphone_frames, obs.n_samples,
         obs.duration_s, acoustic_frame=obs.acoustic_frame)
-    session.statistical.listeners = track.contexts
+    session.statistical.listeners = tuple(
+        replace(context, start_sample=origin_sample)
+        for context in track.contexts)
     return session.statistical
 
 

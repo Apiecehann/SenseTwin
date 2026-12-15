@@ -1,7 +1,7 @@
 """Shared bounded friction chunks and canonical pair aggregation."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 
 import numpy as np
@@ -45,6 +45,10 @@ class FrictionChunk:
     start_sample: int
     stop_sample: int
     rows: tuple
+    energy_j: float = field(init=False)
+
+    def __post_init__(self):
+        object.__setattr__(self, "energy_j", _rows_energy(self.rows))
 
     @property
     def identity(self) -> tuple[str, str, int]:
@@ -151,6 +155,15 @@ def aggregate_pair(chunk: FrictionChunk) -> PairFrictionEvidence:
         raise ValueError("Friction chunk mixes canonical member pairs")
     first = min(rows, key=lambda row: (row.source_id, row.segment_id))
     return _aggregate(first, rows)
+
+
+def _rows_energy(rows):
+    """Retain captured source work for flat telemetry record consumers."""
+    energy = 0.0
+    for raw in rows:
+        row = row_from_contact(raw)
+        energy += row.power_w * (row.end_s - row.start_s)
+    return energy
 
 
 def _aggregate(first, rows):

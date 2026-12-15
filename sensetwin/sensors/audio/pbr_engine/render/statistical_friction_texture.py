@@ -63,25 +63,35 @@ def grain_modulation(seed, start, count, depth, available):
     return values / max(float(np.mean(values)), 1.e-12)
 
 
-def microphone_phase(texture, start, source, listener, sr=SR):
+def asperity_modulation(texture):
+    """Shape deterministic surface energy into intermittent slip bursts."""
+    return np.sign(texture) * np.abs(texture) ** 2
+
+
+def microphone_phase(texture, start, source, listener, sr=SR, origin_sample=0):
     """Sample retarded texture for one microphone without travel history."""
     if listener is None:
         return texture
     count = len(texture)
-    indices = np.arange(start, start + count, dtype=float)
+    local = np.arange(start, start + count, dtype=float)
+    indices = local + origin_sample
     distance = _distances(indices, source, listener, sr)
     retarded = indices - distance * sr / C_AIR
-    local = retarded - start
-    return np.interp(local, np.arange(count), texture,
+    sample_local = retarded - origin_sample - start
+    return np.interp(sample_local, np.arange(count), texture,
                      left=0.0, right=0.0) / np.maximum(distance, 1.e-6)
 
 
 def _distances(indices, source, listener, sr):
-    retarded_t = (indices - 4096.0) / sr
-    positions = listener.receiver_at(retarded_t)
-    positions = np.broadcast_to(positions, (len(indices), 3))
-    delta = np.asarray(source) - positions
-    return np.maximum(np.linalg.norm(delta, axis=1), 1.e-6)
+    retarded_t = indices / sr
+    distance = np.zeros(len(indices))
+    for _ in range(2):
+        positions = np.broadcast_to(
+            listener.receiver_at(retarded_t), (len(indices), 3))
+        delta = np.asarray(source) - positions
+        distance = np.maximum(np.linalg.norm(delta, axis=1), 1.e-6)
+        retarded_t = (indices - distance) / sr
+    return distance
 
 
 def _station_values(seed, stations):

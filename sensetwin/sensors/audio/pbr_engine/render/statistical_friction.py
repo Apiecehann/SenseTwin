@@ -19,7 +19,8 @@ from .statistical_friction_geometry import (
 )
 from .statistical_friction_plans import PairPlanCache
 from .statistical_friction_texture import (
-    STATION_COUNT, grain_modulation, microphone_phase, source_seed,
+    STATION_COUNT, asperity_modulation, grain_modulation, microphone_phase,
+    source_seed,
     station_noise, texture_window,
 )
 
@@ -57,10 +58,12 @@ class StatisticalFrictionRenderer:
         self.gate_states = {}
         self.audits = deque(maxlen=64)
         self._last_window = None
+        self._sample_origin = 0
 
     def render_window(self, window, chunks, pcm):
         """Consume one ContactWindow and commit only its core PCM once."""
         self._validate_window(window, pcm)
+        self._sample_origin = int(getattr(window, "absolute_start_sample", 0))
         for chunk in chunks:
             self.render_chunk(chunk, pcm)
         self._last_window = int(window.chunk_index)
@@ -104,9 +107,10 @@ class StatisticalFrictionRenderer:
         texture = texture_window(
             seed, start, stop, _cutoff(plan, evidence, tracks),
             self.sample_rate, pad=_CONTEXT, stations=stations)
-        texture = grain_modulation(
+        texture *= grain_modulation(
             seed ^ 0xD1B54A32D192ED03, start, len(texture),
             float(plan.grain_depth), bool(plan.strip))
+        texture = asperity_modulation(texture)
         powered = tracks["P"] * mask
         norm = math.sqrt(float(np.sum(powered))
                          / max(float(np.sum(texture * texture * powered)),
@@ -125,7 +129,8 @@ class StatisticalFrictionRenderer:
     def _commit_channel(self, pcm, start, pressure, evidence, channel,
                         listener):
         phased = microphone_phase(pressure, start, evidence.position_world_m,
-                                  listener, self.sample_rate)
+                                  listener, self.sample_rate,
+                                  origin_sample=self._sample_origin)
         pcm[start:start + len(phased), channel] += phased
 
     def _audit_activity(self, chunk, evidence, tracks, mask):
@@ -134,7 +139,7 @@ class StatisticalFrictionRenderer:
         entry = self.energy.entry(evidence.pair, chunk.source_id,
                                   chunk.segment_id)
         captured = float(np.sum(tracks["P"] * mask)) / self.sample_rate
-        allowance = float(np.sum(tracks["P"])) / self.sample_rate
+        allowance = chunk.energy_j
         active = bool(np.any(mask & (tracks["P"] > 0.0)))
         starts_run = active and not self.gate_states[
             (evidence.member_a, evidence.member_b)].get("previous_active",
