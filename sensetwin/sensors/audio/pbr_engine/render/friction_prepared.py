@@ -125,7 +125,9 @@ def _require_structural(enabled: bool) -> None:
 
 def _prepare_energy(renderer, obs, prepared):
     from .friction_impacts import prepare_friction_impacts
-    from .modal_energy import merge_energy_metadata
+    from .modal_energy import (
+        energy_contribution_totals, merge_energy_metadata, modal_energy_totals,
+    )
     from .modal_energy_impacts import audit_impacts
     from .modal_energy_objects import OwnerMap, prepare_energy_sources
     impacts = prepare_friction_impacts(renderer, obs)
@@ -133,17 +135,12 @@ def _prepare_energy(renderer, obs, prepared):
     sources, energy = prepare_energy_sources(
         renderer, prepared, obs.n_samples, owners)
     impact_metadata = audit_impacts(renderer, impacts, obs.n_samples, owners)
-    friction_work = _input_work(energy)
-    impact_work = _input_work(impact_metadata)
+    friction = modal_energy_totals(energy)
+    impact = modal_energy_totals(impact_metadata)
     energy = merge_energy_metadata(energy, impact_metadata)
-    energy.update({"friction_input_work_j": friction_work,
-                   "impact_input_work_j": impact_work})
+    energy.update(energy_contribution_totals("friction", friction))
+    energy.update(energy_contribution_totals("impact", impact))
     return sources, impacts, energy
-
-
-def _input_work(energy):
-    return float(sum(row["input_work_j"]
-                     for row in energy.get("modal_energy", {}).values()))
 
 
 def _owner_map(prepared, impacts):

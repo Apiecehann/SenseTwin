@@ -8,6 +8,16 @@ import math
 import numpy as np
 
 
+_ENERGY_METRICS = (
+    "input_work_j", "radiated_energy_j", "loss_energy_j",
+    "unradiated_energy_j", "friction_input_work_j",
+    "friction_radiated_energy_j", "friction_loss_energy_j",
+    "friction_unradiated_energy_j", "impact_input_work_j",
+    "impact_radiated_energy_j", "impact_loss_energy_j",
+    "impact_unradiated_energy_j",
+)
+
+
 @dataclass
 class MetricsReducer:
     """Aggregate scalar metrics without retaining sample or event arrays."""
@@ -24,10 +34,19 @@ class MetricsReducer:
     active_sum_squares: float = 0.0
     active_peak: float = 0.0
     active_silent: int = 0
+    input_work_j: float = 0.0
     energy_balance_residual_j: float = 0.0
     radiated_energy_j: float = 0.0
     loss_energy_j: float = 0.0
     unradiated_energy_j: float = 0.0
+    friction_input_work_j: float = 0.0
+    friction_radiated_energy_j: float = 0.0
+    friction_loss_energy_j: float = 0.0
+    friction_unradiated_energy_j: float = 0.0
+    impact_input_work_j: float = 0.0
+    impact_radiated_energy_j: float = 0.0
+    impact_loss_energy_j: float = 0.0
+    impact_unradiated_energy_j: float = 0.0
 
     def add(self, audio, start_sample: int, state_checksum: str = "", *,
             active_friction: bool = False, energy: dict | None = None) -> None:
@@ -70,10 +89,9 @@ class MetricsReducer:
     def _record_energy(self, energy: dict) -> None:
         self.energy_balance_residual_j += float(
             energy.get("energy_balance_residual_j", 0.0))
-        self.radiated_energy_j += float(energy.get("radiated_energy_j", 0.0))
-        self.loss_energy_j += float(energy.get("loss_energy_j", 0.0))
-        self.unradiated_energy_j += float(
-            energy.get("unradiated_energy_j", 0.0))
+        for name in _ENERGY_METRICS:
+            setattr(self, name, getattr(self, name)
+                    + float(energy.get(name, 0.0)))
 
     @property
     def rms(self) -> float:
@@ -97,9 +115,7 @@ class MetricsReducer:
                     self.active_silent / self.active_samples
                     if self.active_samples else 0.0),
                 "energy_balance_residual_j": self.energy_balance_residual_j,
-                "radiated_energy_j": self.radiated_energy_j,
-                "loss_energy_j": self.loss_energy_j,
-                "unradiated_energy_j": self.unradiated_energy_j,
+                **{name: getattr(self, name) for name in _ENERGY_METRICS},
                 "active_friction_window_count": self.active_count,
                 "active_friction_contiguous_runs": self.active_runs,
                 "state_checksum": self.state.get("checksum", "")}

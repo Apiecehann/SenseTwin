@@ -10,6 +10,33 @@ from .modal_energy_native import (
 )
 
 _UNLIMITED = np.finfo(np.float64).max
+_ENERGY_FIELDS = {
+    "input_work_j": "input_work_j",
+    "radiated_energy_j": "radiated_energy_j",
+    "nonradiative_loss_j": "loss_energy_j",
+    "vibration_energy_j": "unradiated_energy_j",
+}
+
+
+def modal_energy_totals(metadata) -> dict:
+    """Sum scalar owner rows and preserve the modal conservation residual."""
+    totals = dict.fromkeys(_ENERGY_FIELDS.values(), 0.0)
+    for row in metadata.get("modal_energy", {}).values():
+        for field, name in _ENERGY_FIELDS.items():
+            totals[name] += float(row.get(field, 0.0))
+    return _with_residual(totals)
+
+
+def _with_residual(totals):
+    residual = totals["input_work_j"] - totals["radiated_energy_j"]
+    residual -= totals["loss_energy_j"] + totals["unradiated_energy_j"]
+    return {**totals, "energy_balance_residual_j": residual}
+
+
+def energy_contribution_totals(source: str, energy) -> dict:
+    """Select one source's input, radiation, loss and vibration scalars."""
+    return {f"{source}_{name}": float(energy.get(name, 0.0))
+            for name in _ENERGY_FIELDS.values()}
 
 
 def audit_bank(renderer, bank, drive: np.ndarray,

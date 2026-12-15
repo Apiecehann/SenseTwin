@@ -20,6 +20,7 @@ from .geometry import GeometryMixin
 from .granular import GranularMixin
 from .group import GroupRenderMixin
 from .joint.mixin import JointMixin
+from .modal_energy import energy_contribution_totals, modal_energy_totals
 from .native_batch import NativeBatch
 from .pressure_budget import PressureBudgetMixin
 from .prepared import _uses_friction_prepared
@@ -27,6 +28,17 @@ from .rigid.mixin import RigidMixin
 from .slide.mixin import SlideMixin
 from .soft import SoftMixin
 from .spatial import render_spatial_48k
+
+
+_ENERGY_NAMES = ("input_work_j", "radiated_energy_j", "loss_energy_j",
+                 "unradiated_energy_j", "energy_balance_residual_j")
+_CONTRIBUTION_NAMES = tuple(
+    f"{source}_{name}" for source in ("friction", "impact")
+    for name in _ENERGY_NAMES[:-1])
+
+
+def _empty_energy_totals() -> dict:
+    return dict.fromkeys(_ENERGY_NAMES + _CONTRIBUTION_NAMES, 0.0)
 
 
 class PBRPhysicalRenderer(
@@ -63,9 +75,7 @@ class PBRPhysicalRenderer(
         self._stream_batch_count = 0
         self._stream_fallback_count = 0
         self._stream_metadata = {}
-        self._stream_energy = {
-            "energy_balance_residual_j": 0.0, "radiated_energy_j": 0.0,
-            "loss_energy_j": 0.0, "unradiated_energy_j": 0.0}
+        self._stream_energy = _empty_energy_totals()
         self._stream_cache_stats = {}
 
     def render_stream_window(self, obs: CausalSceneObservation):
@@ -99,23 +109,36 @@ class PBRPhysicalRenderer(
             self._stream_metadata = {}
             self._derived_cache = {}
             self.modal_state = {}
-            self._stream_energy = {
-                "energy_balance_residual_j": 0.0, "radiated_energy_j": 0.0,
-                "loss_energy_j": 0.0, "unradiated_energy_j": 0.0}
+            self._stream_energy = _empty_energy_totals()
             self._stream_cache_stats = {}
 
-
     def _accumulate_energy(self, meta) -> None:
+        rows = meta.get("modal_energy")
+        if rows:
+            self._accumulate_modal_energy(meta)
+            return
         energy = meta.get("energy", meta)
         if "impact_allowance_shared" in energy:
             self._stream_energy = _energy_totals(energy)
             return
+        self._accumulate_pair_energy(energy)
+
+    def _accumulate_modal_energy(self, meta) -> None:
+        self._add_energy(modal_energy_totals(meta))
+        for source in ("friction", "impact"):
+            contribution = {
+                f"{source}_{name}": float(meta.get(f"{source}_{name}", 0.0))
+                for name in _ENERGY_NAMES[:-1]}
+            self._add_energy(contribution)
+
+    def _accumulate_pair_energy(self, energy) -> None:
         for row in energy.get("pair_energy", ()):
-            self._add_energy(row)
+            values = _energy_values(row)
+            self._add_energy(values)
+            self._add_energy(energy_contribution_totals("friction", values))
 
     def _add_energy(self, row) -> None:
-        for name, value in _energy_values(row).items():
-            self._stream_energy[name] += value
+        _add_energy_values(self._stream_energy, row)
 
     def _render_spatial_window(self, obs):
         from .native_batch_guard import locked_batch
@@ -152,11 +175,12 @@ def _scalar_metadata(meta) -> dict:
               and key not in ("device", "fallback")}
     rows = meta.get("modal_energy", {})
     if rows:
-        names = ("input_work_j", "radiated_energy_j",
-                 "nonradiative_loss_j", "vibration_energy_j")
+        totals = modal_energy_totals(meta)
         result["modal_energy_summary"] = {
-            name: sum(float(row.get(name, 0.0)) for row in rows.values())
-            for name in names}
+            "input_work_j": totals["input_work_j"],
+            "radiated_energy_j": totals["radiated_energy_j"],
+            "nonradiative_loss_j": totals["loss_energy_j"],
+            "vibration_energy_j": totals["unradiated_energy_j"]}
     return result
 
 
@@ -170,20 +194,27 @@ def _energy_values(row) -> dict:
     radiated = float(row.get("R_tex", 0.0)) + float(row.get("R_mod", 0.0))
     loss = float(row.get("L_mod", 0.0)) + float(row.get("V_mod", 0.0))
     unradiated = float(row.get("W_unradiated", 0.0))
-    residual = float(row.get("W_allowance", 0.0)) - radiated - loss - unradiated
-    return {"radiated_energy_j": radiated, "loss_energy_j": loss,
+    input_work = float(row.get("W_allowance", 0.0))
+    residual = input_work - radiated - loss - unradiated
+    return {"input_work_j": input_work,
+            "radiated_energy_j": radiated, "loss_energy_j": loss,
             "unradiated_energy_j": unradiated,
             "energy_balance_residual_j": residual}
 
 
 def _energy_totals(energy) -> dict:
-    totals = dict.fromkeys(("radiated_energy_j", "loss_energy_j",
-                            "unradiated_energy_j",
-                            "energy_balance_residual_j"), 0.0)
+    totals = _empty_energy_totals()
     for row in energy.get("pair_energy", ()):
-        for name, value in _energy_values(row).items():
-            totals[name] += value
+        values = _energy_values(row)
+        _add_energy_values(totals, values)
+        _add_energy_values(totals, energy_contribution_totals(
+            "friction", values))
     return totals
+
+
+def _add_energy_values(totals, values) -> None:
+    for name, value in values.items():
+        totals[name] += value
 
 
 def _friction_function(renderer, obs):
