@@ -118,7 +118,7 @@ def _find_or_insert(
 def _launch_pack(arrays, drain_arrays, packed, device, capacity):
     from . import newton_contact_accumulator_kernels as kernels
 
-    names = tuple(name for name, _dtype, _count in kernels.DRAIN_SPECS[:5])
+    names = tuple(name for name, _dtype, _count in kernels.DRAIN_SPECS[:6])
     inputs = [drain_arrays[name] for name in names]
     inputs.extend(arrays[name] for name in kernels.PAIR_FIELDS)
     outputs = [packed[name] for name in names]

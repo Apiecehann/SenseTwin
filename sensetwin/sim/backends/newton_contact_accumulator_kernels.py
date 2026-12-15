@@ -156,7 +156,8 @@ def finish_pair_capture(
 @wp.kernel(enable_backward=False)
 def pack_pair_summary(
     substep_count: I32, capture_sequence: I32, duration_s: F32,
-    overflowed: I32, dropped_rows: I32, world: I32,
+    overflowed: I32, dropped_rows: I32, dropped_impact_runs: I32,
+    world: I32,
     shape0: I32, shape1: I32, first_occupied: I32, last_occupied: I32,
     occupied: I32, longest_absent: I32, normal_impulse: F32,
     tangent_impulse: V3, work: F32, slip: F32,
@@ -164,7 +165,8 @@ def pack_pair_summary(
     w0: I32, w1: I32, w2: I32, w3: I32,
     w4: I32, w5: I32, w6: I32, w7: I32,
     out_substep_count: I32, out_capture_sequence: I32, out_duration_s: F32,
-    out_overflowed: I32, out_dropped_rows: I32, out_world: I32,
+    out_overflowed: I32, out_dropped_rows: I32,
+    out_dropped_impact_runs: I32, out_world: I32,
     out_shape0: I32, out_shape1: I32,
     out_first_occupied: I32, out_last_occupied: I32,
     out_occupied: I32, out_longest_absent: I32, out_normal_impulse: F32,
@@ -180,6 +182,7 @@ def pack_pair_summary(
         out_duration_s[0] = duration_s[0]
         out_overflowed[0] = overflowed[0]
         out_dropped_rows[0] = dropped_rows[0]
+        out_dropped_impact_runs[0] = dropped_impact_runs[0]
     out_world[i] = world[i]
     out_shape0[i] = shape0[i]
     out_shape1[i] = shape1[i]

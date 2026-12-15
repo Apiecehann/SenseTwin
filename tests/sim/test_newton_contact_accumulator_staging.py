@@ -89,6 +89,8 @@ def test_staging_drain_uses_schema_v4_kernels_and_fields(monkeypatch):
     accumulator._run_arrays["peak_normal_force_n"].fill_(12.9)
     accumulator._drain_arrays["impact_run_count"].fill_(1)
     staging = accumulator._staging
+    accumulator._drain_arrays["dropped_impact_runs"].fill_(13)
+    staging.host_arrays["dropped_impact_runs"].fill(19)
     launches = []
     original_launch = wp.launch
 
@@ -111,6 +113,7 @@ def test_staging_drain_uses_schema_v4_kernels_and_fields(monkeypatch):
     assert views["run_peak_substep_normal_impulse_ns"][0] == 2.5
     assert views["run_rise_normal_impulse_ns"][0] == 3.5
     assert views["run_peak_normal_force_n"][0] == 12.9
+    assert views["dropped_impact_runs"][0] == 13
     accumulator.close()
 
 
