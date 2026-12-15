@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .automatic_contact_acoustics_mapping import map_summary_batch
 from .automatic_contact_impact_evidence import qualifies, strike_event
@@ -24,6 +24,7 @@ class ImpactStreamDiagnostics:
     push_onsets: int = 0
     impacts: int = 0
     lookahead_used: int = 0
+    rejection_counts: dict = field(default_factory=dict)
     recent: tuple = ()
 
 
@@ -75,12 +76,15 @@ class MotionImpactDetector:
         if motion.source == "pose_fd":
             self._count_unknown(len(motion.members), "motion_unknown_members")
             return None
+        return self._initialized_motion(motion, batch, unknown)
+
+    def _initialized_motion(self, motion, batch, unknown):
         if not self.motion_initialized:
             self.motion_initialized = True
             self._count_unknown(len(motion.members), "left_truncated_motion")
             return None
         self._count_unknown(unknown, "motion_unknown_members")
-        return None if motion is None else MotionView(motion, self._passive)
+        return MotionView(motion, self._passive, batch.time_s)
 
     def _observe(self, row, motion, batch):
         state = self.states.setdefault(row.source_id, _PairState())
@@ -110,20 +114,23 @@ class MotionImpactDetector:
 
     def _candidate(self, state, row, candidate, motion, batch):
         if not qualifies(candidate, row, self.policy):
+            self._reject("contact_strength", row.source_id)
             return
         if state.latch == "impact":
+            self._reject("latched", row.source_id)
             return
         self._gated_candidate(state, row, candidate, motion, batch)
 
     def _gated_candidate(self, state, row, candidate, motion, batch):
-        moving = pair_motion(row, motion) or sustained_normal_motion(
-            row, motion, candidate)
+        moving = measured_motion(row, motion, candidate)
         if motion is None or not moving:
             self._defer(state, row, motion, self._sample(batch))
+            self._reject("motion", row.source_id)
             self._push(state, row, batch)
             return False
-        if not momentum_matches(candidate, row, motion):
-            self._note("momentum_residual", row.source_id)
+        if not momentum_matches(candidate, row, motion, batch.duration_s):
+            self._reject("momentum_residual", row.source_id)
+            self._push(state, row, batch)
             return False
         self._emit_impact(state, row, candidate, motion, batch)
         return True
@@ -240,6 +247,18 @@ class MotionImpactDetector:
     def _note(self, name, value):
         self._recent.append((name, value))
         object.__setattr__(self.diagnostics, "recent", tuple(self._recent))
+
+    def _reject(self, name, source_id):
+        counts = self.diagnostics.rejection_counts
+        counts[name] = counts.get(name, 0) + 1
+        self._note(name, source_id)
+
+
+def measured_motion(row, motion, candidate):
+    if motion is None:
+        return False
+    return pair_motion(row, motion) or sustained_normal_motion(
+        row, motion, candidate)
 
 
 @dataclass(frozen=True)

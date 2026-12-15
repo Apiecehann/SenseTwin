@@ -71,6 +71,7 @@ class GroupObject:
     pose: ObjectPose = field(default_factory=ObjectPose)
     center_m: Point = (0.0, 0.0, 0.0)
     is_static: bool = False
+    actuated: bool = False
 
     def __post_init__(self) -> None:
         _check_id(self.id)
@@ -79,6 +80,7 @@ class GroupObject:
         _check_mass(self.mass_kg)
         _check_point(self.center_m, "member centre of mass")
         _check_bool(self.is_static, "member is_static")
+        _check_bool(self.actuated, "member actuated")
 
     @property
     def weight_n(self) -> float:

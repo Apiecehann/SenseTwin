@@ -99,16 +99,16 @@ def test_uniform_sliding_has_no_velocity_change_and_no_impact():
     assert [event.payload["kind"] for event in events] == ["push_onset"]
 
 
-def test_angular_motion_gate_uses_angular_threshold():
+def test_angular_motion_alone_does_not_replace_linear_momentum():
     summary = measured(0b11, impulse=0.02, speed=0.0)
     item = capture(1, (summary, (run(summary),)),
                    member_motion=motion_record(0.0, omega=0.02))
     events, _ = impact_events(item)
-    assert [event.payload["kind"] for event in events] == ["impact"]
+    assert [event.payload["kind"] for event in events] == ["push_onset"]
 
 
 def test_actuated_hand_alone_cannot_trigger_impact():
-    hand = SimpleNamespace(**vars(member("A")), actuated=True)
+    hand = replace(member("A"), actuated=True)
     item = moving()
     members = list(item.member_motion["members"])
     members[1] = motion_member("B", 0.0)
@@ -118,7 +118,7 @@ def test_actuated_hand_alone_cannot_trigger_impact():
 
 
 def test_actuated_hand_with_passive_motion_can_confirm_impact():
-    hand = SimpleNamespace(**vars(member("A")), actuated=True)
+    hand = replace(member("A"), actuated=True)
     item = moving()
     members = list(item.member_motion["members"])
     members[0] = motion_member("A", 0.0)
@@ -182,18 +182,18 @@ def test_momentum_residual_rejects_unrelated_motion():
         value.diagnostics.recent)
 
 
-def test_tangential_post_peak_velocity_fails_directional_normal_cos():
+def test_tangential_post_peak_velocity_does_not_reject_impact():
     item = moving()
     item.pair_impact_runs[0].post_peak_relative_velocity_m_s = (1.0, 0.0, 0.0)
     events, _ = impact_events(item)
-    assert all(event.payload["kind"] != "impact" for event in events)
+    assert [event.payload["kind"] for event in events] == ["impact"]
 
 
-def test_nonpositive_relative_normal_speed_fails_sign_confirmation():
+def test_censored_normal_speed_does_not_reject_impact():
     item = moving()
     item.pair_impact_runs[0].first_positive_relative_normal_speed_m_s = -1.0
     events, _ = impact_events(item)
-    assert all(event.payload["kind"] != "impact" for event in events)
+    assert [event.payload["kind"] for event in events] == ["impact"]
 
 
 def test_macro_release_clears_confirmed_latch():

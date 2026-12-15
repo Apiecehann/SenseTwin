@@ -96,6 +96,19 @@ def test_a_member_is_dynamic_unless_stated_static():
     assert static.is_static is True
 
 
+@pytest.mark.parametrize("value", [0, 1, "true", None])
+def test_a_member_actuated_flag_must_be_a_bool(value):
+    with pytest.raises(GroupObjectError, match="actuated"):
+        GroupObject("cup", flat_plate_scene(), mass_kg=0.1, actuated=value)
+
+
+def test_a_member_is_not_actuated_unless_stated_actuated():
+    assert _plate_member().actuated is False
+    actuated = GroupObject("finger", flat_plate_scene(), mass_kg=0.1,
+                           actuated=True)
+    assert actuated.actuated is True
+
+
 def test_a_member_weighs_its_own_mass():
     assert _plate_member().weight_n == pytest.approx(0.1 * 9.81)
 

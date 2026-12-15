@@ -4,7 +4,9 @@ from .automatic_contact_geometry import dot, sub, unit
 MIN_DELTA_V = 1.0e-3
 MIN_DELTA_OMEGA = 1.0e-2
 MIN_IMPULSE_NS = 1.0e-5
-MAX_RESIDUAL = 1.0
+MAX_RESIDUAL = 0.5
+ACTUATED_RESIDUAL = 1.0
+MOMENTUM_TIME_TOLERANCE_S = 1.0e-9
 
 
 def batch_motion(batch):
@@ -26,10 +28,12 @@ def known_motion(motion):
 class MotionView:
     """One capture's member-motion map and fixed object passivity index."""
 
-    def __init__(self, motion, passive):
+    def __init__(self, motion, passive, capture_end_s=None):
         self.motion = motion
         self.by_member = {item.member_id: item for item in motion.members}
         self.passive = passive
+        self.capture_end_s = motion.time_s if capture_end_s is None else (
+            capture_end_s)
 
 
 def passive_members(objects):
@@ -77,13 +81,59 @@ def changed(motion):
             or motion.max_delta_omega_rad_s >= MIN_DELTA_OMEGA)
 
 
-def momentum_matches(candidate, row, view):
+def momentum_matches(candidate, row, view, window_s):
+    if not event_motion_window(candidate, view, window_s):
+        return False
+    measured = measured_passive_momentum(row, view)
+    if measured is None:
+        return False
+    scale = candidate.rise_impulse_ns * inverse_mass(row)
+    return abs(measured - scale) <= residual_limit(row, view) * max(
+        abs(scale), MIN_IMPULSE_NS) + 1.0e-12
+
+
+def measured_passive_momentum(row, view):
+    members = passive_pair(row, view)
+    if all(member is None for member in members):
+        return None
     normal = unit(row.normal_world)
-    measured = normal_change(view.by_member[row.member_b], normal)
-    measured -= normal_change(view.by_member[row.member_a], normal)
-    scale = candidate.first_impulse_ns * inverse_mass(row)
-    return abs(measured - scale) <= MAX_RESIDUAL * max(
-        abs(scale), MIN_IMPULSE_NS)
+    measured = passive_normal_change(members, normal, row)
+    if abs(measured) < MIN_IMPULSE_NS:
+        return None
+    return measured
+
+
+def residual_limit(row, view):
+    """Allow external hand work, but keep free-free momentum strict."""
+    actuated = (not row.static_a and not row.static_b
+                and any(member is None for member in passive_pair(
+                    row, view)))
+    return ACTUATED_RESIDUAL if actuated else MAX_RESIDUAL
+
+
+def event_motion_window(candidate, view, window_s):
+    """Use this capture, or the immediately preceding lookahead capture."""
+    end = view.capture_end_s
+    start = end - window_s
+    first = candidate.first_contact_s
+    return (start - MOMENTUM_TIME_TOLERANCE_S <= first
+            <= end + MOMENTUM_TIME_TOLERANCE_S
+            and candidate.rise_duration_s <= window_s
+            + MOMENTUM_TIME_TOLERANCE_S)
+
+
+def passive_pair(row, view):
+    return tuple(view.by_member[name] if name in view.passive else None
+                 for name in (row.member_a, row.member_b))
+
+
+def passive_normal_change(members, normal, row):
+    first, second = members
+    return _normal_change(second, normal) - _normal_change(first, normal)
+
+
+def _normal_change(motion, normal):
+    return 0.0 if motion is None else normal_change(motion, normal)
 
 
 def normal_change(motion, normal):

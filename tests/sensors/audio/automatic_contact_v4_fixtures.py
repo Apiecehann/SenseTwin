@@ -137,7 +137,7 @@ def legacy_motion(summaries, duration=DT):
 
 
 def motion_member(name, delta, *, omega=0.0, source="measured"):
-    sign = 1.0 if name == "A" else -1.0
+    sign = 1.0 if name in ("A", "C") else -1.0
     return {"member_id": name, "start_v_m_s": (0.0, 0.0, 0.0),
             "end_v_m_s": (sign * delta / 2.0, 0.0, -sign * delta / 2.0),
             "start_omega_rad_s": (0.0, 0.0, 0.0),

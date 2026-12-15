@@ -253,7 +253,8 @@ class AcceptanceAudioObserver:
             objects.append(GroupObject(
                 member, self.specs[member], float(self.masses[member]),
                 pose=ObjectPose(tuple(pose[:3]), _rotation(pose[3:])),
-                is_static=member == "table"))
+                is_static=member == "table",
+                actuated=member in _ROBOT_DIMS))
         return tuple(objects)
 
     def microphone_frame(self, time_s):

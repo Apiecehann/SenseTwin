@@ -3,6 +3,15 @@ from dataclasses import dataclass
 import math
 
 from .automatic_contact_geometry import unit
+from .pbr_engine.core.observation import (
+    DiscreteStrikeEvent as _DiscreteStrikeEvent)
+
+
+@dataclass
+class AutomaticStrikeEvent(_DiscreteStrikeEvent):
+    """Measured strike with durable impact-speed provenance."""
+
+    v_impact_source: str = ""
 
 
 @dataclass(frozen=True)
@@ -59,7 +68,6 @@ class ImpactCandidate:
     @property
     def duration_s(self):
         return self.rise_duration_s
-
 
 def impact_contribution(run, shapes, normal, port_a, port_b, dt):
     return ImpactContribution(
@@ -218,15 +226,11 @@ def _candidate(occupancy, start_s, index, items, release, macro_release):
 
 
 def _require_measures(items):
-    for item in items:
-        _missing_measure(item)
-
-
-def _missing_measure(item):
-    for name in ("peak_impulse_ns", "rise_impulse_ns",
-                 "rise_duration_s", "peak_force_n"):
-        if getattr(item, name) is None:
-            raise TypeError(f"missing impact measure: {name}")
+    missing = next((getattr(item, name) for item in items for name in (
+        "peak_impulse_ns", "rise_impulse_ns", "rise_duration_s",
+        "peak_force_n") if getattr(item, name) is None), None)
+    if missing is not None:
+        raise TypeError(f"missing impact measure: {missing}")
 
 
 def _same_geometry(items):
@@ -240,22 +244,12 @@ def _same_geometry(items):
 
 
 def qualifies(candidate, row, policy):
-    """Require measured contact strength, never force/rise as motion proof."""
-    return _contact_strength(candidate, row)
+    """Require accumulated contact strength; motion owns directionality."""
+    return not (row.static_a and row.static_b) and _rise_strength(candidate)
 
 
-def _contact_strength(candidate, row):
-    if row.static_a and row.static_b:
-        return False
-    return _directed_strength(candidate)
-
-
-def _directed_strength(candidate):
-    if candidate.first_impulse_ns < 1.0e-5:
-        return False
-    if candidate.relative_normal_speed_m_s <= 0.0:
-        return False
-    return candidate.normal_cosine >= 0.5
+def _rise_strength(candidate):
+    return candidate.rise_impulse_ns >= 1.0e-5
 
 
 def censored_peak_force(candidate, policy, entry_proven):
@@ -265,21 +259,35 @@ def censored_peak_force(candidate, policy, entry_proven):
 
 def strike_event(candidate, row):
     """Build one impulse-authoritative strike from representative evidence."""
-    from .pbr_engine.core.contact_record import ContactRecord
-    from .pbr_engine.core.observation import DiscreteStrikeEvent
-    duration = max(candidate.duration_s, 1.0e-12)
-    impulse = candidate.impulse_ns
-    contact = ContactRecord(
-        candidate.first_contact_s, candidate.port_a, candidate.port_b,
-        candidate.normal,
-        impulse_ns=impulse, duration_s=duration,
-        peak_force_n=impulse / duration, source="automatic")
     mass = reduced_mass(row)
-    energy = impulse * impulse / (2.0 * mass)
-    return DiscreteStrikeEvent(
-        candidate.first_contact_s, energy, v_impact_m_s=abs(impulse) / mass,
-        tau_c_s=duration, position_m=candidate.midpoint_world_m,
-        contact=contact)
+    return _measured_strike(candidate, _contact(candidate), mass)
+
+
+def _contact(candidate):
+    from .pbr_engine.core.contact_record import ContactRecord
+    return ContactRecord(
+        candidate.first_contact_s, candidate.port_a, candidate.port_b,
+        candidate.normal, impulse_ns=candidate.impulse_ns,
+        duration_s=max(candidate.duration_s, 1.0e-12),
+        peak_force_n=candidate.peak_force_n, source="automatic")
+
+
+def _measured_strike(candidate, contact, mass):
+    impulse = candidate.impulse_ns
+    speed, source = impact_speed(candidate, mass)
+    return AutomaticStrikeEvent(
+        candidate.first_contact_s, impulse * impulse / (2.0 * mass),
+        v_impact_m_s=speed, tau_c_s=contact.duration_s,
+        position_m=candidate.midpoint_world_m, contact=contact,
+        v_impact_source=source)
+
+
+def impact_speed(candidate, mass):
+    measured = max(abs(candidate.closing_speed_m_s),
+                   abs(candidate.relative_normal_speed_m_s))
+    if measured > 0.0:
+        return measured, "measured_relative_speed"
+    return abs(candidate.impulse_ns) / mass, "rise_impulse_reduced_mass"
 
 
 def reduced_mass(row):
