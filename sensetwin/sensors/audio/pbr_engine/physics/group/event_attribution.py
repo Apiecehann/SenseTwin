@@ -5,9 +5,11 @@ from dataclasses import replace
 from itertools import product
 import math
 
-from .compose import support_position
 from .components import object_of
-from .model import GroupObjectError
+from .compose import (
+    _check_contact_geometry, _placed, _support_port, support_position,
+)
+from .model import ContactGeometryError, GroupObjectError
 
 _POSITION_TOLERANCE_M = 1.0e-9
 _NEIGHBOUR_OFFSETS = tuple(product((-1, 0, 1), repeat=3))
@@ -20,30 +22,52 @@ def attribute_events(events, holds, objects, measured):
     port alias may name the same contact only when its position agrees with
     the active hold's measured position, or its placed ported-face position
     when no measurement is available. An unmatched strike stays intact and
-    compiles without the interval's sustained contacts. Single-valued exact
-    port pairs and tolerance-sized spatial cells keep attribution linear in
-    the number of active holds and events; ambiguous duplicates fail early.
+    compiles without the interval's sustained contacts only when its active
+    hold geometry is invalid. Valid holds remain even for an unmatched strike.
+    Single-valued exact port pairs and tolerance-sized spatial cells keep
+    attribution linear in the number of active holds and events; ambiguous
+    duplicates fail early.
     """
     values = tuple(events)
     positions = _measured_positions(measured)
     members = {member.id: member for member in objects}
+    holds = _geometric_holds(holds, members)
+    measured = _measured_for_holds(measured, holds)
     index = _hold_index(holds, members, positions)
     attributed = []
-    isolated = False
     for event in values:
-        rebound, unmatched = _attribute_event(event, index)
-        isolated = isolated or unmatched
-        attributed.append(rebound)
-    if isolated:
-        return values, (), ()
-    return tuple(attributed), tuple(holds), tuple(measured)
+        attributed.append(_attribute_event(event, index))
+    return tuple(attributed), holds, measured
 
 
 def _attribute_event(event, index):
     hold = _matching_hold(event, index)
     if hold is None:
-        return event, True
-    return _rebind(event, hold), False
+        return event
+    return _rebind(event, hold)
+
+
+def _geometric_holds(holds, members):
+    return tuple(hold for hold in holds
+                 if _hold_geometry_valid(hold, members))
+
+
+def _hold_geometry_valid(hold, members):
+    try:
+        member_a = members[object_of(hold.port_a)]
+        member_b = members[object_of(hold.port_b)]
+        face_a = _support_port(member_a, hold.port_a)
+        face_b = _support_port(member_b, hold.port_b)
+        _check_contact_geometry(member_a, face_a, member_b, face_b,
+                                _placed(member_b, face_b), hold.normal)
+    except ContactGeometryError:
+        return False
+    return True
+
+
+def _measured_for_holds(measured, holds):
+    pairs = {_port_pair(hold) for hold in holds}
+    return tuple(item for item in measured if _port_pair(item) in pairs)
 
 
 def _hold_index(holds, members, positions):

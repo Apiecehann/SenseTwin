@@ -80,18 +80,19 @@ def test_alias_at_same_position_uses_active_hold_geometry():
     assert interval.events[0].v_impact_m_s == event.v_impact_m_s
 
 
-def test_alias_at_different_position_isolates_strike_without_dropping_it():
+def test_unmatched_strike_keeps_valid_hold_geometry():
     objects = _objects(points=((0.0, 0.0, 0.0), (0.1, 0.0, 0.0)),
                        block_position=(0.1, 0.0, 0.0))
     hold, event = _hold(), _event()
     timeline = _compile(objects, (hold,), (event,), (
         _preload(hold, position=(0.1, 0.0, 0.0)),))
     interval = timeline.intervals[0]
-    assert len(interval.plan.groups) == 2
-    assert all(not group.group.contacts for group in interval.plan.groups)
+    assert len(interval.plan.groups) == 1
+    assert interval.plan.groups[0].group.contacts[0].port_a == (
+        "bench.plate.p1")
     assert interval.plan.events == (event.contact,)
     assert interval.events == (event,)
-    assert len(interval.plan.routed) == 2
+    assert len(interval.plan.routed) == 1
     assert interval.events[0].energy_j == event.energy_j
     assert interval.events[0].v_impact_m_s == event.v_impact_m_s
 
@@ -133,8 +134,8 @@ def test_spatial_hash_checks_neighbour_cells_and_tolerance(offset, matched):
     attributed, holds, evidence = attribute_events(
         (event,), (hold,), objects, (measured,))
     assert (attributed[0].contact.port_a == hold.port_a) is matched
-    assert bool(holds) is matched
-    assert bool(evidence) is matched
+    assert holds == (hold,)
+    assert evidence == (measured,)
 
 
 def test_duplicate_exact_port_pair_is_rejected_before_event_matching():
@@ -184,12 +185,26 @@ def test_no_hold_keeps_original_standalone_strike():
     assert interval.events == (event,)
 
 
-def test_matched_hold_still_enforces_face_coincidence():
+def test_invalid_hold_geometry_isolates_event_without_faces_bypass():
+    objects = _objects(points=((0.0, 0.0, 0.0), (0.1, 0.0, 0.0)))
+    hold, event = _hold(), _event()
+    timeline = _compile(objects, (hold,), (event,), (
+        _preload(hold, position=(0.1, 0.0, 0.0)),))
+    interval = timeline.intervals[0]
+    assert len(interval.plan.groups) == 2
+    assert all(not group.group.contacts for group in interval.plan.groups)
+    assert interval.plan.events == (event.contact,)
+    assert interval.events == (event,)
+
+
+def test_invalid_exact_hold_geometry_also_isolates_event():
     objects = _objects(block_position=(0.1, 0.0, 0.0))
     hold, event = _hold(port="bench.plate.p0"), _event()
-    with pytest.raises(GroupObjectError, match="faces must coincide"):
-        _compile(objects, (hold,), (event,), (
-            _preload(hold, position=(0.1, 0.0, 0.0)),))
+    timeline = _compile(objects, (hold,), (event,), (
+        _preload(hold, position=(0.1, 0.0, 0.0)),))
+    interval = timeline.intervals[0]
+    assert len(interval.plan.groups) == 2
+    assert interval.events == (event,)
 
 
 def test_many_aliases_use_indexed_expected_linear_attribution(monkeypatch):
@@ -218,6 +233,8 @@ def test_many_aliases_use_indexed_expected_linear_attribution(monkeypatch):
 
     monkeypatch.setattr(event_attribution, "_hold_position", counted_position)
     monkeypatch.setattr(event_attribution, "_nearby", counted_nearby)
+    monkeypatch.setattr(
+        event_attribution, "_hold_geometry_valid", lambda *args: True)
     attributed, kept, evidence = attribute_events(
         events, holds, objects, ())
     assert len(position_calls) == count

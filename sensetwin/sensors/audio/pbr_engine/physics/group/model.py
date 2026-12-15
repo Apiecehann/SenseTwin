@@ -30,6 +30,10 @@ class GroupObjectError(ValueError):
     """A member that cannot be placed in a group."""
 
 
+class ContactGeometryError(GroupObjectError):
+    """A bound point or area contact fails its geometric contract."""
+
+
 @dataclass(frozen=True)
 class ObjectPose:
     """Where a member sits in the group frame: a translation and a rotation.

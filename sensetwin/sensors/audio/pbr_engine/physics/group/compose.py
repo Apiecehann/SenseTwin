@@ -23,7 +23,9 @@ from ..graph.contact_profile import ContactProfile
 from ..graph.spec import AssemblySpec, JunctionSpec, split_port_ref
 from .components import local_ref, object_of
 from .external import support_junctions
-from .model import Group, GroupObject, GroupObjectError
+from .model import (
+    ContactGeometryError, Group, GroupObject, GroupObjectError,
+)
 from .namespace import merge, namespaced
 from .statics import AppliedLoad, ContactPoint
 
@@ -101,7 +103,7 @@ def boundary_load(member: GroupObject, load) -> AppliedLoad:
 
 
 def support_position(member: GroupObject, ref: str):
-    """One support port's placed position, without binding it to another face."""
+    """One support port's placed position, without binding another face."""
     return _placed(member, _support_port(member, ref))
 
 
@@ -147,7 +149,8 @@ def _check_positions(member_a, face_a, position_b) -> None:
     position_a = _placed(member_a, face_a)
     if any(abs(a - b) > _CONTACT_TOLERANCE
            for a, b in zip(position_a, position_b)):
-        raise GroupObjectError("Point or area contact faces must coincide")
+        raise ContactGeometryError(
+            "Point or area contact faces must coincide")
 
 
 def _point_pair(face_a, face_b) -> bool:
@@ -162,7 +165,7 @@ def _check_contact_normal(member_a, face_a, member_b, face_b, normal) -> None:
     )
     if not all(_collinear(normal, member.pose.apply_normal(face))
                for member, face in faces):
-        raise GroupObjectError(
+        raise ContactGeometryError(
             "A contact normal must be collinear with both face normals"
         )
 
