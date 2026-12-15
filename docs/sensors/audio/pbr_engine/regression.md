@@ -141,12 +141,17 @@ flowchart LR
     APPLY --> RENDER["stateful window render<br/>exact declared clip length"]
     RENDER --> PCM["encoded PCM16<br/>per-channel hashes"]
     RENDER --> METRICS["scalar energy/activity/state metrics"]
+    RENDER --> DET{"prior long-report<br/>PCM reference?"}
+    DET -->|"no"| REPEAT["repeat render<br/>isolated telemetry root"]
+    REPEAT --> PCM
     PCM --> GATE["v5 acceptance"]
     METRICS --> GATE
     TEL --> GATE
-    LONG["warmed 180 s report"] --> BOUND["18 s / 180 s boundedness"]
+    FIXED["real fixed artifacts"] --> APPLY_ONLY["real 180 s apply-only repetition<br/>continuous clock · no render"]
+    APPLY_ONLY --> LONG["warmed 180 s report<br/>working set + warmup"]
+    LONG --> BOUND["18 s / 180 s boundedness"]
     GATE --> BOUND
-    BOUND --> PUB["atomic WAV + report publication"]
+    BOUND --> PUB["accepted full render only<br/>atomic WAV + report publication"]
 ```
 
 | Contract | Current acceptance boundary |
@@ -157,13 +162,20 @@ flowchart LR
 | Friction activity | Active friction spans at least two windows and one contiguous run, and active digital-silence fraction is at most 0.25. Active RMS and peak are reported as diagnostics, not loudness gates. |
 | Energy and funding | Captured work, allowance, signed modal work, radiated/loss/vibration energy and residual remain distinct. Funding is three-state; zero or unavailable allowance fails when friction is required. |
 | State and output ABI | Windows are consecutive and half-open; modal state crosses boundaries; output equals the declared sample count; report includes window count, state checksum, PCM identity and apply-manifest hash. |
-| Memory | No benchmark-held history or full-array oracle. Warmed 18 s/180 s peak-RSS, processing-byte and working-set comparisons allow 64 MiB allocator noise; cache bytes stay within the reported independent cache limits. |
+| Memory | No benchmark-held history or full-array oracle. Warmed 18 s/180 s peak-RSS, processing-byte and working-set comparisons allow 64 MiB allocator noise; successful reports expose current working-set and warmup evidence at the report resource level. Cache bytes stay within the reported independent cache limits. |
 | Cache retention | General cache at most 64 entries/64 MiB, pair plans at most 16 entries, facet plans at most 64 entries. Live telemetry or a validated render-manifest cache summary must provide entries, bytes and limits; missing evidence fails closed. |
-| Provenance and determinism | Observation/contact/policy/code/input/apply/render/PCM identities must match. Without a long report, a repeat render must match both canonical per-channel PCM hashes; with `--long-report`, its hashes are the reference. Channel hashes differ and absolute correlation is below 0.999. |
-| Execution evidence | Device count and fallback count are explicit. The Windows benchmark requires the current Release native ABI rather than a stale build directory. |
+| Provenance and determinism | Observation/contact/policy/code/input/apply/render/PCM identities must match. Without a long-report PCM reference, a repeat render must match both canonical per-channel PCM hashes; with valid reference hashes, those are the determinism reference. The repeat render writes to an independent telemetry root and removes it after hash collection. Channel hashes differ and absolute correlation is below 0.999. |
+| Apply-only long evidence | `--bounded-apply-seconds 180` repeats real fixed contact and observation artifacts on a continuous absolute clock, with exact target sample count, complete event/friction records, warmup and repetition. It is incompatible with `--render`, produces no WAV and does not claim a newly captured or synthesized 180 s scene. A WAV-free report may supply long-side resource evidence, but cannot replace the full-render boundedness, determinism and publication gates. |
+| Execution evidence | Device count and fallback count are explicit. The worker cap is configurable through `--cap-seconds`, defaults to 300 s and is recorded in the report. The Windows benchmark requires the current Release native ABI rather than a stale build directory. |
 | Failure publication | Failed or unaccepted runs publish no partial WAV and preserve an existing destination; accepted WAV and report replacement are atomic. |
 
-Focused benchmark coverage exercises v5 acceptance, three-state funding, physical impact-ledger acceptance (low-efficiency positive direct success, near-zero direct failure, owner-specific caps, double-count/over-cap failure and zero-impact non-applicability), nested motion/event and friction telemetry with bounded diagnostics, canonical PCM hashing and format checks, boundedness/cache gates and comparison direction, fail-closed cache evidence, current-native selection, streamed manifest integrity, artifact binding and atomic publication. The final real-scene acceptance below is separate from that focused coverage. The pending physical 562 Hz measurement and real external SDT validation remain separate.
+Focused benchmark coverage exercises v5 acceptance, three-state funding, physical impact-ledger acceptance (low-efficiency positive direct success, near-zero direct failure, owner-specific caps, double-count/over-cap failure and zero-impact non-applicability), nested motion/event and friction telemetry with bounded diagnostics, canonical PCM hashing and format checks, boundedness/cache gates and comparison direction, fail-closed cache evidence, configurable caps, real-artifact repetition with absolute clocks and exact final sample bounds, report-level working-set/warmup evidence, WAV-free long-report compatibility, isolated repeat telemetry, current-native selection, streamed manifest integrity, artifact binding and atomic publication. The final real-scene acceptance below is separate from that focused coverage. The pending physical 562 Hz measurement and real external SDT validation remain separate.
+
+### Real 180 s apply-only evidence
+
+The current 180 s evidence path is a real apply-only repetition of the fixed contact and observation artifacts, not a fabricated 180 s artifact or render. A successful report must establish the requested duration through its exact sample clock and complete repetition, retain report-level working-set and warmup evidence, and pass apply-only acceptance within the configured worker cap. It may then serve as the long-side resource reference for a full render; the render must still pass its own boundedness and PCM determinism gates before publication.
+
+**Recorded result: pending report generation.** No elapsed-time, memory or acceptance measurements are claimed here until a successful real 180 s apply-only report is available. This pending measurement does not alter the current v5 render publication requirements.
 
 ## Historical v5 real-render acceptance (run7, 2026-12-15)
 
