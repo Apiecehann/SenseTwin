@@ -45,6 +45,13 @@ def test_raw_render_sums_impacts_before_finalization():
     np.testing.assert_allclose(audio, [0.5, -1.0])
 
 
+def test_raw_render_allocates_missing_accumulator():
+    audio = render_friction_impacts(object(), (), 3)
+    assert audio.shape == (3,)
+    assert audio.dtype == np.float64
+    np.testing.assert_array_equal(audio, np.zeros(3))
+
+
 def test_friction_render_raw_adds_discrete_impact_pressure():
     class Impact:
         def render_raw_into(self, _renderer, audio):

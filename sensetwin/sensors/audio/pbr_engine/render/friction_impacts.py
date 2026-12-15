@@ -1,6 +1,8 @@
 """Discrete group impacts sharing a bilateral friction render budget."""
 from __future__ import annotations
 
+import numpy as np
+
 
 def prepare_friction_impacts(renderer, obs) -> tuple:
     """Prepare existing events without finalizing their pressure."""
@@ -48,8 +50,6 @@ def _prepare_measured_impact(renderer, obs, event, index, compile_law,
 
 def render_friction_impacts(renderer, impacts, n_samples: int, audio=None):
     """Add impacts to one final channel, allocating only when requested."""
-    import numpy as np
-
     audio = _impact_accumulator(audio, n_samples)
     for item in impacts:
         _render_impact_into(renderer, item, audio)

@@ -7,6 +7,7 @@ import numpy as np
 
 from ..core.contact_force import MeasuredContactPreload
 from ..core.contact_record import ContactRecord
+from ..physics.group.frames import event_objects
 from ..physics.group.plan import compile_group_plan
 from .friction_contact import hold_active, source_tangential_contact
 from .friction_geometry import contact_position
@@ -107,12 +108,8 @@ def _impact_preload(event, hold):
 
 
 def _event_objects(obs, time_s):
-    matches = tuple(frame.objects for frame in obs.group_object_frames
-                    if abs(frame.time_s - time_s) <= 1.0e-9)
-    if len(matches) != 1:
-        raise ValueError(
-            "Measured impact needs exactly one event-time group frame")
-    return matches[0]
+    return event_objects(
+        obs.group_object_frames, obs.group_objects, time_s, auto_measured=True)
 
 
 def _source_hold(obs, source):
