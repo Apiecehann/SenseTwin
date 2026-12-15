@@ -10,6 +10,54 @@ from scripts import benchmark_sonic_collide as benchmark
 from scripts.benchmark_sonic_collide_checks import acceptance, cache_checks
 
 
+def test_cap_seconds_default_remains_backward_compatible():
+    assert benchmark.parse_args([]).cap_seconds == 300.
+
+
+def test_cap_seconds_accepts_custom_positive_value():
+    assert benchmark.parse_args(["--cap-seconds", "1800"]).cap_seconds == 1800.
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "nan", "inf", "-inf"])
+def test_cap_seconds_rejects_invalid_values(value, capsys):
+    with pytest.raises(SystemExit) as error:
+        benchmark.parse_args([f"--cap-seconds={value}"])
+
+    assert error.value.code == 2
+    assert "--cap-seconds must be finite and positive" in capsys.readouterr(
+        ).err
+
+
+@pytest.mark.parametrize("cap_seconds", [None, 1800.])
+def test_execute_worker_passes_cap_to_lifecycle(
+        monkeypatch, tmp_path, cap_seconds):
+    captured = {}
+
+    def process(**kwargs):
+        captured.update(kwargs)
+        return object()
+
+    def lifecycle(*args):
+        captured["lifecycle"] = args
+        return 0., False, [], {"ok": True}
+
+    context = SimpleNamespace(Queue=lambda: object(), Process=process)
+    monkeypatch.setattr(benchmark, "_single_thread_environment", lambda: None)
+    monkeypatch.setattr(benchmark, "native_library_path", lambda _root: (
+        tmp_path / "pbr_principled.dll"))
+    monkeypatch.setattr(benchmark.mp, "get_context", lambda _name: context)
+    monkeypatch.setattr(benchmark, "_execute_worker_lifecycle", lifecycle)
+    args = SimpleNamespace(render=True, sample_interval=.1,
+                           verify_determinism=False)
+    if cap_seconds is not None:
+        args.cap_seconds = cap_seconds
+
+    benchmark._execute_worker(args, tmp_path)
+
+    expected = 300. if cap_seconds is None else cap_seconds
+    assert captured["lifecycle"][3] == expected
+
+
 @pytest.mark.parametrize("long_report", [None, Path("long-report.json")])
 def test_worker_preserves_optional_long_report(monkeypatch, tmp_path,
                                                long_report):
