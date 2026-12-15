@@ -16,6 +16,9 @@ CLOSE_STEPS = 10
 APPROACH_TOLERANCE_M = 0.012
 DESCEND_TOLERANCE_M = 0.008
 ORIENTATION_TOLERANCE_RAD = 0.02
+PUSH_LEAD_SCALE = 1.045
+PUSH_LEAD_START = 0.94
+PUSH_LEAD_RAMP_STEPS = 10
 
 
 class UniformPushController:
@@ -29,10 +32,12 @@ class UniformPushController:
         self.phase = "approach"
         self.tick = 0
         self.push_target = None
+        self.push_tick = 0
 
     def transition(self, phase: str) -> None:
         self.phase = phase
         self.tick = 0
+        self.push_tick = 0
 
     def act(self, env: Any) -> torch.Tensor:
         self._initialize(env)
@@ -40,8 +45,19 @@ class UniformPushController:
             self.tick += 1
         phase = self.phase
         target = self._target(env)
+        self.servo.gain = 1.0 if phase == "push" else 0.6
+        self._velocity_feedforward(phase)
         self.servo.max_tool_step, width = self._command(env, phase)
         return self.servo.act(env, target, self.rotation, width)
+
+    def _velocity_feedforward(self, phase: str) -> None:
+        if phase != "push":
+            self.servo.lead_scale = 1.0
+            return
+        self.push_tick += 1
+        fraction = min(self.push_tick / PUSH_LEAD_RAMP_STEPS, 1.0)
+        start = PUSH_LEAD_START
+        self.servo.lead_scale = start + (PUSH_LEAD_SCALE - start) * fraction
 
     def _command(self, env: Any, phase: str) -> tuple[float, float]:
         max_step = 0.003 if phase == "push" else 0.008

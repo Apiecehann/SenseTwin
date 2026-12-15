@@ -30,6 +30,10 @@ class _Servo:
         self.position_value = position.clone()
         self.rotation_value = rotation.clone()
         self.max_tool_step = max_tool_step
+        self.gain = 0.6
+        self.lead_scale = 1.0
+        self.gains = []
+        self.lead_scales = []
         self.hold_position = hold_position
         self.hold_rotation = hold_rotation
         self.targets = []
@@ -42,6 +46,8 @@ class _Servo:
         return self.rotation_value
 
     def act(self, env, target, rotation, width):
+        self.gains.append(self.gain)
+        self.lead_scales.append(self.lead_scale)
         self.targets.append(target.clone())
         self.widths.append(width)
         if not self.hold_position:
@@ -149,23 +155,70 @@ def test_phase_timing_and_constant_push_speed(monkeypatch):
     assert len(controller.servo.targets) - close_start == CLOSE_STEPS
     assert torch.equal(controller.servo.position(env), close_position)
     assert controller.phase == "push"
+    assert controller.servo.gain == 0.6
     snapshot = controller.push_target.clone()
 
     controller.act(env)
-    assert controller.servo.max_tool_step == 0.003
+    assert controller.servo.gain == 1.0
     first = controller.push_target.clone()
     step = uniform_push.PUSH_SPEED_M_S * (
         env.cfg.sim.dt * env.cfg.decimation
     )
     assert step == pytest.approx(0.08 / 30, abs=1e-7)
+    assert controller.servo.max_tool_step == 0.003
     assert first[0, 1] - snapshot[0, 1] == pytest.approx(step, abs=1e-7)
     assert first[0, 0] == snapshot[0, 0]
     assert first[0, 2] == snapshot[0, 2]
+    assert controller.servo.gains[-1] == 1.0
 
     _advance(controller, env, 9)
     assert controller.push_target[0, 1] - snapshot[0, 1] == pytest.approx(
-        10 * step, abs=1e-7
+       10 * step, abs=1e-7
     )
+    assert all(gain == 1.0 for gain in controller.servo.gains[-10:])
+
+
+def test_only_push_uses_full_position_gain(monkeypatch):
+    env = _environment(monkeypatch)
+    controller = UniformPushController()
+    air_steps = APPROACH_STEPS + DESCEND_STEPS + CLOSE_STEPS
+
+    _advance(controller, env, air_steps)
+    assert controller.phase == "push"
+    assert controller.servo.gains[:air_steps] == [0.6] * air_steps
+    assert controller.servo.lead_scales[:air_steps] == [1.0] * air_steps
+    controller.act(env)
+    assert controller.servo.gains[air_steps:] == [1.0]
+    start = uniform_push.PUSH_LEAD_START
+    expected = start + (uniform_push.PUSH_LEAD_SCALE - start) / 10
+    assert controller.servo.lead_scales[-1] == pytest.approx(expected)
+
+    _advance(controller, env, 8)
+    assert controller.servo.lead_scales[-1] == pytest.approx(
+        start + (uniform_push.PUSH_LEAD_SCALE - start) * 0.9
+    )
+    controller.act(env)
+    assert controller.servo.lead_scale == uniform_push.PUSH_LEAD_SCALE
+    _advance(controller, env, 5)
+    assert controller.servo.lead_scale == uniform_push.PUSH_LEAD_SCALE
+
+
+def test_first_push_step_preserves_close_then_full_gain(monkeypatch):
+    env = _environment(monkeypatch)
+    controller = UniformPushController()
+    air_steps = APPROACH_STEPS + DESCEND_STEPS + CLOSE_STEPS
+
+    controller.act(env)
+    _advance(controller, env, air_steps - 2)
+    assert controller.phase == "close"
+    controller.act(env)
+
+    assert controller.phase == "push"
+    assert controller.servo.gains[-1] == 0.6
+    assert controller.servo.max_tool_step == 0.008
+    controller.act(env)
+    assert controller.servo.gains[-1] == 1.0
+    assert controller.servo.max_tool_step == 0.003
 
 
 def test_phase_order_and_gripper_commands(monkeypatch):

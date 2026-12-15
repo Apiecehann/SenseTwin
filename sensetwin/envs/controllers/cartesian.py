@@ -8,9 +8,13 @@ from sensetwin.robots.profiles import robot_profile
 
 
 class PoseServo:
-    def __init__(self, env, *, max_tool_step=None, max_joint_step=0.06):
+    def __init__(
+        self, env, *, max_tool_step=None, max_joint_step=0.06, gain=0.6
+    ):
         self.max_tool_step = max_tool_step
         self.max_joint_step = max_joint_step
+        self.gain = gain
+        self.lead_scale = 1.0
         self.profile = robot_profile(env.cfg.robot)
         robot = env.scene["robot"]
         self.joints = tuple(env.arm_joint_ids)
@@ -51,7 +55,7 @@ class PoseServo:
             q_rest=default,
             posture_gain=0.005,
             damping=0.025,
-            gain=0.6,
+            gain=self.gain,
             max_joint_step=self.max_joint_step,
             orientation_error=orientation_error(self.rotation(env), rotation),
             angular_jacobian=self.tool.angular_jacobian(jac, columns),
@@ -61,7 +65,7 @@ class PoseServo:
         masses = robot.data.body_mass.torch.reshape(env.num_envs, -1)
         qtarget = (
             q
-            + self.lead * dq
+            + self.lead * self.lead_scale * dq
             + gravity_command_offset(
                 robot.data.body_com_jacobian_w.torch,
                 masses,
