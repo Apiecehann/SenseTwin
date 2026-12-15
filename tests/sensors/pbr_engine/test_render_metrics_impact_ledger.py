@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from scripts.benchmark_sonic_collide_impacts import (
-    impact_checks, impact_summary,
+    ENERGY_TOLERANCE, impact_checks, impact_summary,
 )
 from sensetwin.sensors.audio.pbr_engine.render.metrics import MetricsReducer
 from sensetwin.sensors.audio.pbr_engine.render.session import RenderSession
@@ -73,6 +73,38 @@ def test_energy_residual_still_accumulates_with_impact_ledger():
     report = reducer.as_dict()
     assert report["energy_balance_residual_j"] == pytest.approx(.15)
     assert report["impact_direct"]["A"]["event_energy_j"] == 20.0
+
+
+def test_modal_reservation_at_relative_tolerance_is_accepted():
+    modal = 4.0
+    reserved = modal + ENERGY_TOLERANCE * modal
+    reducer = MetricsReducer()
+    _add(reducer, {"A": _row(modal=modal, reserved=reserved)})
+    row = reducer.as_dict()["impact_direct"]["A"]
+    assert row["modal_radiated_j"] == modal
+    assert row["modal_reserved_j"] == reserved
+
+
+def test_modal_reservation_above_relative_tolerance_is_rejected():
+    modal = 4.0
+    boundary = modal + ENERGY_TOLERANCE * modal
+    reserved = float(np.nextafter(boundary, np.inf))
+    reducer = MetricsReducer()
+    with pytest.raises(ValueError, match="modal reservation exceeds"):
+        _add(reducer, {"A": _row(modal=modal, reserved=reserved)})
+
+
+def test_real_scale_modal_reservation_roundoff_is_accepted():
+    modal = 0.032417237708091736
+    reserved = float(np.nextafter(modal, np.inf))
+    assert reserved > modal
+    ledger = {"A": _row(modal=modal, reserved=reserved,
+                        direct=0.005, energy=0.5, cap=0.5)}
+    reducer = MetricsReducer()
+    _add(reducer, ledger)
+    report = reducer.as_dict()
+    assert report["impact_direct"]["A"]["modal_reserved_j"] == reserved
+    assert impact_summary(report) is not None
 
 
 def test_no_impact_does_not_create_empty_ledger_or_applicable_state():

@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import hashlib
 import math
+import sys
 
 import numpy as np
 
@@ -21,6 +22,7 @@ _IMPACT_LEDGER_FIELDS = (
     "modal_radiated_j", "modal_reserved_j", "direct_radiated_j",
     "event_energy_j", "impact_cap_j",
 )
+_IMPACT_RESERVATION_TOLERANCE = 64.0 * sys.float_info.epsilon
 
 
 @dataclass
@@ -168,7 +170,8 @@ def _impact_ledger_row(row) -> dict:
     values = {name: _impact_energy(row.get(name), name)
               for name in _IMPACT_LEDGER_FIELDS}
     modal, reserved = values["modal_radiated_j"], values["modal_reserved_j"]
-    if reserved > modal + 64.0 * np.finfo(float).eps * max(modal, reserved):
+    tolerance = _IMPACT_RESERVATION_TOLERANCE * max(modal, reserved)
+    if reserved > modal + tolerance:
         raise ValueError("impact modal reservation exceeds modal radiation")
     return values
 

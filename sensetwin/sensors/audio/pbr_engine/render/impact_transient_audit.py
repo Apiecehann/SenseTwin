@@ -13,13 +13,15 @@ from .modal_energy import ModalEnergyError
 
 def calibrate_transients(prepared_items, modal_totals, owners):
     """Replace each measured direct plan with its reserved-budget pulse."""
+    budgets = _reservation_budgets(prepared_items, modal_totals, owners)
     updated = []
-    for prepared in prepared_items:
+    for prepared_index, prepared in enumerate(prepared_items):
         transient = getattr(prepared, "direct_transient", None)
         if transient is None:
             updated.append(prepared)
             continue
-        reserved = _reserved_energy(prepared, transient, modal_totals, owners)
+        reserved = [budgets.get((prepared_index, index), 0.0)
+                    for index in range(len(transient.events))]
         calibrated = transient.calibrate(reserved)
         object.__setattr__(prepared, "direct_transient", calibrated)
         updated.append(prepared)
@@ -42,14 +44,11 @@ def _attenuate_groups(groups):
 
 
 def _group_prepared_overlaps(prepared, prepared_index, groups, owners):
-    from .modal_energy_impact_direct import _direct_owner
-
     transient = getattr(prepared, "direct_transient", None)
     if transient is None:
         return
     for index, event in enumerate(transient.events):
-        owner = _direct_owner(prepared.plan.events[index], owners)
-        stable = owners.stable_label(owner.split("|"))
+        stable = _stable_owner(prepared, index, owners)
         key = _overlap_key(prepared, prepared_index, index, stable)
         onset = round(event.source.time_s * SR)
         groups.setdefault(key, []).append((
@@ -107,28 +106,67 @@ def _scale_cluster(entries, factor):
             prepared.direct_transient, events=tuple(events)))
 
 
-def _reserved_energy(prepared, transient, modal_totals, owners):
-    reserved = []
-    for index, event in enumerate(transient.events):
-        modal = _event_modal_radiated(prepared, index, modal_totals, owners)
-        reserved.append(min(event.source.energy_j, modal))
-    return reserved
+def _reservation_budgets(prepared_items, modal_totals, owners):
+    groups = _reservation_groups(prepared_items, owners)
+    budgets = {}
+    for owner, entries in groups.items():
+        _allocate_owner_reservations(budgets, owner, entries, modal_totals)
+    return budgets
 
 
-def _event_modal_radiated(prepared, event, modal_totals, owners):
-    total = 0.0
-    for compiled, bank in zip(prepared.plan.groups, prepared.banks):
-        total += _bank_modal_radiated(
-            compiled, bank, event, modal_totals, owners)
-    return total
+def _reservation_groups(prepared_items, owners):
+    groups = {}
+    for prepared_index, prepared in enumerate(prepared_items):
+        _append_reservation_entries(
+            prepared_index, prepared, groups, owners)
+    return groups
 
 
-def _bank_modal_radiated(compiled, bank, event, modal_totals, owners):
-    if not np.any(bank.per_event_pickup_gains[event] != 0.0):
+def _append_reservation_entries(prepared_index, prepared, groups, owners):
+    transient = getattr(prepared, "direct_transient", None)
+    if transient is None:
+        return
+    for event_index, event in enumerate(transient.events):
+        _append_reservation_entry(
+            prepared_index, prepared, event_index, event, groups, owners)
+
+
+def _append_reservation_entry(prepared_index, prepared, event_index, event,
+                              groups, owners):
+    if not _event_has_modal(prepared, event_index):
+        return
+    owner = _stable_owner(prepared, event_index, owners)
+    groups.setdefault(owner, []).append((
+        prepared_index, event_index, event.source.energy_j))
+
+
+def _event_has_modal(prepared, event):
+    return any(np.any(bank.per_event_pickup_gains[event] != 0.0)
+               for bank in prepared.banks)
+
+
+def _allocate_owner_reservations(budgets, owner, entries, modal_totals):
+    remaining_energy = math.fsum(entry[2] for entry in entries)
+    remaining_budget = _modal_radiated(modal_totals, owner)
+    for prepared_index, event_index, energy in entries:
+        reserved = _event_reservation(energy, remaining_energy,
+                                      remaining_budget)
+        budgets[(prepared_index, event_index)] = reserved
+        remaining_energy = max(0.0, remaining_energy - energy)
+        remaining_budget = max(0.0, remaining_budget - reserved)
+
+
+def _event_reservation(energy, remaining_energy, remaining_budget):
+    if energy <= 0.0 or remaining_energy <= 0.0:
         return 0.0
-    members = tuple(member.id for member in compiled.group.members)
-    owner = owners.label(members)
-    return _modal_radiated(modal_totals, owners.stable_label(owner.split("|")))
+    return min(energy, remaining_budget * energy / remaining_energy)
+
+
+def _stable_owner(prepared, event, owners):
+    from .modal_energy_impact_direct import _direct_owner
+
+    owner = _direct_owner(prepared.plan.events[event], owners)
+    return owners.stable_label(owner.split("|"))
 
 
 def transient_ledger(prepared_items, direct_rows, modal_totals, owners):
