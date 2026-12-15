@@ -8,6 +8,9 @@ from sensetwin.envs.env import ManagerTaskEnv
 from sensetwin.envs.sensed import read_sensed
 from sensetwin.envs.sim2real_bench.benchmark_lifecycle import _LifecycleMixin
 from sensetwin.sim.backends import ManagerBasedRLEnvWarp
+from sensetwin.sim.backends.newton_contact_snapshot_records import (
+    ControlContactBatch,
+)
 
 
 class _ConcreteManagerTaskEnv(ManagerTaskEnv):
@@ -29,8 +32,13 @@ class FakeRecorder:
 
     def read(self, manager, time_s, duration_s):
         self.reads.append((manager, time_s, duration_s))
-        return SimpleNamespace(time_s=time_s, shape_labels=("a", "ground"),
-                               body_labels=("body",))
+        return ControlContactBatch(
+            sample_index=0, capture_sequence=0, time_s=time_s,
+            duration_s=duration_s, contacts=(), contact_body_poses=(),
+            event_body_poses=(), shape_labels=("a", "ground"),
+            body_labels=("body",), shape_body=(0, -1),
+            shape_world=(0, -1), body_world=(0,),
+            pair_summaries=(), pair_impact_runs=())
 
     def reset(self): self.resets += 1
 
@@ -49,6 +57,12 @@ def _cfg(enabled):
         isp_requested=lambda: False)
     return SimpleNamespace(sensors=sensors,
                            sim=SimpleNamespace(dt=0.02), decimation=2)
+
+
+def _body_state():
+    return SimpleNamespace(
+        body_q=((0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0),),
+        body_qd=((0.0, 0.0, 0.0, 0.0, 0.0, 0.0),))
 
 
 def _patch_recorder(monkeypatch, events=None):
@@ -115,7 +129,8 @@ def test_recorder_precedes_super_and_env_methods_delegate(monkeypatch):
     env = _ConcreteManagerTaskEnv(_cfg(True))
     assert events == ["recorder", "super"]
     assert env._automatic_contact_recorder.resets == 1
-    env.sim = SimpleNamespace(physics_manager=object())
+    env.sim = SimpleNamespace(
+        physics_manager=SimpleNamespace(get_state_1=_body_state))
     env.capture_automatic_contacts()
     _, time_s, duration = env._automatic_contact_recorder.reads[0]
     assert (time_s, duration) == (0.04, 0.04)
