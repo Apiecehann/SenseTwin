@@ -27,7 +27,8 @@ def world_batch(batch, world):
             if summary.world == world),
         pair_impact_runs=tuple(
             run for run in batch.pair_impact_runs
-            if run.world == world))
+            if run.world == world),
+        member_motion=getattr(batch, "member_motion", None))
 
 
 def _body_in_world(body_world, body_id, world):

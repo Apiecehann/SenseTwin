@@ -1,103 +1,13 @@
 """Apply offline automatic-contact evidence to a causal observation."""
 from __future__ import annotations
-from dataclasses import replace; import math
-from . import automatic_contact_apply_inputs as apply_inputs
-from .automatic_contact_acoustics import (
-    continuous_friction_sources,
-    derive_independent_automatic_contact_acoustics,
-    merge_automatic_contact_events,
-)
-from .automatic_contact_mapping import participating_members
+import math
+from .automatic_contact_match_index import ContactMatchIndex
 from .automatic_contact_model import FrameTransform
-from .automatic_contact_poses import event_frames, event_time_aliases
-from .automatic_contact_ports import AutomaticContactPortContext
 from .automatic_contact_registry import ContactIdentityRegistry
-from .automatic_contact_timeline import derive_automatic_contact_timeline
-from .automatic_contact_world import world_batch
-from .pbr_engine.core.acoustic_frame import AcousticFrame
 from .pbr_engine.core.contact_record import ContactRecord, LoadInterval
 from .pbr_engine.physics.group.external import ExternalSupportRecord
 from .pbr_engine.physics.group.model import GroupObject
 _LOCAL_SUPPORT_KINDS = {"support", "ground", "line_support"}
-def apply_automatic_contacts(observation, artifact, *, world: int = 0):
-    """Return an observation with automatic holds, supports and event poses."""
-    apply_inputs.require_artifact(artifact)
-    objects = _objects(observation)
-    apply_inputs.require_captures(artifact)
-    registry = resolve_registry(artifact.cfg, artifact.batches)
-    selected = tuple(world_batch(batch, world) for batch in artifact.batches)
-    summaries = _has_acoustic_evidence(selected)
-    if not summaries and not any(
-            participating_members(batch, registry) for batch in selected):
-        return observation, _empty_diagnostics()
-    ports = AutomaticContactPortContext(
-        objects, artifact.manifest["policy"])
-    acoustics = _independent_acoustics(
-        objects, artifact, registry, world, summaries, ports)
-    changes = _acoustic_changes(observation, acoustics)
-    aliases = event_time_aliases(acoustics, selected)
-    event_times = _event_times(observation.events, acoustics, changes)
-    timeline = derive_automatic_contact_timeline(
-        objects, artifact.batches, registry, event_times,
-        artifact.manifest["policy"], world=world, port_context=ports,
-        event_aliases=aliases)
-    _reject_events(timeline.diagnostics.rejected_events)
-    auto = tuple(_hold(span) for span in timeline.spans if span.kind == "hold")
-    supports = tuple(_support(span) for span in timeline.spans
-                     if span.kind == "support")
-    diagnostics = {"authored_duplicates": [], "support_duplicates": [],
-                   "telemetry_replaced": 0, "automatic_holds": len(auto),
-                   "automatic_supports": len(supports)}
-    authored, _ = _authored_holds(observation.group_holds, auto, diagnostics)
-    diagnostics["automatic_holds"] = sum(
-        hold.source == "automatic" for hold in authored)
-    kept_supports = _authored_supports(
-        objects, observation.group_supports, supports, diagnostics)
-    preloads, support_preloads = _preloads(timeline, kept_supports)
-    frames = event_frames(objects, timeline.member_poses, aliases)
-    if acoustics is not None:
-        diagnostics.update(acoustics.diagnostics)
-    return replace(
-        observation, group_objects=objects, group_holds=authored,
-        group_supports=kept_supports,
-        group_preloads=_without_telemetry(observation.group_preloads)
-        + preloads,
-        group_support_preloads=_without_telemetry(
-            observation.group_support_preloads) + support_preloads,
-        group_object_frames=frames, group_auto_measured=True,
-        acoustic_frame=AcousticFrame.from_record(
-            artifact.manifest["policy"].group_frame), **changes), diagnostics
-def _independent_acoustics(objects, artifact, registry, world, summaries,
-                           port_context):
-    if not summaries:
-        return None
-    return derive_independent_automatic_contact_acoustics(
-        objects, artifact.batches, registry, artifact.manifest["policy"],
-        world=world, port_context=port_context)
-
-
-def _has_acoustic_evidence(batches):
-    return any(batch.pair_summaries or batch.pair_impact_runs
-               for batch in batches)
-def _acoustic_changes(observation, acoustics):
-    if acoustics is None:
-        return {}
-    events = merge_automatic_contact_events(
-        observation.events, acoustics.strikes, acoustics.sustained_pairs,
-        acoustics.diagnostics)
-    return {"events": events, "friction_sources": (
-        observation.friction_sources
-        + continuous_friction_sources(acoustics.friction_sources))}
-def _event_times(events, acoustics, _changes):
-    times = [event.time_s for event in events]
-    if acoustics is None:
-        return times
-    return times + [event.time_s for event in acoustics.strikes]
-
-def _empty_diagnostics():
-    return {"authored_duplicates": [], "support_duplicates": [],
-            "telemetry_replaced": 0, "automatic_holds": 0,
-            "automatic_supports": 0}
 def resolve_registry(cfg, batches):
     """Resolve scene labels against capture ids, preserving static -1 ids."""
     if not batches:
@@ -171,32 +81,36 @@ def _support(span):
         span.external_shape,
         (LoadInterval(0.0, duration, span.mean_force_n, 0.0),))
 def _authored_holds(authored, automatic, diagnostics):
-    kept, duplicates = [], []
+    index = ContactMatchIndex(automatic)
+    kept = []
     for record in authored:
         _validate_source(record, "automatic")
         if record.source == "telemetry":
             diagnostics["telemetry_replaced"] += 1
             continue
         kept.append(record)
-        duplicates.extend(_authored_matches(record, automatic, diagnostics))
-    added = tuple(item for item in automatic if item not in duplicates)
-    return tuple(kept) + added, tuple(duplicates)
-def _authored_matches(record, automatic, diagnostics):
-    found = []
-    for candidate in automatic:
-        if candidate in found:
-            continue
-        decision = _duplicate(record, candidate)
-        _apply_decision(decision, candidate, found, diagnostics)
-    return found
-def _apply_decision(decision, candidate, found, diagnostics):
+        _match_authored(record, index, diagnostics)
+    added = index.unmatched()
+    return tuple(kept) + added
+
+
+def _match_authored(record, index, diagnostics):
+    duplicates, conflict = index.match(record, _decision)
+    for candidate in duplicates:
+        diagnostics["authored_duplicates"].append(_pair(candidate))
+    if conflict is not None:
+        raise ValueError(
+            f"authored/automatic contact conflict at {_pair(conflict)}")
+
+
+def _decision(record, candidate):
+    decision = _duplicate(record, candidate)
     if decision is None:
-        return
+        return None
     if decision == "conflict":
         raise ValueError(
             f"authored/automatic contact conflict at {_pair(candidate)}")
-    found.append(candidate)
-    diagnostics["authored_duplicates"].append(_pair(candidate))
+    return decision
 def _validate_source(record, unwanted):
     if not isinstance(record, ContactRecord):
         raise TypeError("group_holds must contain ContactRecord values")
@@ -242,17 +156,18 @@ def _same_spans(first, second):
         for x, y in zip(a, b))
 def _authored_supports(objects, existing, automatic, diagnostics):
     occupied = _local_supports(objects)
+    existing_ports = {support.port for support in existing}
     kept = list(existing)
     for support in automatic:
         if support.port in occupied:
             diagnostics["support_duplicates"].append(support.port)
             continue
-        _check_support_conflict(existing, support)
+        _check_support_conflict(existing_ports, support)
         kept.append(support)
     diagnostics["automatic_supports"] = len(kept) - len(existing)
     return tuple(kept)
 def _check_support_conflict(existing, support):
-    if any(item.port == support.port for item in existing):
+    if support.port in existing:
         raise ValueError(
             f"authored/automatic support conflict at {support.port}")
 def _local_supports(objects):
@@ -275,3 +190,6 @@ def _without_telemetry(values):
             continue
         kept.append(value)
     return tuple(kept)
+
+
+from .automatic_contact_apply_stream import StreamingApplyTransformer

@@ -5,7 +5,10 @@ from types import SimpleNamespace
 import pytest
 
 from sensetwin.sensors.audio.automatic_contact_io import (
-    load_automatic_contacts, save_automatic_contacts,
+    save_automatic_contacts,
+)
+from tests.sensors.audio.automatic_contact_reader_fixtures import (
+    load_automatic_contacts,
 )
 from sensetwin.sensors.audio.automatic_contact_model import PairImpactRun
 from sensetwin.sensors.audio.automatic_contact_runtime import (

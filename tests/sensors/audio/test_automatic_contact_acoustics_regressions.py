@@ -7,8 +7,8 @@ import pytest
 from sensetwin.sensors.audio.automatic_contact_acoustics import (
     continuous_friction_sources,
 )
-from sensetwin.sensors.audio.automatic_contact_apply import (
-    apply_automatic_contacts,
+from sensetwin.sensors.audio.automatic_contact_apply_window import (
+    apply_automatic_contact_window,
 )
 from sensetwin.sensors.audio.automatic_contact_timeline import (
     derive_automatic_contact_timeline,
@@ -34,14 +34,15 @@ from tests.sensors.audio.test_automatic_contact_apply import (
 
 
 def test_interior_summary_impact_keeps_event_time_frame(tmp_path):
-    captures = (capture(0, summary(first=5, last=9, absent=5)),)
+    captures = (capture(0), capture(1, summary(first=5, last=9, absent=5)))
     original = replace(observation((member("A"), member("B"))), events=())
-    result, _ = apply_automatic_contacts(original, artifact(tmp_path, captures))
+    result, _ = apply_automatic_contact_window(
+        original, artifact(tmp_path, captures))
     assert len(result.events) == 1
     strike = result.events[0]
-    assert strike.time_s == pytest.approx(0.005)
+    assert strike.time_s == pytest.approx(DT + 0.005)
     assert tuple(frame.time_s for frame in result.group_object_frames) == (
-        pytest.approx((0.005, 0.01)))
+        pytest.approx((DT + 0.005, 2 * DT)))
     plan = standalone_impact_plan(result, strike)
     assert len(plan.groups) == 1
     assert {item.id for item in plan.groups[0].group.members} == {"A", "B"}

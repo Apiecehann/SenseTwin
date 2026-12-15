@@ -1,0 +1,248 @@
+"""Bounded motion-first impact confirmation with one-capture lookahead."""
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass
+
+from .automatic_contact_acoustics_mapping import map_summary_batch
+from .automatic_contact_impact_evidence import qualifies, strike_event
+from .automatic_contact_impact_motion import (
+    MotionView, batch_motion, has_contact, known_motion, momentum_matches,
+    pair_motion, passive_members, sustained_normal_motion, telemetry,
+)
+
+DIAGNOSTIC_CAPACITY = 16
+
+
+@dataclass(frozen=True)
+class ImpactStreamDiagnostics:
+    """Fixed-size diagnostics; counts remain bounded integers."""
+
+    left_truncated_motion: int = 0
+    motion_unknown_members: int = 0
+    motion_gated: int = 0
+    push_onsets: int = 0
+    impacts: int = 0
+    lookahead_used: int = 0
+    recent: tuple = ()
+
+
+@dataclass
+class _PairState:
+    pending: object | None = None
+    latch: str | None = None
+    release_s: float | None = None
+    absent_since: float | None = None
+    last_release_s: float | None = None
+
+
+class MotionImpactDetector:
+    """Consume ordered captures and emit one record per confirmed event."""
+
+    def __init__(self, objects, registry, policy, sink=None,
+                 port_context=None, motion_initialized=False):
+        self.objects = tuple(objects)
+        self._passive = passive_members(self.objects)
+        self.registry = registry
+        self.policy = policy
+        self.sink = sink
+        self.port_context = port_context
+        self.states = {}
+        self.previous_poses = None
+        self.motion_initialized = motion_initialized
+        self.diagnostics = ImpactStreamDiagnostics()
+        self._recent = deque(maxlen=DIAGNOSTIC_CAPACITY)
+
+    def process(self, batch):
+        """Consume one capture without retaining capture history."""
+        motion = self._motion(batch)
+        mapping = map_summary_batch(
+            batch, self.objects, self.registry, self.policy,
+            port_context=self.port_context)
+        self._note("mapping", (mapping.unresolved_shapes,
+                               mapping.ignored_contacts,
+                               mapping.unsupported_contacts))
+        present = {row.source_id for row in mapping.rows}
+        self._expire(batch.time_s, present)
+        for row in mapping.rows:
+            self._observe(row, motion, batch)
+        for source_id in set(self.states) - present:
+            self._absent(source_id, batch)
+
+    def _motion(self, batch):
+        motion = batch_motion(batch)
+        unknown = sum(item.source == "unknown" for item in motion.members)
+        if motion.source == "pose_fd":
+            self._count_unknown(len(motion.members), "motion_unknown_members")
+            return None
+        if not self.motion_initialized:
+            self.motion_initialized = True
+            self._count_unknown(len(motion.members), "left_truncated_motion")
+            return None
+        self._count_unknown(unknown, "motion_unknown_members")
+        return None if motion is None else MotionView(motion, self._passive)
+
+    def _observe(self, row, motion, batch):
+        state = self.states.setdefault(row.source_id, _PairState())
+        self._resume_before_release(state, row)
+        state.absent_since = None
+        motion = self._take_pending(state, motion, batch)
+        if row.impact_candidates:
+            self._scan_candidates(state, row, row.impact_candidates, motion,
+                                  batch)
+        else:
+            self._contact_motion(state, row, motion, batch)
+        self._release(state, row, batch)
+
+    def _take_pending(self, state, motion, batch):
+        pending = state.pending
+        state.pending = None
+        if pending is None or pending.sample_index + 1 != (
+                self._sample(batch)):
+            return motion
+        self._bump("lookahead_used")
+        return pending.motion
+
+    def _scan_candidates(self, state, row, candidates, motion, batch):
+        for candidate in candidates:
+            self._candidate(state, row, candidate, motion, batch)
+            self._macro_release(state, candidate, batch)
+
+    def _candidate(self, state, row, candidate, motion, batch):
+        if not qualifies(candidate, row, self.policy):
+            return
+        if state.latch == "impact":
+            return
+        self._gated_candidate(state, row, candidate, motion, batch)
+
+    def _gated_candidate(self, state, row, candidate, motion, batch):
+        moving = pair_motion(row, motion) or sustained_normal_motion(
+            row, motion, candidate)
+        if motion is None or not moving:
+            self._defer(state, row, motion, self._sample(batch))
+            self._push(state, row, batch)
+            return False
+        if not momentum_matches(candidate, row, motion):
+            self._note("momentum_residual", row.source_id)
+            return False
+        self._emit_impact(state, row, candidate, motion, batch)
+        return True
+
+    def _emit_impact(self, state, row, candidate, motion, batch):
+        state.latch = "impact"
+        state.pending = None
+        self._bump("impacts")
+        payload = {"kind": "impact", "source_id": row.source_id,
+                   "event": strike_event(candidate, row),
+                   "telemetry": telemetry(row, motion)}
+        self._write(batch, candidate.first_contact_s, payload)
+        self._note("impact", row.source_id)
+
+    def _defer(self, state, row, motion, sample_index):
+        if motion is None or not pair_motion(row, motion):
+            return
+        if known_motion(motion.motion):
+            state.pending = _Pending(sample_index, motion)
+
+    def _push(self, state, row, batch):
+        if state.latch is not None or not has_contact(row):
+            return
+        state.latch = "push_onset"
+        self._bump("push_onsets")
+        payload = {"kind": "push_onset", "source_id": row.source_id,
+                   "port_a": row.port_a, "port_b": row.port_b}
+        self._write(batch, row.first_contact_s, payload)
+        self._note("push_onset", row.source_id)
+
+    def _contact_motion(self, state, row, motion, batch):
+        changed = motion is not None and pair_motion(row, motion)
+        if changed and state.latch != "impact":
+            self._defer(state, row, motion, self._sample(batch))
+        if not changed:
+            self._push(state, row, batch)
+
+    def _macro_release(self, state, candidate, batch):
+        release = candidate.macro_release_s
+        if release is None or release > batch.time_s:
+            return
+        state.latch = None
+        state.release_s = None
+        state.last_release_s = release
+        state.pending = None
+
+    def _release(self, state, row, batch):
+        if row.last_offset + 1 >= row.substep_count:
+            return
+        dt = batch.duration_s / max(row.substep_count, 1)
+        release = row.start_s + (row.last_offset + 1) * dt
+        release += self.policy.macro_separation_s
+        if state.latch is not None and state.release_s is None:
+            state.release_s = release
+
+    def _expire(self, time_s, present):
+        for source_id, state in self.states.items():
+            if source_id in present:
+                continue
+            self._expire_state(state, time_s)
+
+    def _expire_state(self, state, time_s):
+        if state.release_s is None or time_s < state.release_s:
+            return
+        state.last_release_s = state.release_s
+        state.latch = None
+        state.release_s = None
+        state.pending = None
+
+    def _absent(self, source_id, batch):
+        state = self.states[source_id]
+        if state.latch is None:
+            state.pending = None
+            return
+        start = batch.time_s - batch.duration_s
+        if state.absent_since is None:
+            state.absent_since = start
+        state.release_s = (state.absent_since
+                           + self.policy.macro_separation_s)
+
+    def _resume_before_release(self, state, row):
+        release = state.release_s
+        if release is None:
+            return
+        if row.start_s < release:
+            state.release_s = None
+            return
+        state.last_release_s = release
+        state.latch = None
+        state.release_s = None
+        state.pending = None
+
+    def _write(self, batch, time_s, payload):
+        if self.sink is None:
+            return
+        from .automatic_contact_stream import EventRecord
+        record = EventRecord(
+            self._sample(batch), time_s, str(self._sample(batch)), payload)
+        write = getattr(self.sink, "write_event", self.sink.append)
+        write(record)
+
+    def _sample(self, batch):
+        return getattr(batch, "sample_index", batch.capture_sequence)
+
+    def _count_unknown(self, count, name):
+        object.__setattr__(
+            self.diagnostics, name, getattr(self.diagnostics, name) + count)
+        self._note(name, count)
+
+    def _bump(self, name):
+        object.__setattr__(self.diagnostics, name,
+                           getattr(self.diagnostics, name) + 1)
+
+    def _note(self, name, value):
+        self._recent.append((name, value))
+        object.__setattr__(self.diagnostics, "recent", tuple(self._recent))
+
+
+@dataclass(frozen=True)
+class _Pending:
+    sample_index: int
+    motion: object

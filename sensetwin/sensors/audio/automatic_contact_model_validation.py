@@ -181,6 +181,13 @@ def impact_measures(run):
         raise ValueError("impact peak impulse is below first impulse")
     nonnegative(run.first_positive_closing_speed_m_s,
                 "impact closing speed")
+    nonnegative(run.first_positive_relative_normal_speed_m_s,
+                "impact relative normal speed")
+    nonnegative(run.substep_time_s, "impact substep time")
+    point(run.post_peak_relative_velocity_m_s,
+          "impact post-peak relative velocity")
+    point(run.post_peak_relative_angular_velocity_rad_s,
+          "impact post-peak relative angular velocity")
 
 
 def span_identity(span):

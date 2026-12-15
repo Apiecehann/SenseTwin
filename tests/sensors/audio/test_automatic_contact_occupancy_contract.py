@@ -14,7 +14,7 @@ from tests.sensors.audio.test_automatic_contact_acoustics import (
     sticky_scene, summary,
 )
 from tests.sensors.audio.automatic_contact_v4_fixtures import (
-    capture, derive, extra_registry, measured, run,
+    capture, derive, extra_registry, measured, motion_member, run,
 )
 
 
@@ -37,8 +37,11 @@ def test_strike_uses_earliest_representative_geometry_and_impulse():
     late = measured(0b1111100000, impulse=0.2, shapes=(1, 4), speed=9.0,
                     midpoint=(1.0, 2.0, 3.0), normal=(0.0, 0.0, -1.0),
                     count=10)
+    motion = {"time_s": DT, "source": "measured", "members": tuple(
+        motion_member(name, 1.0) for name in ("A", "B"))}
     result = derive((capture(0, (early, (run(early, impulse=0.1),)),
-                             (late, (run(late, impulse=0.2),))),),
+                             (late, (run(late, impulse=0.2),)),
+                             member_motion=motion),),
                     reg=extra_registry(), settings=policy(capture_radius_m=4))
     strike = result.strikes[0]
     assert strike.time_s == pytest.approx(0.0)

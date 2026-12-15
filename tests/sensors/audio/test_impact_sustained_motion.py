@@ -1,0 +1,53 @@
+"""Sustained passive motion can confirm a directed impact without a delta-v."""
+from __future__ import annotations
+
+import pytest
+
+from sensetwin.sensors.audio.automatic_contact_motion import (
+    build_motion_record, build_state_motion_record,
+)
+from sensetwin.sensors.audio.automatic_contact_runtime_motion import (
+    merge_state_pose_motion,
+)
+from tests.sensors.audio.test_automatic_contact_v5_motion_impacts import (
+    impact_events, moving,
+)
+
+
+def test_constant_passive_normal_motion_confirms_impact():
+    item = moving()
+    members = []
+    for member in item.member_motion["members"]:
+        member["start_v_m_s"] = (0.0, 0.0, 1.0)
+        member["end_v_m_s"] = (0.0, 0.0, 1.0)
+        member["max_delta_v_m_s"] = 0.0
+        members.append(member)
+    item.member_motion["members"] = tuple(members)
+    events, _ = impact_events(item)
+    assert [event.payload["kind"] for event in events] == ["impact"]
+
+
+def test_two_pose_finite_difference_preserves_constant_velocity():
+    first = {"A": {"position_m": (0.0, 0.0, 0.0),
+                   "quaternion_xyzw": (0.0, 0.0, 0.0, 1.0)}}
+    second = {"A": {"position_m": (0.0, 0.1, 0.0),
+                    "quaternion_xyzw": (0.0, 0.0, 0.0, 1.0)}}
+    record = build_motion_record(second, first, 0.1, time_s=0.1)
+    assert record.members[0].start_v_m_s == pytest.approx((0.0, 1.0, 0.0))
+    assert record.members[0].end_v_m_s == pytest.approx((0.0, 1.0, 0.0))
+    assert record.members[0].max_delta_v_m_s == 0.0
+
+
+def test_stationary_body_state_uses_measured_pose_motion():
+    state = {"A": {"v_m_s": (0.0, 0.0, 0.0),
+                   "omega_rad_s": (0.0, 0.0, 0.0)}}
+    record = build_state_motion_record(state, state, 0.1)
+    first = {"A": {"position_m": (0.0, 0.0, 0.0),
+                   "quaternion_xyzw": (0.0, 0.0, 0.0, 1.0)}}
+    second = {"A": {"position_m": (0.0, 0.1, 0.0),
+                    "quaternion_xyzw": (0.0, 0.0, 0.0, 1.0)}}
+    posed = build_motion_record(
+        second, first, 0.1, time_s=0.1, source="simulator_pose")
+    merged = merge_state_pose_motion(record, posed)
+    assert merged.source == "simulator_pose"
+    assert merged.members[0].end_v_m_s == pytest.approx((0.0, 1.0, 0.0))

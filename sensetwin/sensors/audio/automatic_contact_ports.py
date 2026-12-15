@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from .automatic_contact_geometry import Port, unit
 from .automatic_contact_model import AutomaticContactPolicy
+from .pbr_engine.core.cache import ByteLRU
 from .newton_contact import GroupFrame
 
 
@@ -43,17 +44,23 @@ class AutomaticContactPortContext:
     """Cache authored ports and placements by exact member pose per apply."""
     def __init__(self, objects, policy: AutomaticContactPolicy):
         self.authored = authored_ports(objects, policy)
-        self._placed = {}
+        self._placed = ByteLRU(max_entries=256)
     def placed(self, batch, registry, frame, poses=None, *, members=None):
         selected = pose_source(batch, poses)
         key = (id(registry), _frame_key(frame), _member_key(members),
                tuple(sorted(_pose_key(pose) for pose in selected)))
-        if key not in self._placed:
+        placed = self._placed.get(key)
+        if placed is None:
             from .automatic_contact_mapping import placed_ports
-            self._placed[key] = placed_ports(
+            placed = placed_ports(
                 self.authored, batch, registry, frame, selected,
                 members=members)
-        return self._placed[key]
+            self._placed.put(key, placed)
+        return placed
+
+    @property
+    def byte_stats(self):
+        return self._placed.byte_stats
 def _member_key(members):
     return None if members is None else tuple(sorted(members))
 def _frame_key(frame):

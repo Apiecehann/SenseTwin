@@ -10,8 +10,8 @@ from sensetwin.sensors.audio.automatic_contact_acoustics import (
 from sensetwin.sensors.audio.automatic_contact_acoustics_mapping import (
     map_summary_batch,
 )
-from sensetwin.sensors.audio.automatic_contact_apply import (
-    apply_automatic_contacts,
+from sensetwin.sensors.audio.automatic_contact_apply_window import (
+    apply_automatic_contact_window,
 )
 from sensetwin.sensors.audio.automatic_contact_model import (
     FrameTransform, PairAcousticSummary, PairImpactRun,
@@ -26,6 +26,7 @@ from tests.sensors.audio.automatic_contact_fixtures import (
 from tests.sensors.audio.test_automatic_contact_apply import (
     artifact, event, member, observation,
 )
+from tests.sensors.audio.automatic_contact_v4_fixtures import legacy_motion
 def summary(*, impulse=0.02, speed=1.0, work=0.01, slip=0.01,
             shapes=(0, 1), first=0, last=9, absent=0, tangent=(0.01, 0, 0),
             normal=(0.0, 0.0, 1.0), occupied=None, substeps=10,
@@ -46,13 +47,16 @@ def capture(index, *summaries):
             row.first_closing_speed_m_s, row.first_midpoint_world_m,
             row.first_normal_a_to_b, row.normal_impulse_ns,
             row.first_occupied_substep, row.normal_impulse_ns,
-            row.normal_impulse_ns / (DT / row.substep_count))
+            row.normal_impulse_ns / (DT / row.substep_count),
+            post_peak_relative_velocity_m_s=row.first_normal_a_to_b,
+            first_positive_relative_normal_speed_m_s=1.0)
         for row in summaries if row.normal_impulse_ns > 0.0)
+    item.member_motion = legacy_motion(summaries)
     return item
 def derive(captures, *, settings=None, reg=None, scene=None):
     return derive_independent_automatic_contact_acoustics(
         scene or (member("A"), member("B")), captures, reg or registry(),
-        settings or policy())
+        settings or policy(), motion_initialized=True, return_strikes=True)
 def test_zero_force_candidate_then_first_low_speed_impulse_strikes_once():
     resting = summary(impulse=0.0, speed=0.0, work=0.0, slip=0.0,
                       tangent=(0.0, 0.0, 0.0))
@@ -62,10 +66,11 @@ def test_zero_force_candidate_then_first_low_speed_impulse_strikes_once():
     assert len(result.strikes) == 1
     assert result.strikes[0].time_s == pytest.approx(DT)
     assert result.strikes[0].contact.impulse_ns == pytest.approx(0.0148)
-def test_zero_closing_dynamic_contacts_qualify_by_impulse_once():
+def test_zero_closing_static_dynamic_contact_is_push_not_impact():
     resting = summary(impulse=0.02, speed=0.0)
     result = derive(tuple(capture(index, resting) for index in range(4)))
-    assert len(result.strikes) == 1
+    assert not result.strikes
+    assert result.diagnostics["push_onsets"] == 1
 def test_subthreshold_candidate_load_does_not_lock_later_impact():
     low = summary(impulse=0.001, speed=0.0)
     result = derive((capture(0, low),
@@ -144,21 +149,21 @@ def test_multiple_shape_pairs_aggregate_by_canonical_port_pair():
     assert len(occupied) == 1
     assert occupied[0].power_w == pytest.approx(2.0)
 def test_summary_only_contact_maps_and_applies_without_manifold_rows(tmp_path):
-    captures = (capture(0, summary()), capture(1, summary()))
+    captures = (capture(0), capture(1, summary()), capture(2, summary()))
     assert all(not item.contacts for item in captures)
-    result, diagnostics = apply_automatic_contacts(
-        observation((member("A"), member("B")), [event(0.0)]),
+    result, diagnostics = apply_automatic_contact_window(
+        observation((member("A"), member("B")), [event(DT)]),
         artifact(tmp_path, captures))
     assert len(result.events) == 1
     assert result.events[0].contact.source == "automatic"
     assert result.events[0].measured_load is not None
     assert len(result.friction_sources) == 1
-    assert diagnostics["replaced_events"] == [event(0.0)]
+    assert diagnostics["replaced_events"] == [event(DT)]
 def test_event_dedup_prefers_measured_and_preserves_unrelated(tmp_path):
     unrelated = DiscreteStrikeEvent(3 * DT, 1.0)
-    result, diagnostics = apply_automatic_contacts(
+    result, diagnostics = apply_automatic_contact_window(
         observation((member("A"), member("B")),
-                        [event(0.0), event(2 * DT), unrelated]),
+        [event(DT), event(2 * DT), unrelated]),
         artifact(tmp_path, (capture(0, summary()), capture(1, summary()),
                             capture(2, summary()))))
     assert result.events == (result.events[0], unrelated)

@@ -6,6 +6,12 @@ import pytest
 from sensetwin.sensors.audio.automatic_contact_timeline import (
     derive_automatic_contact_timeline,
 )
+from sensetwin.sensors.audio.automatic_contact_event_windows import (
+    _load_positions,
+)
+from sensetwin.sensors.audio.automatic_contact_preload import (
+    IncompletePreloadError,
+)
 from tests.sensors.audio.automatic_contact_fixtures import (
     DT, batch, contact, objects, policy, registry, support,
 )
@@ -93,3 +99,8 @@ def test_aliased_window_still_rejects_incomplete_capture_history():
         settings=policy(min_duration_s=DT, preload_window_s=2 * DT))
     assert timeline.diagnostics.rejected_events == (event,)
     assert not timeline.preload_windows
+
+
+def test_missing_active_port_position_rejects_preload_window():
+    with pytest.raises(IncompletePreloadError, match="event position"):
+        _load_positions({}, (("hold", "A.p", "B.p"),))

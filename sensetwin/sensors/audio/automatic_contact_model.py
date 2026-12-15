@@ -113,6 +113,10 @@ class PairImpactRun:
     peak_substep_index: int
     rise_normal_impulse_ns: float
     peak_normal_force_n: float
+    first_positive_relative_normal_speed_m_s: float = 0.0
+    post_peak_relative_velocity_m_s: Point = (0.0, 0.0, 0.0)
+    post_peak_relative_angular_velocity_rad_s: Point = (0.0, 0.0, 0.0)
+    substep_time_s: float = 0.0
 
     def __post_init__(self) -> None:
         impact_identity(self)

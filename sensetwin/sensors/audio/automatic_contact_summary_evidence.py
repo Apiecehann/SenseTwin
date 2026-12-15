@@ -69,7 +69,20 @@ def joined_run(run, batch):
         "normal_a_to_b", "peak_substep_normal_impulse_ns",
         "peak_substep_index", "rise_normal_impulse_ns",
         "peak_normal_force_n")})
+    values.update(_motion_fields(run))
     return SimpleNamespace(**values)
+
+
+def _motion_fields(run):
+    return {
+        "first_positive_relative_normal_speed_m_s": getattr(
+            run, "first_positive_relative_normal_speed_m_s", 0.0),
+        "post_peak_relative_velocity_m_s": getattr(
+            run, "post_peak_relative_velocity_m_s", (0.0, 0.0, 0.0)),
+        "post_peak_relative_angular_velocity_rad_s": getattr(
+            run, "post_peak_relative_angular_velocity_rad_s", (0.0, 0.0, 0.0)),
+        "substep_time_s": getattr(run, "substep_time_s", 0.0),
+    }
 
 
 def matching_summary(run, batch):

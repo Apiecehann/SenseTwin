@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from sensetwin.sensors.audio import automatic_contact_ports
-from sensetwin.sensors.audio.automatic_contact_apply import (
-    apply_automatic_contacts,
+from sensetwin.sensors.audio.automatic_contact_apply_window import (
+    apply_automatic_contact_window,
 )
 from sensetwin.sensors.audio.automatic_contact_mapping import placed_ports
 from sensetwin.sensors.audio.automatic_contact_ports import (
@@ -21,6 +21,7 @@ from tests.sensors.audio.test_automatic_contact_apply import (
 def test_placed_port_cache_is_exact_pose_and_member_scoped():
     scene, settings = objects(), policy()
     context = AutomaticContactPortContext(scene, settings)
+    assert context.byte_stats["bytes"] <= context.byte_stats["byte_limit"]
     reg, frame = registry(), settings.group_frame or GroupFrame()
     capture = batch(0)
     first = context.placed(capture, reg, frame)
@@ -42,7 +43,7 @@ def test_apply_builds_authored_ports_once(tmp_path, monkeypatch):
         return original(*args)
 
     monkeypatch.setattr(automatic_contact_ports, "authored_ports", counted)
-    apply_automatic_contacts(
+    apply_automatic_contact_window(
         observation((member("A"), member("B"))),
         artifact(tmp_path, static_captures()))
     assert len(calls) == 1

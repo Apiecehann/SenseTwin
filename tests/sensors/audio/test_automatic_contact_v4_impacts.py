@@ -136,16 +136,13 @@ def test_same_substep_aggregation_sums_rise_and_uses_longest_duration():
     assert candidate.midpoint_world_m == pytest.approx((1.0, 0.0, 0.0))
 
 
-def test_later_onset_can_qualify_by_measured_rise_impulse():
+def test_later_onset_rise_impulse_cannot_replace_motion():
     summary = measured(0x7fff, impulse=0.0012757, speed=0.0)
     witness = run(summary, first=1, peak=0.002045, peak_index=14,
                   rise=0.0135, duration=0.015)
     result = derive((one(summary, witness, duration=0.015),),
                     settings=policy(impact_normal_impulse_ns=0.01))
-    assert len(result.strikes) == 1
-    assert result.strikes[0].time_s == pytest.approx(0.001)
-    assert result.strikes[0].contact.impulse_ns == pytest.approx(0.0135)
-    assert result.strikes[0].contact.duration_s == pytest.approx(0.014)
+    assert not result.strikes
 
 
 def test_conflicting_same_substep_geometry_is_rejected():
@@ -158,19 +155,14 @@ def test_conflicting_same_substep_geometry_is_rejected():
                           extra_registry(), policy(capture_radius_m=1.0))
 
 
-def test_peak_qualifies_but_rise_supplies_event_measurements():
+def test_peak_force_without_motion_supplies_no_event_measurements():
     summary = measured(0b1111, impulse=0.002, speed=0.0,
                        midpoint=(1.0, 2.0, 3.0))
     witness = run(summary, first=2, peak=0.0325, peak_index=3, rise=0.003,
                   peak_force=0.0325 / (DT / summary.substep_count))
     result = derive((one(summary, witness),),
                     settings=policy(capture_radius_m=100))
-    strike = result.strikes[0]
-    assert strike.time_s == pytest.approx(0.005)
-    assert strike.contact.impulse_ns == pytest.approx(0.003)
-    assert strike.contact.duration_s == pytest.approx(0.005)
-    assert strike.position_m == pytest.approx((1.0, 2.0, 3.0))
-    assert strike.energy_j == pytest.approx(0.003 ** 2 / (2 * 0.1))
+    assert not result.strikes
 
 
 def test_impact_records_require_peak_measurements():
@@ -198,13 +190,17 @@ def test_candidate_peak_cannot_drop_missing_contributor_measurements():
     summary = measured(0b1)
     witness = run(summary)
     missing = ImpactContribution(
-        (summary.shape0, summary.shape1), witness.first_positive_substep,
-        "A.face.p", "B.face.p",
-        witness.first_positive_normal_impulse_ns,
-        witness.first_positive_closing_speed_m_s, witness.midpoint_world_m,
-        witness.normal_a_to_b, witness.normal_a_to_b, None,
-        witness.peak_substep_index, witness.rise_normal_impulse_ns, 0.001,
-        witness.peak_normal_force_n)
+        shape_pair=(summary.shape0, summary.shape1),
+        port_a="A.face.p", port_b="B.face.p",
+        first_substep=witness.first_positive_substep,
+        impulse_ns=witness.first_positive_normal_impulse_ns,
+        closing_speed_m_s=witness.first_positive_closing_speed_m_s,
+        midpoint_world_m=witness.midpoint_world_m,
+        normal_world=witness.normal_a_to_b, normal=witness.normal_a_to_b,
+        peak_impulse_ns=None,
+        peak_substep_index=witness.peak_substep_index,
+        rise_impulse_ns=witness.rise_normal_impulse_ns, rise_duration_s=0.001,
+        peak_force_n=witness.peak_normal_force_n)
     occupancy = Occupancy(1, 1, 0.001, 0, 0, 0.001, 0.0, 0.0)
     present = replace(
         missing, peak_impulse_ns=witness.peak_substep_normal_impulse_ns,
@@ -251,12 +247,13 @@ def test_macro_gap_splits_runs_and_resets_impact_latch():
         [0.0, 4 * 0.01 / 7])
 
 
-def test_later_onset_in_same_macro_cannot_replace_earliest_representative():
+def test_unconfirmed_earliest_onset_does_not_latch_later_motion():
     early = measured(0b1000011111, impulse=0.001, speed=0.0)
     late = measured(0b1111100000, shapes=(1, 4), impulse=0.02, speed=1.0)
     item = capture(0, (early, (run(early),)), (late, (run(late),)))
     result = derive((item,), reg=extra_registry())
-    assert not result.strikes
+    assert [strike.time_s for strike in result.strikes] == pytest.approx(
+        [0.005])
 
 
 def test_later_macro_can_qualify_after_subthreshold_earliest_macro():
@@ -270,13 +267,12 @@ def test_later_macro_can_qualify_after_subthreshold_earliest_macro():
         [0.005])
 
 
-def test_subthreshold_candidate_does_not_lock_later_qualification():
+def test_static_candidate_does_not_lock_later_qualification():
     low = measured(0b1111, impulse=0.001, speed=0.0)
     high = measured(0b1111, impulse=0.02, speed=0.0)
     result = derive((capture(0, (low, (run(low),))),
                      capture(1, (high, (run(high),)))))
-    assert len(result.strikes) == 1
-    assert result.strikes[0].time_s == pytest.approx(DT)
+    assert not result.strikes
 
 
 def test_micro_dropout_and_later_peak_do_not_restrike():

@@ -23,6 +23,9 @@ class ImpactContribution:
     rise_impulse_ns: float
     rise_duration_s: float
     peak_force_n: float
+    normal_a_to_b: tuple[float, float, float] = (0.0, 0.0, 1.0)
+    relative_normal_speed_m_s: float = 0.0
+    normal_cosine: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -44,6 +47,10 @@ class ImpactCandidate:
     rise_duration_s: float
     first_impulse_ns: float
     peak_force_n: float
+    normal_a_to_b: tuple[float, float, float] = (0.0, 0.0, 1.0)
+    normal_cosine: float = 1.0
+    macro_release_s: float | None = None
+    relative_normal_speed_m_s: float = 0.0
 
     @property
     def impulse_ns(self):
@@ -62,6 +69,10 @@ def impact_contribution(run, shapes, normal, port_a, port_b, dt):
         closing_speed_m_s=run.first_positive_closing_speed_m_s,
         midpoint_world_m=tuple(run.midpoint_world_m),
         normal_world=unit(run.normal_a_to_b), normal=normal,
+        normal_a_to_b=unit(run.normal_a_to_b),
+        normal_cosine=_normal_cosine(run),
+        relative_normal_speed_m_s=getattr(
+            run, "first_positive_relative_normal_speed_m_s", 0.0),
         peak_impulse_ns=run.peak_substep_normal_impulse_ns,
         peak_substep_index=run.peak_substep_index,
         rise_impulse_ns=run.rise_normal_impulse_ns,
@@ -73,19 +84,60 @@ def impact_contribution(run, shapes, normal, port_a, port_b, dt):
 def impact_candidates(occupancy, contributions, start_s, separation_s):
     """Union occupancy before grouping positive witnesses into macro-runs."""
     groups = _macro_groups(occupancy, separation_s)
-    return _collect_candidates(occupancy, contributions, start_s, groups,
-                               separation_s)
+    macros = _macro_indices(occupancy, groups)
+    by_substep = {}
+    for item in contributions:
+        by_substep.setdefault(item.first_substep, []).append(item)
+    return _scan_candidates(
+        occupancy, start_s, separation_s, groups, macros, by_substep)
 
 
-def _collect_candidates(occupancy, contributions, start_s, groups,
-                        separation_s):
+def _normal_cosine(run):
+    velocity = getattr(run, "post_peak_relative_velocity_m_s", (0.0, 0.0, 0.0))
+    speed = math.sqrt(sum(value * value for value in velocity))
+    if speed <= 1.0e-12:
+        return 0.0
+    return abs(sum(a * b for a, b in zip(
+        velocity, run.normal_a_to_b))) / speed
+
+
+def _scan_candidates(occupancy, start_s, separation_s, groups, macros,
+                     by_substep):
     candidates = []
-    for previous, group in zip((None, *groups[:-1]), groups):
-        candidate = _macro_candidate(
-            occupancy, contributions, start_s, group, previous, separation_s)
+    for index in range(occupancy.substep_count):
+        candidate = _candidate_at(
+            occupancy, start_s, separation_s, groups, macros, by_substep,
+            index)
         if candidate is not None:
             candidates.append(candidate)
     return tuple(candidates)
+
+
+def _candidate_at(occupancy, start_s, separation_s, groups, macros,
+                  by_substep, index):
+    items = by_substep.get(index)
+    macro = macros[index]
+    if items is None or macro is None:
+        return None
+    previous = None if macro == 0 else groups[macro - 1]
+    return _candidate(
+        occupancy, start_s, index, items,
+        _release_time(start_s, previous, separation_s, occupancy.substep_dt),
+        _macro_release(start_s, groups[macro], separation_s,
+                       occupancy.substep_dt))
+
+
+def _macro_indices(occupancy, groups):
+    result = [None] * (occupancy.substep_count + 1)
+    for macro, group in enumerate(groups):
+        _mark_macro(result, group, macro)
+    return result
+
+
+def _mark_macro(result, group, macro):
+    for first, end in group:
+        for index in range(first, end):
+            result[index] = macro
 
 
 def _macro_groups(occupancy, separation_s):
@@ -102,19 +154,14 @@ def _separated(previous_end, first, dt, separation_s):
     return (first - previous_end) * dt >= separation_s - 1.0e-12
 
 
-def _macro_candidate(occupancy, contributions, start_s, group, previous,
-                     separation_s):
-    release = _release_time(start_s, previous, separation_s,
-                            occupancy.substep_dt)
-    found = _interval_candidates(
-        occupancy, contributions, start_s, group[0][0], group[-1][1], release)
-    return found[0] if found else None
-
-
 def _release_time(start_s, previous, separation_s, dt):
     if previous is None:
         return None
     return start_s + previous[-1][1] * dt + separation_s
+
+
+def _macro_release(start_s, group, separation_s, dt):
+    return start_s + group[-1][1] * dt + separation_s
 
 
 def _occupied_intervals(occupancy):
@@ -147,19 +194,9 @@ def _occupied(occupancy, index):
         occupancy.mask & (1 << index))
 
 
-def _interval_candidates(occupancy, contributions, start_s, first, end,
-                         release):
-    found = [item for item in contributions
-             if first <= item.first_substep < end]
-    grouped = {}
-    for item in found:
-        grouped.setdefault(item.first_substep, []).append(item)
-    return tuple(_candidate(occupancy, start_s, index, items, release)
-                 for index, items in sorted(grouped.items()))
-
-
-def _candidate(occupancy, start_s, index, items, release):
+def _candidate(occupancy, start_s, index, items, release, macro_release):
     _same_geometry(items)
+    _require_measures(items)
     representative = min(items, key=lambda item: (
         -item.rise_impulse_ns, item.shape_pair))
     dt = occupancy.substep_dt
@@ -174,7 +211,22 @@ def _candidate(occupancy, start_s, index, items, release):
         sum(item.rise_impulse_ns for item in items),
         max(item.rise_duration_s for item in items),
         sum(item.impulse_ns for item in items),
-        max(item.peak_force_n for item in items))
+        max(item.peak_force_n for item in items),
+        representative.normal_a_to_b,
+        min(item.normal_cosine for item in items), macro_release,
+        min(item.relative_normal_speed_m_s for item in items))
+
+
+def _require_measures(items):
+    for item in items:
+        _missing_measure(item)
+
+
+def _missing_measure(item):
+    for name in ("peak_impulse_ns", "rise_impulse_ns",
+                 "rise_duration_s", "peak_force_n"):
+        if getattr(item, name) is None:
+            raise TypeError(f"missing impact measure: {name}")
 
 
 def _same_geometry(items):
@@ -188,40 +240,27 @@ def _same_geometry(items):
 
 
 def qualifies(candidate, row, policy):
+    """Require measured contact strength, never force/rise as motion proof."""
+    return _contact_strength(candidate, row)
+
+
+def _contact_strength(candidate, row):
     if row.static_a and row.static_b:
         return False
-    measures = (candidate.first_impulse_ns, candidate.rise_impulse_ns,
-                candidate.peak_force_n)
-    if not all(math.isfinite(value) and value > 0.0 for value in measures):
+    return _directed_strength(candidate)
+
+
+def _directed_strength(candidate):
+    if candidate.first_impulse_ns < 1.0e-5:
         return False
-    return _threshold_qualifies(candidate, policy)
+    if candidate.relative_normal_speed_m_s <= 0.0:
+        return False
+    return candidate.normal_cosine >= 0.5
 
 
 def censored_peak_force(candidate, policy, entry_proven):
-    if candidate.first_substep != 0:
-        return False
-    if entry_proven:
-        return False
-    if (candidate.closing_speed_m_s >= policy.impact_closing_speed_m_s
-            or candidate.rise_impulse_ns
-            >= policy.impact_normal_impulse_ns):
-        return False
-    return candidate.peak_force_n >= policy.impact_peak_force_n
-
-
-def _existing_qualifies(candidate, policy):
-    if candidate.closing_speed_m_s >= policy.impact_closing_speed_m_s:
-        return True
-    return candidate.peak_force_n >= policy.impact_peak_force_n
-
-
-def _rise_qualifies(candidate, policy):
-    return candidate.rise_impulse_ns >= policy.impact_normal_impulse_ns
-
-
-def _threshold_qualifies(candidate, policy):
-    return (_existing_qualifies(candidate, policy)
-            or _rise_qualifies(candidate, policy))
+    """Legacy diagnostic hook; v5 never promotes force without motion."""
+    return False
 
 
 def strike_event(candidate, row):

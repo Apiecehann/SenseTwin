@@ -8,16 +8,24 @@ import pytest
 
 from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
 from sensetwin.sensors.audio.automatic_contact_apply import (
-    _event_times, apply_automatic_contacts,
+    _authored_holds, _authored_supports,
+)
+from sensetwin.sensors.audio.automatic_contact_apply_window import (
+    _event_times, apply_automatic_contact_window,
 )
 from sensetwin.sensors.audio.automatic_contact_io import (
-    load_automatic_contacts, save_automatic_contacts,
+    save_automatic_contacts,
+)
+from tests.sensors.audio.automatic_contact_reader_fixtures import (
+    load_automatic_contacts, save_automatic_contacts_v4,
 )
 from sensetwin.sensors.audio.automatic_contact_model import (
     AutomaticMemberPose,
 )
 from sensetwin.sensors.audio.automatic_contact_poses import event_frames
-from sensetwin.sensors.audio.pbr_engine.core.acoustic_frame import AcousticFrame
+from sensetwin.sensors.audio.pbr_engine.core.acoustic_frame import (
+    AcousticFrame,
+)
 from sensetwin.sensors.audio.pbr_engine.core.contact_force import (
     MeasuredContactPreload,
 )
@@ -82,7 +90,10 @@ def observation(objects, events=None):
 def artifact(tmp_path, captures, settings=None):
     settings = settings or cfg()
     path = tmp_path / "automatic.sensetwin"
-    save_automatic_contacts(settings, captures, path)
+    save = save_automatic_contacts if all(
+        getattr(item, "member_motion", None) is not None
+        for item in captures) else save_automatic_contacts_v4
+    save(settings, captures, path)
     return load_automatic_contacts(path)
 
 
@@ -93,7 +104,7 @@ def static_captures():
 def test_static_contact_application_preserves_base_objects(tmp_path):
     objects = (member("A"), member("B"))
     obs = observation(objects)
-    result, diagnostics = apply_automatic_contacts(
+    result, diagnostics = apply_automatic_contact_window(
         obs, artifact(tmp_path, static_captures()))
     assert result.group_objects is obs.group_objects
     assert result.group_auto_measured
@@ -113,7 +124,7 @@ def test_moving_event_poses_become_rotation_matrices(tmp_path):
     captures[-1] = batch(2, (contact(),), event_poses=(
         pose(10, (0.1, 0.2, 0.3), (0.5, 0.5, 0.5, 0.5)),
         pose(11, (0.2, 0.1, 0.0), (0, 0, 0, 1))))
-    result, _ = apply_automatic_contacts(
+    result, _ = apply_automatic_contact_window(
         observation((member("A"), member("B"))),
         artifact(tmp_path, captures))
     frame = result.group_object_frames[0]
@@ -149,9 +160,9 @@ def _authored(result, **changes):
 
 def test_exact_authored_duplicate_wins_with_diagnostic(tmp_path):
     objects = (member("A"), member("B"))
-    first, _ = apply_automatic_contacts(
+    first, _ = apply_automatic_contact_window(
         observation(objects), artifact(tmp_path, static_captures()))
-    result, diagnostics = apply_automatic_contacts(
+    result, diagnostics = apply_automatic_contact_window(
         replace(observation(objects), group_holds=(_authored(first),)),
         artifact(tmp_path, static_captures()))
     assert len(result.group_holds) == 1
@@ -161,11 +172,11 @@ def test_exact_authored_duplicate_wins_with_diagnostic(tmp_path):
 
 def test_conflicting_authored_normal_is_an_error(tmp_path):
     objects = (member("A"), member("B"))
-    first, _ = apply_automatic_contacts(
+    first, _ = apply_automatic_contact_window(
         observation(objects), artifact(tmp_path, static_captures()))
     conflict = _authored(first, normal=(0, 0, -1))
     with pytest.raises(ValueError, match="conflict"):
-        apply_automatic_contacts(
+        apply_automatic_contact_window(
             replace(observation(objects), group_holds=(conflict,)),
             artifact(tmp_path, static_captures()))
 
@@ -177,33 +188,78 @@ def test_contact_source_must_be_nonempty_string():
 
 def test_telemetry_holds_are_replaced(tmp_path):
     objects = (member("A"), member("B"))
-    result, diagnostics = apply_automatic_contacts(
+    result, diagnostics = apply_automatic_contact_window(
         observation(objects), artifact(tmp_path, static_captures()))
     telemetry = _authored(result, source="telemetry")
-    applied, diagnostics = apply_automatic_contacts(
+    applied, diagnostics = apply_automatic_contact_window(
         replace(observation(objects), group_holds=(telemetry,)),
         artifact(tmp_path, static_captures()))
     assert all(hold.source == "automatic" for hold in applied.group_holds)
     assert diagnostics["telemetry_replaced"] == 1
 
 
+def test_hold_matching_visits_only_overlapping_candidates(monkeypatch):
+    from sensetwin.sensors.audio import automatic_contact_apply as apply
+
+    automatic = tuple(ContactRecord.sustained(
+        index * 2.0, 1.0, 10.0, port_a="A.p", port_b="B.p",
+        normal=(0, 0, -1), source="automatic") for index in range(1000))
+    authored = tuple(ContactRecord.sustained(
+        index * 2.0, 1.0, 10.0, port_a="A.p", port_b="B.p",
+        normal=(0, 0, -1)) for index in range(1000))
+    calls = []
+    original = apply._duplicate
+
+    def counted(first, second):
+        calls.append((first.time_s, second.time_s))
+        return original(first, second)
+
+    monkeypatch.setattr(apply, "_duplicate", counted)
+    diagnostics = {"authored_duplicates": [], "telemetry_replaced": 0}
+    result = _authored_holds(authored, automatic, diagnostics)
+    assert len(result) == 1000
+    assert len(calls) == 1000
+
+
+def test_support_conflicts_use_a_port_index(monkeypatch):
+    from sensetwin.sensors.audio import automatic_contact_apply as apply
+
+    existing = tuple(SimpleNamespace(port=f"A.p{index}")
+                     for index in range(1000))
+    automatic = tuple(SimpleNamespace(port=f"B.p{index}")
+                      for index in range(1000))
+    calls = []
+    original = apply._check_support_conflict
+
+    def indexed(ports, support):
+        assert isinstance(ports, set)
+        calls.append(support.port)
+        original(ports, support)
+
+    monkeypatch.setattr(apply, "_check_support_conflict", indexed)
+    diagnostics = {"support_duplicates": []}
+    result = _authored_supports((), existing, automatic, diagnostics)
+    assert len(result) == 2000
+    assert len(calls) == 1000
+
+
 def test_external_support_and_authored_junction_duplicate(tmp_path):
     objects = (member("A"),)
     captures = tuple(batch(index, (support(),)) for index in range(3))
     obs = observation(objects)
-    result, diagnostics = apply_automatic_contacts(
+    result, diagnostics = apply_automatic_contact_window(
         obs, artifact(tmp_path, captures, cfg(external=True)))
     assert len(result.group_supports) == 1
     assert isinstance(result.group_supports[0], ExternalSupportRecord)
     assert len(result.group_support_preloads) == 1
     with pytest.raises(ValueError, match="support conflict"):
-        apply_automatic_contacts(
+        apply_automatic_contact_window(
             replace(obs, group_supports=result.group_supports),
             artifact(tmp_path, captures, cfg(external=True)))
     junction = JunctionSpec("ground", "ground", ("face.p",))
     spec = replace(objects[0].spec, junctions=(junction,))
     hardcoded = replace(objects[0], spec=spec)
-    result, diagnostics = apply_automatic_contacts(
+    result, diagnostics = apply_automatic_contact_window(
         observation((hardcoded,)),
         artifact(tmp_path, captures, cfg(external=True)))
     assert result.group_supports == ()
@@ -239,7 +295,7 @@ def test_application_selects_one_world_from_mixed_captures(tmp_path):
     assert not hasattr(saved.batches[0], "world")
     objects = (member("A"), member("B"))
     for world in (0, 1):
-        result, _ = apply_automatic_contacts(
+        result, _ = apply_automatic_contact_window(
             observation(objects), saved, world=world)
         assert result.group_auto_measured
         assert len(result.group_holds) == 1
@@ -258,7 +314,7 @@ def test_world_without_acoustic_evidence_is_a_true_noop(tmp_path):
     original = replace(
         observation(objects), group_holds=(telemetry,),
         group_preloads=(preload,))
-    result, diagnostics = apply_automatic_contacts(
+    result, diagnostics = apply_automatic_contact_window(
         original, artifact(tmp_path, static_captures()), world=9)
     assert result is original
     assert not result.group_auto_measured
@@ -276,7 +332,7 @@ def test_rejected_event_is_not_silently_rendered(tmp_path):
     captures[2] = batch(3, (contact(),))
     objects = (member("A"), member("B"))
     with pytest.raises(ValueError, match="rejected event"):
-        apply_automatic_contacts(
+        apply_automatic_contact_window(
             observation(objects, [event(2 * DT), event(3 * DT)]),
             artifact(tmp_path, captures))
 
@@ -291,7 +347,7 @@ def test_acoustic_frame_round_trips_through_artifact(tmp_path, world_frame):
     settings = cfg()
     settings.world_frame = world_frame
     saved = artifact(tmp_path, static_captures(), settings)
-    result, _ = apply_automatic_contacts(
+    result, _ = apply_automatic_contact_window(
         observation((member("A"), member("B"))), saved)
     policy_frame = saved.manifest["policy"].group_frame
     if policy_frame is None:
@@ -310,13 +366,13 @@ def test_friction_start_does_not_enter_preload_event_times():
     source = SimpleNamespace(start_s=3 * DT)
     acoustics = SimpleNamespace(strikes=(event(2 * DT),))
     changes = {"friction_sources": (source,)}
-    assert _event_times((event(DT),), acoustics, changes) == [DT, 2 * DT]
+    assert _event_times((event(DT),), acoustics) == [DT, 2 * DT]
     interior = SimpleNamespace(strikes=(event(2 * DT + 0.005),))
-    assert _event_times((), interior, {}) == [2 * DT + 0.005]
+    assert _event_times((), interior) == [2 * DT + 0.005]
     assert changes["friction_sources"] == (source,)
 
 
-def test_v4_impact_run_round_trip_replaces_measured_event(tmp_path):
+def test_v4_pose_fd_impact_does_not_replace_measured_event(tmp_path):
     from tests.sensors.audio.test_automatic_contact_v4_impacts import (
         capture, measured, run,
     )
@@ -327,11 +383,13 @@ def test_v4_impact_run_round_trip_replaces_measured_event(tmp_path):
                   peak_force=13.0)
     captures = (capture(0, (summary, (witness,))),)
     original = observation((member("A"), member("B")), [event(0.005)])
-    result, diagnostics = apply_automatic_contacts(
-        original, artifact(tmp_path, captures))
+    path = tmp_path / "legacy.sensetwin"
+    save_automatic_contacts_v4(cfg(), captures, path)
+    result, diagnostics = apply_automatic_contact_window(
+        original, load_automatic_contacts(path))
     assert len(result.events) == 1
     assert result.events[0].time_s == pytest.approx(0.005)
-    assert result.events[0].contact.impulse_ns == pytest.approx(0.002)
-    assert result.events[0].contact.source == "automatic"
-    assert diagnostics["replaced_events"] == [event(0.005)]
+    assert result.events[0].contact.source == "authored"
+    assert result.events[0].contact.impulse_ns is None
+    assert diagnostics["replaced_events"] == []
     assert len(result.friction_sources) == 1

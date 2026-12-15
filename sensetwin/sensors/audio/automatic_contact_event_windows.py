@@ -57,10 +57,19 @@ def _event(evidence, active, gaps, event, sampled, policy, windows, rejected,
         return
     if not active:
         return
-    positions = _load_positions(event_port_positions(
-        captures, registry, ports, policy, sampled, port_context), active)
-    _try_window(evidence, active, event, sampled, policy, positions, windows,
-                rejected)
+    _event_window(evidence, active, event, sampled, policy, windows, rejected,
+                  captures, registry, ports, port_context)
+
+
+def _event_window(evidence, active, event, sampled, policy, windows, rejected,
+                  captures, registry, ports, port_context):
+    try:
+        positions = _load_positions(event_port_positions(
+            captures, registry, ports, policy, sampled, port_context), active)
+        _try_window(evidence, active, event, sampled, policy, positions,
+                    windows, rejected)
+    except IncompletePreloadError:
+        rejected.append(event)
 def _try_window(evidence, active, event, sampled, policy, positions, windows,
                 rejected):
     try:
@@ -71,7 +80,10 @@ def _try_window(evidence, active, event, sampled, policy, positions, windows,
 def _load_positions(positions, active):
     result = {}
     for key in active:
-        result[key] = positions[_load_port(key)]
+        port = _load_port(key)
+        if port not in positions:
+            raise IncompletePreloadError("active port has no event position")
+        result[key] = positions[port]
         result[_load_key(key)] = result[key]
     return result
 def _load_port(key):

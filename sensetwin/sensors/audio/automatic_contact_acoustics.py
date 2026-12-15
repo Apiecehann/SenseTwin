@@ -2,17 +2,15 @@
 from __future__ import annotations
 from dataclasses import dataclass, field, replace
 
+from .automatic_contact_acoustics_friction import (
+    AutomaticContactSustainedPair, _Track, absent_tracks, advance_pair,
+    boundaries, candidate_track,
+)
 from .automatic_contact_acoustics_mapping import (
     map_summary_batch, material_hints, merge_automatic_contact_events,
 )
-from .automatic_contact_friction_sources import (
-    capture_rows, continuous_friction_sources, occupied_runs, prefix_rows,
-    release_time, segment_change, slip_row, split_friction_rows, tail_row,
-    trailing_rows, zero_rows,
-)
-from .automatic_contact_impact_evidence import (
-    censored_peak_force, qualifies, strike_event,
-)
+from .automatic_contact_friction_sources import continuous_friction_sources
+from .automatic_contact_impact_stream import MotionImpactDetector
 from .automatic_contact_world import world_batch
 
 Vector = tuple[float, ...]
@@ -30,12 +28,6 @@ class AutomaticContactFrictionSource:
 
 
 @dataclass(frozen=True)
-class AutomaticContactSustainedPair:
-    source_id: str; port_a: str; port_b: str; start_s: float
-    end_s: float
-
-
-@dataclass(frozen=True)
 class AutomaticContactAcoustics:
     strikes: tuple[DiscreteStrikeEvent, ...] = ()
     friction_sources: tuple[AutomaticContactFrictionSource, ...] = ()
@@ -43,55 +35,192 @@ class AutomaticContactAcoustics:
     diagnostics: dict = field(default_factory=dict)
 
 
-@dataclass
-class _Track:
-    source_id: str; state: str = "separated"; segment: int = 0
-    absent_s: float = 0.0; low_s: float = 0.0
-    last_occupied_s: float | None = None; last_row: object | None = None
-    frozen_row: object | None = None; start_s: float | None = None
-    release_s: float | None = None; impact_emitted: bool = False
-
 def derive_independent_automatic_contact_acoustics(
         objects, batches, registry, policy, world: int = 0,
-        port_context=None):
+        port_context=None, impact_sink=None, motion_initialized=False,
+        impact_enabled=True, detector=None, tracks=None,
+        close_sustained=True, return_strikes=False):
     captures = _captures(batches, world)
-    diagnostics = {"unresolved_shapes": [], "ignored_contacts": [],
-                   "unsupported_contacts": [], "generated_strikes": 0,
-                   "friction_rows": 0, "suppressed_events": [],
-                     "replaced_events": [], "ambiguous_events": [],
-                     "censored_impacts": []}
-    tracks, strikes, rows, sustained = {}, [], [], []
+    diagnostics = _diagnostics()
+    legacy_strikes = _legacy_strikes(
+        impact_sink, impact_enabled, return_strikes)
+    tracks, rows, sustained = _shared_tracks(tracks), [], []
+    sink = _ImpactSink(legacy_strikes, impact_sink, tracks)
+    detector = _impact_detector(
+        detector, impact_enabled, objects, registry, policy, sink,
+        port_context, motion_initialized)
     for batch in captures:
-        mapping = map_summary_batch(batch, objects, registry, policy,
-                                    port_context=port_context)
-        _merge_diagnostics(diagnostics, mapping)
-        mapped = _material_rows(mapping.rows, objects)
-        _absent_tracks(tracks, mapped, batch, policy, rows, sustained)
-        for source_id in sorted(mapped):
-            track = tracks.setdefault(source_id, _Track(source_id))
-            row = mapped[source_id]
-            boundaries = _boundaries(track, row, policy)
-            _advance_pair(track, row, batch, policy, strikes,
-                          rows, sustained, boundaries, diagnostics)
-    return _acoustics(captures, tracks, strikes, rows, sustained, diagnostics)
+        _derive_batch(batch, objects, registry, policy, port_context,
+                      detector, tracks, rows, sustained, diagnostics)
+    _impact_diagnostics(detector, diagnostics)
+    return _acoustics(captures, tracks, legacy_strikes or (), rows, sustained,
+                      diagnostics, close_sustained)
+
+
+def _derive_batch(batch, objects, registry, policy, port_context, detector,
+                  tracks, rows, sustained, diagnostics):
+    mapping = map_summary_batch(batch, objects, registry, policy,
+                                port_context=port_context)
+    _merge_diagnostics(diagnostics, mapping)
+    mapped = _material_rows(mapping.rows, objects)
+    _prepare_tracks(tracks, mapped)
+    active = {name: track.state in ("candidate", "sustained")
+              for name, track in tracks.items()}
+    if detector is not None:
+        detector.process(batch)
+    absent_tracks(tracks, mapped, batch, policy, rows, sustained)
+    _sync_impact_tracks(detector, tracks, sustained)
+    _advance_tracks(tracks, mapped, batch, policy, rows, sustained, active)
+
+
+def _prepare_tracks(tracks, mapped):
+    for source_id in mapped:
+        tracks.setdefault(source_id, _Track(source_id))
+        _freeze_candidate(tracks[source_id], mapped[source_id])
+
+
+def _advance_tracks(tracks, mapped, batch, policy, rows, sustained, active):
+    for source_id in sorted(mapped):
+        track = tracks[source_id]
+        row = mapped[source_id]
+        bounds = boundaries(track, row, policy)
+        advance_pair(track, row, batch, policy, rows, sustained, bounds,
+                     active[source_id])
+        candidate_track(track, row)
+
+
+def _diagnostics():
+    return {"unresolved_shapes": [], "ignored_contacts": [],
+            "unsupported_contacts": [], "generated_strikes": 0,
+            "friction_rows": 0, "suppressed_events": [],
+            "replaced_events": [], "ambiguous_events": [],
+            "censored_impacts": []}
+
+
+def _sync_impact_tracks(detector, tracks, sustained):
+    for source_id, track in _impact_tracks(detector, tracks):
+        _sync_track(detector.states[source_id], track, sustained)
+
+
+def _impact_tracks(detector, tracks):
+    if detector is None:
+        return
+    yield from _emitted_tracks(tracks)
+
+
+def _emitted_tracks(tracks):
+    for source_id, track in tracks.items():
+        if track.impact_emitted:
+            yield source_id, track
+
+
+def _sync_track(state, track, sustained):
+    if state.latch is not None:
+        return
+    release = state.release_s or state.last_release_s
+    _remember_impact(track, sustained, release)
+    track.impact_emitted = False
+    track.state = "released" if track.release_s else "separated"
+
+
+def _remember_impact(track, sustained, release):
+    if track.state != "sustained" or track.last_row is None:
+        return
+    from .automatic_contact_acoustics_friction import remember_span
+    track.release_s = release
+    remember_span(track, sustained, release)
+
+
+def _freeze_candidate(track, row):
+    if track.state not in ("separated", "released"):
+        return
+    if row.impact_candidates:
+        track.frozen_row = row
+
+
+def _legacy_strikes(impact_sink, impact_enabled, return_strikes):
+    if impact_sink is None and impact_enabled and return_strikes:
+        return []
+    return None
+
+
+def _shared_tracks(tracks):
+    return {} if tracks is None else tracks
+
+
+def _impact_detector(detector, enabled, objects, registry, policy, sink,
+                     port_context, motion_initialized):
+    if detector is not None or not enabled:
+        return detector
+    return MotionImpactDetector(
+        objects, registry, policy, sink, port_context=port_context,
+        motion_initialized=motion_initialized)
+
+
+def _impact_diagnostics(detector, diagnostics):
+    if detector is None:
+        return
+    diagnostics.update(vars(detector.diagnostics))
+    diagnostics["generated_strikes"] = detector.diagnostics.impacts
+
+
+class _ImpactSink:
+    """Adapt confirmed stream records to legacy friction track state."""
+
+    def __init__(self, legacy, external, tracks):
+        self.legacy = legacy
+        self.external = external
+        self.tracks = tracks
+
+    def append(self, record):
+        payload = record.payload
+        if payload["kind"] == "impact":
+            self._impact(payload, record)
+        self._legacy(payload)
+        self._external(record)
+
+    def _legacy(self, payload):
+        if self.legacy is not None and payload["kind"] == "impact":
+            self.legacy.append(payload["event"])
+
+    def _external(self, record):
+        if self.external is None:
+            return
+        write = getattr(self.external, "write_event", self.external.append)
+        write(record)
+
+    def _impact(self, payload, record):
+        track = self.tracks[payload["source_id"]]
+        if track.state == "released":
+            track.segment += 1
+        track.state = "sustained"
+        track.impact_emitted = True
+        track.start_s = record.time_s
+        track.release_s = None
+
 
 def _captures(batches, world):
-    captures = tuple(sorted((world_batch(batch, world) for batch in batches),
-                            key=lambda batch: batch.time_s))
+    captures = tuple(world_batch(batch, world) for batch in batches)
     present = any(item.pair_summaries or item.pair_impact_runs
                   for item in captures)
     return captures if present else ()
+
+
 def _merge_diagnostics(diagnostics, mapping):
     for name in ("unresolved_shapes", "ignored_contacts",
                  "unsupported_contacts"):
         diagnostics[name] = sorted(set(
             diagnostics[name] + list(getattr(mapping, name))))
+
+
 def _material_rows(rows, objects):
     grouped = {}
     for row in rows:
         grouped.setdefault(row.source_id, []).append(row)
     return {source_id: _member_row(group, objects)
             for source_id, group in grouped.items()}
+
+
 def _member_row(rows, objects):
     row = min(rows, key=lambda item: (
         item.first_contact_s, item.start_s, item.key))
@@ -101,14 +230,13 @@ def _member_row(rows, objects):
         key=lambda item: (item.first_contact_s, item.port_a, item.port_b)))
     return replace(row, material_a=a, material_b=b,
                    impact_candidates=candidates)
-def _acoustics(captures, tracks, strikes, rows, sustained, diagnostics):
+
+
+def _acoustics(captures, tracks, strikes, rows, sustained, diagnostics,
+               close_sustained):
     end = max((item.time_s for item in captures), default=0.0)
-    for track in tracks.values():
-        if track.state == "sustained" and track.start_s is not None:
-            sustained.append(AutomaticContactSustainedPair(
-                track.source_id, track.last_row.port_a, track.last_row.port_b,
-                track.start_s, max(end, track.start_s + 1.0e-12)))
-    diagnostics["generated_strikes"] = len(strikes)
+    for track in _active_tracks(tracks, close_sustained):
+        _append_sustained(track, sustained, end)
     diagnostics["friction_rows"] = len(rows)
     return AutomaticContactAcoustics(
         tuple(sorted(strikes, key=lambda event: (
@@ -116,157 +244,16 @@ def _acoustics(captures, tracks, strikes, rows, sustained, diagnostics):
             event.contact.port_b))), tuple(rows),
         tuple(sorted(sustained, key=lambda span: (
             span.start_s, span.end_s, span.port_a, span.port_b))), diagnostics)
-def _advance_pair(track, row, batch, policy, strikes, rows, spans, bounds,
-                  diagnostics):
-    active = track.state in ("candidate", "sustained")
-    started = not active
-    strikes.extend(_present(track, row, policy, spans, diagnostics))
-    current = _friction_rows(track, row, batch, policy, active)
-    rows.extend(split_friction_rows(current, track, bounds, active))
-    if track.state == "released" and (active or started):
-        _remember_span(track, spans, track.release_s)
 
-def _boundaries(track, row, policy):
-    times = []
-    if _entry_boundary(track, row, policy):
-        times.append(row.first_contact_s)
-    if segment_change(track, row, policy):
-        times.append(row.start_s)
-        track.frozen_row = row
-    _append_release(times, row, policy)
-    return tuple(sorted(set(times)))
-def _append_release(times, row, policy):
-    release = _internal_release(row, policy)
-    if release is not None:
-        times.append(release)
-def _entry_boundary(track, row, policy):
-    if track.state in ("separated", "released"):
-        return True
-    return _promotes(track, row, policy)
 
-def _promotes(track, row, policy):
-    if track.state != "candidate" or track.impact_emitted:
-        return False
-    return bool(row.impact_candidates) and qualifies(
-        row.impact_candidates[0], row, policy)
-def _internal_release(row, policy):
-    runs = occupied_runs(row)
-    for (_, end), (start, _) in zip(runs, runs[1:]):
-        if start - end >= policy.macro_separation_s - 1.0e-12:
-            return end + policy.macro_separation_s
-    return None
+def _active_tracks(tracks, close_sustained):
+    if not close_sustained:
+        return ()
+    return (track for track in tracks.values()
+            if track.state == "sustained" and track.start_s is not None)
 
-def _absent_tracks(tracks, mapped, batch, policy, rows, sustained):
-    for source_id in sorted(set(tracks) - set(mapped)):
-        _absent_track(tracks[source_id], batch, policy, rows, sustained)
 
-def _absent_track(track, batch, policy, rows, sustained):
-    if track.state not in ("candidate", "sustained"):
-        return
-    release = release_time(track, batch, policy)
-    end = release or batch.time_s
-    rows.extend(zero_rows(track, batch.time_s - batch.duration_s, end))
-    if release is not None:
-        _release_track(track, release, sustained)
-
-def _release_track(track, release, sustained):
-    track.release_s = release
-    track.impact_emitted = False
-    if track.state == "sustained":
-        _remember_span(track, sustained, release)
-        track.state = "released"
-    else:
-        track.state = "separated"
-
-def _present(track, row, policy, spans, diagnostics):
-    events = []
-    track.last_row = row
-    entry_proven = track.state == "candidate"
-    for candidate in row.impact_candidates:
-        _candidate_release(track, candidate, spans)
-        _start_candidate(track, candidate, row)
-        event = _candidate_event(
-            track, candidate, row, policy, diagnostics, entry_proven)
-        if event is not None:
-            events.append(event)
-    return events
-
-def _candidate_event(track, candidate, row, policy, diagnostics,
-                     entry_proven):
-    if _skip_candidate(track, candidate, row, policy):
-        return None
-    if censored_peak_force(candidate, policy, entry_proven):
-        diagnostics["censored_impacts"].append(
-            (row.source_id, candidate.first_contact_s))
-        return None
-    return _emit(track, candidate, row)
-
-def _start_candidate(track, candidate, row):
-    if track.state not in ("separated", "released"):
-        return
-    track.segment += 1
-    track.start_s = candidate.first_contact_s
-    track.frozen_row = row
-    track.state = "candidate"
-
-def _skip_candidate(track, candidate, row, policy):
-    return track.impact_emitted or not qualifies(candidate, row, policy)
-
-def _emit(track, candidate, row):
-    track.impact_emitted = True
-    track.state = "sustained"
-    return strike_event(candidate, row)
-
-def _candidate_release(track, candidate, spans):
-    if candidate.release_after_s is None:
-        return
-    if track.state == "sustained":
-        _remember_span(track, spans, candidate.release_after_s)
-    track.release_s = candidate.release_after_s
-    track.state = "released"
-    track.impact_emitted = False
-
-def _friction_rows(track, row, batch, policy, active):
-    released = track.state == "released"
-    track.last_row = row
-    track.last_occupied_s = row.first_contact_s + row.occupied_duration_s
-    track.absent_s = 0.0
-    release = _internal_release(row, policy) or _low_force_release(
-        track, row, policy)
-    rows = capture_rows(track, row, release)
-    occupied = [item.end_s for item in rows if item.occupied]
-    if occupied:
-        track.last_occupied_s = max(occupied)
-    rows = prefix_rows(rows, track, row, active)
-    rows.extend(trailing_rows(track, row, batch, policy, release))
-    epsilon = policy.friction_slip_epsilon_m_s
-    if track.state == "released" and not released:
-        track.impact_emitted = False
-    return tuple(slip_row(item, epsilon) for item in rows)
-
-def _low_force_release(track, row, policy):
-    if track.state != "sustained":
-        return None
-    if not _low_force(row, policy):
-        track.low_s = 0.0
-        return None
-    previous = track.low_s
-    track.low_s += row.occupied_duration_s
-    return _low_release_time(track, row, policy, previous)
-
-def _low_release_time(track, row, policy, previous):
-    if track.low_s < policy.release_duration_s - 1.0e-12:
-        return None
-    elapsed = max(0.0, policy.release_duration_s - previous)
-    return min(row.end_s, row.start_s + elapsed)
-
-def _low_force(row, policy):
-    load = row.normal_impulse_ns / max(row.occupied_duration_s, 1.0e-12)
-    return load < policy.release_force_n
-
-def _remember_span(track, sustained, end=None):
-    if track.start_s is None:
-        return
+def _append_sustained(track, sustained, end):
     sustained.append(AutomaticContactSustainedPair(
         track.source_id, track.last_row.port_a, track.last_row.port_b,
-        track.start_s, (end, track.last_occupied_s)[end is None]))
+        track.start_s, max(end, track.start_s + 1.0e-12)))
