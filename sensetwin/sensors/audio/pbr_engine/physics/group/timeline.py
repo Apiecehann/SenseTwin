@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from ...core.contact_force import MeasuredContactPreload
 from ...core.contact_record import ContactRecord
 from ...core.observation import DiscreteStrikeEvent
+from .event_attribution import attribute_events
 from .evidence import event_evidence
 from .external import active_supports
 from .frames import event_objects
@@ -167,12 +168,15 @@ def _interval(members, holds, spans, events, loads, friction,
     event_time = selected[0].time_s
     placed = event_objects(object_frames, members, event_time,
                            auto_measured=auto)
-    event_records = tuple(_record(event) for event in selected)
     active_support = active_supports(supports, start, end)
     measured, external = event_evidence(
         preloads, support_preloads, event_time, holds, spans, active,
         active_support, start, end, auto,
     )
+    if auto:
+        selected, active, measured = attribute_events(
+            selected, active, placed, measured)
+    event_records = tuple(_record(event) for event in selected)
     plan = compile_group_plan(
         placed, active, event_records, loads, friction=friction,
         preloads=measured, supports=active_support,

@@ -100,6 +100,11 @@ def boundary_load(member: GroupObject, load) -> AppliedLoad:
     return AppliedLoad(tuple(load.force_n), port_group_position(port))
 
 
+def support_position(member: GroupObject, ref: str):
+    """One support port's placed position, without binding it to another face."""
+    return _placed(member, _support_port(member, ref))
+
+
 def contact_radius(face_a, face_b) -> float:
     """The pair curvature radius, from the radii two faces state."""
     inverse = _curvature(face_a) + _curvature(face_b)
