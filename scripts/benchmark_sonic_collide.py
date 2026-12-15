@@ -139,8 +139,7 @@ def _measure_in_root(root, artifacts, render, wav_out, repeat, long_report):
                       repeat_pcm_sha256=repeat_hash,
                       cache_metrics=cache_manifest(rendered),
                       telemetry_root=str(apply["telemetry_root"]),
-                      cache_checks={key: value for key, value in cache.items()
-                                    if key.endswith("_ok")})
+                      cache_checks=cache)
         result["bounded"] = bounded_evidence(
             {"peak_rss_bytes": _peak_rss_bytes()}, long_report,
             metrics, cache["bytes"])
@@ -215,7 +214,7 @@ def _execute_worker(args, artifacts, wav_out=None, long_report=None):
     process = context.Process(target=_worker, args=(
         str(artifacts), args.render, str(wav_out),
         getattr(args, "verify_determinism", False),
-        str(long_report), queue))
+        None if long_report is None else str(long_report), queue))
     sampler = _Sampler(process, args.sample_interval)
     return _execute_worker_lifecycle(
         process, queue, sampler, CAP_SECONDS, time.perf_counter)
