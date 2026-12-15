@@ -2,6 +2,7 @@
 import ast
 import json
 import hashlib
+from dataclasses import asdict
 from pathlib import Path
 import tracemalloc
 import wave
@@ -14,6 +15,17 @@ from scripts import benchmark_sonic_collide_render as benchmark_render
 from scripts.benchmark_sonic_collide_metrics import PCMMetrics, measure_wav
 from scripts.benchmark_sonic_collide_render import bounded_evidence
 from scripts.benchmark_sonic_collide_sampling import MAX_SAMPLES, Sampler
+from sensetwin.sensors.audio.automatic_contact_stream_apply import ApplyManifest
+
+
+def _repeat_manifest(telemetry_root):
+    return ApplyManifest(
+        path="apply.jsonl", observation_path="observation.npz",
+        contacts_path="contacts.npz", telemetry_root=str(telemetry_root),
+        input_hash="input", policy_hash="policy", code_hash="code",
+        sample_rate=48., n_samples=480, channel_count=2,
+        window={"core_s": .01, "pre_roll_s": 0., "tail_s": 0.},
+        event_count=1, friction_chunk_count=2, metrics={"event_count": 1})
 
 
 def _benchmark_sources():
@@ -98,10 +110,22 @@ def test_repeat_render_accepts_str_and_path_and_cleans_up(
 
     wav_out = tmp_path / "rendered.wav"
     repeat_path = wav_out.with_name(wav_out.name + ".repeat")
+    repeat_root = tmp_path / "repeat-render"
+    first_telemetry = tmp_path / "telemetry" / "render" / "first.bin"
+    first_telemetry.parent.mkdir(parents=True)
+    first_telemetry.write_bytes(b"first render")
+    manifest = _repeat_manifest(first_telemetry.parent.parent)
+    original = asdict(manifest)
     renderer = object()
     calls = []
 
-    def render(_manifest, output, *, renderer):
+    def render(received, output, *, renderer):
+        calls.append((asdict(received), received))
+        assert received is not manifest
+        assert received.telemetry_root == str(repeat_root)
+        telemetry = repeat_root / "render" / "repeat.bin"
+        telemetry.parent.mkdir(parents=True)
+        telemetry.write_bytes(b"repeat render")
         calls.append(("render", output, renderer))
         repeat_path.write_bytes(b"repeat")
 
@@ -115,13 +139,19 @@ def test_repeat_render_accepts_str_and_path_and_cleans_up(
     monkeypatch.setattr(benchmark_render, "measure_wav", measure)
 
     digest = benchmark_render._repeat_render(
-        tmp_path, object(), {"n_samples": 480, "sample_rate": 48},
+        tmp_path, manifest, {"n_samples": 480, "sample_rate": 48},
         path_type(wav_out))
 
     assert digest == ["left", "right"]
-    assert calls == [("render", str(repeat_path), renderer),
-                     ("measure", repeat_path, 10.)]
+    received = calls[0][1]
+    expected = {**original, "telemetry_root": str(repeat_root)}
+    assert calls == [
+        (expected, received), ("render", str(repeat_path), renderer),
+        ("measure", repeat_path, 10.)]
     assert not repeat_path.exists()
+    assert not repeat_root.exists()
+    assert first_telemetry.read_bytes() == b"first render"
+    assert asdict(manifest) == original
 
 
 def test_repeat_render_cleans_up_partial_output_on_failure(tmp_path,
@@ -130,9 +160,18 @@ def test_repeat_render_cleans_up_partial_output_on_failure(tmp_path,
 
     wav_out = tmp_path / "rendered.wav"
     repeat_path = wav_out.with_name(wav_out.name + ".repeat")
+    repeat_root = tmp_path / "repeat-render"
+    first_telemetry = tmp_path / "telemetry" / "render" / "first.bin"
+    first_telemetry.parent.mkdir(parents=True)
+    first_telemetry.write_bytes(b"first render")
+    manifest = _repeat_manifest(first_telemetry.parent.parent)
+    original = asdict(manifest)
 
-    def render(_manifest, output, *, renderer):
+    def render(received, output, *, renderer):
         repeat_path.write_bytes(b"partial repeat")
+        telemetry = Path(received.telemetry_root) / "render" / "repeat.bin"
+        telemetry.parent.mkdir(parents=True)
+        telemetry.write_bytes(b"partial repeat telemetry")
 
     def measure(_path, _duration):
         raise RuntimeError("measurement failed")
@@ -144,10 +183,13 @@ def test_repeat_render_cleans_up_partial_output_on_failure(tmp_path,
 
     with pytest.raises(RuntimeError, match="measurement failed"):
         benchmark_render._repeat_render(
-            tmp_path, object(), {"n_samples": 480, "sample_rate": 48},
+            tmp_path, manifest, {"n_samples": 480, "sample_rate": 48},
             str(wav_out))
 
     assert not repeat_path.exists()
+    assert not repeat_root.exists()
+    assert first_telemetry.read_bytes() == b"first render"
+    assert asdict(manifest) == original
 
 
 def test_long_run_compares_reference_short_peak_in_correct_direction(tmp_path):

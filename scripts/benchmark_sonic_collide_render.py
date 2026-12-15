@@ -1,7 +1,9 @@
 """Streaming render execution, telemetry audit and artifact provenance."""
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
+from shutil import rmtree
 
 from scripts.benchmark_sonic_collide_artifacts import (
     artifact_bindings, bindings_valid, iter_records, read_json, sha256_file,
@@ -73,13 +75,17 @@ def _repeat_render(root, manifest, mapping, wav_out):
     )
     wav_out = Path(wav_out)
     path = wav_out.with_name(wav_out.name + ".repeat")
+    repeat_root = Path(root) / "repeat-render"
+    repeat_manifest = replace(
+        manifest, telemetry_root=str(repeat_root))
     try:
         run_streaming_render(
-            manifest, str(path), renderer=streaming_renderer(root))
+            repeat_manifest, str(path), renderer=streaming_renderer(root))
         duration = mapping["n_samples"] / mapping["sample_rate"]
         return measure_wav(path, duration)["sha256"]
     finally:
         path.unlink(missing_ok=True)
+        rmtree(repeat_root, ignore_errors=True)
 
 
 def expected_bindings(artifacts, contacts_path):
