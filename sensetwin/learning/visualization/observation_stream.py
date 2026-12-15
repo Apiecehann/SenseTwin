@@ -1,4 +1,4 @@
-"""Bounded audio-field seeking and forward-only event/frame streams."""
+"""Bounded audio-field seeking and independent event/frame stream cursors."""
 from __future__ import annotations
 
 from collections import deque
@@ -8,8 +8,6 @@ import numpy as np
 
 from .artifact_types import restore_object
 from .replay_observation import _TYPES
-
-_KIND_ORDER = {"droplet": 0, "event": 1, "frame": 2, "microphone": 3}
 
 
 class StoredAudioField:
@@ -74,7 +72,7 @@ def _validate_dtype(shape, dtype, n_samples) -> None:
 
 
 class OrderedStreamReader:
-    """Read ordered JSONL records once, retaining only the active overlap."""
+    """Filter seekable JSONL with bounded per-kind cursors and overlap."""
 
     def __init__(self, source, arrays) -> None:
         self.source = source
@@ -82,8 +80,8 @@ class OrderedStreamReader:
         self.buffers = {kind: deque() for kind in ("droplet", "event",
                                                    "frame", "microphone")}
         self.previous = {kind: None for kind in self.buffers}
-        self.kind = ""
-        self.pending = None
+        self.pending = {kind: None for kind in self.buffers}
+        self._positions = dict.fromkeys(self.buffers, 0)
 
     def events(self, first: int, last: int) -> tuple:
         self._next("droplet", first, last)
@@ -103,57 +101,44 @@ class OrderedStreamReader:
         previous = self.previous["microphone"]
         if previous is not None:
             rows = (previous,) + rows
-        pending = self.pending
-        if pending is not None and pending["kind"] == "microphone":
+        pending = self.pending["microphone"]
+        if pending is not None:
             rows += (pending["value"],)
         return tuple(_restore(row, self.arrays) for row in rows)
 
     def _next(self, kind: str, first: int, last: int) -> tuple:
         self._drop_before(kind, first)
+        self.source.seek(self._positions[kind])
         buffered = self.buffers[kind]
-        while self.kind <= kind:
-            if self._accept(kind, last):
+        while True:
+            row = self.pending[kind] or self._read_row(kind)
+            if row is None:
+                break
+            self.pending[kind] = None
+            if self._retain(kind, row, last, buffered):
                 break
         return tuple(row for row in buffered if _sample(row) < last)
+
+    def _retain(self, kind, row, last, buffered):
+        if row["kind"] != kind:
+            return False
+        if _sample(row["value"]) < last:
+            buffered.append(row["value"])
+            return False
+        self.pending[kind] = row
+        return True
 
     def _drop_before(self, kind, first) -> None:
         buffered = self.buffers[kind]
         while buffered and _sample(buffered[0]) < first:
             self.previous[kind] = buffered.popleft()
 
-    def _accept(self, kind, last) -> bool:
-        row = self._read_row()
-        if row is None:
-            self.kind = "z"
-            return True
-        self.kind = row["kind"]
-        if self.kind != kind:
-            return self._defer_kind(kind, row)
-        return self._buffer_or_pend(kind, row, last)
-
-    def _defer_kind(self, kind, row):
-        if _KIND_ORDER[self.kind] < _KIND_ORDER[kind]:
-            self.buffers[self.kind].append(row["value"])
-            self.pending = None
-            return False
-        self.pending = row
-        return True
-
-    def _read_row(self):
-        if self.pending is not None:
-            row, self.pending = self.pending, None
-            return row
+    def _read_row(self, kind):
         line = self.source.readline()
         if not line:
             return None
+        self._positions[kind] = self.source.tell()
         return json.loads(line)
-
-    def _buffer_or_pend(self, kind, row, last) -> bool:
-        if _sample(row["value"]) < last:
-            self.buffers[kind].append(row["value"])
-            return False
-        self.pending = row
-        return True
 
 
 def _restore(row, arrays):

@@ -1,6 +1,7 @@
 """Bounded v4 sample storage preserves bytes without history-sized metadata."""
 from __future__ import annotations
 
+from io import StringIO
 import json
 from pathlib import Path
 import tempfile
@@ -17,6 +18,9 @@ from sensetwin.learning.visualization.observation_writer import (
 )
 from sensetwin.learning.visualization.observation_reader import (
     open_observation_artifact,
+)
+from sensetwin.learning.visualization.observation_stream import (
+    OrderedStreamReader,
 )
 from tests.sensors.audio.test_replay_audio import observation
 
@@ -106,7 +110,51 @@ def test_window_microphone_frames_bracket_listener_domain(tmp_path):
         window.duration_s)
     assert len(track.contexts) == 2
     assert all(context.positions.shape == (window.n_samples, 3)
-               for context in track.contexts)
+                for context in track.contexts)
+
+
+def _stream_reader(kinds, count):
+    rows = ({"kind": kind, "value": {"time_s": index / 10}}
+            for kind in kinds for index in range(count))
+    source = StringIO("".join(json.dumps(row) + "\n" for row in rows))
+    return OrderedStreamReader(source, None)
+
+
+@pytest.mark.parametrize("count", (20, 2000))
+@pytest.mark.parametrize("kinds", (
+    ("frame", "microphone"),
+    ("droplet", "event", "frame", "microphone"),
+))
+def test_grouped_stream_buffers_do_not_grow_with_episode(count, kinds):
+    reader = _stream_reader(kinds, count)
+    frames = reader.frames(0, 4800)
+    microphones = reader.microphone_frames(0, 4800)
+    assert len(frames) == 1
+    assert [row["time_s"] for row in microphones] == [0.0, 0.1]
+    assert len(reader.buffers["frame"]) == 1
+    assert len(reader.buffers["microphone"]) == 1
+
+
+def test_stream_cursors_advance_across_windows():
+    reader = _stream_reader(("frame", "microphone"), 4)
+    assert reader.frames(0, 4800)[0]["time_s"] == 0.0
+    assert reader.microphone_frames(0, 4800)[0]["time_s"] == 0.0
+    assert reader.frames(4800, 9600)[0]["time_s"] == 0.1
+    rows = reader.microphone_frames(4800, 9600)
+    assert [row["time_s"] for row in rows] == [0.0, 0.1, 0.2]
+    assert reader.frames(9600, 14400)[0]["time_s"] == 0.2
+    rows = reader.microphone_frames(9600, 14400)
+    assert [row["time_s"] for row in rows] == [0.1, 0.2, 0.3]
+    assert len(reader.buffers["frame"]) == 1
+    assert len(reader.buffers["microphone"]) == 1
+
+
+def test_microphone_cursor_keeps_previous_and_pending_coverage():
+    reader = _stream_reader(("frame", "microphone"), 4)
+    reader.frames(0, 4800)
+    assert reader.microphone_frames(0, 4800)[0]["time_s"] == 0.0
+    rows = reader.microphone_frames(4800, 9600)
+    assert [row["time_s"] for row in rows] == [0.0, 0.1, 0.2]
 
 
 def test_audio_member_count_and_peak_memory_do_not_grow(tmp_path):
