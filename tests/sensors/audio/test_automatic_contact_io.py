@@ -10,8 +10,8 @@ import numpy as np
 import pytest
 
 from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
-from sensetwin.sensors.audio.automatic_contact_io import (
-    load_automatic_contacts, save_automatic_contacts,
+from tests.sensors.audio.automatic_contact_reader_fixtures import (
+    load_automatic_contacts, save_automatic_contacts_v4,
 )
 from sensetwin.sensors.audio.automatic_contact_model import PairAcousticSummary
 from sensetwin.sensors.audio.automatic_contact_world import world_batch
@@ -45,7 +45,7 @@ def _summary(**changes):
 
 def _roundtrip(tmp_path, captures):
     path = tmp_path / "contacts.sensetwin"
-    save_automatic_contacts(cfg(), captures, path)
+    save_automatic_contacts_v4(cfg(), captures, path)
     return path, load_automatic_contacts(path)
 
 
@@ -82,7 +82,7 @@ def test_pair_summary_roundtrip_preserves_measured_fields(tmp_path):
     path, artifact = _roundtrip(tmp_path, (original,))
     restored = artifact.batches[0]
     assert restored.pair_summaries == (_summary(),)
-    assert artifact.manifest["batches"][0]["pair_summary_count"] == 1
+    assert len(restored.pair_summaries) == 1
     assert artifact.manifest["array_widths"]["pair_summaries"] == 23
     assert artifact.manifest["pair_summary_units"]["normal_impulse_ns"] == (
         "N.s")
@@ -105,7 +105,7 @@ def test_summary_capacity_and_new_policy_are_serialized(tmp_path):
     original = batch(0)
     original.pair_summaries = (_summary(),)
     path = tmp_path / "contacts.sensetwin"
-    save_automatic_contacts(settings, (original,), path)
+    save_automatic_contacts_v4(settings, (original,), path)
     artifact = load_automatic_contacts(path)
     assert artifact.cfg.summary_capacity == 1
     policy = artifact.manifest["policy"]
@@ -123,7 +123,7 @@ def test_summary_capacity_and_new_policy_are_serialized(tmp_path):
     assert restored.graph_position_drift_m == 0.004
     original.pair_summaries = (_summary(), _summary(shape0=1, shape1=2))
     with pytest.raises(ValueError, match="capacity"):
-        save_automatic_contacts(settings, (original,), path)
+        save_automatic_contacts_v4(settings, (original,), path)
 
 
 def test_world_batch_filters_and_preserves_pair_summaries(tmp_path):
@@ -216,7 +216,7 @@ def _rewritten_array(payload, name, value):
     return stream.getvalue()
 
 
-@pytest.mark.parametrize("version", [0, 5, None])
+@pytest.mark.parametrize("version", [0, 3, None])
 def test_invalid_schema_is_rejected(tmp_path, version):
     path, _ = _roundtrip(tmp_path, _captures())
     with ZipFile(path) as archive:

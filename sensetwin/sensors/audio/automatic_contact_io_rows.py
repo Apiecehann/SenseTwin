@@ -6,17 +6,19 @@ from types import SimpleNamespace
 import numpy as np
 
 from .automatic_contact_io_manifest import map_values, samples
-from .automatic_contact_io_schema import ARRAY_KEYS, WIDTHS
+from .automatic_contact_io_schema import WIDTHS, V4_WIDTHS
 from .automatic_contact_model import PairAcousticSummary, PairImpactRun
 
 
-def rows(batches, name):
+def rows(batches, name, widths=None):
+    widths = widths or WIDTHS
     values = []
     for batch in batches:
         base = capture_base(batch, name)
-        values.extend(tuple(base) + row(sample, name, batch)
-                      for sample in samples(batch, name))
-    return np.asarray(values, dtype=np.float64).reshape(-1, WIDTHS[name])
+        values.extend(tuple(base) + _bounded_row(
+            sample, name, batch, widths[name])
+            for sample in samples(batch, name))
+    return np.asarray(values, dtype=np.float64).reshape(-1, widths[name])
 
 
 def capture_base(batch, name):
@@ -27,6 +29,11 @@ def capture_base(batch, name):
         "pair_impact_runs": (),
     }.get(name, ("sample_index",))
     return tuple(getattr(batch, field) for field in fields)
+
+
+def _bounded_row(sample, name, batch, width):
+    values = row(sample, name, batch)
+    return values[:width] if len(values) > width else values
 
 
 def row(sample, name, batch):
@@ -55,45 +62,6 @@ def pose_world(sample, batch):
     if world is None:
         raise ValueError("pose has no world or body-world mapping")
     return world
-
-
-def batches_from_manifest(manifest, arrays):
-    cursors = dict.fromkeys(arrays, 0)
-    batches = []
-    for item in manifest["batches"]:
-        selected = {
-            name: take(name, arrays[name], cursors, item["sample_index"],
-                       item["capture_sequence"]) for name in arrays}
-        batches.append(batch_from_rows(item, selected))
-    if any(cursors[name] != len(arrays[name]) for name in arrays):
-        raise ValueError("artifact contains unclaimed numeric rows")
-    return tuple(batches)
-
-
-def take(name, array, cursors, sample, sequence):
-    start, stop = cursors[name], cursors[name]
-    while stop < len(array) and array[stop, 0] == sample:
-        if name in ARRAY_KEYS["sequence"] and array[stop, 1] != sequence:
-            raise ValueError("artifact row capture sequence disagrees")
-        stop += 1
-    cursors[name] = stop
-    return array[start:stop]
-
-
-def batch_from_rows(item, rows):
-    from .automatic_contact_io import AutomaticContactBatch
-
-    maps = {name: {int(key): value for key, value in item[name].items()}
-            for name in ("shape_labels", "body_labels", "shape_body",
-                         "shape_world", "body_world")}
-    return AutomaticContactBatch(
-        item["sample_index"], item["capture_sequence"], item["time_s"],
-        item["duration_s"], tuple(contact(row) for row in rows["contacts"]),
-        tuple(pose(row) for row in rows["contact_poses"]),
-        tuple(pose(row) for row in rows["event_poses"]), **maps,
-        dropped_samples=item["dropped_samples"],
-        pair_summaries=summaries(item, rows["pair_summaries"]),
-        pair_impact_runs=impacts(rows["pair_impact_runs"]))
 
 
 def contact(row):
@@ -143,12 +111,24 @@ def summary_row(sample):
             *sample.first_normal_a_to_b)
 
 
-def impacts(rows):
+def impacts(rows, legacy=False):
     names = PairImpactRun.__dataclass_fields__
-    return tuple(PairImpactRun(**dict(zip(names, (
+    values = tuple(_impact_values(row, legacy) for row in rows)
+    return tuple(PairImpactRun(**dict(zip(names, row))) for row in values)
+
+
+def _impact_values(row, legacy):
+    if not legacy:
+        return (
         *map(int, row[:5]), float(row[5]), float(row[6]),
         point(row[7:10]), point(row[10:13]), float(row[13]),
-        int(row[14]), float(row[15]), float(row[16]))))) for row in rows)
+        int(row[14]), float(row[15]), float(row[16]), float(row[17]),
+        point(row[18:21]), point(row[21:24]), float(row[24]))
+    return (
+        *map(int, row[:5]), float(row[5]), float(row[6]),
+        point(row[7:10]), point(row[10:13]), float(row[13]),
+        int(row[14]), float(row[15]), float(row[16]), 0.0,
+        (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), 0.0)
 
 
 def impact_row(sample):
@@ -158,7 +138,13 @@ def impact_row(sample):
             sample.first_positive_closing_speed_m_s,
             *sample.midpoint_world_m, *sample.normal_a_to_b,
             sample.peak_substep_normal_impulse_ns, sample.peak_substep_index,
-            sample.rise_normal_impulse_ns, sample.peak_normal_force_n)
+            sample.rise_normal_impulse_ns, sample.peak_normal_force_n,
+            getattr(sample, "first_positive_relative_normal_speed_m_s", 0.0),
+            *getattr(sample, "post_peak_relative_velocity_m_s",
+                     (0.0, 0.0, 0.0)),
+            *getattr(sample, "post_peak_relative_angular_velocity_rad_s",
+                     (0.0, 0.0, 0.0)),
+            getattr(sample, "substep_time_s", 0.0))
 
 
 def point(values):

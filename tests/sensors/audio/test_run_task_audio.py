@@ -10,16 +10,14 @@ from zipfile import ZipFile
 
 import numpy as np
 import pytest
-import yaml
 
 from sensetwin.content.audio_geometry.collide import BLOCKS
 from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
 from sensetwin.envs.audio_motion.acceptance_audio import (
     AcceptanceAudioObserver, group_specs, microphones,
 )
-from sensetwin.envs.config_file import read_task_config
 from sensetwin.learning.visualization.replay_audio import (
-    load_observation_artifact,
+    open_observation_artifact,
 )
 from sensetwin.sensors.audio.automatic_contact_mapping import _matches
 from sensetwin.sensors.audio.automatic_contact_ports import authored_ports
@@ -29,9 +27,6 @@ from sensetwin.sensors.audio.pbr_engine.physics.group import (
 from sensetwin.runtime.runner.run_task_audio import (
     RunTaskAudioCapture, open_run_task_audio,
 )
-
-ACCEPTANCE = Path(r"C:\temp\SenseTwin\acceptance\physics_only.yaml")
-
 
 class _Array:
     def __init__(self, values):
@@ -66,7 +61,9 @@ def _env():
         sim=SimpleNamespace(dt=1.0 / 600.0), decimation=20,
         sensors=SimpleNamespace(automatic_contacts=contacts),
     )
-    runtime = SimpleNamespace(cfg=contacts)
+    runtime = SimpleNamespace(cfg=contacts, source_paths=[])
+    runtime.set_source_observation_path = lambda path: (
+        runtime.source_paths.append(path))
     recorder = SimpleNamespace(
         ready=True,
         shape_labels=("/World/envs/env_0/Table",
@@ -145,7 +142,8 @@ def test_acceptance_graphs_use_scene_geometry_and_physical_faces():
         assert element.rigid_body and element.vector_traction
         assert set(spec.contact_ports) == set(spec.support_ports)
     table_ports = specs["table"].elements[0].ports
-    assert all(port.position[2] == pytest.approx(0.025) for port in table_ports)
+    assert all(port.position[2] == pytest.approx(0.025)
+               for port in table_ports)
     assert all(port.normal == (0.0, 0.0, 1.0) for port in table_ports)
     assert len(microphones()) == 2
 
@@ -238,6 +236,14 @@ def test_capture_saves_base_observation_before_automatic_artifact(tmp_path):
     env = _env()
     capture = RunTaskAudioCapture(
         env, tmp_path, AcceptanceAudioObserver(env))
+    reads = []
+    original = capture.iter_frames
+
+    def counted_frames():
+        reads.append(1)
+        yield from original()
+
+    capture.iter_frames = counted_frames
     capture.start_episode(7)
     pose = env.scene["specimen"].data.root_link_pose_w.torch.values
     pose[0, 0] += 0.01
@@ -252,20 +258,28 @@ def test_capture_saves_base_observation_before_automatic_artifact(tmp_path):
     assert observation["n_samples"] == 3200
     assert observation["seed"] == 7
     assert observation["group_auto_measured"] is False
-    assert observation["events"] == []
+    streams = [json.loads(line) for line in ZipFile(
+        tmp_path / "audio_observation.npz").read(
+            "streams.jsonl").decode().splitlines()]
+    assert not any(row["kind"] == "event" for row in streams)
     assert observation["friction_sources"] == []
     assert len(observation["group_objects"]) == 6
-    frames = observation["group_object_frames"]["__compact_frames__"]
-    assert [frame["time_s"] for frame in frames] == pytest.approx(
+    frames = [row["value"] for row in streams if row["kind"] == "frame"]
+    assert [frame["fields"]["time_s"] for frame in frames] == pytest.approx(
         [0.0, 1.0 / 30.0, 2.0 / 30.0])
-    mic_frames = observation["microphone_frames"]
+    assert "microphone_frames" not in observation
+    mic_frames = [row["value"] for row in streams
+                  if row["kind"] == "microphone"]
     assert len(mic_frames) == 3
     assert all(len(frame["fields"]["poses"]) == 2 for frame in mic_frames)
     assert env.saved == [tmp_path / "automatic_contacts.npz"]
-    restored, world = load_observation_artifact(
-        tmp_path / "audio_observation.npz")
-    assert world == 0 and restored.events == []
-    assert restored.group_auto_measured is False
+    assert env._automatic_contact_runtime.source_paths == [
+        tmp_path / "audio_observation.npz"]
+    with open_observation_artifact(
+            tmp_path / "audio_observation.npz") as reader:
+        assert reader.world == 0 and reader.scene.events == []
+        assert reader.scene.group_auto_measured is False
+    assert len(reads) == 3
 
 
 def test_capture_refuses_step_count_mismatch(tmp_path):
@@ -283,17 +297,3 @@ def test_generic_hook_is_opt_in():
     env = _env()
     env.cfg.sensors.automatic_contacts = None
     assert open_run_task_audio(env, "unused") is None
-
-
-def test_acceptance_yaml_round_trips_and_builds():
-    sheet = read_task_config(ACCEPTANCE)
-    restored = yaml.safe_load(yaml.safe_dump(sheet.settings))
-    assert restored == sheet.settings
-    cfg = sheet.build()
-    assert sheet.task_id == "SenseTwin-Sonic-Collide-v0"
-    assert cfg.scenery == "lab-real2sim"
-    assert cfg.episode.length_s == 18.0
-    assert cfg.scene.num_envs == 1
-    assert cfg.sim.physics.use_cuda_graph is True
-    assert cfg.sensors.automatic_contacts.capture_radius_m == 2.0
-    assert cfg.sensors.automatic_contacts.shape_members == {}

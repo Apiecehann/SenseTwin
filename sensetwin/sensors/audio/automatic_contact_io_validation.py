@@ -7,24 +7,8 @@ from .automatic_contact_io_schema import (
     ARRAY_KEYS, PAIR_IMPACT_RUN_UNITS, PAIR_SUMMARY_UNITS, SCHEMA_VERSION,
     UNITS, WIDTHS,
 )
-from .automatic_contact_io_validation_evidence import (
-    batches as _batches_evidence,
-)
 
 _BASE_UNITS = {"time": "s", "length": "m", "force": "N", "torque": "N.m"}
-
-
-def validate_artifact_data(manifest, arrays, batches) -> None:
-    """Validate restored numeric rows against their v4 manifest."""
-    manifest_contract(manifest)
-    arrays_contract(manifest, arrays)
-    _batches_evidence(manifest, arrays, batches)
-
-
-def validate_artifact_arrays(manifest, arrays) -> None:
-    """Validate v4 array widths and values before reconstruction."""
-    manifest_contract(manifest)
-    arrays_contract(manifest, arrays)
 
 
 def manifest_contract(manifest):

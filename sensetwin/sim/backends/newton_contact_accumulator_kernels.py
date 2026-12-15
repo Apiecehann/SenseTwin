@@ -113,11 +113,13 @@ def finish_pair_capture(
     run_active: I32, run_first: I32, run_impulse: F32, run_closing: F32,
     run_midpoint: V3, run_normal: V3, run_peak: F32, run_peak_index: I32,
     run_rise: F32, run_peak_force: F32, run_total: F32,
+    run_post_velocity: V3, run_post_angular: V3,
     run_states: I32, run_indices: I32,
     out_run_world: I32, out_run_shape0: I32, out_run_shape1: I32,
     out_run_first: I32, out_run_impulse: F32, out_run_closing: F32,
     out_run_midpoint: V3, out_run_normal: V3, out_run_peak: F32,
     out_run_peak_index: I32, out_run_rise: F32, out_run_peak_force: F32,
+    out_run_post_velocity: V3, out_run_post_angular: V3,
     overflowed: I32, dropped_runs: I32,
 ):
     i = wp.tid()
@@ -143,12 +145,12 @@ def finish_pair_capture(
         pair_world, pair_shape0, pair_shape1,
         run_active, run_first, run_impulse, run_closing,
         run_midpoint, run_normal, run_peak, run_peak_index, run_rise,
-        run_peak_force, run_total, dt,
+        run_peak_force, run_total, dt, run_post_velocity, run_post_angular,
         run_states, run_indices, out_run_world, out_run_shape0,
         out_run_shape1, out_run_first, out_run_impulse, out_run_closing,
         out_run_midpoint, out_run_normal, out_run_peak,
-        out_run_peak_index, out_run_rise, out_run_peak_force, overflowed,
-        dropped_runs)
+        out_run_peak_index, out_run_rise, out_run_peak_force,
+        out_run_post_velocity, out_run_post_angular, overflowed, dropped_runs)
 
 
 @wp.kernel(enable_backward=False)
@@ -208,10 +210,12 @@ def pack_pair_impact_runs(
     world: I32, shape0: I32, shape1: I32, first: I32,
     impulse: F32, closing: F32, midpoint: V3, normal: V3,
     peak: F32, peak_index: I32, rise: F32, peak_force: F32,
+    post_velocity: V3, post_angular: V3,
     out_world: I32,
     out_shape0: I32, out_shape1: I32, out_first: I32,
     out_impulse: F32, out_closing: F32, out_midpoint: V3, out_normal: V3,
     out_peak: F32, out_peak_index: I32, out_rise: F32, out_peak_force: F32,
+    out_post_velocity: V3, out_post_angular: V3,
     out_count: I32,
 ):
     i = wp.tid()
@@ -231,6 +235,8 @@ def pack_pair_impact_runs(
     out_peak_index[i] = peak_index[i]
     out_rise[i] = rise[i]
     out_peak_force[i] = peak_force[i]
+    out_post_velocity[i] = post_velocity[i]
+    out_post_angular[i] = post_angular[i]
 
 
 @wp.kernel(enable_backward=False)
@@ -238,20 +244,22 @@ def finalize_pair_impact_runs(
     capacity: int, world: I32, shape0: I32, shape1: I32,
     active: I32, first: I32, impulse: F32, closing: F32,
     midpoint: V3, normal: V3, peak: F32, peak_index: I32, rise: F32,
-    peak_force: F32,
+    peak_force: F32, post_velocity: V3, post_angular: V3,
     states: I32, indices: I32,
     out_world: I32, out_shape0: I32, out_shape1: I32,
     out_first: I32, out_impulse: F32, out_closing: F32,
     out_midpoint: V3, out_normal: V3, out_peak: F32, out_peak_index: I32,
     out_rise: F32, out_peak_force: F32,
+    out_post_velocity: V3, out_post_angular: V3,
     overflowed: I32, dropped_runs: I32,
 ):
     slot = wp.tid()
     _close_run(
         slot, capacity, world, shape0, shape1, active, first, impulse,
         closing, midpoint, normal, peak, peak_index, rise, peak_force,
+        post_velocity, post_angular,
         states, indices,
         out_world, out_shape0, out_shape1, out_first, out_impulse,
         out_closing, out_midpoint, out_normal, out_peak, out_peak_index,
-        out_rise, out_peak_force,
+        out_rise, out_peak_force, out_post_velocity, out_post_angular,
         overflowed, dropped_runs)

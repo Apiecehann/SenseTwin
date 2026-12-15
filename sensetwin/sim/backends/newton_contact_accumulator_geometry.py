@@ -80,6 +80,22 @@ def _relative_velocity(
 
 
 @wp.func
+def _relative_angular_velocity(
+    shape0: int, shape1: int, shape_body: I32, body_qd: Spatial,
+):
+    body0 = shape_body[shape0]
+    body1 = shape_body[shape1]
+    return _body_angular(body0, body_qd) - _body_angular(body1, body_qd)
+
+
+@wp.func
+def _body_angular(body: int, body_qd: Spatial):
+    if body < 0:
+        return wp.vec3()
+    return wp.spatial_bottom(body_qd[body])
+
+
+@wp.func
 def _first_contact_values(
     row: int, count: I32, shapes_a: I32, shapes_b: I32,
     points_a: V3, points_b: V3, normals: V3, forces: Spatial,

@@ -276,7 +276,20 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
         )
 
         recorder.bind_ready()
-        self._automatic_contact_runtime = AutomaticContactRuntime(cfg, recorder)
+        from pathlib import Path
+        from sensetwin.runtime.telemetry.framed import BinaryChunkSpool
+
+        root = Path.cwd() / "runs" / "automatic-contact-spool" / str(
+            id(self))
+        generation = [0]
+
+        def factory():
+            path = root / f"episode-{generation[0]:08d}"
+            generation[0] += 1
+            return BinaryChunkSpool(path, chunk_size=128)
+
+        self._automatic_contact_runtime = AutomaticContactRuntime(
+            cfg, recorder, spool_factory=factory)
         self._automatic_contact_runtime.reset()
 
     def _start_audio_source(self, cfg) -> None:

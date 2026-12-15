@@ -136,7 +136,31 @@ def batch_values(batch):
         "pair_impact_run_count": len(batch.pair_impact_runs),
         "pair_summary_occupancy": [
             row.occupancy_packed_bits for row in batch.pair_summaries],
+        "member_motion": motion_values(getattr(batch, "member_motion", None)),
     }
+
+
+def motion_values(record):
+    if record is None:
+        return None
+    return _json_motion(_motion_mapping(record))
+
+
+def _motion_mapping(record):
+    if isinstance(record, dict):
+        return record
+    if hasattr(record, "__dataclass_fields__"):
+        from dataclasses import asdict
+        return asdict(record)
+    return vars(record)
+
+
+def _json_motion(value):
+    if isinstance(value, dict):
+        return {key: _json_motion(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_json_motion(item) for item in value]
+    return value
 
 
 def map_values(values):

@@ -45,6 +45,10 @@ class PairImpactRun:
     peak_substep_index: int
     rise_normal_impulse_ns: float
     peak_normal_force_n: float
+    first_positive_relative_normal_speed_m_s: float = 0.0
+    post_peak_relative_velocity_m_s: Point = (0.0, 0.0, 0.0)
+    post_peak_relative_angular_velocity_rad_s: Point = (0.0, 0.0, 0.0)
+    substep_time_s: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -105,7 +109,7 @@ def mask_bits(views, index):
     return bits
 
 
-def impact_run(views, index):
+def impact_run(views, index, dt=0.0):
     values = {name: views[f"run_{name}"][index]
                for name in RUN_FIELDS}
     return PairImpactRun(
@@ -119,4 +123,8 @@ def impact_run(views, index):
         int(values["peak_substep_index"]),
         float(values["rise_normal_impulse_ns"]),
         float(values["peak_normal_force_n"]),
+        float(values["first_positive_closing_speed_m_s"]),
+        point(values["post_peak_relative_velocity_m_s"]),
+        point(values["post_peak_relative_angular_velocity_rad_s"]),
+        int(values["first_positive_substep"]) * dt,
     )

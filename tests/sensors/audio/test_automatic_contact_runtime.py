@@ -54,7 +54,7 @@ def _batch(shape_labels=("a", "b", "ground"),
         shape_labels=shape_labels, body_labels=body_labels, time_s=time_s)
 
 
-def test_runtime_starts_empty_and_appends_cpu_batches():
+def test_runtime_starts_empty_and_retains_only_latest_cpu_batch():
     recorder = FakeRecorder([_batch(), _batch()])
     runtime = AutomaticContactRuntime(_cfg(), recorder)
     assert runtime.batches == ()
@@ -62,7 +62,7 @@ def test_runtime_starts_empty_and_appends_cpu_batches():
     manager = object()
     first = runtime.capture(manager, 0.02, 0.02)
     second = runtime.capture(manager, 0.04, 0.02)
-    assert runtime.batches == (first, second)
+    assert runtime.batches == (second,)
     assert recorder.reads == [(manager, 0.02, 0.02),
                               (manager, 0.04, 0.02)]
     registry = runtime.resolved_registry

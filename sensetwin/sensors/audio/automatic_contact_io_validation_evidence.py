@@ -7,25 +7,6 @@ from .automatic_contact_io_validation_order import order
 from .automatic_contact_summary_evidence import validate_peak_force
 
 
-def batches(manifest, arrays, restored):
-    if len(restored) != len(manifest["batches"]):
-        raise ValueError("artifact batch manifest count disagrees")
-    order(manifest, restored)
-    capacity = capacities(manifest)
-    for batch, item in zip(restored, manifest["batches"]):
-        batch_evidence(batch, item, capacity)
-
-
-def capacities(manifest):
-    values = manifest["cfg"]
-    names = ("summary_capacity", "impact_run_capacity")
-    for name in names:
-        value = values[name]
-        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-            raise ValueError(f"{name} must be a positive integer")
-    return values["summary_capacity"], values["impact_run_capacity"]
-
-
 def batch_evidence(batch, item, capacity):
     keys = ("sample_index", "capture_sequence", "time_s", "duration_s",
             "shape_labels", "body_labels", "shape_body", "shape_world",

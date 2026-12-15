@@ -53,6 +53,7 @@ class ControlContactBatch:
     pair_summaries: tuple[object, ...] = ()
     pair_impact_runs: tuple[object, ...] = ()
     dropped_samples: int = 0
+    member_motion: object = None
 
 
 def checked_capture(contacts, state_pre, dt):

@@ -33,7 +33,8 @@ def member_element():
 def derive(captures, *, settings=None, reg=None, scene=None):
     return derive_independent_automatic_contact_acoustics(
         default_scene(scene), captures, default_registry(reg),
-        default_settings(settings))
+        default_settings(settings), motion_initialized=True,
+        return_strikes=True)
 
 
 def default_scene(scene):
@@ -89,7 +90,9 @@ def run(summary, *, first=None, impulse=None, speed=None, peak=None,
         peak_substep_index=first if peak_index is None else peak_index,
         rise_normal_impulse_ns=impulse if rise is None else rise,
         peak_normal_force_n=(peak / (duration / summary.substep_count)
-                             if peak_force is None else peak_force))
+                             if peak_force is None else peak_force),
+        post_peak_relative_velocity_m_s=tuple(summary.first_normal_a_to_b),
+        first_positive_relative_normal_speed_m_s=1.0)
     values.update(provided(
         sample_index=sample_index, first_positive_substep=first,
         first_positive_normal_impulse_ns=impulse,
@@ -104,7 +107,7 @@ def provided(**values):
     return {name: value for name, value in values.items() if value is not None}
 
 
-def capture(index, *pairs, duration=DT):
+def capture(index, *pairs, duration=DT, member_motion=None):
     item = batch(index, time_s=(index + 1) * duration, duration=duration)
     summaries, runs = [], []
     for summary, witnesses in pairs:
@@ -114,7 +117,34 @@ def capture(index, *pairs, duration=DT):
                     for witness in witnesses)
     item.pair_summaries = tuple(summaries)
     item.pair_impact_runs = tuple(runs)
+    item.member_motion = (legacy_motion(summaries, duration)
+                          if member_motion is None else member_motion)
     return item
+
+
+def legacy_motion(summaries, duration=DT):
+    """Synthetic v4 adapter evidence, never used by v5 motion tests."""
+    moving = any(item.first_closing_speed_m_s > 0.0 for item in summaries)
+    impulse = sum(item.normal_impulse_ns for item in summaries)
+    delta = impulse / 0.2 if moving else 0.0
+    representative = max(summaries, key=lambda item: item.normal_impulse_ns,
+                         default=None)
+    if representative is not None and representative.first_normal_a_to_b[2] < 0:
+        delta = -delta
+    members = tuple(motion_member(name, delta)
+                    for name in ("A", "B", "C", "D"))
+    return {"time_s": 0.0, "source": "synthetic_v4", "members": members}
+
+
+def motion_member(name, delta, *, omega=0.0, source="measured"):
+    sign = 1.0 if name == "A" else -1.0
+    return {"member_id": name, "start_v_m_s": (0.0, 0.0, 0.0),
+            "end_v_m_s": (sign * delta / 2.0, 0.0, -sign * delta / 2.0),
+            "start_omega_rad_s": (0.0, 0.0, 0.0),
+            "end_omega_rad_s": (0.0, 0.0, omega),
+            "max_delta_v_m_s": abs(delta) / 2.0,
+            "max_delta_omega_rad_s": abs(omega),
+            "time_s": 0.0, "source": source}
 
 
 def one(summary, *runs, duration=DT):

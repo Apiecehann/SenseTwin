@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 
 from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
-from sensetwin.sensors.audio.automatic_contact_io import (
-    load_automatic_contacts, save_automatic_contacts,
+from tests.sensors.audio.automatic_contact_reader_fixtures import (
+    load_automatic_contacts, save_automatic_contacts_v4,
 )
 from sensetwin.sensors.audio.automatic_contact_io_validation import (
     SCHEMA_VERSION,
@@ -29,7 +29,8 @@ def _capture():
 
 def _save(tmp_path, captures=None, settings=None):
     path = tmp_path / "contacts.sensetwin"
-    save_automatic_contacts(settings or cfg(), captures or (_capture(),), path)
+    save_automatic_contacts_v4(settings or cfg(), captures or (_capture(),),
+                               path)
     return path
 
 
@@ -114,7 +115,7 @@ def test_artifact_endpoint_metadata_must_match_batches(
 
 
 def test_v4_schema_and_policy_are_explicit():
-    assert SCHEMA_VERSION == 4
+    assert SCHEMA_VERSION == 5
 
 
 @pytest.mark.parametrize("changes, message", [
@@ -127,7 +128,7 @@ def test_v4_schema_and_policy_are_explicit():
     ({10: -1.0}, "non-negative"),
     ({14: -1.0}, "non-negative"),
     ({15: -1.0}, "non-negative"),
-    ({6: 1.5}, "integers"),
+        ({6: 1.5}, "occupied substep count"),
     ({3: 1, 4: 0}, "canonical"),
 ])
 def test_invalid_pair_summary_measurements_are_rejected(

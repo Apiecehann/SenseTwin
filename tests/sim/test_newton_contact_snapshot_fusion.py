@@ -239,13 +239,13 @@ def test_capture_uses_expected_launches_without_sequence_kernel(monkeypatch):
     assert _read(recorder, manager).capture_sequence == 1
 
 
-def test_public_batch_schema_includes_v4_evidence():
+def test_public_batch_schema_includes_v5_evidence():
     names = tuple(field.name for field in fields(snapshot.ControlContactBatch))
     assert names == (
         "sample_index", "capture_sequence", "time_s", "duration_s", "contacts",
         "contact_body_poses", "event_body_poses", "shape_labels", "body_labels",
         "shape_body", "shape_world", "body_world", "pair_summaries",
-        "pair_impact_runs", "dropped_samples")
+        "pair_impact_runs", "dropped_samples", "member_motion")
 
 
 @pytest.mark.skipif(not wp.get_cuda_devices(), reason="CUDA device required")

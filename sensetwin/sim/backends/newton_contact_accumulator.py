@@ -168,7 +168,9 @@ class PairAcousticAccumulator:
                             "peak_substep_normal_impulse_ns",
                             "peak_substep_index", "rise_normal_impulse_ns",
                             "peak_normal_force_n",
-                            "positive_run_impulse_ns")),
+                            "positive_run_impulse_ns",
+                            "post_peak_relative_velocity_m_s",
+                            "post_peak_relative_angular_velocity_rad_s")),
             self._run_states, self._run_indices,
             *(self._run_arrays[name] for name in kernels.RUN_FIELDS),
             self._drain_arrays["overflowed"],
@@ -201,7 +203,7 @@ class PairAcousticAccumulator:
             bool(int(views["overflowed"][0])),
             int(views["dropped_contact_rows"][0]),
             sequence - max(count - 1, 0), sequence,
-            tuple(impact_run(views, i)
+            tuple(impact_run(views, i, duration / max(count, 1))
                   for i in range(int(views["impact_run_count"][0]))),
             int(views["dropped_impact_runs"][0]),
         )
@@ -229,7 +231,8 @@ class PairAcousticAccumulator:
                 "first_positive_closing_speed_m_s", "midpoint_world_m",
                 "normal_a_to_b", "peak_substep_normal_impulse_ns",
                 "peak_substep_index", "rise_normal_impulse_ns",
-                "peak_normal_force_n")),
+                "peak_normal_force_n", "post_peak_relative_velocity_m_s",
+                "post_peak_relative_angular_velocity_rad_s")),
             self._run_states, self._run_indices,
         ]
         outputs = [*(self._run_arrays[name] for name in kernels.RUN_FIELDS),

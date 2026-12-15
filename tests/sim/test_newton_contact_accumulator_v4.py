@@ -270,3 +270,29 @@ def test_drain_restarts_run_scratch_and_sequence():
     assert not hasattr(drain.impact_runs[0], "sample_index")
     assert drain.impact_runs[0].first_positive_substep == 0
     accumulator.close()
+
+
+def test_runs_carry_measured_v5_motion_fields():
+    from sensetwin.sensors.audio.automatic_contact_runtime import (
+        _audio_impacts,
+    )
+
+    accumulator = _accumulator()
+    accumulator.capture(_contacts([], []), _state(), 0, 0.1)
+    accumulator.capture(
+        _pair(force=(0, 0, 10)),
+        _state(linear=(1, 2, 3), angular=(0.1, 0.2, 0.3)), 1, 0.1)
+    accumulator.capture(
+        _pair(force=(0, 0, 30)),
+        _state(linear=(4, 5, 6), angular=(0.1, 0.2, 0.3)), 2, 0.1)
+    run = accumulator.read_summary().impact_runs[0]
+    assert run.first_positive_relative_normal_speed_m_s == pytest.approx(3.0)
+    assert run.post_peak_relative_velocity_m_s == pytest.approx((4, 5, 6))
+    assert run.post_peak_relative_angular_velocity_rad_s == pytest.approx(
+        (0.1, 0.2, 0.3))
+    assert run.substep_time_s == pytest.approx(0.1)
+    converted = _audio_impacts((run,), 7)[0]
+    assert converted.post_peak_relative_velocity_m_s == pytest.approx(
+        (4, 5, 6))
+    assert converted.sample_index == 7
+    accumulator.close()

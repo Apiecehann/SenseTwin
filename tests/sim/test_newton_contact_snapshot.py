@@ -4,11 +4,9 @@ from __future__ import annotations
 from dataclasses import FrozenInstanceError
 import math
 from types import SimpleNamespace
-
 import numpy as np
 import pytest
 import warp as wp
-
 from sensetwin.sim.backends import newton_contact_snapshot as snapshot
 from sensetwin.sim.backends.newton_contact_snapshot import (
     ControlContactBatch, LatestContactRecorder, capture_solved_contacts,
@@ -227,6 +225,8 @@ def test_helper_falls_back_to_canonical_solver(monkeypatch):
     capture_solved_contacts(_state(), 0.002)
     assert calls[0][1] is recorder.solved
     assert len(_read(recorder, manager).contacts) == 1
+
+
 def test_batch_is_frozen_with_cpu_tuples_and_normalized_poses():
     recorder, manager = _recorder()
     recorder.capture(_contacts(), _state(), 0.002)

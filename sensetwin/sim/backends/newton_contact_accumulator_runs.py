@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import warp as wp
 
-from .newton_contact_accumulator_geometry import _first_contact_values
+from .newton_contact_accumulator_geometry import (
+    _canonical_row, _first_contact_values, _relative_angular_velocity,
+    _relative_velocity,
+)
 from .newton_contact_accumulator_schema import (
     F32, I32, Spatial, V3, Xform,
 )
@@ -26,10 +29,12 @@ def _store_run(
     slot: int, index: int, world: I32, shape0: I32, shape1: I32,
     first: I32, impulse: F32, closing: F32, midpoint: V3, normal: V3,
     peak: F32, peak_index: I32, rise: F32, peak_force: F32,
+    post_velocity: V3, post_angular: V3,
     out_world: I32, out_shape0: I32, out_shape1: I32,
     out_first: I32, out_impulse: F32, out_closing: F32,
     out_midpoint: V3, out_normal: V3, out_peak: F32, out_peak_index: I32,
     out_rise: F32, out_peak_force: F32,
+    out_post_velocity: V3, out_post_angular: V3,
 ):
     out_world[index] = world[slot]
     out_shape0[index] = shape0[slot]
@@ -43,6 +48,8 @@ def _store_run(
     out_peak_index[index] = peak_index[slot]
     out_rise[index] = rise[slot]
     out_peak_force[index] = peak_force[slot]
+    out_post_velocity[index] = post_velocity[slot]
+    out_post_angular[index] = post_angular[slot]
 
 
 @wp.func
@@ -50,11 +57,14 @@ def _close_run(
     slot: int, capacity: int, world: I32, shape0: I32, shape1: I32,
     active: I32, first: I32, impulse: F32, closing: F32,
     midpoint: V3, normal: V3, peak: F32, peak_index: I32, rise: F32,
-    peak_force: F32, states: I32, indices: I32,
+    peak_force: F32,
+    post_velocity: V3, post_angular: V3,
+    states: I32, indices: I32,
     out_world: I32, out_shape0: I32, out_shape1: I32,
     out_first: I32, out_impulse: F32, out_closing: F32,
     out_midpoint: V3, out_normal: V3, out_peak: F32, out_peak_index: I32,
     out_rise: F32, out_peak_force: F32,
+    out_post_velocity: V3, out_post_angular: V3,
     overflowed: I32, dropped_runs: I32,
 ):
     if active[slot] < 0:
@@ -67,9 +77,10 @@ def _close_run(
         _store_run(
             slot, index, world, shape0, shape1, first, impulse, closing,
             midpoint, normal, peak, peak_index, rise, peak_force,
+            post_velocity, post_angular,
             out_world, out_shape0, out_shape1, out_first, out_impulse,
             out_closing, out_midpoint, out_normal, out_peak, out_peak_index,
-            out_rise, out_peak_force)
+            out_rise, out_peak_force, out_post_velocity, out_post_angular)
     active[slot] = -1
 
 
@@ -110,11 +121,13 @@ def _update_run(
     active: I32, first: I32, impulse: F32, closing: F32,
     midpoint: V3, normal: V3, peak: F32, peak_index: I32, rise: F32,
     peak_force: F32, run_impulse: F32, dt: float,
+    post_velocity: V3, post_angular: V3,
     states: I32, indices: I32,
     out_world: I32, out_shape0: I32, out_shape1: I32,
     out_first: I32, out_impulse: F32, out_closing: F32,
     out_midpoint: V3, out_normal: V3, out_peak: F32, out_peak_index: I32,
     out_rise: F32, out_peak_force: F32,
+    out_post_velocity: V3, out_post_angular: V3,
     overflowed: I32, dropped_runs: I32,
 ):
     if positive_row >= count[0]:
@@ -122,10 +135,13 @@ def _update_run(
     _continue_run(
         slot, run_capacity, substep, positive,
         world, shape0, shape1, active, first, impulse, closing, midpoint,
-        normal, peak, peak_index, rise, peak_force, states, indices,
+        normal, peak, peak_index, rise, peak_force, post_velocity,
+        post_angular,
+        states, indices,
         out_world, out_shape0, out_shape1, out_first, out_impulse, out_closing,
         out_midpoint, out_normal, out_peak, out_peak_index, out_rise,
-        out_peak_force, overflowed, dropped_runs)
+        out_peak_force, out_post_velocity, out_post_angular, overflowed,
+        dropped_runs)
     if not positive:
         return
     _open_run(
@@ -135,21 +151,32 @@ def _update_run(
         active, first, impulse, closing, midpoint, normal, peak, peak_index,
         rise, peak_force, run_impulse, dt)
     run_impulse[slot] += substep_impulse[slot]
+    _world, a, b, p0, p1, _normal, _force = _canonical_row(
+        positive_row, count[0], shapes_a, shapes_b, points_a, points_b,
+        normals, forces, shape_body, shape_world, body_q)
+    relative = _relative_velocity(
+        a, b, p0, p1, shape_body, body_q, body_qd)
+    angular = _relative_angular_velocity(a, b, shape_body, body_qd)
     _update_peak(substep_impulse, peak, peak_index, rise, peak_force,
-                 run_impulse, slot, substep, dt)
+                 run_impulse, slot, substep, dt, post_velocity, post_angular,
+                 relative, angular)
     active[slot] = substep
 
 
 @wp.func
 def _update_peak(substep_impulse: F32, peak: F32, peak_index: I32,
-                 rise: F32, peak_force: F32, run_impulse: F32,
-                 slot: int, substep: int, dt: float):
+                  rise: F32, peak_force: F32, run_impulse: F32,
+                  slot: int, substep: int, dt: float,
+                  post_velocity: V3, post_angular: V3,
+                  relative: wp.vec3, angular: wp.vec3):
     value = substep_impulse[slot]
     if value > peak[slot]:
         peak[slot] = value
         peak_index[slot] = substep
         rise[slot] = run_impulse[slot]
         peak_force[slot] = value / dt
+        post_velocity[slot] = relative
+        post_angular[slot] = angular
 
 
 @wp.func
@@ -158,11 +185,14 @@ def _continue_run(
     world: I32, shape0: I32, shape1: I32,
     active: I32, first: I32, impulse: F32, closing: F32,
     midpoint: V3, normal: V3, peak: F32, peak_index: I32, rise: F32,
-    peak_force: F32, states: I32, indices: I32,
+    peak_force: F32,
+    post_velocity: V3, post_angular: V3,
+    states: I32, indices: I32,
     out_world: I32, out_shape0: I32, out_shape1: I32,
     out_first: I32, out_impulse: F32, out_closing: F32,
     out_midpoint: V3, out_normal: V3, out_peak: F32, out_peak_index: I32,
     out_rise: F32, out_peak_force: F32,
+    out_post_velocity: V3, out_post_angular: V3,
     overflowed: I32, dropped_runs: I32,
 ):
     if positive and active[slot] == substep - 1:
@@ -170,10 +200,11 @@ def _continue_run(
     _close_run(
         slot, run_capacity, world, shape0, shape1,
         active, first, impulse, closing, midpoint, normal, peak, peak_index,
-        rise, peak_force, states, indices, out_world, out_shape0, out_shape1,
+        rise, peak_force, post_velocity, post_angular, states, indices,
+        out_world, out_shape0, out_shape1,
         out_first, out_impulse, out_closing, out_midpoint, out_normal,
-        out_peak, out_peak_index, out_rise, out_peak_force, overflowed,
-        dropped_runs)
+        out_peak, out_peak_index, out_rise, out_peak_force, out_post_velocity,
+        out_post_angular, overflowed, dropped_runs)
 
 
 @wp.func

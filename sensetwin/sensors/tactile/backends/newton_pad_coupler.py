@@ -103,7 +103,9 @@ def manager_class() -> Any:
                 from sensetwin.sim.backends.newton_contact_snapshot import (
                     capture_solved_contacts,
                 )
-                capture_solved_contacts(state_in, substep_dt)
+                capture_solved_contacts(
+                    state_in, substep_dt,
+                    solver=cls._entry_solvers.get(ENTRY_RIGID))
 
             @classmethod
             def create_fixed_tendon_control(cls, articulation: Any) -> Any:

@@ -35,6 +35,8 @@ RUN_FIELDS = (
     "normal_a_to_b", "peak_substep_normal_impulse_ns", "peak_substep_index",
     "rise_normal_impulse_ns",
     "peak_normal_force_n",
+    "post_peak_relative_velocity_m_s",
+    "post_peak_relative_angular_velocity_rad_s",
 )
 RUN_SPECS = (
     ("world", wp.int32, -1), ("shape0", wp.int32, -1),
@@ -47,6 +49,8 @@ RUN_SPECS = (
     ("peak_substep_index", wp.int32, -1),
     ("rise_normal_impulse_ns", wp.float32, 0.0),
     ("peak_normal_force_n", wp.float32, 0.0),
+    ("post_peak_relative_velocity_m_s", wp.vec3, 0.0),
+    ("post_peak_relative_angular_velocity_rad_s", wp.vec3, 0.0),
 )
 RUN_SCRATCH_SPECS = (
     ("active_substep", wp.int32, -1),
