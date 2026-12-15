@@ -81,6 +81,32 @@ The producer emits two sustained-contact roles:
 
 Ignored ground produces no acoustic contact. Transient collisions remain on the existing event path, keep their event timing and never become static preload. Automatic mode supports rigid point and area mapping only. Line/ring auto mapping, dynamic robot reaction, and soft/VBD contacts are explicitly unsupported.
 
+### Automatic event attribution and isolation
+
+Each automatic interval first selects its events and sustained holds under the half-open boundary rule. An event belongs to an active hold only when both name the same canonical member pair and either their exact unordered port pair agrees or a different port alias is justified by contact position. Exact port identity owns the hold without a separate position test; a different alias rebinds to the hold only when the event position is within `1e-9 m` of the hold's measured contact position, or its placed ported-face position when no measurement is available. A missing event position cannot justify an alias. Reversed aliases retain the physical force direction by reversing the contact normal when one is present.
+
+Attribution establishes contact ownership, not geometric validity. After a match or alias rebind, the existing point/area face-coincidence and normal-collinearity checks still apply, together with the usual contact-capability and measured-preload requirements. A position match therefore cannot make incompatible faces valid.
+
+```mermaid
+flowchart TD
+    EV["interval events<br/>half-open boundary selection"] --> MATCH{"same member pair and<br/>exact ports or alias position within 1e-9 m?"}
+    HOLD["active holds + measured contact positions"] --> INDEX["exact port index<br/>single-valued 3D spatial index"]
+    INDEX --> MATCH
+    MATCH -->|"yes"| KEEP["attribute to active hold<br/>rebind alias if needed"]
+    KEEP --> GROUPS["sustained groups<br/>measured preloads + existing face checks"]
+    MATCH -->|"no for any event"| ISO["retain every original event<br/>clear holds and measured preload evidence"]
+    ISO --> EVENT_ONLY["event-only interval plan<br/>standalone endpoint components"]
+    EVENT_ONLY --> CHECKS["existing event contact checks<br/>no geometry relaxation"]
+    DUP["duplicate index key"] --> FAIL["immediate ambiguity error"]
+    INDEX --> DUP
+    MULTI["multiple positional matches"] --> FAIL
+    MATCH --> MULTI
+```
+
+Isolation is interval-wide and lossless for events. If any selected event has no active hold, the plan retains all original events and withholds the interval's active holds and measured preload evidence. It compiles event-only groups from the event endpoints; unrelated objects, contacts, loads, preloads and supports do not enter that compile-only scope. The events keep their original timing, ports, energy and speed, so an unmatched strike neither disappears nor inherits an unrelated sustained contact.
+
+The attribution index has one exact-port entry and one spatial-cell entry per active hold. Spatial cells use a side length of `1e-9 m`, and a cell holds at most one hold for a member pair: a duplicate exact port pair or occupied cell fails before event matching. Each event performs one exact lookup and, for an alias, at most 27 fixed neighboring-cell probes before the distance check. With single-valued cells there is no candidate-list scan, so attribution is `O(H + E)` in active holds `H` and events `E`; downstream group compilation remains separate from this bounded lookup cost.
+
 ### Manual declarations and precedence
 
 Manual declarations are reserved for hardcoded glue, weld and bolt joints. They do not provide a general-purpose way to author arbitrary observed contacts. If a manual declaration exactly duplicates the automatic joint's identity, endpoints and definition, the manual declaration wins and the producer emits a duplicate diagnostic. If the two conflict, production fails with an error rather than silently choosing one. Telemetry-sourced holds and preloads are replaced by automatic evidence; already-automatic records are rejected to prevent double application. A local authored support junction suppresses a duplicate automatic external support at the same port.
