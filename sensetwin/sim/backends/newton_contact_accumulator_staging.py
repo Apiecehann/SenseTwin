@@ -160,6 +160,7 @@ def close_staging(staging):
     staging.host_arrays.clear()
     staging.device_buffer = None
     staging.host_buffer = None
+    staging._drain_streams.clear()
 
 
 def _typed_views(buffer, specs, torch):
@@ -194,6 +195,7 @@ class PinnedPairStaging:
         self.device = wp.get_device(device)
         self.capacity = capacity
         self.run_capacity = run_capacity
+        self._drain_streams = {}
         specs = (
             *kernels.DRAIN_SPECS,
             *((name, dtype, capacity)
@@ -228,6 +230,8 @@ class PinnedPairStaging:
                 self.device, self.run_capacity,
             )
         torch_stream = wp.stream_to_torch(stream)
+        # Keep the stream alive until the pinned host buffer is released.
+        self._drain_streams[torch_stream.cuda_stream] = torch_stream
         with self._torch.cuda.stream(torch_stream):
             self.host_buffer.copy_(self.device_buffer, non_blocking=True)
         wp.synchronize_stream(stream)

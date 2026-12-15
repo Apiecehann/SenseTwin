@@ -193,6 +193,7 @@ def close_staging(staging):
     staging.host_arrays.clear()
     staging.device_buffer = None
     staging.host_buffer = None
+    staging._drain_streams.clear()
 
 
 def check_drain_capture(device):
@@ -233,6 +234,7 @@ class PinnedContactStaging:
         self.device = wp.get_device(device)
         self.capacity = capacity
         self.body_count = body_count
+        self._drain_streams = {}
         specs = tuple(_staging_specs(body_count, capacity))
         units = sum(wp.types.type_size_in_bytes(dtype) // 4 * count
                     for _name, dtype, count in specs)
@@ -264,6 +266,8 @@ class PinnedContactStaging:
             inputs=inputs, device=self.device,
         )
         torch_stream = wp.stream_to_torch(stream)
+        # Keep the stream alive until the pinned host buffer is released.
+        self._drain_streams[torch_stream.cuda_stream] = torch_stream
         with self._torch.cuda.stream(torch_stream):
             self.host_buffer.copy_(self.device_buffer, non_blocking=True)
         wp.synchronize_stream(stream)
