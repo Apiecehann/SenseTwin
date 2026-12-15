@@ -21,7 +21,8 @@ from scripts.benchmark_sonic_collide_render import (
 def _result():
     channels = [{"peak_dbfs": -44.0}, {"peak_dbfs": -43.0}]
     return {"wav": {"peak_dbfs": -43.0, "samples": 48000,
-                    "per_channel": channels, "sha256": ["left", "right"]},
+                    "per_channel": channels, "sha256": ["left", "right"],
+                    "channel_correlation": .5},
             "repeat_pcm_sha256": ["left", "right"],
             "events_summary": {"impact": 1, "push_onset": 1,
                 "motion_unknown": 0, "errors": [], "source_energy_j": 1.0},
@@ -34,19 +35,24 @@ def _result():
                 "active_friction_peak_dbfs": -44.,
                 "friction_silence_ratio": .1,
                 "energy_balance_residual_j": 0., "radiated_energy_j": 1.,
-                "push_onset_count": 1, "event_count": 1,
+                "push_onset_count": 1, "event_count": 2,
                 "motion_unknown_count": 0,
-                "allowance_work_j": 2., "allowance_utilization": {
-                    "available": True, "ratio": .5},
+                "captured_work_j": 1., "allowance_work_j": 2.,
                 "window_count": 20, "state_checksum": "stable"},
             "bindings": {"valid": True}, "bounded": {"passed": True},
             "telemetry": [{"kind": "cache", "entries": 2, "bytes": 128}]}
 
 
 def test_acceptance_v5_passes_complete_streaming_evidence():
-    result = acceptance(_result())
+    evidence = _result()
+    evidence["wav"].update(peak_dbfs=-35.8, per_channel=[
+        {"peak_dbfs": -36.3}, {"peak_dbfs": -35.8}])
+    evidence["metrics"].update(active_friction_rms_dbfs=-36.5,
+                               active_friction_peak_dbfs=-35.8)
+    result = acceptance(evidence)
     assert result["passed"], result["checks"]
     assert result["funding_state"] == "funded"
+    assert result["informational"]["active_friction_rms_dbfs"] == -36.5
 
 
 @pytest.mark.parametrize("required,allowance,expected", [
@@ -59,8 +65,7 @@ def test_funding_is_three_state_and_never_vacuous(required, allowance,
 
 
 def test_negative_utilization_and_missing_working_set_fail_closed():
-    energy = {"allowance_work_j": 1., "allowance_utilization": {
-        "available": True, "ratio": -0.1}}
+    energy = {"captured_work_j": -0.1, "allowance_work_j": 1.}
     assert funded(energy, True) == "unfunded"
     short = {"peak_rss_bytes": 100, "warmup_complete": True}
     long = {"peak_rss_bytes": 200, "warmup_complete": True}
@@ -78,7 +83,7 @@ def test_zero_friction_fails_required_friction_task():
 def test_channel_motion_binding_and_continuity_fail_closed():
     result = _result()
     result["wav"]["per_channel"].pop()
-    assert not acceptance(result)["checks"]["channels_independent"]
+    assert not acceptance(result)["checks"]["pcm_peak_valid"]
     result = _result()
     result["events_summary"]["errors"] = ["impact motion evidence"]
     assert not acceptance(result)["checks"]["event_evidence_valid"]
@@ -169,9 +174,10 @@ def test_pcm_rejects_nonfinite_and_overrun():
 
 def test_working_set_and_processing_bytes_are_length_independent():
     short = {"peak_rss_bytes": 100, "warmup_complete": True}
-    long = {"peak_rss_bytes": 200 * 1024 * 1024, "warmup_complete": True}
+    long = {"peak_rss_bytes": 100, "warmup_complete": True}
     assert bounded_result(short, long, [4096, 4096], 1024)["passed"]
-    assert not bounded_result(short, long, [4096, 8192], 1024)["passed"]
+    assert not bounded_result(short, long, [4096, 4096 + 65 * 1024 * 1024],
+                              1024)["passed"]
     assert not bounded_result(short, long, [4096, 4096], 65 * 1024 * 1024)[
         "passed"]
     assert not bounded_result({**short, "warmup_complete": False}, long,

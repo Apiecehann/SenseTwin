@@ -1,5 +1,6 @@
 """CLI worker and report data-contract regressions for the benchmark."""
 from dataclasses import dataclass
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -44,7 +45,9 @@ class _Manifest:
     metrics: dict
 
 
-def test_render_report_keeps_complete_cache_checks(tmp_path, monkeypatch):
+@pytest.mark.parametrize("use_reference", [False, True])
+def test_render_report_keeps_complete_cache_checks(tmp_path, monkeypatch,
+                                                   use_reference):
     from sensetwin.learning.visualization import replay_audio
     from sensetwin.sensors.audio import (
         automatic_contact_io, automatic_contact_stream,
@@ -54,7 +57,8 @@ def test_render_report_keeps_complete_cache_checks(tmp_path, monkeypatch):
         sample_rate=48000., n_samples=48000, channel_count=2,
         window={"core_s": 1., "pre_roll_s": 0., "tail_s": 0.},
         telemetry_root=tmp_path / "telemetry",
-        metrics={"working_set_bytes": 4096})
+        metrics={"working_set_bytes": 4096, "captured_work_j": .5,
+                 "allowance_work_j": 1.})
     cache = cache_checks([
         {"kind": "cache", "entries": 2, "bytes": 128}])
     monkeypatch.setattr(automatic_contact_io, "open_automatic_contacts",
@@ -64,15 +68,39 @@ def test_render_report_keeps_complete_cache_checks(tmp_path, monkeypatch):
                             group_objects=[])))
     monkeypatch.setattr(automatic_contact_stream, "run_streaming_apply",
                         lambda *_args, **_kwargs: manifest)
-    monkeypatch.setattr(benchmark, "render_and_validate", lambda *_args: (
-        {}, {}, None, {"metrics": {}}))
+    reference = tmp_path / "reference.json" if use_reference else None
+    if reference is not None:
+        reference.write_text(json.dumps({"resources": {
+            "peak_rss_bytes": 1024 * 1024}, "result": {
+                "metrics": {"working_set_bytes": 4096,
+                            "warmup_complete": True},
+                "wav": {"sha256": ["a", "b"]}}}), encoding="utf-8")
+    rendered_metrics = {"cache_bytes": 128,
+        "cache_total_limit_bytes": 64 * 1024 * 1024,
+        "working_set_bytes": 4096, "warmup_complete": True}
+    captured = {}
+
+    def render(*_args):
+        captured["repeat"] = _args[-1]
+        repeat_hash = ["a", "b"] if _args[-1] else None
+        return {"sha256": ["a", "b"], "channel_correlation": .5}, {}, (
+            repeat_hash), {
+            "metrics": rendered_metrics}
+
+    monkeypatch.setattr(benchmark, "render_and_validate", render)
     monkeypatch.setattr(benchmark, "telemetry_audit", lambda *_args: (
         {}, cache))
 
     result = benchmark._measure_in_root(
         tmp_path, tmp_path / "artifacts", True, tmp_path / "rendered.wav",
-        False, None)
+        True, reference)
 
     assert result["cache_checks"] == cache
     assert result["cache_checks"]["observed"] is True
+    assert result["cache_metrics"]["cache_bytes"] == 128
+    assert result["metrics"]["allowance_utilization"]["ratio"] == .5
+    assert result["bounded"]["cache_bytes"] == 128
     assert acceptance(result)["checks"]["cache_evidence"] is True
+    assert captured["repeat"] is (not use_reference)
+    expected = ["a", "b"] if use_reference else None
+    assert result["reference_pcm_sha256"] == expected

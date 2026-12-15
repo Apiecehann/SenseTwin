@@ -7,7 +7,7 @@ from scripts.benchmark_sonic_collide_artifacts import (
     artifact_bindings, bindings_valid, iter_records, read_json, sha256_file,
 )
 from scripts.benchmark_sonic_collide_checks import (
-    audit_events, bounded_result, cache_checks,
+    audit_events, bounded_result, cache_checks, valid_pcm_hashes,
 )
 from scripts.benchmark_sonic_collide_metrics import measure_wav
 
@@ -96,11 +96,21 @@ def expected_bindings(artifacts, contacts_path):
 
 def bounded_evidence(current, short_report, metrics, cache_bytes):
     reference = read_json(short_report) if short_report else {"resources": {}}
-    reference["resources"].setdefault("warmup_complete", False)
     long_metrics = reference.get("result", {}).get("metrics", {})
+    reference["resources"].setdefault(
+        "warmup_complete", long_metrics.get("warmup_complete", False))
     current = {**current, "warmup_complete": metrics.get("warmup_complete")}
     return bounded_result(
         reference["resources"], current,
         [long_metrics.get("working_set_bytes"),
          metrics.get("working_set_bytes")],
         cache_bytes, metrics.get("cache_total_limit_bytes", 64 * 1024 * 1024))
+
+
+def pcm_reference(long_report):
+    """Return strict channel hashes from a prior complete benchmark report."""
+    if not long_report:
+        return None
+    reference = read_json(long_report)
+    hashes = reference.get("result", {}).get("wav", {}).get("sha256")
+    return hashes if valid_pcm_hashes(hashes) else None

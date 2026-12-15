@@ -47,6 +47,7 @@ def test_successful_render_publishes_only_accepted_pcm(tmp_path, monkeypatch):
 def _accepted_result():
     return {
         "stages_s": {}, "wav": {"samples": 2, "sha256": ["a", "b"],
+            "channel_correlation": .5,
             "peak_dbfs": -43., "per_channel": [
                 {"peak_dbfs": -44.}, {"peak_dbfs": -43.}]},
         "events_summary": {"impact": 1, "push_onset": 0,
@@ -59,7 +60,8 @@ def _accepted_result():
             "device_count": 0, "fallback_count": 0,
             "active_friction_rms_dbfs": -60.,
             "active_friction_peak_dbfs": -44.,
-            "friction_silence_ratio": 0., "allowance_work_j": 1.,
+            "friction_silence_ratio": 0., "captured_work_j": .5,
+            "allowance_work_j": 1.,
             "allowance_utilization": {"available": True, "ratio": .5},
             "energy_balance_residual_j": 0., "radiated_energy_j": 1.,
             "window_count": 1, "state_checksum": "s"},

@@ -25,6 +25,7 @@ class PCMMetrics:
         self.width = width
         self.limit = limit
         self.squares = np.zeros(channels)
+        self.sums = np.zeros(channels)
         self.counts = np.zeros(channels, dtype=np.int64)
         self.peaks = np.zeros(channels)
         self.zeroes = np.zeros(channels, dtype=np.int64)
@@ -34,6 +35,7 @@ class PCMMetrics:
         self.position = 0
         self.channels = channels
         self.digests = [hashlib.sha256() for _ in range(channels)]
+        self.cross_square = 0.0
 
     def add(self, block):
         pcm = np.asarray(block, dtype=np.float64)
@@ -57,6 +59,7 @@ class PCMMetrics:
         squares = np.sum(window ** 2, axis=1)
         peaks = np.max(np.abs(window), axis=1)
         self.squares += squares
+        self.sums += np.sum(window, axis=1)
         self.counts += count
         self.peaks = np.maximum(self.peaks, peaks)
         self.zeroes += np.sum(window == 0, axis=1)
@@ -64,6 +67,8 @@ class PCMMetrics:
         active = rms >= 10.0 ** (SILENCE_DBFS / 20.0)
         self.active_squares[active] += squares[active]
         self.active_counts[active] += count
+        if self.channels == 2:
+            self.cross_square += float(np.sum(window[0] * window[1]))
 
     def _validate(self, pcm):
         self._validate_shape(pcm)
@@ -113,6 +118,24 @@ def _rms(squares, count):
     return math.sqrt(float(squares) / count) if count else 0.0
 
 
+def _channel_correlation(metrics):
+    if metrics.channels != 2 or metrics.counts[0] == 0:
+        return None
+    count = int(metrics.counts[0])
+    left, right = metrics.sums
+    left_var = _centered_square(metrics.squares[0], left, count)
+    right_var = _centered_square(metrics.squares[1], right, count)
+    scale = math.sqrt(left_var * right_var)
+    if scale <= 0.0:
+        return None
+    covariance = metrics.cross_square - left * right / count
+    return covariance / scale
+
+
+def _centered_square(squares, total, count):
+    return max(0.0, float(squares) - float(total) ** 2 / count)
+
+
 def pcm_report(metrics):
     """Return scalar summaries without retaining per-window diagnostics."""
     channels = _report_channels(metrics.channels)
@@ -122,8 +145,9 @@ def pcm_report(metrics):
     active_squares = np.sum(metrics.active_squares[channels])
     active_count = np.sum(metrics.active_counts[channels])
     return {"samples": metrics.position, "channels": len(channels),
-            "sha256": [digest.hexdigest() for digest in metrics.digests],
-            "per_channel": per_channel,
+             "sha256": [digest.hexdigest() for digest in metrics.digests],
+             "channel_correlation": _channel_correlation(metrics),
+             "per_channel": per_channel,
             "peak": max(item["peak"] for item in per_channel),
             "peak_dbfs": max(item["peak_dbfs"] for item in per_channel),
             "gated": {"rms_dbfs": _dbfs(

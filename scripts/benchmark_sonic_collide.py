@@ -32,10 +32,10 @@ from scripts.benchmark_sonic_collide_artifacts import (
     sha256_file,
 )
 from scripts.benchmark_sonic_collide_checks import (
-    acceptance as _acceptance, cache_manifest,
+    acceptance as _acceptance, allowance_utilization, cache_manifest,
 )
 from scripts.benchmark_sonic_collide_render import (
-    bounded_evidence, native_library_path, render_and_validate,
+    bounded_evidence, native_library_path, pcm_reference, render_and_validate,
     observation_ports, telemetry_audit,
 )
 from scripts.sonic_collide_benchmark_report import (
@@ -128,6 +128,8 @@ def _measure_in_root(root, artifacts, render, wav_out, repeat, long_report):
     result = {"stages_s": stages, "apply_manifest": apply,
               "metrics": apply["metrics"]}
     if render:
+        reference_hashes = pcm_reference(long_report)
+        repeat = repeat and reference_hashes is None
         wav, bindings, repeat_hash, rendered = _timed(
             stages, "streaming_render_validate_s", lambda: render_and_validate(
                 root, manifest, apply, wav_out, artifacts, repeat))
@@ -135,14 +137,16 @@ def _measure_in_root(root, artifacts, render, wav_out, repeat, long_report):
             apply["telemetry_root"], apply,
             observation_ports(observation.scene))
         metrics = {**apply["metrics"], **rendered["metrics"]}
+        metrics["allowance_utilization"] = allowance_utilization(metrics)
         result.update(wav=wav, bindings=bindings, events_summary=events,
                       repeat_pcm_sha256=repeat_hash,
+                      reference_pcm_sha256=reference_hashes,
                       cache_metrics=cache_manifest(rendered),
                       telemetry_root=str(apply["telemetry_root"]),
                       cache_checks=cache)
         result["bounded"] = bounded_evidence(
             {"peak_rss_bytes": _peak_rss_bytes()}, long_report,
-            metrics, cache["bytes"])
+            metrics, max(cache["bytes"], metrics.get("cache_bytes") or 0))
         result["metrics"] = metrics
     return result
 

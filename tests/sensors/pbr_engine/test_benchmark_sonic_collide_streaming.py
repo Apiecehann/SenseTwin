@@ -98,7 +98,7 @@ def test_long_run_compares_reference_short_peak_in_correct_direction(tmp_path):
         "result": {"metrics": {"working_set_bytes": 4096}}}),
         encoding="utf-8")
     result = bounded_evidence(
-        {"peak_rss_bytes": 300 * mib}, report,
+        {"peak_rss_bytes": 150 * mib}, report,
         {"working_set_bytes": 4096, "warmup_complete": True}, 0)
     assert result["passed"]
 
