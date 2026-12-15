@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+import math
+import numpy as np
+
 from ..physics.slide.plan import compile_two_body_slide_plan
 
 _MAX_PAIRS = 16
@@ -51,13 +54,16 @@ class PairPlanCache:
         self.compiles = 0
         self.evictions = 0
 
-    def get_or_compile(self, key, geom_a, geom_b, preload_n):
+    def get_or_compile(self, key, geom_a, geom_b, preload_n,
+                       contact_mu=None):
+        """Compile once per canonical pair; measured power drives changes."""
         if key in self.pairs:
             self.pairs.move_to_end(key)
             return self.pairs[key]
         plan = compile_two_body_slide_plan(
-            geom_a.material_prior, geom_b.material_prior, geom_a, geom_b, None,
-            preload_n=max(float(preload_n), 1.e-12), guided=False,
+            geom_a.material_prior, geom_b.material_prior, geom_a, geom_b,
+            contact_mu,
+            preload_n=_nominal_preload(preload_n), guided=False,
             rolling=False)
         size = deep_size(plan)
         if size > self.max_bytes:
@@ -105,3 +111,19 @@ class PairPlanCache:
                 "bytes_used": self.bytes_used,
                 "byte_limit": self.max_bytes, "compiles": self.compiles,
                 "evictions": self.evictions}
+
+
+def measured_contact_mu(tracks, mask):
+    """Measured tangential-to-normal force ratio over active samples."""
+    load = float(np.sum(tracks["N"][mask]))
+    if load <= 0.0:
+        return None
+    force = float(np.sum(np.linalg.norm(tracks["F"][mask], axis=1)))
+    value = force / load
+    return value if math.isfinite(value) else None
+
+
+def _nominal_preload(value):
+    """Use body weight when the first window has no measured contact load."""
+    value = float(value)
+    return value if value > 1.e-12 else None

@@ -6,23 +6,23 @@ from collections import deque
 import math
 import numpy as np
 
+from ..core.constants import AIR_IMPEDANCE
 from ..core.friction_stream import aggregate_pair
 from .listener import active_listener
 from .statistical_friction_activity import (
     N_ON, P_ON, RELEASE_S, V_ON, activity_mask, hold_excitation,
     hold_pressure, pair_mode, position_track, row_tracks,
 )
+from .statistical_friction_commit import commit_pressure
 from .statistical_friction_energy import (
-    SURFACE_ETA, SURFACE_PRESSURE, FrictionEnergyLedger,
+    FrictionEnergyLedger, texture_pressure_per_sqrt_w,
 )
 from .statistical_friction_geometry import (
     geometry_audit, geometry_dicts, pair_geometry_audit,
 )
-from .statistical_friction_plans import PairPlanCache
+from .statistical_friction_plans import PairPlanCache, measured_contact_mu
 from .statistical_friction_texture import (
-    STATION_COUNT, asperity_modulation, grain_modulation, microphone_phase,
-    source_seed,
-    station_noise, texture_window,
+    bounded_texture_window, source_seed, station_noise,
 )
 
 _CONTEXT = 96000
@@ -84,21 +84,31 @@ class StatisticalFrictionRenderer:
         on = _activity_on(tracks)
         excitation, _ = hold_excitation(
             tracks, mask, on, self.gate_states[key])
-        pressure, held = self._pressure(
+        pressure, held, plan = self._pressure(
             chunk, evidence, excitation, mask, on, self.gate_states[key])
-        self._audit_activity(chunk, evidence, tracks, mask, pressure, held)
-        self._commit(pcm, start, pressure, positions, key)
+        entry = self.energy.entry(evidence.pair, chunk.source_id,
+                                  chunk.segment_id, plan)
+        entry.fund(chunk.energy_j)
+        texture_j = commit_pressure(
+            pcm, start, pressure, positions, self._listeners(),
+            self.gate_states[key], self.sample_rate, self._sample_origin,
+            entry)
+        self._audit_activity(
+            chunk, evidence, tracks, mask, pressure, held, texture_j, entry)
         self._remember_pressure(key, start, pressure, positions)
         return pcm
     def _pressure(self, chunk, evidence, tracks, mask, on, state):
         geom_a, geom_b = geometry_dicts(self.objects, evidence)
         plan = self.cache.get_or_compile(
             (evidence.member_a, evidence.member_b),
-            geom_a, geom_b, evidence.normal_load_n)
+            geom_a, geom_b, evidence.normal_load_n,
+            measured_contact_mu(tracks, mask))
         texture = self._texture(chunk, plan)
-        pressure = SURFACE_PRESSURE * np.sqrt(tracks["P"]) * texture
+        pressure = (texture_pressure_per_sqrt_w(plan)
+                    * np.sqrt(tracks["P"]) * texture)
         pressure[~mask] = 0.0
-        return hold_pressure(pressure, mask, on, state)
+        pressure, held = hold_pressure(pressure, mask, on, state)
+        return pressure, held, plan
     def _texture(self, chunk, plan):
         origin = self._sample_origin
         start = chunk.start_sample + origin
@@ -107,25 +117,10 @@ class StatisticalFrictionRenderer:
         stations = self.cache.facet(
             ("stations", seed), lambda: station_noise(seed))
         cutoff = max(20.0, float(plan.cutoff_hz))
-        texture = texture_window(
-            seed, start, stop, cutoff, self.sample_rate,
-            pad=_CONTEXT, stations=stations)
-        texture *= self._grain(seed, plan, start, stop)
-        texture = asperity_modulation(texture)
-        key = ("texture-norm", seed, cutoff, float(plan.grain_depth),
-               bool(plan.strip))
-        norm = self.cache.facet(key, lambda: _full_texture_norm(
-            seed, plan, cutoff, self.sample_rate))
-        return texture / max(norm, 1.e-12)
-    def _grain(self, seed, plan, start, stop):
-        depth, available = float(plan.grain_depth), bool(plan.strip)
-        if not available or depth <= 0.0:
-            return np.ones(stop - start)
-        grain_seed = seed ^ 0xD1B54A32D192ED03
-        key = ("grain", grain_seed, depth)
-        grain = self.cache.facet(key, lambda: grain_modulation(
-            grain_seed, 0, STATION_COUNT, depth, available))
-        return grain[np.arange(start, stop) % STATION_COUNT]
+        return bounded_texture_window(
+            seed, start, stop, cutoff, self.sample_rate, pad=_CONTEXT,
+            stations=stations, grain_depth=float(plan.grain_depth),
+            available=bool(plan.strip))
     def _remember_pressure(self, key, start, pressure, positions):
         state = self.gate_states[key]
         previous = state.get("pressure_history", np.empty(0))
@@ -140,36 +135,21 @@ class StatisticalFrictionRenderer:
         state.update(pressure_history=values.copy(),
                      position_history=sources.copy(),
                      pressure_stop=start + self._sample_origin + len(pressure))
-    def _commit(self, pcm, start, pressure, positions, key):
-        listeners = self._listeners()
-        if not listeners:
-            pcm[start:start + len(pressure), 0] += pressure
-            return
-        for channel, listener in enumerate(listeners):
-            self._commit_channel(pcm, start, pressure, positions, channel,
-                                 listener, key)
     def _listeners(self):
         return self.listeners or _listener_tuple()
 
-    def _commit_channel(self, pcm, start, pressure, positions, channel,
-                         listener, key):
-        phased = _phased_pressure(
-            self.gate_states[key], start, pressure, positions, listener,
-            self.sample_rate, self._sample_origin)
-        pcm[start:start + len(phased), channel] += phased
-    def _audit_activity(self, chunk, evidence, tracks, mask, pressure, held):
+    def _audit_activity(self, chunk, evidence, tracks, mask, pressure, held,
+                        texture_j, entry):
         zero_forced = _zero_forced(tracks)
-        entry = self.energy.entry(evidence.pair, chunk.source_id,
-                                  chunk.segment_id)
         captured = float(np.sum(tracks["P"] * mask)) / self.sample_rate
         allowance = chunk.energy_j
         active = bool(np.any(mask & (tracks["P"] > 0.0)))
         state = self.gate_states[(evidence.member_a, evidence.member_b)]
         absolute_start = chunk.start_sample + self._sample_origin
         starts_run = _starts_run(state, absolute_start, active)
-        release_j = SURFACE_ETA * float(np.sum(pressure[held] ** 2))
-        release_j /= self.sample_rate
-        entry.add(captured, SURFACE_ETA * captured, zero_forced,
+        release_j = (4.0 * math.pi * float(np.sum(pressure[held] ** 2))
+                     / (AIR_IMPEDANCE * self.sample_rate))
+        entry.add(captured, texture_j, zero_forced,
                   int(np.sum(~mask)), allowance, active, starts_run)
         absolute_stop = chunk.stop_sample + self._sample_origin
         state.update(previous_active=active, previous_stop=absolute_stop)
@@ -243,31 +223,6 @@ def _starts_run(state, start, active):
 def _activity_on(tracks):
     return ((tracks["P"] >= P_ON) & (tracks["N"] >= N_ON)
             & (tracks["v"] >= V_ON))
-
-
-def _phased_pressure(state, start, pressure, positions, listener, sr, origin):
-    history = state.get("pressure_history", np.empty(0))
-    sources = state.get("position_history", np.empty((0, 3)))
-    if state.get("pressure_stop") != start + origin:
-        history = np.empty(0)
-        sources = np.empty((0, 3))
-    values = np.concatenate((history, pressure))
-    positions = np.concatenate((sources, positions))
-    phased = microphone_phase(
-        values, start - len(history), positions,
-        listener, sr, origin_sample=origin)
-    return phased[len(history):]
-
-
-def _full_texture_norm(seed, plan, cutoff, sample_rate):
-    grain_seed = seed ^ 0xD1B54A32D192ED03
-    texture = texture_window(
-        seed, 0, STATION_COUNT, cutoff, sample_rate, pad=_CONTEXT)
-    texture *= grain_modulation(
-        grain_seed, 0, STATION_COUNT, float(plan.grain_depth),
-        bool(plan.strip))
-    texture = asperity_modulation(texture)
-    return math.sqrt(float(np.mean(texture * texture)))
 
 
 def _grip_no_slip(chunk, mode):

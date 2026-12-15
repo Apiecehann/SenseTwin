@@ -8,7 +8,9 @@ import pytest
 from sensetwin.sensors.audio.automatic_contact_friction_metrics import (
     activity_metrics,
 )
-from sensetwin.sensors.audio.pbr_engine.core.constants import C_AIR
+from sensetwin.sensors.audio.pbr_engine.core.constants import (
+    AIR_IMPEDANCE, C_AIR,
+)
 from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.render.statistical_friction import (
     StatisticalFrictionRenderer,
@@ -24,28 +26,67 @@ def _listener(position):
     return SimpleNamespace(receiver_at=lambda t: np.asarray(position))
 
 
-def _rendered(power=1.0):
-    chunk = _chunk((_row(power=power),))
+def _rendered(power=1.0, load=1.0):
+    chunk = _chunk((_row(power=power, load=load),))
     pcm = np.zeros((24000, 1))
-    StatisticalFrictionRenderer(
+    renderer = StatisticalFrictionRenderer(
         OBJECTS, listeners=(_listener((0.0, 0.0, 1.02)),)
-    ).render_chunk(chunk, pcm)
-    return GLOBAL_MIC_GAIN * pcm[:, 0]
+    )
+    renderer.render_chunk(chunk, pcm)
+    audio = GLOBAL_MIC_GAIN * pcm[:, 0]
+    return audio, renderer.meta["energy"]["pair_energy"][0]
 
 
 def test_surface_gain_is_calibrated_without_power_inflation():
-    baseline = _rendered()
-    stronger = _rendered(power=4.0)
+    baseline, row = _rendered()
+    stronger, strong_row = _rendered(power=4.0)
     delay = round(48000.0 / C_AIR)
     body = baseline[delay + 1:]
-    expected = GLOBAL_MIC_GAIN * energy.SURFACE_PRESSURE
-    # Fixed absolute-station normalization permits finite-window RMS variation.
-    assert np.sqrt(np.mean(body ** 2)) == pytest.approx(expected, rel=1.e-2)
+    expected = GLOBAL_MIC_GAIN * row["pressure_per_sqrt_w"]
+    # Peak-bounded asperities cannot radiate above the plan's instant credit.
+    assert 0.0 < np.sqrt(np.mean(body ** 2)) < expected
+    assert np.max(np.abs(body)) <= expected * (1.0 + 1.e-12)
     np.testing.assert_allclose(stronger, 2.0 * baseline, rtol=1.e-12)
     crest = np.max(np.abs(body)) / np.sqrt(np.mean(body ** 2))
     assert 4.0 < crest < 10.0
-    assert energy.SURFACE_PRESSURE == pytest.approx(energy.REFERENCE_PRESSURE)
-    assert energy.SURFACE_ETA == pytest.approx(energy.ETA)
+    assert row["pressure_per_sqrt_w"] == pytest.approx(
+        energy.texture_pressure_per_sqrt_w(
+            _compiled_plan(load=1.0, contact_mu=0.01)))
+    assert row["eta"] == pytest.approx(
+        4.0 * np.pi * row["pressure_per_sqrt_w"] ** 2 / AIR_IMPEDANCE)
+    assert row["pressure_provenance"] == "CompiledSlidePlan.texture_branch"
+    assert row["contact_mu"] == pytest.approx(0.01)
+    assert row["reference_load_n"] == pytest.approx(1.0)
+    assert row["normal_pressure_per_sqrt_w"] == 0.0
+    assert strong_row["eta"] == pytest.approx(row["eta"])
+
+
+def _compiled_plan(load, contact_mu):
+    from sensetwin.sensors.audio.pbr_engine.core.friction_stream import (
+        aggregate_pair,
+    )
+    from sensetwin.sensors.audio.pbr_engine.physics.slide.plan import (
+        compile_two_body_slide_plan,
+    )
+    from sensetwin.sensors.audio.pbr_engine.render import (
+        statistical_friction_geometry as geometry,
+    )
+    row = _row(load=load, force=contact_mu * load)
+    evidence = aggregate_pair(_chunk((row,)))
+    geom_a, geom_b = geometry.geometry_dicts(OBJECTS, evidence)
+    return compile_two_body_slide_plan(
+        geom_a.material_prior, geom_b.material_prior, geom_a, geom_b,
+        contact_mu, preload_n=load)
+
+
+def test_plan_material_geometry_and_load_set_texture_pressure():
+    _, light = _rendered(load=1.0)
+    _, heavy = _rendered(load=8.0)
+    assert light["pressure_per_sqrt_w"] != heavy["pressure_per_sqrt_w"]
+    assert heavy["reference_load_n"] == pytest.approx(8.0)
+    assert heavy["pressure_per_sqrt_w"] == pytest.approx(
+        energy.texture_pressure_per_sqrt_w(
+            _compiled_plan(load=8.0, contact_mu=0.01)))
 
 
 def test_chunk_source_energy_survives_flat_telemetry_serialization():
@@ -72,16 +113,35 @@ def test_activity_allowance_funds_captured_work():
 def test_ledger_radiated_loss_and_unradiated_close_allowance():
     chunk = _chunk((_row(power=1.e-4),))
     renderer = StatisticalFrictionRenderer(OBJECTS)
-    renderer.render_chunk(chunk, np.zeros((24000, 1)))
+    pcm = np.zeros((24000, 1))
+    renderer.render_chunk(chunk, pcm)
     row = renderer.meta["energy"]["pair_energy"][0]
     total = sum(row[name] for name in (
         "R_tex", "R_mod", "L_mod", "V_mod", "W_unradiated"))
-    assert row["R_tex"] == pytest.approx(energy.SURFACE_ETA * row["W_captured"])
+    assert row["R_tex"] == pytest.approx(
+        energy.radiated_pcm_energy(pcm, 48000))
     assert row["R_tex"] <= row["A_tex"]
-    assert row["R_tex"] == pytest.approx(row["A_tex"])
+    assert row["A_tex"] == pytest.approx(row["eta"] * row["W_allowance"])
+    assert row["W_captured"] == pytest.approx(1.e-4 * 0.5)
+    assert row["W_allowance"] == pytest.approx(1.e-4 * 0.5)
     assert total == pytest.approx(row["W_allowance"])
     residual = row["W_allowance"] - total
     assert residual == pytest.approx(0.0, abs=1.e-15)
+
+
+def test_physical_texture_is_capped_to_plan_acoustic_allowance(monkeypatch):
+    renderer = StatisticalFrictionRenderer(OBJECTS)
+    monkeypatch.setattr(renderer, "_texture", lambda chunk, plan: np.full(
+        24000, 1000.0))
+    pcm = np.zeros((24000, 1))
+    renderer.render_chunk(_chunk((_row(power=1.e-4),)), pcm)
+    row = renderer.meta["energy"]["pair_energy"][0]
+    assert row["energy_scale_caps"] == 1
+    assert row["R_tex"] == pytest.approx(row["A_tex"])
+    assert row["R_tex"] == pytest.approx(
+        energy.radiated_pcm_energy(pcm, 48000))
+    assert row["W_captured"] == pytest.approx(1.e-4 * 0.5)
+    assert row["W_allowance"] == pytest.approx(1.e-4 * 0.5)
 
 
 def test_microphone_distance_sets_retarded_delay_and_inverse_amplitude():

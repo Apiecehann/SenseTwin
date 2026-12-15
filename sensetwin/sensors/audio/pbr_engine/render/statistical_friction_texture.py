@@ -5,12 +5,13 @@ import hashlib
 import math
 import numpy as np
 from scipy.signal import firwin, fftconvolve
-from scipy.ndimage import gaussian_filter1d
+from scipy.ndimage import gaussian_filter1d, maximum_filter1d
 
 from ..core.constants import C_AIR, SR
 
 STATION_COUNT = 16384
 _MAX_FACETS = 64
+MAX_TAPS = 2049
 
 
 def source_seed(source_id, segment_id, channel=0):
@@ -47,10 +48,26 @@ def texture_window(seed, start, stop, cutoff_hz, sr=SR, pad=2048,
     indices = np.arange(first, last, dtype=np.int64)
     station_indices = indices % STATION_COUNT
     values = _station_values(seed, stations)[station_indices]
-    taps = min(2049, max(65, int(sr / max(cutoff_hz, 20.0)) | 1))
+    taps = min(MAX_TAPS, max(65, int(sr / max(cutoff_hz, 20.0)) | 1))
     kernel = firwin(taps, min(cutoff_hz, 0.45 * sr), fs=sr)
     filtered = fftconvolve(values, kernel, mode="same")
     return filtered[pad:pad + stop - start]
+
+
+def bounded_texture_window(seed, start, stop, cutoff_hz, sr, *, pad,
+                           stations, grain_depth, available):
+    """Peak-bound the local asperity field around each absolute sample."""
+    margin = (MAX_TAPS - 1) // 2
+    first = start - margin
+    count = stop - start + 2 * margin
+    texture = texture_window(
+        seed, first, first + count, cutoff_hz, sr, pad=pad, stations=stations)
+    grain = grain_modulation(
+        seed ^ 0xD1B54A32D192ED03, first, count, grain_depth, available)
+    texture = asperity_modulation(texture * grain)
+    peak = maximum_filter1d(np.abs(texture), MAX_TAPS, mode="nearest")
+    bounded = texture / np.maximum(peak, 1.e-12)
+    return bounded[margin:margin + stop - start]
 
 
 def grain_modulation(seed, start, count, depth, available):
