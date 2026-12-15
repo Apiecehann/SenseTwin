@@ -60,6 +60,14 @@ class RenderSession:
         self.window_count += 1
         return self._trim_core(audio, observation)
 
+    def render_core(self, observation, start_sample: int, *,
+                    core_count: int = 1600) -> np.ndarray:
+        """Render only the current core, without pre-roll or tail waiting."""
+        count = int(core_count)
+        if count <= 0 or count > observation.n_samples:
+            raise ValueError("core_count must fit the observation")
+        return self.render_window(observation, start_sample, core_count=count)
+
     def _validate_window(self, observation, start_sample) -> None:
         self._require_running()
         if start_sample != self.position:

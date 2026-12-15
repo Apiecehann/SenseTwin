@@ -18,6 +18,16 @@ from sensetwin.sensors.audio.pbr_engine.render.listener import (
 from sensetwin.sensors.audio.pbr_engine.render.prepared import (
     prepare_source_plan,
 )
+from sensetwin.sensors.audio.pbr_engine.render.plan_cache import (
+    clear_plan_cache,
+)
+
+
+@pytest.fixture(autouse=True)
+def _clear_compiled_banks():
+    clear_plan_cache()
+    yield
+    clear_plan_cache()
 
 
 def _pose(x):
@@ -165,7 +175,7 @@ def test_consecutive_observations_do_not_share_source_state(monkeypatch):
         first.events[0], energy_j=first.events[0].energy_j * 0.5)])
     spatial.render_spatial_48k(renderer, first)
     actual, _ = spatial.render_spatial_48k(renderer, second)
-    assert calls["compile"] == 2
+    assert calls["compile"] == 1
     assert calls["pulse"] == 2
     expected, _ = _legacy(monkeypatch, renderer, second)
     np.testing.assert_allclose(actual, expected, rtol=1.0e-6, atol=1.0e-6)

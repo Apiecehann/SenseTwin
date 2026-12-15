@@ -114,14 +114,18 @@ def _prepare_rail(renderer, state):
     from ...evidence.materials import material_name
     from ...material.si.catalog import resolve_si_material
     from ...physics.bodies import BodyGeometrySpec
-    from .finalize import _compile_rail_strikes
+    from ..plan_cache import compile_cached_impact
 
     name = material_name(state.rail.get("material")) or "steel"
     material = resolve_si_material(name)
     dims = tuple(sorted(state.rail["dims_m"], reverse=True))
     mass = material.density_kg_m3 * math.prod(dims)
     geometry = BodyGeometrySpec(material.name, "flat_plate", mass, dims)
-    plan = _compile_rail_strikes(state, geometry, material)
+    from . import finalize
+
+    plan = compile_cached_impact(
+        state.mov_mat, material, state.moving, geometry, state.rail_events,
+        compiler=finalize.compile_two_body_impact_plan)
     return _prepare_impact(renderer, state, plan, np.ones(state.n))
 
 

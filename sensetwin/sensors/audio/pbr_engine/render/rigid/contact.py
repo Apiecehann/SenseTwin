@@ -92,9 +92,12 @@ def _stage_contact_inputs(self, state):
 
 def _compile_contact_plan(self, state):
     """Compile the primary plan without rendering listener-dependent audio."""
-    state.plan = compile_two_body_impact_plan(
+    from ..plan_cache import compile_cached_impact
+
+    state.plan = compile_cached_impact(
         state.mat_a, state.mat_b, state.a, state.b, state.events,
-        state.table, state.obs.contact_kd,
+        state.table, compiler=compile_two_body_impact_plan,
+        contact_kd=state.obs.contact_kd,
         pair_contact_radius_m=state.obs.reduced_contact_radius_m,
         pair_damping_scale=state.obs.source_damping_scale,
         resolved_geometry=state.resolved)
@@ -151,8 +154,11 @@ def _compile_landing_plan(state):
         return None
     tabletop = (state.table.material_prior
                 or resolve_si_material(state.table.material))
-    return compile_two_body_impact_plan(
-        state.mat_a, tabletop, state.a, state.table, state.landing_events)
+    from ..plan_cache import compile_cached_impact
+
+    return compile_cached_impact(
+        state.mat_a, tabletop, state.a, state.table, state.landing_events,
+        compiler=compile_two_body_impact_plan)
 
 
 def _render_landing(self, state):
