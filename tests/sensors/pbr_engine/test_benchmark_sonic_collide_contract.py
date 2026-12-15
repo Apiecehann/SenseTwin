@@ -288,6 +288,21 @@ def test_channel_independence_rejects_duplicate_and_near_duplicate_pcm():
     assert channels_independent(wav)
 
 
+@pytest.mark.parametrize("wav,expected", [
+    ({"sha256": ["left", "right"],
+      "channel_correlation": np.float64(.5)}, True),
+    ({"sha256": ["left", "right"],
+      "channel_correlation": np.float64(CHANNEL_CORRELATION_LIMIT)}, False),
+    ({"sha256": ["same", "same"],
+      "channel_correlation": np.float64(.5)}, False)])
+def test_channel_independence_returns_python_bool(wav, expected):
+    result = channels_independent(wav)
+    assert result is expected
+    assert type(result) is bool
+    encoded = json.dumps({"channels_independent": result})
+    assert json.loads(encoded)["channels_independent"] is expected
+
+
 def test_channel_independence_fails_closed_without_correlation():
     assert not channels_independent({"sha256": ["left", "right"]})
     assert not channels_independent({"sha256": ["left", "right"],

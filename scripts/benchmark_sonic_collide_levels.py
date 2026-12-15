@@ -25,7 +25,7 @@ def channels_independent(wav):
     if not _distinct_hashes(digests):
         return False
     correlation = wav.get("channel_correlation")
-    return (_finite(correlation)
+    return bool(_finite(correlation)
             and abs(correlation) < CHANNEL_CORRELATION_LIMIT)
 
 
