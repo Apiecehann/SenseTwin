@@ -167,7 +167,7 @@ def test_real_world_runner_executes_across_franka_flexiv_and_aloha2(tmp_path: Pa
         identity=CheckpointIdentity(groups=("policy",), chunk_size=8, fps=30.0),
     )
 
-    arm = make_dry_run_arm(embodiment, state_dim=obs_dim)
+    arm = make_dry_run_arm(embodiment)
     runner = RealWorldPolicyRunner(
         ckpt,
         arm=arm,
