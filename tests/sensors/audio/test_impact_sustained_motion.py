@@ -14,7 +14,7 @@ from tests.sensors.audio.test_automatic_contact_v5_motion_impacts import (
 )
 
 
-def test_constant_passive_normal_motion_confirms_impact():
+def test_constant_passive_normal_motion_emits_push_onset():
     item = moving()
     members = []
     for member in item.member_motion["members"]:
@@ -24,7 +24,7 @@ def test_constant_passive_normal_motion_confirms_impact():
         members.append(member)
     item.member_motion["members"] = tuple(members)
     events, _ = impact_events(item)
-    assert [event.payload["kind"] for event in events] == ["impact"]
+    assert [event.payload["kind"] for event in events] == ["push_onset"]
 
 
 def test_two_pose_finite_difference_preserves_constant_velocity():

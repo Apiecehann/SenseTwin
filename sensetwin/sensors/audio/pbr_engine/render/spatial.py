@@ -18,6 +18,16 @@ _registered_sources: ContextVar[tuple] = ContextVar(
 
 def render_spatial_48k(renderer, obs):
     """Render one independently budgeted channel per declared microphone."""
+    token = _active_listener.set(None)
+    sources_token = _registered_sources.set(())
+    try:
+        return _render_spatial_48k(renderer, obs)
+    finally:
+        _registered_sources.reset(sources_token)
+        _active_listener.reset(token)
+
+
+def _render_spatial_48k(renderer, obs):
     from .channel_dispatch import render_channels
     from .listener_cache import listener_track
 

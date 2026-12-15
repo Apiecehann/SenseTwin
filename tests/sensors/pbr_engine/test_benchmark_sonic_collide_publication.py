@@ -64,6 +64,10 @@ def _accepted_result():
             "allowance_work_j": 1.,
             "allowance_utilization": {"available": True, "ratio": .5},
             "energy_balance_residual_j": 0., "radiated_energy_j": 1.,
+            "impact_direct": {"owner": {
+                "modal_radiated_j": .04, "modal_reserved_j": .04,
+                "direct_radiated_j": .06, "event_energy_j": 1.,
+                "events": [{"energy_j": 1.}]}},
             "window_count": 1, "state_checksum": "s"},
         "bindings": {"valid": True}, "bounded": {"passed": True},
         "cache_metrics": {"cache_entries": 0, "cache_bytes": 0,
