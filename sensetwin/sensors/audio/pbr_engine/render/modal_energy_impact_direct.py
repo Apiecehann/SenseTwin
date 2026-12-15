@@ -136,6 +136,11 @@ def _prepared_events(prepared, selected, base, stop):
 
 def _apply_prepared(renderer, audio, prepared, selected, base, stop):
     from .rigid.mixin import _apply_radiation_events
+    if getattr(prepared, "direct_transient", None) is not None:
+        indices = {index for item, index, _event in selected
+                   if item is prepared}
+        prepared.direct_transient.render_into(audio, base, sorted(indices))
+        return
     events = _prepared_events(prepared, selected, base, stop)
     if events:
         plan, _events = prepared.radiation
@@ -149,13 +154,21 @@ def _event_overlaps(prepared, event, start, stop):
 
 def _event_end(prepared, event, n_samples):
     onset = _event_onset(prepared, event)
-    radiation = _radiation_event(prepared, event)
-    source_end = onset + max((len(source) for source in radiation.sources),
-                             default=0)
+    source_end = _direct_source_end(prepared, event, onset)
     driven = _driven_info(prepared, event)
     if driven is None:
         return min(n_samples, source_end)
     return min(n_samples, max(source_end, _driven_end(driven, onset)))
+
+
+def _direct_source_end(prepared, event, onset):
+    radiation = _radiation_event(prepared, event)
+    sources = radiation.sources if radiation is not None else ()
+    source_end = onset + max((len(source) for source in sources), default=0)
+    transient = getattr(prepared, "direct_transient", None)
+    if transient is not None:
+        source_end = max(source_end, onset + transient.events[event].samples)
+    return source_end
 
 
 def _driven_end(driven, onset):
@@ -170,7 +183,8 @@ def _driven_info(prepared, event):
     from .rigid.mixin import _residual_drive
     from .rigid.receiver import _receiver
     contact = prepared.impact.contacts[event]
-    if not contact.measured_load or prepared.radiation[0].punch_mass_kg > 0.0:
+    if (not contact.measured_load or prepared.radiation is None
+            or prepared.radiation[0].punch_mass_kg > 0.0):
         return None
     radiation = _radiation_event(prepared, event)
     bank = _receiver(prepared.radiation[0], event)
@@ -185,13 +199,17 @@ def _has_driven_load(prepared, event):
 
 
 def _radiation_event(prepared, event_index):
+    if prepared.radiation is None:
+        return None
     return next(event for event in prepared.radiation[1]
                 if event.event_index == event_index)
 
 
 def _radiating_events(prepared, valid=None):
-    if not prepared.direct or not prepared.radiation:
+    if not prepared.direct:
         return ()
+    if getattr(prepared, "direct_transient", None) is not None:
+        return tuple(range(len(prepared.direct_transient.events)))
     return tuple(event.event_index for event in prepared.radiation[1]
                  if _is_radiating(prepared, event, valid))
 
@@ -200,6 +218,8 @@ def _is_radiating(prepared, event, valid):
     index = event.event_index
     if valid is not None and index not in valid:
         return False
+    if getattr(prepared, "direct_transient", None) is not None:
+        return index < len(prepared.direct_transient.events)
     return bool(len(event.sources) or _has_driven_load(prepared, index))
 
 

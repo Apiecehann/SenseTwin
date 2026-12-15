@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import impact_transient_audit as transient_audit
 from .modal_energy import ModalEnergyError, _accumulate, _metadata
 from .modal_energy_batch import run_audits
 from .modal_energy_impact_direct import _direct_audits_many
@@ -40,15 +41,21 @@ def audit_impacts(renderer, prepared_items, n_samples: int,
     work, totals = {}, {}
     groups = _impact_groups(prepared_items, records, owners)
     _audit_modal_groups(renderer, groups, records, work, totals, owners)
-    for record in records:
+    prepared_items = transient_audit.calibrate_transients(
+        prepared_items, totals, owners)
+    for record, prepared in zip(records, prepared_items):
         record.work = work
+        record.prepared = prepared
     direct = _direct_audits_many(
         renderer, prepared_items, n_samples, owners, records)
+    result = _metadata(totals, {})
+    result["impact_direct"] = transient_audit.transient_ledger(
+        prepared_items, direct, totals, owners)
     for _start, _entries, owner, audit, _energy in direct:
         _accumulate(totals, owners.stable_label(owner.split("|")), audit)
     _require_physical_clusters(records, direct, n_samples)
-    result = _metadata(totals, {})
-    result["impact_diagnostics"] = _diagnostics(records)
+    result["modal_energy"] = _metadata(totals, {})["modal_energy"]
+    result["impact_diagnostics"] = transient_audit.impact_diagnostics(records)
     return result
 
 
@@ -58,12 +65,6 @@ def _prepare_records(prepared_items, owners):
         _validate_events(record)
         _register_events(record, owners)
     return records
-
-
-def _diagnostics(records):
-    return [{"prepared_index": index, "event_index": event, "reason": reason}
-            for index, record in enumerate(records)
-            for event, reason in record.diagnostics]
 
 
 def _impact_groups(prepared_items, records, owners):
@@ -130,8 +131,8 @@ def _audit_modal_groups(renderer, groups, records, work_by_owner, totals=None,
                         owners=None):
     if _legacy_checkpoints(records, totals):
         from .modal_energy_impact_drives import _legacy_audits
-        return _legacy_audits(renderer, groups, records, work_by_owner,
-                              _legacy_totals(work_by_owner, totals))
+        target = transient_audit.legacy_totals(work_by_owner, totals)
+        return _legacy_audits(renderer, groups, records, work_by_owner, target)
     specs = [_group_spec(bank, segments, records)
              for _owner, bank, segments in groups]
     results = run_audits(renderer, specs)
@@ -145,9 +146,6 @@ def _legacy_checkpoints(records, totals):
         return True
     return not records or isinstance(records[0], int)
 
-
-def _legacy_totals(work_by_owner, totals):
-    return work_by_owner if totals is None else totals
 
 
 def _store_group_result(owner, bank, segments, records, owners, work_by_owner,

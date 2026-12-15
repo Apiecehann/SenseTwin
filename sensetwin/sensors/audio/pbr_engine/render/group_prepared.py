@@ -26,6 +26,7 @@ class PreparedGroupRender:
     radiation: tuple
     meta: dict
     forced: bool = False
+    direct_transient: object | None = None
 
     def render_raw(self, renderer) -> tuple[np.ndarray, dict]:
         """Render pre-microphone pressure without public finalization."""
@@ -98,14 +99,33 @@ def _pulse_extents(prepared):
 
 
 def _render_radiation(renderer, prepared, audio):
+    if not prepared.direct:
+        return
+    if prepared.direct_transient is not None:
+        _render_transient_radiation(renderer, prepared, audio)
+        return
+    _render_legacy_radiation(renderer, prepared, audio)
+
+
+def _render_legacy_radiation(renderer, prepared, audio):
     from .rigid.mixin import _apply_radiation_events
 
-    if not prepared.direct or not prepared.radiation:
+    if prepared.radiation is None:
         return
     plan, events = prepared.radiation
     _apply_radiation_events(renderer, audio, plan, events)
     if not prepared.forced and plan.enclosure_work_j:
         renderer._bound_enclosure_pressure(audio, plan)
+
+
+def _render_transient_radiation(renderer, prepared, audio):
+    from .rigid.mixin import _apply_radiation_events
+
+    if prepared.radiation is not None:
+        plan, events = prepared.radiation
+        events = tuple(replace(event, sources=()) for event in events)
+        _apply_radiation_events(renderer, audio, plan, events)
+    prepared.direct_transient.render_into(audio)
 
 
 @dataclass

@@ -41,11 +41,65 @@ def _measured_impacts(renderer, obs):
 
 
 def _prepare_measured_impact(renderer, obs, event, index, compile_law,
-                             standalone_plan, prepare_render):
+                              standalone_plan, prepare_render):
     plan = standalone_plan(obs, event)
     impact = compile_law(plan, (event,), contact_kd=obs.contact_kd)
-    return prepare_render(renderer, plan, impact, obs.n_samples,
-                          seed=obs.seed + index, direct=True, forced=True)
+    prepared = prepare_render(
+        renderer, plan, impact, obs.n_samples, seed=obs.seed + index,
+        direct=True, forced=True)
+    return _with_direct_transient(prepared)
+
+
+def _with_direct_transient(prepared):
+    from dataclasses import replace
+    from .impact_transient import (
+        ImpactTransientInput, build_impact_transient,
+    )
+    from .modal_energy_impact_drives import _event_energy
+
+    transient = build_impact_transient(
+        ImpactTransientInput(
+            _event_energy(prepared, event),
+            _event_materials(prepared),
+            _event_normal(prepared, event),
+            _event_position(prepared, event),
+            _event_time(prepared, event),
+            _contact_duration(prepared, event),
+        ) for event in range(len(prepared.impact.contacts)))
+    return replace(prepared, direct_transient=transient)
+
+
+def _event_materials(prepared):
+    return tuple(sorted({
+        str(element.material)
+        for group in prepared.plan.groups
+        for member in group.group.members
+        for element in member.spec.elements
+    }))
+
+
+def _event_normal(prepared, event):
+    data = prepared.plan.events[event]
+    normal = getattr(getattr(data, "contact", data), "normal", None)
+    return normal if normal is not None else (0.0, 0.0, 1.0)
+
+
+def _event_position(prepared, event):
+    data = prepared.plan.events[event]
+    return (getattr(data, "position_m", None)
+            or prepared.impact.contacts[event].position_m
+            or (0.0, 0.0, 0.0))
+
+
+def _event_time(prepared, event):
+    return float(prepared.impact.contacts[event].time_s)
+
+
+def _contact_duration(prepared, event):
+    contact = prepared.impact.contacts[event]
+    measured = getattr(contact, "measured_load", None)
+    fallback = measured[1] if measured is not None else 0.0
+    return float(getattr(getattr(contact, "law", None), "tau_c_s", fallback))
 
 
 def render_friction_impacts(renderer, impacts, n_samples: int, audio=None):
