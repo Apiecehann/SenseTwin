@@ -77,6 +77,50 @@ def _record(name, fields, *, seq):
     return Record("event", name, seq=seq, fields=tuple(fields.items()))
 
 
+class _Spool:
+    def __init__(self):
+        self.records = []
+
+    def append(self, record):
+        self.records.append(record)
+
+    def close(self):
+        pass
+
+
+def test_default_record_factory_streams_sequential_neutral_records():
+    spool = _Spool()
+    runtime = AutomaticContactRuntime(
+        _cfg(), Recorder(), spool_factory=lambda: spool)
+    runtime.capture(_manager(), 0.02, 0.02)
+    runtime.capture(_manager(), 0.04, 0.02)
+    assert [(record.kind, record.name, record.seq) for record in spool.records
+            ] == [("event", "automatic_contact.batch", 0),
+                 ("event", "automatic_contact.batch", 1)]
+    assert dict(spool.records[1].fields)["time_s"] == 0.04
+    assert runtime.batches == ()
+    runtime.close()
+
+
+def test_explicit_record_factory_overrides_neutral_default():
+    spool = _Spool()
+    calls = []
+    explicit = _record(
+        "automatic_contact.batch", {"source": "explicit"}, seq=0)
+
+    def record(name, fields, *, seq):
+        calls.append((name, seq))
+        return explicit
+
+    runtime = AutomaticContactRuntime(
+        _cfg(), Recorder(), spool_factory=lambda: spool,
+        record_factory=record)
+    runtime.capture(_manager(), 0.02, 0.02)
+    assert calls == [("automatic_contact.batch", 0)]
+    assert spool.records == [explicit]
+    runtime.close()
+
+
 def test_streaming_batches_are_not_retained_and_close_on_reset(tmp_path):
     spool = BinaryChunkSpool(tmp_path / "contacts", chunk_size=17)
     runtime = AutomaticContactRuntime(

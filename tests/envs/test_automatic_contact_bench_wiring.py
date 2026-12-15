@@ -1,6 +1,7 @@
 """Fake-based Bench construction and control-boundary contact wiring tests."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from types import SimpleNamespace
 
 import pytest
@@ -17,6 +18,26 @@ class _ConcreteManagerTaskEnv(ManagerTaskEnv):
         return None
 
 
+@dataclass(frozen=True)
+class _Batch:
+    time_s: float
+    sample_index: int = 0
+    capture_sequence: int = 0
+    duration_s: float = 0.02
+    contacts: tuple = ()
+    contact_body_poses: tuple = ()
+    event_body_poses: tuple = ()
+    shape_labels: tuple = ("a", "ground")
+    body_labels: tuple = ("body",)
+    shape_body: tuple = (0, -1)
+    shape_world: tuple = (0, -1)
+    body_world: tuple = (0,)
+    pair_summaries: tuple = ()
+    pair_impact_runs: tuple = ()
+    member_motion: object = None
+    dropped_samples: int = 0
+
+
 class FakeRecorder:
     instances = []
 
@@ -31,9 +52,7 @@ class FakeRecorder:
 
     def read(self, manager, time_s, duration_s):
         self.reads.append((manager, time_s, duration_s))
-        return SimpleNamespace(
-            time_s=time_s, shape_labels=("a", "ground"),
-            body_labels=("body",))
+        return _Batch(time_s)
 
     def reset(self):
         self.resets += 1
@@ -47,6 +66,12 @@ def _contact_cfg():
         shape_members={"a": "A"}, body_members={"body": "A"},
         external_shapes=("ground",), ignored_shapes=(),
         external_radii_m={"ground": 0.5}, body_to_member={"A": {}})
+
+
+def _body_state():
+    return SimpleNamespace(
+        body_q=((0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0),),
+        body_qd=((0.0, 0.0, 0.0, 0.0, 0.0, 0.0),))
 
 
 def _cfg(enabled):
@@ -92,7 +117,8 @@ def test_manager_step_captures_without_audio_and_deduplicates(monkeypatch):
     env = _ConcreteManagerTaskEnv(_cfg(True))
     events.clear()
     env.sim = SimpleNamespace(
-        physics_manager=object(), get_physics_step_count=lambda: 2)
+        physics_manager=SimpleNamespace(get_state_1=_body_state),
+        get_physics_step_count=lambda: 2)
     capture = env._automatic_contact_runtime.capture
 
     def record(*args):
@@ -116,7 +142,8 @@ def _bench(runtime):
     bench._automatic_contact_runtime = runtime
     bench.cfg = SimpleNamespace(sim=SimpleNamespace(dt=0.02), decimation=2)
     bench.sim = SimpleNamespace(
-        get_physics_step_count=lambda: 5, physics_manager=object())
+        get_physics_step_count=lambda: 5,
+        physics_manager=SimpleNamespace(get_state_1=_body_state))
     bench.scene = SimpleNamespace(write_data_to_sim=lambda: None)
     bench._advance_physics = lambda steps, render: None
     bench._read_contact_peaks = lambda: None

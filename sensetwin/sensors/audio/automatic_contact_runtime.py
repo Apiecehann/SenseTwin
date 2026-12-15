@@ -27,7 +27,8 @@ class AutomaticContactRuntime:
         self._motion_poses = None
         self._pose_history = []
         self._source_observation_path = None
-        self._record_factory = record_factory
+        self._record_factory = (
+            _neutral_record if record_factory is None else record_factory)
         self._record_reader = record_reader
         self._telemetry = None
         self.resolved_registry: ContactIdentityRegistry | None = None
@@ -62,8 +63,6 @@ class AutomaticContactRuntime:
     def _append_spooled(self, batch) -> None:
         from .automatic_contact_runtime_records import record_batch_payload
 
-        if self._record_factory is None:
-            raise ValueError("streaming capture requires a record_factory")
         if self._spool is None:
             self._spool = self._spool_factory()
         record = self._record_factory(
@@ -214,6 +213,12 @@ class AutomaticContactRuntime:
         self._spool_seq = 0
         if spool is not None:
             spool.close()
+
+
+def _neutral_record(name, fields, *, seq):
+    from sensetwin.runtime.telemetry.records import event_record, with_seq
+
+    return with_seq(event_record(name, fields), seq)
 
 
 def _summary_batch(batch, summary, cfg):
