@@ -20,6 +20,7 @@ def _args() -> SimpleNamespace:
         renderer="newton_warp",
         scenery="lab-real2sim",
         robot="franka_panda",
+        controller="default",
         depth_profile="clean",
         width=64,
         height=48,
