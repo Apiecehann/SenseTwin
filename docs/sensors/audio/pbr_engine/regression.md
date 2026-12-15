@@ -175,7 +175,23 @@ Focused benchmark coverage exercises v5 acceptance, three-state funding, physica
 
 The current 180 s evidence path is a real apply-only repetition of the fixed contact and observation artifacts, not a fabricated 180 s artifact or render. A successful report must establish the requested duration through its exact sample clock and complete repetition, retain report-level working-set and warmup evidence, and pass apply-only acceptance within the configured worker cap. It may then serve as the long-side resource reference for a full render; the render must still pass its own boundedness and PCM determinism gates before publication.
 
-**Recorded result: passed.** The real 180 s apply-only report in `outputs/sonic_collide_uniform_pbr_upright_v3/audio/benchmark_180s_apply.json` records `ok = true`, `acceptance.passed = true` with all five checks true, and `within_cap = true` (`render = false`, `wav_out = null`). Elapsed time was **1237.5739509 s** within the **1800 s** cap; peak RSS was **1,348,972,544 B** and report-level working set was **1,296,306,176 B**, with warmup complete. The exact sample clock produced **8,640,000 samples across 180 windows** from **10 × 18.0 s cycles** of the **18.0333 s** source. Repetition retained **610 records: 80 events and 530 friction records, including 30 `push_onset` records**. This is apply-only resource and repetition evidence, not render listening evidence or final render/publication acceptance; the current v5 render boundedness, PCM determinism and atomic publication requirements remain unproven by this report.
+**Recorded result: passed.** The reader-fixed real 180 s apply-only report in `outputs/sonic_collide_uniform_pbr_upright_v3/audio/benchmark_180s_apply.json` records `ok = true`, `acceptance.passed = true` with all five checks true, and `within_cap = true` (`render = false`, `wav_out = null`). Elapsed time was **1346.5646545 s** within the **1800 s** cap; peak RSS was **1,228,148,736 B** and report-level working set was **1,167,732,736 B**, with warmup complete. The exact sample clock produced **8,640,000 samples across 180 windows** from **10 × 18.0 s cycles** of the **18.0333 s** source. Repetition retained **610 records: 80 events and 530 friction records, including 30 `push_onset` records**. This is apply-only resource and repetition evidence, not render listening evidence or final render/publication acceptance; the current v5 render boundedness, PCM determinism and atomic publication requirements remain unproven by this report.
+
+### Current v3 real-render acceptance
+
+The final 18 s report, `outputs/sonic_collide_uniform_pbr_upright_v3/audio/benchmark_final_18s.json`, records `ok = true`, `acceptance.passed = true` and `within_cap = true` under the current v5 policy.
+
+| Evidence | Recorded result |
+|---|---|
+| Event classification | **5 impacts + 3 sustained pushes** |
+| Physical impact radiation | **3 `impact_direct` owners**; direct radiation present and every owner's cap accepted. Impact input **5.489332482e-4 J**, radiated **1.322752233e-7 J**, energy-balance residual **0 J**. |
+| PCM determinism | Fresh-process repeat and primary canonical per-channel SHA-256 lists match. |
+| Streaming boundedness | **Passed**; apply working set **1,144,889,344 B short / 1,167,732,736 B long**. |
+| Resources | Elapsed **375.3155595 s** within the **900 s** cap; render peak RSS **1,575,014,400 B**. |
+| Accepted WAV | `outputs/sonic_collide_uniform_pbr_upright_v3/audio/rendered.wav` |
+| WAV SHA-256 | `e300b3fa5e7c2be79ea77ead1c83b7ec33fcd7cfa65194e76b17a9e4ee213430` |
+
+This acceptance covers the model-prephysical/reference-audio path. It is not proof of WorldSonus post-processing listening quality; the existing `physical.wav` model input and final WorldSonus `rendered.wav` post-processing path remain separate. The [run7 record](#historical-v5-real-render-acceptance-run7-2026-12-15) below is retained only as historical evidence from before physical direct-source ledger acceptance.
 
 ## Historical v5 real-render acceptance (run7, 2026-12-15)
 
