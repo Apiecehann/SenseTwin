@@ -96,11 +96,12 @@ def face_axis(normal) -> int:
 
 def oriented_normal_column(port: PortSpec, base_column,
                            include_bulk: bool = True) -> np.ndarray:
-    """Orient legacy normal bending/bulk rows only on physical z faces."""
+    """Orient the legacy normal rows along their physical face axis."""
     column = _readonly(base_column, "base normal column")
-    if face_axis(port.normal) != 2 or not include_bulk:
+    axis = face_axis(port.normal)
+    if not include_bulk:
         return np.zeros_like(column)
-    return column * float(np.sign(port.normal[2]))
+    return column * float(np.sign(port.normal[axis]))
 
 
 def _rigid_geometry(dims, tilt_inertias) -> tuple:
