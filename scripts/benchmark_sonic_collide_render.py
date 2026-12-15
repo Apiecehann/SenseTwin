@@ -107,7 +107,7 @@ def bounded_evidence(current, short_report, metrics, cache_bytes, *,
     current_apply = _current_apply_resources(
         current, metrics, render_metrics is not None)
     result = bounded_result(
-        long_apply, current_apply,
+        current_apply, long_apply,
         [long_apply.get("working_set_bytes"),
          current_apply.get("working_set_bytes")],
         cache_bytes, metrics.get("cache_total_limit_bytes", 64 * 1024 * 1024))
