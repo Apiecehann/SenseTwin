@@ -12,7 +12,7 @@ from .friction_contact import hold_active, source_tangential_contact
 from .friction_geometry import contact_position
 
 
-def standalone_friction_plan(obs, source, objects):
+def standalone_friction_plan(obs, source, objects, component_cache=None):
     """Freeze the source pair with its own measured normal-load evidence."""
     hold = _source_hold(obs, source)
     objects, holds, _ = connected_objects(
@@ -32,6 +32,7 @@ def standalone_friction_plan(obs, source, objects):
         preloads=(preload,), supports=(), support_preloads=(),
         auto_measured=True, validate_geometry=False,
         tangential_contact=source_tangential_contact(obs, source),
+        component_cache=component_cache,
     )
 
 

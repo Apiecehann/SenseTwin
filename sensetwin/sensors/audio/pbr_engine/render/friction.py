@@ -46,8 +46,8 @@ def render_prepared_raw(renderer, prepared: PreparedFrictionRender,
                         ) -> tuple[np.ndarray, dict]:
     """Render source/bank-ordered local windows in one native batch.
 
-    ``workers`` remains accepted for API compatibility; Python gains are
-    materialized serially and native dispatch alone owns parallelism.
+    ``workers`` remains accepted for API compatibility; gains are serial
+    within each channel, while native dispatch owns in-channel parallelism.
     """
     if direct:
         raise FrictionRenderError("Direct friction is not energy-audited")

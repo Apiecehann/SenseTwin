@@ -11,7 +11,7 @@ p_k[n]=\sum_m\left(\operatorname{Re}g_{m,k}[n]\,v_m[n]
 +\operatorname{Im}g_{m,k}[n]\,a_m[n]/\omega_m\right).
 \]
 
-For a moving microphone, \(g_{m,k}[n]\) is the complex Rayleigh projection recomputed from the resolved surface and the microphone pose at sample \(n\). A static microphone uses one fixed retargeted gain per mode. Python materializes both forms serially on the caller thread, resolving listener `ContextVar`, registered-source and component-cache dependencies before native submission. Fixed gains retain stride `0` and sample tracks retain sample-count stride as internal layouts. The generic synchronous `sdt_pbr_run_jobs` ABI executes listener and bank work; TBB tasks consume prepared native inputs and never call Python. Prepared bilateral-friction banks may reuse component projections within their prepared render's lifetime without changing those layouts.
+For a moving microphone, \(g_{m,k}[n]\) is the complex Rayleigh projection recomputed from the resolved surface and the microphone pose at sample \(n\). A static microphone uses one fixed retargeted gain per mode. Within each channel, Python materializes both forms serially, resolving listener `ContextVar`, registered-source and component-cache dependencies before native submission. Fixed gains retain stride `0` and sample tracks retain sample-count stride as internal layouts. The generic synchronous `sdt_pbr_run_jobs` ABI executes listener and bank work; TBB tasks consume prepared native inputs and never call Python. Prepared bilateral-friction banks may reuse component projections within their prepared render's lifetime without changing those layouts.
 
 A direct or compact source is evaluated from its source strength and the standard moving-receiver geometry:
 
@@ -59,7 +59,7 @@ p_k[n]=\sum_{b=0}^{N_b-1}p_{b,k}[n],
 
 so task completion order cannot change accumulation order. Energy, summary and checkpoint jobs use the same ordered partial/commit policy over their respective scalar outputs. The default scratch budget is 256 MiB; when admission is insufficient, the dispatcher takes a deterministic serial fallback rather than changing the mathematical result.
 
-This is a double-precision mathematical-equivalence policy, not a bitwise requirement: serial, scheduled and fallback results must satisfy analytic/reference tolerances and physical invariants. Existing golden buffers remain unchanged. The synchronous batch publishes no audio, energy, summary or checkpoint result if any descriptor fails, and the lowest failing descriptor index wins. Python has already serialized listener/source materialization before submission, and native tasks never call Python.
+This is a double-precision mathematical-equivalence policy, not a bitwise requirement: serial, scheduled and fallback results must satisfy analytic/reference tolerances and physical invariants. Existing golden buffers remain unchanged. The synchronous batch publishes no audio, energy, summary or checkpoint result if any descriptor fails, and the lowest failing descriptor index wins. Python has already serialized listener/source materialization within each channel before submission, and native tasks never call Python.
 
 ## Group render
 
@@ -521,4 +521,3 @@ r_{\mathrm{cav}}=\min(r,r_c)\left(\mathrm{Fr}\frac{\rho_g}{\rho_\ell}\right)^{1/
 \]
 
 by semitones around \(r_c\), so nearby cavities share one Minnaert mode.
-

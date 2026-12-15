@@ -5,7 +5,7 @@ from copy import copy
 
 import numpy as np
 
-from ...core.constants import AIR_IMPEDANCE, PI
+from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ..body.gains import _far_field_m
 from ..sided_kernel import (
     FULL_DIRECTIONS,
@@ -31,12 +31,70 @@ def _project(aperture, block: np.ndarray,
     return out
 
 
+def _track(aperture, frequencies, receivers):
+    """Absolute-phase coordinate gains, or None for an unknown wrapper."""
+    from ..radiation_track import project_aperture_track
+
+    def fixed(times):
+        return np.broadcast_to(receivers, (len(times), 3))
+
+    try:
+        return project_aperture_track(
+            aperture, frequencies, receivers, fixed, 1.0)
+    except ValueError as error:
+        if str(error).startswith("spatial mode does not support "):
+            return None
+        raise
+
+
+def _reference_receiver(aperture):
+    from ..aperture_pose import PosedAperture, default_receiver
+
+    if isinstance(aperture, PosedAperture):
+        return aperture.reference_receiver
+    return default_receiver(aperture)
+
+
+def _project_receiving(aperture, block, frequencies):
+    """Batch the reference receiver, retaining gain_at's one-metre phase."""
+    if not len(frequencies):
+        return _project(aperture, block, frequencies)
+    from .drive_calibration import GroupedAperture
+
+    if isinstance(aperture, GroupedAperture):
+        return _project(aperture, block, frequencies)
+    try:
+        receiver = _reference_receiver(aperture)
+    except (TypeError, ValueError):
+        return _project(aperture, block, frequencies)
+    projected = _track(aperture, frequencies, receiver[None, :])
+    if projected is None:
+        return _project(aperture, block, frequencies)
+    wave = 2.0 * PI * frequencies / C_AIR
+    gains = projected[:, 0, :] * np.exp(1j * wave)[:, None]
+    receiving = np.einsum("fc,cf->f", gains, block)
+    return _refine_cancelled_gains(
+        aperture, block, frequencies, projected[:, 0, :], receiving)
+
+
+def _refine_cancelled_gains(aperture, block, frequencies, projected,
+                            receiving):
+    """Keep scalar reference values for cancellation-sensitive near zeros."""
+    scale = np.sum(np.abs(projected) * np.abs(block.T), axis=1)
+    tolerance = 64.0 * np.finfo(float).eps * np.maximum(scale, 1.0)
+    sensitive = np.abs(receiving) <= tolerance
+    for index in np.flatnonzero(sensitive):
+        receiving[index] = np.dot(
+            block[:, index], aperture.gain_at(float(frequencies[index])))
+    return receiving
+
+
 def _component_radiation(component: ComponentModel, block: np.ndarray,
-                         frequencies: np.ndarray) -> np.ndarray:
+                          frequencies: np.ndarray) -> np.ndarray:
     aperture = getattr(component, "aperture", None)
     if aperture is None:
         return block.T @ _fallback_amplitude(component)
-    return _project(aperture, block, frequencies)
+    return _project_receiving(aperture, block, frequencies)
 
 
 def _component_face(component: ComponentModel):
@@ -109,12 +167,42 @@ def _far_field_distance(faces, frequencies: np.ndarray) -> float:
 
 
 def _directional_total(apertures, blocks, receiving, receiver,
-                       distance, frequencies):
+                        distance, frequencies):
     total = np.zeros(len(frequencies), dtype=complex)
     for aperture, block, local in zip(apertures, blocks, receiving):
         redirected = _redirect(aperture, receiver)
         contribution = (local if redirected is None else
                         _project(redirected, block, frequencies) * distance)
+        total += contribution
+    return total
+
+
+def _project_directions(aperture, block, receivers, distance, frequencies):
+    projected = _track(aperture, frequencies, receivers)
+    if projected is None:
+        return None
+    wave = 2.0 * PI * frequencies / C_AIR
+    projected *= distance * np.exp(1j * wave)[:, None, None]
+    return np.einsum("fsc,cf->fs", projected, block).T
+
+
+def _directional_contribution(aperture, block, local, receivers, distance,
+                              frequencies):
+    if not len(receivers) or _redirect(aperture, receivers[0]) is None:
+        return local
+    return _project_directions(
+        aperture, block, receivers, distance, frequencies)
+
+
+def _directional_totals(apertures, blocks, receiving, receivers, distance,
+                        frequencies):
+    """Project every direction at once, or request the scalar fallback."""
+    total = np.zeros((len(receivers), len(frequencies)), dtype=complex)
+    for aperture, block, local in zip(apertures, blocks, receiving):
+        contribution = _directional_contribution(
+            aperture, block, local, receivers, distance, frequencies)
+        if contribution is None:
+            return None
         total += contribution
     return total
 
@@ -141,12 +229,17 @@ def radiation_metrics(components: list[ComponentModel],
     gain = np.sum(receiving, axis=0)
     directions, weights = _direction_set(spectral_faces)
     distance = _far_field_distance(faces, frequencies)
-    mean = np.zeros(len(frequencies))
-    for direction, weight in zip(directions, weights):
-        receiver = distance * np.asarray(direction)
-        total = _directional_total(
-            apertures, blocks, receiving, receiver, distance, frequencies)
-        mean += weight * np.abs(total) ** 2
+    receivers = distance * np.asarray(directions)
+    totals = _directional_totals(
+        apertures, blocks, receiving, receivers, distance, frequencies)
+    if totals is None:
+        totals = np.asarray([
+            _directional_total(
+                apertures, blocks, receiving, receiver, distance, frequencies)
+            for receiver in receivers
+        ])
+    weights = np.asarray(weights)
+    mean = np.sum(weights[:, None] * np.abs(totals) ** 2, axis=0)
     return gain, mean
 
 

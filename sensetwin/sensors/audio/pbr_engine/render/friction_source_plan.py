@@ -15,15 +15,15 @@ class FrictionRenderError(ValueError):
     """A friction observation lacks an explicit bilateral render contract."""
 
 
-def source_plan(obs, source, plans):
+def source_plan(obs, source, plans, component_cache=None):
     """Select an authored interval or compile this pair's connected scope."""
     if authored_pair_plan(obs, source):
-        return standalone_plan(obs, source)
+        return standalone_plan(obs, source, component_cache=component_cache)
     matching = matching_plans(plans, source)
     if matching:
         return matching[0]
     reject_partial_span(plans, source)
-    return standalone_plan(obs, source)
+    return standalone_plan(obs, source, component_cache=component_cache)
 
 
 def matching_plans(plans, source) -> tuple:
@@ -51,11 +51,12 @@ def reject_partial_span(plans, source) -> None:
         )
 
 
-def standalone_plan(obs, source):
+def standalone_plan(obs, source, component_cache=None):
     if has_pair_poses(obs):
         from .friction_plan import standalone_friction_plan
         objects = objects_at(obs, source.start_s, source)
-        return standalone_friction_plan(obs, source, objects)
+        return standalone_friction_plan(
+            obs, source, objects, component_cache=component_cache)
     holds = tuple(hold for hold in obs.group_holds
                   if hold_active(hold, source.start_s))
     objects = objects_at(obs, source.start_s, source)
@@ -72,6 +73,7 @@ def standalone_plan(obs, source):
         auto_measured=obs.group_auto_measured,
         validate_geometry=not obs.group_auto_measured,
         tangential_contact=source_tangential_contact(obs, source),
+        component_cache=component_cache,
     )
 
 

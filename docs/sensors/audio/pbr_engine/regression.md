@@ -1,6 +1,6 @@
 # Acoustic Engine Regression Baseline
 
-The existing baseline is pinned as reference PCM with a same-process determinism check and exact float32 comparison. The completed oneTBB refactor adds double mathematical equivalence for serial/scheduled agreement: analytic/reference tolerances and physical invariants determine agreement, not bitwise equality. Existing golden buffers remain unchanged. New final-state evidence is dated **2026-12-15**; historical regression sections below are retained unchanged.
+The existing baseline is pinned as reference PCM with a same-process determinism check and exact float32 comparison. The completed oneTBB refactor adds double mathematical equivalence for serial/scheduled agreement: analytic/reference tolerances and physical invariants determine agreement, not bitwise equality. Existing golden buffers remain unchanged. New final-state evidence, including uniform-push acceptance, is dated **2026-12-15**; historical regression sections below are retained unchanged.
 
 Ordinary canaries retain their exact `golden_v10` gate and strict peak-headroom checks. The legacy/statistical authored `group_impact` path has a separate final representation contract: after all complete interval clips are summed, one pressure budget enforces `radiated ≤ input`, finite float32 samples and a final normalized PCM bound of `[-1, 1]`. That representation bound does not relax, clip or normalize ordinary canary output. Real external SDT remains unverified; the stub bridge and instrumented mutation coverage pass. The physical 562 Hz measurement remains pending.
 
@@ -71,11 +71,29 @@ The final nine-round benchmark used the final serial and TBB **D7 DLLs**, prebui
 
 The worst forced residual ratio was **1.517779e-12** against the **5e-12** limit; the small case was **2.049448e-14**. Process peak RSS was **1,295,241,216 bytes**. This is a whole-process measurement, not a measurement or proof of the 256 MiB native scratch cap. Speedups characterize the benchmark workload and do not promise the same ratio for every job kind.
 
+## Uniform-push final acceptance (2026-12-15)
+
+<a id="uniform-push-final-acceptance-2026-12-15"></a>
+
+The completed uniform-push optimization preserves the public renderer contract, exact graph radiation operator, legacy bridged-seam coverage, static-run reuse, native moving-geometry path and automatic pairwise energy ledger. Reuse is confined to per-render component builds and per-channel radiation-cache clones. There is no source coalescing, load quantization, or gain, event or source change. The architecture contracts are in [render preparation and channel execution](render/README.md#uniform-push-preparation-and-channel-execution), [component model reuse](physics/README.md#component-model-reuse) and [compact unsafe-seam projection](physics/README.md#compact-unsafe-seam-projection).
+
+Three clean independent full benchmark processes used queue-first completion: result receipt ended timed work, followed by a 5-second cleanup grace outside the measured interval. Compile preparation was approximately **12.1–12.2 s**. All three runs passed all **9** Sonic Collide acceptance checks and completed within the **300 s** cap.
+
+| Independent full benchmark | Elapsed (s) | Within 300 s | Nine checks |
+|---|---:|---|---|
+| 1 | **237.591736** | **Passed** | **All true** |
+| 2 | **228.901103** | **Passed** | **All true** |
+| 3 | **226.091547** | **Passed** | **All true** |
+
+The fixed replay produced **3 events, 268 friction sources, 95 holds, 109 active and 159 silent sources**. Component compilation recorded **213 cache hits and 5 misses**. Each 48 kHz stereo WAV contained **865,600 samples**, with peak **-3.423119 dBFS**, full RMS **-53.236343 dBFS** and 25 ms non-overlap gated RMS **-33.107773 dBFS**; the three WAVs were byte-identical. The MP4 used H.264 video and AAC 48 kHz stereo audio, starting at **0 s** with duration **18.033333 s**. Final independent A/V verification passed **43/43 checks**. These are local fixed-artifact observations, not portable performance or calibration claims. Real external SDT and the physical 562 Hz measurement remain separate pending validations.
+
+Final regression recorded **3322 passed, 19 skipped and 1 known pre-existing failure** in the PBR engine suite. The sole failure is the FP32 experiment's missing `radiation_moving_geometry_warp._attempt_inputs` helper, reproduced in isolation. The automatic-audio suite passed **384 tests**, PBR collection **13 tests**, and the benchmark lifecycle suite **15 tests**.
+
 ## Final v4 distributed-impact acceptance (2026-12-15)
 
 <a id="final-v4-distributed-impact-acceptance-2026-12-15"></a>
 
-Recorded **2026-12-15** on the final production sources. This is the current automatic-contact acceptance record and supersedes earlier checkpoint counts. The capture, benchmark reports and WAV were temporary evidence and were removed after recording; the default artifact under `outputs/sonic_collide_pbr_official_fixed/audio/` is historical and is correctly rejected by the v4 reader.
+Recorded **2026-12-15** on the final production sources. This is the automatic-contact capture contract for that artifact and supersedes earlier checkpoint counts; the uniform-push section above records the later full-render optimization acceptance. The capture, benchmark reports and WAV were temporary evidence and were removed after recording; the default artifact under `outputs/sonic_collide_pbr_official_fixed/audio/` is historical and is correctly rejected by the v4 reader.
 
 | Area | Status | Recorded evidence |
 |---|---|---|

@@ -10,8 +10,12 @@ from sensetwin.sensors.audio.pbr_engine.core.contact_record import (
     ContactRecord,
 )
 from sensetwin.sensors.audio.pbr_engine.render import friction_plan
+from sensetwin.sensors.audio.pbr_engine.render import friction_source_plan
 from test_friction_render import SPEC, _observation, _source
 from sensetwin.sensors.audio.pbr_engine.physics.group import GroupObject
+from sensetwin.sensors.audio.pbr_engine.physics.graph.component_cache import (
+    ComponentBuildCache,
+)
 
 
 def _hold(*, reversed_ports=False, normal=(0.0, 0.0, -1.0)):
@@ -61,7 +65,43 @@ def test_body_local_geometry_uses_shared_contact_position(monkeypatch):
         return object()
 
     monkeypatch.setattr(friction_plan, "compile_group_plan", compile_plan)
-    friction_plan.standalone_friction_plan(obs, source, objects)
+    cache = ComponentBuildCache()
+    friction_plan.standalone_friction_plan(
+        obs, source, objects, component_cache=cache)
+    assert captured["component_cache"] is cache
     preload = captured["preloads"][0]
     np.testing.assert_allclose(preload.position_m, (1.0, 2.0, 3.0))
     np.testing.assert_allclose(preload.normal, source.normal[0])
+
+
+def test_source_plan_forwards_component_cache_to_standalone(monkeypatch):
+    source = _source()
+    obs = _observation((source,))
+    cache = ComponentBuildCache()
+    captured = {}
+
+    def standalone(_obs, _source, component_cache=None):
+        captured["component_cache"] = component_cache
+        return object()
+
+    monkeypatch.setattr(friction_source_plan, "standalone_plan", standalone)
+    friction_source_plan.source_plan(
+        obs, source, (), component_cache=cache)
+    assert captured["component_cache"] is cache
+
+
+def test_standalone_plan_forwards_component_cache_to_group(monkeypatch):
+    source = _source()
+    obs = _observation((source,))
+    cache = ComponentBuildCache()
+    captured = {}
+
+    def compile_plan(*_args, **kwargs):
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(friction_source_plan, "compile_group_plan",
+                        compile_plan)
+    friction_source_plan.standalone_plan(
+        obs, source, component_cache=cache)
+    assert captured["component_cache"] is cache

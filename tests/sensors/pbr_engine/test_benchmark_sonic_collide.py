@@ -2,8 +2,10 @@
 import json
 import sys
 from types import SimpleNamespace
+from queue import Empty
 
 from scripts import benchmark_sonic_collide as benchmark
+from scripts import benchmark_sonic_collide_worker as worker
 from sensetwin.learning.visualization import replay_audio
 from tests.sensors.audio.test_replay_audio_reporting import _modal_metadata
 
@@ -152,3 +154,144 @@ def test_worker_error_preserves_original_traceback_when_rss_fails(monkeypatch):
     assert "ValueError: original render failure" in payloads[0]["error"]
     assert "RSS measurement failure" not in payloads[0]["error"]
     assert payloads[0]["peak_rss_bytes"] is None
+
+
+class _FakeClock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+class _FakeProcess:
+    def __init__(self, clock, exit_at=float("inf")):
+        self.clock, self.exit_at = clock, exit_at
+        self.joins = []
+        self.terminated = False
+
+    @property
+    def exitcode(self):
+        return None if self.is_alive() else 0
+
+    start = lambda self: None
+
+    def is_alive(self):
+        return self.clock.now < self.exit_at
+
+    def join(self, timeout):
+        self.joins.append(timeout)
+        if self.exit_at <= self.clock.now + timeout:
+            self.clock.now = self.exit_at
+
+    def terminate(self):
+        self.terminated = True
+        self.exit_at = self.clock.now
+
+    def kill(self):
+        self.exit_at = self.clock.now
+
+
+class _FakeQueue:
+    def __init__(self, clock, payload=None, available_at=None):
+        self.clock, self.payload = clock, payload
+        self.available_at = available_at
+        self.timeouts = []
+
+    def get(self, timeout):
+        self.timeouts.append(timeout)
+        ready_at = self.clock.now + timeout
+        if self.available_at is not None and self.available_at <= ready_at:
+            self.clock.now = max(self.clock.now, self.available_at)
+            return self.payload
+        self.clock.now = ready_at
+        raise Empty
+
+
+def _worker_harness(monkeypatch, clock, process, queue):
+    events, samples = [], [{"elapsed_s": 0.0}]
+    sampler = SimpleNamespace(
+        start=lambda: events.append("start"),
+        stop_sampling=lambda: events.append("stop") or samples)
+    context = SimpleNamespace(Queue=lambda: queue, Process=lambda **kw: process)
+    monkeypatch.setattr(benchmark, "CAP_SECONDS", 20.0)
+    monkeypatch.setattr(benchmark, "time", SimpleNamespace(perf_counter=clock))
+    monkeypatch.setattr(benchmark.mp, "get_context", lambda method: context)
+    monkeypatch.setattr(benchmark, "_Sampler", lambda *args: sampler)
+    args = SimpleNamespace(
+        skip_friction_compile=False, render=True,
+        wav_out="rendered.wav", sample_interval=0.1)
+    return args, events, samples
+
+
+def test_worker_payload_precedes_cap_despite_lingering_process(monkeypatch):
+    clock = _FakeClock()
+    process = _FakeProcess(clock)
+    payload = {"ok": True, "result": {"stages_s": {}}}
+    queue = _FakeQueue(clock, payload, available_at=2.0)
+    args, events, samples = _worker_harness(monkeypatch, clock, process, queue)
+
+    elapsed, timed_out, observed, received = benchmark._execute_worker(
+        args, "artifacts")
+
+    assert elapsed == 2.0
+    assert not timed_out
+    assert received is payload
+    assert observed is samples
+    assert events == ["start", "stop"]
+    assert process.terminated
+    assert process.joins == [worker.EXIT_GRACE_SECONDS] * 2
+
+
+def test_worker_without_payload_by_cap_times_out(monkeypatch):
+    clock = _FakeClock()
+    process = _FakeProcess(clock)
+    queue = _FakeQueue(clock)
+    args, events, _ = _worker_harness(monkeypatch, clock, process, queue)
+
+    elapsed, timed_out, _, payload = benchmark._execute_worker(
+        args, "artifacts")
+
+    assert elapsed == benchmark.CAP_SECONDS
+    assert timed_out
+    assert not payload["ok"]
+    assert "timed out" in payload["error"]
+    assert events == ["start", "stop"]
+    assert process.terminated
+    assert all(0.0 < timeout <= worker.QUEUE_POLL_SECONDS
+               for timeout in queue.timeouts)
+
+
+def test_worker_early_exit_without_payload_fails(monkeypatch):
+    clock = _FakeClock()
+    process = _FakeProcess(clock, exit_at=0.5)
+    queue = _FakeQueue(clock)
+    args, events, _ = _worker_harness(monkeypatch, clock, process, queue)
+
+    elapsed, timed_out, _, payload = benchmark._execute_worker(
+        args, "artifacts")
+
+    assert elapsed == 0.5
+    assert not timed_out
+    assert not payload["ok"]
+    assert "exited without returning a result" in payload["error"]
+    assert "exit code 0" in payload["error"]
+    assert events == ["start", "stop"]
+    assert not process.terminated
+
+
+def test_worker_payload_exactly_at_cap_is_received(monkeypatch):
+    clock = _FakeClock()
+    process = _FakeProcess(clock)
+    payload = {"ok": True, "result": {"stages_s": {}}}
+    queue = _FakeQueue(clock, payload, available_at=20.0)
+    args, events, _ = _worker_harness(monkeypatch, clock, process, queue)
+
+    elapsed, timed_out, _, received = benchmark._execute_worker(
+        args, "artifacts")
+
+    assert elapsed == benchmark.CAP_SECONDS
+    assert not timed_out
+    assert received is payload
+    assert events == ["start", "stop"]
+    assert process.terminated

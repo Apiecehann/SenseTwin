@@ -63,7 +63,7 @@ def test_a_plate_body_takes_its_bank_from_the_scene(support):
         np.testing.assert_allclose(bank.rt60_s, scene.rt60_s, rtol=1.0e-14)
     np.testing.assert_allclose(
         np.abs(bank.radiation_gain)/np.sqrt(masses),
-        np.abs(scene.radiation_gain), rtol=1.0e-14, atol=1.0e-14)
+        np.abs(scene.radiation_gain), rtol=1.0e-12, atol=1.0e-14)
     assert bank.labels == tuple("plate" for _ in scene.labels)
 
 

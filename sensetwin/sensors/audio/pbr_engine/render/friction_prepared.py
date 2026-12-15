@@ -1,50 +1,20 @@
-"""Compile bilateral friction sources into reusable modal drive plans."""
+"""Compile bilateral sources, then serially audit and freeze render plans."""
 from __future__ import annotations
 
+from copy import copy
 from dataclasses import dataclass, field, replace
-
-import numpy as np
+from time import perf_counter
 
 from ..core.friction_tracks import resample_friction_source_active
-from ..physics.graph.traction import (
-    assembly_traction_frame, assembly_traction_map, channel_frame,
-    rotate_traction_map,
-)
-from ..physics.graph.spec import split_port_ref
-from ..physics.group.traction_routing import route_traction_pair
-from ..physics.listener import AssemblyRadiationSource
+from ..physics.graph.component_cache import ComponentBuildCache
 from ..physics.posed_radiation import PosedRadiationSource
 from ..physics.radiation_cache import ComponentRadiationCache
-from .friction_geometry import (
-    component_pose_tracks, contact_position, frozen_traction_force,
+from ..preparation.pool import compile_sources
+from .friction_bank import (
+    FrictionBankPlan, FrictionSourcePlan, _group_map, prepare_bank_source,
 )
-from .friction_source_plan import (
-    FrictionRenderError, has_pair_poses, source_plan,
-)
-from .friction_windows import prepare_bank_window
+from .friction_source_plan import FrictionRenderError, has_pair_poses
 from .prepared import readonly, readonly_bank
-
-@dataclass(frozen=True)
-class FrictionBankPlan:
-    """One group bank and the source's signed generalized force track."""
-    group: str
-    bank: object
-    drive: np.ndarray
-    start: int = 0
-    members: tuple[str, ...] = ()
-    identity: object = None
-
-
-@dataclass(frozen=True)
-class FrictionSourcePlan:
-    """One independent source's coherent banks, direct position and power."""
-    source: object
-    banks: tuple[FrictionBankPlan, ...]
-    position: np.ndarray
-    power_w: np.ndarray
-    start: int
-    owner: str
-    scale: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -57,7 +27,7 @@ class PreparedFrictionRender:
     cache: ComponentRadiationCache = field(
         default_factory=ComponentRadiationCache)
 
-    def render_raw(self, renderer, direct: bool) -> tuple[np.ndarray, dict]:
+    def render_raw(self, renderer, direct: bool) -> tuple:
         """Render friction and discrete events before one finalization."""
         from .friction import render_prepared_raw
         from .friction_impacts import render_friction_impacts
@@ -71,28 +41,65 @@ class PreparedFrictionRender:
     def object_energy(self) -> bool:
         return True
 
-    def render(self, renderer, obs) -> tuple[np.ndarray, dict]:
+    def render(self, renderer, obs) -> tuple:
         """Render and finalize one reference or listener channel."""
         audio, meta = self.render_raw(renderer, self.meta["friction_direct"])
         pcm, budget = renderer._finalize_object_pressure(audio)
         return pcm, {**meta, **budget}
 
+    def clone_for_channel(self) -> PreparedFrictionRender:
+        """Share compiled state while isolating mutable radiation caches."""
+        cache = ComponentRadiationCache()
+        sources = tuple(_clone_source(item, cache) for item in self.sources)
+        return PreparedFrictionRender(
+            sources, self.n_samples, dict(self.meta), self.impacts, cache)
+
+
+def _clone_source(source, cache) -> FrictionSourcePlan:
+    banks = tuple(_clone_bank(bank, cache) for bank in source.banks)
+    return replace(source, banks=banks)
+
+
+def _clone_bank(bank, cache) -> FrictionBankPlan:
+    radiation = bank.bank.radiation_source
+    if not isinstance(radiation, PosedRadiationSource):
+        raise FrictionRenderError(
+            "Friction channel clones require posed radiation sources")
+    isolated = copy(radiation)
+    object.__setattr__(isolated, "cache", cache)
+    isolated.__dict__.pop("_constant_gains", None)
+    return replace(bank, bank=replace(bank.bank, radiation_source=isolated))
+
 
 def prepare_friction_source(renderer, obs, *, direct: bool | None = None,
-                            plans=None) -> PreparedFrictionRender:
+                            plans=None, workers=None) -> PreparedFrictionRender:
     """Resample, route and freeze every source once per observation."""
+    started = perf_counter()
     _require_native(renderer)
     enabled = _direct_mode(obs, direct)
     _require_structural(enabled)
     active, silent = _sample_sources(obs)
     available = _available_plans(obs, plans) if active else ()
     cache = ComponentRadiationCache()
-    prepared = tuple(_prepare_source(obs, source, available, cache, start)
-                     for source, start in active)
+    build_cache = ComponentBuildCache()
+    prepared, compile_meta = compile_sources(
+        active, lambda item: prepare_bank_source(
+            obs, item[0], available, cache, build_cache, item[1]),
+        workers=workers)
     sources, impacts, energy = _prepare_energy(renderer, obs, prepared)
     _freeze(sources)
-    meta = {**_meta(sources, enabled, silent), **energy}
+    meta = {**_meta(sources, enabled, silent), **energy,
+            "compile": _compile_meta(
+                started, compile_meta, build_cache, silent, len(prepared))}
     return PreparedFrictionRender(sources, obs.n_samples, meta, impacts, cache)
+
+
+def _compile_meta(started, compile_meta, build_cache, silent, active) -> dict:
+    stats = build_cache.stats
+    return {**compile_meta, "prepare_s": perf_counter() - started,
+            "component_cache_hits": stats.get("hits", 0),
+            "component_cache_misses": stats.get("misses", 0),
+            "active_sources": active, "silent_sources": silent}
 
 
 def _available_plans(obs, plans) -> tuple:
@@ -168,8 +175,7 @@ def _direct_mode(obs, direct) -> bool:
 def _plans(obs) -> tuple:
     if not obs.group_objects:
         raise FrictionRenderError(
-            "friction_sources require group_objects for group_impact"
-        )
+            "friction_sources require group_objects for group_impact")
     if has_pair_poses(obs):
         return ()
     from .group_timeline import compile_authored_timeline
@@ -183,105 +189,6 @@ def _sample_sources(obs):
                     for source in obs.friction_sources)
     active = tuple(item for item in sampled if item[0] is not None)
     return active, len(sampled) - len(active)
-
-
-def _prepare_source(obs, source, plans, cache, start):
-    plan = source_plan(obs, source, plans)
-    routes = _routes(plan, source)
-    banks = tuple(_bank_plan(plan, source, route, members, cache, start)
-                  for route, members in routes)
-    return FrictionSourcePlan(
-        source, banks, contact_position(source),
-        np.asarray(source.power_w, dtype=np.float64), start,
-        f"{source.member_a}|{source.member_b}", scale=1.0)
-
-
-def _routes(plan, source) -> tuple:
-    group_of = {member.id: item.group.id
-                for item in plan.groups for member in item.group.members}
-    compiled = {item.group.id: item.compiled for item in plan.groups}
-    try:
-        modal_a = _group_map(
-            compiled[group_of[source.member_a]], source.port_a)
-        modal_b = _group_map(
-            compiled[group_of[source.member_b]], source.port_b)
-    except (KeyError, StopIteration) as error:
-        raise FrictionRenderError(
-            f"Friction segment {source.segment_id!r} names no compiled group"
-        ) from error
-    routed = route_traction_pair(group_of[source.member_a], modal_a,
-                                 group_of[source.member_b], modal_b)
-    if len(routed) == 1:
-        return ((routed[0], ("member_a", "member_b")),)
-    return ((routed[0], ("member_a",)),
-            (routed[1], ("member_b",)))
-
-
-def _group_map(compiled, reference: str) -> np.ndarray:
-    element_id, port_id = split_port_ref(reference)
-    port = _port(compiled, element_id, port_id)
-    frame = _group_frame(compiled, reference, port)
-    return rotate_traction_map(assembly_traction_map(compiled, reference),
-                               frame)
-
-
-def _port(compiled, element_id: str, port_id: str):
-    element = next(item for item in compiled.spec.elements
-                   if item.id == element_id)
-    return next(item for item in element.ports if item.id == port_id)
-
-
-def _group_frame(compiled, reference: str, port) -> np.ndarray:
-    local = assembly_traction_frame(compiled, reference)
-    normal, direction = _group_axes(port)
-    if normal is None:
-        return local
-    return channel_frame(normal, direction)
-
-
-def _group_axes(port):
-    if not _has_group_frame(port):
-        return None, None
-    return (port.group_normal or port.normal,
-            port.group_direction or port.direction)
-
-
-def _has_group_frame(port) -> bool:
-    return port.group_normal is not None or port.group_direction is not None
-
-
-def _bank_plan(plan, source, route, members, cache, start) -> FrictionBankPlan:
-    item = next(item for item in plan.groups if item.group.id == route.group)
-    bank = _posed_bank(item.compiled, source, len(source.power_w), cache)
-    forces = tuple(frozen_traction_force(source, member) for member in members)
-    drive = np.sum([sign * rows @ force.T
-                    for sign, rows, force in zip(
-                        route.signs, route.rows, forces)], axis=0)
-    drive = drive / bank.mass_kg[:, None]
-    drive = _prepared_drive(bank, drive, start, start + len(source.power_w))
-    members = tuple(sorted(member.id for member in item.group.members))
-    return FrictionBankPlan(route.group, bank, np.ascontiguousarray(drive),
-                            start=start, members=members,
-                            identity=item.compiled.bank)
-
-
-def _prepared_drive(bank, drive, start: int, n_samples: int):
-    window = prepare_bank_window(bank, drive, start, n_samples)
-    if window is None:
-        return drive
-    local = window.drive(drive)
-    return np.pad(local, ((0, 0), (window.start - start, 0)))
-
-
-def _posed_bank(compiled, source, n_samples: int, cache):
-    base = compiled.radiation_source
-    if not isinstance(base, AssemblyRadiationSource):
-        raise FrictionRenderError(
-            "Friction rendering requires assembled pose-aware radiation"
-        )
-    poses = component_pose_tracks(source, compiled, n_samples)
-    return replace(compiled.bank, radiation_source=PosedRadiationSource(
-        base, poses, cache))
 
 
 def _meta(prepared, direct: bool, silent: int) -> dict:

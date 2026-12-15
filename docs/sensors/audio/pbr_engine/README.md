@@ -116,9 +116,9 @@ A stable owner keeps cumulative radiated and loss energy across group switches a
 
 ## Listener and legacy-reference separation
 
-The stage-3 spatial contract evaluates microphone pressure directly from resolved source/radiation geometry at the true world pose of each omnidirectional microphone. Moving geometry uses \(R=\lVert x_s(\tau)-x_r(t)\rVert\), \(\tau=t-R/c_0\): source emission and current receiver evaluation are distinct, negative emission times clamp only the source, and the fallback bracket bounds source speed only. Python serially materializes fixed gains for static microphones and per-sample gain tracks for moving microphones on the caller thread, including every `ContextVar` and component-cache dependency, before submitting native listener jobs. The final generic `sdt_pbr_run_jobs` ABI carries these prepared values; TBB tasks do not evaluate Python listeners. The one-metre reference remains independent source-domain budget/regression metadata and is never converted into listener audio. Automatic pairwise rendering does not invoke that reference path.
+The stage-3 spatial contract evaluates microphone pressure directly from resolved source/radiation geometry at the true world pose of each omnidirectional microphone. Moving geometry uses \(R=\lVert x_s(\tau)-x_r(t)\rVert\), \(\tau=t-R/c_0\): source emission and current receiver evaluation are distinct, negative emission times clamp only the source, and the fallback bracket bounds source speed only. Within each channel, Python serially materializes fixed gains for static microphones and per-sample gain tracks for moving microphones, including every `ContextVar` and component-cache dependency, before submitting native listener jobs. Approved automatic pairwise rendering may run up to two channels concurrently with isolated contexts and caches. The final generic `sdt_pbr_run_jobs` ABI carries these prepared values; TBB tasks do not evaluate Python listeners. The one-metre reference remains independent source-domain budget/regression metadata and is never converted into listener audio. Automatic pairwise rendering does not invoke that reference path.
 
-The [native execution architecture](#native-execution-architecture) owns dispatch and scheduling. The [microphone observation contract](core/microphone.md), [listener evaluation contract](physics/listener.md) and [render contract](render/README.md) own geometry, serial materialization and output behavior. Historical implementation and verification records remain separate from the [recorded refactor acceptance](regression.md#onetbb-refactor-recorded-acceptance).
+The [native execution architecture](#native-execution-architecture) owns dispatch and scheduling. The [microphone observation contract](core/microphone.md), [listener evaluation contract](physics/listener.md) and [render contract](render/README.md) own geometry, per-channel serial materialization and output behavior. Historical implementation and verification records remain separate from the [recorded refactor acceptance](regression.md#onetbb-refactor-recorded-acceptance).
 
 ## Contracts
 
@@ -193,13 +193,13 @@ Automatic mode supports rigid point/area auto mapping only; line/ring auto mappi
 
 The implemented production surface exposes one generic synchronous C ABI, `sdt_pbr_run_jobs(const PbrJob*, int, const PbrBatchOptions*, int32_t*)`; the 13 legacy exports are removed from both production `pbr_principled` and `pbr_sdt`. Instrumented and test-only entry points remain separately named and are not production exports. Job kinds cover impact, continuous/forced banks, moving retarded distance, direct listener readout, fluid and friction voices, and modal-energy/summary/checkpoint work. Public Python renderer signatures, returned audio/metadata and listener `ContextVar` semantics do not change.
 
-C++ is the sole dispatcher. Python keeps its existing orchestration and validation but serially materializes every gain or source value that depends on the active listener `ContextVar`, registered listener sources or a `ComponentRadiationCache` on the caller thread before native submission. Python thread pools are removed. Submitted job inputs are read-only for the synchronous call, and oneTBB tasks never enter Python or mutate Python context.
+C++ is the sole native dispatcher. Within each channel, Python keeps its existing orchestration and validation but serially materializes every gain or source value that depends on the active listener `ContextVar`, registered listener sources or a `ComponentRadiationCache` before native submission. Python thread pools are confined to compile-only preparation and the bounded automatic pairwise channel dispatcher: preparation returns source-index-ordered results, while rendering runs at most two channels with copied `ContextVar` environments and channel-local caches. Submitted job inputs are read-only for the synchronous call, and oneTBB tasks never enter Python or mutate Python context.
 
 ```mermaid
 flowchart TD
-    subgraph PY["Python boundary — caller thread"]
+    subgraph PY["Python boundary — per-channel workers"]
         API["stable renderer API<br/>ordered float32 audio + metadata"]
-        CTX["listener and source ContextVars<br/>ComponentRadiationCache-sensitive gains"]
+        CTX["serial listener/source materialization<br/>ContextVars · registered sources · component caches"]
         API --> CTX --> DESC["ordered PbrJob descriptors<br/>read-only native inputs"]
     end
     DESC --> ABI["sdt_pbr_run_jobs<br/>synchronous batch boundary"]

@@ -44,12 +44,14 @@ flowchart TD
 | `radiation.py` | The shared retarded Rayleigh apertures with the free-field prefactor \(\rho_0\omega/(4\pi)=\rho_0f/2\): rectangular plate (with an optional off-axis receiver and one plane per face side), circular plate, cylinder wall, spherical cap, solid sphere, tube mouths and wall Ritz gain. |
 | `radiation_grids.py` | Where a curved or tubular aperture's nodes sit and the area each one carries: the cylinder wall, spherical cap, sphere and tube-mouth quadratures. |
 | `radiation_diagonal.py` | The body listener's frequency-aligned diagonal projection: bounded node-block accumulation with source-lifetime read-only surface preparation, recursive boundary/coordinate/grouped composition, and complete-projection fallback for mixed frame and posed coordinates. |
+| `graph/component_cache.py` | Per-preparation reuse of component models keyed by the actual `ElementSpec` and exact named-port set, with one build per key, a retained read-only canonical snapshot and detached mutable snapshots for every caller. |
 | `radiation_warp.py`, `radiation_warp_kernels.py`, `radiation_warp_batch.py` | The optional host-compatible accelerator for absolute-phase node propagation and full/effective/diagonal contraction; the existing NumPy output contract remains authoritative. |
 | `radiation_geometry_warp.py`, `radiation_geometry_warp_kernels.py` | The optional FP64 accelerator for static-source/current-receiver distances, including the unchanged CPU static-source solver fallback. |
 | `radiation_moving_geometry_warp.py` | The historical module name now owns production native moving-source and posed retarded geometry. Inside a renderer's native batch scope it submits FP64 distance jobs through the sole `sdt_pbr_run_jobs` ABI; per-surface preparation reuses receiver tracks, cached motion bounds and current pose-local receiver coordinates across bounded node blocks. Standalone reference calls and unsupported native results retain the CPU solver. |
 | `radiation_geometry_device.py`, `radiation_device.py`, `radiation_component_device.py`, `radiation_budget.py`, `radiation_moving_geometry_device_kernels.py`, `radiation_component_device_kernels.py` | The CUDA-only chain used by opt-in friction audio: moving retarded geometry and absolute-phase component gain stay device-resident, with packed essential-input uploads, representative delay, asynchronous validity assertions and explicit preflight byte budgets. The fused 64-node block contraction produces assembled mode-by-sample gain directly rather than materializing a frequency-by-sample-by-coordinate projection. |
 | `radiation_fp32_experiment.py`, `radiation_fp32_geometry_kernels.py`, `radiation_fp32_signal_kernels.py` | An isolated experimental FP32 CUDA moving-geometry, node-projection, component-gain, representative-delay and modal-readout chain. It has no renderer or production dispatch connection; FP64 and CPU remain authoritative. |
 | `radiation_cache.py`, `radiation_surfaces.py` | Component-level reuse of read-only full coordinate Rayleigh projections, with prepared surface geometry kept separate from the per-prepared-render cache lifetime and identity contract. The cache retains at most 256 exact-key entries by LRU; unique moving-pose runs bypass full-projection retention. |
+| `radiation_track.py`, `radiation_track_blocks.py`, `radiation_track_effective.py`, `radiation_track_device.py`, `posed_static_track.py` | Exact coordinate or effective-mode radiation tracks, composed-wrapper column slicing with full-contraction fallback, budget-bounded CUDA effective-mode projection, and fixed-receiver static-run/seam partitioning shared by compact projection and the legacy bridged-seam path. |
 | `listener.py`, `assembly_radiation_source.py` | Retargetable radiation-source contracts and coherent component-to-mode assembly; the historical listener import path re-exports the assembly source. |
 | `radiation_utils.py` | Shared radiation scale and compact-distance validation for body and assembled sources. |
 | `posed_track.py`, `posed_pose_warp.py`, `posed_pose_warp_kernels.py`, `posed_geometry.py` | Endpoint-clamped component position and shortest-arc quaternion sampling, its optional FP64 Warp counterpart, and explicit \(G_i(\tau,t)=Q(\tau)^T[x_r(t)-p(\tau)]-x_i\) geometry. Native moving geometry evaluates current distances in the current pose-local frame and solves each node-sample there; CPU reference evaluation retains equivalent local-frame semantics. Immutable geometry caches continuous-path bracket metadata, while physical preflight uses hold-corrected translation and rotation bounds. |
@@ -79,6 +81,7 @@ flowchart TD
 
 - The engine has one radiation assumption: every resolved surface radiates through the same retarded Rayleigh operator, with one coordinate/SI-unit modal-inertia convention, one physical source convention and `GLOBAL_MIC_GAIN` as the only free scale. Listener evaluation recomputes that operator directly at each true microphone pose. The one-metre receiver remains an independent source-domain power-budget and regression reference, not a waveform stage on the microphone path. A thin face can carry a second side and one environment per side (`free`, `blocked`, `cavity`), which is a boundary condition of the same integral rather than a second gain: a blocked back images the front, a free back cancels towards a dipole, and a cavity leaves the outer side only. A compiled face states an environment only where the object's role fixes it; `body/environment.py` is where that statement is made. The table states `free`, because both faces of its top see air and its legs, not a baffle, carry the load; a body's own contact face states none, because a contact patch covers only part of it. Phase-free processes (pore jets, fluid shear/bubble streams, granular beds, fracture cascades) are registered statistical sources with physical anchors, not a second radiation model. `assumption_audit.py` registers the inputs and the statistical class; `test_single_assumption.py` fails on a new unregistered radiation assumption.
 - Resolved modal surfaces retain complex gains that can be retargeted per audio sample to a moving microphone. Assembly and posed tracks contract each component block into its prepared surface modes before the node kernel contraction, avoiding the full frequency-by-sample-by-coordinate projection for direct surfaces; composed coordinate wrappers retain their complete projection before the same coherent block contraction. Coordinate order remains independent of frequency order, and phase, side weights, prefactor and coherent complex summation are unchanged. Fixed listener and component geometry can reuse a read-only full coordinate projection instead of recomputing it. An assembly track whose receiver samples are all exactly equal, and whose sampler reproduces those samples, evaluates one static gain and broadcasts it. A posed fixed receiver with an exactly constant component pose additionally reuses one assembled gain per component for that exact receiver position, owned by the posed source; moving receivers and varying poses never use that entry. The real and imaginary parts continue to drive the velocity and acceleration/omega channels. Radiation damping remains the far-field solid-angle mean of coherently summed component gains and is not recomputed from one microphone's pressure. The [listener contract](listener.md) owns static, moving and cached evaluation.
+- Graph radiation projection batches supported live apertures across frequencies and far-field directions while preserving the scalar operator's absolute phase, one-metre phase convention, side weights, free-field prefactor, component/direction accumulation order and coherent complex sums. Cancellation-sensitive receiving gains are refined with the scalar reference; presets, missing apertures and unsupported wrappers retain exact scalar or complete-coordinate fallback. The optimization introduces no frequency bands, load quantization or source recombination.
 - Direct and compact sources are evaluated from source strength and source-to-microphone geometry with \(1/r\) amplitude and \(r/c_0\) delay. Phase-free statistical sources retain the power-versus-coherence scheduler and require anchors; no source is positioned at an implicit receiver.
 - Plans are immutable records consumed by render; physics does not read evidence or extraction.
 - Compiled modes state their modal inertia, generalized coordinate and SI unit; gains and pickups are scaled once to that coordinate. The existing length-referred mechanical coordinates use m and kg, and a duct uses m³ and kg/m⁴.
@@ -104,6 +107,23 @@ flowchart TD
 - A scene that puts the contact on a plate point port also states the body's own series compliance: a plate reports each point drive as a mass-normalized mode amplitude, so the assembled bank answers a force at the point with the sum of its modes at the pulse bandwidth. The impact layer adds that sum as the series compliance instead of recognizing a panel model, and a family whose contact the scene does not resolve this way keeps its local compliance.
 - The single-tap measurement boundary normalizes signed PCM by its integer full scale, maps unsigned 8-bit PCM from its silent midpoint, and leaves floating-point amplitudes unchanged. The measurement schema therefore compares like with like across WAV dtypes, including SciPy's left-justified 24-bit PCM representation.
 - `ModalBank.with_damping_load` is the single RT60/loss re-derivation for a parallel damping load.
+
+## Component model reuse
+
+One preparation/render scope owns a `ComponentBuildCache`; it is not global and never survives that scope. Its key is the complete actual `ElementSpec` together with the exact set of named ports activated for that component. Contact loads, group-frame pose metadata and other assembly-level state still compile fresh assemblies rather than aliasing a component entry. A display name or generated object id is not a substitute for the actual element state.
+
+```mermaid
+flowchart LR
+    ELEMENT["actual ElementSpec<br/>+ exact named ports"] --> KEY["component key"]
+    KEY --> CLAIM{"build in progress<br/>or already retained?"}
+    CLAIM -->|"miss"| BUILD["one component build"]
+    BUILD --> CANON["read-only canonical snapshot"]
+    CLAIM -->|"hit"| CANON
+    CANON --> COPY["detached mutable snapshot<br/>per caller"]
+    COPY --> ASSEMBLE["fresh assembly compile<br/>loads · contacts · group pose"]
+```
+
+The cache coalesces only concurrent construction of the same component. A failed build is removed rather than retained. Retained arrays and aperture state are read-only, and every caller receives a deep detached snapshot, so mutable downstream consumers cannot alter another source, channel or later request. This cache is distinct from the listener radiation-projection cache and does not cache whole compiled banks, forces, source tracks or events.
 
 ## Modal-group energy ownership
 
@@ -154,7 +174,7 @@ The cache stores radiation projections only. Forces, modal state, pressure and e
 
 ## Native moving retarded geometry
 
-Production moving-source and posed geometry uses C++/oneTBB through the sole `sdt_pbr_run_jobs` ABI (`PBR_JOB_MOVING_DISTANCE = 12`, fixed \(P=8\)). The renderer binds its `NativeBatch` through `native_batch_scope`; no Warp or CUDA dispatch is involved in this production path. The historical module name `radiation_moving_geometry_warp.py` remains, but now owns native preparation and CPU fallback.
+Production moving-source and posed distance geometry uses C++/oneTBB through the sole `sdt_pbr_run_jobs` ABI (`PBR_JOB_MOVING_DISTANCE = 12`, fixed \(P=8\)). The renderer binds its `NativeBatch` through `native_batch_scope`; the distance solve has no Warp or CUDA dispatch. Compact fixed-receiver projection below is a separate CUDA boundary. The historical module name `radiation_moving_geometry_warp.py` remains, but now owns native distance preparation and CPU fallback.
 
 For each moving surface, `PreparedMovingDistance` computes the receiver once in the base-local frame and once in the current pose-local frame. It reuses both receivers, the pose track, the cached continuous-path bracket bounds and physical subsonic preflight across node blocks of at most 256 nodes. Current distances use SciPy `cdist(points, current_pose_local_receivers)`; the host materializes no world-current \(N\times T\times3\) or offset arrays. The continuous-path bracket remains separate from the physical preflight, whose translation and rotation bounds use per-step hold lengths so an isolated held segment cannot hide motion elsewhere.
 
@@ -176,6 +196,25 @@ flowchart LR
 The native job solves each node-sample from pose, surface point, current pose-local receiver, current distance and cached bracket data. Whole-batch validation rejects malformed inputs and incompatible shared-output aliasing. FP64 distance and int32 flag outputs remain separate; multiple additive jobs accumulate correctly. Any flagged or invalid cell selects the existing CPU reference for that surface block. Unsupported geometry, absent native scope and standalone no-scope calls retain CPU behavior rather than claiming native execution.
 
 Host preflight accounts for plan-resident receiver, time and pose arrays plus the current per-block arrays. It rejects work above the existing 512 MiB host-geometry cap before allocation; it does not trigger an unbounded CPU materialization fallback. Surface wrappers, absolute-phase propagation, the free-field prefactor and final frequency scaling retain their existing contracts.
+
+## Compact unsafe-seam projection
+
+For a fixed receiver and a varying component pose, the posed source partitions the track into constant-pose runs and propagation-margin seam samples. Reusable static runs retain one exact projection per run. The remaining unsafe samples include the legacy seam margins and may be noncontiguous; compact CUDA projection evaluates those samples together against the complete pose track rather than treating them as a shortened continuous track.
+
+```mermaid
+flowchart LR
+    TRACK["fixed receiver<br/>+ piecewise-constant component pose"] --> PLAN["shared run / seam plan"]
+    PLAN --> STATIC["reusable static runs<br/>one projection per run"]
+    PLAN --> UNSAFE["unsafe seam samples<br/>noncontiguous · full pose track"]
+    UNSAFE --> DEVICE["compact CUDA projection<br/>effective modes · one D2H per leaf"]
+    DEVICE --> MERGE["exact indexed merge<br/>static runs unchanged"]
+    DEVICE -->|"unsupported · budget · capability"| LEGACY["legacy bridged-seam batches<br/>same coverage and static-run reuse"]
+    LEGACY --> MERGE
+```
+
+Compact projection slices composed apertures to supported surface leaves and contracts their effective mode rows directly. Unsupported wrappers, missing CUDA, capability failures or budget refusal select the existing legacy seam batching path, which preserves the same unsafe coverage, static-run reuse and numerical contract. The legacy path may bridge cheap gaps only within its moving-track sample and duration bounds. This fallback is exact CPU/legacy execution, not a quantized or reduced-accuracy substitute.
+
+Each CUDA node chunk is conservatively capped at an estimated 3 GiB. Shared preflight also enforces 512 MiB host geometry per operation, 8 GiB device allocation per operation and 8 GiB aggregate asynchronous device allocations. Sizing reduces node blocks before allocation; exceeding the remaining capability or budget selects the legacy seam path rather than unbounded CPU materialization. Absolute sample indices, current-time receiver semantics, full pose interpolation, phase and coherent reduction remain unchanged.
 
 ## Optional Warp static-source projection
 

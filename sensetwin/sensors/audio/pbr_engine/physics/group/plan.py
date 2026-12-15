@@ -22,7 +22,7 @@ import numpy as np
 
 from ...core.contact_record import ContactRecord
 from ..graph.assemble import CompiledAssembly
-from ..graph.cache import compile_assembly
+from ..graph.cache import compile_assembly, compile_assembly_with_components
 from .auto_statics import auto_solution, coherent_window
 from .components import components, object_of
 from .compose import boundary_load, compose_group, contacts
@@ -59,7 +59,8 @@ def compile_group_plan(objects, holds=(), events=(), loads=(), *,
                        validate_geometry: bool = True,
                        preloads=(), supports=(), support_preloads=(),
                        auto_measured=False,
-                       tangential_contact=()) -> CompiledGroupPlan:
+                       tangential_contact=(),
+                       component_cache=None) -> CompiledGroupPlan:
     """Compile one interval's contact sets and route its strikes.
 
     Authored contacts validate their geometry by default. Telemetry callers
@@ -74,7 +75,7 @@ def compile_group_plan(objects, holds=(), events=(), loads=(), *,
         for part in parts
     )
     compiled = {
-        group.id: compile_assembly(compose_group(group))
+        group.id: _compile_group(group, component_cache)
         for group in built
     }
     index = _object_groups(parts)
@@ -89,6 +90,13 @@ def compile_group_plan(objects, holds=(), events=(), loads=(), *,
         group_diagnostics(built, parts, len(records), auto_measured),
         validate_geometry,
     )
+
+
+def _compile_group(group, component_cache) -> CompiledAssembly:
+    spec = compose_group(group)
+    if component_cache is None:
+        return compile_assembly(spec)
+    return compile_assembly_with_components(spec, component_cache)
 
 
 def _group(part, applied, friction: float, validate_geometry: bool,

@@ -5,7 +5,7 @@ import numpy as np
 
 from .radiation import PresetAperture
 from .radiation_track_blocks import (
-    _accumulate_nodes, _block_sizes, _projected_modes)
+    _block_sizes, _projected_modes, accumulate_blocks)
 from .radiation_warp import defer_scale, flush_nodes, node_batch
 from .radiation_surfaces import (  # noqa: F401  (re-exported for callers)
     _Surface, _circular_modes, _circular_surface, _plate_modes,
@@ -46,16 +46,11 @@ def _accumulate(surface, frequencies, receivers, times, receiver_at,
         surface.points, receivers, times, receiver_at, sample_rate,
         track_geometry)
     modes = _projected_modes(surface, effective_modes)
-    for first_node in range(0, node_count, nodes):
-        last_node = first_node + nodes
-        points = surface.points[first_node:last_node]
-        part = _block_distance(
-            plan, points, receivers, times, receiver_at, sample_rate,
-            track_geometry)
-        local_modes = modes[:, first_node:last_node]
-        weight = surface.weights[first_node:last_node]
-        local = _Surface(points, weight, local_modes, surface.prefactor)
-        _accumulate_nodes(local, frequencies, part, out)
+    scalar = lambda points: _retarded_distance(
+        points, receivers, times, receiver_at, sample_rate, track_geometry)
+    fallback = plan.fallback if plan is not None else None
+    accumulate_blocks(
+        surface, frequencies, modes, out, plan, nodes, scalar, fallback)
 
 
 def _moving_plan(points, receivers, times, receiver_at, sample_rate,
@@ -68,30 +63,28 @@ def _moving_plan(points, receivers, times, receiver_at, sample_rate,
         points, receivers, times, receiver_at, sample_rate, track_geometry)
 
 
-def _block_distance(plan, points, receivers, times, receiver_at, sample_rate,
-                    track_geometry):
-    if plan is None:
-        return _retarded_distance(
-            points, receivers, times, receiver_at, sample_rate, track_geometry)
-    distance = plan.distance(points)
-    return plan.fallback(points) if distance is None else distance
-
 def _surface_times(sample_count, sample_rate, track_geometry):
     return (track_geometry.times if track_geometry is not None
             else np.arange(sample_count, dtype=float) / sample_rate)
 
 def _project_surface(surface, frequencies, receivers, receiver_at,
-                     sample_rate, sample_count, track_geometry=None,
-                     effective_modes=None):
-    shape = (len(frequencies), sample_count)
-    if effective_modes is None:
-        shape += (_projected_modes(surface, effective_modes).shape[0],)
-    out = np.zeros(shape, dtype=complex)
-    if not out.size:
-        return out
+                      sample_rate, sample_count, track_geometry=None,
+                      effective_modes=None):
     times = _surface_times(sample_count, sample_rate, track_geometry)
-    _accumulate(surface, frequencies, receivers, times, receiver_at,
-                sample_rate, out, track_geometry, effective_modes)
+    from .radiation_track_device import project_moving_surface
+
+    out = project_moving_surface(
+        surface, frequencies, receivers, receiver_at, sample_rate, times,
+        track_geometry, effective_modes)
+    if out is None:
+        shape = (len(frequencies), sample_count)
+        if effective_modes is None:
+            shape += (_projected_modes(surface, effective_modes).shape[0],)
+        out = np.zeros(shape, dtype=complex)
+        if not out.size:
+            return out
+        _accumulate(surface, frequencies, receivers, times, receiver_at,
+                    sample_rate, out, track_geometry, effective_modes)
     scale = surface.prefactor * frequencies
     scale = scale.reshape((-1,) + (1,) * (out.ndim - 1))
     defer_scale(out, scale)
@@ -143,7 +136,7 @@ def _frame(aperture, frequencies, receivers, receiver_at, sample_rate,
     return np.einsum("ij,ftj->fti", aperture.inverse, local)
 
 def _posed(aperture, frequencies, receivers, receiver_at, sample_rate,
-           track_geometry=None):
+            track_geometry=None, effective_modes=None):
     from .aperture_pose import PosedAperture
 
     if not isinstance(aperture, PosedAperture):
@@ -152,11 +145,13 @@ def _posed(aperture, frequencies, receivers, receiver_at, sample_rate,
     if track_geometry is not None:
         return project_aperture_track(
             aperture.base, frequencies, receivers, receiver_at, sample_rate,
-            track_geometry=aperture.track_geometry(track_geometry))
+            track_geometry=aperture.track_geometry(track_geometry),
+            effective_modes=effective_modes)
     positions, local_at = aperture.local_geometry(
         receivers, receiver_at, times)
     return project_aperture_track(
-        aperture.base, frequencies, positions, local_at, sample_rate)
+        aperture.base, frequencies, positions, local_at, sample_rate,
+        effective_modes=effective_modes)
 
 def _silent(aperture, frequencies, receivers, receiver_at, sample_rate,
             track_geometry=None):
@@ -256,6 +251,14 @@ def _project_prepared(aperture, surfaces, values, positions, receiver_at,
 
 def _project_composed(aperture, values, positions, receiver_at, sample_rate,
                       track_geometry, effective_modes):
+    if effective_modes is not None:
+        from .radiation_track_effective import project_effective
+
+        projected = project_effective(
+            aperture, values, positions, receiver_at, sample_rate,
+            track_geometry, effective_modes)
+        if projected is not None:
+            return projected
     full = _wrapper(aperture, values, positions, receiver_at, sample_rate,
                     track_geometry)
     if full is None:

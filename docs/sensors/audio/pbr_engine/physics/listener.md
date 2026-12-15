@@ -1,8 +1,8 @@
 # Listener evaluation
 
-One-sentence responsibility: evaluate resolved acoustic sources at true world poses and serially materialize listener/context/cache-dependent native inputs on the Python caller thread while preserving public listener behavior.
+One-sentence responsibility: evaluate resolved acoustic sources at true world poses and serially materialize listener/context/cache-dependent native inputs within each channel while preserving public listener behavior.
 
-Listener and bank work use the implemented `sdt_pbr_run_jobs` ABI. Python retains the listener `ContextVar` contract used by collaborating render kernels, but resolves all `ContextVar`, registered-source and `ComponentRadiationCache` dependencies before native submission. Static microphones supply one fixed complex gain per mode with internal stride `0`; moving microphones supply per-sample gain tracks with internal stride equal to the sample count. Prepared bilateral-friction banks may reuse component projections during this caller-thread preparation. The synchronous native call returns listener pressure at the 48 kHz audio rate; oneTBB tasks consume prepared native data and never call Python.
+Listener and bank work use the implemented `sdt_pbr_run_jobs` ABI. Python retains the listener `ContextVar` contract used by collaborating render kernels, but resolves all `ContextVar`, registered-source and `ComponentRadiationCache` dependencies before native submission. Static microphones supply one fixed complex gain per mode with internal stride `0`; moving microphones supply per-sample gain tracks with internal stride equal to the sample count. Prepared bilateral-friction banks may reuse component projections during this per-channel preparation. The synchronous native call returns listener pressure at the 48 kHz audio rate; oneTBB tasks consume prepared native data and never call Python. The render boundary may run up to two approved automatic pairwise channels concurrently, each with copied context and channel-local caches.
 
 ```mermaid
 flowchart TD
@@ -22,7 +22,7 @@ flowchart TD
     SPAN --> BANK_JOB["prepared bank job input"]
     MIXED --> BANK_JOB
     TRACK --> BANK_JOB
-    FIXED_JOB --> SERIAL["caller-thread materialization complete<br/>no Python pools"]
+    FIXED_JOB --> SERIAL["serial per-channel materialization complete<br/>before native submission"]
     TRACK_JOB --> SERIAL
     BANK_JOB --> SERIAL
     SERIAL --> ABI["sdt_pbr_run_jobs<br/>synchronous generic native ABI"]
@@ -35,7 +35,7 @@ flowchart TD
     ANCHORS --> STATIC
 ```
 
-The [render native execution boundary](../render/README.md#native-execution-boundary) owns batching, fixed \(P=8\) scheduling, scratch fallback and all-or-nothing commit. This page owns geometry and caller-thread preparation.
+The [render native execution boundary](../render/README.md#native-execution-boundary) owns batching, fixed \(P=8\) scheduling, bounded channel dispatch, scratch fallback and all-or-nothing commit. This page owns geometry and per-channel serial preparation.
 
 ## Coordinate boundary
 
@@ -59,7 +59,7 @@ Static evaluation retargets each resolved surface once to the microphone's fixed
 
 ## Moving listener path
 
-The generic native listener job accepts prepared per-sample complex gain tracks with internal stride equal to the sample count. For each audio sample, each resolved modal surface is retargeted to that sample's microphone pose with absolute propagation phase on the Python caller thread, producing a complex gain whose real and imaginary parts drive the velocity and acceleration/omega channels. A moving surface is evaluated at the candidate emission time, while the microphone is evaluated at the current receive time. Local render windows retain absolute sample time and route current receiver callbacks through the parent microphone context, so samples before the window still use true microphone history. The geometry prefix is bounded by the conservative \(D_{\max}/c_0\) source/receiver margin; unknown geometry falls back to the full clip. No one-metre pressure waveform is formed or converted on this path.
+The generic native listener job accepts prepared per-sample complex gain tracks with internal stride equal to the sample count. For each audio sample, each resolved modal surface is retargeted to that sample's microphone pose with absolute propagation phase within the channel worker, producing a complex gain whose real and imaginary parts drive the velocity and acceleration/omega channels. A moving surface is evaluated at the candidate emission time, while the microphone is evaluated at the current receive time. Local render windows retain absolute sample time and route current receiver callbacks through the parent microphone context, so samples before the window still use true microphone history. The geometry prefix is bounded by the conservative \(D_{\max}/c_0\) source/receiver margin; unknown geometry falls back to the full clip. No one-metre pressure waveform is formed or converted on this path.
 
 A body source requests only the frequency-aligned diagonal of each aperture projection, because each body mode uses the gain at its own modal frequency. The diagonal evaluator sums each mode directly over bounded node blocks and retains only the resulting frequency-by-sample output, rather than materializing every frequency/coordinate cross term. Prepared surface nodes, weights and mode values are read-only and belong to that body source's lifetime. Boundary and coordinate wrappers compose their diagonals, while grouped apertures scatter them into their declared coordinates. Mixed-coordinate frame transforms and posed apertures retain the complete projection and take its diagonal in the first implementation. Assembly sources keep their complete coordinate projection because assembled modes coherently mix component coordinates; prepared friction renders may reuse that full projection for fixed local receiver geometry without reducing it to a diagonal.
 

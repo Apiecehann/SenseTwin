@@ -1,0 +1,155 @@
+"""Private, thread-safe reuse of posed element component models."""
+from __future__ import annotations
+
+from collections.abc import Mapping
+from concurrent.futures import Future
+from copy import copy
+from dataclasses import fields, is_dataclass
+from threading import Lock
+from types import MappingProxyType
+
+import numpy as np
+
+from .elements import build_component as _registry_build_component
+from .model import ComponentModel
+from .spec import ElementSpec
+
+
+def build_component(element: ElementSpec,
+                    named: frozenset[str]) -> ComponentModel:
+    """Delegate through the registry so instrumentation can wrap builds."""
+    return _registry_build_component(element, named)
+
+
+def _array_copy(value: np.ndarray, writeable: bool) -> np.ndarray:
+    array = value.copy()
+    array.setflags(write=writeable)
+    return array
+
+
+def _mapping_copy(value: Mapping, writeable: bool) -> dict:
+    if not writeable:
+        return MappingProxyType({
+            key: _snapshot(item, False) for key, item in value.items()
+        })
+    return {key: _snapshot(item, True) for key, item in value.items()}
+
+
+def _dataclass_copy(value, writeable: bool):
+    clone = copy(value)
+    for field in fields(value):
+        object.__setattr__(
+            clone, field.name, _snapshot(getattr(value, field.name), writeable)
+        )
+    return clone
+
+
+def _object_copy(value, writeable: bool):
+    clone = copy(value)
+    clone.__dict__.update(
+        {key: _snapshot(item, writeable)
+         for key, item in value.__dict__.items()}
+    )
+    return clone
+
+
+def _snapshot(value, writeable: bool):
+    if isinstance(value, np.ndarray):
+        return _array_copy(value, writeable)
+    if isinstance(value, Mapping):
+        return _mapping_copy(value, writeable)
+    return _structured_snapshot(value, writeable)
+
+
+def _structured_snapshot(value, writeable: bool):
+    if _is_sequence(value):
+        return _sequence_snapshot(value, writeable)
+    if is_dataclass(value):
+        return _dataclass_copy(value, writeable)
+    return _object_snapshot(value, writeable)
+
+
+def _object_snapshot(value, writeable: bool):
+    if hasattr(value, "__dict__"):
+        return _object_copy(value, writeable)
+    return value
+
+
+def _sequence_snapshot(value, writeable: bool):
+    return tuple(_snapshot(item, writeable) for item in value)
+
+
+def _is_sequence(value) -> bool:
+    return isinstance(value, (tuple, list))
+
+
+class ComponentBuildCache:
+    """Reuse one component per actual element spec and named-port set.
+
+    Canonical snapshots own read-only arrays and aperture state. Each caller
+    receives a detached snapshot, so mutable consumers cannot affect another
+    source. The cache is intentionally private to a preparation/render scope.
+    """
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._entries: dict[tuple[ElementSpec, frozenset[str]], Future] = {}
+        self._hits = 0
+        self._misses = 0
+
+    @property
+    def hits(self) -> int:
+        with self._lock:
+            return self._hits
+
+    @property
+    def misses(self) -> int:
+        with self._lock:
+            return self._misses
+
+    @property
+    def stats(self) -> dict[str, int]:
+        """A consistent counter snapshot for preparation metadata."""
+        with self._lock:
+            return {
+                "hits": self._hits,
+                "misses": self._misses,
+                "entries": len(self._entries),
+            }
+
+    def component(self, element: ElementSpec,
+                  named: frozenset[str]) -> ComponentModel:
+        """Build once, or return an isolated copy of the cached component."""
+        key = (element, frozenset(named))
+        future, owner = self._claim(key)
+        if not owner:
+            return _snapshot(future.result(), True)
+        try:
+            snapshot = _snapshot(build_component(*key), False)
+        except BaseException as error:
+            with self._lock:
+                self._entries.pop(key, None)
+            future.set_exception(error)
+            raise
+        future.set_result(snapshot)
+        return _snapshot(snapshot, True)
+
+    def _claim(self, key) -> tuple[Future, bool]:
+        with self._lock:
+            future = self._entries.get(key)
+            if future is not None:
+                self._hits += 1
+                return future, False
+            future = Future()
+            self._entries[key] = future
+            self._misses += 1
+            return future, True
+
+
+def build_components(elements, named, component_cache=None):
+    """Build or reuse components without changing assembly math or order."""
+    if component_cache is None:
+        return [build_component(element, named.get(element.id, frozenset()))
+                for element in elements]
+    return [component_cache.component(
+        element, named.get(element.id, frozenset())) for element in elements]

@@ -13,12 +13,14 @@ Welcome to the SenseTwin technical documentation:
 
 ## Native Acoustic Execution Architecture
 
-The completed oneTBB refactor replaces the 13 legacy native exports with one synchronous C ABI, `sdt_pbr_run_jobs`, while preserving Python renderer signatures, output shapes, metadata and listener `ContextVar` behavior. Production `pbr_principled` and `pbr_sdt` each export exactly this entry point; instrumented and test-only entry points are separate from the production ABI. C++ is the sole dispatcher: Python serially materializes listener gains and other `ContextVar`/listener/`ComponentRadiationCache`-dependent inputs on the caller thread, then submits read-only job descriptors. oneTBB tasks execute native work only and never call Python. Recorded acceptance is dated [2026-12-13](sensors/audio/pbr_engine/regression.md#onetbb-refactor-recorded-acceptance).
+The completed oneTBB refactor replaces the 13 legacy native exports with one synchronous C ABI, `sdt_pbr_run_jobs`, while preserving Python renderer signatures, output shapes, metadata and listener `ContextVar` behavior. Production `pbr_principled` and `pbr_sdt` each export exactly this entry point; instrumented and test-only entry points are separate from the production ABI. C++ is the sole native dispatcher. The engine-level preparation domain performs compile-only, ordered source preparation without importing another engine domain; render consumes those plans. Each render channel then serially materializes listener gains and other `ContextVar`/listener/`ComponentRadiationCache`-dependent inputs before submitting read-only job descriptors. Automatic pairwise rendering may run at most two isolated channel workers concurrently. oneTBB tasks execute native work only and never call Python. Recorded refactor acceptance is dated [2026-12-13](sensors/audio/pbr_engine/regression.md#onetbb-refactor-recorded-acceptance), and [uniform-push acceptance](sensors/audio/pbr_engine/regression.md#uniform-push-final-acceptance-2026-12-15) records the completed optimization.
 
 ```mermaid
 flowchart LR
-    PY["Python renderer<br/>stable public API + metadata"] --> PREP["caller-thread preparation<br/>listener ContextVars · component gains · descriptors"]
-    PREP --> ABI["sdt_pbr_run_jobs<br/>synchronous generic C ABI"]
+    PY["Python renderer<br/>stable public API + metadata"] --> COMPILE["preparation domain<br/>ordered compile-only source plans"]
+    PY --> WORKER["per-channel materialization<br/>listener ContextVars · component gains · descriptors"]
+    COMPILE --> WORKER
+    WORKER --> ABI["sdt_pbr_run_jobs<br/>synchronous generic C ABI"]
     ABI --> DISP["C++ dispatcher<br/>fixed P = 8 native config"]
     DISP --> WAVE["K = 8 mode blocks<br/>B = min(8, remaining blocks, scratch admission)"]
     WAVE --> TBB["oneTBB tasks<br/>native work only"]
@@ -27,12 +29,14 @@ flowchart LR
     COMMIT --> OUT["stable audio · energy · summary · checkpoint outputs"]
     DISP --> SDT["pure-SDT batch<br/>one SdtSession · serial"]
     click PY href="sensors/audio/pbr_engine/render/README.md#native-execution-boundary"
+    click COMPILE href="sensors/audio/pbr_engine/render/README.md#uniform-push-preparation-and-channel-execution"
+    click WORKER href="sensors/audio/pbr_engine/render/README.md#automatic-channel-parallelism"
     click ABI href="sensors/audio/pbr_engine/README.md#native-execution-architecture"
     click DISP href="sensors/audio/pbr_engine/README.md#native-execution-architecture"
     click TBB href="sensors/audio/pbr_engine/regression.md#onetbb-refactor-recorded-acceptance"
 ```
 
-The [engine architecture](sensors/audio/pbr_engine/README.md#native-execution-architecture) owns the job and scheduling contract, the [render boundary](sensors/audio/pbr_engine/render/README.md#native-execution-boundary) owns serial materialization and output stability, and [regression acceptance](sensors/audio/pbr_engine/regression.md#onetbb-refactor-recorded-acceptance) records the passed gates. Existing goldens remain unchanged; numerical equivalence is double-precision mathematical agreement against analytic/reference tolerances and physical invariants, not bitwise equality.
+The [engine architecture](sensors/audio/pbr_engine/README.md#native-execution-architecture) owns the native job and scheduling contract. The new render-to-preparation connection is one-directional: preparation supplies ordered compiled source plans and imports no engine domain; the [render boundary](sensors/audio/pbr_engine/render/README.md#uniform-push-preparation-and-channel-execution) owns per-channel materialization, channel isolation and output stability. [Refactor acceptance](sensors/audio/pbr_engine/regression.md#onetbb-refactor-recorded-acceptance) and [uniform-push acceptance](sensors/audio/pbr_engine/regression.md#uniform-push-final-acceptance-2026-12-15) record the passed gates. Existing goldens remain unchanged; numerical equivalence is double-precision mathematical agreement against analytic/reference tolerances and physical invariants, not bitwise equality.
 
 ## Shared Excitation, Telemetry and Device Boundaries
 

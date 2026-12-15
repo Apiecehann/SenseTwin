@@ -8,6 +8,7 @@ from test_posed_radiation import _QZ90, _RECEIVER, _fixed, _pose, _source
 from sensetwin.sensors.audio.pbr_engine.physics import (
     posed_radiation,
     posed_static_track,
+    radiation_track_device,
     radiation_warp,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.posed_radiation import (
@@ -190,6 +191,8 @@ def cuda_runtime():
 
 
 def test_component_tracks_pack_tasks_and_match_cpu(cuda_runtime, monkeypatch):
+    monkeypatch.setattr(radiation_track_device, "project_moving_surface",
+                        lambda *args, **kwargs: None)
     first = _source(blocks=(np.eye(2),), amplitudes=(np.zeros(2),))
     second = _source(blocks=(2.0 * np.eye(2),), amplitudes=(np.zeros(2),))
     base = _source(

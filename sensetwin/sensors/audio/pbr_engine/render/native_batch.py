@@ -258,15 +258,20 @@ class NativeBatch:
                         ratios, travel, *, sample_rate,
                         minimum_distance=0.0):
         """Render one moving geometry call through the native TBB job."""
-        from .native_moving_distance import moving_distance_job
+        request = (pose_track, points, receivers, times, current, ratios,
+                   travel)
+        return self.moving_distances(
+            [request], sample_rate=sample_rate,
+            minimum_distance=minimum_distance)[0]
 
-        # Native validation is transactional; avoid scanning the track twice.
-        job, distances, flags = moving_distance_job(
-            pose_track, points, receivers, times, current, ratios, travel,
-            sample_rate=sample_rate, minimum_distance=minimum_distance,
-            validate_pose=False)
-        self.run([job])
-        return None if np.any(flags) else distances
+    def moving_distances(self, requests, *, sample_rate,
+                         minimum_distance=0.0):
+        """Render moving geometry requests in one transactional native run."""
+        from .native_moving_distance import moving_distances
+
+        return moving_distances(
+            self, requests, sample_rate=sample_rate,
+            minimum_distance=minimum_distance)
 
     def run(self, jobs, *, owners=()):
         """Submit synchronously and return a copied status array."""

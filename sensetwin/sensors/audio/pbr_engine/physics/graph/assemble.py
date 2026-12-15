@@ -13,7 +13,7 @@ from ..bank import ModalBank
 from ..faces import Face
 from ..listener import RadiationSource
 from .assembly_radiation import radiation_metrics
-from .elements import build_component
+from .component_cache import build_components
 from .inertia import ModalInertia, mass_inertia
 from .junctions import build_junctions
 from .contact_patch import boundary_names
@@ -242,12 +242,10 @@ def _named_ports(spec: AssemblySpec) -> dict[str, frozenset[str]]:
     return boundary_names(spec)
 
 
-def _compile(spec: AssemblySpec) -> CompiledAssembly:
+def _compile(spec: AssemblySpec,
+             component_cache=None) -> CompiledAssembly:
     named = _named_ports(spec)
-    components = [
-        build_component(element, named.get(element.id, frozenset()))
-        for element in spec.elements
-    ]
+    components = build_components(spec.elements, named, component_cache)
     offsets = _offsets(components)
     total = sum(component.M.shape[0] for component in components)
     M = _block_diagonal(components, "M", total)

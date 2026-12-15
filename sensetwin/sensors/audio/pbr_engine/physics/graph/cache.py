@@ -21,7 +21,17 @@ def _freeze_arrays(owner) -> None:
 @lru_cache(maxsize=64)
 def compile_assembly(spec: AssemblySpec) -> CompiledAssembly:
     """Compile one shared assembly and protect its cached numeric state."""
-    compiled = _compile(spec)
+    return _frozen_compile(_compile(spec))
+
+
+def compile_assembly_with_components(spec: AssemblySpec,
+                                     component_cache) -> CompiledAssembly:
+    """Compile a fresh bank while reusing only its element components."""
+    return _frozen_compile(_compile(spec, component_cache=component_cache))
+
+
+def _frozen_compile(compiled: CompiledAssembly) -> CompiledAssembly:
+    """Protect compiled arrays with the public assembly-cache behavior."""
     _freeze_arrays(compiled.bank)
     _freeze_arrays(compiled)
     return compiled

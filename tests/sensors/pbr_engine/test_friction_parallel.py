@@ -58,7 +58,8 @@ def test_audio_render_paths_have_no_python_pool():
 
     root = Path(render.__file__).parent
     energy = {"modal_energy_objects.py", "modal_energy.py",
-              "modal_energy_native.py", "modal_energy_impacts.py"}
+              "modal_energy_native.py", "modal_energy_impacts.py",
+              "channel_dispatch.py"}
     for path in root.rglob("*.py"):
         if path.name not in energy:
             source = path.read_text(encoding="utf-8")

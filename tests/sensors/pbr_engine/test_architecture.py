@@ -17,7 +17,8 @@ import sensetwin.sensors.audio.pbr_engine as engine
 
 PACKAGE = engine.__name__
 ROOT = Path(engine.__file__).resolve().parent
-DOMAINS = ("core", "material", "evidence", "physics", "extraction", "render")
+DOMAINS = ("core", "material", "evidence", "physics", "extraction",
+           "preparation", "render")
 ALLOWED = {
     "core": set(),
     "material": {"core"},
@@ -26,7 +27,8 @@ ALLOWED = {
     # Extraction completes event kinematics through the physics helper; it
     # never compiles a plan and never imports render.
     "extraction": {"core", "material", "evidence", "physics"},
-    "render": {"core", "material", "evidence", "physics"},
+    "preparation": set(),
+    "render": {"core", "material", "evidence", "physics", "preparation"},
 }
 FACADES = {
     "evidence_geometry", "distributed_contact", "presets", "si_materials",

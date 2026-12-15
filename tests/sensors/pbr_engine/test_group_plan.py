@@ -15,6 +15,9 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     clear_cache,
     compile_assembly,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.graph.component_cache import (
+    ComponentBuildCache,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.graph.port_signal import (
     drive_row,
 )
@@ -95,6 +98,26 @@ def test_the_same_spec_compiles_once_and_returns_the_same_object():
     assert compile_assembly.cache_info().misses == compiled
     assert compiled == 1
     assert second.groups[0].compiled is first.groups[0].compiled
+
+
+def test_component_cache_reuses_builds_but_recompiles_group_banks():
+    objects, holds = cases.chain_objects(), cases.chain_holds()
+    preloads = measured_preloads(objects, holds)
+    clear_cache()
+    cold = compile_group_plan(objects, holds, preloads=preloads)
+    clear_cache()
+    cache = ComponentBuildCache()
+    first = compile_group_plan(
+        objects, holds, preloads=preloads, component_cache=cache)
+    second = compile_group_plan(
+        objects, holds, preloads=preloads, component_cache=cache)
+    assert compile_assembly.cache_info().misses == 0
+    assert cache.stats == {"hits": 3, "misses": 3, "entries": 3}
+    assert first.groups[0].compiled is not second.groups[0].compiled
+    np.testing.assert_allclose(
+        first.groups[0].compiled.bank.frequency_hz,
+        cold.groups[0].compiled.bank.frequency_hz, rtol=1.0e-13,
+    )
 
 
 def test_a_silent_group_is_legal():

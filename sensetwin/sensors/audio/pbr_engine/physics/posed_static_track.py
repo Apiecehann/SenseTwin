@@ -19,16 +19,47 @@ def fixed_component_track(pose, positions, receiver_at, sample_rate, aperture,
     if _constant(aperture, pose):
         out[:] = static(pose[0])[:, None]
         return out
-    runs = _runs(pose)
-    margin = _margin(pose, positions[0], aperture, frequencies, sample_rate)
-    safe = _safe_runs(runs, margin, count)
+    runs, safe, _unsafe, margin, reusable = fixed_track_plan(
+        pose, positions[0], aperture, frequencies, sample_rate)
     covered = _fill_seams(
         out, pose, positions, receiver_at, sample_rate, runs, safe, margin,
         track)
-    reusable = safe & ~covered
-    for start, stop in runs:
-        _fill_run(out, pose, static, reusable, start, stop)
+    fill_static_runs(out, pose, static, runs, reusable)
     return out
+
+
+def fixed_track_plan(pose, receiver, aperture, frequencies, sample_rate):
+    """Share exact run boundaries and seam margins with compact projection."""
+    runs = _runs(pose)
+    margin = _margin(pose, receiver, aperture, frequencies, sample_rate)
+    safe = _safe_runs(runs, margin, len(pose))
+    covered = _covered_samples(len(pose), safe, margin, sample_rate)
+    reusable = safe & ~covered
+    return runs, safe, np.flatnonzero(~reusable), margin, reusable
+
+
+def _covered_samples(count, safe, margin, sample_rate):
+    covered = np.zeros(count, dtype=bool)
+    for start, stop in _seam_batches(
+            _unsafe_groups(safe), margin, count, sample_rate):
+        covered[start:stop] = True
+    return covered
+
+
+def fill_static_runs(out, pose, static, runs, safe):
+    """Broadcast one fixed-pose projection over each reusable run."""
+    for start, stop in runs:
+        _fill_run(out, pose, static, safe, start, stop)
+
+
+def compact_indices(sample_indices, count):
+    """Validate sorted unique sample indices for compact device projection."""
+    indices = np.asarray(sample_indices)
+    if (indices.ndim != 1 or not np.issubdtype(indices.dtype, np.integer)
+            or np.any(indices < 0) or np.any(indices >= count)
+            or np.any(indices[1:] <= indices[:-1])):
+        raise ValueError("compact sample indices must be sorted and unique")
+    return indices
 
 
 def _safe_runs(runs, margin, count):
@@ -57,10 +88,9 @@ def _fill_run(out, pose, static, safe, start, stop):
 def _fill_seams(out, pose, positions, receiver_at, sample_rate, runs, safe,
                 margin, track):
     covered = np.zeros(len(pose), dtype=bool)
-    unsafe = np.flatnonzero(~safe)
-    if not len(unsafe):
+    groups = _unsafe_groups(safe)
+    if not groups:
         return covered
-    groups = np.split(unsafe, np.flatnonzero(np.diff(unsafe) > 1) + 1)
     batches = _seam_batches(groups, margin, len(pose), sample_rate)
     for start, stop in batches:
         local = track(start, stop)
@@ -68,6 +98,13 @@ def _fill_seams(out, pose, positions, receiver_at, sample_rate, runs, safe,
         out[:, start:stop] = local
         covered[start:stop] = True
     return covered
+
+
+def _unsafe_groups(safe):
+    unsafe = np.flatnonzero(~safe)
+    if not len(unsafe):
+        return ()
+    return np.split(unsafe, np.flatnonzero(np.diff(unsafe) > 1) + 1)
 
 
 def _seam_batches(groups, margin, count, sample_rate):
@@ -81,7 +118,7 @@ def _seam_batches(groups, margin, count, sample_rate):
             batch = (batch[0], stop)
             continue
         yield from _finished_batch(batch)
-        first = start if batch is None else max(start, batch[1])
+        first = _batch_start(batch, start)
         batch = (first, stop)
     yield from _finished_batch(batch)
 
@@ -108,6 +145,10 @@ def _joins_batch(batch, start, stop, margin, limit):
 
 def _finished_batch(batch):
     return () if batch is None else (batch,)
+
+
+def _batch_start(batch, start):
+    return start if batch is None else max(start, batch[1])
 
 
 def _margin(pose, receiver, aperture, frequencies, sample_rate):

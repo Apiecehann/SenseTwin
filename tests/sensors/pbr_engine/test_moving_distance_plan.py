@@ -24,6 +24,11 @@ class RecordingBatch:
                            ratios, travel, sample_rate, minimum_distance))
         return np.zeros_like(current)
 
+    def moving_distances(self, requests, *, sample_rate, minimum_distance):
+        return [self.moving_distance(
+            *request, sample_rate=sample_rate,
+            minimum_distance=minimum_distance) for request in requests]
+
 
 class MixedBatch(RecordingBatch):
     def moving_distance(self, *args, **kwargs):
@@ -69,7 +74,8 @@ def test_accumulate_prepares_once_and_falls_back_per_block(monkeypatch):
 
     fallbacks = []
     monkeypatch.setattr(radiation_track_blocks, "_MAX_NODE_BLOCK", 2)
-    monkeypatch.setattr(radiation_track, "_accumulate_nodes", lambda *_a: None)
+    monkeypatch.setattr(
+        radiation_track_blocks, "_accumulate_nodes", lambda *_a: None)
     monkeypatch.setattr(
         moving.PreparedMovingDistance, "fallback",
         lambda _self, block: fallbacks.append(block) or np.zeros(

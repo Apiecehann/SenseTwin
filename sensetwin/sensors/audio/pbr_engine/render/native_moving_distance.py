@@ -58,3 +58,18 @@ def moving_distance_job(
         minimum_distance=minimum_distance,
         out_distances=distances, out_flags=flags)
     return job, distances, flags
+
+
+def moving_distances(batch, requests, *, sample_rate, minimum_distance=0.0):
+    """Build every descriptor before submitting one synchronous batch."""
+    jobs, outputs = [], []
+    for request in requests:
+        job, distances, flags = moving_distance_job(
+            *request, sample_rate=sample_rate,
+            minimum_distance=minimum_distance, validate_pose=False)
+        jobs.append(job)
+        outputs.append((distances, flags))
+    if jobs:
+        batch.run(jobs)
+    return [None if np.any(flags) else distances
+            for distances, flags in outputs]

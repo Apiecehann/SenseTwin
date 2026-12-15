@@ -149,6 +149,24 @@ class PreparedMovingDistance:
         self.plan_bytes = plan_bytes
 
     def distance(self, points):
+        request = self._request(points)
+        if request is None:
+            return None
+        return self.batch.moving_distance(
+            *request, sample_rate=self.sample_rate,
+            minimum_distance=self.minimum_distance)
+
+    def distance_many(self, points_list):
+        """Render valid blocks together, preserving request order and flags."""
+        requests = [self._request(points) for points in points_list]
+        valid = [request for request in requests if request is not None]
+        results = iter(self.batch.moving_distances(
+            valid, sample_rate=self.sample_rate,
+            minimum_distance=self.minimum_distance) if valid else ())
+        return [next(results) if request is not None else None
+                for request in requests]
+
+    def _request(self, points):
         points = _positions(points, "points")
         host = self.plan_bytes + _block_budget(points, self.times)
         Budget(host=host).checked()
@@ -157,10 +175,9 @@ class PreparedMovingDistance:
             return None
         current = np.maximum(
             distance, self.minimum_distance, out=distance)
-        return self.batch.moving_distance(
-            self.track, points, self.receiver, self.times, current,
-            self.ratios, self.travel, sample_rate=self.sample_rate,
-            minimum_distance=self.minimum_distance)
+        request = (self.track, points, self.receiver, self.times, current,
+                   self.ratios, self.travel)
+        return request
 
     def fallback(self, points):
         from .posed_geometry import _TrackGeometry

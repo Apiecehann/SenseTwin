@@ -14,6 +14,7 @@ from sensetwin.sensors.audio.pbr_engine.core.friction_tracks import (
 )
 from sensetwin.sensors.audio.pbr_engine.render import friction
 from sensetwin.sensors.audio.pbr_engine.render import friction_prepared
+from sensetwin.sensors.audio.pbr_engine.render import friction_bank
 from sensetwin.sensors.audio.pbr_engine.render.friction import (
     friction_credit, friction_credited_work,
 )
@@ -66,7 +67,7 @@ def test_prepare_skips_silent_graph_and_registers_no_bank(monkeypatch):
     def forbidden(*_args, **_kwargs):
         raise AssertionError("silent source must not plan a graph")
 
-    monkeypatch.setattr(friction_prepared, "source_plan", forbidden)
+    monkeypatch.setattr(friction_bank, "source_plan", forbidden)
     monkeypatch.setattr(friction_prepared, "_plans", forbidden)
     prepared = friction_prepared.prepare_friction_source(
         renderer, _observation(silent))
@@ -82,14 +83,14 @@ def test_only_active_source_reaches_graph_planning(monkeypatch):
     active = _source("active")
     batch = SimpleNamespace(run=lambda _: None)
     renderer = SimpleNamespace(native_batch=batch)
-    original = friction_prepared.source_plan
+    original = friction_bank.source_plan
     calls = []
 
-    def counted(obs, source, plans):
+    def counted(obs, source, plans, *, component_cache=None):
         calls.append(source.source_id)
-        return original(obs, source, plans)
+        return original(obs, source, plans, component_cache=component_cache)
 
-    monkeypatch.setattr(friction_prepared, "source_plan", counted)
+    monkeypatch.setattr(friction_bank, "source_plan", counted)
     prepared = friction_prepared.prepare_friction_source(
         renderer, _observation((_silent(), active)),
         plans=((0.0, 0.1, _cross_plan()),))
