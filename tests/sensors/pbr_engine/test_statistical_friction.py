@@ -97,6 +97,20 @@ def test_zero_power_zero_force_is_exact_silence():
     np.testing.assert_array_equal(pcm, 0.)
 
 
+def test_release_holds_audited_pressure_for_exactly_960_samples():
+    rows = (_row(end=0.5), _row(start=0.5, end=0.52, power=0., force=0.))
+    renderer = StatisticalFrictionRenderer(OBJECTS)
+    pcm = np.zeros((48000, 1))
+    renderer.render_chunk(_chunk(rows, stop=48000), pcm)
+    held = pcm[24000:24960, 0]
+    assert np.all(held == pcm[23999, 0])
+    assert np.max(np.abs(held)) > 0.0
+    np.testing.assert_array_equal(pcm[24960:], 0.0)
+    audit = renderer.meta["audits"][-1]
+    assert audit["released_samples"] == 960
+    assert audit["released_energy_j"] > 0.0
+
+
 def test_pair_aggregation_and_stable_chunk_identity():
     rows = (_row(load=1., power=1.e-4), _row(load=3., power=2.e-4))
     chunk = _chunk(rows)

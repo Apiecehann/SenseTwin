@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from .automatic_contact_acoustics import (
-    _Track, continuous_friction_sources,
+    continuous_friction_sources,
     derive_independent_automatic_contact_acoustics,
 )
 from .automatic_contact_apply import resolve_registry
@@ -19,13 +19,10 @@ from .automatic_contact_stream import (
 from .automatic_contact_timeline import derive_automatic_contact_timeline
 from .automatic_contact_window_clock import (
     local_holds, local_supports, sample_times, shift_events, shift_holds,
-    shift_preloads, shift_supports, window_offset,
-)
-
+    shift_preloads, shift_supports, window_offset)
 @dataclass(frozen=True)
 class AppliedWindow:
     """One bounded observation and its core-only generated outputs."""
-
     start_sample: int
     stop_sample: int
     pre_roll_start_sample: int
@@ -68,7 +65,8 @@ class StreamingApplyTransformer:
             "push_onset_count", "motion_unknown_count"), 0.0)
         self._unknown_total = 0
         self._audio_origin = None
-
+        self._pending_records = []
+        self._activity_state = {"active": False, "release_left": 0.0}
     def iter_windows(self):
         observations = iter(self.observation_reader.iter_windows())
         pending = next(observations, None)
@@ -80,8 +78,7 @@ class StreamingApplyTransformer:
 
     def _align(self, pending, observations, window):
         start_s = window.start_sample * window.batches[0].duration_s
-        while pending is not None and observed_stop(pending) <= start_s:
-            pending = next(observations, None)
+        pending = _skip_observations(pending, observations, start_s)
         if pending is None or observed_start(pending) > start_s:
             raise ValueError("observation window does not cover contact core")
         return pending
@@ -92,10 +89,7 @@ class StreamingApplyTransformer:
         return pending
 
     def _apply(self, window, observed):
-        from .automatic_contact_apply import (
-            _authored_holds, _authored_supports, _hold, _local_supports,
-            _objects, _preloads, _support,
-        )
+        from .automatic_contact_apply import _objects
         self._stop = window.stop_sample
         observation = observed.observation
         objects = _objects(observation)
@@ -105,15 +99,15 @@ class StreamingApplyTransformer:
         policy = self.contact_reader.manifest["policy"]
         ports = AutomaticContactPortContext(objects, policy)
         events = _WindowEvents()
-        if self.detector is None:
-            self.detector = MotionImpactDetector(
-                objects, registry, policy, events, port_context=ports)
-        else:
-            self.detector.sink = events
+        events.records.extend(self._pending_records)
+        self._pending_records = []
+        self.detector = self._detector(
+            objects, registry, policy, events, ports)
         acoustics = derive_independent_automatic_contact_acoustics(
             objects, batches, registry, policy,
             port_context=ports, impact_sink=events, detector=self.detector,
             tracks=self.tracks, close_sustained=False)
+        self._defer_boundary_events(events, batches)
         generated = tuple(record.payload["event"]
                           for record in events.records
                           if record.payload["kind"] == "impact")
@@ -136,14 +130,32 @@ class StreamingApplyTransformer:
             changed, merged, chunks, window, window.batches,
             acoustics.diagnostics, dict(self.metrics))
     def _metrics(self, events, chunks, acoustics):
-        from .automatic_contact_friction_stream import activity_metrics
+        from .pbr_engine.render.statistical_friction_activity import (
+            row_activity_metrics,
+        )
         rows = tuple(row for chunk in chunks for row in chunk.rows)
-        measured = activity_metrics(rows)
+        measured = row_activity_metrics(rows, state=self._activity_state)
+        self._work_metrics(measured)
+        self._event_metrics(events)
+        self._unknown_metrics()
+
+    def _detector(self, objects, registry, policy, events, ports):
+        if self.detector is None:
+            return MotionImpactDetector(
+                objects, registry, policy, events, port_context=ports)
+        self.detector.sink = events
+        return self.detector
+
+    def _work_metrics(self, measured):
         for name in ("captured_work_j", "allowance_work_j"):
             self.metrics[name] += measured[name]
         self.metrics["active_friction_samples"] += measured["active_samples"]
+
+    def _event_metrics(self, events):
         self.metrics["push_onset_count"] += sum(
             event.payload["kind"] == "push_onset" for event in events)
+
+    def _unknown_metrics(self):
         unknown = self.detector.diagnostics
         total = unknown.left_truncated_motion + unknown.motion_unknown_members
         self.metrics["motion_unknown_count"] = total - self._unknown_total
@@ -156,41 +168,47 @@ class StreamingApplyTransformer:
             self.friction_sink.write_chunk(chunk)
 
     def _core_batches(self, window):
-        start = window.pre_roll_start_sample if self.first else (
-            window.start_sample)
+        first = self.first
+        start = window.pre_roll_start_sample if first else (
+            window.start_sample + 1)
         self.first = False
         return tuple(batch for batch in window.batches
-                     if start <= batch.sample_index < window.stop_sample)
+                     if start <= batch.sample_index <= window.stop_sample)
+
+    def _defer_boundary_events(self, events, batches):
+        start = batches[0].time_s - batches[0].duration_s
+        stop = min(batches[-1].time_s + batches[-1].duration_s,
+                   self._stop_s)
+        current, pending = [], []
+        for record in events.records:
+            _partition_record(record, start, stop, current, pending)
+        events.records[:] = current
+        self._pending_records = pending
 
     def _chunks(self, window, batches, acoustics):
         if not batches:
             return ()
         start = batches[0].time_s - batches[0].duration_s
-        stop = batches[-1].time_s
+        stop = min(batches[-1].time_s + batches[-1].duration_s,
+                   self._stop_s)
         rows = _core_rows(acoustics.friction_sources, start, stop)
-        groups = {}
-        for row in rows:
-            groups.setdefault(row.source_id, []).append(row)
+        groups = _row_groups(rows)
         return tuple(chunk_from_window(window, rows)
                      for _, rows in sorted(groups.items()))
 
     def _observation(self, observation, acoustics, events, batches,
                      registry, policy, objects, ports, window, offset):
         from .automatic_contact_apply import (
-            _authored_holds, _authored_supports, _hold, _preloads, _support,
+            _authored_holds, _authored_supports, _preloads,
         )
         _reject_mixed_authored_friction(observation)
-        times = [event.time_s for event in events]
+        times = list(map(lambda event: event.time_s, events))
         aliases = event_time_aliases(acoustics, batches)
         timeline = derive_automatic_contact_timeline(
             objects, window.batches, registry, times, policy,
             port_context=ports, event_aliases=aliases)
         start, stop = sample_times(batches)
-        spans = tuple(span for span in timeline.spans
-                      if start <= span.start_s < stop)
-        auto = tuple(_hold(span) for span in spans if span.kind == "hold")
-        supports = tuple(_support(span) for span in spans
-                         if span.kind == "support")
+        auto, supports = _timeline_tracks(timeline, start, stop)
         diagnostics = {"authored_duplicates": [], "support_duplicates": [],
                        "telemetry_replaced": 0}
         holds = _authored_holds(
@@ -220,9 +238,47 @@ class StreamingApplyTransformer:
 
 
 def _core_rows(rows, start, stop):
+    return (row for row in rows if _row_overlaps(row, start, stop))
+
+
+def _row_overlaps(row, start, stop):
+    return row.end_s > start and row.start_s < stop
+
+
+def _skip_observations(pending, observations, start_s):
+    while pending is not None and observed_stop(pending) <= start_s:
+        pending = next(observations, None)
+    return pending
+
+
+def _timeline_tracks(timeline, start, stop):
+    from .automatic_contact_apply import _hold, _support
+
+    spans = _core_spans(timeline, start, stop)
+    auto = tuple(_hold(span) for span in spans if span.kind == "hold")
+    supports = tuple(_support(span) for span in spans
+                     if span.kind == "support")
+    return auto, supports
+
+
+def _core_spans(timeline, start, stop):
+    return tuple(span for span in timeline.spans
+                 if start <= span.start_s < stop)
+
+
+def _row_groups(rows):
+    groups = {}
     for row in rows:
-        if row.end_s > start and row.start_s < stop:
-            yield row
+        groups.setdefault(row.source_id, []).append(row)
+    return groups
+
+
+def _partition_record(record, start, stop, current, pending):
+    time_s = record.time_s
+    if time_s < start - 1.e-12:
+        return
+    target = pending if time_s >= stop - 1.e-12 else current
+    target.append(record)
 
 
 def _core_preloads(existing, generated):
@@ -233,7 +289,11 @@ def _core_preloads(existing, generated):
 def _reject_mixed_authored_friction(observation):
     if not observation.friction_sources:
         return
-    if any(event.contact is not None
-           and event.contact.source == "authored"
-           for event in observation.events):
+    if _has_authored_event(observation):
         raise ValueError("authored events cannot mix with measured friction")
+
+
+def _has_authored_event(observation):
+    return any(event.contact is not None
+               and event.contact.source == "authored"
+               for event in observation.events)

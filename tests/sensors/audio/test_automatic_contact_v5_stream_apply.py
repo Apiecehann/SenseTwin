@@ -61,11 +61,12 @@ def test_streaming_apply_emits_once_and_returns_bounded_metrics():
     impact = moving(1)
     later = capture(2, member_motion=motion_record(0.0))
     last = capture(3, member_motion=motion_record(0.0))
-    for item in (first, impact, later, last):
+    boundary = capture(4, member_motion=motion_record(0.0))
+    for item in (first, impact, later, last, boundary):
         item.shape_labels = dict(enumerate(item.shape_labels))
     windows = (
-        ContactWindow(0, 2, 0, 2, (first, impact), 0),
-        ContactWindow(2, 4, 0, 4, (later, last), 1),
+        ContactWindow(0, 2, 0, 2, (first, impact, later), 0),
+        ContactWindow(2, 4, 0, 4, (later, last, boundary), 1),
     )
     events, friction = Sink(), Sink()
     transformer = StreamingApplyTransformer(
@@ -88,17 +89,35 @@ def test_streaming_apply_does_not_reprocess_pre_roll():
     first = capture(0, member_motion=motion_record(0.0))
     impact = moving(1)
     later = capture(2, member_motion=motion_record(0.0))
-    for item in (first, impact, later):
+    boundary = capture(3, member_motion=motion_record(0.0))
+    for item in (first, impact, later, boundary):
         item.shape_labels = dict(enumerate(item.shape_labels))
     windows = (
         ContactWindow(0, 2, 0, 2, (first, impact), 0),
-        ContactWindow(2, 3, 0, 3, (first, impact, later), 1),
+        ContactWindow(2, 3, 0, 3, (first, impact, later, boundary), 1),
     )
     events, friction = Sink(), Sink()
     transformer = StreamingApplyTransformer(
         ObservationReader(), ContactReader(windows), events, friction)
     tuple(transformer.iter_windows())
     assert len(events.events) == 1
+
+
+def test_stop_batch_impact_is_emitted_once_across_windows():
+    items = [capture(0, member_motion=motion_record(0.0)), moving(1),
+             capture(2, member_motion=motion_record(0.0))]
+    for item in items:
+        item.shape_labels = dict(enumerate(item.shape_labels))
+        item.time_s = item.sample_index * DT
+    windows = (ContactWindow(0, 1, 0, 1, tuple(items[:2]), 0),
+               ContactWindow(1, 2, 0, 2, tuple(items[1:]), 1))
+    events = Sink()
+    transformer = StreamingApplyTransformer(
+        ObservationReader(), ContactReader(windows), events, Sink())
+    applied = tuple(transformer.iter_windows())
+    assert len(events.events) == 1
+    impact = events.events[0].payload["event"]
+    assert impact in applied[0].events + applied[1].events
 
 
 def test_streaming_apply_accumulates_bounded_impact_and_push_onset(
@@ -116,12 +135,13 @@ def test_streaming_apply_accumulates_bounded_impact_and_push_onset(
     items.extend(capture(index, member_motion=motion_record(0.0))
                  for index in (2, 3, 4, 5))
     items.extend((moving(6, delta=0.0), capture(7)))
+    items.append(capture(8))
     for item in items:
         item.shape_labels = dict(enumerate(item.shape_labels))
     windows = (
-        ContactWindow(0, 2, 0, 2, tuple(items[:2]), 0),
+        ContactWindow(0, 2, 0, 2, tuple(items[:3]), 0),
         ContactWindow(2, 7, 0, 7, tuple(items[2:7]), 1),
-        ContactWindow(7, 8, 0, 8, tuple(items[7:]), 2),
+        ContactWindow(7, 8, 0, 8, tuple(items[7:9]), 2),
     )
     records = []
 
