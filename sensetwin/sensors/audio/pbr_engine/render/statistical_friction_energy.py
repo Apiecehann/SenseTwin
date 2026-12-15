@@ -26,7 +26,7 @@ def radiated_pcm_energy(values, sample_rate):
     if samples.ndim == 1:
         mean_square = float(np.mean(samples ** 2))
     else:
-        mean_square = float(np.mean(np.sum(samples ** 2, axis=-1)))
+        mean_square = float(np.mean(np.mean(samples ** 2, axis=-1)))
     scale = 4.0 * math.pi * samples.shape[0] / (
         AIR_IMPEDANCE * sample_rate)
     return max(0.0, scale * mean_square)

@@ -110,6 +110,21 @@ def test_activity_allowance_funds_captured_work():
     assert metrics["allowance_work_j"] == pytest.approx(1.e-4 * 0.5)
 
 
+def test_radiated_pcm_energy_averages_identical_microphone_channels():
+    samples = np.array((1.0, -2.0, 3.0, -4.0))
+    sample_rate = 48000
+    expected = (4.0 * np.pi / (AIR_IMPEDANCE * sample_rate)
+                * np.sum(samples ** 2))
+    mono = energy.radiated_pcm_energy(samples, sample_rate)
+    single_channel = energy.radiated_pcm_energy(
+        samples[:, None], sample_rate)
+    dual_channel = energy.radiated_pcm_energy(
+        np.column_stack((samples, samples)), sample_rate)
+    assert mono == pytest.approx(expected)
+    assert single_channel == pytest.approx(expected)
+    assert dual_channel == pytest.approx(expected)
+
+
 def test_ledger_radiated_loss_and_unradiated_close_allowance():
     chunk = _chunk((_row(power=1.e-4),))
     renderer = StatisticalFrictionRenderer(OBJECTS)
