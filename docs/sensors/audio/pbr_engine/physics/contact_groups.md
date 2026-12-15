@@ -83,29 +83,32 @@ Ignored ground produces no acoustic contact. Transient collisions remain on the 
 
 ### Automatic event attribution and isolation
 
-Each automatic interval first selects its events and sustained holds under the half-open boundary rule. An event belongs to an active hold only when both name the same canonical member pair and either their exact unordered port pair agrees or a different port alias is justified by contact position. Exact port identity owns the hold without a separate position test; a different alias rebinds to the hold only when the event position is within `1e-9 m` of the hold's measured contact position, or its placed ported-face position when no measurement is available. A missing event position cannot justify an alias. Reversed aliases retain the physical force direction by reversing the contact normal when one is present.
+Each automatic interval first selects its events and sustained holds under the half-open boundary rule. Active holds are screened with the existing point/area face-coincidence and normal-collinearity checks before attribution. An invalid hold and its measured preload evidence are excluded; the remaining valid holds keep the usual contact-capability and measured-preload requirements.
 
-Attribution establishes contact ownership, not geometric validity. After a match or alias rebind, the existing point/area face-coincidence and normal-collinearity checks still apply, together with the usual contact-capability and measured-preload requirements. A position match therefore cannot make incompatible faces valid.
+An event belongs to a valid active hold only when both name the same canonical member pair and either their exact unordered port pair agrees or a different port alias is justified by contact position. Exact port identity owns the hold without a separate position test; a different alias rebinds to the hold only when the event position is within `1e-9 m` of the hold's measured contact position, or its placed ported-face position when no measurement is available. A missing event position cannot justify an alias. Reversed aliases retain the physical force direction by reversing the contact normal when one is present. An unmatched event keeps its original contact and is routed by its endpoint members without rebinding.
 
 ```mermaid
 flowchart TD
     EV["interval events<br/>half-open boundary selection"] --> MATCH{"same member pair and<br/>exact ports or alias position within 1e-9 m?"}
-    HOLD["active holds + measured contact positions"] --> INDEX["exact port index<br/>single-valued 3D spatial index"]
+    HOLD["active holds + measured contact positions"] --> GEO{"hold face geometry valid?"}
+    GEO -->|"no"| DROP["exclude invalid hold<br/>and its measured evidence"]
+    GEO -->|"yes"| INDEX["exact port index<br/>single-valued 3D spatial index"]
     INDEX --> MATCH
     MATCH -->|"yes"| KEEP["attribute to active hold<br/>rebind alias if needed"]
     KEEP --> GROUPS["sustained groups<br/>measured preloads + existing face checks"]
-    MATCH -->|"no for any event"| ISO["retain every original event<br/>clear holds and measured preload evidence"]
-    ISO --> EVENT_ONLY["event-only interval plan<br/>standalone endpoint components"]
-    EVENT_ONLY --> CHECKS["existing event contact checks<br/>no geometry relaxation"]
+    MATCH -->|"no"| UNMATCHED["retain original event<br/>route by endpoint members"]
+    UNMATCHED --> REMAIN{"valid holds remain?"}
+    REMAIN -->|"yes"| MIXED["valid sustained groups<br/>+ unmatched event"]
+    REMAIN -->|"no"| EVENT_ONLY["event-only interval plan<br/>standalone endpoint components"]
     DUP["duplicate index key"] --> FAIL["immediate ambiguity error"]
     INDEX --> DUP
     MULTI["multiple positional matches"] --> FAIL
     MATCH --> MULTI
 ```
 
-Isolation is interval-wide and lossless for events. If any selected event has no active hold, the plan retains all original events and withholds the interval's active holds and measured preload evidence. It compiles event-only groups from the event endpoints; unrelated objects, contacts, loads, preloads and supports do not enter that compile-only scope. The events keep their original timing, ports, energy and speed, so an unmatched strike neither disappears nor inherits an unrelated sustained contact.
+An unmatched event does not clear valid holds. Those holds still form sustained groups, while the event keeps its original timing, ports, energy and speed and is routed to the group or groups owning its endpoint members. Only when no valid active holds remain does the interval become an event-only plan compiled from the event endpoints; unrelated objects, contacts, loads, preloads and supports do not enter that compile-only scope. Invalid holds are excluded by geometry screening rather than admitted through a relaxed check.
 
-The attribution index has one exact-port entry and one spatial-cell entry per active hold. Spatial cells use a side length of `1e-9 m`, and a cell holds at most one hold for a member pair: a duplicate exact port pair or occupied cell fails before event matching. Each event performs one exact lookup and, for an alias, at most 27 fixed neighboring-cell probes before the distance check. With single-valued cells there is no candidate-list scan, so attribution is `O(H + E)` in active holds `H` and events `E`; downstream group compilation remains separate from this bounded lookup cost.
+The attribution index has one exact-port entry and one spatial-cell entry per valid active hold. Spatial cells use a side length of `1e-9 m`, and a cell holds at most one hold for a member pair: a duplicate exact port pair or occupied cell fails before event matching. Each event performs one exact lookup and, for an alias, at most 27 fixed neighboring-cell probes before the distance check. With single-valued cells there is no candidate-list scan, so geometry screening and attribution are `O(H + E)` in active holds `H` and events `E`; downstream group compilation remains separate from this bounded lookup cost.
 
 ### Manual declarations and precedence
 
