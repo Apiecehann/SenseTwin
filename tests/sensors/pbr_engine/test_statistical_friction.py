@@ -198,6 +198,21 @@ def test_energy_ledger_and_cache_upper_bounds():
         assert pair["I_mod"] == pair["V_mod"] + pair["R_mod"] + pair["L_mod"]
 
 
+def test_pair_plan_compiles_once_across_load_and_mu_changes():
+    cache = plans.PairPlanCache()
+    renderer = StatisticalFrictionRenderer(OBJECTS, cache=cache)
+    pcm = np.zeros((48000, 1))
+    first = _chunk((_row(end=0.5, load=1.0, force=0.01),), stop=24000)
+    second = _chunk((_row(start=0.5, end=1.0, load=8.0, force=1.6),),
+                    start=24000, stop=48000, index=1)
+    renderer.render_chunk(first, pcm)
+    renderer.render_chunk(second, pcm)
+    assert cache.stats()["compiles"] == 1
+    row = renderer.meta["energy"]["pair_energy"][0]
+    assert row["reference_load_n"] == pytest.approx(1.0)
+    assert row["contact_mu"] == pytest.approx(0.01)
+
+
 def test_allowance_is_48_sample_energy_not_48_times_power():
     low = StatisticalFrictionRenderer(OBJECTS, sample_rate=24000)
     high = StatisticalFrictionRenderer(OBJECTS, sample_rate=48000)
