@@ -50,9 +50,11 @@ class RenderSession:
                       core_count: int | None = None) -> np.ndarray:
         """Render one bounded observation at an absolute sample boundary."""
         self._validate_window(observation, start_sample)
+        self.metrics.configure_impact_owners(_scene_owner_count(observation))
         self._configure_window(observation, pre_roll_samples, core_count)
         observation = self._core_events(observation)
         audio, meta = self.renderer.render_stream_window(observation)
+        self.metrics.record_impact_direct(meta.get("impact_direct"))
         update_metadata(self, meta)
         self.modal_state = getattr(
             self.renderer, "modal_state", self.modal_state)
@@ -176,3 +178,8 @@ def run_streaming_render(apply_manifest, pcm_path, *, renderer=None
         run_streaming_render as _run_streaming_render,
     )
     return _run_streaming_render(apply_manifest, pcm_path, renderer=renderer)
+
+
+def _scene_owner_count(observation) -> int | None:
+    objects = getattr(observation, "group_objects", ())
+    return len(objects) if objects else None

@@ -1,4 +1,4 @@
-"""Fixed scalar-only render manifests and bounded working-set metrics."""
+"""Fixed bounded render manifests and working-set metrics."""
 from __future__ import annotations
 
 from dataclasses import dataclass, fields

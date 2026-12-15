@@ -20,6 +20,7 @@ from sensetwin.sensors.audio.pbr_engine.render.friction import (
 from sensetwin.sensors.audio.pbr_engine.render.friction_impacts import (
     render_friction_impacts,
 )
+from sensetwin.sensors.audio.pbr_engine.render.manifest import build_manifest
 from sensetwin.sensors.audio.pbr_engine.render.modal_energy import (
     modal_energy_totals,
 )
@@ -135,6 +136,35 @@ def test_stream_energy_accumulates_impact_once(native_lib):
         metadata["impact_radiated_energy_j"])
     assert energy["impact_loss_energy_j"] == pytest.approx(
         metadata["impact_loss_energy_j"])
+
+
+def test_session_metrics_make_impact_acceptance_applicable(
+        native_lib, tmp_path):
+    from scripts.benchmark_sonic_collide_impacts import impact_checks
+    from scripts.benchmark_sonic_collide_impacts import impact_summary
+
+    renderer = _renderer_with_stream(native_lib)
+    session = RenderSession(
+        renderer, tmp_path / "ledger.wav", channels=1)
+    pcm = session.render_window(_measured_observation(), 0)
+    session.metrics.add(pcm, 0, session.checksum(),
+                        energy=renderer._stream_energy)
+    report = session.metrics.as_dict()
+    row = report["impact_direct"]["A|bench"]
+    assert set(row) == {"modal_radiated_j", "modal_reserved_j",
+                        "direct_radiated_j", "event_energy_j",
+                        "impact_cap_j"}
+    assert row["direct_radiated_j"] > 0.0
+    assert impact_checks(report, {"impact": 1}) == {
+        "impact_radiation_present": True,
+        "impact_radiation_cap_ok": True,
+        "impact_radiation_state": "applicable"}
+    summary = impact_summary(report)
+    assert summary["owners"] == 1
+    assert summary["event_energy_j"] == pytest.approx(.001)
+    manifest = build_manifest(session, "input", "apply", "policy", "code",
+                              1, 0)
+    assert manifest.metrics["impact_direct"] == report["impact_direct"]
 
 
 def test_statistical_friction_removal_keeps_forced_impact_route(native_lib):

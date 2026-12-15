@@ -17,6 +17,11 @@ _ENERGY_METRICS = (
     "impact_unradiated_energy_j",
 )
 
+_IMPACT_LEDGER_FIELDS = (
+    "modal_radiated_j", "modal_reserved_j", "direct_radiated_j",
+    "event_energy_j", "impact_cap_j",
+)
+
 
 @dataclass
 class MetricsReducer:
@@ -47,6 +52,8 @@ class MetricsReducer:
     impact_radiated_energy_j: float = 0.0
     impact_loss_energy_j: float = 0.0
     impact_unradiated_energy_j: float = 0.0
+    impact_direct: dict = field(default_factory=dict, repr=False)
+    impact_owner_limit: int | None = field(default=None, repr=False)
 
     def add(self, audio, start_sample: int, state_checksum: str = "", *,
             active_friction: bool = False, energy: dict | None = None) -> None:
@@ -92,6 +99,35 @@ class MetricsReducer:
         for name in _ENERGY_METRICS:
             setattr(self, name, getattr(self, name)
                     + float(energy.get(name, 0.0)))
+        self.record_impact_direct(energy.get("impact_direct"))
+
+    def configure_impact_owners(self, count: int | None) -> None:
+        """Freeze the owner bound to the fixed scene's object count."""
+        if count is None:
+            return
+        _require_owner_count(count)
+        self._require_owner_limit_compatible(count)
+        self.impact_owner_limit = count
+
+    def _require_owner_limit_compatible(self, count: int) -> None:
+        if self.impact_owner_limit not in (None, count):
+            raise ValueError("fixed scene impact owner count changed")
+        if len(self.impact_direct) > count:
+            raise ValueError("impact ledger exceeds fixed scene owner count")
+
+    def record_impact_direct(self, ledger: dict | None) -> None:
+        """Aggregate bounded owner scalars without retaining event history."""
+        if ledger is None:
+            return
+        rows = _impact_ledger_rows(ledger)
+        self._require_owner_capacity(set(rows) | set(self.impact_direct))
+        _accumulate_impact_rows(self.impact_direct, rows)
+
+    def _require_owner_capacity(self, owners: set) -> None:
+        if self.impact_owner_limit is None:
+            return
+        if len(owners) > self.impact_owner_limit:
+            raise ValueError("impact ledger exceeds fixed scene owner count")
 
     @property
     def rms(self) -> float:
@@ -106,7 +142,7 @@ class MetricsReducer:
         return math.sqrt(self.active_sum_squares / self.active_samples)
 
     def as_dict(self) -> dict:
-        return {"sample_count": self.sample_count, "peak": self.peak,
+        result = {"sample_count": self.sample_count, "peak": self.peak,
                 "rms": self.rms, "pcm_sha256": self._hasher.hexdigest(),
                 "peak_dbfs": _dbfs(self.peak), "rms_dbfs": _dbfs(self.rms),
                 "active_friction_rms_dbfs": _dbfs(self.active_rms),
@@ -119,6 +155,62 @@ class MetricsReducer:
                 "active_friction_window_count": self.active_count,
                 "active_friction_contiguous_runs": self.active_runs,
                 "state_checksum": self.state.get("checksum", "")}
+        if self.impact_direct:
+            result["impact_direct"] = {
+                owner: dict(self.impact_direct[owner])
+                for owner in sorted(self.impact_direct)}
+        return result
+
+
+def _impact_ledger_row(row) -> dict:
+    if not isinstance(row, dict):
+        raise ValueError("impact_direct rows must be mappings")
+    values = {name: _impact_energy(row.get(name), name)
+              for name in _IMPACT_LEDGER_FIELDS}
+    modal, reserved = values["modal_radiated_j"], values["modal_reserved_j"]
+    if reserved > modal + 64.0 * np.finfo(float).eps * max(modal, reserved):
+        raise ValueError("impact modal reservation exceeds modal radiation")
+    return values
+
+
+def _require_owner_count(count) -> None:
+    if type(count) is not int or count < 0:
+        raise ValueError("impact owner limit must be a nonnegative integer")
+
+
+def _impact_ledger_rows(ledger) -> dict:
+    if not isinstance(ledger, dict):
+        raise ValueError("impact_direct must be an owner ledger")
+    rows = {}
+    for owner, row in ledger.items():
+        _require_impact_owner(owner)
+        rows[owner] = _impact_ledger_row(row)
+    return rows
+
+
+def _require_impact_owner(owner) -> None:
+    if not isinstance(owner, str) or not owner:
+        raise ValueError("impact_direct owners must be nonempty strings")
+
+
+def _impact_energy(value, name: str) -> float:
+    _require_impact_number(value, name)
+    if not 0.0 <= value < math.inf:
+        raise ValueError(f"invalid impact ledger field: {name}")
+    return float(value)
+
+
+def _require_impact_number(value, name: str) -> None:
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        raise ValueError(f"invalid impact ledger field: {name}")
+
+
+def _accumulate_impact_rows(target: dict, rows: dict) -> None:
+    for owner, row in rows.items():
+        totals = target.setdefault(
+            owner, dict.fromkeys(_IMPACT_LEDGER_FIELDS, 0.0))
+        for name, value in row.items():
+            totals[name] += value
 
 
 def _dbfs(value: float) -> float:
