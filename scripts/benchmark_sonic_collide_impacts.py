@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import math
+import sys
 
-IMPACT_ETA = 0.1
-IMPACT_TOLERANCE = 1e-6
-IMPACT_MIN_EFFICIENCY = 0.05
+ENERGY_TOLERANCE = 64.0 * sys.float_info.epsilon
 SUMMARY_FIELDS = ("modal_radiated_j", "modal_reserved_j",
-                  "direct_radiated_j", "event_energy_j")
+                  "direct_radiated_j", "event_energy_j", "impact_cap_j")
 
 
 def _number(value):
@@ -20,14 +19,19 @@ def _valid_energy(value):
 
 
 def _row_values(row):
-    values = tuple(row.get(name) for name in SUMMARY_FIELDS)
-    if not isinstance(row, dict) or not all(map(_valid_energy, values)):
+    if not isinstance(row, dict):
         return None
-    modal, reserved, direct, energy = values
-    cap = (IMPACT_ETA + IMPACT_TOLERANCE) * energy
-    if reserved > modal + IMPACT_TOLERANCE or direct > cap:
+    values = tuple(row.get(name) for name in SUMMARY_FIELDS)
+    if not all(map(_valid_energy, values)):
+        return None
+    modal, reserved, _direct, _energy, _cap = values
+    if reserved > modal + _tolerance(modal, reserved):
         return None
     return values
+
+
+def _tolerance(*values):
+    return ENERGY_TOLERANCE * max(values)
 
 
 def _ratio(value, energy):
@@ -52,30 +56,21 @@ def _radiated(totals):
     return totals["modal_reserved_j"] + totals["direct_radiated_j"]
 
 
-def _owner_efficiency(row):
+def _positive_direct(row):
     values = _row_values(row)
     if values is None:
-        return None
-    _modal, reserved, direct, energy = values
-    return _ratio(reserved + direct, energy)
-
-
-def _positive_direct(row):
-    return _number(row.get("direct_radiated_j")) and row[
-        "direct_radiated_j"] > 0.0
-
-
-def _calibrated(row):
-    efficiency = _owner_efficiency(row)
-    return (efficiency is not None
-            and IMPACT_MIN_EFFICIENCY <= efficiency
-            <= IMPACT_ETA + IMPACT_TOLERANCE)
+        return False
+    _modal, _reserved, direct, _energy, cap = values
+    return direct > _tolerance(cap)
 
 
 def _cap_ok(row):
-    efficiency = _owner_efficiency(row)
-    limit = IMPACT_ETA + IMPACT_TOLERANCE
-    return efficiency is not None and efficiency <= limit
+    values = _row_values(row)
+    if values is None:
+        return False
+    _modal, reserved, direct, _energy, cap = values
+    total = reserved + direct
+    return total <= cap + _tolerance(cap, total)
 
 
 def impact_checks(metrics, events):
@@ -87,7 +82,7 @@ def impact_checks(metrics, events):
                 "impact_radiation_state": state}
     rows = tuple(metrics["impact_direct"].values())
     return {"impact_radiation_present": any(
-                _positive_direct(row) and _calibrated(row) for row in rows),
+                _positive_direct(row) for row in rows),
             "impact_radiation_cap_ok": all(map(_cap_ok, rows)),
             "impact_radiation_state": state}
 

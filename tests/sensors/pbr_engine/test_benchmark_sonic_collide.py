@@ -41,6 +41,7 @@ def _result():
                 "impact_direct": {"owner": {
                     "modal_radiated_j": .04, "modal_reserved_j": .04,
                     "direct_radiated_j": .06, "event_energy_j": 1.,
+                    "impact_cap_j": 1.,
                     "events": [{"energy_j": 1.}]}},
                 "window_count": 20, "state_checksum": "stable"},
             "bindings": {"valid": True}, "bounded": {"passed": True},
