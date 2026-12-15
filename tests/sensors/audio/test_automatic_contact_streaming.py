@@ -88,10 +88,17 @@ class _Spool:
         pass
 
 
-def test_default_record_factory_streams_sequential_neutral_records():
+def test_spooled_capture_requires_explicit_record_factory():
+    with pytest.raises(ValueError, match="explicit record factory"):
+        AutomaticContactRuntime(
+            _cfg(), Recorder(), spool_factory=lambda: _Spool())
+
+
+def test_explicit_record_factory_streams_sequential_neutral_records():
     spool = _Spool()
     runtime = AutomaticContactRuntime(
-        _cfg(), Recorder(), spool_factory=lambda: spool)
+        _cfg(), Recorder(), spool_factory=lambda: spool,
+        record_factory=_record)
     runtime.capture(_manager(), 0.02, 0.02)
     runtime.capture(_manager(), 0.04, 0.02)
     assert [(record.kind, record.name, record.seq) for record in spool.records
@@ -102,7 +109,7 @@ def test_default_record_factory_streams_sequential_neutral_records():
     runtime.close()
 
 
-def test_explicit_record_factory_overrides_neutral_default():
+def test_explicit_record_factory_controls_spooled_records():
     spool = _Spool()
     calls = []
     explicit = _record(

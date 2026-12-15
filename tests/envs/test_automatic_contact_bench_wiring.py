@@ -112,6 +112,20 @@ def _patch_super(monkeypatch, events):
 
 
 def test_manager_step_captures_without_audio_and_deduplicates(monkeypatch):
+    class MemorySpool:
+        def __init__(self):
+            self.records = []
+
+        def append(self, record):
+            self.records.append(record)
+
+        def close(self):
+            pass
+
+    spool = MemorySpool()
+    monkeypatch.setattr(
+        "sensetwin.runtime.telemetry.framed.BinaryChunkSpool",
+        lambda *args, **kwargs: spool)
     events = []
     _patch_super(monkeypatch, events)
     env = _ConcreteManagerTaskEnv(_cfg(True))
@@ -135,6 +149,18 @@ def test_manager_step_captures_without_audio_and_deduplicates(monkeypatch):
     env.capture_automatic_contacts()
     assert events == ["step", "capture", "capture"]
     assert len(env._automatic_contact_recorder.reads) == 1
+
+
+def test_manager_env_injects_neutral_record_factory(monkeypatch):
+    _patch_super(monkeypatch, [])
+    env = _ConcreteManagerTaskEnv(_cfg(True))
+    runtime = env._automatic_contact_runtime
+    record = runtime._record_factory(
+        "automatic_contact.batch", {"time_s": 0.02}, seq=0)
+    assert (record.kind, record.name, record.seq) == (
+        "event", "automatic_contact.batch", 0)
+    assert dict(record.fields) == {"time_s": 0.02}
+    env._automatic_contact_recorder.close()
 
 
 def _bench(runtime):
