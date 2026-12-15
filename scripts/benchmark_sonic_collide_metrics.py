@@ -1,0 +1,161 @@
+"""Streaming encoded-PCM metrics and deterministic channel digests."""
+from __future__ import annotations
+
+import hashlib
+import math
+import wave
+
+import numpy as np
+
+WINDOW_S = 0.025
+SILENCE_DBFS = -80.0
+SAMPLE_RATE = 48000
+
+
+def _dbfs(value):
+    return 20.0 * math.log10(value) if value > 0.0 else -math.inf
+
+
+class PCMMetrics:
+    """Incrementally aggregate 25 ms blocks with fixed channel state."""
+
+    def __init__(self, channels, sample_rate=SAMPLE_RATE, duration_s=None):
+        width = max(1, round(sample_rate * WINDOW_S))
+        limit = math.ceil(duration_s * sample_rate) if duration_s else None
+        self.width = width
+        self.limit = limit
+        self.squares = np.zeros(channels)
+        self.counts = np.zeros(channels, dtype=np.int64)
+        self.peaks = np.zeros(channels)
+        self.zeroes = np.zeros(channels, dtype=np.int64)
+        self.active_squares = np.zeros(channels)
+        self.active_counts = np.zeros(channels, dtype=np.int64)
+        self.remainder = np.empty((channels, 0), dtype=np.float64)
+        self.position = 0
+        self.channels = channels
+        self.digests = [hashlib.sha256() for _ in range(channels)]
+
+    def add(self, block):
+        pcm = np.asarray(block, dtype=np.float64)
+        self._validate(pcm)
+        self._hash(pcm)
+        old_remainder = self.remainder.shape[1]
+        if old_remainder:
+            pcm = np.concatenate((self.remainder, pcm), axis=1)
+        stop = pcm.shape[1] // self.width * self.width
+        self._accumulate(pcm[:, :stop])
+        self.remainder = pcm[:, stop:].copy()
+        self.position += np.asarray(block).shape[1]
+
+    def _accumulate(self, pcm):
+        for start in range(0, pcm.shape[1], self.width):
+            window = pcm[:, start:start + self.width]
+            self._accumulate_window(window)
+
+    def _accumulate_window(self, window):
+        count = window.shape[1]
+        squares = np.sum(window ** 2, axis=1)
+        peaks = np.max(np.abs(window), axis=1)
+        self.squares += squares
+        self.counts += count
+        self.peaks = np.maximum(self.peaks, peaks)
+        self.zeroes += np.sum(window == 0, axis=1)
+        rms = np.sqrt(squares / count)
+        active = rms >= 10.0 ** (SILENCE_DBFS / 20.0)
+        self.active_squares[active] += squares[active]
+        self.active_counts[active] += count
+
+    def _validate(self, pcm):
+        self._validate_shape(pcm)
+        self._validate_duration(pcm)
+
+    def _validate_shape(self, pcm):
+        if pcm.ndim != 2 or pcm.shape[0] != self.channels:
+            raise ValueError("PCM block must be (ordered channels, samples)")
+        if not np.isfinite(pcm).all():
+            raise ValueError("non-finite PCM")
+
+    def _validate_duration(self, pcm):
+        if self.limit is not None and self.position + pcm.shape[1] > self.limit:
+            raise ValueError("PCM exceeds declared duration")
+
+    def _hash(self, pcm):
+        for channel in range(self.channels):
+            self.digests[channel].update(
+                np.rint(pcm[channel] * 32768.0).clip(
+                    -32768, 32767).astype("<i2").tobytes())
+
+    def finish(self):
+        if self.remainder.shape[1]:
+            self._accumulate_window(self.remainder)
+            self.remainder = np.empty(
+                (self.channels, 0), dtype=np.float64)
+        return pcm_report(self)
+
+
+def _channel_report(metrics, channel):
+    count = int(metrics.counts[channel])
+    peak = float(metrics.peaks[channel])
+    active_count = int(metrics.active_counts[channel])
+    return {
+        "peak": peak,
+        "peak_dbfs": _dbfs(peak),
+        "full_rms": _rms(metrics.squares[channel], count),
+        "gated_rms_dbfs": _dbfs(
+            _rms(metrics.active_squares[channel], active_count)),
+        "gated_fraction": active_count / count if count else 0.0,
+        "zero_fraction": (float(metrics.zeroes[channel]) / count
+                          if count else 0.0),
+    }
+
+
+def _rms(squares, count):
+    return math.sqrt(float(squares) / count) if count else 0.0
+
+
+def pcm_report(metrics):
+    """Return scalar summaries without retaining per-window diagnostics."""
+    channels = _report_channels(metrics.channels)
+    per_channel = []
+    for channel in channels:
+        per_channel.append(_channel_report(metrics, channel))
+    active_squares = np.sum(metrics.active_squares[channels])
+    active_count = np.sum(metrics.active_counts[channels])
+    return {"samples": metrics.position, "channels": len(channels),
+            "sha256": [digest.hexdigest() for digest in metrics.digests],
+            "per_channel": per_channel,
+            "peak": max(item["peak"] for item in per_channel),
+            "peak_dbfs": max(item["peak_dbfs"] for item in per_channel),
+            "gated": {"rms_dbfs": _dbfs(
+                _rms(active_squares, active_count))}}
+
+
+def _report_channels(count):
+    return [count] if count == 1 else [0, 1]
+
+
+def iter_wav_pcm(path):
+    """Yield bounded stereo/interleaved PCM16 blocks as normalized arrays."""
+    with wave.open(str(path), "rb") as wav:
+        _validate_wav(wav)
+        channels = wav.getnchannels()
+        while frames := wav.readframes(4096):
+            block = np.frombuffer(frames, dtype="<i2").reshape(
+                -1, channels).T.astype(np.float32) / 32768.0
+            yield block
+
+
+def _validate_wav(wav):
+    if wav.getsampwidth() != 2:
+        raise ValueError("benchmark requires PCM16 WAV")
+    if wav.getframerate() != SAMPLE_RATE:
+        raise ValueError("benchmark requires 48 kHz WAV")
+
+
+def measure_wav(path, duration_s):
+    metrics = PCMMetrics(2, duration_s=duration_s)
+    for block in iter_wav_pcm(path):
+        metrics.add(block)
+    result = metrics.finish()
+    result["peak_dbfs"] = _dbfs(result["peak"])
+    return result

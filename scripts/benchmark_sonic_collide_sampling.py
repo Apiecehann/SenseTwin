@@ -6,6 +6,8 @@ import subprocess
 import threading
 import time
 
+MAX_SAMPLES = 4096
+
 
 def gpu_sample():
     """Return the first NVIDIA GPU's utilization and memory when available."""
@@ -52,14 +54,18 @@ class Sampler:
         except Exception:
             return None, None
 
+    def _run_once(self):
+        sample = {"elapsed_s": time.perf_counter() - self.started}
+        if self.cpu is not None:
+            cpu, memory = self._cpu_memory_sample()
+            sample.update(cpu_percent=cpu, memory_rss_bytes=memory)
+        sample.update(gpu_sample() or {"gpu_available": False})
+        self.samples.append(sample)
+
     def _run(self):
         while not self.stop.is_set():
-            sample = {"elapsed_s": time.perf_counter() - self.started}
-            if self.cpu is not None:
-                cpu, memory = self._cpu_memory_sample()
-                sample.update(cpu_percent=cpu, memory_rss_bytes=memory)
-            sample.update(gpu_sample() or {"gpu_available": False})
-            self.samples.append(sample)
+            if len(self.samples) < MAX_SAMPLES:
+                self._run_once()
             self.stop.wait(self.interval)
 
     def stop_sampling(self):

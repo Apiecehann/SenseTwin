@@ -1,297 +1,288 @@
-"""Acceptance and resource-summary regressions for Sonic Collide."""
+"""Streaming Sonic Collide benchmark acceptance and report regressions."""
+import hashlib
 import json
-import sys
-from types import SimpleNamespace
-from queue import Empty
+
+import numpy as np
+import pytest
 
 from scripts import benchmark_sonic_collide as benchmark
-from scripts import benchmark_sonic_collide_worker as worker
-from sensetwin.learning.visualization import replay_audio
-from tests.sensors.audio.test_replay_audio_reporting import _modal_metadata
+from scripts.benchmark_sonic_collide_artifacts import (
+    artifact_bindings, bindings_valid, iter_chunks, iter_records, sha256_file,
+)
+from scripts.benchmark_sonic_collide_checks import (
+    acceptance, audit_events, bounded_result, cache_checks, funded,
+)
+from scripts.benchmark_sonic_collide_metrics import PCMMetrics
+from scripts.benchmark_sonic_collide_render import (
+    REPO_ROOT, native_library_path, streaming_renderer,
+)
 
 
-def test_resource_summary_ignores_absent_gpu_samples():
-    samples = [{"cpu_percent": 10.0}, {"cpu_percent": None},
-               {"utilization_percent": 25.0}]
-    assert benchmark._summary(samples, "cpu_percent") == {
-        "mean": 10.0, "max": 10.0, "samples": 1}
-    assert benchmark._summary(samples, "memory_used_mib") is None
-    assert benchmark._summary(samples, "utilization_percent")["max"] == 25.0
+def _result():
+    channels = [{"peak_dbfs": -44.0}, {"peak_dbfs": -43.0}]
+    return {"wav": {"peak_dbfs": -43.0, "samples": 48000,
+                    "per_channel": channels, "sha256": ["left", "right"]},
+            "repeat_pcm_sha256": ["left", "right"],
+            "events_summary": {"impact": 1, "push_onset": 1,
+                "motion_unknown": 0, "errors": [], "source_energy_j": 1.0},
+            "metrics": {"sample_count": 48000, "pcm_sha256": "digest",
+                "active_friction_samples": 100,
+                "active_friction_rms_dbfs": -60.,
+                "active_friction_window_count": 4,
+                "active_friction_contiguous_runs": 1,
+                "device_count": 1, "fallback_count": 0,
+                "active_friction_peak_dbfs": -44.,
+                "friction_silence_ratio": .1,
+                "energy_balance_residual_j": 0., "radiated_energy_j": 1.,
+                "push_onset_count": 1, "event_count": 1,
+                "motion_unknown_count": 0,
+                "allowance_work_j": 2., "allowance_utilization": {
+                    "available": True, "ratio": .5},
+                "window_count": 20, "state_checksum": "stable"},
+            "bindings": {"valid": True}, "bounded": {"passed": True},
+            "telemetry": [{"kind": "cache", "entries": 2, "bytes": 128}]}
 
 
-def test_sampling_summary_records_requested_and_observed_intervals():
-    summary = benchmark._sampling_summary(
-        [{"elapsed_s": 0.0}, {"elapsed_s": 0.11}, {"elapsed_s": 0.23}], 0.1)
-    assert summary["requested_interval_s"] == 0.1
-    assert summary["sample_count"] == 3
-    assert summary["observed_interval_s"] == 0.115
-    assert summary["duration_s"] == 0.23
+def test_acceptance_v5_passes_complete_streaming_evidence():
+    result = acceptance(_result())
+    assert result["passed"], result["checks"]
+    assert result["funding_state"] == "funded"
 
 
-def test_acceptance_uses_encoded_levels_events_and_energy():
-    energy = replay_audio._energy_audit(
-        SimpleNamespace(friction_sources=(), n_samples=4800),
-        _modal_metadata())
-    result = {"wav": {"peak_dbfs": -12.0,
-                      "gated": {"rms_dbfs": -30.0}},
-              "events_summary": {"in_clip_count": 1, "first_time_s": 0.1,
-                                 "last_time_s": 0.1, "total_energy_j": 0.01},
-              "energy_audit": energy}
-    accepted = benchmark._acceptance(result)
-    assert accepted["passed"]
-    assert accepted["policy"].endswith("not_calibration")
-    result["wav"]["peak_dbfs"] = -40.0
-    assert not benchmark._acceptance(result)["passed"]
-    result["wav"]["peak_dbfs"] = -12.0
-    result["energy_audit"]["balance_residual_j"] = 1.0
-    assert not benchmark._acceptance(result)["checks"]["energy_balanced"]
+@pytest.mark.parametrize("required,allowance,expected", [
+    (True, 0., "unfunded"), (True, -1., "unfunded"),
+    (False, 0., "not-applicable"), (True, 1., "unfunded")])
+def test_funding_is_three_state_and_never_vacuous(required, allowance,
+                                                  expected):
+    energy = {"allowance_work_j": allowance}
+    assert funded(energy, required) == expected
 
 
-def test_benchmark_v3_report_resources_and_silence_gate(tmp_path, monkeypatch):
-    for name in ("audio_observation.npz", "automatic_contacts.npz"):
-        (tmp_path / name).write_bytes(b"artifact")
-    payload = {"ok": True, "peak_rss_bytes": 123456, "result": {
-        "stages_s": {"render_s": 2.0}, "wav": {"peak_dbfs": None,
-        "gated": {"rms_dbfs": None}},
-        "events_summary": {"in_clip_count": 0}, "energy_audit": {}}}
-    samples = [{"elapsed_s": 0.0, "cpu_percent": 50.0,
-                "memory_rss_bytes": 1000, "gpu_available": False},
-               {"elapsed_s": 0.1, "cpu_percent": 100.0,
-                "memory_rss_bytes": 2000, "gpu_available": False}]
-    monkeypatch.setattr(benchmark, "_execute_worker", lambda *args: (
-        2.0, False, samples, payload))
-    monkeypatch.setattr(benchmark, "_environment", lambda: {
-        "logical_cpus": 4, "gpu_probe": None})
-    args = SimpleNamespace(
-        artifacts=tmp_path, out=tmp_path / "benchmark.json", render=True,
-        wav_out=tmp_path / "rendered.wav", skip_friction_compile=False,
-        sample_interval=0.1)
-    report = benchmark.run_benchmark(args)
-    assert report["schema"] == "sensetwin.sonic_collide_benchmark.v3"
-    assert report["resources"]["sampling"]["sample_count"] == 2
-    assert report["resources"]["cpu_process_percent"]["max"] == 100.0
-    assert report["resources"]["cpu_capacity_percent"]["max"] == 25.0
-    assert report["resources"]["peak_rss_bytes"] == 123456
-    assert not report["resources"]["gpu_available"]
-    assert report["resources"]["gpu_device"] is None
-    assert not report["acceptance"]["passed"]
-    json.dumps(report)
+def test_negative_utilization_and_missing_working_set_fail_closed():
+    energy = {"allowance_work_j": 1., "allowance_utilization": {
+        "available": True, "ratio": -0.1}}
+    assert funded(energy, True) == "unfunded"
+    short = {"peak_rss_bytes": 100, "warmup_complete": True}
+    long = {"peak_rss_bytes": 200, "warmup_complete": True}
+    assert not bounded_result(short, long, [None, None], 0)["passed"]
 
 
-def test_gpu_probe_reports_device_and_total_memory(monkeypatch):
-    monkeypatch.setattr(benchmark.shutil, "which", lambda name: "nvidia-smi")
-    monkeypatch.setattr(benchmark.subprocess, "run", lambda *a, **k: (
-        SimpleNamespace(stdout="25, 100, 8192, Test GPU\n")))
-    probe = benchmark._gpu_sample()
-    assert probe["gpu_available"]
-    assert probe["name"] == "Test GPU"
-    assert probe["memory_total_mib"] == 8192.0
+def test_zero_friction_fails_required_friction_task():
+    result = _result()
+    result["metrics"]["active_friction_samples"] = 0
+    report = acceptance(result)
+    assert not report["passed"]
+    assert not report["checks"]["friction_present"]
 
 
-def test_render_benchmark_exits_nonzero_when_acceptance_fails(
-        tmp_path, monkeypatch):
-    args = SimpleNamespace(out=tmp_path / "benchmark.json", render=True)
-    monkeypatch.setattr(benchmark, "parse_args", lambda argv: args)
-    monkeypatch.setattr(benchmark, "run_benchmark", lambda args: {
-        "ok": True, "within_cap": True, "acceptance": {"passed": False}})
-    assert benchmark.main([]) == 1
-    assert args.out.is_file()
+def test_channel_motion_binding_and_continuity_fail_closed():
+    result = _result()
+    result["wav"]["per_channel"].pop()
+    assert not acceptance(result)["checks"]["channels_independent"]
+    result = _result()
+    result["events_summary"]["errors"] = ["impact motion evidence"]
+    assert not acceptance(result)["checks"]["event_evidence_valid"]
+    result = _result()
+    result["bindings"]["valid"] = False
+    assert not acceptance(result)["checks"]["artifact_binding"]
+    result = _result()
+    result["wav"]["samples"] += 1
+    assert not acceptance(result)["checks"]["pcm_continuity"]
 
 
-def test_measure_renderer_uses_replay_renderer_factory(monkeypatch):
-    renderer = object()
-    calls = []
-
-    def factory(path):
-        calls.append(path)
-        return renderer
-
-    monkeypatch.setattr(replay_audio, "_renderer", factory)
-    monkeypatch.setattr(replay_audio, "_native_path", lambda path: "native")
-    stages = {}
-    assert benchmark._measure_renderer(True, False, None, stages) is renderer
-    assert calls == ["native"]
-    assert stages["renderer_init_s"] >= 0.0
+def test_push_only_contact_is_not_an_impact():
+    event = {"kind": "impact", "time_s": .1, "port_a": "a", "port_b": "b",
+             "closing_speed_m_s": 0., "motion_first": False,
+             "push_only": True}
+    audit = audit_events([event], 1., {"a", "b"})
+    assert "push classified as impact" in audit["errors"]
+    push = {**event, "kind": "push_onset"}
+    audit = audit_events([push], 1., {"a", "b"})
+    assert audit["push_onset"] == 1 and audit["impact"] == 0
 
 
-def test_measure_renderer_skips_disabled_initialization(monkeypatch):
-    def unexpected_factory(path):
-        raise AssertionError("renderer factory should not be called")
-
-    monkeypatch.setattr(replay_audio, "_renderer", unexpected_factory)
-    stages = {}
-    assert benchmark._measure_renderer(False, True, None, stages) is None
-    assert stages == {}
-
-
-def test_peak_rss_uses_psutil_without_platform_scaling(monkeypatch):
-    process = SimpleNamespace(memory_info=lambda: SimpleNamespace(
-        peak_wset=123456, rss=999))
-    monkeypatch.setitem(sys.modules, "psutil", SimpleNamespace(
-        Process=lambda: process))
-    assert benchmark._peak_rss_bytes() == 123456
+def test_events_require_ports_motion_and_clip_window():
+    event = {"kind": "impact", "time_s": 2., "port_a": "missing",
+             "port_b": "b", "closing_speed_m_s": .2,
+             "motion_evidence": {"pre_speed": .1, "post_speed": .2}}
+    audit = audit_events([event], 1., {"a", "b"})
+    assert audit["errors"].count("event port") == 1
+    assert "event outside clip" in audit["errors"]
 
 
-def test_peak_rss_returns_none_when_unavailable(monkeypatch):
-    monkeypatch.setitem(sys.modules, "psutil", None)
-    assert benchmark._peak_rss_bytes() is None
+def test_pcm_blocks_are_order_continuous_and_channel_independent():
+    pcm = np.zeros((2, 2400), dtype=np.float32)
+    pcm[0, :1200] = .5
+    pcm[1, 1200:] = .25
+    first = PCMMetrics(2, duration_s=.05)
+    second = PCMMetrics(2, duration_s=.05)
+    first.add(pcm)
+    second.add(pcm[:, :777])
+    second.add(pcm[:, 777:])
+    a, b = first.finish(), second.finish()
+    assert a == b
+    assert a["sha256"][0] != a["sha256"][1]
+    assert a["per_channel"][0]["peak"] == .5
+    assert a["per_channel"][1]["peak"] == .25
 
 
-def test_worker_error_preserves_original_traceback_when_rss_fails(monkeypatch):
-    def measure(*args):
-        raise ValueError("original render failure")
-
-    def peak_rss():
-        raise RuntimeError("RSS measurement failure")
-
-    monkeypatch.setattr(benchmark, "_measure", measure)
-    monkeypatch.setattr(benchmark, "_peak_rss_bytes", peak_rss)
-    payloads = []
-    queue = SimpleNamespace(put=payloads.append)
-    benchmark._worker("unused", True, True, "unused.wav", queue)
-    assert len(payloads) == 1
-    assert not payloads[0]["ok"]
-    assert "ValueError: original render failure" in payloads[0]["error"]
-    assert "RSS measurement failure" not in payloads[0]["error"]
-    assert payloads[0]["peak_rss_bytes"] is None
-
-
-class _FakeClock:
-    def __init__(self):
-        self.now = 0.0
-
-    def __call__(self):
-        return self.now
+def test_pcm_gated_metrics_use_incremental_active_energy_and_count():
+    pcm = np.zeros((2, 3000))
+    pcm[0, :1200] = .5
+    pcm[0, 2400:] = .25
+    pcm[1, 1200:2400] = .5
+    metrics = PCMMetrics(2, duration_s=.0625)
+    metrics.add(pcm)
+    report = metrics.finish()
+    first, second = report["per_channel"]
+    assert first["full_rms"] == pytest.approx(
+        np.sqrt((1200 * .5 ** 2 + 600 * .25 ** 2) / 3000))
+    assert first["gated_rms_dbfs"] == pytest.approx(
+        20 * np.log10(np.sqrt((1200 * .5 ** 2 + 600 * .25 ** 2) / 1800)))
+    assert first["gated_fraction"] == pytest.approx(.6)
+    assert first["zero_fraction"] == pytest.approx(.4)
+    assert second["full_rms"] == pytest.approx(.5 / np.sqrt(2.5))
+    assert report["gated"]["rms_dbfs"] == pytest.approx(
+        20 * np.log10(np.sqrt((2 * 1200 * .5 ** 2 + 600 * .25 ** 2) / 3000)))
+    assert all("window_rms_dbfs" not in channel for channel in report[
+        "per_channel"])
 
 
-class _FakeProcess:
-    def __init__(self, clock, exit_at=float("inf")):
-        self.clock, self.exit_at = clock, exit_at
-        self.joins = []
-        self.terminated = False
-
-    @property
-    def exitcode(self):
-        return None if self.is_alive() else 0
-
-    start = lambda self: None
-
-    def is_alive(self):
-        return self.clock.now < self.exit_at
-
-    def join(self, timeout):
-        self.joins.append(timeout)
-        if self.exit_at <= self.clock.now + timeout:
-            self.clock.now = self.exit_at
-
-    def terminate(self):
-        self.terminated = True
-        self.exit_at = self.clock.now
-
-    def kill(self):
-        self.exit_at = self.clock.now
+def test_silent_pcm_has_finite_zero_fraction_and_no_active_rms():
+    metrics = PCMMetrics(2, duration_s=.05)
+    metrics.add(np.zeros((2, 2400)))
+    report = metrics.finish()
+    assert report["samples"] == 2400
+    assert report["gated"]["rms_dbfs"] == -np.inf
+    assert all(channel["full_rms"] == 0. for channel in report["per_channel"])
+    assert all(channel["zero_fraction"] == 1. for channel in report[
+        "per_channel"])
 
 
-class _FakeQueue:
-    def __init__(self, clock, payload=None, available_at=None):
-        self.clock, self.payload = clock, payload
-        self.available_at = available_at
-        self.timeouts = []
-
-    def get(self, timeout):
-        self.timeouts.append(timeout)
-        ready_at = self.clock.now + timeout
-        if self.available_at is not None and self.available_at <= ready_at:
-            self.clock.now = max(self.clock.now, self.available_at)
-            return self.payload
-        self.clock.now = ready_at
-        raise Empty
+def test_pcm_rejects_nonfinite_and_overrun():
+    metrics = PCMMetrics(2, duration_s=.025)
+    with pytest.raises(ValueError):
+        metrics.add(np.full((2, 1200), np.nan))
+    with pytest.raises(ValueError):
+        metrics.add(np.zeros((2, 1201)))
 
 
-def _worker_harness(monkeypatch, clock, process, queue):
-    events, samples = [], [{"elapsed_s": 0.0}]
-    sampler = SimpleNamespace(
-        start=lambda: events.append("start"),
-        stop_sampling=lambda: events.append("stop") or samples)
-    context = SimpleNamespace(Queue=lambda: queue, Process=lambda **kw: process)
-    monkeypatch.setattr(benchmark, "CAP_SECONDS", 20.0)
-    monkeypatch.setattr(benchmark, "time", SimpleNamespace(perf_counter=clock))
-    monkeypatch.setattr(benchmark.mp, "get_context", lambda method: context)
-    monkeypatch.setattr(benchmark, "_Sampler", lambda *args: sampler)
-    args = SimpleNamespace(
-        skip_friction_compile=False, render=True,
-        wav_out="rendered.wav", sample_interval=0.1)
-    return args, events, samples
+def test_working_set_and_processing_bytes_are_length_independent():
+    short = {"peak_rss_bytes": 100, "warmup_complete": True}
+    long = {"peak_rss_bytes": 200 * 1024 * 1024, "warmup_complete": True}
+    assert bounded_result(short, long, [4096, 4096], 1024)["passed"]
+    assert not bounded_result(short, long, [4096, 8192], 1024)["passed"]
+    assert not bounded_result(short, long, [4096, 4096], 65 * 1024 * 1024)[
+        "passed"]
+    assert not bounded_result({**short, "warmup_complete": False}, long,
+                              [4096, 4096], 1024)["passed"]
 
 
-def test_worker_payload_precedes_cap_despite_lingering_process(monkeypatch):
-    clock = _FakeClock()
-    process = _FakeProcess(clock)
-    payload = {"ok": True, "result": {"stages_s": {}}}
-    queue = _FakeQueue(clock, payload, available_at=2.0)
-    args, events, samples = _worker_harness(monkeypatch, clock, process, queue)
-
-    elapsed, timed_out, observed, received = benchmark._execute_worker(
-        args, "artifacts")
-
-    assert elapsed == 2.0
-    assert not timed_out
-    assert received is payload
-    assert observed is samples
-    assert events == ["start", "stop"]
-    assert process.terminated
-    assert process.joins == [worker.EXIT_GRACE_SECONDS] * 2
+def test_telemetry_chunk_hash_and_sequence_are_verified(tmp_path):
+    chunk = tmp_path / "chunk.jsonl"
+    chunk.write_text('{"kind": "diagnostic"}\n', encoding="utf-8")
+    metadata = sha256_file(chunk)
+    manifest = {"chunks": [{**metadata, "path": chunk.name}]}
+    assert list(iter_chunks(tmp_path, manifest)) == [{"kind": "diagnostic"}]
+    manifest["chunks"][0]["sha256"] = "altered"
+    with pytest.raises(ValueError, match="hash mismatch"):
+        list(iter_chunks(tmp_path, manifest))
 
 
-def test_worker_without_payload_by_cap_times_out(monkeypatch):
-    clock = _FakeClock()
-    process = _FakeProcess(clock)
-    queue = _FakeQueue(clock)
-    args, events, _ = _worker_harness(monkeypatch, clock, process, queue)
-
-    elapsed, timed_out, _, payload = benchmark._execute_worker(
-        args, "artifacts")
-
-    assert elapsed == benchmark.CAP_SECONDS
-    assert timed_out
-    assert not payload["ok"]
-    assert "timed out" in payload["error"]
-    assert events == ["start", "stop"]
-    assert process.terminated
-    assert all(0.0 < timeout <= worker.QUEUE_POLL_SECONDS
-               for timeout in queue.timeouts)
+def test_cache_audit_remembers_transient_limit_violation():
+    records = [{"kind": "cache", "scope": "pair", "entries": 17, "bytes": 1},
+               {"kind": "cache", "scope": "pair", "entries": 1, "bytes": 1}]
+    checks = cache_checks(records)
+    assert not checks["pair_entries_ok"]
+    assert checks["entries_ok"] and checks["bytes_ok"]
 
 
-def test_worker_early_exit_without_payload_fails(monkeypatch):
-    clock = _FakeClock()
-    process = _FakeProcess(clock, exit_at=0.5)
-    queue = _FakeQueue(clock)
-    args, events, _ = _worker_harness(monkeypatch, clock, process, queue)
-
-    elapsed, timed_out, _, payload = benchmark._execute_worker(
-        args, "artifacts")
-
-    assert elapsed == 0.5
-    assert not timed_out
-    assert not payload["ok"]
-    assert "exited without returning a result" in payload["error"]
-    assert "exit code 0" in payload["error"]
-    assert events == ["start", "stop"]
-    assert not process.terminated
+def test_missing_cache_evidence_fails_closed():
+    result = _result()
+    result.pop("telemetry")
+    assert not acceptance(result)["checks"]["cache_evidence"]
 
 
-def test_worker_payload_exactly_at_cap_is_received(monkeypatch):
-    clock = _FakeClock()
-    process = _FakeProcess(clock)
-    payload = {"ok": True, "result": {"stages_s": {}}}
-    queue = _FakeQueue(clock, payload, available_at=20.0)
-    args, events, _ = _worker_harness(monkeypatch, clock, process, queue)
+def test_nested_v5_event_and_friction_telemetry_are_audited():
+    event = {"kind": "event", "name": "automatic_contact.event",
+             "time_s": .1, "payload": {"kind": "impact", "event": {
+                 "time_s": .1, "v_impact_m_s": .2, "contact": {
+                     "port_a": "a", "port_b": "b"}},
+                 "telemetry": {"specimen": {
+                     "source": "velocity", "max_delta_v_m_s": .2,
+                     "max_delta_omega_rad_s": 0.0}}}}
+    friction = {"kind": "event", "name": "automatic_contact.friction_chunk",
+                "payload": {"rows": [{"start_s": 0., "end_s": .5,
+                                      "power_w": 2.}]}}
+    audit = audit_events([event, friction], 1., {"a", "b"})
+    assert audit["impact"] == 1 and not audit["errors"]
+    assert audit["source_energy_j"] == 1.
 
-    elapsed, timed_out, _, received = benchmark._execute_worker(
-        args, "artifacts")
 
-    assert elapsed == benchmark.CAP_SECONDS
-    assert not timed_out
-    assert received is payload
-    assert events == ["start", "stop"]
-    assert process.terminated
+def test_event_error_history_is_bounded_but_count_is_complete():
+    event = {"kind": "impact", "time_s": 2., "port_a": "a", "port_b": "b"}
+    audit = audit_events([event] * 100, 1., {"a", "b"})
+    assert audit["error_count"] == 400
+    assert len(audit["errors"]) == 32
+
+
+def test_spool_manifest_is_streamed_and_sequence_checked(tmp_path):
+    chunk = tmp_path / "chunk-00000000.jsonl"
+    chunk.write_text('{"seq":0,"kind":"diagnostic"}\n'
+                     '{"seq":1,"kind":"diagnostic"}\n', encoding="utf-8")
+    metadata = sha256_file(chunk)
+    header = {"complete": True, "chunk_count": 1}
+    row = {**metadata, "path": chunk.name, "chunk": 0}
+    manifest = tmp_path / "manifest.jsonl"
+    manifest.write_text(json.dumps(header) + "\n" + json.dumps(row) + "\n",
+                        encoding="utf-8")
+    assert len(list(iter_records(tmp_path))) == 2
+    chunk.write_text('{"seq":1,"kind":"diagnostic"}\n'
+                     '{"seq":0,"kind":"diagnostic"}\n', encoding="utf-8")
+    row = {**sha256_file(chunk), "path": chunk.name, "chunk": 0}
+    manifest.write_text(json.dumps(header) + "\n" + json.dumps(row) + "\n",
+                        encoding="utf-8")
+    with pytest.raises(ValueError, match="sequence"):
+        list(iter_records(tmp_path))
+
+
+def test_native_library_requires_current_release_file(tmp_path):
+    path = tmp_path / "build/native/Release/pbr_principled.dll"
+    with pytest.raises(FileNotFoundError):
+        native_library_path(tmp_path)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"library")
+    assert native_library_path(tmp_path) == path
+
+
+def test_streaming_renderer_uses_repository_native_library(tmp_path,
+                                                          monkeypatch):
+    from sensetwin.sensors.audio import pbr_engine
+
+    paths = []
+
+    class Renderer:
+        def __init__(self, library, path):
+            paths.append(path)
+
+    monkeypatch.setattr(pbr_engine, "PBRPhysicalRenderer", Renderer)
+    monkeypatch.setattr(pbr_engine, "PBRAcousticLibrary", lambda: object())
+    streaming_renderer(tmp_path)
+    assert paths == [native_library_path(REPO_ROOT)]
+
+
+def test_bindings_join_observation_policy_code_and_render(tmp_path):
+    paths = []
+    for name in ("audio_observation.npz", "automatic_contacts.npz", "a.wav"):
+        path = tmp_path / name
+        path.write_bytes(name.encode())
+        paths.append(path)
+    apply = {"policy_hash": "p", "code_hash": "c", "input_hash": "i",
+             "apply_hash": "a"}
+    bindings = artifact_bindings(tmp_path, paths[2], apply,
+                                 {"apply_hash": "a"})
+    expected = {key: value["sha256"] if isinstance(value, dict) else value
+                for key, value in bindings.items()}
+    assert bindings_valid(bindings, expected)
+    expected["code"] = "changed"
+    assert not bindings_valid(bindings, expected)

@@ -45,6 +45,7 @@ def test_environment_is_set_before_spawn(monkeypatch):
                            wav_out="unused.wav", sample_interval=.1)
     benchmark._execute_worker(args, "unused")
     assert calls == ["environment", "start"]
+    assert os.environ["PBR_NATIVE_LIB"].endswith("pbr_principled.dll")
 
 
 def test_compile_report_is_optional_and_preserves_payload():
@@ -67,13 +68,3 @@ def test_compile_plan_always_closes_and_reports_metadata(monkeypatch):
         "compile": metadata["compile"]}
     assert closed == [True]
     assert "friction_source_compile_s" in stages
-
-
-def test_compile_metadata_does_not_change_v3_acceptance():
-    result = {"wav": {"peak_dbfs": -12., "gated": {"rms_dbfs": -30.}},
-              "events_summary": {"in_clip_count": 1, "first_time_s": .1,
-                                 "last_time_s": .1, "total_energy_j": .01},
-              "energy_audit": {}}
-    plain = benchmark._acceptance(result)
-    result["compile"] = {"workers": 4, "compile_s": .5}
-    assert benchmark._acceptance(result) == plain

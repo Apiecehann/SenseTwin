@@ -1,13 +1,14 @@
-"""Reproducible setup or full-render benchmark for SenseTwin-Sonic-Collide-v0.
+"""Streaming setup or full-render benchmark for SenseTwin-Sonic-Collide-v5.
 
-Loads the existing replay artifacts, applies automatic contacts, and optionally
-renders audio without stepping physics. A worker process enforces the
-300-second cap while the parent samples CPU and GPU use.
+The worker consumes lazy artifact readers and ordered telemetry. It retains
+scalar metrics only, validates a temporary PCM product, then publishes it
+atomically. The parent samples resources and writes the final report.
 """
 from __future__ import annotations
+
 import argparse
+from dataclasses import asdict
 from datetime import datetime, timezone
-import hashlib
 import importlib.metadata
 import json
 import multiprocessing as mp
@@ -17,23 +18,37 @@ import platform
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 
-from sensetwin.learning.visualization import replay_audio
 from scripts.benchmark_sonic_collide_sampling import (
     Sampler as _Sampler, gpu_sample as _gpu_sample,
 )
 from scripts.benchmark_sonic_collide_worker import (
     execute_worker as _execute_worker_lifecycle,
 )
+from scripts.benchmark_sonic_collide_artifacts import (
+    sha256_file,
+)
+from scripts.benchmark_sonic_collide_checks import (
+    acceptance as _acceptance, cache_manifest,
+)
+from scripts.benchmark_sonic_collide_render import (
+    bounded_evidence, native_library_path, render_and_validate,
+    observation_ports, telemetry_audit,
+)
 from scripts.sonic_collide_benchmark_report import (
-    acceptance as _acceptance, resource_summary, summary as _summary,
-    sampling_summary as _sampling_summary)
+    resource_summary,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ARTIFACTS = ROOT / "outputs/sonic_collide_pbr_official_fixed/audio"
 CAP_SECONDS = 300.0
+TEMP_ROOT = Path(os.environ.get("SENSETWIN_BENCHMARK_TEMP", (
+    r"C:\temp\SenseTwin\sonic-collide-benchmark" if os.name == "nt"
+    else str(Path(tempfile.gettempdir()) / "SenseTwin/"
+             "sonic-collide-benchmark"))))
 
 
 def parse_args(argv=None):
@@ -45,6 +60,8 @@ def parse_args(argv=None):
     parser.add_argument("--wav-out", type=Path, default=(
         DEFAULT_ARTIFACTS / "rendered_benchmark.wav"))
     parser.add_argument("--skip-friction-compile", action="store_true")
+    parser.add_argument("--long-report", type=Path)
+    parser.add_argument("--verify-determinism", action="store_true")
     parser.add_argument("--sample-interval", type=float, default=0.1)
     args = parser.parse_args(argv)
     if not 0.0 < args.sample_interval < float("inf"):
@@ -79,78 +96,81 @@ def _compile_report(metadata):
     return {"compile": compile_meta} if compile_meta is not None else {}
 
 
-def _render_audio(renderer, applied, wav_out, stages):
-    from sensetwin.learning.visualization.replay_audio import (
-        _energy_audit, _event_metrics, _wav_metrics, _write_wav,
-    )
-    audio, metadata = _timed(
-        stages, "render_spatial_48k_s", lambda: renderer.render_spatial_48k(
-            applied))
-    peak = _timed(stages, "write_wav_s", lambda: _write_wav(wav_out, audio))
-    wav = _timed(stages, "wav_metrics_s", lambda: _wav_metrics(wav_out))
-    return {**_compile_report(metadata),
-            "audio_shape": list(audio.shape), "peak": peak, "wav": wav,
-            "events_summary": _event_metrics(applied.events,
-                                             applied.duration_s),
-            "energy_audit": _energy_audit(applied, metadata),
-            "render_metadata": metadata}
+def _measure(artifacts, render, wav_out, repeat, long_report):
+    TEMP_ROOT.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as temporary:
+        return _measure_in_root(
+            Path(temporary), artifacts, render, wav_out, repeat, long_report)
 
 
-def _measure(artifacts, skip_compile, render, wav_out):
+def _measure_in_root(root, artifacts, render, wav_out, repeat, long_report):
     artifacts = Path(artifacts)
-    from sensetwin.sensors.audio.automatic_contact_apply import (
-        apply_automatic_contacts)
+    from sensetwin.learning.visualization import replay_audio
     from sensetwin.sensors.audio.automatic_contact_io import (
-        load_automatic_contacts)
+        open_automatic_contacts,
+    )
+    from sensetwin.sensors.audio.automatic_contact_stream import (
+        run_streaming_apply,
+    )
+    from sensetwin.runtime.telemetry.records import Record
+    from sensetwin.runtime.telemetry.spool import ChunkSpool
     stages = {}
-    compile_metadata = {}
-    observation, world = _timed(
-        stages, "observation_restore_s",
-        lambda: replay_audio.load_observation_artifact(
-            artifacts / "audio_observation.npz"))
-    automatic = _timed(
-        stages, "automatic_artifact_load_s", lambda: load_automatic_contacts(
-            artifacts / "automatic_contacts.npz"))
-    applied, diagnostics = _timed(
-        stages, "automatic_contact_apply_s", lambda: apply_automatic_contacts(
-            observation, automatic, world=world))
-    renderer = _measure_renderer(
-        render, skip_compile, applied, stages, compile_metadata)
-    result = {**compile_metadata, "stages_s": stages, "world": world,
-              "counts": _counts(observation, applied, diagnostics)}
+    contacts = _timed(stages, "automatic_artifact_open_s", lambda: (
+        open_automatic_contacts(artifacts / "automatic_contacts.npz")))
+    observation = _timed(stages, "observation_open_s", lambda: (
+        replay_audio.open_observation_artifact(
+            artifacts / "audio_observation.npz")))
+    manifest = _timed(stages, "streaming_apply_s", lambda: run_streaming_apply(
+        contacts, root / "telemetry", observation_reader=observation,
+        spool_factory=ChunkSpool, record_factory=Record))
+    _validate_apply(manifest)
+    apply = asdict(manifest)
+    result = {"stages_s": stages, "apply_manifest": apply,
+              "metrics": apply["metrics"]}
     if render:
-        result.update(_render_audio(renderer, applied, wav_out, stages))
+        wav, bindings, repeat_hash, rendered = _timed(
+            stages, "streaming_render_validate_s", lambda: render_and_validate(
+                root, manifest, apply, wav_out, artifacts, repeat))
+        events, cache = telemetry_audit(
+            apply["telemetry_root"], apply,
+            observation_ports(observation.scene))
+        metrics = {**apply["metrics"], **rendered["metrics"]}
+        result.update(wav=wav, bindings=bindings, events_summary=events,
+                      repeat_pcm_sha256=repeat_hash,
+                      cache_metrics=cache_manifest(rendered),
+                      telemetry_root=str(apply["telemetry_root"]),
+                      cache_checks={key: value for key, value in cache.items()
+                                    if key.endswith("_ok")})
+        result["bounded"] = bounded_evidence(
+            {"peak_rss_bytes": _peak_rss_bytes()}, long_report,
+            metrics, cache["bytes"])
+        result["metrics"] = metrics
     return result
 
 
-def _measure_renderer(render, skip_compile, applied, stages,
-                      compile_metadata=None):
-    if not render and skip_compile:
-        return None
-    renderer = _timed(stages, "renderer_init_s", lambda: (
-        replay_audio._renderer(replay_audio._native_path(None))))
-    if not render:
-        metadata = _compile_plan(renderer, applied, stages)
-        if compile_metadata is not None:
-            compile_metadata.update(metadata)
-    return renderer
+def _validate_apply(manifest):
+    _validate_clock(manifest)
+    _validate_window(manifest.window)
 
 
-def _counts(observation, applied, diagnostics):
-    return {
-        "group_objects": len(observation.group_objects),
-        "restored_frames": len(observation.group_object_frames),
-        "applied_frames": len(applied.group_object_frames),
-        "events": len(applied.events), "friction_sources": len(
-            applied.friction_sources),
-        "automatic_holds": diagnostics.get("automatic_holds", 0),
-        "automatic_supports": diagnostics.get("automatic_supports", 0),
-    }
+def _validate_clock(manifest):
+    if manifest.sample_rate <= 0.0 or manifest.n_samples <= 0:
+        raise ValueError("streaming apply requires a positive audio clock")
+    if manifest.channel_count != 2:
+        raise ValueError("Sonic Collide benchmark requires stereo output")
 
 
-def _worker(artifacts, skip_compile, render, wav_out, queue):
+def _validate_window(window):
+    if window.get("core_s", 0.0) <= 0.0:
+        raise ValueError("streaming apply requires a positive core window")
+    if min(window.get("pre_roll_s", 0.0), window.get("tail_s", 0.0)) < 0:
+        raise ValueError("streaming window margins must be nonnegative")
+
+
+def _worker(artifacts, render, wav_out, repeat, long_report, queue):
+    published = False
     try:
-        result = _measure(artifacts, skip_compile, render, wav_out)
+        result = _measure(artifacts, render, wav_out, repeat, long_report)
         payload = {"ok": True, "result": result}
     except BaseException:
         payload = {"ok": False, "error": traceback.format_exc()}
@@ -167,19 +187,6 @@ def _peak_rss_bytes():
         return int(psutil.Process().memory_info().peak_wset)
     except Exception:
         return None
-
-
-def _artifact_metadata(artifacts):
-    result = {}
-    for name in ("audio_observation.npz", "automatic_contacts.npz"):
-        path = artifacts / name
-        digest = hashlib.sha256()
-        with path.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(chunk)
-        result[name] = {"bytes": path.stat().st_size,
-                        "sha256": digest.hexdigest()}
-    return result
 
 
 def _environment():
@@ -200,13 +207,15 @@ def _single_thread_environment():
         os.environ.setdefault(name, "1")
 
 
-def _execute_worker(args, artifacts):
+def _execute_worker(args, artifacts, wav_out=None, long_report=None):
     _single_thread_environment()
+    os.environ["PBR_NATIVE_LIB"] = str(native_library_path(ROOT))
     context = mp.get_context("spawn")
     queue = context.Queue()
     process = context.Process(target=_worker, args=(
-        str(artifacts), args.skip_friction_compile, args.render,
-        str(args.wav_out), queue))
+        str(artifacts), args.render, str(wav_out),
+        getattr(args, "verify_determinism", False),
+        str(long_report), queue))
     sampler = _Sampler(process, args.sample_interval)
     return _execute_worker_lifecycle(
         process, queue, sampler, CAP_SECONDS, time.perf_counter)
@@ -221,31 +230,43 @@ def _require_artifacts(artifacts):
 def run_benchmark(args):
     artifacts = args.artifacts.resolve()
     _require_artifacts(artifacts)
-    elapsed, timed_out, samples, payload = _execute_worker(args, artifacts)
+    TEMP_ROOT.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as temporary:
+        wav_out = Path(temporary) / "rendered.wav"
+        elapsed, timed_out, samples, payload = _execute_worker(
+            args, artifacts, wav_out, args.long_report)
+        report = _report(args, artifacts, elapsed, timed_out, samples, payload)
+        if payload["ok"] and report.get("acceptance", {}).get("passed"):
+            args.wav_out.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(wav_out, args.wav_out)
+            report["wav_out"] = str(args.wav_out)
+        return report
+
+
+def _report(args, artifacts, elapsed, timed_out, samples, payload):
     environment = _environment()
     logical = max(environment["logical_cpus"], 1)
     peak_rss = payload.pop("peak_rss_bytes", None)
-    report = {"schema": "sensetwin.sonic_collide_benchmark.v3",
+    report = {"schema": "sensetwin.sonic_collide_benchmark.v5",
               "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-              "artifacts": str(artifacts), "artifact_metadata": (
-                  _artifact_metadata(artifacts)),
+              "artifacts": str(artifacts), "artifact_metadata": {
+                  name: sha256_file(artifacts / name) for name in (
+                      "audio_observation.npz", "automatic_contacts.npz")},
               "environment": environment, "cap_s": CAP_SECONDS,
               "elapsed_s": elapsed, "within_cap": not timed_out,
-              "timed_out": timed_out, "skip_friction_compile": (
-                  args.skip_friction_compile), "render": args.render,
+              "timed_out": timed_out, "render": args.render,
               "wav_out": str(args.wav_out) if args.render else None,
-              "resources": resource_summary(
-                  samples, args.sample_interval, logical, peak_rss,
-                  environment["gpu_probe"]), **payload}
-    _complete_report(report, args.render)
+              "resources": resource_summary(samples, args.sample_interval,
+                  logical, peak_rss, environment["gpu_probe"]), **payload}
+    _complete_report(report)
     return report
 
 
-def _complete_report(report, render):
+def _complete_report(report):
     if not report["ok"]:
         return
     report["measured_total_s"] = sum(report["result"]["stages_s"].values())
-    if render:
+    if report["render"]:
         report["acceptance"] = _acceptance(report["result"])
 
 
@@ -253,10 +274,12 @@ def main(argv=None):
     args = parse_args(argv)
     report = run_benchmark(args)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n",
-                        encoding="utf-8")
-    print(json.dumps(report, sort_keys=True))
-    accepted = not args.render or report.get("acceptance", {}).get("passed")
+    temporary = args.out.with_suffix(args.out.suffix + ".tmp")
+    temporary.write_text(json.dumps(report, indent=2, sort_keys=True,
+                                   default=str) + "\n", encoding="utf-8")
+    os.replace(temporary, args.out)
+    print(json.dumps(report, sort_keys=True, default=str))
+    accepted = report.get("acceptance", {}).get("passed", not args.render)
     return 0 if report["ok"] and report["within_cap"] and accepted else 1
 
 

@@ -27,12 +27,35 @@ SR = 48000
 
 def _metrics(pcm) -> tuple[float, float, float]:
     y = np.asarray(pcm, dtype=float)
-    peak = float(np.max(np.abs(y))) if y.size else 0.0
-    rms = float(np.sqrt(np.mean(y ** 2))) if y.size else 0.0
+    peak = _peak(y)
+    rms = _rms(y)
     power = np.abs(np.fft.rfft(y)) ** 2
     frequency = np.fft.rfftfreq(len(y), 1 / SR)
-    centroid = float(np.average(frequency, weights=power)) if power.sum() else 0.0
+    centroid = _centroid(frequency, power)
     return peak, rms, centroid
+
+
+def _peak(values):
+    return float(np.max(np.abs(values))) if values.size else 0.0
+
+
+def _rms(values):
+    return float(np.sqrt(np.mean(values ** 2))) if values.size else 0.0
+
+
+def _centroid(frequency, power):
+    if not power.sum():
+        return 0.0
+    return float(np.average(frequency, weights=power))
+
+
+def _bounded_audio(renderer, observation):
+    if observation.n_samples > 8 * SR:
+        raise ValueError(
+            "acoustic_shift accepts only bounded diagnostic windows; "
+            "use the streaming benchmark for full episodes")
+    audio, _metadata = renderer.render_stream_window(observation)
+    return audio[0] if audio.ndim == 2 else audio
 
 
 def _db(new: float, old: float) -> str:
@@ -53,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
               f"{'old ctr':>8} {'new ctr':>8}")
     print(header)
     for name, obs in golden_observations().items():
-        pcm = renderer.render_mono_48k(obs)[0]
+        pcm = _bounded_audio(renderer, obs)
         new = _metrics(pcm)
         old = _metrics(expected[name])
         print(f"{name:12} {old[0]:9.2e} {new[0]:9.2e} {_db(new[0], old[0])} "

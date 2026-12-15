@@ -369,6 +369,16 @@ def _init_worker(
     _WORKER_STATE["pure_physics_only"] = bool(pure_physics_only)
 
 
+def _bounded_mono_audio(renderer, observation):
+    if observation.n_samples > 8 * SR:
+        raise ValueError(
+            "whole-episode render_mono_48k is retired; use the bounded "
+            "streaming render driver for clips longer than eight seconds")
+    audio, metadata = renderer.render_stream_window(observation)
+    mono = audio[0] if audio.ndim == 2 else audio
+    return mono, metadata
+
+
 def _render_one_slot(job: dict[str, Any]) -> dict[str, Any]:
     from sensetwin.sensors.audio.pbr_engine import compile_generic_channels, extract_scene_observation
     from sensetwin.sensors.audio.pbr_engine.supplement import (
@@ -389,7 +399,7 @@ def _render_one_slot(job: dict[str, Any]) -> dict[str, Any]:
     row["material_hints"] = material_hints(row.get("base_prompt") or "")
     row["scene_channels"] = compile_generic_channels(row, res_map[ver])
     obs = extract_scene_observation(row, res_map[ver], duration_s=dur_s)
-    phys_mono, meta_r = renderer.render_mono_48k(obs)
+    phys_mono, meta_r = _bounded_mono_audio(renderer, obs)
 
     phys_wav_p = dirs["phys_wav"] / f"{slot_key}_phys.wav"
     st_phys = write_pcm16_atomic(phys_mono, phys_wav_p, SR)

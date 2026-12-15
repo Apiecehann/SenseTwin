@@ -11,11 +11,12 @@ import numpy as np
 import pytest
 
 from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
-from sensetwin.sensors.audio.automatic_contact_io import (
-    load_automatic_contacts, save_automatic_contacts,
+from tests.sensors.audio.automatic_contact_reader_fixtures import (
+    load_automatic_contacts, save_automatic_contacts_v4,
 )
-from sensetwin.sensors.audio.automatic_contact_io_validation import (
+from sensetwin.sensors.audio.automatic_contact_io_schema import (
     PAIR_IMPACT_RUN_UNITS, SCHEMA_VERSION, WIDTHS,
+    V4_PAIR_IMPACT_RUN_UNITS,
 )
 from sensetwin.sensors.audio.automatic_contact_model import (
     PairAcousticSummary, PairImpactRun,
@@ -64,7 +65,8 @@ def _capture():
 
 def _roundtrip(tmp_path, captures=None, settings=None):
     path = tmp_path / "v4.sensetwin"
-    save_automatic_contacts(settings or cfg(), captures or (_capture(),), path)
+    save_automatic_contacts_v4(settings or cfg(), captures or (_capture(),),
+                               path)
     return path, load_automatic_contacts(path)
 
 
@@ -93,9 +95,9 @@ def _read(path):
 def test_v4_roundtrip_preserves_exact_seventeen_impact_columns(tmp_path):
     path, artifact = _roundtrip(tmp_path)
     restored = artifact.batches[0]
-    assert SCHEMA_VERSION == 4
+    assert artifact.manifest["schema_version"] == 4
     assert WIDTHS["pair_summaries"] == 23
-    assert WIDTHS["pair_impact_runs"] == 17
+    assert artifact.manifest["array_widths"]["pair_impact_runs"] == 17
     assert restored.pair_summaries == (_summary(),)
     assert restored.pair_impact_runs == (_impact(),)
     assert artifact.manifest["row_counts"] == {
@@ -103,7 +105,7 @@ def test_v4_roundtrip_preserves_exact_seventeen_impact_columns(tmp_path):
         "event_poses": len(restored.event_body_poses),
         "pair_summaries": 1, "pair_impact_runs": 1}
     assert artifact.manifest["pair_impact_run_units"] == (
-        PAIR_IMPACT_RUN_UNITS)
+        V4_PAIR_IMPACT_RUN_UNITS)
     assert artifact.manifest["array_keys"]["sequence"] == [
         "contacts", "pair_summaries"]
     with ZipFile(path) as archive:
@@ -166,7 +168,7 @@ def test_run_and_summary_capacities_roundtrip_and_bound_save(tmp_path):
     item.pair_impact_runs = (
         _impact(), _impact(first_positive_substep=3, peak_substep_index=3))
     with pytest.raises(ValueError, match="impact_run_capacity"):
-        save_automatic_contacts(settings, (item,), tmp_path / "v4")
+        save_automatic_contacts_v4(settings, (item,), tmp_path / "v4")
     _, artifact = _roundtrip(tmp_path, settings=settings)
     assert artifact.cfg.impact_run_capacity == 1
 

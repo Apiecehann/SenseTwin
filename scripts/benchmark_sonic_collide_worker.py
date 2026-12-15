@@ -27,6 +27,10 @@ def _queue_wait_outcome(queue, process, started, deadline, clock):
         return {"ok": False, "error": error}, elapsed, True
     if process.is_alive():
         return None
+    return _exited_outcome(queue, process, elapsed)
+
+
+def _exited_outcome(queue, process, elapsed):
     payload = _poll_queue(queue, 0.0)
     if payload is not None:
         return payload, elapsed, False
