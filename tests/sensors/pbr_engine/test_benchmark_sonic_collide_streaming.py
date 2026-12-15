@@ -103,6 +103,45 @@ def test_encoded_wav_requires_pcm16_at_48khz(tmp_path):
         measure_wav(path, 1200 / 48000)
 
 
+def test_repeat_render_isolates_telemetry_without_mutating_manifest(
+        tmp_path, monkeypatch):
+    from sensetwin.sensors.audio.pbr_engine.render import session
+
+    telemetry_root = tmp_path / "telemetry"
+    first_render = telemetry_root / "render" / "first.bin"
+    first_render.parent.mkdir(parents=True)
+    first_render.write_bytes(b"first render")
+    manifest = _repeat_manifest(telemetry_root)
+    original = asdict(manifest)
+    repeat_root = tmp_path / "repeat-render"
+    received = []
+
+    def render(repeat_manifest, _output, *, renderer):
+        received.append(repeat_manifest)
+        record = repeat_root / "render" / "repeat.bin"
+        record.parent.mkdir(parents=True)
+        record.write_bytes(b"repeat render")
+
+    monkeypatch.setattr(session, "run_streaming_render", render)
+    monkeypatch.setattr(benchmark_render, "streaming_renderer",
+                        lambda _root: object())
+    monkeypatch.setattr(benchmark_render, "measure_wav",
+                        lambda *_args: {"sha256": ["left", "right"]})
+
+    benchmark_render._repeat_render(
+        tmp_path, manifest, {"n_samples": 480, "sample_rate": 48},
+        tmp_path / "rendered.wav")
+
+    assert len(received) == 1
+    assert received[0] is not manifest
+    assert received[0].telemetry_root == str(repeat_root)
+    expected = {**original, "telemetry_root": str(repeat_root)}
+    assert asdict(received[0]) == expected
+    assert asdict(manifest) == original
+    assert first_render.read_bytes() == b"first render"
+    assert not repeat_root.exists()
+
+
 @pytest.mark.parametrize("path_type", [str, Path], ids=["str", "path"])
 def test_repeat_render_accepts_str_and_path_and_cleans_up(
         tmp_path, monkeypatch, path_type):
