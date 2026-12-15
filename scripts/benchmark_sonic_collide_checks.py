@@ -7,6 +7,9 @@ from scripts.benchmark_sonic_collide_levels import (
     channels_independent, informational_levels, peak_valid,
 )
 from scripts.benchmark_sonic_collide_events import audit_events
+from scripts.benchmark_sonic_collide_impacts import (
+    impact_checks, impact_summary,
+)
 
 MIB = 1024 * 1024
 ALLOCATOR_NOISE_BYTES = 64 * MIB
@@ -230,9 +233,12 @@ def acceptance(result, friction_required=True):
         "friction_allowance_funded": state != "unfunded",
         "funding_state": state,
     }
+    checks.update(impact_checks(metrics, events))
+    stateful = {"funding_state", "impact_radiation_state"}
     passed = all(value for key, value in checks.items()
-                 if key != "funding_state")
+                 if key not in stateful)
     return {"passed": passed, "checks": checks,
+            "impact_radiation": impact_summary(metrics),
             "informational": informational_levels(wav, metrics),
             "funding_state": state, "policy": "v5_engineering_not_calibration"}
 
@@ -248,7 +254,8 @@ def bounded_result(short, long, processing_bytes, cache_bytes,
     checks = {"warmup_complete": warm,
               "peak_rss_ok": _peak_rss_ok(short_peak, long_peak),
               "processing_ok": _bounded_processing_bytes(values),
-              "working_set_ok": _working_sets_ok(values, short_peak, long_peak),
+              "working_set_ok": _working_sets_ok(
+                  values, short_peak, long_peak),
               "cache_ok": _cache_limit_ok(cache_bytes, cache_limit)}
     return {"passed": all(checks.values()), **checks,
             "short_peak_rss_bytes": short_peak,

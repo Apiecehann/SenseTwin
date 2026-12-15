@@ -38,6 +38,10 @@ def _result():
                 "push_onset_count": 1, "event_count": 2,
                 "motion_unknown_count": 0,
                 "captured_work_j": 1., "allowance_work_j": 2.,
+                "impact_direct": {"owner": {
+                    "modal_radiated_j": .04, "modal_reserved_j": .04,
+                    "direct_radiated_j": .06, "event_energy_j": 1.,
+                    "events": [{"energy_j": 1.}]}},
                 "window_count": 20, "state_checksum": "stable"},
             "bindings": {"valid": True}, "bounded": {"passed": True},
             "telemetry": [{"kind": "cache", "entries": 2, "bytes": 128}]}

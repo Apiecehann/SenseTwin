@@ -154,6 +154,17 @@ Cumulative radiated and loss energies are integrals of their respective powers. 
 
 Automatic friction may decompose a shared frozen bank into per-source forced modal states \(u\), evaluate source-specific pose/readout gains, and sum the resulting pressures coherently. The energy audit still aggregates \(u\) by stable bank identity using the frozen radiation resistance and damping. If pose-dependent far-field resistance is introduced later, the ledger must model branch-specific resistance and cross-terms rather than silently reusing the frozen-resistance audit.
 
+### Calibrated direct impact radiation
+
+For impact event energy \(E_j\), the calibrated acoustic allowance is \(\eta E_j\) with \(\eta=0.1\). Modal radiation \(M_{o,j}\) is reserved first, and the direct transient may use only the unspent allowance:
+
+\[
+D_{o,j}\le\max(0,\eta E_j-M_{o,j}),\qquad
+\frac{M_o+D_o}{E_o}\le\eta.
+\]
+
+When an owner has positive direct output, calibration targets the full cap rather than an arbitrary quieter fraction. Overlapping direct pulses for that owner are summed before self-energy is measured, so coherent double counting cannot hide inside the cap. Cross-owner interference remains in listener pressure but is not charged to either owner. The renderer rejects a ledger whose reserved-plus-direct energy exceeds the cap; the benchmark additionally requires at least one positive-direct owner with efficiency in \([0.05,0.100001]\), rejecting effectively non-radiating events while allowing finite-duration and coherent-overlap attenuation. Reports keep only scalar modal/direct radiation, event energy and efficiency, not historical events. Zero-impact scenes are not applicable to this radiation gate.
+
 At a group switch, the old bank retains its modal state and continues decaying, while the new bank starts with zero modal state. Cumulative radiated and loss energy are not transferred to a new graph or reset: they remain attached to the stable physical member identity across switches and recontacts. Render reports these quantities as `modal_energy` per object, keyed by its stable modal owner.
 
 The forced native bank uses the exact zero-order-hold transition for each modal displacement/velocity pair. For one step, with \(u=Q/m\),
