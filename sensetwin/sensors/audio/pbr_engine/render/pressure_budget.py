@@ -26,6 +26,18 @@ FULL_FIELD_POWER_SCALE = AIR_IMPEDANCE / (4 * math.pi)
 FULL_FIELD_CREDIT_SCALE = FULL_FIELD_POWER_SCALE * SR
 
 
+def pcm_samples(pressure, *, apply_gain: bool = True,
+                clip: bool = True) -> np.ndarray:
+    """Shared gain and float32 conversion before the sole output clip."""
+    values = np.asarray(pressure, dtype=float)
+    if apply_gain:
+        values = GLOBAL_MIC_GAIN * values
+    _require_finite(values)
+    pcm = values.astype(np.float32)
+    _require_finite(pcm)
+    return np.clip(pcm, -1.0, 1.0) if clip else pcm
+
+
 class PressureBudgetMixin:
     """Limit rendered pressure to the contact work credited at each sample."""
 
@@ -77,13 +89,10 @@ class PressureBudgetMixin:
         budget["pressure_budget"]["clipped"] = clipped
         return finalized, budget
 
-    def _finalize_object_pressure(self, pressure):
-        """Apply gain and output safety without an energy credit limiter."""
-        pcm = (GLOBAL_MIC_GAIN * np.asarray(pressure, dtype=float)).astype(
-            np.float32)
-        _require_finite(pcm)
+    def _finalize_object_pressure(self, pressure, *, apply_gain: bool = True):
+        """Finalize object pressure with gain unless already at raw level."""
+        pcm = pcm_samples(pressure, apply_gain=apply_gain)
         clipped = bool(np.any(np.abs(pcm) >= 1.0))
-        pcm = np.clip(pcm, -1.0, 1.0)
         return pcm, {"pressure_budget": {"clipped": clipped}}
 
     def _finalize_pressure(self, pressure, obs):

@@ -71,6 +71,18 @@ def _forbidden(*_args, **_kwargs):
     raise AssertionError("impact-only automatic render used legacy friction")
 
 
+def _capture_finalizer(renderer, monkeypatch):
+    finalize = renderer._finalize_object_pressure
+    finalized = []
+
+    def finalize_object(pressure, **kwargs):
+        finalized.append(pressure.shape)
+        return finalize(pressure, **kwargs)
+
+    monkeypatch.setattr(renderer, "_finalize_object_pressure", finalize_object)
+    return finalized
+
+
 def _reference_drive(impact, bank):
     spans = []
     for event, contact in enumerate(impact.impact.contacts):
@@ -219,14 +231,7 @@ def test_mixed_automatic_events_reject_instead_of_legacy_render(
 
 def test_impact_only_mono_uses_object_ledger(native_lib, monkeypatch):
     renderer = _renderer(native_lib)
-    finalize = renderer._finalize_object_pressure
-    finalized = []
-
-    def finalize_object(pressure):
-        finalized.append(pressure.shape)
-        return finalize(pressure)
-
-    monkeypatch.setattr(renderer, "_finalize_object_pressure", finalize_object)
+    finalized = _capture_finalizer(renderer, monkeypatch)
     monkeypatch.setattr(renderer, "_finalize_pressure", _forbidden)
     monkeypatch.setattr(friction_prepared, "_plans", _forbidden)
     pcm, metadata = renderer.render_stream_window(_measured_observation())
@@ -242,14 +247,7 @@ def test_impact_only_mono_uses_object_ledger(native_lib, monkeypatch):
 def test_impact_only_spatial_channels_skip_legacy_budget(
         native_lib, monkeypatch):
     renderer = _renderer(native_lib)
-    finalize = renderer._finalize_object_pressure
-    finalized = []
-
-    def finalize_object(pressure):
-        finalized.append(pressure.shape)
-        return finalize(pressure)
-
-    monkeypatch.setattr(renderer, "_finalize_object_pressure", finalize_object)
+    finalized = _capture_finalizer(renderer, monkeypatch)
     monkeypatch.setattr(renderer, "_finalize_listener_pcm", _forbidden)
     monkeypatch.setattr(spatial, "_reference_render", _forbidden)
     monkeypatch.setattr(friction_prepared, "_plans", _forbidden)

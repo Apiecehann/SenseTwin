@@ -14,6 +14,7 @@ from .friction_bank import (
     FrictionBankPlan, FrictionSourcePlan, _group_map, prepare_bank_source,
 )
 from .friction_source_plan import FrictionRenderError, has_pair_poses
+from .listener import active_listener
 from .prepared import readonly, readonly_bank
 
 
@@ -44,7 +45,9 @@ class PreparedFrictionRender:
     def render(self, renderer, obs) -> tuple:
         """Render and finalize one reference or listener channel."""
         audio, meta = self.render_raw(renderer, self.meta["friction_direct"])
-        pcm, budget = renderer._finalize_object_pressure(audio)
+        apply_gain = active_listener.get() is None
+        pcm, budget = renderer._finalize_object_pressure(
+            audio, apply_gain=apply_gain)
         return pcm, {**meta, **budget}
 
     def clone_for_channel(self) -> PreparedFrictionRender:
