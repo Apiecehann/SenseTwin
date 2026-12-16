@@ -73,6 +73,8 @@ class CaptureMixin:
             self.force_p[env].append(pose_row.copy())
 
     def _capture_clouds(self, capture: _Capture, step: int) -> None:
+        if self.session.args.no_pointcloud:
+            return
         from sensetwin.envs.pointcloud_capture import capture_pointclouds
         from sensetwin.sensors.geometry.geometry_3d import (
             DEFAULT_WORKSPACE_BOUNDS,
@@ -80,11 +82,7 @@ class CaptureMixin:
         )
 
         active = self._active_envs()
-        voxel_size = (
-            float(self.session.args.voxel_size_mm) * 1e-3
-            if self.session.args.export_dense_voxel_h5
-            else None
-        )
+        voxel_size, retain_dense = self._cloud_options(active)
         captures = capture_pointclouds(
             self.session.env,
             active,
@@ -92,10 +90,22 @@ class CaptureMixin:
             num_points=int(self.session.args.fps_points),
             voxel_size_m=voxel_size,
             bounds=DEFAULT_WORKSPACE_BOUNDS,
-            retain_dense=(0,) if 0 in active else (),
+            retain_dense=retain_dense,
         )
         for item in captures:
             self._store_cloud(item, capture, step, voxelize_pointcloud)
+
+    def _cloud_options(
+        self,
+        active: list[int],
+    ) -> tuple[float | None, tuple[int, ...]]:
+        voxel_size = (
+            float(self.session.args.voxel_size_mm) * 1e-3
+            if self.session.args.export_dense_voxel_h5
+            else None
+        )
+        retain_dense = (0,) if 0 in active else ()
+        return voxel_size, retain_dense
 
     def _store_cloud(
         self,

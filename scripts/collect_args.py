@@ -220,6 +220,11 @@ def _add_audio_arguments(parser: argparse.ArgumentParser) -> None:
 
 def _add_export_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
+        "--no-pointcloud",
+        action="store_true",
+        help="Skip point-cloud capture and geometry exports.",
+    )
+    parser.add_argument(
         "--fps-points",
         type=int,
         default=1024,

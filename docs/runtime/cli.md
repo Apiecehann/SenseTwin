@@ -92,6 +92,7 @@ The table below states `scripts/collect.py`'s defaults; `scripts/run_task.py` an
 | `--num-envs` / `--episodes` | `1` / `1` | A wave is a batch of environments; single-instance deformable and fluid scenes must stay at one. |
 | `--only-success` | off | Keeps only successful trajectories, and exits non-zero when the requested count cannot be met — a silent shortfall is not a dataset. |
 | `--fps-points` | `1024` | Fixed point budget per frame in an exported `(T, N, 6)` cloud; the budget is what makes clouds stackable. |
+| `--no-pointcloud` | off | Skips online point-cloud/FPS/voxel capture and geometry exports for faster collection; RGB, depth, force, audio and automatic-contact capture remain enabled. |
 | `--voxel-size-mm` / `--voxel-fine-mm` | `10` / `8` | The coarse and fine grid edges of the exported voxel representation, in millimetres. |
 | `--export-dense-voxel-h5` | off | Embeds dense occupancy + colour grids in the HDF5; off keeps the archive small. |
 | `--hdf5-compression` / `--no-zarr` | `lzf` / off | Storage choices for the archive, not for the observation contract. |

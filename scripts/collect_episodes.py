@@ -207,17 +207,21 @@ class EpisodeMixin:
                 ),
                 spec=spec,
             )
-        origin = (
-            self.fps_pc_p[env][0][:3].tolist()
-            if self.fps_pc_p[env]
-            else [0.0, 0.0, 0.0]
-        )
-        series["pointcloud_fused:workspace"] = SensorSeries(
-            values=np.stack(self.fps_pc_buf[env][:length], axis=0),
-            timing=np.stack(self.fps_pc_t[env][:length], axis=0),
-            pose=np.stack(self.fps_pc_p[env][:length], axis=0),
-            spec=self._pointcloud_spec(origin),
-        )
+        if self.fps_pc_buf[env]:
+            origin = self.fps_pc_p[env][0][:3].tolist()
+            series["pointcloud_fused:workspace"] = SensorSeries(
+                values=np.stack(self.fps_pc_buf[env][:length], axis=0),
+                timing=np.stack(self.fps_pc_t[env][:length], axis=0),
+                pose=np.stack(self.fps_pc_p[env][:length], axis=0),
+                spec=self._pointcloud_spec(origin),
+            )
+            if self._has_voxels(env):
+                series["voxels:workspace"] = SensorSeries(
+                    values=np.stack(self.vox_buf[env][:length], axis=0),
+                    timing=np.stack(self.fps_pc_t[env][:length], axis=0),
+                    pose=np.stack(self.fps_pc_p[env][:length], axis=0),
+                    spec=self._voxel_spec(origin),
+                )
         series["force:jaw_6d"] = SensorSeries(
             values=np.stack(self.force_buf[env][:length], axis=0),
             timing=np.stack(self.force_t[env][:length], axis=0),
@@ -232,13 +236,6 @@ class EpisodeMixin:
                 "coordinate_frame": "world",
             },
         )
-        if self._has_voxels(env):
-            series["voxels:workspace"] = SensorSeries(
-                values=np.stack(self.vox_buf[env][:length], axis=0),
-                timing=np.stack(self.fps_pc_t[env][:length], axis=0),
-                pose=np.stack(self.fps_pc_p[env][:length], axis=0),
-                spec=self._voxel_spec(origin),
-            )
         return series
 
     def finish_open_envs(self) -> None:
