@@ -246,9 +246,9 @@ def test_motion_map_is_built_once_per_batch(monkeypatch):
     original_view = stream.MotionView
     original_map = stream.map_summary_batch
 
-    def view(*args):
+    def view(*args, **kwargs):
         calls.append(args)
-        return original_view(*args)
+        return original_view(*args, **kwargs)
 
     def mapping(*args, **kwargs):
         mapped = original_map(*args, **kwargs)

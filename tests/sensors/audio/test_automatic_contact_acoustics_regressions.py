@@ -157,7 +157,8 @@ def test_unrelated_release_does_not_change_ab_rows_or_source_span():
 def test_own_promotion_still_starts_a_new_segment():
     result = derive((capture(0, summary(impulse=0.001, speed=0.0)),
                      capture(1, summary())))
-    assert len(result.strikes) == 1
+    assert not result.strikes
+    assert result.diagnostics["push_onsets"] == 1
     rows = tuple(row for row in result.friction_sources if row.occupied)
     assert len({row.segment_id for row in rows}) == 2
     sources = continuous_friction_sources(rows)

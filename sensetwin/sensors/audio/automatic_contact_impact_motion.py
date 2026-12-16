@@ -26,54 +26,45 @@ def known_motion(motion):
 
 
 class MotionView:
-    """One capture's member-motion map and fixed object passivity index."""
+    """One capture's motion map and explicit member role partition."""
 
-    def __init__(self, motion, passive, capture_end_s=None):
+    def __init__(self, motion, passive, capture_end_s=None, *, static=(),
+                 actuated=()):
         self.motion = motion
         self.by_member = {item.member_id: item for item in motion.members}
-        self.passive = passive
+        self.passive = frozenset(passive)
+        self.static = frozenset(static)
+        self.actuated = frozenset(actuated)
         self.capture_end_s = motion.time_s if capture_end_s is None else (
             capture_end_s)
 
 
-def passive_members(objects):
-    return frozenset(item.id for item in objects if _passive(item))
+def member_roles(objects):
+    """Partition scene members into explicit passive/static/actuated roles."""
+    passive, static, actuated = set(), set(), set()
+    for item in objects:
+        role = _role(item)
+        {"passive": passive, "static": static,
+         "actuated": actuated}[role].add(item.id)
+    return frozenset(passive), frozenset(static), frozenset(actuated)
 
 
 def pair_motion(row, view):
     if view is None:
         return False
-    members = tuple(view.by_member.get(name) for name in (
-        row.member_a, row.member_b))
+    members = pair_members(row, view)
     if any(item is None or item.source == "unknown" for item in members):
         return False
-    passive = [item for item, name in zip(members, (
-        row.member_a, row.member_b)) if name in view.passive]
-    return any(changed(item) for item in passive)
+    return any(changed(item) for item, role in zip(
+        members, pair_roles(row, view)) if role == "passive")
 
 
-def sustained_normal_motion(row, view, candidate):
-    """Accept measured passive motion directed into the contact normal."""
-    if view is None:
-        return False
-    normal = unit(candidate.normal_world)
-    return any(_normal_speed(view.by_member.get(name), normal) >= MIN_DELTA_V
-               for name in (row.member_a, row.member_b)
-               if name in view.passive)
-
-
-def _normal_speed(motion, normal):
-    if motion is None or motion.source == "unknown":
-        return 0.0
-    return max(abs(dot(motion.start_v_m_s, normal)),
-               abs(dot(motion.end_v_m_s, normal)))
-
-
-def _passive(obj):
+def _role(obj):
     if getattr(obj, "is_static", False):
-        return False
-    return not (getattr(obj, "actuated", False)
-                or getattr(obj, "is_actuated", False))
+        return "static"
+    if getattr(obj, "actuated", False) or getattr(obj, "is_actuated", False):
+        return "actuated"
+    return "passive"
 
 
 def changed(motion):
@@ -87,7 +78,7 @@ def momentum_matches(candidate, row, view, window_s):
     measured = measured_passive_momentum(row, view)
     if measured is None:
         return False
-    scale = candidate.rise_impulse_ns * inverse_mass(row)
+    scale = expected_scale(candidate, row, view)
     return abs(measured - scale) <= residual_limit(row, view) * max(
         abs(scale), MIN_IMPULSE_NS) + 1.0e-12
 
@@ -96,7 +87,7 @@ def measured_passive_momentum(row, view):
     members = passive_pair(row, view)
     if all(member is None for member in members):
         return None
-    normal = unit(row.normal_world)
+    normal = unit(row.normal)
     measured = passive_normal_change(members, normal, row)
     if abs(measured) < MIN_IMPULSE_NS:
         return None
@@ -105,10 +96,36 @@ def measured_passive_momentum(row, view):
 
 def residual_limit(row, view):
     """Allow external hand work, but keep free-free momentum strict."""
-    actuated = (not row.static_a and not row.static_b
-                and any(member is None for member in passive_pair(
-                    row, view)))
+    actuated = sorted(pair_roles(row, view)) == ["actuated", "passive"]
     return ACTUATED_RESIDUAL if actuated else MAX_RESIDUAL
+
+
+def expected_scale(candidate, row, view):
+    impulse = candidate.rise_impulse_ns
+    roles = sorted(pair_roles(row, view))
+    if roles in (["actuated", "passive"], ["passive", "static"]):
+        return impulse / passive_mass(row, view)
+    return impulse * inverse_mass(row)
+
+
+def passive_mass(row, view):
+    names = (row.member_a, row.member_b)
+    roles = pair_roles(row, view)
+    index = roles.index("passive")
+    return row.mass_a if names[index] == row.member_a else row.mass_b
+
+
+def pair_roles(row, view):
+    return (_member_role(row.member_a, row.static_a, view),
+            _member_role(row.member_b, row.static_b, view))
+
+
+def _member_role(name, static, view):
+    if static or name in view.static:
+        return "static"
+    if name in view.actuated:
+        return "actuated"
+    return "passive"
 
 
 def event_motion_window(candidate, view, window_s):
@@ -123,7 +140,13 @@ def event_motion_window(candidate, view, window_s):
 
 
 def passive_pair(row, view):
-    return tuple(view.by_member[name] if name in view.passive else None
+    return tuple(view.by_member.get(name) if role == "passive" else None
+                 for name, role in zip(
+                     (row.member_a, row.member_b), pair_roles(row, view)))
+
+
+def pair_members(row, view):
+    return tuple(view.by_member.get(name)
                  for name in (row.member_a, row.member_b))
 
 

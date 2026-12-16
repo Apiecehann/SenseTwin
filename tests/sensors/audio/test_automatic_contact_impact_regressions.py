@@ -120,7 +120,8 @@ def test_rejection_counts_and_recent_ring_stay_bounded():
     item = moving(delta=2.0)
     events, value = impact_events(*(item for _ in range(100)))
     assert all(event.payload["kind"] != "impact" for event in events)
-    assert value.diagnostics.rejection_counts["momentum_residual"] == 100
+    assert value.diagnostics.rejection_counts["momentum_residual"] == 1
+    assert value.diagnostics.rejection_counts["latched"] == 99
     assert len(value.diagnostics.recent) == DIAGNOSTIC_CAPACITY
 
 

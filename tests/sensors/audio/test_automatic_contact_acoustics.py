@@ -26,6 +26,9 @@ from tests.sensors.audio.automatic_contact_fixtures import (
 from tests.sensors.audio.test_automatic_contact_apply import (
     artifact, event, member, observation,
 )
+from tests.sensors.audio.test_automatic_contact_v5_motion_impacts import (
+    motion_record,
+)
 from tests.sensors.audio.automatic_contact_v4_fixtures import legacy_motion
 def summary(*, impulse=0.02, speed=1.0, work=0.01, slip=0.01,
             shapes=(0, 1), first=0, last=9, absent=0, tangent=(0.01, 0, 0),
@@ -71,13 +74,19 @@ def test_zero_closing_static_dynamic_contact_is_push_not_impact():
     result = derive(tuple(capture(index, resting) for index in range(4)))
     assert not result.strikes
     assert result.diagnostics["push_onsets"] == 1
-def test_subthreshold_candidate_load_does_not_lock_later_impact():
+def test_subthreshold_candidate_load_consumes_later_impact_onset(monkeypatch):
+    from sensetwin.sensors.audio import automatic_contact_impact_stream as stream
+
+    monkeypatch.setattr(
+        stream, "qualifies",
+        lambda candidate, row, policy: candidate.rise_impulse_ns >= 0.002)
     low = summary(impulse=0.001, speed=0.0)
     result = derive((capture(0, low),
                      capture(1, summary(impulse=0.02, speed=0.004))))
-    assert len(result.strikes) == 1
-    assert result.strikes[0].time_s == pytest.approx(DT)
-    assert result.strikes[0].contact.impulse_ns == pytest.approx(0.02)
+    assert not result.strikes
+    assert result.diagnostics["push_onsets"] == 1
+    assert result.diagnostics["rejection_counts"]["contact_strength"] == 1
+    assert result.diagnostics["rejection_counts"]["latched"] == 1
 def test_summary_impulses_are_newton_seconds_not_milliseconds():
     result = derive((capture(0, summary()),))
     assert result.strikes[0].energy_j == pytest.approx(0.002)
@@ -139,10 +148,10 @@ def test_stop_is_zero_at_causal_macro_release_without_later_rows():
 def test_multiple_shape_pairs_aggregate_by_canonical_port_pair():
     base = registry()
     reg = replace(base, shape_members={**base.shape_members, 4: "A"})
-    result = derive((capture(0, summary(), summary(shapes=(1, 4),
-                                                  impulse=0.03,
-                                                  normal=(0.0, 0.0, -1.0))),),
-                    reg=reg)
+    item = capture(0, summary(), summary(shapes=(1, 4), impulse=0.03,
+                                        normal=(0.0, 0.0, -1.0)))
+    item.member_motion = motion_record(0.25)
+    result = derive((item,), reg=reg)
     assert len(result.strikes) == 1
     assert result.strikes[0].contact.impulse_ns == pytest.approx(0.05)
     occupied = [row for row in result.friction_sources if row.occupied]
@@ -166,10 +175,10 @@ def test_event_dedup_prefers_measured_and_preserves_unrelated(tmp_path):
         [event(DT), event(2 * DT), unrelated]),
         artifact(tmp_path, (capture(0, summary()), capture(1, summary()),
                             capture(2, summary()))))
-    assert result.events == (result.events[0], unrelated)
-    assert result.events[0].contact.impulse_ns == pytest.approx(0.02)
-    assert len(diagnostics["replaced_events"]) == 1
-    assert len(diagnostics["suppressed_events"]) == 1
+    assert result.events == (event(DT), event(2 * DT), unrelated)
+    assert diagnostics["push_onsets"] == 1
+    assert not diagnostics["replaced_events"]
+    assert not diagnostics["suppressed_events"]
 def test_ambiguous_sustained_attribution_preserves_event_with_diagnostic():
     pair = AutomaticContactSustainedPair("a", "A.face.p", "B.face.p", 0.0, 1.0)
     other = replace(pair, source_id="b")

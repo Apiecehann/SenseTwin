@@ -247,13 +247,15 @@ def test_macro_gap_splits_runs_and_resets_impact_latch():
         [0.0, 4 * 0.01 / 7])
 
 
-def test_unconfirmed_earliest_onset_does_not_latch_later_motion():
-    early = measured(0b1000011111, impulse=0.001, speed=0.0)
+def test_unconfirmed_earliest_onset_consumes_same_macro_later_motion():
+    early = measured(0b1000011111, impulse=0.000001, speed=0.0)
     late = measured(0b1111100000, shapes=(1, 4), impulse=0.02, speed=1.0)
     item = capture(0, (early, (run(early),)), (late, (run(late),)))
     result = derive((item,), reg=extra_registry())
-    assert [strike.time_s for strike in result.strikes] == pytest.approx(
-        [0.005])
+    assert not result.strikes
+    assert result.diagnostics["push_onsets"] == 1
+    assert result.diagnostics["rejection_counts"]["contact_strength"] == 1
+    assert result.diagnostics["rejection_counts"]["latched"] == 1
 
 
 def test_later_macro_can_qualify_after_subthreshold_earliest_macro():

@@ -6,9 +6,10 @@ from dataclasses import dataclass, field
 
 from .automatic_contact_acoustics_mapping import map_summary_batch
 from .automatic_contact_impact_evidence import qualifies, strike_event
+from .automatic_contact_impact_onset import ImpactPairState, ImpactPending
 from .automatic_contact_impact_motion import (
-    MotionView, batch_motion, has_contact, known_motion, momentum_matches,
-    pair_motion, passive_members, sustained_normal_motion, telemetry,
+    MotionView, batch_motion, has_contact, known_motion, member_roles,
+    momentum_matches, pair_motion, telemetry,
 )
 
 DIAGNOSTIC_CAPACITY = 16
@@ -28,22 +29,13 @@ class ImpactStreamDiagnostics:
     recent: tuple = ()
 
 
-@dataclass
-class _PairState:
-    pending: object | None = None
-    latch: str | None = None
-    release_s: float | None = None
-    absent_since: float | None = None
-    last_release_s: float | None = None
-
-
 class MotionImpactDetector:
     """Consume ordered captures and emit one record per confirmed event."""
 
     def __init__(self, objects, registry, policy, sink=None,
                  port_context=None, motion_initialized=False):
         self.objects = tuple(objects)
-        self._passive = passive_members(self.objects)
+        self._passive, self._static, self._actuated = member_roles(self.objects)
         self.registry = registry
         self.policy = policy
         self.sink = sink
@@ -84,10 +76,12 @@ class MotionImpactDetector:
             self._count_unknown(len(motion.members), "left_truncated_motion")
             return None
         self._count_unknown(unknown, "motion_unknown_members")
-        return MotionView(motion, self._passive, batch.time_s)
+        return MotionView(
+            motion, self._passive, batch.time_s, static=self._static,
+            actuated=self._actuated)
 
     def _observe(self, row, motion, batch):
-        state = self.states.setdefault(row.source_id, _PairState())
+        state = self.states.setdefault(row.source_id, ImpactPairState())
         self._resume_before_release(state, row)
         state.absent_since = None
         motion = self._take_pending(state, motion, batch)
@@ -97,15 +91,32 @@ class MotionImpactDetector:
         else:
             self._contact_motion(state, row, motion, batch)
         self._release(state, row, batch)
+        state.onset_row = None
 
     def _take_pending(self, state, motion, batch):
         pending = state.pending
         state.pending = None
-        if pending is None or pending.sample_index + 1 != (
-                self._sample(batch)):
+        if pending is None:
             return motion
+        if pending.sample_index + 1 != self._sample(batch):
+            self._finish_pending(state, pending, batch)
+            return motion
+        return self._consecutive_pending(state, pending, motion, batch)
+
+    def _consecutive_pending(self, state, pending, motion, batch):
         self._bump("lookahead_used")
+        if pending.release_s <= batch.time_s - batch.duration_s:
+            self._finish_pending(state, pending, batch)
+            return motion
+        state.onset_row = pending.row
         return pending.motion
+
+    def _finish_pending(self, state, pending, batch):
+        self._push(state, pending.row, batch)
+        if pending.release_s <= batch.time_s - batch.duration_s:
+            self._reset(state, pending.release_s)
+        else:
+            state.release_s = pending.release_s
 
     def _scan_candidates(self, state, row, candidates, motion, batch):
         for candidate in candidates:
@@ -113,16 +124,17 @@ class MotionImpactDetector:
             self._macro_release(state, candidate, batch)
 
     def _candidate(self, state, row, candidate, motion, batch):
+        if state.latch is not None:
+            self._reject("latched", row.source_id)
+            return
         if not qualifies(candidate, row, self.policy):
             self._reject("contact_strength", row.source_id)
-            return
-        if state.latch == "impact":
-            self._reject("latched", row.source_id)
+            self._push(state, row, batch)
             return
         self._gated_candidate(state, row, candidate, motion, batch)
 
     def _gated_candidate(self, state, row, candidate, motion, batch):
-        moving = measured_motion(row, motion, candidate)
+        moving = pair_motion(row, motion)
         if motion is None or not moving:
             self._defer(state, row, motion, self._sample(batch))
             self._reject("motion", row.source_id)
@@ -149,11 +161,13 @@ class MotionImpactDetector:
         if motion is None or not pair_motion(row, motion):
             return
         if known_motion(motion.motion):
-            state.pending = _Pending(sample_index, motion)
+            state.pending = ImpactPending(
+                sample_index, motion, row, self._row_release(row))
 
     def _push(self, state, row, batch):
         if state.latch is not None or not has_contact(row):
             return
+        row = state.onset_row or row
         state.latch = "push_onset"
         self._bump("push_onsets")
         payload = {"kind": "push_onset", "source_id": row.source_id,
@@ -162,11 +176,17 @@ class MotionImpactDetector:
         self._note("push_onset", row.source_id)
 
     def _contact_motion(self, state, row, motion, batch):
-        changed = motion is not None and pair_motion(row, motion)
-        if changed and state.latch != "impact":
-            self._defer(state, row, motion, self._sample(batch))
-        if not changed:
+        if state.onset_row is not None:
             self._push(state, row, batch)
+            return
+        if pair_motion(row, motion):
+            self._defer_contact(state, row, motion, batch)
+            return
+        self._push(state, row, batch)
+
+    def _defer_contact(self, state, row, motion, batch):
+        if state.latch != "impact":
+            self._defer(state, row, motion, self._sample(batch))
 
     def _macro_release(self, state, candidate, batch):
         release = candidate.macro_release_s
@@ -176,15 +196,17 @@ class MotionImpactDetector:
         state.release_s = None
         state.last_release_s = release
         state.pending = None
+        state.onset_row = None
 
     def _release(self, state, row, batch):
         if row.last_offset + 1 >= row.substep_count:
             return
-        dt = batch.duration_s / max(row.substep_count, 1)
-        release = row.start_s + (row.last_offset + 1) * dt
-        release += self.policy.macro_separation_s
         if state.latch is not None and state.release_s is None:
-            state.release_s = release
+            state.release_s = self._row_release(row)
+
+    def _row_release(self, row):
+        end = row.start_s + (row.last_offset + 1) * row.occupancy.substep_dt
+        return end + self.policy.macro_separation_s
 
     def _expire(self, time_s, present):
         for source_id, state in self.states.items():
@@ -202,9 +224,18 @@ class MotionImpactDetector:
 
     def _absent(self, source_id, batch):
         state = self.states[source_id]
-        if state.latch is None:
-            state.pending = None
+        if state.pending is not None:
+            self._flush_absent_pending(state, batch)
             return
+        if state.latch is None:
+            return
+        self._begin_absence(state, batch)
+
+    def _flush_absent_pending(self, state, batch):
+        self._push(state, state.pending.row, batch)
+        state.pending = None
+
+    def _begin_absence(self, state, batch):
         start = batch.time_s - batch.duration_s
         if state.absent_since is None:
             state.absent_since = start
@@ -222,6 +253,13 @@ class MotionImpactDetector:
         state.latch = None
         state.release_s = None
         state.pending = None
+
+    def _reset(self, state, release_s):
+        state.last_release_s = release_s
+        state.latch = None
+        state.release_s = None
+        state.pending = None
+        state.onset_row = None
 
     def _write(self, batch, time_s, payload):
         if self.sink is None:
@@ -252,16 +290,3 @@ class MotionImpactDetector:
         counts = self.diagnostics.rejection_counts
         counts[name] = counts.get(name, 0) + 1
         self._note(name, source_id)
-
-
-def measured_motion(row, motion, candidate):
-    if motion is None:
-        return False
-    return pair_motion(row, motion) or sustained_normal_motion(
-        row, motion, candidate)
-
-
-@dataclass(frozen=True)
-class _Pending:
-    sample_index: int
-    motion: object
