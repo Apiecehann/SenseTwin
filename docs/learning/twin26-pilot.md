@@ -11,7 +11,7 @@
 |D01|paint · expert v2|通过|整臂 375 + 375，两种目标顺序|
 |D02|seat v2 · height5|通过|整臂 645，仅本次挂杯布局|
 |D03|v2 HD · row10|通过|整臂 620 + 700，保留垫面外接触|
-|D04|cabinet v2 · level|左右通过|两侧均在步 298 光学求解失败。仅提供 RGB 和垫面载荷诊断|
+|D04|cabinet v2 · level|左右通过|两侧均在步 298 光学求解失败。另存两份诊断归档，各 930 帧，缺光学触觉|
 |D05|arm v1 · single A|通过|整臂 555，单枝，复核 1,200 Hz 动力学|
 |D06|single v1 · 6817|通过|整臂 480，四块光学垫，公共实验室复测通过|
 |D07|PiPER · wrist v5|通过|整臂 1,858，右侧外壳参与支撑，右垫无接触|
@@ -37,7 +37,9 @@
 
 ## 失败与来源
 
-D04 原版左右侧最早失败时的载荷分别为 102.054 N、102.101 N，最高达 131.27 N、131.26 N。保留有限元模型的变形范围检查。另存三次控制试验，均未替换原版。6 mm 夹距发生相机碰撞，左右各 23、19 步。姿态平滑后各 41、40 步，左侧另有 2 步走线碰撞。第三次仅在 73°、96° 切换处使用四步姿态过渡。任务判据左右均通过，单垫载荷峰值升至 177.05 N、176.04 N，光学求解仍在步 298 失败。诊断视频只读取同次试采的双相机 RGB 和垫面载荷。
+D04 原版左右侧最早失败时的载荷分别为 102.054 N、102.101 N，最高达 131.27 N、131.26 N。保留有限元模型的变形范围检查。另存三次控制试验，均未替换原版。6 mm 夹距发生相机碰撞，左右各 23、19 步。姿态平滑后各 41、40 步，左侧另有 2 步走线碰撞。第三次仅在 73°、96° 切换处使用四步姿态过渡。任务判据左右均通过，单垫载荷峰值升至 177.05 N、176.04 N，光学求解仍在步 298 失败。原有无声诊断仍可查看。
+
+`cabinet-readback` 另存左右各一份诊断 HDF5。用 `CabinetDataset` 读取原始状态和指令对应的 8 维表示、双相机 RGB、轴向深度、融合点云、双垫面法向载荷、六维夹爪受力和模拟接触声。声音由法向载荷变化驱动。两个文件都保留原光学失败信息，不写入光学图像，不计入同步通过数。
 
 T01 使用原版冻结的光学抓取控制输入。Linux 抓取前缀的 36 个位置量逐元素不一致，最大绝对误差约 1.885 × 10⁻⁵。相同任务锁在 Windows 上通过原检查。独立运行的 2,279 步状态、指令和原始精度下的位姿与接入记录器后保持一致。传感器来自这次实际运行的接触与状态，视频中没有使用冻结的输入画面。tx8 再次核对抓取位置、命令、前缀哈希及版本，按记录状态做正运动学。未在 Linux 上重现整段相同的动力学。
 
@@ -78,7 +80,8 @@ source /home/tione/notebook/tx8/sim/activate.sh
 p="$S/twin26-sensors"
 python -B scripts/bench.py collect D01 --case 0 --out-dir "$p/unified" --resume
 python -B scripts/inspect_twin26.py "$p/unified" --output "$p/unified-review" --deep \
-    --attempt "$p/gap6" --attempt "$p/blend" --attempt "$p/ramp4" --chip-origin "$p/winchip-studio"
+    --attempt "$p/gap6" --attempt "$p/blend" --attempt "$p/ramp4" --chip-origin "$p/winchip-studio" \
+    --cabinet-dir "$p/cabinet-readback"
 ```
 
 打开导出的 `index.html`。逐项结果见 `progress/` 和 `summary.json`，同步数据在采集目录的 `shards/`，不完整的原生信号位于复查目录的 `native/`。用于检查整臂的 `Twin26WindowDataset(..., inspect_pilot=True)` 与夹具专用的 `FixtureDataset` 分开。原生音轨由 `NativeAudioDataset` 按各自的时间原点读取，A04 需显式选择 `previous-full` 或 `current-full`。保留独立测试集，训练示范不拆分验证集。正式实验仅限获准的官方实现与权重。

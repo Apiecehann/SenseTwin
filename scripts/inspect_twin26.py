@@ -191,7 +191,43 @@ def inspect_case(base, progress, output, deep, *, label=None):
     return record, clouds
 
 
-def export(base, output, deep=False, attempts=(), chip_origin=None):
+def inspect_cabinet(base, output, cache, record, diagnostic, clouds):
+    from sensetwin.envs.sim2real_bench.multimodal.cabinet_data import cabinet_archive
+
+    if not diagnostic or set(record["episodes"]) != {row["name"] for row in diagnostic}:
+        raise ValueError("D04 score and episode set differ")
+    for row in diagnostic:
+        folder = base / record["raw"] / "D04" / row["name"]
+        status = cabinet_archive(folder, record, cache)
+        preview = status["preview"]
+        if (
+            status["loadable"]
+            or status["peak_frame"] != row["step"]
+            or preview["source_sha256"] != status["sha256"]
+            or preview["peak_frame"] != row["step"]
+        ):
+            raise ValueError("Mismatched D04 diagnostic")
+        with h5py.File(status["path"], "r") as h:
+            e = h["episode_0000"]
+            point = e["observation.sensors/pointcloud_fused:workspace/values"][row["step"]]
+            if not np.isclose(e["native/normal_load_N"][row["step"]].max(), row["peak_N"]):
+                raise ValueError("Incorrect load peak")
+            row["lab_audit"] = scene_sample(e)
+            clouds[status["sha256"]] = (
+                np.round(point * np.array([1000, 1000, 1000, 255, 255, 255])).astype(int).ravel().tolist()
+            )
+        for ext in ("mp4", "png"):
+            src = cache / "previews" / preview[ext]
+            dest = output / "previews" / src.name
+            dest.parent.mkdir(exist_ok=True, parents=True)
+            if not dest.is_file() or digest(dest) != preview[ext + "_sha256"]:
+                shutil.copy2(src, dest)
+            if digest(dest) != preview[ext + "_sha256"]:
+                raise ValueError("Corrupt D04 diagnostic preview")
+        row["partial"] = status
+
+
+def export(base, output, deep=False, attempts=(), chip_origin=None, cabinet_dir=None):
     if output == base or output.is_relative_to(base / "raw"):
         raise ValueError("Choose a separate report directory")
     records, clouds = {}, {}
@@ -268,6 +304,12 @@ def export(base, output, deep=False, attempts=(), chip_origin=None):
             frames=sum(e["frames"] for e in chip["episodes"].values()),
             source=str(chip_origin),
         )
+    if cabinet_dir is not None:
+        cache = cabinet_dir.resolve()
+        if cache == base or cache.is_relative_to(base / "raw") or cache.is_relative_to(output):
+            raise ValueError("Keep D04 diagnostic files separate from raw evidence and portable review")
+        inspect_cabinet(base, output, cache, records["D04"], diagnostic.get("original"), clouds)
+        stats["cabinet_diagnostic_frames"] = sum(row["partial"]["frames"] for row in diagnostic["original"])
     bundle = dict(stats=stats, records=records, cabinet=diagnostic)
     publish(output / "summary.json", bundle)
     page = (Path(__file__).with_name("twin26_pilot.html")).read_text(encoding="utf8")
@@ -294,5 +336,15 @@ if __name__ == "__main__":
         help="D04 grip experiment directory (gap6, blend or ramp4)",
     )
     parser.add_argument("--chip-origin", type=Path, help="Separate pilot from an exact T01 Windows pickup")
+    parser.add_argument(
+        "--cabinet-dir", type=Path, help="Separate diagnostic archive for original D04 optical failures"
+    )
     args = parser.parse_args()
-    export(args.base.resolve(strict=True), args.output.resolve(), args.deep, args.attempt, args.chip_origin)
+    export(
+        args.base.resolve(strict=True),
+        args.output.resolve(),
+        args.deep,
+        args.attempt,
+        args.chip_origin,
+        args.cabinet_dir,
+    )

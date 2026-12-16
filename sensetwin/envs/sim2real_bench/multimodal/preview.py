@@ -43,7 +43,8 @@ def cloud(points):
 
 def frames(ep, code, names, pads):
     s = ep["observation.sensors"]
-    if pads:
+    cabinet = "normal_load_N" in ep["native"] and not pads
+    if pads or cabinet:
         load = ep["native/normal_load_N"][:]
     else:
         button = ep["native/mill/button"][1:-1]
@@ -68,7 +69,34 @@ def frames(ep, code, names, pads):
             img.paste(
                 panel(np.repeat(gray[:, :, None], 3, axis=2), name + "  Z (lighter = nearer)"), (224 * j, 24)
             )
-        if not pads:
+        if cabinet:
+            draw.text(
+                (12, 261),
+                "D04  /  DIAGNOSTIC ONLY   |   OPTICAL SOLVER FAILED   |   NO TACTILE IMAGES",
+                fill="#ffbe85",
+            )
+            for channel, label, color, y in [
+                (0, "Left pad (N)", "#67e4bc", 296),
+                (1, "Right pad (N)", "#ffa557", 375),
+            ]:
+                draw.text((12, y), label, fill=color)
+                draw.text((12, y + 18), f"{load[i,channel]:.3f}", fill="white")
+                xy = [
+                    (115 + 531 * j / (len(load) - 1), y + 48 - 48 * v / max(1.0, load.max()))
+                    for j, v in enumerate(load[: i + 1, channel])
+                ]
+                if len(xy) > 1:
+                    draw.line(xy, fill=color, width=2)
+                x, b = xy[-1]
+                draw.ellipse((x - 3, b - 3, x + 3, b + 3), fill=color)
+                draw.line((115, y + 51, 646, y + 51), fill="#607185")
+            phase = ep["native/phase"].asstr()[i]
+            draw.text(
+                (12, 448),
+                f"Step {i}   /   {phase}   /   Simulated impact audio from normal loads",
+                fill="#e2e8f0",
+            )
+        elif not pads:
             draw.text(
                 (12, 261),
                 "A04   /   CURRENT LISTENER     |     BUTTON FORCE ONLY    /    NO OPTICAL CONTACT",
@@ -110,7 +138,11 @@ def frames(ep, code, names, pads):
             (
                 "Optical response from simulated normal load    |    Audio from archived PCM    |    No hardware calibration"
                 if pads
-                else "Mill-v2 shell and reconstructed Panda IK   |   Prescribed press profile   |   No per-finger forces"
+                else (
+                    "Newton  |  Same-source calibrated RGB-D and 2048 fused points  |  Original case and actuator history"
+                    if cabinet
+                    else "Mill-v2 shell and reconstructed Panda IK   |   Prescribed press profile   |   No per-finger forces"
+                )
             ),
             fill="#91aabe",
         )

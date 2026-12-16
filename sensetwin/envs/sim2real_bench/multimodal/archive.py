@@ -31,6 +31,7 @@ from .fixture_data import FIXTURES, FixtureDataset
 from .kinematic import KinematicDataset, PAD_IDS, tuning_mel
 from .mill_data import MillDataset
 
+CABINET_SCHEMA = "twin26.multimodal.cabinet_diagnostic.v1"
 RAW_AUDIO_GROUPS = {"A03": "tins", "A04": "mill", "A05": "tuning"}
 
 
@@ -74,7 +75,7 @@ def save(parent, key, values):
     )
 
 
-def write_sensors(group, data, task, directions, device):
+def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=False):
     dual = task.embodiment == "piper_neote"
     n = len(data["state"])
     sensors = group.create_group("observation.sensors")
@@ -109,7 +110,7 @@ def write_sensors(group, data, task, directions, device):
         save(sensors, "force:jaw_6d/values", data["jaw"])
     if "phase" in data:
         group["native/phase"] = np.asarray(data["phase"], dtype=h5py.string_dtype())
-    for j in pad_ids:
+    for j in () if cabinet_diagnostic else pad_ids:
         name = (DUAL if dual else SINGLE)[j]
         points = rows[rows[:, 1] == j]
         if dual:
@@ -162,7 +163,7 @@ def write_sensors(group, data, task, directions, device):
     save(mic, "values", mel)
 
 
-def write_shard(output, task, record, data, *, episode, instruction, device="cuda:0"):
+def write_shard(output, task, record, data, *, episode, instruction, device="cuda:0", cabinet_failure=None):
     if (
         record.get("passed") is not True
         or record.get("code") != task.code
@@ -215,6 +216,11 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
             hardware_calibrated=False,
         ),
     )
+    if cabinet_failure is not None:
+        if task.code != "D04" or "outside the finite-element model range" not in cabinet_failure:
+            raise ValueError("Unexpected cabinet failure")
+        meta.update(schema=CABINET_SCHEMA, space="cabinet_diagnostic", optical_failure=cabinet_failure)
+        meta["sim2real_contract"]["modality_requirement"] = "optical_failed"
     with h5py.File(output, "x") as h:
         h.attrs["manifest"] = json.dumps(meta, ensure_ascii=False)
         ep = h.create_group("episode_0000")
@@ -247,20 +253,23 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
             ):
                 if key in data:
                     ep["native/" + key] = data[key]
-        write_sensors(ep, data, task, directions, device)
+        write_sensors(ep, data, task, directions, device, cabinet_diagnostic=cabinet_failure is not None)
 
 
-def readback(path, *, expected=None):
+def readback(path, *, expected=None, cabinet_failure=None):
     """Inspect the file without permitting pilots at any official training entry."""
     with h5py.File(path, "r") as h:
         meta = json.loads(h.attrs["manifest"])
         src = meta["source"]
         task = resolve_task(src["task_id"])
+        diagnostic = cabinet_failure is not None
+        if diagnostic and (task.code != "D04" or meta.get("optical_failure") != cabinet_failure):
+            raise ValueError("Missing or changed D04 failure evidence")
         if expected and any(src.get(key) != value for key, value in expected.items()):
             raise ValueError("Stale shard, case, evidence or episode")
         if (
             src["code"] != task.code
-            or meta.get("schema") != "twin26.multimodal.pilot.v1"
+            or meta.get("schema") != (CABINET_SCHEMA if diagnostic else "twin26.multimodal.pilot.v1")
             or task.version != src["task_version"]
             or src["lock_sha256"] != digest(LOCK)
             or meta["sim2real_contract"]["collection_split"] != "pilot"
@@ -275,6 +284,8 @@ def readback(path, *, expected=None):
         if n < 8 or ts.shape != (n,) or not np.isfinite(ts).all():
             raise ValueError("Invalid clock or truncated episode")
         space, state_dim, action_dim, pad_ids = pilot_layout(task)
+        if diagnostic:
+            space = "cabinet_diagnostic"
         if meta["space"] != space:
             raise ValueError("Pilot control space mismatch")
         for key, dim in (("observation.state", state_dim), ("action", action_dim)):
@@ -350,7 +361,7 @@ def readback(path, *, expected=None):
             loads = ep["native/normal_load_N"][:]
             if not np.allclose(organize(ep["native/contact_rows"][:], n, dual)[1][:, pad_ids], loads):
                 raise ValueError("Inconsistent contact measurements")
-        for j, pad_id in enumerate(pad_ids):
+        for j, pad_id in enumerate(() if diagnostic else pad_ids):
             name = (DUAL if dual else SINGLE)[pad_id]
             pad = s["tactile_raw:" + name]
             base = pad["reference"][:]
@@ -367,16 +378,22 @@ def readback(path, *, expected=None):
             if (loads[:, j] > 0).any() != bool(count):
                 raise ValueError("Loaded pad with no response or phantom contact")
             counts[name] = count
-        if pad_ids and not any(counts.values()):
+        if pad_ids and not diagnostic and not any(counts.values()):
             raise ValueError("No optical response across any pads")
         if s["pointcloud_fused:workspace/values"].shape != (n, 2048, 6):
             raise ValueError("Missing point cloud")
-        active = int(loads.sum(1).argmax())
+        active = int(loads.max(1).argmax() if diagnostic else loads.sum(1).argmax())
         target = ep["action"][active]
         audio = str(s["audio:mic"].attrs["source"])
         dropped = int(ep["native/contact_rows"].attrs["excluded_from_face"]) if pad_ids else None
     if space != "joint":
-        ds = {"A04": MillDataset, "A05": KinematicDataset}.get(task.code, FixtureDataset)(path)
+        from .cabinet_data import CabinetDataset
+
+        ds = (
+            CabinetDataset(path)
+            if diagnostic
+            else {"A04": MillDataset, "A05": KinematicDataset}.get(task.code, FixtureDataset)(path)
+        )
         item = ds[active]
         if len(ds) != n or not np.array_equal(item["actions"][0], target):
             raise ValueError("Inspection loader lost decision alignment")
@@ -404,7 +421,7 @@ def readback(path, *, expected=None):
                 "state",
                 "actions",
                 "pointcloud",
-                "tactile" if pad_ids else "button_force_N",
+                "normal_load_N" if diagnostic else "tactile" if pad_ids else "button_force_N",
                 "audio_mel",
             ]
         },
@@ -412,7 +429,8 @@ def readback(path, *, expected=None):
         render=meta["render"],
         source=src,
         sha256=digest(Path(path)),
-        loadable=True,
+        loadable=not diagnostic,
+        **({"diagnostic_readback": True, "optical_failure": cabinet_failure} if diagnostic else {}),
         training_admitted=False,
     )
 
