@@ -97,6 +97,9 @@ def _eval_vec(v, ctx) -> torch.Tensor:
     val = v(ctx) if callable(v) else v
     if isinstance(val, torch.Tensor):
         return val.to(device=ctx.device, dtype=torch.float32)
+    if isinstance(val, np.ndarray):
+        # SciPy rotations are 3x3 matrices, including the D02 ready pose.
+        return torch.tensor(np.ascontiguousarray(val), device=ctx.device, dtype=torch.float32)
     return torch.tensor([float(x) for x in val], device=ctx.device, dtype=torch.float32)
 
 

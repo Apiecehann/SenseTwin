@@ -245,7 +245,7 @@ class SensorsCfg:
                     f"{list(BACKBONES)}, and another model is named by another encoder (encoders=..., "
                     f"policy.encoders.encoder_names())"
                 )
-        if self.pretrained and not self.cameras:
+        if self.pretrained and not self.cameras and not self.encoders:
             raise ValueError(
                 "pretrained weights are the image backbone's; a model with no camera has no backbone to load"
             )

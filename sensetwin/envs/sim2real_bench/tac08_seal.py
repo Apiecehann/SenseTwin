@@ -1,5 +1,6 @@
 """Stiffness of the preloaded closure seal before it breaks away."""
 import warp as wp
+from sensetwin.sim.backends.newton_builder import current_builder
 from sensetwin.sim.upstream import resolve_symbol
 
 
@@ -8,7 +9,7 @@ def set_seal_compliance(bank, names, small_parts=(), threaded_pair=False):
     event = resolve_symbol("PhysicsEvent")[0]
     def configure(payload=None):
         handle.deregister()
-        builder = manager._builder
+        builder = current_builder()
         if threaded_pair:
             # Use MJWarp's convex manifold on the small mating thread flanks.
             # This is the configuration of this simulation instance only.

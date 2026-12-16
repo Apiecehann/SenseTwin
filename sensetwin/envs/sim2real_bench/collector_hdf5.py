@@ -38,6 +38,7 @@ class EpisodeCapture:
     quad_rgb: dict[str, list[np.ndarray]] = field(default_factory=dict)
     quad_depth: dict[str, list[np.ndarray]] = field(default_factory=dict)
     jaw_force: list[np.ndarray] = field(default_factory=list)
+    contact_aux: list[np.ndarray] = field(default_factory=list)
     render: dict[str, Any] = field(default_factory=dict)
 
     def add_cameras(

@@ -5,38 +5,26 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 _ROOT = str(Path(__file__).resolve().parents[1])
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-import torch
-
-from sensetwin.envs.sim2real_bench import all_tasks
-from sensetwin.learning.twin26 import (
-    EXTERNAL_FOUNDATION_SPECS,
-    LiveBenchmarkEnvAdapter,
-    SyntheticBenchEnv,
-    TWIN26_POLICIES,
-    Twin26ClosedLoopEvaluator,
-    Twin26TrainConfig,
-    audit_external_foundation,
-    load_twin26_checkpoint,
-    train_twin26_policy,
-    verify_twin26_dataset,
-)
-from sensetwin.learning.twin26.external_bridges import execute_upstream_worker_train
-from sensetwin.learning.twin26.scheduler import (
-    Twin26DAGScheduler,
-    export_icml_markdown_tables,
-    validate_suite_config,
-)
-from sensetwin.paths import CONFIGS_DIR
-
 
 def _cmd_doctor(args: argparse.Namespace) -> int:
+    import torch
+
+    from sensetwin.envs.sim2real_bench import all_tasks
+    from sensetwin.learning.twin26 import (
+        EXTERNAL_FOUNDATION_SPECS,
+        TWIN26_POLICIES,
+        audit_external_foundation,
+    )
+    from sensetwin.learning.twin26.scheduler import validate_suite_config
+    from sensetwin.paths import CONFIGS_DIR
+
     suite_dir = CONFIGS_DIR / "twin26"
     try:
         sim_tasks = all_tasks()
@@ -82,7 +70,24 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_list_tasks(args: argparse.Namespace) -> int:
+    from sensetwin.envs.sim2real_bench.catalog import catalog_with_references
+
+    rows = catalog_with_references()
+    if args.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=2))
+        return 0
+    print("Code | Native training ID | Native embodiment | Simulation reference | Reference rig | Equivalence")
+    for row in rows:
+        ref = row["reference"]
+        print(f"{row['code']} | {row['task_id']} | {row['embodiment']} | "
+              f"{ref['name']} | {ref['rig']} | {ref['native_equivalence']}")
+    return 0
+
+
 def _cmd_list_policies(_args: argparse.Namespace) -> int:
+    from sensetwin.learning.twin26 import TWIN26_POLICIES
+
     print(f"Twin26 Unified Policy Registry ({len(TWIN26_POLICIES)} policies | >=224x224 | chunk=8 / execute=4 @ 30Hz):")
     for pid, desc in sorted(TWIN26_POLICIES.items(), key=lambda kv: (kv[1].category, kv[0])):
         mods = ",".join(desc.modalities)
@@ -91,6 +96,8 @@ def _cmd_list_policies(_args: argparse.Namespace) -> int:
 
 
 def _cmd_verify_data(args: argparse.Namespace) -> int:
+    from sensetwin.learning.twin26 import verify_twin26_dataset
+
     ver = verify_twin26_dataset(
         args.dataset,
         split_seed=args.split_seed,
@@ -102,6 +109,8 @@ def _cmd_verify_data(args: argparse.Namespace) -> int:
 
 
 def _cmd_train(args: argparse.Namespace) -> int:
+    from sensetwin.learning.twin26 import Twin26TrainConfig, train_twin26_policy
+
     cfg = Twin26TrainConfig(
         policy_id=args.policy,
         dataset_path=str(args.dataset),
@@ -112,7 +121,7 @@ def _cmd_train(args: argparse.Namespace) -> int:
         batch_size=args.batch_size,
         learning_rate=args.lr,
         hidden_dim=args.hidden_dim,
-        val_every_steps=args.val_every,
+        log_every_steps=args.log_every,
         device=args.device,
         external_mode=args.external_mode,
         pretrained_lift3d_ckpt=str(args.pretrained_lift3d) if args.pretrained_lift3d else None,
@@ -123,6 +132,15 @@ def _cmd_train(args: argparse.Namespace) -> int:
 
 
 def _cmd_eval(args: argparse.Namespace) -> int:
+    from sensetwin.learning.twin26 import (
+        LiveBenchmarkEnvAdapter,
+        SyntheticBenchEnv,
+        Twin26ClosedLoopEvaluator,
+        load_twin26_checkpoint,
+    )
+    from sensetwin.learning.twin26.contracts import CANONICAL_CONTROL_HZ
+    from sensetwin.learning.twin26.scheduler import _load_canonical_task_table
+
     adapter, payload = load_twin26_checkpoint(
         args.checkpoint,
         device=args.device,
@@ -138,12 +156,24 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     interventions = [x.strip() for x in args.interventions.split(",") if x.strip()]
     seeds = list(range(args.start_seed, args.start_seed + args.episodes))
 
+    task_meta = _load_canonical_task_table().get(task_id, {})
+    eff_handoff = (
+        int(args.handoff_step)
+        if args.handoff_step is not None
+        else int(task_meta.get("handoff_step", 45))
+    )
+    eff_max_steps = (
+        int(args.max_steps)
+        if args.max_steps is not None
+        else max(eff_handoff + 8, int(round(float(task_meta.get("duration_s", 15.0)) * CANONICAL_CONTROL_HZ)))
+    )
+
     if args.synthetic_env:
         env_factory = lambda: SyntheticBenchEnv(
             task_id=task_id,
             robot_mode=robot_mode,
-            max_steps=args.max_steps,
-            handoff_step=args.handoff_step,
+            max_steps=eff_max_steps,
+            handoff_step=eff_handoff,
         )
     else:
         sim_dev = args.device if str(args.device).startswith("cuda") else "cuda:0"
@@ -159,8 +189,8 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         env_factory,
         task_id=task_id,
         robot_mode=robot_mode,
-        max_steps=args.max_steps,
-        handoff_step=args.handoff_step,
+        max_steps=eff_max_steps,
+        handoff_step=eff_handoff,
         train_seed=train_seed,
         execution_backend=execution_backend,
         checkpoint_publication_eligible=ckpt_pub_ok,
@@ -181,6 +211,8 @@ def _cmd_eval(args: argparse.Namespace) -> int:
 
 
 def _cmd_plan(args: argparse.Namespace) -> int:
+    from sensetwin.learning.twin26.scheduler import Twin26DAGScheduler
+
     sched = Twin26DAGScheduler(
         args.suite,
         run_root=args.run_root,
@@ -192,6 +224,8 @@ def _cmd_plan(args: argparse.Namespace) -> int:
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
+    from sensetwin.learning.twin26.scheduler import Twin26DAGScheduler
+
     sched = Twin26DAGScheduler(
         args.suite,
         run_root=args.run_root,
@@ -209,6 +243,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
 
 def _cmd_export_tables(args: argparse.Namespace) -> int:
+    from sensetwin.learning.twin26.scheduler import export_icml_markdown_tables
+
     md = export_icml_markdown_tables(
         args.run_root,
         out_md=args.out,
@@ -219,12 +255,16 @@ def _cmd_export_tables(args: argparse.Namespace) -> int:
 
 
 def _cmd_worker_train(args: argparse.Namespace) -> int:
+    from sensetwin.learning.twin26.external_bridges import execute_upstream_worker_train
+
     result = execute_upstream_worker_train(args.job_config)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
+    from sensetwin.learning.twin26 import TWIN26_POLICIES
+
     ap = argparse.ArgumentParser(
         prog="scripts/twin26.py",
         description="Unified Twin26 Multimodal Baselines, EventMemory+SoftAlign, Causal Interventions & 16-GPU Scheduler.",
@@ -234,6 +274,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_doc = sub.add_parser("doctor", help="Audit Twin26 tasks, 16 upstream repos, PyTorch/CUDA, and JSON suites")
     p_doc.add_argument("--strict-sources", action="store_true", help="Exit non-zero if any third_party repo is missing")
     p_doc.set_defaults(func=_cmd_doctor)
+
+    p_tasks = sub.add_parser("list-tasks", help="Compare native IDs with the frozen simulation references")
+    p_tasks.add_argument("--json", action="store_true")
+    p_tasks.set_defaults(func=_cmd_list_tasks)
 
     p_ls = sub.add_parser("list-policies", help="List all registered Twin26 small & large baseline adapters")
     p_ls.set_defaults(func=_cmd_list_policies)
@@ -252,10 +296,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_tr.add_argument("--batch-size", type=int, default=32)
     p_tr.add_argument("--lr", type=float, default=1e-4)
     p_tr.add_argument("--hidden-dim", type=int, default=256)
-    p_tr.add_argument("--val-every", type=int, default=1000)
+    p_tr.add_argument("--log-every", "--val-every", type=int, default=1000, help="Training loss logging interval")
     p_tr.add_argument("--seed", type=int, default=0, help="Model init & shuffle seed (decoupled from --split-seed)")
-    p_tr.add_argument("--split-seed", type=int, default=2026, help="Episode train/val split seed shared across runs")
-    p_tr.add_argument("--device", default="cuda:0" if torch.cuda.is_available() else "cpu")
+    p_tr.add_argument("--split-seed", type=int, default=2026, help="Legacy manifest metadata. All demonstrations are used.")
+    p_tr.add_argument("--device", default=None)
     p_tr.add_argument(
         "--external-mode",
         choices=("real", "prepare_only", "smoke_surrogate"),
@@ -272,9 +316,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_ev.add_argument("--interventions", default="clean", help="Comma-separated list from CAUSAL_INTERVENTIONS")
     p_ev.add_argument("--episodes", type=int, default=50)
     p_ev.add_argument("--start-seed", type=int, default=10000)
-    p_ev.add_argument("--max-steps", type=int, default=450)
-    p_ev.add_argument("--handoff-step", type=int, default=45)
-    p_ev.add_argument("--device", default="cuda:0" if torch.cuda.is_available() else "cpu")
+    p_ev.add_argument(
+        "--max-steps",
+        type=int,
+        default=None,
+        help="Episode step budget; defaults to task duration_s * 30 Hz from tasks_twin26.json",
+    )
+    p_ev.add_argument(
+        "--handoff-step",
+        type=int,
+        default=None,
+        help="Paired contact-start handoff step; defaults to task handoff_step from tasks_twin26.json",
+    )
+    p_ev.add_argument("--device", default=None)
     p_ev.add_argument("--synthetic-env", action="store_true", help="Run on deterministic >=224x224 SyntheticBenchEnv")
     p_ev.add_argument("--allow-surrogate", action="store_true", help="Explicitly allow non-publication smoke surrogate")
     p_ev.add_argument("--out", type=Path, default=None)
@@ -314,6 +368,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if hasattr(args, "device") and args.device is None:
+        import torch
+
+        args.device = "cuda:0" if torch.cuda.is_available() else "cpu"
     return int(args.func(args))
 
 

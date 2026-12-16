@@ -114,8 +114,12 @@ class DiffusionNet(nn.Module):
                 position = read.get(entry.group, 0)
                 read[entry.group] = position + 1
                 encoded = encoder(encoder.prepare(arrays[entry.group][:, position]))
-                # (batch, cells, features) -> (batch, features): the mean over the cells, one vector per input.
-                parts.append(encoded.features.mean(dim=1))
+                feats = encoded.features
+                if encoded.pos is not None and encoded.pos.shape == feats.shape:
+                    salience = torch.softmax(feats.norm(dim=-1, keepdim=True), dim=1)
+                    parts.append((salience * (feats + encoded.pos)).sum(dim=1))
+                else:
+                    parts.append(feats.mean(dim=1))
         return torch.cat(parts, dim=-1)
 
     def forward(

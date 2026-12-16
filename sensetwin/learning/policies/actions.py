@@ -68,6 +68,20 @@ def _joint(
             "joint actions reaching the controller are absolute after "
             f"policy decoding; got {representation!r}"
         )
+    bench_robot_mode = getattr(getattr(env, "task", None), "robot_mode", None)
+    if not callable(getattr(env, "arm_channel_actions", None)) and bench_robot_mode in (
+        "franka_robotiq",
+        "aloha_bimanual",
+    ):
+        converted = chunk.clone()
+        if bench_robot_mode == "franka_robotiq" and int(chunk.shape[-1]) == 8 and gripper_qpos:
+            from sensetwin.learning.twin26.contracts import angle_for_width
+
+            converted[..., 7] = angle_for_width(chunk[..., 7].clamp(0.0, 0.085) * 0.5).to(converted.dtype)
+        elif bench_robot_mode == "aloha_bimanual" and int(chunk.shape[-1]) == 14 and gripper_qpos:
+            converted[..., 6] = chunk[..., 6].clamp(0.0, 0.07)
+            converted[..., 13] = chunk[..., 13].clamp(0.0, 0.07)
+        return converted
     arm_dim = _arm_dim(env, chunk)
     converted = chunk.clone()
     converted[..., :arm_dim] = _arm_channel(

@@ -92,5 +92,7 @@ def sim26_all_tasks() -> dict[str, BenchTaskDef]:
     out: dict[str, BenchTaskDef] = {}
     for track_tasks in by_track.values():
         for t in track_tasks:
+            if t.task_id in out:
+                raise ValueError(f"Duplicate runtime task ID {t.task_id!r}")
             out[t.task_id] = t
     return out

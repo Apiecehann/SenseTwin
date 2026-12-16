@@ -58,3 +58,35 @@ class PairNormalForce:
         load = (force * normal).sum(-1).abs()
         result.scatter_add_(0, world[pair], load[pair])
         return result
+
+    def read_vector(self):
+        contacts = self.manager.get_contacts()
+        if contacts.force is None:
+            raise RuntimeError(
+                "solved contact forces are required for audio interactions"
+            )
+        count = min(
+            int(contacts.rigid_contact_count.numpy()[0]), contacts.rigid_contact_max
+        )
+        result = torch.zeros((self.num_envs, 3), device=self.device, dtype=torch.float32)
+        if not count:
+            return result
+        a = wp.to_torch(contacts.rigid_contact_shape0)[:count].long()
+        b = wp.to_torch(contacts.rigid_contact_shape1)[:count].long()
+        valid = (a >= 0) & (b >= 0)
+        a, b = a.clamp(min=0), b.clamp(min=0)
+        pair = valid & (
+            (self.first[a] & self.second[b]) | (self.first[b] & self.second[a])
+        )
+        world = torch.where(self.first[a], self.world[a], self.world[b])
+        pair &= world >= 0
+        if not pair.any():
+            return result
+        force = wp.to_torch(contacts.force)[:count, :3].to(dtype=torch.float32)
+        sign = torch.where(
+            self.first[a][pair],
+            torch.ones((), device=self.device, dtype=torch.float32),
+            -torch.ones((), device=self.device, dtype=torch.float32),
+        ).unsqueeze(-1)
+        result.index_add_(0, world[pair], sign * force[pair])
+        return torch.nan_to_num(result)

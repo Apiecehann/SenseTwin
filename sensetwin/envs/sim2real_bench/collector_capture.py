@@ -7,9 +7,6 @@ from typing import Any
 import numpy as np
 import torch
 
-from sensetwin.robots.robotiq import width_for_angle
-
-from sensetwin.envs.pointcloud_capture import capture_pointclouds
 from sensetwin.envs.sim2real_bench.collector_hdf5 import EpisodeCapture
 
 
@@ -31,6 +28,8 @@ def capture_step(
     if env.task.robot_mode == "franka_robotiq":
         extra = np.r_[state[8:], state[7], action[7]].astype(np.float32)
         if capture.contract["state_mode"] == "real8":
+            from sensetwin.robots.robotiq import width_for_angle
+
             state = state[:8].copy()
             action = action.copy()
             widths = width_for_angle(torch.tensor([state[7], action[7]])) * 2.0
@@ -47,19 +46,34 @@ def capture_step(
     _capture_cloud(env, capture, sensed, step, pc_points)
     if record_tactile:
         _capture_tactile(env, capture, peak_pair, peak_pad, step)
-    capture.jaw_force.append(
+    capture.jaw_force.append(_read_jaw_force_6d(env, peak_pad))
+    capture.contact_aux.append(
         np.array(
             [
-                max(peak_pad.values(), default=0.0),
-                peak_pair,
-                speed * 10.0,
-                activity * 10.0,
+                float(max(peak_pad.values(), default=0.0)),
+                float(peak_pair),
+                float(speed),
+                float(activity),
                 float(env.context(0).fill_fraction),
-                0.0,
             ],
             dtype=np.float32,
         )
     )
+
+
+def _read_jaw_force_6d(env: Any, peak_pad: dict[str, float]) -> np.ndarray:
+    """Reads physical 6D world jaw contact forces `[left_xyz, right_xyz]` [N] for world zero."""
+    native = getattr(env, "jaw_forces_6d", None)
+    if callable(native):
+        arr = np.asarray(native(), dtype=np.float32).reshape(-1, 6)
+        return arr[0].copy()
+    if hasattr(env, "num_envs") and hasattr(env, "scene"):
+        from sensetwin.envs.sensed import jaw_forces_6d
+
+        return jaw_forces_6d(env)[0].copy()
+    left_n = sum(float(v) for k, v in peak_pad.items() if str(k).lower().endswith("left"))
+    right_n = sum(float(v) for k, v in peak_pad.items() if str(k).lower().endswith("right"))
+    return np.array([0.0, 0.0, left_n, 0.0, 0.0, right_n], dtype=np.float32)
 
 
 def _capture_cloud(
@@ -69,9 +83,9 @@ def _capture_cloud(
     step: int,
     pc_points: int,
 ) -> None:
-    if step % 2 and capture.pointcloud:
-        capture.pointcloud.append(capture.pointcloud[-1])
-        return
+    del step
+    from sensetwin.envs.pointcloud_capture import capture_pointclouds
+
     cloud = capture_pointclouds(
         env,
         (0,),

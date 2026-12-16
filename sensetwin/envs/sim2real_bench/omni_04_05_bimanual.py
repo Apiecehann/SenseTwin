@@ -232,6 +232,10 @@ def task_omni_04_bimanual_stapler() -> BenchTaskDef:
         ])
         deck_w, q_deck, n_w, x_w, y_w, t_rad, jyaw, s_xy = _spec(ctx)
 
+        audited = bool(getattr(ctx, "collection_v2", False))
+        if audited:
+            from .collection_mechanisms import Cycle
+            ctx.cycle = Cycle()
         ctx.head_rad = HEAD_OPEN_RAD
         ctx.card_carried = False
         ctx.card_placed = False
@@ -257,7 +261,7 @@ def task_omni_04_bimanual_stapler() -> BenchTaskDef:
             lt = tcp(c.servo.left)
             rt = tcp(c.servo.right)
             is_scripted = bool(getattr(c, "scripted", True))
-            if is_scripted:
+            if is_scripted and not audited:
                 if c.phase == "grasp_card":
                     c.card_carried = True
                 if c.card_carried and not c.card_placed:
@@ -356,6 +360,9 @@ def task_omni_04_bimanual_stapler() -> BenchTaskDef:
                     if c.head_rad >= HEAD_OPEN_RAD * 0.85:
                         c.head_rebounded = True
 
+            if audited:
+                in_tray = (np.linalg.norm(c.card_pose_p[:2] - def_tray[:2]) < .045 and c.card_pose_p[2] < .040)
+                c.cycle.staple((lx_c_now, ly_c_now, lz_c_now), c.head_rad, c.card_carried, in_tray)
             _sync_props(c)
 
         ctx.on_post_physics = on_post
@@ -603,6 +610,10 @@ def task_omni_05_bimanual_slot_battery() -> BenchTaskDef:
         ])
         deck_w, q_deck, n_w, x_w, y_w, t_rad, jyaw, v_xy = _spec(ctx)
 
+        audited = bool(getattr(ctx, "collection_v2", False))
+        if audited:
+            from .collection_mechanisms import Cycle
+            ctx.cycle = Cycle()
         ctx.left_braced = False
         ctx.spring_compressed = False
         ctx.cell_seated = False
@@ -623,7 +634,7 @@ def task_omni_05_bimanual_slot_battery() -> BenchTaskDef:
             lt = tcp(c.servo.left)
             rt = tcp(c.servo.right)
             is_scripted = bool(getattr(c, "scripted", True))
-            if is_scripted:
+            if is_scripted and not audited:
                 if c.phase == "brace_and_grasp":
                     c.carrying_cell = True
                     if np.linalg.norm(lt - (deck_w + 0.088 * y_w + 0.030 * n_w)) < 0.030:
@@ -744,6 +755,9 @@ def task_omni_05_bimanual_slot_battery() -> BenchTaskDef:
                 else:
                     c.btn_dep_m = max(0.0, c.btn_dep_m - 0.0008)
 
+            if audited:
+                d = c.cell_p - deck_w
+                c.cycle.battery((d @ x_w, d @ y_w, d @ n_w), c.spring_comp_m, c.btn_dep_m, currently_braced)
             _sync(c)
 
         ctx.on_post_physics = on_post

@@ -41,8 +41,7 @@ class _LoadWindow:
         self.after_sample = None
 
     def read(self):
-        value = self.sample()
-        force = float(value.max().item())
+        value, force = self.sample()
         self.samples.append(force)
         if self.after_sample is not None:
             self.after_sample(force)
@@ -153,18 +152,20 @@ def _monitor(c):
     normal = quat_rotate_vec(q, (0, 0, 1))
     across = quat_rotate_vec(q, (0, 1, 0))
     keys = ("wipe", "zone_0", "zone_1", "zone_2", "zone_3")
-    # All five monitors read the same immutable Newton contact buffer between
-    # physics steps. Transfer their native results together for the CPU scorer.
+    # Keep the full per-environment readings on Newton's device. Only the
+    # five scalar peaks needed for the Python scorer cross to the host.
     native = [getattr(c.pair_monitors[key], "monitor", c.pair_monitors[key]) for key in keys]
     unread = set()
     values = None
+    peaks = None
     def sample(index):
-        nonlocal values
+        nonlocal values, peaks
         if index not in unread:
-            values = torch.stack([sensor.read().clone() for sensor in native]).detach().cpu()
+            values = torch.stack([sensor.read().clone() for sensor in native]).detach()
+            peaks = values.reshape(len(keys), -1).amax(dim=1).tolist()
             unread.update(range(len(keys)))
         unread.remove(index)
-        return values[index]
+        return values[index], peaks[index]
     loads = {key: _LoadWindow(native[i], lambda i=i: sample(i)) for i, key in enumerate(keys)}
     c.pair_monitors.update(loads)
     c.initial_table_support_n = 0.0

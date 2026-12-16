@@ -107,6 +107,7 @@ class ModelController(_ObservationsMixin, _ChunkExecutionMixin):
         self.plans = 0
         self.executor = ActionPrefixExecutor(execute_steps=execute_steps)
         self._layout: tuple[Any, dict[str, int]] | None = None
+        self._tactile_diff_baseline: dict[str, np.ndarray] = {}
         """The environment whose observation layout was read, and that layout: channel name to column.
 
         Read once per environment rather than once per step (``_published``), because it is a property of a built scene
@@ -157,6 +158,11 @@ class ModelController(_ObservationsMixin, _ChunkExecutionMixin):
         """
         self.model.reset(env_ids)
         self.executor.reset(env_ids)
+        if env_ids is None:
+            self._tactile_diff_baseline.clear()
+        else:
+            for key in list(self._tactile_diff_baseline):
+                del self._tactile_diff_baseline[key]
 
     # ------------------------------------------------------------------ the plan, and where it looked
 

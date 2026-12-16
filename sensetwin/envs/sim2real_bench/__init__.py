@@ -1,7 +1,9 @@
 """SenseTwin-Bench (Sim-26): 26 manipulation tasks across Geometric (8), Tactile (8), Acoustic (5), and Omni-Modal (5) tracks."""
 from __future__ import annotations
 
-TRACK_NAMES: tuple[str, ...] = ("geometric", "tactile", "acoustic", "omni")
+from .catalog import TRACKS
+
+TRACK_NAMES: tuple[str, ...] = tuple(TRACKS)
 
 
 class _TaskRegistry(dict[str, object]):

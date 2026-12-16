@@ -44,6 +44,15 @@ def write_sensors(
         pose,
         compress=False,
     )
+    if getattr(capture, "contact_aux", None):
+        _write_sensor(
+            root,
+            "diagnostics:contact_aux",
+            np.asarray(np.stack(capture.contact_aux), dtype=np.float32),
+            timing,
+            pose,
+            compress=False,
+        )
     mel = audio_mel[..., None] if audio_mel.ndim == 3 else audio_mel
     _write_sensor(
         root,
@@ -69,7 +78,7 @@ def _write_tactile(
         "tactile_depth:pad_right": (capture.depth_right, np.float32),
     }
     if capture.contract:
-        from .multimodal_sensors import compute_tactile_diff_u8
+        from .tactile_diff import compute_tactile_diff_u8
         for side in ("left", "right"):
             key = f"tactile:pad_{side}"
             frames, dtype = values[key]

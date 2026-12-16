@@ -44,12 +44,33 @@ class _ObservationsMixin(_SensedMixin):
                 image, and an image is not a row of observation channels to concatenate; or if the model reads a
                 channel this run does not publish.
         """
-        manager = env.observation_manager
+        manager = getattr(env, "observation_manager", None)
+        if manager is None and callable(getattr(env, "read_state", None)):
+            return self._benchmark_env_observation(env)
         native = _native_observation(self.model, env)
         _require_groups(self.groups, manager, native)
         _require_state_groups(self.groups, env)
         rows = _observation_rows(manager, self.groups, native)
         return self._named(env, rows)
+
+    def _benchmark_env_observation(self, env: Any) -> dict[str, torch.Tensor]:
+        """Decodes native `BenchmarkEnv` `22D/40D` raw sim state into policy state (`8D` width-m or `14D` bimanual)."""
+        raw = env.read_state()
+        raw_t = raw if isinstance(raw, torch.Tensor) else torch.as_tensor(raw, dtype=torch.float32)
+        if raw_t.ndim == 1:
+            raw_t = raw_t.unsqueeze(0)
+        robot_mode = getattr(getattr(env, "task", None), "robot_mode", None)
+        cfg = getattr(self.model, "config", None)
+        expected_dim = int(getattr(cfg, "observation_dim", raw_t.shape[-1]))
+        if robot_mode in ("franka_robotiq", "aloha_bimanual"):
+            from sensetwin.learning.twin26.contracts import codec_for_robot_mode
+
+            codec = codec_for_robot_mode(robot_mode)
+            if expected_dim == codec.state_dim:
+                decoded = codec.sim_state_to_policy_state(raw_t.detach().cpu().numpy())
+                out = torch.as_tensor(decoded, device=getattr(env, "device", raw_t.device), dtype=torch.float32)
+                return {self.groups[0]: out}
+        return {self.groups[0]: raw_t[:, :expected_dim].to(dtype=torch.float32)}
 
     def _named(self, env: Any, rows: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
         """Returns the groups' rows narrowed to the **channels the model was trained on**, by name.

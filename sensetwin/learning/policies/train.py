@@ -183,8 +183,11 @@ def _mean_losses(
     """
     totals: dict[str, float] = {}
     seen = 0
+    reset_fn = getattr(policy, "reset", None)
     with torch.inference_mode():
         for batch in samples.chunks(batch_size, chunk_size, shuffle=False):
+            if callable(reset_fn):
+                reset_fn()
             result = _forward_batch(policy, batch, device)
             for key, value in result.items():
                 totals[key] = totals.get(key, 0.0) + float(value.detach())
@@ -247,6 +250,8 @@ def fit(
     chunk_size: int | None = None,
     learning_rate: float = 1e-5,
     weight_decay: float = 1e-4,
+    max_grad_norm: float = 1.0,
+    ema_decay: float = 0.995,
     device: str | torch.device = "cuda:0",
     seed: int = 0,
     restore_best: bool = True,
@@ -322,6 +327,12 @@ def fit(
     best_epoch = 0
     best_loss = float("inf")
     best_weights: dict[str, torch.Tensor] | None = None
+    ema_shadow: dict[str, torch.Tensor] = {
+        name: value.detach().clone()
+        for name, value in policy.state_dict().items()
+        if torch.is_floating_point(value)
+    }
+    ema_updates = 0
     started = time.perf_counter()
 
     for epoch in range(1, epochs + 1):
@@ -335,14 +346,36 @@ def fit(
             optimizer.zero_grad(set_to_none=True)
             result["loss"].backward()
             largest_gradient = max(largest_gradient, float(_gradient_norm(policy)))
+            if float(max_grad_norm) > 0.0:
+                torch.nn.utils.clip_grad_norm_(policy.parameters(), max_norm=float(max_grad_norm))
             optimizer.step()
+            ema_updates += 1
+            if float(ema_decay) > 0.0:
+                eff_decay = min(float(ema_decay), (1.0 + float(ema_updates)) / (10.0 + float(ema_updates)))
+                with torch.no_grad():
+                    for k, v in policy.state_dict().items():
+                        if torch.is_floating_point(v) and k in ema_shadow:
+                            ema_shadow[k].mul_(eff_decay).add_(v.detach(), alpha=1.0 - eff_decay)
             for key, value in result.items():
                 totals[key] = totals.get(key, 0.0) + float(value.detach())
             steps += 1
         measured = None
+        eval_state_dict: dict[str, torch.Tensor] | None = None
         if validation is not None and validation.num_frames:
             policy.eval()
+            raw_backup = {name: value.detach().clone() for name, value in policy.state_dict().items()}
+            if float(ema_decay) > 0.0:
+                ema_full = {
+                    name: (ema_shadow[name].detach().clone() if name in ema_shadow else value.detach().clone())
+                    for name, value in raw_backup.items()
+                }
+                policy.load_state_dict(ema_full)
+                eval_state_dict = ema_full
+            else:
+                eval_state_dict = raw_backup
             measured = _mean_losses(policy, validation, chunk_size=length, batch_size=batch_size, device=target)
+            if float(ema_decay) > 0.0:
+                policy.load_state_dict(raw_backup)
         report = EpochReport(
             epoch=epoch,
             steps=steps,
@@ -358,7 +391,11 @@ def fit(
         if report.validation_loss is not None and report.validation_loss < best_loss:
             best_loss = report.validation_loss
             best_epoch = epoch
-            best_weights = {name: value.detach().clone() for name, value in policy.state_dict().items()}
+            best_weights = (
+                {name: value.detach().clone() for name, value in eval_state_dict.items()}
+                if eval_state_dict is not None
+                else {name: value.detach().clone() for name, value in policy.state_dict().items()}
+            )
         if log is not None:
             log(report)
 
@@ -462,8 +499,11 @@ def evaluate(
     totals = torch.zeros(samples.action_dim, dtype=torch.float64, device=target_device)
     seen = torch.zeros(samples.action_dim, dtype=torch.float64, device=target_device)
     frames = 0
+    reset_fn = getattr(policy, "reset", None)
     with torch.inference_mode():
         for batch in samples.chunks(batch_size, length, shuffle=False):
+            if callable(reset_fn):
+                reset_fn()
             observation = _observation(policy, batch, target_device)
             predicted = policy(observation, sensed=batch.sensed(target_device))
             assert isinstance(predicted, torch.Tensor)

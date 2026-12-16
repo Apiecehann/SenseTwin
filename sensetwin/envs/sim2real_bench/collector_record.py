@@ -34,6 +34,15 @@ def record_success(
     impulses = list(result["events"])
     impulses.extend(_impact_events(times, forces, speeds))
     impulses.sort(key=lambda item: item[0])
+    v2 = bool(capture.contract.get("collection_split"))
+    duration = len(times) / control_hz if v2 else task.duration_s
+    driver_fields = {}
+    if v2:
+        from .collector_audio import _worldsonus_available
+        backend = "worldsonus" if _worldsonus_available() else "analytic"
+        result["metrics"]["collection_v2"]["audio_backend"] = backend
+        driver_fields = dict(impulse_labels=np.array([x[2] for x in impulses], dtype=str),
+                             episode_seed=result["seed"], audio_backend=backend)
     audio = synthesize_fast_audio_mel(
         task.audio_meta,
         times,
@@ -41,10 +50,14 @@ def record_success(
         speeds,
         activities,
         impulses,
-        task.duration_s,
+        duration,
         len(times),
         int(result["seed"]),
     )
+    if capture.contract.get("collection_split"):
+        if (audio.shape not in ((len(times), 64, 16), (len(times), 64, 16, 1))
+                or not np.isfinite(audio).all()):
+            raise ValueError("invalid 30 Hz audio features: not writing demonstration")
     np.savez(
         driver_dir / f"ep_{index:04d}_driver.npz",
         times=times,
@@ -59,7 +72,8 @@ def record_success(
             [item[1] for item in impulses],
             dtype=np.float64,
         ),
-        duration_s=np.asarray([task.duration_s], dtype=np.float64),
+        duration_s=np.asarray([duration], dtype=np.float64),
+        **driver_fields,
     )
     write_episode(
         writer,
@@ -73,6 +87,14 @@ def record_success(
         audio_mel=audio,
         impulses=len(impulses),
     )
+    if capture.contract.get("collection_split"):
+        from .collection_evidence import verify_written
+        # Contact driver activity and simulator fill fraction disclose hidden
+        # variables. Keep them for QA outside the policy observation tree.
+        episode = writer[f"episode_{index:04d}"]
+        episode.require_group("assessment")
+        episode.move("observation.sensors/diagnostics:contact_aux", "assessment/contact_aux")
+        verify_written(writer, index, len(times), result["seed"])
     if capture.scene:
         last = capture.scene[len(capture.scene) // 2]
         Image.fromarray(last).save(
@@ -86,11 +108,10 @@ def record_success(
 
 def _write_qa_card(capture, path: Path) -> None:
     """Save aligned scene, wrist, and peak-contact raw/difference tactile frames."""
-    from .multimodal_sensors import compute_tactile_diff_u8
-
     idx = min(len(capture.scene) - 1, int(len(capture.scene) * 0.42))
     pads = []
     if capture.depth_left and capture.depth_right:
+        from .tactile_diff import compute_tactile_diff_u8
         peaks = (max(float(l.max()), float(r.max())) for l, r in zip(capture.depth_left, capture.depth_right))
         idx = int(np.argmax(list(peaks)))
         fingers = (capture.tactile_left, capture.tactile_right)

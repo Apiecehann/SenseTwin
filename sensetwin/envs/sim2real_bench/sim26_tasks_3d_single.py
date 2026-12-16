@@ -105,12 +105,33 @@ def task_3d_01_stack_blocks_three() -> BenchTaskDef:
         def place_rot(c):
             return top_down_franka(yaw=getattr(c, "place_yaw", c.pick_yaw), device=c.device)
 
-        def stack_xy(c, moving, support, clearance_above_contact):
-            base = obj_pos(c, support)
+        # Half-width in metres. Keep a 6 mm margin per side of the 40 mm top cube
+        # without sweeping the open linkage through the two blocks already stacked.
+        top_approach_half_width = 0.026
+        max_xy_correction = 0.005
+
+        def rotated_grasp_xy(c):
             raw_off = getattr(c, "grasp_xy_offset", np.zeros(2))
             dyaw = float(getattr(c, "place_yaw", 0.0) - getattr(c, "pick_yaw", 0.0))
             cd, sd = math.cos(dyaw), math.sin(dyaw)
-            offset = np.array([cd * raw_off[0] - sd * raw_off[1], sd * raw_off[0] + cd * raw_off[1]])
+            return np.array([cd * raw_off[0] - sd * raw_off[1], sd * raw_off[0] + cd * raw_off[1]])
+
+        def align_before_lower(moving):
+            def capture(c):
+                # Measure slip once at the end of transfer. Freeze this world-frame
+                # offset through release so we never chase a settling cube.
+                predicted = rotated_grasp_xy(c)
+                measured = tcp(c)[:2] - obj_pos(c, moving)[:2]
+                delta = measured - predicted
+                length = float(np.linalg.norm(delta))
+                if length > max_xy_correction:
+                    delta = delta * (max_xy_correction / length)
+                c.placement_xy_offset = predicted + delta
+            return capture
+
+        def stack_xy(c, support, clearance_above_contact, *, aligned=False):
+            base = obj_pos(c, support)
+            offset = c.placement_xy_offset if aligned else rotated_grasp_xy(c)
             gz = float(getattr(c, "grasp_z_offset", pick_z - 0.0015))
             return np.r_[base[:2] + offset, base[2] + 0.040 + gz + clearance_above_contact]
 
@@ -130,19 +151,19 @@ def task_3d_01_stack_blocks_three() -> BenchTaskDef:
             FrankaWaypoint("descend_mid", lambda c: c.pick_origin + np.array([0.0, 0.0, pick_z]), held_rot, 0.038, tol=0.002, dwell=4, max_steps=60, speed=0.008, on_enter=freeze_pick("block_mid")),
             FrankaWaypoint("grasp_mid", lambda c: c.pick_origin + np.array([0.0, 0.0, pick_z]), held_rot, 0.0185, dwell=14, max_steps=24, on_exit=latch_grasp_offset("block_mid"), speed=0.006),
             FrankaWaypoint("lift_mid", lambda c: c.pick_origin + np.array([0.0, 0.0, 0.092]), held_rot, 0.0185, tol=0.003, max_steps=50, speed=0.008),
-            FrankaWaypoint("move_mid_over_base", lambda c: stack_xy(c, "block_mid", "block_base", 0.024), place_rot, 0.0185, tol=0.003, ori_tol=0.04, dwell=4, max_steps=95, speed=0.008),
-            FrankaWaypoint("lower_mid_on_base", lambda c: stack_xy(c, "block_mid", "block_base", 0.0012), place_rot, 0.0185, tol=0.003, dwell=6, max_steps=44, speed=0.007),
-            FrankaWaypoint("release_mid", lambda c: stack_xy(c, "block_mid", "block_base", 0.0012), place_rot, 0.038, dwell=10, max_steps=16, speed=0.006, on_enter=record_gap("block_mid", "block_base")),
+            FrankaWaypoint("move_mid_over_base", lambda c: stack_xy(c, "block_base", 0.024), place_rot, 0.0185, tol=0.003, ori_tol=0.04, dwell=4, max_steps=95, speed=0.008),
+            FrankaWaypoint("lower_mid_on_base", lambda c: stack_xy(c, "block_base", 0.0012, aligned=True), place_rot, 0.0185, tol=0.003, dwell=6, max_steps=44, speed=0.007, on_enter=align_before_lower("block_mid")),
+            FrankaWaypoint("release_mid", lambda c: stack_xy(c, "block_base", 0.0012, aligned=True), place_rot, 0.038, dwell=10, max_steps=16, speed=0.006, on_enter=record_gap("block_mid", "block_base")),
             FrankaWaypoint("clear_mid", lambda c: obj_pos(c, "block_base") + np.array([0.0, 0.0, 0.115]), place_rot, 0.038, tol=0.003, dwell=4, max_steps=38, speed=0.008),
             # --- Layer 3: stack BlockTop onto BlockMid ---
-            FrankaWaypoint("cross_to_top", lambda c: obj_pos(c, "block_top") + np.array([0.0, 0.0, 0.118]), place_rot, 0.038, tol=0.004, max_steps=70, speed=0.0075),
-            FrankaWaypoint("hover_top", lambda c: obj_pos(c, "block_top") + np.array([0.0, 0.0, 0.082]), pick_rot("block_top"), 0.038, tol=0.005, ori_tol=0.04, max_steps=90),
-            FrankaWaypoint("descend_top", lambda c: c.pick_origin + np.array([0.0, 0.0, pick_z]), held_rot, 0.038, tol=0.002, dwell=4, max_steps=60, speed=0.008, on_enter=freeze_pick("block_top")),
+            FrankaWaypoint("cross_to_top", lambda c: obj_pos(c, "block_top") + np.array([0.0, 0.0, 0.118]), place_rot, top_approach_half_width, tol=0.004, max_steps=70, speed=0.0075),
+            FrankaWaypoint("hover_top", lambda c: obj_pos(c, "block_top") + np.array([0.0, 0.0, 0.082]), pick_rot("block_top"), top_approach_half_width, tol=0.005, ori_tol=0.04, max_steps=90),
+            FrankaWaypoint("descend_top", lambda c: c.pick_origin + np.array([0.0, 0.0, pick_z]), held_rot, top_approach_half_width, tol=0.002, dwell=4, max_steps=60, speed=0.008, on_enter=freeze_pick("block_top")),
             FrankaWaypoint("grasp_top", lambda c: c.pick_origin + np.array([0.0, 0.0, pick_z]), held_rot, 0.0185, dwell=14, max_steps=24, on_exit=latch_grasp_offset("block_top"), speed=0.006),
             FrankaWaypoint("lift_top", lambda c: c.pick_origin + np.array([0.0, 0.0, 0.136]), held_rot, 0.0185, tol=0.003, max_steps=60, speed=0.008),
-            FrankaWaypoint("move_top_over_mid", lambda c: stack_xy(c, "block_top", "block_mid", 0.024), place_rot, 0.0185, tol=0.003, ori_tol=0.04, dwell=4, max_steps=95, speed=0.008),
-            FrankaWaypoint("lower_top_on_mid", lambda c: stack_xy(c, "block_top", "block_mid", 0.0012), place_rot, 0.0185, tol=0.003, dwell=6, max_steps=44, speed=0.007),
-            FrankaWaypoint("release_top", lambda c: stack_xy(c, "block_top", "block_mid", 0.0012), place_rot, 0.038, dwell=10, max_steps=16, speed=0.006, on_enter=record_gap("block_top", "block_mid")),
+            FrankaWaypoint("move_top_over_mid", lambda c: stack_xy(c, "block_mid", 0.024), place_rot, 0.0185, tol=0.003, ori_tol=0.04, dwell=4, max_steps=95, speed=0.008),
+            FrankaWaypoint("lower_top_on_mid", lambda c: stack_xy(c, "block_mid", 0.0012, aligned=True), place_rot, 0.0185, tol=0.003, dwell=6, max_steps=44, speed=0.007, on_enter=align_before_lower("block_top")),
+            FrankaWaypoint("release_top", lambda c: stack_xy(c, "block_mid", 0.0012, aligned=True), place_rot, 0.038, dwell=10, max_steps=16, speed=0.006, on_enter=record_gap("block_top", "block_mid")),
             FrankaWaypoint("retract_hold", lambda c: obj_pos(c, "block_base") + np.array([-0.02, 0.0, 0.162]), place_rot, 0.038, dwell=30, max_steps=56, speed=0.008),
         ]
         for wp in wps:

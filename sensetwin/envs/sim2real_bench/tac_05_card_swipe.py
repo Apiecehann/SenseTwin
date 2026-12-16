@@ -91,6 +91,8 @@ def task_tac_05_card_swipe() -> BenchTaskDef:
         stroke_z=FLOOR+.0120
         side_bias=0.
         ctx.peak_housing=0.
+        from .collection_evidence import SwipeTrace
+        ctx.swipe_trace = SwipeTrace()
         ctx.loaded_samples=0
         ctx.lifted=False
         ctx.pick_attempts=1
@@ -158,15 +160,18 @@ def task_tac_05_card_swipe() -> BenchTaskDef:
                                                tcp_xyz_m=c.servo.tool_pos()[0].tolist(),
                                                left_n=c.pair_forces["left_card"],
                                                right_n=c.pair_forces["right_card"])
-            if c.phase!="swipe" and is_scripted: return
-            c.peak_housing=max(c.peak_housing,c.pair_forces["housing_reader"])
-            if (c.step_idx-tick)%30==0:
+            if c.phase=="swipe" or not is_scripted:
+                c.peak_housing=max(c.peak_housing,c.pair_forces["housing_reader"])
+            if (c.phase=="swipe" or not is_scripted) and (c.step_idx-tick)%30==0:
                 ez=quat_rotate_vec(obj_quat_xyzw(c,"card"),(0,0,1))
                 c.entry_trace.append([int(c.step_idx-tick),*np.round(p*1000,2).tolist(),round(float(ez[2]),4),round(c.pair_forces["card_reader"],3),round(c.pair_forces["card_head"],3),round(c.pair_forces["housing_reader"],3)])
             points=np.array([local(low+y*along) for y in np.linspace(-.0395,.0395,15)])
             inside=points[np.abs(points[:,1])<=.075]
-            if len(inside) and (np.abs(inside[:,0]-SLOT_X).max()+.00038 <= GAP/2+.0002
-                                and inside[:,2].min()>=FLOOR-.001 and inside[:,2].max()<=.031):
+            in_slot = bool(len(inside) and np.abs(inside[:,0]-SLOT_X).max()+.00038 <= GAP/2+.0002
+                           and inside[:,2].min()>=FLOOR-.001 and inside[:,2].max()<=.031)
+            c.swipe_trace.observe(float(p[1]), in_slot, c.pair_forces["card_head"])
+            if c.phase!="swipe" and is_scripted: return
+            if in_slot:
                 c.samples+=1
                 if c.pair_forces["card_head"]>.015: c.loaded_samples+=1
                 c.min_y=min(c.min_y,p[1]);c.max_y=max(c.max_y,p[1])

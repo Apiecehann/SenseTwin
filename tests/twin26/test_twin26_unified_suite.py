@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
+import math
 import queue
 import subprocess
 import sys
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 
 import h5py
@@ -17,8 +18,8 @@ import torch
 
 from real_world.aligner import SenseTwinObservationAligner
 from real_world.robots import (
-    BimanualPiperNeoteRealArm,
     EMBODIMENT_SPECS,
+    BimanualPiperNeoteRealArm,
     make_dry_run_arm,
     validate_policy_for_embodiment,
 )
@@ -29,16 +30,17 @@ from sensetwin.envs.sim2real_bench.collector_audio_fallback import (
     analytic_audio,
 )
 from sensetwin.envs.sim2real_bench.collector_audio_mel import (
-    CausalMelStream,
     MEL_SILENCE_LOG10,
+    CausalMelStream,
     waveform_to_causal_logmel,
 )
 from sensetwin.learning.twin26 import (
+    CAUSAL_INTERVENTIONS,
+    EXTERNAL_FOUNDATION_SPECS,
     ActionContract,
     ActionDecodeError,
     ActionLayout,
-    CAUSAL_INTERVENTIONS,
-    EXTERNAL_FOUNDATION_SPECS,
+    DatasetContractError,
     ExternalFoundationBridge,
     FoundationWorkerClient,
     ImageContract,
@@ -46,7 +48,6 @@ from sensetwin.learning.twin26 import (
     ResolutionContractError,
     StrictFASTDecoder,
     SyntheticBenchEnv,
-    TWIN26_POLICIES,
     TimingContractError,
     Twin26ClosedLoopEvaluator,
     Twin26TrainConfig,
@@ -66,7 +67,10 @@ from sensetwin.learning.twin26 import (
     train_twin26_policy,
     verify_twin26_dataset,
 )
-from sensetwin.learning.twin26.evaluator import TaskPhysicsMonitor, extract_episode_causal_stratum
+from sensetwin.learning.twin26.evaluator import (
+    TaskPhysicsMonitor,
+    extract_episode_causal_stratum,
+)
 from sensetwin.learning.twin26.scheduler import (
     GPUSlot,
     Twin26DAGScheduler,
@@ -393,7 +397,7 @@ def test_decoupled_splits_exact_steps_zero_overhead_export_and_causal_eval(tmp_p
             max_steps=5,
             batch_size=4,
             hidden_dim=64,
-            val_every_steps=5,
+            log_every_steps=5,
         )
     )
     s1 = train_twin26_policy(
@@ -406,12 +410,18 @@ def test_decoupled_splits_exact_steps_zero_overhead_export_and_causal_eval(tmp_p
             max_steps=5,
             batch_size=4,
             hidden_dim=64,
-            val_every_steps=5,
+            log_every_steps=5,
         )
     )
     assert s0["exact_steps_completed"] == 5 and s1["exact_steps_completed"] == 5
-    assert s0["train_episodes"] == s1["train_episodes"]
-    assert s0["val_episodes"] == s1["val_episodes"]
+    for summary in (s0, s1):
+        assert summary["train_episodes"] == list(range(5))
+        assert summary["val_episodes"] == []
+        assert summary["checkpoint_selection"] == "final_ema"
+        assert set(summary["checkpoints"]) == {"last", "deploy_zero_overhead"}
+        assert all("val_loss" not in item for item in summary["history"])
+        payload = torch.load(summary["checkpoints"]["deploy_zero_overhead"], map_location="cpu", weights_only=False)
+        assert payload["step"] == 5 and "val_loss" not in payload
     assert s0["stripped_aux_params"] > 0
     assert s0["deploy_inference_params"] < s0["train_params"]
 
@@ -436,7 +446,10 @@ def test_decoupled_splits_exact_steps_zero_overhead_export_and_causal_eval(tmp_p
     for intv_name, block in rep["results_by_intervention"].items():
         assert block["handoff_mismatches"] == 0, f"Handoff mismatch in {intv_name}"
         assert block["pairing_coverage_rate"] == 1.0
-        assert all(tr["replans"] == 2 for tr in block["trials"])
+        assert all(
+            tr["replans"] == math.ceil((tr["steps"] - 8) / 4) and tr["replans"] >= 1
+            for tr in block["trials"]
+        )
 
     ds = Twin26WindowDataset(h5_p, split="train")
     b = collate_twin26_batch([ds[0], ds[1]])
@@ -1051,28 +1064,28 @@ def test_post_action_observation_alignment(tmp_path: Path) -> None:
     assert float(ds_post[0]["actions"][7, 0].item()) == pytest.approx(8 * 0.05, abs=1e-6)
 
 
-def test_validation_labels_do_not_affect_train_layout(tmp_path: Path) -> None:
-    """Verifies ActionLayout and state_mean/std are fit strictly on train_episodes (zero validation leakage)."""
+def test_training_uses_all_demos_and_ignores_independent_test_data(tmp_path: Path) -> None:
     h5_p = _write_synthetic_twin26_h5(
-        tmp_path / "leak_check.h5",
-        robot_mode="piper_neote",
-        num_episodes=5,
-        steps_per_ep=10,
-        constant_channel_idx=6,
-        constant_channel_val=0.009,
+        tmp_path / "train.h5", robot_mode="piper_neote", num_episodes=5, steps_per_ep=10,
+        constant_channel_idx=6, constant_channel_val=0.009,
     )
-    train_eps, val_eps = build_decoupled_splits(range(5), [ep % 2 for ep in range(5)], split_seed=2026)
-    with h5py.File(h5_p, "a") as hf:
-        for v_ep in val_eps:
-            hf[f"episode_{v_ep:04d}"]["action"][:, 6] = 0.068
-            hf[f"episode_{v_ep:04d}"]["observation.state"][:, 0] = 999.0
-
-    ds_train = Twin26WindowDataset(h5_p, split="train", split_seed=2026)
-    ds_val = Twin26WindowDataset(h5_p, split="val", split_seed=2026)
-    assert ds_train.action_layout.constant_mask[6] is True
-    assert ds_val.action_layout.constant_mask[6] is True
-    assert float(ds_train.state_mean[0].item()) < 5.0
-    torch.testing.assert_close(ds_train.state_mean, ds_val.state_mean)
+    independent = _write_synthetic_twin26_h5(
+        tmp_path / "test.h5", robot_mode="piper_neote", num_episodes=1, steps_per_ep=10,
+        constant_channel_idx=6, constant_channel_val=0.068,
+    )
+    assert build_decoupled_splits([0]) == ((0,), ())
+    assert verify_twin26_dataset(independent, write_lockfiles=False).num_episodes == 1
+    with h5py.File(independent, "a") as hf:
+        manifest = json.loads(hf.attrs["manifest"])
+        manifest["sim2real_contract"] = {"collection_split": "test"}
+        hf.attrs["manifest"] = json.dumps(manifest)
+    with pytest.raises(DatasetContractError, match="collection_split='test'"):
+        Twin26WindowDataset(independent)
+    assert build_decoupled_splits(range(5), split_seed=42) == (tuple(range(5)), ())
+    ds = Twin26WindowDataset(h5_p)
+    assert len(ds.episodes) == 5 and ds.action_layout.constant_mask[6] is True
+    with pytest.raises(ValueError, match="independent tests"):
+        Twin26WindowDataset(h5_p, split="val")
 
 
 def test_real_collector_quad_pad_mapping_and_fastwam_3view_672(tmp_path: Path) -> None:
@@ -1334,21 +1347,21 @@ def test_publication_table_unique_train_seeds_no_double_clean(tmp_path: Path) ->
 
 
 def test_full_checkpoint_load_then_strip_and_vla_wam_gate_active(tmp_path: Path) -> None:
-    """Verifies full best.pt loads & strips cleanly, VLA-WAM slow_gate affects inference, and RDP runs 2 stages."""
+    """Verifies full last.pt loads & strips cleanly, VLA-WAM slow_gate affects inference, and RDP runs 2 stages."""
     h5_p = _write_synthetic_twin26_h5(tmp_path / "full_ckpt.h5", num_episodes=3, steps_per_ep=10)
     s_ours = train_twin26_policy(
         Twin26TrainConfig(
             policy_id="ours_event_query_sa",
             dataset_path=str(h5_p),
-            out_dir=str(tmp_path / "ours_best"),
+            out_dir=str(tmp_path / "ours_last"),
             max_steps=4,
             batch_size=2,
             hidden_dim=32,
-            val_every_steps=2,
+            log_every_steps=2,
         )
     )
-    ad_best, _ = load_twin26_checkpoint(s_ours["checkpoints"]["best"], for_inference=True)
-    assert ad_best.model.soft_align_heads is None
+    ad_last, _ = load_twin26_checkpoint(s_ours["checkpoints"]["last"], for_inference=True)
+    assert ad_last.model.soft_align_heads is None
 
     # RDP 2-stage transition (stage1_ae -> stage2_ldm)
     s_rdp = train_twin26_policy(
@@ -1359,7 +1372,7 @@ def test_full_checkpoint_load_then_strip_and_vla_wam_gate_active(tmp_path: Path)
             max_steps=4,
             batch_size=2,
             hidden_dim=32,
-            val_every_steps=2,
+            log_every_steps=2,
         )
     )
     ad_rdp, _ = load_twin26_checkpoint(s_rdp["checkpoints"]["deploy_zero_overhead"], for_inference=True)
@@ -1669,8 +1682,11 @@ def test_round4_donor_causality_tactile_diff_res_full_sha_ssh_and_real_worker(
         bad_th.join(timeout=5.0)
 
     # Round-6 P1-2: BF16 NaN, F16 NaN, and overlapping data_offsets in .safetensors MUST be rejected!
-    from sensetwin.learning.twin26.external_bridges import _validate_loadable_weight_file
     import struct as _struct
+
+    from sensetwin.learning.twin26.external_bridges import (
+        _validate_loadable_weight_file,
+    )
 
     bf16_nan_st = tmp_path / "bf16_nan.safetensors"
     bf16_raw = np.array([0x3F80, 0x7FC0, 0x3F80, 0x3F80], dtype=np.dtype("<u2")).tobytes()  # 0x7FC0 = BF16 qNaN

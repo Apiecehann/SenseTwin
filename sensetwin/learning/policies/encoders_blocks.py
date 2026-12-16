@@ -8,11 +8,15 @@ and from the configuration that names one because building a block imports torch
 
 from __future__ import annotations
 
+import functools
 import math
+import os
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import torch
 from torch import nn
+import torch.nn.functional as F
 
 from sensetwin.learning.policies.encoders_contract import EncoderBlock, EncoderOutput
 from sensetwin.learning.policies.images import IMAGENET_MEAN, IMAGENET_STD
@@ -55,6 +59,54 @@ def _torchvision():
             f"a state-only ACT (cameras=()) needs only torch"
         ) from exc
     return torchvision
+
+
+@functools.lru_cache(maxsize=4)
+def _cached_torchvision_resnet_sd(name: str) -> dict[str, torch.Tensor]:
+    """Loads torchvision pretrained ResNet state_dict once per process into CPU RAM."""
+    torchvision = _torchvision()
+    weights = getattr(torchvision.models, _KNOWN_BACKBONES[name]).DEFAULT
+    sd = weights.get_state_dict(progress=False, check_hash=True)
+    return {k: v.detach().cpu().clone() for k, v in sd.items() if not k.endswith("num_batches_tracked")}
+
+
+def _build_resnet18_stage2_body(
+    in_chans: int,
+    *,
+    pretrained: bool,
+    first_stride: tuple[int, int] = (2, 2),
+    channel_mode: str = "repeat",
+    pool: nn.Module | None = None,
+) -> nn.Sequential:
+    """Builds a ResNet-18 `conv1..layer2` (`128` channels, `FrozenBatchNorm2d`) body with identical keys for `pretrained=True/False`."""
+    torchvision = _torchvision()
+    base = torchvision.models.resnet18(weights=None, norm_layer=FrozenBatchNorm2d)
+    conv1 = nn.Conv2d(int(in_chans), 64, kernel_size=7, stride=first_stride, padding=3, bias=False)
+    maxpool: nn.Module = (
+        nn.MaxPool2d(kernel_size=(3, 1), stride=(2, 1), padding=(1, 0))
+        if first_stride[1] == 1
+        else base.maxpool
+    )
+    if pretrained:
+        sd = _cached_torchvision_resnet_sd("resnet18")
+        base_own = base.state_dict()
+        base.load_state_dict({k: v.clone() for k, v in sd.items() if k in base_own}, strict=False)
+        w3 = sd["conv1.weight"]  # (64, 3, 7, 7)
+        with torch.no_grad():
+            if int(in_chans) == 3:
+                conv1.weight.copy_(w3)
+            elif channel_mode == "sum" and int(in_chans) == 1:
+                conv1.weight.copy_(w3.sum(dim=1, keepdim=True))
+            elif int(in_chans) % 3 == 0:
+                reps = int(in_chans) // 3
+                conv1.weight.copy_(w3.repeat(1, reps, 1, 1) / float(reps))
+            else:
+                w_mean = w3.mean(dim=1, keepdim=True)
+                conv1.weight.copy_(w_mean.repeat(1, int(in_chans), 1, 1) * (3.0 / float(in_chans)))
+    layers: list[nn.Module] = [conv1, base.bn1, base.relu, maxpool, base.layer1, base.layer2]
+    if pool is not None:
+        layers.append(pool)
+    return nn.Sequential(*layers)
 
 
 def _timm():
@@ -196,10 +248,12 @@ class ResNetEncoder(EncoderBlock):
         torchvision = _torchvision()
         from torchvision.models.feature_extraction import create_feature_extractor
 
-        weights = None
+        model = getattr(torchvision.models, name)(weights=None, norm_layer=FrozenBatchNorm2d)
         if config.pretrained:
-            weights = getattr(torchvision.models, _KNOWN_BACKBONES[name]).DEFAULT
-        model = getattr(torchvision.models, name)(weights=weights, norm_layer=FrozenBatchNorm2d)
+            sd = _cached_torchvision_resnet_sd(name)
+            own = model.state_dict()
+            model.load_state_dict({k: v.clone() for k, v in sd.items() if k in own}, strict=False)
+        self.pretrained_source = f"torchvision:{_KNOWN_BACKBONES[name]}" if config.pretrained else "scratch"
         self.body = create_feature_extractor(model, return_nodes={"layer4": "0"})
         channels = 512 if name in ("resnet18", "resnet34") else 2048
         self.project = nn.Conv2d(channels, int(hidden_dim), kernel_size=1)
@@ -391,6 +445,15 @@ class PointNetEncoder(EncoderBlock):
             nn.LayerNorm(256),
             nn.GELU(),
         )
+        if config.pretrained and in_chans >= 6:
+            sd = _cached_torchvision_resnet_sd("resnet18")
+            with torch.no_grad():
+                # Transfer pretrained ResNet-18 center RGB appearance filters onto XYZRGB columns [3:6]
+                w_rgb = sd["conv1.weight"][:, :, 3, 3]  # (64, 3)
+                self.mlp[0].weight[:, 3:6].copy_(w_rgb)
+            self.pretrained_source = "torchvision:ResNet18_Weights_rgb_point_transfer"
+        else:
+            self.pretrained_source = "scratch"
         self.attn_logits = nn.Linear(256, self.num_tokens)
         self.project = nn.Linear(512, int(hidden_dim))
 
@@ -517,19 +580,14 @@ class TactileEncoder(EncoderBlock):
         else:
             self.input_size = None
 
-        self.body = nn.Sequential(
-            nn.Conv2d(in_chans, 32, kernel_size=3, stride=2, padding=1),
-            nn.GroupNorm(4, 32),
-            nn.SiLU(),
-            nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1),
-            nn.GroupNorm(8, 64),
-            nn.SiLU(),
-            nn.Conv2d(64, 128, kernel_size=3, stride=2, padding=1),
-            nn.GroupNorm(8, 128),
-            nn.SiLU(),
-            nn.Conv2d(128, 128, kernel_size=3, stride=2, padding=1),
-            nn.GroupNorm(8, 128),
-            nn.SiLU(),
+        self.body = _build_resnet18_stage2_body(
+            in_chans,
+            pretrained=bool(config.pretrained),
+            first_stride=(2, 2),
+            channel_mode="repeat",
+        )
+        self.pretrained_source = (
+            "torchvision:ResNet18_Weights_tactile_stage2" if config.pretrained else "scratch"
         )
         self.project = nn.Conv2d(128, int(hidden_dim), kernel_size=1)
 
@@ -567,22 +625,14 @@ class DepthEncoder(EncoderBlock):
         self.std = (1.0,) * in_chans
         self.input_size = None
 
-        self.body = nn.Sequential(
-            nn.Conv2d(in_chans, 32, kernel_size=5, stride=2, padding=2),
-            nn.GroupNorm(4, 32),
-            nn.SiLU(),
-            nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1),
-            nn.GroupNorm(8, 64),
-            nn.SiLU(),
-            nn.Conv2d(64, 128, kernel_size=3, stride=2, padding=1),
-            nn.GroupNorm(8, 128),
-            nn.SiLU(),
-            nn.Conv2d(128, 128, kernel_size=3, stride=2, padding=1),
-            nn.GroupNorm(8, 128),
-            nn.SiLU(),
-            nn.Conv2d(128, 128, kernel_size=3, stride=2, padding=1),
-            nn.GroupNorm(8, 128),
-            nn.SiLU(),
+        self.body = _build_resnet18_stage2_body(
+            in_chans,
+            pretrained=bool(config.pretrained),
+            first_stride=(2, 2),
+            channel_mode="repeat",
+        )
+        self.pretrained_source = (
+            "torchvision:ResNet18_Weights_depth_stage2" if config.pretrained else "scratch"
         )
         self.project = nn.Conv2d(128, int(hidden_dim), kernel_size=1)
 
@@ -627,17 +677,15 @@ class AudioMelEncoder(EncoderBlock):
         self.std = (4.0,) * in_chans
         self.input_size = None
 
-        self.body = nn.Sequential(
-            nn.Conv2d(in_chans, 32, kernel_size=3, stride=(2, 1), padding=1),
-            nn.GroupNorm(4, 32),
-            nn.SiLU(),
-            nn.Conv2d(32, 64, kernel_size=3, stride=(2, 2), padding=1),
-            nn.GroupNorm(8, 64),
-            nn.SiLU(),
-            nn.Conv2d(64, 128, kernel_size=3, stride=(2, 2), padding=1),
-            nn.GroupNorm(8, 128),
-            nn.SiLU(),
-            nn.AdaptiveAvgPool2d((2, 4)),
+        self.body = _build_resnet18_stage2_body(
+            in_chans,
+            pretrained=bool(config.pretrained),
+            first_stride=(2, 1),
+            channel_mode="sum",
+            pool=nn.AdaptiveAvgPool2d((2, 4)),
+        )
+        self.pretrained_source = (
+            "torchvision:ResNet18_Weights_mel_channel_summed" if config.pretrained else "scratch"
         )
         self.project = nn.Conv2d(128, int(hidden_dim), kernel_size=1)
 

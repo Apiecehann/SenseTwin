@@ -5,6 +5,7 @@ import math
 import os
 
 import numpy as np
+from sensetwin.sim.backends.newton_builder import current_builder
 
 from .harness import BenchTaskDef, TaskAudioMeta
 from .tac06_camera import square_camera
@@ -283,7 +284,7 @@ def task_tac_06_bimanual_zipper() -> BenchTaskDef:
         _flg = resolve_symbol("ShapeFlags")[0]
         def _disable_zip_vis_col(payload=None):
             _cb_h.deregister()
-            _b = _mgr._builder
+            _b = current_builder()
             for _i, _nm in enumerate(_b.shape_label):
                 if "/ZipChain_" in _nm:
                     _b.shape_flags[_i] &= ~int(_flg.COLLIDE_SHAPES | _flg.COLLIDE_PARTICLES)

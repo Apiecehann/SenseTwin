@@ -1,15 +1,16 @@
-"""Unified Twin26 Training Engine: decoupled `split_seed`, exact `max_steps`, RDP 2-stage schedule & strict backend gating."""
+"""Train Twin26 policies for a fixed step budget and export the final EMA weights."""
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
 import json
 import math
-from pathlib import Path
 import random
 import subprocess
 import time
-from typing import Any, Mapping
+from contextlib import contextmanager
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any, Iterator, Mapping
 
 import numpy as np
 import torch
@@ -18,23 +19,31 @@ from torch.utils.data import DataLoader
 
 from sensetwin.learning.twin26.adapter import (
     TWIN26_POLICIES,
-    UnifiedTwin26PolicyAdapter,
     build_twin26_torch_model,
 )
+from sensetwin.learning.twin26.checkpoints import (
+    load_twin26_checkpoint as load_twin26_checkpoint,
+    save_twin26_checkpoint as save_twin26_checkpoint,
+)
 from sensetwin.learning.twin26.contracts import (
-    ActionLayout,
     CANONICAL_CHUNK_SIZE,
     CANONICAL_CONTROL_HZ,
     CANONICAL_EXECUTE_STEPS,
     MIN_RESOLUTION_PX,
 )
-from sensetwin.learning.twin26.dataset_protocol import Twin26WindowDataset, verify_twin26_dataset
+from sensetwin.learning.twin26.dataset_protocol import (
+    Twin26WindowDataset,
+    verify_twin26_dataset,
+)
 from sensetwin.learning.twin26.external_bridges import (
-    EXTERNAL_FOUNDATION_SPECS,
     ExternalFoundationBridge,
-    FoundationWorkerClient,
-    RemoteWorkerPolicyModule,
     verify_upstream_checkpoint_dir,
+)
+from sensetwin.learning.twin26.pretrained_encoders import (
+    collect_pretrained_encoder_manifest,
+)
+from sensetwin.learning.twin26.training_config import (
+    Twin26TrainConfig as Twin26TrainConfig,
 )
 
 
@@ -75,209 +84,67 @@ def _move_batch_to_device(batch: Mapping[str, Any], device: torch.device) -> dic
     return out
 
 
-@dataclass(frozen=True, slots=True)
-class Twin26TrainConfig:
-    """Self-contained Twin26 training configuration enforcing `>=224x224` and `(8, 4, 30)` contracts."""
+class _ModelEMA:
+    """Exponential Moving Average over trainable floating-point parameters with EDM warmup."""
 
-    policy_id: str
-    dataset_path: str
-    out_dir: str
-    train_seed: int = 0
-    split_seed: int = 2026
-    val_fraction: float = 0.2
-    max_steps: int = 20000
-    batch_size: int = 32
-    learning_rate: float = 1e-4
-    weight_decay: float = 1e-4
-    hidden_dim: int = 256
-    val_every_steps: int = 1000
-    device: str = "cuda:0" if torch.cuda.is_available() else "cpu"
-    num_workers: int = 0
-    require_track_modalities: bool = True
-    external_mode: str = "real"  # "real" | "prepare_only" | "smoke_surrogate"
-    pretrained_lift3d_ckpt: str | None = None
-
-
-def save_twin26_checkpoint(
-    path: str | Path,
-    *,
-    policy_id: str,
-    model: nn.Module,
-    dataset_manifest: dict[str, Any],
-    train_config: Twin26TrainConfig,
-    step: int,
-    val_loss: float,
-    strip_soft_align_heads: bool = False,
-    execution_backend: str = "in_process",
-    pretrained_weights_loaded: bool = False,
-) -> Path:
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if strip_soft_align_heads and hasattr(model, "export_inference_state_dict"):
-        state_dict = model.export_inference_state_dict()
-    elif strip_soft_align_heads and hasattr(model, "core") and hasattr(model.core, "export_inference_state_dict"):
-        state_dict = {f"core.{k}": v for k, v in model.core.export_inference_state_dict().items()}
-    else:
-        state_dict = {
-            k: v
+    def __init__(self, model: nn.Module, decay: float = 0.995) -> None:
+        self.decay = float(decay)
+        self.num_updates: int = 0
+        self.shadow: dict[str, torch.Tensor] = {
+            k: v.detach().clone()
             for k, v in model.state_dict().items()
-            if not (strip_soft_align_heads and "soft_align_heads." in k)
+            if torch.is_floating_point(v)
         }
 
-    pub_eligible = execution_backend in ("in_process", "external_real")
-    if policy_id == "lift3d_fm" and not pretrained_weights_loaded:
-        pub_eligible = False
-
-    payload = {
-        "schema_version": "twin26.checkpoint.v2",
-        "policy_id": policy_id,
-        "step": int(step),
-        "val_loss": float(val_loss),
-        "stripped_aux_heads": bool(strip_soft_align_heads),
-        "execution_backend": execution_backend,
-        "training_stage": getattr(model, "training_stage", None),
-        "pretrained_weights_loaded": bool(pretrained_weights_loaded),
-        "publication_eligible": bool(pub_eligible),
-        "hidden_dim": int(train_config.hidden_dim),
-        "contracts": {
-            "min_resolution_px": MIN_RESOLUTION_PX,
-            "chunk_size": CANONICAL_CHUNK_SIZE,
-            "execute_steps": CANONICAL_EXECUTE_STEPS,
-            "control_hz": CANONICAL_CONTROL_HZ,
-        },
-        "dataset_manifest": dataset_manifest,
-        "train_config": asdict(train_config),
-        "model_state_dict": {k: v.detach().cpu() for k, v in state_dict.items()},
-    }
-    torch.save(payload, target)
-    return target
-
-
-def load_twin26_checkpoint(
-    path: str | Path,
-    *,
-    device: str | torch.device = "cpu",
-    intervention: str = "clean",
-    seed: int = 0,
-    for_inference: bool = True,
-    allow_external_surrogate: bool = False,
-) -> tuple[UnifiedTwin26PolicyAdapter, dict[str, Any]]:
-    payload = torch.load(Path(path), map_location="cpu", weights_only=False)
-    policy_id = str(payload["policy_id"])
-    backend = str(payload.get("execution_backend", "in_process"))
-    if backend == "surrogate" and not allow_external_surrogate:
-        raise RuntimeError(
-            f"Checkpoint {path} was trained with smoke surrogate backend (`publication_eligible=False`). "
-            "Pass allow_external_surrogate=True ONLY for offline smoke debugging."
-        )
-
-    ds_man = payload["dataset_manifest"]
-    if backend == "external_real":
-        import os
-
-        ext_job = payload.get("external_job") or {}
-        ckpt_dir = ext_job.get("output_checkpoint_dir")
-        if not ckpt_dir:
-            raise RuntimeError(f"External real checkpoint {path} is missing external_job.output_checkpoint_dir")
-        disk_manifest = verify_upstream_checkpoint_dir(ckpt_dir)
-        expected_sha = str((payload.get("upstream_weights_manifest") or {}).get("bundle_sha256", "")).strip()
-        if not expected_sha or disk_manifest["bundle_sha256"] != expected_sha:
-            raise RuntimeError(
-                f"External real checkpoint {path} bundle_sha256 mismatch against disk {ckpt_dir}: "
-                f"recorded={expected_sha!r}, disk={disk_manifest['bundle_sha256']!r}"
-            )
-        ep_var = f"SENSETWIN_WORKER_ENDPOINT_{policy_id.upper()}"
-        ep_val = os.environ.get(ep_var, "").strip()
-        if not ep_val or ":" not in ep_val:
-            raise RuntimeError(
-                f"External real checkpoint {path} ({policy_id}) verified upstream weights under {ckpt_dir}, "
-                f"but requires live FoundationWorker TCP server endpoint in {ep_var}='host:port' for evaluation."
-            )
-        host_str, port_str = ep_val.rsplit(":", 1)
-        client = FoundationWorkerClient(host_str, int(port_str), action_dim=int(ds_man["action_dim"]))
-        ext_spec = EXTERNAL_FOUNDATION_SPECS[policy_id]
-        try:
-            model: nn.Module = RemoteWorkerPolicyModule(
-                client,
-                uses_raw_tactile=ext_spec.uses_raw_tactile,
-                expected_weights_sha256=expected_sha,
-            )
-        except Exception:
-            client.close()
-            raise
-        adapter = UnifiedTwin26PolicyAdapter(
-            policy_id,
-            model,
-            robot_mode=str(ds_man["robot_mode"]),
-            device=device,
-            execute_steps=CANONICAL_EXECUTE_STEPS,
-            intervention=intervention,
-            seed=seed,
-        )
-        return adapter, payload
-
-    layout = ActionLayout.from_dict(ds_man["action_layout"])
-    hidden_dim = int(payload.get("hidden_dim", 256))
-
-    model = build_twin26_torch_model(
-        policy_id,
-        state_dim=int(ds_man["state_dim"]),
-        action_dim=int(ds_man["action_dim"]),
-        action_layout=layout,
-        hidden_dim=hidden_dim,
-        allow_external_surrogate=(backend == "surrogate" and allow_external_surrogate),
-    )
-
-    was_stripped_on_save = bool(payload.get("stripped_aux_heads", False))
-    if was_stripped_on_save:
-        if hasattr(model, "strip_soft_align_heads"):
-            model.strip_soft_align_heads()
-        elif hasattr(model, "core") and hasattr(model.core, "strip_soft_align_heads"):
-            model.core.strip_soft_align_heads()
-        model.load_state_dict(payload["model_state_dict"], strict=True)
-    else:
-        # Load full state_dict FIRST (so best.pt / last.pt load strictly), THEN strip aux heads for zero-overhead inference!
-        model.load_state_dict(payload["model_state_dict"], strict=True)
-        if for_inference:
-            if hasattr(model, "strip_soft_align_heads"):
-                model.strip_soft_align_heads()
-            elif hasattr(model, "core") and hasattr(model.core, "strip_soft_align_heads"):
-                model.core.strip_soft_align_heads()
-
-    if payload.get("training_stage") and hasattr(model, "set_training_stage"):
-        model.set_training_stage(str(payload["training_stage"]))
-
-    adapter = UnifiedTwin26PolicyAdapter(
-        policy_id,
-        model,
-        robot_mode=str(ds_man["robot_mode"]),
-        device=device,
-        execute_steps=CANONICAL_EXECUTE_STEPS,
-        intervention=intervention,
-        seed=seed,
-    )
-    return adapter, payload
-
-
-def _evaluate_val_loss(model: nn.Module, val_loader: DataLoader, device: torch.device, max_batches: int = 8) -> float:
-    was_training = model.training
-    model.eval()
-    losses: list[float] = []
-    try:
+    def update(self, model: nn.Module) -> None:
+        if self.decay <= 0.0:
+            self.shadow = {
+                k: v.detach().clone()
+                for k, v in model.state_dict().items()
+                if torch.is_floating_point(v)
+            }
+            return
+        self.num_updates += 1
+        eff_decay = min(self.decay, (1.0 + float(self.num_updates)) / (10.0 + float(self.num_updates)))
+        one_minus = 1.0 - eff_decay
         with torch.no_grad():
-            for idx, raw_b in enumerate(val_loader):
-                if idx >= max_batches:
-                    break
-                b = _move_batch_to_device(raw_b, device)
-                out = model.compute_loss(b)
-                losses.append(float(out["loss"].item()))
-    finally:
-        model.train(was_training)
-    return float(np.mean(losses)) if losses else 0.0
+            for k, v in model.state_dict().items():
+                if not torch.is_floating_point(v):
+                    continue
+                if k in self.shadow and self.shadow[k].shape == v.shape:
+                    self.shadow[k].mul_(eff_decay).add_(v.detach(), alpha=one_minus)
+                else:
+                    self.shadow[k] = v.detach().clone()
+
+    @contextmanager
+    def average_parameters(self, model: nn.Module) -> Iterator[None]:
+        if self.decay <= 0.0 or not self.shadow:
+            yield
+            return
+        backup: dict[str, torch.Tensor] = {}
+        with torch.no_grad():
+            for name, param in model.named_parameters():
+                if name in self.shadow:
+                    backup[name] = param.detach().clone()
+                    param.copy_(self.shadow[name])
+            for name, buf in model.named_buffers():
+                if name in self.shadow and torch.is_floating_point(buf):
+                    backup[name] = buf.detach().clone()
+                    buf.copy_(self.shadow[name])
+        try:
+            yield
+        finally:
+            with torch.no_grad():
+                for name, param in model.named_parameters():
+                    if name in backup:
+                        param.copy_(backup[name])
+                for name, buf in model.named_buffers():
+                    if name in backup:
+                        buf.copy_(backup[name])
 
 
 def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
-    """Trains a Twin26 policy for exact `max_steps` with strict real/surrogate separation & best-weight deployment export."""
+    """Trains a Twin26 policy for exact `max_steps` with strict real/surrogate separation & final EMA deployment export."""
     if cfg.policy_id not in TWIN26_POLICIES:
         raise KeyError(f"Unknown Twin26 policy {cfg.policy_id!r}")
     if cfg.max_steps < 1:
@@ -343,7 +210,6 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
             ds_manifest_dict = verify_twin26_dataset(
                 cfg.dataset_path,
                 split_seed=cfg.split_seed,
-                val_fraction=cfg.val_fraction,
                 require_track_modalities=cfg.require_track_modalities,
             ).to_dict()
             execution_backend = "external_real"
@@ -352,7 +218,6 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
                 "schema_version": "twin26.checkpoint.v2",
                 "policy_id": cfg.policy_id,
                 "step": int(cfg.max_steps),
-                "val_loss": 0.0,
                 "stripped_aux_heads": True,
                 "execution_backend": execution_backend,
                 "training_stage": None,
@@ -394,22 +259,12 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
         cfg.dataset_path,
         split="train",
         split_seed=cfg.split_seed,
-        val_fraction=cfg.val_fraction,
-        require_track_modalities=cfg.require_track_modalities,
-        tactile_mode=tactile_mode,
-    )
-    val_ds = Twin26WindowDataset(
-        cfg.dataset_path,
-        split="val",
-        split_seed=cfg.split_seed,
-        val_fraction=cfg.val_fraction,
         require_track_modalities=cfg.require_track_modalities,
         tactile_mode=tactile_mode,
     )
 
     seed_all_generators(cfg.train_seed)
     device = torch.device(cfg.device)
-    pretrained_loaded = bool(cfg.pretrained_lift3d_ckpt)
     model = build_twin26_torch_model(
         cfg.policy_id,
         state_dim=train_ds.codec.state_dim,
@@ -422,8 +277,16 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
         pretrained_lift3d_ckpt=cfg.pretrained_lift3d_ckpt,
     ).to(device)
 
+    pretrained_encoders = collect_pretrained_encoder_manifest(model)
+    if cfg.policy_id == "lift3d_fm":
+        pretrained_loaded = bool(getattr(getattr(model, "lift3d", None), "official_lift3d_loaded", False))
+    else:
+        pretrained_loaded = bool(pretrained_encoders) or bool(cfg.pretrained_lift3d_ckpt)
+
     if hasattr(model, "set_training_stage"):
         model.set_training_stage("stage1_ae")
+
+    ema = _ModelEMA(model, decay=cfg.ema_decay)
 
     gen = torch.Generator()
     gen.manual_seed(int(cfg.train_seed) & 0x7FFFFFFF)
@@ -432,14 +295,6 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
         batch_size=min(cfg.batch_size, max(1, len(train_ds))),
         shuffle=True,
         generator=gen,
-        num_workers=cfg.num_workers,
-        collate_fn=collate_twin26_batch,
-        drop_last=False,
-    )
-    val_loader = DataLoader(
-        val_ds,
-        batch_size=min(cfg.batch_size, max(1, len(val_ds))),
-        shuffle=False,
         num_workers=cfg.num_workers,
         collate_fn=collate_twin26_batch,
         drop_last=False,
@@ -460,9 +315,6 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
     scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
 
     ds_manifest_dict = train_ds.manifest.to_dict()
-    best_val = float("inf")
-    best_step = 0
-    best_state_snapshot: dict[str, torch.Tensor] | None = None
     step = 0
     history: list[dict[str, float]] = []
 
@@ -472,9 +324,12 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
             if step >= cfg.max_steps:
                 break
             if hasattr(model, "set_training_stage") and step == rdp_switch_step:
+                # Commit smoothed Stage-1 AE weights into model before freezing AE and starting Stage-2 LDM
+                with ema.average_parameters(model):
+                    stage1_ema_sd = {k: v.detach().clone() for k, v in model.state_dict().items()}
+                model.load_state_dict(stage1_ema_sd, strict=True)
                 model.set_training_stage("stage2_ldm")
-                # Reset best_val when entering Stage 2 LDM so best.pt reflects trained latent denoiser
-                best_val = float("inf")
+                ema = _ModelEMA(model, decay=cfg.ema_decay)
 
             batch = _move_batch_to_device(raw_batch, device)
             optimizer.zero_grad(set_to_none=True)
@@ -485,38 +340,17 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             optimizer.step()
+            ema.update(model)
             scheduler.step()
             step += 1
 
-            should_val = (step == cfg.max_steps) or (cfg.val_every_steps > 0 and step % cfg.val_every_steps == 0)
-            if should_val:
-                v_loss = _evaluate_val_loss(model, val_loader, device)
-                history.append(
-                    {
-                        "step": float(step),
-                        "train_loss": float(loss.detach().item()),
-                        "val_loss": float(v_loss),
-                        "lr": float(scheduler.get_last_lr()[0]),
-                    }
-                )
-                if v_loss <= best_val:
-                    best_val = v_loss
-                    best_step = step
-                    best_state_snapshot = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
-                    save_twin26_checkpoint(
-                        out_dir / "best.pt",
-                        policy_id=cfg.policy_id,
-                        model=model,
-                        dataset_manifest=ds_manifest_dict,
-                        train_config=cfg,
-                        step=step,
-                        val_loss=v_loss,
-                        strip_soft_align_heads=False,
-                        execution_backend=execution_backend,
-                        pretrained_weights_loaded=pretrained_loaded,
-                    )
+            if step == cfg.max_steps or (cfg.log_every_steps > 0 and step % cfg.log_every_steps == 0):
+                history.append({
+                    "step": step,
+                    "train_loss": float(loss.detach().item()),
+                    "lr": float(scheduler.get_last_lr()[0]),
+                })
 
-    final_val = history[-1]["val_loss"] if history else _evaluate_val_loss(model, val_loader, device)
     last_ckpt = save_twin26_checkpoint(
         out_dir / "last.pt",
         policy_id=cfg.policy_id,
@@ -524,33 +358,28 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
         dataset_manifest=ds_manifest_dict,
         train_config=cfg,
         step=step,
-        val_loss=final_val,
         strip_soft_align_heads=False,
         execution_backend=execution_backend,
         pretrained_weights_loaded=pretrained_loaded,
+        pretrained_encoders=pretrained_encoders,
     )
 
-    # Restore best_state_snapshot before writing deploy_zero_overhead.pt so weights, best_step & best_val_loss match 100%!
-    if best_state_snapshot is not None:
-        model.load_state_dict(best_state_snapshot, strict=True)
-        deploy_step, deploy_val = best_step, best_val
-    else:
-        deploy_step, deploy_val = step, final_val
+    # Deploy the last EMA weights at the fixed step budget. Test outcomes never select a checkpoint.
+    with ema.average_parameters(model):
+        deploy_ckpt = save_twin26_checkpoint(
+            out_dir / "deploy_zero_overhead.pt",
+            policy_id=cfg.policy_id,
+            model=model,
+            dataset_manifest=ds_manifest_dict,
+            train_config=cfg,
+            step=step,
+            strip_soft_align_heads=True,
+            execution_backend=execution_backend,
+            pretrained_weights_loaded=pretrained_loaded,
+            pretrained_encoders=pretrained_encoders,
+        )
 
-    deploy_ckpt = save_twin26_checkpoint(
-        out_dir / "deploy_zero_overhead.pt",
-        policy_id=cfg.policy_id,
-        model=model,
-        dataset_manifest=ds_manifest_dict,
-        train_config=cfg,
-        step=deploy_step,
-        val_loss=deploy_val,
-        strip_soft_align_heads=True,
-        execution_backend=execution_backend,
-        pretrained_weights_loaded=pretrained_loaded,
-    )
-
-    total_params = sum(p.numel() for p in model.parameters())
+    total_params = sum(t.numel() for t in model.state_dict().values())
     deploy_payload = torch.load(deploy_ckpt, map_location="cpu", weights_only=False)
     deploy_params = sum(t.numel() for t in deploy_payload["model_state_dict"].values())
 
@@ -561,6 +390,7 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
         "execution_tier": desc.execution_tier,
         "execution_backend": execution_backend,
         "pretrained_weights_loaded": pretrained_loaded,
+        "pretrained_encoders": pretrained_encoders,
         "publication_eligible": bool(deploy_payload["publication_eligible"]),
         "task_id": train_ds.manifest.task_id,
         "dataset_sha256": train_ds.manifest.dataset_sha256,
@@ -569,14 +399,11 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
         "train_episodes": list(train_ds.manifest.train_episodes),
         "val_episodes": list(train_ds.manifest.val_episodes),
         "exact_steps_completed": step,
-        "best_step": best_step,
-        "best_val_loss": round(best_val, 6),
-        "final_val_loss": round(final_val, 6),
+        "checkpoint_selection": "final_ema",
         "train_params": int(total_params),
         "deploy_inference_params": int(deploy_params),
         "stripped_aux_params": int(total_params - deploy_params),
         "checkpoints": {
-            "best": str((out_dir / "best.pt").resolve()),
             "last": str(last_ckpt.resolve()),
             "deploy_zero_overhead": str(deploy_ckpt.resolve()),
         },

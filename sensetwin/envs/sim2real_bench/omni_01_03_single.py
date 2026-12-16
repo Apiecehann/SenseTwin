@@ -208,6 +208,8 @@ def task_omni_01_power_drill_screw() -> BenchTaskDef:
 
     def factory(ctx):
         surf_w, ax_w, sc_q, t_rad, jyaw, h_xy, s0, w_h = _spec(ctx)
+        audited = bool(getattr(ctx, "collection_v2", False))
+        ctx.bit_engaged = False
         ctx.screw_s = s0
         ctx.clutch_time_s = None
         ctx.unload_time_s = None
@@ -218,7 +220,17 @@ def task_omni_01_power_drill_screw() -> BenchTaskDef:
             bit_tip = dp + quat_rotate_vec(dq, (0.0, 0.0, -BIT_LEN))
             sc_head = surf_w + c.screw_s * ax_w
             dist_head = float(np.linalg.norm(bit_tip - sc_head))
-            if (c.phase in ("push_drive_engage", "drive_screw_down") or not getattr(c, "scripted", True)) and dist_head < 0.038:
+            if audited:
+                from .collection_mechanisms import drive_engaged
+                enabled = drive_engaged(bit_tip - sc_head, quat_rotate_vec(dq, (0., 0., 1.)),
+                                        ax_w, float(c.pair_forces["driver_screw"]))
+                if enabled and not c.bit_engaged:
+                    c.bit_engaged = True
+                    c.emit(.014, "ph2_bit_seated")
+            else:
+                enabled = (c.phase in ("push_drive_engage", "drive_screw_down")
+                           or not getattr(c, "scripted", True)) and dist_head < .038
+            if enabled:
                 if c.screw_s > w_h:
                     c.screw_s = max(w_h, c.screw_s - 0.0052 * c.dt)
                     set_kinematic_pose(c, "screw", surf_w + c.screw_s * ax_w, sc_q)
@@ -268,7 +280,7 @@ def task_omni_01_power_drill_screw() -> BenchTaskDef:
             FrankaWaypoint("grasp_drill", (h_xy[0], h_xy[1], DRILL_HOLD_Z + GRASP_DZ), r_pick, g_pinch, dwell=24, max_steps=34, speed=0.004, symmetric_jaws=False),
             FrankaWaypoint("lift_drill", (h_xy[0], h_xy[1], 0.290), r_pick, g_pinch, tol=0.008, max_steps=56, speed=0.006, symmetric_jaws=False),
             FrankaWaypoint("align_screw_3d", coax_trimmed(s0 + 0.038), r_align, g_pinch, tol=0.006, ori_tol=0.07, dwell=5, max_steps=82, speed=0.0065, symmetric_jaws=False),
-            FrankaWaypoint("push_drive_engage", coax_trimmed(s0 + 0.001), r_align, g_pinch, tol=0.004, dwell=6, max_steps=46, speed=0.0055, symmetric_jaws=False, on_exit=lambda c: c.emit(0.014, "ph2_bit_seated")),
+            FrankaWaypoint("push_drive_engage", coax_trimmed(s0 + 0.001), r_align, g_pinch, tol=0.004, dwell=6, max_steps=46, speed=0.0055, symmetric_jaws=False, on_exit=None if audited else lambda c: c.emit(0.014, "ph2_bit_seated")),
             FrankaWaypoint("drive_screw_down", drive_or_unload_target, r_align, g_pinch, tol=0.004, dwell=1, max_steps=drive_steps + 55, speed=0.0055, symmetric_jaws=False),
             FrankaWaypoint("unload_axial", coax_trimmed(s0 + 0.068), r_align, g_pinch, tol=0.012, max_steps=28, speed=0.016, symmetric_jaws=False),
             FrankaWaypoint("return_holster_over", (h_xy[0], h_xy[1], 0.280), r_pick, g_pinch, tol=0.012, max_steps=64, speed=0.009, symmetric_jaws=False),
@@ -487,6 +499,15 @@ def task_omni_02_board_slot_insertion() -> BenchTaskDef:
 
     def factory(ctx):
         deck_w, q_deck, n_w, t_rad, jyaw, c_xy, cock_rad = _spec(ctx)
+        audited = bool(getattr(ctx, "collection_v2", False))
+        if audited:
+            from scipy.spatial.transform import Rotation
+            from sensetwin.robots.robotiq import width_for_angle
+            from .collection_mechanisms import observe_socket
+            socket_frame = Rotation.from_quat(q_deck).as_matrix()
+            ctx.slot_contact_ticks = 0
+            ctx.slot_ends = (False, False)
+            ctx.slot_rebounded = False
         ctx.latch_open_rad = OPEN_RAD
         ctx.latch_clicked = False
         ctx.click_time_s = None
@@ -502,6 +523,19 @@ def task_omni_02_board_slot_insertion() -> BenchTaskDef:
             h_norm = float(np.dot(rp - deck_w, n_w))
             lat_err = float(np.linalg.norm((rp - deck_w) - h_norm * n_w))
 
+            if audited:
+                current = c.servo.tool_pos()[0].detach().cpu().numpy()
+                angle = float(c.servo.robot.data.joint_pos.torch[0, c.servo.driver_ids[0]].item())
+                ends = observe_socket(c, rp - deck_w, Rotation.from_quat(obj_quat_xyzw(c, "ram")).as_matrix(),
+                                      socket_frame, f_ins, 2. * float(width_for_angle(angle)),
+                                      float(np.dot(current - deck_w, n_w)))
+                # Read the two ends independently. Never overwrite the free object's pose.
+                angles = [0. if engaged else OPEN_RAD for engaged in ends]
+                c.latch_open_rad = max(angles)
+                for j, name in enumerate(("latch_l", "latch_r")):
+                    p, q = _latch_poses(deck_w, q_deck, angles[j])[j]
+                    set_kinematic_pose(c, name, p, q)
+                return
             if (c.phase in ("guide_into_rails", "tactile_even_press") or not getattr(c, "scripted", True)) and lat_err < 0.022:
                 # Smoothly close white wing latches as gold fingers bottom out (h_norm: 0.045 -> 0.033)
                 prog = float(np.clip((0.045 - h_norm) / 0.011, 0.0, 1.0))
@@ -529,12 +563,12 @@ def task_omni_02_board_slot_insertion() -> BenchTaskDef:
                     if is_scripted:
                         c.release_time_s = c.time_s
                     else:
-                        from sensetwin.robots.robotiq import width_for_angle
+                        from sensetwin.robots.robotiq import width_for_angle as legacy_width
 
                         cur_tcp = c.servo.tool_pos()[0].detach().cpu().numpy()
                         tcp_h = float(np.dot(cur_tcp - deck_w, n_w))
                         meas_ang = float(c.servo.robot.data.joint_pos.torch[0, c.servo.driver_ids[0]].item())
-                        meas_w = float(width_for_angle(meas_ang))
+                        meas_w = float(legacy_width(meas_ang))
                         if meas_w >= 0.022 or tcp_h >= 0.062:
                             c.release_time_s = c.time_s
 
@@ -786,6 +820,8 @@ def task_omni_03_snap_lock_lunchbox() -> BenchTaskDef:
 
     def factory(ctx):
         deck_w, q_deck, n_w, x_w, y_w, t_rad, jyaw, (dx0, dy0) = _spec(ctx)
+        audited = bool(getattr(ctx, "collection_v2", False))
+        ctx.tab_xy = None
         ctx.lid_dx = dx0
         ctx.lid_dy = dy0
         ctx.lid_dh = LID_PERCH_DH
@@ -803,6 +839,12 @@ def task_omni_03_snap_lock_lunchbox() -> BenchTaskDef:
             set_kinematic_pose(c, "wing_right", pr, qr)
 
         def on_post(c):
+            if audited:
+                from .collection_mechanisms import advance_lid
+                rel = c.servo.tool_pos()[0].detach().cpu().numpy() - deck_w
+                if advance_lid(c, float(rel @ x_w), float(rel @ y_w), float(rel @ n_w), LID_SEALED_H):
+                    _sync_kinematics(c)
+                return
             if not getattr(c, "scripted", True):
                 return
             f_lid = float(c.pair_forces.get("finger_lid", 0.0))

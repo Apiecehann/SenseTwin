@@ -206,6 +206,14 @@ class ActionLayout:
     def action_dim(self) -> int:
         return len(self.mean)
 
+    @staticmethod
+    def gripper_channel_indices(action_dim: int) -> tuple[int, ...]:
+        if int(action_dim) == 8:
+            return (7,)
+        if int(action_dim) == 14:
+            return (6, 13)
+        return ()
+
     @classmethod
     def from_actions(
         cls,
@@ -213,6 +221,7 @@ class ActionLayout:
         *,
         constant_eps: float = 1e-6,
         min_std: float = 1e-2,
+        gripper_min_std: float = 1e-3,
     ) -> "ActionLayout":
         arr = np.asarray(actions, dtype=np.float64)
         if arr.ndim == 3:
@@ -227,7 +236,10 @@ class ActionLayout:
         high = arr.max(axis=0)
         span = high - low
         const_mask = (raw_std <= float(constant_eps)) | (span <= float(constant_eps))
-        safe_std = np.where(const_mask, 1.0, np.clip(raw_std, float(min_std), np.inf))
+        floor_vec = np.full(arr.shape[1], float(min_std), dtype=np.float64)
+        for g_idx in cls.gripper_channel_indices(arr.shape[1]):
+            floor_vec[g_idx] = min(float(min_std), float(gripper_min_std))
+        safe_std = np.where(const_mask, 1.0, np.maximum(raw_std, floor_vec))
         const_vals = np.where(const_mask, np.median(arr, axis=0), mean)
         return cls(
             mean=tuple(float(x) for x in mean),
@@ -245,6 +257,38 @@ class ActionLayout:
         if sum(active) == 0.0:
             active = [1.0] * self.action_dim
         return torch.tensor(active, device=device, dtype=dtype)
+
+    def step_channel_loss_weights(
+        self,
+        is_pad: torch.Tensor,
+        *,
+        raw_actions: torch.Tensor | None = None,
+        gripper_edge_boost: float = 3.0,
+        gripper_edge_thresh_m: float = 0.0015,
+        dtype: torch.dtype = torch.float32,
+    ) -> torch.Tensor:
+        """Returns ``(B, H, D)`` loss weights masking padded steps & constant channels while boosting gripper edges."""
+        dev = is_pad.device
+        valid_step = (~is_pad).unsqueeze(-1).to(device=dev, dtype=dtype)  # (B, H, 1)
+        ch_w = self.active_loss_weights(device=dev, dtype=dtype).view(1, 1, -1)  # (1, 1, D)
+        weights = valid_step * ch_w
+        g_indices = [idx for idx in self.gripper_channel_indices(self.action_dim) if not self.constant_mask[idx]]
+        if raw_actions is not None and g_indices and raw_actions.ndim == 3 and raw_actions.shape[1] >= 2:
+            boost = torch.ones_like(weights)
+            for g_idx in g_indices:
+                g_seq = raw_actions[:, :, g_idx]  # (B, H)
+                step_delta = torch.zeros_like(g_seq)
+                step_delta[:, 1:] = (g_seq[:, 1:] - g_seq[:, :-1]).abs()
+                step_delta[:, 0] = step_delta[:, 1]
+                chunk_span = (g_seq.amax(dim=1, keepdim=True) - g_seq.amin(dim=1, keepdim=True))
+                is_edge = (step_delta > float(gripper_edge_thresh_m)) | (chunk_span > float(gripper_edge_thresh_m * 1.5))
+                boost[:, :, g_idx] = torch.where(
+                    is_edge,
+                    torch.full_like(g_seq, float(gripper_edge_boost), dtype=dtype),
+                    torch.ones_like(g_seq, dtype=dtype),
+                )
+            weights = weights * boost
+        return weights
 
     def normalize_numpy(self, actions: np.ndarray) -> np.ndarray:
         arr = np.asarray(actions, dtype=np.float32)

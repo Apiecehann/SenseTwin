@@ -98,6 +98,10 @@ def jaw_forces_6d(env) -> np.ndarray:
     and live closed-loop policy inference (`policy/adapter_observations.py`) so all three agree identically.
     """
     num_envs = int(env.num_envs)
+    native = getattr(env, "jaw_forces_6d", None)
+    if callable(native):
+        values = _to_numpy(native())
+        return np.asarray(values, dtype=np.float32).reshape(num_envs, 6)
     out = np.zeros((num_envs, 6), dtype=np.float32)
     try:
         if "contact" in env.scene.keys():

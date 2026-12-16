@@ -112,7 +112,12 @@ class ODENet(nn.Module):
                 pos = read.get(entry.group, 0)
                 read[entry.group] = pos + 1
                 encoded = encoder(encoder.prepare(arrays[entry.group][:, pos]))
-                parts.append(encoded.features.mean(dim=1))
+                feats = encoded.features
+                if encoded.pos is not None and encoded.pos.shape == feats.shape:
+                    salience = torch.softmax(feats.norm(dim=-1, keepdim=True), dim=1)
+                    parts.append((salience * (feats + encoded.pos)).sum(dim=1))
+                else:
+                    parts.append(feats.mean(dim=1))
         return parts
 
     def velocity(self, x_tau: torch.Tensor, tau: torch.Tensor, obs_parts: list[torch.Tensor]) -> torch.Tensor:

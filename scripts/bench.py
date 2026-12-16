@@ -3,15 +3,16 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
-TRACK_PREFIXES = (
-    ("Geometric", "3d_"),
-    ("Tactile", "tac_"),
-    ("Acoustic", "aud_"),
-    ("Omni-Modal", "omni_"),
-)
+_ROOT = str(Path(__file__).resolve().parents[1])
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
+from sensetwin.envs.sim2real_bench.catalog import COLLECTION_SPLITS, TRACKS
+
+TRACK_PREFIXES = tuple((label, prefix + "_") for prefix, _, label in TRACKS.values())
 
 
 def _load_manip_tasks():
@@ -73,6 +74,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("task_id", nargs="?", help="Task or scene ID (e.g. `3d_01_stack_blocks_three`, `omni_01_power_drill_screw`, `P1/01_tap`)")
     ap.add_argument("--tactile-type", choices=("xense", "gelsight", "none"), default=None, help="Visuo-tactile sensor (`xense` for Franka, `gelsight` for ALOHA 2, or `none` for stock bare gripper pads)")
+    ap.add_argument("--collection-v2", choices=COLLECTION_SPLITS,
+                    help="Opt-in stratified scripted collection, post-action QA and split-specific seeds")
     ap.add_argument("--episodes", type=int, default=10, help="Number of episodes for `collect` mode")
     ap.add_argument("--variant", type=int, default=0, help="Variant index for `manip` `run` mode")
     ap.add_argument("--variants", type=str, default=None, help="Comma-separated variants (`0,1,2` for manip or `A,B,C,D` for sonic)")
@@ -154,14 +157,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _run_sonic(args: argparse.Namespace) -> int:
-    from sensetwin.paths import REPO_ROOT
+    import numpy as np
+
     from sensetwin.envs.sonic_bench import (
         evaluate_sonic_bench,
         get_sonic_scene,
         save_wav_pcm16,
         synthesize_sonic_variant,
     )
-    import numpy as np
+    from sensetwin.paths import REPO_ROOT
 
     if args.list:
         return _print_sonic_table()
@@ -202,6 +206,8 @@ def _run_sonic(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = build_parser()
     args = ap.parse_args(argv)
+    if args.collection_v2 and (args.mode != "collect" or args.suite != "manip"):
+        ap.error("--collection-v2 requires manip collect")
     if args.suite == "sonic":
         return _run_sonic(args)
 
@@ -227,6 +233,7 @@ def main(argv: list[str] | None = None) -> int:
         summary = collect_benchmark_dataset(
             task,
             num_episodes=args.episodes,
+            collection_split=args.collection_v2,
             base_seed=1000 if args.seed is None else args.seed,
             headless=args.headless,
             out_dir=args.out_dir,

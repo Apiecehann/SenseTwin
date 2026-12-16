@@ -16,7 +16,7 @@
   "data_and_training": {
     "split_seed": 2026,
     "train_seeds": [0, 1, 2],
-    "val_fraction": 0.2,
+    "val_fraction": 0.0,
     "exact_max_steps_stop": true,
     "specialist_max_steps": 20000,
     "foundation_finetune_max_steps": 10000,

@@ -169,6 +169,9 @@ def pouring():
         ctx.arc = {}
         ctx.flow_samples = {}
         ctx.next_flow_time = 0.0
+        if getattr(ctx, "collection_v2", False):
+            from .collection_v2 import pour_ticks
+            ctx.pour_ticks = pour_ticks(ctx.ep_spec.seed)
         ctx.discharge_times = []
         ctx.measured_lever = None
         ctx.outlet_peak_error_mm = 0.0
@@ -262,7 +265,11 @@ def pouring():
             c.in_flight.add(c.next_parcel)
             c.next_parcel += 1
             c.discharge_times.append(round(c.time_s, 4))
-            c.next_flow_time = c.time_s + (0.20 if len(c.received) >= c.target_parcels - 3 else 0.095)
+            slow = len(c.received) >= c.target_parcels - 3
+            if getattr(c, "collection_v2", False):
+                c.next_flow_time = c.time_s + (2 if slow else 1) * c.pour_ticks * c.dt - 1e-9
+            else:
+                c.next_flow_time = c.time_s + (0.20 if slow else 0.095)
 
         def measure(c):
             is_scripted = bool(getattr(c, "scripted", True))

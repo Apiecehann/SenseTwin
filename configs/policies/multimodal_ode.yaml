@@ -8,25 +8,29 @@ solver: midpoint
 sensors:
   cameras: [scene, wrist]
   backbone: resnet18
-  pretrained: false
+  pretrained: true
   encoders:
     - source: workspace
       group: pointcloud_fused
       name: pointnet
+      pretrained: true
       in_chans: 6
       resize: false
     - source: pad_left
       group: tactile
       name: tactile_cnn
+      pretrained: true
       in_chans: 3
       resize: true
     - source: pad_right
       group: tactile
       name: tactile_cnn
+      pretrained: true
       in_chans: 3
       resize: true
     - source: mic
       group: audio
       name: audio_mel
+      pretrained: true
       in_chans: 1
       resize: false

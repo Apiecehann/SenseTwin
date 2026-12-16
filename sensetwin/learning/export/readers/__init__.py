@@ -170,6 +170,14 @@ def assemble(manifest: Mapping[str, Any], episodes: Sequence[Mapping[str, Any]],
     for row in rows:
         if row.task and row.task not in tasks:
             tasks.append(row.task)
+    source_doc = dict(manifest.get("source", {}))
+    if "observation_phase" in manifest or "sim2real_contract" in manifest:
+        obs_phase = manifest.get("observation_phase") or (manifest.get("sim2real_contract") or {}).get(
+            "observation_phase"
+        )
+        if obs_phase and "observation_phase" not in source_doc:
+            source_doc["observation_phase"] = str(obs_phase)
+
     return Dataset(
         robot=robot,
         space=space,
@@ -181,7 +189,7 @@ def assemble(manifest: Mapping[str, Any], episodes: Sequence[Mapping[str, Any]],
         fps=float(manifest["fps"]),
         tasks=tuple(tasks),
         reconstruction={key: float(value) for key, value in manifest.get("reconstruction", {}).items()},
-        source=dict(manifest.get("source", {})),
+        source=source_doc,
     )
 
 

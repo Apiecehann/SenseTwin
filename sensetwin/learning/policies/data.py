@@ -32,13 +32,14 @@ it applies.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Iterator, Mapping, Sequence
 
 import numpy as np
 import torch
 
-from sensetwin.learning.export.dataset import Dataset
+from sensetwin.learning.export.dataset import Dataset, Row
+from sensetwin.learning.export.sensors import SensorSeries
 from sensetwin.learning.policies.encoders import CAMERA_GROUP
 from sensetwin.learning.policies.normalize import MIN_STD, Normalizer
 
@@ -82,6 +83,51 @@ def select_columns(dataset: Dataset, keys: Sequence[str]) -> tuple[list[int], tu
     return indices, tuple(selected)
 
 
+def _align_post_action_dataset(dataset: Dataset) -> Dataset:
+    """Shifts `post_action` recordings `(o_{t+1}, a_t)` so observation `t` (`o_{t+1}`) predicts future command `a_{t+1}`."""
+    src = dataset.source or {}
+    sim2real = src.get("sim2real_contract") if isinstance(src.get("sim2real_contract"), Mapping) else {}
+    obs_phase = str(src.get("observation_phase") or sim2real.get("observation_phase") or "pre_action").lower().strip()
+    if obs_phase != "post_action":
+        return dataset
+
+    aligned_rows: list[Row] = []
+    for row in dataset.rows:
+        if int(row.length) < 2:
+            raise ValueError(
+                f"post_action episode {row.index} has length {row.length} (< 2), leaving zero causal future actions"
+            )
+        shifted_video = (
+            {view: frames[:-1] for view, frames in row.video.items()}
+            if row.video is not None
+            else None
+        )
+        shifted_sensed = {
+            key: SensorSeries(
+                values=series.values[:-1],
+                timing=series.timing[:-1],
+                pose=series.pose[:-1],
+                spec=series.spec,
+            )
+            for key, series in row.sensed.items()
+        }
+        aligned_rows.append(
+            Row(
+                index=row.index,
+                state=row.state[:-1],
+                action=row.action[1:],
+                timestamp=row.timestamp[:-1],
+                success=row.success,
+                task=row.task,
+                length=int(row.length) - 1,
+                extra=row.extra,
+                video=shifted_video,
+                sensed=shifted_sensed,
+            )
+        )
+    return replace(dataset, rows=tuple(aligned_rows))
+
+
 def samples_from(
     dataset: Dataset,
     *,
@@ -90,27 +136,10 @@ def samples_from(
     sensors=None,
     chunk_size: int | None = None,
 ) -> Samples:
-    """Turns a written dataset into the frames and chunks a model is trained on.
-
-    Args:
-        dataset: What :func:`export.read_dataset` returned.
-        observation_keys: Observation group or term names to use as the model's input, in column order. The name is the
-            study's independent variable: the same dataset trains a different model per key list, and a key that
-            selects nothing is refused rather than trained on silently.
-        cameras: Camera names to read as pictures, in the order the model's camera axis should be in. Empty is a
-            state-only training set; a name the dataset holds no frames for is refused by :func:`frames_from`, which
-            also says which formats carry frames at all.
-        chunk_size: Actions per sample [-]; ``None`` takes the dataset's own coding chunk, which is the right default
-            for a ``relative`` dataset and irrelevant for an ``absolute`` one.
-
-    Returns:
-        The samples.
-
-    Raises:
-        ValueError: If a key selects no column, a camera cannot be read, or the dataset holds no frames.
-    """
+    """Turns a written dataset into the frames and chunks a model is trained on."""
     if not dataset.rows:
         raise ValueError("a dataset with no episodes has no frames to train on")
+    dataset = _align_post_action_dataset(dataset)
     indices, names = select_columns(dataset, observation_keys)
     observations = [row.state[:, indices] for row in dataset.rows]
     actions = [row.action for row in dataset.rows]

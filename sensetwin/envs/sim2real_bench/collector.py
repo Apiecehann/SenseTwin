@@ -28,6 +28,7 @@ def collect_benchmark_dataset(
     task: Any,
     *,
     num_episodes: int = 10,
+    collection_split: str | None = None,
     base_seed: int = 1000,
     headless: bool = False,
     out_dir: Path | None = None,
@@ -62,6 +63,26 @@ def collect_benchmark_dataset(
     )
     if state_mode not in ("real8", "full22") or tactile_repr not in ("raw", "diff"):
         raise ValueError("Unsupported state mode or tactile representation")
+    if collection_split is not None:
+        from .collection_v2 import SPLITS, task_code
+        task_code(task.task_id)
+        if collection_split not in SPLITS or base_seed < 0:
+            raise ValueError("unknown collection split or negative seed")
+        if variant_ids is not None and (not variant_ids or len(set(variant_ids)) != len(variant_ids)
+                or any(v < 0 or v >= int(task.num_variants) for v in variant_ids)):
+            raise ValueError("empty, duplicate or out-of-range variant selection")
+        if not headless:
+            if min(camera_width, camera_height) < 224:
+                raise ValueError("v2 cameras need at least 224 px on each axis")
+            if not record_tactile and task.modality in ("tactile", "omni"):
+                raise ValueError("v2 contact tasks require touch")
+            if record_tactile:
+                if tactile_res is None:
+                    tactile_res = (224, 392) if tactile_kind == "xense" else (300, 224)
+                if (min(tactile_res) if isinstance(tactile_res, tuple) else tactile_res) < 224:
+                    raise ValueError("v2 tactile images require min side 224")
+        if out_dir is None:
+            out_dir = _default_output(task, headless) / "collection_v2" / collection_split
     if tactile_res is None:
         tactile_res = (96, 168) if tactile_kind == "xense" else (160, 120)
     size = list(tactile_res) if isinstance(tactile_res, tuple) else [tactile_res, tactile_res]
@@ -88,7 +109,15 @@ def collect_benchmark_dataset(
     driver_dir.mkdir(parents=True, exist_ok=True)
     visuals.mkdir(parents=True, exist_ok=True)
     variants = _variant_plan(task, num_episodes, variant_ids)
-    archive = _open_archive(h5_path, headless)
+    if collection_split is not None:
+        from .collection_v2 import PROTOCOL
+        if ((out_dir / "collection_summary.json").exists() or h5_path.exists()
+                or any(driver_dir.iterdir()) or any(visuals.iterdir())):
+            raise FileExistsError(f"v2 requires a fresh output directory: {out_dir}")
+        contract.update(collection_protocol=PROTOCOL, collection_split=collection_split,
+                        observation_phase="post_action", collection_seed=int(base_seed),
+                        planned_counts={str(k): n for k, n in variants.items()})
+    archive = _open_archive(h5_path, headless, exclusive=collection_split is not None)
     try:
         saved, attempts, summaries = _collect_variants(
             task,
@@ -143,10 +172,10 @@ def _default_output(task: Any, headless: bool) -> Path:
     return OUT_ROOT / task.task_id / mode
 
 
-def _open_archive(h5_path: Path, headless: bool) -> Any | None:
+def _open_archive(h5_path: Path, headless: bool, *, exclusive: bool = False) -> Any | None:
     if headless:
         return None
-    return h5py.File(h5_path, "w")
+    return h5py.File(h5_path, "x" if exclusive else "w")
 
 
 def _collect_variants(
@@ -221,6 +250,7 @@ def _collect_one(
         variant_id,
         headless=headless,
         camera_profile=contract["camera_profile"],
+        collection_v2=bool(contract.get("collection_split")),
         tactile_type=tactile_type,
         tactile_res=tactile_res,
         record_tactile=record_tactile,
@@ -278,6 +308,7 @@ def _build_env(
     camera_width: int = 320,
     camera_height: int = 240,
     camera_profile: str = "auto",
+    collection_v2: bool = False,
 ) -> BenchmarkEnv:
     cfg = benchmark_cfg(
         task,
@@ -294,4 +325,6 @@ def _build_env(
         tactile_enabled=record_tactile,
         tactile_res=tactile_res,
     )
+    if collection_v2:
+        cfg.benchmark_collection_v2 = True
     return BenchmarkEnv(cfg)

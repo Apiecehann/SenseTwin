@@ -61,6 +61,7 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
         self.pair_monitors = self._make_pair_monitors()
         self.visual_tactile = self._make_visual_tactile()
         self.pad_monitors = self._make_pad_monitors()
+        self.jaw_monitors = self._make_jaw_monitors()
         self._last_pair_forces = {
             name: torch.zeros(self.num_envs, device=self.device)
             for name in self.pair_monitors
@@ -69,6 +70,11 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
             name: torch.zeros(self.num_envs, device=self.device)
             for name in self.pad_monitors
         }
+        self._last_jaw_forces_6d = torch.zeros(
+            (self.num_envs, 6),
+            device=self.device,
+            dtype=torch.float32,
+        )
         state_dim, action_dim = self._dimensions()
         self.action_manager = BenchmarkActionManager(action_dim)
         self.observation_manager = BenchmarkObservationManager(
@@ -136,3 +142,17 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
             str(self.device),
             num_envs=self.num_envs,
         )
+
+    def _make_jaw_monitors(self) -> dict[str, PairNormalForce]:
+        if self.pad_monitors:
+            return dict(self.pad_monitors)
+        try:
+            return build_per_pad_force_monitors(
+                self.sim.physics_manager,
+                self.task.robot_mode,
+                self.scene.benchmark_entity_cfgs,
+                str(self.device),
+                num_envs=self.num_envs,
+            )
+        except Exception:
+            return {}

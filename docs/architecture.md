@@ -91,6 +91,8 @@ The live-environment boundary is explicit: runtime adapters read environment, se
 
 ## Policy Execution
 
+See the [Twin26 experiment guide](learning/twin26.md) for the task registry, sensor pipeline, training protocol and independent test commands.
+
 Model inference and action-chunk execution are separate contracts. A policy predicts `M` steps, while `ActionPrefixExecutor` executes the configured prefix before the next prediction. The simulator and `real_world/` deployment share that executor and its default `ceil(M / 2)` execution steps; both values are invariants of the current public contract.
 
 Pi0.5 is a served model rather than a local checkpoint. The policy tier maps each environment's state and two camera frames into OpenPI's msgpack websocket contract, sends requests concurrently through a bounded client pool, and validates the returned chunk for the selected control mode. Absolute joint, relative joint, and delta joint modes reach the controller as absolute qpos8 targets. Delta EEF remains a 7D action in the executor and is converted by the environment to the task's 8D action channel on each emitted control step.

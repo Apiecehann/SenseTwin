@@ -69,19 +69,39 @@ def sample(rng, variant, seed):
     )
 
 
+def _jaw_parameters(model):
+    # A parallel-jaw pinch on this 4 mm shaft needs preload at closure.
+    # Newton exports either one PD row or distinct position and velocity
+    # rows per joint. Preserve Kp=32, Kd=1.4 without doubling damping.
+    groups = {}
+    for i in range(model.nu):
+        joint = int(model.actuator_trnid[i, 0])
+        if int(model.actuator_trntype[i]) != 0 or joint < 0:
+            continue
+        if model.joint(joint).name.endswith("_driver_joint"):
+            groups.setdefault(joint, []).append(i)
+    if len(groups) != 2:
+        raise RuntimeError(f"Expected two Robotiq driver joints, found {groups}")
+    rows = {}
+    for indices in groups.values():
+        pos = [i for i in indices if model.actuator_biasprm[i, 1] < 0]
+        vel = [i for i in indices if model.actuator_biasprm[i, 1] == 0 and model.actuator_biasprm[i, 2] < 0]
+        if len(pos) != 1 or len(vel) > 1 or len(pos) + len(vel) != len(indices):
+            raise RuntimeError(f"Unexpected Robotiq driver layout {indices}")
+        rows[pos[0]] = (32., -32., 0. if vel else -1.4)
+        if vel:
+            rows[vel[0]] = (1.4, 0., -1.4)
+    return rows
+
+
 def configure_jaws(ctx):
     solver = ctx.sim.physics_manager._solver
     model = solver.mj_model
-    # A parallel-jaw pinch on this 4 mm shaft needs preload at closure.
-    # Only change the two Robotiq driver position actuators for this scene.
-    motors = [i for i in range(model.nu)
-              if model.joint(int(model.actuator_trnid[i, 0])).name.endswith("_driver_joint")]
-    if len(motors) != 2:
-        raise RuntimeError(f"Expected two Robotiq driver actuators, found {motors}")
-    for attr, index, value in (("actuator_gainprm",0,32.), ("actuator_biasprm",1,-32.),
-                               ("actuator_biasprm",2,-1.4)):
-        getattr(model,attr)[motors,index] = value
-        wp.to_torch(getattr(solver.mjw_model,attr))[...,motors,index] = value
+    for motor, (gain, kp, kd) in _jaw_parameters(model).items():
+        for attr, index, value in (("actuator_gainprm", 0, gain),
+                                   ("actuator_biasprm", 1, kp), ("actuator_biasprm", 2, kd)):
+            getattr(model, attr)[motor, index] = value
+            wp.to_torch(getattr(solver.mjw_model, attr))[..., motor, index] = value
 
 
 class Contacts:

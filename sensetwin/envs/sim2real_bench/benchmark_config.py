@@ -26,6 +26,7 @@ class BenchmarkEnvCfg(ManipulationTaskCfg):
     """Normal manipulation config plus native Bench episode controls."""
 
     benchmark_variant_id: int = 0
+    benchmark_collection_v2: bool = False
     benchmark_tactile_enabled: bool | None = None
     benchmark_tactile_res: int | tuple[int, int] = 128
     benchmark_render: BenchmarkRenderCfg = field(
@@ -244,4 +245,16 @@ def task_from_cfg(cfg: Any) -> BenchTaskDef:
     from sensetwin.envs.sim2real_bench import all_tasks
 
     task_id = str(cfg.meta.task_id)
-    return all_tasks()[task_id]
+    task = all_tasks()[task_id]
+    if getattr(cfg, "benchmark_collection_v2", False):
+        from dataclasses import replace
+        pairs = {
+            "omni_01_power_drill_screw": [("driver_screw", ("BoschGoDriver",), ("M4x25Screw",))],
+            "omni_03_snap_lock_lunchbox": [
+                ("finger_front", ("LunchboxWingFront",), ("/Robot/",)),
+                ("finger_right", ("LunchboxWingRight",), ("/Robot/",)),
+            ],
+        }.get(task_id, [])
+        if pairs:
+            task = replace(task, contact_pairs=[*task.contact_pairs, *pairs])
+    return task

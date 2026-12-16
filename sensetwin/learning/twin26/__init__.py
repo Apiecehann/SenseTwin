@@ -1,133 +1,116 @@
-"""Unified Twin26 Multimodal Baseline, EventMemory+SoftAlign, Evaluation & 16-GPU Scheduler Suite."""
+"""Public Twin26 API. Load training and simulator dependencies only on request."""
 
 from __future__ import annotations
 
-from sensetwin.learning.twin26.adapter import (
-    PolicyDescriptor,
-    TWIN26_POLICIES,
-    UnifiedTwin26PolicyAdapter,
-    build_twin26_torch_model,
-)
-from sensetwin.learning.twin26.contracts import (
-    ActionContract,
-    ActionDecodeError,
-    ActionLayout,
-    CANONICAL_CHUNK_SIZE,
-    CANONICAL_CONTROL_HZ,
-    CANONICAL_EXECUTE_STEPS,
-    DatasetContractError,
-    EmbodimentCodec,
-    FRANKA_CODEC,
-    FrankaFR3Codec,
-    ImageContract,
-    MIN_RESOLUTION_PX,
-    PIPER_BIMANUAL_CODEC,
-    PiperBimanualCodec,
-    ResolutionContractError,
-    StrictFASTDecoder,
-    TimingContractError,
-    codec_for_robot_mode,
-)
-from sensetwin.learning.twin26.dataset_protocol import (
-    DatasetVersionManifest,
-    Twin26WindowDataset,
-    build_decoupled_splits,
-    reconstruct_causal_2s_ast200,
-    reconstruct_causal_mel_columns,
-    verify_twin26_dataset,
-)
-from sensetwin.learning.twin26.evaluator import (
-    HandoffFingerprint,
-    LiveBenchmarkEnvAdapter,
-    SyntheticBenchEnv,
-    TaskPhysicsMonitor,
-    Twin26ClosedLoopEvaluator,
-    extract_episode_causal_stratum,
-    validate_donor_strata_coverage,
-)
-from sensetwin.learning.twin26.event_memory import (
-    CAUSAL_INTERVENTIONS,
-    DecoupledSoftAlignHeads,
-    EVENT_MODES,
-    EventMemoryAggregator,
-    EventMemoryFMConfig,
-    EventMemoryFMPolicy,
-    StreamingEventBank,
-    apply_batch_intervention,
-    intervene_raw_sensor_window,
-)
-from sensetwin.learning.twin26.external_bridges import (
-    EXTERNAL_FOUNDATION_SPECS,
-    ExternalFoundationBridge,
-    ExternalFoundationSpec,
-    FoundationWorkerClient,
-    audit_external_foundation,
-    concat_fastwam_full224_views,
-    serve_foundation_worker_once_or_loop,
-)
-from sensetwin.learning.twin26.scheduler import acquire_exclusive_lockfile
-from sensetwin.learning.twin26.trainer import (
-    Twin26TrainConfig,
-    collate_twin26_batch,
-    load_twin26_checkpoint,
-    save_twin26_checkpoint,
-    train_twin26_policy,
-)
+from importlib import import_module
 
-__all__ = [
-    "ActionContract",
-    "ActionDecodeError",
-    "ActionLayout",
-    "CAUSAL_INTERVENTIONS",
-    "CANONICAL_CHUNK_SIZE",
-    "CANONICAL_CONTROL_HZ",
-    "CANONICAL_EXECUTE_STEPS",
-    "DatasetContractError",
-    "DatasetVersionManifest",
-    "DecoupledSoftAlignHeads",
-    "EVENT_MODES",
-    "EXTERNAL_FOUNDATION_SPECS",
-    "EmbodimentCodec",
-    "EventMemoryAggregator",
-    "EventMemoryFMConfig",
-    "EventMemoryFMPolicy",
-    "ExternalFoundationBridge",
-    "ExternalFoundationSpec",
-    "FRANKA_CODEC",
-    "FoundationWorkerClient",
-    "FrankaFR3Codec",
-    "HandoffFingerprint",
-    "ImageContract",
-    "LiveBenchmarkEnvAdapter",
-    "MIN_RESOLUTION_PX",
-    "PIPER_BIMANUAL_CODEC",
-    "PiperBimanualCodec",
-    "PolicyDescriptor",
-    "ResolutionContractError",
-    "StreamingEventBank",
-    "StrictFASTDecoder",
-    "SyntheticBenchEnv",
-    "TWIN26_POLICIES",
-    "TaskPhysicsMonitor",
-    "TimingContractError",
-    "Twin26ClosedLoopEvaluator",
-    "Twin26TrainConfig",
-    "Twin26WindowDataset",
-    "UnifiedTwin26PolicyAdapter",
-    "acquire_exclusive_lockfile",
-    "apply_batch_intervention",
-    "audit_external_foundation",
-    "build_decoupled_splits",
-    "build_twin26_torch_model",
-    "codec_for_robot_mode",
-    "collate_twin26_batch",
-    "concat_fastwam_full224_views",
-    "intervene_raw_sensor_window",
-    "load_twin26_checkpoint",
-    "reconstruct_causal_2s_ast200",
-    "reconstruct_causal_mel_columns",
-    "save_twin26_checkpoint",
-    "serve_foundation_worker_once_or_loop",
-    "train_twin26_policy",
-    "verify_twin26_dataset",
-]
+_EXPORTS = {
+    "adapter": (
+        "UnifiedTwin26PolicyAdapter",
+        "build_twin26_torch_model",
+    ),
+    "contracts": (
+        "ActionContract",
+        "ActionDecodeError",
+        "ActionLayout",
+        "CANONICAL_CHUNK_SIZE",
+        "CANONICAL_CONTROL_HZ",
+        "CANONICAL_EXECUTE_STEPS",
+        "DatasetContractError",
+        "EmbodimentCodec",
+        "FRANKA_CODEC",
+        "FrankaFR3Codec",
+        "ImageContract",
+        "MIN_RESOLUTION_PX",
+        "PIPER_BIMANUAL_CODEC",
+        "PiperBimanualCodec",
+        "ResolutionContractError",
+        "StrictFASTDecoder",
+        "TimingContractError",
+        "codec_for_robot_mode",
+    ),
+    "dataset_protocol": (
+        "DatasetVersionManifest",
+        "Twin26WindowDataset",
+        "build_decoupled_splits",
+        "reconstruct_causal_2s_ast200",
+        "reconstruct_causal_mel_columns",
+        "verify_twin26_dataset",
+    ),
+    "evaluator": (
+        "HandoffFingerprint",
+        "LiveBenchmarkEnvAdapter",
+        "SyntheticBenchEnv",
+        "TaskPhysicsMonitor",
+        "Twin26ClosedLoopEvaluator",
+        "extract_episode_causal_stratum",
+        "validate_donor_strata_coverage",
+    ),
+    "event_memory": (
+        "CAUSAL_INTERVENTIONS",
+        "DecoupledSoftAlignHeads",
+        "EVENT_MODES",
+        "EventMemoryAggregator",
+        "EventMemoryFMConfig",
+        "EventMemoryFMPolicy",
+        "StreamingEventBank",
+        "apply_batch_intervention",
+        "intervene_raw_sensor_window",
+    ),
+    "external_bridges": (
+        "ExternalFoundationBridge",
+        "FoundationWorkerClient",
+        "concat_fastwam_full224_views",
+        "serve_foundation_worker_once_or_loop",
+    ),
+    "foundations.registry": (
+        "EXTERNAL_FOUNDATION_SPECS",
+        "ExternalFoundationSpec",
+        "audit_external_foundation",
+    ),
+    "pretrained_encoders": (
+        "PretrainedPointCloud3DEncoder",
+        "PretrainedSpatial2DEncoder",
+        "PretrainedSpectrogram2DEncoder",
+        "SpatialSoftmax2D",
+        "collect_pretrained_encoder_manifest",
+    ),
+    "registry": (
+        "PolicyDescriptor",
+        "TWIN26_POLICIES",
+    ),
+    "scheduler": (
+        "acquire_exclusive_lockfile",
+    ),
+    "training_config": ("Twin26TrainConfig",),
+    "trainer": (
+        "collate_twin26_batch",
+        "load_twin26_checkpoint",
+        "save_twin26_checkpoint",
+        "train_twin26_policy",
+    ),
+}
+
+_MODULES = {key: module for module, names in _EXPORTS.items() for key in names}
+# Keep the historical star-import surface while accepting extra direct imports.
+__all__ = sorted(set(_MODULES) - {
+    "PretrainedPointCloud3DEncoder",
+    "PretrainedSpatial2DEncoder",
+    "PretrainedSpectrogram2DEncoder",
+    "SpatialSoftmax2D",
+    "collect_pretrained_encoder_manifest",
+    "extract_episode_causal_stratum",
+    "validate_donor_strata_coverage",
+})
+
+
+def __getattr__(name: str):
+    if name not in _MODULES:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(import_module("." + _MODULES[name], __name__), name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(_MODULES))

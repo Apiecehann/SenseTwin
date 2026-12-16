@@ -51,6 +51,8 @@ class _LifecycleMixin:
         self.scene.write_data_to_sim()
         for values in (*self._last_pair_forces.values(), *self._last_pad_forces.values()):
             values.zero_()
+        if hasattr(self, "_last_jaw_forces_6d"):
+            self._last_jaw_forces_6d.zero_()
         self._advance_physics(int(self.cfg.decimation), render=render, sample_contacts=True)
         self._sync_context_forces()
         for state in self._episodes:
@@ -84,6 +86,17 @@ class _LifecycleMixin:
             totals = torch.maximum(totals, values)
         return totals
 
+    def jaw_forces_6d(self) -> np.ndarray:
+        """Returns peak-norm 6D world jaw contact forces `(E, 6)` `[left_xyz, right_xyz]` [N]."""
+        if hasattr(self, "_last_jaw_forces_6d"):
+            return (
+                self._last_jaw_forces_6d.detach()
+                .cpu()
+                .numpy()
+                .astype(np.float32)
+            )
+        return np.zeros((self.num_envs, 6), dtype=np.float32)
+
     def _advance_physics(self, steps: int, *, render: bool, sample_contacts: bool = False) -> None:
         count = max(0, int(steps))
         for sub in range(count):
@@ -111,6 +124,30 @@ class _LifecycleMixin:
             self.pad_monitors,
             self._last_pad_forces,
         )
+        self._read_jaw_vector_peaks()
+
+    def _read_jaw_vector_peaks(self) -> None:
+        monitors = getattr(self, "jaw_monitors", None)
+        if not monitors or not hasattr(self, "_last_jaw_forces_6d"):
+            return
+        cur = torch.zeros((self.num_envs, 6), device=self.device, dtype=torch.float32)
+        for name, monitor in monitors.items():
+            low = str(name).lower()
+            slot = slice(3, 6) if low.endswith("right") else slice(0, 3)
+            if hasattr(monitor, "read_vector"):
+                vec = torch.nan_to_num(monitor.read_vector()).to(dtype=torch.float32)
+            else:
+                mag = torch.nan_to_num(monitor.read()).clamp_min(0.0).to(dtype=torch.float32)
+                vec = torch.stack((torch.zeros_like(mag), torch.zeros_like(mag), mag), dim=-1)
+            cur[:, slot] = cur[:, slot] + vec
+        for slot in (slice(0, 3), slice(3, 6)):
+            prev_n = torch.linalg.norm(self._last_jaw_forces_6d[:, slot], dim=-1, keepdim=True)
+            cur_n = torch.linalg.norm(cur[:, slot], dim=-1, keepdim=True)
+            self._last_jaw_forces_6d[:, slot] = torch.where(
+                cur_n >= prev_n,
+                cur[:, slot],
+                self._last_jaw_forces_6d[:, slot],
+            )
 
     def _read_monitor_peaks(
         self,

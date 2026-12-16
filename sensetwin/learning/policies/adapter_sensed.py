@@ -12,6 +12,7 @@ from sensetwin.learning.policies.encoders import CAMERA_GROUP
 
 _LIVE_GROUPS = (
     "tactile",
+    "tactile_diff",
     "tactile_depth",
     "audio",
     "depth",
@@ -22,6 +23,7 @@ _LIVE_GROUPS = (
 )
 _LIVE_DECODERS = {
     "tactile": "_decode_live_image",
+    "tactile_diff": "_decode_live_tactile_diff",
     "tactile_depth": "_decode_live_image",
     "audio": "_decode_live_image",
     "depth": "_decode_live_image",
@@ -203,16 +205,62 @@ class _SensedMixin(_Live3DMixin):
         name: str,
         live_cache: dict[str, dict],
     ) -> torch.Tensor:
+        entries = self.model.sensors.inputs(name) if name != CAMERA_GROUP else ()
         selected = self._input_sources(name)
         values = []
-        for source in selected:
+        baselines: dict[str, np.ndarray] = getattr(self, "_tactile_diff_baseline", {})
+        for idx, source in enumerate(selected):
             key = f"{name}:{source}"
             if key not in live_cache:
                 raise ValueError(
                     f"required live sensed source {key!r} is absent; "
                     f"available: {sorted(live_cache)}"
                 )
-            values.append(live_cache[key]["values"])
+            arr = np.asarray(live_cache[key]["values"])
+            use_diff = (
+                name == "tactile"
+                and idx < len(entries)
+                and str(entries[idx].option_map().get("mode", "")).lower() == "diff"
+            )
+            if use_diff:
+                base = baselines.get(key)
+                if base is None or base.shape != arr.shape:
+                    base = arr.astype(np.float32)
+                    baselines[key] = base
+                arr = np.clip(np.rint((arr.astype(np.float32) - base) * 2.0 + 128.0), 0.0, 255.0).astype(np.uint8)
+            values.append(arr)
+        stacked = np.stack(values, axis=1)
+        return torch.from_numpy(
+            np.ascontiguousarray(stacked)
+        ).to(self._target_device(env))
+
+    def _decode_live_tactile_diff(
+        self,
+        env: Any,
+        name: str,
+        live_cache: dict[str, dict],
+    ) -> torch.Tensor:
+        selected = self._input_sources(name)
+        baselines: dict[str, np.ndarray] = getattr(self, "_tactile_diff_baseline", {})
+        values = []
+        for source in selected:
+            diff_key = f"tactile_diff:{source}"
+            raw_key = f"tactile:{source}"
+            if diff_key in live_cache:
+                values.append(np.asarray(live_cache[diff_key]["values"]))
+                continue
+            if raw_key not in live_cache:
+                raise ValueError(
+                    f"required live sensed source {diff_key!r} (or {raw_key!r}) is absent; "
+                    f"available: {sorted(live_cache)}"
+                )
+            raw_arr = np.asarray(live_cache[raw_key]["values"])
+            base = baselines.get(raw_key)
+            if base is None or base.shape != raw_arr.shape:
+                base = raw_arr.astype(np.float32)
+                baselines[raw_key] = base
+            diff_arr = np.clip(np.rint((raw_arr.astype(np.float32) - base) * 2.0 + 128.0), 0.0, 255.0).astype(np.uint8)
+            values.append(diff_arr)
         stacked = np.stack(values, axis=1)
         return torch.from_numpy(
             np.ascontiguousarray(stacked)
