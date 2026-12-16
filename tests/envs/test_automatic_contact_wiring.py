@@ -130,7 +130,7 @@ def test_recorder_precedes_super_and_env_methods_delegate(monkeypatch):
     assert events == ["recorder", "super"]
     assert env._automatic_contact_recorder.resets == 1
     env.sim = SimpleNamespace(
-        physics_manager=SimpleNamespace(get_state_1=_body_state))
+        physics_manager=SimpleNamespace(get_state_0=_body_state))
     env.capture_automatic_contacts()
     _, time_s, duration = env._automatic_contact_recorder.reads[0]
     assert (time_s, duration) == (0.04, 0.04)

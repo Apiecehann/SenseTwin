@@ -25,7 +25,7 @@ def member_states(manager, cfg, batch, transforms):
 
 
 def _control_state(manager):
-    getter = getattr(manager, "get_state_1", None)
+    getter = getattr(manager, "get_state_0", None)
     if getter is None:
         return None
     return _ready_state(getter())

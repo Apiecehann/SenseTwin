@@ -87,7 +87,7 @@ The collector requests Newton's extended contact-force attribute and exports act
 
 Automatic contacts read immutable snapshots drained once per completed **control step** from a device-resident latest-snapshot recorder. The recorder refreshes its latest solved view at solved-substep boundaries using the **pre-step body poses** that own that solved force and contact geometry; it is not a solver-substep history ring. The drain happens outside CUDA Graph. This preserves the control-step observation clock while retaining the distribution of Newton contact wrenches needed for eccentric loads.
 
-Contact points are the raw body-local points, without friction-anchor offsets, and torque is referred to the contact midpoint. Captured forces are instantaneous solved wrenches, not impulses integrated over a control step. Event-time member poses are sampled separately from the control-step **end** state; transforming solved contacts with end poses would misplace the force that produced them.
+Contact points are the raw body-local points, without friction-anchor offsets, and torque is referred to the contact midpoint. Captured forces are instantaneous solved wrenches, not impulses integrated over a control step. Event-time member poses and body-state motion are sampled separately from the same control-step **end** state (`get_state_0()`), including MuJoCo Warp's single-state manager, where `get_state_1()` is a stale buffer. Motion start evidence is the previous control-end body-state sample and end evidence is the current one; the first capture uses its current sample for both endpoints, and absent or invalid current state fails capture. Transforming solved contacts with end poses would misplace the force that produced them.
 
 ```mermaid
 flowchart LR

@@ -131,7 +131,7 @@ def test_manager_step_captures_without_audio_and_deduplicates(monkeypatch):
     env = _ConcreteManagerTaskEnv(_cfg(True))
     events.clear()
     env.sim = SimpleNamespace(
-        physics_manager=SimpleNamespace(get_state_1=_body_state),
+        physics_manager=SimpleNamespace(get_state_0=_body_state),
         get_physics_step_count=lambda: 2)
     capture = env._automatic_contact_runtime.capture
 
@@ -169,7 +169,7 @@ def _bench(runtime):
     bench.cfg = SimpleNamespace(sim=SimpleNamespace(dt=0.02), decimation=2)
     bench.sim = SimpleNamespace(
         get_physics_step_count=lambda: 5,
-        physics_manager=SimpleNamespace(get_state_1=_body_state))
+        physics_manager=SimpleNamespace(get_state_0=_body_state))
     bench.scene = SimpleNamespace(write_data_to_sim=lambda: None)
     bench._advance_physics = lambda steps, render: None
     bench._read_contact_peaks = lambda: None

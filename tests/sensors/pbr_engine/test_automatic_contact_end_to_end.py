@@ -140,7 +140,7 @@ def _artifact(tmp_path, cfg, batches):
     count = len(batches[0].body_labels)
     poses = np.zeros((count, 7))
     poses[:, 3] = 1.0
-    manager = SimpleNamespace(get_state_1=lambda: SimpleNamespace(
+    manager = SimpleNamespace(get_state_0=lambda: SimpleNamespace(
         body_q=poses, body_qd=np.zeros((count, 6))))
     runtime = AutomaticContactRuntime(
         cfg, _Recorder(batches), spool_factory=lambda: spool,

@@ -172,7 +172,7 @@ def test_runtime_spool_save_recovers_sequence(tmp_path):
         record_factory=lambda name, fields, *, seq: Record(
             "event", name, seq=seq, fields=tuple(fields.items())))
     count = len(settings.body_members)
-    manager = SimpleNamespace(get_state_1=lambda: SimpleNamespace(
+    manager = SimpleNamespace(get_state_0=lambda: SimpleNamespace(
         body_q=np.zeros((count, 7)), body_qd=np.zeros((count, 6))))
     runtime.capture(manager, 0.01, 0.01)
     runtime.capture(manager, 0.02, 0.01)

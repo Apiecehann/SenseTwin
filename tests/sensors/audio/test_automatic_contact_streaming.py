@@ -69,7 +69,7 @@ def _cfg():
 def _manager():
     import numpy as np
 
-    return SimpleNamespace(get_state_1=lambda: SimpleNamespace(
+    return SimpleNamespace(get_state_0=lambda: SimpleNamespace(
         body_q=np.zeros((1, 7)), body_qd=np.zeros((1, 6))))
 
 
@@ -173,7 +173,7 @@ def test_attached_spool_uses_injected_record_factory(tmp_path):
     count = len(settings.body_members)
     poses = np.zeros((count, 7))
     poses[:, 3] = 1.0
-    manager = SimpleNamespace(get_state_1=lambda: SimpleNamespace(
+    manager = SimpleNamespace(get_state_0=lambda: SimpleNamespace(
         body_q=poses, body_qd=np.zeros((count, 6))))
     runtime.capture(manager, 0.01, 0.01)
     path = tmp_path / "attached.npz"
@@ -228,7 +228,7 @@ def test_runtime_uses_true_body_state_endpoint_velocities():
                          event_body_poses=(pose,))
 
     class Manager:
-        def get_state_1(self):
+        def get_state_0(self):
             return SimpleNamespace(
                 body_q=np.zeros((1, 7)), body_qd=np.array(
                     [[1, 0, 0, 0, 0, 1]], dtype=float))
