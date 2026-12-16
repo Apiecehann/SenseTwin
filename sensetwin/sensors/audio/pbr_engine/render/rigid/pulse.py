@@ -27,7 +27,11 @@ class RigidPulseMixin:
         b_hc = max(0.0, float(contact.law.diss_hc)
                    * float(contact.velocity_m_s))
         factor = max(8.0, 2.5 + 1.2 * b_hc ** 0.65)
-        return math.ceil(SR * float(contact.law.tau_c_s) * factor) + 128
+        stride = math.ceil(SR * float(contact.law.tau_c_s) * factor) + 128
+        measured = getattr(contact, "measured_load", None)
+        if measured is not None:
+            stride = max(stride, math.ceil(SR * float(measured[1])) + 128)
+        return stride
 
     def _principled_native(self, plan: CompiledImpactPlan, n, seating):
         from ...physics.loaded.receiver import held_receiver
@@ -58,6 +62,7 @@ class RigidPulseMixin:
 
         run(self, [prepare_job(rows, pulses, derivatives, stride, n)],
             "Principled pulse solver failed")
+        _replace_measured_pulses(plan, pulses, derivatives)
         return rows, pulses, derivatives
 
     def _render_principled_bank_from_pulses(
@@ -107,6 +112,25 @@ def _contact_rows(plan):
         (c.time_s, c.velocity_m_s, c.mass_eff_kg, c.law.k_hertz,
          c.law.diss_hc, c.law.tau_c_s) for c in plan.contacts
     ], dtype=np.float64).reshape(-1, 6)
+
+
+def _replace_measured_pulses(plan, pulses, derivatives):
+    """Use measured force evidence instead of a refitted Hertz amplitude."""
+    from ...physics.loaded.kernels import _reconstruct_residual_pulse
+
+    for index, contact in enumerate(plan.contacts):
+        if contact.measured_load is None:
+            continue
+        impulse, duration, peak = contact.measured_load
+        measured = _reconstruct_residual_pulse(
+            impulse, duration, peak, SR)
+        if len(measured) > pulses.shape[1]:
+            raise ValueError("measured impact pulse exceeds prepared stride")
+        pulses[index].fill(0.0)
+        derivatives[index].fill(0.0)
+        pulses[index, :len(measured)] = measured
+        derivatives[index, :len(measured) + 1] = SR * np.diff(
+            measured, prepend=0.0, append=0.0)
 
 
 def _native_modes(bank):

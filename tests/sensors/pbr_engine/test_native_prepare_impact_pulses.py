@@ -1,11 +1,17 @@
 """Focused parity and validation tests for pulse-only impact preparation."""
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
 from job_adapter import run_job
+from sensetwin.sensors.audio.pbr_engine.render.rigid.mixin import (
+    _residual_drive,
+)
 from sensetwin.sensors.audio.pbr_engine.render.native_batch import PbrJobKind
+from test_friction_render import _renderer
 from test_native_parity import SR, native_lib
 
 
@@ -59,6 +65,55 @@ def test_pulse_only_matches_empty_bank_impacts_exactly(native_lib, count):
     assert code == expected[0] == 0
     np.testing.assert_array_equal(pulses, expected[1])
     np.testing.assert_array_equal(derivatives, expected[2])
+
+
+def _measured_contact(duration=0.0018333333333333333):
+    return SimpleNamespace(
+        time_s=0.0, velocity_m_s=0.3673215769178579,
+        mass_eff_kg=0.05554124664824583,
+        law=SimpleNamespace(k_hertz=230107157.1514236,
+                            diss_hc=0.0973550094226247,
+                            tau_c_s=0.0005596574662527818),
+        measured_load=(0.020401498302817345, duration,
+                       13.88516616821289))
+
+
+def test_measured_pulse_preserves_force_evidence(native_lib):
+    contact = _measured_contact()
+    plan = SimpleNamespace(contacts=(contact,))
+    pulses = np.zeros((1, 512))
+    derivatives = np.zeros_like(pulses)
+    renderer = _renderer(native_lib)
+    rows, prepared, slopes = renderer._prepare_principled_pulses(
+        plan, 4096, None)
+    pulse = prepared[0]
+    native = _invoke_empty_impacts(native_lib, rows)[1][0]
+    impulse, duration, peak = contact.measured_load
+    assert native.max() > 5.0 * peak
+    assert native.sum() / SR > 1.5 * impulse
+    assert rows.shape == (1, 6)
+    assert pulse.sum() / SR == pytest.approx(impulse, rel=1.0e-14)
+    assert pulse.max() == pytest.approx(peak, rel=1.0e-12)
+    assert impulse ** 2 / (2.0 * contact.mass_eff_kg) == pytest.approx(
+        0.0037469552640389345, rel=1.0e-14)
+    active = np.flatnonzero(pulse)
+    assert active[0] == 0
+    assert len(active) == int(np.ceil(duration * SR))
+    assert np.all(np.isfinite(slopes))
+    bank = SimpleNamespace(frequency_hz=np.ones(1))
+    residual, _remaining = _residual_drive(bank, contact, pulse)
+    assert residual is None
+
+
+def test_measured_pulse_stride_covers_longer_evidence(native_lib):
+    contact = _measured_contact(0.01)
+    renderer = _renderer(native_lib)
+    assert renderer._contact_pulse_stride(contact) >= 0.01 * SR + 128
+    plan = SimpleNamespace(contacts=(contact,))
+    _rows, pulses, _derivatives = renderer._prepare_principled_pulses(
+        plan, 4096, None)
+    active = np.flatnonzero(pulses[0])
+    assert len(active) == int(np.ceil(0.01 * SR))
 
 
 def test_zero_events_allow_null_inputs_and_outputs(native_lib):
