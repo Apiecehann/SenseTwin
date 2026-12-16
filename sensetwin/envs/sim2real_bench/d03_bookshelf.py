@@ -72,7 +72,7 @@ def task():
         factory,
         check,
         TaskAudioMeta(
-            "wood_solid_1", "scrape", "Rigid hardcover slides into a fitted row.", mass_kg=0.165
+            "wood_hard_1", "scrape", "Rigid hardcover slides into a fitted row.", mass_kg=0.165
         ),
         num_variants=len(VARIANTS),
         build_entities_variant=entities,

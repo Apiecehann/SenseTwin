@@ -145,10 +145,11 @@ def test_render_stall_is_a_recoverable_error(monkeypatch):
         renderer.render_batch([object()])
 
 
-def test_camera_dlaa_extends_only_the_registered_product():
+@pytest.mark.parametrize("spp", [0, 8])
+def test_camera_quality_extends_only_the_registered_product(spp):
     from isaaclab_ov.renderers import ovrtx_renderer as upstream
     from pxr import Sdf, Usd
-    from sensetwin.sim.backends.ovrtx_antialiasing import install_camera_dlaa
+    from sensetwin.sim.backends.ovrtx_antialiasing import install_camera_dlaa, install_camera_path_tracing
 
     class ReferenceCaptured(Exception):
         pass
@@ -171,7 +172,10 @@ def test_camera_dlaa_extends_only_the_registered_product():
         _render_product_paths=[], _warp_device=SimpleNamespace(ordinal=0),
     )
     source_builder = upstream.build_render_product_as_string
-    install_camera_dlaa(renderer)
+    if spp:
+        install_camera_path_tracing(renderer, spp)
+    else:
+        install_camera_dlaa(renderer)
     spec = SimpleNamespace(
         cfg=SimpleNamespace(data_types=["rgb"], width=48, height=32, isp_cfg=None),
         num_instances=1, camera_prim_paths=["/World/envs/env_0/Camera"],
@@ -190,9 +194,16 @@ def test_camera_dlaa_extends_only_the_registered_product():
         product = stage.GetPrimAtPath(data.render_product_path)
         assert tuple(product.GetAttribute("resolution").Get()) == (48, 32)
         assert product.GetRelationship("camera").GetTargets() == [Sdf.Path(spec.camera_prim_paths[0])]
-        if index == 0:
+        if index == 0 and spp:
+            assert product.GetAttribute("omni:rtx:rendermode").Get() == "PathTracing"
+            assert product.GetAttribute("omni:rtx:pt:samplesPerPixel").Get() == spp
+            assert product.GetAttribute("omni:rtx:pt:samplesPerIteration").Get() == spp
+            assert product.GetAttribute("omni:rtx:pt:denoising:enabled").Get() is True
+            assert product.GetAttribute("omni:rtx:pt:temporalAccumulation").Get() is False
+        elif index == 0:
             assert product.GetAttribute("omni:rtx:post:dlss:execMode").Get() == "rtxaa"
             assert product.GetAttribute("omni:rtx:post:aa:op").Get() == "rtxaa"
             assert product.GetAttribute("omni:rtx:post:dlss:manualScaling").Get() == 1.0
         else:
             assert not product.HasAttribute("omni:rtx:post:dlss:execMode")
+            assert not product.HasAttribute("omni:rtx:pt:samplesPerPixel")

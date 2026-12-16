@@ -225,7 +225,7 @@ def task_3d_01_stack_blocks_three() -> BenchTaskDef:
         controller_factory=factory,
         check_success=check,
         audio_meta=TaskAudioMeta(
-            material="wood_solid_1",
+            material="wood_hard_1",
             mechanism="impact",
             prompt="A robotic arm gently stacks three solid matte beech wood cubes into a three-tier tower on a laboratory bench.",
             mass_kg=0.048,

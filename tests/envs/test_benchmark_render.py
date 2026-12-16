@@ -156,6 +156,26 @@ def test_render_metadata_records_both_channels() -> None:
     assert block["tactile"]["resolution"] == [128, 128]
 
 
+def test_dataset_lighting_and_sampling(monkeypatch):
+    from pxr import Usd, UsdLux
+    from sensetwin.envs.sim2real_bench.benchmark_scene import _adjust_lights
+
+    monkeypatch.setenv("SENSETWIN_OVRTX_CAMERA_SPP", "8")
+    monkeypatch.setenv("SENSETWIN_STUDIO_EXPOSURE_EV", "2.5")
+    monkeypatch.delenv("SENSETWIN_OVRTX_RTXAA", raising=False)
+    stage = Usd.Stage.CreateInMemory()
+    key = UsdLux.RectLight.Define(stage, "/Key")
+    key.CreateExposureAttr(1.0)
+    fill = UsdLux.DomeLight.Define(stage, "/Dome")
+    cfg = benchmark_cfg(all_tasks()["tac_06_credit_card_pos"], width=320, height=240)
+    meta = render_metadata(cfg)["dataset"]
+    assert meta["spp"] == meta["samples_per_iteration"] == 8
+    assert meta["render_mode"] == "PathTracing" and meta["denoise"]
+    _adjust_lights(stage, meta["studio_exposure_ev"])
+    assert key.GetExposureAttr().Get() == 3.5
+    assert fill.GetExposureAttr().Get() == 2.5
+
+
 def test_hdf5_metadata_adds_render_without_changing_existing_keys() -> None:
     task = all_tasks()["tac_06_credit_card_pos"]
     render = {"dataset": {"width": 320, "height": 240}}

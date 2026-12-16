@@ -12,6 +12,8 @@ observation: the dataset grid is what enters HDF5 and the policy surface.
 
 from __future__ import annotations
 
+import math
+import os
 from typing import Any
 
 from sensetwin.sim.backends import configclass
@@ -111,6 +113,14 @@ def _positive(name: str, value: Any, *, even: bool = False) -> None:
         )
 
 
+def studio_exposure_ev() -> float:
+    """Fixed gain for the studio lights in stops, before per-episode jitter."""
+    ev = float(os.environ.get("SENSETWIN_STUDIO_EXPOSURE_EV", "0"))
+    if not math.isfinite(ev):
+        raise ValueError("SENSETWIN_STUDIO_EXPOSURE_EV must be finite")
+    return ev
+
+
 def render_metadata(
     cfg: Any,
     *,
@@ -139,6 +149,14 @@ def render_metadata(
         "height": int(getattr(render, "dataset_height", 0)),
         "cameras": _camera_metadata(sensors),
     }
+    if ev := studio_exposure_ev():
+        dataset["studio_exposure_ev"] = ev
+    if any(cam["renderer"] == "ovrtx" for cam in dataset["cameras"].values()):
+        from sensetwin.sim.backends.ovrtx_antialiasing import camera_path_tracing_spp
+
+        if spp := camera_path_tracing_spp():
+            dataset.update(render_mode="PathTracing", spp=spp, samples_per_iteration=spp,
+                           denoise=True, temporal_accumulation=False)
     presentation = {
         "width": int(getattr(render, "presentation_width", 0)),
         "height": int(getattr(render, "presentation_height", 0)),

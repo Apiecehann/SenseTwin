@@ -73,7 +73,7 @@ def _download(url: str, destination: str, expected_size: int, *, attempts: int =
         written = os.path.getsize(destination) if os.path.exists(destination) else 0
         headers = {"User-Agent": _USER_AGENT}
         mode = "wb"
-        if written:
+        if written and (not expected_size or written < expected_size):
             headers["Range"] = f"bytes={written}-"
             mode = "ab"
         try:
@@ -97,6 +97,9 @@ def _download(url: str, destination: str, expected_size: int, *, attempts: int =
         if expected_size == 0 or written == expected_size:
             return
         last_error = f"got {written} bytes, manifest declares {expected_size}"
+        if written > expected_size:
+            # A changed upstream file cannot be fixed by requesting bytes beyond its end.
+            break
     raise AssetFetchError(f"could not download {url} in {attempts} attempts: {last_error}")
 
 
@@ -133,7 +136,13 @@ def fetch_file(
     part = destination.with_name(destination.name + ".part")
 
     if spec.provenance in (Provenance.NUCLEUS, Provenance.HTTPS):
-        _download(spec.url_for(file), str(part), file.size)
+        # An interruption between download and rename can leave a complete file.
+        recovered = (
+            not force and file.sha256 is not None and part.is_file()
+            and part.stat().st_size == file.size and sha256_of(part) == file.sha256
+        )
+        if not recovered:
+            _download(spec.url_for(file), str(part), file.size)
     else:
         source = spec.source_for(file)
         if not os.path.isfile(source):
@@ -145,6 +154,9 @@ def fetch_file(
         if file.size and actual != file.size:
             part.unlink(missing_ok=True)
             raise AssetFetchError(f"{source}: got {actual} bytes, manifest declares {file.size}")
+    if file.sha256 is not None and sha256_of(part) != file.sha256:
+        part.unlink(missing_ok=True)
+        raise AssetFetchError(f"{spec.name}/{file.relative_path} failed SHA-256 verification before installation")
     os.replace(part, destination)
 
     status = file_status(spec, file, root, check_digest=file.sha256 is not None)

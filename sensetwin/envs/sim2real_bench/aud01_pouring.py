@@ -284,8 +284,9 @@ def pouring():
                     )
                     f_l = c.pair_forces.get("left_handle", 0.0)
                     f_r = c.pair_forces.get("right_handle", 0.0)
-                    cur_g = float(getattr(c.servo, "_cmd_grip", 0.032) or 0.032)
-                    if min(f_l, f_r) > 0.025 or (max(f_l, f_r) > 0.025 and cur_g <= 0.0075) or (len(c.pinch_loads) >= 12 and cur_g <= 0.0045):
+                    # Commanded aperture leads the physical pads during closing.
+                    # Attach the handle only after both pads carry measured load.
+                    if min(f_l, f_r) > 0.025:
                         hand = c.servo.robot.data.body_link_pose_w.torch[:, c.servo.hand_id]
                         bank.set_enabled(
                             "handle_grasp",
@@ -416,7 +417,8 @@ def pouring():
                 max_steps=68,
             ),
             FrankaWaypoint(
-                "grasp_handle", lambda c: obj_pos(c, "kettle") + handle, flat, lambda c: c.locked_grip, dwell=15, max_steps=26
+                "grasp_handle", lambda c: obj_pos(c, "kettle") + handle, flat, lambda c: c.locked_grip,
+                finish_on=lambda c: c.handle_locked, dwell=38, max_steps=44,
             ),
             FrankaWaypoint(
                 "lift_pitcher", (p[0], p[1] + handle[1], 0.172), flat, lambda c: c.locked_grip, speed=0.007, dwell=4, max_steps=40

@@ -237,3 +237,17 @@ def _install_studio(task: Any, scene: Any) -> None:
         install_lab_studio(stage, origin, robot_mode=task.robot_mode)
     if task.post_scene_hook is not None:
         task.post_scene_hook(stage)
+    from .benchmark_render import studio_exposure_ev
+
+    if ev := studio_exposure_ev():
+        _adjust_lights(stage, ev)
+
+
+def _adjust_lights(stage: Any, ev: float) -> None:
+    """Apply a fixed exposure offset once, preserving the lighting ratios."""
+    from pxr import UsdLux
+
+    for prim in stage.Traverse():
+        if prim.HasAPI(UsdLux.LightAPI):
+            attr = UsdLux.LightAPI(prim).GetExposureAttr()
+            attr.Set(float(attr.Get() or 0.0) + ev)

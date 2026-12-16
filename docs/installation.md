@@ -60,6 +60,23 @@ For a two-view RTX check, select `ovrtx` and the `lab-real2sim` scenery, then re
 
 Composite `.usdc` robot and benchmark object assemblies under `assets/models/` are built automatically on first launch.
 
+### Check a rendered demonstration
+
+Run the following in the simulation environment with OVRTX, the matching NVIDIA OptiX denoiser weights, and the external assets above. Set `WORLDSONUS_ROOT` and `PHYSICAL_MAPPER_ROOT` to the directories containing `worldsonus/` and `clatter-bank/` plus `build/libphysical_mapper.so` respectively. For ALOHA collision checks the tested environment uses `coal==3.0.3`.
+
+```bash
+set -e
+out=$(mktemp -d ./capture-XXXXXX)
+SENSETWIN_OVRTX_CAMERA_SPP=8 SENSETWIN_STUDIO_EXPOSURE_EV=2.5 \
+  python scripts/bench.py collect 3d_01_stack_blocks_three --collection-v2 train \
+  --episodes 1 --variants 0 --seed 1000 --max-attempts 2 --out-dir "$out"
+python scripts/twin26.py verify-data --dataset "$out/3d_01_stack_blocks_three_episodes.h5" --require-track-modalities
+```
+
+Inspect `visuals/ep_0000_sim2real_qa.jpg` and the audio backend in `collection_summary.json`. The `--headless` option only checks physics and produces no demonstration. Keep independent test captures in a separate directory with `--collection-v2 test`. Only training archives go through `verify-data`.
+
+A positive `SENSETWIN_OVRTX_CAMERA_SPP` requests full path tracing and OptiX denoising in one iteration per camera frame. Leave RTXAA disabled for this mode. The default of zero keeps Isaac Lab's camera settings. `SENSETWIN_STUDIO_EXPOSURE_EV` offsets the studio lights in stops and defaults to zero. Keep both settings consistent between collection and evaluation. The example uses a pilot exposure for the single-arm studio. Check the images before scaling to other scenes.
+
 ## 4. Verify Setup
 
 ```bash

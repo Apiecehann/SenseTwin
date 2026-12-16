@@ -346,6 +346,6 @@ def task_tac_07_bimanual_damped_box() -> BenchTaskDef:
                         robot_mode="aloha_bimanual", title_en="Opening a slim half-height paperboard gift box",
                         title_zh="双臂触觉开盒", duration_s=40.6, video_width=640, video_height=640, default_episode_seed=0, build_entities=entities,
                         sample_episode=_sample, controller_factory=lambda c: _controller(c, bank),
-                        check_success=_check, audio_meta=TaskAudioMeta(material="cardboard", mass_kg=LID_MASS),
+                        check_success=_check, audio_meta=TaskAudioMeta(material="cardboard_2", mass_kg=LID_MASS),
                         contact_pairs=[("lid_support", ("GiftBoxLid",), ("/Table",)),
                                        ("base_support", ("GiftBoxTray",), ("/Table",))])

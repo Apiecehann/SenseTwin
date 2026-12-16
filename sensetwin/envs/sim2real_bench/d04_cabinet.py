@@ -82,7 +82,7 @@ def task():
         factory,
         check,
         TaskAudioMeta(
-            "wood_solid_1", "impact", "Aluminium pull turns a cabinet door on its hinge.", mass_kg=0.045
+            "wood_hard_1", "impact", "Aluminium pull turns a cabinet door on its hinge.", mass_kg=0.045
         ),
         sample_episode=sample,
         post_scene_hook=light_cabinet,
