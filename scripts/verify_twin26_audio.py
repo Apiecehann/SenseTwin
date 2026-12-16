@@ -45,6 +45,11 @@ def driver(ep, code, source, n):
     if source == "worldsonus_modal_force_input":
         forces = ep["native/normal_load_N"][:]
         return forces, 30, lambda x: contact_audio(x, MATERIALS[code])[0]
+    if code == "T02":
+        from sensetwin.envs.sim2real_bench.multimodal import pdu_data
+
+        if source == pdu_data.AUDIO:
+            return ep["native/pdu/loads"][:], pdu_data.RATE, pdu_data.synthesize
     if code == "O02" and source == AUDIO:
         return ep["native/dimm/trace"][:], 4000, lambda x: synthesize(energy_samples(x))
     if code == "O05" and source == "O05_nominal_causal_modal_full_4kHz_sample_hold":

@@ -143,6 +143,10 @@ def acoustic_driver(energy):
 
 
 def synthesize(energy):
+    return synthesize_packets(acoustic_driver(energy), MATERIALS["O02"])
+
+
+def synthesize_packets(pulses, material):
     root = Path(os.environ["WORLDSONUS_ROOT"]).resolve(strict=True)
     sys.path.insert(0, str(root))
     try:
@@ -153,10 +157,10 @@ def synthesize(energy):
         raise ValueError("Expected a 48 kHz WorldSonus build")
     machine = PhysicalSynthesizer(
         Path(os.environ["PHYSICAL_MAPPER_ROOT"]),
-        SynthesisConfig(material=MATERIALS["O02"], mechanism="impact"),
+        SynthesisConfig(material=material, mechanism="impact"),
     )
     try:
-        packets = acoustic_driver(energy).reshape(-1, 1600)
+        packets = pulses.reshape(-1, 1600)
         return np.concatenate([machine.push(x, np.zeros((1600, 4))) for x in packets]).astype("f")
     finally:
         machine.close()

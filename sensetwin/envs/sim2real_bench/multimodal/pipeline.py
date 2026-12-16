@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from .cabinet import GRIP_VARIANTS
+from .arm_pilots import PILOTS, TOOLS, protocol
 from ..current import (
     LOCK,
     NATIVE,
@@ -145,9 +146,11 @@ def bottle_aux(source):
 
 
 def episodes(raw, code, case):
-    if code == "O02" and (raw / "arm.npz").is_file():
-        if read(raw / "result.json").get("arm_pilot") != "fr3-dimm" or (raw / "demos").exists():
-            raise ValueError("Ambiguous DIMM source")
+    if code in PILOTS and (raw / "arm.npz").is_file():
+        if read(raw / "result.json").get("arm_pilot") != PILOTS[code] or any(
+            (raw / name).exists() for name in ("demos", "trajectory.npz", "fixture.npz")
+        ):
+            raise ValueError("Ambiguous arm source")
         yield f"case{case:03d}", raw, raw / "arm.npz"
     elif code in REPLAY_TRACES:
         if code == "T08":
@@ -266,9 +269,9 @@ def replay(root, raw, task, case, source):
         script = HERE / (KINEMATIC[code] + ".py")
         out = raw / (KINEMATIC[code] + ".npz")
         marker = out.with_suffix(".source.json")
-    dimm_arm = code == "O02" and source.name == "arm.npz"
-    if dimm_arm:
-        script = HERE / "dimm_arm.py"
+    arm_trial = code in PILOTS and source.name == "arm.npz"
+    if arm_trial:
+        script = HERE / (TOOLS[code] + "_arm.py")
         out = raw / "arm_render.npz"
         marker = out.with_suffix(".source.json")
     elif code in FIXTURE_SCRIPTS:
@@ -301,7 +304,7 @@ def replay(root, raw, task, case, source):
         deps.append(source.with_name("metrics.json"))
     elif code == "T05":
         deps.append(source.with_name("pad.npz"))
-    elif dimm_arm:
+    elif arm_trial:
         deps.extend([HERE / "aligned.py", root / "team/tasks/arm-t01-t05/fr3.xml", raw / "metrics.json"])
     elif code in FIXTURE_SCRIPTS:
         deps.append(HERE / "aligned.py")
@@ -357,7 +360,7 @@ def replay(root, raw, task, case, source):
             env = environment(root, paths)
             env["MUJOCO_GL"] = "egl"
             inputs = [case] if code in ("T01", "O05", "O02", "O01") else [code, case]
-            if dimm_arm:
+            if arm_trial:
                 inputs = ["render", case]
         elif rose:
             inputs = [root / "geometry/kit/review3d/D05/rose355/fullarm/A.xml"]
@@ -386,10 +389,8 @@ def pack(task, record, root, base, raw, key, folder, source):
     else:
         extra = replay(root, raw, task, record["case"], source)
         inputs = [source, extra] if code in REPLAY_TRACES else [source, source.with_suffix(".json"), extra]
-        if code == "O02" and record.get("arm_pilot"):
-            from .dimm_data import check_evidence
-
-            check_evidence(raw, record)
+        if record.get("arm_pilot"):
+            protocol(code, record["arm_pilot"]).check_evidence(raw, record)
             inputs.extend([raw / "metrics.json", extra.with_suffix(".source.json")])
         if code == "O01":
             inputs.extend(
@@ -436,10 +437,8 @@ def pack(task, record, root, base, raw, key, folder, source):
     else:
         with tempfile.TemporaryDirectory(dir=h5.parent) as tmp:
             path = Path(tmp) / h5.name
-            if code == "O02" and record.get("arm_pilot"):
-                from .dimm_data import read_arm
-
-                data = read_arm(source, extra, evidence)
+            if record.get("arm_pilot"):
+                data = protocol(code, record["arm_pilot"]).read_arm(source, extra, evidence)
             elif code == "A01":
                 from .jet_data import read_jet
 
@@ -482,8 +481,10 @@ def pack(task, record, root, base, raw, key, folder, source):
 
 def collect(task, base, *, case=0, root=None, resume=False, inspect_only=False, arm_pilot=None):
     """Inspect-only never runs experts. O04 can only be inventoried as approved playback."""
-    if arm_pilot is not None and (arm_pilot != "fr3-dimm" or task.code != "O02"):
+    if arm_pilot is not None and PILOTS.get(task.code) != arm_pilot:
         raise ValueError("Unexpected arm pilot or task")
+    if arm_pilot == "fr3-pdu" and case != 0:
+        raise ValueError("Only the audited T02 development case 0 is supported")
     if case < 0 or (task.mode != "simulate" and not inspect_only):
         raise ValueError("Only current simulation pilots may be collected")
     root = bundle_root(root)

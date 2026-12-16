@@ -69,6 +69,8 @@ def tactile(code, i, out):
     if code == "T02":
         import batch14 as b
 
+        if (b.mj.__version__, b.np.__version__) != ("3.12.0", "1.26.4"):
+            raise ValueError("T02 contact-v14 requires MuJoCo 3.12.0 and NumPy 1.26.4 for repeatable contact")
         scene = select(b.scenes(), i)
         record, arrays = b.record(b.Trial(scene).execute14("normal"))
         np.savez_compressed(out / "trajectory.npz", **arrays)

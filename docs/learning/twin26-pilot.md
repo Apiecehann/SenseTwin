@@ -4,9 +4,9 @@
 
 ## 结果
 
-**含 D04 控制试验和 O02 FR3 试验，共 15 项整臂试采通过，18 条整臂轨迹、15,687 个时间窗。** D01 至 D08 均已在原任务要求的样例或配对范围内完成整臂回读。全部层级合计 24 项、28 条可加载轨迹、19,403 个时间窗。O02 的夹具与整臂各保留一条独立轨迹，任务数只计一次。O03 仅校准、O04 仅回放。D04 原版诊断、T01 本机对照和同一记录的重渲染均不重复计入。
+**含 D04 控制试验、O02 和 T02 FR3 试验，共 16 项整臂可回读，其中 T05 触觉与音频有严重缺口，19 条整臂轨迹、15,899 个时间窗。** D01 至 D08 均已在原任务要求的样例或配对范围内完成整臂回读。全部层级合计 24 项、29 条可加载轨迹、19,615 个时间窗。O02 和 T02 各保留原夹具与整臂两条独立轨迹，每项任务只计一次。O03 仅校准、O04 仅回放。D04 原版诊断、T01 本机对照和同一记录的重渲染均不重复计入。
 
-主目录有 13 项整臂任务、15 条轨迹、13,623 个 30 Hz 时间窗。另有 5 项局部夹具任务、2,065 个时间窗。A02、A04 和 A05 另有 1,402 个运动学时间窗。A02 为刚性夹持。A04 无垫面接触，A05 仅右手有光学触觉。O01 另有 213 个局部工具时间窗。A01 保留 36 个流量决策窗。以上共 23 项、25 份归档、17,339 个时间窗，其中 13 项符合整臂试采条件。另有 D04 和 O02 在独立试验中补齐。T02、T03、A03、O05 仍为局部夹具，A02、A04、A05 仍为运动学观测，O01、A01 仍限局部工具或流量过程。另保留 A03 首例失败记录。T01 在 tx8 上执行 Windows 求解器，另列 Windows 本机对照，结果只计一次。所有数据均禁止进入正式训练。
+主目录有 13 项整臂任务、15 条轨迹、13,623 个 30 Hz 时间窗。另有 5 项局部夹具任务、2,065 个时间窗。A02、A04 和 A05 另有 1,402 个运动学时间窗。A02 为刚性夹持。A04 无垫面接触，A05 仅右手有光学触觉。O01 另有 213 个局部工具时间窗。A01 保留 36 个流量决策窗。以上共 23 项、25 份归档、17,339 个时间窗，其中 13 项有整臂记录。另有 D04、O02 和 T02 在独立试验中补齐。T03、A03、O05 仍为局部夹具，A02、A04、A05 仍为运动学观测，O01、A01 仍限局部工具或流量过程。另保留 A03 首例失败记录。T01 在 tx8 上执行 Windows 求解器，另列 Windows 本机对照，结果只计一次。所有数据均禁止进入正式训练。
 
 |任务|锁定版本|原判据|归档与缺口|
 |---|---|---|---|
@@ -19,10 +19,10 @@
 |D07|PiPER · wrist v5|通过|整臂 1,858，右侧外壳参与支撑，右垫无接触|
 |D08|PiPER · xy5 v1|通过|整臂 405，工位和腕相机绕桌面中心旋转 180°|
 |T01|slip|tx8 兼容环境通过|整臂 569。保留 Linux 原生失败和 Windows 本机复现对照|
-|T02|contact-v14|通过|夹具 212，双垫 6 维平移，啮合旋转另存|
+|T02|contact-v14|通过|原夹具和 FR3 各 212。首次下探成功，未覆盖四点探测或重试|
 |T03|wipe-v6|通过|夹具 572，14 维位姿，跳过初始化窗口|
 |T04|thread-v13|通过|整臂 3,567，7,135 条 60 Hz 记录，末条未配对|
-|T05|layout-v3|通过|整臂 650，每窗 4 条指令|
+|T05|layout-v3|通过|整臂 650，仅诊断。99.902% 的载荷在光学垫面外，音频也受影响|
 |T06|layout-v6|通过|整臂 501，720 Hz 复算|
 |T07|layout-v2|通过|整臂 480，另存两侧夹持力上限|
 |T08|collection-v3|通过|整臂 1,843，保留每窗 40 条电机参考值和力限制|
@@ -36,6 +36,33 @@
 |O03|fm-v6|仅校准|保留四个阻力分支，不计入演示|
 |O04|tray-v13|仅回放|只核验批准的文件，禁止转录、重新采集或训练|
 |O05|retry-v1|通过|夹具 184，左侧固定支撑，右侧活动。原始短音轨独立保留，全程音频来自因果力信号模型|
+
+## 逐垫检查与 T05 触觉缺口
+
+`diagnostics/tactile.json` 按 HDF5 指纹记录 29 条轨迹。A01、A02、A04、O01 没有可用的光学垫面输入。其余 25 条轨迹共 64 路垫面记录，合计 48,746 个单垫观测。24,290 个有效垫面内受力观测均有光学像素变化，未发现无垫面内受力时图像发生变化。这个检查无法覆盖垫面外的受力。D07 右手和 O05 右手外侧垫没有相应的采样接触，A05 仅归档右手两块垫。
+
+**T05 原任务插卡与刷卡判据通过，整条归档仅供诊断。** 原版每侧的两块碰撞体沿指长合计 37.50 mm。2,135 个决策采样接触点中，2,047 个距中心 18.743 至 18.750 mm，在 G1 当前模拟范围之外。左垫 515 个接触帧均无光学响应，右垫 515 个接触帧中只有 30 帧有响应。光学求解和原版接触音频未覆盖 99.902% 的采样法向载荷。保留原始接触位置、载荷、操作判据和 120 Hz 信号，未把边缘载荷移到图像内。详见 `diagnostics/T05-contact.json`。
+
+其他垫面外载荷占比按各轨迹采样法向载荷总和计算。D03 上下层约 1.67% 与 1.80%，D04 左右控制试验约 1.62% 与 1.83%，D06 约 0.033%。T02 原版约 0.072%，整臂约 1.37%。T02 整臂另以全部物理载荷驱动音轨。
+
+## T02 倾斜插座与接触反馈
+
+`contact-v14` 样例 0 使用开发场景 `easy-s1207-p1-00`。同一组插座倾角、夹持偏移、摩擦、噪声种子、控制流程与评分在原夹具和 FR3 上分别运行。控制器按各自的接触力决定停止、修正和松手。原版用双垫平移与独立旋转伺服。整臂试验使用七轴 FR3、两个受力驱动的平行滑轨和每侧两个被动弹性自由度。原始垫面几何和 62 g 质量保留，横向与轴向刚度分别为 6,500、5,500 N/m，阻尼为 38、35 N·s/m。两块垫面的转角由腕姿态一起决定。机构为仿真近似，尚未标定实物。
+
+|样例 0 试验|插座接触峰值|原任务结论|
+|---|---:|---|
+|原夹具，MuJoCo 3.12.0|2.162 N|通过，释放后稳定 170 帧|
+|原夹具，3.3.7 对照|6.703 N|9 次下探后未完成，保留失败与原轨迹|
+|整臂，垫面横向与轴向刚性连接，控制增益参数 380|20.682 N|触发 7.5 N 过载保护|
+|同一刚性连接，控制增益参数 40|20.124 N|仍然过载|
+|整臂，恢复弹性和阻尼，控制增益参数 320|2.164 N|通过，仅用于比较|
+|同一弹性连接，控制增益参数 380|1.847 N|通过，独立重跑并归档|
+
+控制增益参数为关节误差反馈的自然角频率，单位 rad/s。过载保护判断的是原任务采样的去基线轴向力，表中峰值来自物理步的法向合力。两者分别记录。原判据与保护阈值未调整。原任务在 MuJoCo 3.12.0 和 NumPy 1.26.4 下重跑，16 组数据与归档逐元素一致。换用 3.3.7 时未通过，现已在入口检查版本。对照记录见 `diagnostics/T02-*.json`，较大的试验轨迹留在 tx8 的 `socket-probe`。3.3.7 仅用于这次 T02 版本差异诊断，O02 仍使用自己的 3.3.7 环境。
+
+整臂在 4.689 s 首次接触插座，4.710 s 开始释放，4.930 s 撤离，5.380 s 开始稳定检查。最终深度 19.000 mm，横向误差 0.384 mm，插脚最小余量 0.458 mm。释放后 170 个 100 Hz 检查窗全部通过。样例首次下探就成功，**未覆盖四点探测、修正或重试**。归档与独立试验的 22 组数组一致。用初始条件与电机指令复算 14,160 步，位置和速度逐元素一致，重建的任务评分位姿最大数值差为 1.09 × 10⁻¹⁹。未检测到额外臂身与工件或工装接触。
+
+两份归档各有 212 帧。整臂状态为 7 个关节角与垫面内侧间距，动作窗口为 8 × 8。每个 30 Hz 观测使用最近已完成的 2 kHz 物理步，最大曝光偏差 0.333 ms。末尾 27 步单独留在原始记录。两侧各有 143 帧光学受力响应。采样的 1,053 个接触点中有 213 个超出 G1 有效垫面，涉及 139 帧，约占采样法向载荷总和的 1.37%。光学求解仅覆盖有效垫面。原始接触和音频保留全部载荷。声音取自两块垫面、三个插脚和壳体的六路接触能量增量，物理步结束后才进入 48 kHz 音轨。续跑前后 12 个文件哈希相同。
 
 ## O02 整臂与原夹具
 
@@ -56,13 +83,13 @@
 
 ## 声音的时间边界
 
-`diagnostics/audio.json` 记录 28 份可加载归档、19,403 个时间窗的检查结果。每份在开头、中间和倒数第二步对决策时刻的第一个未来采样点施加仅存在于内存中的扰动，84 次检查均未改变当前及之前的 Mel 特征，下一步特征均发生变化。6 份原生音轨与存档的 PCM16 对齐。其余 22 份由接触力重新合成，重建波形与存档逐样本一致。截断后续接触力只改变后续波形。该检查针对现有样例，不能证明声学模型的实物准确性。
+`diagnostics/audio.json` 记录 29 份可加载归档、19,615 个时间窗的检查结果。每份在开头、中间和倒数第二步对决策时刻的第一个未来采样点施加仅存在于内存中的扰动，87 次检查均未改变当前及之前的 Mel 特征，下一步特征均发生变化。6 份原生音轨与存档的 PCM16 对齐。其余 23 份由接触力重新合成，重建波形与存档逐样本一致。截断后续接触力只改变后续波形。该检查针对现有样例，不能证明声学模型的实物准确性。
 
 O02 整臂的声音来自 4 kHz 两侧垫面、支座、导轨、卡扣和弹簧接触能量增量。每一物理步结束后，才把能量写到 48 kHz 音轨的对应采样点。`diagnostics/O02-fr3-audio.json` 另存五个决策点的干预测试。材料和有效刚度是仿真假设。
 
 ## 点云逐帧核对
 
-对 18 份整臂归档逐帧核对 32,126,976 个点。用存下的像素编号定位原相机和像素，取该处深度、相机内参和当前位姿，以双精度重新计算世界坐标，并与原像素颜色核对。每帧 2,048 个像素编号互异，颜色全部吻合，最大单轴坐标差为 2.26 × 10⁻⁷ 米。该检查测量的是归档内部一致性，不能据此估计实物传感器误差。文件哈希、点数和差值见 `diagnostics/pointcloud.json`。
+对 19 份整臂归档逐帧核对 32,561,152 个点。用存下的像素编号定位原相机和像素，取该处深度、相机内参和当前位姿，以双精度重新计算世界坐标，并与原像素颜色核对。每帧 2,048 个像素编号互异，颜色全部吻合，最大单轴坐标差为 2.26 × 10⁻⁷ 米。该检查测量的是归档内部一致性，不能据此估计实物传感器误差。文件哈希、点数和差值见 `diagnostics/pointcloud.json`。
 
 ## 失败与来源
 
@@ -143,7 +170,7 @@ MuJoCo 和 Newton 共用 `lab_felt_v5_surface.npz` 的表面高度、颜色和�
 
 ## 复核与续跑
 
-`$S/twin26-sensors/unified-tx8` 保存 tx8 当前主记录，`dimm-fr3` 保存 O02 整臂试验。`unified` 保留上轮原始进度及 T01 的 Linux 失败。`tx8chip` 记录共享文件系统输出句柄错误，`tx8chip-pipe` 使用管道保存日志，续跑前后 16 个文件哈希一致。`winchip-studio` 保存 Windows 本机对照。`gap6`、`blend`、`ramp4`、`speed15`、`pose28`、`slew50`、`relief`、`hinge42`、`tilt4`、`taper`、`glide96` 保存十一次 D04 控制试验。`hinge42-scipy` 单独保留旋转角数组维度错误导致的启动中断。`lab`、`winchip` 保存重新渲染前的原始样例，`d06-felt` 保留灯具初始化失败，`d06-studio` 保存新工位复测。使用相同的原始输出目录和 `--resume` 只续做缺失的归档步骤。输入指纹变化时保留旧目录并另建输出。原始专家失败会保留，续跑不会自动重采。
+`$S/twin26-sensors/unified-tx8` 保存 tx8 当前主记录，`dimm-fr3` 和 `pdu-fr3` 分别保存 O02、T02 整臂试验。`unified` 保留上轮原始进度及 T01 的 Linux 失败。`tx8chip` 记录共享文件系统输出句柄错误，`tx8chip-pipe` 使用管道保存日志，续跑前后 16 个文件哈希一致。`winchip-studio` 保存 Windows 本机对照。`gap6`、`blend`、`ramp4`、`speed15`、`pose28`、`slew50`、`relief`、`hinge42`、`tilt4`、`taper`、`glide96` 保存十一次 D04 控制试验。`hinge42-scipy` 单独保留旋转角数组维度错误导致的启动中断。`lab`、`winchip` 保存重新渲染前的原始样例，`d06-felt` 保留灯具初始化失败，`d06-studio` 保存新工位复测。使用相同的原始输出目录和 `--resume` 只续做缺失的归档步骤。输入指纹变化时保留旧目录并另建输出。原始专家失败会保留，续跑不会自动重采。
 
 ```bash
 source /home/tione/notebook/tx8/sim/activate.sh
@@ -151,20 +178,24 @@ p="$S/twin26-sensors"
 python -B scripts/bench.py collect D01 --case 0 --out-dir "$p/unified-tx8" --resume
 SENSETWIN_D04_GRIP_PILOT=glide96 python -B scripts/bench.py collect D04 --case 0 --out-dir "$p/glide96" --resume
 python -B scripts/bench.py collect O02 --case 0 --arm-pilot fr3-dimm --out-dir "$p/dimm-fr3" --resume
-python -B scripts/inspect_twin26.py "$p/unified-tx8" --output "$p/fr3-review" --deep \
+python -B scripts/bench.py collect T02 --case 0 --arm-pilot fr3-pdu --out-dir "$p/pdu-fr3" --resume
+python -B scripts/verify_twin26_tactile.py "$p/unified-tx8" "$p/glide96" "$p/dimm-fr3" "$p/pdu-fr3" \
+    --output "$p/pdu-review/diagnostics/tactile.json"
+python -B scripts/inspect_twin26.py "$p/unified-tx8" --output "$p/pdu-review" --deep \
     --attempt "$p/gap6" --attempt "$p/blend" --attempt "$p/ramp4" --chip-origin "$p/winchip-studio" \
     --attempt "$p/speed15" --attempt "$p/pose28" --attempt "$p/slew50" \
     --attempt "$p/relief" --attempt "$p/hinge42" --attempt "$p/tilt4" --attempt "$p/taper" \
     --attempt "$p/glide96" --chip-linux "$p/unified" --cabinet-dir "$p/cabinet-readback" \
-    --cabinet-indexed "$p/cabinet-indexed" --dimm-arm "$p/dimm-fr3"
-python -B scripts/verify_twin26_projection.py "$p/unified-tx8" "$p/glide96" "$p/dimm-fr3" \
-    --output "$p/fr3-review/diagnostics/pointcloud.json"
-python -B scripts/verify_twin26_audio.py "$p/unified-tx8" "$p/glide96" "$p/dimm-fr3" \
-    --output "$p/fr3-review/diagnostics/audio.json"
+    --tactile-audit "$p/pdu-review/diagnostics/tactile.json" \
+    --cabinet-indexed "$p/cabinet-indexed" --dimm-arm "$p/dimm-fr3" --pdu-arm "$p/pdu-fr3"
+python -B scripts/verify_twin26_projection.py "$p/unified-tx8" "$p/glide96" "$p/dimm-fr3" "$p/pdu-fr3" \
+    --output "$p/pdu-review/diagnostics/pointcloud.json"
+python -B scripts/verify_twin26_audio.py "$p/unified-tx8" "$p/glide96" "$p/dimm-fr3" "$p/pdu-fr3" \
+    --output "$p/pdu-review/diagnostics/audio.json"
 for variant in unified ramp4 slew50 taper
 do
     python -B scripts/inspect_d04_contact.py "$p/$variant" \
-        --output "$p/fr3-review/diagnostics/D04-$variant-G1.json"
+        --output "$p/pdu-review/diagnostics/D04-$variant-G1.json"
 done
 ```
 

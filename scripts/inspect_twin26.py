@@ -247,9 +247,9 @@ def inspect_case(base, progress, output, deep, *, label=None):
         if record.get("arm_pilot") != record["expert"].get("arm_pilot"):
             raise ValueError("Mislabeled arm pilot")
         if record.get("arm_pilot") and record["expert"].get("passed"):
-            from sensetwin.envs.sim2real_bench.multimodal.dimm_data import check_evidence
+            from sensetwin.envs.sim2real_bench.multimodal.arm_pilots import protocol
 
-            check_evidence(raw, record["expert"])
+            protocol(code, record["arm_pilot"]).check_evidence(raw, record["expert"])
         if read(raw / "result.json") != record["expert"]:
             raise ValueError("Expert verdict changed")
     for key, item in record.get("inventory", {}).items():
@@ -396,7 +396,78 @@ def compare_dimm(base, arm, case):
     )
 
 
-def publish_review(output, bundle, clouds):
+def compare_pdu(base, arm, case):
+    """The v14 policy must independently close its feedback loop on both sets of forces."""
+    from sensetwin.envs.sim2real_bench.multimodal.pdu_data import check_evidence
+
+    folder = arm / "raw/T02"
+    report = check_evidence(folder, read(folder / "result.json"))
+    reference = base / "raw/T02/trajectory.npz"
+    fixture = read(reference.with_name("metrics.json"))
+    score = report["native_score"]
+    if (
+        case != 0
+        or not fixture["passed"]
+        or any(
+            fixture[k] != score[k]
+            for k in (
+                "key",
+                "port",
+                "deck_deg",
+                "bearing",
+                "seed",
+                "noise",
+                "split",
+                "mode",
+                "half",
+                "pad_mu",
+                "delay_ms",
+            )
+        )
+    ):
+        raise ValueError("Expected identical scene and v14 configuration")
+    with np.load(reference, allow_pickle=False) as a, np.load(folder / "arm.npz", allow_pickle=False) as v:
+        if np.array_equal(a["sensor"], v["sensor"]) or np.array_equal(a["q"], v["q"]):
+            raise ValueError("Expected independent PDU dynamics")
+        # Phase indices denote 10 ms interval starts. A contact is observable after its solve.
+        schedule = [
+            (name, int(np.flatnonzero(v["phase"] == name.encode())[0]) * 20)
+            for name in ("weigh", "probe", "release", "withdraw", "stable")
+        ]
+        schedule.insert(2, ("touch", int(np.flatnonzero(v["loads"][:, 2:].sum(1) > 0)[0]) + 1))
+        events = [
+            dict(name=name, tick=tick, step=int(np.searchsorted(v["ticks"][:-1], tick)))
+            for name, tick in schedule
+        ]
+        if any(e["step"] >= len(v["ticks"]) - 1 for e in events):
+            raise ValueError("T02 phase outside the observed time range")
+    return dict(
+        reference_sha256=digest(reference),
+        source=str(arm),
+        ticks=report["ticks"],
+        replay_max_error=report["replay_max_error"],
+        fixture=fixture,
+        native_score=score,
+        events=events,
+    )
+
+
+def publish_review(output, bundle, clouds, tactile_audit=None):
+    if tactile_audit is not None:
+        audit = read(tactile_audit)
+        hashes = {
+            e["sha256"]
+            for k, r in bundle["records"].items()
+            if k != "T01-Windows"
+            for e in r["episodes"].values()
+            if e.get("loadable")
+        }
+        hashes.update(
+            c["archive"]["sha256"] for v in bundle["stats"]["d04_control_pairs"] for c in bundle["cabinet"][v]
+        )
+        if set(audit["records"]) != hashes:
+            raise ValueError("Tactile audit must cover exactly the verified pilot archives")
+        bundle["tactile_audit"] = audit
     publish(output / "summary.json", bundle)
     page = (Path(__file__).with_name("twin26_pilot.html")).read_text(encoding="utf8")
     payload = json.dumps({**bundle, "clouds": clouds}, ensure_ascii=False, allow_nan=False).replace(
@@ -418,6 +489,8 @@ def export(
     chip_linux=None,
     cabinet_indexed=None,
     dimm_arm=None,
+    pdu_arm=None,
+    tactile_audit=None,
 ):
     if output == base or output.is_relative_to(base / "raw"):
         raise ValueError("Choose a separate report directory")
@@ -475,21 +548,28 @@ def export(
         if len(items) == 2
         and all(row.get("stage") == "pilot_readback" and row.get("archive") for row in items)
     ]
-    if dimm_arm is not None:
-        arm = dimm_arm.resolve(strict=True)
-        extra, views = inspect_case(arm, arm / "progress/O02.json", output, deep, label="O02-arm.json")
-        original = records["O02"]
+    for code, tool, path, compare in (
+        ("O02", "dimm", dimm_arm, compare_dimm),
+        ("T02", "pdu", pdu_arm, compare_pdu),
+    ):
+        if path is None:
+            continue
+        arm = path.resolve(strict=True)
+        extra, views = inspect_case(
+            arm, arm / f"progress/{code}.json", output, deep, label=f"{code}-arm.json"
+        )
+        original = records[code]
         if (
-            extra.get("arm_pilot") != "fr3-dimm"
+            extra.get("arm_pilot") != "fr3-" + tool
             or extra["stage"] != "pilot_readback"
             or len(views) != 1
             or original["stage"] != "fixture_readback"
             or original["case"] != extra["case"]
             or original["version"] != extra["version"]
         ):
-            raise ValueError("Expected matching O02 fixture and whole-arm pilots")
-        stats["dimm_arm"] = compare_dimm(base, arm, extra["case"])
-        records["O02-arm"] = extra
+            raise ValueError(f"Expected matching {code} fixture and whole-arm pilots")
+        stats[tool + "_arm"] = compare(base, arm, extra["case"])
+        records[code + "-arm"] = extra
         clouds.update(views)
         stats["verified_shards"] = len(clouds)
     guest = records["T01"].get("expert", {}).get("physics_runtime_sha256")
@@ -564,7 +644,7 @@ def export(
         unique.add("D04")
     stats["whole_arm_codes"] = sorted(unique)
     bundle = dict(stats=stats, records=records, cabinet=diagnostic)
-    publish_review(output, bundle, clouds)
+    publish_review(output, bundle, clouds, tactile_audit)
     print(json.dumps(stats, ensure_ascii=False))
 
 
@@ -595,6 +675,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--dimm-arm", type=Path, help="Separate O02 arm pilot with identical teacher and task scorer"
     )
+    parser.add_argument("--pdu-arm", type=Path, help="Separate T02 development case with closed-loop FR3")
+    parser.add_argument("--tactile-audit", type=Path, help="Match per-pad optical coverage by HDF5 SHA256")
     args = parser.parse_args()
     export(
         args.base.resolve(strict=True),
@@ -606,4 +688,6 @@ if __name__ == "__main__":
         args.chip_linux,
         args.cabinet_indexed,
         args.dimm_arm,
+        args.pdu_arm,
+        args.tactile_audit,
     )

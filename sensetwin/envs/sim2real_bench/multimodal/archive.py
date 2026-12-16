@@ -14,6 +14,7 @@ from sensetwin.envs.sim2real_bench.tactile_diff import compute_tactile_diff_u8
 from sensetwin.learning.twin26.contracts import codec_for_robot_mode
 from sensetwin.learning.twin26.data_manifest import _decode_policy_actions
 from sensetwin.learning.twin26.dataset_protocol import Twin26WindowDataset
+from .arm_pilots import PILOTS, TOOLS, protocol
 from .geometry import CAMS, FLOW_CAMS, fuse, validate_rig
 from .signals import (
     DUAL,
@@ -52,7 +53,7 @@ RAW_AUDIO_GROUPS = {
 
 def pilot_layout(task, arm_pilot=None):
     if arm_pilot is not None:
-        if arm_pilot != "fr3-dimm" or task.code != "O02":
+        if PILOTS.get(task.code) != arm_pilot:
             raise ValueError("Unknown whole-arm pilot")
         return ("joint", 8, 8, (0, 1))
     dual = task.embodiment == "piper_neote"
@@ -183,9 +184,10 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
         else:
             mel = pre_action_mel(pcm)
         mic.attrs.update(source=data["audio_source"])
-        if "dimm" in data:
+        if data["render"].get("arm_pilot"):
+            rate = protocol(task.code, data["render"]["arm_pilot"]).RATE
             mic.attrs.update(
-                driver_hz=4000, material=MATERIALS["O02"], stiffness_N_m=25000.0, driver_delay_samples=12
+                driver_hz=rate, material=MATERIALS[task.code], stiffness_N_m=25000.0, driver_delay_samples=48000 // rate
             )
             mic["energy_J"] = data["energy"]
     else:
@@ -213,7 +215,8 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
     dual = task.embodiment == "piper_neote"
     n = len(data["state"])
     arm_pilot = record.get("arm_pilot")
-    if arm_pilot != data["render"].get("arm_pilot") or bool(arm_pilot) != ("dimm" in data):
+    tools = set(TOOLS.values()).intersection(data)
+    if arm_pilot != data["render"].get("arm_pilot") or tools != ({TOOLS.get(task.code)} if arm_pilot else set()):
         raise ValueError("Mismatched arm-pilot capture")
     space, state_dim, action_dim, _ = pilot_layout(task, arm_pilot)
     if (
@@ -261,9 +264,7 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
         ),
     )
     if arm_pilot:
-        from .dimm_data import ASSEMBLY
-
-        meta["robot"] = dict(name=ASSEMBLY, registry_embodiment=task.embodiment)
+        meta["robot"] = dict(name=protocol(task.code, arm_pilot).ASSEMBLY, registry_embodiment=task.embodiment)
     if cabinet_failure is not None:
         if task.code != "D04" or "outside the finite-element model range" not in cabinet_failure:
             raise ValueError("Unexpected cabinet failure")
@@ -297,8 +298,9 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
         if task.code == "A05":
             ep["native/tuning/substeps"].attrs["columns"] = "zero_based_tick pad_id x_mm y_mm normal_N"
         if arm_pilot:
-            native = ep.create_group("native/dimm")
-            for key, values in data["dimm"].items():
+            tool = TOOLS[task.code]
+            native = ep.create_group("native/" + tool)
+            for key, values in data[tool].items():
                 save(native, key, values)
         if task.code in FIXTURES:
             for key in (
@@ -343,9 +345,7 @@ def readback(path, *, expected=None, cabinet_failure=None):
         arm_pilot = meta.get("render", {}).get("arm_pilot")
         space, state_dim, action_dim, pad_ids = pilot_layout(task, arm_pilot)
         if arm_pilot:
-            from .dimm_data import verify_archive
-
-            verify_archive(ep, meta)
+            protocol(task.code, arm_pilot).verify_archive(ep, meta)
         if diagnostic:
             space = "cabinet_diagnostic"
         if meta["space"] != space:

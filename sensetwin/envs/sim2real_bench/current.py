@@ -13,6 +13,7 @@ import tempfile
 
 from sensetwin.paths import REPO_ROOT
 from .multimodal.cabinet import GRIP_VARIANTS
+from .multimodal.arm_pilots import PILOTS, TOOLS
 from .catalog import TASKS_PATH, load_native_tasks
 from .sim26_registry import resolve_task
 
@@ -198,8 +199,8 @@ def native(task, case, root, output, workspace, *, collect=False):
 
 
 def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None):
-    if arm_pilot is not None and (not collect or task.code != "O02" or arm_pilot != "fr3-dimm"):
-        raise ValueError("Only O02 collection supports the FR3 DIMM pilot")
+    if arm_pilot is not None and (not collect or PILOTS.get(task.code) != arm_pilot):
+        raise ValueError("Only matching FR3 pilots may be collected")
     if task != resolve_task(task.task_id):
         raise ValueError("Only the current task definition can run")
     if task.mode == "replay" and (task.code != "O04" or case != 0):
@@ -218,15 +219,18 @@ def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None):
     if collect and task.code == "D04" and os.getenv("SENSETWIN_D04_GRIP_PILOT") in GRIP_VARIANTS:
         record["controller_pilot"] = os.environ["SENSETWIN_D04_GRIP_PILOT"]
     if arm_pilot:
-        script = WORKER.parent / "multimodal/dimm_arm.py"
+        script = WORKER.parent / "multimodal" / (TOOLS[task.code] + "_arm.py")
         home = root / "team/tasks" / task.code / task.version
-        env = environment(root, [root / "libs", home, root / "mj337", home.parent / "dimm-v2"])
+        paths = [root / "libs", home]
+        if task.code == "O02":
+            paths.extend([root / "mj337", home.parent / "dimm-v2"])
+        env = environment(root, paths)
         env["PYTHONSAFEPATH"] = "1"
         invoke(script, ["simulate", case, output], home, env, output)
         info = read(output / "metrics.json")
         if (info["version"], info["case"], info["arm_pilot"], info["worker_sha256"]) != (
                 task.version, case, arm_pilot, digest(script)):
-            raise ValueError("Mismatched O02 dynamics worker receipt")
+            raise ValueError("Mismatched FR3 dynamics worker receipt")
         record.update(arm_pilot=arm_pilot, metrics_sha256=digest(output / "metrics.json"),
                       trajectory_sha256=digest(output / "arm.npz"))
         passed = info["passed"]
