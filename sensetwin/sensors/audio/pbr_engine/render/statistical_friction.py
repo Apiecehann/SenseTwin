@@ -24,6 +24,10 @@ from .statistical_friction_plans import PairPlanCache, measured_contact_mu
 from .statistical_friction_texture import (
     bounded_texture_window, source_seed, station_noise,
 )
+from .statistical_friction_transition import ContactStateMixer
+from .statistical_friction_mix import (
+    membership, render_contact_states, source_groups,
+)
 
 _CONTEXT = 96000
 _PRESSURE_HISTORY = 2048
@@ -58,15 +62,28 @@ class StatisticalFrictionRenderer:
         self.audits = deque(maxlen=64)
         self._last_window = None
         self._sample_origin = 0
+        self.mixer = ContactStateMixer(sample_rate=sample_rate)
 
     def render_window(self, window, chunks, pcm):
         """Consume one ContactWindow and commit only its core PCM once."""
         self._validate_window(window, pcm)
         self._sample_origin = int(getattr(window, "absolute_start_sample", 0))
-        for chunk in chunks:
-            self.render_chunk(chunk, pcm)
+        chunks = tuple(chunks)
+        if len(chunks) > 1:
+            self._render_contact_states(window, chunks, pcm)
+        else:
+            for chunk in chunks:
+                self.render_chunk(chunk, pcm)
+            if chunks:
+                active, onsets, durations = membership(
+                    source_groups(chunks), window, self.sample_rate)
+                self.mixer.plan(active, onsets, durations, len(pcm),
+                                getattr(window, "absolute_start_sample", 0))
         self._last_window = int(window.chunk_index)
         return pcm
+
+    def _render_contact_states(self, window, chunks, pcm):
+        render_contact_states(self, window, source_groups(chunks), pcm)
 
     def render_chunk(self, chunk, pcm):
         """Render one canonical pair chunk into absolute PCM coordinates."""
@@ -179,13 +196,18 @@ class StatisticalFrictionRenderer:
             raise ValueError("Seek sample must be non-negative")
         self.gate_states.clear()
         self._last_window = None
+        self.mixer = ContactStateMixer(sample_rate=self.sample_rate)
         return sample
     def stop(self):
         self.gate_states.clear()
         self._last_window = None
+        self.mixer = ContactStateMixer(sample_rate=self.sample_rate)
     @property
     def meta(self):
         return {"cache": self.cache.stats(), "energy": self.energy.audit(),
+                "contact_transition": {
+                    "count": self.mixer.transition_count,
+                    "last": self.mixer.last_transition},
                 "audits": tuple(self.audits), "last_window": self._last_window}
 
 def _chunk_bounds(chunk, pcm):
