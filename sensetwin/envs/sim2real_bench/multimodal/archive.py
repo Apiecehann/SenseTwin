@@ -29,10 +29,15 @@ from .signals import (
 from .geometry import newton_rig
 from .fixture_data import FIXTURES, FixtureDataset
 from .kinematic import KinematicDataset, PAD_IDS, tuning_mel
+from .mill_data import MillDataset
+
+RAW_AUDIO_GROUPS = {"A04": "mill", "A05": "tuning"}
 
 
 def pilot_layout(task):
     dual = task.embodiment == "piper_neote"
+    if task.code == "A04":
+        return "button_displacement", 8, 1, ()
     if task.code == "A05":
         return "prescribed_tool", 16, 13, PAD_IDS
     dim = FIXTURES.get(task.code, 14 if dual else 8)
@@ -90,11 +95,16 @@ def write_sensors(group, data, task, directions, device):
     pix = pc.create_dataset("source_pixel", (n, 2048), dtype="i4", chunks=(1, 2048), compression="lzf")
     for k in range(n):
         xyz[k], pix[k] = fuse(data["rgb"][k], data["depth_mm"][k], data["T"][k], directions, k)
-    rows, loads, rejected = organize(data["contacts"], n, dual)
-    save(group, "native/contact_rows", data["contacts"]).attrs["columns"] = "step pad x_mm y_mm normal_N"
-    group["native/contact_rows"].attrs["excluded_from_face"] = rejected
     pad_ids = pilot_layout(task)[3]
-    group["native/normal_load_N"] = loads[:, pad_ids]
+    if task.code == "A04":
+        button = sensors.create_group("force:button")
+        button.attrs.update(units="N", source="mill_v2_total_button_force")
+        button["values"] = data["button_force"]
+    else:
+        rows, loads, rejected = organize(data["contacts"], n, dual)
+        save(group, "native/contact_rows", data["contacts"]).attrs["columns"] = "step pad x_mm y_mm normal_N"
+        group["native/contact_rows"].attrs["excluded_from_face"] = rejected
+        group["native/normal_load_N"] = loads[:, pad_ids]
     if "jaw" in data:
         save(sensors, "force:jaw_6d/values", data["jaw"])
     if "phase" in data:
@@ -129,7 +139,11 @@ def write_sensors(group, data, task, directions, device):
     mic = sensors.create_group("audio:mic")
     if "pcm" in data:
         pcm = data["pcm"]
-        mel = tuning_mel(data["tuning"]["pcm"]) if task.code == "A05" else pre_action_mel(pcm)
+        mel = (
+            tuning_mel(data[RAW_AUDIO_GROUPS[task.code]]["pcm"])
+            if task.code in RAW_AUDIO_GROUPS
+            else pre_action_mel(pcm)
+        )
         mic.attrs.update(source=data["audio_source"])
     else:
         material = MATERIALS[task.code]
@@ -190,7 +204,9 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
         sim2real_contract=dict(
             collection_split="pilot",
             observation_phase="pre_action",
-            modality_requirement="right_tactile_only" if task.code == "A05" else "all",
+            modality_requirement={"A04": "no_optical_contact", "A05": "right_tactile_only"}.get(
+                task.code, "all"
+            ),
             hardware_calibrated=False,
         ),
     )
@@ -204,9 +220,13 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
         ep.create_group("native")
         ep["native/state"] = data["x"]
         ep["native/command"] = data["action"]
+        if task.code in RAW_AUDIO_GROUPS:
+            native_group = RAW_AUDIO_GROUPS[task.code]
+            for key, values in data[native_group].items():
+                ep[f"native/{native_group}/" + key] = values
+        if task.code == "A04":
+            ep["native/mill/button"].attrs["columns"] = "fingertip_mm button_mm total_force_N powered"
         if task.code == "A05":
-            for key, values in data["tuning"].items():
-                ep["native/tuning/" + key] = values
             ep["native/tuning/substeps"].attrs["columns"] = "zero_based_tick pad_id x_mm y_mm normal_N"
         if task.code in FIXTURES:
             for key in (
@@ -307,15 +327,20 @@ def readback(path, *, expected=None):
             or len(pcm) != n * 1600
             or not np.any(pcm)
             or (
-                task.code != "A05"
+                task.code not in RAW_AUDIO_GROUPS
                 and not np.allclose(s["audio:mic/values"][:], pre_action_mel(pcm), atol=1e-6)
             )
         ):
             raise ValueError("Missing or misaligned audio")
         counts = {}
-        loads = ep["native/normal_load_N"][:]
-        if not np.allclose(organize(ep["native/contact_rows"][:], n, dual)[1][:, pad_ids], loads):
-            raise ValueError("Inconsistent contact measurements")
+        if task.code == "A04":
+            loads = s["force:button/values"][:]
+            if "contact_rows" in ep["native"] or "normal_load_N" in ep["native"]:
+                raise ValueError("No solved pad loads in A04")
+        else:
+            loads = ep["native/normal_load_N"][:]
+            if not np.allclose(organize(ep["native/contact_rows"][:], n, dual)[1][:, pad_ids], loads):
+                raise ValueError("Inconsistent contact measurements")
         for j, pad_id in enumerate(pad_ids):
             name = (DUAL if dual else SINGLE)[pad_id]
             pad = s["tactile_raw:" + name]
@@ -333,16 +358,16 @@ def readback(path, *, expected=None):
             if (loads[:, j] > 0).any() != bool(count):
                 raise ValueError("Loaded pad with no response or phantom contact")
             counts[name] = count
-        if not any(counts.values()):
+        if pad_ids and not any(counts.values()):
             raise ValueError("No optical response across any pads")
         if s["pointcloud_fused:workspace/values"].shape != (n, 2048, 6):
             raise ValueError("Missing point cloud")
-        active = int(ep["native/normal_load_N"][:].sum(1).argmax())
+        active = int(loads.sum(1).argmax())
         target = ep["action"][active]
         audio = str(s["audio:mic"].attrs["source"])
-        dropped = int(ep["native/contact_rows"].attrs["excluded_from_face"])
+        dropped = int(ep["native/contact_rows"].attrs["excluded_from_face"]) if pad_ids else None
     if space != "joint":
-        ds = KinematicDataset(path) if task.code == "A05" else FixtureDataset(path)
+        ds = {"A04": MillDataset, "A05": KinematicDataset}.get(task.code, FixtureDataset)(path)
         item = ds[active]
         if len(ds) != n or not np.array_equal(item["actions"][0], target):
             raise ValueError("Inspection loader lost decision alignment")
@@ -364,7 +389,16 @@ def readback(path, *, expected=None):
         excluded=dropped,
         cameras=camstats,
         audio=audio,
-        shape={k: list(item[k].shape) for k in ["state", "actions", "pointcloud", "tactile", "audio_mel"]},
+        shape={
+            k: list(item[k].shape)
+            for k in [
+                "state",
+                "actions",
+                "pointcloud",
+                "tactile" if pad_ids else "button_force_N",
+                "audio_mel",
+            ]
+        },
         peak_frame=active,
         render=meta["render"],
         source=src,

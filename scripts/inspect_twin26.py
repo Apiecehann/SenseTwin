@@ -169,7 +169,7 @@ def inspect_case(base, progress, output, deep, *, label=None):
     if record["stage"] in ("pilot_readback", "fixture_readback", "kinematic_readback"):
         expected_space = (
             "kinematic_readback"
-            if code == "A05"
+            if code in ("A04", "A05")
             else "fixture_readback" if code in FIXTURE_SCRIPTS else "pilot_readback"
         )
         names = {name for name, _, _ in episodes(raw, code, record["case"])}

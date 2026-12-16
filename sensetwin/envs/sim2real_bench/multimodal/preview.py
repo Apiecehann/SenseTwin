@@ -43,7 +43,11 @@ def cloud(points):
 
 def frames(ep, code, names, pads):
     s = ep["observation.sensors"]
-    load = ep["native/normal_load_N"][:]
+    if pads:
+        load = ep["native/normal_load_N"][:]
+    else:
+        button = ep["native/mill/button"][1:-1]
+        release = int(ep["native/mill/release_frame"][0])
     stamp = ep["timestamp"][:]
     pc = s["pointcloud_fused:workspace/values"]
     for i in range(len(stamp)):
@@ -64,6 +68,33 @@ def frames(ep, code, names, pads):
             img.paste(
                 panel(np.repeat(gray[:, :, None], 3, axis=2), name + "  Z (lighter = nearer)"), (224 * j, 24)
             )
+        if not pads:
+            draw.text(
+                (12, 261),
+                "A04   /   CURRENT LISTENER     |     BUTTON FORCE ONLY    /    NO OPTICAL CONTACT",
+                fill="#ffce93",
+            )
+            for channel, label, color, y in [
+                (2, "Load (N)", "#f6c374", 296),
+                (1, "Travel (mm)", "#75e6ca", 375),
+            ]:
+                value = button[i, channel]
+                draw.text((12, y), label, fill=color)
+                draw.text((12, y + 18), f"{value:.3f}", fill="white")
+                xy = [
+                    (115 + 531 * j / (len(button) - 1), y + 48 - 11 * v)
+                    for j, v in enumerate(button[: i + 1, channel])
+                ]
+                if len(xy) > 1:
+                    draw.line(xy, fill=color, width=2)
+                x, b = xy[-1]
+                draw.ellipse((x - 3, b - 3, x + 3, b + 3), fill=color)
+                draw.line((115, y + 51, 646, y + 51), fill="#607185")
+            power = "ON" if button[i, 3] else "OFF"
+            status = "RELEASE" if i + 1 >= release else "LISTENING"
+            draw.text(
+                (12, 448), f"Motor  {power}    /    {status}    /    Native 48 kHz microphone", fill="#e2e8f0"
+            )
         for j, pad in enumerate(pads):
             raw = s["tactile_raw:" + pad + "/values"][i]
             size = 168 if len(pads) == 4 else 224
@@ -76,7 +107,11 @@ def frames(ep, code, names, pads):
         img.paste(panel(cloud(pc[i]), "Fused XYZ + RGB  /  2048"), (672, 248))
         draw.text(
             (10, 475),
-            "Optical response from simulated normal load    |    Audio from archived PCM    |    No hardware calibration",
+            (
+                "Optical response from simulated normal load    |    Audio from archived PCM    |    No hardware calibration"
+                if pads
+                else "Mill-v2 shell and reconstructed Panda IK   |   Prescribed press profile   |   No per-finger forces"
+            ),
             fill="#91aabe",
         )
         yield img

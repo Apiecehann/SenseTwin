@@ -31,13 +31,13 @@ FIXTURE_SCRIPTS = {
     "T02": "fixture_replay.py",
     "T03": "fixture_replay.py",
 }
-REPLAY_TRACES = set(FIXTURE_SCRIPTS) | {"A05", "T01", "T04", "T05", "T06", "T07", "T08"}
+KINEMATIC = {"A04": "grinder", "A05": "ukulele"}
+REPLAY_TRACES = set(FIXTURE_SCRIPTS) | set(KINEMATIC) | {"T01", "T04", "T05", "T06", "T07", "T08"}
 # Describe limitations of each current expert, independently of its task score.
 GAPS = {
     "A01": "Fluid trace and sound. No synchronized full robot and contact stream.",
     "A02": "Dosing frames and audio. Missing calibrated rig and optical contacts.",
     "A03": "Shakes and canister trajectories. Missing arm controls, cameras and pad contacts.",
-    "A04": "Keep both grinder histories separate. Missing camera and physical pad trajectories.",
     "O01": "64 px crops and 100 Hz signals. Relative depth is unsuitable for metric fusion.",
     "O03": "Calibration only. Branch scores cannot qualify an episode.",
     "O04": "Approved playback only. No collection or training.",
@@ -115,6 +115,7 @@ def instructions(code, folder):
     if code == "D01":
         return "Stack blocks bottom to top: " + read(folder / "result.json")["row"]["target"]
     return {
+        "A04": "Release the coffee grinder button at the target grind",
         "A05": "Tune the ukulele to 440 Hz and verify the pitch after release",
         "O02": "Insert the memory module and engage the latches",
         "O05": "Press and reseat the mouse battery",
@@ -150,6 +151,7 @@ def episodes(raw, code, case):
                     {
                         "O05": "trajectory.npz",
                         "A05": "trial.npz",
+                        "A04": "current.npz",
                         "O02": "demos/*.npz",
                         "T02": "trajectory.npz",
                         "T03": "trajectory.npz",
@@ -194,6 +196,24 @@ def episodes(raw, code, case):
         yield key, states, states / (key + ".npz")
 
 
+def mill_inputs(source):
+    return [
+        source.with_name(name)
+        for name in ("previous.npz", "previous-full.wav", "current-full.wav", "episode.json", "done.json")
+    ]
+
+
+def mill_assets(root):
+    name = "audio/Twin26-Team-20261213/tasks/A04/mill-v2/models/empty.glb"
+    asset = root / name
+    if digest(asset) != read(LOCK.with_name("visuals.lock.json"))[name][1]:
+        raise ValueError("Unverified mill-v2 geometry")
+    robot = "geometry/kit/review3d/D05/rose355/fullarm/A.xml"
+    if digest(root / robot) != read(LOCK)[robot][-1]:
+        raise ValueError("Unverified Panda model")
+    return [root / robot, asset]
+
+
 def tuning_inputs(root, source, task):
     name = f"audio/SenseTwin-Audio-Engine-V2/{task.version}/plectrum.py"
     asset = root / name
@@ -215,9 +235,9 @@ def replay(root, raw, task, case, source):
         if code in ("T04", "T05")
         else "tactile_replay.py" if tactile else "rose.py" if rose else "piper.py"
     )
-    if code == "A05":
-        script = HERE / "ukulele.py"
-        out = raw / "ukulele.npz"
+    if code in KINEMATIC:
+        script = HERE / (KINEMATIC[code] + ".py")
+        out = raw / (KINEMATIC[code] + ".npz")
         marker = out.with_suffix(".source.json")
     if code in FIXTURE_SCRIPTS:
         script = HERE / FIXTURE_SCRIPTS[code]
@@ -232,7 +252,10 @@ def replay(root, raw, task, case, source):
     if digest(MESH) != FELT_SHA:
         raise ValueError("Unexpected studio mesh")
     deps = [source, script, HERE / "rose.py", HERE / "lab.py", HERE / "rig.py", HERE / "studio.py", MESH]
-    if code == "A05":
+    if code == "A04":
+        deps.extend(mill_inputs(source))
+        deps.extend(mill_assets(root))
+    elif code == "A05":
         deps.extend(tuning_inputs(root, source, task))
     elif code == "T01":
         deps.append(source.with_name("metrics.json"))
@@ -262,10 +285,17 @@ def replay(root, raw, task, case, source):
     env["MUJOCO_GL"] = "egl"
     with tempfile.TemporaryDirectory(dir=raw) as tmp:
         stage = Path(tmp)
-        if code == "A05":
-            env = environment(root, [root / "libs", root / "audio/SenseTwin-Audio-Engine-V2" / task.version])
-            env.update(MUJOCO_GL="egl", TWIN26_AUDIT_CACHE=str(stage / "audit"))
+        if code in KINEMATIC:
+            paths = [root / "libs", root / "audio/SenseTwin-Audio-Engine-V2" / task.version]
             inputs = []
+            if code == "A04":
+                paths.append(
+                    root
+                    / "audio/Twin26-Team-20261213/baseline/Twin26-20261215-r1/files/tasks/D05/render-task"
+                )
+                inputs = mill_assets(root)
+            env = environment(root, paths)
+            env.update(MUJOCO_GL="egl", TWIN26_AUDIT_CACHE=str(stage / "audit"))
         elif tactile:
             cwd = root / "team/tasks" / code / task.version
             paths = [root / "libs", cwd]
@@ -303,6 +333,8 @@ def pack(task, record, root, base, raw, key, folder, source):
     else:
         extra = replay(root, raw, task, record["case"], source)
         inputs = [source, extra] if code in REPLAY_TRACES else [source, source.with_suffix(".json"), extra]
+        if code == "A04":
+            inputs.extend([*mill_inputs(source), extra.with_suffix(".source.json")])
         if code == "A05":
             inputs.extend(
                 [
@@ -329,7 +361,11 @@ def pack(task, record, root, base, raw, key, folder, source):
     else:
         with tempfile.TemporaryDirectory(dir=h5.parent) as tmp:
             path = Path(tmp) / h5.name
-            if code == "A05":
+            if code == "A04":
+                from .mill_data import read_mill
+
+                data = read_mill(source, extra, evidence)
+            elif code == "A05":
                 from .kinematic import read_tuning
 
                 data = read_tuning(source, extra, evidence)
@@ -443,8 +479,13 @@ def _attempt(task, base, key, case, root, resume, inspect_only):
             save("checked_episode")
         ok = all(e["loadable"] for e in state["episodes"].values()) and bool(state["episodes"])
         stage = "fixture_readback" if code in FIXTURE_SCRIPTS else "pilot_readback"
-        if code == "A05":
+        if code in KINEMATIC:
             stage = "kinematic_readback"
+        if code == "A04":
+            state["gap"] = (
+                "Prescribed button displacement, offline IK and total button load only. No pad contact or full-arm dynamics."
+            )
+        if code == "A05":
             state["gap"] = (
                 "Prescribed pick and tuning-gripper commands, offline IK and solved right pads only. No left pad forces or full-arm dynamics."
             )

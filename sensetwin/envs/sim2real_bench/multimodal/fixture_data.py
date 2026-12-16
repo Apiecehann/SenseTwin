@@ -97,15 +97,19 @@ class InspectionDataset:
         with h5py.File(self.path, "r") as h:
             e = h["episode_0000"]
             s = e["observation.sensors"]
-            return dict(
+            item = dict(
                 state=e["observation.state"][index],
                 actions=e["action"][index : index + 1],
                 rgb=np.stack([e["observation.images." + k][index] for k in self.cameras]),
                 depth_mm=np.stack([s["depth:" + k + "/values"][index] for k in self.cameras]),
-                tactile=np.stack([s["tactile_raw:" + k + "/values"][index] for k in self.pads]),
                 pointcloud=s["pointcloud_fused:workspace/values"][index],
                 audio_mel=s["audio:mic/values"][index],
             )
+            if self.pads:
+                item["tactile"] = np.stack([s["tactile_raw:" + k + "/values"][index] for k in self.pads])
+            else:
+                item["button_force_N"] = s["force:button/values"][index]
+            return item
 
 
 class FixtureDataset(InspectionDataset):
