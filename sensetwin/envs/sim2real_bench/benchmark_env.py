@@ -92,14 +92,6 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
             for index in range(self.num_envs)
         ]
 
-    @classmethod
-    def from_task_id(cls, task_id: str, **kwargs: Any) -> "BenchmarkEnv":
-        """Builds an environment for one registered Bench task."""
-        from sensetwin.envs.sim2real_bench import all_tasks
-
-        task = all_tasks()[task_id]
-        return cls(benchmark_cfg(task, **kwargs))
-
     def _make_visual_tactile(self) -> VisuoTactileSensor | None:
         tactile_type = self._tactile_type()
         if tactile_type == "none":

@@ -44,8 +44,8 @@ See [`docs/real_world/franka_fudan_runbook.md`](../docs/real_world/franka_fudan_
 # 4) 30 Hz SpaceMouse teleoperation into scripts/train.py-compatible HDF5 dataset
 .venv/bin/python scripts/collect_real.py \
   --hardware-config configs/real_world/franka_fr3_fudan.yaml \
-  --task-id tac_06_credit_card_pos \
+  --task-id real_franka_teleop \
   --action-space joint \
-  --out outputs/real_demos/tac_06_episodes.h5 \
+  --out outputs/real_demos/real_franka_teleop_episodes.h5 \
   --mark-success
 ```

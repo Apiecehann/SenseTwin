@@ -1,0 +1,10 @@
+{
+  "d02_review/pitcher/d02_mug.usdc": "d0ec8b0629609bce96221bf5e658a7dbf87f63a0a8a290ea8c0e59eab585ed96",
+  "d02_review/pitcher/rack.usdc": "79487b0ad6d647de13029530a13bd4dc563702c9a5fe1f725d539279640c1d0b",
+  "paired_preview/capture.py": "fb3ca1ac0f76c3ecf9d01423907ff059883e2acf636d89436da3009d538c5875",
+  "code/sensetwin/envs/sim2real_bench/d02_hang.py": "c6103f1875f57f2fb6a1f069f764955870b30e4ab96e332f67406617011dfc98",
+  "code/sensetwin/envs/sim2real_bench/d01_motion.py": "6a97935d73e06d7ac333fb03ead25fcfdb239b71deeda7d45525bf40a7657a5f",
+  "depth100/front/D02-012/ok.json": "2eb0eae71ac3d53e0b70c4938d6738411f4904040684632d5f942df0162086f7",
+  "depth100/world.py": "91636dccea716bb87d8ca66962935a727ae6340f8ef49e03e6e1f4a74443249c",
+  "depth100/revise.py": "8b5daa19189023014fe7f2664ed5d2eed3b66419a162161dbd2e5eb6af400866"
+}

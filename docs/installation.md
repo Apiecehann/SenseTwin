@@ -67,15 +67,13 @@ Run the following in the simulation environment with OVRTX, the matching NVIDIA 
 ```bash
 set -e
 out=$(mktemp -d ./capture-XXXXXX)
-SENSETWIN_OVRTX_CAMERA_SPP=8 SENSETWIN_STUDIO_EXPOSURE_EV=2.5 \
-  python scripts/bench.py collect 3d_01_stack_blocks_three --collection-v2 train \
-  --episodes 1 --variants 0 --seed 1000 --max-attempts 2 --out-dir "$out"
-python scripts/twin26.py verify-data --dataset "$out/3d_01_stack_blocks_three_episodes.h5" --require-track-modalities
+python scripts/bench.py audit
+python scripts/bench.py collect D01 --case 0 --out-dir "$out/episode"
 ```
 
-Inspect `visuals/ep_0000_sim2real_qa.jpg` and the audio backend in `collection_summary.json`. The `--headless` option only checks physics and produces no demonstration. Keep independent test captures in a separate directory with `--collection-v2 test`. Only training archives go through `verify-data`.
+Prepare the [Twin26 task bundle](learning/twin26.md#rebuild-inputs) first and set `SENSETWIN_TASK_ROOT`. Inspect `result.json`, `score.json` and both matched RGB-D trajectories in the new episode directory.
 
-A positive `SENSETWIN_OVRTX_CAMERA_SPP` requests full path tracing and OptiX denoising in one iteration per camera frame. Leave RTXAA disabled for this mode. The default of zero keeps Isaac Lab's camera settings. `SENSETWIN_STUDIO_EXPOSURE_EV` offsets the studio lights in stops and defaults to zero. Keep both settings consistent between collection and evaluation. The example uses a pilot exposure for the single-arm studio. Check the images before scaling to other scenes.
+A positive `SENSETWIN_OVRTX_CAMERA_SPP` requests full path tracing and OptiX denoising in one iteration per camera frame. Leave RTXAA disabled for this mode. The default of zero keeps Isaac Lab's camera settings. `SENSETWIN_STUDIO_EXPOSURE_EV` offsets the studio lights in stops and defaults to zero. Keep both settings consistent between collection and evaluation. Check the images before scaling to other scenes.
 
 ## 4. Verify Setup
 

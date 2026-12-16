@@ -97,9 +97,9 @@ python scripts/deploy_real.py \
 # (--action-space joint or --action-space ee; pass --mark-success when an episode succeeds):
 python scripts/collect_real.py \
   --hardware-config configs/real_world/franka_fr3_fudan.yaml \
-  --task-id tac_06_credit_card_pos \
+  --task-id real_franka_teleop \
   --action-space joint \
-  --out outputs/real_demos/tac_06_episodes.h5 \
+  --out outputs/real_demos/real_franka_teleop_episodes.h5 \
   --episodes 10 \
   --max-steps 300 \
   --mark-success

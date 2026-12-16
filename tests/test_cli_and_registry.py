@@ -20,7 +20,7 @@ def test_task_registry_exposes_clean_sensetwin_ids_and_excludes_charger() -> Non
         for tid in ids
     )
     assert not any("Charger" in tid for tid in ids)
-    assert {"tac_06_credit_card_pos", "3d_01_buzz_wire"} <= set(ids)
+    assert {"tac_06_credit_card_pos", "3d_01_buzz_wire"}.isdisjoint(ids)
     for expected in (
         "SenseTwin-PegInsert-v0",
         "SenseTwin-DrawerCycle-v0",

@@ -168,23 +168,14 @@ def _import(entry_point: str) -> Any:
 def load_cfg(task_id: str) -> Any:
     task_id = resolve_task_id(task_id)
     if task_id in _benchmark_tasks():
-        from sensetwin.envs.sim2real_bench.benchmark_config import (
-            benchmark_cfg,
-        )
-
-        task = _benchmark_tasks()[task_id]
-        return lambda: benchmark_cfg(task)
+        return lambda: _benchmark_tasks()[task_id]
     return _import(registration(task_id).cfg_entry)
 
 
 def load_env(task_id: str) -> Any:
     task_id = resolve_task_id(task_id)
     if task_id in _benchmark_tasks():
-        from sensetwin.envs.sim2real_bench.benchmark_env import (
-            BenchmarkEnv,
-        )
-
-        return BenchmarkEnv
+        raise ValueError("Twin26 task runners use scripts/bench.py, not the Gym API")
     return _import(registration(task_id).env_entry)
 
 
@@ -205,15 +196,6 @@ def register_all() -> tuple[str, ...]:
                 disable_env_checker=True,
                 kwargs={"env_cfg_entry_point": reg.cfg_entry},
             )
-    BenchmarkEnv = load_env("tac_06_credit_card_pos")
-    for task_id in _benchmark_tasks():
-        if task_id not in gym.registry:
-            gym.register(
-                id=task_id,
-                entry_point=BenchmarkEnv,
-                disable_env_checker=True,
-            )
-        registered.append(task_id)
     return tuple(sorted(set(registered)))
 
 
@@ -221,6 +203,4 @@ def register_all() -> tuple[str, ...]:
 def _benchmark_tasks() -> dict[str, Any]:
     from sensetwin.envs.sim2real_bench import all_tasks
 
-    from sensetwin.envs.sim2real_bench import legacy_all_tasks
-
-    return {**legacy_all_tasks(), **all_tasks()}
+    return all_tasks()

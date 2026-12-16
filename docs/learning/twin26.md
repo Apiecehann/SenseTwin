@@ -9,7 +9,7 @@ python scripts/twin26.py doctor
 python scripts/twin26.py plan --suite configs/twin26/track_tactile.json
 ```
 
-`list-tasks --json` pairs each native ID with a versioned reference for inspection. A shared slot identifies the row only. For instance, A04 uses a spatula in the native catalog and a coffee mill in R1. O03 uses a single arm in the native catalog and a dual-arm proxy in R1. Refer to the full ID or release string when reporting results. Check the source printed by `doctor` because a training-only host can read the JSON catalog without instantiating the simulator.
+`list-tasks --json` shows the current ID, version, embodiment and acceptance scope for every task. Each short code selects one version. The CLI rejects obsolete full IDs.
 
 ## Official experiments
 
@@ -35,9 +35,42 @@ The [checks](../../sensetwin/learning/twin26/official.py) guard against accident
 
 ## Tasks and collection
 
-* [Task catalog](../../sensetwin/envs/sim2real_bench/catalog.py) reads [native IDs, embodiments and handoff steps](../../configs/twin26/tasks_twin26.json) and [R1 reference metadata](../../configs/twin26/releases/Twin26-20261215-r1.json) separately.
-* [Runtime registry](../../sensetwin/envs/sim2real_bench/sim26_registry.py) builds geometric, tactile, acoustic and omni tasks. The task-specific constructors and assets stay next to the existing simulation code. [The simulation CLI](../../scripts/bench.py) lists available native tasks with `--list`.
-* [Collection plan](../../sensetwin/envs/sim2real_bench/collection_v2.py) defines the sampling strata and rejects the incompatible native A04 slot. Follow [capture](../../sensetwin/envs/sim2real_bench/collector_capture.py), [sensor export](../../sensetwin/envs/sim2real_bench/collector_hdf5_sensors.py) and [HDF5 writing](../../sensetwin/envs/sim2real_bench/collector_hdf5.py) when adding observations.
+[The task catalog](../../configs/twin26/tasks_twin26.json) defines 16 single-arm and 10 dual-arm tasks. [The input lock](../../configs/twin26/task_files.lock.json) lists the required source files, assets and SHA-256 digests. Some current programs import shared files from earlier team deliveries. These files are dependencies of the selected task. Only that task is registered.
+
+### Run on tx8
+
+```bash
+source /home/tione/notebook/tx8/sim/activate.sh
+python -B scripts/bench.py --list
+python -B scripts/bench.py audit
+"$S/collect.sh" A04 0
+python -B scripts/bench.py run O04 --out-dir "$(mktemp -d)/playback"
+```
+
+The wrapper creates a fresh directory under `$S/collections`. On another machine, set `SENSETWIN_TASK_ROOT` and use `python scripts/bench.py collect A04 --case 0 --out-dir outputs/a04-case0`. The case selects an entry in the original design. The command refuses to overwrite a directory or write into the inputs. A failed physical check returns status 1 and keeps the original verdict. An execution failure is described in the logs. Check `result.json` for ID, version, scope and input lock digest.
+
+* D01, D02, D03, D04 and D06 run the original 30 Hz camera and physics programs. Run these serially on tx8. D01, D03 and D04 require both targets of the matched layout. D05, D07 and D08 save physical state trajectories.
+* T01 requires exact reproduction of the pickup trajectory. The supplied reference passed case 1 on Windows. The Linux simulator on tx8 failed the bitwise check. Preserve that check. T02 through T08 use the task-specific contact and motion records.
+* A01 through A05 retain the audio engine's build, case ID and outcome. A04 uses the coffee grinder.
+* O03 exports the four calibration branches. O04 provides only the approved B playback and model. Use `run` for playback. Neither reports a single pass rate. Check the scope of each task before using the outputs.
+
+The [runners](../../sensetwin/envs/sim2real_bench/current.py) preserve each expert's raw format. Native trajectory collection, a common training archive and a closed-loop policy environment are separate stages. The latter two still require task-specific integration.
+
+### Rebuild inputs
+
+Use the original team handoff and Audio Engine V2 in the same report directory. Materialize a fresh root. The example assumes a Linux simulation environment with MuJoCo 3.12.0, Newton, OVRTX, the project assets, the audio engine with its SDT library, and a C/C++ toolchain.
+
+```bash
+export SENSETWIN_TASK_ROOT=/path/to/new/input-directory
+python scripts/prepare_twin26.py --report /path/to/Report --root "$SENSETWIN_TASK_ROOT"
+uv pip install --no-deps --target "$SENSETWIN_TASK_ROOT/libs" scipy==1.15.3 numpy==1.26.4
+uv pip install --no-deps --target "$SENSETWIN_TASK_ROOT/mj337" mujoco==3.3.7
+uv pip install --no-deps --target "$SENSETWIN_TASK_ROOT/mj340" mujoco==3.4.0
+python scripts/prepare_twin26.py --root "$SENSETWIN_TASK_ROOT" --compile
+python scripts/bench.py audit
+```
+
+Use `--group team` to materialize only the tactile and omni inputs for a T01 Windows check. The lock covers task inputs. Python packages, native build products and external robot assets are installed separately.
 
 ## Sensors
 
@@ -46,7 +79,7 @@ The [checks](../../sensetwin/learning/twin26/official.py) guard against accident
 
 ## Training
 
-Collect demonstrations with `--collection-v2 train` and independent test episodes with `--collection-v2 test`. The training loader rejects test archives marked by the collector. Supply a training-only HDF5 archive. Keep independent test episodes and seeds separate from demonstration collection. The example uses a new run directory.
+Use all training demonstrations and keep independent test episodes and seeds separate. Official training requires the full current `source.task_id`, matching `source.task_version` and `sim2real_contract.collection_split` set to `train` in the HDF5 manifest. Never relabel old episodes. The debug example below requires an already converted HDF5 archive.
 
 ```powershell
 python scripts/twin26.py verify-data --dataset data/train.h5 --require-track-modalities
@@ -60,11 +93,7 @@ python scripts/twin26.py train --experiment-mode debug --policy act --dataset da
 
 ## Independent tests
 
-```powershell
-python scripts/twin26.py eval --experiment-mode debug --checkpoint runs/debug/act-s0/deploy_zero_overhead.pt --mode full_episode --start-seed 10000 --episodes 2 --out runs/debug/act-s0/eval_test.json
-```
-
-Choose a test seed range disjoint from collection. Use `paired_contact_start` to assess a handoff. Both modes are test conditions. A `--synthetic-env` run checks the software path only.
+Choose a test seed range disjoint from training. The current experts do not implement the live policy stepping API. The live adapter refuses these tasks until that integration is complete. Use `--synthetic-env` only for debug checks.
 
 * [Rollouts](../../sensetwin/learning/twin26/evaluator.py) connect [live or synthetic environments](../../sensetwin/learning/twin26/evaluation/environments.py), [physical outcome checks](../../sensetwin/learning/twin26/evaluation/physics.py) and [matched intervention groups](../../sensetwin/learning/twin26/evaluation/strata.py).
 * [Suite validation](../../sensetwin/learning/twin26/suite_config.py) checks timing, modalities and training options. [The scheduler](../../sensetwin/learning/twin26/scheduler.py) includes the training protocol in job fingerprints. Use a fresh output root to keep results from previous protocols.

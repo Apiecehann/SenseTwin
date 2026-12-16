@@ -185,6 +185,30 @@ def _decode_policy_actions(raw_actions: np.ndarray, raw_state_dim: int, codec: A
     return ac.copy()
 
 
+def _read_manifest(hf: h5py.File) -> dict:
+    raw = hf.attrs.get("manifest")
+    if raw is None and "meta" in hf:
+        raw = hf["meta"].attrs.get("manifest")
+    return json.loads(raw) if raw is not None else {}
+
+
+def require_current_dataset(path: Path) -> None:
+    """Reject ambiguous slot reuse and unversioned archives before official dispatch."""
+    from sensetwin.envs.sim2real_bench.catalog import load_native_tasks
+
+    with h5py.File(path, "r") as hf:
+        manifest = _read_manifest(hf)
+    source = manifest.get("source", {})
+    task_id = source.get("task_id") or manifest.get("task_id")
+    task = load_native_tasks().get(task_id)
+    if (task is None or task["mode"] != "simulate"
+            or manifest.get("task_id", task_id) != task_id
+            or source.get("task_version") != task["version"]):
+        raise DatasetContractError(f"Expected the current Twin26 task ID and source.task_version for {task_id!r}")
+    if manifest.get("sim2real_contract", {}).get("collection_split") != "train":
+        raise DatasetContractError("Official training requires an explicit train collection")
+
+
 def verify_twin26_dataset(
     h5_path: str | Path,
     *,
@@ -204,10 +228,7 @@ def verify_twin26_dataset(
     hasher = hashlib.sha256()
 
     with h5py.File(path, "r") as hf:
-        raw_manifest = hf.attrs.get("manifest")
-        if raw_manifest is None and "meta" in hf and "manifest" in hf["meta"].attrs:
-            raw_manifest = hf["meta"].attrs["manifest"]
-        manifest_doc = json.loads(raw_manifest) if raw_manifest is not None else {}
+        manifest_doc = _read_manifest(hf)
         collection_split = manifest_doc.get("sim2real_contract", {}).get("collection_split")
         if collection_split not in (None, "train"):
             raise DatasetContractError(

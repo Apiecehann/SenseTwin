@@ -427,7 +427,7 @@ def test_collector_hdf5_passes_canonical_export_read_dataset(tmp_path: Path, act
     h5_file = tmp_path / f"real_{action_space}.h5"
     rc_collect = collect_real_main([
         "--out", str(h5_file),
-        "--task-id", "tac_06_credit_card_pos",
+        "--task-id", "real_franka_teleop",
         "--action-space", action_space,
         "--episodes", "2",
         "--max-steps", "6",
@@ -463,7 +463,7 @@ def test_collector_to_trainer_and_deployer_torch_roundtrip(tmp_path: Path, actio
     h5_file = tmp_path / f"real_train_{action_space}.h5"
     assert collect_real_main([
         "--out", str(h5_file),
-        "--task-id", "tac_06_credit_card_pos",
+        "--task-id", "real_franka_teleop",
         "--action-space", action_space,
         "--episodes", "2",
         "--max-steps", "6",

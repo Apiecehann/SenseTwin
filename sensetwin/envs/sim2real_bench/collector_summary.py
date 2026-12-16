@@ -32,9 +32,6 @@ def write_summary(
     )
     if contract is not None:
         summary["sim2real_contract"] = contract
-    if contract and contract.get("collection_split"):
-        from .collection_v2 import summarize
-        summary["collection_v2"] = summarize(episodes)
     summary["elapsed_s"] = round(elapsed, 2)
     summary["episodes"] = episodes
     path = out_dir / "collection_summary.json"

@@ -47,20 +47,9 @@ def run_collection_variant(
     collected = 0
     attempts = 0
     summaries: list[dict[str, Any]] = []
-    plan = None
-    contract = getattr(env, "sim2real_contract", {})
-    if contract.get("collection_split"):
-        from .collection_v2 import Quotas
-        from .collection_evidence import decide
-        prior = sum(n for k, n in contract["planned_counts"].items() if int(k) < variant_id)
-        plan = Quotas(task, variant_id, contract["collection_split"], base_seed, need,
-                      max_attempts_per_ep, prior_slots=prior)
     limit = need * int(max_attempts_per_ep)
     while collected < need and attempts < limit:
-        if plan is not None and not plan.pending:
-            break
-        draw = plan.draw() if plan is not None else None
-        seed = draw.seed if draw is not None else base_seed + variant_id * 10000 + attempts
+        seed = base_seed + variant_id * 10000 + attempts
         attempts += 1
         result = _run_attempt(
             env,
@@ -69,11 +58,7 @@ def run_collection_variant(
             headless=headless,
             pc_points=pc_points,
             record_tactile=record_tactile,
-            **({"draw": draw, "code": plan.code} if plan is not None else {}),
         )
-        if plan is not None:
-            decide(plan, draw, result, headless=headless,
-                   bimanual=task.robot_mode == "aloha_bimanual", touch=record_tactile)
         summaries.append(
             attempt_summary(
                 env,
@@ -138,8 +123,6 @@ def _run_attempt(
     headless: bool,
     pc_points: int,
     record_tactile: bool,
-    draw=None,
-    code: str | None = None,
 ) -> dict[str, Any]:
     from sensetwin.envs.sensed import sensed_specs
     from .benchmark_render import render_metadata
@@ -150,17 +133,6 @@ def _run_attempt(
     task = getattr(env, "task", task)
     env.reset(seed=seed, env_ids=[0])
     ctx = env.context(0)
-    evidence = None
-    if draw is not None:
-        from .collection_v2 import checked_spec
-        from .collection_evidence import Evidence, physics_checks
-        if checked_spec(ctx.ep_spec, seed, env.variant_id) != draw.spec:
-            raise ValueError("reset differs from planned draw")
-        evidence = Evidence(code)
-        ctx.collection_v2 = True
-        absent = set(evidence.pairs) - ctx.pair_forces.keys()
-        if absent:
-            raise RuntimeError(f"missing {code} contact monitors: {sorted(absent)}")
     ctx.scripted = True
     if not headless:
         from .episode_appearance import prepare_episode_views
@@ -202,8 +174,6 @@ def _run_attempt(
             record_tactile=record_tactile,
             step=step,
         )
-        if evidence is not None and not diverged:
-            evidence.push(previous, ctx.pair_forces)
         audit.motion.sample(ctx.phase)
         if diverged or step >= getattr(ctx, "episode_end_step", total_steps):
             break
@@ -215,13 +185,7 @@ def _run_attempt(
         controller,
     )
     success = audit.finish(success, metrics)
-    audit_fields = {}
-    if evidence is not None:
-        audit_fields["evidence_v2"] = evidence.inspect()
-        interrupted = diverged or getattr(controller, "failed", False)
-        audit_fields["checks_v2"] = {} if interrupted else physics_checks(code, ctx, metrics)
     return {
-        **audit_fields,
         "success": bool(success),
         "metrics": metrics,
         "elapsed_s": round(time.monotonic() - started, 2),

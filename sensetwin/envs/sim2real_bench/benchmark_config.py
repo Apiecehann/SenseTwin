@@ -26,7 +26,6 @@ class BenchmarkEnvCfg(ManipulationTaskCfg):
     """Normal manipulation config plus native Bench episode controls."""
 
     benchmark_variant_id: int = 0
-    benchmark_collection_v2: bool = False
     benchmark_tactile_enabled: bool | None = None
     benchmark_tactile_res: int | tuple[int, int] = 128
     benchmark_render: BenchmarkRenderCfg = field(
@@ -60,6 +59,7 @@ def benchmark_cfg(
     """Builds the normal task config consumed by evaluation and collection."""
     tactile_kind = normalize_tactile_type(tactile_type)
     cfg = BenchmarkEnvCfg()
+    cfg.benchmark_task = task
     cfg.meta.task_id = task.task_id
     cfg.meta.version = "1.0.0"
     cfg.meta.description = task.title_en
@@ -69,10 +69,8 @@ def benchmark_cfg(
     cfg.episode_length_s = float(task.duration_s)
     cfg.scene.num_envs = max(1, int(num_envs))
     cfg.sim.device = str(device)
-    from . import all_tasks
-
     # Direct task factories and registry launches use the same locked physics.
-    if task.timed_waypoints or task.task_id in all_tasks():
+    if task.timed_waypoints or task.task_id.startswith("3d_"):
         cfg.decimation = 8
         cfg.sim.dt = 1.0 / 240.0
         cfg.sim.physics.num_substeps = task.physics_substeps
@@ -241,20 +239,8 @@ def _wrist_entries(
 
 
 def task_from_cfg(cfg: Any) -> BenchTaskDef:
-    """Looks up the task definition named by a Bench config."""
-    from sensetwin.envs.sim2real_bench import all_tasks
-
-    task_id = str(cfg.meta.task_id)
-    task = all_tasks()[task_id]
-    if getattr(cfg, "benchmark_collection_v2", False):
-        from dataclasses import replace
-        pairs = {
-            "omni_01_power_drill_screw": [("driver_screw", ("BoschGoDriver",), ("M4x25Screw",))],
-            "omni_03_snap_lock_lunchbox": [
-                ("finger_front", ("LunchboxWingFront",), ("/Robot/",)),
-                ("finger_right", ("LunchboxWingRight",), ("/Robot/",)),
-            ],
-        }.get(task_id, [])
-        if pairs:
-            task = replace(task, contact_pairs=[*task.contact_pairs, *pairs])
+    """The bound task owns the controller, weld state and scoring closures."""
+    task = getattr(cfg, "benchmark_task", None)
+    if task is None or task.task_id != cfg.meta.task_id:
+        raise ValueError("Construct the configuration from the current task factory first")
     return task

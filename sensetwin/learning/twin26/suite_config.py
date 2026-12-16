@@ -20,18 +20,9 @@ from sensetwin.paths import CONFIGS_DIR
 
 
 def _load_canonical_task_table() -> dict[str, dict[str, Any]]:
-    from sensetwin.envs.sim2real_bench.catalog import TASKS_PATH, load_native_tasks
+    from sensetwin.envs.sim2real_bench.catalog import load_native_tasks
 
-    out = load_native_tasks() if TASKS_PATH.is_file() else {}
-    try:
-        from sensetwin.envs.sim2real_bench import all_tasks
-
-        for tid, tdef in all_tasks().items():
-            out.setdefault(tid, {})["duration_s"] = float(getattr(tdef, "duration_s", 15.0))
-    except ModuleNotFoundError:
-        # Training-only installations may lack simulator dependencies.
-        pass
-    return out
+    return load_native_tasks()
 
 
 def _load_canonical_eval_protocol() -> dict[str, Any]:
@@ -76,6 +67,11 @@ def validate_suite_config(suite_doc: Mapping[str, Any]) -> None:
         raise ValueError("Suite JSON declares no tasks")
     if not policies:
         raise ValueError("Suite JSON declares no policies")
+
+    if mode == "official":
+        unknown = set(tasks) - set(_load_canonical_task_table())
+        if unknown:
+            raise ValueError(f"Unknown current Twin26 tasks {sorted(unknown)}")
 
     unknown_policies = [p for p in policies if p not in TWIN26_POLICIES]
     if unknown_policies:

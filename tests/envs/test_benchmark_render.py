@@ -11,7 +11,6 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from scripts.bench import build_parser as build_bench_parser
 from sensetwin.envs.sim2real_bench import all_tasks
 from sensetwin.envs.sim2real_bench import collector
 from sensetwin.envs.sim2real_bench.benchmark_config import benchmark_cfg
@@ -34,24 +33,14 @@ from sensetwin.envs.sim2real_bench.observer_product import (
 from sensetwin.envs.sim2real_bench.randomization import EpisodeSpec
 
 
-@pytest.mark.parametrize("split", [True, False])
-def test_rose_preload_preserves_pd_for_each_jaw(split):
-    from sensetwin.envs.sim2real_bench.d05_flower_vase import _jaw_parameters
+def _fixture(robot, modality):
+    from sensetwin.envs.sim2real_bench.harness import BenchTaskDef
 
-    rows = [[0, -10.5, 0], [0, 0, -2.4]] if split else [[0, -10.5, -2.4]]
-    ids = [0] + [1]*len(rows) + [2]*len(rows)
-    model = SimpleNamespace(
-        nu=len(ids), actuator_trnid=np.array([[i,-1] for i in ids]),
-        actuator_trntype=np.zeros(len(ids)), actuator_biasprm=np.array([[0, -5, 0]] + rows*2),
-        joint=lambda i: SimpleNamespace(name=["arm", "left_driver_joint", "right_driver_joint"][i]))
-    result = _jaw_parameters(model)
-    assert 0 not in result
-    for j in (1, 2):
-        gains = [v for i,v in result.items() if ids[i] == j]
-        np.testing.assert_allclose(np.sum(gains,axis=0)[1:], [-32., -1.4])
-        assert gains[0][0] == 32.
-        if split:
-            assert gains[1][0] == 1.4
+    return BenchTaskDef(
+        task_id="fixture", robot_mode=robot, modality=modality, title_en="fixture",
+        title_zh="fixture", duration_s=15.0, build_entities=dict, controller_factory=None,
+        check_success=None, audio_meta=SimpleNamespace(),
+    )
 
 
 def test_ready_pose_preserves_scipy_rotation():
@@ -65,29 +54,6 @@ def test_ready_pose_preserves_scipy_rotation():
         rot = _eval_rot(source, ctx)
         assert rot.shape == (3, 3) and rot.device == ctx.device and rot.dtype == torch.float32
         np.testing.assert_allclose(rot.cpu().numpy(), pose, atol=1e-7)
-
-
-def test_board_monitor_keeps_newton_device_and_per_environment_peaks(monkeypatch):
-    import torch
-    from sensetwin.envs.sim2real_bench import tac_03_tilt_whiteboard_wipe as board
-
-    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
-    keys = ("wipe", "zone_0", "zone_1", "zone_2", "zone_3")
-    values = torch.arange(10, device=device, dtype=torch.float32).reshape(5, 2)
-    ctx = SimpleNamespace(pair_monitors={
-        name: SimpleNamespace(read=lambda i=i: values[i]) for i, name in enumerate(keys)
-    })
-    monkeypatch.setattr(board, "obj_pos", lambda *_: np.zeros(3))
-    monkeypatch.setattr(board, "obj_quat_xyzw", lambda *_: np.array([0.,0.,0.,1.]))
-    board._monitor(ctx)
-    for tick in range(2):
-        for i, key in enumerate(keys):
-            window = ctx.pair_monitors[key]
-            actual = window.read()
-            assert actual.device == device
-            torch.testing.assert_close(actual, values[i])
-            assert window.samples[-1] == 10 * tick + 2 * i + 1
-        values.add_(10)
 
 
 def test_render_cfg_defaults_and_observer_grid() -> None:
@@ -123,7 +89,7 @@ def test_render_cfg_steps_cover_the_sample_count() -> None:
 
 
 def test_benchmark_cfg_keeps_dataset_and_presentation_grids() -> None:
-    task = all_tasks()["tac_06_credit_card_pos"]
+    task = _fixture("franka_robotiq", "tactile")
     cfg = benchmark_cfg(
         task,
         width=640,
@@ -140,7 +106,7 @@ def test_benchmark_cfg_keeps_dataset_and_presentation_grids() -> None:
 
 
 def test_render_metadata_records_both_channels() -> None:
-    task = all_tasks()["tac_06_credit_card_pos"]
+    task = _fixture("franka_robotiq", "tactile")
     cfg = benchmark_cfg(task, width=320, height=240)
     block = render_metadata(cfg, tactile_type="xense")
     assert block["dataset"]["width"] == 320
@@ -167,7 +133,7 @@ def test_dataset_lighting_and_sampling(monkeypatch):
     key = UsdLux.RectLight.Define(stage, "/Key")
     key.CreateExposureAttr(1.0)
     fill = UsdLux.DomeLight.Define(stage, "/Dome")
-    cfg = benchmark_cfg(all_tasks()["tac_06_credit_card_pos"], width=320, height=240)
+    cfg = benchmark_cfg(_fixture("franka_robotiq", "tactile"), width=320, height=240)
     meta = render_metadata(cfg)["dataset"]
     assert meta["spp"] == meta["samples_per_iteration"] == 8
     assert meta["render_mode"] == "PathTracing" and meta["denoise"]
@@ -177,7 +143,7 @@ def test_dataset_lighting_and_sampling(monkeypatch):
 
 
 def test_hdf5_metadata_adds_render_without_changing_existing_keys() -> None:
-    task = all_tasks()["tac_06_credit_card_pos"]
+    task = _fixture("franka_robotiq", "tactile")
     render = {"dataset": {"width": 320, "height": 240}}
     document = manifest(task, "xense", 22, 8, 1, render=render)
     assert document["render"] == render
@@ -211,7 +177,7 @@ def test_collector_builds_env_at_the_stated_dataset_grid(
             captured["cfg"] = cfg
 
     monkeypatch.setattr(collector, "BenchmarkEnv", FakeEnv)
-    task = all_tasks()["tac_06_credit_card_pos"]
+    task = _fixture("franka_robotiq", "tactile")
     collector._build_env(
         task,
         0,
@@ -268,21 +234,6 @@ def test_montage_keeps_tactile_aspect() -> None:
     assert int(middle.mean()) > 200
 
 
-def test_bench_cli_states_the_render_grids() -> None:
-    parser = build_bench_parser()
-    run = parser.parse_args(["run", "tac_06_credit_card_pos"])
-    assert run.width is None
-    assert run.height is None
-    assert run.spp == 4
-    assert run.render_mode == "PathTracing"
-    assert run.denoise is True
-    collect = parser.parse_args(
-        ["collect", "tac_06_credit_card_pos", "--width", "640"]
-    )
-    assert collect.width == 640
-    assert collect.height is None
-
-
 def test_observer_product_paths_and_layer() -> None:
     cfg = BenchmarkRenderCfg(
         presentation_width=640,
@@ -315,7 +266,7 @@ def test_observer_reader_refuses_a_non_ovrtx_env(
 ) -> None:
     from sensetwin.envs.sim2real_bench import harness_observer
 
-    task = all_tasks()["tac_06_credit_card_pos"]
+    task = _fixture("franka_robotiq", "tactile")
     cfg = benchmark_cfg(task)
     env = SimpleNamespace(cfg=cfg, scene={}, visual_tactile=None)
     monkeypatch.setattr(
@@ -401,49 +352,6 @@ def test_successive_variants_keep_their_own_drivers_and_wrist_frames(tmp_path, m
     assert headless_summary["passed_episodes"] == 2
     assert headless_summary["saved_episodes"] == 0
     assert [ep["saved_idx"] for ep in headless_summary["episodes"]] == [None, None]
-
-
-@pytest.mark.parametrize("entry", ["bench", "run_one"])
-@pytest.mark.parametrize("mode", ["collect", "run"])
-def test_cli_passes_explicit_zero_dimensions(monkeypatch, entry, mode):
-    from scripts import bench
-    from sensetwin.envs.sim2real_bench import harness, run_one
-
-    def check(task, **options):
-        prefix = "camera_" if mode == "collect" else ""
-        assert (options[prefix + "width"], options[prefix + "height"]) == (0, 0)
-        raise ValueError("invalid grid")
-
-    argv = ["task", "--width", "0", "--height", "0"]
-    tasks = {"task": object()}
-    if entry == "bench":
-        monkeypatch.setattr(bench, "_load_manip_tasks", lambda: tasks)
-        monkeypatch.setattr(collector, "collect_benchmark_dataset", check)
-        monkeypatch.setattr(harness, "run_benchmark_task", check)
-        with pytest.raises(ValueError, match="invalid grid"):
-            bench.main([mode, *argv])
-    else:
-        monkeypatch.setattr(run_one, "all_tasks", lambda: tasks)
-        monkeypatch.setattr(run_one, "collect_benchmark_dataset", check)
-        monkeypatch.setattr(run_one, "run_benchmark_task", check)
-        if mode == "collect":
-            argv.append("--collect")
-        monkeypatch.setattr(sys, "argv", ["run_one", *argv])
-        with pytest.raises(ValueError, match="invalid grid"):
-            run_one.main()
-
-
-@pytest.mark.parametrize(("passed", "exit_code"), [(2, 0), (1, 1)])
-def test_run_one_headless_reports_pass_count(monkeypatch, passed, exit_code):
-    from sensetwin.envs.sim2real_bench import run_one
-
-    monkeypatch.setattr(sys, "argv", ["run_one", "task", "--episodes", "2", "--headless"])
-    monkeypatch.setattr(run_one, "all_tasks", lambda: {"task": object()})
-    monkeypatch.setattr(run_one, "collect_benchmark_dataset",
-                        lambda *a, **kw: dict(passed_episodes=passed, saved_episodes=0))
-    with pytest.raises(SystemExit) as result:
-        run_one.main()
-    assert result.value.code == exit_code
 
 
 def test_observer_reattaches_once_per_export(monkeypatch):

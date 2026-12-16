@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
-from sensetwin.envs.sim2real_bench import sim26_tasks_3d_single as cubes
+from sensetwin.envs.sim2real_bench import d01_expert as cubes
 
 
 class TestD01Expert(unittest.TestCase):

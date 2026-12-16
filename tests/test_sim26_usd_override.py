@@ -10,14 +10,8 @@ from sensetwin.envs.sim2real_bench.sim26_common import make_blue_scissor_jack_us
 from sensetwin.envs.sim2real_bench.usd_override import build_wrapped_real_usd, load_overrides
 
 
-def test_override_yaml_covers_all_26_tasks() -> None:
-    from sensetwin.envs.sim2real_bench.sim26_registry import sim26_all_tasks
-
-    cfg = load_overrides()
-    tasks = cfg.get("tasks", {})
-    reg = sim26_all_tasks()
-    assert len(tasks) == 26, f"Expected 26 tasks, got {len(tasks)}"
-    assert set(tasks.keys()) == set(reg.keys()), f"YAML mismatch: {set(tasks.keys()) ^ set(reg.keys())}"
+def test_current_experts_have_no_unpinned_default_overrides():
+    assert load_overrides().get("tasks", {}) == {}
 
 
 def test_blue_scissor_jack_usd_valid() -> None:

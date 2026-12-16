@@ -9,11 +9,11 @@ import numpy as np
 
 _CANONICAL_STRATUM_ENTITY: dict[str, str] = {
     "3d_01_stack_blocks_three": "block_base",
-    "3d_02_hang_mug": "mug",
+    "3d_02_hang_pitcher": "mug",
     "3d_03_roofed_bookshelf": "target_book",
     "3d_04_cabinet_door_place": "block",
-    "3d_05_tulip_vase": "rose",
-    "3d_06_bimanual_pen_capping": "body_red",
+    "3d_05_white_rose_vase": "rose",
+    "3d_06_bimanual_pen_capping": "body_black",
     "3d_07_bimanual_fold_glasses": "glasses",
     "tac_07_bimanual_damped_box": "base",
 }
@@ -29,30 +29,20 @@ def extract_episode_causal_stratum(
 ) -> str:
     """Determines the task-specific physical causal condition stratum for `swap_same` vs `swap_mismatch` pairing.
 
-    Continuous physical stop/torque parameters (such as O01 `hidden_washer_m` in `[2, 5] mm` or T08 `breakaway_nm`)
-    are binned into predefined physical regime bands so 50-seed suites have balanced multi-seed strata with zero singletons.
-    When `entity_poses` is provided, selects an explicit named primary entity independent of dict insertion vs sort order.
+    Use the condition recorded by each expert. Fall back to the named entity and
+    then the layout variant when the episode lacks condition metadata.
     """
     params = dict(ep_params or {})
-    if "initial_cents" in params:
-        return "pitch_sharp" if float(params["initial_cents"]) >= 0.0 else "pitch_flat"
-    if "n_target" in params:
-        return f"n_target_{int(params['n_target'])}"
-    if "pre_fill_drops" in params:
-        return f"pre_fill_{int(params['pre_fill_drops'])}"
-    if "hidden_pad_m" in params:
-        # Discrete {0, 4, 8, 12} mm pad heights in A04; bin to nearest 2 mm band if continuous
-        pad_mm = float(params["hidden_pad_m"]) * 1000.0
-        band_mm = int(round(pad_mm / 4.0) * 4)
-        return f"hidden_pad_{band_mm}.0mm"
-    if "hidden_washer_m" in params:
-        # O01 samples hidden_washer_m ~ Uniform(2.0 mm, 5.0 mm): predefined 1 mm physical thickness bands
-        w_mm = float(params["hidden_washer_m"]) * 1000.0
-        if w_mm < 3.0:
-            return "washer_thin_2to3mm"
-        if w_mm < 4.0:
-            return "washer_mid_3to4mm"
-        return "washer_thick_4to5mm"
+    if task_id == "aud_05_bimanual_ukulele_tuning" and "offset" in params:
+        return "pitch_sharp" if float(params["offset"]) >= 0.0 else "pitch_flat"
+    if task_id == "aud_02_steel_bead_dosing":
+        score = params.get("score", params)
+        if isinstance(score, Mapping) and "target" in score:
+            return f"beads_{int(score['target'])}"
+    if task_id == "aud_04_coffee_grinding" and "drift" in params:
+        return f"grinder_drift_{params['drift']}"
+    if task_id == "omni_01_horizontal_screwdriver" and "condition" in params:
+        return f"approach_{params['condition']}"
     if "contents" in params:
         return "contents_" + "_".join(str(x) for x in params["contents"])
     if "size_profile" in params:
@@ -76,7 +66,6 @@ def extract_episode_causal_stratum(
         return "snag_hi" if float(params["snag_y_frac"]) >= 0.5 else "snag_lo"
     for disc_key in (
         "target_count",
-        "pill_count",
         "target_clicks",
         "detent_pitch_deg",
         "roughness_class",
@@ -112,7 +101,7 @@ def extract_episode_causal_stratum(
     elif object_poses is not None and object_poses.size > 0:
         primary_pose = np.asarray(object_poses, dtype=np.float64).reshape(-1)
 
-    if task_id == "3d_05_tulip_vase" and primary_pose is not None and primary_pose.size >= 1:
+    if task_id == "3d_05_white_rose_vase" and primary_pose is not None and primary_pose.size >= 1:
         return "rose_x_far" if float(primary_pose[0]) >= 0.445 else "rose_x_near"
     if primary_pose is not None and primary_pose.size >= 7:
         qx, qy, qz, qw = (

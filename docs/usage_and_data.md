@@ -42,7 +42,8 @@ The task config states the robot and the scene; the sensor entries state what to
 # 26 manipulation tasks and 91 acoustic scenes
 python scripts/bench.py --list
 python scripts/bench.py --suite sonic --list
-python scripts/bench.py run omni_01_scarlett_xlr --tactile-type xense
+python scripts/bench.py audit
+python scripts/bench.py run O01 --case 0 --out-dir outputs/o01-current
 python scripts/bench.py --suite sonic synth P1/01_tap --out-dir outputs/sonic_tap
 
 # Collect one showcase episode with RTX optics, point clouds, voxels and audio

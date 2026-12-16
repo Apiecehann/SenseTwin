@@ -84,7 +84,7 @@ from sensetwin.sensors.tactile.tactile_frame import TactileFrame
 def _write_synthetic_twin26_h5(
     path: Path,
     *,
-    task_id: str = "omni_03_snap_lock_lunchbox",
+    task_id: str = "omni_03_bimanual_latches",
     robot_mode: str = "franka_robotiq",
     num_episodes: int = 4,
     steps_per_ep: int = 12,
@@ -432,7 +432,7 @@ def test_decoupled_splits_exact_steps_zero_overhead_export_and_causal_eval(tmp_p
 
     evaluator = Twin26ClosedLoopEvaluator(
         lambda: SyntheticBenchEnv(max_steps=16, handoff_step=8),
-        task_id="omni_03_snap_lock_lunchbox",
+        task_id="omni_03_bimanual_latches",
         robot_mode="franka_robotiq",
         max_steps=16,
         handoff_step=8,
@@ -566,9 +566,9 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
             "eval_episodes": 2,
             "eval_max_steps": 16,
         },
-        "dataset_paths": {"omni_03_snap_lock_lunchbox": str(h5_mini)},
+        "dataset_paths": {"omni_03_bimanual_latches": str(h5_mini)},
         "policies": ["ours_event_query_sa"],
-        "tasks": ["omni_03_snap_lock_lunchbox"],
+        "tasks": ["omni_03_bimanual_latches"],
         "causal_interventions": ["clean", "mute_audio"],
     }
     suite_p = tmp_path / "mini_suite.json"
@@ -576,7 +576,7 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
 
     mini_sched = Twin26DAGScheduler(suite_p, run_root=tmp_path / "mini_runs", synthetic_eval=True)
     # Override handoff_step in task_table for fast 16-step mini smoke test
-    mini_sched.task_table["omni_03_snap_lock_lunchbox"] = {"handoff_step": 8, "duration_s": 0.54}
+    mini_sched.task_table["omni_03_bimanual_latches"] = {"handoff_step": 8, "duration_s": 0.54}
     mini_sched.jobs = mini_sched._compile_dag()
     res1 = mini_sched.execute(max_parallel=1)
     assert res1["failed_count"] == 0 and res1["completed_count"] == 4
@@ -612,7 +612,7 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
     suite_p5 = tmp_path / "mini_suite_5.json"
     suite_p5.write_text(json.dumps(mini_suite_5), encoding="utf-8")
     sched_fail = Twin26DAGScheduler(suite_p5, run_root=tmp_path / "mini_runs", synthetic_eval=True)
-    sched_fail.task_table["omni_03_snap_lock_lunchbox"] = {"handoff_step": 8, "duration_s": 0.54}
+    sched_fail.task_table["omni_03_bimanual_latches"] = {"handoff_step": 8, "duration_s": 0.54}
     sched_fail.jobs = sched_fail._compile_dag()
     sched_fail.build_job_command = lambda _job, _slot, **kw: ([sys.executable, "-c", "import sys; sys.exit(1)"], {})  # type: ignore[assignment]
     res_fail = sched_fail.execute(max_parallel=1)
@@ -866,7 +866,7 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
             mp.write_text(json.dumps(mdoc), encoding="utf-8")
 
         upg_sched = Twin26DAGScheduler(suite_p, run_root=tmp_path / "mini_runs", synthetic_eval=True)
-        upg_sched.task_table["omni_03_snap_lock_lunchbox"] = {"handoff_step": 8, "duration_s": 0.54}
+        upg_sched.task_table["omni_03_bimanual_latches"] = {"handoff_step": 8, "duration_s": 0.54}
         upg_sched.jobs = upg_sched._compile_dag()
         assert upg_sched.plan_summary()["pending_jobs"] == 0
         launched_on_upgrade: list[str] = []
@@ -908,7 +908,7 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
     try:
         hb = post_json(
             f"http://127.0.0.1:{lan_port}/api/heartbeat",
-            {"station_id": "franka_node_01", "task_id": "omni_03_snap_lock_lunchbox", "state": "ready", "ack_epoch": 0},
+            {"station_id": "franka_node_01", "task_id": "omni_03_bimanual_latches", "state": "ready", "ack_epoch": 0},
         )
         assert hb["status"] == "ok"
         bc = post_json(f"http://127.0.0.1:{lan_port}/api/broadcast", {"action": "start"})
@@ -946,6 +946,8 @@ def test_live_benchmark_env_adapter_protocol() -> None:
         def __getitem__(self, key: str):
             return self._ents[key]
 
+    from sensetwin.envs.sim2real_bench.harness_assets import TaskAudioMeta
+
     class _FakeNativeBenchmarkEnv:
         def __init__(self, *, modality: str = "tactile", task_id: str = "tac_01_fragile_chip") -> None:
             self.device = torch.device("cpu")
@@ -953,7 +955,7 @@ def test_live_benchmark_env_adapter_protocol() -> None:
                 task_id=task_id,
                 modality=modality,
                 robot_mode="franka_robotiq",
-                audio_meta=None,
+                audio_meta=TaskAudioMeta(),
                 controller_factory=lambda _ctx: SimpleNamespace(step=lambda c: setattr(c, "expert_called", True)),
             )
             self.cfg = SimpleNamespace(
@@ -1027,7 +1029,7 @@ def test_live_benchmark_env_adapter_protocol() -> None:
 
     obs_e, _, _ = live.step_expert()
     assert obs_e["audio_mel"].shape == (64, 16, 1)
-    fake_raw.context(0).phase = "snap_front"  # Simulate retained expert waypoint phase at contact handoff
+    fake_raw.context(0).phase = "contact"  # Simulate retained expert waypoint phase at contact handoff
 
     act = np.array([0.0, -0.4, 0.0, -2.0, 0.0, 2.2, 0.5, 0.040], dtype=np.float32)
     obs1, done1, info1 = live.step(act)
@@ -1194,7 +1196,7 @@ def test_unmatched_handoff_excluded_and_clean_always_runs_first(tmp_path: Path) 
 
     ev = Twin26ClosedLoopEvaluator(
         lambda: _PerturbedSecondRunEnv(max_steps=16, handoff_step=8),
-        task_id="omni_03_snap_lock_lunchbox",
+        task_id="omni_03_bimanual_latches",
         robot_mode="franka_robotiq",
         max_steps=16,
         handoff_step=8,
@@ -1322,11 +1324,11 @@ def test_scheduler_exclusive_lock_and_spec_sha_resume(tmp_path: Path) -> None:
 def test_publication_table_unique_train_seeds_no_double_clean(tmp_path: Path) -> None:
     """Verifies paired_contact_start + causal_interventions clean reports across 3 seeds report exact Seeds = 3."""
     for s in (0, 1, 2):
-        sdir = tmp_path / "pub_runs" / "omni_03_snap_lock_lunchbox" / "ours_event_query_sa" / f"seed_{s}"
+        sdir = tmp_path / "pub_runs" / "omni_03_bimanual_latches" / "ours_event_query_sa" / f"seed_{s}"
         sdir.mkdir(parents=True, exist_ok=True)
         base_doc = {
             "schema_version": "twin26.eval_report.v2",
-            "task_id": "omni_03_snap_lock_lunchbox",
+            "task_id": "omni_03_bimanual_latches",
             "policy_id": "ours_event_query_sa",
             "mode": "paired_contact_start",
             "train_seed": s,
@@ -1350,7 +1352,7 @@ def test_publication_table_unique_train_seeds_no_double_clean(tmp_path: Path) ->
         )
     assert "ours_event_query_sa" not in export_icml_markdown_tables(tmp_path / "pub_runs")
     md = export_icml_markdown_tables(tmp_path / "pub_runs", include_non_publication=True)
-    assert "| `omni_03_snap_lock_lunchbox` | `ours_event_query_sa` | `paired_contact_start` | `clean` | 3 |" in md
+    assert "| `omni_03_bimanual_latches` | `ours_event_query_sa` | `paired_contact_start` | `clean` | 3 |" in md
     assert "| 6 |" not in md
 
 
@@ -1479,7 +1481,7 @@ def test_round4_donor_causality_tactile_diff_res_full_sha_ssh_and_real_worker(
     ad = UnifiedTwin26PolicyAdapter("act", act_m, robot_mode="franka_robotiq")
     ev = Twin26ClosedLoopEvaluator(
         lambda: SyntheticBenchEnv(max_steps=12, handoff_step=4),
-        task_id="omni_03_snap_lock_lunchbox",
+        task_id="omni_03_bimanual_latches",
         robot_mode="franka_robotiq",
         max_steps=12,
         handoff_step=4,
@@ -1546,60 +1548,14 @@ def test_round4_donor_causality_tactile_diff_res_full_sha_ssh_and_real_worker(
         real_piper.send_action(bad_norm_cmd)
     assert len(sent_cmds) == 0
 
-    # 6. P1-4 & Round-5 P0-1: Phase-free TaskPhysicsMonitor for O03 writes hinged poses & propagates missing-entity errors!
-    mon_o03 = TaskPhysicsMonitor("omni_03_snap_lock_lunchbox")
-    tcp_holder = {"pos": torch.tensor([[0.48, 0.02, 0.0505 + 0.028]], dtype=torch.float32)}
-    written_poses: dict[str, list[torch.Tensor]] = {"box_lid": [], "wing_front": [], "wing_right": []}
-
-    class _KinMock:
-        def __init__(self, key: str) -> None:
-            self.key = key
-
-        def write_root_link_pose_to_sim(self, p: torch.Tensor) -> None:
-            written_poses[self.key].append(p.detach().clone())
-
-        def write_root_com_velocity_to_sim(self, _v: torch.Tensor) -> None:
-            pass
-
-    fake_o03_ctx = SimpleNamespace(
-        device="cpu",
-        scripted=False,
-        phase="policy",
-        lid_dx=-0.005,
-        lid_dy=0.004,
-        lid_dh=0.0055,
-        ang_front=0.94,
-        ang_right=0.94,
-        seal_compressed=False,
-        front_snapped=False,
-        right_snapped=False,
-        peak_seal_force_n=0.0,
-        pair_forces={"finger_lid": 5.0},
-        servo=SimpleNamespace(tool_pos=lambda: tcp_holder["pos"]),
-        scene={k: _KinMock(k) for k in ("box_lid", "wing_front", "wing_right")},
-        events=[],
-        emit=lambda e, lbl: fake_o03_ctx.events.append((e, lbl)),
-    )
-    fake_o03_raw = SimpleNamespace(context=lambda _i=0: fake_o03_ctx)
-    box_pose = {"box_body": np.array([0.48, 0.02, 0.0, 0.0, 0.0, 0.0, 1.0], dtype=np.float32)}
-    st_pinch = np.array([0, 0, 0, 0, 0, 0, 0, 0.016], dtype=np.float32)
-    for _ in range(16):
-        mon_o03.update_live_policy_physics(fake_o03_raw, box_pose, st_pinch, 5.0)
-    tcp_holder["pos"] = torch.tensor([[0.48, 0.02, 0.0505 + 0.025]], dtype=torch.float32)
-    mon_o03.update_live_policy_physics(fake_o03_raw, box_pose, st_pinch, 5.0)
-    assert fake_o03_ctx.seal_compressed is True
-    tcp_holder["pos"] = torch.tensor([[0.48 - 0.080, 0.02, 0.0505]], dtype=torch.float32)
-    mon_o03.update_live_policy_physics(fake_o03_raw, box_pose, st_pinch, 1.0)
-    tcp_holder["pos"] = torch.tensor([[0.48, 0.02 - 0.070, 0.0505]], dtype=torch.float32)
-    mon_o03.update_live_policy_physics(fake_o03_raw, box_pose, st_pinch, 1.0)
-    assert fake_o03_ctx.front_snapped is True and fake_o03_ctx.right_snapped is True
-    assert all(len(v) > 0 for v in written_poses.values())
-
-    # Missing scene entity MUST raise KeyError loudly (zero silent swallow!)
-    broken_ctx = SimpleNamespace(**{**fake_o03_ctx.__dict__, "lid_dx": -0.005, "scene": {}})
-    tcp_holder["pos"] = torch.tensor([[0.48, 0.02, 0.0505 + 0.028]], dtype=torch.float32)
-    with pytest.raises(KeyError):
-        mon_o03.update_live_policy_physics(SimpleNamespace(context=lambda _i=0: broken_ctx), box_pose, st_pinch, 5.0)
+    # O03 delegates physics to its native implementation and preserves its verdict.
+    monitor = TaskPhysicsMonitor("omni_03_bimanual_latches")
+    updates = []
+    raw = SimpleNamespace(update_policy_physics=lambda *args: updates.append(args))
+    monitor.update_live_policy_physics(raw, {}, None, 1.0)
+    assert updates == [({}, None, 1.0)]
+    metrics = {"branches": 4}
+    assert monitor.evaluate_policy_mode_override(raw, False, metrics, None) == (False, metrics)
 
     # 7. P0-4 & Round-5 P0-2: Reject zero weights AND reject fake garbage .safetensors; accept real tensors + worker SHA handshake!
     monkeypatch.setenv("SENSETWIN_PYTHON_FASTWAM", sys.executable)
@@ -1787,17 +1743,13 @@ def test_round4_donor_causality_tactile_diff_res_full_sha_ssh_and_real_worker(
         ok_th.join(timeout=5.0)
     assert ok_th.is_alive() is False
 
-    # 8. Round-5 & Round-6 P1-1, P1-3, P1-4: Full causal_stratum coverage (A01, A02, A04, A05, O01), pitched pluck audio, raw vs diff tactile swap!
-    assert extract_episode_causal_stratum("aud_05_bimanual_ukulele_tuning", 0, {"initial_cents": -19.0}) == "pitch_flat"
-    assert extract_episode_causal_stratum("aud_05_bimanual_ukulele_tuning", 0, {"initial_cents": +18.5}) == "pitch_sharp"
-    assert extract_episode_causal_stratum("aud_02_pill_counting", 0, {"n_target": 2}) == "n_target_2"
-    assert extract_episode_causal_stratum("aud_02_pill_counting", 0, {"n_target": 4}) == "n_target_4"
-    assert extract_episode_causal_stratum("aud_01_blind_pouring", 0, {"pre_fill_drops": 0}) == "pre_fill_0"
-    assert extract_episode_causal_stratum("aud_01_blind_pouring", 0, {"pre_fill_drops": 2}) == "pre_fill_2"
-    assert extract_episode_causal_stratum("aud_04_spatula_scrape", 0, {"hidden_pad_m": 0.008}) == "hidden_pad_8.0mm"
-    assert extract_episode_causal_stratum("omni_01_power_drill_screw", 0, {"hidden_washer_m": 0.0024}) == "washer_thin_2to3mm"
-    assert extract_episode_causal_stratum("omni_01_power_drill_screw", 0, {"hidden_washer_m": 0.0034}) == "washer_mid_3to4mm"
-    assert extract_episode_causal_stratum("omni_01_power_drill_screw", 0, {"hidden_washer_m": 0.0046}) == "washer_thick_4to5mm"
+    # Use the native condition fields from trial.json, episode.json and metrics.json.
+    assert extract_episode_causal_stratum("aud_05_bimanual_ukulele_tuning", 0, {"offset": -18.0}) == "pitch_flat"
+    assert extract_episode_causal_stratum("aud_05_bimanual_ukulele_tuning", 0, {"offset": 18.5}) == "pitch_sharp"
+    assert extract_episode_causal_stratum("aud_02_steel_bead_dosing", 0, {"score": {"target": 2}}) == "beads_2"
+    assert extract_episode_causal_stratum("aud_02_steel_bead_dosing", 0, {"target": 4}) == "beads_4"
+    assert extract_episode_causal_stratum("aud_04_coffee_grinding", 0, {"drift": 0}) == "grinder_drift_0"
+    assert extract_episode_causal_stratum("omni_01_horizontal_screwdriver", 0, {"condition": "random"}) == "approach_random"
 
     t_axis = np.array([0.033, 0.066, 0.100, 0.133], dtype=np.float64)
     zeros4 = np.zeros(4, dtype=np.float64)
@@ -1825,375 +1777,3 @@ def test_round4_donor_causality_tactile_diff_res_full_sha_ssh_and_real_worker(
     b_sw = ad_swap._assemble_live_batch()
     assert float(b_sw["tactile"].mean().item()) == pytest.approx(140.0 / 255.0, abs=1e-4)
     assert float(b_sw["tactile_raw"].mean().item()) == pytest.approx(215.0 / 255.0, abs=1e-4)
-
-
-def test_round7_all26_donor_strata_a02_step0_and_policy_mode_completion() -> None:
-    """Verifies Round-7 fixes: upfront donor coverage validation across all 26 tasks, A02 step-0 safety, and O02/O04/O05/A02 physical policy completion."""
-    from sensetwin.learning.twin26.evaluator import (
-        extract_episode_causal_stratum,
-        validate_donor_strata_coverage,
-    )
-
-    # 1. Pre-dispatch donor validation rejects singleton swap_same and single-group swap_mismatch upfront
-    with pytest.raises(ValueError, match="singleton causal_stratum"):
-        validate_donor_strata_coverage({10000: "washer_thin_2to3mm", 10001: "washer_thick_4to5mm", 10002: "washer_thick_4to5mm"}, ("swap_same",))
-    with pytest.raises(ValueError, match=">=2 distinct causal_stratum"):
-        validate_donor_strata_coverage({10000: "washer_thin_2to3mm", 10001: "washer_thin_2to3mm"}, ("swap_mismatch",))
-
-    # O01 50-seed Uniform(2mm, 5mm) washer thickness produces 3 balanced strata with ZERO singletons
-    o01_strata: dict[int, str] = {}
-    for s in range(10000, 10050):
-        rng = np.random.default_rng(s)
-        _ = rng.uniform(-0.018, 0.018, 6)
-        w_m = round(float(rng.uniform(0.002, 0.005)), 5)
-        o01_strata[s] = extract_episode_causal_stratum("omni_01_power_drill_screw", s % 3, {"hidden_washer_m": w_m})
-    o01_counts = validate_donor_strata_coverage(o01_strata, ("swap_same", "swap_mismatch"))
-    assert len(o01_counts) == 3 and all(v >= 10 for v in o01_counts.values())
-
-    # 2. Isolated subprocess check (keeps pxr/isaaclab stubs strictly isolated from pytest sys.modules)
-    probe_code = """
-import importlib.abc, importlib.machinery, math, sys, types, numpy as np, torch
-from types import SimpleNamespace
-
-class _StubObj:
-    def __init__(self, *a, **kw): pass
-    def __call__(self, *a, **kw): return _StubObj()
-    def __getattr__(self, k):
-        if k.startswith('__'): raise AttributeError(k)
-        return _StubObj()
-    def __getitem__(self, k): return 0 if isinstance(k, int) else _StubObj()
-    def __setitem__(self, k, v): pass
-    def __iter__(self): return iter(())
-    def __float__(self): return 0.0
-    def __int__(self): return 0
-class _StubMod(types.ModuleType):
-    __path__ = []
-    def __getattr__(self, k):
-        if k.startswith('__'): raise AttributeError(k)
-        return _StubObj()
-class _Finder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
-    PREFIXES = ('pxr', 'warp', 'isaaclab', 'shapely', 'trimesh', 'mapbox_earcut', 'sensetwin.sim.backends', 'sensetwin.robots.franka', 'sensetwin.robots.aloha_usd')
-    def find_spec(self, fullname, path, target=None):
-        if any(fullname == p or fullname.startswith(p + '.') for p in self.PREFIXES):
-            return importlib.machinery.ModuleSpec(fullname, self, is_package=True)
-        return None
-    def create_module(self, spec): return _StubMod(spec.name)
-    def exec_module(self, module): pass
-sys.meta_path.insert(0, _Finder())
-
-from sensetwin.envs.sim2real_bench.sim26_registry import sim26_all_tasks
-from sensetwin.learning.twin26.evaluator import extract_episode_causal_stratum, validate_donor_strata_coverage
-import sensetwin.envs.sim2real_bench.aud02_counting as aud02
-import sensetwin.envs.sim2real_bench.omni_01_03_single as omni13
-from sensetwin.envs.sim2real_bench.task_kit import quat_rotate_vec
-from sensetwin.envs.sim2real_bench.sim26_common import euler_quat
-
-# A) All 26 Sim-26 tasks pass 50-seed swap_same & swap_mismatch donor validation AND insertion-order == live-sorted-order!
-tasks = sim26_all_tasks()
-assert len(tasks) == 26
-for tid, tdef in sorted(tasks.items()):
-    n_var = max(1, int(getattr(tdef, 'num_variants', 1)))
-    by_seed = {}
-    for seed in range(10000, 10050):
-        ep = tdef.sample_episode(np.random.default_rng(seed), seed % n_var, seed)
-        ins_poses = dict(ep.entity_poses)
-        sorted_poses = {k: ep.entity_poses[k] for k in sorted(ep.entity_poses)}
-        flat_sorted = np.concatenate([np.asarray(v, dtype=np.float32).reshape(-1) for v in sorted_poses.values()]) if sorted_poses else np.zeros(0, dtype=np.float32)
-        st_ins = extract_episode_causal_stratum(tid, ep.variant_id, ep.params, entity_poses=ins_poses)
-        st_live = extract_episode_causal_stratum(tid, ep.variant_id, ep.params, flat_sorted, entity_poses=sorted_poses)
-        assert st_ins == st_live, f'{tid} seed={seed}: insertion={st_ins} != live_sorted={st_live}'
-        by_seed[seed] = st_live
-    validate_donor_strata_coverage(by_seed, ('swap_same', 'swap_mismatch'))
-
-# B) A02 step-0 check_success (empty dosing_joints, align_jar never entered) + policy-mode physical completion
-class _Ent:
-    def __init__(self, pose7):
-        self.p = torch.tensor([pose7], dtype=torch.float32)
-        self.data = SimpleNamespace(
-            root_link_pose_w=SimpleNamespace(torch=self.p),
-            root_pose_w=SimpleNamespace(torch=self.p),
-            root_link_vel_w=SimpleNamespace(torch=torch.zeros((1, 6), dtype=torch.float32)),
-        )
-    def write_root_pose_to_sim(self, p): self.p[...] = p
-    def write_root_link_pose_to_sim(self, p): self.p[...] = p
-    def write_root_velocity_to_sim(self, v): pass
-    def write_root_com_velocity_to_sim(self, v): pass
-
-aud02.visual_hulls = lambda _u, names: {n: np.zeros((4, 3), dtype=np.float64) for n in names}
-aud02.poise_ready = lambda *a, **kw: None
-sys.modules['warp'].to_torch = lambda a: a
-t_a02 = aud02.pill_counting()
-ep_a02 = t_a02.sample_episode(np.random.default_rng(10000), 0, 10000)
-ep_a02.params['n_target'] = 1
-scene_a02 = {k: _Ent(v) for k, v in ep_a02.entity_poses.items()}
-q_robot = torch.zeros((1, 9), dtype=torch.float32)
-q_robot[0, :7] = torch.tensor([0.0, -0.3, 0.0, -1.8, 0.0, 1.9, 0.0])
-lim_robot = torch.tensor([[[-2.8, 2.8], [-1.7, 1.7], [-2.8, 2.8], [-3.0, -0.1], [-2.8, 2.8], [0.5, 3.7], [-2.8, 2.8], [0.0, 0.8], [0.0, 0.8]]], dtype=torch.float32)
-body_poses = torch.zeros((1, 9, 7), dtype=torch.float32); body_poses[:, :, 6] = 1.0; body_poses[:, :, 2] = 0.25
-servo_a02 = SimpleNamespace(
-    robot=SimpleNamespace(cfg=SimpleNamespace(spawn=SimpleNamespace(usd_path='d.usd')), body_names=[f'fr3_link{i}' for i in range(8)] + ['hand'],
-                          data=SimpleNamespace(joint_pos=SimpleNamespace(torch=q_robot), joint_pos_limits=SimpleNamespace(torch=lim_robot), body_link_pose_w=SimpleNamespace(torch=body_poses))),
-    arm_ids=list(range(7)), driver_ids=[7], hand_id=8, tool_pos=lambda: torch.tensor([[0.46, -0.12, 0.12]]), _cmd_grip=0.012,
-)
-ctx_a02 = SimpleNamespace(
-    device='cpu', ep_spec=ep_a02, scene=scene_a02, servo=servo_a02,
-    sim=SimpleNamespace(physics_manager=SimpleNamespace(get_model=lambda: SimpleNamespace(mujoco=SimpleNamespace(eq_solimp=torch.zeros((4,5)), eq_solref=torch.zeros((4,2))))), forward=lambda: None),
-    scripted=False, phase='policy_rollout', step_idx=0, time_s=0.0, dt=1/30.0, pair_forces={}, emit=lambda *a: None,
-)
-t_a02.controller_factory(ctx_a02)
-ok0, _ = t_a02.check_success(ctx_a02)
-assert ok0 is False
-
-# C) O02 policy-mode physical release_time_s without expert phases
-omni13.poise_ready = lambda *a, **kw: None
-omni13.make_blue_scissor_jack_usd = lambda *a, **kw: 'j.usd'
-omni13._make_o02_board_assets = lambda: ('b.usd', 'l.usd', 'r.usd', 'c.usd')
-t_o02 = omni13.task_omni_02_board_slot_insertion()
-ep_o02 = t_o02.sample_episode(np.random.default_rng(10000), 1, 10000)
-scene_o02 = {k: _Ent(v) for k, v in ep_o02.entity_poses.items()}
-q_o02 = torch.zeros((1, 9), dtype=torch.float32); q_o02[0, 7] = 0.65
-servo_o02 = SimpleNamespace(robot=SimpleNamespace(data=SimpleNamespace(joint_pos=SimpleNamespace(torch=q_o02))), driver_ids=[7], tool_pos=lambda: torch.tensor([[0.50, 0.08, 0.05]]))
-ctx_o02 = SimpleNamespace(device='cpu', ep_spec=ep_o02, scene=scene_o02, servo=servo_o02, scripted=False, phase='policy_rollout', step_idx=10, time_s=1.0, dt=1/30.0, pair_forces={'ram_slot': 3.2}, emit=lambda *a: None)
-t_o02.controller_factory(ctx_o02)
-sb_p, sb_q = scene_o02['slot_board'].p[0, :3].numpy(), scene_o02['slot_board'].p[0, 3:7].numpy()
-scene_o02['ram'].p[0, :3] = torch.tensor(sb_p + 0.0318 * quat_rotate_vec(sb_q, (0, 0, 1)), dtype=torch.float32)
-ctx_o02.on_post_physics(ctx_o02)
-ctx_o02.time_s = 1.2; q_o02[0, 7] = 0.0
-ctx_o02.on_post_physics(ctx_o02)
-ok_o02, _ = t_o02.check_success(ctx_o02)
-assert ok_o02 is True
-
-# D) Round-8 P1 regressions:
-# D.1) A01 must NEVER weld handle after 20 zero-contact closed-gripper ticks 0.5 m away; welds only on real contact + proximity!
-import sensetwin.envs.sim2real_bench.aud01_pouring as aud01
-aud01.poise_ready = lambda *a, **kw: None
-aud01.PourContinuumWater = lambda *a, **kw: None
-t_a01 = aud01.pouring()
-ep_a01 = t_a01.sample_episode(np.random.default_rng(10000), 0, 10000)
-scene_a01 = {k: _Ent(v) for k, v in ep_a01.entity_poses.items()}
-scene_a01['liquid_level'] = _Ent((0.48, 0.09, -0.10, 0, 0, 0, 1))
-q_a01 = torch.zeros((1, 9), dtype=torch.float32); q_a01[0, 7] = 0.72  # tightly closed jaws
-tcp_a01 = {'p': torch.tensor([[0.95, 0.40, 0.35]], dtype=torch.float32)}  # >0.5 m away!
-servo_a01 = SimpleNamespace(
-    robot=SimpleNamespace(data=SimpleNamespace(joint_pos=SimpleNamespace(torch=q_a01), body_link_pose_w=SimpleNamespace(torch=body_poses))),
-    driver_ids=[7], hand_id=8, tool_pos=lambda: tcp_a01['p'], _cmd_grip=0.003,
-)
-ctx_a01 = SimpleNamespace(
-    device='cpu', ep_spec=ep_a01, scene=scene_a01, servo=servo_a01,
-    sim=SimpleNamespace(physics_manager=SimpleNamespace(get_model=lambda: SimpleNamespace(mujoco=SimpleNamespace(eq_solimp=torch.zeros((4,5)), eq_solref=torch.zeros((4,2))))), forward=lambda: None),
-    scripted=False, phase='policy_rollout', step_idx=0, time_s=0.0, dt=1/30.0, pair_forces={}, emit=lambda *a: None,
-)
-t_a01.controller_factory(ctx_a01)
-for k in range(20):
-    ctx_a01.step_idx = k
-    ctx_a01.on_post_physics(ctx_a01)
-assert ctx_a01.handle_locked is False, 'A01 welded kettle from 0.5 m away with zero contact!'
-ket_p = scene_a01['kettle'].p[0, :3].numpy()
-tcp_a01['p'] = torch.tensor([[ket_p[0], ket_p[1] - 0.064, ket_p[2] + 0.050]], dtype=torch.float32)
-ctx_a01.pair_forces = {'left_handle': 0.15, 'right_handle': 0.15}
-for _ in range(3):
-    ctx_a01.on_post_physics(ctx_a01)
-assert ctx_a01.handle_locked is True
-
-# D.2) O04 & O05 must clear carrying state on premature release after pickup (preventing open-gripper completion) & validate brace!
-import sensetwin.envs.sim2real_bench.omni_04_05_bimanual as omni45
-omni45.poise_ready_joints = lambda *a, **kw: None
-omni45.make_blue_scissor_jack_usd = lambda *a, **kw: 'j.usd'
-omni45._make_o04_stapler_assets = lambda: ('b.usd', 'h.usd', 'p.usd', 'c.usd', 's.usd', 't.usd')
-t_o04 = omni45.task_omni_04_bimanual_stapler()
-ep_o04 = t_o04.sample_episode(np.random.default_rng(10000), 1, 10000)
-ep_o04.entity_poses['staple_pin'] = (0, 0, -0.5, 0, 0, 0, 1)
-ep_o04.entity_poses['stapler_head'] = ep_o04.entity_poses['jack']
-scene_o04 = {k: _Ent(v) for k, v in ep_o04.entity_poses.items()}
-lt_4, rt_4 = {'p': np.zeros(3)}, {'p': np.zeros(3)}
-ql_4, qr_4 = torch.tensor([[0.005]]), torch.tensor([[0.005]])
-servo_l = SimpleNamespace(robot=SimpleNamespace(data=SimpleNamespace(joint_pos=SimpleNamespace(torch=ql_4))), finger_ids=[0])
-servo_r = SimpleNamespace(robot=SimpleNamespace(data=SimpleNamespace(joint_pos=SimpleNamespace(torch=qr_4))), finger_ids=[0])
-omni45.tcp = lambda arm: lt_4['p'] if arm is servo_l else rt_4['p']
-ctx_o04 = SimpleNamespace(device='cpu', ep_spec=ep_o04, scene=scene_o04, servo=SimpleNamespace(left=servo_l, right=servo_r), scripted=False, phase='policy_rollout', step_idx=1, time_s=0.1, dt=1/30.0, pair_forces={}, emit=lambda *a: None)
-t_o04.controller_factory(ctx_o04)
-lt_4['p'] = ctx_o04.card_pose_p + np.array([0.0, 0.035, 0.011])
-ctx_o04.on_post_physics(ctx_o04)
-assert ctx_o04.card_carried is True
-# Open left gripper immediately after pickup -> card_carried MUST drop to False!
-ql_4[0, 0] = 0.030
-ctx_o04.on_post_physics(ctx_o04)
-assert ctx_o04.card_carried is False
-deck4, _, n_w4, _, y_w4 = omni45._sloped_deck_frame(ep_o04.params['jack_xy'], ep_o04.params['jack_h_mm'], ep_o04.params['tilt_deg'], math.radians(ep_o04.params['jack_yaw_deg']))
-lt_4['p'] = deck4 + 0.110 * y_w4 + 0.033 * n_w4
-rt_4['p'] = deck4 + 0.006 * y_w4 + 0.058 * n_w4
-ctx_o04.on_post_physics(ctx_o04)
-assert ctx_o04.staple_clinched is False
-
-# O05 premature right-gripper release & missing left brace check
-omni45._make_o05_battery_assets = lambda: ('t.usd', 's.usd', 'b.usd', 'c.usd', 'v.usd')
-t_o05 = omni45.task_omni_05_bimanual_slot_battery()
-ep_o05 = t_o05.sample_episode(np.random.default_rng(10000), 1, 10000)
-scene_o05 = {k: _Ent(v) for k, v in ep_o05.entity_poses.items()}
-ctx_o05 = SimpleNamespace(device='cpu', ep_spec=ep_o05, scene=scene_o05, servo=SimpleNamespace(left=servo_l, right=servo_r), scripted=False, phase='policy_rollout', step_idx=1, time_s=0.1, dt=1/30.0, pair_forces={}, emit=lambda *a: None)
-t_o05.controller_factory(ctx_o05)
-deck5, _, n_w5, _, y_w5 = omni45._sloped_deck_frame(ep_o05.params['jack_xy'], ep_o05.params['jack_h_mm'], ep_o05.params['tilt_deg'], math.radians(ep_o05.params['jack_yaw_deg']))
-lt_4['p'] = deck5 + 0.088 * y_w5 + 0.030 * n_w5
-rt_4['p'] = ctx_o05.cell_p + 0.004 * n_w5
-ql_4[0, 0] = 0.007; qr_4[0, 0] = 0.007
-ctx_o05.on_post_physics(ctx_o05)
-assert ctx_o05.carrying_cell is True and ctx_o05.left_braced is True
-# Prematurely open right gripper -> carrying_cell MUST drop to False!
-qr_4[0, 0] = 0.030
-ctx_o05.on_post_physics(ctx_o05)
-assert ctx_o05.carrying_cell is False
-# And unbracing left hand before buzzer clears left_braced to False!
-ql_4[0, 0] = 0.030
-ctx_o05.on_post_physics(ctx_o05)
-assert ctx_o05.left_braced is False
-
-# D.3) D05 pickup on table (< MOUTH_Z) must NOT record spurious ~198mm entry_error before upright mouth crossing!
-import sensetwin.envs.sim2real_bench.d05_flower_vase as d05
-d05.poise_ready = lambda *a, **kw: None
-d05.LimitedArm = lambda *a, **kw: SimpleNamespace(tool_pos=lambda: torch.zeros((1, 3)), arm_ids=list(range(7)))
-d05.Contacts = lambda _ctx: SimpleNamespace(read=lambda *a: None, grip_contact=True)
-d05.grasp_section = lambda: np.zeros((4, 3))
-scene_d05 = {
-    'vase': _Ent((0.46, 0.05, 0.0, 0, 0, 0, 1)),
-    'rose': _Ent((0.45, -0.24, 0.0024, 0, 0, 0, 1)),
-}
-ctx_d05 = SimpleNamespace(device='cpu', scene=scene_d05, scripted=False, phase='policy_rollout', step_idx=20)
-exp_d05 = d05.Expert(ctx_d05)
-exp_d05.observe(ctx_d05)
-assert exp_d05.entry_error == [], f'D05 recorded spurious pickup entry_error: {exp_d05.entry_error}'
-# Lift upright above MOUTH_Z + 0.010, then cross downward across MOUTH_Z at vase XY
-scene_d05['rose'].p[0, :3] = torch.tensor([0.46, 0.05, d05.MOUTH_Z + 0.025])
-ctx_d05.step_idx = 100
-exp_d05.observe(ctx_d05)
-scene_d05['rose'].p[0, :3] = torch.tensor([0.4605, 0.0505, d05.MOUTH_Z - 0.015])
-ctx_d05.step_idx = 101
-exp_d05.observe(ctx_d05)
-assert len(exp_d05.entry_error) == 1 and exp_d05.entry_error[0] < 0.004
-
-# D.4) A05 physical peg clutch releases gear_brake on closed bilateral peg contact and re-parks on jaw release!
-import sensetwin.envs.sim2real_bench.aud05_tuning as aud05
-aud05.recalibrate = lambda *a: None
-aud05.poise_ready = lambda *a, **kw: None
-aud05.visual_hulls = lambda _u, names: {n: np.zeros((2, 3)) for n in names}
-t_a05 = aud05.tuning()
-ep_a05 = t_a05.sample_episode(np.random.default_rng(10000), 0, 10000)
-uk_links = torch.zeros((1, 2, 7), dtype=torch.float32); uk_links[:, :, 6] = 1.0
-uk_links[0, 1, :3] = torch.tensor([0.435, 0.12, 0.06])
-uk_q = torch.zeros((1, 1), dtype=torch.float32)
-uk_ent = SimpleNamespace(
-    cfg=SimpleNamespace(spawn=SimpleNamespace(usd_path='u.usd')),
-    body_names=['Soundbox', 'Button'],
-    find_bodies=lambda nm: ([0 if nm == 'Soundbox' else 1], [nm]),
-    write_joint_state_to_sim=lambda *a: None,
-    data=SimpleNamespace(
-        body_link_pose_w=SimpleNamespace(torch=uk_links),
-        joint_pos=SimpleNamespace(torch=uk_q),
-        default_joint_pos=SimpleNamespace(torch=uk_q),
-        default_joint_vel=SimpleNamespace(torch=uk_q),
-    ),
-    set_joint_position_target=lambda _q: None,
-)
-qr_5 = torch.tensor([[0.004]], dtype=torch.float32)
-r_links = torch.zeros((1, 2, 7), dtype=torch.float32); r_links[:, :, 6] = 1.0
-arm_l5 = SimpleNamespace(
-    robot=SimpleNamespace(cfg=SimpleNamespace(spawn=SimpleNamespace(usd_path='l.usd')), body_names=[], data=SimpleNamespace(body_link_pose_w=SimpleNamespace(torch=r_links))),
-    hand_id=0, hand_rot=lambda: torch.eye(3).unsqueeze(0), tool_pos=lambda: torch.tensor([[0.43, -0.09, 0.08]]),
-)
-arm_r5 = SimpleNamespace(
-    robot=SimpleNamespace(cfg=SimpleNamespace(spawn=SimpleNamespace(usd_path='r.usd')), body_names=[], data=SimpleNamespace(joint_pos=SimpleNamespace(torch=qr_5), body_link_pose_w=SimpleNamespace(torch=r_links))),
-    finger_ids=[0], hand_id=0, tool_pos=lambda: torch.tensor([[0.435, 0.12, 0.065]]),
-)
-mic_ent = _Ent((0.62, 0.145, 0.0, 0, 0, 0, 1))
-mic_ent.cfg = SimpleNamespace(spawn=SimpleNamespace(usd_path='m.usd'))
-scene_a05 = {'ukulele': uk_ent, 'plectrum': _Ent((0.43, -0.09, 0.08, 0, 0, 0, 1)), 'microphone': mic_ent}
-ctx_a05 = SimpleNamespace(
-    device='cpu', ep_spec=ep_a05, scene=scene_a05, servo=SimpleNamespace(left=arm_l5, right=arm_r5),
-    cfg=SimpleNamespace(video_width=224, video_height=224),
-    task=SimpleNamespace(camera_eye=(0.8, -0.2, 0.5), camera_lookat=(0.43, 0.0, 0.08), camera_fov=45.0),
-    scripted=False, phase='policy_rollout', step_idx=5, time_s=0.2, dt=1/30.0,
-    pair_forces={'peg_left': 0.05, 'peg_right': 0.05}, frame_margin={}, emit=lambda *a: None,
-)
-t_a05.controller_factory(ctx_a05)
-assert ctx_a05.gear_parked is True and ctx_a05.clutched is False
-ctx_a05.on_post_physics(ctx_a05)
-assert ctx_a05.gear_parked is False and ctx_a05.clutched is True
-# Round-9: retained expert turn_stop at handoff MUST clear without disengaging active policy peg clutch!
-ctx_a05.turn_stop = (0.0, 1.0)
-ctx_a05.on_contact_substep(ctx_a05, 0.25)
-assert ctx_a05.turn_stop is None and ctx_a05.clutched is True and ctx_a05.gear_parked is False
-qr_5[0, 0] = 0.025  # Release peg -> clutch disengages & gear_brake re-parks!
-ctx_a05.on_post_physics(ctx_a05)
-assert ctx_a05.clutched is False and ctx_a05.gear_parked is True
-
-# Round-9: O04 lateral 110 mm displacement after backstop touch MUST clear backstop_seated & refuse clinch!
-ctx_o04_lat = SimpleNamespace(device='cpu', ep_spec=ep_o04, scene=scene_o04, servo=SimpleNamespace(left=servo_l, right=servo_r), scripted=False, phase='policy_rollout', step_idx=1, time_s=0.1, dt=1/30.0, pair_forces={}, emit=lambda *a: None)
-t_o04.controller_factory(ctx_o04_lat)
-deck4, _, n_w4, x_w4, y_w4 = omni45._sloped_deck_frame(ep_o04.params['jack_xy'], ep_o04.params['jack_h_mm'], ep_o04.params['tilt_deg'], math.radians(ep_o04.params['jack_yaw_deg']))
-ql_4[0, 0] = 0.005
-lt_4['p'] = ctx_o04_lat.card_pose_p + np.array([0.0, 0.035, 0.011])
-ctx_o04_lat.on_post_physics(ctx_o04_lat)
-lt_4['p'] = deck4 + 0.110 * y_w4 + 0.033 * n_w4
-rt_4['p'] = deck4 + 0.006 * y_w4 + 0.115 * n_w4
-ctx_o04_lat.on_post_physics(ctx_o04_lat)
-assert ctx_o04_lat.backstop_seated is True
-# Shift card 110 mm laterally outside throat before pressing stapler head!
-lt_4['p'] = deck4 + 0.110 * x_w4 + 0.110 * y_w4 + 0.033 * n_w4
-rt_4['p'] = deck4 + 0.006 * y_w4 + 0.058 * n_w4
-ctx_o04_lat.on_post_physics(ctx_o04_lat)
-assert ctx_o04_lat.backstop_seated is False and ctx_o04_lat.staple_clinched is False
-# Round-10: O04 card raised to 50 mm height (outside modeled 18-28 mm throat gap) MUST NOT seat or clinch!
-lt_4['p'] = deck4 + 0.110 * y_w4 + (0.050 + 0.011) * n_w4
-rt_4['p'] = deck4 + 0.006 * y_w4 + 0.058 * n_w4
-ctx_o04_lat.on_post_physics(ctx_o04_lat)
-assert ctx_o04_lat.backstop_seated is False and ctx_o04_lat.staple_clinched is False
-# Nominal throat height (22 mm inside [18, 28] mm) seats on tick 1 and clinches on tick 2!
-lt_4['p'] = deck4 + 0.110 * y_w4 + 0.033 * n_w4
-rt_4['p'] = deck4 + 0.006 * y_w4 + 0.095 * n_w4
-ctx_o04_lat.on_post_physics(ctx_o04_lat)
-assert ctx_o04_lat.backstop_seated is True and ctx_o04_lat.staple_clinched is False
-rt_4['p'] = deck4 + 0.006 * y_w4 + 0.058 * n_w4
-ctx_o04_lat.on_post_physics(ctx_o04_lat)
-assert ctx_o04_lat.staple_clinched is True
-
-# Round-9: O05 withdrawing battery or losing brace after spring compression MUST reset compression before seating!
-ctx_o05_reb = SimpleNamespace(device='cpu', ep_spec=ep_o05, scene=scene_o05, servo=SimpleNamespace(left=servo_l, right=servo_r), scripted=False, phase='policy_rollout', step_idx=1, time_s=0.1, dt=1/30.0, pair_forces={}, emit=lambda *a: None)
-t_o05.controller_factory(ctx_o05_reb)
-deck5, _, n_w5, x_w5, y_w5 = omni45._sloped_deck_frame(ep_o05.params['jack_xy'], ep_o05.params['jack_h_mm'], ep_o05.params['tilt_deg'], math.radians(ep_o05.params['jack_yaw_deg']))
-ql_4[0, 0] = 0.007; qr_4[0, 0] = 0.007
-lt_4['p'] = deck5 + 0.088 * y_w5 + 0.030 * n_w5
-rt_4['p'] = ctx_o05_reb.cell_p + 0.004 * n_w5
-ctx_o05_reb.on_post_physics(ctx_o05_reb)
-rt_4['p'] = deck5 - 0.017 * y_w5 + 0.038 * n_w5
-ctx_o05_reb.on_post_physics(ctx_o05_reb)
-assert ctx_o05_reb.spring_compressed is True
-# Withdraw battery to hover height (0.055 m) EVEN WHILE BRACED -> unseated spring rebounds to 0!
-rt_4['p'] = deck5 - 0.020 * y_w5 + 0.055 * n_w5
-ctx_o05_reb.on_post_physics(ctx_o05_reb)
-assert ctx_o05_reb.spring_compressed is False and ctx_o05_reb.spring_comp_m == 0.0
-# Compress again, then drop brace -> unseated spring rebounds to 0!
-rt_4['p'] = deck5 - 0.017 * y_w5 + 0.038 * n_w5
-ctx_o05_reb.on_post_physics(ctx_o05_reb)
-assert ctx_o05_reb.spring_compressed is True
-ql_4[0, 0] = 0.030
-ctx_o05_reb.on_post_physics(ctx_o05_reb)
-assert ctx_o05_reb.spring_compressed is False and ctx_o05_reb.spring_comp_m == 0.0
-# Re-brace and lower straight to seat height WITHOUT fresh >=2.5mm spring compression -> MUST NOT seat!
-ql_4[0, 0] = 0.007
-rt_4['p'] = deck5 - 0.0225 * y_w5 + 0.034 * n_w5
-ctx_o05_reb.on_post_physics(ctx_o05_reb)
-assert ctx_o05_reb.cell_seated is False
-# Round-10: +/-21 mm lateral offset (outside combined cell/spring radii & cradle walls) MUST NOT compress or seat!
-rt_4['p'] = deck5 + 0.021 * x_w5 - 0.017 * y_w5 + 0.038 * n_w5
-ctx_o05_reb.on_post_physics(ctx_o05_reb)
-assert ctx_o05_reb.spring_compressed is False and ctx_o05_reb.cell_seated is False
-# Round-10: single-tick jump into overlap band MUST NOT compress and seat on the same tick!
-rt_4['p'] = deck5 - 0.0205 * y_w5 + 0.034 * n_w5
-ctx_o05_reb.on_post_physics(ctx_o05_reb)
-assert ctx_o05_reb.spring_compressed is True and ctx_o05_reb.cell_seated is False
-# Subsequent tick during unbroken spring contact cleanly seats!
-rt_4['p'] = deck5 - 0.0225 * y_w5 + 0.034 * n_w5
-ctx_o05_reb.on_post_physics(ctx_o05_reb)
-assert ctx_o05_reb.cell_seated is True
-"""
-    proc = subprocess.run([sys.executable, "-c", probe_code], cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=30)
-    assert proc.returncode == 0, f"Round-7 26-task probe failed:\n{proc.stdout}\n{proc.stderr}"

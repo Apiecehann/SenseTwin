@@ -1,0 +1,13 @@
+{
+  "code/sensetwin/envs/sim2real_bench/d01_cube_green.usdc": "db0d166c28d2f113c5f6de668e3c10abef882509eda7a7b13c89960e21035b10",
+  "code/sensetwin/envs/sim2real_bench/d01_grain_green.png": "c3d4411ada34eb451b850704fbcd3dd56d48965b684d33d1d48a213159f7ad4e",
+  "code/sensetwin/envs/sim2real_bench/d01_grain_oak.png": "850b008066c8a3c63c18b596f02226f6f55e9b3d7bfb767ebb8c79b300fcdeee",
+  "code/sensetwin/envs/sim2real_bench/d04_assets.py": "80e75e3641845511fa45d61a32164fe2bf723031782a5561d70a4388db7c312c",
+  "code/sensetwin/envs/sim2real_bench/d04_cabinet.py": "c0df9f2eca185632907adc73552b338013abb3ab9b6a4c57be9dac29a8e63396",
+  "code/sensetwin/envs/sim2real_bench/d04_cabinet.usdc": "d8a435073017d1bfecefa90892572c969880b4403c9fccfabec9f930ac1f2763",
+  "depth100/scoring.py": "758219b78e4d57219ce8f992ec0563f89ca572460d8fd192db02e812d81d54ef",
+  "depth100/roll.py": "e690f4245b0bc31e167e7319e7b366724806a6786bbbeaf4e0cba68e7054cd00",
+  "depth100/world.py": "91636dccea716bb87d8ca66962935a727ae6340f8ef49e03e6e1f4a74443249c",
+  "depth100/revise.py": "8b5daa19189023014fe7f2664ed5d2eed3b66419a162161dbd2e5eb6af400866",
+  "depth100/layouts.py": "d69f474b9ce377a2dfbe75b99967e825bf461694f35b37d385821b2d74516adb"
+}

@@ -16,7 +16,11 @@ def configure_task(
     """Build the task config and apply its recorded sensor provenance."""
     from sensetwin.envs.registry import load_cfg
 
+    from sensetwin.envs.sim2real_bench.sim26_registry import Task
+
     cfg = load_cfg(args.task)()
+    if isinstance(cfg, Task):
+        raise NotImplementedError(f"{cfg.code} supports expert execution via scripts/bench.py only")
     if "sim2real_bench" in tuple(cfg.meta.tags):
         cfg = _configure_benchmark(args, cfg, num_envs)
     else:
@@ -90,12 +94,11 @@ def _configure_benchmark(
     cfg: Any,
     num_envs: int,
 ) -> Any:
-    from sensetwin.envs.sim2real_bench import all_tasks
     from sensetwin.envs.sim2real_bench.benchmark_config import (
-        benchmark_cfg,
+        benchmark_cfg, task_from_cfg,
     )
 
-    task = all_tasks()[str(cfg.meta.task_id)]
+    task = task_from_cfg(cfg)
     return benchmark_cfg(
         task,
         num_envs=num_envs,

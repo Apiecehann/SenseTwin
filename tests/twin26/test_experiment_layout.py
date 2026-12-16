@@ -29,11 +29,11 @@ def test_catalog_agrees_with_both_identifier_forms() -> None:
         assert native_task_code(row["task_id"]) == row["code"]
         assert infer_track_from_task_id(row["code"]) == row["track"]
     lookup = {row["code"]: row for row in rows}
-    assert lookup["A04"]["task_id"] == "aud_04_spatula_scrape"
-    assert "磨" in lookup["A04"]["reference"]["name"]
-    assert lookup["O03"]["embodiment"] == "franka_robotiq"
-    assert "双臂" in lookup["O03"]["reference"]["rig"]
-    assert lookup["O03"]["reference"]["native_equivalence"] == "unverified"
+    assert lookup["A04"]["task_id"] == "aud_04_coffee_grinding"
+    assert lookup["A04"]["version"] == "A04-Iteration-2"
+    assert lookup["O03"]["embodiment"] == "piper_neote"
+    assert lookup["O03"]["version"] == "fm-v6"
+    assert lookup["O04"]["mode"] == "replay"
 
 
 def test_catalog_rejects_duplicate_slots(tmp_path: Path) -> None:

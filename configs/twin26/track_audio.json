@@ -28,9 +28,9 @@
   ],
   "tasks": [
     "aud_01_blind_pouring",
-    "aud_02_pill_counting",
+    "aud_02_steel_bead_dosing",
     "aud_03_shake_classify_canister",
-    "aud_04_spatula_scrape",
+    "aud_04_coffee_grinding",
     "aud_05_bimanual_ukulele_tuning"
   ],
   "causal_interventions": [

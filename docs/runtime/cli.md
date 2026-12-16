@@ -22,7 +22,7 @@ flowchart LR
 | Script | What it resolves |
 |---|---|
 | `scripts/collect.py` | Episodes from a scripted controller, plus the requested HDF5/Zarr datasets and media exports. It does not write the `.rrd` recording; `run_task.py` does. |
-| `scripts/bench.py` | The two benchmark suites. `--suite manip` runs the 26 manipulation tasks, `--suite sonic` the 91 acoustic scenes; modes are `run`, `collect`, `synth` and `eval`, with `--tactile-type {xense,gelsight,none}` for the manipulation suite. |
+| `scripts/bench.py` | Twin26 uses `audit`, `run` and `collect` with an exact task code and a new output directory. SonicBench uses `--suite sonic` for synthesis and evaluation. |
 | `scripts/eval.py` | A policy against a task, from a local checkpoint or a Pi0.5 policy file. |
 | `scripts/run_task.py` | A task with no training loop, for inspection and one-off recording. |
 | `scripts/deploy_real.py` | The policy contract against a loopback source; `--dry-run` is the supported path in this checkout, and a non-dry-run request returns `2` until a physical driver is wired. |

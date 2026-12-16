@@ -81,6 +81,8 @@ def build_benchmark_scene(
     )
     _install_studio(task, scene)
     servo = _servo(scene, task.robot_mode)
+    if profile := getattr(task, "robot_profile", None):
+        profile.configure_servo(servo)
     return sim, scene, servo
 
 
@@ -160,6 +162,8 @@ def _base_attrs(
             tactile=use_tactile,
             tactile_type=tactile_kind,
         )
+    if profile := getattr(task, "robot_profile", None):
+        profile.configure(attrs)
     attrs.update(entities)
     return attrs
 

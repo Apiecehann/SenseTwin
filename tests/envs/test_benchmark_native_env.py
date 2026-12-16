@@ -7,7 +7,6 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from scripts.bench import build_parser as build_bench_parser
 from scripts.eval_scene import _configure_benchmark
 from sensetwin.envs.registry import (
     load_cfg,
@@ -43,22 +42,30 @@ from sensetwin.envs.sim2real_bench.harness_state import (
 from sensetwin.envs.sim2real_bench.randomization import EpisodeSpec
 
 
+def _fixture(robot, modality):
+    from sensetwin.envs.sim2real_bench.harness_assets import BenchTaskDef, TaskAudioMeta
+
+    return BenchTaskDef(
+        task_id="fixture", robot_mode=robot, modality=modality, title_en="fixture",
+        title_zh="fixture", duration_s=15.0, build_entities=dict, controller_factory=None,
+        check_success=None, audio_meta=TaskAudioMeta(),
+    )
+
+
 def test_all_bench_tasks_are_registered_and_configured() -> None:
     tasks = all_tasks()
     ids = set(task_ids())
     assert len(tasks) == 26
     assert set(tasks) <= ids
-    assert set(ids) <= set(register_all())
-    assert load_env("tac_06_credit_card_pos") is BenchmarkEnv
-    cfg = load_cfg("tac_06_credit_card_pos")()
-    assert isinstance(cfg, BenchmarkEnvCfg)
-    assert cfg.meta.task_id == "tac_06_credit_card_pos"
-    assert cfg.scene.num_envs == 1
-    assert cfg.sensors.observe == ("scene", "wrist")
+    assert not set(tasks).intersection(register_all())
+    for name, task in tasks.items():
+        assert load_cfg(name)() == task
+        with pytest.raises(ValueError, match="scripts/bench.py"):
+            load_env(name)
 
 
 def test_franka_spec_preserves_collected_order() -> None:
-    task = all_tasks()["tac_06_credit_card_pos"]
+    task = _fixture("franka_robotiq", "tactile")
     cfg = benchmark_cfg(task, num_envs=4)
     spec = benchmark_spec(
         task,
@@ -73,7 +80,7 @@ def test_franka_spec_preserves_collected_order() -> None:
 
 
 def test_aloha_spec_and_context_defaults() -> None:
-    task = all_tasks()["3d_07_bimanual_wrench_handover"]
+    task = _fixture("aloha_bimanual", "geometric")
     cfg = benchmark_cfg(task, num_envs=2)
     spec = benchmark_spec(
         task,
@@ -88,7 +95,7 @@ def test_aloha_spec_and_context_defaults() -> None:
 
 
 def test_camera_flags_and_variant_reach_bench_config() -> None:
-    task = all_tasks()["3d_01_buzz_wire"]
+    task = _fixture("franka_robotiq", "geometric")
     cfg = benchmark_cfg(
         task,
         variant_id=2,
@@ -98,7 +105,7 @@ def test_camera_flags_and_variant_reach_bench_config() -> None:
     assert cfg.sensors.observe == ("scene",)
     assert cfg.benchmark_variant_id == 2
     dual = benchmark_cfg(
-        all_tasks()["tac_07_bimanual_bottle_cap"],
+        _fixture("aloha_bimanual", "tactile"),
         dual_wrist=True,
     )
     assert dual.sensors.observe == (
@@ -109,7 +116,7 @@ def test_camera_flags_and_variant_reach_bench_config() -> None:
 
 
 def test_tactile_capture_settings_reach_bench_config() -> None:
-    task = all_tasks()["3d_01_buzz_wire"]
+    task = _fixture("franka_robotiq", "geometric")
     cfg = benchmark_cfg(
         task,
         tactile_enabled=True,
@@ -120,15 +127,15 @@ def test_tactile_capture_settings_reach_bench_config() -> None:
 
 
 def test_tactile_defaults_to_task_modality() -> None:
-    tactile = benchmark_cfg(all_tasks()["tac_06_credit_card_pos"])
-    geometry = benchmark_cfg(all_tasks()["3d_01_buzz_wire"])
+    tactile = benchmark_cfg(_fixture("franka_robotiq", "tactile"))
+    geometry = benchmark_cfg(_fixture("franka_robotiq", "geometric"))
     assert tactile.benchmark_tactile_enabled is None
     assert geometry.benchmark_tactile_enabled is None
 
 
 def test_tactile_type_none_uses_stock_gripper_and_disables_tactile() -> None:
-    franka_task = all_tasks()["tac_06_credit_card_pos"]
-    aloha_task = all_tasks()["tac_07_bimanual_bottle_cap"]
+    franka_task = _fixture("franka_robotiq", "tactile")
+    aloha_task = _fixture("aloha_bimanual", "tactile")
 
     franka_cfg = benchmark_cfg(
         franka_task,
@@ -160,13 +167,8 @@ def test_tactile_type_none_uses_stock_gripper_and_disables_tactile() -> None:
 
 
 def test_tactile_type_none_metadata_cli_and_eval_config() -> None:
-    parsed = build_bench_parser().parse_args(
-        ["run", "tac_06_credit_card_pos", "--tactile-type", "none"]
-    )
-    assert parsed.tactile_type == "none"
-
-    franka_task = all_tasks()["tac_06_credit_card_pos"]
-    aloha_task = all_tasks()["tac_07_bimanual_bottle_cap"]
+    franka_task = _fixture("franka_robotiq", "tactile")
+    aloha_task = _fixture("aloha_bimanual", "tactile")
 
     franka_manifest = manifest(franka_task, "none", 22, 8, 1)
     assert franka_manifest["robot"]["name"] == "franka_robotiq"
@@ -200,7 +202,7 @@ def test_tactile_type_none_metadata_cli_and_eval_config() -> None:
     assert rep["tactile_hardware"] == "Stock"
     assert rep["tactile_type"] == "none"
 
-    base_cfg = load_cfg("tac_06_credit_card_pos")()
+    base_cfg = benchmark_cfg(franka_task)
     eval_args = SimpleNamespace(
         renderer="ovrtx",
         width=160,

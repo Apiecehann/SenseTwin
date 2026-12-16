@@ -81,39 +81,12 @@ class LiveBenchmarkEnvAdapter:
         ic.validate_hw(height, width, source=f"LiveBenchmarkEnvAdapter.{task_id}.camera")
         ic.validate_hw(tactile_res[0], tactile_res[1], source=f"LiveBenchmarkEnvAdapter.{task_id}.tactile")
 
-        from sensetwin.envs.sim2real_bench import all_tasks
-        from sensetwin.envs.sim2real_bench.benchmark_config import benchmark_cfg
-        from sensetwin.envs.sim2real_bench.benchmark_env import BenchmarkEnv
+        from sensetwin.envs.sim2real_bench import resolve_task
 
-        task = all_tasks()[task_id]
-        use_tac = tactile_type != "none"
-        num_variants = max(1, int(getattr(task, "num_variants", 1)))
-
-        def _make_variant_env(vid: int):
-            cfg = benchmark_cfg(
-                task,
-                num_envs=1,
-                variant_id=int(vid),
-                camera_profile="lab_real2sim",
-                width=int(width),
-                height=int(height),
-                tactile_type=tactile_type if use_tac else "none",
-                tactile_enabled=use_tac,
-                tactile_res=(int(tactile_res[0]), int(tactile_res[1])),
-                include_cameras=True,
-                include_wrist=True,
-                dual_wrist=(task.robot_mode == "aloha_bimanual"),
-                device=device,
-            )
-            return BenchmarkEnv(cfg)
-
-        init_vid = 0 if variant_id is None else int(variant_id)
-        var_builder = _make_variant_env if (variant_id is None and num_variants > 1) else None
-        return cls(
-            _make_variant_env(init_vid),
-            image_hw=(int(height), int(width)),
-            variant_env_builder=var_builder,
-            initial_variant_id=init_vid,
+        task = resolve_task(task_id)
+        raise NotImplementedError(
+            f"{task.code} {task.version} provides {task.mode} through scripts/bench.py. "
+            "This task has no registered closed-loop policy adapter."
         )
 
     def _requires_pointcloud(self) -> bool:
@@ -460,7 +433,7 @@ class SyntheticBenchEnv:
     def __init__(
         self,
         *,
-        task_id: str = "omni_03_snap_lock_lunchbox",
+        task_id: str = "omni_03_bimanual_latches",
         robot_mode: str = "franka_robotiq",
         image_hw: tuple[int, int] = (MIN_RESOLUTION_PX, MIN_RESOLUTION_PX),
         max_steps: int = 24,

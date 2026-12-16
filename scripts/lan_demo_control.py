@@ -195,7 +195,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ag = sub.add_parser("agent", help="Run heartbeat agent on a robot/simulation demo node")
     p_ag.add_argument("--coordinator", default="http://127.0.0.1:8260")
     p_ag.add_argument("--station-id", default=socket.gethostname())
-    p_ag.add_argument("--task-id", default="omni_03_snap_lock_lunchbox")
+    p_ag.add_argument("--task-id", default="omni_03_bimanual_latches")
     p_ag.add_argument("--once", action="store_true")
 
     p_bc = sub.add_parser("broadcast", help="Broadcast a synchronized software command to all LAN stations")

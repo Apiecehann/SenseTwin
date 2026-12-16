@@ -2,11 +2,7 @@
 
 ## 1. Adding a Custom `SenseTwin-Bench` or Batched Task
 
-To add a new manipulation benchmark task under `sensetwin/envs/sim2real_bench/`:
-
-1. Build or load rigid/articulated USD assets with `MeshAsset` in `sensetwin/envs/sim2real_bench/mesh_kit.py`.
-2. Define a `BenchTaskDef` specifying `task_id`, `modality` (`"3d" | "tactile" | "audio" | "omni"`), `robot_mode` (`"franka_robotiq"` or `"aloha_bimanual"`), `build_entities`, `controller_factory`, `check_success`, and `TaskAudioMeta`.
-3. Register the task in the corresponding track module (`tasks_3d.py`, `tasks_tactile.py`, `tasks_audio.py`, or `tasks_omni.py`) — it immediately becomes available in `scripts/bench.py --list`, `run`, and `collect`.
+Each Twin26 code names one task. To update a task, record the exact version, robot and acceptance scope in [the catalog](../configs/twin26/tasks_twin26.json). Update its suite IDs and [input hashes](../configs/twin26/task_files.lock.json), then connect the expert and its scorer in [the runner](../sensetwin/envs/sim2real_bench/current.py). Rebuild a fresh input directory and run the [collection checks](learning/twin26.md#tasks-and-collection). Retire the superseded code and verify that obsolete IDs fail.
 
 For parallel-batched Gym environments (`SenseTwin-*-v0`), subclass `ManipulationTaskCfg` in `sensetwin/envs/` and register the environment entry in `sensetwin/envs/registry.py`.
 

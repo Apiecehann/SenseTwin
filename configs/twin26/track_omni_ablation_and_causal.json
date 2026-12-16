@@ -1,6 +1,6 @@
 {
   "suite_id": "track_omni_ablation_and_causal",
-  "description": "Twin26 Omni Track (O01-O05, spotlighting O03 Snap-Lock Lunchbox): Small/Large Omni Baselines + 4x2 EventMemory x Decoupled SoftAlign Ablations + Full 9-Mode Counterfactual Causal Interventions",
+  "description": "Twin26 Omni Track (O01-O05, spotlighting O03 Bimanual Latches): Small/Large Omni Baselines + 4x2 EventMemory x Decoupled SoftAlign Ablations + Full 9-Mode Counterfactual Causal Interventions",
   "protocol": {
     "experiment_mode": "official",
     "image_resolution_hw": [224, 224],
@@ -36,11 +36,11 @@
     "fastwam_event_memory"
   ],
   "tasks": [
-    "omni_03_snap_lock_lunchbox",
-    "omni_01_power_drill_screw",
-    "omni_02_board_slot_insertion",
+    "omni_03_bimanual_latches",
+    "omni_01_horizontal_screwdriver",
+    "omni_02_ddr4_insertion",
     "omni_04_bimanual_stapler",
-    "omni_05_bimanual_slot_battery"
+    "omni_05_mouse_battery"
   ],
   "causal_interventions": [
     "clean",

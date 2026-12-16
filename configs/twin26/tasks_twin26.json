@@ -1,59 +1,328 @@
 {
-  "schema_version": "twin26.tasks.v1",
+  "schema_version": "twin26.tasks.v2",
   "total_tasks": 26,
   "embodiments": {
     "franka_robotiq": {
       "real_hardware": "Franka FR3 (7-DoF) + Robotiq 2F-85 + RealSense D405/D435 + Dual XenseWS + Contact Mic",
       "state_dim": 8,
       "action_dim": 8,
-      "cameras": ["scene", "wrist"],
-      "tactile_pads": ["pad_left", "pad_right"],
-      "count": 17
+      "cameras": [
+        "scene",
+        "wrist"
+      ],
+      "tactile_pads": [
+        "pad_left",
+        "pad_right"
+      ],
+      "count": 16
     },
     "piper_neote": {
-      "sim_robot_mode": "aloha_bimanual",
       "real_hardware": "Dual AgileX PiPER (2x6-DoF + 2xGripper) + Overhead & Dual Wrist D435 + Quad NeoteAI Optical Tactile + Contact Mic",
       "state_dim": 14,
       "action_dim": 14,
-      "cameras": ["scene", "wrist_left", "wrist_right"],
-      "tactile_pads": ["left_pad_left", "left_pad_right", "right_pad_left", "right_pad_right"],
-      "count": 9
+      "cameras": [
+        "scene",
+        "wrist_left",
+        "wrist_right"
+      ],
+      "tactile_pads": [
+        "left_pad_left",
+        "left_pad_right",
+        "right_pad_left",
+        "right_pad_right"
+      ],
+      "count": 10
     }
   },
   "tracks": {
     "geometric": [
-      {"code": "D01", "task_id": "3d_01_stack_blocks_three", "embodiment": "franka_robotiq", "handoff_step": 45, "sim2real_tier": "tier1"},
-      {"code": "D02", "task_id": "3d_02_hang_mug", "embodiment": "franka_robotiq", "handoff_step": 50, "sim2real_tier": "tier1"},
-      {"code": "D03", "task_id": "3d_03_roofed_bookshelf", "embodiment": "franka_robotiq", "handoff_step": 55, "sim2real_tier": "sim_only"},
-      {"code": "D04", "task_id": "3d_04_cabinet_door_place", "embodiment": "franka_robotiq", "handoff_step": 60, "sim2real_tier": "sim_only"},
-      {"code": "D05", "task_id": "3d_05_tulip_vase", "embodiment": "franka_robotiq", "handoff_step": 50, "sim2real_tier": "tier2"},
-      {"code": "D06", "task_id": "3d_06_bimanual_pen_capping", "embodiment": "piper_neote", "handoff_step": 55, "sim2real_tier": "tier2"},
-      {"code": "D07", "task_id": "3d_07_bimanual_fold_glasses", "embodiment": "piper_neote", "handoff_step": 50, "sim2real_tier": "sim_only"},
-      {"code": "D08", "task_id": "3d_08_bimanual_hang_frame", "embodiment": "piper_neote", "handoff_step": 60, "sim2real_tier": "sim_only"}
+      {
+        "code": "D01",
+        "task_id": "3d_01_stack_blocks_three",
+        "embodiment": "franka_robotiq",
+        "handoff_step": 45,
+        "sim2real_tier": "tier1",
+        "version": "paint · expert v2",
+        "scope": "本轮沿用历史训练布局。旧训练集、旧策略成绩和本轮新漆面试采分开保存。",
+        "gate": "按语言指令逐块叠放，松手后独立稳定。沿用原评分器，任意两块最大水平偏差须小于 10 mm。",
+        "name": "叠三色木块",
+        "mode": "simulate"
+      },
+      {
+        "code": "D02",
+        "task_id": "3d_02_hang_pitcher",
+        "embodiment": "franka_robotiq",
+        "handoff_step": 50,
+        "sim2real_tier": "tier1",
+        "version": "seat v2 · height5",
+        "scope": "穿杆判定看杯柄和杆的空间关系。开始松爪时个别轨迹尚未贴杆，完全离手前已形成接触。三档复测与试采有重合。",
+        "gate": "杯柄穿过目标杆后才能松手。示范需持续穿入至少 18 mm，末 5 秒独立挂稳，离手后无回碰，杯身不擦立柱。",
+        "name": "挂拉花杯",
+        "mode": "simulate"
+      },
+      {
+        "code": "D03",
+        "task_id": "3d_03_roofed_bookshelf",
+        "embodiment": "franka_robotiq",
+        "handoff_step": 55,
+        "sim2real_tier": "sim_only",
+        "version": "v2 HD · row10",
+        "scope": "评分容差 12 mm 大于书排的 10 mm 最大偏移。始终瞄准原位也可能得分，评测时要一起看误差和侧隙。",
+        "gate": "目标书直立落在指定层空位，撤手后独立支撑。示范再检查至少 150 步稳定、无邻书接触，腕部相机不碰架。",
+        "name": "双层书架插书",
+        "mode": "simulate"
+      },
+      {
+        "code": "D04",
+        "task_id": "3d_04_cabinet_door_place",
+        "embodiment": "franka_robotiq",
+        "handoff_step": 60,
+        "sim2real_tier": "sim_only",
+        "version": "cabinet v2 · level",
+        "scope": "只覆盖指定布局和左右配对。保留柜内无隔板的纯仿真设置，不能据此估计任意布局的成功率。",
+        "gate": "关门起步，握住把手开门至至少 78°。方块八个角均在目标半区，末 30 步由柜底支撑，手离门且离块，无回碰。",
+        "name": "开柜放块",
+        "mode": "simulate"
+      },
+      {
+        "code": "D05",
+        "task_id": "3d_05_white_rose_vase",
+        "embodiment": "franka_robotiq",
+        "handoff_step": 50,
+        "sim2real_tier": "tier2",
+        "version": "arm v1 · single A",
+        "scope": "沿用刚体花枝与已有接触记录。腕部图像来自虚拟相机，物理模型没有额外加入相机碰撞体。",
+        "gate": "从上方入瓶。松手前插深 105–115 mm，瓶口处偏心小于 4 mm。撤手后末 1.5 秒独立稳定，另查整臂接触与限位。",
+        "name": "单枝白玫瑰插瓶",
+        "mode": "simulate"
+      },
+      {
+        "code": "D06",
+        "task_id": "3d_06_bimanual_pen_capping",
+        "embodiment": "piper_neote",
+        "handoff_step": 55,
+        "sim2real_tier": "tier2",
+        "version": "single v1 · 6817",
+        "scope": "边界 edge05 的 J6 余量只有约 0.007°，继续排除在训练计划外。采样时刻的间距不代表连续时间最小值。",
+        "gate": "锁合约束启用前连续四步插深 25.5–26.0 mm，并满足同轴与抬起条件。再检查松手、归位、双臂间距和桌面间隙。",
+        "name": "双臂合笔盖",
+        "mode": "simulate"
+      },
+      {
+        "code": "D07",
+        "task_id": "3d_07_bimanual_fold_glasses",
+        "embodiment": "piper_neote",
+        "handoff_step": 50,
+        "sim2real_tier": "sim_only",
+        "version": "PiPER · wrist v5",
+        "scope": "保持 case-v1 黑色皮纹、内衬与压字。最小 J6 余量 2.04°，J5 余量仅 0.17°，不外推到真机。",
+        "gate": "先扶镜框折两腿，再夹住重叠镜腿提起、放入、松手和合盖。原评分、J5/J6 限位、独立重放和臂间距都通过才收。",
+        "name": "折眼镜入盒",
+        "mode": "simulate"
+      },
+      {
+        "code": "D08",
+        "task_id": "3d_08_bimanual_hang_frame",
+        "embodiment": "piper_neote",
+        "handoff_step": 60,
+        "sim2real_tier": "sim_only",
+        "version": "PiPER · xy5 v1",
+        "scope": "用已知布局重算双臂路径。画框与挂板由物理仿真推进，手臂为已给定的运动轨迹。尚未验证闭环控制。",
+        "gate": "两手夹持离架，两侧背环分别挂实。撤手后双钩持续承重，画框稳定，出现额外接触即拒收。",
+        "name": "双钩挂画",
+        "mode": "simulate"
+      }
     ],
     "tactile": [
-      {"code": "T01", "task_id": "tac_01_fragile_chip", "embodiment": "franka_robotiq", "handoff_step": 36, "sim2real_tier": "tier1"},
-      {"code": "T02", "task_id": "tac_02_automotive_connector", "embodiment": "franka_robotiq", "handoff_step": 48, "sim2real_tier": "tier1"},
-      {"code": "T03", "task_id": "tac_03_tilt_whiteboard_wipe", "embodiment": "franka_robotiq", "handoff_step": 42, "sim2real_tier": "tier2"},
-      {"code": "T04", "task_id": "tac_04_lightbulb_screw", "embodiment": "franka_robotiq", "handoff_step": 50, "sim2real_tier": "sim_only"},
-      {"code": "T05", "task_id": "tac_05_card_swipe", "embodiment": "franka_robotiq", "handoff_step": 40, "sim2real_tier": "tier1"},
-      {"code": "T06", "task_id": "tac_06_bimanual_zipper", "embodiment": "piper_neote", "handoff_step": 52, "sim2real_tier": "tier2"},
-      {"code": "T07", "task_id": "tac_07_bimanual_damped_box", "embodiment": "piper_neote", "handoff_step": 48, "sim2real_tier": "sim_only"},
-      {"code": "T08", "task_id": "tac_08_bimanual_bottle_cap", "embodiment": "piper_neote", "handoff_step": 54, "sim2real_tier": "tier1"}
+      {
+        "code": "T01",
+        "task_id": "tac_01_fragile_chip",
+        "embodiment": "franka_robotiq",
+        "handoff_step": 36,
+        "sim2real_tier": "tier1",
+        "version": "slip",
+        "scope": "Grip and slip under pull or compression, optical pickup replay",
+        "mode": "simulate"
+      },
+      {
+        "code": "T02",
+        "task_id": "tac_02_pdu_adapter",
+        "embodiment": "franka_robotiq",
+        "handoff_step": 48,
+        "sim2real_tier": "tier1",
+        "version": "contact-v14",
+        "scope": "Tilted PDU socket, four-point probing and contact alignment",
+        "mode": "simulate"
+      },
+      {
+        "code": "T03",
+        "task_id": "tac_03_tilt_whiteboard_wipe",
+        "embodiment": "franka_robotiq",
+        "handoff_step": 42,
+        "sim2real_tier": "tier2",
+        "version": "wipe-v6",
+        "scope": "Local contact, recontact during force-controlled wiping",
+        "mode": "simulate"
+      },
+      {
+        "code": "T04",
+        "task_id": "tac_04_lightbulb_screw",
+        "embodiment": "franka_robotiq",
+        "handoff_step": 50,
+        "sim2real_tier": "sim_only",
+        "version": "thread-v13",
+        "scope": "75 mm amber globe, multi-turn thread and regrasp",
+        "mode": "simulate"
+      },
+      {
+        "code": "T05",
+        "task_id": "tac_05_card_swipe",
+        "embodiment": "franka_robotiq",
+        "handoff_step": 40,
+        "sim2real_tier": "tier1",
+        "version": "layout-v3",
+        "scope": "Randomized narrow reader, contact mechanics",
+        "mode": "simulate"
+      },
+      {
+        "code": "T06",
+        "task_id": "tac_06_bimanual_zipper",
+        "embodiment": "piper_neote",
+        "handoff_step": 52,
+        "sim2real_tier": "tier2",
+        "version": "layout-v6",
+        "scope": "Randomized pencil case, resistance and retreat",
+        "mode": "simulate"
+      },
+      {
+        "code": "T07",
+        "task_id": "tac_07_bimanual_damped_box",
+        "embodiment": "piper_neote",
+        "handoff_step": 48,
+        "sim2real_tier": "sim_only",
+        "version": "layout-v2",
+        "scope": "Randomized PiPER lid lift and placement",
+        "mode": "simulate"
+      },
+      {
+        "code": "T08",
+        "task_id": "tac_08_bimanual_bottle_cap",
+        "embodiment": "piper_neote",
+        "handoff_step": 54,
+        "sim2real_tier": "tier1",
+        "version": "collection-v3",
+        "scope": "PiPER P3 mechanical expert and four-pad vectors only",
+        "mode": "simulate"
+      }
     ],
     "acoustic": [
-      {"code": "A01", "task_id": "aud_01_blind_pouring", "embodiment": "franka_robotiq", "handoff_step": 45, "sim2real_tier": "tier1"},
-      {"code": "A02", "task_id": "aud_02_pill_counting", "embodiment": "franka_robotiq", "handoff_step": 45, "sim2real_tier": "sim_only"},
-      {"code": "A03", "task_id": "aud_03_shake_classify_canister", "embodiment": "franka_robotiq", "handoff_step": 42, "sim2real_tier": "tier1"},
-      {"code": "A04", "task_id": "aud_04_spatula_scrape", "embodiment": "franka_robotiq", "handoff_step": 38, "sim2real_tier": "tier2"},
-      {"code": "A05", "task_id": "aud_05_bimanual_ukulele_tuning", "embodiment": "piper_neote", "handoff_step": 50, "sim2real_tier": "sim_only"}
+      {
+        "code": "A01",
+        "task_id": "aud_01_blind_pouring",
+        "embodiment": "franka_robotiq",
+        "handoff_step": 45,
+        "sim2real_tier": "tier1",
+        "version": "A01-Continuous",
+        "build": "bb67f6f33ce27166c9c5b320e88f9ed897a5c7d9e7366db1c27cd1eb492fcae1",
+        "scope": "Audio Engine V2, physical sound and original task scorer",
+        "mode": "simulate"
+      },
+      {
+        "code": "A02",
+        "task_id": "aud_02_steel_bead_dosing",
+        "embodiment": "franka_robotiq",
+        "handoff_step": 45,
+        "sim2real_tier": "sim_only",
+        "version": "A02-Iteration-7",
+        "build": "7e10b12a8c0d077efd582a8809d7dafcf60e7c236f4536fea097fcd28d169c8a",
+        "scope": "Audio Engine V2, physical sound and original task scorer",
+        "mode": "simulate"
+      },
+      {
+        "code": "A03",
+        "task_id": "aud_03_shake_classify_canister",
+        "embodiment": "franka_robotiq",
+        "handoff_step": 42,
+        "sim2real_tier": "tier1",
+        "version": "A03-Iteration-2",
+        "build": "92f310451561774dfd99984c5c97209b931a8fe5c01ee547b89d1d85451caa5f",
+        "scope": "Audio Engine V2, physical sound and original task scorer",
+        "mode": "simulate"
+      },
+      {
+        "code": "A04",
+        "task_id": "aud_04_coffee_grinding",
+        "embodiment": "franka_robotiq",
+        "handoff_step": 38,
+        "sim2real_tier": "tier2",
+        "version": "A04-Iteration-2",
+        "build": "1ca33c42ddd905afb08876321279bd311b02424710cc74561ddb6d744e3e78c7",
+        "scope": "Audio Engine V2, physical sound and original task scorer",
+        "mode": "simulate"
+      },
+      {
+        "code": "A05",
+        "task_id": "aud_05_bimanual_ukulele_tuning",
+        "embodiment": "piper_neote",
+        "handoff_step": 50,
+        "sim2real_tier": "sim_only",
+        "version": "A05-Iteration-1",
+        "build": "95ce11af4ff63d7cbf1b2d0051708b4059cb13426195b9f10b2923a323a1f52e",
+        "scope": "Audio Engine V2, physical sound and original task scorer",
+        "mode": "simulate"
+      }
     ],
     "omni": [
-      {"code": "O01", "task_id": "omni_01_power_drill_screw", "embodiment": "franka_robotiq", "handoff_step": 46, "sim2real_tier": "tier2"},
-      {"code": "O02", "task_id": "omni_02_board_slot_insertion", "embodiment": "franka_robotiq", "handoff_step": 48, "sim2real_tier": "tier1"},
-      {"code": "O03", "task_id": "omni_03_snap_lock_lunchbox", "embodiment": "franka_robotiq", "handoff_step": 44, "sim2real_tier": "tier1"},
-      {"code": "O04", "task_id": "omni_04_bimanual_stapler", "embodiment": "piper_neote", "handoff_step": 48, "sim2real_tier": "tier1"},
-      {"code": "O05", "task_id": "omni_05_bimanual_slot_battery", "embodiment": "piper_neote", "handoff_step": 52, "sim2real_tier": "sim_only"}
+      {
+        "code": "O01",
+        "task_id": "omni_01_horizontal_screwdriver",
+        "embodiment": "franka_robotiq",
+        "handoff_step": 46,
+        "sim2real_tier": "tier2",
+        "version": "approach-v2",
+        "scope": "Final horizontal fastening expert",
+        "mode": "simulate"
+      },
+      {
+        "code": "O02",
+        "task_id": "omni_02_ddr4_insertion",
+        "embodiment": "franka_robotiq",
+        "handoff_step": 48,
+        "sim2real_tier": "tier1",
+        "version": "depth-v4-1",
+        "scope": "Candidate DDR4 depth variation",
+        "mode": "simulate"
+      },
+      {
+        "code": "O03",
+        "task_id": "omni_03_bimanual_latches",
+        "embodiment": "piper_neote",
+        "handoff_step": 44,
+        "sim2real_tier": "tier1",
+        "version": "fm-v6",
+        "scope": "Final independent front and right latch resistance, four branches",
+        "mode": "simulate"
+      },
+      {
+        "code": "O04",
+        "task_id": "omni_04_bimanual_stapler",
+        "embodiment": "piper_neote",
+        "handoff_step": 48,
+        "sim2real_tier": "tier1",
+        "version": "tray-v13",
+        "scope": "Selected B base and A audio, approved video only",
+        "mode": "replay"
+      },
+      {
+        "code": "O05",
+        "task_id": "omni_05_mouse_battery",
+        "embodiment": "piper_neote",
+        "handoff_step": 52,
+        "sim2real_tier": "sim_only",
+        "version": "retry-v1",
+        "scope": "Candidate battery press, withdrawal, realignment and repress",
+        "mode": "simulate"
+      }
     ]
   }
 }

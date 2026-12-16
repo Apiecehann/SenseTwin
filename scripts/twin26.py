@@ -27,15 +27,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     from sensetwin.paths import CONFIGS_DIR
 
     suite_dir = CONFIGS_DIR / "twin26"
-    try:
-        sim_tasks = all_tasks()
-        sim26_count = len(sim_tasks)
-        sim_backend = "live_sim26_registry"
-    except ModuleNotFoundError as exc:
-        tasks_doc = json.loads((suite_dir / "tasks_twin26.json").read_text(encoding="utf-8"))
-        sim26_count = sum(len(v) for v in tasks_doc.get("tracks", {}).values())
-        sim_backend = f"tasks_twin26_json_fallback ({exc.name} not installed on train-only host)"
-
+    sim26_count = len(all_tasks())
+    sim_backend = "twin26.tasks.v2"
     ext_audits = [audit_external_foundation(pid) for pid in sorted(EXTERNAL_FOUNDATION_SPECS)]
     validated_suites: list[str] = []
     suite_errors: dict[str, str] = {}
@@ -80,11 +73,9 @@ def _cmd_list_tasks(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
         return 0
-    print("Code | Native training ID | Native embodiment | Simulation reference | Reference rig | Equivalence")
+    print("Code | Task ID | Embodiment | Version | Mode")
     for row in rows:
-        ref = row["reference"]
-        print(f"{row['code']} | {row['task_id']} | {row['embodiment']} | "
-              f"{ref['name']} | {ref['rig']} | {ref['native_equivalence']}")
+        print(" | ".join(row[k] for k in ("code", "task_id", "embodiment", "version", "mode")))
     return 0
 
 

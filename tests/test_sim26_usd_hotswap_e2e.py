@@ -1,5 +1,4 @@
-"""End-to-end L40 physics test proving a raw custom real-world .usda (Y-up, cm units, off-center)
-can be hot-swapped into 3d_01_stack_blocks_three purely via YAML override without touching task code!"""
+"""Check standalone USD normalization for a scanned cube with a YAML override."""
 from __future__ import annotations
 
 import os
@@ -62,16 +61,13 @@ def main() -> int:
             encoding="utf-8",
         )
         os.environ["SENSETWIN_USD_OVERRIDES_YAML"] = str(override_yaml)
-        from sensetwin.envs.sim2real_bench.harness import run_benchmark_task
-        from sensetwin.envs.sim2real_bench.sim26_tasks_3d_single import task_3d_01_stack_blocks_three
+        from sensetwin.envs.sim2real_bench.usd_override import resolve_prop_usd
 
-        task = task_3d_01_stack_blocks_three()
-        ents = task.build_entities()
-        swapped_usd = ents["block_top"].spawn.usd_path
-        assert "_real_overrides" in str(swapped_usd), f"Expected wrapper override USD, got {swapped_usd}"
-        rep = run_benchmark_task(task, out_dir=tdir / "run", headless=True, seed=42, tactile_type="xense")
-        print(f"HOTSWAP_E2E_RESULT swapped_usd={swapped_usd} success={rep['success']} metrics={rep.get('metrics')}")
-        return 0 if rep["success"] else 1
+        path = resolve_prop_usd("3d_01_stack_blocks_three", "block_top", str(raw_usd),
+                                prim_name="BlockTop", anchor="bottom", kinematic=False)
+        assert "_real_overrides" in str(path)
+        assert Path(path).is_file()
+        return 0
 
 
 if __name__ == "__main__":

@@ -31,7 +31,7 @@
   ],
   "tasks": [
     "tac_01_fragile_chip",
-    "tac_02_automotive_connector",
+    "tac_02_pdu_adapter",
     "tac_03_tilt_whiteboard_wipe",
     "tac_04_lightbulb_screw",
     "tac_05_card_swipe",

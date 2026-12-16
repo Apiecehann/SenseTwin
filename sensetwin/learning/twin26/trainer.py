@@ -157,6 +157,9 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
     official = cfg.experiment_mode == "official"
     if official:
         require_official(cfg.policy_id, expected_lock=cfg.expected_lock)
+        from .data_manifest import require_current_dataset
+
+        require_current_dataset(Path(cfg.dataset_path))
     out_dir = Path(cfg.out_dir)
     summary_path = out_dir / "train_summary.json"
     if summary_path.exists():
