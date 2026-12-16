@@ -344,7 +344,8 @@ def produce(case, folder):
 def visualize(case, source, dest):
     from aligned import LabView
     from rose import prepare_lab, render
-    from rig import FOV, WRIST_FOV, lab_pose, look_at
+    from rig import FOV, WRIST_FOV, lab_pose
+    from fr3_camera import verify_housing, wrist as wrist_pose
 
     t = Coupled(scene(case))
     m, d = t.m, t.d
@@ -364,6 +365,7 @@ def visualize(case, source, dest):
             g.rgba[:3] = [0.27, 0.34, 0.4]
         else:
             g.rgba[:3] = [0.12, 0.14, 0.17]
+    verify_housing(m, mj)
     fov = [FOV, WRIST_FOV]
     images, depths, poses, hand = [], [], [], []
     with mj.Renderer(m, height=224, width=224, max_geom=3000) as renderer:
@@ -374,7 +376,7 @@ def visualize(case, source, dest):
             if not np.array_equal(d.xpos[m.body("plug").id], states[tick, :3]):
                 raise ValueError("PDU rendered plug detached from scored trajectory")
             p, A = d.xpos[t.hands], d.xmat[t.hands].reshape(3, 3)
-            wrist = look_at(p + A @ [0.09, 0, 0.06], p + A @ [0, 0, 0.215], A[:, 0])
+            wrist = wrist_pose(p, A)
             cameras = [lab_pose(), fixed @ wrist]
             pairs = [render(view, m, d, c, f) for c, f in zip(cameras, fov)]
             images.append(np.stack([v[0] for v in pairs]))

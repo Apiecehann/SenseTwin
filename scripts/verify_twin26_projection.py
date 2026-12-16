@@ -46,6 +46,41 @@ def verify_pixels(ids, cloud, rgb, depth, intrinsics, poses):
     return err
 
 
+def depth_stats(depth):
+    """Screen full images for blind areas that can disappear during point sampling.
+
+    The 30 mm band is a diagnostic across different grippers. A near field hit
+    alone does not establish an obstruction, unlike an identified rigid mount.
+    """
+    persistent = np.ones(depth.shape[1:], bool)
+    invalid = persistent.copy()
+    nearest = 65536
+    near_pixels = blank = frames = 0
+    for start in range(0, len(depth), 32):
+        batch = depth[start : start + 32]
+        valid = batch > 0
+        if not valid.any((1, 2)).all():
+            raise ValueError("Empty depth frame")
+        nearest = min(nearest, int(batch.min(where=valid, initial=65535)))
+        near = (batch < 30) & valid
+        persistent &= near.all(0)
+        invalid &= ~valid.any(0)
+        near_pixels += int(near.sum())
+        blank += int((~valid).sum())
+        frames += int(near.any((1, 2)).sum())
+    if not len(depth):
+        raise ValueError("Empty depth sequence")
+    return dict(
+        min_valid_mm=nearest,
+        under_30mm_pixels=near_pixels,
+        frames_with_near=frames,
+        fixed_near_pixels=int(persistent.sum()),
+        fixed_invalid_pixels=int(invalid.sum()),
+        invalid_pixels=blank,
+        total_pixels=int(depth.size),
+    )
+
+
 def check(path, report):
     sha = digest(path)
     if not report["loadable"] or report["training_admitted"] or sha != report["sha256"]:
@@ -81,13 +116,14 @@ def check(path, report):
             )
         ):
             raise ValueError("Unexpected camera or cloud layout")
+        raster = {name: depth_stats(depth) for name, depth in zip(cameras, dep)}
         worst = 0.0
         for i in range(n):
             err = verify_pixels(
                 src[i], values[i], np.stack([a[i] for a in rgb]), np.stack([d[i] for d in dep]), k, pose[i]
             )
             worst = max(worst, err)
-    return dict(sha256=sha, frames=n, points=n * 2048, max_axis_error_m=worst)
+    return dict(sha256=sha, frames=n, points=n * 2048, max_axis_error_m=worst, cameras=raster)
 
 
 def main():

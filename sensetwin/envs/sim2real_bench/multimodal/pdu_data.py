@@ -5,7 +5,8 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation
 from ..current import LOCK, digest, read
-from .arm_pilots import sample_contacts
+from .arm_pilots import sample_contacts, verified_worker
+from .fr3_camera import MOUNT, wrist as wrist_pose, check_depth
 from .geometry import CAMS, pinhole
 from .studio import FELT_SHA
 from .signals import MATERIALS
@@ -46,7 +47,7 @@ def check_evidence(raw, record):
         or m["physics"]["numpy"] != "1.26.4"
         or any(files.get("team/tasks/T02/" + k, [None])[-1] != v for k, v in deps.items())
         or m["arm_model_sha256"] != files["team/tasks/arm-t01-t05/fr3.xml"][-1]
-        or m["worker_sha256"] != digest(WORKER)
+        or not verified_worker(record, m["worker_sha256"], digest(WORKER))
         or digest(raw / "arm.npz") != record["trajectory_sha256"]
         or digest(raw / "metrics.json") != record["metrics_sha256"]
         or m["hz"] != RATE
@@ -148,7 +149,7 @@ def synthesize(loads):
 
 
 def check_rig(hand, fixed, T, score, steps):
-    from .rig import lab_pose, look_at
+    from .rig import lab_pose
 
     expected = np.eye(4)
     G = Rotation.from_euler("xy", [score["roll"], score["pitch"]], degrees=True).as_matrix()
@@ -158,7 +159,7 @@ def check_rig(hand, fixed, T, score, steps):
         raise ValueError("Unverified T02 laboratory transform")
     for i, H in enumerate(hand):
         p, R = H[:, 3], H[:, :3]
-        wrist = look_at(p + R @ [0.09, 0, 0.06], p + R @ [0, 0, 0.215], R[:, 0])
+        wrist = wrist_pose(p, R)
         if not np.allclose(T[i], [lab_pose(), fixed @ wrist], rtol=0, atol=1e-6):
             raise ValueError("T02 camera is detached from the FR3")
 
@@ -176,6 +177,7 @@ def read_arm(source, images, evidence):
         rgb, depth, T, fov, fixed, hand = (
             z[k] for k in ("rgb", "depth_mm", "T", "fov", "lab_from_native", "hand")
         )
+    check_depth(depth[:, 1])
     native["hand"] = hand
     check_rig(hand, fixed, T, score, n)
     sec = np.arange(n) / 30
@@ -208,6 +210,7 @@ def read_arm(source, images, evidence):
             whole_arm=True,
             fidelity="FR3_with_original_T02_pads_and_passive_xz_compliance",
             virtual_wrist=True,
+            wrist_mount=MOUNT,
             lab_surface_sha256=FELT_SHA,
             depth_samples=1,
             studio="lab_felt_v5_heightfield",
@@ -223,6 +226,9 @@ def read_arm(source, images, evidence):
 
 
 def verify_archive(ep, meta):
+    if meta["render"].get("wrist_mount") != MOUNT:
+        raise ValueError("Missing FR3 wrist mount provenance")
+    check_depth(ep["observation.sensors/depth:wrist/values"][:])
     if meta["robot"]["name"] != ASSEMBLY or meta["source"]["capture"] != SOURCE or meta["space"] != "joint":
         raise ValueError("Unexpected T02 embodiment")
     a = {k: v[:] for k, v in ep["native/pdu"].items()}

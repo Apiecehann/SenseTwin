@@ -5,6 +5,8 @@ import sys
 import os
 import numpy as np
 from ..current import LOCK, digest, read
+from .arm_pilots import verified_worker
+from .fr3_camera import MOUNT, wrist as wrist_pose, check_depth
 from .geometry import CAMS, pinhole
 from .studio import FELT_SHA
 from .signals import MATERIALS
@@ -37,7 +39,7 @@ def check_evidence(raw, record):
         or m["arm_pilot"] != PILOT
         or m["solver"] != "3.3.7"
         or m["arm_model_sha256"] != arm
-        or m["worker_sha256"] != digest(WORKER)
+        or not verified_worker(record, m["worker_sha256"], digest(WORKER))
         or digest(raw / "arm.npz") != record["trajectory_sha256"]
         or digest(raw / "metrics.json") != record["metrics_sha256"]
         or m["ticks"] != TICKS
@@ -166,9 +168,21 @@ def synthesize_packets(pulses, material):
         machine.close()
 
 
-def read_arm(source, images, evidence):
-    from .rig import lab_pose, look_at
+def check_rig(hand, fixed, T):
+    from .rig import lab_pose
 
+    if hand.shape != (STEPS, 3, 4) or not np.allclose(
+        fixed, [[0, -1, 0, 0.4], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
+    ):
+        raise ValueError("Unverified O02 rig transform")
+    for i, H in enumerate(hand):
+        p, R = H[:, 3], H[:, :3]
+        wrist = wrist_pose(p, R)
+        if not np.allclose(T[i], [lab_pose(), fixed @ wrist], atol=1e-8, rtol=0):
+            raise ValueError("O02 wrist is detached from the simulated FR3")
+
+
+def read_arm(source, images, evidence):
     with np.load(source, allow_pickle=False) as z:
         native = dict(z)
     state, target, contacts = decode(native)
@@ -178,16 +192,9 @@ def read_arm(source, images, evidence):
         rgb, depth, T, fov, fixed, hand = (
             z[k] for k in ("rgb", "depth_mm", "T", "fov", "lab_from_native", "hand")
         )
+    check_depth(depth[:, 1])
     native["hand"] = hand
-    if hand.shape != (STEPS, 3, 4) or not np.allclose(
-        fixed, [[0, -1, 0, 0.4], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
-    ):
-        raise ValueError("Unverified O02 rig transform")
-    for i, H in enumerate(hand):
-        p, R = H[:, 3], H[:, :3]
-        wrist = look_at(p + R @ [0.09, 0, 0.06], p + R @ [0, 0, 0.215], R[:, 0])
-        if not np.allclose(T[i], [lab_pose(), fixed @ wrist], atol=1e-8, rtol=0):
-            raise ValueError("O02 wrist is detached from the simulated FR3")
+    check_rig(hand, fixed, T)
     sec = np.arange(STEPS) / 30
     snapped = native["ticks"][:-1] / RATE
     timing = np.repeat(np.c_[snapped, snapped, sec, np.ones(STEPS)][:, None, :], 2, axis=1)
@@ -220,6 +227,7 @@ def read_arm(source, images, evidence):
             whole_arm=True,
             fidelity="FR3_with_original_O02_parallel_pads_and_lumped_slide_inertia",
             virtual_wrist=True,
+            wrist_mount=MOUNT,
             lab_surface_sha256=FELT_SHA,
             depth_samples=1,
             studio="lab_felt_v5_heightfield",
@@ -234,10 +242,17 @@ def read_arm(source, images, evidence):
 
 
 def verify_archive(ep, meta):
+    if meta["render"].get("wrist_mount") != MOUNT:
+        raise ValueError("Missing FR3 wrist mount provenance")
+    check_depth(ep["observation.sensors/depth:wrist/values"][:])
     if meta["robot"]["name"] != ASSEMBLY or meta["source"]["capture"] != SOURCE or meta["space"] != "joint":
         raise ValueError("Unexpected O02 embodiment")
     data = {k: v[:] for k, v in ep["native/dimm"].items()}
     x, y, rows = decode(data)
+    T = np.stack(
+        [ep["observation.sensors/depth:" + cam + "/camera_to_world_m"][:] for cam in CAMS[0]], axis=1
+    )
+    check_rig(data["hand"], np.asarray(meta["render"]["lab_from_native"]), T)
     mic = ep["observation.sensors/audio:mic"]
     if (
         ep["timestamp"].shape != (STEPS,)

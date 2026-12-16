@@ -367,7 +367,8 @@ def produce(case, folder):
 def visualize(case, source, dest):
     from aligned import LabView
     from rose import prepare_lab, render
-    from rig import FOV, WRIST_FOV, lab_pose, look_at
+    from rig import FOV, WRIST_FOV, lab_pose
+    from fr3_camera import verify_housing, wrist as wrist_pose
 
     with np.load(source, allow_pickle=False) as z:
         states = z["state"]
@@ -394,6 +395,7 @@ def visualize(case, source, dest):
     fixed = np.eye(4)
     fixed[:2, :2] = [[0, -1], [1, 0]]
     fixed[0, 3] = 0.4
+    verify_housing(m, mj)
     fov = [FOV, WRIST_FOV]
     images, depths, poses, hand = [], [], [], []
     tool = m.body("base").id
@@ -407,7 +409,7 @@ def visualize(case, source, dest):
             ):
                 raise ValueError("Rendered board differs from coupled simulation")
             p, A = d.xpos[tool], d.xmat[tool].reshape(3, 3)
-            wrist = look_at(p + A @ [0.09, 0, 0.06], p + A @ [0, 0, 0.215], A[:, 0])
+            wrist = wrist_pose(p, A)
             cameras = [lab_pose(), fixed @ wrist]
             pairs = [render(view, m, d, c, f) for c, f in zip(cameras, fov)]
             images.append(np.stack([v[0] for v in pairs]))

@@ -310,7 +310,14 @@ def replay(root, raw, task, case, source):
         if pad_trial:
             deps.extend([HERE / "swipe.py", raw / "pad_asset.json", raw / "metrics.json"])
     elif arm_trial:
-        deps.extend([HERE / "aligned.py", root / "team/tasks/arm-t01-t05/fr3.xml", raw / "metrics.json"])
+        deps.extend(
+            [
+                HERE / "fr3_camera.py",
+                HERE / "aligned.py",
+                root / "team/tasks/arm-t01-t05/fr3.xml",
+                raw / "metrics.json",
+            ]
+        )
     elif code in FIXTURE_SCRIPTS:
         deps.append(HERE / "aligned.py")
         if code == "O02":

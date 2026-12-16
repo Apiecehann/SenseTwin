@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from scripts.verify_twin26_projection import verify_pixels
+from scripts.verify_twin26_projection import verify_pixels, depth_stats
 
 
 def scene():
@@ -42,3 +42,23 @@ def test_reject_mismatched_geometry(change):
         k[1, 0, 0] = 3
     with pytest.raises(ValueError):
         verify_pixels(ids, cloud, rgb, depth, k, t)
+
+
+def test_raster_audit_counts_persistent_and_transient_regions_separately():
+    depth = np.full((35, 3, 4), 200, dtype="u2")
+    depth[:, 1, 0] = 14
+    depth[0, 0, 1] = 23
+    depth[:, 0, 0] = 0
+    depth[-1, 0, 1] = 0
+    assert depth_stats(depth) == dict(
+        min_valid_mm=14,
+        under_30mm_pixels=36,
+        frames_with_near=35,
+        fixed_near_pixels=1,
+        fixed_invalid_pixels=1,
+        invalid_pixels=36,
+        total_pixels=420,
+    )
+    depth[32] = 0
+    with pytest.raises(ValueError, match="Empty depth frame"):
+        depth_stats(depth)

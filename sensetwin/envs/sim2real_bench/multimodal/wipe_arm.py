@@ -338,7 +338,8 @@ def produce(case, folder):
 
 def visualize(case, source, dest):
     from rose import prepare_lab, render
-    from rig import FOV, WRIST_FOV, lab_pose, look_at
+    from rig import FOV, WRIST_FOV, lab_pose
+    from fr3_camera import verify_housing, wrist as wrist_pose
 
     s, sf, _ = scene(case)
     sim = Coupled(s, sf)
@@ -364,6 +365,7 @@ def visualize(case, source, dest):
             g.rgba[:3] = [0.68, 0.44, 0.19]
         else:
             g.rgba[:3] = [0.12, 0.14, 0.17]
+    verify_housing(m, mj)
     fov = [FOV, WRIST_FOV]
     images, depths, poses, hand = [], [], [], []
     with mj.Renderer(m, height=224, width=224, max_geom=3000) as renderer:
@@ -377,7 +379,7 @@ def visualize(case, source, dest):
             for i, h in enumerate(first):
                 m.geom(f"ink{i}").rgba[3] = float(h < 0 or tick <= h)
             p, A = d.xpos[sim.base], d.xmat[sim.base].reshape(3, 3)
-            wrist = look_at(p + A @ [0.09, 0, 0.06], p + A @ [0, 0, 0.215], A[:, 0])
+            wrist = wrist_pose(p, A)
             cameras = [lab_pose(), wrist]
             pairs = [render(renderer, m, d, c, f) for c, f in zip(cameras, fov)]
             images.append(np.stack([v[0] for v in pairs]))
