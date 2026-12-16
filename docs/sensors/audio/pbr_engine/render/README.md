@@ -118,7 +118,7 @@ Each worker receives a copied `ContextVar` environment, sets its own listener co
 | `friction_prepared.py`, `friction_source_plan.py` | The prepared bilateral-friction source plan shared by reference and listener work, including per-render component-build and radiation reuse, shared compiled state with channel-local cache clones, and active-span readout; automatic pairwise energy follows the separate ledger boundary. |
 | `friction_batch.py`, `forced_device.py` | Ordered native friction submission, production moving-distance jobs through the shared native batch, and the existing opt-in CUDA forced-audio accelerator. The public renderer signatures are unchanged. The device boundary supports one active listener, one posed leaf-surface component per bank and zero initial modal state; independent bank streams merge in source order and commit only after finite/shape validation. |
 | `session.py`, `pcm.py`, `metrics.py` | Bounded render-session lifecycle, consecutive absolute windows, fixed modal-state continuity/checksum, ordered atomic PCM16 publication, and incremental audio/activity/energy metrics. Output is trimmed to the apply manifest's declared sample count. |
-| `statistical_friction_*.py` | Per-pair scalar energy ledgers, causal activity/release masks, bounded canonical-pair/facet plan caches, absolute-index non-periodic texture and bounded contact-membership mixing. The cached physics slide plan owns pressure calibration and branch shares; runtime evidence modulates excitation, and committed PCM is capped by the pair's plan-derived acoustic allowance. Pair chunks and aggregation come from the core friction-stream contract; detailed history stays in telemetry. |
+| `statistical_friction_*.py` | Per-pair scalar energy ledgers, causal activity/release masks, bounded canonical-pair/facet plan caches, absolute-index unipolar texture, running RMS normalization, causal high-pass state and bounded contact-membership mixing. The cached physics slide plan owns pressure calibration and branch shares; runtime evidence modulates excitation, and committed PCM is capped by cumulative pair and total plan-derived acoustic allowance. Pair chunks and aggregation come from the core friction-stream contract; detailed history stays in telemetry. |
 | Listener evaluation | Per-channel worker preparation of fixed gains for static microphones and per-sample gain tracks for moving microphones, including component-cache reuse; the generic native ABI receives materialized read-only inputs. |
 | `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Rigid contact inputs, slide fields, finalization, the pure Python modal fallback, pulse preparation, reusable plans, local listener readout, prepared native bank output and listener-independent direct fragments remain separate responsibilities within the domain. |
 | `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
@@ -257,29 +257,42 @@ Activity is causal and measured. Excitation turns on only when sampled power, ta
 
 ### Non-periodic statistical texture
 
-Statistical texture is a deterministic random process indexed by absolute sample position, not a looped station table. A stable source/segment/channel seed selects the process; window boundaries, seeking and evaluation order do not select a new realization. Texture and grain use only local absolute-index context, so extracting a bounded slice produces the same values as evaluating that span inside a longer render. No 16,384-sample period, wrapped grain boundary or per-window amplitude renormalization is part of the contract. Unavailable grain remains unity, and bounded evaluation retains no episode audio or travel history.
+Statistical texture is a deterministic random process indexed by absolute sample position, not a looped station table. A stable source/segment/channel seed selects the process; window boundaries, seeking and evaluation order do not select a new realization. Texture and grain use only local absolute-index context, so extracting a bounded slice produces the same values as evaluating that span inside a longer render. No 16,384-sample period or wrapped grain boundary is part of the contract. Unavailable grain remains unity, and the texture evaluator retains no episode audio or travel history.
 
 This removes the former tile-induced **2.9296875 Hz** modulation at 48 kHz without changing source identity, activity gating, pressure calibration or the pair allowance. Determinism remains reproducible for a fixed source and channel; independence between channels remains governed by their distinct seeds and the benchmark channel-identity gate.
 
+The amplitude texture is unipolar: the signed filtered asperity field modulates a positive envelope around unity, bounded by the measured grain depth. It retains signed detail without squaring the field into deep zero valleys. This shaping is deterministic and slice-independent; the separate [running RMS contract](#running-rms-normalization) carries level state across windows rather than renormalizing each window independently.
+
+### Running RMS normalization
+
+Each contact-state source retains only its accumulated centered squared sum and sample count. Committed core samples update that scalar running estimate after DC removal, and subsequent texture gains use its square root. A quiet or silent window therefore cannot independently drive the source's normalization toward zero or reset its history. The retained state is bounded per source and contains no episode waveform.
+
+A causal high-pass state per source removes drift below the measured contact timescale; its cutoff follows the longest active contact span in the window. Running RMS normalization, high-pass state and the window-join offset correction are deterministic across consecutive windows and do not alter source seeds, activity thresholds or the underlying absolute-index texture.
+
 ### Contact-membership transitions
 
-When one applied window contains multiple friction source chunks, the renderer distinguishes each source's measured active membership before mixing its texture. Power, normal load and slip must jointly satisfy the activity thresholds; the active rows supply onset and duration relative to the observation PCM start. Initial simultaneous membership establishes the initial state without fabricating a transition. An entering set crossfades from the incumbent set over the earliest entering onset and longest entering measured duration, while a departure renormalizes the surviving membership without inventing an entering transition.
+When one applied window contains multiple friction source chunks, the renderer distinguishes each source's measured active membership before mixing its texture. Power, normal load and slip must jointly satisfy the activity thresholds; the active rows supply onset, duration and measured power relative to the observation PCM start. Initial simultaneous membership establishes the initial state without fabricating a transition. An entering set crossfades from the incumbent set over the earliest entering onset and longest entering measured duration, while a departure renormalizes the surviving membership without inventing an entering transition.
+
+Membership weights distribute each incumbent or entering group's share from compressed measured-power weights rather than equal source weights. An arrival whose measured onset lies inside the active cohort span joins that cohort instead of restarting the same transition in the next window. Departures use the departing sources' retained measured span for their release envelope. These are deterministic engineering controls; they do not establish subjective transition salience.
 
 ```mermaid
 flowchart LR
-    ROWS["measured source rows<br/>power · load · slip"] --> MEMBERSHIP["bounded active membership<br/>onset + duration"]
+    ROWS["measured source rows<br/>power · load · slip"] --> MEMBERSHIP["bounded active membership<br/>onset + duration + power"]
+    POWER["measured row power × duration"] --> MEMBERSHIP
     MEMBERSHIP --> STATES["incumbent / entering states"]
     STATES --> BLEND["raised-cosine membership blend"]
-    TEXTURE["absolute-index texture<br/>per source and channel"] --> MIX["window-bounded texture mix"]
+    TEXTURE["unipolar absolute-index texture<br/>per source and channel"] --> HIGH["causal high-pass<br/>contact-span cutoff"]
+    HIGH --> RMS["running RMS normalization<br/>centered squared sum + count"]
+    RMS --> MIX["window-bounded texture mix"]
     BLEND --> MIX
     MIX --> PCM["actual microphone PCM projection"]
-    PCM --> ENERGY["per-pair PCM energy rebalance"]
-    ENERGY --> CAP["pair allowance + total energy/peak cap"]
+    PCM --> ENERGY["committed-core PCM energy<br/>cumulative source/pair/total debit"]
+    ENERGY --> CAP["pair + total allowance cap"]
     CAP --> COMMIT["one ordered PCM commit"]
-    STATE["scalar membership + weights<br/>no episode audio"] --> STATES
+    STATE["scalar membership + weights + cohort<br/>no episode audio"] --> STATES
 ```
 
-The transition changes audible texture weighting only. It does not rewrite producer rows, pair identity, contact lifecycle, event classification or the emitted event/friction records. After projection, actual PCM energy replaces the provisional raw-texture debit in each pair ledger; the mixed output remains within the pair allowances and may not add energy or peak over the independent raw source sum. The [rendering formulas](physics.md#statistical-friction-ledger-and-activity) own the accounting identities, while this boundary owns deterministic mixing and bounded state.
+The transition changes membership weighting and texture level only. It does not rewrite producer rows, pair identity, contact lifecycle, event classification or the emitted event/friction records. After projection, actual committed-core PCM energy replaces provisional raw-texture debits and accumulates per source, per pair and across the render. Release-held samples consume the same allowance; per-source caps are followed by one total-energy cap for the committed core. The [rendering formulas](physics.md#statistical-friction-ledger-and-activity) own the accounting identities, while this boundary owns deterministic mixing and bounded state.
 
 This contract establishes a controlled, energy-closed membership change; it does not guarantee a salient perceptual transition. Current listening feedback still finds some transitions weak, so transition strength remains an open quality limitation rather than a completed acceptance claim.
 
