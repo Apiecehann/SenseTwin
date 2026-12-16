@@ -1,8 +1,10 @@
 """Native friction jobs in compiled source/bank order on the caller thread."""
 from __future__ import annotations
 
+from copy import copy, deepcopy
 from dataclasses import dataclass
 from contextvars import ContextVar
+import hashlib
 from itertools import islice
 
 import numpy as np
@@ -53,6 +55,9 @@ def _device_listener(device):
 def _try_device(renderer, plans, audio, n_samples):
     from .forced_device import DeviceUnsupported, render_banks_device
 
+    if _stateful_renderer(renderer):
+        _device_fallback(renderer)
+        return False
     try:
         render_banks_device(plans, audio, n_samples)
     except DeviceUnsupported:
@@ -62,15 +67,39 @@ def _try_device(renderer, plans, audio, n_samples):
     return True
 
 
+def _stateful_renderer(renderer):
+    return getattr(renderer, "modal_state", None) is not None
+
+
+def _device_fallback(renderer):
+    if renderer is not None:
+        renderer._stream_fallback_count += 1
+
+
 def _render_native(renderer, plans, audio, n_samples):
     """Render bounded native chunks and commit once in source/bank order."""
+    staged = _stage_state(renderer)
     staging = audio.copy()
     remaining = iter(plans)
     while chunk := tuple(islice(remaining, _NATIVE_BANKS_PER_BATCH)):
         windows = _windows(chunk, n_samples)
-        _accumulate(renderer, windows, staging)
+        _accumulate(staged, windows, staging)
         del windows
     audio[...] = staging
+    _commit_state(renderer, staged)
+
+
+def _stage_state(renderer):
+    if not hasattr(renderer, "modal_state"):
+        return renderer
+    staged = copy(renderer)
+    staged.modal_state = deepcopy(renderer.modal_state)
+    return staged
+
+
+def _commit_state(renderer, staged):
+    if hasattr(renderer, "modal_state"):
+        renderer.modal_state = staged.modal_state
 
 
 def _accumulate(renderer, windows, staging):
@@ -115,7 +144,17 @@ def _window_bounds(window, span, n_samples):
 
 def _bank_key(bank):
     group = getattr(bank, "group", None)
-    return None if group is None else (group, bank.members)
+    return None if group is None else (
+        group, bank.members, _mechanical_signature(bank.bank))
+
+
+def _mechanical_signature(bank):
+    digest = hashlib.sha256()
+    for name in ("frequency_hz", "rt60_s", "mass_kg"):
+        values = np.ascontiguousarray(getattr(bank, name), "<f8")
+        digest.update(np.asarray(values.shape, dtype="<u8").tobytes())
+        digest.update(values.tobytes())
+    return digest.hexdigest()
 
 
 def _fallback_window(window, span):
@@ -172,7 +211,19 @@ def _run(renderer, descriptors):
         window = getattr(job, "_window", None)
         if window is not None and window.key is not None:
             state = getattr(renderer, "modal_state", {})
-            state[window.key] = (job._final_q.copy(), job._final_v.copy())
+            _store_terminal(state, window.key, job)
+
+
+def _store_terminal(state, key, job):
+    for previous in tuple(state):
+        if _superseded_key(previous, key[0]):
+            del state[previous]
+    state[key] = (job._final_q.copy(), job._final_v.copy())
+
+
+def _superseded_key(previous, group):
+    return (isinstance(previous, tuple) and len(previous) == 3
+            and previous[0] == group)
 
 
 def _dispatch(renderer, descriptors):
