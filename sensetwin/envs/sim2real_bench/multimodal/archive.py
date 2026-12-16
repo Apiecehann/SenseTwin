@@ -189,7 +189,7 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
                 driver_hz=120, material=MATERIALS["T05"], stiffness_N_m=25000.0, driver_delay_samples=400
             )
             mic["energy_J"] = data["energy"]
-        if data["render"].get("arm_pilot"):
+        if data["render"].get("arm_pilot") and task.code not in RAW_AUDIO_GROUPS:
             rate = protocol(task.code, data["render"]["arm_pilot"]).RATE
             mic.attrs.update(
                 driver_hz=rate,
@@ -308,9 +308,11 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
                 "columns"
             ] = "across_m up_m tilt_rad bead_xyz_m[6,3] across_m_s up_m_s tilt_rad_s"
         if task.code == "A03":
-            ep["native/tins/surfaces"].attrs[
-                "columns"
-            ] = "decision pad tin center_relative_to_jaw_mm_xyz local_to_world_R_row_major"
+            ep["native/tins/surfaces"].attrs["columns"] = (
+                "decision pad tin center_relative_to_jaw_mm_xyz local_to_pad_axes_R_row_major"
+                if arm_pilot
+                else "decision pad tin center_relative_to_jaw_mm_xyz local_to_world_R_row_major"
+            )
         if task.code == "A04":
             ep["native/mill/button"].attrs["columns"] = "fingertip_mm button_mm total_force_N powered"
         if task.code == "A05":

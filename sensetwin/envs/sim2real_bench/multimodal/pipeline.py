@@ -148,7 +148,7 @@ def bottle_aux(source):
 def episodes(raw, code, case):
     if code in PILOTS and (raw / "arm.npz").is_file():
         if read(raw / "result.json").get("arm_pilot") != PILOTS[code] or any(
-            (raw / name).exists() for name in ("demos", "trajectory.npz", "fixture.npz")
+            (raw / name).exists() for name in ("demos", "trajectory.npz", "fixture.npz", "A03", "trial.npz")
         ):
             raise ValueError("Ambiguous arm source")
         yield f"case{case:03d}", raw, raw / "arm.npz"
@@ -296,6 +296,16 @@ def replay(root, raw, task, case, source):
         deps.extend(source.with_name(k) for k in ("mic.wav", "trial.json", "done.json"))
     elif code == "O01":
         deps.extend([raw / "metrics.json", root / "team/tasks/O01/fm/fixture.npz"])
+    elif arm_trial and code == "A03":
+        deps.extend(
+            [
+                raw / "metrics.json",
+                raw / "mic.wav",
+                root / "geometry/kit/review3d/D05/rose355/fullarm/A.xml",
+                root
+                / "audio/Twin26-Team-20261213/baseline/Twin26-20261215-r1/files/tasks/D05/render-task/arm.py",
+            ]
+        )
     elif code in ("A02", "A03"):
         deps.extend(audio_trial_inputs(source))
         if code == "A02":
@@ -364,6 +374,9 @@ def replay(root, raw, task, case, source):
                 inputs = mill_assets(root)
             env = environment(root, paths)
             env.update(MUJOCO_GL="egl", TWIN26_AUDIT_CACHE=str(stage / "audit"))
+            if arm_trial:
+                inputs = ["render", case]
+                env["SENSETWIN_TASK_ROOT"] = str(root)
         elif tactile:
             cwd = root / "team/tasks" / code / task.version
             paths = [root / "libs", cwd]
@@ -413,7 +426,9 @@ def pack(task, record, root, base, raw, key, folder, source):
         if code == "A01":
             inputs.extend(source.with_name(k) for k in ("mic.wav", "trial.json", "done.json"))
             inputs.append(extra.with_suffix(".source.json"))
-        if code in ("A02", "A03"):
+        if record.get("arm_pilot") and code == "A03":
+            inputs.append(raw / "mic.wav")
+        elif code in ("A02", "A03"):
             inputs.extend([*audio_trial_inputs(source), extra.with_suffix(".source.json")])
         if code == "A04":
             inputs.extend([*mill_inputs(source), extra.with_suffix(".source.json")])
@@ -517,6 +532,8 @@ def collect(
         raise ValueError("G1 pad pilot requires T05 case 0")
     if arm_pilot is not None and PILOTS.get(task.code) != arm_pilot:
         raise ValueError("Unexpected arm pilot or task")
+    if arm_pilot == "panda-can" and case not in (0, 1):
+        raise ValueError("Only audited A03 cases 0 and 1 are supported")
     if arm_pilot == "fr3-wipe" and case != 0:
         raise ValueError("Only the audited T03 rapid case 0 is supported")
     if arm_pilot == "fr3-pdu" and case != 0:
@@ -592,7 +609,7 @@ def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot, pad_p
     try:
         save("checking")
         groups = {group(code)}
-        if code == "D06":
+        if code == "D06" or arm_pilot == "panda-can":
             groups.add("geometry")
         verify(root, groups)
         if not raw.exists():
@@ -649,7 +666,7 @@ def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot, pad_p
             state["gap"] = (
                 "Prescribed bottle drive with rigid grasp and offline IK. Only bead/container forces are solved."
             )
-        if code == "A03":
+        if code == "A03" and not arm_pilot:
             state["gap"] = (
                 "Local jaw proxy dynamics, offline arm trajectory used for camera pose. No full-arm actuation."
             )

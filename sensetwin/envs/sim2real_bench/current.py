@@ -202,7 +202,9 @@ def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None, p
     if pad_pilot is not None and (not collect or task.code != "T05" or case != 0 or pad_pilot != "g1-face"):
         raise ValueError("G1 pad pilot requires collect T05 case 0")
     if arm_pilot is not None and (not collect or PILOTS.get(task.code) != arm_pilot):
-        raise ValueError("Only matching FR3 pilots may be collected")
+        raise ValueError("Only matching arm pilots may be collected")
+    if arm_pilot == "panda-can" and case not in (0, 1):
+        raise ValueError("Only audited A03 cases 0 and 1 are supported")
     if task != resolve_task(task.task_id):
         raise ValueError("Only the current task definition can run")
     if task.mode == "replay" and (task.code != "O04" or case != 0):
@@ -214,7 +216,7 @@ def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None, p
     if output.is_relative_to(root):
         raise ValueError("Keep experimental output outside the immutable task bundle")
     section = group(task.code)
-    verify(root, {section, "geometry"} if task.code == "D06" else {section})
+    verify(root, {section, "geometry"} if task.code == "D06" or arm_pilot == "panda-can" else {section})
     output.mkdir(parents=True, exist_ok=False)
     record = dict(task_id=task.task_id, code=task.code, version=task.version, mode=task.mode,
                   case=case, scope=task.scope, lock_sha256=digest(LOCK))
@@ -234,20 +236,27 @@ def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None, p
     elif arm_pilot:
         script = WORKER.parent / "multimodal" / (TOOLS[task.code] + "_arm.py")
         home = root / "team/tasks" / task.code / task.version
+        if task.code == "A03":
+            home = root / "audio/SenseTwin-Audio-Engine-V2" / task.version
         paths = [root / "libs", home]
+        if task.code == "A03":
+            paths.append(root / "audio/Twin26-Team-20261213/baseline/Twin26-20261215-r1/files/tasks/D05/render-task")
         if task.code == "O02":
             paths.extend([root / "mj337", home.parent / "dimm-v2"])
         if task.code == "T03":
             paths.append(root / "mj340")
         env = environment(root, paths)
+        env["SENSETWIN_TASK_ROOT"] = str(root)
         env["PYTHONSAFEPATH"] = "1"
         invoke(script, ["simulate", case, output], home, env, output)
         info = read(output / "metrics.json")
         if (info["version"], info["case"], info["arm_pilot"], info["worker_sha256"]) != (
                 task.version, case, arm_pilot, digest(script)):
-            raise ValueError("Mismatched FR3 dynamics worker receipt")
+            raise ValueError("Mismatched arm dynamics worker receipt")
         record.update(arm_pilot=arm_pilot, metrics_sha256=digest(output / "metrics.json"),
                       trajectory_sha256=digest(output / "arm.npz"))
+        if task.code == "A03":
+            record["mic_sha256"] = digest(output / "mic.wav")
         passed = info["passed"]
     elif task.mode == "replay":
         folder = root / "team/tasks/O04" / task.version

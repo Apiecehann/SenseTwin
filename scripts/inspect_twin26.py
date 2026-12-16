@@ -296,13 +296,18 @@ def inspect_case(base, progress, output, deep, *, label=None):
             or set(record["episodes"]) != names
         ):
             raise ValueError("Incomplete or mislabeled pilot group")
-    if code in NATIVE_ONLY and record["stage"] in (
-        "expert_failed",
-        "raw_only",
-        "kinematic_readback",
-        "fixture_readback",
-        "tool_readback",
-        "process_readback",
+    if (
+        code in NATIVE_ONLY
+        and not record.get("arm_pilot")
+        and record["stage"]
+        in (
+            "expert_failed",
+            "raw_only",
+            "kinematic_readback",
+            "fixture_readback",
+            "tool_readback",
+            "process_readback",
+        )
     ):
         record["native"] = export_native(raw, record, output)
     publish(output / "progress" / (label or progress.name), record)
@@ -374,6 +379,64 @@ def inspect_grip_attempt(folder, output, diagnostic, deep, clouds):
             row["archive"] = ep
             row["lab_audit"] = trial["lab_audit"][row["name"]]
             clouds[ep["sha256"]] = views[ep["sha256"]]
+
+
+def compare_cans(base, arm, case):
+    """Pair only the commanded prefix. The first ambiguous decision ends case 0 in the fixture."""
+    import hashlib
+
+    key = "A03-1" if case else "A03"
+    folder = base / "raw" / key / "A03" / f"{case:03d}"
+    fixture = read(folder / "trial.json")
+    current = arm / "raw" / key
+    meta = read(current / "metrics.json")
+    report = meta["native_score"]
+    if any(
+        fixture[k] != report[k]
+        for k in ("seed", "truth", "sources", "registered", "docks", "mode", "engine", "config", "loads")
+    ):
+        raise ValueError("A03 fixture and arm scenes differ")
+    first = fixture["clips"][0]
+    audit = meta["audio_audit"][0]
+    prefix = fixture["frames"] if case else first["decision"]
+    with (
+        np.load(folder / "trial.npz", allow_pickle=False) as ref,
+        np.load(current / "arm.npz", allow_pickle=False) as robot,
+    ):
+        if (
+            not np.array_equal(ref["path"][:prefix], robot["commanded_path"][:prefix])
+            or not np.array_equal(ref["raw"], ref["fed"])
+            or first["decision"] != report["clips"][0]["decision"]
+        ):
+            raise ValueError("A03 controller prefix or unmodified microphone changed")
+        original = ref["fed"][0]
+        original_hash = hashlib.sha256(original.tobytes()).hexdigest()
+        delta = int(abs(original.astype(int) - robot["fed"][0]).max())
+    fragile = any(v["nominal"]["dock"] != v["measured"]["dock"] for v in meta["audio_audit"])
+    if case == 0 and (
+        first["reason"] != "ambiguous"
+        or first["pred"] is not None
+        or fixture["passed"]
+        or not fragile
+        or audit["nominal"]["sha256"] != original_hash
+        or audit["nominal"]["reason"] != first["reason"]
+        or audit["nominal"]["max_pcm16_delta"] != delta
+    ):
+        raise ValueError("A03 ambiguous fixture no longer reproduced by nominal XYZ")
+    if case == 1 and (not fixture["passed"] or fixture["frames"] != report["frames"]):
+        raise ValueError("A03 fixture and arm completions differ")
+    return dict(
+        case=case,
+        source=str(arm),
+        matched_command_frames=prefix,
+        first_pcm16_delta=delta,
+        fixture_first_sha256=original_hash,
+        classification_sensitive=fragile,
+        fixture=fixture,
+        arm=report,
+        audio_audit=meta["audio_audit"],
+        replay_max_error=meta["replay_max_error"],
+    )
 
 
 def compare_dimm(base, arm, case):
@@ -604,6 +667,7 @@ def export(
     swipe_pad=None,
     wipe_arm=None,
     workers=1,
+    can_arm=None,
 ):
     if output == base or output.is_relative_to(base / "raw"):
         raise ValueError("Choose a separate report directory")
@@ -705,6 +769,28 @@ def export(
         stats[tool + "_arm"] = compare(base, arm, extra["case"])
         records[code + "-arm"] = extra
         clouds.update(views)
+        stats["verified_shards"] = len(clouds)
+    if can_arm is not None:
+        arm = can_arm.resolve(strict=True)
+        stats["can_arm"] = {}
+        for case, key in enumerate(("A03", "A03-1")):
+            label = key + "-arm"
+            extra, views = inspect_case(
+                arm, arm / f"progress/{key}.json", output, deep, label=label + ".json"
+            )
+            original = records[key]
+            if (
+                extra.get("arm_pilot") != "panda-can"
+                or extra["stage"] != "pilot_readback"
+                or len(views) != 1
+                or original["stage"] != ("expert_failed", "fixture_readback")[case]
+                or original["version"] != extra["version"]
+                or not original["case"] == extra["case"] == case
+            ):
+                raise ValueError("Mismatched A03 pilot pair")
+            stats["can_arm"][key] = compare_cans(base, arm, case)
+            records[label] = extra
+            clouds.update(views)
         stats["verified_shards"] = len(clouds)
     if swipe_pad is not None:
         trial = swipe_pad.resolve(strict=True)
@@ -827,6 +913,9 @@ if __name__ == "__main__":
     )
     parser.add_argument("--pdu-arm", type=Path, help="Separate T02 development case with closed-loop FR3")
     parser.add_argument("--tactile-audit", type=Path, help="Match per-pad optical coverage by HDF5 SHA256")
+    parser.add_argument(
+        "--can-arm", type=Path, help="Pair A03 Panda cases 0 and 1 with both original judgments"
+    )
     parser.add_argument("--wipe-arm", type=Path, help="Separate T03 rapid case with closed-loop FR3")
     parser.add_argument("--swipe-pad", type=Path, help="Separate T05 G1 surface trial")
     parser.add_argument(
@@ -848,4 +937,5 @@ if __name__ == "__main__":
         args.swipe_pad,
         args.wipe_arm,
         args.workers,
+        args.can_arm,
     )
