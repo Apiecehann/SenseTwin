@@ -3,6 +3,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, fields
 
+_APPLIED_SCALARS = (
+    "captured_work_j", "allowance_work_j", "active_friction_samples",
+    "push_onset_count", "motion_unknown_count")
+
 
 @dataclass
 class RenderManifest(dict):
@@ -72,6 +76,29 @@ def build_manifest(session, input_hash, apply_hash,
     result.update(metadata)
     result["policy_hash"] = policy_hash
     return result
+
+
+def add_applied_metrics(result, apply_metrics, window_metrics,
+                        contact_event_count,
+                        push_onset_count) -> RenderManifest:
+    """Attach fixed applied-contact scalars without retaining source arrays."""
+    source = {**window_metrics, **apply_metrics}
+    pushes = int(source.get("push_onset_count", push_onset_count))
+    contacts = _contact_count(source, contacts=contact_event_count,
+                              pushes=pushes)
+    applied = {"push_onset_count": pushes, "contact_event_count": contacts}
+    for name in _APPLIED_SCALARS:
+        if name in source:
+            applied[name] = float(source[name])
+    applied["push_onset_count"] = pushes
+    result.update(applied)
+    result.metrics.update(applied)
+    return result
+
+
+def _contact_count(source, *, contacts, pushes) -> int:
+    total = source.get("event_count")
+    return contacts if total is None else max(0, int(total) - pushes)
 
 
 def update_metadata(session, meta) -> None:

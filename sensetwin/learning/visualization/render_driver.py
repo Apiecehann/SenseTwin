@@ -7,7 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from sensetwin.sensors.audio.pbr_engine.render.manifest import (
-    RenderManifest, build_manifest)
+    RenderManifest, add_applied_metrics, build_manifest)
 from sensetwin.sensors.audio.pbr_engine.render.session import (
     RenderSession)
 from .render_driver_metrics import window_energy as _window_energy
@@ -43,16 +43,21 @@ def run_streaming_render(apply_manifest, pcm_path, *, renderer=None
         sample_rate=_value(manifest, "sample_rate"),
         channels=_value(manifest, "channel_count"))
     session.statistical_friction = bool(_value(manifest, "path"))
+    session.contact_event_count = 0
+    session.push_onset_count = 0
     with session.begin() as writer:
         last = _consume_windows(session, writer, manifest, reader)
         _check_length(session, _value(manifest, "n_samples"))
         _flush_tail(session, writer, last, _value(manifest, "n_samples"))
         session.checksum()
         writer.commit()
-    return build_manifest(session, input_hash, apply_hash,
-                          str(_value(manifest, "policy_hash")),
-                          str(_value(manifest, "code_hash")),
-                          session.event_count, session.friction_chunk_count)
+    result = build_manifest(
+        session, input_hash, apply_hash, str(_value(manifest, "policy_hash")),
+        str(_value(manifest, "code_hash")), session.event_count,
+        session.friction_chunk_count)
+    return add_applied_metrics(
+        result, _metrics(manifest), getattr(last, "metrics", {}),
+        session.contact_event_count, session.push_onset_count)
 
 
 def finalize_observation_render(observation, pcm_path, *, renderer=None,
@@ -151,6 +156,15 @@ def _render_one(session, writer, window) -> None:
     session.position = window.stop_sample
     session.event_count += _event_count(window)
     session.friction_chunk_count += len(getattr(window, "friction_chunks", ()))
+    contacts, pushes = _contact_event_counts(window)
+    session.contact_event_count += contacts
+    session.push_onset_count += pushes
+
+
+def _contact_event_counts(window) -> tuple[int, int]:
+    kinds = tuple(getattr(event, "payload", {}).get("kind")
+                  for event in getattr(window, "events", ()))
+    return kinds.count("impact"), kinds.count("push_onset")
 
 
 def _add_friction_activity(session, window, audio) -> None:
@@ -224,6 +238,12 @@ def _value(manifest, name):
     if isinstance(manifest, dict):
         return manifest[name]
     return getattr(manifest, name)
+
+
+def _metrics(manifest) -> dict:
+    if isinstance(manifest, dict):
+        return manifest.get("metrics", {})
+    return getattr(manifest, "metrics", {})
 
 
 def _active_friction(window) -> bool:

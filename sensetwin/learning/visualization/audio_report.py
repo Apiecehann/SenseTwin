@@ -126,14 +126,18 @@ def _utilization(friction, allowance, rows):
 def energy_audit(observation, metadata):
     rows = tuple(metadata.get("modal_energy", {}).values())
     totals = _totals(rows)
-    allowance = friction_allowance(
-        observation.friction_sources, observation.n_samples)
+    allowance = _applied_or_fallback(
+        metadata, "allowance_work_j",
+        lambda: friction_allowance(
+            observation.friction_sources, observation.n_samples))
+    captured = _applied_or_fallback(
+        metadata, "captured_work_j",
+        lambda: captured_friction_work(observation.friction_sources))
     friction = metadata.get("friction_input_work_j")
     residual = totals["input_work_j"] - totals["radiated_energy_j"]
     residual -= totals["nonradiative_loss_j"] + totals["vibration_energy_j"]
     return {
-        "captured_friction_work_j": captured_friction_work(
-            observation.friction_sources),
+        "captured_friction_work_j": captured,
         "friction_work_allowance_j": allowance,
         "modal_input_work_j": totals["input_work_j"],
         "friction_input_work_j": friction,
@@ -145,3 +149,8 @@ def energy_audit(observation, metadata):
         "balance_tolerance_j": float(_balance_tolerance(rows, totals)),
         "allowance_utilization": _utilization(friction, allowance, rows),
     }
+
+
+def _applied_or_fallback(metadata, name, fallback):
+    value = metadata.get(name)
+    return float(value) if value is not None else fallback()

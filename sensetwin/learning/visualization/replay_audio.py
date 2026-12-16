@@ -89,14 +89,26 @@ def _render_observation(observation_reader, out, *, renderer, automatic=None,
     summary = metadata.get("modal_energy_summary")
     if summary is not None:
         metadata["modal_energy"] = {"aggregate": summary}
+    events = _event_summary(result)
     return {"sample_rate": SAMPLE_RATE,
             "channels": result.channels, "duration": duration,
             "peak": metrics["peak"], "wav": _wav_metrics(out),
-            "events_summary": {"count": result.event_count},
+            "events_summary": events,
             "energy_audit": _energy_audit(scene, metadata),
             "events": result.event_count,
+            "push_onset": events["push_onset"],
+            "contact_event_count": events["contact_event_count"],
             "friction_sources": result.friction_chunk_count,
-            "automatic_contacts": {}, "render_metadata": dict(result)}
+            "automatic_contacts": {
+                "contact_event_count": events["contact_event_count"],
+                "push_onset": events["push_onset"]},
+            "render_metadata": dict(result)}
+
+
+def _event_summary(result) -> dict:
+    return {"count": result.event_count,
+            "push_onset": result.get("push_onset_count", 0),
+            "contact_event_count": result.get("contact_event_count", 0)}
 
 
 def render_replay_audio(recording, observation_reader, out, *, renderer,

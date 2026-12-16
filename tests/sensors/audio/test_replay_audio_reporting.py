@@ -6,10 +6,14 @@ import pytest
 from scipy.io import wavfile
 
 from sensetwin.learning.visualization import replay_audio
+from sensetwin.learning.visualization import render_driver
 from sensetwin.learning.visualization.observation_writer import _audio_blocks
 from sensetwin.learning.visualization.replay_observation import _stream_records
 from sensetwin.sensors.audio.pbr_engine.core.friction_source import (
     ContinuousFrictionSource,
+)
+from sensetwin.sensors.audio.pbr_engine.core.observation import (
+    DiscreteStrikeEvent,
 )
 from tests.sensors.audio.test_replay_audio import (
     FakeRenderer, observation, recording,
@@ -114,6 +118,18 @@ def test_unavailable_or_zero_allowance_never_claims_funding():
     assert reason == "zero_friction_allowance"
 
 
+def test_applied_zero_work_overrides_nonempty_base_fallback():
+    obs = SimpleNamespace(
+        friction_sources=(_friction_source(),), n_samples=1440)
+    metadata = {"captured_work_j": 0.0, "allowance_work_j": 0.0,
+                "friction_input_work_j": 0.0}
+    audit = replay_audio._energy_audit(obs, metadata)
+    assert audit["captured_friction_work_j"] == 0.0
+    assert audit["friction_work_allowance_j"] == 0.0
+    reason = audit["allowance_utilization"]["reason"]
+    assert reason == "zero_friction_allowance"
+
+
 def test_render_report_is_additive_and_accepts_legal_silence(tmp_path):
     class SilentRenderer(FakeRenderer):
         def __init__(self):
@@ -136,7 +152,90 @@ def test_render_report_is_additive_and_accepts_legal_silence(tmp_path):
     assert result["peak"] == 0.0
     assert result["wav"]["gated"]["fraction"] == 0.0
     assert result["events"] == result["events_summary"]["count"] == 1
+    assert result["push_onset"] == 0
+    assert result["contact_event_count"] == 0
+    assert result["automatic_contacts"] == {
+        "contact_event_count": 0, "push_onset": 0}
     assert result["energy_audit"]["modal_input_work_j"] == 2.0
     json_keys = {"sample_rate", "duration", "peak", "events", "wav",
                  "events_summary", "energy_audit", "render_metadata"}
     assert json_keys <= result.keys()
+
+
+def _applied_manifest(metrics):
+    return {
+        "path": "apply.jsonl", "observation_path": "observation.npz",
+        "contacts_path": "contacts.npz", "input_hash": "input",
+        "policy_hash": "policy", "code_hash": "code", "sample_rate": 48000,
+        "n_samples": 4800, "channel_count": 2,
+        "window": {"core_s": 0.1, "pre_roll_s": 0.0, "tail_s": 0.0},
+        "event_count": 0, "friction_chunk_count": 0, "metrics": metrics,
+    }
+
+
+def _install_applied_window(monkeypatch, source, metrics, *, events=()):
+    window = SimpleNamespace(
+        observation=source, start_sample=0, stop_sample=source.n_samples,
+        pre_roll_start_sample=0, tail_stop_sample=source.n_samples,
+        friction_chunks=(), events=events, metrics=metrics)
+    monkeypatch.setattr(
+        render_driver, "_open_render",
+        lambda manifest: ("input", "apply", None))
+    monkeypatch.setattr(
+        render_driver, "_bounded_windows", lambda *args: iter((window,)))
+
+
+@pytest.mark.parametrize("precomputed", [False, True])
+def test_replay_summary_uses_applied_work_and_onset_metrics(
+        tmp_path, monkeypatch, precomputed):
+    metrics = {"captured_work_j": 0.277899, "allowance_work_j": 0.5,
+               "active_friction_samples": 4800, "push_onset_count": 1,
+               "motion_unknown_count": 0}
+    supplied = dict(metrics)
+    if precomputed:
+        supplied.update(event_count=6, push_onset_count=5)
+    source = observation(n=4800)
+    source.duration_s = 0.1
+    source.events = [DiscreteStrikeEvent(0.01, 0.01)]
+    source.friction_sources = (_friction_source(),)
+    events = (SimpleNamespace(payload={"kind": "impact"}),
+              SimpleNamespace(payload={"kind": "push_onset"}))
+    _install_applied_window(monkeypatch, source, metrics, events=events)
+    out = tmp_path / "applied.wav"
+    result = render_driver.finalize_observation_render(
+        SimpleNamespace(scene=source), out, renderer=FakeRenderer(),
+        apply_manifest=_applied_manifest(supplied))
+
+    empty = observation(n=4800)
+    empty.duration_s = 0.1
+    empty.events.clear()
+    reader = SimpleNamespace(scene=empty)
+    monkeypatch.setattr(
+        replay_audio, "finalize_observation_render",
+        lambda *args, **kwargs: result)
+    summary = replay_audio._render_observation(
+        reader, out, renderer=FakeRenderer())
+
+    audit = summary["energy_audit"]
+    assert audit["captured_friction_work_j"] == pytest.approx(0.277899)
+    assert audit["friction_work_allowance_j"] == pytest.approx(0.5)
+    pushes = 5 if precomputed else 1
+    assert result.push_onset_count == summary["push_onset"] == pushes
+    assert summary["events_summary"]["push_onset"] == pushes
+    assert result.contact_event_count == summary["contact_event_count"] == 1
+    assert summary["events"] == summary["events_summary"]["count"] == 1
+    assert summary["automatic_contacts"]["push_onset"] == pushes
+
+
+def test_automatic_render_without_applied_excitation_still_fails(
+        tmp_path, monkeypatch):
+    source = observation(n=4800)
+    source.duration_s = 0.1
+    source.events.clear()
+    _install_applied_window(monkeypatch, source, {})
+    out = tmp_path / "unexcited.wav"
+    with pytest.raises(ValueError, match="no finite excitation"):
+        render_driver.finalize_observation_render(
+            SimpleNamespace(scene=source), out, renderer=FakeRenderer(),
+            apply_manifest=_applied_manifest({}))
+    assert not out.exists()
