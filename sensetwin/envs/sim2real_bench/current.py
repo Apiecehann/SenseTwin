@@ -104,7 +104,12 @@ def mechanical(task, case, root, output):
         paths.extend([cwd.parent / "fm-v5", cwd.parent / "fm-v5/sim_source"])
     env = environment(root, paths)
     env["PYTHONSAFEPATH"] = "1"
-    invoke(WORKER, [code, case, output], cwd, env, output)
+    runtime = os.environ.get("SENSETWIN_T01_RUNTIME") if code == "T01" else None
+    if runtime:
+        from .multimodal.chip_runtime import produce
+        produce(runtime, WORKER, case, cwd, output)
+    else:
+        invoke(WORKER, [code, case, output], cwd, env, output)
     return read(output / "metrics.json")["passed"]
 
 
@@ -217,6 +222,8 @@ def execute(task, output, *, case=0, root=None, collect=False):
         passed = None
     elif section == "team":
         passed = mechanical(task, case, root, output)
+        if task.code == "T01" and os.environ.get("SENSETWIN_T01_RUNTIME"):
+            record["physics_runtime_sha256"] = digest(output / "runtime.json")
     elif section == "audio":
         passed = audio(task, case, root, output)
     else:

@@ -2,16 +2,16 @@
 
 from dataclasses import replace
 
-GRIP_VARIANTS = ("gap6", "blend", "ramp4", "speed15", "pose28", "slew50")
+GRIP_VARIANTS = ("gap6", "blend", "ramp4", "speed15", "pose28", "slew50", "relief")
 
 
-def limit_pull_increments(ctx):
-    """Bound commanded joint increments in two loaded phases, with one factor for the entire arm."""
+def limit_pull_increments(ctx, phases=("pull_73", "pull_96")):
+    """Bound commanded joint increments in selected phases, with one factor for the entire arm."""
     arm = ctx.servo
     command = arm.command
 
     def bounded(position, rotation, half_width, **kwargs):
-        if getattr(ctx, "phase", None) not in ("pull_73", "pull_96"):
+        if getattr(ctx, "phase", None) not in phases:
             return command(position, rotation, half_width, **kwargs)
         ids = arm.qids
         if len(ids) != 7:
@@ -81,6 +81,25 @@ def apply_grip_pilot(task, variant):
         # Keep the arm path, original dwell, release and block commands.
         if variant == "gap6":
             ctrl.wps[:] = [replace(w, width=0.003) if w.name in phases else w for w in ctrl.wps]
+        elif variant == "relief":
+            # The full-length gap6 grasp unloaded the 73-degree entry but
+            # lost camera clearance. Restore the original squeeze before 86.
+            for i, w in enumerate(ctrl.wps):
+                if w.name not in ("pull_60", "pull_73"):
+                    continue
+                if w.max_steps != 46 or w.dwell != 4:
+                    raise ValueError("Unexpected D04 pull timing")
+
+                def grip(ctx, phase=w.name):
+                    step = ctrl.phase_steps
+                    # Smoothly unload during the 60-degree hold, then restore
+                    # the grip after the next transition. Use only the phase clock.
+                    u = (step - 29) / 12 if phase == "pull_60" else (22 - step) / 12
+                    u = min(1.0, max(0.0, u))
+                    return 0.0002 + 0.0028 * (u * u * (3 - 2 * u))
+
+                ctrl.wps[i] = replace(w, width=grip)
+            limit_pull_increments(ctx, phases=("pull_96",))
         elif variant == "slew50":
             limit_pull_increments(ctx)
         elif variant == "pose28":

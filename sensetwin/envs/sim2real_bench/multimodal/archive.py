@@ -597,6 +597,15 @@ def read_replay(source, path, code):
                 pickup="original frozen optical controller input",
                 render_method="forward kinematics on recorded states",
             )
+        if code == "T01" and source.with_name("runtime.json").exists():
+            from .chip_runtime import check_evidence
+
+            runtime = source.with_name("runtime.json")
+            result = json.loads(source.with_name("result.json").read_text(encoding="utf8"))
+            if result.get("physics_runtime_sha256") != digest(runtime) or str(data["origin"]) != "Windows":
+                raise ValueError("T01 platform or runtime mismatch")
+            data["render"]["producer"] = check_evidence(source.parent, result["case"])
+            inputs = (*inputs, runtime)
         inputs = (*inputs, source.with_name("pad.npz" if code == "T05" else "metrics.json"))
         data["render"].update(
             native_hz=120,

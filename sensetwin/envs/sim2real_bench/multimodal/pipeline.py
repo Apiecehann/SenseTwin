@@ -395,6 +395,14 @@ def pack(task, record, root, base, raw, key, folder, source):
             )
         if code == "T01":
             inputs.append(source.with_name("metrics.json"))
+            runtime = source.with_name("runtime.json")
+            if runtime.is_file() or "physics_runtime_sha256" in record:
+                from .chip_runtime import check_evidence
+
+                if record.get("physics_runtime_sha256") != digest(runtime):
+                    raise ValueError("T01 runtime receipt changed")
+                check_evidence(source.parent, record["case"])
+                inputs.append(runtime)
         if code == "T05":
             inputs.append(source.with_name("pad.npz"))
         if code == "T08":

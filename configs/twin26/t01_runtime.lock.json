@@ -1,0 +1,58 @@
+{
+  "runtime": {
+    "count": 8932,
+    "sha256": "6e9eea9ed87e0ad23a9e00e9603e353c9444112015a351a2b7a8048f7e6e4cfe"
+  },
+  "pkgs": {
+    "absl_py-2.5.1-py3-none-any.whl": "721200f2f0e9960f2ca9dc3a2a706b201f5f75d812c158f059cbbe29eeafbdb8",
+    "cpython.zip": "0d57bb6cb078b74d23dbfe91f77d6780d45bed328911609f1f7ee2ba1606bf44",
+    "etils-1.15.0-py3-none-any.whl": "b9e7f3d7ab980c564245cd54e2b928e6abcb0521d6042ad3fdb13eea725309f0",
+    "fsspec-2026.9.0-py3-none-any.whl": "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f",
+    "glfw-2.11.1-py2.py3-none-win_amd64.whl": "a2b6b94de754b8358949b701af4f3ee19a3387906456d7d55252c32b9e500863",
+    "mujoco-3.12.0-cp312-cp312-win_amd64.whl": "d575c455829c8b8d2ffeff4eb3341115623f2e10a250271e73ad94219b707a35",
+    "numpy-1.26.4-cp312-cp312-win_amd64.whl": "08beddf13648eb95f8d867350f6a018a4be2e5ad54c8d8caed89ebca558b2818",
+    "packaging-26.4-py3-none-any.whl": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+    "pillow-13.0.0-cp312-cp312-win_amd64.whl": "ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b",
+    "pyopengl-4.0.0-py3-none-any.whl": "0defe8fb3b230d6e29e19c0527825d2a49bef2837be0c5a0b41885e14b05624f",
+    "scipy-1.15.3-cp312-cp312-win_amd64.whl": "52092bc0472cfd17df49ff17e70624345efece4e1a12b23783a1ac59a1b728ed",
+    "trimesh-5.2.5-py3-none-any.whl": "4e0bc8cfa393a2367d3a08a442f9f41e2de36537cb9f258ce7d7cba2d523f503",
+    "typing_extensions-4.16.0-py3-none-any.whl": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+    "usd_core-26.11-cp312-none-win_amd64.whl": "2e7df4865f9e997b460b29d397e3a3e802a6c08837c0b8ac8deb91bd88e7da4b",
+    "zipp-4.1.2-py3-none-any.whl": "b30cb6cd253122169c47de245ca24a86bac2a5d3802ba15bf7ba6414eb9e144d"
+  },
+  "debs": {
+    "libwine_9.0~repack-4build3_amd64.deb": "eb421a3660bfdc090d70ce16b06aadfde1c2bce2593292023e520988f45d009e",
+    "libz-mingw-w64_1.3.1+dfsg-1_all.deb": "eb4ffd7e941578c58a323331b6b6953cef8a0bd61d6e0ba82f1b9b6e66650d16",
+    "qemu-user-static_1%3a8.2.2+ds-0ubuntu1_amd64.deb": "83ad62bfe0e28a5645cb6a40d8b99e7a629fdac9e1a9cea9949d1c59a01322c7",
+    "wine64_9.0~repack-4build3_amd64.deb": "7f4f912b21917f28c281c99e3244ee801be2e20f0a23cd9f6d37acc97f5041ff"
+  },
+  "extra": {
+    "llvmlite-0.44.0-cp312-cp312-win_amd64.whl": "eae7e2d4ca8f88f89d315b48c6b741dcb925d6a1042da694aa16ab3dd4cbd3a1",
+    "numba-0.61.2-cp312-cp312-win_amd64.whl": "97cf4f12c728cf77c9c1d7c23707e4d8fb4632b46275f8f3397de33e5877af18"
+  },
+  "libraries": {
+    "libcrypto-3.dll": "4e5d5d20d6d31e72ab341c81e97b89e514326c4c861b48638243bdf0918cfa43",
+    "libffi-8.dll": "eff52743773eb550fcc6ce3efc37c85724502233b6b002a35496d828bd7b280a",
+    "libifcoremd.dll": "1590607e677148d9f226b0c532c23754e1a2b8a723dc610a4781043dd62aec73",
+    "libifportmd.dll": "c352fd898198323fa5e5d9dfbf170055c2e4e068debb7fa38025385165fbf553",
+    "libiomp5md.dll": "0ad71f466d115d353dce94ba32b63e288f48198e89f551d46dcce461fedbd195",
+    "libmmd.dll": "412d3b06ab9e656c27bd0147a05909e84ca8095901dd815e1321682decfc7586",
+    "libssl-3.dll": "2e4d35b681a172d3298caf7dc670451be7a8ba27c26446efc67470742497a950",
+    "mkl_avx2.2.dll": "76961a420889fc8836f3e004c47c7cf62b98950ff84319297c1ee2585d5736a0",
+    "mkl_core.2.dll": "e38ec813d5b02f965c1ac9cd3fe17fc5887ace354e75ef7b73853593c2f1b78f",
+    "mkl_def.2.dll": "dbd62642caced45fecf175aa44d9a70df44c18d162376ea9de413ddd227d1af3",
+    "mkl_intel_thread.2.dll": "ba1a121f78e0217b50c8801ccc3a7319ccf1e4c919302248f075a78dcc453646",
+    "mkl_mc3.2.dll": "890c9b268dae23039f5132be18b9ac54f2bf39ca9c4df76eb40529c21d935178",
+    "mkl_rt.2.dll": "c12e83ca5e325b15f75242cf1d72e4258a96af09fd178ca5d1bb8e6f43fe47b7",
+    "mkl_vml_avx2.2.dll": "09bf9d58893dcdeb0f444302a259814fd603c0db1b3ec98c909ad02b6c6da62b",
+    "mkl_vml_def.2.dll": "cf08d3c9eb33c2b21075af9a215baf3cd7ef82e2f611e6d7b28e9748978efd4f",
+    "mkl_vml_mc3.2.dll": "aced404643db4ea9122c032b8742c106061c023673147d2fdec14da1899d4343",
+    "python3.dll": "d52baca085f88b40f30c855e6c55791e5375c80f60f94057061e77e33f4cad7a",
+    "python312.dll": "93488fa7e631cc0a2bd808b9eee8617280ee9b6ff499ab424a1a1cbf24d77dc7",
+    "sqlite3.dll": "2f9c9940e87840ff1b5c4922d8b73c7302d1b12badc860990dfebdf77b4140ee",
+    "svml_dispmd.dll": "5a3ec0e5d2aef04b3277b73f3ca9e097d2f643f46e6cebd5fa06e9119d2ff4af",
+    "ucrtbase.dll": "d404dc9aa843d53d7e276dd078b2cac8d7aa905e2838a1fe8385278e19ba3810",
+    "vcruntime140.dll": "36585912e5eaf83ba9fea0631534f690ccdc2d7ba91537166fe53e56c221e153",
+    "vcruntime140_1.dll": "82a2f9ae1e6146ae3cb0f4bc5a62b7227e0384209d9b1aef86bbcc105912f7cd"
+  }
+}

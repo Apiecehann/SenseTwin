@@ -53,6 +53,91 @@ def scene_sample(ep):
     )
 
 
+def check_guest(record, render, source, raw):
+    """Bind the guest, task result and archive to the same trajectory."""
+    from sensetwin.envs.sim2real_bench.multimodal.chip_runtime import check_evidence
+
+    receipt = record["expert"].get("physics_runtime_sha256")
+    if receipt is None and "producer" not in render and "runtime.json" not in source["evidence"]:
+        return
+    if (
+        receipt is None
+        or receipt != source["evidence"].get("runtime.json")
+        or receipt != digest(raw / "runtime.json")
+        or render.get("physics_platform") != "Windows"
+        or render.get("producer") != check_evidence(raw, record["case"])
+    ):
+        raise ValueError("Unverified T01 production environment")
+
+
+def compare_chip_shards(primary, other):
+    """Independent producers must generate identical arrays. Runtime metadata remains distinct."""
+
+    def fields(h):
+        keys = []
+
+        def collect(name, item):
+            if isinstance(item, h5py.Dataset):
+                keys.append(name)
+
+        h.visititems(collect)
+        return keys
+
+    with h5py.File(primary, "r") as a, h5py.File(other, "r") as b:
+        keys = fields(a)
+        if not keys or keys != fields(b):
+            raise ValueError("Different T01 dataset keys")
+        for key in keys:
+            x, y = a[key], b[key]
+            if x.shape != y.shape or x.dtype != y.dtype:
+                raise ValueError(f"Different T01 layout: {key}")
+            if not x.ndim or x.dtype.hasobject:
+                if not np.array_equal(x[()], y[()]):
+                    raise ValueError(f"Different T01 value: {key}")
+            else:
+                for i in range(0, len(x), 32):
+                    if x[i : i + 32].tobytes() != y[i : i + 32].tobytes():
+                        raise ValueError(f"Different T01 array: {key} near frame {i}")
+    return keys
+
+
+def compare_pickups(primary, other):
+    """Compare outputs only, after both producers have passed the original pickup check."""
+    a, b = primary / "raw/T01", other / "raw/T01"
+    if (a / "chip.npz").samefile(b / "chip.npz") or (b / "runtime.json").exists():
+        raise ValueError("Expected separate host and Windows runs")
+    with np.load(a / "chip.npz", allow_pickle=False) as x, np.load(b / "chip.npz", allow_pickle=False) as y:
+        keys = {
+            "q0",
+            "qpos",
+            "ctrl",
+            "poses",
+            "contacts",
+            "pickup",
+            "prefix",
+            "prefix_sha",
+            "numpy",
+            "mujoco",
+            "platform",
+        }
+        if set(x.files) != keys or set(y.files) != keys:
+            raise ValueError("Unexpected T01 physics evidence")
+        for key in sorted(keys):
+            u, v = x[key], y[key]
+            if u.dtype != v.dtype or u.shape != v.shape or u.tobytes() != v.tobytes():
+                raise ValueError(f"T01 producer discrepancy: {key}")
+        result = dict(
+            ticks=len(x["qpos"]),
+            contact_rows=len(x["contacts"]),
+            prefix_ticks=int(x["prefix"]),
+            prefix_sha256=str(x["prefix_sha"]),
+            matched=sorted(keys),
+        )
+    if read(a / "metrics.json") != read(b / "metrics.json"):
+        raise ValueError("T01 verdicts differ")
+    return result
+
+
 def verify_episode(base, record, name, report, output, deep):
     from sensetwin.envs.sim2real_bench.multimodal.archive import readback, pilot_layout
     from sensetwin.envs.sim2real_bench.multimodal.geometry import require_lab, CAMS, FLOW_CAMS
@@ -92,6 +177,8 @@ def verify_episode(base, record, name, report, output, deep):
             raise ValueError("Invalid pilot manifest")
         if meta.get("space") != pilot_layout(resolve_task(code))[0]:
             raise ValueError("Incorrect state or command space")
+        if code == "T01":
+            check_guest(record, meta["render"], source, base / record["raw"])
         ep = hf["episode_0000"]
         sample = scene_sample(ep)
         if meta["render"].get("studio") == "lab_felt_v5_heightfield":
@@ -268,7 +355,7 @@ def publish_review(output, bundle, clouds):
     stage.replace(dest)
 
 
-def export(base, output, deep=False, attempts=(), chip_origin=None, cabinet_dir=None):
+def export(base, output, deep=False, attempts=(), chip_origin=None, cabinet_dir=None, chip_linux=None):
     if output == base or output.is_relative_to(base / "raw"):
         raise ValueError("Choose a separate report directory")
     records, clouds = {}, {}
@@ -319,6 +406,24 @@ def export(base, output, deep=False, attempts=(), chip_origin=None, cabinet_dir=
         task_lock=digest(LOCK),
         source=str(base),
     )
+    guest = records["T01"].get("expert", {}).get("physics_runtime_sha256")
+    if guest:
+        stats["emulated_pickup"] = dict(code="T01", receipt_sha256=guest)
+    if chip_linux:
+        chip_linux = chip_linux.resolve(strict=True)
+        failed, _ = inspect_case(
+            chip_linux, chip_linux / "progress/T01.json", output, deep, label="T01-Linux.json"
+        )
+        if (
+            not guest
+            or failed["case"] != records["T01"]["case"]
+            or failed["stage"] != "expert_incomplete"
+            or "assert_array_equal" not in failed.get("error", "")
+            or failed["episodes"]
+        ):
+            raise ValueError("Expected the recorded native Linux prefix failure")
+        records["T01-Linux"] = failed
+        stats["linux_attempt"] = str(chip_linux)
     if chip_origin:
         chip_origin = chip_origin.resolve(strict=True)
         if chip_origin == base:
@@ -332,6 +437,13 @@ def export(base, output, deep=False, attempts=(), chip_origin=None, cabinet_dir=
             or any(e["render"].get("physics_platform") != "Windows" for e in chip["episodes"].values())
         ):
             raise ValueError("Expected an independent Windows T01 pickup")
+        if guest:
+            stats["emulated_pickup"].update(compare_pickups(base, chip_origin))
+            if deep:
+                file = Path("shards/T01-case000.h5")
+                stats["emulated_pickup"]["equal_shard_datasets"] = compare_chip_shards(
+                    base / file, chip_origin / file
+                )
         records["T01-Windows"] = chip
         clouds.update(views)
         stats["windows_capture"] = dict(
@@ -363,6 +475,9 @@ if __name__ == "__main__":
         default=[],
         help="D04 grip experiment directory (" + ", ".join(GRIP_VARIANTS) + ")",
     )
+    parser.add_argument(
+        "--chip-linux", type=Path, help="Retain the native Linux T01 assertion alongside a guest run"
+    )
     parser.add_argument("--chip-origin", type=Path, help="Separate pilot from an exact T01 Windows pickup")
     parser.add_argument(
         "--cabinet-dir", type=Path, help="Separate diagnostic archive for original D04 optical failures"
@@ -375,4 +490,5 @@ if __name__ == "__main__":
         args.attempt,
         args.chip_origin,
         args.cabinet_dir,
+        args.chip_linux,
     )

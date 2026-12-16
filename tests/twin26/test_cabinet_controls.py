@@ -15,6 +15,8 @@ class Point:
     name: str
     width: float = 0.0002
     speed: float = 0.003
+    max_steps: int = 46
+    dwell: int = 4
 
 
 def test_speed_cap_does_not_change_other_targets():
@@ -34,6 +36,22 @@ def test_speed_cap_does_not_change_other_targets():
     wps[6] = Point("pull_73", speed=0.004)
     with pytest.raises(ValueError, match="translation"):
         task.controller_factory(None)
+
+
+def test_relief_uses_only_the_phase_clock_and_restores_grip():
+    names = ["pinch_bar"] + [f"pull_{q}" for q in (12, 24, 36, 48, 60, 73, 86, 96, 102)] + ["ungrip"]
+    wps = [Point(name) for name in names]
+    control = SimpleNamespace(wps=wps, phase_steps=0)
+    task = SimpleNamespace(task_id="3d_04_cabinet_door_place", controller_factory=lambda ctx: control)
+    apply_grip_pilot(task, "relief")
+    ctx = SimpleNamespace(servo=SimpleNamespace(command=lambda *a, **kw: None))
+    c = task.controller_factory(ctx)
+    jaw = {w.name: w.width for w in c.wps}
+    assert jaw["pull_86"] == jaw["pull_96"] == 0.0002
+    for i, opening, closing in [(0, 0.0002, 0.003), (22, 0.0002, 0.0002), (41, 0.003, 0.0002)]:
+        c.phase_steps = i
+        assert jaw["pull_60"](ctx) == pytest.approx(opening)
+        assert jaw["pull_73"](ctx) == pytest.approx(closing)
 
 
 def test_onset_and_peak_use_contact_phase_and_weighted_centroid():
