@@ -15,10 +15,10 @@ from tests.sensors.audio.automatic_contact_v4_fixtures import (
     capture, derive, measured, member, motion_member, run,
 )
 from tests.sensors.audio.automatic_contact_fixtures import (
-    batch, contact, objects, policy, registry, reversed_contact,
+    DT, batch, contact, objects, policy, registry, reversed_contact,
 )
 from tests.sensors.audio.test_automatic_contact_v5_motion_impacts import (
-    impact_events, moving, motion_record,
+    detector, impact_events, moving, motion_record,
 )
 
 
@@ -36,12 +36,7 @@ def _empty_onset(*, impulse=0.02, delta=0.2, index=1):
                    member_motion=motion_record(delta))
 
 
-def test_strength_failure_consumes_onset_before_stronger_candidate(monkeypatch):
-    from sensetwin.sensors.audio import automatic_contact_impact_stream as stream
-
-    monkeypatch.setattr(
-        stream, "qualifies",
-        lambda candidate, row, policy: candidate.rise_impulse_ns >= 0.002)
+def test_strength_failure_consumes_onset_before_stronger_candidate():
     events, value = impact_events(_onset_capture())
     assert [event.payload["kind"] for event in events] == ["push_onset"]
     assert events[0].time_s == pytest.approx(0.01)
@@ -54,6 +49,90 @@ def test_push_onset_cannot_be_upgraded_by_later_strong_candidate():
     assert [event.payload["kind"] for event in events] == ["push_onset"]
     assert value.diagnostics.rejection_counts["motion"] == 1
     assert value.diagnostics.rejection_counts["latched"] == 1
+
+
+def _closing_capture(index, *, impulse, rise, peak_force, closing,
+                     first=0, count=4):
+    summary = measured((1 << count) - 1, impulse=impulse, speed=closing,
+                       count=count)
+    witness = run(
+        summary, first=first, impulse=rise, rise=rise,
+        peak=peak_force * DT / count,
+        peak_index=first, peak_force=peak_force, speed=closing,
+        midpoint=(0.001, 0.0, 0.0) if index == 2 else (0.0, 0.0, 0.0))
+    witness.first_positive_relative_normal_speed_m_s = closing
+    return capture(index, (summary, (witness,)),
+                   member_motion=motion_record(0.2))
+
+
+def test_cross_capture_macro_shares_closing_and_cumulative_momentum():
+    first = _closing_capture(
+        1, impulse=0.02, rise=0.02, peak_force=20.0, closing=0.0)
+    later = _closing_capture(
+        2, impulse=0.001, rise=0.001, peak_force=7.0, closing=0.2)
+    events, value = impact_events(first, later)
+    assert [event.payload["kind"] for event in events] == ["impact"]
+    event = events[0].payload["event"]
+    assert event.time_s == pytest.approx(0.01)
+    assert event.position_m == pytest.approx((0.0, 0.0, 0.0))
+    assert event.contact.impulse_ns == pytest.approx(0.02)
+    assert event.energy_j == pytest.approx(0.02 ** 2 / (2 * 0.1))
+    assert event.v_impact_m_s == pytest.approx(0.2)
+    assert value.diagnostics.lookahead_used == 1
+    assert value.diagnostics.push_onsets == 0
+    assert value.diagnostics.rejection_counts["latched"] == 1
+    value.finalize()
+    assert [event.payload["kind"] for event in value.sink.events] == [
+        "impact"]
+
+
+def test_cross_capture_later_strength_cannot_promote_weak_first_run():
+    first = _closing_capture(
+        1, impulse=0.001, rise=0.001, peak_force=7.0, closing=0.0)
+    later = _closing_capture(
+        2, impulse=0.02, rise=0.02, peak_force=20.0, closing=0.2)
+    events, value = impact_events(first, later)
+    assert [event.payload["kind"] for event in events] == ["push_onset"]
+    assert events[0].time_s == pytest.approx(0.01)
+    assert value.diagnostics.lookahead_used == 0
+    assert value.diagnostics.rejection_counts["latched"] == 1
+
+
+def test_cross_capture_closing_cannot_cross_macro_boundary():
+    first = _closing_capture(
+        1, impulse=0.02, rise=0.02, peak_force=20.0, closing=0.0)
+    later = _closing_capture(
+        2, impulse=0.001, rise=0.001, peak_force=7.0, closing=0.2, first=2)
+    events, value = impact_events(
+        first, later, settings=policy(macro_separation_s=0.001))
+    assert [event.payload["kind"] for event in events] == ["push_onset"]
+    assert events[0].time_s == pytest.approx(0.01)
+    assert value.diagnostics.lookahead_used == 1
+    assert value.diagnostics.impacts == 0
+
+
+def test_actuated_push_is_not_delayed_for_closing():
+    hand = replace(member("A"), actuated=True)
+    first = _closing_capture(
+        1, impulse=0.02, rise=0.02, peak_force=20.0, closing=0.0)
+    events, value = impact_events(first, scene=(hand, member("B")))
+    assert [event.payload["kind"] for event in events] == ["push_onset"]
+    assert value.diagnostics.lookahead_used == 0
+
+
+def test_derive_finalize_flushes_single_uncompleted_closing_onset():
+    item = _closing_capture(
+        1, impulse=0.02, rise=0.02, peak_force=20.0, closing=0.0)
+    result = derive((item,))
+    assert result.strikes == ()
+    assert result.diagnostics["push_onsets"] == 1
+
+
+def test_finalize_is_safe_for_empty_detector():
+    value, sink = detector()
+    value.finalize()
+    value.finalize()
+    assert sink.events == []
 
 
 def test_deferred_strength_failure_backdates_original_onset_push():

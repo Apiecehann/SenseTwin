@@ -52,6 +52,9 @@ def derive_independent_automatic_contact_acoustics(
     for batch in captures:
         _derive_batch(batch, objects, registry, policy, port_context,
                       detector, tracks, rows, sustained, diagnostics)
+    finalize = getattr(detector, "finalize", None)
+    if close_sustained and finalize is not None:
+        finalize()
     _impact_diagnostics(detector, diagnostics)
     return _acoustics(captures, tracks, legacy_strikes or (), rows, sustained,
                       diagnostics, close_sustained)
