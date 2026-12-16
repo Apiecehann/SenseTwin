@@ -50,6 +50,11 @@ def driver(ep, code, source, n):
 
         if source == swipe_data.AUDIO:
             return ep["native/swipe_pads"][:], 120, swipe_data.synthesize
+    if code == "T03":
+        from sensetwin.envs.sim2real_bench.multimodal import wipe_data
+
+        if source == wipe_data.AUDIO:
+            return ep["native/wipe/loads"][:], wipe_data.RATE, wipe_data.synthesize
     if code == "T02":
         from sensetwin.envs.sim2real_bench.multimodal import pdu_data
 

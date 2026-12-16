@@ -89,7 +89,11 @@ def require_lab(calibration, scene):
 
 
 def exposure_clock(data, t):
-    rates = {"O02_coupled_fr3_parallel": 4000, "T02_coupled_fr3_parallel": 2000}
+    rates = {
+        "O02_coupled_fr3_parallel": 4000,
+        "T02_coupled_fr3_parallel": 2000,
+        "T03_coupled_fr3_parallel": 1200,
+    }
     if data.get("source") in rates:
         hz = rates[data["source"]]
         i = np.arange(len(t))

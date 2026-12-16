@@ -508,6 +508,8 @@ def collect(
         raise ValueError("G1 pad pilot requires T05 case 0")
     if arm_pilot is not None and PILOTS.get(task.code) != arm_pilot:
         raise ValueError("Unexpected arm pilot or task")
+    if arm_pilot == "fr3-wipe" and case != 0:
+        raise ValueError("Only the audited T03 rapid case 0 is supported")
     if arm_pilot == "fr3-pdu" and case != 0:
         raise ValueError("Only the audited T02 development case 0 is supported")
     if case < 0 or (task.mode != "simulate" and not inspect_only):

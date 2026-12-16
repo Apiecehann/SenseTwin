@@ -237,6 +237,8 @@ def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None, p
         paths = [root / "libs", home]
         if task.code == "O02":
             paths.extend([root / "mj337", home.parent / "dimm-v2"])
+        if task.code == "T03":
+            paths.append(root / "mj340")
         env = environment(root, paths)
         env["PYTHONSAFEPATH"] = "1"
         invoke(script, ["simulate", case, output], home, env, output)

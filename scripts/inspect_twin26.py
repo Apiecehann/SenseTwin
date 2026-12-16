@@ -514,6 +514,54 @@ def compare_pdu(base, arm, case):
     )
 
 
+def compare_wipe(base, arm, case):
+    """Match the V6 scene and reported split, keeping both feedback histories independent."""
+    from sensetwin.envs.sim2real_bench.multimodal.wipe_data import check_evidence
+
+    folder = arm / "raw/T03"
+    report = check_evidence(folder, read(folder / "result.json"))
+    reference = base / "raw/T03/trajectory.npz"
+    fixture = read(reference.with_name("metrics.json"))
+    score = report["native_score"]
+    fields = (
+        "key split seed tilt yaw mu soft_s delay_ms noise wipe_noise relief_mm stroke "
+        "onset_s rise_s amplitude_mm surface condition mode prior path pitch_deg"
+    ).split()
+    if case != 0 or not fixture["passed"] or any(fixture[k] != score[k] for k in fields):
+        raise ValueError("Expected matching T03 wipe-v6 scenes")
+    with np.load(reference, allow_pickle=False) as a, np.load(folder / "arm.npz", allow_pickle=False) as v:
+        if np.array_equal(a["obs"], v["obs"]) or np.array_equal(a["tool"], v["tool"]):
+            raise ValueError("Expected independent T03 dynamics")
+        i, j, k, l = v["bounds"].tolist()
+        schedule = [
+            ("probe1", report["events"][0]["frame"] + 1),
+            ("probe2", report["events"][1]["frame"] + 1),
+            ("out", i),
+            ("clear", int(v["hits"][0].max()) + 1),
+            ("back", k),
+            ("event", round((score["start_s"] + score["onset_s"] - 2.77) * 1200)),
+            ("lift", l + round(0.30 * 1200)),
+        ]
+        events = [
+            dict(name=key, tick=tick, step=int(np.searchsorted(v["ticks"][:-1], tick)))
+            for key, tick in schedule
+        ]
+        if any(e["step"] >= len(v["ticks"]) - 1 for e in events):
+            raise ValueError("T03 event beyond observed trajectory")
+    return dict(
+        reference_sha256=digest(reference),
+        source=str(arm),
+        ticks=report["ticks"],
+        replay_max_error=report["replay_max_error"],
+        fixture=fixture,
+        native_score=score,
+        events=events,
+        measured_score=report["measured_score"],
+        saturated_ticks=report["saturated_ticks"],
+        hits=report["hits"],
+    )
+
+
 def publish_review(output, bundle, clouds, tactile_audit=None):
     if tactile_audit is not None:
         audit = read(tactile_audit)
@@ -554,6 +602,7 @@ def export(
     pdu_arm=None,
     tactile_audit=None,
     swipe_pad=None,
+    wipe_arm=None,
 ):
     if output == base or output.is_relative_to(base / "raw"):
         raise ValueError("Choose a separate report directory")
@@ -614,6 +663,7 @@ def export(
     for code, tool, path, compare in (
         ("O02", "dimm", dimm_arm, compare_dimm),
         ("T02", "pdu", pdu_arm, compare_pdu),
+        ("T03", "wipe", wipe_arm, compare_wipe),
     ):
         if path is None:
             continue
@@ -756,6 +806,7 @@ if __name__ == "__main__":
     )
     parser.add_argument("--pdu-arm", type=Path, help="Separate T02 development case with closed-loop FR3")
     parser.add_argument("--tactile-audit", type=Path, help="Match per-pad optical coverage by HDF5 SHA256")
+    parser.add_argument("--wipe-arm", type=Path, help="Separate T03 rapid case with closed-loop FR3")
     parser.add_argument("--swipe-pad", type=Path, help="Separate T05 G1 surface trial")
     args = parser.parse_args()
     export(
@@ -771,4 +822,5 @@ if __name__ == "__main__":
         args.pdu_arm,
         args.tactile_audit,
         args.swipe_pad,
+        args.wipe_arm,
     )
