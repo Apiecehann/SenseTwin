@@ -294,6 +294,8 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
         ep["observation.state"] = data["state"].astype("f")
         ep["action"] = data["target"].astype("f")
         ep.create_group("native")
+        if "flange" in data:
+            ep["native/flange"] = data["flange"]
         ep["native/state"] = data["x"]
         ep["native/command"] = data["action"]
         if task.code in RAW_AUDIO_GROUPS:
@@ -371,6 +373,10 @@ def readback(path, *, expected=None, cabinet_failure=None):
         space, state_dim, action_dim, pad_ids = pilot_layout(task, arm_pilot)
         if arm_pilot:
             protocol(task.code, arm_pilot).verify_archive(ep, meta)
+        if task.code in ("T01", "T04", "T05"):
+            from .native_wrist import verify as verify_wrist
+
+            verify_wrist(ep, meta["render"])
         if diagnostic:
             space = "cabinet_diagnostic"
         if meta["space"] != space:
@@ -630,6 +636,10 @@ def read_replay(source, path, code):
         max_q_error=float(data["max_q_error"]),
         fov=data["fov"].tolist(),
     )
+    if code in ("T01", "T04", "T05"):
+        from .native_wrist import attach as attach_wrist
+
+        attach_wrist(data)
     inputs = (source, path) if code.startswith("T") else (source, source.with_suffix(".json"), path)
     if "lab_from_native" in data:
         data["render"]["lab_from_native"] = data["lab_from_native"].tolist()

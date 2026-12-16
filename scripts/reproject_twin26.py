@@ -19,7 +19,7 @@ from sensetwin.envs.sim2real_bench.multimodal.pipeline import collect, publish, 
 from sensetwin.envs.sim2real_bench.multimodal.studio import FELT_SHA
 
 
-def compare(old, new):
+def compare(old, new, *, wrist_only=False):
     """Require exact equality for controller and sensor data independent of the renderer."""
     with h5py.File(old, "r") as a, h5py.File(new, "r") as b:
         before, after = a["episode_0000"], b["episode_0000"]
@@ -28,9 +28,18 @@ def compare(old, new):
         def match(name, item):
             if not isinstance(item, h5py.Dataset):
                 return
-            if name.startswith(("observation.images.", "observation.sensors/pointcloud_fused:")):
+            if wrist_only and name == "observation.sensors/depth:wrist/camera_to_world_m":
                 return
-            if name.startswith("observation.sensors/depth:") and name.endswith(("/values", "/valid")):
+            if name.startswith(
+                (
+                    "observation.images.wrist" if wrist_only else "observation.images.",
+                    "observation.sensors/pointcloud_fused:",
+                )
+            ):
+                return
+            if name.startswith(
+                "observation.sensors/depth:wrist/" if wrist_only else "observation.sensors/depth:"
+            ) and name.endswith(("/values", "/valid")):
                 return
             other = after[name]
             if item.shape != other.shape or item.dtype != other.dtype:
@@ -76,7 +85,7 @@ def refresh(base, output, code, case=0):
     directory.parent.mkdir(parents=True, exist_ok=True)
     raw = base / record["raw"]
     # Skip only the camera replay and its receipt. Keep native trials and their logs.
-    generated = {"bulb", "swipe", "piper", "rose", "fixture", "chip_render"}
+    generated = {"bulb", "swipe", "piper", "rose", "fixture", "chip_render", "arm_render"}
     excluded = {stem + ext for stem in generated for ext in (".npz", ".source.json")}
     with tempfile.TemporaryDirectory(dir=directory.parent) as work:
         stage = Path(work) / key
@@ -96,20 +105,31 @@ def refresh(base, output, code, case=0):
                     raise IOError("Copy mismatch")
         if not directory.exists():
             stage.rename(directory)
-    current = collect(task, output, case=case, inspect_only=True)
+    current = collect(
+        task,
+        output,
+        case=case,
+        inspect_only=True,
+        pad_pilot=record.get("pad_pilot"),
+        arm_pilot=record.get("arm_pilot"),
+    )
     if current["stage"] != record["stage"]:
         raise ValueError(current.get("error") or str(current["episodes"])[:400])
     new = current["episodes"][name]
     if new["render"].get("lab_surface_sha256") != FELT_SHA:
         raise ValueError("Wrong background revision")
     fresh = output / "shards" / old.name
-    checked = compare(old, fresh)
+    wrist_only = (code in ("T01", "T04", "T05") or bool(record.get("arm_pilot"))) and episode["render"].get(
+        "studio"
+    ) == "lab_felt_v5_heightfield"
+    checked = compare(old, fresh, wrist_only=wrist_only)
     receipt = dict(
         previous=str(base),
         progress_sha256=digest(source),
         source_sha256=episode["sha256"],
         sha256=new["sha256"],
         unchanged_arrays=checked,
+        wrist_only=wrist_only,
         mesh=FELT_SHA,
         case=case,
         code=code,

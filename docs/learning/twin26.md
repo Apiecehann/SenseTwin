@@ -74,6 +74,14 @@ Run `scripts/verify_twin26_tactile.py` on the same directories as the audio audi
 
 Use `collect T05 --pad-pilot g1-face --case 0` in a separate output directory. Supply that directory to `--swipe-pad` in the review and include it in all three sensor checks. This trial uses the G1 top-node dimensions for four contact boxes before simulation, preserving the original pad centre, inertia and material. The original layout-v3 teacher closes its feedback loop on the new forces. Audio uses the controller's 120 Hz pad measurements after each interval. The original asset trial stays visible with its own sensor limitations.
 
+### T03 closed-loop wiping pilot
+
+Use `collect T03 --arm-pilot fr3-wipe --case 0` with a dedicated output directory. Supply it to the review as `--wipe-arm` and to all sensor audits. The current wipe-v6 full controller makes two probes, estimates slope and regulates the wipe on the simulated delayed finger signals. The pilot checks the original verdict with commanded and measured grasps. MuJoCo 3.4.0 and NumPy 1.26.4 are pinned. The archive keeps 1200 Hz servo, contact and effort streams and 200 Hz feedback in `native/wipe`. The 30 Hz loader exposes seven joint angles and jaw opening in metres. Only rapid case 0 on a planar surface has been tested.
+
+### FR3 camera checks
+
+The FR3 pilots for O02, T02 and T03 and the native T01, T04 and T05 runs use the same virtual camera anchored 1 mm outside the modelled D405 front face. This pose is a simulation assumption. The projection report counts near-field and invalid depth pixels for every view, including pixels omitted from the fused cloud. The 30 mm diagnostic band identifies potential obstructions. Review each physical scene before interpreting transient close objects. Use `scripts/reproject_twin26.py` on one completed case at a time with a separate destination. It checks the native signals and locks the primary camera for wrist-only changes. Use the original matching commit for the archived pre-change renderer receipts. The review accepts `--workers` to parallelize readback of existing files.
+
 ### T02 closed-loop insertion pilot
 
 Use `--arm-pilot fr3-pdu` only with `collect T02 --case 0` and a separate output directory. Pass that directory to `scripts/inspect_twin26.py --pdu-arm` alongside the current fixture records. Both runs use contact-v14 with MuJoCo 3.12.0 and NumPy 1.26.4. A 3.3.7 diagnostic exhausted the original probe budget. The arm uses the teacher’s decisions on new pad loads and preserves the overload limit. Its compliant parallel slides approximate the fixture. This case seats on the first attempt and leaves four-point probing untested. The archive retains the 2 kHz forces and commands, 100 Hz scoring signals and 30 Hz synchronized windows. See the [pilot report](twin26-pilot.md) for contact coverage and failed controls.

@@ -171,7 +171,8 @@ function padReport(e){
 function episode(name,e,sample,comparison,events,media='previews/'){
  if(!e.loadable&&!e.diagnostic_readback)return '<section><b>'+esc(name)+'</b><p class="bad">'+esc(e.error)+'</p></section>';
  let quality=sample?'<p>主相机首帧　·　桌面区域 '+sample.table_pixels.toLocaleString()+' 像素　·　高度中位数 '+sample.height_p05_p50_p95_mm[1].toFixed(2)+' mm　·　平均 RGB '+sample.mean_rgb.map(x=>Math.round(x)).join(' / ')+'</p>':'';
- if(comparison)quality+='<p class="sub">从原轨迹重新渲染。'+comparison.unchanged_arrays.length+' 个非画面数组与原档逐元素一致，包括时间戳、状态、动作、接触、触觉与音频。</p>';
+ if(comparison)quality+='<p class="sub">从原轨迹重新渲染。'+comparison.unchanged_arrays.length+' 个数组与原档逐元素一致，包括时间戳、状态、动作、接触、触觉与音频。</p>';
+ if(e.render?.wrist_mount==='fr3_d405_face_v1')quality+='<p class="sub">FR3 腕部视点沿相机外壳薄轴，光心在前表面外 1 mm。每帧外参随法兰更新，使用仿真模型的安装位置。</p>';
  const press=e.code==='A04', optics=e.indexed_optics;
  const signals=e.code==='A01'?'出水、落水流量与点云':e.code==='A02'?'钢珠与杯、瓶的法向接触力和点云':e.code==='O01'?'工具轴向力、进给位移与点云':optics?'可用的光学触觉、差分和点云，缺失步显示原因':e.diagnostic_readback?'左右垫面载荷和点云，光学触觉求解失败':press?'按键总力、行程与点云':'模拟光学触觉与点云';
  const contact=e.code==='A01'?'两条曲线使用同一流量刻度。每次决策只使用已收到的声音，水量和水位仅用于诊断。':e.code==='A02'?'两条曲线分别按各自峰值缩放，夹爪没有光学触觉记录。':e.code==='O01'?'近景为虚拟工具相机　·　最大曝光偏差 '+(1000*e.render.max_exposure_age_s).toFixed(3)+' ms　·　原控制 100 Hz':optics?'仅诊断 · 双垫都有图像 '+optics.paired_steps+' / '+e.frames+' 步，左垫 '+optics.available.pad_left+' 步，右垫 '+optics.available.pad_right+' 步。缺失位置为 '+optics.failures.map(f=>(f.pad?'右垫':'左垫')+'第 '+f.step+' 步').join('、')+'。保留载荷，缺失图像未插值。':e.diagnostic_readback?'仅诊断 · 未写入光学图像 · 垫面外接触点 '+e.excluded+'　'+esc(e.optical_failure):press?'光学垫面与按键的最小垂直间距 '+e.render.min_pad_clearance_mm.toFixed(3)+' mm　·　松手指令帧 '+e.render.release_frame+'（从 0 开始）':'光学响应帧数　'+Object.entries(e.contacts).map(([n,v])=>esc(n)+' '+v).join('　')+'　垫面外接触点 '+e.excluded;

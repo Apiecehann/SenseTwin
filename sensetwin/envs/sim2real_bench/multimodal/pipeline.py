@@ -290,6 +290,8 @@ def replay(root, raw, task, case, source):
     if digest(MESH) != FELT_SHA:
         raise ValueError("Unexpected studio mesh")
     deps = [source, script, HERE / "rose.py", HERE / "lab.py", HERE / "rig.py", HERE / "studio.py", MESH]
+    if code in ("T01", "T04", "T05"):
+        deps.append(HERE / "fr3_camera.py")
     if code == "A01":
         deps.extend(source.with_name(k) for k in ("mic.wav", "trial.json", "done.json"))
     elif code == "O01":

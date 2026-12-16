@@ -7,7 +7,8 @@ from unittest.mock import patch
 import numpy as np
 import mujoco as mj
 from rose import render, prepare_lab
-from rig import FOV, WRIST_FOV, lab_pose, look_at
+from rig import FOV, WRIST_FOV, lab_pose
+from fr3_camera import verify_housing, wrist as wrist_pose
 
 
 def pad_contacts(model, d, ids, decision):
@@ -105,10 +106,17 @@ def replay_swipe(case, path):
 
 
 def capture(code, case, path, dest):
-    m, states, contacts, cmd = (replay_bulb if code == "T04" else replay_swipe)(case, path)
+    if code == "T04":
+        # Restore the camera module after the native policy imports its own rig.
+        with patch.dict(sys.modules):
+            m, states, contacts, cmd = replay_bulb(case, path)
+    else:
+        m, states, contacts, cmd = replay_swipe(case, path)
     n = len(states)
     d = mj.MjData(m)
     prepare_lab(m, code)
+    verify_housing(m, mj)
+    flange = []
     hand = m.body("base").id
     for j in range(m.ngeom):
         g = m.geom(j)
@@ -136,7 +144,8 @@ def capture(code, case, path, dest):
             d.qpos[:] = row
             mj.mj_forward(m, d)
             p, A = d.xpos[hand], d.xmat[hand].reshape(3, 3)
-            wrist = look_at(p + A @ [0.09, 0, 0.06], p + A @ [0.0, 0.0, 0.215], A[:, 0])
+            flange.append(np.c_[A, p])
+            wrist = wrist_pose(p, A)
             cameras = [lab_pose(), wrist]
             pairs = [render(renderer, m, d, t, a) for t, a in zip(cameras, fov)]
             rgb.append(np.stack([x[0] for x in pairs]))
@@ -146,6 +155,7 @@ def capture(code, case, path, dest):
         np.savez_compressed(
             out,
             rgb=rgb,
+            flange=flange,
             depth_mm=z,
             T=poses,
             fov=fov,

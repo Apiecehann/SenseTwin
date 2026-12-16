@@ -8,7 +8,8 @@ from types import SimpleNamespace
 
 import mujoco as mj
 import numpy as np
-from rig import FOV, WRIST_FOV, lab_pose, look_at
+from rig import FOV, WRIST_FOV, lab_pose
+from fr3_camera import verify_housing, wrist as wrist_pose
 from rose import prepare_lab, render
 
 
@@ -61,6 +62,8 @@ def capture(case, path, dest):
             g.rgba[:3] = [0.88, 0.86, 0.79]
         elif name in ("C", "N", "P"):
             g.rgba[:3] = [0.92, 0.58, 0.16]
+    verify_housing(m, mj)
+    flange = []
     hand = m.body("base").id
     rgb, depths, poses = [], [], []
     fov = [FOV, WRIST_FOV]
@@ -70,7 +73,8 @@ def capture(case, path, dest):
             mj.mj_forward(m, d)
             np.testing.assert_array_equal(d.qpos, state)
             p, R = d.xpos[hand], d.xmat[hand].reshape(3, 3)
-            wrist = look_at(p + R @ [0.09, 0, 0.06], p + R @ [0, 0, 0.215], R[:, 0])
+            flange.append(np.c_[R, p])
+            wrist = wrist_pose(p, R)
             cams = [lab_pose(), wrist]
             views = [render(renderer, m, d, t, a) for t, a in zip(cams, fov)]
             rgb.append(np.stack([v[0] for v in views]))
@@ -80,6 +84,7 @@ def capture(case, path, dest):
         np.savez_compressed(
             out,
             rgb=rgb,
+            flange=flange,
             depth_mm=depths,
             T=poses,
             fov=fov,

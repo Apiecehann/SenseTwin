@@ -603,15 +603,36 @@ def export(
     tactile_audit=None,
     swipe_pad=None,
     wipe_arm=None,
+    workers=1,
 ):
     if output == base or output.is_relative_to(base / "raw"):
         raise ValueError("Choose a separate report directory")
     records, clouds = {}, {}
-    for path in sorted((base / "progress").glob("*.json")):
-        print("Inspect", path.stem, flush=True)
-        record, views = inspect_case(base, path, output, deep)
+    paths = sorted((base / "progress").glob("*.json"))
+    if workers < 1:
+        raise ValueError("Specify at least one inspection worker")
+
+    def add(path, result):
+        print("Inspected", path.stem, flush=True)
+        record, views = result
         records[path.stem] = record
         clouds.update(views)
+
+    if workers == 1:
+        for path in paths:
+            add(path, inspect_case(base, path, output, deep))
+    elif paths:
+        # Workers only read existing archives and write disjoint case reports.
+        # Keep output ordering deterministic even for large pilot shards.
+        from concurrent.futures import ProcessPoolExecutor
+        from multiprocessing import get_context
+
+        with ProcessPoolExecutor(
+            max_workers=min(workers, len(paths)), mp_context=get_context("spawn")
+        ) as pool:
+            futures = [pool.submit(inspect_case, base, p, output, deep) for p in paths]
+            for path, future in zip(paths, futures):
+                add(path, future.result())
     for task in all_tasks().values():
         if task.code not in records:
             records[task.code] = dict(
@@ -808,6 +829,9 @@ if __name__ == "__main__":
     parser.add_argument("--tactile-audit", type=Path, help="Match per-pad optical coverage by HDF5 SHA256")
     parser.add_argument("--wipe-arm", type=Path, help="Separate T03 rapid case with closed-loop FR3")
     parser.add_argument("--swipe-pad", type=Path, help="Separate T05 G1 surface trial")
+    parser.add_argument(
+        "--workers", type=int, default=1, help="Processes for independent readback of existing archives"
+    )
     args = parser.parse_args()
     export(
         args.base.resolve(strict=True),
@@ -823,4 +847,5 @@ if __name__ == "__main__":
         args.tactile_audit,
         args.swipe_pad,
         args.wipe_arm,
+        args.workers,
     )
