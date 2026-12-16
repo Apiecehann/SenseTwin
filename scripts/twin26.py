@@ -23,6 +23,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         audit_external_foundation,
     )
     from sensetwin.learning.twin26.scheduler import validate_suite_config
+    from sensetwin.learning.twin26.official import blockers
     from sensetwin.paths import CONFIGS_DIR
 
     suite_dir = CONFIGS_DIR / "twin26"
@@ -58,6 +59,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         "twin26_policies_registered": len(TWIN26_POLICIES),
         "external_sources_verified": sum(1 for a in ext_audits if a["source_verified"]),
         "external_sources_total": len(ext_audits),
+        "official_recipes_registered": sum(not blockers(pid) for pid in TWIN26_POLICIES),
+        "official_preflight": "Use audit-models --strict on the execution host before a formal experiment.",
         "validated_suite_jsons": validated_suites,
         "suite_errors": suite_errors,
         "external_repositories": ext_audits,
@@ -85,13 +88,25 @@ def _cmd_list_tasks(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_audit_models(args: argparse.Namespace) -> int:
+    from sensetwin.learning.twin26 import TWIN26_POLICIES
+    from sensetwin.learning.twin26.official import audit_policy
+
+    rows = [audit_policy(pid) for pid in (args.policy or sorted(TWIN26_POLICIES))]
+    ready = sum(row["official_ready"] for row in rows)
+    print(json.dumps({"official_ready": ready, "total": len(rows), "policies": rows}, indent=2))
+    return 2 if args.strict and ready != len(rows) else 0
+
+
 def _cmd_list_policies(_args: argparse.Namespace) -> int:
     from sensetwin.learning.twin26 import TWIN26_POLICIES
+    from sensetwin.learning.twin26.official import blockers
 
     print(f"Twin26 Unified Policy Registry ({len(TWIN26_POLICIES)} policies | >=224x224 | chunk=8 / execute=4 @ 30Hz):")
     for pid, desc in sorted(TWIN26_POLICIES.items(), key=lambda kv: (kv[1].category, kv[0])):
         mods = ",".join(desc.modalities)
-        print(f"  {pid:24s} | {desc.category:15s} | {desc.gpu_pool:13s} | {desc.execution_tier:15s} | [{mods}]")
+        status = "debug only" if desc.external_spec_id is None else ("blocked" if blockers(pid) else "check host")
+        print(f"  {pid:24s} | {status:10s} | {desc.category:15s} | {desc.gpu_pool:13s} | {desc.execution_tier:15s} | [{mods}]")
     return 0
 
 
@@ -111,6 +126,8 @@ def _cmd_verify_data(args: argparse.Namespace) -> int:
 def _cmd_train(args: argparse.Namespace) -> int:
     from sensetwin.learning.twin26 import Twin26TrainConfig, train_twin26_policy
 
+    if args.experiment_mode == "official" and (args.hidden_dim is not None or args.pretrained_lift3d):
+        raise ValueError("Model width and local encoder overrides are debug only")
     cfg = Twin26TrainConfig(
         policy_id=args.policy,
         dataset_path=str(args.dataset),
@@ -120,7 +137,9 @@ def _cmd_train(args: argparse.Namespace) -> int:
         max_steps=args.steps,
         batch_size=args.batch_size,
         learning_rate=args.lr,
-        hidden_dim=args.hidden_dim,
+        hidden_dim=256 if args.hidden_dim is None else args.hidden_dim,
+        experiment_mode=args.experiment_mode,
+        expected_lock=args.expected_lock,
         log_every_steps=args.log_every,
         device=args.device,
         external_mode=args.external_mode,
@@ -141,10 +160,14 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     from sensetwin.learning.twin26.contracts import CANONICAL_CONTROL_HZ
     from sensetwin.learning.twin26.scheduler import _load_canonical_task_table
 
+    official = args.experiment_mode == "official"
+    if official and (args.synthetic_env or args.allow_surrogate):
+        raise ValueError("Synthetic and surrogate evaluation require --experiment-mode debug")
     adapter, payload = load_twin26_checkpoint(
         args.checkpoint,
         device=args.device,
         for_inference=True,
+        require_official=official,
         allow_external_surrogate=bool(args.allow_surrogate),
     )
     ds_man = payload["dataset_manifest"]
@@ -152,7 +175,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     robot_mode = str(ds_man["robot_mode"])
     train_seed = int((payload.get("train_config") or {}).get("train_seed", 0))
     execution_backend = str(payload.get("execution_backend", "in_process"))
-    ckpt_pub_ok = bool(payload.get("publication_eligible", True))
+    ckpt_pub_ok = official and payload.get("publication_eligible") is True
     interventions = [x.strip() for x in args.interventions.split(",") if x.strip()]
     seeds = list(range(args.start_seed, args.start_seed + args.episodes))
 
@@ -218,6 +241,7 @@ def _cmd_plan(args: argparse.Namespace) -> int:
         run_root=args.run_root,
         dataset_root=args.dataset_root,
         synthetic_eval=bool(args.synthetic_eval),
+        experiment_mode=args.experiment_mode,
     )
     print(json.dumps(sched.plan_summary(), indent=2, ensure_ascii=False))
     return 0
@@ -231,6 +255,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         run_root=args.run_root,
         dataset_root=args.dataset_root,
         synthetic_eval=bool(args.synthetic_eval),
+        experiment_mode=args.experiment_mode,
     )
     result = sched.execute(
         dry_run=args.dry_run,
@@ -271,7 +296,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = ap.add_subparsers(dest="command", required=True)
 
-    p_doc = sub.add_parser("doctor", help="Audit Twin26 tasks, 16 upstream repos, PyTorch/CUDA, and JSON suites")
+    p_doc = sub.add_parser("doctor", help="Audit Twin26 tasks, external checkouts, PyTorch/CUDA, and JSON suites")
     p_doc.add_argument("--strict-sources", action="store_true", help="Exit non-zero if any third_party repo is missing")
     p_doc.set_defaults(func=_cmd_doctor)
 
@@ -281,6 +306,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_ls = sub.add_parser("list-policies", help="List all registered Twin26 small & large baseline adapters")
     p_ls.set_defaults(func=_cmd_list_policies)
+
+    p_audit = sub.add_parser("audit-models", help="Check official code, weight hashes and entrypoints")
+    p_audit.add_argument("--policy", action="append", choices=sorted(TWIN26_POLICIES))
+    p_audit.add_argument("--strict", action="store_true", help="Fail if any selected policy is blocked")
+    p_audit.set_defaults(func=_cmd_audit_models)
 
     p_ver = sub.add_parser("verify-data", help="Verify >=224x224, SHA-256, ActionLayout round-trip & write splits.json")
     p_ver.add_argument("--dataset", type=Path, required=True)
@@ -295,7 +325,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_tr.add_argument("--steps", type=int, default=20000)
     p_tr.add_argument("--batch-size", type=int, default=32)
     p_tr.add_argument("--lr", type=float, default=1e-4)
-    p_tr.add_argument("--hidden-dim", type=int, default=256)
+    p_tr.add_argument("--hidden-dim", type=int, default=None, help="Local debug implementations only")
+    p_tr.add_argument("--expected-lock", help=argparse.SUPPRESS)
     p_tr.add_argument("--log-every", "--val-every", type=int, default=1000, help="Training loss logging interval")
     p_tr.add_argument("--seed", type=int, default=0, help="Model init & shuffle seed (decoupled from --split-seed)")
     p_tr.add_argument("--split-seed", type=int, default=2026, help="Legacy manifest metadata. All demonstrations are used.")
@@ -362,6 +393,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_wk.add_argument("--job-config", type=Path, required=True)
     p_wk.set_defaults(func=_cmd_worker_train)
 
+    for command in (p_tr, p_ev, p_pl, p_run):
+        command.add_argument(
+            "--experiment-mode", choices=("official", "debug"),
+            default=None if command in (p_pl, p_run) else "official",
+            help="Official upstream models by default. Debug output is never publication eligible.",
+        )
     return ap
 
 

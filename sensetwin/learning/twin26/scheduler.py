@@ -23,6 +23,7 @@ from sensetwin.learning.twin26.contracts import (
     CANONICAL_EXECUTE_STEPS,
     MIN_RESOLUTION_PX,
 )
+from sensetwin.learning.twin26.official import blockers, lock_digest, official_report
 from sensetwin.learning.twin26.registry import TWIN26_POLICIES
 from sensetwin.learning.twin26.suite_config import (
     _load_canonical_eval_protocol,
@@ -129,9 +130,14 @@ class Twin26DAGScheduler:
         run_root: str | Path | None = None,
         dataset_root: str | Path | None = None,
         synthetic_eval: bool = False,
+        experiment_mode: str | None = None,
     ) -> None:
         self.suite_path = Path(suite_path).resolve()
         self.suite_doc = json.loads(self.suite_path.read_text(encoding="utf-8"))
+        protocol = self.suite_doc.setdefault("protocol", {})
+        if experiment_mode is not None:
+            protocol["experiment_mode"] = experiment_mode
+        self.experiment_mode = protocol.get("experiment_mode", "official")
         validate_suite_config(self.suite_doc)
         self.synthetic_eval = bool(synthetic_eval)
 
@@ -141,7 +147,7 @@ class Twin26DAGScheduler:
         elif self.suite_doc.get("run_root"):
             self.run_root = self._resolve_repo_or_abs_path(self.suite_doc["run_root"])
         else:
-            self.run_root = (Path(REPO_ROOT) / "runs" / "twin26" / suite_name).resolve()
+            self.run_root = (Path(REPO_ROOT) / "runs" / "twin26" / self.experiment_mode / suite_name).resolve()
 
         if dataset_root is not None:
             self.dataset_root = Path(dataset_root).resolve()
@@ -194,6 +200,7 @@ class Twin26DAGScheduler:
         jobs: list[DAGJob] = []
         tasks: list[str] = [str(t) for t in self.suite_doc["tasks"]]
         policies: list[str] = [str(p) for p in self.suite_doc["policies"]]
+        locks = {pid: lock_digest(pid) for pid in policies}
 
         for tid in tasks:
             h5_p = self._dataset_h5_for_task(tid)
@@ -234,6 +241,8 @@ class Twin26DAGScheduler:
                             "dataset_path": str(h5_p),
                             "out_dir": str(out_dir),
                             "training_data": "all_demonstrations",
+                            "experiment_mode": self.experiment_mode,
+                            "official_lock": locks[pid],
                             "checkpoint_selection": "upstream" if desc.external_spec_id and external_mode == "real" else "final_ema",
                             "max_steps": max_steps,
                             "batch_size": batch_size,
@@ -259,6 +268,7 @@ class Twin26DAGScheduler:
                                 depends_on=[train_id],
                                 params={
                                     "checkpoint": str(ckpt_path),
+                                    "experiment_mode": self.experiment_mode,
                                     "mode": emode,
                                     "episodes": eval_episodes,
                                     "start_seed": start_seed,
@@ -288,6 +298,7 @@ class Twin26DAGScheduler:
                                 depends_on=[train_id],
                                 params={
                                     "checkpoint": str(ckpt_path),
+                                    "experiment_mode": self.experiment_mode,
                                     "mode": "paired_contact_start",
                                     "interventions": interventions,
                                     "episodes": eval_episodes,
@@ -684,6 +695,7 @@ class Twin26DAGScheduler:
                         helper = cls.__new__(cls)
                         helper.suite_path = sf
                         helper.suite_doc = sdoc
+                        helper.experiment_mode = sdoc.get("protocol", {}).get("experiment_mode", "official")
                         helper.synthetic_eval = syn
                         helper.run_root = root_res
                         helper.dataset_root = Path(sdoc.get("dataset_root") or (REPO_ROOT / "outputs" / "sim2real_bench"))
@@ -749,6 +761,14 @@ class Twin26DAGScheduler:
         memo = _memo if _memo is not None else {}
         return self._validated_done_doc(job, jmap, memo) is not None
 
+    def _official_blockers(self) -> dict[str, list[str]]:
+        if self.experiment_mode == "debug":
+            return {}
+        blocked = {p: errors for p in self.suite_doc["policies"] if (errors := blockers(p))}
+        if self.synthetic_eval:
+            blocked["evaluation"] = ["synthetic environments are debug only"]
+        return blocked
+
     def plan_summary(self) -> dict[str, Any]:
         by_stage: dict[str, int] = {}
         by_pool: dict[str, int] = {}
@@ -763,6 +783,8 @@ class Twin26DAGScheduler:
         return {
             "suite_id": self.suite_doc.get("suite_id", self.suite_path.stem),
             "description": self.suite_doc.get("description", ""),
+            "experiment_mode": self.experiment_mode,
+            "official_blockers": self._official_blockers(),
             "synthetic_eval": self.synthetic_eval,
             "run_root": str(self.run_root),
             "total_jobs": len(self.jobs),
@@ -838,6 +860,10 @@ class Twin26DAGScheduler:
                 map_p(job.params["dataset_path"]),
                 "--out",
                 map_p(job.params["out_dir"]),
+                "--experiment-mode",
+                job.params["experiment_mode"],
+                "--expected-lock",
+                job.params["official_lock"],
                 "--steps",
                 str(job.params["max_steps"]),
                 "--batch-size",
@@ -859,6 +885,8 @@ class Twin26DAGScheduler:
                 "eval",
                 "--checkpoint",
                 map_p(job.params["checkpoint"]),
+                "--experiment-mode",
+                job.params["experiment_mode"],
                 "--mode",
                 job.params["mode"],
                 "--episodes",
@@ -908,6 +936,9 @@ class Twin26DAGScheduler:
         max_parallel: int | None = None,
         allow_ssh: bool = False,
     ) -> dict[str, Any]:
+        if not dry_run and (blocked := self._official_blockers()):
+            raise RuntimeError("Official suite blocked before dispatch. Resolve these sources or explicitly "
+                               f"use --experiment-mode debug: {blocked}")
         self.run_root.mkdir(parents=True, exist_ok=True)
         plan_path = self.run_root / "dag_plan.json"
         plan_path.write_text(json.dumps(self.plan_summary(), indent=2, ensure_ascii=False), encoding="utf-8")
@@ -1107,9 +1138,9 @@ def export_icml_markdown_tables(
             doc = json.loads(raw_payloads[p])
         except Exception:
             continue
-        if doc.get("schema_version") not in ("twin26.eval_report.v1", "twin26.eval_report.v2"):
+        if not isinstance(doc, dict) or doc.get("schema_version") not in ("twin26.eval_report.v1", "twin26.eval_report.v2"):
             continue
-        pub_ok = bool(doc.get("publication_eligible", False))
+        pub_ok = official_report(doc)
         if not pub_ok and not include_non_publication:
             skipped_non_pub += 1
             continue
@@ -1129,9 +1160,12 @@ def export_icml_markdown_tables(
     for (tid, pid, mode, intv, _seed), val in sorted(dedup.items()):
         grouped.setdefault((tid, pid, mode, intv), []).append(val)
 
-    banner = "INCLUDE_SMOKE" if include_non_publication else "PUBLICATION_STRICT"
+    banner = "DEBUG ONLY / INCLUDE_SMOKE" if include_non_publication else "PUBLICATION_STRICT / OFFICIAL ONLY"
     lines = [
         f"# Twin26 Unified Evaluation Summary (`>=224x224`, `chunk=8 / execute=4 @ 30Hz`, `{banner}`)",
+        "",
+        f"Excluded {skipped_non_pub} reports without verified official provenance." if not include_non_publication
+        else "Debug summary. Includes unverified results. Do not use for formal comparisons.",
         "",
         "| Task | Policy | Mode | Intervention | Seeds | SR (%) | PS (%) |",
         "|---|---|---|---|---:|---:|---:|",

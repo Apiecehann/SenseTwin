@@ -157,6 +157,7 @@ class UnifiedTwin26PolicyAdapter:
             control_hz=CANONICAL_CONTROL_HZ,
         )
         self.device = torch.device(device)
+        self.official_evidence: dict[str, Any] | None = None
         self.model = model.to(self.device)
         self.model.eval()
         self.executor = ActionPrefixExecutor(execute_steps=execute_steps)

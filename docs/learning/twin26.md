@@ -11,6 +11,28 @@ python scripts/twin26.py plan --suite configs/twin26/track_tactile.json
 
 `list-tasks --json` pairs each native ID with a versioned reference for inspection. A shared slot identifies the row only. For instance, A04 uses a spatula in the native catalog and a coffee mill in R1. O03 uses a single arm in the native catalog and a dual-arm proxy in R1. Refer to the full ID or release string when reporting results. Check the source printed by `doctor` because a training-only host can read the JSON catalog without instantiating the simulator.
 
+## Official experiments
+
+Training, evaluation and the five supplied suites default to `official`. Check a method on the machine that will run it.
+
+```powershell
+python scripts/twin26.py audit-models --policy act --policy dp_unet --policy fastwam --strict
+python scripts/twin26.py audit-models
+```
+
+The first command returns a nonzero status if any selected implementation is blocked. The second lists the evidence and missing requirements for every policy. `doctor --strict-sources` checks checkout availability only. `plan` lists missing registrations without launching jobs. `run` stops before dispatch when a suite contains a blocked method.
+
+The [source lock](../../configs/twin26/sources.lock.json) distinguishes source inventory, released files and reviewed execution recipes. The current in-process policies, including local ACT, DP, DP3 and EventMemory, are debug implementations. All external adapters still need reviewed recipes. Do not start a formal run with a replacement backbone, a generic ImageNet checkpoint, a scratch initialization or a custom launch command.
+
+### Registering an upstream method
+
+1. Check the author's published repository and release. Record the upstream URL and full Git commit in `repositories`. Check out a clean copy in `third_party` or the configured `SENSETWIN_THIRD_PARTY` directory.
+2. Pin the official model ID, immutable revision, filename and SHA-256 in `official_releases[policy_id]`. Set `SENSETWIN_OFFICIAL_WEIGHTS_<POLICY_ID>` to the downloaded file and configure the dedicated Python interpreter shown by `audit-models`. The two FastWAM locks refer to the [released LIBERO base and Optional IDM checkpoints](https://huggingface.co/yuanty/fastwam/tree/8eaceeb24c3cc92ff2a9c9a9d266a4941b836705). They do not establish compatibility with the Twin26 joint action space.
+3. Review the unmodified training entrypoint, actual load of those weights, data conversion, model class and output tensor counts. Record a policy-specific `official_recipes` entry only after this check. `entrypoint` and `model_file` must be tracked upstream paths. `args` is a list of arguments that consumes `{official_weights}`, `{export_manifest}` and `{output_checkpoint_dir}`. `model_class` is the qualified Python class name. `checkpoint_numel` and `inference_params` map supported action dimensions (`"8"`, `"14"`) to the total stored tensor elements and deployed model parameter counts respectively. Leave unsupported policies unregistered.
+4. The evaluation worker checks the model class, source file and parameter count against that recipe. Supply `official_policy_id`, `action_dim`, and the loaded checkpoint bundle digest to the server. A bound handler can expose its upstream model through `official_model`. Keep the provenance in checkpoints and test reports. A changed source lock invalidates the prior registration for export.
+
+The [checks](../../sensetwin/learning/twin26/official.py) guard against accidental substitutions. They depend on reviewed recipes and trusted training and evaluation hosts. The example below exercises a debug port. Historical reports and debug runs can be inspected with `export-tables --include-smoke` and cannot enter the default summary.
+
 ## Tasks and collection
 
 * [Task catalog](../../sensetwin/envs/sim2real_bench/catalog.py) reads [native IDs, embodiments and handoff steps](../../configs/twin26/tasks_twin26.json) and [R1 reference metadata](../../configs/twin26/releases/Twin26-20261215-r1.json) separately.
@@ -28,7 +50,7 @@ Collect demonstrations with `--collection-v2 train` and independent test episode
 
 ```powershell
 python scripts/twin26.py verify-data --dataset data/train.h5 --require-track-modalities
-python scripts/twin26.py train --policy act --dataset data/train.h5 --out runs/act-s0 --seed 0 --steps 20000 --log-every 1000
+python scripts/twin26.py train --experiment-mode debug --policy act --dataset data/train.h5 --out runs/debug/act-s0 --seed 0 --steps 5 --log-every 1
 ```
 
 * [Data verification](../../sensetwin/learning/twin26/data_manifest.py) checks timing, resolution, modalities and action round trips. [Window loading](../../sensetwin/learning/twin26/dataset_protocol.py) reads all demonstrations and fits training statistics. Verification writes sibling `.version.json` and `.splits.json` files. The compatibility field `val_episodes` is always empty. Nonzero `val_fraction` and `split="val"` raise errors.
@@ -39,7 +61,7 @@ python scripts/twin26.py train --policy act --dataset data/train.h5 --out runs/a
 ## Independent tests
 
 ```powershell
-python scripts/twin26.py eval --checkpoint runs/act-s0/deploy_zero_overhead.pt --mode full_episode --start-seed 10000 --episodes 50 --out runs/act-s0/test.json
+python scripts/twin26.py eval --experiment-mode debug --checkpoint runs/debug/act-s0/deploy_zero_overhead.pt --mode full_episode --start-seed 10000 --episodes 2 --out runs/debug/act-s0/eval_test.json
 ```
 
 Choose a test seed range disjoint from collection. Use `paired_contact_start` to assess a handoff. Both modes are test conditions. A `--synthetic-env` run checks the software path only.

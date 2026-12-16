@@ -13,6 +13,7 @@ from sensetwin.learning.twin26.contracts import (
     ResolutionContractError,
     TimingContractError,
 )
+from sensetwin.learning.twin26.official import MODES
 from sensetwin.learning.twin26.registry import TWIN26_POLICIES
 from sensetwin.learning.twin26.sensor_history import CAUSAL_INTERVENTIONS
 from sensetwin.paths import CONFIGS_DIR
@@ -44,6 +45,11 @@ def validate_suite_config(suite_doc: Mapping[str, Any]) -> None:
     proto = suite_doc.get("protocol", {})
     if proto.get("val_fraction", 0) != 0:
         raise ValueError("Twin26 uses all demonstrations for training. Set val_fraction=0.")
+    mode = proto.get("experiment_mode", "official")
+    if mode not in MODES:
+        raise ValueError(f"Unknown experiment mode {mode!r}")
+    if mode == "official" and proto.get("external_mode", "real") != "real":
+        raise ValueError("Official suites require real upstream execution")
     res_hw = proto.get("image_resolution_hw", [MIN_RESOLUTION_PX, MIN_RESOLUTION_PX])
     tac_hw = proto.get("tactile_resolution_hw", [MIN_RESOLUTION_PX, MIN_RESOLUTION_PX])
     if min(int(res_hw[0]), int(res_hw[1])) < MIN_RESOLUTION_PX:

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import socket
 import struct
+from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 import numpy as np
@@ -156,6 +158,25 @@ class FoundationWorkerClient:
             self.close()
 
 
+def _official_worker_lock(policy_id: str, handler: Any, action_dim: int) -> str:
+    from sensetwin.learning.twin26.official import blockers, check_source, lock_digest, policy_lock
+    from sensetwin.learning.twin26.foundations.registry import resolve_third_party_root
+
+    if blockers(policy_id):
+        raise RuntimeError("No approved inference implementation for this policy")
+    lock = policy_lock(policy_id)
+    recipe = lock["recipe"]
+    repo = resolve_third_party_root() / lock["source"]["name"]
+    model = getattr(handler, "__self__", handler)
+    model = getattr(model, "official_model", model)
+    if (not check_source(lock["source"], repo)
+            or type(model).__qualname__ != recipe["model_class"]
+            or Path(inspect.getfile(type(model))).resolve() != (repo / recipe["model_file"]).resolve()
+            or sum(p.numel() for p in model.parameters()) != recipe["inference_params"].get(str(action_dim))):
+        raise RuntimeError("Worker model differs from the locked official implementation")
+    return lock_digest(policy_id)
+
+
 def serve_foundation_worker_once_or_loop(
     handler_fn,
     *,
@@ -164,8 +185,11 @@ def serve_foundation_worker_once_or_loop(
     ready_queue: Any | None = None,
     loaded_weights_sha256: str | None = None,
     max_sessions: int | None = None,
+    official_policy_id: str | None = None,
+    action_dim: int = 8,
 ) -> None:
     """Runs a persistent multi-session multimodal binary-framed TCP server wrapping any foundation model callable."""
+    worker_lock = _official_worker_lock(official_policy_id, handler_fn, action_dim) if official_policy_id else None
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as srv:
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         srv.bind((host, port))
@@ -199,7 +223,10 @@ def serve_foundation_worker_once_or_loop(
                             )
                             continue
                         handler_fn("reset", {}, hdr)
-                        _send_packet(conn, {"status": "ok", "loaded_weights_sha256": loaded_weights_sha256})
+                        _send_packet(conn, {
+                            "status": "ok", "loaded_weights_sha256": loaded_weights_sha256,
+                            "official_lock_sha256": worker_lock,
+                        })
                         continue
                     try:
                         packet: dict[str, Any] = {"images": {}}
@@ -238,15 +265,19 @@ class RemoteWorkerPolicyModule(nn.Module):
         *,
         uses_raw_tactile: bool = False,
         expected_weights_sha256: str | None = None,
+        expected_lock: str | None = None,
     ) -> None:
         super().__init__()
         self.client = client
         self.uses_raw_tactile = bool(uses_raw_tactile)
         self.expected_weights_sha256 = expected_weights_sha256
-        self.client.reset(expected_weights_sha256=self.expected_weights_sha256, seed=0)
+        self.expected_lock = expected_lock
+        self.reset_worker(seed=0)
 
     def reset_worker(self, *, seed: int = 0) -> None:
-        self.client.reset(expected_weights_sha256=self.expected_weights_sha256, seed=int(seed))
+        reply = self.client.reset(expected_weights_sha256=self.expected_weights_sha256, seed=int(seed))
+        if self.expected_lock and reply.get("official_lock_sha256") != self.expected_lock:
+            raise RuntimeError("Worker has no matching official implementation proof")
 
     def _pack_batch_for_worker(self, batch: Mapping[str, Any]) -> tuple[np.ndarray, dict[str, np.ndarray], np.ndarray | None, np.ndarray | None, np.ndarray | None, dict[str, np.ndarray]]:
         st_np = batch["state"][0].detach().cpu().numpy().astype(np.float32)

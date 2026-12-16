@@ -2,6 +2,7 @@
   "suite_id": "track_tactile_specialists",
   "description": "Twin26 Tactile Track (T01-T08): Small (VT-ACT, VT-DP, RDP-Joint8, TempTac4-FM) vs Large (FTP-1, N0-VTLA, N0-VTLA+SoftAlign, OpenVTLA, FastWAM) vs Ours",
   "protocol": {
+    "experiment_mode": "official",
     "image_resolution_hw": [224, 224],
     "tactile_resolution_hw": [224, 224],
     "chunk_size": 8,

@@ -2,6 +2,7 @@
   "suite_id": "track_3d_specialists",
   "description": "Twin26 3D Geometric Track (D01-D08): Small (DP3, iDP3, Point-FM) vs Large (Lift3D-FM, SpatialVLA-Joint8, BridgeVLA-Joint8, FastWAM)",
   "protocol": {
+    "experiment_mode": "official",
     "image_resolution_hw": [224, 224],
     "tactile_resolution_hw": [224, 224],
     "chunk_size": 8,

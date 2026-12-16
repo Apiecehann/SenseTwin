@@ -389,6 +389,7 @@ def test_decoupled_splits_exact_steps_zero_overhead_export_and_causal_eval(tmp_p
 
     s0 = train_twin26_policy(
         Twin26TrainConfig(
+            experiment_mode="debug",
             policy_id="ours_event_query_sa",
             dataset_path=str(h5_p),
             out_dir=str(tmp_path / "run_s0"),
@@ -402,6 +403,7 @@ def test_decoupled_splits_exact_steps_zero_overhead_export_and_causal_eval(tmp_p
     )
     s1 = train_twin26_policy(
         Twin26TrainConfig(
+            experiment_mode="debug",
             policy_id="ours_event_query_sa",
             dataset_path=str(h5_p),
             out_dir=str(tmp_path / "run_s1"),
@@ -557,6 +559,7 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
             "control_hz": 30,
             "split_seed": 2026,
             "train_seeds": [0],
+            "experiment_mode": "debug",
             "max_steps": 3,
             "batch_size": 4,
             "eval_modes": ["paired_contact_start"],
@@ -730,10 +733,12 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
         encoding="utf-8",
     )
     md_race_strict = export_icml_markdown_tables(tmp_path / "mini_runs")
-    assert "98.0" not in md_race_strict and "24.0" in md_race_strict
+    assert "98.0" not in md_race_strict and "24.0" not in md_race_strict
+    md_race_debug = export_icml_markdown_tables(tmp_path / "mini_runs", include_non_publication=True)
+    assert "98.0" not in md_race_debug and "24.0" in md_race_debug
     # Round-16 P1-1: parent folder, task subfolder, and relative DAG root MUST all enforce the same owning-DAG provenance!
-    md_race_parent = export_icml_markdown_tables(tmp_path)
-    md_race_task = export_icml_markdown_tables(tmp_path / "mini_runs" / eval_j.task_id)
+    md_race_parent = export_icml_markdown_tables(tmp_path, include_non_publication=True)
+    md_race_task = export_icml_markdown_tables(tmp_path / "mini_runs" / eval_j.task_id, include_non_publication=True)
     assert "98.0" not in md_race_parent and "24.0" in md_race_parent
     assert "98.0" not in md_race_task and "24.0" in md_race_task
     import os as _os
@@ -741,7 +746,7 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
     prev_cwd = _os.getcwd()
     try:
         _os.chdir(tmp_path)
-        md_race_rel = export_icml_markdown_tables(Path("mini_runs"))
+        md_race_rel = export_icml_markdown_tables(Path("mini_runs"), include_non_publication=True)
         assert "98.0" not in md_race_rel and "24.0" in md_race_rel
     finally:
         _os.chdir(prev_cwd)
@@ -762,7 +767,7 @@ def test_16gpu_dag_scheduler_cli_doctor_and_lan_controller(tmp_path: Path) -> No
 
     Path.read_text = _racing_read_text  # type: ignore[method-assign]
     try:
-        md_torn = export_icml_markdown_tables(tmp_path / "mini_runs")
+        md_torn = export_icml_markdown_tables(tmp_path / "mini_runs", include_non_publication=True)
     finally:
         Path.read_text = orig_read_text  # type: ignore[method-assign]
     assert fired_mid_export["hit"] is True and "24.0" not in md_torn and "98.0" not in md_torn
@@ -1215,6 +1220,7 @@ def test_external_real_backend_refuses_silent_surrogate_fallback(tmp_path: Path)
     with pytest.raises(RuntimeError, match="SENSETWIN_PYTHON_FASTWAM"):
         train_twin26_policy(
             Twin26TrainConfig(
+                experiment_mode="debug",
                 policy_id="fastwam",
                 dataset_path=str(h5_p),
                 out_dir=str(tmp_path / "real_fail"),
@@ -1227,6 +1233,7 @@ def test_external_real_backend_refuses_silent_surrogate_fallback(tmp_path: Path)
 
     smoke = train_twin26_policy(
         Twin26TrainConfig(
+            experiment_mode="debug",
             policy_id="fastwam",
             dataset_path=str(h5_p),
             out_dir=str(tmp_path / "smoke_ok"),
@@ -1341,7 +1348,8 @@ def test_publication_table_unique_train_seeds_no_double_clean(tmp_path: Path) ->
             ),
             encoding="utf-8",
         )
-    md = export_icml_markdown_tables(tmp_path / "pub_runs")
+    assert "ours_event_query_sa" not in export_icml_markdown_tables(tmp_path / "pub_runs")
+    md = export_icml_markdown_tables(tmp_path / "pub_runs", include_non_publication=True)
     assert "| `omni_03_snap_lock_lunchbox` | `ours_event_query_sa` | `paired_contact_start` | `clean` | 3 |" in md
     assert "| 6 |" not in md
 
@@ -1351,6 +1359,7 @@ def test_full_checkpoint_load_then_strip_and_vla_wam_gate_active(tmp_path: Path)
     h5_p = _write_synthetic_twin26_h5(tmp_path / "full_ckpt.h5", num_episodes=3, steps_per_ep=10)
     s_ours = train_twin26_policy(
         Twin26TrainConfig(
+            experiment_mode="debug",
             policy_id="ours_event_query_sa",
             dataset_path=str(h5_p),
             out_dir=str(tmp_path / "ours_last"),
@@ -1366,6 +1375,7 @@ def test_full_checkpoint_load_then_strip_and_vla_wam_gate_active(tmp_path: Path)
     # RDP 2-stage transition (stage1_ae -> stage2_ldm)
     s_rdp = train_twin26_policy(
         Twin26TrainConfig(
+            experiment_mode="debug",
             policy_id="rdp_joint8",
             dataset_path=str(h5_p),
             out_dir=str(tmp_path / "rdp_2stage"),
@@ -1406,6 +1416,7 @@ def test_piper_gripper_meter_roundtrip_and_twin26_aligner_checkpoint_restore(tmp
     h5_p = _write_synthetic_twin26_h5(tmp_path / "al.h5", num_episodes=2, steps_per_ep=10)
     s = train_twin26_policy(
         Twin26TrainConfig(
+            experiment_mode="debug",
             policy_id="act",
             dataset_path=str(h5_p),
             out_dir=str(tmp_path / "act_ckpt"),
@@ -1596,6 +1607,7 @@ def test_round4_donor_causality_tactile_diff_res_full_sha_ssh_and_real_worker(
     with pytest.raises(RuntimeError, match="ZERO non-empty loadable weight files"):
         train_twin26_policy(
             Twin26TrainConfig(
+                experiment_mode="debug",
                 policy_id="fastwam",
                 dataset_path=str(h5_p),
                 out_dir=str(tmp_path / "ext_fake_zero"),
@@ -1620,6 +1632,7 @@ def test_round4_donor_causality_tactile_diff_res_full_sha_ssh_and_real_worker(
     with pytest.raises(RuntimeError, match="Corrupt or unloadable upstream weight artifact"):
         train_twin26_policy(
             Twin26TrainConfig(
+                experiment_mode="debug",
                 policy_id="fastwam",
                 dataset_path=str(h5_p),
                 out_dir=str(tmp_path / "ext_garbage_st"),
@@ -1647,6 +1660,7 @@ def test_round4_donor_causality_tactile_diff_res_full_sha_ssh_and_real_worker(
     )
     real_res = train_twin26_policy(
         Twin26TrainConfig(
+            experiment_mode="debug",
             policy_id="fastwam",
             dataset_path=str(h5_p),
             out_dir=str(tmp_path / "ext_real_verified"),
@@ -1656,7 +1670,9 @@ def test_round4_donor_causality_tactile_diff_res_full_sha_ssh_and_real_worker(
         )
     )
     assert real_res["status"] == "completed_external_real"
-    assert real_res["publication_eligible"] is True
+    assert real_res["publication_eligible"] is False
+    assert real_res["pretrained_weights_loaded"] is False
+    assert real_res["official_evidence"] is None
     assert real_res["upstream_weights_manifest"]["total_params"] == 128
     bundle_sha = real_res["upstream_weights_manifest"]["bundle_sha256"]
     ckpt_real = real_res["checkpoints"]["deploy_zero_overhead"]

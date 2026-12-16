@@ -39,6 +39,7 @@ from sensetwin.learning.twin26.external_bridges import (
     ExternalFoundationBridge,
     verify_upstream_checkpoint_dir,
 )
+from sensetwin.learning.twin26.official import require_official, verified_evidence
 from sensetwin.learning.twin26.pretrained_encoders import (
     collect_pretrained_encoder_manifest,
 )
@@ -153,7 +154,15 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
         raise ValueError(f"external_mode must be 'real', 'prepare_only', or 'smoke_surrogate'; got {cfg.external_mode!r}")
 
     desc = TWIN26_POLICIES[cfg.policy_id]
+    official = cfg.experiment_mode == "official"
+    if official:
+        require_official(cfg.policy_id, expected_lock=cfg.expected_lock)
     out_dir = Path(cfg.out_dir)
+    summary_path = out_dir / "train_summary.json"
+    if summary_path.exists():
+        previous_mode = json.loads(summary_path.read_text(encoding="utf-8")).get("experiment_mode")
+        if previous_mode != cfg.experiment_mode:
+            raise RuntimeError("Use a separate output directory for legacy, official and debug experiments")
     out_dir.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
 
@@ -170,19 +179,21 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
             max_steps=cfg.max_steps,
             batch_size=cfg.batch_size,
             learning_rate=cfg.learning_rate,
+            experiment_mode=cfg.experiment_mode,
         )
         if cfg.external_mode == "prepare_only":
             summary = {
                 "status": "external_job_prepared",
                 "policy_id": cfg.policy_id,
                 "execution_backend": "external_prepared",
+                "experiment_mode": cfg.experiment_mode,
                 "publication_eligible": False,
                 "train_seed": cfg.train_seed,
                 "split_seed": cfg.split_seed,
                 "external_job": external_job_info,
                 "elapsed_s": round(time.monotonic() - started, 3),
             }
-            (out_dir / "train_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+            summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
             return summary
 
         if cfg.external_mode == "real":
@@ -212,6 +223,17 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
                 split_seed=cfg.split_seed,
                 require_track_modalities=cfg.require_track_modalities,
             ).to_dict()
+            evidence = None
+            if official:
+                evidence = json.loads(proc.stdout).get("official_evidence")
+                if (not verified_evidence(cfg.policy_id, evidence)
+                        or evidence["bundle_sha256"] != weights_manifest["bundle_sha256"]
+                        or evidence["checkpoint_numel"] != weights_manifest["total_params"]
+                        or evidence["task_id"] != ds_manifest_dict["task_id"]
+                        or evidence["train_seed"] != cfg.train_seed
+                        or evidence["dataset_sha256"] != ds_manifest_dict["dataset_sha256"]
+                        or evidence["action_dim"] != ds_manifest_dict["action_dim"]):
+                    raise RuntimeError("Upstream receipt does not match the official lock, dataset or checkpoint")
             execution_backend = "external_real"
             deploy_ckpt = out_dir / "deploy_zero_overhead.pt"
             ext_payload = {
@@ -221,9 +243,10 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
                 "stripped_aux_heads": True,
                 "execution_backend": execution_backend,
                 "training_stage": None,
-                "pretrained_weights_loaded": True,
-                "publication_eligible": True,
-                "hidden_dim": int(cfg.hidden_dim),
+                "experiment_mode": cfg.experiment_mode,
+                "official_evidence": evidence,
+                "pretrained_weights_loaded": official,
+                "publication_eligible": official,
                 "contracts": {
                     "min_resolution_px": MIN_RESOLUTION_PX,
                     "chunk_size": CANONICAL_CHUNK_SIZE,
@@ -241,7 +264,10 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
                 "status": "completed_external_real",
                 "policy_id": cfg.policy_id,
                 "execution_backend": execution_backend,
-                "publication_eligible": True,
+                "experiment_mode": cfg.experiment_mode,
+                "official_evidence": evidence,
+                "pretrained_weights_loaded": official,
+                "publication_eligible": official,
                 "train_seed": cfg.train_seed,
                 "split_seed": cfg.split_seed,
                 "checkpoints": {"deploy_zero_overhead": str(deploy_ckpt.resolve())},
@@ -249,7 +275,7 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
                 "external_job": external_job_info,
                 "elapsed_s": round(time.monotonic() - started, 3),
             }
-            (out_dir / "train_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+            summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
             return summary
 
         execution_backend = "surrogate"
@@ -379,12 +405,13 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
             pretrained_encoders=pretrained_encoders,
         )
 
-    total_params = sum(t.numel() for t in model.state_dict().values())
+    total_params = sum(p.numel() for p in model.parameters())
     deploy_payload = torch.load(deploy_ckpt, map_location="cpu", weights_only=False)
-    deploy_params = sum(t.numel() for t in deploy_payload["model_state_dict"].values())
+    deploy_params = sum(p.numel() for name, p in model.named_parameters() if name in deploy_payload["model_state_dict"])
 
     summary = {
         "status": "completed",
+        "experiment_mode": cfg.experiment_mode,
         "policy_id": cfg.policy_id,
         "display_name": desc.display_name,
         "execution_tier": desc.execution_tier,
@@ -411,5 +438,5 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
         "history": history,
         "elapsed_s": round(time.monotonic() - started, 3),
     }
-    (out_dir / "train_summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+    summary_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
     return summary

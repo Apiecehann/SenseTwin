@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import InitVar, dataclass, field
 
+from sensetwin.learning.twin26.official import MODES
+
 
 def _default_device() -> str:
     import torch
@@ -36,7 +38,14 @@ class Twin26TrainConfig:
     # Older callers used the validation interval as their logging cadence.
     val_every_steps: InitVar[int | None] = None
 
+    experiment_mode: str = "official"
+    expected_lock: str | None = None
+
     def __post_init__(self, val_fraction: float, val_every_steps: int | None) -> None:
+        if self.experiment_mode not in MODES:
+            raise ValueError(f"experiment_mode must be one of {MODES}")
+        if self.experiment_mode == "official" and self.external_mode != "real":
+            raise ValueError("Official experiments require real execution. Use --experiment-mode debug for smoke tests.")
         if val_fraction != 0:
             raise ValueError("Twin26 uses all demonstrations for training. Set val_fraction=0.")
         if val_every_steps is not None:

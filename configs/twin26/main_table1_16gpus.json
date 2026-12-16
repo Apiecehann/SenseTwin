@@ -8,6 +8,7 @@
     ]
   },
   "protocol": {
+    "experiment_mode": "official",
     "image_resolution_hw": [224, 224],
     "tactile_resolution_hw": [224, 224],
     "chunk_size": 8,

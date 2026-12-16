@@ -11,6 +11,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 
+from sensetwin.learning.twin26.official import verified_evidence
 from sensetwin.learning.twin26.adapter import UnifiedTwin26PolicyAdapter
 from sensetwin.learning.twin26.contracts import (
     CANONICAL_EXECUTE_STEPS,
@@ -87,7 +88,7 @@ class Twin26ClosedLoopEvaluator:
         handoff_step: int = 8,
         train_seed: int = 0,
         execution_backend: str = "in_process",
-        checkpoint_publication_eligible: bool = True,
+        checkpoint_publication_eligible: bool = False,
     ) -> None:
         self.env_factory = env_factory
         self.task_id = task_id
@@ -373,10 +374,15 @@ class Twin26ClosedLoopEvaluator:
             }
 
         eval_backend = "synthetic" if any_synthetic else "live_benchmark_env"
+        evidence = getattr(adapter, "official_evidence", None)
         pub_eligible = (
             self.checkpoint_publication_eligible
             and eval_backend == "live_benchmark_env"
-            and self.execution_backend in ("in_process", "external_real")
+            and self.execution_backend == "external_real"
+            and verified_evidence(adapter.descriptor.policy_id, evidence)
+            and evidence["train_seed"] == self.train_seed
+            and evidence["task_id"] == self.task_id
+            and bool(len(seeds))
         )
 
         report = {
@@ -390,6 +396,8 @@ class Twin26ClosedLoopEvaluator:
             "eval_backend": eval_backend,
             "execution_backend": self.execution_backend,
             "publication_eligible": bool(pub_eligible),
+            "experiment_mode": "official" if pub_eligible else "debug",
+            "official_evidence": evidence if pub_eligible else None,
             "contracts": {
                 "min_resolution_px": MIN_RESOLUTION_PX,
                 "chunk_size": 8,

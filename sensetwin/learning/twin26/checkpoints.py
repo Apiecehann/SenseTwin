@@ -26,6 +26,7 @@ from sensetwin.learning.twin26.external_bridges import (
     RemoteWorkerPolicyModule,
     verify_upstream_checkpoint_dir,
 )
+from sensetwin.learning.twin26.official import verified_evidence
 from sensetwin.learning.twin26.pretrained_encoders import (
     collect_pretrained_encoder_manifest,
 )
@@ -58,10 +59,6 @@ def save_twin26_checkpoint(
             if not (strip_soft_align_heads and "soft_align_heads." in k)
         }
 
-    pub_eligible = execution_backend in ("in_process", "external_real")
-    if policy_id == "lift3d_fm" and not pretrained_weights_loaded:
-        pub_eligible = False
-
     enc_manifest = (
         dict(pretrained_encoders)
         if pretrained_encoders is not None
@@ -77,7 +74,8 @@ def save_twin26_checkpoint(
         "training_stage": getattr(model, "training_stage", None),
         "pretrained_weights_loaded": bool(pretrained_weights_loaded),
         "pretrained_encoders": enc_manifest,
-        "publication_eligible": bool(pub_eligible),
+        "experiment_mode": "debug",
+        "publication_eligible": False,
         "hidden_dim": int(train_config.hidden_dim),
         "contracts": {
             "min_resolution_px": MIN_RESOLUTION_PX,
@@ -101,10 +99,27 @@ def load_twin26_checkpoint(
     seed: int = 0,
     for_inference: bool = True,
     allow_external_surrogate: bool = False,
+    require_official: bool = False,
 ) -> tuple[UnifiedTwin26PolicyAdapter, dict[str, Any]]:
     payload = torch.load(Path(path), map_location="cpu", weights_only=False)
     policy_id = str(payload["policy_id"])
     backend = str(payload.get("execution_backend", "in_process"))
+    evidence = payload.get("official_evidence")
+    official = (
+        backend == "external_real" and payload.get("experiment_mode") == "official"
+        and payload.get("publication_eligible") is True
+        and (payload.get("train_config") or {}).get("experiment_mode") == "official"
+        and verified_evidence(policy_id, evidence)
+        and evidence["train_seed"] == payload["train_config"]["train_seed"]
+        and evidence["task_id"] == payload["dataset_manifest"]["task_id"]
+        and evidence["dataset_sha256"] == payload["dataset_manifest"]["dataset_sha256"]
+        and evidence["action_dim"] == payload["dataset_manifest"]["action_dim"]
+        and evidence["bundle_sha256"] == payload["upstream_weights_manifest"]["bundle_sha256"]
+    )
+    if require_official and not official:
+        raise RuntimeError("Unverified or legacy checkpoint. Use --experiment-mode debug for inspection only.")
+    payload["publication_eligible"] = official
+    payload["experiment_mode"] = "official" if official else "debug"
     if backend == "surrogate" and not allow_external_surrogate:
         raise RuntimeError(
             f"Checkpoint {path} was trained with smoke surrogate backend (`publication_eligible=False`). "
@@ -126,6 +141,8 @@ def load_twin26_checkpoint(
                 f"External real checkpoint {path} bundle_sha256 mismatch against disk {ckpt_dir}: "
                 f"recorded={expected_sha!r}, disk={disk_manifest['bundle_sha256']!r}"
             )
+        if official and evidence["checkpoint_numel"] != disk_manifest["total_params"]:
+            raise RuntimeError("Official checkpoint tensor count mismatch")
         ep_var = f"SENSETWIN_WORKER_ENDPOINT_{policy_id.upper()}"
         ep_val = os.environ.get(ep_var, "").strip()
         if not ep_val or ":" not in ep_val:
@@ -141,6 +158,7 @@ def load_twin26_checkpoint(
                 client,
                 uses_raw_tactile=ext_spec.uses_raw_tactile,
                 expected_weights_sha256=expected_sha,
+                expected_lock=evidence["lock_sha256"] if official else None,
             )
         except Exception:
             client.close()
@@ -154,6 +172,7 @@ def load_twin26_checkpoint(
             intervention=intervention,
             seed=seed,
         )
+        adapter.official_evidence = evidence if official else None
         return adapter, payload
 
     layout = ActionLayout.from_dict(ds_man["action_layout"])

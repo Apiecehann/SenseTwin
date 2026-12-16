@@ -48,6 +48,7 @@ from sensetwin.learning.twin26.foundations.worker import (
     RemoteWorkerPolicyModule as RemoteWorkerPolicyModule,
     serve_foundation_worker_once_or_loop as serve_foundation_worker_once_or_loop,
 )
+from sensetwin.learning.twin26.official import MODES, lock_digest, policy_lock, require_official, verified_evidence
 from sensetwin.paths import REPO_ROOT
 
 
@@ -211,6 +212,7 @@ class ExternalFoundationBridge:
         batch_size: int = 32,
         learning_rate: float = 1e-4,
         gpu_ids: Sequence[int] = (0,),
+        experiment_mode: str = "official",
     ) -> dict[str, Any]:
         """Generates a self-contained reproducible JSON training job config & CLI invocation for this foundation model."""
         rdir = Path(run_dir)
@@ -220,6 +222,8 @@ class ExternalFoundationBridge:
 
         job_cfg = {
             "schema_version": "twin26.external_train_job.v1",
+            "experiment_mode": experiment_mode,
+            "lock_sha256": lock_digest(self.spec.policy_id),
             "policy_id": self.spec.policy_id,
             "display_name": self.spec.display_name,
             "repo_path": str(self.repo_path),
@@ -360,6 +364,14 @@ def execute_upstream_worker_train(job_config_path: str | Path) -> dict[str, Any]
     cfg_p = Path(job_config_path)
     job_doc = json.loads(cfg_p.read_text(encoding="utf-8"))
     policy_id = str(job_doc["policy_id"])
+    mode = job_doc.get("experiment_mode")
+    if mode not in MODES:
+        raise RuntimeError("Missing or invalid experiment_mode. Rebuild this job explicitly.")
+    official = mode == "official"
+    if official:
+        audit = require_official(policy_id, expected_lock=job_doc["lock_sha256"])
+        if Path(audit["repo_path"]) != Path(job_doc["repo_path"]).resolve() or job_doc.get("upstream_train_cmd"):
+            raise RuntimeError("Official experiments reject alternate repositories and training commands")
     aud = audit_external_foundation(policy_id)
     if not aud["source_verified"]:
         raise RuntimeError(f"Upstream repository verification failed for {policy_id!r}: {aud}")
@@ -385,7 +397,17 @@ def execute_upstream_worker_train(job_config_path: str | Path) -> dict[str, Any]
         "hf_model_id": str(job_doc.get("hf_model_id", "")),
     }
 
-    if template:
+    if official:
+        lock = policy_lock(policy_id)
+        recipe = lock["recipe"]
+        export = json.loads(Path(job_doc["export_manifest"]).read_text(encoding="utf-8"))
+        if str(export["action_dim"]) not in recipe["checkpoint_numel"]:
+            raise RuntimeError(f"Unapproved action dimension for {policy_id}")
+        fmt_vars["official_weights"] = audit["official_weights"]
+        # Never substitute arbitrary commands or use entrypoint discovery for a formal run.
+        cmd_argv = [sys.executable, str(repo_path / recipe["entrypoint"])]
+        cmd_argv.extend(arg.format(**fmt_vars) for arg in recipe["args"])
+    elif template:
         formatted = template.format(**fmt_vars)
         if os.name == "nt":
             cmd_argv = [
@@ -427,7 +449,27 @@ def execute_upstream_worker_train(job_config_path: str | Path) -> dict[str, Any]
         )
 
     weights_manifest = verify_upstream_checkpoint_dir(out_ckpt_dir, min_mtime_epoch=launch_epoch)
+    evidence = None
+    if official:
+        evidence = {
+            "policy_id": policy_id,
+            "commit": lock["source"]["commit"],
+            "lock_sha256": audit["lock_sha256"],
+            "release": lock["release"],
+            "model_class": recipe["model_class"],
+            "inference_params": recipe["inference_params"][str(export["action_dim"])],
+            "checkpoint_numel": weights_manifest["total_params"],
+            "bundle_sha256": weights_manifest["bundle_sha256"],
+            "action_dim": export["action_dim"],
+            "task_id": export["task_id"],
+            "train_seed": job_doc["train_seed"],
+            "dataset_sha256": export["dataset_sha256"],
+        }
+        if not verified_evidence(policy_id, evidence):
+            raise RuntimeError("Unexpected upstream checkpoint size or official model provenance")
     return {
+        "experiment_mode": mode,
+        "official_evidence": evidence,
         "status": "upstream_worker_train_completed",
         "policy_id": policy_id,
         "command": cmd_argv,

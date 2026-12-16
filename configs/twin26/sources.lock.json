@@ -1,6 +1,6 @@
 {
   "schema_version": "twin26.sources_lock.v1",
-  "generated_at": "2026-12-14",
+  "generated_at": "2026-12-16",
   "third_party_mount": "third_party",
   "contracts": {
     "min_resolution_px": 224,
@@ -10,27 +10,59 @@
     "action_space": "joint",
     "action_representation": "absolute"
   },
+  "official_releases": {
+    "fastwam": {
+      "model_id": "yuanty/fastwam",
+      "revision": "8eaceeb24c3cc92ff2a9c9a9d266a4941b836705",
+      "file": "libero_uncond_2cam224.pt",
+      "sha256": "1000437cfcf55c000094f79a2600634c502bcb5b492476b94bf8509883a49579"
+    },
+    "fastwam_idm": {
+      "model_id": "yuanty/fastwam",
+      "revision": "8eaceeb24c3cc92ff2a9c9a9d266a4941b836705",
+      "file": "libero_optional_idm_2cam224.pt",
+      "sha256": "26b4efffded221b9a303ca8f2cddb9999c8b7524e2751c855c74a986242ce8b4"
+    }
+  },
+  "official_recipes": {},
   "repositories": [
+    {
+      "name": "act",
+      "url": "https://github.com/tonyzhaozh/act.git",
+      "commit": "742c753c0d4a5d87076c8f69e5628c79a8cc5488",
+      "hf_weights": [],
+      "policies": ["act"],
+      "adaptation": "Reference source only. The current in-process ACT is a debug port."
+    },
+    {
+      "name": "diffusion_policy",
+      "url": "https://github.com/real-stanford/diffusion_policy.git",
+      "commit": "5ba07ac6661db573af695b419a7947ecb704690f",
+      "hf_weights": [],
+      "policies": ["dp_unet", "dp_vit"],
+      "adaptation": "Reference source only. The current in-process diffusion policies are debug ports."
+    },
     {
       "name": "FastWAM",
       "url": "https://github.com/yuantianyuan01/FastWAM.git",
-      "commit": "7faa711",
-      "hf_weights": ["FastWAM/FastWAM-Joint", "FastWAM/FastWAM-IDM"],
+      "commit": "7faa71108368fbb3b6885649f112af607427a2d4",
+      "hf_weights": ["yuanty/fastwam"],
       "policies": ["fastwam", "fastwam_idm", "fastwam_event_memory"],
       "adaptation": "num_frames=9, global_sample_stride=1, action_video_freq_ratio=2 -> H=8; full 224x448 / 224x672 concat disabling robotwin 128x160 wrist downscale"
     },
     {
       "name": "openpi",
       "url": "https://github.com/Physical-Intelligence/openpi.git",
-      "commit": "215abfb",
-      "hf_weights": ["Physical-Intelligence/pi05_base"],
+      "commit": "215abfb217dbac7d5f1273282331b9b1866c0479",
+      "hf_weights": [],
+      "weights_uri": "gs://openpi-assets/checkpoints/pi05_base",
       "policies": ["openpi_pi05", "pi05_event_memory"],
       "adaptation": "224x224 multi-camera + 8D/14D joint state/action post-training with action_horizon=8, execute_steps=4"
     },
     {
       "name": "ftp1-policy",
       "url": "https://github.com/michaelyuancb/ftp1-policy.git",
-      "commit": "89fa681",
+      "commit": "89fa681d6c014cce28300946b7526db808e0b1c1",
       "hf_weights": ["MJJJJ1064/ftp1_v0426_50kstep"],
       "policies": ["ftp1"],
       "adaptation": "FTP1InferenceWrapper + UnivTac Zarr exporter with >=224x224 dual XenseWS / quad NeoteAI pad mapping and H=8 active supervision mask"
@@ -38,7 +70,7 @@
     {
       "name": "N0-VTLA",
       "url": "https://github.com/neoteai/N0-VTLA.git",
-      "commit": "5146e06",
+      "commit": "5146e06499099fb14fcc44afdf037b6eeeeaeb89",
       "hf_weights": ["NeoteAI/N0-VTLA"],
       "policies": ["n0_vtla", "n0_vtla_softalign"],
       "adaptation": "Explicit joint_delta_mask ([True]*6+[False]+[True]*6+[False] for 14D) overriding 14//8==1 bug; raw >=224x224 tactile input; active latent predictor retained"
@@ -46,7 +78,7 @@
     {
       "name": "OpenViTac",
       "url": "https://github.com/FVL-Repo/OpenViTac.git",
-      "commit": "1bf4d29",
+      "commit": "1bf4d29a91eb52406919f4f6cd1e54e4e379e441",
       "hf_weights": ["FVL-Repo/AnyTouch2-OpenVTLA"],
       "policies": ["openvtla"],
       "adaptation": "AnyTouch2 4-frame causal tactile offsets [-3,-2,-1,0] @ 30Hz (>=224x224) + H=8 joint head"
@@ -54,7 +86,7 @@
     {
       "name": "reactive_diffusion_policy",
       "url": "https://github.com/xiaoxiaoxh/reactive_diffusion_policy.git",
-      "commit": "824c5e8",
+      "commit": "824c5e8de1fd1811106907a04b5f0186e0138c0b",
       "hf_weights": [],
       "policies": ["rdp_joint8"],
       "adaptation": "Ported in-process 2-stage Asymmetric Continuous/VQ Tactile-Action VAE (use_vq=False default matching at_peel.yaml) + Latent Diffusion locked to H=8, E=4"
@@ -62,7 +94,7 @@
     {
       "name": "3D-Diffusion-Policy",
       "url": "https://github.com/YanjieZe/3D-Diffusion-Policy.git",
-      "commit": "47385d9",
+      "commit": "47385d9d6f5bde3f2ebdf2400ecb8261cc9e6b97",
       "hf_weights": [],
       "policies": ["dp3"],
       "adaptation": "In-process PointNet + 1D U-Net DDIM H=8"
@@ -70,7 +102,7 @@
     {
       "name": "Improved-3D-Diffusion-Policy",
       "url": "https://github.com/YanjieZe/Improved-3D-Diffusion-Policy.git",
-      "commit": "f5b27fa",
+      "commit": "f5b27faabbb8952672dd3d6a21d0ba762d5dfabb",
       "hf_weights": [],
       "policies": ["idp3"],
       "adaptation": "Ported MultiStagePointNetEncoder + egocentric To=2 + internal H=16 with masked supervision & slice strictly on [1:9]"
@@ -78,7 +110,7 @@
     {
       "name": "LIFT3D",
       "url": "https://github.com/PKU-HMI-Lab/LIFT3D.git",
-      "commit": "b0cff85",
+      "commit": "b0cff859f737775c7b0255e21a83e97c76b4153c",
       "hf_weights": ["jiayueru/Lift3d"],
       "policies": ["lift3d_fm"],
       "adaptation": "Pure-PyTorch Lift3dCLIP ViT-B/32 point-patch port removing overwritten pytorch3d FPS call + 8-step FM joint head"
@@ -86,7 +118,7 @@
     {
       "name": "SpatialVLA",
       "url": "https://github.com/SpatialVLA/SpatialVLA.git",
-      "commit": "18fd74b",
+      "commit": "18fd74b2a633ec8d9ec7aadcd803969555cc9fbd",
       "hf_weights": ["IPEC-COMMUNITY/spatialvla-4b-224-pt"],
       "policies": ["spatialvla_joint8"],
       "adaptation": "224x224 Ego3D position encoding + continuous Joint8 head replacing 7D EEF spatial bins"
@@ -94,7 +126,7 @@
     {
       "name": "BridgeVLA",
       "url": "https://github.com/BridgeVLA/BridgeVLA.git",
-      "commit": "e17307c",
+      "commit": "e17307ca78752919ab6bb593ef537e7716e22eaf",
       "hf_weights": ["BridgeVLA/BridgeVLA-Base"],
       "policies": ["bridgevla_joint8"],
       "adaptation": "224x224 multi-view orthographic 3D projection + continuous Joint8 head"
@@ -102,7 +134,7 @@
     {
       "name": "PlayItByEar_Code",
       "url": "https://github.com/MaxDu17/PlayItByEar_Code.git",
-      "commit": "c686f01",
+      "commit": "c686f013d0e124784b5b91a5d1ecdd8fc8f52925",
       "hf_weights": [],
       "policies": ["pibe_joint8"],
       "adaptation": "Ported 9-ch 3-frame >=224x224 visual stem + 4-layer unpadded Conv1d(k=7) over 57-col causal Mel (264D) + causal LSTM + H=8 head"
@@ -110,7 +142,7 @@
     {
       "name": "maniwav",
       "url": "https://github.com/real-stanford/maniwav.git",
-      "commit": "dc7d0ab",
+      "commit": "dc7d0ab6fd2c8528b0de92b5fc9458a038900653",
       "hf_weights": [],
       "policies": ["maniwav_joint8"],
       "adaptation": "Ported >=224x224 ViT (disabling <224 RandomCrop) + 200-col (2.0s) AST spectrogram transformer + 1D U-Net DDIM H=8 + ActionLayout constant-jaw guard"
@@ -118,7 +150,7 @@
     {
       "name": "HEAR",
       "url": "https://github.com/IRMVLab/HEAR.git",
-      "commit": "b86db5b",
+      "commit": "b86db5b687e70c5eab6b285a59fb8f6c3c911502",
       "hf_weights": ["IRMVLab/HEAR-Base"],
       "policies": ["hear"],
       "adaptation": "Qwen3-Omni + Qwen3-0.6B expert + 16kHz Mimi codec; 4x0.5s causal history + 0.5s current; next_audio strictly train-loss only; H=8"
@@ -126,7 +158,7 @@
     {
       "name": "RoboOmni",
       "url": "https://github.com/OpenMOSS/RoboOmni.git",
-      "commit": "935b3d7",
+      "commit": "935b3d7fa5d1fcd55d6ab32ba8d4fa1285961895",
       "hf_weights": ["OpenMOSS-Team/RoboOmni-7B"],
       "policies": ["roboomni"],
       "adaptation": "Qwen2.5-Omni thinker + StrictFASTDecoder enforcing exact 64 (8D) or 112 (14D) DCT tokens before EOS"
@@ -134,7 +166,7 @@
     {
       "name": "FuSe",
       "url": "https://github.com/fuse-model/FuSe.git",
-      "commit": "a8379b5",
+      "commit": "a8379b5209e0d047488670041a265e3bc73b8eff",
       "hf_weights": ["fuse-model/FuSe-Octo-Paligemma"],
       "policies": ["fuse_joint8"],
       "adaptation": "Upgrades wrist camera from 128x128 to >=224x224 + continuous Joint8 head"
