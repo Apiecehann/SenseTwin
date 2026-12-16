@@ -212,6 +212,9 @@ def test_render_driver_keeps_impact_metrics_with_statistical_friction(
     session = RenderSession(
         renderer, tmp_path / "driver.wav", channels=1)
     session.statistical_friction = True
+    session.friction_mode = "statistical"
+    session.contact_event_count = 0
+    session.push_onset_count = 0
     observed = replace(
         _measured_observation(), friction_sources=(_source(),),
         group_holds=(object(),))
