@@ -247,6 +247,7 @@ def test_summary_json_contains_additive_audio_render(tmp_path):
                              robot="robot", renderer="newton_warp",
                              depth_profile="clean"),
         paths=SimpleNamespace(root=tmp_path), spec_hash="hash", target_eps=1,
+        controller=SimpleNamespace(diagnostic_summary=lambda: {}),
         trial_plan=SimpleNamespace(summary=lambda: {}), fps=30.0,
         started_at=0.0)
     session = SimpleNamespace(
@@ -261,6 +262,7 @@ def test_summary_json_contains_additive_audio_render(tmp_path):
         tmp_path / "silent.mp4")
     saved = json.loads((tmp_path / "summary.json").read_text())
     assert saved["audio"]["render"] == audio["render"]
+    assert saved["controller_diagnostics"] == {}
     assert summary["audio"]["render"]["wav"]["peak_dbfs"] is None
 
 

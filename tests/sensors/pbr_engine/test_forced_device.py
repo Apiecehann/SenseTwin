@@ -176,9 +176,7 @@ def test_zero_delay_matches_native_forced(cuda_runtime, native_lib,
                                          monkeypatch):
     torch, _ = cuda_runtime
     case = _case()
-    real = case.bank.radiation_gain.real
-    imag = case.bank.radiation_gain.imag
-
+    real, imag = case.bank.radiation_gain.real, case.bank.radiation_gain.imag
     def gain(_surface, _frequencies, _block, _scale, distance, _rate):
         count = distance.distances.shape[1]
         values = (real[:, None], imag[:, None], np.zeros((2, 1)))
@@ -187,9 +185,10 @@ def test_zero_delay_matches_native_forced(cuda_runtime, native_lib,
             for value in values)
 
     monkeypatch.setattr(device, "component_gain_device", gain)
-    monkeypatch.setattr(
-        friction_batch, "local_gains",
-        lambda *_args: (real.copy(), imag.copy(), 0))
+    def static_gains(*_args):
+        assert real.shape == imag.shape == (len(case.bank.frequency_hz),)
+        return real.copy(), imag.copy(), 0
+    monkeypatch.setattr(friction_batch, "_window_gains", static_gains)
     token = active_listener.set(case.listener)
     try:
         actual, expected = np.zeros(case.n), np.zeros(case.n)
