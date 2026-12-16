@@ -101,7 +101,9 @@ def residual_limit(row, view):
 
 
 def expected_scale(candidate, row, view):
-    impulse = candidate.rise_impulse_ns
+    impulse = getattr(candidate, "momentum_impulse_ns", None)
+    if impulse is None:
+        impulse = candidate.rise_impulse_ns
     roles = sorted(pair_roles(row, view))
     if roles in (["actuated", "passive"], ["passive", "static"]):
         return impulse / passive_mass(row, view)

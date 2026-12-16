@@ -28,7 +28,8 @@ def map_runs(summary, runs, map_one, ports, registry, policy, batch):
 def run_friction(summary, row, run, representative, batch):
     dt = batch.duration_s / summary.substep_count
     contribution = impact_contribution(
-        run, row.shape_pairs[0], row.normal, row.port_a, row.port_b, dt)
+        run, row.shape_pairs[0], row.normal, row.port_a, row.port_b, dt,
+        summary.normal_impulse_ns)
     normal, tangent, work, slip = _friction_measures(
         summary, row, run is representative[0])
     return replace(

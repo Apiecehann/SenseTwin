@@ -3,6 +3,8 @@ from dataclasses import dataclass
 import math
 
 from .automatic_contact_geometry import unit
+from .automatic_contact_impact_macro import (
+    aggregate_macro_evidence, impact_speed, single_macro_impulse)
 from .pbr_engine.core.observation import (
     DiscreteStrikeEvent as _DiscreteStrikeEvent)
 
@@ -35,6 +37,7 @@ class ImpactContribution:
     normal_a_to_b: tuple[float, float, float] = (0.0, 0.0, 1.0)
     relative_normal_speed_m_s: float = 0.0
     normal_cosine: float = 0.0
+    normal_impulse_ns: float | None = None
 
 
 @dataclass(frozen=True)
@@ -60,6 +63,7 @@ class ImpactCandidate:
     normal_cosine: float = 1.0
     macro_release_s: float | None = None
     relative_normal_speed_m_s: float = 0.0
+    momentum_impulse_ns: float | None = None
 
     @property
     def impulse_ns(self):
@@ -69,7 +73,8 @@ class ImpactCandidate:
     def duration_s(self):
         return self.rise_duration_s
 
-def impact_contribution(run, shapes, normal, port_a, port_b, dt):
+def impact_contribution(run, shapes, normal, port_a, port_b, dt,
+                        normal_impulse_ns=None):
     return ImpactContribution(
         shape_pair=shapes, port_a=port_a, port_b=port_b,
         first_substep=run.first_positive_substep,
@@ -79,6 +84,7 @@ def impact_contribution(run, shapes, normal, port_a, port_b, dt):
         normal_world=unit(run.normal_a_to_b), normal=normal,
         normal_a_to_b=unit(run.normal_a_to_b),
         normal_cosine=_normal_cosine(run),
+        normal_impulse_ns=normal_impulse_ns,
         relative_normal_speed_m_s=getattr(
             run, "first_positive_relative_normal_speed_m_s", 0.0),
         peak_impulse_ns=run.peak_substep_normal_impulse_ns,
@@ -96,8 +102,11 @@ def impact_candidates(occupancy, contributions, start_s, separation_s):
     by_substep = {}
     for item in contributions:
         by_substep.setdefault(item.first_substep, []).append(item)
-    return _scan_candidates(
+    candidates = _scan_candidates(
         occupancy, start_s, separation_s, groups, macros, by_substep)
+    representative = candidates[0].first_substep if candidates else None
+    impulse = single_macro_impulse(contributions, len(groups), representative)
+    return aggregate_macro_evidence(candidates, impulse)
 
 
 def _normal_cosine(run):
@@ -280,14 +289,6 @@ def _measured_strike(candidate, contact, mass):
         v_impact_m_s=speed, tau_c_s=contact.duration_s,
         position_m=candidate.midpoint_world_m, contact=contact,
         v_impact_source=source)
-
-
-def impact_speed(candidate, mass):
-    measured = max(abs(candidate.closing_speed_m_s),
-                   abs(candidate.relative_normal_speed_m_s))
-    if measured > 0.0:
-        return measured, "measured_relative_speed"
-    return abs(candidate.impulse_ns) / mass, "rise_impulse_reduced_mass"
 
 
 def reduced_mass(row):
