@@ -87,6 +87,16 @@ def require_lab(calibration, scene):
         raise ValueError("Camera does not match common lab calibration")
 
 
+def exposure_clock(data, t):
+    if data.get("source") == "O01_verified_tool_replay":
+        # This source is discretized at 2 kHz. Verify the last completed solve,
+        # including the alternating 66/67-tick exposure intervals.
+        i = np.arange(1, len(t) + 1)
+        expected = (i * 2000 // 30) / 2000
+        return np.array_equal(t[:, 0, 2], i / 30) and np.all(t[:, :, :2] == expected[:, None, None])
+    return np.allclose(np.diff(t[:, :, 0], axis=0), 1 / 30, atol=1e-6, rtol=0)
+
+
 def validate_rig(data, dual):
     expected = CAMS[int(dual)]
     n, v = len(data["state"]), len(expected)
@@ -104,7 +114,8 @@ def validate_rig(data, dual):
         or not (t[:, :, 3] == 1).all()
         or (np.diff(t[:, :, :3], axis=-1) < -1e-7).any()
         or not np.allclose(t[:, :, :3], t[:, 0:1, :3], atol=1e-6, rtol=0)
-        or not np.allclose(np.diff(t[:, :, (0, 2)], axis=0), 1 / 30, atol=1e-6, rtol=0)
+        or not np.allclose(np.diff(t[:, :, 2], axis=0), 1 / 30, atol=1e-6, rtol=0)
+        or not exposure_clock(data, t)
     ):
         raise ValueError("Causality or camera clock violation")
     if T.shape != (n, v, 4, 4) or not np.isfinite(T).all() or not np.allclose(T[..., 3, :], [0, 0, 0, 1]):

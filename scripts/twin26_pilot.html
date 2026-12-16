@@ -15,24 +15,24 @@ nav b,code{font-family:ui-monospace,Consolas,monospace}code{font-size:13px;overf
 @media(max-width:930px){main,.grid{grid-template-columns:1fr}nav{position:static;max-height:210px}canvas{max-width:320px}section{padding:12px}}
 </style>
 <header><small>SENSETWIN　/　TX8　·　PILOT</small><h1>26 项任务数采复查</h1><p id="stats"></p><p>每项只检查指定样例。成组任务逐条列出。仅供诊断，不用于正式训练或基准成绩。</p></header>
-<main><nav><select id="filter" aria-label="筛选"><option value="all">所有任务</option><option value="ok">整臂归档</option><option value="fixture">局部夹具</option><option value="kinematic">运动学回读</option><option value="native">原生信号</option><option value="gap">缺口与限制</option></select><div id="list"></div></nav><article id="content"></article></main>
+<main><nav><select id="filter" aria-label="筛选"><option value="all">所有任务</option><option value="ok">整臂归档</option><option value="fixture">局部夹具</option><option value="kinematic">运动学回读</option><option value="tool">局部工具</option><option value="native">原生信号</option><option value="gap">缺口与限制</option></select><div id="list"></div></nav><article id="content"></article></main>
 <script type="application/json" id="data">__RECORDS__</script>
 <script>
 const {stats:s,records:r,clouds,cabinet}=JSON.parse(document.querySelector('#data').textContent),names={"A02":"钢珠定量分装","A03":"摇罐听声分类","O04":"双臂装订","D05":"单枝白玫瑰插瓶","D03":"双层书架插书","T03":"接触调压擦板","T06":"拉合笔袋与遇阻恢复","T05":"窄槽刷卡","A05":"双臂调弦","T04":"多圈旋入琥珀灯泡","O01":"水平拧紧螺丝","T08":"双臂拧瓶盖","D08":"双钩挂画","D02":"挂拉花杯","A04":"咖啡研磨","O02":"插入 DDR4 内存条","O03":"双臂扣合盒盖","T02":"倾斜排插触测与对准","T07":"双臂开天地盖盒","T01":"薄片搬运防滑与防碎","D07":"折眼镜入盒","D01":"叠三色木块","A01":"听声定量倒水","D06":"双臂合黑笔盖","D04":"开柜放块","O05":"鼠标电池回压"};
-const states={pilot_readback:'整臂归档可读',fixture_readback:'局部夹具可读',kinematic_readback:'运动学回读',raw_only:'部分模态',expert_failed:'原判据未通过',expert_incomplete:'专家中断',incomplete:'归档未通过',calibration_only:'仅校准',replay_only:'仅回放',missing_raw:'无记录',error:'执行出错'};
+const states={pilot_readback:'整臂归档可读',fixture_readback:'局部夹具可读',kinematic_readback:'运动学回读',tool_readback:'局部工具 · 轴向力',raw_only:'部分模态',expert_failed:'原判据未通过',expert_incomplete:'专家中断',incomplete:'归档未通过',calibration_only:'仅校准',replay_only:'仅回放',missing_raw:'无记录',error:'执行出错'};
 const notes={
 D01:'两种堆叠顺序分别检查。',D02:'仅覆盖本次挂杯布局。',D03:'上、下层分别归档。部分接触位于建模垫面之外，已保留原始接触点。',D04:'左右目标都通过原任务判据，光学触觉在第 298 步超出有限元范围。下方的诊断归档单列其余传感器，保留原判据和失败记录。',D05:'花枝与关节轨迹按原动力学重新积分。虚拟腕相机，物体为近似碰撞几何。',D06:'四块光学垫只模拟法向载荷，笔帽侧图像变化较小。',D07:'左臂垫面抓镜腿。右臂外壳参与支撑，外壳接触不计为垫面受力。',D08:'背板原本挡住实验室相机。场景和腕相机一起绕桌面中心转 180°，原始动力学坐标保留。',
 T01:'tx8 原生仿真在抓取位置的逐元素一致性检查中断，未放宽检查。另列的 Windows 样例沿用原版冻结的光学控制输入，按实时接触重新生成传感数据，由 tx8 渲染与回读。',T02:'局部夹具。记录双垫 6 维平移，在啮合阶段另存旋转指令。无整臂关节控制。',T03:'局部夹具。保留双夹爪位姿和 14 维指令，按 1200 Hz 复算。虚拟腕相机随夹具运动。',T04:'逐步核对灯泡、夹具和关节运动。每个窗口保留两条 60 Hz 指令，末条未配对指令留在原始文件。',T05:'四个 120 Hz 控制目标归入一个窗口，末端不完整窗口保留在原始文件。',T06:'720 Hz 逐步复算并校对控制时刻垫面法向力。',T07:'保留每只手的夹持力限制，14 维关节动作不含该限制。',T08:'逐步复核 1200 Hz 螺纹接触。每个控制窗口保留 40 个电机参考值，含夹力限制。',
-A01:'有流量、落水和原声记录，缺同步手臂与接触轨迹。',A02:'有钢珠和原声记录，缺多视角相机与光学垫面。',A03:'样例 0 分类不确定、放置失败。样例 1 按原任务的两块夹爪和三个罐体复算。腕相机跟随离线逆运动学，画面只显示实际求解的夹具和罐体。垫面压力使用原罐体的 40 边截面。',A04:'单独保留两段研磨历史。同步预览来自本次监听器，按键总力与行程取自原求解器。手臂为离线逆运动学，研磨机显示原外壳，内部豆粒未可视化。按键与光学垫面没有接触。',A05:'双臂关节来自离线逆运动学。右手两块垫面按每帧 24 次接触求解还原。左手拨片只有位姿和夹距，缺左手受力与整臂动力学。第 1 至 658 帧使用截至当时的原声，预测下一帧工具指令。',O01:'保留 100 Hz 驱动信号、20 Hz 裁剪图和原声。64 像素裁剪图的相对深度无法直接用于公制融合。',O02:'局部夹具。4 kHz 复算内存条和卡扣，核对位姿与垫面载荷。工位绕竖轴转 90°，便于观察长边。',O03:'四个阻力分支仅限校准，不计为演示通过。',O04:'仅核对获准回放的文件。没有运行数采，也没有转录成演示。',O05:'局部夹具。左侧固定支撑，右侧操作。保留 4 根夹指的原始位姿指令。采用全程力信号驱动的因果模态合成音，原始局部音频独立保留。'};
+A01:'有流量、落水和原声记录，缺同步手臂与接触轨迹。',A02:'有钢珠和原声记录，缺多视角相机与光学垫面。',A03:'样例 0 分类不确定、放置失败。样例 1 按原任务的两块夹爪和三个罐体复算。腕相机跟随离线逆运动学，画面只显示实际求解的夹具和罐体。垫面压力使用原罐体的 40 边截面。',A04:'单独保留两段研磨历史。同步预览来自本次监听器，按键总力与行程取自原求解器。手臂为离线逆运动学，研磨机显示原外壳，内部豆粒未可视化。按键与光学垫面没有接触。',A05:'双臂关节来自离线逆运动学。右手两块垫面按每帧 24 次接触求解还原。左手拨片只有位姿和夹距，缺左手受力与整臂动力学。第 1 至 658 帧使用截至当时的原声，预测下一帧工具指令。',O01:'保留 100 Hz 工具控制、20 Hz 裁剪图和原声。使用 2 kHz 物理状态与本版三角网格独立渲染公制深度。近景相机随工具平移。只有轴向力，没有手臂和光学垫面。',O02:'局部夹具。4 kHz 复算内存条和卡扣，核对位姿与垫面载荷。工位绕竖轴转 90°，便于观察长边。',O03:'四个阻力分支仅限校准，不计为演示通过。',O04:'仅核对获准回放的文件。没有运行数采，也没有转录成演示。',O05:'局部夹具。左侧固定支撑，右侧操作。保留 4 根夹指的原始位姿指令。采用全程力信号驱动的因果模态合成音，原始局部音频独立保留。'};
 const $=q=>document.querySelector(q), esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const codes=Object.keys(names).sort((a,b)=>'DTAO'.indexOf(a[0])-'DTAO'.indexOf(b[0])||a.localeCompare(b));
 const group=k=>Object.values(r).filter(a=>a.code===k);
 const groupLabel=k=>[...new Set(group(k).map(label))].join(' / ');
 const label=a=>a.stage==='kinematic_readback'?(a.code==='A04'?'运动学 · 无垫面接触':'运动学 · 仅右手触觉'):states[a.stage]||a.stage, ok=a=>a.stage==='pilot_readback',local=a=>a.stage==='fixture_readback';
-$('#stats').textContent='整臂 '+s.tasks_with_pilot+' 项 / '+s.frames.toLocaleString()+' 帧　·　局部夹具 '+s.fixture_tasks+' 项 / '+s.fixture_frames.toLocaleString()+' 帧　·　运动学 '+s.kinematic_tasks+' 项 / '+s.kinematic_frames+' 帧　·　另存原声 '+s.native_tasks+' 项（可重叠）'+(s.windows_capture?'　·　另有 Windows 来源 T01 '+s.windows_capture.frames+' 帧':'')+(s.cabinet_diagnostic_frames?'　·　D04 仅诊断 '+s.cabinet_diagnostic_frames.toLocaleString()+' 帧':'')+'　·　'+(s.torch_readback?'已复核加载器':'已复核文件指纹');
+$('#stats').textContent='整臂 '+s.tasks_with_pilot+' 项 / '+s.frames.toLocaleString()+' 帧　·　局部夹具 '+s.fixture_tasks+' 项 / '+s.fixture_frames.toLocaleString()+' 帧　·　运动学 '+s.kinematic_tasks+' 项 / '+s.kinematic_frames+' 帧　·　局部工具 '+s.tool_tasks+' 项 / '+s.tool_frames+' 帧　·　另存原声 '+s.native_tasks+' 项（可重叠）'+(s.windows_capture?'　·　另有 Windows 来源 T01 '+s.windows_capture.frames+' 帧':'')+(s.cabinet_diagnostic_frames?'　·　D04 仅诊断 '+s.cabinet_diagnostic_frames.toLocaleString()+' 帧':'')+'　·　'+(s.torch_readback?'已复核加载器':'已复核文件指纹');
 let current='D01';
 function list(){
- const f=$('#filter').value, lines=codes.filter(k=>({all:true,ok:ok(r[k]),fixture:group(k).some(local),kinematic:r[k].stage==='kinematic_readback',native:!!r[k].native,gap:!ok(r[k])&&!local(r[k])})[f]);
+ const f=$('#filter').value, lines=codes.filter(k=>({all:true,ok:ok(r[k]),fixture:group(k).some(local),kinematic:r[k].stage==='kinematic_readback',tool:r[k].stage==='tool_readback',native:!!r[k].native,gap:!ok(r[k])&&!local(r[k])})[f]);
  if(!lines.includes(current))current=lines[0];
  $('#list').innerHTML=lines.map(k=>'<button data-k="'+k+'" class="'+(k===current?'on':'')+'"><b>'+k+'</b>'+esc(names[k])+'<small>'+esc(groupLabel(k))+'</small></button>').join('');
  document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{current=b.dataset.k;list();show()});
@@ -52,8 +52,8 @@ function episode(name,e,sample,comparison){
  let quality=sample?'<p>主相机首帧　·　桌面区域 '+sample.table_pixels.toLocaleString()+' 像素　·　高度中位数 '+sample.height_p05_p50_p95_mm[1].toFixed(2)+' mm　·　平均 RGB '+sample.mean_rgb.map(x=>Math.round(x)).join(' / ')+'</p>':'';
  if(comparison)quality+='<p class="sub">从原轨迹重新渲染。'+comparison.unchanged_arrays.length+' 个非画面数组与原档逐元素一致，包括时间戳、状态、动作、接触、触觉与音频。</p>';
  const press=e.code==='A04';
- const signals=e.diagnostic_readback?'左右垫面载荷和点云，光学触觉求解失败':press?'按键总力、行程与点云':'模拟光学触觉与点云';
- const contact=e.diagnostic_readback?'仅诊断 · 未写入光学图像 · 垫面外接触点 '+e.excluded+'　'+esc(e.optical_failure):press?'光学垫面与按键的最小垂直间距 '+e.render.min_pad_clearance_mm.toFixed(3)+' mm　·　松手指令帧 '+e.render.release_frame+'（从 0 开始）':'光学响应帧数　'+Object.entries(e.contacts).map(([n,v])=>esc(n)+' '+v).join('　')+'　垫面外接触点 '+e.excluded;
+ const signals=e.code==='O01'?'工具轴向力、进给位移与点云':e.diagnostic_readback?'左右垫面载荷和点云，光学触觉求解失败':press?'按键总力、行程与点云':'模拟光学触觉与点云';
+ const contact=e.code==='O01'?'近景为虚拟工具相机　·　最大曝光偏差 '+(1000*e.render.max_exposure_age_s).toFixed(3)+' ms　·　原控制 100 Hz':e.diagnostic_readback?'仅诊断 · 未写入光学图像 · 垫面外接触点 '+e.excluded+'　'+esc(e.optical_failure):press?'光学垫面与按键的最小垂直间距 '+e.render.min_pad_clearance_mm.toFixed(3)+' mm　·　松手指令帧 '+e.render.release_frame+'（从 0 开始）':'光学响应帧数　'+Object.entries(e.contacts).map(([n,v])=>esc(n)+' '+v).join('　')+'　垫面外接触点 '+e.excluded;
  let p=e.preview, source=e.render.backend==='mujoco_egl'?'MuJoCo 复算 · 近似外观':'Newton 原生相机';
  return '<section><h3>'+esc(name)+'　<small>'+e.frames+' 帧　'+(e.frames/30).toFixed(1)+' 秒　'+source+'</small></h3><div class="grid"><div><video controls playsinline preload="none" poster="previews/'+esc(p.png)+'" src="previews/'+esc(p.mp4)+'"></video><p class="sub">上排为 RGB 和轴向深度，下排为'+signals+'。声音取自同一 HDF5 的 PCM，预览统一了播放音量。</p></div><div><canvas data-sha="'+e.sha256+'"></canvas><small>第 '+(e.peak_frame+1)+' 帧 · 受力峰值<br>拖动旋转点云，滚轮缩放</small></div></div><p>'+contact+'</p>'+quality+'<details><summary>相机、张量形状与来源</summary><pre>'+esc(JSON.stringify(e,null,2))+'</pre></details></section>'
 }
@@ -92,7 +92,7 @@ function show(){
  html+=Object.entries(v.episodes).map(([name,item])=>episode(name,item,v.lab_audit?.[name],v.reprojection)).join('')
  }
  if(k==='D04')html+=cabinetReview();
- html+='<section><h3>同步试采口径</h3>30 Hz 动作前观测，224 × 224，主相机水平视场角 55°，腕相机约 78.44°。逐帧保留内外参，深度单位毫米。点云 2048 × 6。桌面高度只统计桌面范围内、距离零平面 2.5 毫米以内的点。不同渲染器的照明、阴影和物体外观仍有差异。<p>触觉由法向接触力驱动，未标定硬件。A03、A04 和 A05 使用各自原声，O05 用原生力信号驱动的模态声。其余同步归档使用 WorldSonus 对接触能量变化建模，不覆盖全部环境声。音频特征只使用决策前的采样。</p><a href="summary.json">汇总记录</a>　<code>'+esc(s.source)+'</code></section>';
+ html+='<section><h3>同步试采口径</h3>30 Hz 动作前观测，224 × 224，主相机水平视场角 55°，腕相机约 78.44°。逐帧保留内外参，深度单位毫米。点云 2048 × 6。桌面高度只统计桌面范围内、距离零平面 2.5 毫米以内的点。不同渲染器的照明、阴影和物体外观仍有差异。<p>触觉由法向接触力驱动，未标定硬件。A03、A04、A05 和 O01 使用各自原声，O05 用原生力信号驱动的模态声。其余同步归档使用 WorldSonus 对接触能量变化建模，不覆盖全部环境声。音频特征只使用决策前的采样。</p><a href="summary.json">汇总记录</a>　<code>'+esc(s.source)+'</code></section>';
  $('#content').innerHTML=html;document.querySelectorAll('canvas').forEach(c=>viewer(c,clouds[c.dataset.sha]))
 }
 $('#filter').onchange=()=>{list();show()};list();show();

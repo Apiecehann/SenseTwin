@@ -33,12 +33,11 @@ FIXTURE_SCRIPTS = {
     "T03": "fixture_replay.py",
 }
 KINEMATIC = {"A04": "grinder", "A05": "ukulele"}
-REPLAY_TRACES = set(FIXTURE_SCRIPTS) | set(KINEMATIC) | {"T01", "T04", "T05", "T06", "T07", "T08"}
+REPLAY_TRACES = set(FIXTURE_SCRIPTS) | set(KINEMATIC) | {"O01", "T01", "T04", "T05", "T06", "T07", "T08"}
 # Describe limitations of each current expert, independently of its task score.
 GAPS = {
     "A01": "Fluid trace and sound. No synchronized full robot and contact stream.",
     "A02": "Dosing frames and audio. Missing calibrated rig and optical contacts.",
-    "O01": "64 px crops and 100 Hz signals. Relative depth is unsuitable for metric fusion.",
     "O03": "Calibration only. Branch scores cannot qualify an episode.",
     "O04": "Approved playback only. No collection or training.",
 }
@@ -115,6 +114,7 @@ def instructions(code, folder):
     if code == "D01":
         return "Stack blocks bottom to top: " + read(folder / "result.json")["row"]["target"]
     return {
+        "O01": "Seat the screw and withdraw the tool after the clutch signal",
         "A03": "Shake the three tins and sort each one into the corresponding dock",
         "A04": "Release the coffee grinder button at the target grind",
         "A05": "Tune the ukulele to 440 Hz and verify the pitch after release",
@@ -154,6 +154,7 @@ def episodes(raw, code, case):
                         "A03": "trial.npz",
                         "A05": "trial.npz",
                         "A04": "current.npz",
+                        "O01": "demos/*.npz",
                         "O02": "demos/*.npz",
                         "T02": "trajectory.npz",
                         "T03": "trajectory.npz",
@@ -241,6 +242,10 @@ def replay(root, raw, task, case, source):
         if code in ("T04", "T05")
         else "tactile_replay.py" if tactile else "rose.py" if rose else "piper.py"
     )
+    if code == "O01":
+        script = HERE / "tool_replay.py"
+        out = raw / "tool.npz"
+        marker = out.with_suffix(".source.json")
     if code in KINEMATIC:
         script = HERE / (KINEMATIC[code] + ".py")
         out = raw / (KINEMATIC[code] + ".npz")
@@ -258,7 +263,9 @@ def replay(root, raw, task, case, source):
     if digest(MESH) != FELT_SHA:
         raise ValueError("Unexpected studio mesh")
     deps = [source, script, HERE / "rose.py", HERE / "lab.py", HERE / "rig.py", HERE / "studio.py", MESH]
-    if code == "A03":
+    if code == "O01":
+        deps.extend([raw / "metrics.json", root / "team/tasks/O01/fm/fixture.npz"])
+    elif code == "A03":
         deps.extend(tin_inputs(source))
     elif code == "A04":
         deps.extend(mill_inputs(source))
@@ -282,6 +289,8 @@ def replay(root, raw, task, case, source):
     if not tactile:
         deps.append(source.with_suffix(".json"))
     provenance = {p.name: digest(p) for p in deps}
+    if code == "O01":
+        provenance["inputs/" + source.name] = digest(raw / "inputs" / source.name)
     if code == "D08":
         aux = source.with_name(source.stem + "-contacts.npz")
         provenance[aux.name] = digest(aux)
@@ -314,7 +323,7 @@ def replay(root, raw, task, case, source):
                 paths.append(root / "mj340")
             env = environment(root, paths)
             env["MUJOCO_GL"] = "egl"
-            inputs = [case] if code in ("T01", "O05", "O02") else [code, case]
+            inputs = [case] if code in ("T01", "O05", "O02", "O01") else [code, case]
         elif rose:
             inputs = [root / "geometry/kit/review3d/D05/rose355/fullarm/A.xml"]
         else:
@@ -342,6 +351,10 @@ def pack(task, record, root, base, raw, key, folder, source):
     else:
         extra = replay(root, raw, task, record["case"], source)
         inputs = [source, extra] if code in REPLAY_TRACES else [source, source.with_suffix(".json"), extra]
+        if code == "O01":
+            inputs.extend(
+                [raw / "inputs" / source.name, raw / "metrics.json", extra.with_suffix(".source.json")]
+            )
         if code == "A03":
             inputs.extend([*tin_inputs(source), extra.with_suffix(".source.json")])
         if code == "A04":
@@ -363,7 +376,7 @@ def pack(task, record, root, base, raw, key, folder, source):
             inputs.extend(bottle_aux(source))
         if code == "O05":
             inputs.extend(raw.glob("data/*-extra.npz"))
-    evidence = {p.name: digest(p) for p in inputs}
+    evidence = {(p.relative_to(raw).as_posix() if code == "O01" else p.name): digest(p) for p in inputs}
     expected = dict(code=code, episode=key, evidence=evidence, case=record["case"])
     if h5.exists():
         if not receipt.exists() or read(receipt)["sha256"] != digest(h5):
@@ -372,7 +385,11 @@ def pack(task, record, root, base, raw, key, folder, source):
     else:
         with tempfile.TemporaryDirectory(dir=h5.parent) as tmp:
             path = Path(tmp) / h5.name
-            if code == "A04":
+            if code == "O01":
+                from .tool_data import read_tool
+
+                data = read_tool(source, extra, evidence)
+            elif code == "A04":
                 from .mill_data import read_mill
 
                 data = read_mill(source, extra, evidence)
@@ -492,6 +509,11 @@ def _attempt(task, base, key, case, root, resume, inspect_only):
             save("checked_episode")
         ok = all(e["loadable"] for e in state["episodes"].values()) and bool(state["episodes"])
         stage = "fixture_readback" if code in FIXTURE_SCRIPTS else "pilot_readback"
+        if code == "O01":
+            stage = "tool_readback"
+            state["gap"] = (
+                "Local tool mechanics and axial force. No full arm, optical pads or physical wrist mount."
+            )
         if code == "A03":
             state["gap"] = (
                 "Local jaw proxy dynamics, offline arm trajectory used for camera pose. No full-arm actuation."

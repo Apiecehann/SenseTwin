@@ -69,7 +69,8 @@ def verify_episode(base, record, name, report, output, deep):
         raise ValueError("Incorrect task, case or episode")
     for filename, sha in source["evidence"].items():
         if not any(
-            Path(rel).name == filename and row["sha256"] == sha for rel, row in record["inventory"].items()
+            (rel == filename or Path(rel).name == filename) and row["sha256"] == sha
+            for rel, row in record["inventory"].items()
         ):
             raise ValueError(f"Missing source input {filename}")
     if deep:
@@ -166,12 +167,14 @@ def inspect_case(base, progress, output, deep, *, label=None):
             if record["expert"]["passed"] is not True or code in ("O03", "O04"):
                 raise ValueError("Restricted episode")
             clouds[report["sha256"]] = verify_episode(base, record, name, report, output, deep)
-    if record["stage"] in ("pilot_readback", "fixture_readback", "kinematic_readback"):
+    if record["stage"] in ("pilot_readback", "fixture_readback", "kinematic_readback", "tool_readback"):
         expected_space = (
             "kinematic_readback"
             if code in ("A04", "A05")
             else "fixture_readback" if code in FIXTURE_SCRIPTS else "pilot_readback"
         )
+        if code == "O01":
+            expected_space = "tool_readback"
         names = {name for name, _, _ in episodes(raw, code, record["case"])}
         if (
             not clouds
@@ -185,6 +188,7 @@ def inspect_case(base, progress, output, deep, *, label=None):
         "raw_only",
         "kinematic_readback",
         "fixture_readback",
+        "tool_readback",
     ):
         record["native"] = export_native(raw, record, output)
     publish(output / "progress" / (label or progress.name), record)
@@ -250,6 +254,7 @@ def export(base, output, deep=False, attempts=(), chip_origin=None, cabinet_dir=
     ok = [v for v in records.values() if v["stage"] == "pilot_readback"]
     fixture = [v for v in records.values() if v["stage"] == "fixture_readback"]
     kinematic = [v for v in records.values() if v["stage"] == "kinematic_readback"]
+    tool = [v for v in records.values() if v["stage"] == "tool_readback"]
     diagnostic = {}
     if records["D04"]["stage"] == "incomplete" and records["D04"].get("expert", {}).get("passed"):
         diagnostic["original"] = diagnose(base, records["D04"], output, video=True)
@@ -273,6 +278,8 @@ def export(base, output, deep=False, attempts=(), chip_origin=None, cabinet_dir=
         fixture_frames=sum(e["frames"] for v in fixture for e in v["episodes"].values()),
         kinematic_tasks=len(set(v["code"] for v in kinematic)),
         kinematic_frames=sum(e["frames"] for v in kinematic for e in v["episodes"].values()),
+        tool_tasks=len(set(v["code"] for v in tool)),
+        tool_frames=sum(e["frames"] for v in tool for e in v["episodes"].values()),
         native_records=sum("native" in v for v in records.values()),
         native_tasks=len(set(v["code"] for v in records.values() if "native" in v)),
         tasks=len(all_tasks()),

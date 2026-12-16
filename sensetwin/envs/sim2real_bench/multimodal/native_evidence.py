@@ -54,6 +54,7 @@ def native_tracks(raw, record):
     arrays = {}
     for name in record["inventory"]:
         if not name.endswith(".npz") or name == {
+            "O01": "tool.npz",
             "A03": "fixture.npz",
             "A04": "grinder.npz",
             "A05": "ukulele.npz",

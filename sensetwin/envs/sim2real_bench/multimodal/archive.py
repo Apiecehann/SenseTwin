@@ -30,13 +30,16 @@ from .geometry import newton_rig
 from .fixture_data import FIXTURES, FixtureDataset
 from .kinematic import KinematicDataset, PAD_IDS, tuning_mel
 from .mill_data import MillDataset
+from .tool_data import ToolDataset
 
 CABINET_SCHEMA = "twin26.multimodal.cabinet_diagnostic.v1"
-RAW_AUDIO_GROUPS = {"A03": "tins", "A04": "mill", "A05": "tuning"}
+RAW_AUDIO_GROUPS = {"O01": "tool", "A03": "tins", "A04": "mill", "A05": "tuning"}
 
 
 def pilot_layout(task):
     dual = task.embodiment == "piper_neote"
+    if task.code == "O01":
+        return "tool_velocity", 2, 2, ()
     if task.code == "A04":
         return "button_displacement", 8, 1, ()
     if task.code == "A05":
@@ -97,7 +100,11 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
     for k in range(n):
         xyz[k], pix[k] = fuse(data["rgb"][k], data["depth_mm"][k], data["T"][k], directions, k)
     pad_ids = pilot_layout(task)[3]
-    if task.code == "A04":
+    if task.code == "O01":
+        tool = sensors.create_group("force:tool")
+        tool.attrs.update(units="N", source="O01_observed_axial_force")
+        tool["values"] = data["tool_force"]
+    elif task.code == "A04":
         button = sensors.create_group("force:button")
         button.attrs.update(units="N", source="mill_v2_total_button_force")
         button["values"] = data["button_force"]
@@ -144,7 +151,9 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
     mic = sensors.create_group("audio:mic")
     if "pcm" in data:
         pcm = data["pcm"]
-        if task.code == "A03":
+        if task.code == "O01":
+            mel = data["mel"]
+        elif task.code == "A03":
             mel = pre_action_mel(data["tins"]["pcm"].astype("f") / 32768.0)[1:]
         elif task.code in RAW_AUDIO_GROUPS:
             mel = tuning_mel(data[RAW_AUDIO_GROUPS[task.code]]["pcm"])
@@ -210,9 +219,11 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
         sim2real_contract=dict(
             collection_split="pilot",
             observation_phase="pre_action",
-            modality_requirement={"A04": "no_optical_contact", "A05": "right_tactile_only"}.get(
-                task.code, "all"
-            ),
+            modality_requirement={
+                "O01": "no_optical_pads",
+                "A04": "no_optical_contact",
+                "A05": "right_tactile_only",
+            }.get(task.code, "all"),
             hardware_calibrated=False,
         ),
     )
@@ -353,10 +364,10 @@ def readback(path, *, expected=None, cabinet_failure=None):
         ):
             raise ValueError("Missing or misaligned audio")
         counts = {}
-        if task.code == "A04":
-            loads = s["force:button/values"][:]
+        if task.code in ("A04", "O01"):
+            loads = s["force:tool/values" if task.code == "O01" else "force:button/values"][:]
             if "contact_rows" in ep["native"] or "normal_load_N" in ep["native"]:
-                raise ValueError("No solved pad loads in A04")
+                raise ValueError("Expected force signal without pad loads")
         else:
             loads = ep["native/normal_load_N"][:]
             if not np.allclose(organize(ep["native/contact_rows"][:], n, dual)[1][:, pad_ids], loads):
@@ -392,7 +403,9 @@ def readback(path, *, expected=None, cabinet_failure=None):
         ds = (
             CabinetDataset(path)
             if diagnostic
-            else {"A04": MillDataset, "A05": KinematicDataset}.get(task.code, FixtureDataset)(path)
+            else {"O01": ToolDataset, "A04": MillDataset, "A05": KinematicDataset}.get(
+                task.code, FixtureDataset
+            )(path)
         )
         item = ds[active]
         if len(ds) != n or not np.array_equal(item["actions"][0], target):
@@ -421,7 +434,11 @@ def readback(path, *, expected=None, cabinet_failure=None):
                 "state",
                 "actions",
                 "pointcloud",
-                "normal_load_N" if diagnostic else "tactile" if pad_ids else "button_force_N",
+                (
+                    "normal_load_N"
+                    if diagnostic
+                    else "tactile" if pad_ids else "tool_force_N" if task.code == "O01" else "button_force_N"
+                ),
                 "audio_mel",
             ]
         },
