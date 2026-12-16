@@ -85,7 +85,30 @@ def read_fixture(source, path, code):
     return data
 
 
-class FixtureDataset:
+class InspectionDataset:
+    """Lazy, single-decision inspection without the joint training codec."""
+
+    def __len__(self):
+        return self.n
+
+    def __getitem__(self, index):
+        if not 0 <= index < self.n:
+            raise IndexError(index)
+        with h5py.File(self.path, "r") as h:
+            e = h["episode_0000"]
+            s = e["observation.sensors"]
+            return dict(
+                state=e["observation.state"][index],
+                actions=e["action"][index : index + 1],
+                rgb=np.stack([e["observation.images." + k][index] for k in self.cameras]),
+                depth_mm=np.stack([s["depth:" + k + "/values"][index] for k in self.cameras]),
+                tactile=np.stack([s["tactile_raw:" + k + "/values"][index] for k in self.pads]),
+                pointcloud=s["pointcloud_fused:workspace/values"][index],
+                audio_mel=s["audio:mic/values"][index],
+            )
+
+
+class FixtureDataset(InspectionDataset):
     """A lazy inspection reader. Actions are native jaw commands, never arm angles."""
 
     def __init__(self, path):
@@ -112,24 +135,5 @@ class FixtureDataset:
             if self.code == "T02" and "rotation_controls" not in e["native"]:
                 raise ValueError("T02 rotation controls are absent")
 
-    def __len__(self):
-        return self.n
-
-    def __getitem__(self, index):
-        if not 0 <= index < self.n:
-            raise IndexError(index)
-        with h5py.File(self.path, "r") as h:
-            e = h["episode_0000"]
-            s = e["observation.sensors"]
-            dual = self.code == "O05"
-            return dict(
-                state=e["observation.state"][index],
-                actions=e["action"][index : index + 1],
-                rgb=np.stack([e["observation.images." + k][index] for k in CAMS[int(dual)]]),
-                depth_mm=np.stack([s["depth:" + k + "/values"][index] for k in CAMS[int(dual)]]),
-                tactile=np.stack(
-                    [s["tactile_raw:" + k + "/values"][index] for k in (DUAL if dual else SINGLE)]
-                ),
-                pointcloud=s["pointcloud_fused:workspace/values"][index],
-                audio_mel=s["audio:mic/values"][index],
-            )
+        self.cameras = CAMS[int(self.code == "O05")]
+        self.pads = DUAL if self.code == "O05" else SINGLE

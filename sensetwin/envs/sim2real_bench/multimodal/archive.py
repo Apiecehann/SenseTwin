@@ -28,6 +28,15 @@ from .signals import (
 )
 from .geometry import newton_rig
 from .fixture_data import FIXTURES, FixtureDataset
+from .kinematic import KinematicDataset, PAD_IDS, tuning_mel
+
+
+def pilot_layout(task):
+    dual = task.embodiment == "piper_neote"
+    if task.code == "A05":
+        return "prescribed_tool", 16, 13, PAD_IDS
+    dim = FIXTURES.get(task.code, 14 if dual else 8)
+    return ("jaw_fixture" if task.code in FIXTURES else "joint"), dim, dim, tuple(range(4 if dual else 2))
 
 
 def read_native(path, dual):
@@ -84,12 +93,14 @@ def write_sensors(group, data, task, directions, device):
     rows, loads, rejected = organize(data["contacts"], n, dual)
     save(group, "native/contact_rows", data["contacts"]).attrs["columns"] = "step pad x_mm y_mm normal_N"
     group["native/contact_rows"].attrs["excluded_from_face"] = rejected
-    group["native/normal_load_N"] = loads
+    pad_ids = pilot_layout(task)[3]
+    group["native/normal_load_N"] = loads[:, pad_ids]
     if "jaw" in data:
         save(sensors, "force:jaw_6d/values", data["jaw"])
     if "phase" in data:
         group["native/phase"] = np.asarray(data["phase"], dtype=h5py.string_dtype())
-    for j, name in enumerate(DUAL if dual else SINGLE):
+    for j in pad_ids:
+        name = (DUAL if dual else SINGLE)[j]
         points = rows[rows[:, 1] == j]
         if dual:
             images, ref, peaks = neote_frames(points, n, j)
@@ -118,7 +129,7 @@ def write_sensors(group, data, task, directions, device):
     mic = sensors.create_group("audio:mic")
     if "pcm" in data:
         pcm = data["pcm"]
-        mel = pre_action_mel(pcm)
+        mel = tuning_mel(data["tuning"]["pcm"]) if task.code == "A05" else pre_action_mel(pcm)
         mic.attrs.update(source=data["audio_source"])
     else:
         material = MATERIALS[task.code]
@@ -143,11 +154,15 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
     ):
         raise ValueError("Expected successful current-version expert and matching lock")
     dual = task.embodiment == "piper_neote"
-    n, dim = len(data["state"]), FIXTURES.get(task.code, 14 if dual else 8)
+    n = len(data["state"])
+    space, state_dim, action_dim, _ = pilot_layout(task)
     if (
         n < 8
         or not instruction
-        or any(a.shape != (n, dim) or not np.isfinite(a).all() for a in (data["state"], data["target"]))
+        or any(
+            a.shape != (n, dim) or not np.isfinite(a).all()
+            for a, dim in ((data["state"], state_dim), (data["target"], action_dim))
+        )
     ):
         raise ValueError("Invalid control stream or missing instruction")
     if record.get("controller_pilot") != data["render"].get("controller_pilot"):
@@ -156,7 +171,7 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
     meta = dict(
         schema="twin26.multimodal.pilot.v1",
         observation_phase="pre_action",
-        space="jaw_fixture" if task.code in FIXTURES else "joint",
+        space=space,
         representation="absolute",
         control_hz=30,
         source=dict(
@@ -175,7 +190,7 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
         sim2real_contract=dict(
             collection_split="pilot",
             observation_phase="pre_action",
-            modality_requirement="all",
+            modality_requirement="right_tactile_only" if task.code == "A05" else "all",
             hardware_calibrated=False,
         ),
     )
@@ -189,6 +204,10 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
         ep.create_group("native")
         ep["native/state"] = data["x"]
         ep["native/command"] = data["action"]
+        if task.code == "A05":
+            for key, values in data["tuning"].items():
+                ep["native/tuning/" + key] = values
+            ep["native/tuning/substeps"].attrs["columns"] = "zero_based_tick pad_id x_mm y_mm normal_N"
         if task.code in FIXTURES:
             for key in (
                 "motor_controls",
@@ -226,11 +245,11 @@ def readback(path, *, expected=None):
         ts = ep["timestamp"][:]
         if n < 8 or ts.shape != (n,) or not np.isfinite(ts).all():
             raise ValueError("Invalid clock or truncated episode")
-        for key in ("observation.state", "action"):
-            if (
-                ep[key].shape != (n, FIXTURES.get(task.code, 14 if dual else 8))
-                or not np.isfinite(ep[key][:]).all()
-            ):
+        space, state_dim, action_dim, pad_ids = pilot_layout(task)
+        if meta["space"] != space:
+            raise ValueError("Pilot control space mismatch")
+        for key, dim in (("observation.state", state_dim), ("action", action_dim)):
+            if ep[key].shape != (n, dim) or not np.isfinite(ep[key][:]).all():
                 raise ValueError("Invalid robot signal")
         if not np.allclose(np.diff(ts), 1 / 30, rtol=0, atol=1e-6):
             raise ValueError("Uneven clock")
@@ -255,6 +274,7 @@ def readback(path, *, expected=None):
                 or not np.isfinite(times).all()
                 or not (times[:, 3] == 1).all()
                 or (np.diff(times[:, :3], axis=-1) < -1.0e-7).any()
+                or not np.allclose(times[:, 2], ts, rtol=0, atol=1e-6)
                 or (clock is not None and not np.allclose(times, clock, rtol=0, atol=1.0e-6))
             ):
                 raise ValueError("Different camera exposure clock")
@@ -286,14 +306,18 @@ def readback(path, *, expected=None):
             s["audio:mic"].attrs["sample_rate"] != 48000
             or len(pcm) != n * 1600
             or not np.any(pcm)
-            or not np.allclose(s["audio:mic/values"][:], pre_action_mel(pcm), atol=1e-6)
+            or (
+                task.code != "A05"
+                and not np.allclose(s["audio:mic/values"][:], pre_action_mel(pcm), atol=1e-6)
+            )
         ):
             raise ValueError("Missing or misaligned audio")
         counts = {}
         loads = ep["native/normal_load_N"][:]
-        if not np.allclose(organize(ep["native/contact_rows"][:], n, dual)[1], loads):
+        if not np.allclose(organize(ep["native/contact_rows"][:], n, dual)[1][:, pad_ids], loads):
             raise ValueError("Inconsistent contact measurements")
-        for j, name in enumerate(DUAL if dual else SINGLE):
+        for j, pad_id in enumerate(pad_ids):
+            name = (DUAL if dual else SINGLE)[pad_id]
             pad = s["tactile_raw:" + name]
             base = pad["reference"][:]
             if pad["values"].shape != (n, 224, 224, 3) or base.shape != (224, 224, 3):
@@ -317,11 +341,11 @@ def readback(path, *, expected=None):
         target = ep["action"][active]
         audio = str(s["audio:mic"].attrs["source"])
         dropped = int(ep["native/contact_rows"].attrs["excluded_from_face"])
-    if task.code in FIXTURES:
-        ds = FixtureDataset(path)
+    if space != "joint":
+        ds = KinematicDataset(path) if task.code == "A05" else FixtureDataset(path)
         item = ds[active]
         if len(ds) != n or not np.array_equal(item["actions"][0], target):
-            raise ValueError("Fixture loader lost decision alignment")
+            raise ValueError("Inspection loader lost decision alignment")
     else:
         ds = Twin26WindowDataset(path, require_track_modalities=True, inspect_pilot=True)
         item = ds[active]

@@ -13,7 +13,6 @@ import imageio_ffmpeg
 import numpy as np
 from PIL import Image, ImageDraw
 
-from .signals import SINGLE, DUAL
 from .geometry import CAMS
 from ..current import digest
 
@@ -145,8 +144,8 @@ def render_preview(path, report, dest):
                     frames(
                         ep,
                         path.stem,
-                        CAMS[int(len(report["contacts"]) == 4)],
-                        DUAL if len(report["contacts"]) == 4 else SINGLE,
+                        CAMS[int(len(report["cameras"]) == 3)],
+                        tuple(report["contacts"]),
                     )
                 ):
                     if i == peak:

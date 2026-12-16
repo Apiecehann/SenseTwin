@@ -53,7 +53,7 @@ def native_tracks(raw, record):
         raise ValueError("Expected native sensor evidence")
     arrays = {}
     for name in record["inventory"]:
-        if not name.endswith(".npz"):
+        if not name.endswith(".npz") or (code == "A05" and name == "ukulele.npz"):
             continue
         with np.load(raw / name, allow_pickle=False) as z:
             for key in z.files:

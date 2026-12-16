@@ -17,6 +17,12 @@ LOCK = ROOT / "configs/twin26/task_files.lock.json"
 
 def materialize(report, target, groups):
     files = json.loads(LOCK.read_text(encoding="utf-8"))
+    # Visual-only inputs have their own lock. Updating a mesh does not invalidate
+    # the historical expert receipts or the underlying physics source lock.
+    visuals = json.loads(LOCK.with_name("visuals.lock.json").read_text(encoding="utf8"))
+    if files.keys() & visuals.keys():
+        raise ValueError("A studio asset cannot replace expert inputs")
+    files.update(visuals)
     wheel = next(v[0] for k, v in files.items() if "A01-Continuous/dist/" in k)
     archives = {"@wheel": wheel, "@stream": files["audio/stream.whl"][0]}
     for name, (source, *hashes) in files.items():
