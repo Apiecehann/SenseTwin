@@ -5,7 +5,8 @@ import math
 import sys
 import mujoco as mj
 import numpy as np
-from fixture_replay import SocketView, contacts
+from fixture_replay import contacts
+from aligned import LabView
 from rig import FOV, WRIST_FOV, lab_pose, look_at
 from rose import prepare_lab, render
 
@@ -68,7 +69,7 @@ def capture(case, source, dest):
     fov = [FOV, WRIST_FOV]
     images, depths, poses = [], [], []
     with mj.Renderer(m, height=224, width=224, max_geom=2000) as renderer:
-        view = SocketView(renderer, fixed)
+        view = LabView(renderer, fixed)
         for q in rows:
             d.qpos[:] = q
             mj.mj_forward(m, d)

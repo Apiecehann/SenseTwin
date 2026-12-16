@@ -877,7 +877,10 @@ def _install_felt_top_surface(stage: Usd.Stage, root: str) -> None:
     UsdShade.MaterialBindingAPI.Apply(fmesh.GetPrim()).Bind(vmat)
 
 
-def install_lab_studio(stage: Usd.Stage, env_origin: Sequence[float] = (0.0, 0.0, 0.0), *, robot_mode: str = "franka_robotiq"):
+def install_lab_studio(
+    stage: Usd.Stage, env_origin: Sequence[float] = (0.0, 0.0, 0.0), *,
+    robot_mode: str = "franka_robotiq", dual_mounts: Sequence[Sequence[float]] | None = None,
+):
     """Install matte-grey felt lab bench, aluminum extrusion rails, matte black curtains & studio lights."""
     tex = ensure_studio_textures()
     root = "/World/envs/env_0/LabStudio"
@@ -970,6 +973,9 @@ def install_lab_studio(stage: Usd.Stage, env_origin: Sequence[float] = (0.0, 0.0
             cyl.CreateAxisAttr("Z")
             cyl.AddTranslateOp().Set(Gf.Vec3d(bx, by, 0.0041))
             UsdShade.MaterialBindingAPI.Apply(cyl.GetPrim()).Bind(mat_bolt)
+    elif dual_mounts is not None:
+        for side, (x, y, height) in zip(("Left", "Right"), dual_mounts, strict=True):
+            _studio_box(f"AlohaPlate{side}", (x, y, height / 2), (0.18, 0.18, height), mat_plate)
     else:
         _studio_box("AlohaPlateLeft", (0.44, -0.38, 0.0015), (0.18, 0.18, 0.003), mat_plate)
         _studio_box("AlohaPlateRight", (0.44, 0.38, 0.0015), (0.18, 0.18, 0.003), mat_plate)

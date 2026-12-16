@@ -13,7 +13,7 @@
 |D03|v2 HD · row10|通过|整臂 620 + 700，保留垫面外接触|
 |D04|cabinet v2 · level|左右通过|两侧均在步 298 光学求解失败。仅提供 RGB 和垫面载荷诊断|
 |D05|arm v1 · single A|通过|整臂 555，单枝，复核 1,200 Hz 动力学|
-|D06|single v1 · 6817|通过|整臂 480，四块光学垫|
+|D06|single v1 · 6817|通过|整臂 480，四块光学垫，公共实验室复测通过|
 |D07|PiPER · wrist v5|通过|整臂 1,858，右侧外壳参与支撑，右垫无接触|
 |D08|PiPER · xy5 v1|通过|整臂 405，工位和腕相机绕桌面中心旋转 180°|
 |T01|slip|Linux 中断，Windows 通过|跨平台 569，Windows 仿真，tx8 按记录状态渲染及回读|
@@ -37,22 +37,30 @@
 
 ## 失败与来源
 
-D04 原版左右侧最早失败时的载荷分别为 102.054 N、102.101 N，最高达 131.27 N、131.26 N。保留有限元模型的变形范围检查。另存两次控制试验，均未替换原版。6 mm 夹距发生相机碰撞，左右各 23、19 步。姿态平滑后各 41、40 步，左侧另有 2 步走线碰撞。诊断视频只读取同次试采的双相机 RGB 和垫面载荷。
+D04 原版左右侧最早失败时的载荷分别为 102.054 N、102.101 N，最高达 131.27 N、131.26 N。保留有限元模型的变形范围检查。另存三次控制试验，均未替换原版。6 mm 夹距发生相机碰撞，左右各 23、19 步。姿态平滑后各 41、40 步，左侧另有 2 步走线碰撞。第三次仅在 73°、96° 切换处使用四步姿态过渡。任务判据左右均通过，单垫载荷峰值升至 177.05 N、176.04 N，光学求解仍在步 298 失败。诊断视频只读取同次试采的双相机 RGB 和垫面载荷。
 
 T01 使用原版冻结的光学抓取控制输入。Linux 抓取前缀的 36 个位置量逐元素不一致，最大绝对误差约 1.885 × 10⁻⁵。相同任务锁在 Windows 上通过原检查。独立运行的 2,279 步状态、指令和原始精度下的位姿与接入记录器后保持一致。传感器来自这次实际运行的接触与状态，视频中没有使用冻结的输入画面。tx8 再次核对抓取位置、命令、前缀哈希及版本，按记录状态做正运动学。未在 Linux 上重现整段相同的动力学。
 
 共同相机使用 224 × 224、30 Hz、主视角 55°、腕视角约 78.44°。按每帧内外参把轴向深度转换为米，融合 2,048 个带颜色的三维点并保留来源像素。虚拟腕相机和碰撞几何属于仿真近似。光学响应采用法向载荷，未做硬件标定。除 O05 外，同步仿真音频由 WorldSonus 根据接触能量增量生成，材料与刚度为假设。原生音轨单独归档，音频特征截止到对应决策之前。
 
+## 统一实验室的复核
+
+D06 原版双臂分支有独立的深色绒面、围挡和灯光。首次切换时原灯光回调访问已不存在的灯具，初始化失败。正式保留的试采样例重新运行了同一计划，使用公共实验室和原基座位置，物理桌面和碰撞检查不变。独立间隙检查检出 0 帧干涉，最终插入深度 25.968 mm。此前原工位样例为 25.936 mm。这两次是独立运行，均予保留。主相机首帧近桌面点平均 RGB 从约 78 / 80 / 84 变为 147 / 152 / 158。
+
+MuJoCo 和 Newton 共用 `lab_felt_v5_surface.npz` 的表面高度、颜色和法线。MuJoCo 在量化深度前沿像素中心射线做高度场求交和遮挡测试。Newton 使用 USD 网格。阴影、反射与物体材质仍有差异。MuJoCo 原四重采样在 D05 平面上产生约 1.29 mm 的中位高度偏差，单采样平面测试约为 0.03 mm。加入真实仿真桌面起伏后，D05 首帧近桌面点中位高度为 −0.13 mm。统计仅选取桌面边界内、距离零平面不超过 2.5 mm 的点，不能代替硬件标定。
+
+13 份 MuJoCo 轨迹按已记录的样例重新渲染，包括 Windows 来源的 T01。388 个与本次渲染无关的数组逐元素一致。原始证据、渲染输入指纹和复查记录分别保留。A03 两例和 A05 共八段输入另按原决策点逐样本核对。原生 HDF5 中 `trial/listening_samples` 三列为开始、结束（不含）和决策采样点。
+
 ## 复核与续跑
 
-`$S/twin26-sensors/lab` 保存 tx8 主记录。`winchip` 保存 T01 跨平台来源，`gap6` 和 `blend` 保存 D04 两次控制试验。使用相同的原始输出目录和 `--resume` 只续做缺失的归档步骤。输入指纹变化时保留旧目录并另建输出。原始专家失败会保留，续跑不会自动重采。
+`$S/twin26-sensors/unified` 保存 tx8 当前主记录。`winchip-studio` 保存 T01 跨平台归档，`gap6`、`blend` 和 `ramp4` 保存 D04 三次控制试验。`lab`、`winchip` 保存重新渲染前的原始样例，`d06-felt` 保留灯具初始化失败，`d06-studio` 保存新工位复测。使用相同的原始输出目录和 `--resume` 只续做缺失的归档步骤。输入指纹变化时保留旧目录并另建输出。原始专家失败会保留，续跑不会自动重采。
 
 ```bash
 source /home/tione/notebook/tx8/sim/activate.sh
 p="$S/twin26-sensors"
-python -B scripts/bench.py collect D01 --case 0 --out-dir "$p/lab" --resume
-python -B scripts/inspect_twin26.py "$p/lab" --output "$p/review" --deep \
-    --attempt "$p/gap6" --attempt "$p/blend" --chip-origin "$p/winchip"
+python -B scripts/bench.py collect D01 --case 0 --out-dir "$p/unified" --resume
+python -B scripts/inspect_twin26.py "$p/unified" --output "$p/unified-review" --deep \
+    --attempt "$p/gap6" --attempt "$p/blend" --attempt "$p/ramp4" --chip-origin "$p/winchip-studio"
 ```
 
-打开导出的 `index.html`。逐项结果见 `progress/` 和 `summary.json`，同步数据在采集目录的 `shards/`，不完整的原生信号位于复查目录的 `native/`。用于检查整臂的 `Twin26WindowDataset(..., inspect_pilot=True)` 与夹具专用的 `FixtureDataset` 分开。保留独立测试集，训练示范不拆分验证集。正式实验仅限获准的官方实现与权重。
+打开导出的 `index.html`。逐项结果见 `progress/` 和 `summary.json`，同步数据在采集目录的 `shards/`，不完整的原生信号位于复查目录的 `native/`。用于检查整臂的 `Twin26WindowDataset(..., inspect_pilot=True)` 与夹具专用的 `FixtureDataset` 分开。原生音轨由 `NativeAudioDataset` 按各自的时间原点读取，A04 需显式选择 `previous-full` 或 `current-full`。保留独立测试集，训练示范不拆分验证集。正式实验仅限获准的官方实现与权重。

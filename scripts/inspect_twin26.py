@@ -25,6 +25,32 @@ from sensetwin.envs.sim2real_bench.multimodal.pipeline import (
 )
 from sensetwin.envs.sim2real_bench.multimodal.native_evidence import NATIVE_ONLY, export_native
 from sensetwin.envs.sim2real_bench.multimodal.cabinet_review import diagnose
+from sensetwin.envs.sim2real_bench.multimodal.cabinet import GRIP_VARIANTS
+
+
+def scene_sample(ep):
+    """Measure the top plane only inside the physical workbench at the initial observation."""
+    from sensetwin.envs.sim2real_bench.multimodal.geometry import rays, unproject_z_mm
+
+    s = ep["observation.sensors/depth:scene"]
+    z = s["values"][0]
+    xyz = unproject_z_mm(z[None], rays(s["K"][:][None]), s["camera_to_world_m"][0:1])[0]
+    mask = (
+        (z > 0)
+        & (abs(xyz[:, :, 0] - 0.335) < 0.48)
+        & (abs(xyz[:, :, 1]) < 0.675)
+        & (abs(xyz[:, :, 2]) < 0.0025)
+    )
+    if not mask.any():
+        raise ValueError("No table plane sample")
+    height = xyz[:, :, 2][mask] * 1000
+    return dict(
+        frame=0,
+        table_pixels=int(mask.sum()),
+        selection_mm=2.5,
+        height_p05_p50_p95_mm=np.percentile(height, [5, 50, 95]).round(4).tolist(),
+        mean_rgb=np.mean(ep["observation.images.scene"][0][mask], axis=0).round(2).tolist(),
+    )
 
 
 def verify_episode(base, record, name, report, output, deep):
@@ -66,6 +92,28 @@ def verify_episode(base, record, name, report, output, deep):
         if meta.get("space") != ("jaw_fixture" if code in FIXTURE_SCRIPTS else "joint"):
             raise ValueError("Incorrect state or command space")
         ep = hf["episode_0000"]
+        sample = scene_sample(ep)
+        if meta["render"].get("studio") == "lab_felt_v5_heightfield":
+            from sensetwin.envs.sim2real_bench.multimodal.studio import FELT_SHA
+
+            if (
+                meta["render"].get("lab_surface_sha256") != FELT_SHA
+                or meta["render"].get("depth_samples") != 1
+            ):
+                raise ValueError("Unexpected lab profile")
+            if abs(sample["height_p05_p50_p95_mm"][1]) > 0.5:
+                raise ValueError("Unexpected workbench depth offset")
+        record.setdefault("lab_audit", {})[name] = sample
+        comparison = base / "reprojection" / (Path(record["raw"]).name + ".json")
+        if comparison.exists():
+            check = read(comparison)
+            if (
+                check["sha256"] != report["sha256"]
+                or check["code"] != code
+                or check["case"] != record["case"]
+            ):
+                raise ValueError("Mismatched visual replay audit")
+            record["reprojection"] = check
         sensors = ep["observation.sensors"]
         names = CAMS[int(resolve_task(code).embodiment == "piper_neote")]
         require_lab(
@@ -162,12 +210,16 @@ def export(base, output, deep=False, attempts=(), chip_origin=None):
     for folder in attempts:
         folder = folder.resolve(strict=True)
         key = folder.name
-        if key not in ("blend", "gap6") or key in diagnostic:
+        if key not in GRIP_VARIANTS or key in diagnostic:
             raise ValueError("Unexpected grip attempt")
         trial, _ = inspect_case(folder, folder / "progress/D04.json", output / "attempts" / key, deep)
         if trial["expert"].get("controller_pilot") != key:
             raise ValueError("Mislabeled grip attempt")
         diagnostic[key] = diagnose(folder, trial, output)
+        for row in diagnostic[key]:
+            row["stage"] = trial["stage"]
+            row["error"] = trial["episodes"].get(row["name"], {}).get("error")
+            row["record"] = f"attempts/{key}/progress/D04.json"
     stats = dict(
         whole_arm_shards=sum(len(v["episodes"]) for v in ok),
         fixture_tasks=len(set(v["code"] for v in fixture)),
@@ -227,7 +279,7 @@ if __name__ == "__main__":
         type=Path,
         action="append",
         default=[],
-        help="D04 grip experiment directory (gap6 or blend)",
+        help="D04 grip experiment directory (gap6, blend or ramp4)",
     )
     parser.add_argument("--chip-origin", type=Path, help="Separate pilot from an exact T01 Windows pickup")
     args = parser.parse_args()

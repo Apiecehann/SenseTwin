@@ -2,6 +2,8 @@
 
 from dataclasses import replace
 
+GRIP_VARIANTS = ("gap6", "blend", "ramp4")
+
 
 def apply_grip_pilot(task, variant):
     if task.task_id != "3d_04_cabinet_door_place":
@@ -18,19 +20,26 @@ def apply_grip_pilot(task, variant):
         # Keep the arm path, original dwell, release and block commands.
         if variant == "gap6":
             ctrl.wps[:] = [replace(w, width=0.003) if w.name in phases else w for w in ctrl.wps]
-        elif variant == "blend":
+        elif variant in ("blend", "ramp4"):
             # Smooth the orientation step at the start of each late pull.
             # Cartesian targets, original jaw settings, dwell and deadlines stay fixed.
             from scipy.spatial.transform import Rotation, Slerp
             import numpy as np
 
             original = tuple(ctrl.wps)
+            # The original maximal load spikes coincide with entry into the
+            # 73 and 96 degree phases. Limit only those discontinuities in ramp4.
+            targets = {"pull_48", "pull_60", "pull_73", "pull_86", "pull_96", "pull_102"}
+            alpha = np.linspace(0.0, 1.0, 18)
+            if variant == "ramp4":
+                targets = {"pull_73", "pull_96"}
+                alpha = np.arange(1, 5) / 4
             for i, w in enumerate(original):
-                if w.name not in {"pull_48", "pull_60", "pull_73", "pull_86", "pull_96", "pull_102"}:
+                if w.name not in targets:
                     continue
                 matrices = np.stack([v.rot.detach().cpu().numpy() for v in original[i - 1 : i + 1]])
                 interp = Slerp([0.0, 1.0], Rotation.from_matrix(matrices))
-                rotations = w.rot.new_tensor(interp(np.linspace(0.0, 1.0, 18)).as_matrix())
+                rotations = w.rot.new_tensor(interp(alpha).as_matrix())
 
                 def target(ctx, values=rotations):
                     return values[min(ctrl.phase_steps, len(values) - 1)]

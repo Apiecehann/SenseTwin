@@ -236,7 +236,9 @@ def test_only_isolated_raw_audio_evidence(tmp_path):
     with wave.open(str(folder / "mic.wav"), "wb") as f:
         f.setparams((1, 2, 48000, len(pcm), "NONE", "not compressed"))
         f.writeframes(pcm.tobytes())
-    np.savez(folder / "trial.npz", path=np.arange(16).reshape(4, 4))
+    snippet = pcm[1600:4800][None]
+    np.savez(folder / "trial.npz", path=np.arange(16).reshape(4, 4), fed=snippet, raw=snippet)
+    pipeline.publish(folder / "trial.json", dict(mode="normal", clips=[dict(shake=1, stop=3, decision=3)]))
     record = dict(
         code="A03",
         task_id=resolve_task("A03").task_id,
@@ -248,6 +250,24 @@ def test_only_isolated_raw_audio_evidence(tmp_path):
     )
     result = export_native(raw, record, tmp_path)
     assert result["training_admitted"] is False
+    assert result["listening_samples"] == [[1600, 4800, 4800]]
+    from sensetwin.envs.sim2real_bench.multimodal.native_evidence import NativeAudioDataset
+
+    ds = NativeAudioDataset(tmp_path / result["file"])
+    assert len(ds) == 3 and ds[0]["end_sample"] == 1600
+    assert ds[0]["audio_mel"].shape == (1, 64, 16)
+    np.testing.assert_array_equal(ds[1]["preceding_pcm16"], pcm[1600:3200])
+    with pytest.raises(IndexError):
+        ds[len(ds)]
+    with h5py.File(tmp_path / result["file"], "a") as h:
+        h["audio/mic/end_sample"][1] += 1
+    with pytest.raises(ValueError, match="timeline"):
+        NativeAudioDataset(tmp_path / result["file"])
+    with h5py.File(tmp_path / result["file"], "a") as h:
+        h["audio/mic/end_sample"][1] -= 1
+        h["audio/other"] = h["audio/mic"]
+    with pytest.raises(ValueError, match="independent"):
+        NativeAudioDataset(tmp_path / result["file"])
     np.testing.assert_array_equal(pcm16(tmp_path / "diagnostics" / result["clips"][0]["file"]), pcm)
     with h5py.File(tmp_path / result["file"], "r") as h:
         assert json.loads(h.attrs["manifest"])["source"]["expert"]["passed"] is False
@@ -258,6 +278,21 @@ def test_only_isolated_raw_audio_evidence(tmp_path):
     np.savez(folder / "trial.npz", path=np.arange(12).reshape(3, 4))
     with pytest.raises(ValueError, match="clock mismatch"):
         native_tracks(raw, record)
+
+
+def test_audio_window_cannot_use_future_or_another_recording():
+    from sensetwin.envs.sim2real_bench.multimodal.native_evidence import decision_windows
+
+    pcm = np.arange(1600 * 20, dtype="<i2")
+    event = dict(frame=1, decision=13)
+    trial = dict(mode="normal", events=[event])
+    fed = {"trial/fed": pcm[1600 : 13 * 1600][None]}
+    assert decision_windows("A05", trial, pcm, fed).tolist() == [[1600, 20800, 20800]]
+    with pytest.raises(ValueError, match="waveform"):
+        decision_windows("A05", trial, pcm[::-1], fed)
+    event["decision"] = 12
+    with pytest.raises(ValueError, match="past the decision"):
+        decision_windows("A05", trial, pcm, fed)
 
 
 def test_o01_uses_next_control_and_omits_terminal_action(tmp_path):

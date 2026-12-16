@@ -429,10 +429,15 @@ def read_replay(source, path, code):
             g = q[:, 7]
             mapped[:, 7] = 2 * (0.0436434 - 0.038209 + 0.038209 * np.cos(g) - 0.042505 * np.sin(g))
             data[dest] = mapped.astype("f")
+    from .studio import FELT_SHA
+
     data["source"] = "mujoco_reintegrated_pre_action"
     data["render"] = dict(
         backend="mujoco_egl",
         fidelity="collision_geometry",
+        lab_surface_sha256=FELT_SHA,
+        depth_samples=1,
+        studio="lab_felt_v5_heightfield",
         virtual_wrist=True,
         max_q_error=float(data["max_q_error"]),
         fov=data["fov"].tolist(),

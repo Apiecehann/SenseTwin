@@ -281,9 +281,9 @@ def _build_env(
 ) -> BenchmarkEnv:
     import os
 
-    if os.environ.get("SENSETWIN_D04_GRIP_PILOT") in ("gap6","blend"):
-        from .multimodal.cabinet import apply_grip_pilot
+    from .multimodal.cabinet import GRIP_VARIANTS, apply_grip_pilot
 
+    if os.environ.get("SENSETWIN_D04_GRIP_PILOT") in GRIP_VARIANTS:
         apply_grip_pilot(task, os.environ["SENSETWIN_D04_GRIP_PILOT"])
     cfg = benchmark_cfg(
         task,

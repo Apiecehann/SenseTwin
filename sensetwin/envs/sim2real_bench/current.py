@@ -12,6 +12,7 @@ import sys
 import tempfile
 
 from sensetwin.paths import REPO_ROOT
+from .multimodal.cabinet import GRIP_VARIANTS
 from .catalog import TASKS_PATH, load_native_tasks
 from .sim26_registry import resolve_task
 
@@ -148,9 +149,13 @@ def native(task, case, root, output, workspace, *, collect=False):
     env.setdefault("SENSETWIN_OVRTX_CAMERA_SPP", "0")
     env.pop("SENSETWIN_D04_GRIP_PILOT", None)
     if collect and code == "D04":
-        if os.getenv("SENSETWIN_D04_GRIP_PILOT") in ("gap6", "blend"):
+        if os.getenv("SENSETWIN_D04_GRIP_PILOT") in GRIP_VARIANTS:
             env["SENSETWIN_D04_GRIP_PILOT"] = os.environ["SENSETWIN_D04_GRIP_PILOT"]
     if collect:
+        from .multimodal.studio import FELT_SHA, MESH
+
+        if digest(MESH) != FELT_SHA:
+            raise ValueError("Unverified lab background mesh")
         env.update(SENSETWIN_COLLECT_CONTACTS="1", SENSETWIN_OVRTX_CAMERA_SPP="8",
                    SENSETWIN_STUDIO_EXPOSURE_EV="2.5")
     if code == "D06":
@@ -203,7 +208,7 @@ def execute(task, output, *, case=0, root=None, collect=False):
     output.mkdir(parents=True, exist_ok=False)
     record = dict(task_id=task.task_id, code=task.code, version=task.version, mode=task.mode,
                   case=case, scope=task.scope, lock_sha256=digest(LOCK))
-    if collect and task.code == "D04" and os.getenv("SENSETWIN_D04_GRIP_PILOT") in ("gap6", "blend"):
+    if collect and task.code == "D04" and os.getenv("SENSETWIN_D04_GRIP_PILOT") in GRIP_VARIANTS:
         record["controller_pilot"] = os.environ["SENSETWIN_D04_GRIP_PILOT"]
     if task.mode == "replay":
         folder = root / "team/tasks/O04" / task.version

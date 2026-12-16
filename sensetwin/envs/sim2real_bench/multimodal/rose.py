@@ -12,6 +12,7 @@ import mujoco as mj
 
 from rig import FOV, WRIST_FOV, lab_pose, look_at
 from lab import lab_visuals, prepare_lab
+from studio import compose
 
 
 def render(renderer, model, state, camera, fov):
@@ -29,7 +30,7 @@ def render(renderer, model, state, camera, fov):
     renderer.disable_depth_rendering()
     image = renderer.render().copy()
     renderer.enable_depth_rendering()
-    z = renderer.render()
+    z = compose(image, renderer.render(), camera, fov, near, model.stat.extent * model.vis.map.zfar)
     valid = np.isfinite(z) & (z > near) & (z < min(model.stat.extent * model.vis.map.zfar * 0.999, 65.0))
     return image, np.rint(np.where(valid, z, 0) * 1000).astype("u2")
 

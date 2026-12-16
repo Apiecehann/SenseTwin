@@ -7,6 +7,7 @@ import h5py
 import numpy as np
 from .geometry import CAMS, pinhole
 from .signals import SINGLE, DUAL
+from .studio import FELT_SHA
 from ..current import digest
 
 FIXTURES = {"T02": 6, "T03": 14, "O02": 6, "O05": 28}
@@ -50,6 +51,9 @@ def read_fixture(source, path, code):
         render=dict(
             backend="mujoco_egl",
             fidelity="jaw_fixture_collision_geometry",
+            lab_surface_sha256=FELT_SHA,
+            depth_samples=1,
+            studio="lab_felt_v5_heightfield",
             native_hz=hz,
             virtual_wrist=True,
             whole_arm=False,

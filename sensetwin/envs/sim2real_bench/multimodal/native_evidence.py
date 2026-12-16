@@ -24,6 +24,29 @@ def pcm16(path):
         return pcm
 
 
+def decision_windows(code, trial, pcm, arrays):
+    """Match exactly what the original audio expert heard to the archived continuous signal."""
+    if trial["mode"] != "normal":
+        raise ValueError("Only native unmodified listening windows are supported")
+    events = trial["clips" if code == "A03" else "events"]
+    fed = arrays["trial/fed"]
+    if not len(events) or len(fed) != len(events):
+        raise ValueError("Incomplete listening history")
+    boundaries = []
+    for i, event in enumerate(events):
+        start = event["shake" if code == "A03" else "frame"] * 1600
+        decision = event["decision"] * 1600
+        end = event["stop"] * 1600 if code == "A03" else start + 12 * 1600
+        if not 0 <= start < end <= decision <= len(pcm):
+            raise ValueError("Audio input extends past the decision")
+        if not np.array_equal(pcm[start:end], fed[i]) or (
+            code == "A03" and not np.array_equal(pcm[start:end], arrays["trial/raw"][i])
+        ):
+            raise ValueError("Expert audio differs from the native waveform")
+        boundaries.append((start, end, decision))
+    return np.array(boundaries, dtype=np.int64)
+
+
 def native_tracks(raw, record):
     code = record["code"]
     if code not in NATIVE_ONLY:
@@ -74,6 +97,14 @@ def native_tracks(raw, record):
                 }[code]
                 if len(arrays[prefix + "/" + name]) * stride != len(pcm):
                     raise ValueError("Native clock mismatch")
+        if code in ("A03", "A05"):
+            path = folder / "trial.json"
+            if path.relative_to(raw).as_posix() not in record["inventory"]:
+                raise ValueError("Missing decision metadata")
+            trial = json.loads(path.read_text(encoding="utf8"))
+            arrays["trial/listening_samples"] = decision_windows(
+                code, trial, next(iter(tracks.values())), arrays
+            )
     for name, pcm in tracks.items():
         if pcm.dtype != np.dtype("<i2") or pcm.ndim != 1 or not np.any(pcm):
             raise ValueError("Missing or empty native waveform")
@@ -107,6 +138,7 @@ def export_native(raw, record, output):
         sim2real_contract=dict(collection_split="pilot"),
         sample_rate_hz=48000,
         mel_clock="30 Hz relative to each PCM origin. Exclusive end_sample, no inferred action alignment.",
+        listening_columns=["start", "end_exclusive", "decision"],
         gap=record["gap"],
     )
     folder = output / "native"
@@ -142,11 +174,70 @@ def export_native(raw, record, output):
             pass
         else:
             raise ValueError("Training admitted a partial record")
+        for clip in clips:
+            ds = NativeAudioDataset(stage, clip["track"])
+            for i in (0, len(ds) - 1):
+                sample = ds[i]
+                if not np.array_equal(sample["preceding_pcm16"], tracks[ds.track][i * 1600 : (i + 1) * 1600]):
+                    raise ValueError("Native diagnostic audio loader offset")
         stage.replace(path)
     return dict(
+        listening_samples=(
+            arrays["trial/listening_samples"].tolist() if "trial/listening_samples" in arrays else []
+        ),
         file=str(path.relative_to(output)),
         sha256=digest(path),
         clips=clips,
         arrays={k: list(x.shape) for k, x in arrays.items()},
         training_admitted=False,
     )
+
+
+class NativeAudioDataset:
+    """Read one diagnostic audio stream at its own clock. No fabricated action or image keys."""
+
+    def __init__(self, path, track=None):
+        self.path = Path(path)
+        with h5py.File(self.path, "r") as h:
+            meta = json.loads(h.attrs["manifest"])
+            if (
+                meta.get("space") != "native_partial"
+                or meta["source"]["code"] not in NATIVE_ONLY
+                or meta["sim2real_contract"]["collection_split"] != "pilot"
+                or meta["sample_rate_hz"] != 48000
+            ):
+                raise ValueError("Expected native sensor evidence")
+            tracks = list(h["audio"])
+            if track is None and len(tracks) != 1:
+                raise ValueError("Select one independent audio track by name")
+            self.track = tracks[0] if track is None else track
+            if self.track not in tracks:
+                raise KeyError(self.track)
+            g = h["audio"][self.track]
+            pcm = g["pcm"]
+            self.n = len(pcm) // 1600 - 1
+            if (
+                pcm.ndim != 1
+                or pcm.dtype != np.dtype("<i2")
+                or self.n < 1
+                or g["mel"].shape != (self.n, 64, 16, 1)
+                or not np.array_equal(g["end_sample"][:], np.arange(1, self.n + 1) * 1600)
+            ):
+                raise ValueError("Invalid diagnostic audio timeline")
+            self.source = meta["source"]
+
+    def __len__(self):
+        return self.n
+
+    def __getitem__(self, index):
+        if not 0 <= index < self.n:
+            raise IndexError(index)
+        with h5py.File(self.path, "r") as h:
+            g = h["audio"][self.track]
+            end = int(g["end_sample"][index])
+            return dict(
+                audio_mel=g["mel"][index].transpose(2, 0, 1).copy(),
+                preceding_pcm16=g["pcm"][end - 1600 : end],
+                end_sample=end,
+                seconds=end / 48000.0,
+            )

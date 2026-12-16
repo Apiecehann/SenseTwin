@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from isaaclab.sim import SimulationContext
@@ -235,12 +236,29 @@ def _initialise_contacts() -> None:
 def _install_studio(task: Any, scene: Any) -> None:
     stage = get_current_stage()
     origin = scene.env_origins[0].tolist()
-    if task.robot_mode == "aloha_bimanual":
+    common_dual = task.robot_mode == "aloha_bimanual" and os.getenv("SENSETWIN_COLLECT_CONTACTS") == "1"
+    if common_dual:
+        # Only the visual workcell changes. The original bases, physics table and
+        # task-specific clearance evaluator stay in the ALOHA frame.
+        install_lab_studio(
+            stage, origin, robot_mode=task.robot_mode,
+            dual_mounts=(ALOHA2_LEFT_BASE_POS, ALOHA2_RIGHT_BASE_POS),
+        )
+    elif task.robot_mode == "aloha_bimanual":
         install_aloha2_workcell(stage, origin)
     else:
         install_lab_studio(stage, origin, robot_mode=task.robot_mode)
-    if task.post_scene_hook is not None:
-        task.post_scene_hook(stage)
+    # D06's locked light_workcell only sets the dome and two ALOHA cage
+    # lights. The shared studio supplies all three. Retain every physical hook.
+    hook = task.post_scene_hook
+    custom_aloha_lights = (
+        common_dual
+        and task.task_id == "3d_06_bimanual_pen_capping"
+        and getattr(hook, "__name__", "") == "light_workcell"
+        and getattr(hook, "__module__", "").endswith(".d06_control")
+    )
+    if hook is not None and not custom_aloha_lights:
+        hook(stage)
     from .benchmark_render import studio_exposure_ev
 
     if ev := studio_exposure_ev():

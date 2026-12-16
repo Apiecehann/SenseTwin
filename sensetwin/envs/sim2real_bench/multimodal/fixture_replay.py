@@ -14,29 +14,6 @@ from rose import prepare_lab, render
 from rig import FOV, WRIST_FOV, lab_pose, look_at
 
 
-class SocketView(LabView):
-    def update_scene(self, state):
-        super().update_scene(state)
-        # The PDU rig ships with the socket assembly but no visible worktop.
-        # Add a non-colliding tabletop to the render world at lab z=0.
-        geoms = self.scene.geoms
-        if self.scene.ngeom >= self.scene.maxgeom:
-            raise RuntimeError("Scene capacity")
-        g = geoms[self.scene.ngeom]
-        mj.mjv_initGeom(
-            g,
-            mj.mjtGeom.mjGEOM_BOX,
-            np.array([0.48, 0.675, 0.0127]),
-            np.array([0.335, 0.0, -0.0127]),
-            np.eye(3).ravel(),
-            np.array([0.235, 0.25, 0.27, 1.0], dtype="f"),
-        )
-        g.objid = -1
-        g.objtype = mj.mjtObj.mjOBJ_UNKNOWN
-        g.segid = self.scene.ngeom
-        self.scene.ngeom += 1
-
-
 def contacts(m, d, ids, frame):
     for j, c in enumerate(d.contact):
         for geom in c.geom:
@@ -180,7 +157,7 @@ def capture(code, case, path, dest):
                         g.rgba[:3] = [0.68, 0.44, 0.19]
                 d = mj.MjData(m)
                 renderer = mj.Renderer(m, height=224, width=224, max_geom=2000)
-                view = SocketView(renderer, transform) if code == "T02" else renderer
+                view = LabView(renderer, transform) if code == "T02" else renderer
             d.qpos[:] = q
             if pos is not None:
                 d.mocap_pos[:] = pos

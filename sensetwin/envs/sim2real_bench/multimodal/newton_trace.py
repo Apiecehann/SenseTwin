@@ -61,8 +61,12 @@ class NewtonTrace:
         self.phase.append(str(getattr(self.env.context(0), "phase", "")))
 
     def save(self, folder):
+        from .studio import FELT_SHA
+
         meta = asdict(self.meta) if is_dataclass(self.meta) else {}
         render = dict(
+            studio="lab_felt_v5_usd",
+            lab_surface_sha256=FELT_SHA,
             spp=int(os.getenv("SENSETWIN_OVRTX_CAMERA_SPP", "0")),
             exposure_ev=float(os.getenv("SENSETWIN_STUDIO_EXPOSURE_EV", "0")),
         )

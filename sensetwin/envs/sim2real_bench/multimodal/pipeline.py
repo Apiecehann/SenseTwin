@@ -9,6 +9,7 @@ import tempfile
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from .cabinet import GRIP_VARIANTS
 from ..current import (
     LOCK,
     NATIVE,
@@ -213,7 +214,11 @@ def replay(root, raw, task, case, source):
         script = HERE / "chip.py"
         out = raw / "chip_render.npz"
         marker = out.with_suffix(".source.json")
-    deps = [source, script, HERE / "rose.py", HERE / "lab.py", HERE / "rig.py"]
+    from .studio import MESH, FELT_SHA
+
+    if digest(MESH) != FELT_SHA:
+        raise ValueError("Unexpected studio mesh")
+    deps = [source, script, HERE / "rose.py", HERE / "lab.py", HERE / "rig.py", HERE / "studio.py", MESH]
     if code == "T01":
         deps.append(source.with_name("metrics.json"))
     elif code == "T05":
@@ -324,7 +329,7 @@ def collect(task, base, *, case=0, root=None, resume=False, inspect_only=False):
         raise ValueError("Pilot output cannot be inside the locked bundle")
     code = task.code
     pilot = os.environ.get("SENSETWIN_D04_GRIP_PILOT")
-    if pilot and (code != "D04" or pilot not in ("gap6", "blend")):
+    if pilot and (code != "D04" or pilot not in GRIP_VARIANTS):
         raise ValueError("Unexpected grip pilot or task")
     key = code if case == 0 else f"{code}-{case}"
     # One writer per pilot case. Kernel release on worker exit permits a safe restart.
