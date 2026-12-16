@@ -119,6 +119,12 @@ The legacy area-efficiency normalization is gone for every shape. It divided eve
 
 A family whose surface is not a panel still names its face: a block's bending mode is a cosine on the face it moves, its axial mode is a pair of end faces both moving outward along the stated physical x/y/z axis, with the transverse dimensions permuted to match (the pair's retarded phase is the free-free stretch), its torsion is the bilinear warp on the end face normal to the twist axis, and its continuum branch uses a representative cosine. A sphere carries the axisymmetric spherical harmonic of its order. A porous pad radiates its compression as a piston over the loaded footprint, not the whole pad.
 
+### Rigid solid vector traction
+
+An opt-in vector-traction block carries six rigid coordinates. The existing heave and two tilts keep their piston and tilt apertures; the two added in-plane translations use opposed piston-pair faces, and rigid yaw uses the torsion face. Each aperture is scaled by that coordinate's generalized inertia and contributes to the same complex gain, radiation resistance and modal damping as any other resolved solid coordinate. The [assembly graph](assembly_graph.md#rigid-solids-can-carry-vector-traction) owns when these coordinates exist.
+
+This mapping makes side-impact rigid motion audible through the ordinary radiation operator. It replaces a silent-aperture/zero-resistance placeholder, not a pressure gain or an efficiency target: if the coordinate is driven, its physical surface determines both listener pressure and radiated power. The default three-coordinate rigid solid and the reduced bulk-solid basis are unchanged.
+
 ## One free-field scale for volume and contact sources
 
 The pad, porous layer, elastomer skin and pore breath are volume sources rather than modal faces, so they state their own moving area and force transfer. They use the same free-field \(4\pi\) radiation operator as the aperture. Their explicit one-metre coefficients are legacy reference/source-domain quantities; listener pressure uses source strength and the true source-to-microphone distance and delay directly. The bending-front pressure keeps its first-lobe geometric integral, which is a reduced description of the same outgoing wave rather than an independent level calibration.
@@ -224,7 +230,7 @@ The mount's level is now the bench or base bank's own aperture efficiency, and i
 | `beam` | graph | `PlateAperture` |
 | `rod` | graph | `PlateAperture` |
 | `thick_plate` | graph | `PlateAperture` |
-| `solid` block | graph | `PlateAperture` piston (reduced face) |
+| `solid` block | graph | reduced bulk face; rigid option adds piston/tilt and opt-in vector-traction piston-pair/torsion apertures |
 | `solid` sphere | graph | `CircularPlateAperture` piston (reduced face) |
 | `shell` (open cylinder) | graph | `SurfaceAperture` on the wall |
 | `cap` (spherical bowl) | graph | `SurfaceAperture` on the cap |
@@ -244,7 +250,7 @@ The legacy compiler's mode labels resolve through `physics/body/families.py`; ev
 ## Boundaries and failure modes
 
 - **Unstated environment.** A face with no stated back is the one-sided free field, which is the earlier four-pi value. The tabletop is the one face whose role fixes it, and it states `free` with open air on both sides. A body's own contact face stays unstated, and the one-sided value is then a cap on what the model can say: the truth is a fraction between an image and open air, which the observation does not carry.
-- **Reduced block and sphere faces.** A block's continuum branch uses a representative cosine on one face and a pure torsion is silent; the sphere uses its axisymmetric harmonic. These are reduced surfaces of the same integral, not a statistical magnitude, and a future basis refinement changes the shape, not the radiation rule.
+- **Reduced block and sphere faces.** A block's continuum branch uses a representative cosine on one face and the reduced pure bulk-torsion case is silent; the sphere uses its axisymmetric harmonic. These are reduced surfaces of the same integral, not a statistical magnitude, and a future basis refinement changes the shape, not the radiation rule. This bulk-basis limitation does not apply to the separate rigid yaw coordinate of an opt-in vector-traction block, which has the torsion aperture described above.
 - **Near-field reference or listener.** The one-metre reference is the near field of a compact face below a few tens of hertz, and a nearby true microphone can also be in that near field. Neither receiving pressure is the radiated power; damping is therefore read from the far-field mean.
 - **Quadrature resolution.** The solid-angle mean uses four Gauss nodes in \(\cos\theta\) and eight azimuthal samples, exact for a monopole and a dipole. A large face whose far field is a narrow beam is a first-order estimate, and raising the resolution changes the damping, not the receiving pressure.
 - **Compact assembly.** The reference apertures share the local one-metre convention. Each face states its own position and normal, so a framed box measures retarded phase from each panel and rail surface in the box frame. Listener evaluation uses those same resolved faces at true microphone world poses; it does not reposition a reference microphone or derive a listener waveform from the one-metre render.

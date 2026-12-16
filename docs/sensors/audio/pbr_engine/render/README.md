@@ -118,7 +118,7 @@ Each worker receives a copied `ContextVar` environment, sets its own listener co
 | `friction_prepared.py`, `friction_source_plan.py` | The prepared bilateral-friction source plan shared by reference and listener work, including per-render component-build and radiation reuse, shared compiled state with channel-local cache clones, and active-span readout; automatic pairwise energy follows the separate ledger boundary. |
 | `friction_batch.py`, `forced_device.py` | Ordered native friction submission, production moving-distance jobs through the shared native batch, and the existing opt-in CUDA forced-audio accelerator. The public renderer signatures are unchanged. The device boundary supports one active listener, one posed leaf-surface component per bank and zero initial modal state; independent bank streams merge in source order and commit only after finite/shape validation. |
 | `session.py`, `pcm.py`, `metrics.py` | Bounded render-session lifecycle, consecutive absolute windows, fixed modal-state continuity/checksum, ordered atomic PCM16 publication, and incremental audio/activity/energy metrics. Output is trimmed to the apply manifest's declared sample count. |
-| `statistical_friction_*.py` | Per-pair scalar energy ledgers, causal activity/release masks, bounded canonical-pair/facet plan caches and measured statistical texture realization. The cached physics slide plan owns pressure calibration and branch shares; runtime evidence modulates excitation, and committed PCM is capped by the pair's plan-derived acoustic allowance. Pair chunks and aggregation come from the core friction-stream contract; detailed history stays in telemetry. |
+| `statistical_friction_*.py` | Per-pair scalar energy ledgers, causal activity/release masks, bounded canonical-pair/facet plan caches, absolute-index non-periodic texture and bounded contact-membership mixing. The cached physics slide plan owns pressure calibration and branch shares; runtime evidence modulates excitation, and committed PCM is capped by the pair's plan-derived acoustic allowance. Pair chunks and aggregation come from the core friction-stream contract; detailed history stays in telemetry. |
 | Listener evaluation | Per-channel worker preparation of fixed gains for static microphones and per-sample gain tracks for moving microphones, including component-cache reuse; the generic native ABI receives materialized read-only inputs. |
 | `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Rigid contact inputs, slide fields, finalization, the pure Python modal fallback, pulse preparation, reusable plans, local listener readout, prepared native bank output and listener-independent direct fragments remain separate responsibilities within the domain. |
 | `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
@@ -255,6 +255,58 @@ The allowance is reserved before PCM commit from the compiled plan's texture-bra
 
 Activity is causal and measured. Excitation turns on only when sampled power, tangential force, normal load and slip all satisfy their thresholds; release uses half-threshold hysteresis with a bounded 20 ms hold. Explicit no-slip grip evidence can suppress a finger/specimen pair. Zero power with nonzero force remains visible to the energy audit. Active-friction acceptance requires at least two active windows, one contiguous active run and an active-window digital-silence fraction no greater than 0.25. Active RMS and peak are reported for diagnosis without loudness bands; these are engineering evidence gates, not absolute-pressure calibration.
 
+### Non-periodic statistical texture
+
+Statistical texture is a deterministic random process indexed by absolute sample position, not a looped station table. A stable source/segment/channel seed selects the process; window boundaries, seeking and evaluation order do not select a new realization. Texture and grain use only local absolute-index context, so extracting a bounded slice produces the same values as evaluating that span inside a longer render. No 16,384-sample period, wrapped grain boundary or per-window amplitude renormalization is part of the contract. Unavailable grain remains unity, and bounded evaluation retains no episode audio or travel history.
+
+This removes the former tile-induced **2.9296875 Hz** modulation at 48 kHz without changing source identity, activity gating, pressure calibration or the pair allowance. Determinism remains reproducible for a fixed source and channel; independence between channels remains governed by their distinct seeds and the benchmark channel-identity gate.
+
+### Contact-membership transitions
+
+When one applied window contains multiple friction source chunks, the renderer distinguishes each source's measured active membership before mixing its texture. Power, normal load and slip must jointly satisfy the activity thresholds; the active rows supply onset and duration relative to the observation PCM start. Initial simultaneous membership establishes the initial state without fabricating a transition. An entering set crossfades from the incumbent set over the earliest entering onset and longest entering measured duration, while a departure renormalizes the surviving membership without inventing an entering transition.
+
+```mermaid
+flowchart LR
+    ROWS["measured source rows<br/>power · load · slip"] --> MEMBERSHIP["bounded active membership<br/>onset + duration"]
+    MEMBERSHIP --> STATES["incumbent / entering states"]
+    STATES --> BLEND["raised-cosine membership blend"]
+    TEXTURE["absolute-index texture<br/>per source and channel"] --> MIX["window-bounded texture mix"]
+    BLEND --> MIX
+    MIX --> PCM["actual microphone PCM projection"]
+    PCM --> ENERGY["per-pair PCM energy rebalance"]
+    ENERGY --> CAP["pair allowance + total energy/peak cap"]
+    CAP --> COMMIT["one ordered PCM commit"]
+    STATE["scalar membership + weights<br/>no episode audio"] --> STATES
+```
+
+The transition changes audible texture weighting only. It does not rewrite producer rows, pair identity, contact lifecycle, event classification or the emitted event/friction records. After projection, actual PCM energy replaces the provisional raw-texture debit in each pair ledger; the mixed output remains within the pair allowances and may not add energy or peak over the independent raw source sum. The [rendering formulas](physics.md#statistical-friction-ledger-and-activity) own the accounting identities, while this boundary owns deterministic mixing and bounded state.
+
+### Real-scene modal/statistical composition
+
+One fixed real-scene observation can contain measured impacts and statistical friction. They remain separate physical and accounting paths until their pressure is summed in ordered PCM; neither path borrows the other's budget.
+
+```mermaid
+flowchart LR
+    ARTIFACTS["fixed contact + observation artifacts"] --> APPLY["bounded streaming apply"]
+    APPLY --> WINDOW["ordered observation window"]
+    WINDOW --> IMPACT["measured impact evidence"]
+    WINDOW --> FRICTION["statistical friction sources"]
+    IMPACT --> OWNER["stable modal owners<br/>signed port work"]
+    OWNER --> MODAL["forced modal pressure<br/>direct impact radiation"]
+    OWNER --> IMPACT_LEDGER["object ledger<br/>per-owner event caps"]
+    FRICTION --> TEXTURE["non-periodic texture<br/>contact-membership blend"]
+    TEXTURE --> PAIR_PCM["statistical texture PCM"]
+    PAIR_PCM --> PAIR_LEDGER["pair ledger<br/>actual PCM energy + allowance"]
+    MODAL --> SUM["ordered PCM sum"]
+    PAIR_PCM --> SUM
+    SUM --> OUTPUT["finite float32 / PCM16<br/>state continuity + hashes"]
+    OUTPUT --> PUBLISH["accepted atomic publication"]
+    IMPACT_LEDGER --> METRICS["scalar energy metrics"]
+    PAIR_LEDGER --> METRICS
+```
+
+Impact radiation is capped per physical owner and collision pool; friction radiation is capped per stable pair and segment. Contact transitions do not merge those ledgers or convert friction work into impact allowance. Microphones remain pure pressure readout, and the legacy source-domain pressure budget remains a third, independent path for legacy/statistical mechanisms. The current v3 real-render result is recorded in [regression acceptance](../regression.md#current-v3-real-render-acceptance); v3 names that artifact/render generation, not the schema-v5 benchmark contract.
+
 Isolated measured impacts compile only the contact components reachable from their endpoint members. For an automatic interval with an unmatched event, [physics event attribution](../physics/contact_groups.md#automatic-event-attribution-and-isolation) retains the event's own contact and excitation while keeping valid active holds; only an interval with no valid holds compiles as event-only. Authored friction fallback likewise compiles only the connected component or components containing the source pair, retaining every authored member and contact in those components. Unrelated scene objects and their loads, preloads and supports are excluded from this compile-only scope, so they cannot change its validation, group/mode metadata, bank count or native audio jobs.
 
 Energy accounting follows the modal ledger rather than a shared source pressure budget. Native forced SI drive, scalar summaries and cumulative-work checkpoints use the generic job ABI. Legacy slides without pair sources keep their previous pressure-budget accounting.
@@ -366,7 +418,7 @@ python scripts/benchmark_sonic_collide.py --bounded-apply-seconds 180 --cap-seco
 python scripts/benchmark_sonic_collide.py --render --artifacts <fixed-artifacts> --long-report apply-180s.json --verify-determinism --out long.json --wav-out long.wav
 ```
 
-The full-render command also accepts genuinely captured 180 s artifacts in place of repeated artifacts. The earlier uniform-push and v4 distributed-impact runs used the historical v3 benchmark and whole-clip gates. Their measurements remain in [regression history](../regression.md#uniform-push-final-acceptance-2026-12-15) but do not constitute v5 acceptance. Current v5 acceptance requires fresh fixed artifacts, the long/short comparison and repeat hash evidence above. The real 180 s apply-only measurement is pending report generation; its mode and acceptance contract do not constitute a recorded pass.
+The full-render command also accepts genuinely captured 180 s artifacts in place of repeated artifacts. The earlier uniform-push and v4 distributed-impact runs used the historical v3 benchmark and whole-clip gates. Their measurements remain in [regression history](../regression.md#uniform-push-final-acceptance-2026-12-15) but do not constitute v5 acceptance. Current v5 acceptance requires fresh fixed artifacts, the long/short comparison and repeat hash evidence above. The real 180 s apply-only measurement has [passed and remains valid](../regression.md#real-180-s-apply-only-evidence) as long-side resource evidence; the [current v3 full render](../regression.md#current-v3-real-render-acceptance) supplies the separate render, determinism and publication acceptance.
 
 ## Opt-in forced-device friction audio
 

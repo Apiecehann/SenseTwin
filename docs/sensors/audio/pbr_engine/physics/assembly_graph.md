@@ -91,6 +91,12 @@ A spec states a second port set beside its contact ports: the support ports, the
 
 A solid's bulk basis follows its geometry: a rectangular block and a sphere have different eigenfamilies, so `solid_basis` chooses `block` or `sphere` and is not a new element kind. A solid port is a lumped drive: every bulk mode is excited equally because the legacy model resolves no mode shape. A cylinder would add a basis only if its own eigenfamily enters; the legacy `solid_cylinder` is a rod model and stays outside this element.
 
+### Rigid solids can carry vector traction
+
+The default rigid block keeps its three normal-contact coordinates: heave and two tilts. A block that opts into vector traction adds two in-plane translations and yaw, so side contacts and tangential contact motion have physical rigid coordinates rather than zero rows. The extra coordinates are opt-in; a scene that does not request vector traction keeps its existing bank.
+
+Every rigid coordinate states the surface its motion moves. Heave uses the footprint piston, the tilts use their tilted faces, the two in-plane translations use the corresponding opposed piston-pair faces, and yaw uses the block's torsion face. Their generalized inertia, vector port maps, coherent aperture and radiation resistance describe the same motion. A driven coordinate with a silent placeholder aperture would exchange mechanical work without radiating pressure and is therefore outside the contract. The [complex radiation contract](radiation.md#rigid-solid-vector-traction) owns the shared aperture rule.
+
 ### Plate calibration is scene data
 
 A plate's frequencies, mode shapes and modal masses are physical plate quantities. Its support loss, radiation weighting and port normalization are calibration; the scene supplies them as a `PlateProfile`. The framework does not branch on `flat_plate`: `flat_plate_scene` builds one `plate` element and sets the profile. `flat_table_scene` uses the same element with a table calibration: an isotropic bending basis, a constant radiating area per mode and a flat pickup. With no leg points it reproduces the legacy flat-table bank; with leg points it adds one `support` junction per leg.
