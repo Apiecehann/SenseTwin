@@ -2,14 +2,15 @@
 
 from importlib import import_module
 
-TOOLS = {"O02": "dimm", "T02": "pdu", "T03": "wipe", "A03": "can"}
-PILOTS = {code: ("panda-" if code == "A03" else "fr3-") + tool for code, tool in TOOLS.items()}
+TOOLS = {"O02": "dimm", "T02": "pdu", "T03": "wipe", "A03": "can", "A02": "bead"}
+PILOTS = {code: ("panda-" if code in ("A02", "A03") else "fr3-") + tool for code, tool in TOOLS.items()}
 
 
 def protocol(code, pilot):
     if code not in PILOTS or PILOTS[code] != pilot:
         raise ValueError("Unknown whole-arm pilot")
-    return import_module(f".{TOOLS[code]}_data", __package__)
+    module = "bead_arm_data" if code == "A02" else TOOLS[code] + "_data"
+    return import_module("." + module, __package__)
 
 
 def sample_contacts(rows, ticks, loads):

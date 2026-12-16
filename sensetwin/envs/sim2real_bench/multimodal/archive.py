@@ -122,12 +122,12 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
     pix = pc.create_dataset("source_pixel", (n, 2048), dtype="i4", chunks=(1, 2048), compression="lzf")
     for k in range(n):
         xyz[k], pix[k] = fuse(data["rgb"][k], data["depth_mm"][k], data["T"][k], directions, k)
-    pad_ids = pilot_layout(task)[3]
+    pad_ids = pilot_layout(task, data["render"].get("arm_pilot"))[3]
     if task.code == "A01":
         flow = sensors.create_group("flow:jet")
         flow.attrs.update(units="mL/s", columns="outlet arrival")
         flow["values"] = data["flow"]
-    elif task.code in AUX_FORCE:
+    elif task.code in AUX_FORCE and not pad_ids:
         name, key, origin = AUX_FORCE[task.code]
         force = sensors.create_group("force:" + name)
         force.attrs.update(units="N", source=origin)
@@ -148,7 +148,12 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
             images, ref, peaks = neote_frames(points, n, j)
         else:
             images, ref, peaks = xense_frames(
-                points, n, j, device, tin_surfaces=data["surface_index"] if task.code == "A03" else None
+                points,
+                n,
+                j,
+                device,
+                surfaces=data["surface_index"] if task.code in ("A02", "A03") else None,
+                gap_model=data["gap_model"] if task.code == "A02" else None,
             )
         pad = sensors.create_group("tactile_raw:" + name)
         pad.attrs.update(
@@ -158,6 +163,8 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
         )
         if task.code == "A03":
             pad.attrs["surface_model"] = "native_40_sided_prism"
+        elif task.code == "A02":
+            pad.attrs["surface_model"] = "native_24_sided_bottle_barrel"
         elif not dual:
             pad.attrs["assumed_shoe_radius_mm"] = 100.0
         pad["reference"] = ref
@@ -267,13 +274,17 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
         sim2real_contract=dict(
             collection_split="pilot",
             observation_phase="pre_action",
-            modality_requirement={
-                "A01": "audio_process",
-                "A02": "rigid_grasp_without_pad_forces",
-                "O01": "no_optical_pads",
-                "A04": "no_optical_contact",
-                "A05": "right_tactile_only",
-            }.get(task.code, "all"),
+            modality_requirement=(
+                "all"
+                if arm_pilot
+                else {
+                    "A01": "audio_process",
+                    "A02": "rigid_grasp_without_pad_forces",
+                    "O01": "no_optical_pads",
+                    "A04": "no_optical_contact",
+                    "A05": "right_tactile_only",
+                }.get(task.code, "all")
+            ),
             hardware_calibrated=False,
         ),
     )
@@ -302,7 +313,7 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
             native_group = RAW_AUDIO_GROUPS[task.code]
             for key, values in data[native_group].items():
                 ep[f"native/{native_group}/" + key] = values
-        if task.code == "A02":
+        if task.code == "A02" and not arm_pilot:
             ep["native/beads/forces"].attrs["columns"] = "steel_cup_N bottle_N"
             ep["native/beads/series"].attrs[
                 "columns"
@@ -450,7 +461,7 @@ def readback(path, *, expected=None, cabinet_failure=None):
         counts = {}
         if task.code == "A01":
             loads = s["flow:jet/values"][:]
-        elif task.code in AUX_FORCE:
+        elif task.code in AUX_FORCE and not pad_ids:
             loads = s["force:" + AUX_FORCE[task.code][0] + "/values"][:]
             if "contact_rows" in ep["native"] or "normal_load_N" in ep["native"]:
                 raise ValueError("Expected force signal without pad loads")

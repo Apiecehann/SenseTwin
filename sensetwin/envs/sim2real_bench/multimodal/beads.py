@@ -110,6 +110,15 @@ def make_model(xml):
     return model
 
 
+def wrist(p, R):
+    # The hand approaches from the side. Flange +X points down in the
+    # upright grasp and would put the optical centre through the table.
+    camera = look_at(p + R @ [-0.09, 0, 0.06], p + R @ [0, 0, 0.215], -R[:, 0])
+    if camera[2, 3] <= 0:
+        raise ValueError("A02 wrist below the workbench")
+    return camera
+
+
 def position(model, d, data, i):
     tick = data["ticks"][i]
     frame = data["series"][tick]
@@ -128,8 +137,7 @@ def position(model, d, data, i):
         or abs(data["gap"][i] - gap) > 1e-8
     ):
         raise ValueError("A02 tool alignment mismatch")
-    wrist = look_at(pos + R @ [0.09, 0, 0.06], pos + R @ [0, 0, 0.215], R[:, 0])
-    return [lab_pose(), wrist]
+    return [lab_pose(), wrist(pos, R)]
 
 
 def capture(xml, source, dest):

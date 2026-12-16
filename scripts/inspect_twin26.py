@@ -381,6 +381,85 @@ def inspect_grip_attempt(folder, output, diagnostic, deep, clouds):
             clouds[ep["sha256"]] = views[ep["sha256"]]
 
 
+def compare_beads(base, arm):
+    """Independent robot trial and original mandated-drive result, never pooled."""
+    old = read(base / "raw/A02/A02/000/trial.json")
+    measured = read(arm / "raw/A02/metrics.json")
+    if (
+        not old["score"]["passed"]
+        or not measured["passed"]
+        or any(
+            old["report"][k] != measured["report"][k]
+            for k in (
+                "seed",
+                "target",
+                "feedback",
+                "muted",
+                "bore_mm",
+                "mass_g",
+                "fps",
+                "engine",
+                "sample_rate",
+            )
+        )
+    ):
+        raise ValueError("A02 scene or controller changed")
+    with (
+        np.load(base / "raw/A02/A02/000/trial.npz", allow_pickle=False) as a,
+        np.load(arm / "raw/A02/arm.npz", allow_pickle=False) as b,
+    ):
+        i = np.rint(np.arange(810) * 2000 / 60).astype(int)
+        if not np.array_equal(a["frames"][0], b["frames"][0]):
+            raise ValueError("A02 initial layout changed")
+        # The first command after hearing the steel hit can legitimately differ.
+        t = min(
+            r["decisions"][0]["start"] + r["decisions"][0]["command_s"]
+            for r in (old["report"], measured["report"])
+        )
+        prefix = i <= round(t * 2000)
+        if not np.array_equal(a["frames"][prefix, :3], b["plan"][i[prefix]]):
+            raise ValueError("A02 dose commands changed before feedback")
+        grip = b["gap"]
+        loads = b["loads"]
+        rise = np.flatnonzero(loads[:, 0] > 0)
+        contact = (loads[:, 2:4] > 0).all(1)
+        both = np.flatnonzero(contact)
+        if not len(rise) or not len(both):
+            raise ValueError("Missing A02 bead impacts or bilateral grasp")
+        # The fingers unload independently during opening. Preserve every gap
+        # and the bottle's height, including the short free descent at release.
+        opening = int(np.flatnonzero(np.diff(b["reference"][:, 7]) < 0)[0]) + 1
+        last = int(np.flatnonzero((loads[:, 2:4] > 0).any(1))[-1])
+        desk = int(np.flatnonzero(loads[last:, 4] > 0)[0]) + last
+        gaps = np.flatnonzero(~contact[both[0] : both[-1] + 1]) + both[0]
+        tip = measured["audio_audit"][0]
+        events = [
+            ("grasp", int(both[0]) + 1),
+            ("impact", int(rise[0]) + 1),
+            ("trigger", int(round(tip["decision_sample"] / 24))),
+            ("command", int(round(tip["command_sample"] / 24))),
+            ("release", last + 2),
+        ]
+        return dict(
+            source=str(arm),
+            original=old,
+            measured=measured,
+            matched_targets=int(prefix.sum()),
+            release=dict(
+                opening_tick=opening,
+                interrupted_ticks=gaps.tolist(),
+                before_opening=int((gaps < opening).sum()),
+                last_pad_tick=last,
+                first_desk_tick=desk,
+                height_mm=float(b["state"][last + 1, 1] * 1000),
+            ),
+            min_gap_mm=float(1000 * grip.min()),
+            events=[
+                dict(name=label, tick=tick, step=(tick * 30 + 1999) // 2000 - 1) for label, tick in events
+            ],
+        )
+
+
 def compare_cans(base, arm, case):
     """Pair only the commanded prefix. The first ambiguous decision ends case 0 in the fixture."""
     import hashlib
@@ -668,6 +747,7 @@ def export(
     wipe_arm=None,
     workers=1,
     can_arm=None,
+    bead_arm=None,
 ):
     if output == base or output.is_relative_to(base / "raw"):
         raise ValueError("Choose a separate report directory")
@@ -768,6 +848,23 @@ def export(
             raise ValueError(f"Expected matching {code} fixture and whole-arm pilots")
         stats[tool + "_arm"] = compare(base, arm, extra["case"])
         records[code + "-arm"] = extra
+        clouds.update(views)
+        stats["verified_shards"] = len(clouds)
+    if bead_arm is not None:
+        arm = bead_arm.resolve(strict=True)
+        extra, views = inspect_case(arm, arm / "progress/A02.json", output, deep, label="A02-arm.json")
+        original = records["A02"]
+        if (
+            extra.get("arm_pilot") != "panda-bead"
+            or extra["stage"] != "pilot_readback"
+            or len(views) != 1
+            or original["stage"] != "kinematic_readback"
+            or original["version"] != extra["version"]
+            or not original["case"] == extra["case"] == 0
+        ):
+            raise ValueError("Mismatched A02 arm and kinematic evidence")
+        stats["bead_arm"] = compare_beads(base, arm)
+        records["A02-arm"] = extra
         clouds.update(views)
         stats["verified_shards"] = len(clouds)
     if can_arm is not None:
@@ -921,6 +1018,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--workers", type=int, default=1, help="Processes for independent readback of existing archives"
     )
+    parser.add_argument("--bead-arm", type=Path, help="Pair A02 Panda dosing with the original rigid grasp")
     args = parser.parse_args()
     export(
         args.base.resolve(strict=True),
@@ -938,4 +1036,5 @@ if __name__ == "__main__":
         args.wipe_arm,
         args.workers,
         args.can_arm,
+        args.bead_arm,
     )

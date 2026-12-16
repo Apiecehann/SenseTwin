@@ -53,9 +53,8 @@ def compare(old, new, *, wrist_only=False):
             checked.append(name)
 
         before.visititems(match)
-        if not {"action", "timestamp", "observation.state", "native/command", "native/contact_rows"}.issubset(
-            checked
-        ):
+        evidence = "native/beads/forces" if "native/beads/forces" in before else "native/contact_rows"
+        if not {"action", "timestamp", "observation.state", "native/command", evidence}.issubset(checked):
             raise ValueError("Missing state, time, command or contact evidence")
         return checked
 
@@ -69,7 +68,12 @@ def refresh(base, output, code, case=0):
     record = read(source)
     validate_record(task, record["expert"], case)
     if (
-        record["stage"] not in ("pilot_readback", "fixture_readback")
+        record["stage"]
+        not in (
+            ("kinematic_readback", "pilot_readback")
+            if code == "A02"
+            else ("pilot_readback", "fixture_readback")
+        )
         or record["raw"] != "raw/" + key
         or record["expert"]["passed"] is not True
         or len(record["episodes"]) != 1
@@ -85,7 +89,7 @@ def refresh(base, output, code, case=0):
     directory.parent.mkdir(parents=True, exist_ok=True)
     raw = base / record["raw"]
     # Skip only the camera replay and its receipt. Keep native trials and their logs.
-    generated = {"bulb", "swipe", "piper", "rose", "fixture", "chip_render", "arm_render"}
+    generated = {"bulb", "swipe", "piper", "rose", "fixture", "chip_render", "arm_render", "beads"}
     excluded = {stem + ext for stem in generated for ext in (".npz", ".source.json")}
     with tempfile.TemporaryDirectory(dir=directory.parent) as work:
         stage = Path(work) / key
@@ -119,9 +123,9 @@ def refresh(base, output, code, case=0):
     if new["render"].get("lab_surface_sha256") != FELT_SHA:
         raise ValueError("Wrong background revision")
     fresh = output / "shards" / old.name
-    wrist_only = (code in ("T01", "T04", "T05") or bool(record.get("arm_pilot"))) and episode["render"].get(
-        "studio"
-    ) == "lab_felt_v5_heightfield"
+    wrist_only = (code in ("A02", "T01", "T04", "T05") or bool(record.get("arm_pilot"))) and episode[
+        "render"
+    ].get("studio") == "lab_felt_v5_heightfield"
     checked = compare(old, fresh, wrist_only=wrist_only)
     receipt = dict(
         previous=str(base),

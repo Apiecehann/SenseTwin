@@ -99,7 +99,11 @@ def exposure_clock(data, t):
         i = np.arange(len(t))
         expected = (i * hz // 30) / hz
         return np.array_equal(t[:, 0, 2], i / 30) and np.all(t[:, :, :2] == expected[:, None, None])
-    if data.get("source") in ("O01_verified_tool_replay", "A02_verified_bead_replay"):
+    if data.get("source") in (
+        "O01_verified_tool_replay",
+        "A02_verified_bead_replay",
+        "A02_coupled_panda_2f85",
+    ):
         # This source is discretized at 2 kHz. Verify the last completed solve,
         # including the alternating 66/67-tick exposure intervals.
         i = np.arange(1, len(t) + 1)

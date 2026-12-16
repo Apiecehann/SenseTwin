@@ -73,6 +73,7 @@ def read_beads(source, path, evidence):
         render=dict(
             backend="mujoco_egl",
             fidelity="A02_solver_with_rigid_grasp_offline_IK",
+            wrist_mount="panda_side_negative_x_90mm",
             lab_surface_sha256=FELT_SHA,
             depth_samples=1,
             studio="lab_felt_v5_heightfield",

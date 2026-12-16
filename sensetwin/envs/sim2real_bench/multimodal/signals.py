@@ -165,12 +165,12 @@ def g1():
     return Solid(g1_mesh(root / "g1-ws.npz"), root / "cache")
 
 
-def solve_g1_surface(gel, points, tin_surface=None):
+def solve_g1_surface(gel, points, surface=None, gap_model=None):
     """Apply the identical pressure model in collection and post-failure analysis."""
-    if tin_surface is not None:
-        from .tin_data import tin_gap
-
-        gap_mm = tin_gap(gel.xy, tin_surface)
+    if surface is not None:
+        if gap_model is None:
+            from .tin_data import tin_gap as gap_model
+        gap_mm = gap_model(gel.xy, surface)
     else:
         # A 100 mm shoe approximates contacts for which object geometry is absent.
         dist2 = np.sum((gel.xy[:, None, :] - points[None, :, 2:4]) ** 2, axis=2)
@@ -180,7 +180,7 @@ def solve_g1_surface(gel, points, tin_surface=None):
     return gel.solve_surface(tractions)[0]
 
 
-def xense_frames(rows, n, side, device, *, tin_surfaces=None):
+def xense_frames(rows, n, side, device, *, surfaces=None, gap_model=None):
     from sensetwin.sensors.tactile.taxim_optical import default_xense_calib_dir, get_cached_taxim_model
 
     gel = g1()
@@ -203,7 +203,7 @@ def xense_frames(rows, n, side, device, *, tin_surfaces=None):
             points = rows[rows[:, 0] == step]
             try:
                 displacement = solve_g1_surface(
-                    gel, points, None if tin_surfaces is None else tin_surfaces[step, side]
+                    gel, points, None if surfaces is None else surfaces[step, side], gap_model
                 )
             except ValueError as exc:
                 raise ValueError(f"pad {side}, step {step}, load {points[:,4].sum():.3f} N: {exc}") from exc
