@@ -180,7 +180,12 @@ def inspect_case(base, progress, output, deep, *, label=None):
             or set(record["episodes"]) != names
         ):
             raise ValueError("Incomplete or mislabeled pilot group")
-    if code in NATIVE_ONLY and record["stage"] in ("expert_failed", "raw_only", "kinematic_readback"):
+    if code in NATIVE_ONLY and record["stage"] in (
+        "expert_failed",
+        "raw_only",
+        "kinematic_readback",
+        "fixture_readback",
+    ):
         record["native"] = export_native(raw, record, output)
     publish(output / "progress" / (label or progress.name), record)
     return record, clouds

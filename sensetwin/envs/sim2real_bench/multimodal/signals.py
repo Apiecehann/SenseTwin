@@ -165,7 +165,7 @@ def g1():
     return Solid(g1_mesh(root / "g1-ws.npz"), root / "cache")
 
 
-def xense_frames(rows, n, side, device):
+def xense_frames(rows, n, side, device, *, tin_surfaces=None):
     from sensetwin.sensors.tactile.taxim_optical import default_xense_calib_dir, get_cached_taxim_model
 
     gel = g1()
@@ -186,11 +186,14 @@ def xense_frames(rows, n, side, device):
         maps = []
         for step in idx:
             points = rows[rows[:, 0] == step]
-            dist2 = np.sum((gel.xy[:, None, :] - points[None, :, 2:4]) ** 2, axis=2)
-            # Solver manifold vertices on the rigid shoe are not independent indenters.
-            # Use a convex compliant pressure shoe with assumed 100 mm radius. Preserve
-            # the measured total normal load; solve complementarity, never clip the load.
-            gap_mm = dist2.min(axis=1) / (2 * 100.0)
+            if tin_surfaces is not None:
+                from .tin_data import tin_gap
+
+                gap_mm = tin_gap(gel.xy, tin_surfaces[step, side])
+            else:
+                # A 100 mm shoe approximates contacts for which object geometry is absent.
+                dist2 = np.sum((gel.xy[:, None, :] - points[None, :, 2:4]) ** 2, axis=2)
+                gap_mm = dist2.min(axis=1) / (2 * 100.0)
             tractions = np.zeros(gel.dof.shape)
             tractions[:, 2] = -gel.normal(gap_mm, load=float(points[:, 4].sum()))[0]
             try:

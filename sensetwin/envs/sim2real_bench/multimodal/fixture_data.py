@@ -10,12 +10,12 @@ from .signals import SINGLE, DUAL
 from .studio import FELT_SHA
 from ..current import digest
 
-FIXTURES = {"T02": 6, "T03": 14, "O02": 6, "O05": 28}
+FIXTURES = {"A03": 6, "T02": 6, "T03": 14, "O02": 6, "O05": 28}
 
 
 def check_ticks(code, ticks, hz):
-    expected = {"T02": 2000, "T03": 1200, "O02": 4000, "O05": 4000}[code]
-    start = int(code in ("O02", "T03"))
+    expected = {"A03": 1200, "T02": 2000, "T03": 1200, "O02": 4000, "O05": 4000}[code]
+    start = int(code in ("A03", "O02", "T03"))
     if (
         hz != expected
         or ticks.ndim != 1
@@ -68,6 +68,10 @@ def read_fixture(source, path, code):
             unpaired_tail_ticks=len(data["motor_controls"]) - int(data["decision_ticks"][-1]),
         ),
     )
+    if code == "A03":
+        from .tin_data import attach_tins
+
+        attach_tins(data, source)
     if code == "O02":
         data["render"].update(
             native_command="negative and positive Y jaws, XYZ m in native coordinates",
@@ -136,6 +140,10 @@ class FixtureDataset(InspectionDataset):
                 or not np.array_equal(e["native/command"][:].astype("f"), e["action"][:])
             ):
                 raise ValueError("Broken fixture command alignment")
+            if self.code == "A03":
+                from .tin_data import validate_tins
+
+                validate_tins(e)
             if self.code == "T02" and "rotation_controls" not in e["native"]:
                 raise ValueError("T02 rotation controls are absent")
 

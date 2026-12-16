@@ -31,7 +31,7 @@ from .fixture_data import FIXTURES, FixtureDataset
 from .kinematic import KinematicDataset, PAD_IDS, tuning_mel
 from .mill_data import MillDataset
 
-RAW_AUDIO_GROUPS = {"A04": "mill", "A05": "tuning"}
+RAW_AUDIO_GROUPS = {"A03": "tins", "A04": "mill", "A05": "tuning"}
 
 
 def pilot_layout(task):
@@ -115,14 +115,18 @@ def write_sensors(group, data, task, directions, device):
         if dual:
             images, ref, peaks = neote_frames(points, n, j)
         else:
-            images, ref, peaks = xense_frames(points, n, j, device)
+            images, ref, peaks = xense_frames(
+                points, n, j, device, tin_surfaces=data["surface_index"] if task.code == "A03" else None
+            )
         pad = sensors.create_group("tactile_raw:" + name)
         pad.attrs.update(
             source="S3_FEM_NeoTe_D" if dual else "G1_FEM_Xense_Taxim",
             hardware_calibrated=False,
             signal="normal_traction_simulation",
         )
-        if not dual:
+        if task.code == "A03":
+            pad.attrs["surface_model"] = "native_40_sided_prism"
+        elif not dual:
             pad.attrs["assumed_shoe_radius_mm"] = 100.0
         pad["reference"] = ref
         pad["peak_mm"] = peaks
@@ -139,11 +143,12 @@ def write_sensors(group, data, task, directions, device):
     mic = sensors.create_group("audio:mic")
     if "pcm" in data:
         pcm = data["pcm"]
-        mel = (
-            tuning_mel(data[RAW_AUDIO_GROUPS[task.code]]["pcm"])
-            if task.code in RAW_AUDIO_GROUPS
-            else pre_action_mel(pcm)
-        )
+        if task.code == "A03":
+            mel = pre_action_mel(data["tins"]["pcm"].astype("f") / 32768.0)[1:]
+        elif task.code in RAW_AUDIO_GROUPS:
+            mel = tuning_mel(data[RAW_AUDIO_GROUPS[task.code]]["pcm"])
+        else:
+            mel = pre_action_mel(pcm)
         mic.attrs.update(source=data["audio_source"])
     else:
         material = MATERIALS[task.code]
@@ -224,6 +229,10 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
             native_group = RAW_AUDIO_GROUPS[task.code]
             for key, values in data[native_group].items():
                 ep[f"native/{native_group}/" + key] = values
+        if task.code == "A03":
+            ep["native/tins/surfaces"].attrs[
+                "columns"
+            ] = "decision pad tin center_relative_to_jaw_mm_xyz local_to_world_R_row_major"
         if task.code == "A04":
             ep["native/mill/button"].attrs["columns"] = "fingertip_mm button_mm total_force_N powered"
         if task.code == "A05":
