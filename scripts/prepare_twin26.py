@@ -47,6 +47,29 @@ def materialize(report, target, groups):
             path.write_bytes(data)
 
 
+def prepare_optics(report: Path, target: Path):
+    """Materialize the compact, pinned optical simulator bundle outside the checkout."""
+    lock = json.loads(LOCK.with_name("optics.lock.json").read_text(encoding="utf8"))
+    for name, expected in lock.items():
+        if name == "g1-ws.npz":
+            source = report / "temp/t02-20261214/xensim-isolated-py39/Lib/site-packages/xensim/assets/fem" / name
+        elif name.startswith("s30_tacex_sim/"):
+            source = report / "temp/s30-check-1216" / name
+        else:
+            source = report / "Twin26-Team-20261213" / name
+        data = source.read_bytes()
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise ValueError(f"Optics fingerprint mismatch for {source}")
+        dest = target / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if dest.exists():
+            if dest.read_bytes() != data:
+                raise FileExistsError(dest)
+        else:
+            with dest.open("xb") as f:
+                f.write(data)
+
+
 def compile_extensions(root):
     import mujoco
 
@@ -77,7 +100,12 @@ def main():
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--group", action="append", choices=["native", "geometry", "audio", "team"])
     parser.add_argument("--compile", action="store_true", help="Build Linux simulation extensions")
+    parser.add_argument("--optics", type=Path, help="Also prepare the optical simulation bundle")
     args = parser.parse_args()
+    if args.optics:
+        if not args.report:
+            parser.error("--optics needs --report")
+        prepare_optics(args.report.resolve(), args.optics.resolve())
     target = args.root.resolve()
     groups = args.group or ["native", "geometry", "audio", "team"]
     if args.report:

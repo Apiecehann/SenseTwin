@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SenseTwin · 26 项试采复查</title>
+<style>
+:root{color-scheme:light;--ink:#162739;--sub:#516578;--line:#d6dfe4;--accent:#006951;--bad:#983625}
+*{box-sizing:border-box}body{margin:0;background:#f4f7f8;color:var(--ink);font:15px/1.65 system-ui,"Microsoft Yahei",sans-serif}
+header{background:#102738;color:white;padding:26px max(4vw,22px)}header small{color:#8aebcb;letter-spacing:.12em}h1{margin:4px 0;font-size:clamp(23px,3.5vw,34px);font-weight:650}
+header p{color:#c6d9e4;margin:5px 0}main{width:min(1520px,96%);margin:22px auto;display:grid;grid-template-columns:265px minmax(0,1fr);gap:22px}
+nav,section{border:1px solid var(--line);background:white;border-radius:12px;padding:18px}nav{padding:10px;max-height:89vh;overflow:auto;position:sticky;top:10px}button,select{font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:7px;background:white;padding:5px 10px;color:var(--ink)}select{width:100%;margin:5px 0 8px}
+nav button{display:grid;align-items:baseline;grid-template-columns:38px 1fr;gap:4px;text-align:left;font-size:14px;width:100%;margin:1px 0;border-color:transparent}button:hover{background:#edf5f4}button.on{background:#dcf4eb;color:#00533c;border-color:#7bc6b5}nav button small{grid-column:2;line-height:1;color:var(--sub);margin-bottom:5px}
+nav b,code{font-family:ui-monospace,Consolas,monospace}code{font-size:13px;overflow-wrap:anywhere}section{margin:0 0 14px}h2{margin:0 0 2px;font-size:23px}h3{margin:0 0 10px}p{margin:8px 0}small,.sub{color:var(--sub)}a{color:#04666b}
+.tag{display:inline-block;padding:2px 9px;border-radius:6px;background:#e9eef3;font-size:14px}.good{background:#ddf5ec;color:var(--accent)}.bad{color:var(--bad);background:#fff0e8}
+.grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(200px,1fr);gap:14px}video,canvas{width:100%;background:#0b1726;border-radius:8px}canvas{aspect-ratio:1;touch-action:none;cursor:grab}video{aspect-ratio:896/496;display:block}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left}summary{cursor:pointer;color:#2a5e68}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+@media(max-width:930px){main,.grid{grid-template-columns:1fr}nav{position:static;max-height:210px}canvas{max-width:320px}section{padding:12px}}
+</style>
+<header><small>SENSETWIN　/　TX8　·　PILOT</small><h1>26 项任务数采复查</h1><p id="stats"></p><p>每项只检查指定样例。成组任务逐条列出。仅供诊断，不用于正式训练或基准成绩。</p></header>
+<main><nav><select id="filter" aria-label="筛选"><option value="all">所有任务</option><option value="ok">归档可读</option><option value="gap">缺口与限制</option></select><div id="list"></div></nav><article id="content"></article></main>
+<script type="application/json" id="data">__RECORDS__</script>
+<script>
+const {stats:s,records:r,clouds}=JSON.parse(document.querySelector('#data').textContent),names={"A02":"钢珠定量分装","A03":"摇罐听声分类","O04":"双臂装订","D05":"单枝白玫瑰插瓶","D03":"双层书架插书","T03":"接触调压擦板","T06":"拉合笔袋与遇阻恢复","T05":"窄槽刷卡","A05":"双臂调弦","T04":"多圈旋入琥珀灯泡","O01":"水平拧紧螺丝","T08":"双臂拧瓶盖","D08":"双钩挂画","D02":"挂拉花杯","A04":"咖啡研磨","O02":"插入 DDR4 内存条","O03":"双臂扣合盒盖","T02":"倾斜排插触测与对准","T07":"双臂开天地盖盒","T01":"薄片搬运防滑与防碎","D07":"折眼镜入盒","D01":"叠三色木块","A01":"听声定量倒水","D06":"双臂合黑笔盖","D04":"开柜放块","O05":"鼠标电池回压"};
+const states={pilot_readback:'归档可读',raw_only:'只有原始记录',expert_failed:'原判据未通过',expert_incomplete:'专家中断',incomplete:'归档未通过',calibration_only:'仅校准',replay_only:'仅回放',missing_raw:'无记录',error:'执行出错'};
+const notes={
+D01:'两种堆叠顺序分别检查。',D02:'仅覆盖本次挂杯布局。',D03:'上、下层分别归档。部分接触位于建模垫面之外，已保留原始接触点。',D04:'开柜专家判据与光学触觉的有限元可解范围分开检查。没有完整触觉时不生成全模态视频。',D05:'花枝与关节轨迹按原动力学重新积分。虚拟腕相机，物体为近似碰撞几何。',D06:'四块光学垫只模拟法向载荷，笔帽侧图像变化较小。',D07:'左臂垫面抓镜腿。右臂外壳参与支撑，外壳接触不计为垫面受力。',D08:'背板原本挡住实验室相机。场景和腕相机一起绕桌面中心转 180°，原始动力学坐标保留。',
+T01:'原版在抓取前缀的逐元素一致性检查中断。未放宽检查。',T02:'原轨迹记录局部夹具与力传感器。还缺完整手臂控制和多视角标定。',T03:'已有工具位姿和受力。尚未对齐手臂控制、相机与光学垫面。',T04:'已有灯泡和工具轨迹。仍需还原双垫接触位置及关节指令。',T05:'四个 120 Hz 控制目标归入一个窗口，末端不完整窗口保留在原始文件。',T06:'720 Hz 逐步复算并校对控制时刻垫面法向力。',T07:'保留每只手的夹持力限制，14 维关节动作不含该限制。',T08:'逐步复核 1200 Hz 螺纹接触。每个控制窗口保留 40 个电机参考值，含夹力限制。',
+A01:'有流量、落水和原声记录，缺同步手臂与接触轨迹。',A02:'有钢珠和原声记录，缺多视角相机与光学垫面。',A03:'逐例保留分类和放置判据。摇罐记录没有完整机械臂与光学垫面。',A04:'上次与本次研磨音轨分开保留，缺同步相机与夹爪接触。',A05:'有机械臂关节、拨片与原声音轨，仍需核对控制语义和弦接触。',O01:'64 像素裁剪图的相对深度无法直接用于公制融合。',O02:'已有插入轨迹与稀疏指令，缺同步相机与光学触觉。',O03:'四个阻力分支仅限校准，不计为演示通过。',O04:'仅核对获准回放的文件。没有运行数采，也没有转录成演示。',O05:'现有 RGB-D 快照和局部传感窗口不足以代表全程。'};
+const $=q=>document.querySelector(q), esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const codes=Object.keys(names).sort((a,b)=>'DTAO'.indexOf(a[0])-'DTAO'.indexOf(b[0])||a.localeCompare(b));
+const label=a=>states[a.stage]||a.stage, ok=a=>a.stage==='pilot_readback';
+$('#stats').textContent=s.tasks_with_pilot+' / '+s.tasks+' 项已通过归档回读　·　'+s.verified_shards+' 条轨迹　·　'+s.frames.toLocaleString()+' 帧　·　'+(s.torch_readback?'已复核加载器':'已复核文件指纹');
+let current='D01';
+function list(){
+ const f=$('#filter').value, lines=codes.filter(k=>f==='all'||ok(r[k])===(f==='ok'));
+ if(!lines.includes(current))current=lines[0];
+ $('#list').innerHTML=lines.map(k=>'<button data-k="'+k+'" class="'+(k===current?'on':'')+'"><b>'+k+'</b>'+esc(names[k])+'<small>'+esc(label(r[k]))+'</small></button>').join('');
+ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{current=b.dataset.k;list();show()});
+}
+function viewer(canvas,points){
+ let yaw=.8,pitch=.55,zoom=1,drag=null; const ctx=canvas.getContext('2d');canvas.width=canvas.height=540;
+ function draw(){const a=Math.cos(yaw),b=Math.sin(yaw),c=Math.cos(pitch),d=Math.sin(pitch),q=[];
+ ctx.fillStyle='#0b1726';ctx.fillRect(0,0,540,540);
+ for(let i=0;i<points.length;i+=6){let x=points[i]-400,y=points[i+1],z=points[i+2]-110,u=x*a+y*b,v=-x*b+y*a;q.push([270+u*zoom*.55,270+(v*d-z*c)*zoom*.55,v*c+z*d,'rgb('+points.slice(i+3,i+6)+')'])}
+ q.sort((a,b)=>a[2]-b[2]);q.forEach(p=>{ctx.fillStyle=p[3];ctx.fillRect(p[0],p[1],4,4)})}
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]};
+ canvas.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.012;pitch=Math.max(-1.55,Math.min(1.55,pitch+(e.clientY-drag[1])*.012));drag=[e.clientX,e.clientY];draw()};
+ canvas.onpointerup=canvas.onpointercancel=()=>drag=null;canvas.onwheel=e=>{e.preventDefault();zoom=Math.min(5,Math.max(.4,zoom*Math.exp(-e.deltaY*.0015)));draw()};draw()
+}
+function episode(name,e){
+ if(!e.loadable)return '<section><b>'+esc(name)+'</b><p class="bad">'+esc(e.error)+'</p></section>';
+ let p=e.preview, source=e.render.backend==='mujoco_egl'?'MuJoCo 复算 · 近似外观':'Newton 原生相机';
+ return '<section><h3>'+esc(name)+'　<small>'+e.frames+' 帧　'+(e.frames/30).toFixed(1)+' 秒　'+source+'</small></h3><div class="grid"><div><video controls playsinline preload="none" poster="previews/'+esc(p.png)+'" src="previews/'+esc(p.mp4)+'"></video><p class="sub">上排为 RGB 和轴向深度，下排为模拟光学触觉与点云。声音取自同一 HDF5 的 PCM，预览统一了播放音量。</p></div><div><canvas data-sha="'+e.sha256+'"></canvas><small>第 '+(e.peak_frame+1)+' 帧 · 受力峰值<br>拖动旋转点云，滚轮缩放</small></div></div><p>光学响应帧数　'+Object.entries(e.contacts).map(([n,v])=>esc(n)+' '+v).join('　')+'　垫面外接触点 '+e.excluded+'</p><details><summary>相机、张量形状与来源</summary><pre>'+esc(JSON.stringify(e,null,2))+'</pre></details></section>'
+}
+function show(){
+ if(!current){$('#content').textContent='没有匹配项';return}
+ const k=current,a=r[k];let html='<section><h2>'+k+'　'+esc(names[k])+'</h2><div class="sub">'+esc(a.version)+'　·　'+esc(a.task_id)+'</div><p>'+esc(notes[k])+'</p><small>'+esc(a.scope)+'</small></section>';
+ for(const [key,v] of Object.entries(r).filter(([_,x])=>x.code===k)){
+ let score=v.expert?.passed, verdict=score===true?'通过':score===false?'未通过':'无通过结论';
+ html+='<section><span class="tag">样例 '+v.case+'</span>　原判据 '+verdict+'　<span class="tag '+(ok(v)?'good':score===false||v.error||v.stage==='incomplete'?'bad':'')+'">'+esc(label(v))+'</span>　<a href="progress/'+esc(key)+'.json">逐项记录</a>';
+ if(v.error)html+='<pre>'+esc(v.error)+'</pre>';
+ html+='<details><summary>原始文件与数组尺寸</summary><div class="scroll"><table>'+Object.entries(v.inventory||{}).map(([f,m])=>'<tr><td><code>'+esc(f)+'</code></td><td>'+Object.entries(m.arrays||{}).map(([key,row])=>esc(key)+' ['+esc(row.shape)+']').join('　')+' '+(m.bytes/1048576).toFixed(2)+' MB</td></tr>').join('')+'</table></div></details></section>';
+ html+=Object.entries(v.episodes).map(([name,item])=>episode(name,item)).join('')
+ }
+ html+='<section><h3>试采口径</h3>30 Hz 动作前观测，224 × 224，主相机水平视场角 55°，腕相机约 78.44°。逐帧保留内外参，深度单位毫米。点云 2048 × 6。不同渲染器的材质与光照仍有差异。<p>触觉由法向接触力驱动，未标定硬件。非原声任务的声音使用 WorldSonus 对接触能量变化建模，不覆盖全部环境声。音频特征只使用决策前的采样。</p><a href="summary.json">汇总记录</a>　<code>'+esc(s.source)+'</code></section>';
+ $('#content').innerHTML=html;document.querySelectorAll('canvas').forEach(c=>viewer(c,clouds[c.dataset.sha]))
+}
+$('#filter').onchange=()=>{list();show()};list();show();
+</script></html>

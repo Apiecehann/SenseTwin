@@ -43,18 +43,27 @@ The [checks](../../sensetwin/learning/twin26/official.py) guard against accident
 source /home/tione/notebook/tx8/sim/activate.sh
 python -B scripts/bench.py --list
 python -B scripts/bench.py audit
-"$S/collect.sh" A04 0
+python -B scripts/bench.py run A04 --case 0 --out-dir "$(mktemp -d)/expert"
 python -B scripts/bench.py run O04 --out-dir "$(mktemp -d)/playback"
+
+# One design case. The D01 expert must finish both target orders.
+out=$(mktemp -d "$S/pilot-XXXXXX")
+python -B scripts/bench.py collect D01 --case 0 --out-dir "$out"
+python -B scripts/inspect_twin26.py "$out" --output "$out/review" --deep
 ```
 
-The wrapper creates a fresh directory under `$S/collections`. On another machine, set `SENSETWIN_TASK_ROOT` and use `python scripts/bench.py collect A04 --case 0 --out-dir outputs/a04-case0`. The case selects an entry in the original design. The command refuses to overwrite a directory or write into the inputs. A failed physical check returns status 1 and keeps the original verdict. An execution failure is described in the logs. Check `result.json` for ID, version, scope and input lock digest.
+`run` preserves the original format and returns 1 for a negative expert verdict. `collect` runs one current case and returns 0 only after the entire group has passed expert scoring, sensor checks, HDF5 readback, dataset loading and preview generation. Incomplete collection returns 2. Read `progress/<code>.json` for case zero and `progress/<code>-<case>.json` otherwise. `raw/` contains the original evidence. The launcher refuses to overwrite an attempt. Append `--resume` to the same collection command to inspect existing results, verify the raw and shard hashes, and finish missing packaging steps. A failed or interrupted expert stays in place. Use a new output directory to retry that expert.
+
+The Linux pilot uses 224-square calibrated RGB and axial Z at 30 Hz, one common 55-degree scene view and one wrist camera per arm. Files record the world transforms and the original depth label. The loader inspects 2,048 fused XYZ/RGB points per decision. Source pixels allow independent reconstruction. The waveform is 48 kHz mono. Each log-Mel observation ends at the decision, before the corresponding action. The closing packet never enters that decision.
+
+Optical pads use simulated normal loading with the G1/Xense or S3/NeoTe model. G1 uses an assumed 100 mm pressure shoe. Source contacts and exclusions are retained. Out-of-range loads fail the shard. WorldSonus models impacts from increasing pad contact energy with assumed stiffness and materials. The model omits environmental sounds and shear. MuJoCo replay uses the solved geometry, virtual cameras and simplified lab materials. Newton uses the original studio lighting and surfaces with 8 samples per pixel and 2.5 EV. The capture backends are visually different. These are uncalibrated pilots. Only `Twin26WindowDataset(..., inspect_pilot=True)` opts into inspection. Official dispatch requires a separate train archive and the approved upstream implementation and weights. Keep test cases independent and use all training demonstrations without a validation split.
 
 * D01, D02, D03, D04 and D06 run the original 30 Hz camera and physics programs. Run these serially on tx8. D01, D03 and D04 require both targets of the matched layout. D05, D07 and D08 save physical state trajectories.
 * T01 requires exact reproduction of the pickup trajectory. The supplied reference passed case 1 on Windows. The Linux simulator on tx8 failed the bitwise check. Preserve that check. T02 through T08 use the task-specific contact and motion records.
 * A01 through A05 retain the audio engine's build, case ID and outcome. A04 uses the coffee grinder.
 * O03 exports the four calibration branches. O04 provides only the approved B playback and model. Use `run` for playback. Neither reports a single pass rate. Check the scope of each task before using the outputs.
 
-The [runners](../../sensetwin/envs/sim2real_bench/current.py) preserve each expert's raw format. Native trajectory collection, a common training archive and a closed-loop policy environment are separate stages. The latter two still require task-specific integration.
+The [runners](../../sensetwin/envs/sim2real_bench/current.py) preserve each expert's raw format. Native trajectory collection, a common training archive and a closed-loop policy environment are separate stages. The pilot adapter supports native D01–D04 and D06 observations, exact-state re-integration of D05, D07, D08 and T05–T08, and explicit records of missing integrations. A successful expert can still fail sensor checks. O03 and O04 cannot qualify as demonstrations. Review `index.html` in the exported folder for all 26 task slots, including absent records. The viewer reads only same-shard previews and peak-load point clouds.
 
 ### Rebuild inputs
 
@@ -62,7 +71,10 @@ Use the original team handoff and Audio Engine V2 in the same report directory. 
 
 ```bash
 export SENSETWIN_TASK_ROOT=/path/to/new/input-directory
-python scripts/prepare_twin26.py --report /path/to/Report --root "$SENSETWIN_TASK_ROOT"
+export SENSETWIN_OPTICS_ROOT=/path/to/optics
+export WORLDSONUS_ROOT=/path/to/worldsonus-physics
+export PHYSICAL_MAPPER_ROOT=/path/to/physical-mapper
+python scripts/prepare_twin26.py --report /path/to/Report --root "$SENSETWIN_TASK_ROOT" --optics "$SENSETWIN_OPTICS_ROOT"
 uv pip install --no-deps --target "$SENSETWIN_TASK_ROOT/libs" scipy==1.15.3 numpy==1.26.4
 uv pip install --no-deps --target "$SENSETWIN_TASK_ROOT/mj337" mujoco==3.3.7
 uv pip install --no-deps --target "$SENSETWIN_TASK_ROOT/mj340" mujoco==3.4.0

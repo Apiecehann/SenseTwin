@@ -140,12 +140,19 @@ def copy_inputs(section, root, workspace):
     return workspace / section
 
 
-def native(task, case, root, output, workspace):
+def native(task, case, root, output, workspace, *, collect=False):
     home = copy_inputs("native", root, workspace)
     source = home / "geometry"
     code = task.code
     env = environment(root, [REPO_ROOT])
     env.setdefault("SENSETWIN_OVRTX_CAMERA_SPP", "0")
+    env.pop("SENSETWIN_D04_GRIP_PILOT", None)
+    if collect and code == "D04":
+        if os.getenv("SENSETWIN_D04_GRIP_PILOT") in ("gap6", "blend"):
+            env["SENSETWIN_D04_GRIP_PILOT"] = os.environ["SENSETWIN_D04_GRIP_PILOT"]
+    if collect:
+        env.update(SENSETWIN_COLLECT_CONTACTS="1", SENSETWIN_OVRTX_CAMERA_SPP="8",
+                   SENSETWIN_STUDIO_EXPOSURE_EV="2.5")
     if code == "D06":
         env["D06_PLAN"] = "d06plan.csv"
     args = [int(code[1:]), case]
@@ -180,7 +187,7 @@ def native(task, case, root, output, workspace):
     return score["accepted"]
 
 
-def execute(task, output, *, case=0, root=None):
+def execute(task, output, *, case=0, root=None, collect=False):
     if task != resolve_task(task.task_id):
         raise ValueError("Only the current task definition can run")
     if task.mode == "replay" and (task.code != "O04" or case != 0):
@@ -196,6 +203,8 @@ def execute(task, output, *, case=0, root=None):
     output.mkdir(parents=True, exist_ok=False)
     record = dict(task_id=task.task_id, code=task.code, version=task.version, mode=task.mode,
                   case=case, scope=task.scope, lock_sha256=digest(LOCK))
+    if collect and task.code == "D04" and os.getenv("SENSETWIN_D04_GRIP_PILOT") in ("gap6", "blend"):
+        record["controller_pilot"] = os.environ["SENSETWIN_D04_GRIP_PILOT"]
     if task.mode == "replay":
         folder = root / "team/tasks/O04" / task.version
         for name in ("O04-V13-B.mp4", "float.glb", "selected.json"):
@@ -207,8 +216,10 @@ def execute(task, output, *, case=0, root=None):
         passed = audio(task, case, root, output)
     else:
         with tempfile.TemporaryDirectory(prefix="twin26-") as tmp:
-            run = native if section == "native" else physics
-            passed = run(task, case, root, output, Path(tmp))
+            if section == "native":
+                passed = native(task, case, root, output, Path(tmp), collect=collect)
+            else:
+                passed = physics(task, case, root, output, Path(tmp))
     record["passed"] = passed
     (output / "result.json").write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
     return record

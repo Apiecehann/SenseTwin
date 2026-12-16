@@ -95,6 +95,7 @@ class Twin26WindowDataset(Dataset):
         min_hw: tuple[int, int] = (MIN_RESOLUTION_PX, MIN_RESOLUTION_PX),
         require_track_modalities: bool = False,
         tactile_mode: str = "diff",
+        inspect_pilot: bool = False,
     ) -> None:
         super().__init__()
         if split not in ("train", "all"):
@@ -107,6 +108,7 @@ class Twin26WindowDataset(Dataset):
             min_hw=min_hw,
             require_track_modalities=require_track_modalities,
             write_lockfiles=False,
+            inspect_pilot=inspect_pilot,
         )
         self.codec = codec_for_robot_mode(self.manifest.robot_mode)
         self.action_layout = ActionLayout.from_dict(self.manifest.action_layout)

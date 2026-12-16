@@ -1,5 +1,6 @@
 """Capture paired RGB/depth before action and all native controls in a separate directory."""
 from pathlib import Path
+import os
 import numpy as np
 from PIL import Image
 from sensetwin.envs.sim2real_bench.episode_appearance import prepare_episode_views
@@ -18,6 +19,10 @@ def camera_env(task,tag):
 class Capture:
     def __init__(self,env,c):
         self.env=env
+        self.contacts = None
+        if os.environ.get('SENSETWIN_COLLECT_CONTACTS') == '1':
+            from sensetwin.envs.sim2real_bench.multimodal.newton_trace import NewtonTrace
+            self.contacts = NewtonTrace(env)
         self.specs=sensed_specs(env,modalities=('rgb','depth'))
         self.rgb=[];self.depth=[];self.action=[];self.state=[];self.index=[];self.poses=[];self.timing=[]
     def before(self,k):
@@ -27,6 +32,8 @@ class Capture:
         obs=read_sensed(self.env,self.specs)
         names=[n.split(':',1)[1] for n in obs if n.startswith('camera:')]
         self.names=sorted(names,key=lambda n:(n!='scene',n))
+        if self.contacts is not None:
+            self.contacts.before(k, self.names, obs)
         self.poses.append(np.stack([obs['depth:'+v]['pose'][0] for v in self.names]))
         self.timing.append(np.stack([obs['depth:'+v]['timing'][0] for v in self.names]))
         assert self.names[0]=='scene' and len(names)>=2,list(obs)
@@ -42,6 +49,8 @@ class Capture:
     def save(self,folder):
         folder.mkdir(exist_ok=True,parents=True)
         assert len(self.state)==len(self.action) and len(self.index)==len(self.rgb)
+        if self.contacts is not None:
+            self.contacts.save(folder)
         Image.fromarray(np.hstack(self.rgb[0])).save(folder/'start.jpg',quality=92)
         np.savez_compressed(folder/'pilot.npz',x=self.state,action=self.action,index=self.index,rgb=self.rgb,depth_mm=self.depth,cameras=self.names,
             pose_xyzw=self.poses,timing=self.timing,specs=__import__('json').dumps(self.specs,default=lambda a:a.tolist()))

@@ -99,6 +99,10 @@ def resolve_task_camera_with_up(
     When `camera_profile == "lab_real2sim"` (or env `SENSETWIN_CAMERA_PROFILE=lab_real2sim`) on Franka tasks,
     returns the exact hand-eye calibrated lab RealSense D435i pose & FOV (`assets/franka_fr3/handeye/`).
     """
+    if os.environ.get("SENSETWIN_COLLECT_CONTACTS") == "1":
+        from .multimodal.rig import EYE, FOV, LOOK, UP
+
+        return EYE, LOOK, UP, FOV
     prof = str(camera_profile or "auto").lower().strip()
     if prof == "auto":
         prof = os.environ.get("SENSETWIN_CAMERA_PROFILE", "lab_real2sim").lower().strip()

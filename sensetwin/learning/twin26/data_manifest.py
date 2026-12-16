@@ -218,6 +218,7 @@ def verify_twin26_dataset(
     min_hw: tuple[int, int] = (MIN_RESOLUTION_PX, MIN_RESOLUTION_PX),
     require_track_modalities: bool = True,
     write_lockfiles: bool = True,
+    inspect_pilot: bool = False,
 ) -> DatasetVersionManifest:
     """Strict per-episode verification gate (`>=224x224`, 30 Hz, modalities, full SHA-256, train-only ActionLayout)."""
     path = Path(h5_path)
@@ -230,7 +231,7 @@ def verify_twin26_dataset(
     with h5py.File(path, "r") as hf:
         manifest_doc = _read_manifest(hf)
         collection_split = manifest_doc.get("sim2real_contract", {}).get("collection_split")
-        if collection_split not in (None, "train"):
+        if collection_split not in (None, "train") and not (inspect_pilot and collection_split == "pilot"):
             raise DatasetContractError(
                 f"Training requires a demonstration archive, got collection_split={collection_split!r}"
             )

@@ -10,6 +10,6 @@ task=$1
 case_id=${2:-0}
 [[ "$case_id" =~ ^[0-9]+$ ]] || { echo "Expected a nonnegative case index" >&2; exit 2; }
 mkdir -p "$S/collections"
-dir=$(mktemp -d "$S/collections/raw-XXXXXX")
-echo "Raw output in $dir/episode"
+dir=$(mktemp -d "$S/collections/pilot-XXXXXX")
+echo "Pilot output in $dir/episode"
 exec python -B scripts/bench.py collect "$task" --case "$case_id" --out-dir "$dir/episode"

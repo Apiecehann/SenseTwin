@@ -50,6 +50,7 @@ def build_parser():
     parser.add_argument("--root", type=Path, help="Prepared task bundle (SENSETWIN_TASK_ROOT)")
     parser.add_argument("--case", type=int, default=0, help="Zero-based current design index")
     parser.add_argument("--out-dir", type=Path, help="New output directory for raw expert data")
+    parser.add_argument("--resume", action="store_true", help="Reuse verified pilot evidence for this case")
     parser.add_argument("--variants", help="Comma-separated SonicBench variants")
     return parser
 
@@ -125,6 +126,14 @@ def main(argv: list[str] | None = None) -> int:
         ap.error(f"{task.code} is restricted to playback")
     if not args.out_dir:
         ap.error("Supply --out-dir with a new directory")
+    if args.mode == "collect":
+        from sensetwin.envs.sim2real_bench.multimodal.pipeline import collect
+
+        status = collect(task, args.out_dir, case=args.case, root=args.root, resume=args.resume)
+        print(json.dumps(status, ensure_ascii=False))
+        return 0 if status["stage"] == "pilot_readback" else 2
+    if args.resume:
+        ap.error("--resume only applies to collect")
     result = task.run(args.out_dir, case=args.case, root=args.root)
     print(json.dumps(result, ensure_ascii=False))
     return 1 if result["passed"] is False else 0

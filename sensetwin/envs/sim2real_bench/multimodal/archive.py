@@ -1,0 +1,439 @@
+"""Pilot-only multimodal shards. Keep task verdicts separate from observation integrity."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import h5py
+import numpy as np
+
+from sensetwin.envs.sim2real_bench.current import LOCK, digest
+from sensetwin.envs.sim2real_bench.sim26_registry import resolve_task
+from sensetwin.envs.sim2real_bench.tactile_diff import compute_tactile_diff_u8
+from sensetwin.learning.twin26.contracts import codec_for_robot_mode
+from sensetwin.learning.twin26.data_manifest import _decode_policy_actions
+from sensetwin.learning.twin26.dataset_protocol import Twin26WindowDataset
+from .geometry import CAMS, fuse, validate_rig
+from .signals import (
+    DUAL,
+    SINGLE,
+    MATERIALS,
+    contact_audio,
+    neote_frames,
+    newton_contacts,
+    organize,
+    pre_action_mel,
+    xense_frames,
+)
+from .geometry import newton_rig
+
+
+def read_native(path, dual):
+    with np.load(path / "pilot.npz", allow_pickle=False) as src:
+        data = {k: src[k] for k in src.files}
+    with np.load(path / "contact_stream.npz", allow_pickle=False) as trace:
+        data["K"], data["T"], data["timing"] = newton_rig(data, trace)
+        data["contacts"] = newton_contacts(trace, len(data["x"]), dual)
+        data["jaw"] = trace["jaw_force_n"]
+        data["phase"] = trace["phase"]
+        data["render"] = json.loads(str(trace["render"]))
+        data["render"]["original_depth_label"] = json.loads(str(data["specs"]))["depth:scene"][
+            "coordinate_frame"
+        ]
+    codec = codec_for_robot_mode("aloha_bimanual" if dual else "franka_robotiq")
+    data["state"] = codec.sim_state_to_policy_state(data["x"])
+    data["target"] = _decode_policy_actions(data["action"], data["x"].shape[-1], codec)
+    data["source"] = "newton_ovrtx_pre_action"
+    data["hashes"] = {name: digest(path / name) for name in ("pilot.npz", "contact_stream.npz")}
+    return data
+
+
+def save(parent, key, values):
+    return parent.create_dataset(
+        key,
+        data=values,
+        compression="lzf",
+        shuffle=True,
+        chunks=(1, *values.shape[1:]) if values.ndim >= 3 else True,
+    )
+
+
+def write_sensors(group, data, task, directions, device):
+    dual = task.embodiment == "piper_neote"
+    n = len(data["state"])
+    sensors = group.create_group("observation.sensors")
+    for j, name in enumerate(data["cameras"]):
+        save(group, "observation.images." + name, data["rgb"][:, j])
+        depth = sensors.create_group("depth:" + name)
+        depth.attrs.update(
+            depth_kind="optical_axis_z", units="mm", invalid=0, pose="OpenGL_camera_to_world_m"
+        )
+        save(depth, "values", data["depth_mm"][:, j])
+        save(depth, "valid", data["depth_mm"][:, j] > 0)
+        depth["K"] = data["K"][j]
+        depth["camera_to_world_m"] = data["T"][:, j]
+        depth["timing"] = data["timing"][:, j]
+    pc = sensors.create_group("pointcloud_fused:workspace")
+    pc.attrs.update(units="XYZ_m_RGB_0_1", sampling="uniform_valid_pixels_without_replacement")
+    xyz = pc.create_dataset("values", (n, 2048, 6), dtype="f4", chunks=(1, 2048, 6), compression="lzf")
+    pix = pc.create_dataset("source_pixel", (n, 2048), dtype="i4", chunks=(1, 2048), compression="lzf")
+    for k in range(n):
+        xyz[k], pix[k] = fuse(data["rgb"][k], data["depth_mm"][k], data["T"][k], directions, k)
+    rows, loads, rejected = organize(data["contacts"], n, dual)
+    save(group, "native/contact_rows", data["contacts"]).attrs["columns"] = "step pad x_mm y_mm normal_N"
+    group["native/contact_rows"].attrs["excluded_from_face"] = rejected
+    group["native/normal_load_N"] = loads
+    if "jaw" in data:
+        save(sensors, "force:jaw_6d/values", data["jaw"])
+    if "phase" in data:
+        group["native/phase"] = np.asarray(data["phase"], dtype=h5py.string_dtype())
+    for j, name in enumerate(DUAL if dual else SINGLE):
+        points = rows[rows[:, 1] == j]
+        if dual:
+            images, ref, peaks = neote_frames(points, n, j)
+        else:
+            images, ref, peaks = xense_frames(points, n, j, device)
+        pad = sensors.create_group("tactile_raw:" + name)
+        pad.attrs.update(
+            source="S3_FEM_NeoTe_D" if dual else "G1_FEM_Xense_Taxim",
+            hardware_calibrated=False,
+            signal="normal_traction_simulation",
+        )
+        if not dual:
+            pad.attrs["assumed_shoe_radius_mm"] = 100.0
+        pad["reference"] = ref
+        pad["peak_mm"] = peaks
+        save(pad, "values", images)
+        diff = sensors.create_dataset(
+            "tactile_diff:" + name + "/values",
+            images.shape,
+            dtype="u1",
+            chunks=(1, 224, 224, 3),
+            compression="lzf",
+        )
+        for k in range(0, n, 32):
+            diff[k : k + 32] = compute_tactile_diff_u8(images[k : k + 32], ref)
+    mic = sensors.create_group("audio:mic")
+    if "pcm" in data:
+        pcm = data["pcm"]
+        mel = pre_action_mel(pcm)
+        mic.attrs.update(source=data["audio_source"])
+    else:
+        material = MATERIALS[task.code]
+        pcm, mel, impulses, stiffness = contact_audio(loads, material)
+        mic.attrs.update(
+            source="worldsonus_modal_force_input", material=material, stiffness_N_m=stiffness, driver_hz=30
+        )
+        mic["energy_J"] = impulses
+    mic.attrs.update(sample_rate=48000, timing="packet_ending_at_decision", waveform_origin="decision_0")
+    mic["waveform"] = pcm
+    save(mic, "values", mel)
+
+
+def write_shard(output, task, record, data, *, episode, instruction, device="cuda:0"):
+    if (
+        record.get("passed") is not True
+        or record.get("code") != task.code
+        or record.get("task_id") != task.task_id
+        or record.get("version") != task.version
+        or record.get("lock_sha256") != digest(LOCK)
+        or task.mode != "simulate"
+    ):
+        raise ValueError("Expected successful current-version expert and matching lock")
+    dual = task.embodiment == "piper_neote"
+    n, dim = len(data["state"]), 14 if dual else 8
+    if (
+        n < 8
+        or not instruction
+        or any(a.shape != (n, dim) or not np.isfinite(a).all() for a in (data["state"], data["target"]))
+    ):
+        raise ValueError("Invalid control stream or missing instruction")
+    if record.get("controller_pilot") != data["render"].get("controller_pilot"):
+        raise ValueError("Mismatched expert and physical capture controller")
+    directions, checks = validate_rig(data, dual)
+    meta = dict(
+        schema="twin26.multimodal.pilot.v1",
+        observation_phase="pre_action",
+        space="joint",
+        representation="absolute",
+        control_hz=30,
+        source=dict(
+            task_id=task.task_id,
+            task_version=task.version,
+            code=task.code,
+            case=record["case"],
+            lock_sha256=record["lock_sha256"],
+            episode=episode,
+            evidence=data["hashes"],
+            capture=data["source"],
+        ),
+        robot=dict(name=task.embodiment),
+        render=data["render"],
+        plane_checks=checks,
+        sim2real_contract=dict(
+            collection_split="pilot",
+            observation_phase="pre_action",
+            modality_requirement="all",
+            hardware_calibrated=False,
+        ),
+    )
+    with h5py.File(output, "x") as h:
+        h.attrs["manifest"] = json.dumps(meta, ensure_ascii=False)
+        ep = h.create_group("episode_0000")
+        ep.attrs["meta"] = json.dumps(dict(control_hz=30, instruction=instruction), ensure_ascii=False)
+        ep["timestamp"] = data["timing"][:, 0, 2]
+        ep["observation.state"] = data["state"].astype("f")
+        ep["action"] = data["target"].astype("f")
+        ep.create_group("native")
+        ep["native/state"] = data["x"]
+        ep["native/command"] = data["action"]
+        write_sensors(ep, data, task, directions, device)
+
+
+def readback(path, *, expected=None):
+    """Inspect the file without permitting pilots at any official training entry."""
+    with h5py.File(path, "r") as h:
+        meta = json.loads(h.attrs["manifest"])
+        src = meta["source"]
+        task = resolve_task(src["task_id"])
+        if expected and any(src.get(key) != value for key, value in expected.items()):
+            raise ValueError("Stale shard, case, evidence or episode")
+        if (
+            src["code"] != task.code
+            or meta.get("schema") != "twin26.multimodal.pilot.v1"
+            or task.version != src["task_version"]
+            or src["lock_sha256"] != digest(LOCK)
+            or meta["sim2real_contract"]["collection_split"] != "pilot"
+            or meta["observation_phase"] != "pre_action"
+        ):
+            raise ValueError("Unexpected archive source, phase or version")
+        ep = h["episode_0000"]
+        s = ep["observation.sensors"]
+        n = len(ep["action"])
+        dual = task.embodiment == "piper_neote"
+        ts = ep["timestamp"][:]
+        if n < 8 or ts.shape != (n,) or not np.isfinite(ts).all():
+            raise ValueError("Invalid clock or truncated episode")
+        for key in ("observation.state", "action"):
+            if ep[key].shape != (n, 14 if dual else 8) or not np.isfinite(ep[key][:]).all():
+                raise ValueError("Invalid robot signal")
+        if not np.allclose(np.diff(ts), 1 / 30, rtol=0, atol=1e-6):
+            raise ValueError("Uneven clock")
+        clock = None
+        camstats = {}
+        for name in CAMS[int(dual)]:
+            d = s["depth:" + name]
+            image = ep["observation.images." + name]
+            if (
+                image.shape != (n, 224, 224, 3)
+                or image.dtype != np.uint8
+                or not np.ptp(image[::30])
+                or d["values"].dtype != np.uint16
+                or d["values"].shape != (n, 224, 224)
+                or d.attrs["depth_kind"] != "optical_axis_z"
+                or not np.allclose(d["timing"][:, 2], ts, rtol=0, atol=1e-6)
+            ):
+                raise ValueError("Invalid depth clock or resolution")
+            times = d["timing"][:]
+            if (
+                times.shape != (n, 4)
+                or not np.isfinite(times).all()
+                or not (times[:, 3] == 1).all()
+                or (np.diff(times[:, :3], axis=-1) < -1.0e-7).any()
+                or (clock is not None and not np.allclose(times, clock, rtol=0, atol=1.0e-6))
+            ):
+                raise ValueError("Different camera exposure clock")
+            clock = times
+            if not np.array_equal(d["values"][:] > 0, d["valid"][:]):
+                raise ValueError("Depth mask mismatch")
+            camstats[name] = dict(focal_px=float(d["K"][0, 0]), mean_rgb=float(image[::30].mean()))
+        # Reconstruct independent frames from on-disk source pixels and calibration.
+        from .geometry import rays, plane_check, require_lab
+
+        names = CAMS[int(dual)]
+        dep = [s["depth:" + name] for name in names]
+        K = np.stack([d["K"][:] for d in dep])
+        require_lab(K, dep[0]["camera_to_world_m"][:])
+        directions = rays(K)
+        for i in (0, n // 2, n - 1):
+            rgb = np.stack([ep["observation.images." + name][i] for name in names])
+            z = np.stack([d["values"][i] for d in dep])
+            pose = np.stack([d["camera_to_world_m"][i] for d in dep])
+            plane_check(z[0], directions[0], pose[0])
+            points, ids = fuse(rgb, z, pose, directions, i)
+            cloud = s["pointcloud_fused:workspace"]
+            if not np.array_equal(ids, cloud["source_pixel"][i]) or not np.allclose(
+                points, cloud["values"][i], rtol=0, atol=1e-6
+            ):
+                raise ValueError("Point cloud disagrees with RGB-D and pose")
+        pcm = s["audio:mic/waveform"][:]
+        if (
+            s["audio:mic"].attrs["sample_rate"] != 48000
+            or len(pcm) != n * 1600
+            or not np.any(pcm)
+            or not np.allclose(s["audio:mic/values"][:], pre_action_mel(pcm), atol=1e-6)
+        ):
+            raise ValueError("Missing or misaligned audio")
+        counts = {}
+        loads = ep["native/normal_load_N"][:]
+        if not np.allclose(organize(ep["native/contact_rows"][:], n, dual)[1], loads):
+            raise ValueError("Inconsistent contact measurements")
+        for j, name in enumerate(DUAL if dual else SINGLE):
+            pad = s["tactile_raw:" + name]
+            base = pad["reference"][:]
+            if pad["values"].shape != (n, 224, 224, 3) or base.shape != (224, 224, 3):
+                raise ValueError("Missing optical data")
+            count = 0
+            for i in range(0, n, 32):
+                a = pad["values"][i : i + 32]
+                if not np.array_equal(
+                    compute_tactile_diff_u8(a, base), s["tactile_diff:" + name + "/values"][i : i + 32]
+                ):
+                    raise ValueError("Inconsistent tactile diff")
+                count += int(np.any(a != base, axis=(1, 2, 3)).sum())
+            if (loads[:, j] > 0).any() != bool(count):
+                raise ValueError("Loaded pad with no response or phantom contact")
+            counts[name] = count
+        if not any(counts.values()):
+            raise ValueError("No optical response across any pads")
+        if s["pointcloud_fused:workspace/values"].shape != (n, 2048, 6):
+            raise ValueError("Missing point cloud")
+        active = int(ep["native/normal_load_N"][:].sum(1).argmax())
+        target = ep["action"][active]
+        audio = str(s["audio:mic"].attrs["source"])
+        dropped = int(ep["native/contact_rows"].attrs["excluded_from_face"])
+    ds = Twin26WindowDataset(path, require_track_modalities=True, inspect_pilot=True)
+    item = ds[active]
+    if not (
+        ds.manifest.has_tactile
+        and ds.manifest.has_audio
+        and ds.manifest.has_pointcloud
+        and len(ds) == n
+        and np.allclose(item["actions"][0].numpy(), target)
+    ):
+        raise ValueError("Loader lost modalities or action offset")
+    return dict(
+        code=task.code,
+        frames=n,
+        contacts=counts,
+        excluded=dropped,
+        cameras=camstats,
+        audio=audio,
+        shape={k: list(item[k].shape) for k in ["state", "actions", "pointcloud", "tactile", "audio_mel"]},
+        peak_frame=active,
+        render=meta["render"],
+        source=src,
+        sha256=digest(Path(path)),
+        loadable=True,
+        training_admitted=False,
+    )
+
+
+def read_replay(source, path, code):
+    """Pre-action observations from a matched MuJoCo replay with identical joint states."""
+    from .geometry import pinhole
+
+    with np.load(path, allow_pickle=False) as replay:
+        data = {k: replay[k] for k in replay.files}
+    if code == "T08":
+        data["x"] = data.pop("robot")
+        n = len(data["x"])
+        grip = np.load(source.with_name(source.stem + "_grip.npy"), allow_pickle=False)
+        drive = np.load(source.with_name(source.stem + "_drive.npy"), allow_pickle=False)
+        if len(grip) != len(drive) or len(grip) // 40 != n:
+            raise ValueError("Invalid T08 motor targets")
+        # The last 12 drive columns contain the commanded joint angles.
+        # Preserve all 40 native targets, including both force limits.
+        q = drive[: n * 40, -12:].reshape(n, 40, 2, 6)
+        g = grip[: n * 40].reshape(n, 40, 2, 2).swapaxes(2, 3)
+        data["action"] = np.concatenate([q, g], axis=-1)
+        data["tail"] = len(grip) % 40
+    else:
+        with np.load(source, allow_pickle=False) as z:
+            if code == "T05":
+                data["x"] = data.pop("robot")
+                n = len(data["x"])
+                cmd = z["ctrl"]
+                if len(cmd) // 4 != n:
+                    raise ValueError("Incomplete T05 command group")
+                data["action"] = cmd[: 4 * n].reshape(n, 4, 18)
+                data["tail"] = len(cmd) - n * 4
+            elif code in ("T06", "T07"):
+                data["x"] = data.pop("robot")
+                data["action"] = z["commands" if code == "T06" else "action"]
+                q0 = z["q0" if code == "T06" else "initial"]
+                ref = np.vstack([q0[:16], z["state"][23:-1:24, :16]])
+                if not np.array_equal(ref, data["x"]):
+                    raise ValueError("Pre-action index mismatch")
+            else:
+                data["x"], data["action"] = z["x"], z["action"]
+    if float(data["max_q_error"]) > 1e-7:
+        raise ValueError("Drift between physics and camera trajectory")
+    n, width = data["x"].shape
+    if width not in (13, 15, 16):
+        raise ValueError("Unknown replay robot mapping")
+    dual = width == 16
+    data["cameras"] = CAMS[int(dual)]
+    data["K"] = np.stack([pinhole(112 / np.tan(np.deg2rad(f) / 2)) for f in data["fov"]])
+    t = np.arange(n) / 30
+    data["timing"] = np.broadcast_to(
+        np.column_stack((t, t, t, np.ones(n)))[:, None, :], (n, len(data["cameras"]), 4)
+    ).copy()
+    for source_key, dest in (("x", "state"), ("action", "target")):
+        q = data[source_key]
+        if code == "T08" and source_key == "action":
+            q = q[:, 0]
+        if code == "T05":
+            mapped = q[:, :8].copy() if source_key == "x" else q[:, -1, ::2][:, :8].copy()
+            g = mapped[:, 7]
+            mapped[:, 7] = 2 * (0.0057 + 0.037 * np.cos(g) - 0.044 * np.sin(g))
+            data[dest] = mapped.astype("f")
+        elif dual:
+            # A T07 command additionally carries a force limit. Keep the entire
+            # command under native/command, separate from the 14 joint targets.
+            joints = q.reshape(n, 2, -1)[:, :, :7].copy()
+            if source_key == "action" and code == "T06":
+                joints[:, :, 6] *= 0.001
+            data[dest] = joints.reshape(n, 14).astype("f")
+        else:
+            mapped = q[:, :8].copy()
+            g = q[:, 7]
+            mapped[:, 7] = 2 * (0.0436434 - 0.038209 + 0.038209 * np.cos(g) - 0.042505 * np.sin(g))
+            data[dest] = mapped.astype("f")
+    data["source"] = "mujoco_reintegrated_pre_action"
+    data["render"] = dict(
+        backend="mujoco_egl",
+        fidelity="collision_geometry",
+        virtual_wrist=True,
+        max_q_error=float(data["max_q_error"]),
+        fov=data["fov"].tolist(),
+    )
+    inputs = (source, path) if code.startswith("T") else (source, source.with_suffix(".json"), path)
+    if "lab_from_native" in data:
+        data["render"]["lab_from_native"] = data["lab_from_native"].tolist()
+    if code == "T05":
+        inputs = (*inputs, source.with_name("pad.npz"))
+        data["render"].update(
+            native_hz=120,
+            unpaired_tail_ticks=data["tail"],
+            native_command="four 120 Hz servo targets, use final target for 30 Hz",
+        )
+    if code == "T08":
+        from .pipeline import bottle_aux
+
+        inputs = (*inputs, *bottle_aux(source))
+        data["render"].update(
+            native_hz=1200,
+            unpaired_tail_ticks=data["tail"],
+            native_command="40 substeps, each arm 6 rad + finger m + limit N, first reference at decision",
+        )
+    data["hashes"] = {p.name: digest(p) for p in inputs}
+    if code in ("T06", "T07"):
+        data["render"]["checked_physics_ticks"] = n * 24
+        data["render"]["native_command"] = (
+            "6 joints rad + finger mm per arm"
+            if code == "T06"
+            else "6 joints rad + finger m + limit N per arm"
+        )
+    return data

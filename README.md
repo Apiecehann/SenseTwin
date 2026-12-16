@@ -76,9 +76,11 @@ List or run **SenseTwin-Bench** (`--suite manip`, 26 manipulation tasks) and **S
 # Evaluate physical-acoustic causality & variant contrast across all 91 SonicBench scenes (348 variants)
 .venv/bin/python scripts/bench.py --suite sonic eval --out-dir outputs/sonic_bench
 
-# Prepare the current task bundle as described in the Twin26 guide
+# See docs/learning/twin26.md for the locked task and optical inputs
 .venv/bin/python scripts/bench.py audit
-.venv/bin/python scripts/bench.py collect A04 --case 0 --out-dir outputs/a04-case0
+.venv/bin/python scripts/bench.py run A04 --case 0 --out-dir outputs/a04-case0
+.venv/bin/python scripts/bench.py collect D01 --case 0 --out-dir outputs/twin26-pilot
+.venv/bin/python scripts/inspect_twin26.py outputs/twin26-pilot --deep --output outputs/twin26-review
 
 # Or run batched GPU collection on core manipulation tasks (pass --num-envs 1 for single-instance Sonic tasks)
 PXR_WORK_THREAD_LIMIT=1 .venv/bin/python scripts/collect.py \

@@ -1,0 +1,355 @@
+"""Single-case, interruptible pilot collection, isolated from training datasets."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import tempfile
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from ..current import (
+    LOCK,
+    NATIVE,
+    bundle_root,
+    copy_inputs,
+    digest,
+    environment,
+    execute,
+    group,
+    invoke,
+    read,
+    verify,
+)
+
+HERE = Path(__file__).resolve().parent
+# Describe limitations of each current expert, independently of its task score.
+GAPS = {
+    "T01": "Reference qpos must agree exactly before capture.",
+    "T02": "Local wrench and controller trace. Need camera and pad contact reconstruction.",
+    "T03": "Tool and pad forces at native rate. Need 30 Hz command mapping and calibrated views.",
+    "T04": "TCP and grip trace. Need solved pad locations, cameras and joint command mapping.",
+    "A01": "Fluid trace and sound. No synchronized full robot and contact stream.",
+    "A02": "Dosing frames and audio. Missing calibrated rig and optical contacts.",
+    "A03": "Shakes and canister trajectories. Missing arm controls, cameras and pad contacts.",
+    "A04": "Keep both grinder histories separate. Missing camera and physical pad trajectories.",
+    "A05": "Joint and pick motion with native PCM. Need command semantics, camera and pad contacts.",
+    "O01": "64 px crops and 100 Hz signals. Relative depth is unsuitable for metric fusion.",
+    "O02": "Insertion trace and sparse commands. No synchronized camera or optical observations.",
+    "O03": "Calibration only. Branch scores cannot qualify an episode.",
+    "O04": "Approved playback only. No collection or training.",
+    "O05": "Single RGB-D snapshot and sparse sensor windows. Not a synchronized sequence.",
+}
+
+
+def publish(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + "." + uuid4().hex + ".tmp")
+    tmp.write_text(json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf8")
+    tmp.replace(path)
+
+
+def validate_record(task, record, case):
+    fields = dict(
+        code=task.code,
+        task_id=task.task_id,
+        version=task.version,
+        case=case,
+        mode=task.mode,
+        lock_sha256=digest(LOCK),
+    )
+    if any(record.get(k) != v for k, v in fields.items()) or "passed" not in record:
+        raise ValueError("Expert record has different task/version/case/source")
+    if (task.code in ("O03", "O04")) != (record["passed"] is None):
+        raise ValueError("Unexpected verdict or restriction")
+    return fields
+
+
+def inventory(raw):
+    """Index unconverted inputs without inventing missing observations."""
+    import numpy as np
+
+    items = {}
+    for path in sorted(raw.rglob("*")):
+        if not path.is_file() or path.suffix not in (
+            ".json",
+            ".log",
+            ".wav",
+            ".npy",
+            ".npz",
+            ".mp4",
+            ".glb",
+            ".ready",
+        ):
+            continue
+        item = dict(bytes=path.stat().st_size, sha256=digest(path))
+        if path.suffix == ".npz":
+            # Read headers only. Object arrays in a third-party trace must never be unpickled.
+            import zipfile
+
+            arrays = {}
+            with zipfile.ZipFile(path) as archive:
+                for name in archive.namelist():
+                    if not name.endswith(".npy"):
+                        continue
+                    with archive.open(name) as f:
+                        fmt = np.lib.format
+                        version = fmt.read_magic(f)
+                        header = {(1, 0): fmt.read_array_header_1_0, (2, 0): fmt.read_array_header_2_0}.get(
+                            version
+                        )
+                        if header:
+                            shape, _, dtype = header(f)
+                            arrays[name[:-4]] = dict(shape=list(shape), dtype=str(dtype))
+            item["arrays"] = arrays
+        if path.suffix == ".npy":
+            x = np.load(path, mmap_mode="r", allow_pickle=False)
+            item.update(shape=list(x.shape), dtype=str(x.dtype))
+        items[path.relative_to(raw).as_posix()] = item
+    return items
+
+
+def instructions(code, folder):
+    if code == "D01":
+        return "Stack blocks bottom to top: " + read(folder / "result.json")["row"]["target"]
+    return {
+        "T08": "Unscrew the bottle cap",
+        "T05": "Swipe the card through the reader",
+        "T06": "Unzip the pencil case, retreating when blocked",
+        "T07": "Lift and place the lid of the damped box",
+        "D02": "Hang the pitcher on its peg",
+        "D03": "Insert the target book in the " + ("lower" if "lower" in folder.name else "upper") + " shelf",
+        "D04": "Put the green cube on the " + folder.name.split("-")[-1] + " side of the cabinet",
+        "D05": "Insert the single white rose into the vase",
+        "D06": "Cap the black marker",
+        "D07": "Fold both temples and place the glasses in the case",
+        "D08": "Hang the frame on both hooks",
+    }[code]
+
+
+def bottle_aux(source):
+    return [source.with_name(source.stem + s) for s in ("_grip.npy", "_drive.npy", ".json")]
+
+
+def episodes(raw, code, case):
+    if code in ("T05", "T06", "T07", "T08"):
+        if code == "T08":
+            sources = [p for p in raw.rglob("*.npy") if p.with_name(p.stem + "_drive.npy").exists()]
+        else:
+            sources = list(
+                raw.rglob({"T05": "trace.npz", "T06": "*-touch.npz", "T07": "trajectory.npz"}[code])
+            )
+        if len(sources) != 1:
+            raise ValueError("Missing or ambiguous state trace")
+        yield f"case{case:03d}", raw, sources[0]
+    elif code in NATIVE:
+        score = read(raw / "score.json")
+        paths = score["paths"]
+        if (
+            score["task"] != code
+            or score["slot"] != case
+            or score["accepted"] is not True
+            or len(set(paths)) != len(paths)
+            or not paths
+            or len(paths) != len(score["results"])
+            or any(r["accepted"] is not True for r in score["results"])
+        ):
+            raise ValueError("Incomplete current group")
+        for rel in paths:
+            folder = (raw / rel).resolve()
+            if not folder.is_relative_to(raw):
+                raise ValueError("Path outside raw evidence")
+            yield folder.name, folder, None
+    else:
+        states = raw / "states"
+        ready = read(states / f"{case:03d}.ready")
+        key = ready["key"]
+        if Path(key).name != key:
+            raise ValueError("Invalid episode key")
+        score = read(states / (key + "-score.json"))
+        if score["accepted"] is not True or ready["seed"] != score["seed"]:
+            raise ValueError("Invalid expert acceptance or seed")
+        yield key, states, states / (key + ".npz")
+
+
+def replay(root, raw, task, case, source):
+    code = task.code
+    tactile = code in ("T05", "T06", "T07", "T08")
+    rose = code == "D05"
+    out = raw / ("swipe.npz" if code == "T05" else "rose.npz" if rose else "piper.npz")
+    marker = out.with_suffix(".source.json")
+    script = HERE / (
+        "swipe.py" if code == "T05" else "tactile_replay.py" if tactile else "rose.py" if rose else "piper.py"
+    )
+    deps = [source, script, HERE / "rose.py", HERE / "lab.py", HERE / "rig.py"]
+    if code == "T05":
+        deps.append(source.with_name("pad.npz"))
+    elif not rose:
+        deps.extend((HERE / "piper.py", HERE / "aligned.py"))
+    if code == "T08":
+        deps.extend(bottle_aux(source))
+    if not tactile:
+        deps.append(source.with_suffix(".json"))
+    provenance = {p.name: digest(p) for p in deps}
+    if code == "D08":
+        aux = source.with_name(source.stem + "-contacts.npz")
+        provenance[aux.name] = digest(aux)
+    if out.exists():
+        if not marker.exists() or read(marker) != dict(inputs=provenance, output=digest(out)):
+            raise ValueError("Unverified or stale replay. Use a new pilot directory.")
+        return out
+    env = environment(root, [root / "libs", root / ("mj340" if rose else "mj337")])
+    env["MUJOCO_GL"] = "egl"
+    with tempfile.TemporaryDirectory(dir=raw) as tmp:
+        stage = Path(tmp)
+        if tactile:
+            cwd = root / "team/tasks" / code / task.version
+            env = environment(root, [root / "libs", cwd])
+            env["MUJOCO_GL"] = "egl"
+            inputs = [case] if code == "T05" else [code, case]
+        elif rose:
+            inputs = [root / "geometry/kit/review3d/D05/rose355/fullarm/A.xml"]
+        else:
+            kit = copy_inputs("geometry", root, stage) / "kit"
+            (kit / "tasks/D06").symlink_to(
+                kit / "baseline/Twin26-20261215-r1/files/tasks/D06", target_is_directory=True
+            )
+            inputs = [kit, code]
+        invoke(script, [*inputs, source, stage / out.name], stage, env, raw, "replay-" + uuid4().hex + ".log")
+        (stage / out.name).replace(out)
+    publish(marker, dict(inputs=provenance, output=digest(out)))
+    return out
+
+
+def pack(task, record, root, base, raw, key, folder, source):
+    from .archive import read_native, read_replay, readback, write_shard
+    from .preview import render_preview
+
+    code = task.code
+    h5 = base / "shards" / f"{code}-{key}.h5"
+    h5.parent.mkdir(parents=True, exist_ok=True)
+    receipt = h5.with_suffix(".json")
+    if source is None:
+        inputs = [folder / "pilot.npz", folder / "contact_stream.npz"]
+    else:
+        extra = replay(root, raw, task, record["case"], source)
+        inputs = [source, extra] if code.startswith("T") else [source, source.with_suffix(".json"), extra]
+        if code == "T05":
+            inputs.append(source.with_name("pad.npz"))
+        if code == "T08":
+            inputs.extend(bottle_aux(source))
+    evidence = {p.name: digest(p) for p in inputs}
+    expected = dict(code=code, episode=key, evidence=evidence, case=record["case"])
+    if h5.exists():
+        if not receipt.exists() or read(receipt)["sha256"] != digest(h5):
+            raise ValueError("Unverified or modified HDF5. Preserve it and choose a fresh directory.")
+        status = readback(h5, expected=expected)
+    else:
+        with tempfile.TemporaryDirectory(dir=h5.parent) as tmp:
+            path = Path(tmp) / h5.name
+            data = read_native(folder, code == "D06") if source is None else read_replay(source, extra, code)
+            write_shard(path, task, record, data, episode=key, instruction=instructions(code, folder))
+            del data
+            status = readback(path, expected=expected)
+            publish(receipt, status)
+            path.replace(h5)
+    status["preview"] = render_preview(h5, status, base / "previews")
+    publish(receipt, status)
+    return status
+
+
+def collect(task, base, *, case=0, root=None, resume=False, inspect_only=False):
+    """Inspect-only never runs experts. O04 can only be inventoried as approved playback."""
+    if case < 0 or (task.mode != "simulate" and not inspect_only):
+        raise ValueError("Only current simulation pilots may be collected")
+    root = bundle_root(root)
+    base = Path(base).resolve()
+    if base.is_relative_to(root):
+        raise ValueError("Pilot output cannot be inside the locked bundle")
+    code = task.code
+    pilot = os.environ.get("SENSETWIN_D04_GRIP_PILOT")
+    if pilot and (code != "D04" or pilot not in ("gap6", "blend")):
+        raise ValueError("Unexpected grip pilot or task")
+    key = code if case == 0 else f"{code}-{case}"
+    # One writer per pilot case. Kernel release on worker exit permits a safe restart.
+    import fcntl
+
+    lock = base / ".locks" / key
+    lock.parent.mkdir(exist_ok=True, parents=True)
+    with lock.open("a+b") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return _attempt(task, base, key, case, root, resume, inspect_only)
+
+
+def _attempt(task, base, key, case, root, resume, inspect_only):
+    code = task.code
+    raw = base / "raw" / key
+    progress = base / "progress" / (key + ".json")
+    if not (resume or inspect_only) and (raw.exists() or progress.exists()):
+        raise FileExistsError(f"{key} already attempted. Use --resume or a fresh directory.")
+    if progress.is_file():
+        previous = read(progress)
+        if previous.get("version") != task.version or previous.get("task_id") != task.task_id:
+            raise ValueError("Preserve the other task version in a separate pilot directory")
+        history = base / "history" / key
+        publish(history / (uuid4().hex + ".json"), previous)
+        # Reusing a result requires the exact raw evidence seen at its last completed inspection.
+        for name, item in previous.get("inventory", {}).items():
+            path = (raw / name).resolve()
+            if not path.is_relative_to(raw) or not path.is_file() or digest(path) != item["sha256"]:
+                raise ValueError(f"Raw evidence changed: {name}. Use a fresh directory.")
+    os.environ.setdefault("SENSETWIN_OPTICS_ROOT", str(root.parent / "optics"))
+    state = dict(
+        code=code,
+        case=case,
+        version=task.version,
+        task_id=task.task_id,
+        mode=task.mode,
+        scope=task.scope,
+        raw="raw/" + key,
+        episodes={},
+        training_admitted=False,
+    )
+
+    def save(stage, **fields):
+        state.update(stage=stage, updated=datetime.now(timezone.utc).isoformat(), **fields)
+        publish(progress, state)
+        return state
+
+    try:
+        save("checking")
+        groups = {group(code)}
+        if code == "D06":
+            groups.add("geometry")
+        verify(root, groups)
+        if not raw.exists():
+            if inspect_only:
+                return save("missing_raw")
+            save("running_expert")
+            execute(task, raw, root=root, case=case, collect=True)
+        if not (raw / "result.json").is_file():
+            path = raw / "expert.log"
+            excerpt = path.read_text(encoding="utf8", errors="replace")[-1400:] if path.is_file() else ""
+            return save("expert_incomplete", error=excerpt or "No result.json", inventory=inventory(raw))
+        record = read(raw / "result.json")
+        validate_record(task, record, case)
+        if record.get("controller_pilot") != os.environ.get("SENSETWIN_D04_GRIP_PILOT"):
+            raise ValueError("Use a separate directory for the grip pilot")
+        save("expert_done", expert=record)
+        if code in GAPS or record["passed"] is not True:
+            verdict = {"O03": "calibration_only", "O04": "replay_only"}.get(
+                code, "expert_failed" if record["passed"] is False else "raw_only"
+            )
+            return save(verdict, inventory=inventory(raw), gap=GAPS.get(code, "Expert rejected the episode"))
+        for name, folder, source in episodes(raw, code, case):
+            save("packing", current=name)
+            try:
+                state["episodes"][name] = pack(task, record, root, base, raw, name, folder, source)
+            except Exception as exc:
+                state["episodes"][name] = dict(loadable=False, error=f"{type(exc).__name__}: {exc}")
+            save("checked_episode")
+        ok = all(e["loadable"] for e in state["episodes"].values()) and bool(state["episodes"])
+        return save("pilot_readback" if ok else "incomplete", current=None, inventory=inventory(raw))
+    except Exception as exc:
+        return save("error", error=f"{type(exc).__name__}: {exc}")

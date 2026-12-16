@@ -71,7 +71,7 @@ python scripts/bench.py audit
 python scripts/bench.py collect D01 --case 0 --out-dir "$out/episode"
 ```
 
-Prepare the [Twin26 task bundle](learning/twin26.md#rebuild-inputs) first and set `SENSETWIN_TASK_ROOT`. Inspect `result.json`, `score.json` and both matched RGB-D trajectories in the new episode directory.
+Prepare the [Twin26 task bundle](learning/twin26.md#rebuild-inputs) first and set `SENSETWIN_TASK_ROOT`. Prepare the pinned optics and audio dependencies as well. Inspect `episode/raw/D01` for the original verdicts, `episode/progress/D01.json` for each check, and `episode/shards` for the two pilot files.
 
 A positive `SENSETWIN_OVRTX_CAMERA_SPP` requests full path tracing and OptiX denoising in one iteration per camera frame. Leave RTXAA disabled for this mode. The default of zero keeps Isaac Lab's camera settings. `SENSETWIN_STUDIO_EXPOSURE_EV` offsets the studio lights in stops and defaults to zero. Keep both settings consistent between collection and evaluation. Check the images before scaling to other scenes.
 

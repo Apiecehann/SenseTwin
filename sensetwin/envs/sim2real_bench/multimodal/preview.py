@@ -1,0 +1,172 @@
+"""Render only data verified in a single pilot file, including its original waveform."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import wave
+
+import h5py
+import imageio_ffmpeg
+import numpy as np
+from PIL import Image, ImageDraw
+
+from .signals import SINGLE, DUAL
+from .geometry import CAMS
+from ..current import digest
+
+
+def panel(img, label, width=224):
+    tile = Image.fromarray(img)
+    if tile.size != (width, width):
+        tile = tile.resize((width, width), Image.Resampling.BILINEAR)
+    draw = ImageDraw.Draw(tile)
+    draw.rectangle((0, 0, width, 16), fill="#132439")
+    draw.text((6, 1), label, fill="#f1f5ff")
+    return tile
+
+
+def cloud(points):
+    xyz = points[:, :3] - [0.4, 0.0, 0.12]
+    uvz = xyz @ np.array([[0.72, 0.42, 0.54], [0.69, -0.44, -0.58], [0.0, -0.8, 0.60]])
+    xy = (uvz[:, :2] * 195 + [112, 115]).round().astype(int)
+    color = (points[:, 3:6] * 255).round().astype("u1")
+    canvas = np.full((224, 224, 3), [21, 29, 42], dtype="u1")
+    order = np.argsort(uvz[:, 2])
+    u, v = xy[order].T
+    for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+        valid = (u + dx >= 0) & (v + dy >= 0) & (u + dx < 224) & (v + dy < 224)
+        canvas[v[valid] + dy, u[valid] + dx] = color[order[valid]]
+    return canvas
+
+
+def frames(ep, code, names, pads):
+    s = ep["observation.sensors"]
+    load = ep["native/normal_load_N"][:]
+    stamp = ep["timestamp"][:]
+    pc = s["pointcloud_fused:workspace/values"]
+    for i in range(len(stamp)):
+        img = Image.new("RGB", (896, 496), "#0b1726")
+        draw = ImageDraw.Draw(img)
+        draw.text(
+            (10, 6),
+            f"{code}   |   PILOT   /   SIMULATION   |   {i+1} of {len(stamp)}   |   t = {stamp[i]:.3f} s   |   pre-action",
+            fill="#c2eaff",
+        )
+        for j, name in enumerate(names):
+            img.paste(panel(ep["observation.images." + name][i], name), (224 * j, 24))
+        for j in range(len(names), 4):
+            name = names[j - len(names)]
+            z = s["depth:" + name + "/values"][i]
+            intensity = np.clip(255.0 - z.astype(float) * 0.15, 0, 255)
+            gray = np.where(z > 0, intensity, 0).astype("u1")
+            img.paste(
+                panel(np.repeat(gray[:, :, None], 3, axis=2), name + "  Z (lighter = nearer)"), (224 * j, 24)
+            )
+        for j, pad in enumerate(pads):
+            raw = s["tactile_raw:" + pad + "/values"][i]
+            size = 168 if len(pads) == 4 else 224
+            tile = panel(raw, f"{pad}  {load[i,j]:.2f} N", size)
+            img.paste(tile, (j * size, 248 + (224 - size) // 2))
+        if len(pads) == 2:
+            for j, pad in enumerate(pads):
+                diff = s["tactile_diff:" + pad + "/values"][i]
+                img.paste(panel(diff, pad + "  diff", 112), (448 + 112 * j, 304))
+        img.paste(panel(cloud(pc[i]), "Fused XYZ + RGB  /  2048"), (672, 248))
+        draw.text(
+            (10, 475),
+            "Optical response from simulated normal load    |    Audio from archived PCM    |    No hardware calibration",
+            fill="#91aabe",
+        )
+        yield img
+
+
+def render_preview(path, report, dest):
+    dest.mkdir(parents=True, exist_ok=True)
+    prefix = path.stem + "-" + report["sha256"][:12]
+    marker = dest / (prefix + ".json")
+    video, still = (dest / (prefix + ext) for ext in (".mp4", ".png"))
+    if marker.exists():
+        saved = json.loads(marker.read_text(encoding="utf8"))
+        if saved["source_sha256"] == report["sha256"] and all(
+            p.is_file() and digest(p) == saved[p.suffix[1:] + "_sha256"] for p in (video, still)
+        ):
+            return saved
+    with tempfile.TemporaryDirectory(dir=dest) as temp, h5py.File(path, "r") as h:
+        stage = Path(temp)
+        ep = h["episode_0000"]
+        mic = ep["observation.sensors/audio:mic"]
+        pcm = mic["waveform"][:].astype(float)
+        # Float WAV normalization for the listening copy only. HDF5 retains original units.
+        gain = 0.9 / max(float(np.max(np.abs(pcm))), 1.0e-12)
+        with wave.open(str(stage / "source.wav"), "wb") as out:
+            out.setparams((1, 2, 48000, 0, "NONE", "NONE"))
+            out.writeframes((pcm * gain * 32767).round().astype("<i2").tobytes())
+        cmd = [
+            imageio_ffmpeg.get_ffmpeg_exe(),
+            "-v",
+            "error",
+            "-f",
+            "rawvideo",
+            "-s",
+            "896x496",
+            "-pix_fmt",
+            "rgb24",
+            "-framerate",
+            "30",
+            "-i",
+            "pipe:0",
+            "-i",
+            str(stage / "source.wav"),
+            "-c:v",
+            "libx264",
+            "-threads",
+            "3",
+            "-crf",
+            "19",
+            "-preset",
+            "veryfast",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "160k",
+            "-movflags",
+            "+faststart",
+            str(stage / video.name),
+        ]
+        peak = report["peak_frame"]
+        with subprocess.Popen(cmd, stdin=subprocess.PIPE) as proc:
+            try:
+                for i, frame in enumerate(
+                    frames(
+                        ep,
+                        path.stem,
+                        CAMS[int(len(report["contacts"]) == 4)],
+                        DUAL if len(report["contacts"]) == 4 else SINGLE,
+                    )
+                ):
+                    if i == peak:
+                        frame.save(stage / still.name)
+                    proc.stdin.write(frame.tobytes())
+            finally:
+                proc.stdin.close()
+            if proc.wait():
+                raise RuntimeError("Preview encoder failed")
+        for p in (video, still):
+            (stage / p.name).replace(p)
+        meta = dict(
+            source_sha256=report["sha256"],
+            mp4=video.name,
+            png=still.name,
+            mp4_sha256=digest(video),
+            png_sha256=digest(still),
+            gain=gain,
+            peak_frame=peak,
+        )
+        (stage / marker.name).write_text(json.dumps(meta, indent=2))
+        (stage / marker.name).replace(marker)
+        return meta

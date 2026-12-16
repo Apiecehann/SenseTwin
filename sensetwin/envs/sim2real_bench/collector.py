@@ -279,6 +279,12 @@ def _build_env(
     camera_height: int = 240,
     camera_profile: str = "auto",
 ) -> BenchmarkEnv:
+    import os
+
+    if os.environ.get("SENSETWIN_D04_GRIP_PILOT") in ("gap6","blend"):
+        from .multimodal.cabinet import apply_grip_pilot
+
+        apply_grip_pilot(task, os.environ["SENSETWIN_D04_GRIP_PILOT"])
     cfg = benchmark_cfg(
         task,
         num_envs=1,

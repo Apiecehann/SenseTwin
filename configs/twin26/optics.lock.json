@@ -1,0 +1,11 @@
+{
+  "bimanual-neote/calibration/reference.npz": "c4730697e1245c8fcbf84269d46e1c4ad9ebcfb6aa23051356bafb56562b5c78",
+  "g1-ws.npz": "3fd053c7046999bce2bbdfc21f9d0fbe09071e3a3d6246c4f682097c469b5b51",
+  "s30_tacex_sim/assets/s30_geometry.json": "b3b53fd429c14d84ba507cdd40ee78436c18c4d75b85be33a147f9a437461def",
+  "s30_tacex_sim/s30_fem/tet_mesh.py": "781c975602ce95441611fe5ab84a1d0a99394537b24745499428188f780acdbb",
+  "tactile-v2/elastic.py": "daa032e903f5fb02cd7cf8c6c02a11383fc5374cbf4cbe75ee7247188055ad21",
+  "tactile-v2/neote_contact.py": "342d72643bbd70fe45d4fa5e923727456d4b41c38b54af684d39431a2c2ab8a1",
+  "tactile-v2/neote_d.py": "dc1cc6ef69935ce8984f3587bc6a3eab9aef6d45172ca2f08b22271eef833580",
+  "tactile-v2/paths.py": "4e9d8c9aa0580f23bc39c2738b71aa1659d4a4f5b3177436dd55e109aadbfd08",
+  "tactile-v2/s3_native.py": "8a64d76331df3faec70c6c4baaab4dafe071f37d481c90b9936cd3d0a86d5931"
+}

@@ -4219,7 +4219,7 @@
  ],
  "native/geometry/capture_rgbd.py": [
   "@repo/scripts/twin26_native/geometry/capture_rgbd.py",
-  "b469ef7c73c1aca9df1a20cf3164abf14c068f9a61232f86233e053fcbec3304"
+  "85463a25706c4bc82c65035c4249ac810d94e50e775b8fd5dbad3d07e255a1cb"
  ],
  "native/geometry/check_group.py": [
   "@repo/scripts/twin26_native/geometry/check_group.py",
