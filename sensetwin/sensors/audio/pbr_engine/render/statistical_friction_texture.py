@@ -12,6 +12,8 @@ from ..core.constants import C_AIR, SR
 STATION_COUNT = 16384
 _MAX_FACETS = 64
 MAX_TAPS = 2049
+_GRAIN_SIGMA = 24.0
+_GRAIN_HALO = 4 * int(_GRAIN_SIGMA)
 
 
 def source_seed(source_id, segment_id, channel=0):
@@ -21,8 +23,14 @@ def source_seed(source_id, segment_id, channel=0):
 
 
 def station_noise(seed, count=STATION_COUNT):
-    """SplitMix64 counter PRNG evaluated at absolute station indices."""
-    indices = np.arange(count, dtype=np.uint64) + np.uint64(seed)
+    """Return one finite block from the absolute-index counter PRNG."""
+    return station_values(seed, np.arange(count, dtype=np.int64))
+
+
+def station_values(seed, indices):
+    """Evaluate SplitMix64 at arbitrary absolute indices in O(indices)."""
+    indices = np.asarray(indices, dtype=np.int64).astype(np.uint64)
+    indices = indices + np.uint64(seed)
     values = _mix(indices + np.uint64(0x9E3779B97F4A7C15))
     first = (values >> np.uint64(11)) * (1.0 / 9007199254740992.0)
     values = _mix(values + np.uint64(0x9E3779B97F4A7C15))
@@ -41,13 +49,12 @@ def _mix(values):
 
 
 def texture_window(seed, start, stop, cutoff_hz, sr=SR, pad=2048,
-                   stations=None):
-    """Filter absolute tiled stations with deterministic symmetric context."""
+                    stations=None):
+    """Filter absolute stations with deterministic symmetric context."""
     first, last = start - pad, stop + pad
     count = last - first
     indices = np.arange(first, last, dtype=np.int64)
-    station_indices = indices % STATION_COUNT
-    values = _station_values(seed, stations)[station_indices]
+    values = station_values(seed, indices)
     taps = min(MAX_TAPS, max(65, int(sr / max(cutoff_hz, 20.0)) | 1))
     kernel = firwin(taps, min(cutoff_hz, 0.45 * sr), fs=sr)
     filtered = fftconvolve(values, kernel, mode="same")
@@ -71,13 +78,15 @@ def bounded_texture_window(seed, start, stop, cutoff_hz, sr, *, pad,
 
 
 def grain_modulation(seed, start, count, depth, available):
-    """Use grain only when available; flat fallback is renormalized."""
+    """Use local absolute-index grain; flat fallback stays at unity."""
     if not available or depth <= 0.0:
         return np.ones(count)
-    stations = (np.arange(start, start + count) % STATION_COUNT)
-    smooth = gaussian_filter1d(station_noise(seed), 24.0, mode="wrap")
-    values = np.clip(1.0 + depth * smooth[stations], 0.05, None)
-    return values / max(float(np.mean(values)), 1.e-12)
+    first = start - _GRAIN_HALO
+    field = station_values(seed, np.arange(
+        first, first + count + 2 * _GRAIN_HALO, dtype=np.int64))
+    smooth = gaussian_filter1d(field, _GRAIN_SIGMA, mode="nearest")
+    smooth = smooth[_GRAIN_HALO:_GRAIN_HALO + count]
+    return np.clip(1.0 + depth * smooth, 0.05, None)
 
 
 def asperity_modulation(texture):
@@ -109,7 +118,3 @@ def _distances(indices, source, listener, sr):
         distance = np.maximum(np.linalg.norm(delta, axis=1), 1.e-6)
         retarded_t = (indices - distance) / sr
     return distance
-
-
-def _station_values(seed, stations):
-    return station_noise(seed) if stations is None else stations

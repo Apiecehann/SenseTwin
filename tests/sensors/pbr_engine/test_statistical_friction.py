@@ -253,3 +253,36 @@ def test_activity_metrics_use_release_without_inflating_allowance():
     assert metrics["active_samples"] == pytest.approx(0.52 * 48000)
     assert metrics["captured_work_j"] == pytest.approx(1.e-4 * 0.5)
     assert metrics["allowance_work_j"] == pytest.approx(1.e-4 * 0.5)
+
+
+def test_texture_has_no_legacy_2_93_hz_tile_modulation():
+    from sensetwin.sensors.audio.pbr_engine.render import (
+        statistical_friction_texture as texture_module,
+    )
+    STATION_COUNT = texture_module.STATION_COUNT
+    count = 4 * STATION_COUNT
+    texture = texture_module.texture_window(71, 0, count, 1200.0, 48000)
+    grain = texture_module.grain_modulation(72, 0, count, 0.35, True)
+    for values in (texture, grain):
+        first = values[1024:STATION_COUNT]
+        repeated = values[STATION_COUNT + 1024:2 * STATION_COUNT]
+        assert abs(np.corrcoef(first, repeated)[0, 1]) < 0.1
+
+
+def test_absolute_texture_and_grain_slices_are_window_independent():
+    from sensetwin.sensors.audio.pbr_engine.render import (
+        statistical_friction_texture as texture_module,
+    )
+    STATION_COUNT = texture_module.STATION_COUNT
+    count = 4 * STATION_COUNT
+    start = STATION_COUNT
+    stop = 2 * STATION_COUNT
+    texture = texture_module.texture_window(73, 0, count, 1200.0, 48000)
+    grain = texture_module.grain_modulation(74, 0, count, 0.35, True)
+    np.testing.assert_allclose(
+        texture_module.texture_window(73, start, stop, 1200.0, 48000),
+        texture[start:stop], rtol=0.0, atol=1.e-12)
+    np.testing.assert_allclose(
+        texture_module.grain_modulation(
+            74, start, stop - start, 0.35, True),
+        grain[start:stop], rtol=0.0, atol=1.e-12)
