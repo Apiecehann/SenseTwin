@@ -435,6 +435,59 @@ def compare_press(base, arm):
         )
 
 
+def compare_peg(base, arm):
+    original = base / "raw/A05/A05/000/trial.npz"
+    raw = arm / "raw/A05"
+    native = read(original.with_suffix(".json"))
+    live = read(raw / "metrics.json")["native_score"]
+    same = ("seed", "offset", "mode", "goal", "config", "engine", "phase", "checks")
+    if any(native[k] != live[k] for k in same) or not native["passed"] or not live["passed"]:
+        raise ValueError("Mismatched tuning conditions or checks")
+    with np.load(original, allow_pickle=False) as ref, np.load(raw / "arm.npz", allow_pickle=False) as a:
+        delta = np.abs(a["pcm"].astype(np.int32) - ref["pcm"])
+        qerr = abs(a["q"] - ref["q"]).max(1)
+        pick_err = np.linalg.norm(a["post"][:, 17:20] - ref["pick"][:, :3, 3], axis=1)
+        if (
+            not np.array_equal(a["pick"], ref["pick"])
+            or not delta.any()
+            or np.flatnonzero(delta)[0] < 105 * 1600
+            or not (qerr > 1e-8).any()
+            or np.flatnonzero(qerr > 1e-8)[0] != 253
+            or not 0 < pick_err.max() < 0.001
+            or np.any(a["loads"][:, :2] <= 0)
+        ):
+            raise ValueError("A05 missing real grip or unexpected command before the second correction")
+        events = []
+        for j, (x, y) in enumerate(zip(native["events"], live["events"], strict=True)):
+            if any(x[k] != y[k] for k in ("frame", "decision", "kind", "valid", "held", "free")):
+                raise ValueError("A05 changed original listening windows")
+            events.append(
+                dict(
+                    frame=y["frame"],
+                    decision=y["decision"],
+                    kind=y["kind"],
+                    original_hz=x["hz"],
+                    heard_hz=y["hz"],
+                    shaft_hz=y["hz_true"],
+                    radians=y["radians"],
+                    pick_sweep_mm=float(a["crossings"][j, 2] * 1000),
+                    pcm_delta=int(np.max(abs(a["fed"][j].astype(np.int32) - ref["fed"][j]))),
+                )
+            )
+        return dict(
+            events=events,
+            original_cents=native["final_cents"],
+            measured_cents=live["final_cents"],
+            original_turns=native["turns"],
+            measured_turns=live["turns"],
+            max_pick_error_mm=float(pick_err.max() * 1000),
+            first_pcm_delta=int(np.flatnonzero(delta)[0]),
+            peak_pcm_delta=int(delta.max()),
+            pick_grip_min_N=a["loads"][:, :2].min(0).tolist(),
+            contact_rows=len(a["contacts"]),
+        )
+
+
 def compare_cell(base, arm):
     """Match the scheduled expert, keeping both scores and both solved histories."""
     orig = base / "raw/O05"
@@ -915,6 +968,7 @@ def export(
     driver_arm=None,
     press_arm=None,
     cell_arm=None,
+    peg_arm=None,
 ):
     if output == base or output.is_relative_to(base / "raw"):
         raise ValueError("Choose a separate report directory")
@@ -1032,6 +1086,23 @@ def export(
             raise ValueError("Mismatched A04 arm and kinematic evidence")
         stats["press_arm"] = compare_press(base, arm)
         records["A04-arm"] = extra
+        clouds.update(views)
+        stats["verified_shards"] = len(clouds)
+    if peg_arm is not None:
+        arm = peg_arm.resolve(strict=True)
+        extra, views = inspect_case(arm, arm / "progress/A05.json", output, deep, label="A05-arm.json")
+        original = records["A05"]
+        if (
+            extra.get("arm_pilot") != "piper-peg"
+            or extra["stage"] != "pilot_readback"
+            or len(views) != 1
+            or original["stage"] != "kinematic_readback"
+            or original["version"] != extra["version"]
+            or not original["case"] == extra["case"] == 0
+        ):
+            raise ValueError("Mismatched A05 arm and kinematic evidence")
+        stats["peg_arm"] = compare_peg(base, arm)
+        records["A05-arm"] = extra
         clouds.update(views)
         stats["verified_shards"] = len(clouds)
     if cell_arm is not None:
@@ -1238,6 +1309,7 @@ if __name__ == "__main__":
     )
     parser.add_argument("--bead-arm", type=Path, help="Pair A02 Panda dosing with the original rigid grasp")
     parser.add_argument("--press-arm", type=Path, help="Pair A04 Panda pressing with the original listener")
+    parser.add_argument("--peg-arm", type=Path, help="Compare A05 dual PiPER and kinematic runs")
     parser.add_argument("--cell-arm", type=Path, help="Compare O05 PiPER with its original fixture")
     parser.add_argument("--driver-arm", type=Path, help="Compare O01 Panda with the original tool")
     args = parser.parse_args()
@@ -1261,4 +1333,5 @@ if __name__ == "__main__":
         args.driver_arm,
         args.press_arm,
         args.cell_arm,
+        args.peg_arm,
     )

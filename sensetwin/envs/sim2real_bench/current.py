@@ -203,6 +203,8 @@ def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None, p
         raise ValueError("G1 pad pilot requires collect T05 case 0")
     if arm_pilot is not None and (not collect or PILOTS.get(task.code) != arm_pilot):
         raise ValueError("Only matching arm pilots may be collected")
+    if arm_pilot == "piper-peg" and case != 0:
+        raise ValueError("A05 PiPER pilot supports case 0 only")
     if arm_pilot == "piper-cell" and case != 0:
         raise ValueError("O05 PiPER pilot supports case 0 only")
     if arm_pilot == "panda-driver" and case != 0:
@@ -242,6 +244,9 @@ def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None, p
                       trajectory_sha256=digest(run / "trace.npz"))
         passed = read(output / "metrics.json")["passed"]
     elif arm_pilot:
+        if task.code == "A05":
+            from .multimodal.pipeline import plectrum_asset
+            plectrum_asset(root, task)
         if task.code == "O01":
             from .multimodal.pipeline import driver_assets
             driver_assets(root)
@@ -250,7 +255,7 @@ def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None, p
             mill_assets(root)
         script = WORKER.parent / "multimodal" / (TOOLS[task.code] + "_arm.py")
         home = root / "team/tasks" / task.code / task.version
-        if task.code in ("A02", "A03", "A04"):
+        if task.code in ("A02", "A03", "A04", "A05"):
             home = root / "audio/SenseTwin-Audio-Engine-V2" / task.version
         paths = [root / "libs", home]
         if task.code in ("A02", "A03", "A04"):
@@ -269,7 +274,7 @@ def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None, p
             raise ValueError("Mismatched arm dynamics worker receipt")
         record.update(arm_pilot=arm_pilot, metrics_sha256=digest(output / "metrics.json"),
                       trajectory_sha256=digest(output / "arm.npz"))
-        if task.code in ("A02", "A03", "A04", "O01"):
+        if task.code in ("A02", "A03", "A04", "A05", "O01"):
             record["mic_sha256"] = digest(output / "mic.wav")
         passed = info["passed"]
     elif task.mode == "replay":

@@ -156,6 +156,8 @@ def episodes(raw, code, case):
                 "A02",
                 "A03",
                 "A04",
+                "A05",
+                "ukulele.npz",
                 "trial.npz",
                 "current.npz",
             )
@@ -253,12 +255,21 @@ def panda_asset(root):
     return root / robot
 
 
-def tuning_inputs(root, source, task):
+def plectrum_asset(root, task):
     name = f"audio/SenseTwin-Audio-Engine-V2/{task.version}/plectrum.py"
     asset = root / name
     if digest(asset) != read(LOCK.with_name("visuals.lock.json"))[name][1]:
         raise ValueError("Unverified plectrum geometry")
-    return [source.with_suffix(".json"), source.with_suffix(".wav"), source.with_name("done.json"), asset]
+    return asset
+
+
+def tuning_inputs(root, source, task):
+    return [
+        source.with_suffix(".json"),
+        source.with_suffix(".wav"),
+        source.with_name("done.json"),
+        plectrum_asset(root, task),
+    ]
 
 
 def replay(root, raw, task, case, source):
@@ -336,6 +347,8 @@ def replay(root, raw, task, case, source):
     elif code == "A04":
         deps.extend(mill_inputs(source))
         deps.extend(mill_assets(root))
+    elif arm_trial and code == "A05":
+        deps.extend([plectrum_asset(root, task), HERE / "ukulele.py", raw / "mic.wav", raw / "metrics.json"])
     elif code == "A05":
         deps.extend(tuning_inputs(root, source, task))
     elif code == "T01":
@@ -454,13 +467,13 @@ def pack(task, record, root, base, raw, key, folder, source):
         if code == "A01":
             inputs.extend(source.with_name(k) for k in ("mic.wav", "trial.json", "done.json"))
             inputs.append(extra.with_suffix(".source.json"))
-        if record.get("arm_pilot") and code in ("A02", "A03", "A04", "O01"):
+        if record.get("arm_pilot") and code in ("A02", "A03", "A04", "A05", "O01"):
             inputs.append(raw / "mic.wav")
         elif code in ("A02", "A03"):
             inputs.extend([*audio_trial_inputs(source), extra.with_suffix(".source.json")])
         if code == "A04" and not record.get("arm_pilot"):
             inputs.extend([*mill_inputs(source), extra.with_suffix(".source.json")])
-        if code == "A05":
+        if code == "A05" and not record.get("arm_pilot"):
             inputs.extend(
                 [
                     source.with_suffix(".json"),
@@ -560,6 +573,8 @@ def collect(
         raise ValueError("G1 pad pilot requires T05 case 0")
     if arm_pilot is not None and PILOTS.get(task.code) != arm_pilot:
         raise ValueError("Unexpected arm pilot or task")
+    if arm_pilot == "piper-peg" and case != 0:
+        raise ValueError("A05 PiPER pilot supports case 0 only")
     if arm_pilot == "piper-cell" and case != 0:
         raise ValueError("O05 PiPER pilot supports case 0 only")
     if arm_pilot == "panda-driver" and case != 0:
@@ -712,7 +727,7 @@ def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot, pad_p
             state["gap"] = (
                 "Prescribed button displacement, offline IK and total button load only. No pad contact or full-arm dynamics."
             )
-        if code == "A05":
+        if code == "A05" and not arm_pilot:
             state["gap"] = (
                 "Prescribed pick and tuning-gripper commands, offline IK and solved right pads only. No left pad forces or full-arm dynamics."
             )

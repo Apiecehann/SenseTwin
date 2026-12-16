@@ -55,7 +55,7 @@ def pilot_layout(task, arm_pilot=None):
     if arm_pilot is not None:
         if PILOTS.get(task.code) != arm_pilot:
             raise ValueError("Unknown whole-arm pilot")
-        if task.code == "O05":
+        if task.code in ("O05", "A05"):
             return ("joint", 14, 14, (0, 1, 2, 3))
         return ("joint", 8, 8, (0, 1))
     dual = task.embodiment == "piper_neote"
