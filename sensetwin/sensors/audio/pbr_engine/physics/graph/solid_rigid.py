@@ -14,7 +14,10 @@ import math
 
 import numpy as np
 
-from ..faces import ON_AXIS, Face, aperture as face_aperture, piston, tilt
+from ..faces import (
+    ON_AXIS, Face, aperture as face_aperture, piston, piston_pair, tilt,
+    torsion,
+)
 from .inertia import mass_inertia
 from .model import ComponentModel, VectorPortMap
 from .traction import (
@@ -52,19 +55,28 @@ def _port_head(port, dims, mass: float) -> np.ndarray:
     ])
 
 
-def _rigid_faces(dims) -> tuple[Face, Face, Face]:
+def _rigid_faces(dims, extra: bool = False) -> tuple[Face, ...]:
     """The surface each rigid coordinate moves: a piston and two tilts."""
     face = (dims[0], dims[1])
-    return (piston(face), tilt(face, 0), tilt(face, 1))
+    faces = [piston(face), tilt(face, 0), tilt(face, 1)]
+    if extra:
+        faces.extend((
+            piston_pair((dims[1], dims[2]), dims[0], axis=0),
+            piston_pair((dims[0], dims[2]), dims[1], axis=1),
+            torsion(dims, 2),
+        ))
+    return tuple(faces)
 
 
-def _rigid_apertures(dims, mass: float, hint_hz: float):
+def _rigid_apertures(dims, mass: float, hint_hz: float, extra: bool = False):
     """One aperture per rigid coordinate, sampled on the bulk band."""
     masses = (mass, tilt_mass_kg(mass, dims, 0),
               tilt_mass_kg(mass, dims, 1))
+    if extra:
+        masses += (mass, mass, twist_mass_kg(mass, dims))
     return [
         face_aperture(face, [((), hint_hz, own_mass)])
-        for face, own_mass in zip(_rigid_faces(dims), masses)
+        for face, own_mass in zip(_rigid_faces(dims, extra), masses)
     ]
 
 
@@ -124,7 +136,7 @@ def with_rigid_body(base: ComponentModel, spec, dims, mass: float,
                     joint_eta: float, vector_traction: bool = False
                     ) -> ComponentModel:
     """Prepend normal rigidity and opted-in in-plane rigid coordinates."""
-    from .plate_rigid import _Coordinates, _SilentAperture, _band_hint
+    from .plate_rigid import _Coordinates, _band_hint
 
     count = base.M.shape[0]
     extra = 3 if vector_traction else 0
@@ -154,11 +166,10 @@ def with_rigid_body(base: ComponentModel, spec, dims, mass: float,
         material=base.material,
         total_mass_kg=base.total_mass_kg,
         aperture=_Coordinates(
-            _rigid_apertures(dims, mass, _band_hint(base))
-            + [_SilentAperture()] * extra,
+            _rigid_apertures(dims, mass, _band_hint(base), bool(extra)),
             base.aperture,
         ),
-        faces=_rigid_faces(dims) + (None,) * extra + tuple(base.faces),
+        faces=_rigid_faces(dims, bool(extra)) + tuple(base.faces),
         wavenumbers=(),
         modal_inertia=inertia + tuple(base.modal_inertia),
         vector_port_maps=vector_maps,

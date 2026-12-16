@@ -7,6 +7,7 @@ import pytest
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     AssemblySpec,
     ElementSpec,
+    JunctionSpec,
     PortSpec,
     compile_assembly,
 )
@@ -68,3 +69,34 @@ def test_y_face_impact_drives_a_radiating_block_mode():
     readout = bank.radiation_source.gain((0.22, -0.38, 0.28))
     radiating = (pickup != 0.0) & (np.abs(readout) > 1.0e-12)
     assert np.count_nonzero(radiating) >= 10
+
+
+@pytest.mark.parametrize("axis", [0, 1])
+def test_side_face_contact_excites_radiating_rigid_translation(axis):
+    def block(name, sign):
+        position = tuple(sign * 0.01 if index == axis else 0.0
+                         for index in range(3))
+        normal = tuple(float(sign if index == axis else 0.0)
+                       for index in range(3))
+        direction = tuple(float(index == (axis + 1) % 3)
+                          for index in range(3))
+        port = PortSpec(
+            "p", "point", position=position, normal=normal,
+            direction=direction, radius_m=0.001)
+        return ElementSpec(
+            name, "solid", "steel", (0.02, 0.02, 0.02),
+            boundary="free", ports=(port,), max_modes=1,
+            rigid_body=True, vector_traction=True)
+
+    contact = JunctionSpec(
+        "contact", "contact", ("a.block.p", "b.block.p"),
+        stiffness_n_m=1.0e6, damping_ns_m=10.0,
+        tangential_stiffness_n_m=1.0e5, tangential_damping_ns_m=2.0)
+    spec = AssemblySpec(
+        (block("a.block", 1), block("b.block", -1)), (contact,),
+        contact_ports=("a.block.p", "b.block.p"))
+    bank = compile_assembly(spec).bank
+    driven = np.any(bank.per_event_pickup_gains != 0.0, axis=0)
+    radiating = driven & (np.abs(bank.radiation_gain) > 1.0e-12)
+    assert np.any(radiating)
+    assert np.all(bank.radiation_resistance[radiating] > 0.0)
