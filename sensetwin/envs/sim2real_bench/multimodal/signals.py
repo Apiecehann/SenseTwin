@@ -165,6 +165,21 @@ def g1():
     return Solid(g1_mesh(root / "g1-ws.npz"), root / "cache")
 
 
+def solve_g1_surface(gel, points, tin_surface=None):
+    """Apply the identical pressure model in collection and post-failure analysis."""
+    if tin_surface is not None:
+        from .tin_data import tin_gap
+
+        gap_mm = tin_gap(gel.xy, tin_surface)
+    else:
+        # A 100 mm shoe approximates contacts for which object geometry is absent.
+        dist2 = np.sum((gel.xy[:, None, :] - points[None, :, 2:4]) ** 2, axis=2)
+        gap_mm = dist2.min(axis=1) / (2 * 100.0)
+    tractions = np.zeros(gel.dof.shape)
+    tractions[:, 2] = -gel.normal(gap_mm, load=float(points[:, 4].sum()))[0]
+    return gel.solve_surface(tractions)[0]
+
+
 def xense_frames(rows, n, side, device, *, tin_surfaces=None):
     from sensetwin.sensors.tactile.taxim_optical import default_xense_calib_dir, get_cached_taxim_model
 
@@ -186,18 +201,10 @@ def xense_frames(rows, n, side, device, *, tin_surfaces=None):
         maps = []
         for step in idx:
             points = rows[rows[:, 0] == step]
-            if tin_surfaces is not None:
-                from .tin_data import tin_gap
-
-                gap_mm = tin_gap(gel.xy, tin_surfaces[step, side])
-            else:
-                # A 100 mm shoe approximates contacts for which object geometry is absent.
-                dist2 = np.sum((gel.xy[:, None, :] - points[None, :, 2:4]) ** 2, axis=2)
-                gap_mm = dist2.min(axis=1) / (2 * 100.0)
-            tractions = np.zeros(gel.dof.shape)
-            tractions[:, 2] = -gel.normal(gap_mm, load=float(points[:, 4].sum()))[0]
             try:
-                displacement, _ = gel.solve_surface(tractions)
+                displacement = solve_g1_surface(
+                    gel, points, None if tin_surfaces is None else tin_surfaces[step, side]
+                )
             except ValueError as exc:
                 raise ValueError(f"pad {side}, step {step}, load {points[:,4].sum():.3f} N: {exc}") from exc
             mm = np.maximum(0.0, -displacement[gel.top, 2].reshape(35, 20))

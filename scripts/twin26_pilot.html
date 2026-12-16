@@ -80,7 +80,27 @@ function viewer(canvas,points){
  canvas.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.012;pitch=Math.max(-1.55,Math.min(1.55,pitch+(e.clientY-drag[1])*.012));drag=[e.clientX,e.clientY];draw()};
  canvas.onpointerup=canvas.onpointercancel=()=>drag=null;canvas.onwheel=e=>{e.preventDefault();zoom=Math.min(5,Math.max(.4,zoom*Math.exp(-e.deltaY*.0015)));draw()};draw()
 }
-function episode(name,e,sample,comparison){
+function jumpLinks(events){
+ const steps=new Map();
+ for(const [name,pair] of Object.entries(events||{})){
+  const deg=name.slice(5)+'°';
+  steps.set(pair.entry.step,deg+' 起始');
+  steps.set(pair.peak.step,deg+(pair.peak.step===pair.entry.step?' 起始与峰值':' 峰值'))
+ }
+ if(!steps.size)return '';
+ return '<p class="sub">定位原版视频（步号从 0 开始）　'+Array.from(steps,([step,title])=>'<button data-step="'+step+'">'+esc(title)+' · '+step+'</button>').join(' ')+'</p>'
+}
+$('#content').addEventListener('click',ev=>{
+ const button=ev.target.closest('button[data-step]');
+ if(!button)return;
+ const video=button.closest('section').querySelector('video');
+ const step=Number(button.dataset.step);
+ video.pause();
+ // Seek inside the requested 30 Hz frame, away from the timestamp boundary.
+ video.currentTime=(step+0.25)/30;
+ if(video.readyState===0)video.preload='auto';
+});
+function episode(name,e,sample,comparison,events){
  if(!e.loadable&&!e.diagnostic_readback)return '<section><b>'+esc(name)+'</b><p class="bad">'+esc(e.error)+'</p></section>';
  let quality=sample?'<p>主相机首帧　·　桌面区域 '+sample.table_pixels.toLocaleString()+' 像素　·　高度中位数 '+sample.height_p05_p50_p95_mm[1].toFixed(2)+' mm　·　平均 RGB '+sample.mean_rgb.map(x=>Math.round(x)).join(' / ')+'</p>':'';
  if(comparison)quality+='<p class="sub">从原轨迹重新渲染。'+comparison.unchanged_arrays.length+' 个非画面数组与原档逐元素一致，包括时间戳、状态、动作、接触、触觉与音频。</p>';
@@ -88,17 +108,24 @@ function episode(name,e,sample,comparison){
  const signals=e.code==='A01'?'出水、落水流量与点云':e.code==='A02'?'钢珠与杯、瓶的法向接触力和点云':e.code==='O01'?'工具轴向力、进给位移与点云':e.diagnostic_readback?'左右垫面载荷和点云，光学触觉求解失败':press?'按键总力、行程与点云':'模拟光学触觉与点云';
  const contact=e.code==='A01'?'两条曲线使用同一流量刻度。每次决策只使用已收到的声音，水量和水位仅用于诊断。':e.code==='A02'?'两条曲线分别按各自峰值缩放，夹爪没有光学触觉记录。':e.code==='O01'?'近景为虚拟工具相机　·　最大曝光偏差 '+(1000*e.render.max_exposure_age_s).toFixed(3)+' ms　·　原控制 100 Hz':e.diagnostic_readback?'仅诊断 · 未写入光学图像 · 垫面外接触点 '+e.excluded+'　'+esc(e.optical_failure):press?'光学垫面与按键的最小垂直间距 '+e.render.min_pad_clearance_mm.toFixed(3)+' mm　·　松手指令帧 '+e.render.release_frame+'（从 0 开始）':'光学响应帧数　'+Object.entries(e.contacts).map(([n,v])=>esc(n)+' '+v).join('　')+'　垫面外接触点 '+e.excluded;
  let p=e.preview, source=e.render.backend==='mujoco_egl'?'MuJoCo 复算 · 近似外观':'Newton 原生相机';
- return '<section><h3>'+esc(name)+'　<small>'+e.frames+' 帧　'+(e.frames/30).toFixed(1)+' 秒　'+source+'</small></h3><div class="grid"><div><video controls playsinline preload="none" poster="previews/'+esc(p.png)+'" src="previews/'+esc(p.mp4)+'"></video><p class="sub">上排为 RGB 和轴向深度，下排为'+signals+'。声音取自同一 HDF5 的 PCM，预览统一了播放音量。</p></div><div><canvas data-sha="'+e.sha256+'"></canvas><small>第 '+(e.peak_frame+1)+' 帧 · '+(e.code==='A01'?'出水与落水流量之和最大':'受力峰值')+'<br>拖动旋转点云，滚轮缩放</small></div></div><p>'+contact+'</p>'+quality+'<details><summary>相机、张量形状与来源</summary><pre>'+esc(JSON.stringify(e,null,2))+'</pre></details></section>'
+ return '<section><h3>'+esc(name)+'　<small>'+e.frames+' 帧　'+(e.frames/30).toFixed(1)+' 秒　'+source+'</small></h3><div class="grid"><div><video controls playsinline preload="none" poster="previews/'+esc(p.png)+'" src="previews/'+esc(p.mp4)+'"></video><p class="sub">上排为 RGB 和轴向深度，下排为'+signals+'。声音取自同一 HDF5 的 PCM，预览统一了播放音量。</p></div><div><canvas data-sha="'+e.sha256+'"></canvas><small>第 '+(e.peak_frame+1)+' 帧 · '+(e.code==='A01'?'出水与落水流量之和最大':'受力峰值')+'<br>拖动旋转点云，滚轮缩放</small></div></div>'+jumpLinks(events)+'<p>'+contact+'</p>'+quality+'<details><summary>相机、张量形状与来源</summary><pre>'+esc(JSON.stringify(e,null,2))+'</pre></details></section>'
 }
 function cabinetReview(){
  const rows=Object.entries(cabinet).flatMap(([v,items])=>items.map(a=>({...a,trial:v})));
  if(!rows.length)return '';
- const trial={original:'原版',gap6:'夹距 6 mm',blend:'姿态平滑',ramp4:'两处过渡 4 步'};
+ const trial={original:'原版',gap6:'夹距 6 mm',blend:'姿态平滑',ramp4:'两处过渡 4 步',speed15:'两处限速 1.5 mm/步',pose28:'位姿同步过渡 28 步',slew50:'关节目标单步 50 mrad'};
  const body=rows.map(a=>'<tr><td>'+(a.record?'<a href="'+esc(a.record)+'">'+esc(trial[a.trial])+'</a>':esc(trial[a.trial]))+'</td><td>'+esc(a.name.split('-').at(-1))+'</td><td>'+a.peak_N.toFixed(2)+' N</td><td>'+a.step+' · '+esc(a.phase)+'</td><td>'+a.camera+' / '+a.routing+'</td><td>'+(a.accepted?'通过':'未通过')+'</td><td>'+esc(a.error||states[a.stage]||'光学求解失败')+'</td></tr>').join('');
  let html='<section><h3>开柜接触诊断</h3><p>控制试验沿用原判据。下表统计相机和走线发生碰撞的步数，峰值取单块垫面法向合力。首次光学求解失败可能早于受力峰值。</p><div class="scroll"><table><tr><th>控制</th><th>侧别</th><th>峰值</th><th>步号与阶段</th><th>相机 / 走线</th><th>原判据</th><th>归档</th></tr>'+body+'</table></div></section>';
+ const samples=rows.flatMap(a=>Object.entries(a.pull_events||{}).map(([phase,events])=>{
+   const describe=e=>e.step+'　·　'+e.loads_N.map(v=>v.toFixed(1)).join(' / ');
+   const center=e=>e.centroid_mm?(e.pad==='left'?'左 ':'右 ')+e.centroid_mm.map(v=>v.toFixed(2)).join(', '):'—';
+   const cells=[trial[a.trial],a.name.split('-').at(-1),phase.replace('pull_','')+'°',describe(events.entry),center(events.entry),describe(events.peak),center(events.peak)];
+   return '<tr>'+cells.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>'
+ })).join('');
+ if(samples)html+='<section><details><summary>展开拉门 73° 和 96° 两个阶段的受力</summary><p>用接触记录中的阶段定位第一步和单块垫面载荷最高的一步。角度表示该阶段的目标。步号从 0 开始，后面依次是左、右两块垫面的法向合力（N）。重心按较重一侧各接触点的法向载荷加权，坐标是相对垫面中心的横向与纵向偏移（mm）。重心没有给出接触面积或压力分布。</p><div class="scroll"><table><thead><tr><th>控制</th><th>目标侧</th><th>目标</th><th>起始步 · 左 / 右</th><th>起始重心</th><th>峰值步 · 左 / 右</th><th>峰值重心</th></tr></thead><tbody>'+samples+'</tbody></table></div></details></section>';
  for(const a of rows.filter(x=>x.preview)){
    if(a.partial){
-     html+=episode('仅诊断 · '+a.name,a.partial,a.lab_audit);
+     html+=episode('仅诊断 · '+a.name,a.partial,a.lab_audit,null,a.pull_events);
      html+='<p><a href="diagnostics/'+esc(a.preview.mp4.file)+'">另看原始 RGB 与载荷（无声）</a></p>';
      continue;
    }

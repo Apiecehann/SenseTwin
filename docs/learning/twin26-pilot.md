@@ -11,7 +11,7 @@
 |D01|paint · expert v2|通过|整臂 375 + 375，两种目标顺序|
 |D02|seat v2 · height5|通过|整臂 645，仅本次挂杯布局|
 |D03|v2 HD · row10|通过|整臂 620 + 700，保留垫面外接触|
-|D04|cabinet v2 · level|左右通过|两侧均在步 298 光学求解失败。另存两份诊断归档，各 930 帧，缺光学触觉|
+|D04|cabinet v2 · level|左右通过|两侧光学求解均在步 298、390 失败。另存两份诊断归档，各 930 帧，缺光学触觉|
 |D05|arm v1 · single A|通过|整臂 555，单枝，复核 1,200 Hz 动力学|
 |D06|single v1 · 6817|通过|整臂 480，四块光学垫，公共实验室复测通过|
 |D07|PiPER · wrist v5|通过|整臂 1,858，右侧外壳参与支撑，右垫无接触|
@@ -37,7 +37,17 @@
 
 ## 失败与来源
 
-D04 原版左右侧最早失败时的载荷分别为 102.054 N、102.101 N，最高达 131.27 N、131.26 N。保留有限元模型的变形范围检查。另存三次控制试验，均未替换原版。6 mm 夹距发生相机碰撞，左右各 23、19 步。姿态平滑后各 41、40 步，左侧另有 2 步走线碰撞。第三次仅在 73°、96° 切换处使用四步姿态过渡。任务判据左右均通过，单垫载荷峰值升至 177.05 N、176.04 N，光学求解仍在步 298 失败。原有无声诊断仍可查看。
+D04 原版左右侧最早失败时的载荷分别为 102.054 N、102.101 N，最高达 131.27 N、131.26 N。保留有限元模型的变形范围检查。另存六次独立控制试验，均未替换原版。6 mm 夹距发生相机碰撞，左右各 23、19 步。姿态平滑后各 41、40 步，左侧另有 2 步走线碰撞。第三次仅在 73°、96° 切换处使用四步姿态过渡。任务判据左右均通过，单垫载荷峰值升至 177.05 N、176.04 N，光学求解仍在步 298 失败。原有无声诊断仍可查看。
+
+对原版接触流的每一个有载荷的垫面逐帧复算 G1。左目标的左右垫面分别有 527、508 个受力帧，右目标分别有 530、513 个。两个目标均仅有左垫在第 298、390 步超出模型范围。两步都是拉门指令改变后的第一次观测，接触重心横向偏移约 −11.01 和 −11.04 mm。步号从 0 开始，按动作前接触流标记，区别于紧接着发出的控制指令。页面的定位按钮对应原版视频。
+
+|独立控制试验|左目标峰值|右目标峰值|原判据与光学结果|
+|---|---|---|---|
+|平移上限 1.5 mm/步，仅 73° 和 96°|284.44 N|284.45 N|相机碰撞 54、53 步，原判据未通过|
+|73°、86°、96° 三段同时平滑位置与姿态，28 步|118.05 N|118.55 N|96° 阶段峰值降至约 55 N，但两侧相机均碰撞 7 步|
+|仅 73° 和 96°，七个关节指令按相同比例限制最大单步变化至 0.05 rad|166.41 N|172.40 N|两侧原判据通过，左垫均在步 298、302 光学求解失败|
+
+G1 采用与归档相同的 100 mm 等效曲率半径和法向载荷模型，失效范围取决于载荷和位置。控制试验未截断接触力或修改几何。未通过任务判据的样例只做接触分析。对原版、四步过渡和关节限速三组原判据通过的样例，逐帧复算结果分别在 `diagnostics/D04-unified-G1.json`、`diagnostics/D04-ramp4-G1.json`、`diagnostics/D04-slew50-G1.json`。这些文件不含合成替代图像。
 
 `cabinet-readback` 另存左右各一份诊断 HDF5。用 `CabinetDataset` 读取原始状态和指令对应的 8 维表示、双相机 RGB、轴向深度、融合点云、双垫面法向载荷、六维夹爪受力和模拟接触声。声音由法向载荷变化驱动。两个文件都保留原光学失败信息，不写入光学图像，不计入同步通过数。
 
@@ -91,7 +101,7 @@ MuJoCo 和 Newton 共用 `lab_felt_v5_surface.npz` 的表面高度、颜色和�
 
 ## 复核与续跑
 
-`$S/twin26-sensors/unified` 保存 tx8 当前主记录。`winchip-studio` 保存 T01 跨平台归档，`gap6`、`blend` 和 `ramp4` 保存 D04 三次控制试验。`lab`、`winchip` 保存重新渲染前的原始样例，`d06-felt` 保留灯具初始化失败，`d06-studio` 保存新工位复测。使用相同的原始输出目录和 `--resume` 只续做缺失的归档步骤。输入指纹变化时保留旧目录并另建输出。原始专家失败会保留，续跑不会自动重采。
+`$S/twin26-sensors/unified` 保存 tx8 当前主记录。`winchip-studio` 保存 T01 跨平台归档，`gap6`、`blend`、`ramp4`、`speed15`、`pose28`、`slew50` 保存六次 D04 控制试验。`lab`、`winchip` 保存重新渲染前的原始样例，`d06-felt` 保留灯具初始化失败，`d06-studio` 保存新工位复测。使用相同的原始输出目录和 `--resume` 只续做缺失的归档步骤。输入指纹变化时保留旧目录并另建输出。原始专家失败会保留，续跑不会自动重采。
 
 ```bash
 source /home/tione/notebook/tx8/sim/activate.sh
@@ -99,7 +109,13 @@ p="$S/twin26-sensors"
 python -B scripts/bench.py collect D01 --case 0 --out-dir "$p/unified" --resume
 python -B scripts/inspect_twin26.py "$p/unified" --output "$p/unified-review" --deep \
     --attempt "$p/gap6" --attempt "$p/blend" --attempt "$p/ramp4" --chip-origin "$p/winchip-studio" \
+    --attempt "$p/speed15" --attempt "$p/pose28" --attempt "$p/slew50" \
     --cabinet-dir "$p/cabinet-readback"
+for variant in unified ramp4 slew50
+do
+    python -B scripts/inspect_d04_contact.py "$p/$variant" \
+        --output "$p/unified-review/diagnostics/D04-$variant-G1.json"
+done
 ```
 
 打开导出的 `index.html`。逐项结果见 `progress/` 和 `summary.json`，同步数据在采集目录的 `shards/`，不完整的原生信号位于复查目录的 `native/`。用于检查整臂的 `Twin26WindowDataset(..., inspect_pilot=True)` 与夹具专用的 `FixtureDataset` 分开。原生音轨由 `NativeAudioDataset` 按各自的时间原点读取，A04 需显式选择 `previous-full` 或 `current-full`。保留独立测试集，训练示范不拆分验证集。正式实验仅限获准的官方实现与权重。

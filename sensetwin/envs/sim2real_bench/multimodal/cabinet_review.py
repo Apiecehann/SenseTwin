@@ -73,6 +73,39 @@ def movie(raw, stream, phase, loads, media, name):
     return {e.suffix[1:]: dict(file=e.name, sha256=digest(e)) for e in (dest, poster)}
 
 
+def load_snapshot(step, loads, contacts):
+    """Peak pad and its centre of normal load in local pad coordinates."""
+    pad = int(loads[step].argmax())
+    samples = contacts[(contacts[:, 0] == step) & (contacts[:, 1] == pad)]
+    total = float(samples[:, 4].sum(dtype=np.float64))
+    if not np.isclose(total, loads[step, pad], rtol=1e-7, atol=1e-8):
+        raise ValueError("D04 load does not match selected contact rows")
+    center = None
+    if total > 0:
+        center = np.average(samples[:, 2:4].astype(float), weights=samples[:, 4], axis=0).tolist()
+    return dict(
+        step=step,
+        loads_N=loads[step].tolist(),
+        pad=("left", "right")[pad] if total else None,
+        centroid_mm=center,
+    )
+
+
+def pull_events(phase, loads, contacts):
+    """Use the phase that produced each pre-action observation, not the next command label."""
+    events = {}
+    for name in ("pull_73", "pull_96"):
+        indices = np.flatnonzero(phase == name)
+        if not len(indices):
+            continue
+        peak = int(indices[loads[indices].max(axis=1).argmax()])
+        events[name] = dict(
+            entry=load_snapshot(int(indices[0]), loads, contacts),
+            peak=load_snapshot(peak, loads, contacts),
+        )
+    return events
+
+
 def diagnose(base, record, output, *, video=False):
     raw = base / record["raw"]
     score = read(raw / "score.json")
@@ -96,10 +129,11 @@ def diagnose(base, record, output, *, video=False):
             phase = z["phase"]
             if int(z["hz"]) != 30:
                 raise ValueError("Unexpected cabinet clock")
-            loads = organize(newton_contacts(z, len(phase), False), len(phase), False)[1]
+            contacts, loads, _ = organize(newton_contacts(z, len(phase), False), len(phase), False)
             i = int(loads.max(axis=1).argmax())
             row = dict(
                 name=folder.name,
+                pull_events=pull_events(phase, loads, contacts),
                 peak_N=float(loads.max()),
                 step=i,
                 phase=str(phase[i]),

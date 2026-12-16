@@ -240,6 +240,34 @@ def inspect_cabinet(base, output, cache, record, diagnostic, clouds):
         row["partial"] = status
 
 
+def inspect_grip_attempt(folder, output, diagnostic, deep):
+    """Inspect one separately identified controller run, without changing main pilot counts."""
+    folder = folder.resolve(strict=True)
+    key = folder.name
+    if key not in GRIP_VARIANTS or key in diagnostic:
+        raise ValueError("Unexpected grip attempt")
+    trial, _ = inspect_case(folder, folder / "progress/D04.json", output / "attempts" / key, deep)
+    if trial["expert"].get("controller_pilot") != key:
+        raise ValueError("Mislabeled grip attempt")
+    diagnostic[key] = diagnose(folder, trial, output)
+    for row in diagnostic[key]:
+        row["stage"] = trial["stage"]
+        row["error"] = trial["episodes"].get(row["name"], {}).get("error")
+        row["record"] = f"attempts/{key}/progress/D04.json"
+
+
+def publish_review(output, bundle, clouds):
+    publish(output / "summary.json", bundle)
+    page = (Path(__file__).with_name("twin26_pilot.html")).read_text(encoding="utf8")
+    payload = json.dumps({**bundle, "clouds": clouds}, ensure_ascii=False, allow_nan=False).replace(
+        "<", r"\u003c"
+    )
+    dest = output / "index.html"
+    stage = dest.with_suffix(".html.tmp")
+    stage.write_text(page.replace("__RECORDS__", payload), encoding="utf8")
+    stage.replace(dest)
+
+
 def export(base, output, deep=False, attempts=(), chip_origin=None, cabinet_dir=None):
     if output == base or output.is_relative_to(base / "raw"):
         raise ValueError("Choose a separate report directory")
@@ -269,18 +297,7 @@ def export(base, output, deep=False, attempts=(), chip_origin=None, cabinet_dir=
     if records["D04"]["stage"] == "incomplete" and records["D04"].get("expert", {}).get("passed"):
         diagnostic["original"] = diagnose(base, records["D04"], output, video=True)
     for folder in attempts:
-        folder = folder.resolve(strict=True)
-        key = folder.name
-        if key not in GRIP_VARIANTS or key in diagnostic:
-            raise ValueError("Unexpected grip attempt")
-        trial, _ = inspect_case(folder, folder / "progress/D04.json", output / "attempts" / key, deep)
-        if trial["expert"].get("controller_pilot") != key:
-            raise ValueError("Mislabeled grip attempt")
-        diagnostic[key] = diagnose(folder, trial, output)
-        for row in diagnostic[key]:
-            row["stage"] = trial["stage"]
-            row["error"] = trial["episodes"].get(row["name"], {}).get("error")
-            row["record"] = f"attempts/{key}/progress/D04.json"
+        inspect_grip_attempt(folder, output, diagnostic, deep)
     stats = dict(
         whole_arm_shards=sum(len(v["episodes"]) for v in ok),
         fixture_tasks=len(set(v["code"] for v in fixture)),
@@ -330,15 +347,7 @@ def export(base, output, deep=False, attempts=(), chip_origin=None, cabinet_dir=
         inspect_cabinet(base, output, cache, records["D04"], diagnostic.get("original"), clouds)
         stats["cabinet_diagnostic_frames"] = sum(row["partial"]["frames"] for row in diagnostic["original"])
     bundle = dict(stats=stats, records=records, cabinet=diagnostic)
-    publish(output / "summary.json", bundle)
-    page = (Path(__file__).with_name("twin26_pilot.html")).read_text(encoding="utf8")
-    payload = json.dumps({**bundle, "clouds": clouds}, ensure_ascii=False, allow_nan=False).replace(
-        "<", r"\u003c"
-    )
-    dest = output / "index.html"
-    stage = dest.with_suffix(".html.tmp")
-    stage.write_text(page.replace("__RECORDS__", payload), encoding="utf8")
-    stage.replace(dest)
+    publish_review(output, bundle, clouds)
     print(json.dumps(stats, ensure_ascii=False))
 
 
@@ -352,7 +361,7 @@ if __name__ == "__main__":
         type=Path,
         action="append",
         default=[],
-        help="D04 grip experiment directory (gap6, blend or ramp4)",
+        help="D04 grip experiment directory (" + ", ".join(GRIP_VARIANTS) + ")",
     )
     parser.add_argument("--chip-origin", type=Path, help="Separate pilot from an exact T01 Windows pickup")
     parser.add_argument(
