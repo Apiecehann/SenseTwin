@@ -172,3 +172,111 @@ def test_no_resampling_on_resume(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="evidence changed"):
         pipeline.collect(task, out, root=root, resume=True)
     assert pipeline.read(out / "progress/A03.json")["stage"] == "expert_failed"
+
+
+@pytest.mark.parametrize(
+    "code,hz,start", [("T02", 2000, 0), ("T03", 1200, 1), ("O02", 4000, 1), ("O05", 4000, 0)]
+)
+def test_fixture_never_uses_future_tick(code, hz, start):
+    from sensetwin.envs.sim2real_bench.multimodal.fixture_data import check_ticks
+
+    ticks = np.arange(start, start + 42) * hz // 30
+    ts = check_ticks(code, ticks, hz)
+    lag = ts - ticks[:-1] / hz
+    assert np.all(lag >= -1e-14) and np.max(lag) < 1 / hz
+    for invalid in (ticks[:1], ticks.astype(float), ticks + 1):
+        with pytest.raises(ValueError, match="last completed"):
+            check_ticks(code, invalid, hz)
+    with pytest.raises(ValueError, match="last completed"):
+        check_ticks(code, ticks, hz + 1)
+
+
+def test_fixture_actions_cannot_be_joint_targets(tmp_path):
+    from sensetwin.envs.sim2real_bench.multimodal.fixture_data import FixtureDataset, FIXTURES
+
+    assert set(pipeline.FIXTURE_SCRIPTS) == set(FIXTURES)
+    for code, dim in FIXTURES.items():
+        d = verdict(code)
+        path = tmp_path / f"{code}.h5"
+        with h5py.File(path, "w") as h:
+            h.attrs["manifest"] = json.dumps(
+                dict(
+                    source=dict(code=code, task_id=d["task_id"], task_version=d["version"]),
+                    space="jaw_fixture",
+                    sim2real_contract=dict(collection_split="pilot"),
+                    render=dict(native_hz=4000),
+                )
+            )
+        with pytest.raises(DatasetContractError, match="train"):
+            require_current_dataset(path)
+        with pytest.raises(DatasetContractError, match="FixtureDataset"):
+            verify_twin26_dataset(path, inspect_pilot=True)
+    with h5py.File(path, "a") as h:
+        ep = h.create_group("episode_0000")
+        ep["timestamp"] = [0.0]
+        ep["native/decision_ticks"] = [0, 133]
+        ep["native/motor_controls"] = np.arange(134 * dim).reshape(134, dim)
+        ep["native/command"] = np.arange(dim)[None]
+        ep["action"] = np.arange(dim, dtype="f")[None]
+    assert len(FixtureDataset(path)) == 1
+    with h5py.File(path, "a") as h:
+        h["episode_0000/native/command"][0, 1] += 1
+    with pytest.raises(ValueError, match="command alignment"):
+        FixtureDataset(path)
+
+
+def test_only_isolated_raw_audio_evidence(tmp_path):
+    from sensetwin.envs.sim2real_bench.multimodal.native_evidence import export_native, native_tracks, pcm16
+    import wave
+
+    raw = tmp_path / "A03"
+    folder = raw / "A03/000"
+    folder.mkdir(parents=True)
+    pcm = np.arange(4 * 1600, dtype="<i2")
+    with wave.open(str(folder / "mic.wav"), "wb") as f:
+        f.setparams((1, 2, 48000, len(pcm), "NONE", "not compressed"))
+        f.writeframes(pcm.tobytes())
+    np.savez(folder / "trial.npz", path=np.arange(16).reshape(4, 4))
+    record = dict(
+        code="A03",
+        task_id=resolve_task("A03").task_id,
+        version=resolve_task("A03").version,
+        case=0,
+        expert={**verdict("A03"), "passed": False},
+        inventory=pipeline.inventory(raw),
+        gap="no arm",
+    )
+    result = export_native(raw, record, tmp_path)
+    assert result["training_admitted"] is False
+    np.testing.assert_array_equal(pcm16(tmp_path / "diagnostics" / result["clips"][0]["file"]), pcm)
+    with h5py.File(tmp_path / result["file"], "r") as h:
+        assert json.loads(h.attrs["manifest"])["source"]["expert"]["passed"] is False
+        np.testing.assert_array_equal(h["audio/mic/end_sample"][:], [1600, 3200, 4800])
+        assert "episode_0000" not in h
+    with pytest.raises(ValueError, match="Expected native"):
+        native_tracks(raw, {**record, "code": "O04"})
+    np.savez(folder / "trial.npz", path=np.arange(12).reshape(3, 4))
+    with pytest.raises(ValueError, match="clock mismatch"):
+        native_tracks(raw, record)
+
+
+def test_o01_uses_next_control_and_omits_terminal_action(tmp_path):
+    from sensetwin.envs.sim2real_bench.multimodal.native_evidence import native_tracks
+
+    for name in ("demos", "inputs"):
+        (tmp_path / name).mkdir()
+    n = 12
+    ctrl = np.arange(n * 5, dtype="f").reshape(n, 5)
+    np.savez(tmp_path / "demos/0000.npz", controls=ctrl, pcm=np.arange(n * 480, dtype="<i2"))
+    args = dict(
+        state=ctrl[:, :2], force=ctrl[:, 2:3], mel=np.ones((n, 64)), images=np.ones((3, 64, 64, 4), "u1")
+    )
+    dest = tmp_path / "inputs/0000.npz"
+    np.savez(dest, actions=np.roll(ctrl[:, :2], -1, axis=0), **args)
+    record = dict(code="O01", inventory=pipeline.inventory(tmp_path))
+    data, _ = native_tracks(tmp_path, record)
+    np.testing.assert_array_equal(data["inputs/actions"], ctrl[1:, :2])
+    np.testing.assert_array_equal(data["inputs/image_tick"], [0, 5, 10])
+    np.savez(dest, actions=ctrl[:, :2], **args)
+    with pytest.raises(ValueError, match="offset"):
+        native_tracks(tmp_path, record)

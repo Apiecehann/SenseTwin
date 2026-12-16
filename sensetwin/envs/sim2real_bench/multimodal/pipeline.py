@@ -24,22 +24,23 @@ from ..current import (
 )
 
 HERE = Path(__file__).resolve().parent
+FIXTURE_SCRIPTS = {
+    "O02": "dimm.py",
+    "O05": "mouse.py",
+    "T02": "fixture_replay.py",
+    "T03": "fixture_replay.py",
+}
+REPLAY_TRACES = set(FIXTURE_SCRIPTS) | {"T01", "T04", "T05", "T06", "T07", "T08"}
 # Describe limitations of each current expert, independently of its task score.
 GAPS = {
-    "T01": "Reference qpos must agree exactly before capture.",
-    "T02": "Local wrench and controller trace. Need camera and pad contact reconstruction.",
-    "T03": "Tool and pad forces at native rate. Need 30 Hz command mapping and calibrated views.",
-    "T04": "TCP and grip trace. Need solved pad locations, cameras and joint command mapping.",
     "A01": "Fluid trace and sound. No synchronized full robot and contact stream.",
     "A02": "Dosing frames and audio. Missing calibrated rig and optical contacts.",
     "A03": "Shakes and canister trajectories. Missing arm controls, cameras and pad contacts.",
     "A04": "Keep both grinder histories separate. Missing camera and physical pad trajectories.",
     "A05": "Joint and pick motion with native PCM. Need command semantics, camera and pad contacts.",
     "O01": "64 px crops and 100 Hz signals. Relative depth is unsuitable for metric fusion.",
-    "O02": "Insertion trace and sparse commands. No synchronized camera or optical observations.",
     "O03": "Calibration only. Branch scores cannot qualify an episode.",
     "O04": "Approved playback only. No collection or training.",
-    "O05": "Single RGB-D snapshot and sparse sensor windows. Not a synchronized sequence.",
 }
 
 
@@ -114,7 +115,13 @@ def instructions(code, folder):
     if code == "D01":
         return "Stack blocks bottom to top: " + read(folder / "result.json")["row"]["target"]
     return {
+        "O02": "Insert the memory module and engage the latches",
+        "O05": "Press and reseat the mouse battery",
         "T08": "Unscrew the bottle cap",
+        "T01": "Transfer the fragile chip between dishes without slipping or crushing it",
+        "T02": "Align and insert the power adapter",
+        "T03": "Wipe the tilted whiteboard",
+        "T04": "Screw the amber light bulb into the socket",
         "T05": "Swipe the card through the reader",
         "T06": "Unzip the pencil case, retreating when blocked",
         "T07": "Lift and place the lid of the damped box",
@@ -133,12 +140,24 @@ def bottle_aux(source):
 
 
 def episodes(raw, code, case):
-    if code in ("T05", "T06", "T07", "T08"):
+    if code in REPLAY_TRACES:
         if code == "T08":
             sources = [p for p in raw.rglob("*.npy") if p.with_name(p.stem + "_drive.npy").exists()]
         else:
             sources = list(
-                raw.rglob({"T05": "trace.npz", "T06": "*-touch.npz", "T07": "trajectory.npz"}[code])
+                raw.rglob(
+                    {
+                        "O05": "trajectory.npz",
+                        "O02": "demos/*.npz",
+                        "T02": "trajectory.npz",
+                        "T03": "trajectory.npz",
+                        "T01": "chip.npz",
+                        "T04": "*-touch.npz",
+                        "T05": "trace.npz",
+                        "T06": "*-touch.npz",
+                        "T07": "trajectory.npz",
+                    }[code]
+                )
             )
         if len(sources) != 1:
             raise ValueError("Missing or ambiguous state trace")
@@ -175,20 +194,40 @@ def episodes(raw, code, case):
 
 def replay(root, raw, task, case, source):
     code = task.code
-    tactile = code in ("T05", "T06", "T07", "T08")
+    tactile = code in REPLAY_TRACES
     rose = code == "D05"
-    out = raw / ("swipe.npz" if code == "T05" else "rose.npz" if rose else "piper.npz")
+    out = raw / (
+        "bulb.npz" if code == "T04" else "swipe.npz" if code == "T05" else "rose.npz" if rose else "piper.npz"
+    )
     marker = out.with_suffix(".source.json")
     script = HERE / (
-        "swipe.py" if code == "T05" else "tactile_replay.py" if tactile else "rose.py" if rose else "piper.py"
+        "swipe.py"
+        if code in ("T04", "T05")
+        else "tactile_replay.py" if tactile else "rose.py" if rose else "piper.py"
     )
+    if code in FIXTURE_SCRIPTS:
+        script = HERE / FIXTURE_SCRIPTS[code]
+        out = raw / "fixture.npz"
+        marker = out.with_suffix(".source.json")
+    if code == "T01":
+        script = HERE / "chip.py"
+        out = raw / "chip_render.npz"
+        marker = out.with_suffix(".source.json")
     deps = [source, script, HERE / "rose.py", HERE / "lab.py", HERE / "rig.py"]
-    if code == "T05":
+    if code == "T01":
+        deps.append(source.with_name("metrics.json"))
+    elif code == "T05":
         deps.append(source.with_name("pad.npz"))
-    elif not rose:
+    elif code in FIXTURE_SCRIPTS:
+        deps.append(HERE / "aligned.py")
+        if code == "O02":
+            deps.append(HERE / "fixture_replay.py")
+    elif not rose and code != "T04":
         deps.extend((HERE / "piper.py", HERE / "aligned.py"))
     if code == "T08":
         deps.extend(bottle_aux(source))
+    if code == "O05":
+        deps.extend(raw.glob("data/*-extra.npz"))
     if not tactile:
         deps.append(source.with_suffix(".json"))
     provenance = {p.name: digest(p) for p in deps}
@@ -205,9 +244,14 @@ def replay(root, raw, task, case, source):
         stage = Path(tmp)
         if tactile:
             cwd = root / "team/tasks" / code / task.version
-            env = environment(root, [root / "libs", cwd])
+            paths = [root / "libs", cwd]
+            if code == "O02":
+                paths.extend([root / "mj337", cwd.parent / "dimm-v2"])
+            if code == "T03":
+                paths.append(root / "mj340")
+            env = environment(root, paths)
             env["MUJOCO_GL"] = "egl"
-            inputs = [case] if code == "T05" else [code, case]
+            inputs = [case] if code in ("T01", "O05", "O02") else [code, case]
         elif rose:
             inputs = [root / "geometry/kit/review3d/D05/rose355/fullarm/A.xml"]
         else:
@@ -234,11 +278,15 @@ def pack(task, record, root, base, raw, key, folder, source):
         inputs = [folder / "pilot.npz", folder / "contact_stream.npz"]
     else:
         extra = replay(root, raw, task, record["case"], source)
-        inputs = [source, extra] if code.startswith("T") else [source, source.with_suffix(".json"), extra]
+        inputs = [source, extra] if code in REPLAY_TRACES else [source, source.with_suffix(".json"), extra]
+        if code == "T01":
+            inputs.append(source.with_name("metrics.json"))
         if code == "T05":
             inputs.append(source.with_name("pad.npz"))
         if code == "T08":
             inputs.extend(bottle_aux(source))
+        if code == "O05":
+            inputs.extend(raw.glob("data/*-extra.npz"))
     evidence = {p.name: digest(p) for p in inputs}
     expected = dict(code=code, episode=key, evidence=evidence, case=record["case"])
     if h5.exists():
@@ -248,7 +296,14 @@ def pack(task, record, root, base, raw, key, folder, source):
     else:
         with tempfile.TemporaryDirectory(dir=h5.parent) as tmp:
             path = Path(tmp) / h5.name
-            data = read_native(folder, code == "D06") if source is None else read_replay(source, extra, code)
+            if code in FIXTURE_SCRIPTS:
+                from .fixture_data import read_fixture
+
+                data = read_fixture(source, extra, code)
+            else:
+                data = (
+                    read_native(folder, code == "D06") if source is None else read_replay(source, extra, code)
+                )
             write_shard(path, task, record, data, episode=key, instruction=instructions(code, folder))
             del data
             status = readback(path, expected=expected)
@@ -350,6 +405,7 @@ def _attempt(task, base, key, case, root, resume, inspect_only):
                 state["episodes"][name] = dict(loadable=False, error=f"{type(exc).__name__}: {exc}")
             save("checked_episode")
         ok = all(e["loadable"] for e in state["episodes"].values()) and bool(state["episodes"])
-        return save("pilot_readback" if ok else "incomplete", current=None, inventory=inventory(raw))
+        stage = "fixture_readback" if code in FIXTURE_SCRIPTS else "pilot_readback"
+        return save(stage if ok else "incomplete", current=None, inventory=inventory(raw))
     except Exception as exc:
         return save("error", error=f"{type(exc).__name__}: {exc}")

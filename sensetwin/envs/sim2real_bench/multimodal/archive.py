@@ -27,6 +27,7 @@ from .signals import (
     xense_frames,
 )
 from .geometry import newton_rig
+from .fixture_data import FIXTURES, FixtureDataset
 
 
 def read_native(path, dual):
@@ -142,7 +143,7 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
     ):
         raise ValueError("Expected successful current-version expert and matching lock")
     dual = task.embodiment == "piper_neote"
-    n, dim = len(data["state"]), 14 if dual else 8
+    n, dim = len(data["state"]), FIXTURES.get(task.code, 14 if dual else 8)
     if (
         n < 8
         or not instruction
@@ -155,7 +156,7 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
     meta = dict(
         schema="twin26.multimodal.pilot.v1",
         observation_phase="pre_action",
-        space="joint",
+        space="jaw_fixture" if task.code in FIXTURES else "joint",
         representation="absolute",
         control_hz=30,
         source=dict(
@@ -188,6 +189,16 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
         ep.create_group("native")
         ep["native/state"] = data["x"]
         ep["native/command"] = data["action"]
+        if task.code in FIXTURES:
+            for key in (
+                "motor_controls",
+                "rotation_controls",
+                "decision_ticks",
+                "finger_velocity",
+                "force_stream",
+            ):
+                if key in data:
+                    ep["native/" + key] = data[key]
         write_sensors(ep, data, task, directions, device)
 
 
@@ -216,7 +227,10 @@ def readback(path, *, expected=None):
         if n < 8 or ts.shape != (n,) or not np.isfinite(ts).all():
             raise ValueError("Invalid clock or truncated episode")
         for key in ("observation.state", "action"):
-            if ep[key].shape != (n, 14 if dual else 8) or not np.isfinite(ep[key][:]).all():
+            if (
+                ep[key].shape != (n, FIXTURES.get(task.code, 14 if dual else 8))
+                or not np.isfinite(ep[key][:]).all()
+            ):
                 raise ValueError("Invalid robot signal")
         if not np.allclose(np.diff(ts), 1 / 30, rtol=0, atol=1e-6):
             raise ValueError("Uneven clock")
@@ -303,16 +317,22 @@ def readback(path, *, expected=None):
         target = ep["action"][active]
         audio = str(s["audio:mic"].attrs["source"])
         dropped = int(ep["native/contact_rows"].attrs["excluded_from_face"])
-    ds = Twin26WindowDataset(path, require_track_modalities=True, inspect_pilot=True)
-    item = ds[active]
-    if not (
-        ds.manifest.has_tactile
-        and ds.manifest.has_audio
-        and ds.manifest.has_pointcloud
-        and len(ds) == n
-        and np.allclose(item["actions"][0].numpy(), target)
-    ):
-        raise ValueError("Loader lost modalities or action offset")
+    if task.code in FIXTURES:
+        ds = FixtureDataset(path)
+        item = ds[active]
+        if len(ds) != n or not np.array_equal(item["actions"][0], target):
+            raise ValueError("Fixture loader lost decision alignment")
+    else:
+        ds = Twin26WindowDataset(path, require_track_modalities=True, inspect_pilot=True)
+        item = ds[active]
+        if not (
+            ds.manifest.has_tactile
+            and ds.manifest.has_audio
+            and ds.manifest.has_pointcloud
+            and len(ds) == n
+            and np.allclose(item["actions"][0].numpy(), target)
+        ):
+            raise ValueError("Loader lost modalities or action offset")
     return dict(
         code=task.code,
         frames=n,
@@ -351,12 +371,20 @@ def read_replay(source, path, code):
         data["tail"] = len(grip) % 40
     else:
         with np.load(source, allow_pickle=False) as z:
-            if code == "T05":
+            if code == "T04":
+                data["x"] = data.pop("robot")
+                cmd = data.pop("controls")
+                n = len(data["x"])
+                if len(cmd) != len(z["arm_rad"]) or len(cmd) // 2 != n:
+                    raise ValueError("Incomplete T04 command group")
+                data["action"] = cmd[: 2 * n].reshape(n, 2, 18)
+                data["tail"] = len(cmd) % 2
+            elif code in ("T01", "T05"):
                 data["x"] = data.pop("robot")
                 n = len(data["x"])
                 cmd = z["ctrl"]
                 if len(cmd) // 4 != n:
-                    raise ValueError("Incomplete T05 command group")
+                    raise ValueError(f"Incomplete {code} command group")
                 data["action"] = cmd[: 4 * n].reshape(n, 4, 18)
                 data["tail"] = len(cmd) - n * 4
             elif code in ("T06", "T07"):
@@ -384,7 +412,7 @@ def read_replay(source, path, code):
         q = data[source_key]
         if code == "T08" and source_key == "action":
             q = q[:, 0]
-        if code == "T05":
+        if code in ("T01", "T04", "T05"):
             mapped = q[:, :8].copy() if source_key == "x" else q[:, -1, ::2][:, :8].copy()
             g = mapped[:, 7]
             mapped[:, 7] = 2 * (0.0057 + 0.037 * np.cos(g) - 0.044 * np.sin(g))
@@ -412,8 +440,21 @@ def read_replay(source, path, code):
     inputs = (source, path) if code.startswith("T") else (source, source.with_suffix(".json"), path)
     if "lab_from_native" in data:
         data["render"]["lab_from_native"] = data["lab_from_native"].tolist()
-    if code == "T05":
-        inputs = (*inputs, source.with_name("pad.npz"))
+    if code == "T04":
+        data["render"].update(
+            native_hz=60,
+            unpaired_tail_ticks=data["tail"],
+            native_command="two 60 Hz servo targets, final target at 30 Hz",
+        )
+    if code in ("T01", "T05"):
+        if code == "T01":
+            data["source"] = "mujoco_recorded_state_pre_action"
+            data["render"].update(
+                physics_platform=str(data["origin"]),
+                pickup="original frozen optical controller input",
+                render_method="forward kinematics on recorded states",
+            )
+        inputs = (*inputs, source.with_name("pad.npz" if code == "T05" else "metrics.json"))
         data["render"].update(
             native_hz=120,
             unpaired_tail_ticks=data["tail"],

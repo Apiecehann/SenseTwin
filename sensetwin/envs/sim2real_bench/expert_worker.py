@@ -17,14 +17,55 @@ def select(items, index):
         raise ValueError(f"Case {index} is outside the source design") from None
 
 
+def observe_chip(b, key, job, event, out):
+    """Tap the original physics loop. Preserve the optical pickup guard and branch untouched."""
+    import platform
+    from unittest.mock import patch
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "multimodal"))
+    from swipe import pad_contacts
+
+    initial, contacts = [], []
+    advance, read = b.Trial.tick, b.Trial.read_force
+    count = 0
+
+    def tick(trial, *args, **kwargs):
+        if not initial:
+            if trial.nsub != 12 or b.FREQ != 120 or trial.d.time != 0:
+                raise ValueError("Unexpected T01 integration clock")
+            initial.append(trial.d.qpos.copy())
+        return advance(trial, *args, **kwargs)
+
+    def sample(trial):
+        nonlocal count
+        forces = read(trial)
+        count += 1
+        if count % 48 == 0:
+            ids = {g: int(a) for g, a in enumerate(trial.gids) if a in (0, 1)}
+            contacts.extend(pad_contacts(trial.m, trial.d, ids, count // 48))
+        return forces
+
+    with patch.object(b.Trial, "tick", tick), patch.object(b.Trial, "read_force", sample):
+        trial = b.prefix(key, job).branch(event, "touch", None).finish()
+    if count != 12 * len(trial.qpos) or not initial or not contacts:
+        raise ValueError("Incomplete T01 observation")
+    metrics = b.save(trial, out)
+    np.savez_compressed(
+        out / "chip.npz", qpos=trial.qpos, ctrl=trial.commands, poses=trial.poses,
+        q0=initial[0], contacts=[p for p in contacts if p[0] < len(trial.qpos)//4],
+        platform=platform.system(), numpy=np.__version__, mujoco=b.mj.__version__,
+        prefix=trial.prefix, prefix_sha=metrics["prefix_sha"], pickup=key,
+    )
+    return metrics
+
+
 def tactile(code, i, out):
     if code == "T01":
         import run_batch as b
 
         key, job = select(b.scenes(), i // 4)
         event = select(b.events(job), i % 4)
-        trial = b.prefix(key, job).branch(event, "touch", None).finish()
-        return b.save(trial, out)
+        return observe_chip(b, key, job, event, out)
     if code == "T02":
         import batch14 as b
 

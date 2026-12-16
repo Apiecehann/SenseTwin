@@ -23,6 +23,11 @@ from sensetwin.envs.sim2real_bench.collector_audio_mel import waveform_to_causal
 SINGLE = ("pad_left", "pad_right")
 DUAL = ("left_pad_left", "left_pad_right", "right_pad_left", "right_pad_right")
 MATERIALS = {
+    "O02": "plastic_hard_2",
+    "T01": "paper_2",
+    "T02": "plastic_hard_2",
+    "T03": "plastic_hard_2",
+    "T04": "ceramic_2",
     "T08": "plastic_hard_2",
     "T05": "plastic_hard_2",
     "T06": "metal_2",

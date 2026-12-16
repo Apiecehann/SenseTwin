@@ -116,7 +116,17 @@ def validate_rig(data, dual):
         or not np.allclose(T[:, 0], T[0, 0], atol=1e-5)
     ):
         raise ValueError("Invalid rotation or unstable fixed camera")
-    if np.any(np.ptp(T[:, 1:, :3, 3], axis=0).max(axis=1) < 0.001):
+    moving = np.ptp(T[:, 1:, :3, 3], axis=0).max(axis=1) >= 0.001
+    if data.get("fixed_support") == "O05_left":
+        # The O05 fixture physically holds its left hand still during recovery.
+        if (
+            not dual
+            or np.any(np.ptp(data["motor_controls"][:, 14:28], axis=0))
+            or not np.allclose(T[:, 1], T[0, 1], rtol=0, atol=1.0e-6)
+        ):
+            raise ValueError("Unexpected support movement")
+        moving = moving[1:]
+    if not moving.all():
         raise ValueError("Static wrist pose during manipulation")
     require_lab(data["K"], T[:, 0])
     directions = rays(data["K"])

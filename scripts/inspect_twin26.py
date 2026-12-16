@@ -17,7 +17,14 @@ import numpy as np
 
 from sensetwin.envs.sim2real_bench import all_tasks, resolve_task
 from sensetwin.envs.sim2real_bench.current import digest, read, LOCK
-from sensetwin.envs.sim2real_bench.multimodal.pipeline import publish, validate_record
+from sensetwin.envs.sim2real_bench.multimodal.pipeline import (
+    publish,
+    validate_record,
+    FIXTURE_SCRIPTS,
+    episodes,
+)
+from sensetwin.envs.sim2real_bench.multimodal.native_evidence import NATIVE_ONLY, export_native
+from sensetwin.envs.sim2real_bench.multimodal.cabinet_review import diagnose
 
 
 def verify_episode(base, record, name, report, output, deep):
@@ -56,6 +63,8 @@ def verify_episode(base, record, name, report, output, deep):
         meta = json.loads(hf.attrs["manifest"])
         if meta["source"] != source or meta["sim2real_contract"].get("collection_split") != "pilot":
             raise ValueError("Invalid pilot manifest")
+        if meta.get("space") != ("jaw_fixture" if code in FIXTURE_SCRIPTS else "joint"):
+            raise ValueError("Incorrect state or command space")
         ep = hf["episode_0000"]
         sensors = ep["observation.sensors"]
         names = CAMS[int(resolve_task(code).embodiment == "piper_neote")]
@@ -81,7 +90,7 @@ def verify_episode(base, record, name, report, output, deep):
     return np.round(cloud * np.array([1000, 1000, 1000, 255, 255, 255])).astype(int).ravel().tolist()
 
 
-def inspect_case(base, progress, output, deep):
+def inspect_case(base, progress, output, deep, *, label=None):
     record = read(progress)
     code = record["code"]
     task = resolve_task(code)
@@ -109,13 +118,23 @@ def inspect_case(base, progress, output, deep):
             if record["expert"]["passed"] is not True or code in ("O03", "O04"):
                 raise ValueError("Restricted episode")
             clouds[report["sha256"]] = verify_episode(base, record, name, report, output, deep)
-    if record["stage"] == "pilot_readback" and (not clouds or len(clouds) != len(record["episodes"])):
-        raise ValueError("Incomplete pilot group")
-    publish(output / "progress" / progress.name, record)
+    if record["stage"] in ("pilot_readback", "fixture_readback"):
+        expected_space = "fixture_readback" if code in FIXTURE_SCRIPTS else "pilot_readback"
+        names = {name for name, _, _ in episodes(raw, code, record["case"])}
+        if (
+            not clouds
+            or len(clouds) != len(record["episodes"])
+            or record["stage"] != expected_space
+            or set(record["episodes"]) != names
+        ):
+            raise ValueError("Incomplete or mislabeled pilot group")
+    if code in NATIVE_ONLY and record["stage"] in ("expert_failed", "raw_only"):
+        record["native"] = export_native(raw, record, output)
+    publish(output / "progress" / (label or progress.name), record)
     return record, clouds
 
 
-def export(base, output, deep=False):
+def export(base, output, deep=False, attempts=(), chip_origin=None):
     if output == base or output.is_relative_to(base / "raw"):
         raise ValueError("Choose a separate report directory")
     records, clouds = {}, {}
@@ -136,7 +155,26 @@ def export(base, output, deep=False):
                 scope=task.scope,
             )
     ok = [v for v in records.values() if v["stage"] == "pilot_readback"]
+    fixture = [v for v in records.values() if v["stage"] == "fixture_readback"]
+    diagnostic = {}
+    if records["D04"]["stage"] == "incomplete" and records["D04"].get("expert", {}).get("passed"):
+        diagnostic["original"] = diagnose(base, records["D04"], output, video=True)
+    for folder in attempts:
+        folder = folder.resolve(strict=True)
+        key = folder.name
+        if key not in ("blend", "gap6") or key in diagnostic:
+            raise ValueError("Unexpected grip attempt")
+        trial, _ = inspect_case(folder, folder / "progress/D04.json", output / "attempts" / key, deep)
+        if trial["expert"].get("controller_pilot") != key:
+            raise ValueError("Mislabeled grip attempt")
+        diagnostic[key] = diagnose(folder, trial, output)
     stats = dict(
+        whole_arm_shards=sum(len(v["episodes"]) for v in ok),
+        fixture_tasks=len(set(v["code"] for v in fixture)),
+        fixture_shards=sum(len(v["episodes"]) for v in fixture),
+        fixture_frames=sum(e["frames"] for v in fixture for e in v["episodes"].values()),
+        native_records=sum("native" in v for v in records.values()),
+        native_tasks=len(set(v["code"] for v in records.values() if "native" in v)),
         tasks=len(all_tasks()),
         tasks_with_pilot=len(set(r["code"] for r in ok)),
         verified_shards=len(clouds),
@@ -145,7 +183,28 @@ def export(base, output, deep=False):
         task_lock=digest(LOCK),
         source=str(base),
     )
-    bundle = dict(stats=stats, records=records)
+    if chip_origin:
+        chip_origin = chip_origin.resolve(strict=True)
+        if chip_origin == base:
+            raise ValueError("Use an independent producer for cross-platform review")
+        chip, views = inspect_case(
+            chip_origin, chip_origin / "progress/T01.json", output, deep, label="T01-Windows.json"
+        )
+        if (
+            chip["stage"] != "pilot_readback"
+            or chip["case"] != records["T01"]["case"]
+            or any(e["render"].get("physics_platform") != "Windows" for e in chip["episodes"].values())
+        ):
+            raise ValueError("Expected an independent Windows T01 pickup")
+        records["T01-Windows"] = chip
+        clouds.update(views)
+        stats["windows_capture"] = dict(
+            code="T01",
+            trajectories=len(views),
+            frames=sum(e["frames"] for e in chip["episodes"].values()),
+            source=str(chip_origin),
+        )
+    bundle = dict(stats=stats, records=records, cabinet=diagnostic)
     publish(output / "summary.json", bundle)
     page = (Path(__file__).with_name("twin26_pilot.html")).read_text(encoding="utf8")
     payload = json.dumps({**bundle, "clouds": clouds}, ensure_ascii=False, allow_nan=False).replace(
@@ -163,5 +222,13 @@ if __name__ == "__main__":
     parser.add_argument("base", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--deep", action="store_true", help="Recheck every episode using the dataset loader")
+    parser.add_argument(
+        "--attempt",
+        type=Path,
+        action="append",
+        default=[],
+        help="D04 grip experiment directory (gap6 or blend)",
+    )
+    parser.add_argument("--chip-origin", type=Path, help="Separate pilot from an exact T01 Windows pickup")
     args = parser.parse_args()
-    export(args.base.resolve(strict=True), args.output.resolve(), args.deep)
+    export(args.base.resolve(strict=True), args.output.resolve(), args.deep, args.attempt, args.chip_origin)

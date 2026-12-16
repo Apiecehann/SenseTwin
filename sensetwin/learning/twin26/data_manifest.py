@@ -230,6 +230,8 @@ def verify_twin26_dataset(
 
     with h5py.File(path, "r") as hf:
         manifest_doc = _read_manifest(hf)
+        if manifest_doc.get("space") == "jaw_fixture":
+            raise DatasetContractError("Use FixtureDataset to inspect a local jaw fixture")
         collection_split = manifest_doc.get("sim2real_contract", {}).get("collection_split")
         if collection_split not in (None, "train") and not (inspect_pilot and collection_split == "pilot"):
             raise DatasetContractError(
