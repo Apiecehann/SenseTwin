@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SenseTwin · 26 项任务整臂试采</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#163347;background:#f3f6f7;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+header{background:#102e40;color:white;padding:30px max(4vw,calc((100% - 1480px)/2))}
+header small{font:600 13px monospace;color:#70ded2;letter-spacing:.15em}
+h1{margin:8px 0;font-size:clamp(24px,3vw,34px)}p{margin:6px 0}header p{max-width:72em;color:#e6edf4}
+nav,main{width:min(1480px,92vw);margin:0 auto}nav{position:sticky;top:0;background:#f3f6f7;padding:16px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;z-index:1}
+button{border:1px solid #c1ccd1;background:white;color:inherit;cursor:pointer;border-radius:20px;padding:7px 16px;font:inherit}
+button[aria-pressed=true]{background:#146b63;border-color:#146b63;color:white}nav span{flex:1}
+a{color:#03635e;text-underline-offset:3px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(510px,100%),1fr));gap:18px;padding-bottom:60px}
+article{padding:18px;background:white;border-radius:12px;border:1px solid #dae4e6;min-width:0}
+h2{font-size:19px;margin:0}b{font-family:monospace;color:#067669}article>a{float:right}
+video{display:block;width:100%;aspect-ratio:896/496;margin:12px 0;background:#102e40;border-radius:6px}
+.sub{color:#516878;font-size:14px}code{overflow-wrap:anywhere;font-size:13px}.note{color:#844107;background:#fff6e6;border-radius:6px;padding:7px 11px;margin-top:10px}
+summary{cursor:pointer;color:#03635e;margin-top:10px}
+@media(max-width:670px){nav{position:static}button{font-size:13px;padding:6px 10px}article{padding:12px}h2{font-size:17px}}
+</style>
+<header><small>SENSETWIN　/　TX8　 ·　 PILOT</small>
+<h1>26 项任务整臂试采</h1><p id="summary"></p>
+<p>上排是同次仿真的 RGB 与标定深度，下排是模拟光学触觉和融合点云。声音来自同一份 HDF5，预览统一了音量。只复查指定样例，未开放训练。点击逐项复查可查看原版、其他对照和失败记录。</p></header>
+<nav><button data-track="" aria-pressed="true">全部</button><button data-track="D">D 系列</button><button data-track="T">T 系列</button><button data-track="A">A 系列</button><button data-track="O">O 系列</button><span></span><a href="index.html">全部对照</a>　<a href="pilot-index.json">归档清单</a></nav>
+<main></main>
+<script type="application/json" id="source">__INDEX__</script>
+<script>
+const d=JSON.parse(document.querySelector('#source').textContent), names={"A01": "听声定量倒水", "A02": "钢珠定量分装", "A03": "摇罐听声分类", "A04": "咖啡研磨", "A05": "双臂调弦", "D01": "叠三色木块", "D02": "挂拉花杯", "D03": "双层书架插书", "D04": "开柜放块", "D05": "单枝白玫瑰插瓶", "D06": "双臂合黑笔盖", "D07": "折眼镜入盒", "D08": "双钩挂画", "O01": "水平拧紧螺丝", "O02": "插入 DDR4 内存条", "O03": "双臂扣合盒盖", "O04": "双臂装订", "O05": "鼠标电池回压", "T01": "薄片搬运防滑与防碎", "T02": "倾斜排插触测与对准", "T03": "接触调压擦板", "T04": "多圈旋入琥珀灯泡", "T05": "窄槽刷卡", "T06": "拉合笔袋与遇阻恢复", "T07": "双臂开天地盖盒", "T08": "双臂拧瓶盖"};
+const notes={D04:'单列 glide96 控制试验，原版两条轨迹各缺两帧左垫光学图像。',T01:'tx8 使用 Windows 求解器，原生 Linux 求解中断。',T05:'G1 接触面独立试验，原版触觉和声音严重缺失。',A01:'从已夹持开始，按实测壶角出水。视频结束于截流指令，归档另存落水和余音。',A02:'瓶体使用平面运动约束。腕相机部分天空像素深度无效，点云已排除。',A03:'原夹具样例 0 未通过。Panda 的样例 0 对声音微小变化敏感。',A05:'拨片初始已夹持，未模拟琴弦反作用力及琴身碰撞。',O01:'整臂版按完整声包的交付时刻取音。原版局部工具的时序缺口单列。'};
+const esc=v=>String(v).replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';');
+document.querySelector('#summary').textContent=d.whole_arm_tasks+' 项可回读　·　'+d.archives+' 条轨迹　·　'+d.frames.toLocaleString()+' 个决策窗口　·　30 Hz　·　O03 仅校准　·　O04 仅回放';
+for(const k of Object.keys(d.tasks).sort((x,y)=>'DTAO'.indexOf(x[0])-'DTAO'.indexOf(y[0])||x.localeCompare(y))){
+ const r=d.tasks[k];
+ for(const t of r.trajectories.length?r.trajectories:[null]){
+  const card=document.createElement('article');card.dataset.task=k;
+  let html='<a href="index.html#'+k+'">逐项复查</a><h2><b>'+k+'</b>　'+esc(names[k])+'</h2><div class="sub">'+esc(r.version)+'</div>';
+  if(t){
+   const m=t.shape, warnings=notes[k]?[notes[k]]:[];
+   if(t.excluded_contacts)warnings.push('垫面外的 '+t.excluded_contacts+' 个接触点已留存，未参与光学求解。');
+   for(const [pad,x] of Object.entries(t.optics)){
+    if(!x.contact_frames)warnings.push(pad+' 未采到接触。');
+    if(x.unchanged_under_load.length)warnings.push(pad+' 在第 '+x.unchanged_under_load.join('、')+' 步有载荷但光学像素未变化。');
+   }
+   html+='<video controls playsinline preload="none" poster="'+esc(t.poster)+'" src="'+esc(t.preview)+'"></video>';
+   html+='<p><b>'+esc(t.episode)+'</b>　'+esc(t.arm_pilot||t.controller_pilot||t.pad_pilot||'当前任务')+'　·　'+t.frames+' 帧　·　'+(t.frames/30).toFixed(2)+' 秒</p>';
+   html+='<p class="sub">'+t.cameras.length+' 路 RGB-D　·　'+m.tactile[0]+' 路触觉　·　状态 '+m.state[0]+' 维　·　动作 '+m.actions.join(' × ')+'</p>';
+   if(warnings.length)html+='<div class="note">'+esc(warnings.join(' '))+'</div>';
+   html+='<details><summary>查看来源和文件指纹</summary><p>tx8 采集根目录下的归档</p><code>'+esc(t.hdf5)+'</code><p>SHA256</p><code>'+esc(t.sha256)+'</code><p><a href="'+esc(t.progress)+'">逐项记录</a>　<a href="'+esc(t.preview)+'">单独播放</a></p></details>'
+  }else html+='<p class="note">'+(r.status==='calibration_only'?'仅开放校准。':'仅允许回放。')+'没有可用的整臂采集归档。</p>';
+  card.innerHTML=html; document.querySelector('main').appendChild(card);
+ }
+}
+document.addEventListener('play',e=>document.querySelectorAll('video').forEach(v=>{if(e.target!==v)v.pause()}),true);
+for(const b of document.querySelectorAll('button')) b.onclick=()=>{
+ document.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(b===x)));
+ document.querySelectorAll('article').forEach(x=>{x.hidden=!x.dataset.task.startsWith(b.dataset.track);if(x.hidden)x.querySelector('video')?.pause()});
+ scrollTo(0,0)
+};
+</script></html>

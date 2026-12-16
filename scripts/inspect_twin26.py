@@ -207,7 +207,11 @@ def verify_episode(base, record, name, report, output, deep):
                 raise ValueError("Mismatched visual replay audit")
             record["reprojection"] = check
         sensors = ep["observation.sensors"]
-        names = FLOW_CAMS if code == "A01" else CAMS[int(resolve_task(code).embodiment == "piper_neote")]
+        names = (
+            FLOW_CAMS
+            if meta["space"] == "flow_process"
+            else CAMS[int(resolve_task(code).embodiment == "piper_neote")]
+        )
         require_lab(
             np.stack([sensors["depth:" + key + "/K"][:] for key in names]),
             sensors["depth:scene/camera_to_world_m"][:],
@@ -286,7 +290,7 @@ def inspect_case(base, progress, output, deep, *, label=None):
             expected_space = "pilot_readback"
         if code == "O01" and not record.get("arm_pilot"):
             expected_space = "tool_readback"
-        elif code == "A01":
+        elif code == "A01" and not record.get("arm_pilot"):
             expected_space = "process_readback"
         names = {name for name, _, _ in episodes(raw, code, record["case"])}
         if (
@@ -433,6 +437,47 @@ def compare_press(base, arm):
                 ]
             ],
         )
+
+
+def compare_pour(base, arm):
+    original = base / "raw/A01/A01/000"
+    raw = arm / "raw/A01"
+    before, after = (read(p / "trial.json") for p in (original, raw))
+    for key in ("seed", "initial_ml", "target_ml", "rate_ml_s", "calibrated", "noise_dbfs", "gain_db"):
+        if before[key] != after[key]:
+            raise ValueError("A01 mismatched water case")
+    if not before["passed"] or not after["passed"] or digest(original / "mic.wav") == digest(raw / "mic.wav"):
+        raise ValueError("A01 needs two independently scored microphone records")
+    meta = read(raw / "metrics.json")
+    events = []
+    with np.load(raw / "arm.npz", allow_pickle=False) as a:
+        for key, i in (
+            ("arrival", np.flatnonzero(a["arrival_ml_s"] > 0)[0] + 1),
+            ("slow", after["slow_frame"]),
+            ("cut", after["cut_frame"]),
+        ):
+            tick = a["ticks"][i - 1] - 1
+            events.append(
+                dict(
+                    name=key,
+                    frame=int(i),
+                    pitch_deg=float(a["pitch"][tick]),
+                    volume_ml=float(a["levels"][i - 1, 2]),
+                    loads_N=a["loads"][tick].tolist(),
+                )
+            )
+        ticks = len(a["state"])
+        blocks = len(a["levels"])
+    return dict(
+        original=before,
+        measured=after,
+        events=events,
+        ticks=ticks,
+        blocks=blocks,
+        max_lip_error_mm=meta["max_lip_error_mm"],
+        audio_audit=meta["audio_audit"],
+        replay_exact=meta["replay_exact"],
+    )
 
 
 def compare_peg(base, arm):
@@ -969,6 +1014,7 @@ def export(
     press_arm=None,
     cell_arm=None,
     peg_arm=None,
+    pour_arm=None,
 ):
     if output == base or output.is_relative_to(base / "raw"):
         raise ValueError("Choose a separate report directory")
@@ -1086,6 +1132,23 @@ def export(
             raise ValueError("Mismatched A04 arm and kinematic evidence")
         stats["press_arm"] = compare_press(base, arm)
         records["A04-arm"] = extra
+        clouds.update(views)
+        stats["verified_shards"] = len(clouds)
+    if pour_arm is not None:
+        arm = pour_arm.resolve(strict=True)
+        extra, views = inspect_case(arm, arm / "progress/A01.json", output, deep, label="A01-arm.json")
+        original = records["A01"]
+        if (
+            extra.get("arm_pilot") != "panda-pour"
+            or extra["stage"] != "pilot_readback"
+            or len(views) != 1
+            or original["stage"] != "process_readback"
+            or original["version"] != extra["version"]
+            or not original["case"] == extra["case"] == 0
+        ):
+            raise ValueError("Mismatched A01 arm and process evidence")
+        stats["pour_arm"] = compare_pour(base, arm)
+        records["A01-arm"] = extra
         clouds.update(views)
         stats["verified_shards"] = len(clouds)
     if peg_arm is not None:
@@ -1309,6 +1372,7 @@ if __name__ == "__main__":
     )
     parser.add_argument("--bead-arm", type=Path, help="Pair A02 Panda dosing with the original rigid grasp")
     parser.add_argument("--press-arm", type=Path, help="Pair A04 Panda pressing with the original listener")
+    parser.add_argument("--pour-arm", type=Path, help="Compare A01 measured pitch and process runs")
     parser.add_argument("--peg-arm", type=Path, help="Compare A05 dual PiPER and kinematic runs")
     parser.add_argument("--cell-arm", type=Path, help="Compare O05 PiPER with its original fixture")
     parser.add_argument("--driver-arm", type=Path, help="Compare O01 Panda with the original tool")
@@ -1334,4 +1398,5 @@ if __name__ == "__main__":
         args.press_arm,
         args.cell_arm,
         args.peg_arm,
+        args.pour_arm,
     )

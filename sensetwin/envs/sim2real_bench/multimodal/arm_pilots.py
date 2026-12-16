@@ -7,6 +7,7 @@ TOOLS = {
     "T02": "pdu",
     "T03": "wipe",
     "A03": "can",
+    "A01": "pour",
     "A02": "bead",
     "A04": "press",
     "O01": "driver",
@@ -15,7 +16,7 @@ TOOLS = {
 }
 PILOTS = {
     code: (
-        "piper-" if code in ("O05", "A05") else "panda-" if code in ("A02", "A03", "A04", "O01") else "fr3-"
+        "piper-" if code in ("O05", "A05") else "panda-" if code in ("A01", "A02", "A03", "A04", "O01") else "fr3-"
     )
     + tool
     for code, tool in TOOLS.items()

@@ -129,12 +129,12 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
         flow = sensors.create_group("flow:jet")
         flow.attrs.update(units="mL/s", columns="outlet arrival")
         flow["values"] = data["flow"]
-    elif task.code in AUX_FORCE and not pad_ids:
+    if task.code in AUX_FORCE and not pad_ids:
         name, key, origin = AUX_FORCE[task.code]
         force = sensors.create_group("force:" + name)
         force.attrs.update(units="N", source=origin)
         force["values"] = data[key]
-    else:
+    elif pad_ids or cabinet_diagnostic:
         rows, loads, rejected = organize(data["contacts"], n, dual)
         save(group, "native/contact_rows", data["contacts"]).attrs["columns"] = "step pad x_mm y_mm normal_N"
         group["native/contact_rows"].attrs["excluded_from_face"] = rejected
@@ -154,8 +154,8 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
                 n,
                 j,
                 device,
-                surfaces=data["surface_index"] if task.code in ("A02", "A03", "A04", "O01") else None,
-                gap_model=data["gap_model"] if task.code in ("A02", "A04", "O01") else None,
+                surfaces=data["surface_index"] if task.code in ("A01", "A02", "A03", "A04", "O01") else None,
+                gap_model=data["gap_model"] if task.code in ("A01", "A02", "A04", "O01") else None,
             )
         pad = sensors.create_group("tactile_raw:" + name)
         pad.attrs.update(
@@ -163,7 +163,9 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
             hardware_calibrated=False,
             signal="normal_traction_simulation",
         )
-        if task.code == "A03":
+        if task.code == "A01":
+            pad.attrs["surface_model"] = "pitcher_ear_collision_hulls"
+        elif task.code == "A03":
             pad.attrs["surface_model"] = "native_40_sided_prism"
         elif task.code == "A02":
             pad.attrs["surface_model"] = "native_24_sided_bottle_barrel"
@@ -419,7 +421,7 @@ def readback(path, *, expected=None, cabinet_failure=None):
             raise ValueError("Uneven clock")
         clock = None
         camstats = {}
-        names = FLOW_CAMS if task.code == "A01" else CAMS[int(dual)]
+        names = FLOW_CAMS if task.code == "A01" and not arm_pilot else CAMS[int(dual)]
         for name in names:
             d = s["depth:" + name]
             image = ep["observation.images." + name]
@@ -477,7 +479,7 @@ def readback(path, *, expected=None, cabinet_failure=None):
         ):
             raise ValueError("Missing or misaligned audio")
         counts = {}
-        if task.code == "A01":
+        if task.code == "A01" and not arm_pilot:
             loads = s["flow:jet/values"][:]
         elif task.code in AUX_FORCE and not pad_ids:
             loads = s["force:" + AUX_FORCE[task.code][0] + "/values"][:]

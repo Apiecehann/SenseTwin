@@ -85,7 +85,13 @@ def frames(ep, code, names, pads):
             img.paste(
                 panel(np.repeat(gray[:, :, None], 3, axis=2), name + "  Z (lighter = nearer)"), (224 * j, 24)
             )
-        if flow or tool or beads:
+        if flow and pads:
+            slow, cut = ep["native/jet/decisions"][i]
+            outlet, arrival = s["flow:jet/values"][i]
+            draw.text((455, 260), f"Outlet {outlet:.2f}   In {arrival:.2f} mL/s", fill="#75e6ca")
+            draw.text((455, 278), f"Slow {int(slow)}    Cut {int(cut)}", fill="#ffce93")
+            draw.text((455, 428), f"Total {ep['native/jet/levels'][i,2]:.2f} mL", fill="white")
+        elif flow or tool or beads:
             if flow:
                 title = "A01  /  WATER FLOW   |   OUTLET AND ARRIVAL   /   SAME SCALE"
                 labels = ("Outlet (mL/s)", "Arrival (mL/s)")
@@ -276,7 +282,7 @@ def render_preview(path, report, dest):
                     frames(
                         ep,
                         path.stem,
-                        FLOW_CAMS if report["code"] == "A01" else CAMS[int(len(report["cameras"]) == 3)],
+                        FLOW_CAMS if report["code"] == "A01" and not report["contacts"] else CAMS[int(len(report["cameras"]) == 3)],
                         tuple(report["contacts"]),
                     )
                 ):

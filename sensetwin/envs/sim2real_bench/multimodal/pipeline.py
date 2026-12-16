@@ -153,6 +153,7 @@ def episodes(raw, code, case):
                 "demos",
                 "trajectory.npz",
                 "fixture.npz",
+                "A01",
                 "A02",
                 "A03",
                 "A04",
@@ -321,7 +322,11 @@ def replay(root, raw, task, case, source):
     if code in ("T01", "T04", "T05"):
         deps.append(HERE / "fr3_camera.py")
     if code == "A01":
-        deps.extend(source.with_name(k) for k in ("mic.wav", "trial.json", "done.json"))
+        if arm_trial:
+            deps.extend([HERE / "jet.py", raw / "mic.wav", raw / "metrics.json", raw / "trial.json", raw / "trace.npz",
+                         root / "native/d02_review/pitcher/d02_mug.usdc", root / "geometry/kit/review3d/D05/rose355/fullarm/A.xml"])
+        else:
+            deps.extend(source.with_name(k) for k in ("mic.wav", "trial.json", "done.json"))
     elif code == "O01":
         if arm_trial:
             deps.extend([*driver_assets(root), raw / "mic.wav"])
@@ -397,9 +402,12 @@ def replay(root, raw, task, case, source):
     with tempfile.TemporaryDirectory(dir=raw) as tmp:
         stage = Path(tmp)
         if code == "A01":
-            env = environment(root, [root / "audio/temp/a500-a01", root / "libs"])
-            env["MUJOCO_GL"] = "egl"
-            inputs = []
+            paths = [root / "audio/temp/a500-a01", root / "libs"]
+            if arm_trial:
+                paths.append(root / "audio/Twin26-Team-20261213/baseline/Twin26-20261215-r1/files/tasks/D05/render-task")
+            env = environment(root, paths)
+            env.update(MUJOCO_GL="egl", SENSETWIN_TASK_ROOT=str(root))
+            inputs = ["render", case] if arm_trial else []
         elif code in KINEMATIC or code == "A03":
             paths = [root / "libs", root / "audio/SenseTwin-Audio-Engine-V2" / task.version]
             inputs = []
@@ -464,7 +472,9 @@ def pack(task, record, root, base, raw, key, folder, source):
             inputs.extend(
                 [raw / "inputs" / source.name, raw / "metrics.json", extra.with_suffix(".source.json")]
             )
-        if code == "A01":
+        if code == "A01" and record.get("arm_pilot"):
+            inputs.extend([raw / "mic.wav", raw / "trial.json", raw / "trace.npz"])
+        elif code == "A01":
             inputs.extend(source.with_name(k) for k in ("mic.wav", "trial.json", "done.json"))
             inputs.append(extra.with_suffix(".source.json"))
         if record.get("arm_pilot") and code in ("A02", "A03", "A04", "A05", "O01"):
@@ -573,6 +583,8 @@ def collect(
         raise ValueError("G1 pad pilot requires T05 case 0")
     if arm_pilot is not None and PILOTS.get(task.code) != arm_pilot:
         raise ValueError("Unexpected arm pilot or task")
+    if arm_pilot == "panda-pour" and case != 0:
+        raise ValueError("A01 arm pilot supports case 0 only")
     if arm_pilot == "piper-peg" and case != 0:
         raise ValueError("A05 PiPER pilot supports case 0 only")
     if arm_pilot == "piper-cell" and case != 0:
@@ -660,6 +672,8 @@ def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot, pad_p
     try:
         save("checking")
         groups = {group(code)}
+        if arm_pilot == "panda-pour":
+            groups.update(("geometry", "native"))
         if code == "D06" or arm_pilot in ("panda-can", "panda-bead", "panda-press", "panda-driver"):
             groups.add("geometry")
         verify(root, groups)
@@ -703,7 +717,7 @@ def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot, pad_p
             save("checked_episode")
         ok = all(e["loadable"] for e in state["episodes"].values()) and bool(state["episodes"])
         stage = "fixture_readback" if code in FIXTURE_SCRIPTS and not arm_pilot else "pilot_readback"
-        if code == "A01":
+        if code == "A01" and not arm_pilot:
             stage = "process_readback"
             state["gap"] = (
                 "Physical fluid trace and audio controller only. No robot, optical pads or wrist camera."

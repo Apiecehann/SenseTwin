@@ -91,7 +91,7 @@ def check(path, report):
             raise ValueError("Unexpected source")
         ep = f["episode_0000"]
         s = ep["observation.sensors"]
-        cameras = FLOW_CAMS if meta["source"]["code"] == "A01" else CAMS[int(len(report["cameras"]) == 3)]
+        cameras = FLOW_CAMS if meta["space"] == "flow_process" else CAMS[int(len(report["cameras"]) == 3)]
         if set(cameras) != set(report["cameras"]):
             raise ValueError("Unexpected camera configuration")
         depths = [s["depth:" + name] for name in cameras]
