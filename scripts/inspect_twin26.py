@@ -175,7 +175,9 @@ def verify_episode(base, record, name, report, output, deep):
         meta = json.loads(hf.attrs["manifest"])
         if meta["source"] != source or meta["sim2real_contract"].get("collection_split") != "pilot":
             raise ValueError("Invalid pilot manifest")
-        if meta.get("space") != pilot_layout(resolve_task(code))[0]:
+        if meta["render"].get("arm_pilot") != record["expert"].get("arm_pilot"):
+            raise ValueError("Inconsistent arm pilot provenance")
+        if meta.get("space") != pilot_layout(resolve_task(code), record["expert"].get("arm_pilot"))[0]:
             raise ValueError("Incorrect state or command space")
         if code == "T01":
             check_guest(record, meta["render"], source, base / record["raw"])
@@ -242,6 +244,12 @@ def inspect_case(base, progress, output, deep, *, label=None):
     raw = base / record["raw"]
     if "expert" in record:
         validate_record(task, record["expert"], record["case"])
+        if record.get("arm_pilot") != record["expert"].get("arm_pilot"):
+            raise ValueError("Mislabeled arm pilot")
+        if record.get("arm_pilot") and record["expert"].get("passed"):
+            from sensetwin.envs.sim2real_bench.multimodal.dimm_data import check_evidence
+
+            check_evidence(raw, record["expert"])
         if read(raw / "result.json") != record["expert"]:
             raise ValueError("Expert verdict changed")
     for key, item in record.get("inventory", {}).items():
@@ -266,6 +274,8 @@ def inspect_case(base, progress, output, deep, *, label=None):
             if code in ("A02", "A04", "A05")
             else "fixture_readback" if code in FIXTURE_SCRIPTS else "pilot_readback"
         )
+        if record.get("arm_pilot"):
+            expected_space = "pilot_readback"
         if code == "O01":
             expected_space = "tool_readback"
         elif code == "A01":
@@ -358,6 +368,34 @@ def inspect_grip_attempt(folder, output, diagnostic, deep, clouds):
             clouds[ep["sha256"]] = views[ep["sha256"]]
 
 
+def compare_dimm(base, arm, case):
+    """Compare the teacher only after a coupled arm trial. Measured states belong to separate solves."""
+    from sensetwin.envs.sim2real_bench.multimodal.dimm_data import check_evidence
+
+    folder = arm / "raw/O02"
+    report = check_evidence(folder, read(folder / "result.json"))
+    reference = base / "raw/O02/demos" / f"{case:04d}.npz"
+    with (
+        np.load(reference, allow_pickle=False) as fixture,
+        np.load(folder / "arm.npz", allow_pickle=False) as coupled,
+    ):
+        if not np.array_equal(fixture["trace"], coupled["teacher_trace"]):
+            raise ValueError("O02 teacher changed between fixture and arm pilots")
+        physical = coupled["trace"]
+        displacement = float(np.max(np.abs(fixture["trace"][:, 4:7] - physical[:, 4:7])))
+        if not displacement > 0 or np.array_equal(fixture["trace"][:, 15:17], physical[:, 15:17]):
+            raise ValueError("Expected independent contact-driven DIMM trajectory")
+    return dict(
+        reference_sha256=digest(reference),
+        max_board_axis_difference_m=displacement,
+        source=str(arm),
+        max_score_extraction_error=max(report["reference_max_error_by_column"]),
+        replay_max_error=report["replay_max_error"],
+        ticks=report["ticks"],
+        native_score=report["native_score"],
+    )
+
+
 def publish_review(output, bundle, clouds):
     publish(output / "summary.json", bundle)
     page = (Path(__file__).with_name("twin26_pilot.html")).read_text(encoding="utf8")
@@ -379,6 +417,7 @@ def export(
     cabinet_dir=None,
     chip_linux=None,
     cabinet_indexed=None,
+    dimm_arm=None,
 ):
     if output == base or output.is_relative_to(base / "raw"):
         raise ValueError("Choose a separate report directory")
@@ -436,6 +475,23 @@ def export(
         if len(items) == 2
         and all(row.get("stage") == "pilot_readback" and row.get("archive") for row in items)
     ]
+    if dimm_arm is not None:
+        arm = dimm_arm.resolve(strict=True)
+        extra, views = inspect_case(arm, arm / "progress/O02.json", output, deep, label="O02-arm.json")
+        original = records["O02"]
+        if (
+            extra.get("arm_pilot") != "fr3-dimm"
+            or extra["stage"] != "pilot_readback"
+            or len(views) != 1
+            or original["stage"] != "fixture_readback"
+            or original["case"] != extra["case"]
+            or original["version"] != extra["version"]
+        ):
+            raise ValueError("Expected matching O02 fixture and whole-arm pilots")
+        stats["dimm_arm"] = compare_dimm(base, arm, extra["case"])
+        records["O02-arm"] = extra
+        clouds.update(views)
+        stats["verified_shards"] = len(clouds)
     guest = records["T01"].get("expert", {}).get("physics_runtime_sha256")
     if guest:
         stats["emulated_pickup"] = dict(code="T01", receipt_sha256=guest)
@@ -503,6 +559,10 @@ def export(
                 row["partial"]["indexed_optics"]["paired_steps"] for row in diagnostic["original"]
             )
         stats["cabinet_diagnostic_frames"] = sum(row["partial"]["frames"] for row in diagnostic["original"])
+    unique = {r["code"] for r in records.values() if r["stage"] == "pilot_readback"}
+    if stats["d04_control_pairs"]:
+        unique.add("D04")
+    stats["whole_arm_codes"] = sorted(unique)
     bundle = dict(stats=stats, records=records, cabinet=diagnostic)
     publish_review(output, bundle, clouds)
     print(json.dumps(stats, ensure_ascii=False))
@@ -532,6 +592,9 @@ if __name__ == "__main__":
         type=Path,
         help="Store recoverable D04 optical images with their original step numbers, for diagnostics only",
     )
+    parser.add_argument(
+        "--dimm-arm", type=Path, help="Separate O02 arm pilot with identical teacher and task scorer"
+    )
     args = parser.parse_args()
     export(
         args.base.resolve(strict=True),
@@ -542,4 +605,5 @@ if __name__ == "__main__":
         args.cabinet_dir,
         args.chip_linux,
         args.cabinet_indexed,
+        args.dimm_arm,
     )

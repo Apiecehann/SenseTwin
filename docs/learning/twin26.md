@@ -68,6 +68,12 @@ The [runners](../../sensetwin/envs/sim2real_bench/current.py) preserve each expe
 
 Review `index.html` in the exported folder for all 26 task slots, including absent records. Synchronized previews and interactive clouds at peak load or combined flow come from the same shard. D04 diagnostics use the recorded camera and contact files. Use `--cabinet-dir` with a separate directory to export D04 RGB-D, fused points, contact sound, jaw and pad loads, and controls after an optical failure. `CabinetDataset` reads those two diagnostic files. Their distinct schema is rejected by the pilot loader. Add `--cabinet-indexed` with another directory to recover per-pad images and differences at the original indices wherever the optical solver converges. `CabinetOpticalDataset(path, parent_sha)` only returns available pads under `tactile_by_pad`. Rejected optical steps have no image rows. The auditor checks the same G1 solver and loads before export. Run D04 controller experiments in their own directory with `SENSETWIN_D04_GRIP_PILOT=glide96` and add `--attempt /path/to/glide96` to the inspector. Both the original and alternate paired results are preserved separately. For A01–A05 and O01 the inspector writes isolated `native_partial` HDF5 files and verifies every array and audio sample. Their waveforms use independent origins.
 
+### O02 coupled arm pilot
+
+Keep the default O02 jaw fixture and the separate `--arm-pilot fr3-dimm` run in different output directories. The latter attaches the original parallel pads to the team's FR3 using two driven slides with lumped finger inertia. It uses joint torques, slide forces, the original task scorer and a separate 4 kHz replay with only the initial conditions and motor efforts. This simulation does not reproduce the complete Robotiq linkage. Pass `--dimm-arm` to the inspector to compare the two records. The arm pilot archives its high-rate data in `native/dimm`. The 30 Hz loader uses seven joint angles and the jaw opening in metres.
+
+Use `scripts/verify_twin26_audio.py` on the pilot directories to check the causal Mel boundaries and audio sources. The [pilot report](twin26-pilot.md) documents which attempts to include and how to repeat the checks.
+
 ### Rebuild inputs
 
 Use the original team handoff and Audio Engine V2 in the same report directory. Materialize a fresh root. The example assumes a Linux simulation environment with MuJoCo 3.12.0, Newton, OVRTX, the project assets, the audio engine with its SDT library, and a C/C++ toolchain.

@@ -145,7 +145,11 @@ def bottle_aux(source):
 
 
 def episodes(raw, code, case):
-    if code in REPLAY_TRACES:
+    if code == "O02" and (raw / "arm.npz").is_file():
+        if read(raw / "result.json").get("arm_pilot") != "fr3-dimm" or (raw / "demos").exists():
+            raise ValueError("Ambiguous DIMM source")
+        yield f"case{case:03d}", raw, raw / "arm.npz"
+    elif code in REPLAY_TRACES:
         if code == "T08":
             sources = [p for p in raw.rglob("*.npy") if p.with_name(p.stem + "_drive.npy").exists()]
         else:
@@ -262,7 +266,12 @@ def replay(root, raw, task, case, source):
         script = HERE / (KINEMATIC[code] + ".py")
         out = raw / (KINEMATIC[code] + ".npz")
         marker = out.with_suffix(".source.json")
-    if code in FIXTURE_SCRIPTS:
+    dimm_arm = code == "O02" and source.name == "arm.npz"
+    if dimm_arm:
+        script = HERE / "dimm_arm.py"
+        out = raw / "arm_render.npz"
+        marker = out.with_suffix(".source.json")
+    elif code in FIXTURE_SCRIPTS:
         script = HERE / FIXTURE_SCRIPTS[code]
         out = raw / "fixture.npz"
         marker = out.with_suffix(".source.json")
@@ -292,6 +301,8 @@ def replay(root, raw, task, case, source):
         deps.append(source.with_name("metrics.json"))
     elif code == "T05":
         deps.append(source.with_name("pad.npz"))
+    elif dimm_arm:
+        deps.extend([HERE / "aligned.py", root / "team/tasks/arm-t01-t05/fr3.xml", raw / "metrics.json"])
     elif code in FIXTURE_SCRIPTS:
         deps.append(HERE / "aligned.py")
         if code == "O02":
@@ -346,6 +357,8 @@ def replay(root, raw, task, case, source):
             env = environment(root, paths)
             env["MUJOCO_GL"] = "egl"
             inputs = [case] if code in ("T01", "O05", "O02", "O01") else [code, case]
+            if dimm_arm:
+                inputs = ["render", case]
         elif rose:
             inputs = [root / "geometry/kit/review3d/D05/rose355/fullarm/A.xml"]
         else:
@@ -373,6 +386,11 @@ def pack(task, record, root, base, raw, key, folder, source):
     else:
         extra = replay(root, raw, task, record["case"], source)
         inputs = [source, extra] if code in REPLAY_TRACES else [source, source.with_suffix(".json"), extra]
+        if code == "O02" and record.get("arm_pilot"):
+            from .dimm_data import check_evidence
+
+            check_evidence(raw, record)
+            inputs.extend([raw / "metrics.json", extra.with_suffix(".source.json")])
         if code == "O01":
             inputs.extend(
                 [raw / "inputs" / source.name, raw / "metrics.json", extra.with_suffix(".source.json")]
@@ -418,7 +436,11 @@ def pack(task, record, root, base, raw, key, folder, source):
     else:
         with tempfile.TemporaryDirectory(dir=h5.parent) as tmp:
             path = Path(tmp) / h5.name
-            if code == "A01":
+            if code == "O02" and record.get("arm_pilot"):
+                from .dimm_data import read_arm
+
+                data = read_arm(source, extra, evidence)
+            elif code == "A01":
                 from .jet_data import read_jet
 
                 data = read_jet(source, extra, evidence)
@@ -458,8 +480,10 @@ def pack(task, record, root, base, raw, key, folder, source):
     return status
 
 
-def collect(task, base, *, case=0, root=None, resume=False, inspect_only=False):
+def collect(task, base, *, case=0, root=None, resume=False, inspect_only=False, arm_pilot=None):
     """Inspect-only never runs experts. O04 can only be inventoried as approved playback."""
+    if arm_pilot is not None and (arm_pilot != "fr3-dimm" or task.code != "O02"):
+        raise ValueError("Unexpected arm pilot or task")
     if case < 0 or (task.mode != "simulate" and not inspect_only):
         raise ValueError("Only current simulation pilots may be collected")
     root = bundle_root(root)
@@ -478,10 +502,10 @@ def collect(task, base, *, case=0, root=None, resume=False, inspect_only=False):
     lock.parent.mkdir(exist_ok=True, parents=True)
     with lock.open("a+b") as stream:
         fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return _attempt(task, base, key, case, root, resume, inspect_only)
+        return _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot)
 
 
-def _attempt(task, base, key, case, root, resume, inspect_only):
+def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot):
     code = task.code
     raw = base / "raw" / key
     progress = base / "progress" / (key + ".json")
@@ -491,6 +515,8 @@ def _attempt(task, base, key, case, root, resume, inspect_only):
         previous = read(progress)
         if previous.get("version") != task.version or previous.get("task_id") != task.task_id:
             raise ValueError("Preserve the other task version in a separate pilot directory")
+        if previous.get("expert", {}).get("arm_pilot", previous.get("arm_pilot")) != arm_pilot:
+            raise ValueError("Keep the fixture and arm pilot in separate directories")
         history = base / "history" / key
         publish(history / (uuid4().hex + ".json"), previous)
         # Reusing a result requires the exact raw evidence seen at its last completed inspection.
@@ -511,6 +537,9 @@ def _attempt(task, base, key, case, root, resume, inspect_only):
         training_admitted=False,
     )
 
+    if arm_pilot:
+        state["arm_pilot"] = arm_pilot
+
     def save(stage, **fields):
         state.update(stage=stage, updated=datetime.now(timezone.utc).isoformat(), **fields)
         publish(progress, state)
@@ -526,13 +555,22 @@ def _attempt(task, base, key, case, root, resume, inspect_only):
             if inspect_only:
                 return save("missing_raw")
             save("running_expert")
-            execute(task, raw, root=root, case=case, collect=True)
+            execute(
+                task,
+                raw,
+                root=root,
+                case=case,
+                collect=True,
+                **({"arm_pilot": arm_pilot} if arm_pilot else {}),
+            )
         if not (raw / "result.json").is_file():
             path = raw / "expert.log"
             excerpt = path.read_text(encoding="utf8", errors="replace")[-1400:] if path.is_file() else ""
             return save("expert_incomplete", error=excerpt or "No result.json", inventory=inventory(raw))
         record = read(raw / "result.json")
         validate_record(task, record, case)
+        if record.get("arm_pilot") != arm_pilot:
+            raise ValueError("Unexpected arm pilot identity")
         if record.get("controller_pilot") != os.environ.get("SENSETWIN_D04_GRIP_PILOT"):
             raise ValueError("Use a separate directory for the grip pilot")
         save("expert_done", expert=record)
@@ -549,7 +587,7 @@ def _attempt(task, base, key, case, root, resume, inspect_only):
                 state["episodes"][name] = dict(loadable=False, error=f"{type(exc).__name__}: {exc}")
             save("checked_episode")
         ok = all(e["loadable"] for e in state["episodes"].values()) and bool(state["episodes"])
-        stage = "fixture_readback" if code in FIXTURE_SCRIPTS else "pilot_readback"
+        stage = "fixture_readback" if code in FIXTURE_SCRIPTS and not arm_pilot else "pilot_readback"
         if code == "A01":
             stage = "process_readback"
             state["gap"] = (

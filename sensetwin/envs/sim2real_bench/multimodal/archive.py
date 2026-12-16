@@ -50,7 +50,11 @@ RAW_AUDIO_GROUPS = {
 }
 
 
-def pilot_layout(task):
+def pilot_layout(task, arm_pilot=None):
+    if arm_pilot is not None:
+        if arm_pilot != "fr3-dimm" or task.code != "O02":
+            raise ValueError("Unknown whole-arm pilot")
+        return ("joint", 8, 8, (0, 1))
     dual = task.embodiment == "piper_neote"
     if task.code == "A01":
         return "flow_process", 4, 2, ()
@@ -179,6 +183,11 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
         else:
             mel = pre_action_mel(pcm)
         mic.attrs.update(source=data["audio_source"])
+        if "dimm" in data:
+            mic.attrs.update(
+                driver_hz=4000, material=MATERIALS["O02"], stiffness_N_m=25000.0, driver_delay_samples=12
+            )
+            mic["energy_J"] = data["energy"]
     else:
         material = MATERIALS[task.code]
         pcm, mel, impulses, stiffness = contact_audio(loads, material)
@@ -203,7 +212,10 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
         raise ValueError("Expected successful current-version expert and matching lock")
     dual = task.embodiment == "piper_neote"
     n = len(data["state"])
-    space, state_dim, action_dim, _ = pilot_layout(task)
+    arm_pilot = record.get("arm_pilot")
+    if arm_pilot != data["render"].get("arm_pilot") or bool(arm_pilot) != ("dimm" in data):
+        raise ValueError("Mismatched arm-pilot capture")
+    space, state_dim, action_dim, _ = pilot_layout(task, arm_pilot)
     if (
         n < 8
         or not instruction
@@ -248,6 +260,10 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
             hardware_calibrated=False,
         ),
     )
+    if arm_pilot:
+        from .dimm_data import ASSEMBLY
+
+        meta["robot"] = dict(name=ASSEMBLY, registry_embodiment=task.embodiment)
     if cabinet_failure is not None:
         if task.code != "D04" or "outside the finite-element model range" not in cabinet_failure:
             raise ValueError("Unexpected cabinet failure")
@@ -280,6 +296,10 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
             ep["native/mill/button"].attrs["columns"] = "fingertip_mm button_mm total_force_N powered"
         if task.code == "A05":
             ep["native/tuning/substeps"].attrs["columns"] = "zero_based_tick pad_id x_mm y_mm normal_N"
+        if arm_pilot:
+            native = ep.create_group("native/dimm")
+            for key, values in data["dimm"].items():
+                save(native, key, values)
         if task.code in FIXTURES:
             for key in (
                 "motor_controls",
@@ -320,7 +340,12 @@ def readback(path, *, expected=None, cabinet_failure=None):
         ts = ep["timestamp"][:]
         if n < 8 or ts.shape != (n,) or not np.isfinite(ts).all():
             raise ValueError("Invalid clock or truncated episode")
-        space, state_dim, action_dim, pad_ids = pilot_layout(task)
+        arm_pilot = meta.get("render", {}).get("arm_pilot")
+        space, state_dim, action_dim, pad_ids = pilot_layout(task, arm_pilot)
+        if arm_pilot:
+            from .dimm_data import verify_archive
+
+            verify_archive(ep, meta)
         if diagnostic:
             space = "cabinet_diagnostic"
         if meta["space"] != space:

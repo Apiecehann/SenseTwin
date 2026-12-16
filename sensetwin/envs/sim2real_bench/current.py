@@ -197,7 +197,9 @@ def native(task, case, root, output, workspace, *, collect=False):
     return score["accepted"]
 
 
-def execute(task, output, *, case=0, root=None, collect=False):
+def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None):
+    if arm_pilot is not None and (not collect or task.code != "O02" or arm_pilot != "fr3-dimm"):
+        raise ValueError("Only O02 collection supports the FR3 DIMM pilot")
     if task != resolve_task(task.task_id):
         raise ValueError("Only the current task definition can run")
     if task.mode == "replay" and (task.code != "O04" or case != 0):
@@ -215,7 +217,20 @@ def execute(task, output, *, case=0, root=None, collect=False):
                   case=case, scope=task.scope, lock_sha256=digest(LOCK))
     if collect and task.code == "D04" and os.getenv("SENSETWIN_D04_GRIP_PILOT") in GRIP_VARIANTS:
         record["controller_pilot"] = os.environ["SENSETWIN_D04_GRIP_PILOT"]
-    if task.mode == "replay":
+    if arm_pilot:
+        script = WORKER.parent / "multimodal/dimm_arm.py"
+        home = root / "team/tasks" / task.code / task.version
+        env = environment(root, [root / "libs", home, root / "mj337", home.parent / "dimm-v2"])
+        env["PYTHONSAFEPATH"] = "1"
+        invoke(script, ["simulate", case, output], home, env, output)
+        info = read(output / "metrics.json")
+        if (info["version"], info["case"], info["arm_pilot"], info["worker_sha256"]) != (
+                task.version, case, arm_pilot, digest(script)):
+            raise ValueError("Mismatched O02 dynamics worker receipt")
+        record.update(arm_pilot=arm_pilot, metrics_sha256=digest(output / "metrics.json"),
+                      trajectory_sha256=digest(output / "arm.npz"))
+        passed = info["passed"]
+    elif task.mode == "replay":
         folder = root / "team/tasks/O04" / task.version
         for name in ("O04-V13-B.mp4", "float.glb", "selected.json"):
             shutil.copy2(folder / name, output / name)

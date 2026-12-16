@@ -89,6 +89,10 @@ def require_lab(calibration, scene):
 
 
 def exposure_clock(data, t):
+    if data.get("source") == "O02_coupled_fr3_parallel":
+        i = np.arange(len(t))
+        expected = (i * 4000 // 30) / 4000
+        return np.array_equal(t[:, 0, 2], i / 30) and np.all(t[:, :, :2] == expected[:, None, None])
     if data.get("source") in ("O01_verified_tool_replay", "A02_verified_bead_replay"):
         # This source is discretized at 2 kHz. Verify the last completed solve,
         # including the alternating 66/67-tick exposure intervals.

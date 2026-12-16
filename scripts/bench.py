@@ -51,6 +51,7 @@ def build_parser():
     parser.add_argument("--case", type=int, default=0, help="Zero-based current design index")
     parser.add_argument("--out-dir", type=Path, help="New output directory for raw expert data")
     parser.add_argument("--resume", action="store_true", help="Reuse verified pilot evidence for this case")
+    parser.add_argument("--arm-pilot", choices=("fr3-dimm",), help="Separate whole-arm test for O02")
     parser.add_argument("--variants", help="Comma-separated SonicBench variants")
     return parser
 
@@ -122,6 +123,8 @@ def main(argv: list[str] | None = None) -> int:
         task = resolve_task(args.task_id)
     except KeyError as exc:
         ap.error(str(exc))
+    if args.arm_pilot and (args.mode != "collect" or task.code != "O02"):
+        ap.error("--arm-pilot is only for collect O02")
     if args.mode == "collect" and task.mode != "simulate":
         ap.error(f"{task.code} is restricted to playback")
     if not args.out_dir:
@@ -129,7 +132,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode == "collect":
         from sensetwin.envs.sim2real_bench.multimodal.pipeline import collect
 
-        status = collect(task, args.out_dir, case=args.case, root=args.root, resume=args.resume)
+        status = collect(task, args.out_dir, case=args.case, root=args.root, resume=args.resume,
+                         arm_pilot=args.arm_pilot)
         print(json.dumps(status, ensure_ascii=False))
         return 0 if status["stage"] == "pilot_readback" else 2
     if args.resume:
