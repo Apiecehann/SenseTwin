@@ -1,0 +1,131 @@
+"""Independently check every fused workspace point against its archived camera pixel."""
+
+import argparse
+from pathlib import Path
+import sys
+import json
+
+import h5py
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from sensetwin.envs.sim2real_bench.current import digest, read
+from sensetwin.envs.sim2real_bench.multimodal.geometry import CAMS
+from sensetwin.envs.sim2real_bench.multimodal.pipeline import publish
+
+
+def verify_pixels(ids, cloud, rgb, depth, intrinsics, poses):
+    """Read only stored pixel identities. Do not call the point sampler or renderer."""
+    if (
+        ids.ndim != 1
+        or ids.dtype.kind not in "iu"
+        or np.any(ids < 0)
+        or np.any(ids >= depth.size)
+        or len(np.unique(ids)) != len(ids)
+        or cloud.shape != (len(ids), 6)
+        or not np.isfinite(cloud).all()
+    ):
+        raise ValueError("Invalid source pixels or point cloud")
+    view, y, x = np.unravel_index(ids, depth.shape)
+    z = depth[view, y, x].astype(np.float64) / 1000
+    if (z <= 0).any():
+        raise ValueError("Invalid depth at source pixel")
+    k = intrinsics[view]
+    cam = np.stack(
+        ((x - k[:, 0, 2]) * z / k[:, 0, 0], (k[:, 1, 2] - y) * z / k[:, 1, 1], -z, np.ones_like(z)), axis=1
+    )
+    world = (poses[view].astype(np.float64) @ cam[:, :, None])[:, :3, 0]
+    err = float(np.max(np.abs(world - cloud[:, :3])))
+    if not np.isfinite(err) or err > 1e-6:
+        raise ValueError("Fused point does not match source depth or camera calibration")
+    if not np.allclose(rgb[view, y, x] / 255.0, cloud[:, 3:], atol=1e-7, rtol=0):
+        raise ValueError("Fused colour does not match source RGB")
+    return err
+
+
+def check(path, report):
+    sha = digest(path)
+    if not report["loadable"] or report["training_admitted"] or sha != report["sha256"]:
+        raise ValueError("Expected an intact, isolated pilot shard")
+    with h5py.File(path, "r") as f:
+        meta = json.loads(f.attrs["manifest"])
+        if meta["source"] != report["source"] or meta["sim2real_contract"]["collection_split"] != "pilot":
+            raise ValueError("Unexpected source")
+        ep = f["episode_0000"]
+        s = ep["observation.sensors"]
+        cameras = CAMS[int(len(report["cameras"]) == 3)]
+        if set(cameras) != set(report["cameras"]):
+            raise ValueError("Unexpected camera configuration")
+        depths = [s["depth:" + name] for name in cameras]
+        rgb = [ep["observation.images." + name] for name in cameras]
+        dep = [d["values"] for d in depths]
+        k = np.stack([d["K"][:] for d in depths]).astype(np.float64)
+        pose = np.stack([d["camera_to_world_m"][:] for d in depths], axis=1)
+        n = len(ep["timestamp"])
+        cloud = s["pointcloud_fused:workspace"]
+        values = cloud["values"]
+        src = cloud["source_pixel"]
+        if (
+            n != report["frames"]
+            or n == 0
+            or values.shape != (n, 2048, 6)
+            or src.shape != (n, 2048)
+            or any(
+                d.attrs["depth_kind"] != "optical_axis_z"
+                or d.attrs["units"] != "mm"
+                or d.attrs["pose"] != "OpenGL_camera_to_world_m"
+                for d in depths
+            )
+        ):
+            raise ValueError("Unexpected camera or cloud layout")
+        worst = 0.0
+        for i in range(n):
+            err = verify_pixels(
+                src[i], values[i], np.stack([a[i] for a in rgb]), np.stack([d[i] for d in dep]), k, pose[i]
+            )
+            worst = max(worst, err)
+    return dict(sha256=sha, frames=n, points=n * 2048, max_axis_error_m=worst)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folders", nargs="+", type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
+    if args.output.suffix != ".json" or any(
+        args.output.resolve().is_relative_to(p.resolve()) for p in args.folders
+    ):
+        parser.error("Save the JSON result outside the source runs")
+    result = {}
+    for folder in args.folders:
+        for path in sorted((folder / "progress").glob("*.json")):
+            record = read(path)
+            if record.get("stage") != "pilot_readback":
+                continue
+            code = record["code"]
+            for name, report in record["episodes"].items():
+                if Path(name).name != name or Path(code).name != code:
+                    raise ValueError("Invalid episode")
+                h = folder / "shards" / f"{code}-{name}.h5"
+                if h.name in result or report != read(h.with_suffix(".json")):
+                    raise ValueError("Duplicate or mismatched episode")
+                result[h.name] = check(h, report)
+                print(h.name, result[h.name]["max_axis_error_m"], flush=True)
+    if not result:
+        raise ValueError("No completed whole-arm pilot shards")
+    publish(
+        args.output,
+        dict(
+            shards=result,
+            frames=sum(r["frames"] for r in result.values()),
+            points=sum(r["points"] for r in result.values()),
+            max_axis_error_m=max(r["max_axis_error_m"] for r in result.values()),
+        ),
+    )
+
+
+if __name__ == "__main__":
+    main()

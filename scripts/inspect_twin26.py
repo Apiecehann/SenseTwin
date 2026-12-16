@@ -291,7 +291,7 @@ def inspect_case(base, progress, output, deep, *, label=None):
     return record, clouds
 
 
-def inspect_cabinet(base, output, cache, record, diagnostic, clouds):
+def inspect_cabinet(base, output, cache, record, diagnostic, clouds, indexed=None):
     from sensetwin.envs.sim2real_bench.multimodal.cabinet_data import cabinet_archive
 
     if not diagnostic or set(record["episodes"]) != {row["name"] for row in diagnostic}:
@@ -299,6 +299,10 @@ def inspect_cabinet(base, output, cache, record, diagnostic, clouds):
     for row in diagnostic:
         folder = base / record["raw"] / "D04" / row["name"]
         status = cabinet_archive(folder, record, cache)
+        if indexed is not None:
+            from sensetwin.envs.sim2real_bench.multimodal.cabinet_optics import recover
+
+            status = recover(status, indexed)
         preview = status["preview"]
         if (
             status["loadable"]
@@ -317,7 +321,7 @@ def inspect_cabinet(base, output, cache, record, diagnostic, clouds):
                 np.round(point * np.array([1000, 1000, 1000, 255, 255, 255])).astype(int).ravel().tolist()
             )
         for ext in ("mp4", "png"):
-            src = cache / "previews" / preview[ext]
+            src = (indexed if indexed is not None else cache) / "previews" / preview[ext]
             dest = output / "previews" / src.name
             dest.parent.mkdir(exist_ok=True, parents=True)
             if not dest.is_file() or digest(dest) != preview[ext + "_sha256"]:
@@ -327,13 +331,13 @@ def inspect_cabinet(base, output, cache, record, diagnostic, clouds):
         row["partial"] = status
 
 
-def inspect_grip_attempt(folder, output, diagnostic, deep):
+def inspect_grip_attempt(folder, output, diagnostic, deep, clouds):
     """Inspect one separately identified controller run, without changing main pilot counts."""
     folder = folder.resolve(strict=True)
     key = folder.name
     if key not in GRIP_VARIANTS or key in diagnostic:
         raise ValueError("Unexpected grip attempt")
-    trial, _ = inspect_case(folder, folder / "progress/D04.json", output / "attempts" / key, deep)
+    trial, views = inspect_case(folder, folder / "progress/D04.json", output / "attempts" / key, deep)
     if trial["expert"].get("controller_pilot") != key:
         raise ValueError("Mislabeled grip attempt")
     diagnostic[key] = diagnose(folder, trial, output)
@@ -341,6 +345,17 @@ def inspect_grip_attempt(folder, output, diagnostic, deep):
         row["stage"] = trial["stage"]
         row["error"] = trial["episodes"].get(row["name"], {}).get("error")
         row["record"] = f"attempts/{key}/progress/D04.json"
+        ep = trial["episodes"].get(row["name"], {})
+        if ep.get("loadable"):
+            if (
+                not row["accepted"]
+                or ep["render"].get("controller_pilot") != key
+                or ep["sha256"] not in views
+            ):
+                raise ValueError("Unverified D04 controller episode")
+            row["archive"] = ep
+            row["lab_audit"] = trial["lab_audit"][row["name"]]
+            clouds[ep["sha256"]] = views[ep["sha256"]]
 
 
 def publish_review(output, bundle, clouds):
@@ -355,7 +370,16 @@ def publish_review(output, bundle, clouds):
     stage.replace(dest)
 
 
-def export(base, output, deep=False, attempts=(), chip_origin=None, cabinet_dir=None, chip_linux=None):
+def export(
+    base,
+    output,
+    deep=False,
+    attempts=(),
+    chip_origin=None,
+    cabinet_dir=None,
+    chip_linux=None,
+    cabinet_indexed=None,
+):
     if output == base or output.is_relative_to(base / "raw"):
         raise ValueError("Choose a separate report directory")
     records, clouds = {}, {}
@@ -384,7 +408,7 @@ def export(base, output, deep=False, attempts=(), chip_origin=None, cabinet_dir=
     if records["D04"]["stage"] == "incomplete" and records["D04"].get("expert", {}).get("passed"):
         diagnostic["original"] = diagnose(base, records["D04"], output, video=True)
     for folder in attempts:
-        inspect_grip_attempt(folder, output, diagnostic, deep)
+        inspect_grip_attempt(folder, output, diagnostic, deep, clouds)
     stats = dict(
         whole_arm_shards=sum(len(v["episodes"]) for v in ok),
         fixture_tasks=len(set(v["code"] for v in fixture)),
@@ -406,6 +430,12 @@ def export(base, output, deep=False, attempts=(), chip_origin=None, cabinet_dir=
         task_lock=digest(LOCK),
         source=str(base),
     )
+    stats["d04_control_pairs"] = [
+        name
+        for name, items in diagnostic.items()
+        if len(items) == 2
+        and all(row.get("stage") == "pilot_readback" and row.get("archive") for row in items)
+    ]
     guest = records["T01"].get("expert", {}).get("physics_runtime_sha256")
     if guest:
         stats["emulated_pickup"] = dict(code="T01", receipt_sha256=guest)
@@ -452,11 +482,26 @@ def export(base, output, deep=False, attempts=(), chip_origin=None, cabinet_dir=
             frames=sum(e["frames"] for e in chip["episodes"].values()),
             source=str(chip_origin),
         )
+    if cabinet_indexed is not None:
+        cabinet_indexed = cabinet_indexed.resolve()
+        if (
+            cabinet_dir is None
+            or cabinet_indexed in (base, cabinet_dir.resolve())
+            or cabinet_indexed.is_relative_to(base / "raw")
+            or cabinet_indexed.is_relative_to(output)
+        ):
+            raise ValueError("Use a dedicated D04 indexed optics directory beside the diagnostics")
     if cabinet_dir is not None:
         cache = cabinet_dir.resolve()
         if cache == base or cache.is_relative_to(base / "raw") or cache.is_relative_to(output):
             raise ValueError("Keep D04 diagnostic files separate from raw evidence and portable review")
-        inspect_cabinet(base, output, cache, records["D04"], diagnostic.get("original"), clouds)
+        inspect_cabinet(
+            base, output, cache, records["D04"], diagnostic.get("original"), clouds, cabinet_indexed
+        )
+        if cabinet_indexed is not None:
+            stats["cabinet_paired_optical_steps"] = sum(
+                row["partial"]["indexed_optics"]["paired_steps"] for row in diagnostic["original"]
+            )
         stats["cabinet_diagnostic_frames"] = sum(row["partial"]["frames"] for row in diagnostic["original"])
     bundle = dict(stats=stats, records=records, cabinet=diagnostic)
     publish_review(output, bundle, clouds)
@@ -482,6 +527,11 @@ if __name__ == "__main__":
     parser.add_argument(
         "--cabinet-dir", type=Path, help="Separate diagnostic archive for original D04 optical failures"
     )
+    parser.add_argument(
+        "--cabinet-indexed",
+        type=Path,
+        help="Store recoverable D04 optical images with their original step numbers, for diagnostics only",
+    )
     args = parser.parse_args()
     export(
         args.base.resolve(strict=True),
@@ -491,4 +541,5 @@ if __name__ == "__main__":
         args.chip_origin,
         args.cabinet_dir,
         args.chip_linux,
+        args.cabinet_indexed,
     )

@@ -122,8 +122,51 @@ def test_joint_lead_limiter_preserves_grip_and_arm_direction():
     torch.testing.assert_close(buffer, cmd)
 
 
+def test_hinge_command_keeps_radius_endpoints_width_and_original_holds():
+    import torch
+    from scipy.spatial.transform import Rotation
+    from sensetwin.envs.sim2real_bench.multimodal.cabinet import hinge_pull
+
+    @dataclass(frozen=True)
+    class Handle:
+        name: str
+        pos: np.ndarray
+        rot: torch.Tensor
+        dwell: int = 4
+        max_steps: int = 46
+
+    def point(angle):
+        r = Rotation.from_euler("z", angle, degrees=True)
+        return Handle(f"pull_{angle}", r.apply([0.24, 0, 0.15]), torch.tensor(r.as_matrix()))
+
+    waypoints = [point(a) for a in [48, 60, 73, 86, 96, 102]]
+    ctrl = SimpleNamespace(wps=waypoints[:], phase_steps=0)
+    servo = SimpleNamespace(command=lambda *args: args)
+    ctx = SimpleNamespace(phase="pull_73", servo=servo)
+    hinge_pull(ctx, ctrl)
+    np.testing.assert_allclose(ctrl.wps[-1].pos - waypoints[-1].pos, [0, 0, 0.004])
+    assert ctrl.wps[:-1] == waypoints[:-1]
+    target = torch.tensor(waypoints[2].pos)
+    args = (target, waypoints[2].rot, 0.0002)
+    path = []
+    for i in range(46):
+        ctrl.phase_steps = i
+        pos, rot, width = servo.command(*args)
+        assert width == 0.0002
+        assert torch.linalg.norm(pos[:2]) == pytest.approx(0.24)
+        torch.testing.assert_close(rot[:, 0] * 0.24, pos * pos.new_tensor([1, 1, 0]))
+        if i >= 41:
+            assert pos is target
+        path.append(pos.numpy())
+    speed = np.linalg.norm(np.diff(path, axis=0), axis=1)
+    assert 0.001 < max(speed) < 0.003
+    ctrl.phase_steps = 0
+    ctx.phase = "lift_cube"
+    assert servo.command(*args) == args
+
+
 def test_range_audit_keeps_later_failures_and_propagates_unrelated_errors(monkeypatch):
-    from scripts import inspect_d04_contact as inspector
+    from sensetwin.envs.sim2real_bench.multimodal import cabinet_optics as inspector
 
     phase = np.array(["pull_73", "pull_73", "pull_96"])
     rows = np.array([[0, 0, 0, 0, 2], [1, 1, 1, 0, 1], [2, 0, -2, 1, 2]], dtype="f")
@@ -143,3 +186,92 @@ def test_range_audit_keeps_later_failures_and_propagates_unrelated_errors(monkey
     monkeypatch.setattr(inspector, "solve_g1_surface", unrelated)
     with pytest.raises(ValueError, match="Invalid mesh"):
         inspector.scan(rows, phase, None)
+
+
+def test_taper_leaves_early_pulls_untouched_then_tilts_away_from_cabinet():
+    import torch
+    from scipy.spatial.transform import Rotation
+    from sensetwin.envs.sim2real_bench.multimodal.cabinet import clear_backplate
+
+    @dataclass(frozen=True)
+    class Pose:
+        name: str
+        rot: object
+        max_steps: int = 46
+        dwell: int = 4
+
+    cabinet = SimpleNamespace(
+        body_names=["Case"],
+        data=SimpleNamespace(
+            body_link_pose_w=SimpleNamespace(torch=torch.tensor([[[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]]]))
+        ),
+    )
+    ctx = SimpleNamespace(scene={"cabinet": cabinet})
+    points = [Pose(f"pull_{a}", torch.eye(3, dtype=torch.float64)) for a in (48, 60, 73, 86, 96, 102)]
+    ctrl = SimpleNamespace(wps=list(points), phase_steps=0)
+    clear_backplate(ctx, ctrl, transient=True)
+    assert points[0] is ctrl.wps[0]
+    for idx, step, amount in [
+        (1, 0, 0),
+        (1, 23, 0),
+        (1, 41, 4),
+        (2, 0, 4),
+        (3, 45, 4),
+        (4, 17, 4),
+        (4, 41, 0.5),
+        (5, 45, 0.5),
+    ]:
+        w = ctrl.wps[idx]
+        ctrl.phase_steps = step
+        leaf = Rotation.from_euler("z", int(w.name.split("_")[1]), degrees=True)
+        pos = leaf.inv().apply(w.rot(ctx).numpy() @ [0.0, 0.0, 0.09])
+        assert pos[0] == pytest.approx(-0.09 * np.sin(np.deg2rad(amount)), abs=1e-7)
+
+
+def test_glide_tracks_the_current_wrist_target_only_in_96_degree_phase():
+    import torch
+    from scipy.spatial.transform import Rotation
+    from sensetwin.envs.sim2real_bench.multimodal.cabinet import smooth_pull_commands
+
+    start = torch.zeros(3, dtype=torch.float64)
+    end = torch.tensor([0.042, 0.0, 0.0], dtype=torch.float64)
+    servo = SimpleNamespace(
+        command=lambda *args: args, tool_pos=lambda: start[None], hand_rot=lambda: torch.eye(3)[None]
+    )
+    ctrl = SimpleNamespace(phase_steps=0)
+    ctx = SimpleNamespace(servo=servo, phase="pull_86")
+    smooth_pull_commands(ctx, ctrl, final_only=True)
+    assert servo.command(end, torch.eye(3), 0.0002)[0] is end
+    ctx.phase = "pull_96"
+    for i in range(22):
+        ctrl.phase_steps = i
+        degrees = 10 - 0.03 * i
+        goal = torch.tensor(Rotation.from_euler("y", degrees, degrees=True).as_matrix())
+        pos, rot, width = servo.command(end, goal, 0.0002)
+        assert width == 0.0002
+        u = (i + 1) / 22
+        alpha = u * u * (3 - 2 * u)
+        np.testing.assert_allclose(pos, alpha * end)
+        assert Rotation.from_matrix(rot.numpy()).magnitude() == pytest.approx(alpha * np.deg2rad(degrees))
+    assert pos is end and rot is goal
+
+
+def test_separate_control_review_never_relies_on_an_unmarked_clip(tmp_path, monkeypatch):
+    from scripts import inspect_twin26 as inspect
+
+    key = "glide96"
+    source = tmp_path / key
+    source.mkdir()
+    ep = dict(loadable=True, render=dict(controller_pilot=key), sha256="abc")
+    trial = dict(
+        expert=dict(controller_pilot=key), episodes=dict(left=ep), stage="incomplete", lab_audit={"left": {}}
+    )
+    monkeypatch.setattr(inspect, "inspect_case", lambda *args: (trial, {"abc": [1, 2, 3]}))
+    monkeypatch.setattr(inspect, "diagnose", lambda *args: [dict(name="left", accepted=True)])
+    diagnostic, clouds = {}, {}
+    inspect.inspect_grip_attempt(source, tmp_path / "out", diagnostic, True, clouds)
+    assert diagnostic[key][0]["archive"] == ep
+    assert clouds == {"abc": [1, 2, 3]}
+    ep["render"].clear()
+    with pytest.raises(ValueError, match="Unverified D04"):
+        inspect.inspect_grip_attempt(source, tmp_path / "out", {}, True, {})

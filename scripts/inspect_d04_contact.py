@@ -13,33 +13,8 @@ if str(ROOT) not in sys.path:
 from scripts.inspect_twin26 import inspect_case
 from sensetwin.envs.sim2real_bench.current import digest
 from sensetwin.envs.sim2real_bench.multimodal.pipeline import publish
-from sensetwin.envs.sim2real_bench.multimodal.signals import g1, newton_contacts, organize, solve_g1_surface
-
-
-def scan(rows, phase, gel):
-    errors = []
-    counts = []
-    for side in (0, 1):
-        selected = rows[rows[:, 1] == side]
-        indices = np.unique(selected[:, 0]).astype(int)
-        counts.append(len(indices))
-        for i in indices:
-            points = selected[selected[:, 0] == i]
-            try:
-                solve_g1_surface(gel, points)
-            except ValueError as exc:
-                if str(exc) != "Contact outside the finite-element model range":
-                    raise
-                errors.append(
-                    dict(
-                        pad=side,
-                        step=int(i),
-                        phase=str(phase[i]),
-                        load_N=float(points[:, 4].sum()),
-                        error=str(exc),
-                    )
-                )
-    return dict(loaded_frames_by_pad=counts, failures=errors)
+from sensetwin.envs.sim2real_bench.multimodal.signals import g1, newton_contacts, organize
+from sensetwin.envs.sim2real_bench.multimodal.cabinet_optics import scan
 
 
 def audit(base):

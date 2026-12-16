@@ -47,6 +47,9 @@ def frames(ep, code, names, pads):
     tool = "force:tool" in s
     beads = "force:beads" in s
     cabinet = "normal_load_N" in ep["native"] and not pads
+    indexed = ep.get("diagnostic_optics") if cabinet else None
+    if indexed is not None:
+        indices = {name: {int(k): j for j, k in enumerate(indexed[name]["step"][:])} for name in indexed}
     if pads or cabinet:
         load = ep["native/normal_load_N"][:]
         maximum = max(1.0, load.max())
@@ -113,6 +116,22 @@ def frames(ep, code, names, pads):
                 draw.ellipse((x - 3, b - 3, x + 3, b + 3), fill=color)
                 draw.line((115, y + 51, 646, y + 51), fill="#607185")
             draw.text((12, 448), info, fill="#e2e8f0")
+        elif indexed is not None:
+            for side, name in enumerate(("pad_left", "pad_right")):
+                k = indices[name].get(i)
+                if k is None:
+                    draw.text(
+                        (side * 224 + 10, 272), name + "   /   " + f"{load[i,side]:.2f} N", fill="#ffc085"
+                    )
+                    draw.text((side * 224 + 10, 324), "NO OPTICAL SAMPLE", fill="#ff977a")
+                    draw.text((side * 224 + 10, 345), f"G1 outside model range at step {i}", fill="#ffc085")
+                    continue
+                pad = indexed[name]
+                img.paste(panel(pad["values"][k], f"{name}  {load[i,side]:.2f} N"), (side * 224, 248))
+                img.paste(panel(pad["diff"][k], name + " diff", 112), (448 + 112 * side, 318))
+            draw.text((456, 257), "D04  /  DIAGNOSTIC ONLY", fill="#ffbe85")
+            draw.text((456, 278), f"Step {i}  /  " + ep["native/phase"].asstr()[i], fill="#e2e8f0")
+            draw.text((456, 449), "Missing steps have no image rows", fill="#abc3d4")
         elif cabinet:
             draw.text(
                 (12, 261),
@@ -179,6 +198,8 @@ def frames(ep, code, names, pads):
         img.paste(panel(cloud(pc[i]), "Fused XYZ + RGB  /  2048"), (672, 248))
         if pads:
             footer = "Optical response from simulated normal load    |    Audio from archived PCM    |    No hardware calibration"
+        elif indexed is not None:
+            footer = "Diagnostic only  |  G1 optics from original contact loads where solvable  |  Audio from archived PCM  |  No hardware calibration"
         elif cabinet:
             footer = "Newton  |  Same-source calibrated RGB-D and 2048 fused points  |  Original case and actuator history"
         elif flow:
