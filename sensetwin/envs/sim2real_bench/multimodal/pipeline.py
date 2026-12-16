@@ -149,7 +149,16 @@ def episodes(raw, code, case):
     if code in PILOTS and (raw / "arm.npz").is_file():
         if read(raw / "result.json").get("arm_pilot") != PILOTS[code] or any(
             (raw / name).exists()
-            for name in ("demos", "trajectory.npz", "fixture.npz", "A02", "A03", "trial.npz")
+            for name in (
+                "demos",
+                "trajectory.npz",
+                "fixture.npz",
+                "A02",
+                "A03",
+                "A04",
+                "trial.npz",
+                "current.npz",
+            )
         ):
             raise ValueError("Ambiguous arm source")
         yield f"case{case:03d}", raw, raw / "arm.npz"
@@ -297,7 +306,9 @@ def replay(root, raw, task, case, source):
         deps.extend(source.with_name(k) for k in ("mic.wav", "trial.json", "done.json"))
     elif code == "O01":
         deps.extend([raw / "metrics.json", root / "team/tasks/O01/fm/fixture.npz"])
-    elif arm_trial and code in ("A02", "A03"):
+    elif arm_trial and code in ("A02", "A03", "A04"):
+        if code == "A04":
+            deps.append(mill_assets(root)[1])
         if code == "A02":
             deps.append(HERE / "beads.py")
         deps.extend(
@@ -429,11 +440,11 @@ def pack(task, record, root, base, raw, key, folder, source):
         if code == "A01":
             inputs.extend(source.with_name(k) for k in ("mic.wav", "trial.json", "done.json"))
             inputs.append(extra.with_suffix(".source.json"))
-        if record.get("arm_pilot") and code in ("A02", "A03"):
+        if record.get("arm_pilot") and code in ("A02", "A03", "A04"):
             inputs.append(raw / "mic.wav")
         elif code in ("A02", "A03"):
             inputs.extend([*audio_trial_inputs(source), extra.with_suffix(".source.json")])
-        if code == "A04":
+        if code == "A04" and not record.get("arm_pilot"):
             inputs.extend([*mill_inputs(source), extra.with_suffix(".source.json")])
         if code == "A05":
             inputs.extend(
@@ -535,6 +546,8 @@ def collect(
         raise ValueError("G1 pad pilot requires T05 case 0")
     if arm_pilot is not None and PILOTS.get(task.code) != arm_pilot:
         raise ValueError("Unexpected arm pilot or task")
+    if arm_pilot == "panda-press" and case != 0:
+        raise ValueError("Only audited A04 case 0 is supported")
     if arm_pilot == "panda-bead" and case != 0:
         raise ValueError("Only audited A02 case 0 is supported")
     if arm_pilot == "panda-can" and case not in (0, 1):
@@ -614,7 +627,7 @@ def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot, pad_p
     try:
         save("checking")
         groups = {group(code)}
-        if code == "D06" or arm_pilot in ("panda-can", "panda-bead"):
+        if code == "D06" or arm_pilot in ("panda-can", "panda-bead", "panda-press"):
             groups.add("geometry")
         verify(root, groups)
         if not raw.exists():
@@ -677,7 +690,7 @@ def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot, pad_p
             )
         if code in KINEMATIC and not arm_pilot:
             stage = "kinematic_readback"
-        if code == "A04":
+        if code == "A04" and not arm_pilot:
             state["gap"] = (
                 "Prescribed button displacement, offline IK and total button load only. No pad contact or full-arm dynamics."
             )

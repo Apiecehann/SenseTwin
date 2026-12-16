@@ -2,8 +2,10 @@
 
 from importlib import import_module
 
-TOOLS = {"O02": "dimm", "T02": "pdu", "T03": "wipe", "A03": "can", "A02": "bead"}
-PILOTS = {code: ("panda-" if code in ("A02", "A03") else "fr3-") + tool for code, tool in TOOLS.items()}
+TOOLS = {"O02": "dimm", "T02": "pdu", "T03": "wipe", "A03": "can", "A02": "bead", "A04": "press"}
+PILOTS = {
+    code: ("panda-" if code in ("A02", "A03", "A04") else "fr3-") + tool for code, tool in TOOLS.items()
+}
 
 
 def protocol(code, pilot):

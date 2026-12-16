@@ -4,9 +4,9 @@
 
 ## 结果
 
-**19 项整臂可回读，共 24 条轨迹、19,224 个时间窗。** 其中 D04 使用独立控制试验，O02、T02 与 T03 各有独立 FR3 试验。A02 另有平面瓶体约束下的 Panda 整臂试验。A03 有两个独立 Panda 样例，其中一个分类对声音扰动敏感。T05 原版的触觉与声音有严重缺口，单列 G1 接触面对照。D01 至 D08 均已在原任务要求的样例或配对范围内完成整臂回读。全部层级合计 24 项、34 条可加载轨迹、22,940 个时间窗。O02、T02 和 T03 各保留原夹具与整臂两条独立轨迹，T05 的两个版本也分别保存，任务均只计一次。O03 仅校准、O04 仅回放。D04 原版诊断、T01 本机对照和同一记录的重渲染均不重复计入。
+**20 项整臂可回读，共 25 条轨迹、19,564 个时间窗。** 其中 D04 使用独立控制试验，O02、T02 与 T03 各有独立 FR3 试验。A02 另有平面瓶体约束下的 Panda 整臂试验。A03 有两个独立 Panda 样例，其中一个分类对声音扰动敏感。A04 另有朝下安装双垫的 Panda 按压试验。T05 原版的触觉与声音有严重缺口，单列 G1 接触面对照。D01 至 D08 均已在原任务要求的样例或配对范围内完成整臂回读。全部层级合计 24 项、35 条可加载轨迹、23,280 个时间窗。O02、T02 和 T03 各保留原夹具与整臂两条独立轨迹，T05 的两个版本也分别保存，任务均只计一次。O03 仅校准、O04 仅回放。D04 原版诊断、T01 本机对照和同一记录的重渲染均不重复计入。
 
-主目录有 13 项整臂任务、15 条轨迹、13,623 个 30 Hz 时间窗。另有 5 项局部夹具任务、2,065 个时间窗。A02、A04 和 A05 另有 1,402 个运动学时间窗。A02 为刚性夹持。A04 无垫面接触，A05 仅右手有光学触觉。O01 另有 213 个局部工具时间窗。A01 保留 36 个流量决策窗。以上共 23 项、25 份归档、17,339 个时间窗，其中 13 项有整臂记录。另有 D04、O02、T02、T03、A02 和 A03 在独立试验中补齐。T05 原版仅用于诊断，G1 对照保持独立。O05 仍为局部夹具，A04、A05 仍为运动学观测，O01、A01 仍限局部工具或流量过程。另保留 A03 首例失败记录。T01 在 tx8 上执行 Windows 求解器，另列 Windows 本机对照，结果只计一次。所有数据均禁止进入正式训练。
+主目录有 13 项整臂任务、15 条轨迹、13,623 个 30 Hz 时间窗。另有 5 项局部夹具任务、2,065 个时间窗。A02、A04 和 A05 另有 1,402 个运动学时间窗。A02 为刚性夹持。A04 原版无垫面接触，A05 仅右手有光学触觉。O01 另有 213 个局部工具时间窗。A01 保留 36 个流量决策窗。以上共 23 项、25 份归档、17,339 个时间窗，其中 13 项有整臂记录。另有 D04、O02、T02、T03、A02 和 A03 在独立试验中补齐。T05 原版仅用于诊断，G1 对照保持独立。O05 仍为局部夹具，A04、A05 仍为运动学观测，O01、A01 仍限局部工具或流量过程。另保留 A03 首例失败记录。T01 在 tx8 上执行 Windows 求解器，另列 Windows 本机对照，结果只计一次。所有数据均禁止进入正式训练。
 
 |任务|锁定版本|原判据|归档与缺口|
 |---|---|---|---|
@@ -29,7 +29,7 @@
 |A01|A01-Continuous|通过|流量过程 36，主视角与固定近景 RGB-D、点云、出水、落水和原声。无机械臂或垫面|
 |A02|A02-Iteration-7|通过|原版刚性夹持和独立整臂各 404 帧。整臂双指有光学响应，瓶体受三轴约束。原版无垫面受力|
 |A03|A03-Iteration-2|原夹具 0 失败、1 通过，Panda 两例通过|原夹具 0 分类不确定，落点误差 105.051 mm。夹具 1 回读 894 帧。整臂 804、894 帧，样例 0 对微小声差敏感|
-|A04|A04-Iteration-2|通过|运动学 340，两路 RGB-D、点云和按键总力。两段原声独立保留，无光学接触|
+|A04|A04-Iteration-2|通过|原版运动学和 Panda 双垫试验各 340 帧。双垫各响应 197 帧，按原声决定松手。原版仅有按键总力|
 |A05|A05-Iteration-1|通过|运动学 658，三路 RGB-D 和点云，实算右手两块垫面。左手没有受力源，缺整臂动力学|
 |O01|approach-v2|通过|工具回读 213 帧，原始控制、轴向力与双视角公制深度。缺光学垫面和整臂|
 |O02|depth-v4-1|通过|原夹具 203，另列 FR3 平行滑轨整臂 204。工位绕竖轴转 90°|
@@ -39,7 +39,7 @@
 
 ## 逐垫检查与 T05 触觉缺口
 
-`diagnostics/tactile.json` 按 HDF5 指纹记录 34 条轨迹。A01、A02 原版、A04、O01 没有可用的光学垫面输入。其余 30 条轨迹共 74 路垫面记录，合计 55,396 个单垫观测。28,964 个有效垫面内受力观测均有光学像素变化，未发现无垫面内受力时图像发生变化。这个检查无法覆盖垫面外的受力。D07 右手和 O05 右手外侧垫没有相应的采样接触，A05 仅归档右手两块垫。
+`diagnostics/tactile.json` 按 HDF5 指纹记录 35 条轨迹。A01、A02 原版、A04 原版、O01 没有可用的光学垫面输入。其余 31 条轨迹共 76 路垫面记录，合计 56,076 个单垫观测。29,358 个有效垫面内受力观测均有光学像素变化，未发现无垫面内受力时图像发生变化。这个检查无法覆盖垫面外的受力。D07 右手和 O05 右手外侧垫没有相应的采样接触，A05 仅归档右手两块垫。
 
 **T05 原版通过刷卡判据，原版归档仅供诊断。** 原版每侧的两块碰撞体沿指长合计 37.50 mm。2,135 个决策采样接触点中，2,047 个距中心 18.743 至 18.750 mm，在 G1 当前模拟范围之外。左垫 515 个接触帧均无光学响应，右垫 515 个接触帧中只有 30 帧有响应。光学求解和原版接触音频未覆盖 99.902% 的采样法向载荷。保留原始接触位置、载荷、操作判据和 120 Hz 信号，未把边缘载荷移到图像内。详见 `diagnostics/T05-contact.json`。
 
@@ -99,7 +99,7 @@
 
 ### 全画面深度检查
 
-按归档和相机分别计数，34 条轨迹共 76 路相机记录。逐像素检查 2,623,652,864 个深度值，未检出始终无效或始终处于 30 mm 内的像素。10 路存在暂时进入近区的画面，集中在 D03、D04、D07、D08、T06、T08。近区筛查用于定位风险，物体靠近镜头也会触发。修正后 A02 原版和整臂腕部各有 32,985 和 33,095 个无效深度值，分别出现在 20 帧中，保留无效掩码并排除在点云抽样之外。全画面检查与点云回投分别记录。
+按归档和相机分别计数，35 条轨迹共 78 路相机记录。逐像素检查 2,657,772,544 个深度值，未检出始终无效或始终处于 30 mm 内的像素。10 路存在暂时进入近区的画面，集中在 D03、D04、D07、D08、T06、T08。近区筛查用于定位风险，物体靠近镜头也会触发。修正后 A02 原版和整臂腕部各有 32,985 和 33,095 个无效深度值，分别出现在 20 帧中，保留无效掩码并排除在点云抽样之外。全画面检查与点云回投分别记录。
 
 ## T02 倾斜插座与接触反馈
 
@@ -139,13 +139,13 @@
 
 ## 声音的时间边界
 
-`diagnostics/audio.json` 记录 34 份可加载归档、22,940 个时间窗的检查结果。每份在开头、中间和倒数第二步对决策时刻的第一个未来采样点施加仅存在于内存中的扰动，102 次检查均未改变当前及之前的 Mel 特征，下一步特征均发生变化。9 份原生音轨与存档的 PCM16 对齐。其余 25 份由接触力重新合成，重建波形与存档逐样本一致。截断后续接触力只改变后续波形。该检查针对现有样例，不能证明声学模型的实物准确性。
+`diagnostics/audio.json` 记录 35 份可加载归档、23,280 个时间窗的检查结果。每份在开头、中间和倒数第二步对决策时刻的第一个未来采样点施加仅存在于内存中的扰动，105 次检查均未改变当前及之前的 Mel 特征，下一步特征均发生变化。10 份原生音轨与存档的 PCM16 对齐。其余 25 份由接触力重新合成，重建波形与存档逐样本一致。截断后续接触力只改变后续波形。该检查针对现有样例，不能证明声学模型的实物准确性。
 
 O02 整臂的声音来自 4 kHz 两侧垫面、支座、导轨、卡扣和弹簧接触能量增量。每一物理步结束后，才把能量写到 48 kHz 音轨的对应采样点。`diagnostics/O02-fr3-audio.json` 另存五个决策点的干预测试。材料和有效刚度是仿真假设。
 
 ## 点云逐帧核对
 
-34 份可加载归档共 22,940 个时间窗、46,981,120 个点。逐帧核对包含 24 份整臂归档的 39,370,752 个点，也覆盖 10 份局部夹具、运动学、工具与流量归档。A01 使用固定近景与主相机的标定。全部结果见 `diagnostics/all-points.json`。用存下的像素编号定位原相机和像素，取该处深度、相机内参和当前位姿，以双精度重新计算世界坐标，并与原像素颜色核对。每帧 2,048 个像素编号互异，颜色全部吻合，最大单轴坐标差为 2.26 × 10⁻⁷ 米。该检查测量的是归档内部一致性，不能据此估计实物传感器误差。文件哈希、点数和差值另见整臂记录 `diagnostics/pointcloud.json`。
+35 份可加载归档共 23,280 个时间窗、47,677,440 个点。逐帧核对包含 25 份整臂归档的 40,067,072 个点，也覆盖 10 份局部夹具、运动学、工具与流量归档。A01 使用固定近景与主相机的标定。全部结果见 `diagnostics/all-points.json`。用存下的像素编号定位原相机和像素，取该处深度、相机内参和当前位姿，以双精度重新计算世界坐标，并与原像素颜色核对。每帧 2,048 个像素编号互异，颜色全部吻合，最大单轴坐标差为 2.26 × 10⁻⁷ 米。该检查测量的是归档内部一致性，不能据此估计实物传感器误差。文件哈希、点数和差值另见整臂记录 `diagnostics/pointcloud.json`。
 
 ## 失败与来源
 
@@ -239,6 +239,28 @@ MuJoCo 和 Newton 共用 `lab_felt_v5_surface.npz` 的表面高度、颜色和�
 
 ## A04 研磨
 
+### Panda 双垫按压试验
+
+`panda-press` 只开放 A04-Iteration-2 样例 0，种子 7200000。保留原版运动学和两段原声，另用力矩驱动的七轴 Panda 和 2F85 运行同一场景。原夹爪内侧的光学垫接触不到按钮。试验在两侧指端各增加 21 克支架，让两块 Xense 朝下，中心距约 33.48 毫米。状态和动作第八维是连杆等效开度，单位为米，目标为 0.017。前七维是关节角和对应目标，单位为弧度。数据限仿真检查，尚未验证实物装配和标定。
+
+两垫分别根据实测压入量、相对速度与原按键的运动状态求法向力。每侧采用原双指总刚度、阻尼的一半，分别为 4.5 N/mm、0.0055 N·s/mm。力同时传给各自手指和 41 克按键。机身固定，按钮只沿竖直方向运动，未建模切向摩擦。外壳与支架的保守最低间隙为 1.166 毫米，触垫与机盖最低间隙为 2.045 毫米。原网格按键的 128 边形装饰环参与 G1 法向压力求解，求解区域避开中央凸起。触觉为仿真光学响应。
+
+1,200 Hz 共 13,680 步，重新施加完整控制力矩后，关节状态、按钮、左右载荷和末状态逐步一致。样例中没有力矩限幅或意外接触。30 Hz 取第 1 到 340 帧，动作前最近一次已完成的力求解对应物理步 40i−1。两垫各响应 197 帧，峰值为 1.28510 和 1.28460 N。两路深度的最近距离分别为 590 和 60 毫米。
+
+|事件|原任务帧号|复查页步号|
+|---|---:|---:|
+|双垫首次有采样载荷|63|62|
+|按键通电|72|71|
+|监听器发出松手指令|246|245|
+|按键断电|254|253|
+|双垫卸载|260|259|
+
+沿用当前监听器和 120 Hz 研磨模型。每次只向监听器送入已结束的 1,600 点声包。按实测开关沿重新合成全段录音，验证断电前的声音与持续供电序列一致，并比对实际听到的每个样本。少一包和静音均未触发，改变决定之后的声音不改变松手时刻。原版与整臂的按键行程最大差为 0.00514 毫米，按键总力最大差为 0.00374 N。两次求解的开关时刻、1,081 行研磨状态及 547,200 个 PCM16 样本均相同。停机一秒后粗粒占 23.31%，目标粒径占 60.58%，细粉占 16.11%，符合原始判据。
+
+HDF5 的 `native/press` 保留全频关节、力矩、双垫接触、姿态及间隙，`native/mill` 保留按键、研磨状态、完整 PCM 和实际送达的音频包。独立目录续跑核对 13 个文件的 SHA-256，未发生变化。首轮原型等待松手时用了无穷大的结束时间，导致插值无效和逆运动学失败，记录保存在 `mill-probe/listen.log`。改用监听器有效期限之后的有限等待边界。
+
+### 原版运动学回读
+
 样例 0 的两套监听器分别核对了按键、研磨机状态、原始声音与输入声音。两组共八个数组与归档前逐元素一致。只将本次监听器的连续原声与运动对齐。第 246 帧下达松手指令，控制延迟 2 帧，第 254 帧断电。使用同一版本 mill-v2 的外壳、按键、运动规则及 Panda 逆运动学。没有混入展示用豆粒、参考视频或另一个样例的运动。
 
 `MillDataset` 提供 340 个连续决策，每帧保留两个视角、融合点云、按键总力、因果音频、7 个离线关节角、固定 17 毫米夹距和下一帧的下压位移。动作和夹距用米。腕相机使用 D05 的腕部安装关系。最小垫面间距按垫面碰撞盒最低点与按键网格最高点之差计算，为 1.855 毫米。原物理模型只给出按键总力，没有光学垫面接触。预览展示按键受力与行程，归档不写入触觉图像。
@@ -259,7 +281,7 @@ MuJoCo 和 Newton 共用 `lab_felt_v5_surface.npz` 的表面高度、颜色和�
 
 同一采集目录只使用同一版相机配置。原始文件、结果和旧相机输出保持分离。可用 `python -B scripts/reproject_twin26.py T03 --base "$p/wipe-fr3" --output "$p/wipe-recheck"` 在新目录从原记录复算单项。原版 T01、T04 和 T05 的复算会额外核对主相机图像与深度。原始物理记录不通过时不会重渲染。
 
-`$S/twin26-sensors/unified-bead` 保存 tx8 当前主记录。`bead-lens` 保存 A02 整臂，`unified-face` 和 `bead-panda` 保存 A02 相机修正前的原版和整臂证据。`dimm-lens`、`pdu-lens` 和 `wipe-lens` 分别保存 O02、T02、T03 整臂试验。`can-panda` 保存 A03 两例整臂，`can-probe` 仅作控制器和差异诊断。`swipe-face` 保存 T05 的 G1 对照。`unified-tx8`、`dimm-fr3`、`pdu-fr3`、`wipe-fr3`、`swipe-g1` 和 `winchip-studio` 保留相机修正前的证据。`unified` 保留上轮原始进度及 T01 的 Linux 失败。`tx8chip` 记录共享文件系统输出句柄错误，`tx8chip-pipe` 使用管道保存日志，续跑前后 16 个文件哈希一致。`host-face` 保存同一视点下的 Windows 本机对照。`gap6`、`blend`、`ramp4`、`speed15`、`pose28`、`slew50`、`relief`、`hinge42`、`tilt4`、`taper`、`glide96` 保存十一次 D04 控制试验。`hinge42-scipy` 单独保留旋转角数组维度错误导致的启动中断。`lab`、`winchip` 保存重新渲染前的原始样例，`d06-felt` 保留灯具初始化失败，`d06-studio` 保存新工位复测。使用相同的原始输出目录和 `--resume` 只续做缺失的归档步骤。输入指纹变化时保留旧目录并另建输出。原始专家失败会保留，续跑不会自动重采。
+`$S/twin26-sensors/unified-bead` 保存 tx8 当前主记录。`press-panda` 保存 A04 独立整臂，`mill-probe` 保存开发诊断。`bead-lens` 保存 A02 整臂，`unified-face` 和 `bead-panda` 保存 A02 相机修正前的原版和整臂证据。`dimm-lens`、`pdu-lens` 和 `wipe-lens` 分别保存 O02、T02、T03 整臂试验。`can-panda` 保存 A03 两例整臂，`can-probe` 仅作控制器和差异诊断。`swipe-face` 保存 T05 的 G1 对照。`unified-tx8`、`dimm-fr3`、`pdu-fr3`、`wipe-fr3`、`swipe-g1` 和 `winchip-studio` 保留相机修正前的证据。`unified` 保留上轮原始进度及 T01 的 Linux 失败。`tx8chip` 记录共享文件系统输出句柄错误，`tx8chip-pipe` 使用管道保存日志，续跑前后 16 个文件哈希一致。`host-face` 保存同一视点下的 Windows 本机对照。`gap6`、`blend`、`ramp4`、`speed15`、`pose28`、`slew50`、`relief`、`hinge42`、`tilt4`、`taper`、`glide96` 保存十一次 D04 控制试验。`hinge42-scipy` 单独保留旋转角数组维度错误导致的启动中断。`lab`、`winchip` 保存重新渲染前的原始样例，`d06-felt` 保留灯具初始化失败，`d06-studio` 保存新工位复测。使用相同的原始输出目录和 `--resume` 只续做缺失的归档步骤。输入指纹变化时保留旧目录并另建输出。原始专家失败会保留，续跑不会自动重采。
 
 ```bash
 source /home/tione/notebook/tx8/sim/activate.sh
@@ -272,26 +294,27 @@ python -B scripts/bench.py collect T03 --case 0 --arm-pilot fr3-wipe --out-dir "
 python -B scripts/bench.py collect A02 --case 0 --arm-pilot panda-bead --out-dir "$p/bead-lens" --resume
 python -B scripts/bench.py collect A03 --case 1 --arm-pilot panda-can --out-dir "$p/can-panda" --resume
 python -B scripts/bench.py collect A03 --case 0 --arm-pilot panda-can --out-dir "$p/can-panda" --resume
+python -B scripts/bench.py collect A04 --case 0 --arm-pilot panda-press --out-dir "$p/press-panda" --resume
 python -B scripts/bench.py collect T05 --case 0 --pad-pilot g1-face --out-dir "$p/swipe-face" --resume
-python -B scripts/verify_twin26_tactile.py "$p/unified-bead" "$p/glide96" "$p/dimm-lens" "$p/pdu-lens" "$p/wipe-lens" "$p/swipe-face" "$p/can-panda" "$p/bead-lens" \
-    --output "$p/bead-review/diagnostics/tactile.json"
-python -B scripts/inspect_twin26.py "$p/unified-bead" --output "$p/bead-review" --workers 6 --deep \
+python -B scripts/verify_twin26_tactile.py "$p/unified-bead" "$p/glide96" "$p/dimm-lens" "$p/pdu-lens" "$p/wipe-lens" "$p/swipe-face" "$p/can-panda" "$p/bead-lens" "$p/press-panda" \
+    --output "$p/press-review/diagnostics/tactile.json"
+python -B scripts/inspect_twin26.py "$p/unified-bead" --output "$p/press-review" --workers 6 --deep \
     --attempt "$p/gap6" --attempt "$p/blend" --attempt "$p/ramp4" --chip-origin "$p/host-face" \
     --attempt "$p/speed15" --attempt "$p/pose28" --attempt "$p/slew50" \
     --attempt "$p/relief" --attempt "$p/hinge42" --attempt "$p/tilt4" --attempt "$p/taper" \
     --attempt "$p/glide96" --chip-linux "$p/unified" --cabinet-dir "$p/cabinet-readback" \
-    --tactile-audit "$p/bead-review/diagnostics/tactile.json" \
-    --cabinet-indexed "$p/cabinet-indexed" --dimm-arm "$p/dimm-lens" --pdu-arm "$p/pdu-lens" --wipe-arm "$p/wipe-lens" --swipe-pad "$p/swipe-face" --can-arm "$p/can-panda" --bead-arm "$p/bead-lens"
-python -B scripts/verify_twin26_projection.py "$p/unified-bead" "$p/glide96" "$p/dimm-lens" "$p/pdu-lens" "$p/wipe-lens" "$p/swipe-face" "$p/can-panda" "$p/bead-lens" \
-    --output "$p/bead-review/diagnostics/pointcloud.json"
-python -B scripts/verify_twin26_projection.py --scope all "$p/unified-bead" "$p/glide96" "$p/dimm-lens" "$p/pdu-lens" "$p/wipe-lens" "$p/swipe-face" "$p/can-panda" "$p/bead-lens" \
-    --output "$p/bead-review/diagnostics/all-points.json"
-python -B scripts/verify_twin26_audio.py "$p/unified-bead" "$p/glide96" "$p/dimm-lens" "$p/pdu-lens" "$p/wipe-lens" "$p/swipe-face" "$p/can-panda" "$p/bead-lens" \
-    --output "$p/bead-review/diagnostics/audio.json"
+    --tactile-audit "$p/press-review/diagnostics/tactile.json" \
+    --cabinet-indexed "$p/cabinet-indexed" --dimm-arm "$p/dimm-lens" --pdu-arm "$p/pdu-lens" --wipe-arm "$p/wipe-lens" --swipe-pad "$p/swipe-face" --can-arm "$p/can-panda" --bead-arm "$p/bead-lens" --press-arm "$p/press-panda"
+python -B scripts/verify_twin26_projection.py "$p/unified-bead" "$p/glide96" "$p/dimm-lens" "$p/pdu-lens" "$p/wipe-lens" "$p/swipe-face" "$p/can-panda" "$p/bead-lens" "$p/press-panda" \
+    --output "$p/press-review/diagnostics/pointcloud.json"
+python -B scripts/verify_twin26_projection.py --scope all "$p/unified-bead" "$p/glide96" "$p/dimm-lens" "$p/pdu-lens" "$p/wipe-lens" "$p/swipe-face" "$p/can-panda" "$p/bead-lens" "$p/press-panda" \
+    --output "$p/press-review/diagnostics/all-points.json"
+python -B scripts/verify_twin26_audio.py "$p/unified-bead" "$p/glide96" "$p/dimm-lens" "$p/pdu-lens" "$p/wipe-lens" "$p/swipe-face" "$p/can-panda" "$p/bead-lens" "$p/press-panda" \
+    --output "$p/press-review/diagnostics/audio.json"
 for variant in unified ramp4 slew50 taper
 do
     python -B scripts/inspect_d04_contact.py "$p/$variant" \
-        --output "$p/bead-review/diagnostics/D04-$variant-G1.json"
+        --output "$p/press-review/diagnostics/D04-$variant-G1.json"
 done
 ```
 

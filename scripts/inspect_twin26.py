@@ -381,6 +381,60 @@ def inspect_grip_attempt(folder, output, diagnostic, deep, clouds):
             clouds[ep["sha256"]] = views[ep["sha256"]]
 
 
+def compare_press(base, arm):
+    from sensetwin.envs.sim2real_bench.multimodal.native_evidence import pcm16
+
+    native = base / "raw/A04/A04/000"
+    root = arm / "raw/A04"
+    measured = read(root / "metrics.json")
+    old = read(native / "episode.json")
+    if measured["native_score"] != {k: v for k, v in old.items() if k != "previous"}:
+        raise ValueError("A04 changed scene, listener or score")
+    cmd = old["current"]["command"]
+    off = old["current"]["off"]
+    pcm = pcm16(root / "mic.wav")
+    with (
+        np.load(native / "current.npz", allow_pickle=False) as a,
+        np.load(root / "arm.npz", allow_pickle=False) as b,
+    ):
+        button = b["button"]
+        delta = abs(a["button"] - button).max(0)
+        touch = np.flatnonzero(button[:, 2] > 0)
+        on = int(np.flatnonzero(button[:, 3])[0])
+        if (
+            not np.array_equal(pcm, a["pcm"])
+            or not np.array_equal(b["drive"], a["state"])
+            or not np.array_equal(b["fed"].ravel(), pcm[: cmd * 1600])
+            or delta[3]
+            or not (0 < delta[1] and 0 < delta[2])
+            or np.any(b["loads"].max(0) <= 0)
+            or not len(touch)
+        ):
+            raise ValueError("A04 changed acoustic history, missing contact or duplicated button")
+        return dict(
+            command=cmd,
+            on=on,
+            off=off,
+            pcm_samples=len(pcm),
+            drive_rows=len(b["drive"]),
+            peak_force=measured["peak_force"],
+            max_travel_delta_mm=float(delta[1]),
+            max_force_delta_N=float(delta[2]),
+            grade=old["current"]["grade"],
+            min_clearance_mm=measured["min_clearance_mm"],
+            events=[
+                dict(name=k, frame=int(i), step=int(i) - 1)
+                for k, i in [
+                    ("contact", touch[0]),
+                    ("on", on),
+                    ("command", cmd),
+                    ("off", off),
+                    ("clear", touch[-1] + 1),
+                ]
+            ],
+        )
+
+
 def compare_beads(base, arm):
     """Independent robot trial and original mandated-drive result, never pooled."""
     old = read(base / "raw/A02/A02/000/trial.json")
@@ -748,6 +802,7 @@ def export(
     workers=1,
     can_arm=None,
     bead_arm=None,
+    press_arm=None,
 ):
     if output == base or output.is_relative_to(base / "raw"):
         raise ValueError("Choose a separate report directory")
@@ -848,6 +903,23 @@ def export(
             raise ValueError(f"Expected matching {code} fixture and whole-arm pilots")
         stats[tool + "_arm"] = compare(base, arm, extra["case"])
         records[code + "-arm"] = extra
+        clouds.update(views)
+        stats["verified_shards"] = len(clouds)
+    if press_arm is not None:
+        arm = press_arm.resolve(strict=True)
+        extra, views = inspect_case(arm, arm / "progress/A04.json", output, deep, label="A04-arm.json")
+        original = records["A04"]
+        if (
+            extra.get("arm_pilot") != "panda-press"
+            or extra["stage"] != "pilot_readback"
+            or len(views) != 1
+            or original["stage"] != "kinematic_readback"
+            or original["version"] != extra["version"]
+            or not original["case"] == extra["case"] == 0
+        ):
+            raise ValueError("Mismatched A04 arm and kinematic evidence")
+        stats["press_arm"] = compare_press(base, arm)
+        records["A04-arm"] = extra
         clouds.update(views)
         stats["verified_shards"] = len(clouds)
     if bead_arm is not None:
@@ -1019,6 +1091,7 @@ if __name__ == "__main__":
         "--workers", type=int, default=1, help="Processes for independent readback of existing archives"
     )
     parser.add_argument("--bead-arm", type=Path, help="Pair A02 Panda dosing with the original rigid grasp")
+    parser.add_argument("--press-arm", type=Path, help="Pair A04 Panda pressing with the original listener")
     args = parser.parse_args()
     export(
         args.base.resolve(strict=True),
@@ -1037,4 +1110,5 @@ if __name__ == "__main__":
         args.workers,
         args.can_arm,
         args.bead_arm,
+        args.press_arm,
     )

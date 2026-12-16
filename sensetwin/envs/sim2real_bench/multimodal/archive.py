@@ -152,8 +152,8 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
                 n,
                 j,
                 device,
-                surfaces=data["surface_index"] if task.code in ("A02", "A03") else None,
-                gap_model=data["gap_model"] if task.code == "A02" else None,
+                surfaces=data["surface_index"] if task.code in ("A02", "A03", "A04") else None,
+                gap_model=data["gap_model"] if task.code in ("A02", "A04") else None,
             )
         pad = sensors.create_group("tactile_raw:" + name)
         pad.attrs.update(
@@ -165,6 +165,8 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
             pad.attrs["surface_model"] = "native_40_sided_prism"
         elif task.code == "A02":
             pad.attrs["surface_model"] = "native_24_sided_bottle_barrel"
+        elif task.code == "A04":
+            pad.attrs["surface_model"] = "mill_v2_128_sided_inlay"
         elif not dual:
             pad.attrs["assumed_shoe_radius_mm"] = 100.0
         pad["reference"] = ref
@@ -325,7 +327,11 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
                 else "decision pad tin center_relative_to_jaw_mm_xyz local_to_world_R_row_major"
             )
         if task.code == "A04":
-            ep["native/mill/button"].attrs["columns"] = "fingertip_mm button_mm total_force_N powered"
+            ep["native/mill/button"].attrs["columns"] = (
+                "mean_pad_mm button_mm total_force_N powered"
+                if arm_pilot
+                else "fingertip_mm button_mm total_force_N powered"
+            )
         if task.code == "A05":
             ep["native/tuning/substeps"].attrs["columns"] = "zero_based_tick pad_id x_mm y_mm normal_N"
         if "swipe_pads" in data:
