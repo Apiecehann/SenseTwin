@@ -10,7 +10,9 @@ from sensetwin.sensors.audio.pbr_engine.render.manifest import (
     RenderManifest, add_applied_metrics, build_manifest)
 from sensetwin.sensors.audio.pbr_engine.render.session import (
     RenderSession)
-from .render_driver_metrics import window_energy as _window_energy
+from .render_driver_metrics import (
+    active_friction as _active_friction, window_energy as _window_energy,
+)
 from .render_validation import (
     finalization_manifest as _finalization_manifest,
     observation_context as _observation_context,
@@ -244,11 +246,6 @@ def _metrics(manifest) -> dict:
     if isinstance(manifest, dict):
         return manifest.get("metrics", {})
     return getattr(manifest, "metrics", {})
-
-
-def _active_friction(window) -> bool:
-    chunks = getattr(window, "friction_chunks", ())
-    return any(bool(getattr(chunk, "active", True)) for chunk in chunks)
 
 
 def _event_count(window) -> int:
