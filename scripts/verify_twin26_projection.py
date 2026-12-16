@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from sensetwin.envs.sim2real_bench.current import digest, read
-from sensetwin.envs.sim2real_bench.multimodal.geometry import CAMS
+from sensetwin.envs.sim2real_bench.multimodal.geometry import CAMS, FLOW_CAMS
 from sensetwin.envs.sim2real_bench.multimodal.pipeline import publish
 
 
@@ -56,7 +56,7 @@ def check(path, report):
             raise ValueError("Unexpected source")
         ep = f["episode_0000"]
         s = ep["observation.sensors"]
-        cameras = CAMS[int(len(report["cameras"]) == 3)]
+        cameras = FLOW_CAMS if meta["source"]["code"] == "A01" else CAMS[int(len(report["cameras"]) == 3)]
         if set(cameras) != set(report["cameras"]):
             raise ValueError("Unexpected camera configuration")
         depths = [s["depth:" + name] for name in cameras]
@@ -94,6 +94,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folders", nargs="+", type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument(
+        "--scope",
+        choices=("whole-arm", "other", "all"),
+        default="whole-arm",
+        help="Include fixture, kinematic, tool and flow records with other or all",
+    )
     args = parser.parse_args()
     if args.output.suffix != ".json" or any(
         args.output.resolve().is_relative_to(p.resolve()) for p in args.folders
@@ -103,14 +109,24 @@ def main():
     for folder in args.folders:
         for path in sorted((folder / "progress").glob("*.json")):
             record = read(path)
-            if record.get("stage") != "pilot_readback":
+            whole = record.get("stage") == "pilot_readback"
+            if not whole and record.get("stage") not in {
+                "fixture_readback",
+                "kinematic_readback",
+                "process_readback",
+                "tool_readback",
+            }:
+                continue
+            if (args.scope == "whole-arm" and not whole) or (args.scope == "other" and whole):
                 continue
             code = record["code"]
             for name, report in record["episodes"].items():
                 if Path(name).name != name or Path(code).name != code:
                     raise ValueError("Invalid episode")
                 h = folder / "shards" / f"{code}-{name}.h5"
-                name_in_report = (folder.name + "/" + h.name) if record.get("pad_pilot") else h.name
+                name_in_report = (
+                    (folder.name + "/" + h.name) if record.get("pad_pilot") or args.scope == "all" else h.name
+                )
                 if (
                     name_in_report in result
                     or report != read(h.with_suffix(".json"))
@@ -120,7 +136,7 @@ def main():
                 result[name_in_report] = check(h, report)
                 print(h.name, result[name_in_report]["max_axis_error_m"], flush=True)
     if not result:
-        raise ValueError("No completed whole-arm pilot shards")
+        raise ValueError("No completed pilot shards in this scope")
     publish(
         args.output,
         dict(

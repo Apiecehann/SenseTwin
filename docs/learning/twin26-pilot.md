@@ -4,7 +4,7 @@
 
 ## 结果
 
-**16 项整臂可回读，共 20 条轨迹、16,549 个时间窗。** 其中 D04 使用独立控制试验，O02 与 T02 各有独立 FR3 试验。T05 原版的触觉与声音有严重缺口，单列 G1 接触面对照。 D01 至 D08 均已在原任务要求的样例或配对范围内完成整臂回读。全部层级合计 24 项、30 条可加载轨迹、20,265 个时间窗。O02 和 T02 各保留原夹具与整臂两条独立轨迹，T05 的两个版本也分别保存，任务均只计一次。O03 仅校准、O04 仅回放。D04 原版诊断、T01 本机对照和同一记录的重渲染均不重复计入。
+**16 项整臂可回读，共 20 条轨迹、16,549 个时间窗。** 其中 D04 使用独立控制试验，O02 与 T02 各有独立 FR3 试验。T05 原版的触觉与声音有严重缺口，单列 G1 接触面对照。D01 至 D08 均已在原任务要求的样例或配对范围内完成整臂回读。全部层级合计 24 项、30 条可加载轨迹、20,265 个时间窗。O02 和 T02 各保留原夹具与整臂两条独立轨迹，T05 的两个版本也分别保存，任务均只计一次。O03 仅校准、O04 仅回放。D04 原版诊断、T01 本机对照和同一记录的重渲染均不重复计入。
 
 主目录有 13 项整臂任务、15 条轨迹、13,623 个 30 Hz 时间窗。另有 5 项局部夹具任务、2,065 个时间窗。A02、A04 和 A05 另有 1,402 个运动学时间窗。A02 为刚性夹持。A04 无垫面接触，A05 仅右手有光学触觉。O01 另有 213 个局部工具时间窗。A01 保留 36 个流量决策窗。以上共 23 项、25 份归档、17,339 个时间窗，其中 13 项有整臂记录。另有 D04、O02 和 T02 在独立试验中补齐。T05 原版仅用于诊断，G1 对照保持独立。T03、A03、O05 仍为局部夹具，A02、A04、A05 仍为运动学观测，O01、A01 仍限局部工具或流量过程。另保留 A03 首例失败记录。T01 在 tx8 上执行 Windows 求解器，另列 Windows 本机对照，结果只计一次。所有数据均禁止进入正式训练。
 
@@ -107,7 +107,7 @@ O02 整臂的声音来自 4 kHz 两侧垫面、支座、导轨、卡扣和弹簧
 
 ## 点云逐帧核对
 
-对 20 份整臂归档逐帧核对 33,892,352 个点。用存下的像素编号定位原相机和像素，取该处深度、相机内参和当前位姿，以双精度重新计算世界坐标，并与原像素颜色核对。每帧 2,048 个像素编号互异，颜色全部吻合，最大单轴坐标差为 2.26 × 10⁻⁷ 米。该检查测量的是归档内部一致性，不能据此估计实物传感器误差。文件哈希、点数和差值见 `diagnostics/pointcloud.json`。
+30 份可加载归档共 20,265 个时间窗、41,502,720 个点。逐帧核对包含 20 份整臂归档的 33,892,352 个点，也覆盖 10 份局部夹具、运动学、工具与流量归档。A01 使用固定近景与主相机的标定。全部结果见 `diagnostics/all-points.json`。用存下的像素编号定位原相机和像素，取该处深度、相机内参和当前位姿，以双精度重新计算世界坐标，并与原像素颜色核对。每帧 2,048 个像素编号互异，颜色全部吻合，最大单轴坐标差为 2.26 × 10⁻⁷ 米。该检查测量的是归档内部一致性，不能据此估计实物传感器误差。文件哈希、点数和差值另见整臂记录 `diagnostics/pointcloud.json`。
 
 ## 失败与来源
 
@@ -209,6 +209,8 @@ python -B scripts/inspect_twin26.py "$p/unified-tx8" --output "$p/swipe-review" 
     --cabinet-indexed "$p/cabinet-indexed" --dimm-arm "$p/dimm-fr3" --pdu-arm "$p/pdu-fr3" --swipe-pad "$p/swipe-g1"
 python -B scripts/verify_twin26_projection.py "$p/unified-tx8" "$p/glide96" "$p/dimm-fr3" "$p/pdu-fr3" "$p/swipe-g1" \
     --output "$p/swipe-review/diagnostics/pointcloud.json"
+python -B scripts/verify_twin26_projection.py --scope all "$p/unified-tx8" "$p/glide96" "$p/dimm-fr3" "$p/pdu-fr3" "$p/swipe-g1" \
+    --output "$p/swipe-review/diagnostics/all-points.json"
 python -B scripts/verify_twin26_audio.py "$p/unified-tx8" "$p/glide96" "$p/dimm-fr3" "$p/pdu-fr3" "$p/swipe-g1" \
     --output "$p/swipe-review/diagnostics/audio.json"
 for variant in unified ramp4 slew50 taper
