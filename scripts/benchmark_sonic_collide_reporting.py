@@ -100,6 +100,8 @@ def build_report(args, artifacts, elapsed, timed_out, samples, payload):
                   environment_info["gpu_probe"]), **payload}
     duration = getattr(args, "bounded_apply_seconds", None)
     report["bounded_apply_seconds"] = duration
+    report["bounded_render_seconds"] = getattr(
+        args, "bounded_render_seconds", None)
     _complete_report(report)
     return report
 

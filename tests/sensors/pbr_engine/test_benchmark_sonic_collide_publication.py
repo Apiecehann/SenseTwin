@@ -44,6 +44,23 @@ def test_successful_render_publishes_only_accepted_pcm(tmp_path, monkeypatch):
     assert args.wav_out.read_bytes() == b"complete"
 
 
+def test_successful_render_with_failed_acceptance_does_not_publish(
+        tmp_path, monkeypatch):
+    args = _args(_artifacts(tmp_path), tmp_path)
+    result = _accepted_result()
+    result["wav"]["peak_dbfs"] = 0.0
+
+    def execute(*values):
+        Path(values[2]).write_bytes(b"diagnostic only")
+        return (1., False, [], {"ok": True, "result": result})
+
+    monkeypatch.setattr(benchmark, "_execute_worker", execute)
+    report = benchmark.run_benchmark(args)
+    assert report["ok"] is True
+    assert report["acceptance"]["passed"] is False
+    assert not args.wav_out.exists()
+
+
 def _accepted_result():
     return {
         "stages_s": {}, "wav": {"samples": 2, "sha256": ["a", "b"],

@@ -99,7 +99,7 @@ Schema v5 requires exact per-shape-pair substep occupancy in every pair summary,
 
 ## Bounded Audio Benchmark and State Boundary
 
-The v5 benchmark composes lazy observation/contact readers, streaming contact application, ordered telemetry and a bounded render session. Each render session carries absolute sample position and fixed modal state across consecutive windows; pre-roll reconstructs retarded receiver history without retaining the clip. Encoded PCM16 output, per-window scalar metrics and scalar energy summaries stream to disk. Processing-array retention must be independent of clip length, and the 18 s versus 180 s check requires the warmed short-run peak RSS to exceed the long-run peak by no more than 256 MiB.
+The v5 benchmark composes lazy observation/contact readers, streaming contact application, ordered telemetry and a bounded render session. Each render session carries absolute sample position and fixed modal state across consecutive windows; pre-roll reconstructs retarded receiver history without retaining the clip. Encoded PCM16 output, per-window scalar metrics and scalar energy summaries stream to disk. Processing-array retention must be independent of clip length, and the 18 s versus 180 s check requires the warmed short-run peak RSS to exceed the long-run peak by no more than 256 MiB. Formal `--bounded-render-seconds` runs repeat both artifact readers through the same apply/render boundary; `--bounded-apply-seconds` remains apply-only and the two modes are mutually exclusive.
 
 Observation artifact format v3 keeps event, droplet, group-frame and microphone-frame rows in ordered streams consumed by a forward-only cursor with fixed overlap retention. Writers require explicit stream and audio-block iterators and serialize only the fixed scene, never streaming history. Readers require streamed microphone frames and reject manifests that retain them. Legacy observation formats fail fast; benchmark acceptance never hides that failure by materializing old stream rows.
 
@@ -212,6 +212,7 @@ The receiving lifecycle belongs to [runtime](runtime/README.md#same-run-pbr-audi
 - Robots — profiles, USD assembly, kinematics and motion-planning adapters; registration is covered in [extending.md](extending.md).
 - [Runtime](runtime/README.md) · [Telemetry](runtime/telemetry/README.md)
 - [Recording](learning/recording/README.md)
+- [Visualization](learning/visualization/README.md) — lazy observation reading, shared duration-bounded PBR finalization and replay reports.
 - [Policies](learning/policies/README.md)
 - [Runs](runs/README.md)
 - [Math](math/README.md)

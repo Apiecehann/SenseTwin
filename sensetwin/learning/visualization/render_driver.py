@@ -10,6 +10,14 @@ from sensetwin.sensors.audio.pbr_engine.render.manifest import (
     RenderManifest, build_manifest)
 from sensetwin.sensors.audio.pbr_engine.render.session import (
     RenderSession)
+from .render_driver_metrics import window_energy as _window_energy
+from .render_validation import (
+    finalization_manifest as _finalization_manifest,
+    observation_context as _observation_context,
+    telemetry_context as _telemetry_context,
+    validate_first_window, validate_observation_structure,
+    validate_window_excitation as _validate_window_excitation,
+)
 
 
 def _render_factory(renderer=None):
@@ -47,6 +55,29 @@ def run_streaming_render(apply_manifest, pcm_path, *, renderer=None
                           session.event_count, session.friction_chunk_count)
 
 
+def finalize_observation_render(observation, pcm_path, *, renderer=None,
+                                automatic=None, apply_manifest=None):
+    """Render one duration-bounded observation with isolated telemetry."""
+    if apply_manifest is not None:
+        return _finalize_applied(
+            observation, pcm_path, apply_manifest, renderer)
+    context = _observation_context(observation)
+    with context as opened:
+        validate_observation_structure(opened.scene)
+        if automatic is None:
+            validate_first_window(opened)
+        manifest = _finalization_manifest(opened, automatic)
+        with _telemetry_context(manifest) as bounded:
+            return run_streaming_render(
+                bounded, pcm_path, renderer=renderer)
+
+
+def _finalize_applied(observation, pcm_path, manifest, renderer):
+    with _observation_context(observation) as opened:
+        validate_observation_structure(opened.scene)
+    return run_streaming_render(manifest, pcm_path, renderer=renderer)
+
+
 def _open_render(manifest):
     from sensetwin.sensors.audio.automatic_contact_io import (
         open_automatic_contacts)
@@ -68,15 +99,24 @@ def _hashes(manifest):
 
 def _consume_windows(session, writer, manifest, reader):
     last = None
+    excited = False
     expected = int(_value(manifest, "n_samples"))
+    for window in _bounded_windows(reader, manifest, expected):
+        active = _validate_window_excitation(window.observation)
+        excited = active or excited
+        last = window
+        _render_one(session, writer, window)
+    if not excited:
+        raise ValueError("audio observation has no finite excitation input")
+    return last
+
+
+def _bounded_windows(reader, manifest, expected):
     with _sinks(manifest) as sinks:
         for window in _iter_applied(reader, manifest, sinks):
-            window = _bounded_window(window, expected)
-            if window is None:
-                continue
-            last = window
-            _render_one(session, writer, window)
-    return last
+            bounded = _bounded_window(window, expected)
+            if bounded is not None:
+                yield bounded
 
 
 def _bounded_window(window, expected):
@@ -84,7 +124,9 @@ def _bounded_window(window, expected):
         return None
     if window.stop_sample <= expected:
         return window
-    return replace(window, stop_sample=expected)
+    return replace(
+        window, stop_sample=expected,
+        tail_stop_sample=min(window.tail_stop_sample, expected))
 
 
 def _render_one(session, writer, window) -> None:
@@ -194,26 +236,3 @@ def _event_count(window) -> int:
     events = getattr(window.observation, "events", ())
     return sum(window.start_sample <= first + round(event.time_s * 48000)
                < window.stop_sample for event in events)
-
-
-def _window_energy(window, renderer, cursor) -> dict:
-    energy = _chunk_energy(window)
-    return _energy_delta(getattr(renderer, "_stream_energy", energy),
-                         energy, cursor)
-
-
-def _chunk_energy(window) -> dict:
-    energy = {}
-    for chunk in getattr(window, "friction_chunks", ()):
-        for name in ("energy_balance_residual_j", "radiated_energy_j"):
-            energy[name] = energy.get(name, 0.0) + float(
-                getattr(chunk, name, 0.0))
-    return energy
-
-
-def _energy_delta(source, energy, cursor) -> dict:
-    for name, value in source.items():
-        previous = cursor.get(name, 0.0)
-        energy[name] = energy.get(name, 0.0) + float(value) - previous
-        cursor[name] = float(value)
-    return energy

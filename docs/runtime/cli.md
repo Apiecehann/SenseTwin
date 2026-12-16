@@ -77,7 +77,7 @@ python scripts/collect.py \
 
 The run directory contains `audio/audio_observation.npz`, `audio/automatic_contacts.npz`, `audio/rendered.wav` and `video_pbr.mp4`. PBR is a sidecar/render product: the dataset and HDF5 online audio remain Log-Mel. Collection still does not write RRD and does not use the recording-dependent offline replay API. WorldSonus remains the opt-in `--dub-audio` path and is not called by PBR collection.
 
-`summary.json` carries the additive PBR report under `audio.render`, including encoded-WAV peak/RMS/gated-RMS metrics, event timing and modal-energy allowance diagnostics. Silence is legal during ordinary collection. The explicit `python scripts/benchmark_sonic_collide.py --render` acceptance path instead emits report schema `sensetwin.sonic_collide_benchmark.v3` and applies engineering level gates; it is not part of the collect CLI.
+`summary.json` carries the additive PBR report under `audio.render`, including encoded-WAV peak/RMS/gated-RMS metrics, event timing and modal-energy allowance diagnostics. Silence is legal during ordinary collection. The explicit `python scripts/benchmark_sonic_collide.py --render` acceptance path instead emits report schema `sensetwin.sonic_collide_benchmark.v3` and applies engineering level gates; it is not part of the collect CLI. `--bounded-render-seconds N` repeats the fixed artifacts through both apply and render for a duration-bounded acceptance run. `--bounded-apply-seconds N` remains apply-only and cannot be combined with `--render`; the two bounded modes are mutually exclusive. A successful diagnostic render whose formal acceptance fails does not publish `--wav-out`.
 
 ## Flag groups that carry a design decision
 

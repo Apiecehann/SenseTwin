@@ -50,12 +50,14 @@ def observation_ports(scene):
             for element in obj.spec.elements for port in element.ports}
 
 
-def render_and_validate(root, manifest, mapping, wav_out, artifacts, repeat):
-    from sensetwin.sensors.audio.pbr_engine.render.session import (
-        run_streaming_render,
+def render_and_validate(root, manifest, mapping, wav_out, artifacts, observation,
+                        repeat):
+    from sensetwin.learning.visualization.render_driver import (
+        finalize_observation_render,
     )
     renderer = streaming_renderer(root)
-    rendered = run_streaming_render(manifest, str(wav_out), renderer=renderer)
+    rendered = finalize_observation_render(
+        observation, str(wav_out), renderer=renderer, apply_manifest=manifest)
     _validate_render_bindings(rendered, mapping)
     wav = measure_wav(wav_out, mapping["n_samples"] / mapping["sample_rate"])
     bindings = artifact_bindings(artifacts, wav_out, mapping, rendered)

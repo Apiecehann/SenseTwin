@@ -1,6 +1,7 @@
 """Bounded repetition of contact and observation artifacts on one clock."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from copy import copy
 from dataclasses import is_dataclass, replace
 import math
@@ -46,27 +47,21 @@ class RepeatingContacts:
         sample_offset = repeat * self.period_samples
         time_offset = repeat * self.cycle_s
         sequence_offset = repeat * self.capture_span
-        batches = self.source.iter_batches()
-        try:
-            for batch in batches:
-                if _at_or_after(batch.time_s, self.cycle_s):
-                    break
-                shifted = replace(
-                    batch, sample_index=batch.sample_index + sample_offset,
-                    capture_sequence=(batch.capture_sequence
-                                      + sequence_offset),
-                    time_s=batch.time_s + time_offset,
-                    pair_impact_runs=_shift_impacts(
-                        batch.pair_impact_runs, sample_offset),
-                    member_motion=_shift_motion(
-                        batch.member_motion, time_offset))
-                if _at_or_after(shifted.time_s, self.duration_s):
-                    break
-                yield shifted
-        finally:
-            close = getattr(batches, "close", None)
-            if close is not None:
-                close()
+        for batch in self._source_batches(repeat):
+            shifted = replace(
+                batch, sample_index=batch.sample_index + sample_offset,
+                capture_sequence=batch.capture_sequence + sequence_offset,
+                time_s=batch.time_s + time_offset,
+                pair_impact_runs=_shift_impacts(
+                    batch.pair_impact_runs, sample_offset),
+                member_motion=_shift_motion(batch.member_motion, time_offset))
+            if shifted.time_s > self.duration_s + 1e-12:
+                break
+            yield shifted
+
+    def _source_batches(self, repeat):
+        with _closing_batches(self.source) as batches:
+            yield from _cycle_batches(batches, repeat, self.cycle_s)
 
     def iter_windows(self):
         """Yield repeated windows, clipping the final core to the target."""
@@ -183,8 +178,32 @@ def _capture_span(manifest):
     return last - first + 1
 
 
-def _at_or_after(value, stop):
-    return value + 1e-12 >= stop
+def _skip_source_batch(index, repeat):
+    return repeat and index == 0
+
+
+def _cycle_batches(batches, repeat, cycle_s):
+    for batch in _unskipped_batches(batches, repeat):
+        if batch.time_s > cycle_s + 1e-12:
+            break
+        yield batch
+
+
+def _unskipped_batches(batches, repeat):
+    for index, batch in enumerate(batches):
+        if not _skip_source_batch(index, repeat):
+            yield batch
+
+
+@contextmanager
+def _closing_batches(source):
+    batches = source.iter_batches()
+    try:
+        yield batches
+    finally:
+        close = getattr(batches, "close", None)
+        if close is not None:
+            close()
 
 
 def _clip_contact_window(window, target_samples):

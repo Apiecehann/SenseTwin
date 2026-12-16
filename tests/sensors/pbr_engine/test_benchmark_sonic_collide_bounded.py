@@ -35,7 +35,7 @@ class _Contacts:
                 "last_capture_sequence": 1000}
 
     def iter_batches(self):
-        for index in range(6):
+        for index in range(7):
             yield _Batch(index, index * 200, index / 30., 1 / 30.)
 
 
@@ -86,10 +86,11 @@ def test_repeated_contact_clocks_and_final_window_are_absolute():
         "requested_duration_s": .4, "source_duration_s": .2,
         "cycle_duration_s": .2, "repeat_count": 2, "sample_count": 19200,
         "contact_period_samples": 6}
-    assert len(batches) == 12
-    assert batches[6] == _Batch(6, 1001, .2, 1 / 30.)
-    assert batches[-1].sample_index == 11
-    assert batches[-1].time_s == pytest.approx(11 / 30.)
+    assert len(batches) == 13
+    assert batches[6] == _Batch(6, 1200, .2, 1 / 30.)
+    assert batches[7] == _Batch(7, 1201, .2 + 1 / 30., 1 / 30.)
+    assert batches[-1].sample_index == 12
+    assert batches[-1].time_s == pytest.approx(12 / 30.)
     windows = list(contacts.iter_windows())
     assert [window.start_sample for window in windows] == [0, 3, 6, 9]
     assert windows[-1].stop_sample == 12
@@ -137,6 +138,18 @@ def test_bounded_cli_requires_apply_only_and_accepts_configurable_cap():
             "--bounded-apply-seconds", "180", "--render"])
     with pytest.raises(SystemExit):
         benchmark.parse_args(["--bounded-apply-seconds", "0"])
+
+
+def test_bounded_render_cli_requires_render_and_excludes_apply_mode():
+    args = benchmark.parse_args([
+        "--render", "--bounded-render-seconds", "18"])
+    assert args.bounded_render_seconds == 18.
+    for values in (["--bounded-render-seconds", "18"],
+                   ["--render", "--bounded-render-seconds", "0"],
+                   ["--render", "--bounded-render-seconds", "18",
+                    "--bounded-apply-seconds", "180"]):
+        with pytest.raises(SystemExit):
+            benchmark.parse_args(values)
 
 
 def test_apply_report_schema_contains_resource_and_acceptance_evidence(

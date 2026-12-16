@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import fields
 import json
 import os
 from pathlib import Path
@@ -15,39 +14,16 @@ import yaml
 from ..recording.reader import recording_path, read_recording
 from ..recording.schema import ROLE_SCENE, RecordingError, scene_path
 from .observation_reader import open_observation_artifact
+from .render_driver import finalize_observation_render
 from .replay_observation import save_observation_artifact
 from .audio_report import (
     energy_audit as _energy_audit, event_metrics as _event_metrics,
     wav_metrics as _wav_metrics,
 )
-from ...sensors.audio.pbr_engine.core.observation import CausalSceneObservation
-from ...sensors.audio.pbr_engine.render.session import run_streaming_render
 
 EXIT_USAGE = 3
 ROOT = Path(__file__).resolve().parents[3]
 SAMPLE_RATE = 48000
-
-
-def _validate_excitation(observation):
-    if not observation.microphones:
-        raise ValueError(
-            "audio observation missing required field: microphones")
-    names = tuple(field.name for field in fields(CausalSceneObservation)
-                  if field.name.endswith("_48k"))
-    finite = all(np.isfinite(getattr(observation, name)).all()
-                 for name in names)
-    events = any(_renderable_event(event, observation.duration_s)
-                 for event in observation.events)
-    active = events or observation.friction_sources or any(
-        np.any(getattr(observation, name)) for name in names)
-    if not finite or not active:
-        raise ValueError("audio observation has no finite excitation input")
-
-
-def _renderable_event(event, duration_s):
-    return (np.isfinite(event.time_s)
-            and 0.0 <= event.time_s < duration_s
-            and np.isfinite(event.energy_j) and event.energy_j > 0.0)
 
 
 def _recording_inputs(recording):
@@ -103,39 +79,11 @@ def _write_wav(path, audio):
     return float(np.max(np.abs(values))) if values.size else 0.0
 
 
-def _base_manifest(observation_reader, *, path="", contacts_path="",
-                   telemetry_root=None, policy_hash=""):
-    scene = observation_reader.scene
-    return {
-        "path": path, "observation_path": str(observation_reader.path),
-        "contacts_path": contacts_path, "telemetry_root": telemetry_root,
-        "input_hash": "", "policy_hash": policy_hash,
-        "code_hash": "",
-        "sample_rate": SAMPLE_RATE, "n_samples": observation_reader.n_samples,
-        "channel_count": len(scene.microphones) or 1,
-        "window": {"core_s": observation_reader.core_s,
-                   "pre_roll_s": observation_reader.pre_roll_s,
-                   "tail_s": observation_reader.tail_s},
-        "event_count": 0, "friction_chunk_count": 0, "metrics": {},
-    }
-
-
 def _render_observation(observation_reader, out, *, renderer, automatic=None,
                         world=0, duration=None):
     scene = observation_reader.scene
-    first = next(observation_reader.iter_windows()).observation
-    _validate_excitation(first)
-    if automatic is not None:
-        from ...sensors.audio.automatic_contact_io import (
-            open_automatic_contacts)
-        path = str(automatic)
-        contact_reader = open_automatic_contacts(path)
-        manifest = _base_manifest(
-            observation_reader, path=path, contacts_path=path,
-            telemetry_root=Path(path).parent)
-    else:
-        manifest = _base_manifest(observation_reader)
-    result = run_streaming_render(manifest, out, renderer=renderer)
+    result = finalize_observation_render(
+        observation_reader, out, renderer=renderer, automatic=automatic)
     metrics = result.metrics
     metadata = {**metrics, **result}
     summary = metadata.get("modal_energy_summary")

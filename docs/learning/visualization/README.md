@@ -1,0 +1,36 @@
+# Visualization
+
+One-sentence responsibility: turn recorded or same-run causal observations and automatic-contact evidence into duration-bounded, atomically published PBR audio and additive replay reports without rerunning simulation.
+
+## Source ownership
+
+`observation_reader.py` and `observation_stream.py` lazily seek stored audio fields and ordered event/frame streams with bounded overlap. `replay_audio.py` validates recording duration and formats replay reports. `render_driver.py` owns the shared finalization boundary, streaming render execution, provenance binding and atomic PCM commit; `render_validation.py` supplies finalization manifests, isolated telemetry roots and excitation checks, while `render_driver_metrics.py` computes scalar window energy deltas.
+
+## Incoming connections
+
+Runtime collection supplies same-run observation/contact sidecars after environment close. Recorded replay supplies an RRD-derived duration plus an observation artifact and optional automatic contacts. The Sonic Collide benchmark supplies lazy artifacts and an already measured apply manifest when it needs separate apply-boundary resource evidence.
+
+## Outgoing connections
+
+The module returns ordered PCM16 listener audio and additive encoded-WAV, event and energy metrics. Runtime consumes these products for `audio/rendered.wav`, `video_pbr.mp4` and `summary.json`; the benchmark consumes render manifests and per-channel hashes for formal acceptance. Observation format, NPZ schema and native renderer contracts remain unchanged.
+
+```mermaid
+flowchart LR
+    SAME["same-run sidecars"] --> FINAL["shared duration-bounded finalization"]
+    REPLAY["recorded replay inputs"] --> FINAL
+    BENCH["benchmark apply evidence"] --> FINAL
+    FINAL --> VALIDATE["fixed structure check<br/>post-apply finite excitation"]
+    VALIDATE --> RENDER["bounded streaming render"]
+    RENDER --> PCM["atomic PCM16 publication"]
+    RENDER --> REPORT["additive replay metrics"]
+    FINAL --> TEL["fresh temporary telemetry root<br/>automatic renders only"]
+    click FINAL href="#streaming-finalization-contract"
+```
+
+## Streaming finalization contract
+
+Every consumer uses `finalize_observation_render`. Fixed scene structure is checked before contact application. A non-automatic first-window preflight preserves the existing event-only replay contract; automatic mode defers active-excitation validation until contacts have been applied, so a legal quiet lead-in is accepted while a truly unexcited observation still fails. Nonfinite applied inputs fail before PCM commit.
+
+Automatic finalization binds the actual contacts archive SHA-256 and its declared policy/code identities. Each invocation receives a distinct temporary telemetry root, removed after success or failure, so repeated renders can publish to the same output path without reusing diagnostic records. Contact cores and render tails cannot exceed the observation duration. The endpoint batch at `t=T` remains available to complete the last half-open core, but a new core starting at `T` is skipped.
+
+The [render session contract](../../sensors/audio/pbr_engine/render/README.md#streaming-render-session) owns state continuity and PCM ordering. The [runtime collection connection](../../runtime/README.md#same-run-pbr-audio-collection) owns same-run lifecycle, and the [Sonic Collide benchmark](../../sensors/audio/pbr_engine/render/README.md#sonic-collide-setup-and-full-render-benchmark) owns formal acceptance and publication.

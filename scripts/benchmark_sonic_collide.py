@@ -7,7 +7,6 @@ atomically. The parent samples resources and writes the final report.
 from __future__ import annotations
 
 import argparse
-from contextlib import suppress
 from dataclasses import asdict
 import json
 import multiprocessing as mp
@@ -40,6 +39,10 @@ from scripts.benchmark_sonic_collide_reporting import (
 from scripts.benchmark_sonic_collide_repeat import (
     repeat_artifact_readers,
 )
+from scripts.benchmark_sonic_collide_validation import (
+    compile_plan as _compile_plan, run_apply as _run_apply,
+    validate_apply as _validate_apply,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ARTIFACTS = ROOT / "outputs/sonic_collide_pbr_official_fixed/audio"
@@ -63,23 +66,35 @@ def parse_args(argv=None):
     parser.add_argument("--verify-determinism", action="store_true")
     parser.add_argument("--sample-interval", type=float, default=0.1)
     parser.add_argument("--bounded-apply-seconds", type=float)
+    parser.add_argument("--bounded-render-seconds", type=float)
     parser.add_argument("--cap-seconds", type=float, default=CAP_SECONDS)
     args = parser.parse_args(argv)
     if not 0.0 < args.sample_interval < float("inf"):
         parser.error("--sample-interval must be positive")
     if not 0.0 < args.cap_seconds < float("inf"):
         parser.error("--cap-seconds must be finite and positive")
-    if args.bounded_apply_seconds is not None:
-        _validate_bounded_args(parser, args)
+    _validate_bounded_args(parser, args)
     return args
 
 
 def _validate_bounded_args(parser, args):
-    duration = args.bounded_apply_seconds
-    if not 0.0 < duration < float("inf"):
-        parser.error("--bounded-apply-seconds must be finite and positive")
-    if args.render:
+    _validate_duration(
+        parser, args.bounded_apply_seconds, "--bounded-apply-seconds")
+    _validate_duration(
+        parser, args.bounded_render_seconds, "--bounded-render-seconds")
+    if args.render and args.bounded_apply_seconds is not None:
         parser.error("--bounded-apply-seconds is an apply-only mode")
+    if not args.render and args.bounded_render_seconds is not None:
+        parser.error("--bounded-render-seconds requires --render")
+    if (args.bounded_apply_seconds is not None
+            and args.bounded_render_seconds is not None):
+        parser.error(
+            "bounded apply and render durations are mutually exclusive")
+
+
+def _validate_duration(parser, duration, option):
+    if duration is not None and not 0.0 < duration < float("inf"):
+        parser.error(f"{option} must be finite and positive")
 
 
 def _timed(stages, name, operation):
@@ -89,37 +104,23 @@ def _timed(stages, name, operation):
     return value
 
 
-def _compile_plan(renderer, applied, stages):
-    from sensetwin.sensors.audio.pbr_engine.render.prepared import (
-        prepare_source_plan,
-    )
-    plan = _timed(stages, "friction_source_compile_s", lambda: (
-        prepare_source_plan(renderer, applied)))
-    if plan is None:
-        return {}
-    try:
-        metadata = plan.reference_metadata()
-    finally:
-        plan.close()
-    return _compile_report(metadata)
-
-
 def _compile_report(metadata):
     compile_meta = metadata.get("compile")
     return {"compile": compile_meta} if compile_meta is not None else {}
 
 
 def _measure(artifacts, render, wav_out, repeat, long_report,
-             bounded_apply_seconds=None):
+             bounded_apply_seconds=None, bounded_render_seconds=None):
     TEMP_ROOT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as temporary:
         return _measure_in_root(
             Path(temporary), artifacts, render, wav_out, repeat, long_report,
-            bounded_apply_seconds)
+            bounded_apply_seconds, bounded_render_seconds)
 
 
 def _measure_in_root(root, artifacts, render, wav_out, repeat, long_report,
-                      bounded_apply_seconds=None):
+                      bounded_apply_seconds=None,
+                      bounded_render_seconds=None):
     artifacts = Path(artifacts)
     from sensetwin.learning.visualization import replay_audio
     from sensetwin.sensors.audio.automatic_contact_io import (
@@ -136,10 +137,11 @@ def _measure_in_root(root, artifacts, render, wav_out, repeat, long_report,
     observation = _timed(stages, "observation_open_s", lambda: (
         replay_audio.open_observation_artifact(
             artifacts / "audio_observation.npz")))
+    duration_s = bounded_render_seconds or bounded_apply_seconds
     bounded = None
-    if bounded_apply_seconds is not None:
+    if duration_s is not None:
         contacts, observation, bounded = _repeat_readers(
-            contacts, observation, bounded_apply_seconds, stages)
+            contacts, observation, duration_s, stages)
     manifest = _timed(stages, "streaming_apply_s", lambda: _run_apply(
         contacts, root / "telemetry", observation, ChunkSpool, Record,
         run_streaming_apply))
@@ -150,12 +152,14 @@ def _measure_in_root(root, artifacts, render, wav_out, repeat, long_report,
               "metrics": metrics}
     if bounded is not None:
         result["bounded_apply"] = bounded
+        if bounded_render_seconds is not None:
+            result["bounded_render"] = bounded
     if render:
         reference_hashes = pcm_reference(long_report)
         repeat = repeat and reference_hashes is None
         wav, bindings, repeat_hash, rendered = _timed(
             stages, "streaming_render_validate_s", lambda: render_and_validate(
-                root, manifest, apply, wav_out, artifacts, repeat))
+                root, manifest, apply, wav_out, artifacts, observation, repeat))
         events, cache = telemetry_audit(
             apply["telemetry_root"], apply,
             observation_ports(observation.scene))
@@ -184,51 +188,13 @@ def _repeat_readers(contacts, observation, duration_s, stages):
         repeat_artifact_readers(contacts, observation, duration_s)))
 
 
-def _run_apply(contacts, root, observation, spool_type, record_type,
-               operation):
-    spools = []
-
-    def factory(*args, **kwargs):
-        spool = spool_type(*args, **kwargs)
-        spools.append(spool)
-        return spool
-
-    try:
-        return operation(
-            contacts, root, observation_reader=observation,
-            spool_factory=factory, record_factory=record_type)
-    finally:
-        for spool in spools:
-            with suppress(Exception):
-                spool.close()
-
-
-def _validate_apply(manifest):
-    _validate_clock(manifest)
-    _validate_window(manifest.window)
-
-
-def _validate_clock(manifest):
-    if manifest.sample_rate <= 0.0 or manifest.n_samples <= 0:
-        raise ValueError("streaming apply requires a positive audio clock")
-    if manifest.channel_count != 2:
-        raise ValueError("Sonic Collide benchmark requires stereo output")
-
-
-def _validate_window(window):
-    if window.get("core_s", 0.0) <= 0.0:
-        raise ValueError("streaming apply requires a positive core window")
-    if min(window.get("pre_roll_s", 0.0), window.get("tail_s", 0.0)) < 0:
-        raise ValueError("streaming window margins must be nonnegative")
-
-
 def _worker(artifacts, render, wav_out, repeat, long_report,
-            bounded_apply_seconds, queue):
+            bounded_apply_seconds, bounded_render_seconds, queue):
     published = False
     try:
         result = _measure(
             artifacts, render, wav_out, repeat, long_report,
-            bounded_apply_seconds)
+            bounded_apply_seconds, bounded_render_seconds)
         payload = {"ok": True, "result": result}
     except BaseException:
         payload = {"ok": False, "error": traceback.format_exc()}
@@ -248,7 +214,8 @@ def _execute_worker(args, artifacts, wav_out=None, long_report=None):
         str(artifacts), args.render, str(wav_out),
         getattr(args, "verify_determinism", False),
         None if long_report is None else str(long_report),
-        getattr(args, "bounded_apply_seconds", None), queue))
+        getattr(args, "bounded_apply_seconds", None),
+        getattr(args, "bounded_render_seconds", None), queue))
     sampler = _Sampler(process, args.sample_interval)
     return _execute_worker_lifecycle(
         process, queue, sampler, _cap_seconds(args), time.perf_counter)

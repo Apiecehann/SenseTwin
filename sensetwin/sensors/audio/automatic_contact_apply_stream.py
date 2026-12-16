@@ -8,6 +8,12 @@ from .automatic_contact_acoustics import (
     derive_independent_automatic_contact_acoustics,
 )
 from .automatic_contact_apply import resolve_registry
+from .automatic_contact_apply_validation import (
+    core_preloads as _core_preloads,
+    observation_duration as _observation_duration,
+    row_overlaps as _row_overlaps,
+    reject_mixed_authored_friction as _reject_mixed_authored_friction,
+)
 from .automatic_contact_event_merge import merge_events as _merge_events
 from .automatic_contact_friction_stream import chunk_from_window
 from .automatic_contact_impact_stream import MotionImpactDetector
@@ -71,10 +77,18 @@ class StreamingApplyTransformer:
         observations = iter(self.observation_reader.iter_windows())
         pending = next(observations, None)
         for window in self.contact_reader.iter_windows():
+            if not self._within_observation(window):
+                break
             pending = self._align(pending, observations, window)
             applied = self._apply(window, pending)
             pending = self._next_observation(pending, observations)
             yield applied
+
+    def _within_observation(self, window):
+        duration = _observation_duration(self.observation_reader)
+        step = window.batches[0].duration_s
+        start_s = window.start_sample * step
+        return start_s < duration - 1e-12
 
     def _align(self, pending, observations, window):
         start_s = window.start_sample * window.batches[0].duration_s
@@ -118,6 +132,7 @@ class StreamingApplyTransformer:
             self._audio_origin = audio_origin(window, batches, observed)
         audible = audio_window(
             window, batches, observed, self._audio_origin)
+        audible = self._clip_audible(audible, observed)
         chunks = self._chunks(audible, batches, acoustics)
         self._metrics(events.records, chunks, acoustics)
         changed = self._observation(
@@ -129,6 +144,11 @@ class StreamingApplyTransformer:
             audible.pre_roll_start_sample, audible.tail_stop_sample,
             changed, merged, chunks, window, window.batches,
             acoustics.diagnostics, dict(self.metrics))
+
+    def _clip_audible(self, window, observed):
+        stop = min(window.stop_sample, observed.stop_sample)
+        tail = min(window.tail_stop_sample, observed.stop_sample)
+        return replace(window, stop_sample=stop, tail_stop_sample=tail)
     def _metrics(self, events, chunks, acoustics):
         from .pbr_engine.render.statistical_friction_activity import (
             row_activity_metrics,
@@ -241,10 +261,6 @@ def _core_rows(rows, start, stop):
     return (row for row in rows if _row_overlaps(row, start, stop))
 
 
-def _row_overlaps(row, start, stop):
-    return row.end_s > start and row.start_s < stop
-
-
 def _skip_observations(pending, observations, start_s):
     while pending is not None and observed_stop(pending) <= start_s:
         pending = next(observations, None)
@@ -279,21 +295,3 @@ def _partition_record(record, start, stop, current, pending):
         return
     target = pending if time_s >= stop - 1.e-12 else current
     target.append(record)
-
-
-def _core_preloads(existing, generated):
-    return tuple(item for item in existing
-                 if getattr(item, "source", None) != "telemetry") + generated
-
-
-def _reject_mixed_authored_friction(observation):
-    if not observation.friction_sources:
-        return
-    if _has_authored_event(observation):
-        raise ValueError("authored events cannot mix with measured friction")
-
-
-def _has_authored_event(observation):
-    return any(event.contact is not None
-               and event.contact.source == "authored"
-               for event in observation.events)

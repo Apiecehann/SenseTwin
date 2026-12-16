@@ -41,11 +41,12 @@ def _repeat_worker(manifest, pcm_path, temporary, sender):
         from scripts.benchmark_sonic_collide_render import (
             REPO_ROOT, measure_wav, streaming_renderer,
         )
-        from sensetwin.sensors.audio.pbr_engine.render.session import (
-            run_streaming_render,
+        from sensetwin.learning.visualization.render_driver import (
+            finalize_observation_render,
         )
-        run_streaming_render(
-            manifest, str(pcm_path), renderer=streaming_renderer(REPO_ROOT))
+        finalize_observation_render(
+            manifest.observation_path, str(pcm_path),
+            renderer=streaming_renderer(REPO_ROOT), apply_manifest=manifest)
         duration = manifest.n_samples / manifest.sample_rate
         hashes = measure_wav(pcm_path, duration)["sha256"]
         sender.send({"ok": True, "sha256": hashes})

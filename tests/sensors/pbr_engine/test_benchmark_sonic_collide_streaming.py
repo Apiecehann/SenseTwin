@@ -180,7 +180,7 @@ def test_repeat_render_cleans_up_partial_output_on_failure(tmp_path,
 
 def test_repeat_worker_builds_fresh_renderer_and_hashes_private_pcm(
         tmp_path, monkeypatch):
-    from sensetwin.sensors.audio.pbr_engine.render import session
+    from sensetwin.learning.visualization import render_driver
 
     temporary = tmp_path / "temporary"
     output = tmp_path / "rendered.wav"
@@ -190,7 +190,9 @@ def test_repeat_worker_builds_fresh_renderer_and_hashes_private_pcm(
     monkeypatch.setattr(benchmark_render, "streaming_renderer",
                         lambda _root: renderer)
 
-    def render(manifest, path, *, renderer):
+    def render(observation, path, *, renderer, apply_manifest):
+        assert observation == manifest.observation_path
+        assert apply_manifest is manifest
         calls.append((manifest, path, renderer))
         Path(path).write_bytes(b"pcm")
 
@@ -198,7 +200,7 @@ def test_repeat_worker_builds_fresh_renderer_and_hashes_private_pcm(
         calls.append(("measure", path, duration))
         return {"sha256": ["left", "right"]}
 
-    monkeypatch.setattr(session, "run_streaming_render", render)
+    monkeypatch.setattr(render_driver, "finalize_observation_render", render)
     monkeypatch.setattr(benchmark_render, "measure_wav", measure)
 
     class Sender:
