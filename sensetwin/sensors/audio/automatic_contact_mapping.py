@@ -15,7 +15,9 @@ from .automatic_contact_motion import contact_speeds, member_velocities
 from .automatic_contact_ports import authored_ports, pose_source
 from .automatic_contact_registry import ContactIdentityRegistry
 from .automatic_contact_roles import contact_roles
-from .automatic_contact_summary_evidence import merge_occupancy
+from .automatic_contact_summary_evidence import (
+    merge_occupancy, unloaded_summary,
+)
 from .newton_contact import GroupFrame
 _TOLERANCE = 1.0e-6
 
@@ -60,6 +62,7 @@ def capture_evidence(batch, registry, ports, policy, previous=None,
         ports = placed_ports(ports, batch, registry, frame, members=members,
                              port_context=port_context)
     unresolved, ignored, unsupported = contact_roles(batch, registry)
+    ignored = tuple(sorted(set(ignored) | set(_unloaded_pairs(batch))))
     before, dt = _previous_state(previous, batch)
     velocities = member_velocities(positions, before, dt)
     found = _map_samples(batch, registry, ports, frame, policy)
@@ -106,8 +109,18 @@ def _skip_contact(sample, registry, first, second):
         return True
     return _blocked_contact(sample, registry, first, second)
 def _zero_force(sample):
-    return (not any(sample.force_on_body0_world_n)
-            and not getattr(sample, "pair_summary", False))
+    if any(sample.force_on_body0_world_n):
+        return False
+    if not getattr(sample, "pair_summary", False):
+        return True
+    return unloaded_summary(sample)
+
+
+def _unloaded_pairs(batch):
+    return tuple(sorted((min(row.shape0, row.shape1),
+                         max(row.shape0, row.shape1))
+                        for row in getattr(batch, "pair_summaries", ())
+                        if unloaded_summary(row)))
 def _blocked_contact(sample, registry, first, second):
     if _unresolved_endpoint(sample, registry, first, second): return True
     if first is not None and first == second: return True

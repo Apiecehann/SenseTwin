@@ -9,9 +9,19 @@ from sensetwin.sensors.audio.automatic_contact_timeline import (
     derive_automatic_contact_timeline,
 )
 from sensetwin.sensors.audio.automatic_contact_model import PairAcousticSummary
+from sensetwin.sensors.audio.automatic_contact_mapping import (
+    authored_ports, capture_evidence,
+)
+from sensetwin.sensors.audio.automatic_contact_acoustics_mapping import (
+    map_summary_batch,
+)
+from sensetwin.sensors.audio.automatic_contact_summary_evidence import (
+    summary_evidence_batch,
+)
 from tests.sensors.audio.automatic_contact_fixtures import (
     DT, batch, objects, policy, registry,
 )
+from tests.sensors.audio.automatic_contact_v4_fixtures import member
 
 
 def _capture(index, *summaries, duration=DT):
@@ -55,6 +65,79 @@ def test_summary_only_hold_uses_impulse_duration_and_provenance():
     assert load.impulse_ns == pytest.approx((0.0, 0.0, 0.4))
     assert load.normal_force_n == pytest.approx(20.0)
     assert load.source == "newton_pair_summary"
+
+
+def test_occupied_zero_excitation_summary_needs_no_port_match():
+    summary = _measured_summary(
+        normal_impulse_ns=0.0, first_closing_speed_m_s=0.0,
+        substep_count=200, occupied_substeps=200, first_occupied_substep=0,
+        last_occupied_substep=199,
+        first_midpoint_world_m=(1.0, 0.0, 0.0),
+        first_normal_a_to_b=(1.0, 0.0, 0.0))
+    capture = _capture(0, summary)
+    evidence = summary_evidence_batch(capture)
+    mapped = capture_evidence(
+        evidence, registry(), authored_ports(objects(), policy()), policy())
+    assert mapped.contacts == ()
+    timeline = _derive([capture])
+    assert not timeline.spans
+    assert not timeline.preload_windows
+    assert timeline.diagnostics.ignored_contacts == ((0, 1),)
+    independent = map_summary_batch(
+        capture, (member("A"), member("B")), registry(), policy())
+    assert independent.rows == ()
+    assert independent.ignored_contacts == ((0, 1),)
+
+
+def test_unloaded_sliding_summary_is_ignored_without_port_matching():
+    summary = _measured_summary(
+        normal_impulse_ns=0.0, first_closing_speed_m_s=0.2,
+        slip_distance_m=0.1, first_midpoint_world_m=(1.0, 0.0, 0.0),
+        first_normal_a_to_b=(1.0, 0.0, 0.0))
+    capture = _capture(0, summary)
+    mapped = capture_evidence(
+        summary_evidence_batch(capture), registry(),
+        authored_ports(objects(), policy()), policy())
+    assert mapped.contacts == ()
+    assert mapped.ignored_contacts == ((0, 1),)
+    independent = map_summary_batch(
+        capture, (member("A"), member("B")), registry(), policy())
+    assert independent.rows == ()
+    assert independent.ignored_contacts == ((0, 1),)
+
+
+@pytest.mark.parametrize("evidence", (
+    {"tangential_impulse_ns": (0.1, 0.0, 0.0)},
+    {"friction_work_j": 0.01},
+))
+def test_zero_normal_summary_with_friction_evidence_still_requires_mapping(
+        evidence):
+    summary = _measured_summary(
+        normal_impulse_ns=0.0, first_closing_speed_m_s=0.0,
+        **evidence)
+    mapped = capture_evidence(
+        summary_evidence_batch(_capture(0, summary)), registry(),
+        authored_ports(objects(), policy()), policy())
+    assert len(mapped.contacts) == 1
+    invalid = replace(summary, first_normal_a_to_b=(1.0, 0.0, 0.0))
+    with pytest.raises(ValueError, match="0 support-port pairs"):
+        _derive([_capture(0, invalid)])
+    with pytest.raises(ValueError, match="0 support-port pairs"):
+        map_summary_batch(
+            _capture(0, invalid), (member("A"), member("B")), registry(),
+            policy())
+
+
+def test_positive_normal_summary_keeps_mapping_with_friction_evidence():
+    summary = _measured_summary(
+        first_normal_a_to_b=(0.1, 0.0, 0.9949874371),
+        tangential_impulse_ns=(0.1, 0.0, 0.0), friction_work_j=0.01,
+        slip_distance_m=0.01)
+    mapped = capture_evidence(
+        summary_evidence_batch(_capture(0, summary)), registry(),
+        authored_ports(objects(), policy()), policy())
+    assert len(mapped.contacts) == 1
+    assert mapped.contacts[0].normal_impulse_ns == pytest.approx(0.2)
 
 
 def test_shape_pairs_aggregate_normal_impulse_by_canonical_port_pair():

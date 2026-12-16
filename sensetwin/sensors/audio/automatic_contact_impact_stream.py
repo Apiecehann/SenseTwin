@@ -2,31 +2,20 @@
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass, field
 
 from .automatic_contact_acoustics_mapping import map_summary_batch
+from .automatic_contact_impact_diagnostics import (
+    DIAGNOSTIC_CAPACITY, ImpactStreamDiagnostics,
+)
 from .automatic_contact_impact_evidence import qualifies, strike_event
 from .automatic_contact_impact_onset import ImpactPairState, ImpactPending
 from .automatic_contact_impact_motion import (
     MotionView, batch_motion, has_contact, known_motion, member_roles,
     momentum_matches, pair_motion, telemetry,
 )
-
-DIAGNOSTIC_CAPACITY = 16
-
-
-@dataclass(frozen=True)
-class ImpactStreamDiagnostics:
-    """Fixed-size diagnostics; counts remain bounded integers."""
-
-    left_truncated_motion: int = 0
-    motion_unknown_members: int = 0
-    motion_gated: int = 0
-    push_onsets: int = 0
-    impacts: int = 0
-    lookahead_used: int = 0
-    rejection_counts: dict = field(default_factory=dict)
-    recent: tuple = ()
+from .automatic_contact_impact_witness import (
+    SilentMotionWitness, select_detector_world, unloaded_motion_witnesses,
+)
 
 
 class MotionImpactDetector:
@@ -41,6 +30,7 @@ class MotionImpactDetector:
         self.sink = sink
         self.port_context = port_context
         self.states = {}
+        self._world = None
         self.previous_poses = None
         self.motion_initialized = motion_initialized
         self.diagnostics = ImpactStreamDiagnostics()
@@ -55,9 +45,13 @@ class MotionImpactDetector:
         self._note("mapping", (mapping.unresolved_shapes,
                                mapping.ignored_contacts,
                                mapping.unsupported_contacts))
-        present = {row.source_id for row in mapping.rows}
+        mapped = {row.source_id for row in mapping.rows}
+        witnesses = tuple(row for row in unloaded_motion_witnesses(
+            batch, self.objects, self.registry) if row.source_id not in mapped)
+        select_detector_world(self, batch, mapping, witnesses)
+        present = mapped | {row.source_id for row in witnesses}
         self._expire(batch.time_s, present)
-        for row in mapping.rows:
+        for row in mapping.rows + witnesses:
             self._observe(row, motion, batch)
         for source_id in set(self.states) - present:
             self._absent(source_id, batch)
@@ -84,7 +78,7 @@ class MotionImpactDetector:
         state = self.states.setdefault(row.source_id, ImpactPairState())
         self._resume_before_release(state, row)
         state.absent_since = None
-        motion = self._take_pending(state, motion, batch)
+        motion = self._take_pending(state, motion, batch, row)
         if row.impact_candidates:
             self._scan_candidates(state, row, row.impact_candidates, motion,
                                   batch)
@@ -93,7 +87,7 @@ class MotionImpactDetector:
         self._release(state, row, batch)
         state.onset_row = None
 
-    def _take_pending(self, state, motion, batch):
+    def _take_pending(self, state, motion, batch, row):
         pending = state.pending
         state.pending = None
         if pending is None:
@@ -101,9 +95,12 @@ class MotionImpactDetector:
         if pending.sample_index + 1 != self._sample(batch):
             self._finish_pending(state, pending, batch)
             return motion
-        return self._consecutive_pending(state, pending, motion, batch)
+        return self._consecutive_pending(state, pending, motion, batch, row)
 
-    def _consecutive_pending(self, state, pending, motion, batch):
+    def _consecutive_pending(self, state, pending, motion, batch, row):
+        if isinstance(pending.row, SilentMotionWitness) and pair_motion(
+                row, motion):
+            return motion
         self._bump("lookahead_used")
         if pending.release_s <= batch.time_s - batch.duration_s:
             self._finish_pending(state, pending, batch)
@@ -165,9 +162,9 @@ class MotionImpactDetector:
                 sample_index, motion, row, self._row_release(row))
 
     def _push(self, state, row, batch):
+        row = state.onset_row or row
         if state.latch is not None or not has_contact(row):
             return
-        row = state.onset_row or row
         state.latch = "push_onset"
         self._bump("push_onsets")
         payload = {"kind": "push_onset", "source_id": row.source_id,
@@ -176,7 +173,7 @@ class MotionImpactDetector:
         self._note("push_onset", row.source_id)
 
     def _contact_motion(self, state, row, motion, batch):
-        if state.onset_row is not None:
+        if state.onset_row is not None and has_contact(state.onset_row):
             self._push(state, row, batch)
             return
         if pair_motion(row, motion):

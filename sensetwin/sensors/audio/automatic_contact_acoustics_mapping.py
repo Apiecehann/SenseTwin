@@ -11,7 +11,7 @@ from .automatic_contact_run_mapping import (
 )
 from .automatic_contact_summary_evidence import (
     impact_evidence_batch, merge_occupancy, representative_duration,
-    summary_occupancy,
+    summary_occupancy, unloaded_summary,
 )
 from .newton_contact import GroupFrame
 @dataclass(frozen=True)
@@ -86,6 +86,9 @@ def _resolve_ports(objects, policy, ports, port_context):
 def _map_or_diagnose(summary, placed, registry, policy, batch, rows,
                       unresolved, ignored, unsupported, objects):
     runs = matching_runs(summary, batch)
+    if _unloaded_without_runs(summary, runs):
+        ignored.append(tuple(sorted((summary.shape0, summary.shape1))))
+        return
     if not runs:
         _append_summary_row(summary, placed, registry, policy, batch,
                             unresolved, ignored, unsupported, objects, rows)
@@ -96,6 +99,10 @@ def _map_or_diagnose(summary, placed, registry, policy, batch, rows,
         _diagnose(summary, registry, unresolved, ignored, unsupported)
         return
     _append_run_rows(summary, mapped, representative, batch, objects, rows)
+
+
+def _unloaded_without_runs(summary, runs):
+    return not runs and unloaded_summary(summary)
 
 
 def _append_run_rows(summary, mapped, representative, batch, objects, rows):
@@ -133,7 +140,7 @@ def _placed(batch, registry, policy, ports, members, port_context):
         ports, batch, registry, policy.group_frame or GroupFrame(),
         members=members, port_context=port_context)
 
-def _map_one(summary, ports, registry, policy, batch):
+def _map_one(summary, ports, registry, policy, batch, allow_unmatched=False):
     shapes = tuple(sorted((summary.shape0, summary.shape1)))
     first, second = (registry.shape_members.get(shape) for shape in shapes)
     if first is None or second is None or first == second:
@@ -144,6 +151,8 @@ def _map_one(summary, ports, registry, policy, batch):
     firsts = tuple(port for port in ports if port.member_id == first)
     seconds = tuple(port for port in ports if port.member_id == second)
     matches = _matches(firsts, seconds, midpoint, normal, policy)
+    if allow_unmatched and not matches:
+        return None
     match = _select_match(matches, midpoint, "support-port pairs")
     return _record(summary, shapes, match, batch, first, registry, policy)
 def _record(summary, shapes, match, batch, first, registry, policy):

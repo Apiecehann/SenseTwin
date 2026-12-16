@@ -204,8 +204,18 @@ def summary_sample(summary, batch):
         force_on_body0_world_n=scale(summary.first_normal_a_to_b, -mean),
         torque_on_body0_contact_nm=(0.0, 0.0, 0.0),
         pair_summary=True, normal_impulse_ns=summary.normal_impulse_ns,
+        tangential_impulse_ns=summary.tangential_impulse_ns,
+        friction_work_j=summary.friction_work_j,
+        slip_distance_m=summary.slip_distance_m,
         occupancy=occupancy,
         absence_s=occupancy.absence_s, source="newton_pair_summary")
+
+
+def unloaded_summary(summary):
+    """Return whether a summary has no normal or tangential excitation."""
+    measures = (summary.normal_impulse_ns, *summary.tangential_impulse_ns,
+                summary.friction_work_j)
+    return not any(measures)
 
 
 def summary_body(batch, shape):
