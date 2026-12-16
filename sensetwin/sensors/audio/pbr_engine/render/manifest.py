@@ -98,7 +98,7 @@ def add_applied_metrics(result, apply_metrics, window_metrics,
 
 def _contact_count(source, *, contacts, pushes) -> int:
     total = source.get("event_count")
-    return contacts if total is None else max(0, int(total) - pushes)
+    return contacts + pushes if total is None else max(0, int(total))
 
 
 def update_metadata(session, meta) -> None:

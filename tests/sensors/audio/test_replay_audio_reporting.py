@@ -220,11 +220,15 @@ def test_replay_summary_uses_applied_work_and_onset_metrics(
     assert audit["captured_friction_work_j"] == pytest.approx(0.277899)
     assert audit["friction_work_allowance_j"] == pytest.approx(0.5)
     pushes = 5 if precomputed else 1
+    contacts = 6 if precomputed else 2
     assert result.push_onset_count == summary["push_onset"] == pushes
     assert summary["events_summary"]["push_onset"] == pushes
-    assert result.contact_event_count == summary["contact_event_count"] == 1
+    assert result.contact_event_count == contacts
+    assert summary["contact_event_count"] == contacts
     assert summary["events"] == summary["events_summary"]["count"] == 1
     assert summary["automatic_contacts"]["push_onset"] == pushes
+    automatic_contacts = summary["automatic_contacts"]
+    assert automatic_contacts["contact_event_count"] == contacts
 
 
 def test_automatic_render_without_applied_excitation_still_fails(
