@@ -72,6 +72,21 @@ def driver(ep, code, source, n):
     raise ValueError("Unknown physical audio source")
 
 
+def tool_delivery(sec, coupled):
+    """Distinguish sample-level causality from the completion of each O01 block."""
+    cutoff = np.arange(1, len(sec) + 1) * 1600
+    finish = ((cutoff + 479) // 480) * 480
+    wait = np.maximum(0, finish - np.rint(sec * 48000).astype(np.int64))
+    if coupled and (np.any(wait) or not np.allclose(sec * 48000 - cutoff, 320, atol=1e-8, rtol=0)):
+        raise ValueError("O01 decisions precede block delivery or changed latency")
+    return dict(
+        block_samples=480,
+        late_decisions=int(np.count_nonzero(wait)),
+        max_wait_samples=int(wait.max()),
+        complete_blocks=not bool(wait.any()),
+    )
+
+
 def verify_source(ep, code):
     mic = ep["observation.sensors/audio:mic"]
     source = mic.attrs["source"]
@@ -113,8 +128,17 @@ def verify_source(ep, code):
         if not force_check:
             raise ValueError("No sensitivity to contact found")
     checks = check_boundaries(full, mic["values"][:], offset)
+    timing = {}
+    if code == "O01":
+        timing["native_delivery"] = tool_delivery(ep["timestamp"][:], "driver" in ep["native"])
     return dict(
-        code=code, source=source, steps=n, history_packets=offset, pcm_checks=checks, force_check=force_check
+        code=code,
+        source=source,
+        steps=n,
+        history_packets=offset,
+        pcm_checks=checks,
+        force_check=force_check,
+        **timing,
     )
 
 

@@ -203,6 +203,8 @@ def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None, p
         raise ValueError("G1 pad pilot requires collect T05 case 0")
     if arm_pilot is not None and (not collect or PILOTS.get(task.code) != arm_pilot):
         raise ValueError("Only matching arm pilots may be collected")
+    if arm_pilot == "panda-driver" and case != 0:
+        raise ValueError("Only audited O01 case 0 is supported")
     if arm_pilot == "panda-press" and case != 0:
         raise ValueError("Only audited A04 case 0 is supported")
     if arm_pilot == "panda-bead" and case != 0:
@@ -220,7 +222,7 @@ def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None, p
     if output.is_relative_to(root):
         raise ValueError("Keep experimental output outside the immutable task bundle")
     section = group(task.code)
-    verify(root, {section, "geometry"} if task.code == "D06" or arm_pilot in ("panda-can", "panda-bead", "panda-press") else {section})
+    verify(root, {section, "geometry"} if task.code == "D06" or arm_pilot in ("panda-can", "panda-bead", "panda-press", "panda-driver") else {section})
     output.mkdir(parents=True, exist_ok=False)
     record = dict(task_id=task.task_id, code=task.code, version=task.version, mode=task.mode,
                   case=case, scope=task.scope, lock_sha256=digest(LOCK))
@@ -238,6 +240,9 @@ def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None, p
                       trajectory_sha256=digest(run / "trace.npz"))
         passed = read(output / "metrics.json")["passed"]
     elif arm_pilot:
+        if task.code == "O01":
+            from .multimodal.pipeline import driver_assets
+            driver_assets(root)
         if task.code == "A04":
             from .multimodal.pipeline import mill_assets
             mill_assets(root)
@@ -262,7 +267,7 @@ def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None, p
             raise ValueError("Mismatched arm dynamics worker receipt")
         record.update(arm_pilot=arm_pilot, metrics_sha256=digest(output / "metrics.json"),
                       trajectory_sha256=digest(output / "arm.npz"))
-        if task.code in ("A02", "A03", "A04"):
+        if task.code in ("A02", "A03", "A04", "O01"):
             record["mic_sha256"] = digest(output / "mic.wav")
         passed = info["passed"]
     elif task.mode == "replay":

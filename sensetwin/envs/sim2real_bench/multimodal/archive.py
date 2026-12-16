@@ -152,8 +152,8 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
                 n,
                 j,
                 device,
-                surfaces=data["surface_index"] if task.code in ("A02", "A03", "A04") else None,
-                gap_model=data["gap_model"] if task.code in ("A02", "A04") else None,
+                surfaces=data["surface_index"] if task.code in ("A02", "A03", "A04", "O01") else None,
+                gap_model=data["gap_model"] if task.code in ("A02", "A04", "O01") else None,
             )
         pad = sensors.create_group("tactile_raw:" + name)
         pad.attrs.update(
@@ -167,6 +167,8 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
             pad.attrs["surface_model"] = "native_24_sided_bottle_barrel"
         elif task.code == "A04":
             pad.attrs["surface_model"] = "mill_v2_128_sided_inlay"
+        elif task.code == "O01":
+            pad.attrs["surface_model"] = "go2_retained_contact_hull"
         elif not dual:
             pad.attrs["assumed_shoe_radius_mm"] = 100.0
         pad["reference"] = ref
@@ -215,6 +217,12 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
         )
         mic["energy_J"] = impulses
     mic.attrs.update(sample_rate=48000, timing="packet_ending_at_decision", waveform_origin="decision_0")
+    if task.code == "O01" and data["render"].get("arm_pilot"):
+        mic.attrs.update(
+            timing="packet_ending_320_samples_before_decision",
+            waveform_origin="decision_0_minus_320_samples",
+            latency_samples=320,
+        )
     mic["waveform"] = pcm
     save(mic, "values", mel)
 

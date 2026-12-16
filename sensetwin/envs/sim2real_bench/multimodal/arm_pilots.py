@@ -2,9 +2,18 @@
 
 from importlib import import_module
 
-TOOLS = {"O02": "dimm", "T02": "pdu", "T03": "wipe", "A03": "can", "A02": "bead", "A04": "press"}
+TOOLS = {
+    "O02": "dimm",
+    "T02": "pdu",
+    "T03": "wipe",
+    "A03": "can",
+    "A02": "bead",
+    "A04": "press",
+    "O01": "driver",
+}
 PILOTS = {
-    code: ("panda-" if code in ("A02", "A03", "A04") else "fr3-") + tool for code, tool in TOOLS.items()
+    code: ("panda-" if code in ("A02", "A03", "A04", "O01") else "fr3-") + tool
+    for code, tool in TOOLS.items()
 }
 
 
@@ -30,11 +39,11 @@ def sample_contacts(rows, ticks, loads):
         or rows[-1, 0] >= len(loads)
         or (np.diff(rows[:, 0]) < 0).any()
     ):
-        raise ValueError("Invalid FR3 pad contacts")
+        raise ValueError("Invalid arm pad contacts")
     force = np.zeros((len(loads), 2))
     np.add.at(force, tuple(rows[:, :2].astype(int).T), rows[:, 4])
     if not np.allclose(force, loads[:, :2], rtol=0, atol=1e-9):
-        raise ValueError("FR3 pad loads differ from scored contacts")
+        raise ValueError("Arm pad loads differ from scored contacts")
     selected = rows[np.isin(rows[:, 0], ticks[1:-1] - 1)].copy()
     selected[:, 0] = np.searchsorted(ticks, selected[:, 0] + 1)
     return selected

@@ -231,6 +231,13 @@ def mill_inputs(source):
     ]
 
 
+def driver_assets(root):
+    name = "team/tasks/O01/driver-v1/GO2.glb"
+    if digest(root / name) != read(LOCK.with_name("visuals.lock.json"))[name][1]:
+        raise ValueError("Unverified GO2 mesh")
+    return [panda_asset(root), root / name, root / "team/tasks/D05/render-task/arm.py"]
+
+
 def mill_assets(root):
     name = "audio/Twin26-Team-20261213/tasks/A04/mill-v2/models/empty.glb"
     asset = root / name
@@ -305,6 +312,8 @@ def replay(root, raw, task, case, source):
     if code == "A01":
         deps.extend(source.with_name(k) for k in ("mic.wav", "trial.json", "done.json"))
     elif code == "O01":
+        if arm_trial:
+            deps.extend([*driver_assets(root), raw / "mic.wav"])
         deps.extend([raw / "metrics.json", root / "team/tasks/O01/fm/fixture.npz"])
     elif arm_trial and code in ("A02", "A03", "A04"):
         if code == "A04":
@@ -357,7 +366,7 @@ def replay(root, raw, task, case, source):
     if not tactile:
         deps.append(source.with_suffix(".json"))
     provenance = {p.name: digest(p) for p in deps}
-    if code == "O01":
+    if code == "O01" and not arm_trial:
         provenance["inputs/" + source.name] = digest(raw / "inputs" / source.name)
     if code == "D08":
         aux = source.with_name(source.stem + "-contacts.npz")
@@ -403,6 +412,7 @@ def replay(root, raw, task, case, source):
             inputs = [case] if code in ("T01", "O05", "O02", "O01") else [code, case]
             if arm_trial:
                 inputs = ["render", case]
+                env["SENSETWIN_TASK_ROOT"] = str(root)
         elif rose:
             inputs = [root / "geometry/kit/review3d/D05/rose355/fullarm/A.xml"]
         else:
@@ -433,14 +443,14 @@ def pack(task, record, root, base, raw, key, folder, source):
         if record.get("arm_pilot"):
             protocol(code, record["arm_pilot"]).check_evidence(raw, record)
             inputs.extend([raw / "metrics.json", extra.with_suffix(".source.json")])
-        if code == "O01":
+        if code == "O01" and not record.get("arm_pilot"):
             inputs.extend(
                 [raw / "inputs" / source.name, raw / "metrics.json", extra.with_suffix(".source.json")]
             )
         if code == "A01":
             inputs.extend(source.with_name(k) for k in ("mic.wav", "trial.json", "done.json"))
             inputs.append(extra.with_suffix(".source.json"))
-        if record.get("arm_pilot") and code in ("A02", "A03", "A04"):
+        if record.get("arm_pilot") and code in ("A02", "A03", "A04", "O01"):
             inputs.append(raw / "mic.wav")
         elif code in ("A02", "A03"):
             inputs.extend([*audio_trial_inputs(source), extra.with_suffix(".source.json")])
@@ -546,6 +556,8 @@ def collect(
         raise ValueError("G1 pad pilot requires T05 case 0")
     if arm_pilot is not None and PILOTS.get(task.code) != arm_pilot:
         raise ValueError("Unexpected arm pilot or task")
+    if arm_pilot == "panda-driver" and case != 0:
+        raise ValueError("Only audited O01 case 0 is supported")
     if arm_pilot == "panda-press" and case != 0:
         raise ValueError("Only audited A04 case 0 is supported")
     if arm_pilot == "panda-bead" and case != 0:
@@ -627,7 +639,7 @@ def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot, pad_p
     try:
         save("checking")
         groups = {group(code)}
-        if code == "D06" or arm_pilot in ("panda-can", "panda-bead", "panda-press"):
+        if code == "D06" or arm_pilot in ("panda-can", "panda-bead", "panda-press", "panda-driver"):
             groups.add("geometry")
         verify(root, groups)
         if not raw.exists():
@@ -675,7 +687,7 @@ def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot, pad_p
             state["gap"] = (
                 "Physical fluid trace and audio controller only. No robot, optical pads or wrist camera."
             )
-        if code == "O01":
+        if code == "O01" and not arm_pilot:
             stage = "tool_readback"
             state["gap"] = (
                 "Local tool mechanics and axial force. No full arm, optical pads or physical wrist mount."

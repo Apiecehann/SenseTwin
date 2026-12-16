@@ -284,7 +284,7 @@ def inspect_case(base, progress, output, deep, *, label=None):
         )
         if record.get("arm_pilot"):
             expected_space = "pilot_readback"
-        if code == "O01":
+        if code == "O01" and not record.get("arm_pilot"):
             expected_space = "tool_readback"
         elif code == "A01":
             expected_space = "process_readback"
@@ -432,6 +432,62 @@ def compare_press(base, arm):
                     ("clear", touch[-1] + 1),
                 ]
             ],
+        )
+
+
+def compare_driver(base, arm):
+    from sensetwin.envs.sim2real_bench.multimodal.native_evidence import pcm16
+
+    orig = base / "raw/O01"
+    root = arm / "raw/O01"
+    first = read(orig / "metrics.json")
+    m = read(root / "metrics.json")
+    second = m["native_score"]
+    keys = "i seed group condition work lift clearance gap initial_miss corrected retry_tick guard timeout plant_ok passed final_gap seated withdrawn drive stop version"
+    if (
+        not all(first[k] == second[k] for k in keys.split())
+        or not second["passed"]
+        or not second["initial_miss"]
+        or not second["corrected"]
+    ):
+        raise ValueError("O01 scene, retry or acceptance changed")
+    with (
+        np.load(orig / "demos/0000.npz", allow_pickle=False) as a,
+        np.load(root / "arm.npz", allow_pickle=False) as b,
+    ):
+        old = a["trace"]
+        tr = b["solver"]
+        measured = tr[19::20]
+        n = min(len(old), len(measured))
+        if (
+            np.array_equal(old[:n], measured[:n])
+            or not np.array_equal(a["controls"][:n, 3:], b["controls"][:n, 3:])
+            or np.array_equal(a["pcm"][: n * 480], pcm16(root / "mic.wav")[: n * 480])
+        ):
+            raise ValueError("O01 duplicate trajectory or altered alignment targets")
+        travel = np.maximum.accumulate(measured[:, 0]) - measured[:, 0]
+        if (travel[:-1] >= 7.5).any() or travel[-1] < 7.5:
+            raise ValueError("O01 premature termination")
+        events = []
+        for label, k in [
+            ("contact", np.flatnonzero(tr[:, 4] > 0.05)[0] + 1),
+            ("retry", second["retry_tick"] * 20),
+            ("seat", np.flatnonzero(tr[:, 9] >= 1.14)[0] + 1),
+            ("clutch", np.flatnonzero(tr[:, 7])[0] + 1),
+            ("heard", m["audio_audit"]["heard_block"] * 20),
+            ("unload", np.flatnonzero(tr[:, 4] > 2)[-1] + 2),
+        ]:
+            step = int(np.searchsorted(b["ticks"], k))
+            if step >= len(b["ticks"]):
+                raise ValueError("O01 event beyond the last exposure")
+            events.append(dict(name=label, tick=int(k), step=step))
+        return dict(
+            native=first,
+            measured=second,
+            events=events,
+            travel_mm=travel[-2:].tolist(),
+            sampled_force_peak=m["sampled_force_peak"],
+            audio=m["audio_audit"],
         )
 
 
@@ -802,6 +858,7 @@ def export(
     workers=1,
     can_arm=None,
     bead_arm=None,
+    driver_arm=None,
     press_arm=None,
 ):
     if output == base or output.is_relative_to(base / "raw"):
@@ -920,6 +977,23 @@ def export(
             raise ValueError("Mismatched A04 arm and kinematic evidence")
         stats["press_arm"] = compare_press(base, arm)
         records["A04-arm"] = extra
+        clouds.update(views)
+        stats["verified_shards"] = len(clouds)
+    if driver_arm is not None:
+        arm = driver_arm.resolve(strict=True)
+        extra, views = inspect_case(arm, arm / "progress/O01.json", output, deep, label="O01-arm.json")
+        original = records["O01"]
+        if (
+            extra.get("arm_pilot") != "panda-driver"
+            or extra["stage"] != "pilot_readback"
+            or len(views) != 1
+            or original["stage"] != "tool_readback"
+            or original["version"] != extra["version"]
+            or not original["case"] == extra["case"] == 0
+        ):
+            raise ValueError("Mismatched O01 arm and tool evidence")
+        stats["driver_arm"] = compare_driver(base, arm)
+        records["O01-arm"] = extra
         clouds.update(views)
         stats["verified_shards"] = len(clouds)
     if bead_arm is not None:
@@ -1092,6 +1166,7 @@ if __name__ == "__main__":
     )
     parser.add_argument("--bead-arm", type=Path, help="Pair A02 Panda dosing with the original rigid grasp")
     parser.add_argument("--press-arm", type=Path, help="Pair A04 Panda pressing with the original listener")
+    parser.add_argument("--driver-arm", type=Path, help="Compare O01 Panda with the original tool")
     args = parser.parse_args()
     export(
         args.base.resolve(strict=True),
@@ -1110,5 +1185,6 @@ if __name__ == "__main__":
         args.workers,
         args.can_arm,
         args.bead_arm,
+        args.driver_arm,
         args.press_arm,
     )

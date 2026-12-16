@@ -94,6 +94,11 @@ def exposure_clock(data, t):
         "T02_coupled_fr3_parallel": 2000,
         "T03_coupled_fr3_parallel": 1200,
     }
+    if data.get("source") == "O01_coupled_panda_driver":
+        phase = 5 * np.arange(1, len(t) + 1) + 1
+        return np.array_equal(t[:, 0, 2], phase / 150) and np.all(
+            t[:, :, :2] == ((phase * 2000 // 150) / 2000)[:, None, None]
+        )
     if data.get("source") in rates:
         hz = rates[data["source"]]
         i = np.arange(len(t))
