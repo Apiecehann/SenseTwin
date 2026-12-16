@@ -32,12 +32,11 @@ FIXTURE_SCRIPTS = {
     "T02": "fixture_replay.py",
     "T03": "fixture_replay.py",
 }
-KINEMATIC = {"A04": "grinder", "A05": "ukulele"}
+KINEMATIC = {"A02": "beads", "A04": "grinder", "A05": "ukulele"}
 REPLAY_TRACES = set(FIXTURE_SCRIPTS) | set(KINEMATIC) | {"O01", "T01", "T04", "T05", "T06", "T07", "T08"}
 # Describe limitations of each current expert, independently of its task score.
 GAPS = {
     "A01": "Fluid trace and sound. No synchronized full robot and contact stream.",
-    "A02": "Dosing frames and audio. Missing calibrated rig and optical contacts.",
     "O03": "Calibration only. Branch scores cannot qualify an episode.",
     "O04": "Approved playback only. No collection or training.",
 }
@@ -115,6 +114,7 @@ def instructions(code, folder):
         return "Stack blocks bottom to top: " + read(folder / "result.json")["row"]["target"]
     return {
         "O01": "Seat the screw and withdraw the tool after the clutch signal",
+        "A02": "Dose the requested number of steel beads into the cup",
         "A03": "Shake the three tins and sort each one into the corresponding dock",
         "A04": "Release the coffee grinder button at the target grind",
         "A05": "Tune the ukulele to 440 Hz and verify the pitch after release",
@@ -151,6 +151,7 @@ def episodes(raw, code, case):
                 raw.rglob(
                     {
                         "O05": "trajectory.npz",
+                        "A02": "trial.npz",
                         "A03": "trial.npz",
                         "A05": "trial.npz",
                         "A04": "current.npz",
@@ -199,7 +200,7 @@ def episodes(raw, code, case):
         yield key, states, states / (key + ".npz")
 
 
-def tin_inputs(source):
+def audio_trial_inputs(source):
     return [source.with_suffix(".json"), source.with_name("mic.wav"), source.with_name("done.json")]
 
 
@@ -215,10 +216,14 @@ def mill_assets(root):
     asset = root / name
     if digest(asset) != read(LOCK.with_name("visuals.lock.json"))[name][1]:
         raise ValueError("Unverified mill-v2 geometry")
+    return [panda_asset(root), asset]
+
+
+def panda_asset(root):
     robot = "geometry/kit/review3d/D05/rose355/fullarm/A.xml"
     if digest(root / robot) != read(LOCK)[robot][-1]:
         raise ValueError("Unverified Panda model")
-    return [root / robot, asset]
+    return root / robot
 
 
 def tuning_inputs(root, source, task):
@@ -265,8 +270,10 @@ def replay(root, raw, task, case, source):
     deps = [source, script, HERE / "rose.py", HERE / "lab.py", HERE / "rig.py", HERE / "studio.py", MESH]
     if code == "O01":
         deps.extend([raw / "metrics.json", root / "team/tasks/O01/fm/fixture.npz"])
-    elif code == "A03":
-        deps.extend(tin_inputs(source))
+    elif code in ("A02", "A03"):
+        deps.extend(audio_trial_inputs(source))
+        if code == "A02":
+            deps.append(panda_asset(root))
     elif code == "A04":
         deps.extend(mill_inputs(source))
         deps.extend(mill_assets(root))
@@ -310,6 +317,8 @@ def replay(root, raw, task, case, source):
                     root
                     / "audio/Twin26-Team-20261213/baseline/Twin26-20261215-r1/files/tasks/D05/render-task"
                 )
+            if code == "A02":
+                inputs = [panda_asset(root)]
             if code == "A04":
                 inputs = mill_assets(root)
             env = environment(root, paths)
@@ -355,8 +364,8 @@ def pack(task, record, root, base, raw, key, folder, source):
             inputs.extend(
                 [raw / "inputs" / source.name, raw / "metrics.json", extra.with_suffix(".source.json")]
             )
-        if code == "A03":
-            inputs.extend([*tin_inputs(source), extra.with_suffix(".source.json")])
+        if code in ("A02", "A03"):
+            inputs.extend([*audio_trial_inputs(source), extra.with_suffix(".source.json")])
         if code == "A04":
             inputs.extend([*mill_inputs(source), extra.with_suffix(".source.json")])
         if code == "A05":
@@ -389,6 +398,10 @@ def pack(task, record, root, base, raw, key, folder, source):
                 from .tool_data import read_tool
 
                 data = read_tool(source, extra, evidence)
+            elif code == "A02":
+                from .bead_data import read_beads
+
+                data = read_beads(source, extra, evidence)
             elif code == "A04":
                 from .mill_data import read_mill
 
@@ -513,6 +526,10 @@ def _attempt(task, base, key, case, root, resume, inspect_only):
             stage = "tool_readback"
             state["gap"] = (
                 "Local tool mechanics and axial force. No full arm, optical pads or physical wrist mount."
+            )
+        if code == "A02":
+            state["gap"] = (
+                "Prescribed bottle drive with rigid grasp and offline IK. Only bead/container forces are solved."
             )
         if code == "A03":
             state["gap"] = (

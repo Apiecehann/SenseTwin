@@ -111,6 +111,8 @@ class InspectionDataset:
             )
             if self.pads:
                 item["tactile"] = np.stack([s["tactile_raw:" + k + "/values"][index] for k in self.pads])
+            elif "force:beads" in s:
+                item["bead_force_N"] = s["force:beads/values"][index]
             elif "force:tool" in s:
                 item["tool_force_N"] = s["force:tool/values"][index]
             elif "normal_load_N" in e["native"]:

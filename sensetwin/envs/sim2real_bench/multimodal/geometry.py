@@ -88,7 +88,7 @@ def require_lab(calibration, scene):
 
 
 def exposure_clock(data, t):
-    if data.get("source") == "O01_verified_tool_replay":
+    if data.get("source") in ("O01_verified_tool_replay", "A02_verified_bead_replay"):
         # This source is discretized at 2 kHz. Verify the last completed solve,
         # including the alternating 66/67-tick exposure intervals.
         i = np.arange(1, len(t) + 1)

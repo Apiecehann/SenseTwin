@@ -31,13 +31,21 @@ from .fixture_data import FIXTURES, FixtureDataset
 from .kinematic import KinematicDataset, PAD_IDS, tuning_mel
 from .mill_data import MillDataset
 from .tool_data import ToolDataset
+from .bead_data import BeadDataset
 
 CABINET_SCHEMA = "twin26.multimodal.cabinet_diagnostic.v1"
-RAW_AUDIO_GROUPS = {"O01": "tool", "A03": "tins", "A04": "mill", "A05": "tuning"}
+AUX_FORCE = {
+    "A02": ("beads", "bead_force", "A02_mean_bead_contact_cup_bottle"),
+    "O01": ("tool", "tool_force", "O01_observed_axial_force"),
+    "A04": ("button", "button_force", "mill_v2_total_button_force"),
+}
+RAW_AUDIO_GROUPS = {"A02": "beads", "O01": "tool", "A03": "tins", "A04": "mill", "A05": "tuning"}
 
 
 def pilot_layout(task):
     dual = task.embodiment == "piper_neote"
+    if task.code == "A02":
+        return "bottle_velocity", 8, 3, ()
     if task.code == "O01":
         return "tool_velocity", 2, 2, ()
     if task.code == "A04":
@@ -100,14 +108,11 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
     for k in range(n):
         xyz[k], pix[k] = fuse(data["rgb"][k], data["depth_mm"][k], data["T"][k], directions, k)
     pad_ids = pilot_layout(task)[3]
-    if task.code == "O01":
-        tool = sensors.create_group("force:tool")
-        tool.attrs.update(units="N", source="O01_observed_axial_force")
-        tool["values"] = data["tool_force"]
-    elif task.code == "A04":
-        button = sensors.create_group("force:button")
-        button.attrs.update(units="N", source="mill_v2_total_button_force")
-        button["values"] = data["button_force"]
+    if task.code in AUX_FORCE:
+        name, key, origin = AUX_FORCE[task.code]
+        force = sensors.create_group("force:" + name)
+        force.attrs.update(units="N", source=origin)
+        force["values"] = data[key]
     else:
         rows, loads, rejected = organize(data["contacts"], n, dual)
         save(group, "native/contact_rows", data["contacts"]).attrs["columns"] = "step pad x_mm y_mm normal_N"
@@ -153,8 +158,8 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
         pcm = data["pcm"]
         if task.code == "O01":
             mel = data["mel"]
-        elif task.code == "A03":
-            mel = pre_action_mel(data["tins"]["pcm"].astype("f") / 32768.0)[1:]
+        elif task.code in ("A02", "A03"):
+            mel = pre_action_mel(data[RAW_AUDIO_GROUPS[task.code]]["pcm"].astype("f") / 32768.0)[1:]
         elif task.code in RAW_AUDIO_GROUPS:
             mel = tuning_mel(data[RAW_AUDIO_GROUPS[task.code]]["pcm"])
         else:
@@ -220,6 +225,7 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
             collection_split="pilot",
             observation_phase="pre_action",
             modality_requirement={
+                "A02": "rigid_grasp_without_pad_forces",
                 "O01": "no_optical_pads",
                 "A04": "no_optical_contact",
                 "A05": "right_tactile_only",
@@ -246,6 +252,11 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
             native_group = RAW_AUDIO_GROUPS[task.code]
             for key, values in data[native_group].items():
                 ep[f"native/{native_group}/" + key] = values
+        if task.code == "A02":
+            ep["native/beads/forces"].attrs["columns"] = "steel_cup_N bottle_N"
+            ep["native/beads/series"].attrs[
+                "columns"
+            ] = "across_m up_m tilt_rad bead_xyz_m[6,3] across_m_s up_m_s tilt_rad_s"
         if task.code == "A03":
             ep["native/tins/surfaces"].attrs[
                 "columns"
@@ -364,8 +375,8 @@ def readback(path, *, expected=None, cabinet_failure=None):
         ):
             raise ValueError("Missing or misaligned audio")
         counts = {}
-        if task.code in ("A04", "O01"):
-            loads = s["force:tool/values" if task.code == "O01" else "force:button/values"][:]
+        if task.code in AUX_FORCE:
+            loads = s["force:" + AUX_FORCE[task.code][0] + "/values"][:]
             if "contact_rows" in ep["native"] or "normal_load_N" in ep["native"]:
                 raise ValueError("Expected force signal without pad loads")
         else:
@@ -403,7 +414,7 @@ def readback(path, *, expected=None, cabinet_failure=None):
         ds = (
             CabinetDataset(path)
             if diagnostic
-            else {"O01": ToolDataset, "A04": MillDataset, "A05": KinematicDataset}.get(
+            else {"A02": BeadDataset, "O01": ToolDataset, "A04": MillDataset, "A05": KinematicDataset}.get(
                 task.code, FixtureDataset
             )(path)
         )
@@ -434,11 +445,7 @@ def readback(path, *, expected=None, cabinet_failure=None):
                 "state",
                 "actions",
                 "pointcloud",
-                (
-                    "normal_load_N"
-                    if diagnostic
-                    else "tactile" if pad_ids else "tool_force_N" if task.code == "O01" else "button_force_N"
-                ),
+                ("normal_load_N" if diagnostic else "tactile" if pad_ids else AUX_FORCE[task.code][1] + "_N"),
                 "audio_mel",
             ]
         },

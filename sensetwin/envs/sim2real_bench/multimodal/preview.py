@@ -44,10 +44,14 @@ def cloud(points):
 def frames(ep, code, names, pads):
     s = ep["observation.sensors"]
     tool = "force:tool" in s
+    beads = "force:beads" in s
     cabinet = "normal_load_N" in ep["native"] and not pads
     if pads or cabinet:
         load = ep["native/normal_load_N"][:]
         maximum = max(1.0, load.max())
+    elif beads:
+        series = s["force:beads/values"][:]
+        limits = np.maximum(0.001, series.max(axis=0))
     elif tool:
         series = np.c_[s["force:tool/values"][:], ep["observation.state"][:, 0]]
         limits = np.maximum(1.0, series.max(axis=0))
@@ -74,15 +78,19 @@ def frames(ep, code, names, pads):
             img.paste(
                 panel(np.repeat(gray[:, :, None], 3, axis=2), name + "  Z (lighter = nearer)"), (224 * j, 24)
             )
-        if tool:
+        if tool or beads:
             draw.text(
                 (12, 261),
-                "O01  /  LOCAL TOOL   |   AXIAL FORCE AND FEED   /   NO OPTICAL PADS",
+                (
+                    "A02  /  MEAN BEAD CONTACT BY CONTAINER   |   RIGID GRASP    /    NO OPTICAL PADS"
+                    if beads
+                    else "O01  /  LOCAL TOOL   |   AXIAL FORCE AND FEED   /   NO OPTICAL PADS"
+                ),
                 fill="#ffce93",
             )
             for channel, label, color, y in [
-                (0, "Force (N)", "#f6c374", 296),
-                (1, "Feed (mm)", "#75e6ca", 375),
+                (0, "Cup (N)" if beads else "Force (N)", "#f6c374", 296),
+                (1, "Bottle (N)" if beads else "Feed (mm)", "#75e6ca", 375),
             ]:
                 draw.text((12, y), label, fill=color)
                 draw.text((12, y + 18), f"{series[i,channel]:.3f}", fill="white")
@@ -97,7 +105,11 @@ def frames(ep, code, names, pads):
                 draw.line((115, y + 51, 646, y + 51), fill="#607185")
             draw.text(
                 (12, 448),
-                "100 Hz observed force   /   2 kHz solver   /   48 kHz native microphone",
+                (
+                    "2 kHz bead dynamics   /   48 kHz native microphone   /   Independent vertical scales"
+                    if beads
+                    else "100 Hz observed force   /   2 kHz solver   /   48 kHz native microphone"
+                ),
                 fill="#e2e8f0",
             )
         elif cabinet:
@@ -173,9 +185,13 @@ def frames(ep, code, names, pads):
                     "Newton  |  Same-source calibrated RGB-D and 2048 fused points  |  Original case and actuator history"
                     if cabinet
                     else (
-                        "O01 geometry  |  Tool-relative inspection camera  |  No arm model"
-                        if tool
-                        else "Mill-v2 shell and reconstructed Panda IK   |   Prescribed press profile   |   No per-finger forces"
+                        "Prescribed bottle velocity   |   Panda offline IK   |   No full-arm dynamics"
+                        if beads
+                        else (
+                            "O01 geometry  |  Tool-relative inspection camera  |  No arm model"
+                            if tool
+                            else "Mill-v2 shell and reconstructed Panda IK   |   Prescribed press profile   |   No per-finger forces"
+                        )
                     )
                 )
             ),
