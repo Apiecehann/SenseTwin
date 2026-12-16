@@ -281,6 +281,8 @@ flowchart LR
 
 The transition changes audible texture weighting only. It does not rewrite producer rows, pair identity, contact lifecycle, event classification or the emitted event/friction records. After projection, actual PCM energy replaces the provisional raw-texture debit in each pair ledger; the mixed output remains within the pair allowances and may not add energy or peak over the independent raw source sum. The [rendering formulas](physics.md#statistical-friction-ledger-and-activity) own the accounting identities, while this boundary owns deterministic mixing and bounded state.
 
+This contract establishes a controlled, energy-closed membership change; it does not guarantee a salient perceptual transition. Current listening feedback still finds some transitions weak, so transition strength remains an open quality limitation rather than a completed acceptance claim.
+
 ### Real-scene modal/statistical composition
 
 One fixed real-scene observation can contain measured impacts and statistical friction. They remain separate physical and accounting paths until their pressure is summed in ordered PCM; neither path borrows the other's budget.

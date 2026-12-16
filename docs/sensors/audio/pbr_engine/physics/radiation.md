@@ -123,7 +123,7 @@ A family whose surface is not a panel still names its face: a block's bending mo
 
 An opt-in vector-traction block carries six rigid coordinates. The existing heave and two tilts keep their piston and tilt apertures; the two added in-plane translations use opposed piston-pair faces, and rigid yaw uses the torsion face. Each aperture is scaled by that coordinate's generalized inertia and contributes to the same complex gain, radiation resistance and modal damping as any other resolved solid coordinate. The [assembly graph](assembly_graph.md#rigid-solids-can-carry-vector-traction) owns when these coordinates exist.
 
-This mapping makes side-impact rigid motion audible through the ordinary radiation operator. It replaces a silent-aperture/zero-resistance placeholder, not a pressure gain or an efficiency target: if the coordinate is driven, its physical surface determines both listener pressure and radiated power. The default three-coordinate rigid solid and the reduced bulk-solid basis are unchanged.
+This mapping gives side-impact rigid motion a nonzero physical radiation path through the ordinary radiation operator. It replaces a silent-aperture/zero-resistance placeholder, not a pressure gain or an efficiency target: if the coordinate is driven, its physical surface determines both listener pressure and radiated power. The default three-coordinate rigid solid and the reduced bulk-solid basis are unchanged.
 
 ## One free-field scale for volume and contact sources
 
