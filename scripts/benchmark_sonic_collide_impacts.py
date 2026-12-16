@@ -9,6 +9,17 @@ SUMMARY_FIELDS = ("modal_radiated_j", "modal_reserved_j",
                   "direct_radiated_j", "event_energy_j", "impact_cap_j")
 
 
+def _causal_ok(events, causal):
+    start = causal.get("event_start_s")
+    latency = causal.get("response_latency_s")
+    if start is None:
+        return events.get("impact", 0) == 0
+    return (_valid_energy(causal.get("pre_event_peak"))
+            and causal["pre_event_peak"] <= 1.0e-12
+            and _valid_energy(start) and _valid_energy(latency)
+            and 0.0 <= latency <= 0.25)
+
+
 def _number(value):
     return (isinstance(value, (int, float))
             and not isinstance(value, bool) and math.isfinite(value))

@@ -79,12 +79,15 @@ def _event_errors(event, duration, ports, previous, counts):
     errors, time_s = _event_time_errors(event, duration, previous)
     if kind not in ("impact", "push_onset"):
         errors.append("event kind")
+        return errors, time_s
     errors.extend(_event_port_errors(event, ports))
     if kind == "push_onset":
         counts["push_onset"] += 1
         return errors, time_s
     errors.extend(_impact_errors(event))
     counts["impact"] += 1
+    if counts["impact"] == 1 and _finite(time_s):
+        counts["first_radiating_event_s"] = time_s
     return errors, time_s
 
 
@@ -104,15 +107,16 @@ def _event_payload(record):
             "motion_first": payload.get("kind") == "impact" and bool(motion)}
 
 
-def audit_events(records, duration_s, ports):
+def audit_events(records, duration_s, ports, policy=None):
     """Consume ordered event telemetry, retaining only scalar counters."""
     counts = {"impact": 0, "push_onset": 0, "motion_unknown": 0,
-              "source_energy_j": 0.0, "errors": [], "error_count": 0}
+              "source_energy_j": 0.0, "errors": [], "error_count": 0,
+              "first_radiating_event_s": None}
     previous = -math.inf
     for record in records:
         if _is_event(record):
             previous = _audit_event(
-                record, duration_s, ports, previous, counts)
+                record, duration_s, ports, previous, counts, policy)
         else:
             _audit_other(record, counts)
     return counts
@@ -124,9 +128,10 @@ def _is_event(record):
         and record.get("name") != "automatic_contact.friction_chunk")
 
 
-def _audit_event(record, duration, ports, previous, counts):
+def _audit_event(record, duration, ports, previous, counts, policy=None):
     errors, time_s = _event_errors(record, duration, ports, previous, counts)
     _add_errors(counts, errors)
+    _audit_policy(record, counts, policy)
     return max(previous, time_s if _finite(time_s) else previous)
 
 
@@ -140,11 +145,46 @@ def _audit_other(record, counts):
 
 
 def _audit_friction(record, counts):
+    payload = record.get("payload")
+    rows = payload.get("rows", ()) if isinstance(payload, dict) else ()
+    _record_friction_origin(rows, counts)
     energy = _friction_energy(record)
     if not _finite(energy) or energy < 0.0:
         _add_errors(counts, ["friction source energy"])
     else:
         counts["source_energy_j"] += energy
+
+
+def _audit_policy(record, counts, policy):
+    event = _event_payload(record)
+    kind = event.get("event_type", event.get("kind"))
+    if kind != "impact" or not policy:
+        return
+    contact = event.get("contact") or {}
+    values = (event.get("closing_speed_m_s"), contact.get("impulse_ns"),
+              contact.get("peak_force_n"))
+    limits = (policy.get("impact_closing_speed_m_s"),
+              policy.get("impact_normal_impulse_ns"),
+              policy.get("impact_peak_force_n"))
+    errors = ["impact policy threshold" for value, limit in zip(values, limits)
+              if limit is not None and (not _finite(value) or value < limit)]
+    _add_errors(counts, errors)
+
+
+def _record_friction_origin(rows, counts):
+    if counts["impact"] != 0:
+        return
+    radiating = _first_positive_start(rows)
+    current = counts["first_radiating_event_s"]
+    if radiating is not None and (current is None or radiating < current):
+        counts["first_radiating_event_s"] = radiating
+
+
+def _first_positive_start(rows):
+    starts = [row.get("start_s") for row in rows
+              if _positive(row.get("power_w"))
+              and _finite(row.get("start_s"))]
+    return min(starts) if starts else None
 
 
 def _add_errors(counts, errors):
