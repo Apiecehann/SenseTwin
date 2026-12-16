@@ -198,7 +198,9 @@ def native(task, case, root, output, workspace, *, collect=False):
     return score["accepted"]
 
 
-def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None):
+def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None, pad_pilot=None):
+    if pad_pilot is not None and (not collect or task.code != "T05" or case != 0 or pad_pilot != "g1-face"):
+        raise ValueError("G1 pad pilot requires collect T05 case 0")
     if arm_pilot is not None and (not collect or PILOTS.get(task.code) != arm_pilot):
         raise ValueError("Only matching FR3 pilots may be collected")
     if task != resolve_task(task.task_id):
@@ -218,7 +220,18 @@ def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None):
                   case=case, scope=task.scope, lock_sha256=digest(LOCK))
     if collect and task.code == "D04" and os.getenv("SENSETWIN_D04_GRIP_PILOT") in GRIP_VARIANTS:
         record["controller_pilot"] = os.environ["SENSETWIN_D04_GRIP_PILOT"]
-    if arm_pilot:
+    if pad_pilot:
+        script = WORKER.parent / "multimodal/swipe_g1.py"
+        home = root / "team/tasks" / task.code / task.version
+        env = environment(root, [root / "libs", home])
+        env["PYTHONSAFEPATH"] = "1"
+        invoke(script, ["simulate", case, output], home, env, output)
+        run = output / "r000-touch"
+        record.update(pad_pilot=pad_pilot, pad_asset_sha256=digest(output / "pad_asset.json"),
+                      metrics_sha256=digest(output / "metrics.json"), scoring_sha256=digest(run / "metrics.json"),
+                      trajectory_sha256=digest(run / "trace.npz"))
+        passed = read(output / "metrics.json")["passed"]
+    elif arm_pilot:
         script = WORKER.parent / "multimodal" / (TOOLS[task.code] + "_arm.py")
         home = root / "team/tasks" / task.code / task.version
         paths = [root / "libs", home]

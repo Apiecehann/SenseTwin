@@ -68,7 +68,11 @@ The [runners](../../sensetwin/envs/sim2real_bench/current.py) preserve each expe
 
 Review `index.html` in the exported folder for all 26 task slots, including absent records. Synchronized previews and interactive clouds at peak load or combined flow come from the same shard. D04 diagnostics use the recorded camera and contact files. Use `--cabinet-dir` with a separate directory to export D04 RGB-D, fused points, contact sound, jaw and pad loads, and controls after an optical failure. `CabinetDataset` reads those two diagnostic files. Their distinct schema is rejected by the pilot loader. Add `--cabinet-indexed` with another directory to recover per-pad images and differences at the original indices wherever the optical solver converges. `CabinetOpticalDataset(path, parent_sha)` only returns available pads under `tactile_by_pad`. Rejected optical steps have no image rows. The auditor checks the same G1 solver and loads before export. Run D04 controller experiments in their own directory with `SENSETWIN_D04_GRIP_PILOT=glide96` and add `--attempt /path/to/glide96` to the inspector. Both the original and alternate paired results are preserved separately. For A01–A05 and O01 the inspector writes isolated `native_partial` HDF5 files and verifies every array and audio sample. Their waveforms use independent origins.
 
-Run `scripts/verify_twin26_tactile.py` on the same directories as the audio audit. Use its output as `--tactile-audit` in the review. The current T05 record loses 99.902% of the sampled normal load at the edges of the simulated G1 surface. Its optical and force-driven audio signals are diagnostic only.
+Run `scripts/verify_twin26_tactile.py` on the same directories as the audio audit. Use its output as `--tactile-audit` in the review. The original T05 record loses 99.902% of the sampled normal load at the edges of the simulated G1 surface. Its optical and force-driven audio signals are diagnostic only.
+
+### T05 G1 contact geometry trial
+
+Use `collect T05 --pad-pilot g1-face --case 0` in a separate output directory. Supply that directory to `--swipe-pad` in the review and include it in all three sensor checks. This trial uses the G1 top-node dimensions for four contact boxes before simulation, preserving the original pad centre, inertia and material. The original layout-v3 teacher closes its feedback loop on the new forces. Audio uses the controller's 120 Hz pad measurements after each interval. The original asset trial stays visible with its own sensor limitations.
 
 ### T02 closed-loop insertion pilot
 

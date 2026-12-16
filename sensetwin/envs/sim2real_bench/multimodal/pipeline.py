@@ -269,6 +269,9 @@ def replay(root, raw, task, case, source):
         script = HERE / (KINEMATIC[code] + ".py")
         out = raw / (KINEMATIC[code] + ".npz")
         marker = out.with_suffix(".source.json")
+    pad_trial = code == "T05" and (raw / "pad_asset.json").is_file()
+    if pad_trial:
+        script = HERE / "swipe_g1.py"
     arm_trial = code in PILOTS and source.name == "arm.npz"
     if arm_trial:
         script = HERE / (TOOLS[code] + "_arm.py")
@@ -304,6 +307,8 @@ def replay(root, raw, task, case, source):
         deps.append(source.with_name("metrics.json"))
     elif code == "T05":
         deps.append(source.with_name("pad.npz"))
+        if pad_trial:
+            deps.extend([HERE / "swipe.py", raw / "pad_asset.json", raw / "metrics.json"])
     elif arm_trial:
         deps.extend([HERE / "aligned.py", root / "team/tasks/arm-t01-t05/fr3.xml", raw / "metrics.json"])
     elif code in FIXTURE_SCRIPTS:
@@ -424,6 +429,18 @@ def pack(task, record, root, base, raw, key, folder, source):
                 inputs.append(runtime)
         if code == "T05":
             inputs.append(source.with_name("pad.npz"))
+            if record.get("pad_pilot"):
+                from .swipe_data import evidence as check_pad_asset
+
+                check_pad_asset(raw, record)
+                inputs.extend(
+                    [
+                        raw / "pad_asset.json",
+                        raw / "metrics.json",
+                        extra.with_suffix(".source.json"),
+                        source.with_name("result.json"),
+                    ]
+                )
         if code == "T08":
             inputs.extend(bottle_aux(source))
         if code == "O05":
@@ -469,6 +486,10 @@ def pack(task, record, root, base, raw, key, folder, source):
                 data = (
                     read_native(folder, code == "D06") if source is None else read_replay(source, extra, code)
                 )
+            if record.get("pad_pilot"):
+                from .swipe_data import attach
+
+                attach(data, raw, record, source, evidence)
             write_shard(path, task, record, data, episode=key, instruction=instructions(code, folder))
             del data
             status = readback(path, expected=expected)
@@ -479,8 +500,12 @@ def pack(task, record, root, base, raw, key, folder, source):
     return status
 
 
-def collect(task, base, *, case=0, root=None, resume=False, inspect_only=False, arm_pilot=None):
+def collect(
+    task, base, *, case=0, root=None, resume=False, inspect_only=False, arm_pilot=None, pad_pilot=None
+):
     """Inspect-only never runs experts. O04 can only be inventoried as approved playback."""
+    if pad_pilot is not None and (task.code != "T05" or case != 0 or pad_pilot != "g1-face"):
+        raise ValueError("G1 pad pilot requires T05 case 0")
     if arm_pilot is not None and PILOTS.get(task.code) != arm_pilot:
         raise ValueError("Unexpected arm pilot or task")
     if arm_pilot == "fr3-pdu" and case != 0:
@@ -503,10 +528,10 @@ def collect(task, base, *, case=0, root=None, resume=False, inspect_only=False, 
     lock.parent.mkdir(exist_ok=True, parents=True)
     with lock.open("a+b") as stream:
         fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot)
+        return _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot, pad_pilot)
 
 
-def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot):
+def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot, pad_pilot):
     code = task.code
     raw = base / "raw" / key
     progress = base / "progress" / (key + ".json")
@@ -518,6 +543,11 @@ def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot):
             raise ValueError("Preserve the other task version in a separate pilot directory")
         if previous.get("expert", {}).get("arm_pilot", previous.get("arm_pilot")) != arm_pilot:
             raise ValueError("Keep the fixture and arm pilot in separate directories")
+        if (
+            previous.get("pad_pilot") != pad_pilot
+            or previous.get("expert", {}).get("pad_pilot", pad_pilot) != pad_pilot
+        ):
+            raise ValueError("Keep T05 pad assets in separate directories")
         history = base / "history" / key
         publish(history / (uuid4().hex + ".json"), previous)
         # Reusing a result requires the exact raw evidence seen at its last completed inspection.
@@ -538,6 +568,8 @@ def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot):
         training_admitted=False,
     )
 
+    if pad_pilot:
+        state["pad_pilot"] = pad_pilot
     if arm_pilot:
         state["arm_pilot"] = arm_pilot
 
@@ -563,6 +595,7 @@ def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot):
                 case=case,
                 collect=True,
                 **({"arm_pilot": arm_pilot} if arm_pilot else {}),
+                **({"pad_pilot": pad_pilot} if pad_pilot else {}),
             )
         if not (raw / "result.json").is_file():
             path = raw / "expert.log"
@@ -570,6 +603,8 @@ def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot):
             return save("expert_incomplete", error=excerpt or "No result.json", inventory=inventory(raw))
         record = read(raw / "result.json")
         validate_record(task, record, case)
+        if record.get("pad_pilot") != pad_pilot or bool(pad_pilot) != (raw / "pad_asset.json").exists():
+            raise ValueError("Unexpected T05 pad pilot identity")
         if record.get("arm_pilot") != arm_pilot:
             raise ValueError("Unexpected arm pilot identity")
         if record.get("controller_pilot") != os.environ.get("SENSETWIN_D04_GRIP_PILOT"):

@@ -184,10 +184,18 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
         else:
             mel = pre_action_mel(pcm)
         mic.attrs.update(source=data["audio_source"])
+        if "swipe_pads" in data:
+            mic.attrs.update(
+                driver_hz=120, material=MATERIALS["T05"], stiffness_N_m=25000.0, driver_delay_samples=400
+            )
+            mic["energy_J"] = data["energy"]
         if data["render"].get("arm_pilot"):
             rate = protocol(task.code, data["render"]["arm_pilot"]).RATE
             mic.attrs.update(
-                driver_hz=rate, material=MATERIALS[task.code], stiffness_N_m=25000.0, driver_delay_samples=48000 // rate
+                driver_hz=rate,
+                material=MATERIALS[task.code],
+                stiffness_N_m=25000.0,
+                driver_delay_samples=48000 // rate,
             )
             mic["energy_J"] = data["energy"]
     else:
@@ -214,9 +222,15 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
         raise ValueError("Expected successful current-version expert and matching lock")
     dual = task.embodiment == "piper_neote"
     n = len(data["state"])
+    if record.get("pad_pilot") != data["render"].get("pad_pilot") or bool(record.get("pad_pilot")) != (
+        "swipe_pads" in data
+    ):
+        raise ValueError("Unexpected T05 pad source")
     arm_pilot = record.get("arm_pilot")
     tools = set(TOOLS.values()).intersection(data)
-    if arm_pilot != data["render"].get("arm_pilot") or tools != ({TOOLS.get(task.code)} if arm_pilot else set()):
+    if arm_pilot != data["render"].get("arm_pilot") or tools != (
+        {TOOLS.get(task.code)} if arm_pilot else set()
+    ):
         raise ValueError("Mismatched arm-pilot capture")
     space, state_dim, action_dim, _ = pilot_layout(task, arm_pilot)
     if (
@@ -264,7 +278,9 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
         ),
     )
     if arm_pilot:
-        meta["robot"] = dict(name=protocol(task.code, arm_pilot).ASSEMBLY, registry_embodiment=task.embodiment)
+        meta["robot"] = dict(
+            name=protocol(task.code, arm_pilot).ASSEMBLY, registry_embodiment=task.embodiment
+        )
     if cabinet_failure is not None:
         if task.code != "D04" or "outside the finite-element model range" not in cabinet_failure:
             raise ValueError("Unexpected cabinet failure")
@@ -297,6 +313,11 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
             ep["native/mill/button"].attrs["columns"] = "fingertip_mm button_mm total_force_N powered"
         if task.code == "A05":
             ep["native/tuning/substeps"].attrs["columns"] = "zero_based_tick pad_id x_mm y_mm normal_N"
+        if "swipe_pads" in data:
+            ep["native/swipe_pads"] = data["swipe_pads"]
+            ep["native/swipe_pads"].attrs[
+                "columns"
+            ] = "normal_LR_N shear_LR_N z_LR_N goal_xyz_m correction_mm"
         if arm_pilot:
             tool = TOOLS[task.code]
             native = ep.create_group("native/" + tool)
@@ -342,6 +363,10 @@ def readback(path, *, expected=None, cabinet_failure=None):
         ts = ep["timestamp"][:]
         if n < 8 or ts.shape != (n,) or not np.isfinite(ts).all():
             raise ValueError("Invalid clock or truncated episode")
+        if meta.get("render", {}).get("pad_pilot") or "swipe_pads" in ep["native"]:
+            from .swipe_data import verify as verify_swipe
+
+            verify_swipe(ep, meta)
         arm_pilot = meta.get("render", {}).get("arm_pilot")
         space, state_dim, action_dim, pad_ids = pilot_layout(task, arm_pilot)
         if arm_pilot:

@@ -52,6 +52,7 @@ def build_parser():
     parser.add_argument("--case", type=int, default=0, help="Zero-based current design index")
     parser.add_argument("--out-dir", type=Path, help="New output directory for raw expert data")
     parser.add_argument("--resume", action="store_true", help="Reuse verified pilot evidence for this case")
+    parser.add_argument("--pad-pilot", choices=("g1-face",), help="T05 G1 contact geometry trial, regular case 0")
     parser.add_argument("--arm-pilot", choices=tuple(PILOTS.values()), help="O02 FR3 DIMM or T02 FR3 PDU pilot")
     parser.add_argument("--variants", help="Comma-separated SonicBench variants")
     return parser
@@ -124,6 +125,8 @@ def main(argv: list[str] | None = None) -> int:
         task = resolve_task(args.task_id)
     except KeyError as exc:
         ap.error(str(exc))
+    if args.pad_pilot and (args.mode != "collect" or task.code != "T05" or args.case != 0):
+        ap.error("--pad-pilot requires collect T05 case 0")
     if args.arm_pilot and (args.mode != "collect" or PILOTS.get(task.code) != args.arm_pilot):
         ap.error("--arm-pilot requires the matching collection task")
     if args.mode == "collect" and task.mode != "simulate":
@@ -134,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
         from sensetwin.envs.sim2real_bench.multimodal.pipeline import collect
 
         status = collect(task, args.out_dir, case=args.case, root=args.root, resume=args.resume,
-                         arm_pilot=args.arm_pilot)
+                         arm_pilot=args.arm_pilot, pad_pilot=args.pad_pilot)
         print(json.dumps(status, ensure_ascii=False))
         return 0 if status["stage"] == "pilot_readback" else 2
     if args.resume:

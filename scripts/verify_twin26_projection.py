@@ -110,10 +110,15 @@ def main():
                 if Path(name).name != name or Path(code).name != code:
                     raise ValueError("Invalid episode")
                 h = folder / "shards" / f"{code}-{name}.h5"
-                if h.name in result or report != read(h.with_suffix(".json")):
+                name_in_report = (folder.name + "/" + h.name) if record.get("pad_pilot") else h.name
+                if (
+                    name_in_report in result
+                    or report != read(h.with_suffix(".json"))
+                    or any(q["sha256"] == report["sha256"] for q in result.values())
+                ):
                     raise ValueError("Duplicate or mismatched episode")
-                result[h.name] = check(h, report)
-                print(h.name, result[h.name]["max_axis_error_m"], flush=True)
+                result[name_in_report] = check(h, report)
+                print(h.name, result[name_in_report]["max_axis_error_m"], flush=True)
     if not result:
         raise ValueError("No completed whole-arm pilot shards")
     publish(

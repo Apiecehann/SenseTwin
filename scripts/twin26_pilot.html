@@ -36,7 +36,7 @@ const $=q=>document.querySelector(q), esc=x=>String(x??'').replace(/[&<>"']/g,c=
 const codes=Object.keys(names).sort((a,b)=>'DTAO'.indexOf(a[0])-'DTAO'.indexOf(b[0])||a.localeCompare(b));
 const group=k=>Object.values(r).filter(a=>a.code===k);
 const lostPad=e=>Object.values(optical?.records[e.sha256]?.pads||{}).some(p=>p.contact_frames>0&&!p.response_frames);
-const groupLabel=k=>r[k+'-arm']?'FR3 整臂 / 原夹具':hasPair(k)?'控制试验通过 / 原版缺帧':[...new Set(group(k).map(label))].join(' / ');
+const groupLabel=k=>k==='T05'&&s.swipe_pad?'G1 对照 / 原版触觉缺口':r[k+'-arm']?'FR3 整臂 / 原夹具':hasPair(k)?'控制试验通过 / 原版缺帧':[...new Set(group(k).map(label))].join(' / ');
 const label=a=>Object.values(a.episodes||{}).some(lostPad)?'整臂可读 · 触觉缺口':a.stage==='kinematic_readback'?(a.code==='A02'?'运动学 · 刚性夹持':a.code==='A04'?'运动学 · 无垫面接触':'运动学 · 仅右手触觉'):states[a.stage]||a.stage, ok=a=>a.stage==='pilot_readback',local=a=>a.stage==='fixture_readback';
 const hasPair=k=>k==='D04'&&s.d04_control_pairs?.length>0;
 $('#stats').textContent=(s.whole_arm_codes?.length>s.tasks_with_pilot?'整臂可回读 '+s.whole_arm_codes.length+' 项（含 '+[hasPair('D04')?'D04 控制试验':'',s.dimm_arm?'O02 FR3 试验':'',s.pdu_arm?'T02 FR3 试验':''].filter(Boolean).join('、')+'）　·　主目录整臂 ':'整臂 ')+s.tasks_with_pilot+' 项 / '+s.frames.toLocaleString()+' 帧　·　局部夹具 '+s.fixture_tasks+' 项 / '+s.fixture_frames.toLocaleString()+' 帧　·　运动学 '+s.kinematic_tasks+' 项 / '+s.kinematic_frames+' 帧　·　局部工具 '+s.tool_tasks+' 项 / '+s.tool_frames+' 帧　·　流量过程 '+s.process_tasks+' 项 / '+s.process_frames+' 帧　·　另存原声 '+s.native_tasks+' 项（可重叠）'+(s.windows_capture?'　·　Windows 本机 T01 对照 '+s.windows_capture.frames+' 帧（另列）':'')+(s.cabinet_diagnostic_frames?'　·　D04 原版仅诊断 '+s.cabinet_diagnostic_frames.toLocaleString()+' 帧':'')+'　·　'+(s.torch_readback?'已复核加载器':'已复核文件指纹');
@@ -54,7 +54,7 @@ function coverageTable(){
  }
  for(const k of codes){
   for(const [id,a] of Object.entries(r).filter(([_,v])=>v.code===k).sort((a,b)=>a[1].case-b[1].case)){
-   const key=r[k+'-arm']?k+(a.arm_pilot?' · FR3':' · 原夹具'):k==='T01'?(id==='T01-Windows'?'T01 · Windows':id==='T01-Linux'?'T01 · 原生 Linux':s.emulated_pickup?'T01 · tx8 兼容环境':'T01 · tx8'):k==='A03'?k+' · 样例 '+a.case:k;
+   const key=k==='T05'&&s.swipe_pad?(a.pad_pilot?'T05 · G1':'T05 · 原版'):r[k+'-arm']?k+(a.arm_pilot?' · FR3':' · 原夹具'):k==='T01'?(id==='T01-Windows'?'T01 · Windows':id==='T01-Linux'?'T01 · 原生 Linux':s.emulated_pickup?'T01 · tx8 兼容环境':'T01 · tx8'):k==='A03'?k+' · 样例 '+a.case:k;
    add(key,label(a),Object.values(a.episodes).filter(e=>e.loadable))
   }
   if(k==='D04'){
@@ -103,6 +103,29 @@ $('#content').addEventListener('click',ev=>{
  video.currentTime=(step+0.25)/30;
  if(video.readyState===0)video.preload='auto';
 });
+function swipeReview(){
+ const a=s.swipe_pad;
+ if(!a)return '';
+ const labels={grip:'双指夹持',enter:'读头压入',peak:'最大压入',exit:'读头回弹'};
+ const buttons=a.events?Object.keys(labels).map(k=>'<button data-pair="'+k+'">'+labels[k]+' · '+a.events.original[k].step+' / '+a.events.g1[k].step+'</button>').join(' '):'';
+ const values=id=>{
+  const e=Object.values(r[id].episodes)[0];
+  const n=id==='T05'?a.original_score:a.native_score;
+  return '<tr><td>'+(id==='T05'?'原版':'G1 试验')+'</td><td>'+n.contact_frames+'</td><td>'+n.max_slip_mm.toFixed(3)+' mm</td><td>'+e.contacts.pad_left+' / '+e.contacts.pad_right+'</td><td>'+e.excluded+'</td><td>'+(id==='T05'?'垫面内 30 Hz':'双指测力 120 Hz')+'</td></tr>'
+ };
+ return '<section><h3>T05 原版与 G1 接触面对照</h3><p>原版夹持发生在指尖边缘，触觉和声音缺失严重。独立试验按锁定网格的顶面尺寸 '+a.asset.width_length_mm.map(v=>v.toFixed(2)).join(' × ')+' mm 重建碰撞面。两次仿真使用相同的初始关节、卡片、读卡器、控制器和原评分，均通过 '+Object.keys(a.native_score.checks).length+' 项检查。几何调整只用于本次仿真。</p><table><thead><tr><th>版本</th><th>连续读头接触帧</th><th>最大滑移</th><th>左右光学响应帧</th><th>垫面外点数</th><th>声音输入</th></tr></thead><tbody>'+values('T05')+values('T05-pad')+'</tbody></table><p>按实测事件同时定位两段视频。按钮显示原版 / G1 的帧号，从 0 开始。</p><p>'+buttons+'</p></section>'
+}
+$('#content').addEventListener('click',ev=>{
+ const button=ev.target.closest('button[data-pair]');
+ if(!button)return;
+ const events=s.swipe_pad.events, key=button.dataset.pair;
+ for(const [i,video] of Array.from($('#content').querySelectorAll('video')).entries()){
+  const group=i===0?'original':'g1';
+  video.pause();
+  video.currentTime=(events[group][key].step+0.25)/30;
+  if(video.readyState===0)video.preload='auto'
+ }
+});
 function pduReview(){
  const a=s.pdu_arm;
  if(!a)return '';
@@ -141,7 +164,7 @@ function episode(name,e,sample,comparison,events,media='previews/'){
  const press=e.code==='A04', optics=e.indexed_optics;
  const signals=e.code==='A01'?'出水、落水流量与点云':e.code==='A02'?'钢珠与杯、瓶的法向接触力和点云':e.code==='O01'?'工具轴向力、进给位移与点云':optics?'可用的光学触觉、差分和点云，缺失步显示原因':e.diagnostic_readback?'左右垫面载荷和点云，光学触觉求解失败':press?'按键总力、行程与点云':'模拟光学触觉与点云';
  const contact=e.code==='A01'?'两条曲线使用同一流量刻度。每次决策只使用已收到的声音，水量和水位仅用于诊断。':e.code==='A02'?'两条曲线分别按各自峰值缩放，夹爪没有光学触觉记录。':e.code==='O01'?'近景为虚拟工具相机　·　最大曝光偏差 '+(1000*e.render.max_exposure_age_s).toFixed(3)+' ms　·　原控制 100 Hz':optics?'仅诊断 · 双垫都有图像 '+optics.paired_steps+' / '+e.frames+' 步，左垫 '+optics.available.pad_left+' 步，右垫 '+optics.available.pad_right+' 步。缺失位置为 '+optics.failures.map(f=>(f.pad?'右垫':'左垫')+'第 '+f.step+' 步').join('、')+'。保留载荷，缺失图像未插值。':e.diagnostic_readback?'仅诊断 · 未写入光学图像 · 垫面外接触点 '+e.excluded+'　'+esc(e.optical_failure):press?'光学垫面与按键的最小垂直间距 '+e.render.min_pad_clearance_mm.toFixed(3)+' mm　·　松手指令帧 '+e.render.release_frame+'（从 0 开始）':'光学响应帧数　'+Object.entries(e.contacts).map(([n,v])=>esc(n)+' '+v).join('　')+'　垫面外接触点 '+e.excluded;
- let p=e.preview, source=e.render.arm_pilot==='fr3-pdu'?'FR3 动力学 · 弹性垫面':e.render.arm_pilot==='fr3-dimm'?'FR3 动力学 · 平行夹具':e.render.backend==='mujoco_egl'?'MuJoCo 复算 · 近似外观':'Newton 原生相机';
+ let p=e.preview, source=e.render.pad_pilot==='g1-face'?'G1 接触面 · 独立仿真':e.render.arm_pilot==='fr3-pdu'?'FR3 动力学 · 弹性垫面':e.render.arm_pilot==='fr3-dimm'?'FR3 动力学 · 平行夹具':e.render.backend==='mujoco_egl'?'MuJoCo 复算 · 近似外观':'Newton 原生相机';
  return '<section><h3>'+esc(name)+'　<small>'+e.frames+' 帧　'+(e.frames/30).toFixed(1)+' 秒　'+source+'</small></h3><div class="grid"><div><video controls playsinline preload="none" poster="'+esc(media+p.png)+'" src="'+esc(media+p.mp4)+'"></video><p class="sub">上排为 RGB 和轴向深度，下排为'+signals+'。声音取自同一 HDF5 的 PCM，预览统一了播放音量。</p></div><div><canvas data-sha="'+e.sha256+'"></canvas><small>第 '+(e.peak_frame+1)+' 帧 · '+(e.code==='A01'?'出水与落水流量之和最大':'受力峰值')+'<br>拖动旋转点云，滚轮缩放</small></div></div>'+jumpLinks(events)+armEvents(e)+'<p>'+contact+'</p>'+quality+padReport(e)+'<details><summary>相机、张量形状与来源</summary><pre>'+esc(JSON.stringify(e,null,2))+'</pre></details></section>'
 }
 function cabinetReview(){
@@ -195,13 +218,14 @@ function show(){
  if(k==='T01')html+=chipReview();
  if(k==='O02')html+=dimmReview();
  if(k==='T02')html+=pduReview();
+ if(k==='T05')html+=swipeReview();
  for(const [key,v] of Object.entries(r).filter(([_,x])=>x.code===k).sort((a,b)=>a[1].case-b[1].case)){
  let score=v.expert?.passed, verdict=score===true?'通过':score===false?'未通过':'无通过结论';
- html+='<section><span class="tag">'+(r[k+'-arm']?(v.arm_pilot?'FR3 整臂试验　':'原版局部夹具　'):key==='T01-Windows'?'Windows 本机复现对照　':key==='T01-Linux'?'tx8 原生 Linux　':k==='T01'?(s.emulated_pickup?'tx8 · Windows 求解器　':'tx8 原生 Linux　'):'')+'样例 '+v.case+'</span>　原判据 '+verdict+'　<span class="tag '+(ok(v)?'good':score===false||v.error||v.stage==='incomplete'?'bad':'')+'">'+esc(label(v))+'</span>　<a href="progress/'+esc(key)+'.json">逐项记录</a>';
+ html+='<section><span class="tag">'+(k==='T05'&&s.swipe_pad?(v.pad_pilot?'G1 接触面试验　':'原版 · 仅诊断　'):r[k+'-arm']?(v.arm_pilot?'FR3 整臂试验　':'原版局部夹具　'):key==='T01-Windows'?'Windows 本机复现对照　':key==='T01-Linux'?'tx8 原生 Linux　':k==='T01'?(s.emulated_pickup?'tx8 · Windows 求解器　':'tx8 原生 Linux　'):'')+'样例 '+v.case+'</span>　原判据 '+verdict+'　<span class="tag '+(ok(v)?'good':score===false||v.error||v.stage==='incomplete'?'bad':'')+'">'+esc(label(v))+'</span>　<a href="progress/'+esc(key)+'.json">逐项记录</a>';
  if(v.error)html+='<details><summary>查看错误日志</summary><pre>'+esc(v.error)+'</pre></details>';
  html+='<details><summary>原始文件与数组尺寸</summary><div class="scroll"><table>'+Object.entries(v.inventory||{}).map(([f,m])=>'<tr><td><code>'+esc(f)+'</code></td><td>'+Object.entries(m.arrays||{}).map(([key,row])=>esc(key)+' ['+esc(row.shape)+']').join('　')+' '+(m.bytes/1048576).toFixed(2)+' MB</td></tr>').join('')+'</table></div></details></section>';
  html+=audioReview(v);
- html+=Object.entries(v.episodes).map(([name,item])=>episode((r[k+'-arm']?(v.arm_pilot?'FR3 整臂 · ':'原版夹具 · '):'')+name,item,v.lab_audit?.[name],v.reprojection)).join('')
+ html+=Object.entries(v.episodes).map(([name,item])=>episode((k==='T05'&&s.swipe_pad?(v.pad_pilot?'G1 · ':'原版 · '):r[k+'-arm']?(v.arm_pilot?'FR3 整臂 · ':'原版夹具 · '):'')+name,item,v.lab_audit?.[name],v.reprojection)).join('')
  }
  if(k==='D04')html+=cabinetReview();
  html+='<section><h3>同步试采口径</h3>30 Hz 动作前观测，224 × 224，主相机水平视场角 55°，腕相机或近景约 78.44°。逐帧保留内外参，深度单位毫米。点云 2048 × 6。桌面高度只统计桌面范围内、距离零平面 2.5 毫米以内的点。不同渲染器的照明、阴影和物体外观仍有差异。<p>触觉由法向接触力驱动，未标定硬件。A01 至 A05 和 O01 使用各自原声，O05 用原生力信号驱动的模态声。其余同步归档使用 WorldSonus 对接触能量变化建模，不覆盖全部环境声。音频特征只使用决策前的采样。</p><a href="summary.json">汇总记录</a>　<code>'+esc(s.source)+'</code></section>';

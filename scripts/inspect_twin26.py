@@ -175,6 +175,8 @@ def verify_episode(base, record, name, report, output, deep):
         meta = json.loads(hf.attrs["manifest"])
         if meta["source"] != source or meta["sim2real_contract"].get("collection_split") != "pilot":
             raise ValueError("Invalid pilot manifest")
+        if meta["render"].get("pad_pilot") != record["expert"].get("pad_pilot"):
+            raise ValueError("Unmatched T05 pad pilot")
         if meta["render"].get("arm_pilot") != record["expert"].get("arm_pilot"):
             raise ValueError("Inconsistent arm pilot provenance")
         if meta.get("space") != pilot_layout(resolve_task(code), record["expert"].get("arm_pilot"))[0]:
@@ -244,6 +246,12 @@ def inspect_case(base, progress, output, deep, *, label=None):
     raw = base / record["raw"]
     if "expert" in record:
         validate_record(task, record["expert"], record["case"])
+        if record.get("pad_pilot") != record["expert"].get("pad_pilot"):
+            raise ValueError("Mislabeled T05 geometry")
+        if record.get("pad_pilot") and record["expert"].get("passed"):
+            from sensetwin.envs.sim2real_bench.multimodal.swipe_data import evidence
+
+            evidence(raw, record["expert"])
         if record.get("arm_pilot") != record["expert"].get("arm_pilot"):
             raise ValueError("Mislabeled arm pilot")
         if record.get("arm_pilot") and record["expert"].get("passed"):
@@ -396,6 +404,60 @@ def compare_dimm(base, arm, case):
     )
 
 
+def swipe_events(folder):
+    """120 Hz post-integration samples. Jump to the first 30 Hz exposure at or after each event."""
+    with (
+        np.load(folder / "trace.npz", allow_pickle=False) as a,
+        np.load(folder / "pad.npz", allow_pickle=False) as p,
+    ):
+        q = a["qpos"]
+        grip = p["data"][:, :2]
+    if len(q) != len(grip) or not np.isfinite(q).all() or not np.isfinite(grip).all():
+        raise ValueError("Unmatched T05 controller samples")
+    load = np.flatnonzero((grip > 0.05).all(1))
+    head = np.flatnonzero(q[:, 15] > 1e-5)
+    peak = int(q[:, 15].argmax())
+    if not len(load) or not len(head) or not (load[0] < head[0] <= peak <= head[-1] < len(q) - 1):
+        raise ValueError("Missing T05 grip or reader event")
+    indices = dict(grip=load[0], enter=head[0], peak=peak, exit=head[-1] + 1)
+    events = {}
+    for key, index in indices.items():
+        tick = int(index) + 1
+        step = (tick + 3) // 4
+        if step >= len(q) // 4:
+            raise ValueError("T05 event falls outside complete windows")
+        events[key] = dict(tick=tick, step=step)
+    return events
+
+
+def compare_swipe(base, trial, case):
+    """Require the same reader, controller and scene, while keeping both independent scores."""
+    from sensetwin.envs.sim2real_bench.multimodal.swipe_data import evidence
+
+    original = base / "raw/T05/r000-touch"
+    raw = trial / "raw/T05"
+    variant = raw / "r000-touch"
+    asset, score = evidence(raw, read(raw / "result.json"))
+    if (
+        case != 0
+        or read(original / "world.json") != read(variant / "world.json")
+        or digest(original / "trace.npz") == digest(variant / "trace.npz")
+    ):
+        raise ValueError("Expected the same T05 case and independent trajectories")
+    with np.load(original / "pad.npz") as a, np.load(variant / "pad.npz") as b:
+        for key in ("q0", "u0"):
+            if not np.array_equal(a[key], b[key]):
+                raise ValueError("Changed T05 initial state")
+    return dict(
+        source=str(trial),
+        events=dict(original=swipe_events(original), g1=swipe_events(variant)),
+        asset=asset,
+        native_score=score,
+        original_score=read(original / "metrics.json"),
+        reference_sha256=digest(original / "trace.npz"),
+    )
+
+
 def compare_pdu(base, arm, case):
     """The v14 policy must independently close its feedback loop on both sets of forces."""
     from sensetwin.envs.sim2real_bench.multimodal.pdu_data import check_evidence
@@ -491,6 +553,7 @@ def export(
     dimm_arm=None,
     pdu_arm=None,
     tactile_audit=None,
+    swipe_pad=None,
 ):
     if output == base or output.is_relative_to(base / "raw"):
         raise ValueError("Choose a separate report directory")
@@ -570,6 +633,22 @@ def export(
             raise ValueError(f"Expected matching {code} fixture and whole-arm pilots")
         stats[tool + "_arm"] = compare(base, arm, extra["case"])
         records[code + "-arm"] = extra
+        clouds.update(views)
+        stats["verified_shards"] = len(clouds)
+    if swipe_pad is not None:
+        trial = swipe_pad.resolve(strict=True)
+        extra, views = inspect_case(trial, trial / "progress/T05.json", output, deep, label="T05-pad.json")
+        orig = records["T05"]
+        if (
+            orig.get("pad_pilot")
+            or extra.get("pad_pilot") != "g1-face"
+            or len(views) != 1
+            or any(v["stage"] != "pilot_readback" or v["case"] != 0 for v in (orig, extra))
+            or orig["version"] != extra["version"]
+        ):
+            raise ValueError("Expected the original T05 and separate G1 trial")
+        stats["swipe_pad"] = compare_swipe(base, trial, extra["case"])
+        records["T05-pad"] = extra
         clouds.update(views)
         stats["verified_shards"] = len(clouds)
     guest = records["T01"].get("expert", {}).get("physics_runtime_sha256")
@@ -677,6 +756,7 @@ if __name__ == "__main__":
     )
     parser.add_argument("--pdu-arm", type=Path, help="Separate T02 development case with closed-loop FR3")
     parser.add_argument("--tactile-audit", type=Path, help="Match per-pad optical coverage by HDF5 SHA256")
+    parser.add_argument("--swipe-pad", type=Path, help="Separate T05 G1 surface trial")
     args = parser.parse_args()
     export(
         args.base.resolve(strict=True),
@@ -690,4 +770,5 @@ if __name__ == "__main__":
         args.dimm_arm,
         args.pdu_arm,
         args.tactile_audit,
+        args.swipe_pad,
     )

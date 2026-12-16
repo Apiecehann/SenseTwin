@@ -45,6 +45,11 @@ def driver(ep, code, source, n):
     if source == "worldsonus_modal_force_input":
         forces = ep["native/normal_load_N"][:]
         return forces, 30, lambda x: contact_audio(x, MATERIALS[code])[0]
+    if code == "T05":
+        from sensetwin.envs.sim2real_bench.multimodal import swipe_data
+
+        if source == swipe_data.AUDIO:
+            return ep["native/swipe_pads"][:], 120, swipe_data.synthesize
     if code == "T02":
         from sensetwin.envs.sim2real_bench.multimodal import pdu_data
 
