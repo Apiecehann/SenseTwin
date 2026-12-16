@@ -64,6 +64,7 @@ def texture_window(seed, start, stop, cutoff_hz, sr=SR, pad=2048,
 def bounded_texture_window(seed, start, stop, cutoff_hz, sr, *, pad,
                            stations, grain_depth, available):
     """Peak-bound the local asperity field around each absolute sample."""
+    depth = float(np.clip(grain_depth, 0.0, np.nextafter(1.0, 0.0)))
     margin = (MAX_TAPS - 1) // 2
     first = start - margin
     count = stop - start + 2 * margin
@@ -74,7 +75,8 @@ def bounded_texture_window(seed, start, stop, cutoff_hz, sr, *, pad,
     texture = asperity_modulation(texture * grain)
     peak = maximum_filter1d(np.abs(texture), MAX_TAPS, mode="nearest")
     bounded = texture / np.maximum(peak, 1.e-12)
-    return bounded[margin:margin + stop - start]
+    normalized = bounded[margin:margin + stop - start]
+    return np.clip(1.0 + depth * normalized, 1.0 - depth, 1.0 + depth)
 
 
 def grain_modulation(seed, start, count, depth, available):
@@ -90,8 +92,8 @@ def grain_modulation(seed, start, count, depth, available):
 
 
 def asperity_modulation(texture):
-    """Shape deterministic surface energy into intermittent slip bursts."""
-    return np.sign(texture) * np.abs(texture) ** 2
+    """Preserve signed asperity detail without creating squared zero valleys."""
+    return texture
 
 
 def microphone_phase(texture, start, source, listener, sr=SR, origin_sample=0):

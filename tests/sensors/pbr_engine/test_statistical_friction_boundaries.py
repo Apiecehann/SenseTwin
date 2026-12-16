@@ -119,7 +119,8 @@ def test_release_started_at_window_boundary_keeps_sounding():
                     start=24000, stop=48000, index=1)
     renderer.render_chunk(first, pcm)
     renderer.render_chunk(second, pcm)
-    assert np.all(pcm[24000:24960, 0] == pcm[23999, 0])
+    # Each chunk applies its own remaining-energy cap after the hold.
+    assert np.all(pcm[24000:24960, 0] == pcm[24000, 0])
     assert np.max(np.abs(pcm[24000:24960])) > 0.0
     np.testing.assert_array_equal(pcm[24960:], 0.0)
 

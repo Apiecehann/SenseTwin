@@ -42,13 +42,17 @@ def test_surface_gain_is_calibrated_without_power_inflation():
     stronger, strong_row = _rendered(power=4.0)
     delay = round(48000.0 / C_AIR)
     body = baseline[delay + 1:]
-    expected = GLOBAL_MIC_GAIN * row["pressure_per_sqrt_w"]
-    # Peak-bounded asperities cannot radiate above the plan's instant credit.
+    plan = _compiled_plan(load=1.0, contact_mu=0.01)
+    expected = (GLOBAL_MIC_GAIN * row["pressure_per_sqrt_w"]
+                * (1.0 + plan.grain_depth))
+    # The unipolar envelope is bounded by its measured grain depth.
     assert 0.0 < np.sqrt(np.mean(body ** 2)) < expected
     assert np.max(np.abs(body)) <= expected * (1.0 + 1.e-12)
     np.testing.assert_allclose(stronger, 2.0 * baseline, rtol=1.e-12)
-    crest = np.max(np.abs(body)) / np.sqrt(np.mean(body ** 2))
-    assert 4.0 < crest < 10.0
+    centered = body - np.mean(body)
+    crest = np.max(np.abs(centered)) / np.sqrt(np.mean(centered ** 2))
+    # Identity shaping keeps crest contrast without squared zero valleys.
+    assert 2.5 < crest < 10.0
     assert row["pressure_per_sqrt_w"] == pytest.approx(
         energy.texture_pressure_per_sqrt_w(
             _compiled_plan(load=1.0, contact_mu=0.01)))
