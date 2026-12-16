@@ -55,7 +55,7 @@ def scene_sample(ep):
 
 def verify_episode(base, record, name, report, output, deep):
     from sensetwin.envs.sim2real_bench.multimodal.archive import readback, pilot_layout
-    from sensetwin.envs.sim2real_bench.multimodal.geometry import require_lab, CAMS
+    from sensetwin.envs.sim2real_bench.multimodal.geometry import require_lab, CAMS, FLOW_CAMS
     from sensetwin.learning.twin26.data_manifest import require_current_dataset, DatasetContractError
 
     code = record["code"]
@@ -116,7 +116,7 @@ def verify_episode(base, record, name, report, output, deep):
                 raise ValueError("Mismatched visual replay audit")
             record["reprojection"] = check
         sensors = ep["observation.sensors"]
-        names = CAMS[int(resolve_task(code).embodiment == "piper_neote")]
+        names = FLOW_CAMS if code == "A01" else CAMS[int(resolve_task(code).embodiment == "piper_neote")]
         require_lab(
             np.stack([sensors["depth:" + key + "/K"][:] for key in names]),
             sensors["depth:scene/camera_to_world_m"][:],
@@ -167,7 +167,13 @@ def inspect_case(base, progress, output, deep, *, label=None):
             if record["expert"]["passed"] is not True or code in ("O03", "O04"):
                 raise ValueError("Restricted episode")
             clouds[report["sha256"]] = verify_episode(base, record, name, report, output, deep)
-    if record["stage"] in ("pilot_readback", "fixture_readback", "kinematic_readback", "tool_readback"):
+    if record["stage"] in (
+        "pilot_readback",
+        "fixture_readback",
+        "kinematic_readback",
+        "tool_readback",
+        "process_readback",
+    ):
         expected_space = (
             "kinematic_readback"
             if code in ("A02", "A04", "A05")
@@ -175,6 +181,8 @@ def inspect_case(base, progress, output, deep, *, label=None):
         )
         if code == "O01":
             expected_space = "tool_readback"
+        elif code == "A01":
+            expected_space = "process_readback"
         names = {name for name, _, _ in episodes(raw, code, record["case"])}
         if (
             not clouds
@@ -189,6 +197,7 @@ def inspect_case(base, progress, output, deep, *, label=None):
         "kinematic_readback",
         "fixture_readback",
         "tool_readback",
+        "process_readback",
     ):
         record["native"] = export_native(raw, record, output)
     publish(output / "progress" / (label or progress.name), record)
@@ -255,6 +264,7 @@ def export(base, output, deep=False, attempts=(), chip_origin=None, cabinet_dir=
     fixture = [v for v in records.values() if v["stage"] == "fixture_readback"]
     kinematic = [v for v in records.values() if v["stage"] == "kinematic_readback"]
     tool = [v for v in records.values() if v["stage"] == "tool_readback"]
+    process = [v for v in records.values() if v["stage"] == "process_readback"]
     diagnostic = {}
     if records["D04"]["stage"] == "incomplete" and records["D04"].get("expert", {}).get("passed"):
         diagnostic["original"] = diagnose(base, records["D04"], output, video=True)
@@ -280,6 +290,8 @@ def export(base, output, deep=False, attempts=(), chip_origin=None, cabinet_dir=
         kinematic_frames=sum(e["frames"] for v in kinematic for e in v["episodes"].values()),
         tool_tasks=len(set(v["code"] for v in tool)),
         tool_frames=sum(e["frames"] for v in tool for e in v["episodes"].values()),
+        process_tasks=len(set(v["code"] for v in process)),
+        process_frames=sum(e["frames"] for v in process for e in v["episodes"].values()),
         native_records=sum("native" in v for v in records.values()),
         native_tasks=len(set(v["code"] for v in records.values() if "native" in v)),
         tasks=len(all_tasks()),

@@ -14,7 +14,7 @@ from sensetwin.envs.sim2real_bench.tactile_diff import compute_tactile_diff_u8
 from sensetwin.learning.twin26.contracts import codec_for_robot_mode
 from sensetwin.learning.twin26.data_manifest import _decode_policy_actions
 from sensetwin.learning.twin26.dataset_protocol import Twin26WindowDataset
-from .geometry import CAMS, fuse, validate_rig
+from .geometry import CAMS, FLOW_CAMS, fuse, validate_rig
 from .signals import (
     DUAL,
     SINGLE,
@@ -31,6 +31,7 @@ from .fixture_data import FIXTURES, FixtureDataset
 from .kinematic import KinematicDataset, PAD_IDS, tuning_mel
 from .mill_data import MillDataset
 from .tool_data import ToolDataset
+from .jet_data import FlowDataset
 from .bead_data import BeadDataset
 
 CABINET_SCHEMA = "twin26.multimodal.cabinet_diagnostic.v1"
@@ -39,11 +40,20 @@ AUX_FORCE = {
     "O01": ("tool", "tool_force", "O01_observed_axial_force"),
     "A04": ("button", "button_force", "mill_v2_total_button_force"),
 }
-RAW_AUDIO_GROUPS = {"A02": "beads", "O01": "tool", "A03": "tins", "A04": "mill", "A05": "tuning"}
+RAW_AUDIO_GROUPS = {
+    "A01": "jet",
+    "A02": "beads",
+    "O01": "tool",
+    "A03": "tins",
+    "A04": "mill",
+    "A05": "tuning",
+}
 
 
 def pilot_layout(task):
     dual = task.embodiment == "piper_neote"
+    if task.code == "A01":
+        return "flow_process", 4, 2, ()
     if task.code == "A02":
         return "bottle_velocity", 8, 3, ()
     if task.code == "O01":
@@ -108,7 +118,11 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
     for k in range(n):
         xyz[k], pix[k] = fuse(data["rgb"][k], data["depth_mm"][k], data["T"][k], directions, k)
     pad_ids = pilot_layout(task)[3]
-    if task.code in AUX_FORCE:
+    if task.code == "A01":
+        flow = sensors.create_group("flow:jet")
+        flow.attrs.update(units="mL/s", columns="outlet arrival")
+        flow["values"] = data["flow"]
+    elif task.code in AUX_FORCE:
         name, key, origin = AUX_FORCE[task.code]
         force = sensors.create_group("force:" + name)
         force.attrs.update(units="N", source=origin)
@@ -156,7 +170,7 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
     mic = sensors.create_group("audio:mic")
     if "pcm" in data:
         pcm = data["pcm"]
-        if task.code == "O01":
+        if task.code in ("A01", "O01"):
             mel = data["mel"]
         elif task.code in ("A02", "A03"):
             mel = pre_action_mel(data[RAW_AUDIO_GROUPS[task.code]]["pcm"].astype("f") / 32768.0)[1:]
@@ -218,13 +232,14 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
             evidence=data["hashes"],
             capture=data["source"],
         ),
-        robot=dict(name=task.embodiment),
+        robot=None if task.code == "A01" else dict(name=task.embodiment),
         render=data["render"],
         plane_checks=checks,
         sim2real_contract=dict(
             collection_split="pilot",
             observation_phase="pre_action",
             modality_requirement={
+                "A01": "audio_process",
                 "A02": "rigid_grasp_without_pad_forces",
                 "O01": "no_optical_pads",
                 "A04": "no_optical_contact",
@@ -317,7 +332,8 @@ def readback(path, *, expected=None, cabinet_failure=None):
             raise ValueError("Uneven clock")
         clock = None
         camstats = {}
-        for name in CAMS[int(dual)]:
+        names = FLOW_CAMS if task.code == "A01" else CAMS[int(dual)]
+        for name in names:
             d = s["depth:" + name]
             image = ep["observation.images." + name]
             if (
@@ -347,7 +363,6 @@ def readback(path, *, expected=None, cabinet_failure=None):
         # Reconstruct independent frames from on-disk source pixels and calibration.
         from .geometry import rays, plane_check, require_lab
 
-        names = CAMS[int(dual)]
         dep = [s["depth:" + name] for name in names]
         K = np.stack([d["K"][:] for d in dep])
         require_lab(K, dep[0]["camera_to_world_m"][:])
@@ -375,7 +390,9 @@ def readback(path, *, expected=None, cabinet_failure=None):
         ):
             raise ValueError("Missing or misaligned audio")
         counts = {}
-        if task.code in AUX_FORCE:
+        if task.code == "A01":
+            loads = s["flow:jet/values"][:]
+        elif task.code in AUX_FORCE:
             loads = s["force:" + AUX_FORCE[task.code][0] + "/values"][:]
             if "contact_rows" in ep["native"] or "normal_load_N" in ep["native"]:
                 raise ValueError("Expected force signal without pad loads")
@@ -414,9 +431,13 @@ def readback(path, *, expected=None, cabinet_failure=None):
         ds = (
             CabinetDataset(path)
             if diagnostic
-            else {"A02": BeadDataset, "O01": ToolDataset, "A04": MillDataset, "A05": KinematicDataset}.get(
-                task.code, FixtureDataset
-            )(path)
+            else {
+                "A01": FlowDataset,
+                "A02": BeadDataset,
+                "O01": ToolDataset,
+                "A04": MillDataset,
+                "A05": KinematicDataset,
+            }.get(task.code, FixtureDataset)(path)
         )
         item = ds[active]
         if len(ds) != n or not np.array_equal(item["actions"][0], target):
@@ -445,7 +466,15 @@ def readback(path, *, expected=None, cabinet_failure=None):
                 "state",
                 "actions",
                 "pointcloud",
-                ("normal_load_N" if diagnostic else "tactile" if pad_ids else AUX_FORCE[task.code][1] + "_N"),
+                (
+                    "normal_load_N"
+                    if diagnostic
+                    else (
+                        "tactile"
+                        if pad_ids
+                        else "flow_ml_s" if task.code == "A01" else AUX_FORCE[task.code][1] + "_N"
+                    )
+                ),
                 "audio_mel",
             ]
         },

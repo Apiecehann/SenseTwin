@@ -13,7 +13,7 @@ import imageio_ffmpeg
 import numpy as np
 from PIL import Image, ImageDraw
 
-from .geometry import CAMS
+from .geometry import CAMS, FLOW_CAMS
 from ..current import digest
 
 
@@ -43,12 +43,16 @@ def cloud(points):
 
 def frames(ep, code, names, pads):
     s = ep["observation.sensors"]
+    flow = "flow:jet" in s
     tool = "force:tool" in s
     beads = "force:beads" in s
     cabinet = "normal_load_N" in ep["native"] and not pads
     if pads or cabinet:
         load = ep["native/normal_load_N"][:]
         maximum = max(1.0, load.max())
+    elif flow:
+        series = s["flow:jet/values"][:]
+        limits = np.full(2, max(0.001, series.max()))
     elif beads:
         series = s["force:beads/values"][:]
         limits = np.maximum(0.001, series.max(axis=0))
@@ -78,19 +82,24 @@ def frames(ep, code, names, pads):
             img.paste(
                 panel(np.repeat(gray[:, :, None], 3, axis=2), name + "  Z (lighter = nearer)"), (224 * j, 24)
             )
-        if tool or beads:
-            draw.text(
-                (12, 261),
-                (
-                    "A02  /  MEAN BEAD CONTACT BY CONTAINER   |   RIGID GRASP    /    NO OPTICAL PADS"
-                    if beads
-                    else "O01  /  LOCAL TOOL   |   AXIAL FORCE AND FEED   /   NO OPTICAL PADS"
-                ),
-                fill="#ffce93",
-            )
+        if flow or tool or beads:
+            if flow:
+                title = "A01  /  WATER FLOW   |   OUTLET AND ARRIVAL   /   SAME SCALE"
+                labels = ("Outlet (mL/s)", "Arrival (mL/s)")
+                slow, cut = ep["action"][i]
+                info = f"Received {ep['observation.state'][i,1]:.1f} mL    |    Slow {int(slow)}    |    Cut {int(cut)}    |    Native microphone"
+            elif beads:
+                title = "A02  /  MEAN BEAD CONTACT BY CONTAINER   |   RIGID GRASP    /    NO OPTICAL PADS"
+                labels = ("Cup (N)", "Bottle (N)")
+                info = "2 kHz bead dynamics   /   48 kHz native microphone   /   Independent vertical scales"
+            else:
+                title = "O01  /  LOCAL TOOL   |   AXIAL FORCE AND FEED   /   NO OPTICAL PADS"
+                labels = ("Force (N)", "Feed (mm)")
+                info = "100 Hz observed force   /   2 kHz solver   /   48 kHz native microphone"
+            draw.text((12, 261), title, fill="#ffce93")
             for channel, label, color, y in [
-                (0, "Cup (N)" if beads else "Force (N)", "#f6c374", 296),
-                (1, "Bottle (N)" if beads else "Feed (mm)", "#75e6ca", 375),
+                (0, labels[0], "#f6c374", 296),
+                (1, labels[1], "#75e6ca", 375),
             ]:
                 draw.text((12, y), label, fill=color)
                 draw.text((12, y + 18), f"{series[i,channel]:.3f}", fill="white")
@@ -103,15 +112,7 @@ def frames(ep, code, names, pads):
                 x, b = xy[-1]
                 draw.ellipse((x - 3, b - 3, x + 3, b + 3), fill=color)
                 draw.line((115, y + 51, 646, y + 51), fill="#607185")
-            draw.text(
-                (12, 448),
-                (
-                    "2 kHz bead dynamics   /   48 kHz native microphone   /   Independent vertical scales"
-                    if beads
-                    else "100 Hz observed force   /   2 kHz solver   /   48 kHz native microphone"
-                ),
-                fill="#e2e8f0",
-            )
+            draw.text((12, 448), info, fill="#e2e8f0")
         elif cabinet:
             draw.text(
                 (12, 261),
@@ -176,27 +177,19 @@ def frames(ep, code, names, pads):
                 diff = s["tactile_diff:" + pad + "/values"][i]
                 img.paste(panel(diff, pad + "  diff", 112), (448 + 112 * j, 304))
         img.paste(panel(cloud(pc[i]), "Fused XYZ + RGB  /  2048"), (672, 248))
-        draw.text(
-            (10, 475),
-            (
-                "Optical response from simulated normal load    |    Audio from archived PCM    |    No hardware calibration"
-                if pads
-                else (
-                    "Newton  |  Same-source calibrated RGB-D and 2048 fused points  |  Original case and actuator history"
-                    if cabinet
-                    else (
-                        "Prescribed bottle velocity   |   Panda offline IK   |   No full-arm dynamics"
-                        if beads
-                        else (
-                            "O01 geometry  |  Tool-relative inspection camera  |  No arm model"
-                            if tool
-                            else "Mill-v2 shell and reconstructed Panda IK   |   Prescribed press profile   |   No per-finger forces"
-                        )
-                    )
-                )
-            ),
-            fill="#91aabe",
-        )
+        if pads:
+            footer = "Optical response from simulated normal load    |    Audio from archived PCM    |    No hardware calibration"
+        elif cabinet:
+            footer = "Newton  |  Same-source calibrated RGB-D and 2048 fused points  |  Original case and actuator history"
+        elif flow:
+            footer = "A01 fluid process only   |   Fixed close-up   |   No robot, wrist camera or pads"
+        elif beads:
+            footer = "Prescribed bottle velocity   |   Panda offline IK   |   No full-arm dynamics"
+        elif tool:
+            footer = "O01 geometry  |  Tool-relative inspection camera  |  No arm model"
+        else:
+            footer = "Mill-v2 shell and reconstructed Panda IK   |   Prescribed press profile   |   No per-finger forces"
+        draw.text((10, 475), footer, fill="#91aabe")
         yield img
 
 
@@ -262,7 +255,7 @@ def render_preview(path, report, dest):
                     frames(
                         ep,
                         path.stem,
-                        CAMS[int(len(report["cameras"]) == 3)],
+                        FLOW_CAMS if report["code"] == "A01" else CAMS[int(len(report["cameras"]) == 3)],
                         tuple(report["contacts"]),
                     )
                 ):

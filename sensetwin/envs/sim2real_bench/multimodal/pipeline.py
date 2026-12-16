@@ -33,10 +33,11 @@ FIXTURE_SCRIPTS = {
     "T03": "fixture_replay.py",
 }
 KINEMATIC = {"A02": "beads", "A04": "grinder", "A05": "ukulele"}
-REPLAY_TRACES = set(FIXTURE_SCRIPTS) | set(KINEMATIC) | {"O01", "T01", "T04", "T05", "T06", "T07", "T08"}
+REPLAY_TRACES = (
+    set(FIXTURE_SCRIPTS) | set(KINEMATIC) | {"A01", "O01", "T01", "T04", "T05", "T06", "T07", "T08"}
+)
 # Describe limitations of each current expert, independently of its task score.
 GAPS = {
-    "A01": "Fluid trace and sound. No synchronized full robot and contact stream.",
     "O03": "Calibration only. Branch scores cannot qualify an episode.",
     "O04": "Approved playback only. No collection or training.",
 }
@@ -114,6 +115,7 @@ def instructions(code, folder):
         return "Stack blocks bottom to top: " + read(folder / "result.json")["row"]["target"]
     return {
         "O01": "Seat the screw and withdraw the tool after the clutch signal",
+        "A01": "Meter liquid by sound and stop delivery at the target volume",
         "A02": "Dose the requested number of steel beads into the cup",
         "A03": "Shake the three tins and sort each one into the corresponding dock",
         "A04": "Release the coffee grinder button at the target grind",
@@ -151,6 +153,7 @@ def episodes(raw, code, case):
                 raw.rglob(
                     {
                         "O05": "trajectory.npz",
+                        "A01": "trace.npz",
                         "A02": "trial.npz",
                         "A03": "trial.npz",
                         "A05": "trial.npz",
@@ -247,6 +250,10 @@ def replay(root, raw, task, case, source):
         if code in ("T04", "T05")
         else "tactile_replay.py" if tactile else "rose.py" if rose else "piper.py"
     )
+    if code == "A01":
+        script = HERE / "jet.py"
+        out = raw / "jet.npz"
+        marker = out.with_suffix(".source.json")
     if code == "O01":
         script = HERE / "tool_replay.py"
         out = raw / "tool.npz"
@@ -268,7 +275,9 @@ def replay(root, raw, task, case, source):
     if digest(MESH) != FELT_SHA:
         raise ValueError("Unexpected studio mesh")
     deps = [source, script, HERE / "rose.py", HERE / "lab.py", HERE / "rig.py", HERE / "studio.py", MESH]
-    if code == "O01":
+    if code == "A01":
+        deps.extend(source.with_name(k) for k in ("mic.wav", "trial.json", "done.json"))
+    elif code == "O01":
         deps.extend([raw / "metrics.json", root / "team/tasks/O01/fm/fixture.npz"])
     elif code in ("A02", "A03"):
         deps.extend(audio_trial_inputs(source))
@@ -309,7 +318,11 @@ def replay(root, raw, task, case, source):
     env["MUJOCO_GL"] = "egl"
     with tempfile.TemporaryDirectory(dir=raw) as tmp:
         stage = Path(tmp)
-        if code in KINEMATIC or code == "A03":
+        if code == "A01":
+            env = environment(root, [root / "audio/temp/a500-a01", root / "libs"])
+            env["MUJOCO_GL"] = "egl"
+            inputs = []
+        elif code in KINEMATIC or code == "A03":
             paths = [root / "libs", root / "audio/SenseTwin-Audio-Engine-V2" / task.version]
             inputs = []
             if code in ("A03", "A04"):
@@ -364,6 +377,9 @@ def pack(task, record, root, base, raw, key, folder, source):
             inputs.extend(
                 [raw / "inputs" / source.name, raw / "metrics.json", extra.with_suffix(".source.json")]
             )
+        if code == "A01":
+            inputs.extend(source.with_name(k) for k in ("mic.wav", "trial.json", "done.json"))
+            inputs.append(extra.with_suffix(".source.json"))
         if code in ("A02", "A03"):
             inputs.extend([*audio_trial_inputs(source), extra.with_suffix(".source.json")])
         if code == "A04":
@@ -394,7 +410,11 @@ def pack(task, record, root, base, raw, key, folder, source):
     else:
         with tempfile.TemporaryDirectory(dir=h5.parent) as tmp:
             path = Path(tmp) / h5.name
-            if code == "O01":
+            if code == "A01":
+                from .jet_data import read_jet
+
+                data = read_jet(source, extra, evidence)
+            elif code == "O01":
                 from .tool_data import read_tool
 
                 data = read_tool(source, extra, evidence)
@@ -522,6 +542,11 @@ def _attempt(task, base, key, case, root, resume, inspect_only):
             save("checked_episode")
         ok = all(e["loadable"] for e in state["episodes"].values()) and bool(state["episodes"])
         stage = "fixture_readback" if code in FIXTURE_SCRIPTS else "pilot_readback"
+        if code == "A01":
+            stage = "process_readback"
+            state["gap"] = (
+                "Physical fluid trace and audio controller only. No robot, optical pads or wrist camera."
+            )
         if code == "O01":
             stage = "tool_readback"
             state["gap"] = (

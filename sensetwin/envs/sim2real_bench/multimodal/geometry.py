@@ -6,6 +6,7 @@ from scipy.spatial.transform import Rotation
 
 from sensetwin.sensors.geometry.geometry_3d import DEFAULT_WORKSPACE_BOUNDS
 
+FLOW_CAMS = ("scene", "closeup")
 CAMS = (("scene", "wrist"), ("scene", "wrist_left", "wrist_right"))
 
 
@@ -98,7 +99,8 @@ def exposure_clock(data, t):
 
 
 def validate_rig(data, dual):
-    expected = CAMS[int(dual)]
+    process = data.get("source") == "A01_verified_jet_replay"
+    expected = FLOW_CAMS if process else CAMS[int(dual)]
     n, v = len(data["state"]), len(expected)
     rgb, depth = data["rgb"], data["depth_mm"]
     if tuple(data["cameras"]) != expected or rgb.shape != (n, v, 224, 224, 3) or rgb.dtype != np.uint8:
@@ -137,7 +139,10 @@ def validate_rig(data, dual):
         ):
             raise ValueError("Unexpected support movement")
         moving = moving[1:]
-    if not moving.all():
+    if process:
+        if dual or not np.allclose(T[:, 1], T[0, 1], rtol=0, atol=1e-7):
+            raise ValueError("A01 has a fixed inspection camera")
+    if not process and not moving.all():
         raise ValueError("Static wrist pose during manipulation")
     require_lab(data["K"], T[:, 0])
     directions = rays(data["K"])
