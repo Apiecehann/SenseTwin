@@ -74,13 +74,17 @@ class StatisticalFrictionRenderer:
         else:
             for chunk in chunks:
                 self.render_chunk(chunk, pcm)
-            if chunks:
-                active, onsets, durations = membership(
-                    source_groups(chunks), window, self.sample_rate)
-                self.mixer.plan(active, onsets, durations, len(pcm),
-                                getattr(window, "absolute_start_sample", 0))
+            self._plan_window_membership(chunks, window, len(pcm))
         self._last_window = int(window.chunk_index)
         return pcm
+
+    def _plan_window_membership(self, chunks, window, sample_count):
+        if not chunks:
+            return
+        active, onsets, durations, power = membership(
+            source_groups(chunks), window, self.sample_rate)
+        self.mixer.plan(active, onsets, durations, sample_count,
+                        getattr(window, "absolute_start_sample", 0), power)
 
     def _render_contact_states(self, window, chunks, pcm):
         render_contact_states(self, window, source_groups(chunks), pcm)
