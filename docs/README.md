@@ -10,6 +10,7 @@ Welcome to the SenseTwin technical documentation:
 6. **[Adding Custom Tasks, Robots & Policies (`extending.md`)](extending.md)** — Registering custom manipulation tasks, robot profiles, and multimodal policy architectures.
 7. **[Sim-to-Real Deployment (`../real_world/README.md`)](../real_world/README.md)** — Hardware driver protocols, `SenseTwinObservationAligner`, and 30 Hz closed-loop execution on Franka, Flexiv, and bimanual ALOHA 2.
 8. **[Policy Models (`learning/policies/README.md`)](learning/policies/README.md)** - Local ACT, DP, DP3, ODE and VLA/WAM families, and the remotely served OpenPI Pi0.5 adapter.
+9. **[Twin26 experiments](learning/twin26.md)** — Inspect tasks, verify official code and weights, and keep debug runs separate from formal comparisons.
 
 ## Module Documents
 

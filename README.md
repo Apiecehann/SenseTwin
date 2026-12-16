@@ -10,7 +10,7 @@
 [![Docs](https://img.shields.io/badge/Docs-Guide%20%26%20API-00B4D8)](docs/README.md)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-[**Highlights**](#highlights) · [**Installation**](#installation) · [**Quickstart**](#quickstart) · [**Sensor Capabilities**](#sensor-capabilities--modality-exports) · [**Encoder Analysis**](#multimodal-encoder--representation-analysis) · [**Benchmarks & Embodiments**](#benchmarks--embodiments) · [**Codebase & Docs**](#codebase--documentation) · [**Citation**](#citation)
+[**Highlights**](#highlights) · [**Installation**](#installation) · [**Quickstart**](#quickstart) · [**Twin26**](#twin26-experiments) · [**Sensor Capabilities**](#sensor-capabilities--modality-exports) · [**Encoder Analysis**](#multimodal-encoder--representation-analysis) · [**Benchmarks & Embodiments**](#benchmarks--embodiments) · [**Codebase & Docs**](#codebase--documentation) · [**Citation**](#citation)
 
 <br>
 
@@ -52,6 +52,17 @@ uv run python scripts/setup_env.py --renderers ovrtx
 ---
 
 ## Quickstart
+
+### Twin26 experiments
+
+Use the [Twin26 CLI](scripts/twin26.py) for formal comparisons across the 26 manipulation tasks. From the repository root, inspect the policies and check the model sources on the machine that will run the experiment.
+
+```bash
+python scripts/twin26.py list-policies
+python scripts/twin26.py audit-models
+```
+
+Formal runs require a verified upstream implementation, official weights and a reviewed training and inference setup. Check `official_ready` and `blockers` for each method. Local ports and the general training examples below are for development. The [Twin26 guide](docs/learning/twin26.md) explains the [source lock](configs/twin26/sources.lock.json), debug runs and independent tests.
 
 ### 1. Run `SenseTwin-Bench`, `SenseTwin-SonicBench` & Collect Demonstrations
 
@@ -229,7 +240,7 @@ Subspace SVD probing, cross-sensor (`GelSight Mini ↔ XenseWS`) Linear CKA & Mu
 ```text
 SenseTwin/
 ├── sensetwin/          # Core library: runtime/ | sim/ | content/ | robots/ | sensors/ | envs/ | learning/ | config/ | assets/ | runs/ | math/
-├── scripts/            # CLI: setup_env.py, bench.py, collect.py, train.py, eval.py, eval_scaling.py, deploy_real.py
+├── scripts/            # CLI: setup_env.py, bench.py, twin26.py, collect.py, train.py, eval.py, eval_scaling.py, deploy_real.py
 ├── configs/            # Policy (ACT / DP / DP3 / ODE / VLA-WAM), sensor, and task YAML presets
 ├── assets/             # FR3 & ALOHA 2 meshes, tactile optical LUTs, and SonicBench 91-scene solver drivers
 ├── real_world/         # Sim-to-Real aligner, 30 Hz runner & Franka / Flexiv / ALOHA 2 adapters
