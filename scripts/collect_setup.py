@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import time
 from dataclasses import dataclass
+from functools import wraps
 from pathlib import Path
 from typing import Any
 
@@ -193,12 +194,22 @@ def _configure_sensors(args: argparse.Namespace, cfg: Any, factory: Any,
 
 
 def _configure_pbr_horizon(args: argparse.Namespace, cfg: Any) -> None:
-    """Keep capture ahead of automatic reset for the full collection wave."""
+    """Keep evidence updates while deferring reset to the wave boundary."""
     steps = int(getattr(args, "max_steps", 0) or 0)
     control_dt = float(cfg.sim.dt) * float(cfg.decimation)
     cfg.episode.length_s = max(
         float(cfg.episode.length_s), steps * control_dt + 1.0)
-    cfg.terminations.success = None
+    success = cfg.terminations.success
+    if success is None or success.func is None:
+        return
+    update_evidence = success.func
+
+    @wraps(update_evidence)
+    def update_without_termination(env, out, **params):
+        update_evidence(env, out, **params)
+        out.zero_()
+
+    success.func = update_without_termination
 
 
 def _enable_pbr_contacts(cfg: Any, *, normal_drift_deg: float) -> None:

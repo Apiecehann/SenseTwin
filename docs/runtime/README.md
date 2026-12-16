@@ -28,7 +28,7 @@ Read [telemetry/README.md](telemetry/README.md) for structured diagnostics, boun
 
 ## Same-run PBR audio collection
 
-The collection entry point owns the post-close boundary for `--audio-renderer pbr`. It preserves the task's audio entries and enables the scene's automatic-contact capture, saves the episode-0 acoustic observation and contact evidence under `audio/` before reset, closes the environment, then applies the saved contacts through the streaming apply boundary and invokes the audio tier's bounded physical render session. The resulting `audio/rendered.wav` and `video_pbr.mp4` are render products beside the normal dataset, whose online audio remains Log-Mel. PBR collection disables success termination and keeps the episode timeout beyond the requested wave so automatic reset cannot discard the final captured state; the fixed-horizon episode is stored as a max-steps truncation.
+The collection entry point owns the post-close boundary for `--audio-renderer pbr`. It preserves the task's audio entries and enables the scene's automatic-contact capture, saves the episode-0 acoustic observation and contact evidence under `audio/` before reset, closes the environment, then applies the saved contacts through the streaming apply boundary and invokes the audio tier's bounded physical render session. The resulting `audio/rendered.wav` and `video_pbr.mp4` are render products beside the normal dataset, whose online audio remains Log-Mel. PBR collection retains the success term as a per-step evidence update but suppresses its termination result, and keeps the episode timeout beyond the requested wave so automatic reset cannot discard the final captured state; the fixed-horizon episode is stored as a max-steps truncation.
 
 ```mermaid
 flowchart LR
