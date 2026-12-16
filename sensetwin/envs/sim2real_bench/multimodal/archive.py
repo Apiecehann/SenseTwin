@@ -55,6 +55,8 @@ def pilot_layout(task, arm_pilot=None):
     if arm_pilot is not None:
         if PILOTS.get(task.code) != arm_pilot:
             raise ValueError("Unknown whole-arm pilot")
+        if task.code == "O05":
+            return ("joint", 14, 14, (0, 1, 2, 3))
         return ("joint", 8, 8, (0, 1))
     dual = task.embodiment == "piper_neote"
     if task.code == "A01":
@@ -200,7 +202,9 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
                 driver_hz=120, material=MATERIALS["T05"], stiffness_N_m=25000.0, driver_delay_samples=400
             )
             mic["energy_J"] = data["energy"]
-        if data["render"].get("arm_pilot") and task.code not in RAW_AUDIO_GROUPS:
+        if data["render"].get("arm_pilot") == "piper-cell":
+            mic.attrs.update(driver_hz=4000, driver_delay_samples=12)
+        elif data["render"].get("arm_pilot") and task.code not in RAW_AUDIO_GROUPS:
             rate = protocol(task.code, data["render"]["arm_pilot"]).RATE
             mic.attrs.update(
                 driver_hz=rate,

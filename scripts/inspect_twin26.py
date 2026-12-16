@@ -435,6 +435,60 @@ def compare_press(base, arm):
         )
 
 
+def compare_cell(base, arm):
+    """Match the scheduled expert, keeping both scores and both solved histories."""
+    orig = base / "raw/O05"
+    root = arm / "raw/O05"
+    fixture = read(orig / "metrics.json")
+    score = read(root / "metrics.json")
+    split = score["split"]
+    with (
+        np.load(orig / "trajectory.npz", allow_pickle=False) as schedule,
+        np.load(orig / "fixture.npz", allow_pickle=False) as local,
+        np.load(root / "arm.npz", allow_pickle=False) as coupled,
+    ):
+        if (
+            any(score[k] != int(schedule[k]) for k in ("scene", "act", "id"))
+            or not np.array_equal(schedule["p"], coupled["parameters"])
+            or not np.array_equal(schedule["first"], fixture["first"])
+            or not np.array_equal(schedule["next"], fixture["retry"])
+        ):
+            raise ValueError("O05 changed scheduled scene, registration or scores")
+        delta = abs(local["motor_controls"] - coupled["commands"])
+        force = coupled["force"]
+        if (
+            delta[: split + 2481].any()
+            or np.delete(delta, [2, 9], axis=1).any()
+            or not delta[:, 2].any()
+            or np.array_equal(force, local["force_stream"])
+            or not np.array_equal(coupled["ticks"], local["decision_ticks"][:-1])
+        ):
+            raise ValueError("O05 changed expert or duplicated fixture forces")
+        first = np.flatnonzero(force[:split, 1:3].sum(1) > 0.05)
+        contact = np.flatnonzero(force[split:, 8] > 0.05) + split
+        events = []
+        for name, tick in [
+            ("contact", first[0] + 1),
+            ("lift", first[-1] + 2),
+            ("retry", split),
+            ("housing", contact[0] + 1),
+            ("peak", split + force[split:, 8].argmax() + 1),
+            ("release", contact[-1] + 2),
+        ]:
+            step = int(np.searchsorted(coupled["ticks"], tick))
+            if step >= len(coupled["ticks"]):
+                raise ValueError("O05 event beyond final exposure")
+            events.append(dict(name=name, tick=int(tick), step=step))
+        return dict(
+            fixture=fixture,
+            measured={k: score[k] for k in ("first", "retry", "passed")},
+            events=events,
+            peak_height_change_mm=float(delta.max() * 1000),
+            support_min_N=float(min(score["first"][8], score["retry"][8])),
+            first_changed_tick=int(np.flatnonzero(delta[:, 2])[0]),
+        )
+
+
 def compare_driver(base, arm):
     from sensetwin.envs.sim2real_bench.multimodal.native_evidence import pcm16
 
@@ -860,6 +914,7 @@ def export(
     bead_arm=None,
     driver_arm=None,
     press_arm=None,
+    cell_arm=None,
 ):
     if output == base or output.is_relative_to(base / "raw"):
         raise ValueError("Choose a separate report directory")
@@ -977,6 +1032,23 @@ def export(
             raise ValueError("Mismatched A04 arm and kinematic evidence")
         stats["press_arm"] = compare_press(base, arm)
         records["A04-arm"] = extra
+        clouds.update(views)
+        stats["verified_shards"] = len(clouds)
+    if cell_arm is not None:
+        arm = cell_arm.resolve(strict=True)
+        extra, views = inspect_case(arm, arm / "progress/O05.json", output, deep, label="O05-arm.json")
+        original = records["O05"]
+        if (
+            extra.get("arm_pilot") != "piper-cell"
+            or extra["stage"] != "pilot_readback"
+            or len(views) != 1
+            or original["stage"] != "fixture_readback"
+            or original["version"] != extra["version"]
+            or not original["case"] == extra["case"] == 0
+        ):
+            raise ValueError("Mismatched O05 arm and fixture evidence")
+        stats["cell_arm"] = compare_cell(base, arm)
+        records["O05-arm"] = extra
         clouds.update(views)
         stats["verified_shards"] = len(clouds)
     if driver_arm is not None:
@@ -1166,6 +1238,7 @@ if __name__ == "__main__":
     )
     parser.add_argument("--bead-arm", type=Path, help="Pair A02 Panda dosing with the original rigid grasp")
     parser.add_argument("--press-arm", type=Path, help="Pair A04 Panda pressing with the original listener")
+    parser.add_argument("--cell-arm", type=Path, help="Compare O05 PiPER with its original fixture")
     parser.add_argument("--driver-arm", type=Path, help="Compare O01 Panda with the original tool")
     args = parser.parse_args()
     export(
@@ -1187,4 +1260,5 @@ if __name__ == "__main__":
         args.bead_arm,
         args.driver_arm,
         args.press_arm,
+        args.cell_arm,
     )

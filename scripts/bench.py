@@ -53,7 +53,7 @@ def build_parser():
     parser.add_argument("--out-dir", type=Path, help="New output directory for raw expert data")
     parser.add_argument("--resume", action="store_true", help="Reuse verified pilot evidence for this case")
     parser.add_argument("--pad-pilot", choices=("g1-face",), help="T05 G1 contact geometry trial, regular case 0")
-    parser.add_argument("--arm-pilot", choices=tuple(PILOTS.values()), help="Single-case FR3 (O02, T02, T03) or Panda (A02, A03, A04, O01) pilot")
+    parser.add_argument("--arm-pilot", choices=tuple(PILOTS.values()), help="Single-case FR3 (O02, T02, T03), Panda (A02, A03, A04, O01) or PiPER (O05) pilot")
     parser.add_argument("--variants", help="Comma-separated SonicBench variants")
     return parser
 

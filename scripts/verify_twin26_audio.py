@@ -62,13 +62,17 @@ def driver(ep, code, source, n):
             return ep["native/pdu/loads"][:], pdu_data.RATE, pdu_data.synthesize
     if code == "O02" and source == AUDIO:
         return ep["native/dimm/trace"][:], 4000, lambda x: synthesize(energy_samples(x))
-    if code == "O05" and source == "O05_nominal_causal_modal_full_4kHz_sample_hold":
+    if code == "O05" and source in (
+        "O05_nominal_causal_modal_full_4kHz_sample_hold",
+        "O05_dual_piper_contact_modal_4kHz",
+    ):
         sys.path.insert(0, str(ROOT / "sensetwin/envs/sim2real_bench/multimodal"))
         try:
             from mouse import microphone
         finally:
             sys.path.pop(0)
-        return ep["native/force_stream"][:], 4000, lambda x: microphone(x, n)
+        key = "native/cell/force" if source == "O05_dual_piper_contact_modal_4kHz" else "native/force_stream"
+        return ep[key][:], 4000, lambda x: microphone(x, n)
     raise ValueError("Unknown physical audio source")
 
 

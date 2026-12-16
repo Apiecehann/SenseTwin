@@ -91,6 +91,7 @@ def require_lab(calibration, scene):
 def exposure_clock(data, t):
     rates = {
         "O02_coupled_fr3_parallel": 4000,
+        "O05_coupled_piper_cell": 4000,
         "T02_coupled_fr3_parallel": 2000,
         "T03_coupled_fr3_parallel": 1200,
     }
@@ -149,7 +150,17 @@ def validate_rig(data, dual):
     ):
         raise ValueError("Invalid rotation or unstable fixed camera")
     moving = np.ptp(T[:, 1:, :3, 3], axis=0).max(axis=1) >= 0.001
-    if data.get("fixed_support") == "O05_left":
+    if data.get("source") == "O05_coupled_piper_cell":
+        # The support arm is actively driven about a constant target. Its
+        # measured wrist is independently checked against both hand transforms.
+        if (
+            not dual
+            or np.ptp(data["cell"]["reference"][:, :8], axis=0).any()
+            or np.ptp(T[:, 1, :3, 3], axis=0).max() >= 1e-4
+        ):
+            raise ValueError("Unexpected O05 support motion")
+        moving = moving[1:]
+    elif data.get("fixed_support") == "O05_left":
         # The O05 fixture physically holds its left hand still during recovery.
         if (
             not dual

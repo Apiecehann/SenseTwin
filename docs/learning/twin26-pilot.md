@@ -4,7 +4,7 @@
 
 ## 结果
 
-**21 项整臂可回读，共 26 条轨迹、19,778 个时间窗。** 其中 D04 使用独立控制试验，O02、T02 与 T03 各有独立 FR3 试验。A02 另有平面瓶体约束下的 Panda 整臂试验。A03 有两个独立 Panda 样例，其中一个分类对声音扰动敏感。A04 另有朝下安装双垫的 Panda 按压试验。O01 另有持工具的 Panda 整臂试验。T05 原版的触觉与声音有严重缺口，单列 G1 接触面对照。D01 至 D08 均已在原任务要求的样例或配对范围内完成整臂回读。全部层级合计 24 项、36 条可加载轨迹、23,494 个时间窗。O02、T02 和 T03 各保留原夹具与整臂两条独立轨迹，T05 的两个版本也分别保存，任务均只计一次。O03 仅校准、O04 仅回放。D04 原版诊断、T01 本机对照和同一记录的重渲染均不重复计入。
+**22 项整臂可回读，共 27 条轨迹、19,962 个时间窗。** 其中 D04 使用独立控制试验，O02、T02 与 T03 各有独立 FR3 试验。A02 另有平面瓶体约束下的 Panda 整臂试验。A03 有两个独立 Panda 样例，其中一个分类对声音扰动敏感。A04 另有朝下安装双垫的 Panda 按压试验。O01 另有持工具的 Panda 整臂试验。O05 另有驱动四根夹指的 PiPER 双臂试验。T05 原版的触觉与声音有严重缺口，单列 G1 接触面对照。D01 至 D08 均已在原任务要求的样例或配对范围内完成整臂回读。全部层级合计 24 项、37 条可加载轨迹、23,678 个时间窗。O02、O05、T02 和 T03 各保留原夹具与整臂两条独立轨迹，T05 的两个版本也分别保存，任务均只计一次。O03 仅校准、O04 仅回放。D04 原版诊断、T01 本机对照和同一记录的重渲染均不重复计入。
 
 主目录有 13 项整臂任务、15 条轨迹、13,623 个 30 Hz 时间窗。另有 5 项局部夹具任务、2,065 个时间窗。A02、A04 和 A05 另有 1,402 个运动学时间窗。A02 为刚性夹持。A04 原版无垫面接触，A05 仅右手有光学触觉。O01 另有 213 个局部工具时间窗。A01 保留 36 个流量决策窗。以上共 23 项、25 份归档、17,339 个时间窗，其中 13 项有整臂记录。另有 D04、O02、T02、T03、A02 和 A03 在独立试验中补齐。T05 原版仅用于诊断，G1 对照保持独立。O05 仍为局部夹具，A04、A05 仍为运动学观测，O01、A01 仍限局部工具或流量过程。另保留 A03 首例失败记录。T01 在 tx8 上执行 Windows 求解器，另列 Windows 本机对照，结果只计一次。所有数据均禁止进入正式训练。
 
@@ -35,11 +35,11 @@
 |O02|depth-v4-1|通过|原夹具 203，另列 FR3 平行滑轨整臂 204。工位绕竖轴转 90°|
 |O03|fm-v6|仅校准|保留四个阻力分支，不计入演示|
 |O04|tray-v13|仅回放|只核验批准的文件，禁止转录、重新采集或训练|
-|O05|retry-v1|通过|夹具 184，左侧固定支撑，右侧活动。原始短音轨独立保留，全程音频来自因果力信号模型|
+|O05|retry-v1|通过|PiPER 双臂 184，原夹具 184。样例 0 首次与重试均通过，未覆盖失败后恢复。原始短音轨独立保留，全程音频来自因果力信号模型|
 
 ## 逐垫检查与 T05 触觉缺口
 
-`diagnostics/tactile.json` 按 HDF5 指纹记录 36 条轨迹。A01、A02 原版、A04 原版、O01 原版没有可用的光学垫面输入。其余 32 条轨迹共 78 路垫面记录，合计 56,504 个单垫观测。29,786 个有效垫面内受力观测均有光学像素变化，未发现无垫面内受力时图像发生变化。这个检查无法覆盖垫面外的受力。D07 右手和 O05 右手外侧垫没有相应的采样接触，A05 仅归档右手两块垫。
+`diagnostics/tactile.json` 按 HDF5 指纹记录 37 条轨迹。A01、A02 原版、A04 原版、O01 原版没有可用的光学垫面输入。其余 33 条轨迹共 82 路垫面记录，合计 57,240 个单垫观测。30,180 个有效垫面内受力观测均有光学像素变化，未发现无垫面内受力时图像发生变化。这个检查无法覆盖垫面外的受力。D07 右手和 O05 右手 f1 垫没有相应的采样接触，A05 仅归档右手两块垫。
 
 **T05 原版通过刷卡判据，原版归档仅供诊断。** 原版每侧的两块碰撞体沿指长合计 37.50 mm。2,135 个决策采样接触点中，2,047 个距中心 18.743 至 18.750 mm，在 G1 当前模拟范围之外。左垫 515 个接触帧均无光学响应，右垫 515 个接触帧中只有 30 帧有响应。光学求解和原版接触音频未覆盖 99.902% 的采样法向载荷。保留原始接触位置、载荷、操作判据和 120 Hz 信号，未把边缘载荷移到图像内。详见 `diagnostics/T05-contact.json`。
 
@@ -99,7 +99,7 @@
 
 ### 全画面深度检查
 
-按归档和相机分别计数，36 条轨迹共 80 路相机记录。逐像素检查 2,679,247,872 个深度值，未检出始终无效或始终处于 30 mm 内的像素。10 路存在暂时进入近区的画面，集中在 D03、D04、D07、D08、T06、T08。近区筛查用于定位风险，物体靠近镜头也会触发。修正后 A02 原版和整臂腕部各有 32,985 和 33,095 个无效深度值，分别出现在 20 帧中，保留无效掩码并排除在点云抽样之外。全画面检查与点云回投分别记录。
+按归档和相机分别计数，37 条轨迹共 83 路相机记录。逐像素检查 2,706,945,024 个深度值，未检出始终无效或始终处于 30 mm 内的像素。10 路存在暂时进入近区的画面，集中在 D03、D04、D07、D08、T06、T08。近区筛查用于定位风险，物体靠近镜头也会触发。修正后 A02 原版和整臂腕部各有 32,985 和 33,095 个无效深度值，分别出现在 20 帧中，保留无效掩码并排除在点云抽样之外。全画面检查与点云回投分别记录。
 
 ## T02 倾斜插座与接触反馈
 
@@ -139,13 +139,13 @@
 
 ## 声音的时间边界
 
-`diagnostics/audio.json` 记录 36 份可加载归档、23,494 个时间窗的检查结果。每份在开头、中间和倒数第二步对决策时刻的第一个未来采样点施加仅存在于内存中的扰动，108 次检查均未改变当前及之前的 Mel 特征，下一步特征均发生变化。O01 的整包交付时间另行核对，原版 30 Hz 回读保留限制。11 份原生音轨与存档的 PCM16 对齐。其余 25 份由接触力重新合成，重建波形与存档逐样本一致。截断后续接触力只改变后续波形。该检查针对现有样例，不能证明声学模型的实物准确性。
+`diagnostics/audio.json` 记录 37 份可加载归档、23,678 个时间窗的检查结果。每份在开头、中间和倒数第二步对决策时刻的第一个未来采样点施加仅存在于内存中的扰动，111 次检查均未改变当前及之前的 Mel 特征，下一步特征均发生变化。O01 的整包交付时间另行核对，原版 30 Hz 回读保留限制。11 份原生音轨与存档的 PCM16 对齐。其余 26 份由接触力重新合成，重建波形与存档逐样本一致。截断后续接触力只改变后续波形。该检查针对现有样例，不能证明声学模型的实物准确性。
 
 O02 整臂的声音来自 4 kHz 两侧垫面、支座、导轨、卡扣和弹簧接触能量增量。每一物理步结束后，才把能量写到 48 kHz 音轨的对应采样点。`diagnostics/O02-fr3-audio.json` 另存五个决策点的干预测试。材料和有效刚度是仿真假设。
 
 ## 点云逐帧核对
 
-36 份可加载归档共 23,494 个时间窗、48,115,712 个点。逐帧核对包含 26 份整臂归档的 40,505,344 个点，也覆盖 10 份局部夹具、运动学、工具与流量归档。A01 使用固定近景与主相机的标定。全部结果见 `diagnostics/all-points.json`。用存下的像素编号定位原相机和像素，取该处深度、相机内参和当前位姿，以双精度重新计算世界坐标，并与原像素颜色核对。每帧 2,048 个像素编号互异，颜色全部吻合，最大单轴坐标差为 2.26 × 10⁻⁷ 米。该检查测量的是归档内部一致性，不能据此估计实物传感器误差。文件哈希、点数和差值另见整臂记录 `diagnostics/pointcloud.json`。
+37 份可加载归档共 23,678 个时间窗、48,492,544 个点。逐帧核对包含 27 份整臂归档的 40,882,176 个点，也覆盖 10 份局部夹具、运动学、工具与流量归档。A01 使用固定近景与主相机的标定。全部结果见 `diagnostics/all-points.json`。用存下的像素编号定位原相机和像素，取该处深度、相机内参和当前位姿，以双精度重新计算世界坐标，并与原像素颜色核对。每帧 2,048 个像素编号互异，颜色全部吻合，最大单轴坐标差为 2.26 × 10⁻⁷ 米。该检查测量的是归档内部一致性，不能据此估计实物传感器误差。文件哈希、点数和差值另见整臂记录 `diagnostics/pointcloud.json`。
 
 ## 失败与来源
 
@@ -302,11 +302,32 @@ HDF5 的 `native/press` 保留全频关节、力矩、双垫接触、姿态及�
 
 `ToolDataset` 按 30 Hz 读取 213 个决策。相机使用最近完成的 2 kHz 物理步，最大偏差 0.334 毫秒。状态取已完成的 100 Hz 观测，动作取决策边界及之后的第一条指令。状态与动作在原控制时钟上的偏差各不超过 6.667 毫秒。原生音频、物理状态、控制和配对索引保留在 `native/tool`。没有后继动作的末行不作为目标。
 
+## O05 鼠标电池压入与再对位
+
+`piper-cell` 仅开放 `retry-v1` 样例 0。使用当前任务安排的场景 12000、动作 2、记录 20000。保留原版的电池、鼠标、弹簧和初始状态，左手从夹住鼠标开始。原任务覆盖首次压入、撤回、再对位、按力调节压入深度和松开，不覆盖抓取电池。
+
+双臂使用当前团队 PiPER 模型与逆运动学，原夹指外壳和垫面装在各自的滑块上。左腕内侧安装方案导致相机和另一只夹爪重叠，最大穿入约 33 mm，已弃用。采用左腕外侧安装，两基座相对原场景分别在 (−400, −180, −8.55) 和 (190, 180, −8.55) mm，实验室桌面为原场景 z = −28.55 mm。保留原任务接触组并检查新增机械臂的碰撞。基座与伺服参数是仿真选择，未做实机标定。
+
+| 机构和阶段 | 夹角 | 位置误差 mm | 最小支撑力 N | 最大穿入 mm | 原判据 |
+|---|---:|---:|---:|---:|---|
+| 原夹具首次 | 1.336° | 0.318 | 6.121 | 0.202 | 通过 |
+| PiPER 首次 | 1.380° | 0.314 | 4.016 | 0.198 | 通过 |
+| 原夹具重试 | 1.161° | 0.327 | 6.053 | 0.198 | 通过 |
+| PiPER 重试 | 1.137° | 0.329 | 4.630 | 0.170 | 通过 |
+
+首次指令完全相同。第 13,041 步结束后不重置物体，连续进入第二段。重试阶段每个物理步用上一步求解的右指及外壳法向力做反馈，目标 2.7 N。两次独立仿真约从第 17,734 步起出现高度差，最大 0.167 mm。原版最终以第二段判据决定结果。两种机构首次均通过，不能据此推断首次失败后的恢复率。
+
+双臂的 24,642 个物理步均在 4 kHz 下用力矩和滑块推力驱动。只给初始状态和 16 路驱动力重新积分，状态、速度、接触、辅助传感器和终态逐项相同。HDF5 的 `native/cell` 保留 38 维位置、35 维速度、16 维参考与驱动力、原始 28 维夹指目标、12 列接触记录和两段的分界。另存原任务 440 ms 局部观测，在当时的姿态采样，未用后续结果生成决策输入。复查时用积分后每 20 步的物体状态、全部力信号和原阈值独立复算两段分数。
+
+30 Hz 归档包含 184 帧。观测取决策前最近的已完成物理步，动作取决策时刻起的第一个目标。状态、动作均为左右臂各 6 个关节角加第一根滑块位置，合计 14 维。两根滑块均保存在原生记录。左腕随支撑载荷微动。三路 RGB-D 共 552 对，全部深度有效。四垫按左右臂各自的左右夹指排列，对应原任务 Lf0、Lf1、f1、f0，受力响应分别为 183、183、0、28 帧。右侧原夹具按 f0、f1 排列。重试主要是外壳接触电池，峰值 4.324 N，未把外壳力算作触垫受力。声音由本次求解的力变化驱动三组共振，按已完成的 4 kHz 步生成 48 kHz 波形，不代表实机录音。
+
+`diagnostics/O05-piper-resume.json` 中 12 个文件续跑前后哈希相同。逐项复查页可定位首次接触、松开、再对位、外壳接触、峰值及离开时刻。
+
 ## 复核与续跑
 
 同一采集目录只使用同一版相机配置。原始文件、结果和旧相机输出保持分离。可用 `python -B scripts/reproject_twin26.py T03 --base "$p/wipe-fr3" --output "$p/wipe-recheck"` 在新目录从原记录复算单项。原版 T01、T04 和 T05 的复算会额外核对主相机图像与深度。原始物理记录不通过时不会重渲染。
 
-`$S/twin26-sensors/unified-bead` 保存 tx8 当前主记录。`driver-panda` 保存 O01 整臂，`driver-probe` 保存试算和两种镜头诊断。`press-panda` 保存 A04 独立整臂，`mill-probe` 保存开发诊断。`bead-lens` 保存 A02 整臂，`unified-face` 和 `bead-panda` 保存 A02 相机修正前的原版和整臂证据。`dimm-lens`、`pdu-lens` 和 `wipe-lens` 分别保存 O02、T02、T03 整臂试验。`can-panda` 保存 A03 两例整臂，`can-probe` 仅作控制器和差异诊断。`swipe-face` 保存 T05 的 G1 对照。`unified-tx8`、`dimm-fr3`、`pdu-fr3`、`wipe-fr3`、`swipe-g1` 和 `winchip-studio` 保留相机修正前的证据。`unified` 保留上轮原始进度及 T01 的 Linux 失败。`tx8chip` 记录共享文件系统输出句柄错误，`tx8chip-pipe` 使用管道保存日志，续跑前后 16 个文件哈希一致。`host-face` 保存同一视点下的 Windows 本机对照。`gap6`、`blend`、`ramp4`、`speed15`、`pose28`、`slew50`、`relief`、`hinge42`、`tilt4`、`taper`、`glide96` 保存十一次 D04 控制试验。`hinge42-scipy` 单独保留旋转角数组维度错误导致的启动中断。`lab`、`winchip` 保存重新渲染前的原始样例，`d06-felt` 保留灯具初始化失败，`d06-studio` 保存新工位复测。使用相同的原始输出目录和 `--resume` 只续做缺失的归档步骤。输入指纹变化时保留旧目录并另建输出。原始专家失败会保留，续跑不会自动重采。
+`$S/twin26-sensors/unified-bead` 保存 tx8 当前主记录。`cell-piper` 保存 O05 双臂，`mouse-probe` 保留装配、碰撞和启动失败记录。`driver-panda` 保存 O01 整臂，`driver-probe` 保存试算和两种镜头诊断。`press-panda` 保存 A04 独立整臂，`mill-probe` 保存开发诊断。`bead-lens` 保存 A02 整臂，`unified-face` 和 `bead-panda` 保存 A02 相机修正前的原版和整臂证据。`dimm-lens`、`pdu-lens` 和 `wipe-lens` 分别保存 O02、T02、T03 整臂试验。`can-panda` 保存 A03 两例整臂，`can-probe` 仅作控制器和差异诊断。`swipe-face` 保存 T05 的 G1 对照。`unified-tx8`、`dimm-fr3`、`pdu-fr3`、`wipe-fr3`、`swipe-g1` 和 `winchip-studio` 保留相机修正前的证据。`unified` 保留上轮原始进度及 T01 的 Linux 失败。`tx8chip` 记录共享文件系统输出句柄错误，`tx8chip-pipe` 使用管道保存日志，续跑前后 16 个文件哈希一致。`host-face` 保存同一视点下的 Windows 本机对照。`gap6`、`blend`、`ramp4`、`speed15`、`pose28`、`slew50`、`relief`、`hinge42`、`tilt4`、`taper`、`glide96` 保存十一次 D04 控制试验。`hinge42-scipy` 单独保留旋转角数组维度错误导致的启动中断。`lab`、`winchip` 保存重新渲染前的原始样例，`d06-felt` 保留灯具初始化失败，`d06-studio` 保存新工位复测。使用相同的原始输出目录和 `--resume` 只续做缺失的归档步骤。输入指纹变化时保留旧目录并另建输出。原始专家失败会保留，续跑不会自动重采。
 
 ```bash
 source /home/tione/notebook/tx8/sim/activate.sh
@@ -320,27 +341,28 @@ python -B scripts/bench.py collect A02 --case 0 --arm-pilot panda-bead --out-dir
 python -B scripts/bench.py collect A03 --case 1 --arm-pilot panda-can --out-dir "$p/can-panda" --resume
 python -B scripts/bench.py collect A03 --case 0 --arm-pilot panda-can --out-dir "$p/can-panda" --resume
 python -B scripts/bench.py collect A04 --case 0 --arm-pilot panda-press --out-dir "$p/press-panda" --resume
+python -B scripts/bench.py collect O05 --case 0 --arm-pilot piper-cell --out-dir "$p/cell-piper" --resume
 python -B scripts/bench.py collect O01 --case 0 --arm-pilot panda-driver --out-dir "$p/driver-panda" --resume
 python -B scripts/bench.py collect T05 --case 0 --pad-pilot g1-face --out-dir "$p/swipe-face" --resume
-python -B scripts/verify_twin26_tactile.py "$p/unified-bead" "$p/glide96" "$p/dimm-lens" "$p/pdu-lens" "$p/wipe-lens" "$p/swipe-face" "$p/can-panda" "$p/bead-lens" "$p/press-panda" "$p/driver-panda" \
-    --output "$p/driver-review/diagnostics/tactile.json"
-python -B scripts/inspect_twin26.py "$p/unified-bead" --output "$p/driver-review" --workers 6 --deep \
+python -B scripts/verify_twin26_tactile.py "$p/unified-bead" "$p/glide96" "$p/dimm-lens" "$p/pdu-lens" "$p/wipe-lens" "$p/swipe-face" "$p/can-panda" "$p/bead-lens" "$p/press-panda" "$p/driver-panda" "$p/cell-piper" \
+    --output "$p/cell-review/diagnostics/tactile.json"
+python -B scripts/inspect_twin26.py "$p/unified-bead" --output "$p/cell-review" --workers 6 --deep \
     --attempt "$p/gap6" --attempt "$p/blend" --attempt "$p/ramp4" --chip-origin "$p/host-face" \
     --attempt "$p/speed15" --attempt "$p/pose28" --attempt "$p/slew50" \
     --attempt "$p/relief" --attempt "$p/hinge42" --attempt "$p/tilt4" --attempt "$p/taper" \
     --attempt "$p/glide96" --chip-linux "$p/unified" --cabinet-dir "$p/cabinet-readback" \
-    --tactile-audit "$p/driver-review/diagnostics/tactile.json" \
-    --cabinet-indexed "$p/cabinet-indexed" --dimm-arm "$p/dimm-lens" --pdu-arm "$p/pdu-lens" --wipe-arm "$p/wipe-lens" --swipe-pad "$p/swipe-face" --can-arm "$p/can-panda" --bead-arm "$p/bead-lens" --press-arm "$p/press-panda" --driver-arm "$p/driver-panda"
-python -B scripts/verify_twin26_projection.py "$p/unified-bead" "$p/glide96" "$p/dimm-lens" "$p/pdu-lens" "$p/wipe-lens" "$p/swipe-face" "$p/can-panda" "$p/bead-lens" "$p/press-panda" "$p/driver-panda" \
-    --output "$p/driver-review/diagnostics/pointcloud.json"
-python -B scripts/verify_twin26_projection.py --scope all "$p/unified-bead" "$p/glide96" "$p/dimm-lens" "$p/pdu-lens" "$p/wipe-lens" "$p/swipe-face" "$p/can-panda" "$p/bead-lens" "$p/press-panda" "$p/driver-panda" \
-    --output "$p/driver-review/diagnostics/all-points.json"
-python -B scripts/verify_twin26_audio.py "$p/unified-bead" "$p/glide96" "$p/dimm-lens" "$p/pdu-lens" "$p/wipe-lens" "$p/swipe-face" "$p/can-panda" "$p/bead-lens" "$p/press-panda" "$p/driver-panda" \
-    --output "$p/driver-review/diagnostics/audio.json"
+    --tactile-audit "$p/cell-review/diagnostics/tactile.json" \
+    --cabinet-indexed "$p/cabinet-indexed" --dimm-arm "$p/dimm-lens" --pdu-arm "$p/pdu-lens" --wipe-arm "$p/wipe-lens" --swipe-pad "$p/swipe-face" --can-arm "$p/can-panda" --bead-arm "$p/bead-lens" --press-arm "$p/press-panda" --driver-arm "$p/driver-panda" --cell-arm "$p/cell-piper"
+python -B scripts/verify_twin26_projection.py "$p/unified-bead" "$p/glide96" "$p/dimm-lens" "$p/pdu-lens" "$p/wipe-lens" "$p/swipe-face" "$p/can-panda" "$p/bead-lens" "$p/press-panda" "$p/driver-panda" "$p/cell-piper" \
+    --output "$p/cell-review/diagnostics/pointcloud.json"
+python -B scripts/verify_twin26_projection.py --scope all "$p/unified-bead" "$p/glide96" "$p/dimm-lens" "$p/pdu-lens" "$p/wipe-lens" "$p/swipe-face" "$p/can-panda" "$p/bead-lens" "$p/press-panda" "$p/driver-panda" "$p/cell-piper" \
+    --output "$p/cell-review/diagnostics/all-points.json"
+python -B scripts/verify_twin26_audio.py "$p/unified-bead" "$p/glide96" "$p/dimm-lens" "$p/pdu-lens" "$p/wipe-lens" "$p/swipe-face" "$p/can-panda" "$p/bead-lens" "$p/press-panda" "$p/driver-panda" "$p/cell-piper" \
+    --output "$p/cell-review/diagnostics/audio.json"
 for variant in unified ramp4 slew50 taper
 do
     python -B scripts/inspect_d04_contact.py "$p/$variant" \
-        --output "$p/driver-review/diagnostics/D04-$variant-G1.json"
+        --output "$p/cell-review/diagnostics/D04-$variant-G1.json"
 done
 ```
 

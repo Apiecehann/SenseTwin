@@ -203,6 +203,8 @@ def execute(task, output, *, case=0, root=None, collect=False, arm_pilot=None, p
         raise ValueError("G1 pad pilot requires collect T05 case 0")
     if arm_pilot is not None and (not collect or PILOTS.get(task.code) != arm_pilot):
         raise ValueError("Only matching arm pilots may be collected")
+    if arm_pilot == "piper-cell" and case != 0:
+        raise ValueError("O05 PiPER pilot supports case 0 only")
     if arm_pilot == "panda-driver" and case != 0:
         raise ValueError("Only audited O01 case 0 is supported")
     if arm_pilot == "panda-press" and case != 0:

@@ -344,6 +344,10 @@ def replay(root, raw, task, case, source):
         deps.append(source.with_name("pad.npz"))
         if pad_trial:
             deps.extend([HERE / "swipe.py", raw / "pad_asset.json", raw / "metrics.json"])
+    elif arm_trial and code == "O05":
+        deps.extend(
+            [HERE / "tactile_replay.py", HERE / "piper.py", HERE / "aligned.py", raw / "metrics.json"]
+        )
     elif arm_trial:
         deps.extend(
             [
@@ -361,7 +365,7 @@ def replay(root, raw, task, case, source):
         deps.extend((HERE / "piper.py", HERE / "aligned.py"))
     if code == "T08":
         deps.extend(bottle_aux(source))
-    if code == "O05":
+    if code == "O05" and not arm_trial:
         deps.extend(raw.glob("data/*-extra.npz"))
     if not tactile:
         deps.append(source.with_suffix(".json"))
@@ -491,7 +495,7 @@ def pack(task, record, root, base, raw, key, folder, source):
                 )
         if code == "T08":
             inputs.extend(bottle_aux(source))
-        if code == "O05":
+        if code == "O05" and not record.get("arm_pilot"):
             inputs.extend(raw.glob("data/*-extra.npz"))
     evidence = {(p.relative_to(raw).as_posix() if code == "O01" else p.name): digest(p) for p in inputs}
     expected = dict(code=code, episode=key, evidence=evidence, case=record["case"])
@@ -556,6 +560,8 @@ def collect(
         raise ValueError("G1 pad pilot requires T05 case 0")
     if arm_pilot is not None and PILOTS.get(task.code) != arm_pilot:
         raise ValueError("Unexpected arm pilot or task")
+    if arm_pilot == "piper-cell" and case != 0:
+        raise ValueError("O05 PiPER pilot supports case 0 only")
     if arm_pilot == "panda-driver" and case != 0:
         raise ValueError("Only audited O01 case 0 is supported")
     if arm_pilot == "panda-press" and case != 0:
