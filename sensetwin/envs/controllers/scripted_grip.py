@@ -20,6 +20,7 @@ from sensetwin.envs.controllers.scripted_grip_safety import (
     GRIP_FAILURE_EFFORT,
     GRIP_FAILURE_INVALID,
     GRIP_FAILURE_NONE,
+    GRIPPER_CONTACT_LIMIT_STEPS,
     GRIPPER_CONTACT_EXIT_FORCE,
     GRIPPER_CONTACT_FORCE,
     GRIPPER_GRASP_STEPS,

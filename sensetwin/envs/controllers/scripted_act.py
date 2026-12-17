@@ -88,7 +88,7 @@ class _ActMixin(_GripperMixin):
             # feedback loop measured at 42 mm of table penetration.
             self._phase_goal = self._reaim_in_plane(phase, env)
         reference = self._close_centered_reference(
-            phase, reference, link_pose
+            phase, reference, link_pose, env
         )
 
         jacobian = self.tool.linear_jacobian(
@@ -140,6 +140,7 @@ class _ActMixin(_GripperMixin):
         phase: _Phase,
         reference: torch.Tensor,
         link_pose: torch.Tensor,
+        env: Any,
     ) -> torch.Tensor:
         """Adds live jaw-axis centering to the close's IK reference only."""
         if phase.name != "close":
@@ -147,8 +148,11 @@ class _ActMixin(_GripperMixin):
         rotation = quat_to_matrix(
             link_pose[:, self.hand_body_id, 3:]
         )
+        profile = getattr(env, "robot_profile", None)
+        robotiq = profile is not None and profile.gripper_kind == "robotiq"
+        sign = 1 if robotiq else -1
         return reference + close_centering_world(
-            self._centering_bias, rotation, JAW_AXIS_LOCAL
+            self._centering_bias, rotation, JAW_AXIS_LOCAL, sign
         )
 
     def _rotation_error(

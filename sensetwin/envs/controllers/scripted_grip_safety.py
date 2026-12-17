@@ -32,6 +32,14 @@ threshold latches on a spike rather than establishing a grip.
 """
 
 
+GRIPPER_CONTACT_LIMIT_STEPS: int = 3
+"""Consecutive per-jaw over-ceiling steps required for a safety trip [-].
+
+Contact samples chatter, so a single spike must not open an otherwise stable
+grip. Invalid samples and actual-effort violations remain immediate.
+"""
+
+
 GRIP_FAILURE_NONE: int = 0
 GRIP_FAILURE_INVALID: int = 1
 GRIP_FAILURE_CONTACT: int = 2
@@ -91,7 +99,7 @@ def _contact_ceiling_check(
     """Checks the contact ceiling, sharing driven-jaw limits when needed."""
     limit = _contact_limit(configured, fallback)
     if limit is None:
-        return torch.zeros_like(finite), invalid
+        return torch.zeros_like(contact_force, dtype=torch.bool), invalid
     limit = torch.as_tensor(
         limit, dtype=contact_force.dtype, device=contact_force.device
     )
@@ -100,7 +108,7 @@ def _contact_ceiling_check(
         invalid = invalid | shared_invalid
     else:
         invalid = invalid | ~torch.isfinite(limit).all() | (limit <= 0).any()
-    over_contact = finite & (contact_force > limit).any(-1)
+    over_contact = finite.unsqueeze(-1) & (contact_force > limit)
     return over_contact, invalid
 
 
@@ -109,6 +117,13 @@ def _contact_limit(
     fallback: torch.Tensor | None,
 ) -> float | torch.Tensor | None:
     return fallback if configured is None else configured
+
+
+def _contact_fallback(
+    effort_limit: torch.Tensor | None, enabled: bool
+) -> torch.Tensor | None:
+    """Returns the effort-derived contact ceiling only when supported."""
+    return effort_limit if enabled else None
 
 
 def _effort_ceiling_check(
@@ -130,6 +145,17 @@ def _effort_ceiling_check(
     return over_effort, invalid
 
 
+def _advance_contact_limit(
+    over_contact: torch.Tensor, contact_over_steps: torch.Tensor
+) -> torch.Tensor:
+    """Counts consecutive contact-limit violations and resets on safe steps."""
+    return torch.where(
+        over_contact,
+        contact_over_steps + 1,
+        torch.zeros_like(contact_over_steps),
+    )
+
+
 def _failure_reason(
     invalid: torch.Tensor, over_contact: torch.Tensor
 ) -> torch.Tensor:
@@ -146,16 +172,22 @@ def grip_safety_trip(
     effort: torch.Tensor,
     effort_limit: torch.Tensor | None,
     contact_force_max: float | torch.Tensor | None,
+    contact_over_steps: torch.Tensor,
     *,
     load: torch.Tensor | None = None,
     driven: torch.Tensor | None = None,
-) -> tuple[torch.Tensor, torch.Tensor]:
+    contact_effort_fallback: bool = True,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Returns a per-environment trip mask and stable failure reason.
 
     Non-finite contact, spring-load, or effort samples and non-finite or
     non-positive published limits fail closed. Contact and actual-effort
-    ceilings are checked independently; ``None`` uses the hardware effort
-    ceiling for both. An absent ceiling disables only the comparison.
+    ceilings are checked independently. A jaw's contact violation trips after
+    :data:`GRIPPER_CONTACT_LIMIT_STEPS` consecutive steps; a safe step resets
+    that jaw's count. Invalid samples and effort violations trip immediately.
+    ``None`` uses the hardware effort ceiling for contact only when
+    ``contact_effort_fallback`` is true. An absent ceiling disables only the
+    comparison.
     """
     finite = (
         torch.isfinite(contact_force).all(-1)
@@ -166,20 +198,29 @@ def grip_safety_trip(
     invalid = ~finite
     if driven is None:
         driven = torch.ones_like(effort, dtype=torch.bool)
+    fallback = _contact_fallback(effort_limit, contact_effort_fallback)
     over_contact, invalid = _contact_ceiling_check(
         contact_force,
         effort,
         contact_force_max,
-        effort_limit,
+        fallback,
         driven,
         finite,
         invalid,
     )
+    contact_over_steps = _advance_contact_limit(
+        over_contact, contact_over_steps
+    )
+    contact_limit_reached = over_contact & (
+        contact_over_steps >= GRIPPER_CONTACT_LIMIT_STEPS
+    )
     over_effort, invalid = _effort_ceiling_check(
         effort, effort_limit, driven, finite, invalid
     )
-    trip = invalid | over_contact | over_effort
+    trip = invalid | contact_limit_reached.any(-1) | over_effort
     reason = torch.where(
-        trip, _failure_reason(invalid, over_contact), GRIP_FAILURE_NONE
+        trip,
+        _failure_reason(invalid, contact_limit_reached.any(-1)),
+        GRIP_FAILURE_NONE,
     )
-    return trip, reason
+    return trip, reason, contact_over_steps

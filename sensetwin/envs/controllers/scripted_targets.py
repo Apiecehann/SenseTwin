@@ -57,6 +57,7 @@ def close_centering_world(
     bias: torch.Tensor,
     hand_rotation: torch.Tensor,
     jaw_axis: int,
+    sign: int,
 ) -> torch.Tensor:
     """Maps a signed close bias along the realized left-to-right jaw axis.
 
@@ -64,11 +65,12 @@ def close_centering_world(
         bias: ``(num_envs,)`` signed jaw-axis reference offset [m].
         hand_rotation: ``(num_envs, 3, 3)`` realized world hand rotations.
         jaw_axis: Hand-local axis separating the jaws [-].
+        sign: Gripper jaw-axis convention: Panda −1, Robotiq +1 [-].
 
     Returns:
         ``(num_envs, 3)`` world correction [m] along that offset.
     """
-    return -bias[:, None] * hand_rotation[:, :, jaw_axis]
+    return sign * bias[:, None] * hand_rotation[:, :, jaw_axis]
 
 
 class _TargetsMixin:

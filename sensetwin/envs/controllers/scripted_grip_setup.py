@@ -75,14 +75,16 @@ class _GripSetupMixin:
             )
 
     def _reset_contact_history(self, env: Any) -> None:
-        if self._contact_entered is not None:
-            shape = (env.num_envs, len(self._finger_joint_ids))
-            self._contact_entered = torch.zeros(
-                shape, dtype=torch.bool, device=env.device
-            )
-            self._contact_steps = torch.zeros(
-                shape, dtype=torch.int32, device=env.device
-            )
+        shape = (env.num_envs, len(self._finger_joint_ids))
+        self._contact_entered = torch.zeros(
+            shape, dtype=torch.bool, device=env.device
+        )
+        self._contact_steps = torch.zeros(
+            shape, dtype=torch.int32, device=env.device
+        )
+        self._contact_over_steps = torch.zeros(
+            shape, dtype=torch.int32, device=env.device
+        )
 
     def _resolve_effort_limits(self, env: Any, robot: Any) -> None:
         limits = getattr(robot.data, "joint_effort_limits", None)
@@ -121,6 +123,12 @@ class _GripSetupMixin:
                 f"grasp_force ({self.grasp_force}), got {configured}"
             )
         self.grasp_contact_force_max = configured
+
+    @staticmethod
+    def effort_contact_fallback_for(env: Any) -> bool:
+        """Returns whether effort limits may supply the contact ceiling."""
+        profile = getattr(env, "robot_profile", None)
+        return profile is None or profile.gripper_kind != "robotiq"
 
     @staticmethod
     def grasp_fraction_for(env: Any) -> float:

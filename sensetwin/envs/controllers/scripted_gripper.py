@@ -162,13 +162,12 @@ class _GripperMixin:
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Latches safety failures before contact and load verification."""
         effort = self._finger_effort_of(env, load)
-        trip, reason = grip_safety_trip(
-            forces,
-            effort,
-            self._finger_effort_limits,
-            self.grasp_contact_force_max,
-            load=load,
-            driven=self._driven_fingers,
+        assert self._contact_over_steps is not None
+        trip, reason, self._contact_over_steps = grip_safety_trip(
+            forces, effort, self._finger_effort_limits,
+            self.grasp_contact_force_max, self._contact_over_steps,
+            load=load, driven=self._driven_fingers,
+            contact_effort_fallback=self.effort_contact_fallback_for(env),
         )
         newly_failed = trip & ~self._grip_failed
         self._grip_reason = torch.where(

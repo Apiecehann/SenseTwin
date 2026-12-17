@@ -113,6 +113,8 @@ class _StateMixin:
         """Independent left/right contact hysteresis latches for this close."""
         self._contact_steps: torch.Tensor | None = None
         """Consecutive stable-contact steps for each jaw."""
+        self._contact_over_steps: torch.Tensor | None = None
+        """Consecutive contact-ceiling violations for each jaw."""
         self._contact_seen: torch.Tensor | None = None
         """Per-jaw contact ever verified by hysteresis during this close."""
         self._centering_direction: torch.Tensor | None = None
@@ -143,7 +145,7 @@ class _StateMixin:
         self._finger_effort_limits: torch.Tensor | None = None
         """Hardware effort ceilings [N] in finger-joint order."""
         self.grasp_contact_force_max: float | None = None
-        """Optional contact ceiling [N]; ``None`` uses the effort limit."""
+        """Optional contact ceiling [N]; Robotiq has no effort fallback."""
 
     def _init_grip_diagnostics(self) -> None:
         self._jaw_forces: torch.Tensor | None = None

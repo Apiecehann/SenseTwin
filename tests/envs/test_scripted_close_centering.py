@@ -22,12 +22,12 @@ def _rotation(yaw: float) -> torch.Tensor:
 def test_world_bias_follows_realized_hand_rotation():
     bias = torch.tensor([0.001])
     torch.testing.assert_close(
-        close_centering_world(bias, _rotation(torch.pi / 2)[None], 1),
+        close_centering_world(bias, _rotation(torch.pi / 2)[None], 1, -1),
         torch.tensor([[0.001, 0.0, 0.0]]),
     )
     torch.testing.assert_close(
         close_centering_world(torch.tensor([-0.001]),
-                              torch.eye(3)[None], 1),
+                              torch.eye(3)[None], 1, -1),
         torch.tensor([[0.0, 0.001, 0.0]]),
     )
 
@@ -38,6 +38,7 @@ def _centering(count: int = 1):
     controller._centering_bias = torch.zeros(count)
     controller._contact_entered = torch.zeros((count, 2), dtype=torch.bool)
     controller._contact_steps = torch.zeros((count, 2), dtype=torch.int32)
+    controller._contact_over_steps = torch.zeros((count, 2), dtype=torch.int32)
     controller._contact_seen = torch.zeros((count, 2), dtype=torch.bool)
     controller._grip_failed = torch.zeros(count, dtype=torch.bool)
     controller._grip_reason = torch.zeros(count, dtype=torch.int32)
@@ -145,12 +146,14 @@ def test_close_entry_clears_direction_and_bias():
     controller, _ = _centering()
     _lifecycle_state(controller)
     controller._contact_seen.fill_(True)
+    controller._contact_over_steps.fill_(2)
     controller._centering_direction.fill_(-1)
     controller._centering_bias.fill_(0.001)
     controller._reset_close_latches()
     assert controller._centering_direction.item() == 0
     assert controller._centering_bias.item() == 0.0
     assert not controller._contact_seen.any()
+    assert controller._contact_over_steps.max().item() == 0
 
 
 def test_reset_clears_direction_and_bias():
@@ -181,7 +184,7 @@ class _Tool:
         return torch.zeros(1, 3, 7)
 
 
-def _ik_reference(monkeypatch, phase, yaw, bias):
+def _ik_reference(monkeypatch, phase, yaw, bias, gripper_kind="panda"):
     controller, _ = _centering()
     controller.tool = _Tool()
     controller.joint_ids = tuple(range(7))
@@ -214,6 +217,7 @@ def _ik_reference(monkeypatch, phase, yaw, bias):
     pose[:, 0, 6] = torch.cos(torch.tensor(yaw / 2))
     env = SimpleNamespace(
         num_envs=1, device="cpu",
+        robot_profile=SimpleNamespace(gripper_kind=gripper_kind),
         action_manager=SimpleNamespace(total_action_dim=8),
         cfg=SimpleNamespace(actions=SimpleNamespace(
             arm_action=SimpleNamespace(scale=1.0)
@@ -244,4 +248,13 @@ def test_build_action_maps_bias_along_realized_hand_jaw_axis(monkeypatch):
     )
     torch.testing.assert_close(
         reference, torch.tensor([[0.201, 0.1, 0.2]])
+    )
+
+
+def test_build_action_uses_robotiq_centering_sign(monkeypatch):
+    reference, _ = _ik_reference(
+        monkeypatch, _phase("close"), 0.0, 0.001, gripper_kind="robotiq"
+    )
+    torch.testing.assert_close(
+        reference, torch.tensor([[0.2, 0.101, 0.2]])
     )

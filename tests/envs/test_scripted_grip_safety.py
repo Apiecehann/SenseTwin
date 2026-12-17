@@ -12,7 +12,6 @@ from sensetwin.envs.controllers.scripted_grip import (
     GRIP_FAILURE_EFFORT,
     GRIP_FAILURE_INVALID,
     contact_hysteresis_step,
-    grip_safety_trip,
 )
 from sensetwin.envs.controllers.scripted_phases import _Gripper, _Phase
 
@@ -73,6 +72,9 @@ def _controller(env: FakeEnv) -> PickPlaceScriptedController:
     controller._grip_reason = torch.zeros(count, dtype=torch.int32)
     controller._contact_entered = torch.zeros((count, jaws), dtype=torch.bool)
     controller._contact_steps = torch.zeros((count, jaws), dtype=torch.int32)
+    controller._contact_over_steps = torch.zeros(
+        (count, jaws), dtype=torch.int32
+    )
     controller._contact_seen = torch.zeros((count, jaws), dtype=torch.bool)
     controller._centering_direction = torch.zeros(count, dtype=torch.int8)
     controller._centering_bias = torch.zeros(count)
@@ -82,7 +84,6 @@ def _controller(env: FakeEnv) -> PickPlaceScriptedController:
     controller._resolve_grip_criterion(env, env.scene["robot"])
     _apply_loads(controller, env)
     return controller
-
 
 def _apply_loads(controller, env) -> None:
     robot = env.scene["robot"]
@@ -108,20 +109,6 @@ def test_contact_hysteresis_is_independent_and_non_mutating():
     held = contact_hysteresis_step(torch.tensor([[0.75, 0.0]]),
                                    new_entered, new_steps)
     assert held[0].tolist() == [[True, False]]
-
-
-def test_safety_trip_distinguishes_contact_effort_and_invalid():
-    contact = torch.tensor([[2.0, 101.0], [2.0, 2.0], [2.0, 2.0]])
-    load = torch.tensor([[2.0, 2.0], [101.0, 2.0], [float("nan"), 2.0]])
-    trip, reason = grip_safety_trip(
-        contact, load, torch.full((3, 2), 100.0), None, load=load
-    )
-    assert trip.tolist() == [True, True, True]
-    assert reason.tolist() == [
-        GRIP_FAILURE_CONTACT,
-        GRIP_FAILURE_EFFORT,
-        GRIP_FAILURE_INVALID,
-    ]
 
 
 def test_passive_mimic_does_not_halve_the_active_threshold():
@@ -181,7 +168,6 @@ def test_active_load_is_not_mirrored_or_averaged():
 @pytest.mark.parametrize(
     "contact,load,reason",
     [
-        ([101.0, 2.0], [0.35, 0.0], GRIP_FAILURE_CONTACT),
         ([2.0, 2.0], [101.0, 0.0], GRIP_FAILURE_EFFORT),
         ([float("nan"), 2.0], [0.35, 0.0], GRIP_FAILURE_INVALID),
         ([float("inf"), 2.0], [0.35, 0.0], GRIP_FAILURE_INVALID),
@@ -222,6 +208,8 @@ def test_configured_contact_ceiling_overrides_effort_fallback():
         _step(controller, env)
     assert controller._grasped.tolist() == [True]
     env.contact = torch.tensor([[11.0, 2.0]])
+    assert _step(controller, env).item() < 1.0
+    assert _step(controller, env).item() < 1.0
     assert _step(controller, env).item() == pytest.approx(1.0)
     assert controller._grip_reason.tolist() == [GRIP_FAILURE_CONTACT]
 
@@ -256,6 +244,7 @@ def test_reset_clears_failure_and_contact_history():
     controller.reset()
     assert controller._grip_failed is None
     assert controller._contact_steps is controller._contact_seen is None
+    assert controller._contact_over_steps is None
     assert controller.grasp_contact_force_max is None
     fresh = FakeEnv(FakeRobot([350.0, 0.0], [0.36, 0.0]), [2.0, 2.0])
     controller = _controller(fresh)
@@ -292,8 +281,9 @@ def test_all_failed_close_is_terminal_but_mixed_batch_can_advance():
     controller._phase_steps = 0
     controller._grip_failed.zero_()
     controller._close_complete.zero_()
-    _apply_loads(controller, env)
-    _step(controller, env)
+    for _ in range(3):
+        _apply_loads(controller, env)
+        _step(controller, env)
     assert controller.finished
     controller._advance_if_done(phase, torch.zeros((2, 3)))
     assert controller.phase == "close"

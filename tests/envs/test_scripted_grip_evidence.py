@@ -10,6 +10,7 @@ import torch
 from sensetwin.envs.controllers.scripted import PickPlaceScriptedController
 from sensetwin.envs.controllers.scripted_grip import (
     GRIP_FAILURE_CONTACT,
+    GRIPPER_CONTACT_LIMIT_STEPS,
     GRIPPER_GRASP_STEPS,
 )
 from sensetwin.envs.controllers.scripted_phases import _Gripper, _Phase
@@ -29,6 +30,7 @@ def _init_contact(controller, count):
     for name in ("_contact_entered", "_contact_seen"):
         setattr(controller, name, torch.zeros((count, 2), dtype=torch.bool))
     controller._contact_steps = torch.zeros((count, 2), dtype=torch.int32)
+    controller._contact_over_steps = torch.zeros((count, 2), dtype=torch.int32)
 
 
 def _rig(monkeypatch, *, width=0.0, pad=None):
@@ -139,6 +141,8 @@ def test_trip_takes_priority_over_otherwise_ready_grip(monkeypatch):
     env.contact.zero_()
     _repeat_close(controller, env, GRIPPER_GRASP_STEPS - 1)
     env.contact[0, 0] = 101.0
+    _repeat_close(controller, env, GRIPPER_CONTACT_LIMIT_STEPS - 1)
+    assert not controller._grip_failed.item()
     assert _close(controller, env).item() == pytest.approx(1.0)
     assert controller._grip_failed.item()
     assert controller._grip_reason.item() == GRIP_FAILURE_CONTACT
