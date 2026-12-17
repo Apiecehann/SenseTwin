@@ -139,6 +139,29 @@ def test_group_timeline_prepares_each_interval_once(monkeypatch):
     assert actual_meta == expected_meta
 
 
+def test_timeline_validation_follows_measured_ownership(monkeypatch):
+    from sensetwin.sensors.audio.pbr_engine.render import group_timeline
+    from sensetwin.sensors.audio.pbr_engine.physics.group import (
+        GroupObjectFrame,
+    )
+
+    obs = _with_listeners(_switch_observation("ab"))
+    calls = []
+
+    def observed(*args, **kwargs):
+        calls.append(kwargs["validate_geometry"])
+        return object()
+
+    monkeypatch.setattr(group_timeline, "compile_group_timeline", observed)
+    frame = GroupObjectFrame(obs.events[0].time_s, obs.group_objects)
+    group_timeline.compile_authored_timeline(
+        replace(obs, group_auto_measured=True, group_object_frames=(frame,),
+                contact_mu=.35))
+    group_timeline.compile_authored_timeline(
+        replace(obs, group_auto_measured=False))
+    assert calls == [False, True]
+
+
 def test_timeline_intervals_do_not_share_pulse_storage():
     renderer = make_renderer()
     obs = _with_listeners(_switch_observation("ab"), 1)

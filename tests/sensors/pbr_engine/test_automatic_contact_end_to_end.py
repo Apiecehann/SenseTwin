@@ -165,6 +165,7 @@ def _artifact(tmp_path, cfg, batches):
 
 
 def _observation(objects, event, **fields):
+    fields.setdefault("contact_mu", 0.35)
     return CausalSceneObservation(
         "group_impact",
         0.1,

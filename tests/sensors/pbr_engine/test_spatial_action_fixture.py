@@ -285,6 +285,7 @@ def _observation():
     )
     return CausalSceneObservation(
         "group_impact", DURATION_S, round(DURATION_S*SR), 19,
+        contact_mu=.35,
         group_objects=_objects_at(0), group_holds=holds,
         group_preloads=preloads, group_object_frames=_event_frames(events),
         group_supports=supports,

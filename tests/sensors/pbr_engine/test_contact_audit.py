@@ -1070,6 +1070,7 @@ def _guided_slide(m, surface, dims, target, mass):
     n = 12000
     return CausalSceneObservation(
         "planar_guided_slide", n/SR, n, 17, primary_material=m,
+        contact_mu=.35,
         secondary_material=surface, primary_shape="solid_block",
         secondary_shape="flat_plate", primary_dims_m=dims,
         secondary_dims_m=target, specimen_dims_m=dims, mass_kg=mass,
