@@ -10,6 +10,22 @@ Point = tuple[float, float, float]
 
 
 @dataclass(frozen=True)
+@dataclass(frozen=True)
+class PairSubstepForces:
+    """Bounded pair-substep arrays with float64 clock and batch sequence."""
+
+    arrays: dict[str, np.ndarray]
+    overflowed: bool = False
+    first_sequence: int = 0
+    last_sequence: int = 0
+
+    def __len__(self):
+        return len(self.arrays["sequence"])
+
+    def __bool__(self):
+        return bool(len(self))
+
+
 class PairAcousticSummary:
     """One canonical unordered pair accumulated over a control-step batch."""
     world: int
@@ -65,6 +81,13 @@ class PairAcousticDrain:
     impact_runs: tuple[PairImpactRun, ...] = ()
     dropped_impact_runs: int = 0
 
+    invalid_contact_normals: int = 0
+    first_invalid_contact_row: int = -1
+    first_invalid_contact_world: int = -1
+    first_invalid_contact_shape0: int = -1
+    first_invalid_contact_shape1: int = -1
+    first_invalid_contact_normal: Point = (0.0, 0.0, 0.0)
+    substep_forces: PairSubstepForces | None = None
     def __iter__(self) -> Iterator[PairAcousticSummary]:
         return iter(self.summaries)
 

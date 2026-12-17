@@ -84,7 +84,11 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
         recorder = LatestContactRecorder(summary_capacity=getattr(
             automatic_cfg, "summary_capacity", 4096),
             impact_run_capacity=getattr(
-                automatic_cfg, "impact_run_capacity", 4096))
+                automatic_cfg, "impact_run_capacity", 4096),
+            capture_substeps=getattr(
+                automatic_cfg, "capture_substeps", False),
+            substep_force_capacity=getattr(
+                automatic_cfg, "substep_force_capacity", 262144))
         self._automatic_contact_recorder = recorder
         return recorder
 

@@ -52,6 +52,40 @@ RUN_SPECS = (
     ("post_peak_relative_velocity_m_s", wp.vec3, 0.0),
     ("post_peak_relative_angular_velocity_rad_s", wp.vec3, 0.0),
 )
+
+
+# One row is 78 bytes once stored: 62 bytes of numeric arrays and
+# 16 bytes of float64 clock/sample metadata.
+SUBSTEP_SPECS = (
+    ("substep_time_s", wp.float64, 0.0),
+    ("sequence", wp.int32, 0),
+    ("sample_index", wp.int32, -1),
+    ("world", wp.int32, 0),
+    ("shape0", wp.int32, -1),
+    ("shape1", wp.int32, -1),
+    ("body0", wp.int32, -1),
+    ("body1", wp.int32, -1),
+    ("substep_index", wp.int32, 0),
+    ("normal_impulse_ns", wp.float32, 0.0),
+    ("tangential_impulse_ns", wp.vec3, 0.0),
+    ("friction_work_j", wp.float32, 0.0),
+    ("slip_distance_m", wp.float32, 0.0),
+    ("normal_a_to_b", wp.vec3, 0.0),
+    ("midpoint_world_m", wp.vec3, 0.0),
+)
+SUBSTEP_FIELDS = tuple(name for name, _dtype, _fill in SUBSTEP_SPECS)
+SUBSTEP_RECORD_ORDER = (
+    "sequence", "sample_index", "world", "shape0", "shape1", "body0",
+    "body1", "substep_time_s", "substep_index", "normal_impulse_ns",
+    "tangential_impulse_ns", "friction_work_j", "slip_distance_m",
+    "normal_a_to_b", "midpoint_world_m",
+)
+SUBSTEP_PACK_ORDER = (
+    "sequence", "sample_index", "world", "shape0", "shape1", "body0",
+    "body1", "substep_time_s", "substep_index", "normal_impulse_ns",
+    "tangential_impulse_ns", "friction_work_j", "slip_distance_m",
+    "normal_a_to_b", "midpoint_world_m",
+)
 RUN_SCRATCH_SPECS = (
     ("active_substep", wp.int32, -1),
     *((name, dtype, fill) for name, dtype, fill in RUN_SPECS[3:]),

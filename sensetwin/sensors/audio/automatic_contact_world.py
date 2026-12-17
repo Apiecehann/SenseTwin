@@ -28,7 +28,16 @@ def world_batch(batch, world):
         pair_impact_runs=tuple(
             run for run in batch.pair_impact_runs
             if run.world == world),
+        substep_forces=_world_substeps(
+            getattr(batch, "substep_forces", None), world),
         member_motion=getattr(batch, "member_motion", None))
+
+
+def _world_substeps(values, world):
+    if values is None:
+        return None
+    selected = values["world"].reshape(-1) == world
+    return {name: array[selected] for name, array in values.items()}
 
 
 def _body_in_world(body_world, body_id, world):

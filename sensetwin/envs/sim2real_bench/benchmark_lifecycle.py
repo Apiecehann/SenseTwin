@@ -49,6 +49,7 @@ class _LifecycleMixin:
 
     def advance(self, *, render: bool = False) -> dict[str, Any]:
         """Advances one control step after a controller wrote targets."""
+        self.prepare_automatic_contacts()
         self.scene.write_data_to_sim()
         self._advance_physics(int(self.cfg.decimation), render=render)
         self.capture_automatic_contacts()
@@ -71,6 +72,18 @@ class _LifecycleMixin:
         steps = int(self.sim.get_physics_step_count())
         duration = float(self.cfg.sim.dt) * int(self.cfg.decimation)
         runtime.capture(self.sim.physics_manager, steps * duration, duration)
+
+    def prepare_automatic_contacts(self) -> None:
+        """Anchor exact substep clocks before physics advances."""
+        runtime = getattr(self, "_automatic_contact_runtime", None)
+        recorder = getattr(self, "_automatic_contact_recorder", None)
+        if runtime is None or recorder is None:
+            return
+        if not getattr(recorder, "capture_substeps", False):
+            return
+        steps = int(self.sim.get_physics_step_count())
+        recorder.seek_acoustic_clock(steps * float(self.cfg.sim.dt),
+                                     runtime.sample_index)
 
     def save_automatic_contacts(self, path) -> None:
         """Save automatic-contact evidence when this scene enabled it."""

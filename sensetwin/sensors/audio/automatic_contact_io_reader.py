@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from dataclasses import replace
 import math
 from zipfile import ZipFile
 
@@ -31,6 +32,13 @@ class AutomaticContactReader:
         self._select_schema()
         self.cfg = cfg_from_values(self.manifest["cfg"])
         self.manifest["policy"] = policy_from_values(self.manifest["policy"])
+        from .automatic_contact_substep_replay import (
+            discover_substep_path, validate_substep_path,
+        )
+        self.substep_path = discover_substep_path(
+            self.path, self.cfg.capture_substeps)
+        if self.substep_path is not None:
+            validate_substep_path(self.substep_path)
 
     def _select_schema(self):
         self.widths = WIDTHS if self.schema_version == 5 else V4_WIDTHS
@@ -46,22 +54,32 @@ class AutomaticContactReader:
 
     def iter_batches(self):
         """Reopen and scan ZIP/NPY members in order with bounded memory."""
-        with ZipFile(self.path) as archive:
-            batches = read_batches(archive, self._batch_location)
-            nested = NestedNpyReader(archive)
-            cursors = {name: iter(nested.rows(name)) for name in self.widths}
-            lookahead = dict.fromkeys(self.widths)
-            previous = None
-            first = {}
-            last = {}
-            totals = dict.fromkeys(self.widths, 0)
-            for item in batches:
-                batch = self._read_batch(
-                    item, previous, cursors, lookahead)
-                _account_batch(batch, first, last, totals)
-                previous = item
-                yield batch
-            self._finish(lookahead, totals, first, last)
+        from .automatic_contact_substep_replay import SubstepReplayCursor
+
+        sidecar = _sidecar_cursor(self.substep_path)
+        try:
+            with ZipFile(self.path) as archive:
+                batches = read_batches(archive, self._batch_location)
+                nested = NestedNpyReader(archive)
+                cursors = {name: iter(nested.rows(name)) for name in self.widths}
+                lookahead = dict.fromkeys(self.widths)
+                previous = None
+                first = {}
+                last = {}
+                totals = dict.fromkeys(self.widths, 0)
+                for item in batches:
+                    batch = self._read_batch(
+                        item, previous, cursors, lookahead)
+                    batch = _attach_sidecar(batch, sidecar)
+                    _account_batch(batch, first, last, totals)
+                    previous = item
+                    yield batch
+                self._finish(lookahead, totals, first, last)
+            if sidecar is not None:
+                sidecar.finish()
+        finally:
+            if sidecar is not None:
+                sidecar.close()
 
     def _finish(self, lookahead, totals, first, last):
         if any(value is not None for value in lookahead.values()):
@@ -130,6 +148,20 @@ def _validate_row(name, item, row):
 def _schema_value(manifest, name, expected, label):
     if manifest.get(name) != expected:
         raise ValueError(f"unsupported automatic-contact {label}")
+
+
+def _sidecar_cursor(path):
+    if path is None:
+        return None
+    from .automatic_contact_substep_replay import SubstepReplayCursor
+
+    return SubstepReplayCursor(path)
+
+
+def _attach_sidecar(batch, sidecar):
+    if sidecar is None:
+        return batch
+    return replace(batch, substep_forces=sidecar.take(batch))
 
 
 def _legacy_motion(value):

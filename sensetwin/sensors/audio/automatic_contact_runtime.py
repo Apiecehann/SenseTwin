@@ -5,6 +5,10 @@ from dataclasses import is_dataclass, replace
 from typing import TYPE_CHECKING
 
 from .automatic_contact_registry import ContactIdentityRegistry
+from .automatic_contact_runtime_substeps import SubstepSidecarMixin
+from .automatic_contact_runtime_summary import (
+    _audio_impacts, _audio_summaries, _reject_incomplete, summary_batch,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -12,11 +16,12 @@ if TYPE_CHECKING:
     from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
 
 
-class AutomaticContactRuntime:
+class AutomaticContactRuntime(SubstepSidecarMixin):
     """Resolve labels and stream capture; non-spool mode retains one batch."""
 
     def __init__(self, cfg: AutomaticContactCfg, recorder, *,
-                 spool_factory=None, record_factory=None, record_reader=None):
+                 spool_factory=None, record_factory=None, record_reader=None,
+                 substep_root=None):
         self.cfg = cfg
         self.recorder = recorder
         self._snapshot = None
@@ -36,6 +41,9 @@ class AutomaticContactRuntime:
         self.resolved_registry: ContactIdentityRegistry | None = None
         self._registry_labels: tuple[
             tuple[str, ...], tuple[str, ...]] | None = None
+        self._substep_writer = None
+        self._substep_root = substep_root
+        self.sample_index = 0
 
     @property
     def batches(self) -> tuple[object, ...]:
@@ -52,6 +60,7 @@ class AutomaticContactRuntime:
         self._resolve(batch)
         batch = self._with_motion(manager, batch, time_s)
         self._append(batch)
+        self.sample_index += 1
         self._diagnostic("automatic_contact.capture_duration_s", duration_s)
         return batch
 
@@ -138,7 +147,9 @@ class AutomaticContactRuntime:
         drain = getattr(self.recorder, "read_acoustic_summary", None)
         if drain is None:
             return batch
-        summary = _summary_batch(batch, drain(time_s), self.cfg)
+        raw = drain(time_s)
+        summary = summary_batch(batch, raw, self.cfg)
+        self._append_substeps(raw, getattr(batch, "capture_sequence", 0))
         return summary
 
     def _resolve(self, batch) -> None:
@@ -172,6 +183,8 @@ class AutomaticContactRuntime:
         self._close_spool()
         self.resolved_registry = None
         self._registry_labels = None
+        self._close_substeps()
+        self.sample_index = 0
         self.recorder.reset()
 
     def save(self, path: Path) -> None:
@@ -179,10 +192,12 @@ class AutomaticContactRuntime:
         try:
             if self._spool is not None:
                 self._save_spooled(path)
+                self._save_substeps(path)
                 return
             from .automatic_contact_io import save_automatic_contacts
 
             save_automatic_contacts(self.cfg, self.batches, path)
+            self._save_substeps(path)
         finally:
             self._snapshot = None
 
@@ -209,52 +224,13 @@ class AutomaticContactRuntime:
             self._close_spool()
         finally:
             self.recorder.close()
+            self._close_substeps()
 
     def _close_spool(self) -> None:
         spool, self._spool = self._spool, None
         self._spool_seq = 0
         if spool is not None:
             spool.close()
-
-def _summary_batch(batch, summary, cfg):
-    _reject_incomplete(summary)
-    _check_capacities(summary, cfg)
-    if not is_dataclass(batch):
-        raise TypeError("automatic capture needs a dataclass batch")
-    return replace(
-        batch, pair_summaries=_audio_summaries(summary.summaries),
-        pair_impact_runs=_audio_impacts(
-            summary.impact_runs, batch.sample_index))
-
-
-def _reject_incomplete(summary):
-    if (summary.overflowed or summary.dropped_impact_runs
-            or summary.dropped_contact_rows):
-        raise RuntimeError("acoustic pair acquisition capacity exceeded")
-
-
-def _check_capacities(summary, cfg):
-    if len(summary.summaries) > cfg.summary_capacity:
-        raise RuntimeError("acoustic pair summary capacity exceeded")
-    if len(summary.impact_runs) > cfg.impact_run_capacity:
-        raise RuntimeError("acoustic impact run capacity exceeded")
-
-
-def _audio_summaries(rows):
-    from .automatic_contact_model import PairAcousticSummary
-
-    names = PairAcousticSummary.__dataclass_fields__
-    return tuple(PairAcousticSummary(**{
-        name: getattr(row, name) for name in names}) for row in rows)
-
-
-def _audio_impacts(rows, sample_index):
-    from .automatic_contact_model import PairImpactRun
-
-    return tuple(PairImpactRun(**{
-        name: sample_index if name == "sample_index" else getattr(row, name)
-        for name in PairImpactRun.__dataclass_fields__}) for row in rows)
-
 
 def _transforms(records: dict[str, dict]) -> dict[str, object]:
     from .automatic_contact_model import FrameTransform

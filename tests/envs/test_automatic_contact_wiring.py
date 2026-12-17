@@ -22,7 +22,8 @@ class _ConcreteManagerTaskEnv(ManagerTaskEnv):
 class FakeRecorder:
     instances = []
 
-    def __init__(self, summary_capacity=4096, impact_run_capacity=4096):
+    def __init__(self, summary_capacity=4096, impact_run_capacity=4096,
+                 *, capture_substeps=False, substep_force_capacity=262144):
         self.summary_capacity = summary_capacity
         self.impact_run_capacity = impact_run_capacity
         self.resets, self.closed, self.reads = 0, False, []
