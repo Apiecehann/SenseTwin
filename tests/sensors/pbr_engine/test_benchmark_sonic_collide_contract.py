@@ -51,6 +51,16 @@ def test_cache_manifest_uses_render_metrics_without_telemetry_observation():
     assert not acceptance(result)["checks"]["cache_evidence"]
 
 
+def test_cache_evidence_uses_declared_effective_plan_limits():
+    metrics = _cache_metrics()
+    metrics["facet_plan_limit"] = 16
+    metrics["facet_plans"] = 5
+    result = {"cache_metrics": metrics, "cache_checks": cache_checks([])}
+    assert acceptance(result)["checks"]["cache_evidence"]
+    metrics["facet_plans"] = 17
+    assert not acceptance(result)["checks"]["cache_evidence"]
+
+
 def test_funding_uses_captured_work_not_stale_utilization():
     energy = {"captured_work_j": .14824327240124907,
               "allowance_work_j": .14824327240125756,

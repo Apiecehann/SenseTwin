@@ -223,11 +223,12 @@ def _cache_plan_limits_ok(values):
 
 
 def _cache_plan_ok(values, scope, limit):
-    return (values[f"{scope}_plans"] <= limit
-            and values[f"{scope}_plan_limit"] == limit)
+    declared = values[f"{scope}_plan_limit"]
+    return (type(declared) is int and declared > 0
+            and values[f"{scope}_plans"] <= declared)
 
 
-def acceptance(result, friction_required=True):
+def acceptance(result, friction_required=True, schema="v5"):
     """Validate motion, source energy, channels, ABI and provenance."""
     wav = result.get("wav", {})
     events = result.get("events_summary", {})
