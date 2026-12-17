@@ -1,9 +1,10 @@
 """Independent center-tap audibility and window-specific modal dominance.
 
 The reference assembles the rail matrices and Rayleigh aperture without the
-production graph compiler. The authored contact parameters drive a separately
-integrated Hunt-Crossley pulse, then each independent mass-normalized mode is
-stepped through its own damped pole and complex radiation readout.
+production graph compiler. The measured force impulse, duration and peak drive
+an independently integrated Tukey pulse, then each mass-normalized mode is
+stepped through its own damped pole and complex radiation readout. Window
+predictions use the summed modal pressure, never per-mode energy selection.
 """
 from __future__ import annotations
 
@@ -22,17 +23,14 @@ WINDOWS = {"attack": (0., .008), "body": (.008, .04),
 TAP_POINT = np.array([[-.0002, 0., 0.]])
 SAMPLE_RATE = 48000.
 SAMPLE_COUNT = 24000
-OVERSAMPLE = 16
-INTEGRATION_POINTS = 160
 
 
 class TapContact(NamedTuple):
-    """Authored contact-law inputs for the measured center tap."""
+    """Measured force evidence for the captured center tap."""
 
-    mass_kg: float
-    velocity_m_s: float
-    k_hertz: float
-    diss_hc: float
+    impulse_ns: float
+    duration_s: float
+    peak_force_n: float
 
 
 def _boundary_area(plate):
@@ -64,10 +62,27 @@ def _tap_projections(built, vectors):
     return area, pickup
 
 
+def _coherent_gain(built, vectors, frequencies):
+    """Project the aperture with the fixture's actual receiver pose."""
+    from rail_aperture_reference import TABLE_RECEIVER, plate_gain
+
+    gain = np.zeros(len(frequencies), dtype=complex)
+    for index, frequency in enumerate(frequencies):
+        parts = (
+            plate_gain(built.plates[0], frequency, (0., -.1, 1.)),
+            plate_gain(built.plates[1], frequency, (0., -.1, 1.)),
+            plate_gain(built.plates[2], frequency, TABLE_RECEIVER, True),
+        )
+        gain[index] = sum(
+            part @ vectors[built.block(owner), index]
+            for owner, part in enumerate(parts))
+    return gain
+
+
 @lru_cache(maxsize=8)
 def _tap_state(spacing):
     """Independent modal frequencies, complex drive, loss and audibility."""
-    from rail_aperture_reference import coherent_gain, radiation_gamma
+    from rail_aperture_reference import C_AIR, RHO_AIR
     from rail_damping_reference import structural_gamma
     from rail_reference import rail_assembly
 
@@ -75,56 +90,64 @@ def _tap_state(spacing):
     values, vectors = eigh(stiffness, mass)
     hz = np.sqrt(values)/(2*math.pi)
     area, pickup = _tap_projections(built, vectors)
-    gain = coherent_gain(built, vectors, hz)
+    gain = _coherent_gain(built, vectors, hz)
     gamma = structural_gamma(built, vectors)
-    gamma += radiation_gamma(built, vectors, hz)
+    gamma += 4*math.pi*abs(gain)**2/(2*RHO_AIR*C_AIR)
     audible = np.abs(pickup*area) > 1.e-12
     return hz, pickup*gain, gamma, audible
 
 
-def _contact_step(contact, penetration, velocity, dt, substeps):
-    """Advance one fine-rate frame of the unilateral contact."""
-    total = 0.0
-    for _ in range(substeps):
-        penetration += dt*velocity
-        if penetration <= 0.0:
-            break
-        force = (contact.k_hertz*penetration**1.5
-                 * max(0.0, 1.0+contact.diss_hc*velocity))
-        velocity -= dt*force/contact.mass_kg
-        total += force
-    return penetration, velocity, total/substeps
-
-
-def _contact_trace(contact):
-    """Integrate the contact until release at the fine sampling rate."""
-    rate = SAMPLE_RATE*OVERSAMPLE
-    duration = 2.87*(contact.mass_kg**2
-                     / (.5625*contact.k_hertz**2
-                        * contact.velocity_m_s))**.2
-    substeps = max(1, math.ceil(
-        INTEGRATION_POINTS/(rate*duration)))
-    dt = 1.0/(rate*substeps)
-    penetration = 0.0
-    velocity = contact.velocity_m_s
-    trace = []
-    while len(trace) < SAMPLE_COUNT*OVERSAMPLE:
-        penetration, velocity, frame = _contact_step(
-            contact, penetration, velocity, dt, substeps)
-        if penetration <= 0.0:
-            break
-        trace.append(frame)
-    return trace
-
-
-def _decimate(trace):
-    values = np.pad(trace, (0, (-len(trace)) % OVERSAMPLE))
-    return values.reshape(-1, OVERSAMPLE).mean(axis=1)
+def _tukey_area(position, taper):
+    """Integrate a unit-height symmetric Tukey window from zero."""
+    u = min(1., max(0., float(position)))
+    if taper <= 0.:
+        return u
+    half = taper/2
+    if u < half:
+        return .5*(u-half/math.pi*math.sin(math.pi*u/half))
+    if u <= 1-half:
+        return u-half/2
+    tail = u-(1-half)
+    phase = math.pi*(1-u)/half
+    return 1-1.5*half+.5*(tail+half/math.pi*math.sin(phase))
 
 
 def _contact_pulse(contact: TapContact) -> np.ndarray:
-    """Integrate and decimate one Hunt-Crossley pulse independently."""
-    return _decimate(_contact_trace(contact))
+    """Integrate the measured Tukey pulse without production kernels."""
+    if contact.impulse_ns <= 0. or contact.duration_s <= 0.:
+        return np.zeros(0)
+    span = contact.duration_s*SAMPLE_RATE
+    edges = np.minimum(np.arange(math.ceil(span)+1)/span, 1.)
+    mean = contact.impulse_ns/contact.duration_s
+    taper = 1.
+    if contact.peak_force_n < 2*mean:
+        taper = min(1., max(0., 2*(1-mean/contact.peak_force_n)))
+    area = np.array([_tukey_area(edge, taper) for edge in edges])
+    return SAMPLE_RATE*contact.impulse_ns*np.diff(area)/area[-1]
+
+
+def audio_band_window(segment, *, taper=False, sr=SAMPLE_RATE, low_hz=20.):
+    """Measure a window with its spectral peak restricted to an audio band.
+
+    Rectangular attack spectra can put their largest bin in non-modal DC or
+    low-frequency leakage. The rail's lowest assembled mode is about 316 Hz,
+    so attack windows use a 200 Hz--24 kHz modal band in both measurements.
+    Power retention always keeps the canonical full-band definition.
+    """
+    from scripts.measure_single_tap import window_bands, window_signal
+
+    measured = window_bands(segment, sr, taper=taper)
+    signal = window_signal(segment, taper)
+    if signal is None:
+        return measured
+    size = 1 << (len(signal)*8-1).bit_length()
+    energy = abs(np.fft.rfft(signal, size))**2
+    frequency = np.fft.rfftfreq(size, 1/sr)
+    band = (frequency >= low_hz) & (frequency <= 24000.)
+    energy[~band] = 0.
+    measured["spectral_peak_hz"] = (
+        float(frequency[energy.argmax()]) if energy.any() else None)
+    return measured
 
 
 def _mode_pressures(spacing, contact):
@@ -148,16 +171,25 @@ def _mode_pressures(spacing, contact):
     return hz, pressures, audible
 
 
-def _window_prediction(hz, pressures, audible, start, stop):
+def _window_prediction(hz, pressures, audible, start, stop, *, low_hz=20.):
     first, last = round(start*SAMPLE_RATE), round(stop*SAMPLE_RATE)
-    energy = np.sum(pressures[:, first:last]**2, axis=1)
     outside = (hz < 20.0) | (hz > AUDIO_BAND_HZ)
-    energy[outside | ~audible] = 0.0
-    index = int(np.argmax(energy))
-    near = np.abs(hz-hz[index]) <= 240.0
-    retention = 100.0*energy[near].sum()/energy.sum()
-    return {"frequency_hz": float(hz[index]),
-            "max_240hz_pct": float(retention)}
+    band = ~outside & audible
+    if not np.any(band):
+        return {"frequency_hz": None, "max_240hz_pct": None}
+    pressure = pressures[band].sum(axis=0)
+    measured = audio_band_window(
+        pressure[first:last], sr=SAMPLE_RATE, low_hz=low_hz)
+    return {"frequency_hz": measured["spectral_peak_hz"],
+            "max_240hz_pct": measured["max_240hz_pct"]}
+
+
+def _hann_prediction(pressure, peak, name, start, stop):
+    first = peak+round(start*SAMPLE_RATE)
+    last = peak+round(stop*SAMPLE_RATE)
+    low_hz = 200. if name == "attack" else 20.
+    return audio_band_window(pressure[first:last], taper=True,
+                             sr=SAMPLE_RATE, low_hz=low_hz)
 
 
 @lru_cache(maxsize=16)
@@ -165,7 +197,22 @@ def dominant_tap_windows(spacing, contact: TapContact):
     """Predict frequency and retention in each canonical PCM window."""
     hz, pressures, audible = _mode_pressures(spacing, contact)
     return {
-        name: _window_prediction(hz, pressures, audible, start, stop)
+        name: _window_prediction(
+            hz, pressures, audible, start, stop,
+            low_hz=200. if name == "attack" else 20.)
+        for name, (start, stop) in WINDOWS.items()
+    }
+
+
+@lru_cache(maxsize=16)
+def dominant_tap_hann_windows(spacing, contact: TapContact):
+    """Predict peak-relative Hann metrics from the same coherent pressure."""
+    hz, pressures, audible = _mode_pressures(spacing, contact)
+    outside = (hz < 20.0) | (hz > AUDIO_BAND_HZ)
+    pressure = pressures[~outside & audible].sum(axis=0)
+    peak = int(np.argmax(abs(pressure[:round(.008*SAMPLE_RATE)])))
+    return {
+        name: _hann_prediction(pressure, peak, name, start, stop)
         for name, (start, stop) in WINDOWS.items()
     }
 

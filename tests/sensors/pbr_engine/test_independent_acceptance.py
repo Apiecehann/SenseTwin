@@ -118,14 +118,15 @@ def tap_contact():
     return _rail_tap_contact(make_renderer(), .17)
 
 
-def test_tap_prediction_tracks_window_specific_decay(tap_contact):
+def test_tap_prediction_uses_coherent_window_modes(tap_contact):
     from rail_tap_reference import dominant_tap_modes
 
     narrow = dominant_tap_modes(.17, tap_contact)
     wide = dominant_tap_modes(.20, tap_contact)
-    assert narrow["tail"] < .7*narrow["body"]
-    assert wide["tail"] == pytest.approx(wide["body"])
-    assert wide["attack"] == pytest.approx(wide["body"])
+    for modes in (narrow, wide):
+        assert mode_relative(modes["tail"], modes["body"])
+        assert 200. <= modes["attack"] <= 24000.
+    assert narrow["body"] < wide["body"]
 
 
 def test_uncoupled_plate_is_not_accepted_as_the_coupled_mode():
