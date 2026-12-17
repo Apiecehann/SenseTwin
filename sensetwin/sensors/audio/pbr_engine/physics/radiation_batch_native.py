@@ -28,11 +28,8 @@ def native_distance(task):
     ratio, travel = base.bracket_bound
     ratios = np.full(len(times), ratio, dtype=np.float64)
     travels = np.full(len(times), travel, dtype=np.float64)
-    from ..render.native_moving_distance import moving_distance_job
-
-    job, distances, flags = moving_distance_job(
+    distance = batch.moving_distance(
         track, points, receiver, times, current, ratios, travels,
         sample_rate=task.sample_rate,
         minimum_distance=task.minimum_distance)
-    batch.run([job])
-    return None if np.any(flags) else distances.T
+    return None if distance is None else distance.T
