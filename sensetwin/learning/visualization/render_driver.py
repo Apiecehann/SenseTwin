@@ -184,6 +184,11 @@ def _add_friction_activity(session, window, audio) -> None:
     activity = render_statistical(session, window, audio)
     previous = session._activity_cursor
     session._activity_cursor = activity
+def _check_length(session, expected) -> None:
+    if session.position > expected:
+        raise ValueError("streaming render exceeded episode length")
+
+
     windows = activity[0] - previous[0]
     runs = activity[1] - previous[1]
     session.metrics.add_activity(windows, runs, audio if windows > 0 else None)
@@ -287,10 +292,3 @@ def _metrics(manifest) -> dict:
     if isinstance(manifest, dict):
         return manifest.get("metrics", {})
     return getattr(manifest, "metrics", {})
-
-
-def _event_count(window) -> int:
-    first = window.pre_roll_start_sample
-    events = getattr(window.observation, "events", ())
-    return sum(window.start_sample <= first + round(event.time_s * 48000)
-               < window.stop_sample for event in events)

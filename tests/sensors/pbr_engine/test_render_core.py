@@ -172,3 +172,22 @@ def test_render_session_propagates_collision_cluster_evidence(tmp_path):
     session = _session(ClusterRenderer(), tmp_path)
     session.render_window(_window(1600, 0, 1600, 0, 0), 0)
     assert session.metrics.as_dict()["impact_clusters"] == cluster
+
+
+def test_flushed_tail_contributes_to_delivery_overload_statistics():
+    from types import SimpleNamespace
+    from sensetwin.learning.visualization.render_driver import _flush_tail
+    from sensetwin.sensors.audio.pbr_engine.render.metrics import MetricsReducer
+
+    tail = np.zeros((2, 1600))
+    tail[0, 0] = 2.5
+    metrics = MetricsReducer()
+    metrics.add(np.zeros((2, 1600)), 0)
+    session = SimpleNamespace(position=1600, state_checksum="state",
+        metrics=metrics, flush_tail=lambda _observation: tail)
+    writer = SimpleNamespace(write_window=lambda *_args: None)
+    _flush_tail(session, writer, SimpleNamespace(observation=object()), 3200)
+    report = metrics.as_dict()
+    assert report["physical_pre_clip_peak"] == 2.5
+    assert report["clipped_sample_count"] == 1
+    assert report["clipped_sample_fraction"] == pytest.approx(1. / 6400.)
