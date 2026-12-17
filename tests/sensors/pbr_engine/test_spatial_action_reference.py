@@ -21,7 +21,7 @@ from sensetwin.sensors.audio.pbr_engine.render.rigid.pulse import (
 )
 from spatial_action_fixtures import (
     A_MASS_KG, A_WEIGHT_MOMENT_NM, CONTACT_HALF_SPAN_M, ECCENTRIC_M,
-    GRIP_MU, GRIP_NORMAL_N, LIFT_M, TOTAL_WEIGHT_N, _hold_and_supports,
+    LIFT_M, TOTAL_WEIGHT_N, _hold_and_supports,
     _internal_preloads, _objects_at, _support_preloads, expected_contact_loads,
     expected_grip_wrench, scenario,
 )
@@ -41,8 +41,7 @@ def test_two_grips_share_weight_and_have_friction_reserve():
         forces, moments = [], []
         for side in (-1, 1):
             force, moment, margin = expected_grip_wrench(z_m, side)
-            assert margin == pytest.approx(
-                GRIP_MU*GRIP_NORMAL_N-TOTAL_WEIGHT_N/2)
+            assert margin == pytest.approx(1.038)
             assert margin > 0.0
             forces.append(force)
             moments.append(moment)

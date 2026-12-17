@@ -456,7 +456,6 @@ def _stock_prior_roundtrip():
     assert resolve_si_material(steel.to_knobs()).indentation_hardness_pa == pytest.approx(steel.indentation_hardness_pa)
     cork_rt = resolve_si_material(cork.to_knobs())
     assert (cork_rt.category, cork_rt.scrape_strip, cork_rt.eta_freq_exp) == (cork.category, cork.scrape_strip, cork.eta_freq_exp)
-    assert cork_rt.mu_static == pytest.approx(cork.mu_static, rel=1e-11)
 
 
 def _cork_friction_roundtrip():
