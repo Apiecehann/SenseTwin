@@ -37,6 +37,7 @@ def _pbr_audio_artifacts(
 
     observation = setup.paths.audio / "audio_observation.npz"
     automatic = setup.paths.audio / "automatic_contacts.npz"
+    substeps = setup.paths.audio / "contact_substeps.npz"
     rendered = setup.paths.audio / "rendered.wav"
     video = setup.paths.root / "video_pbr.mp4"
     render = render_observation_file(
@@ -49,6 +50,9 @@ def _pbr_audio_artifacts(
         "rendered_wav": str(rendered),
         "video_pbr": str(video),
         "render": render,
+        **({"contact_substeps_file": str(substeps),
+            "contact_substeps_bytes": substeps.stat().st_size}
+           if substeps.is_file() else {}),
     }
 
 

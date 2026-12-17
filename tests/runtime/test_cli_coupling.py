@@ -138,8 +138,8 @@ def test_pbr_preserves_task_audio_and_enables_contacts(monkeypatch) -> None:
     assert calls[0]["include_audio"] is False
     assert configured.sensors.audio_entries() == (left, right)
     contacts = configured.sensors.automatic_contacts
-    assert contacts.capture_radius_m == pytest.approx(0.1)
-    assert contacts.graph_normal_drift_deg == pytest.approx(45.0)
+    assert contacts.capture_radius_m == pytest.approx(0.01)
+    assert contacts.graph_normal_drift_deg == pytest.approx(10.0)
     assert callable(configured.terminations.success.func)
     horizon = 540 * configured.sim.dt * configured.decimation
     assert configured.episode.length_s > horizon

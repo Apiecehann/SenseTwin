@@ -179,6 +179,19 @@ def _load_task_cfg(canonical: str) -> Any:
 
 
 def _configure_sensors(args: argparse.Namespace, cfg: Any, factory: Any,
+def _ensure_pbr_contacts(args: argparse.Namespace, cfg: Any) -> None:
+    from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
+
+    if cfg.sensors.automatic_contacts is None:
+        cfg.sensors.automatic_contacts = AutomaticContactCfg()
+    contacts = cfg.sensors.automatic_contacts
+    contacts.capture_substeps = bool(getattr(args, "substep_forces", False))
+    contacts.substep_force_capacity = int(
+        getattr(args, "substep_force_capacity", 262144))
+    if contacts.substep_force_capacity <= 0:
+        raise ValueError("--substep-force-capacity must be positive")
+
+
                        *, pbr: bool) -> None:
     task_audio = cfg.sensors.audio_entries() if pbr else ()
     cfg.sensors.entries = (
@@ -186,10 +199,7 @@ def _configure_sensors(args: argparse.Namespace, cfg: Any, factory: Any,
         *task_audio,
     )
     if pbr:
-        _enable_pbr_contacts(
-            cfg,
-            normal_drift_deg=55.0 if args.controller == "uniform_push" else 45.0,
-        )
+        _ensure_pbr_contacts(args, cfg)
         _configure_pbr_horizon(args, cfg)
 
 
@@ -210,15 +220,6 @@ def _configure_pbr_horizon(args: argparse.Namespace, cfg: Any) -> None:
         out.zero_()
 
     success.func = update_without_termination
-
-
-def _enable_pbr_contacts(cfg: Any, *, normal_drift_deg: float) -> None:
-    from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
-
-    cfg.sensors.automatic_contacts = AutomaticContactCfg(
-        capture_radius_m=0.1,
-        graph_normal_drift_deg=normal_drift_deg,
-    )
 
 
 def _sensor_entries(
