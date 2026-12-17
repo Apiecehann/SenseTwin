@@ -99,8 +99,7 @@ def test_nonoverlapping_statistical_tracks_keep_their_own_signs(monkeypatch):
         monkeypatch, first, second, "mineral_pour")
     assert output[0] > 0.0
     assert output[2] < 0.0
-    expected = sum(np.sum((np.tanh(track / 0.95) * 0.95) ** 2)
-                   for track in (first, second))
+    expected = sum(np.sum(track ** 2) for track in (first, second))
     assert np.sum(output.astype(float) ** 2) == pytest.approx(
         expected, rel=1.0e-6)
 
