@@ -190,8 +190,14 @@ def _summary_payload(
         "geometry_3d": geometry,
         "tactile": tactile,
         "audio": audio,
+        "controller_diagnostics": _controller_diagnostics(setup.controller),
         "elapsed_s": round(time.monotonic() - setup.started_at, 2),
     }
+
+
+def _controller_diagnostics(controller):
+    summary = getattr(controller, "diagnostic_summary", None)
+    return summary() if callable(summary) else {}
 
 
 def _print_summary(summary: dict[str, Any], output: Path) -> None:

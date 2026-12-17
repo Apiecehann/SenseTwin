@@ -23,6 +23,8 @@ def test_collection_summary_serializes_paths(tmp_path: Path) -> None:
         trial_plan=SimpleNamespace(summary=lambda: {}),
         fps=30.0,
         started_at=0.0,
+        controller=SimpleNamespace(diagnostic_summary=lambda: {
+            "phase": "push", "tool_speed_m_s": {"mean": 0.08}}),
     )
     episode = SimpleNamespace(success=True, length=1)
     session = SimpleNamespace(
@@ -46,3 +48,4 @@ def test_collection_summary_serializes_paths(tmp_path: Path) -> None:
 
     json.dumps(summary)
     assert summary["zarr_path"] == str(tmp_path / "zarr")
+    assert summary["controller_diagnostics"]["phase"] == "push"
