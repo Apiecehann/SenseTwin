@@ -1,21 +1,25 @@
 """Production metadata projections with independently controlled contact traces."""
 import json
 import math
-from pathlib import Path
 
 import numpy as np
 import pytest
 
-import group_cases as cases
+from metadata_fixtures import (
+    CASES,
+    _rail_group,
+    _rail_slab_elastic_modes,
+    _rail_tap_contact,
+    _rail_tap_observation,
+    observation,
+    renderer,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.bodies import (
     BodyGeometrySpec,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.impact import (
     ImpactEvent,
     compile_two_body_impact_plan,
-)
-from sensetwin.sensors.audio.pbr_engine.core.contact_record import (
-    ContactRecord,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
     _block_frequencies,
@@ -37,9 +41,7 @@ from sensetwin.sensors.audio.pbr_engine.render.renderer import (
     PBRPhysicalRenderer,
 )
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material
-from test_physical_plan_gates import renderer
 
-CASES = json.loads((Path(__file__).parent / "data/p1_body_evidence.json").read_bytes())
 SHAPES = [
     ("solid_cylinder", "flat_plate"), ("solid_cylinder", "open_cyl_vessel"),
     ("solid_sphere", "closed_hollow_box"), ("solid_block", "thin_bowl_shell"),
@@ -328,7 +330,6 @@ def test_backed_mat_band_sits_low():
     [("physical_spec", True), ("equal_volume_cube", False)],
     ids=["physical-spec", "equal-volume-cube"])
 def test_resolved_contact_requires_physical_spec(renderer, basis, resolved):
-    from test_physical_plan_gates import observation
     from dataclasses import replace
     obs = replace(observation("wood"), primary_shape="solid_cylinder", secondary_shape="flat_plate",
                   primary_geometry_basis=basis, secondary_geometry_basis=basis,
@@ -337,54 +338,6 @@ def test_resolved_contact_requires_physical_spec(renderer, basis, resolved):
     assert obs.reduced_contact_radius_m is None and not obs.scene_bodies
     _, meta = renderer.render_stream_window(obs)
     assert meta["resolved_contact"] is resolved
-
-
-def _rail_binding(spacing):
-    """The slab, baseplate and bench of one measured rail fixture."""
-    from sensetwin.sensors.audio.pbr_engine.physics.graph.body_scene import (
-        BodyContext,
-        body_spec,
-        contact_points,
-    )
-    from sensetwin.sensors.audio.pbr_engine.physics.group.rail import (
-        rail_binding,
-    )
-    wood = resolve_si_material("hardwood")
-    board = BodyGeometrySpec(
-        wood.name, "flat_plate", .45, (.24, .16, .018), .018,
-        "rail_supported", rail_spacing_m=spacing,
-        rail_radius_m=.008, flexural_modulus_pa=1.2e9,
-        fixture_mass_kg=4.87, fixture_footprint_m=(.3, .23),
-        fixture_thickness_m=.008, fixture_offset_m=(0., .1),
-    )
-    table = BodyGeometrySpec(wood.name, "flat_table", 34.56,
-                             (1.2, .8, .05))
-    context = BodyContext(
-        geom=board, mat=wood, points=contact_points(board, None),
-        support_table=table, resolved_contact=True, bound=True,
-    )
-    return rail_binding(body_spec(context), board, table, wood, .45)
-
-
-def _rail_group(spacing):
-    """The compiled bank of one measured rail fixture."""
-    from sensetwin.sensors.audio.pbr_engine.physics.group import (
-        compile_group_plan,
-    )
-    objects, holds = _rail_binding(spacing)
-    plan = compile_group_plan(
-        objects, holds, preloads=cases.measured_preloads(objects, holds),
-    )
-    return plan.groups[0].compiled.bank
-
-
-def _rail_slab_elastic_modes(bank):
-    rows = [(hz, label.rsplit(":", 1)[-1])
-            for hz, label in zip(bank.frequency_hz, bank.labels)
-            if label.startswith("b.plate:plate_")]
-    edges = [hz for hz, name in rows if name.startswith("plate_edge_")]
-    bending = [hz for hz, name in rows if name.rsplit("_", 1)[-1].isdigit()]
-    return edges+bending, edges
 
 
 @pytest.mark.parametrize("spacing", [.17, .20], ids=["170mm", "200mm"])
@@ -416,78 +369,6 @@ def test_independent_rail_oracle_tracks_spacing_and_line_coupling():
     assert first_coupled_hz(.17) == pytest.approx(316.013, rel=.02)
     uncoupled = Plate(WOOD, (.24, .16, .018)).frequency(1, 1)
     assert not mode_relative(uncoupled, first_coupled_hz(.17))
-
-
-def _rail_tap_spec(spacing):
-    """Compose the measured rail group without adding a direct striker bank."""
-    from sensetwin.sensors.audio.pbr_engine.physics.group import (
-        compile_group_plan,
-        compose_group,
-    )
-    objects, holds = _rail_binding(spacing)
-    plan = compile_group_plan(
-        objects, holds, preloads=cases.measured_preloads(objects, holds),
-    )
-    return compose_group(plan.groups[0].group)
-
-
-def _rail_tap_event():
-    """The captured center strike, now bound to its two authored ports."""
-    from dataclasses import replace
-    from sensetwin.sensors.audio.pbr_engine.core.observation import (
-        DiscreteStrikeEvent,
-    )
-    measured = ContactRecord.measured(
-        .02, (.06836, .0035, 37.25),
-        (ContactRecord.sustained(.02, .0035, 19.53, 2.45e-6),
-         ContactRecord.sustained(.02417, .005, 14.14, 2.45e-6),
-         ContactRecord.sustained(.03250, .0005, 16.14, 2.45e-6)),
-    )
-    contact = replace(
-        measured, port_b="b.plate.p0", normal=(0., 0., -1.),
-    )
-    return DiscreteStrikeEvent(
-        .02, .0029426, v_impact_m_s=.04001, tau_c_s=.0003,
-        rel_r_xy_m=.0002, rel_dz_m=.04, rel_dx_m=-.0002,
-        contact=contact,
-    )
-
-
-def _rail_tap_observation(spacing):
-    """The measured center tap as an authored assembly observation."""
-    from dataclasses import replace
-    from test_physical_plan_gates import observation
-
-    obs = observation(
-        "wood", points=[(-.0002, 0., .04)], mass_kg=.318086,
-        target_mass_kg=.44928, energy=.0029426, velocity=.04001,
-        primary_shape="solid_cylinder", secondary_shape="flat_plate",
-        primary_dims_m=(.025, .06, .025),
-        secondary_dims_m=(.24, .16, .018),
-        support_boundary_b="rail_supported",
-        support_table_material="hardwood", table_dims_m=(1.2, .8, .05),
-        primary_geometry_basis="physical_spec",
-        secondary_geometry_basis="physical_spec",
-        support_flexural_modulus_pa=1.2e9, rail_spacing_m=spacing,
-        rail_radius_m=.008, fixture_mass_kg=4.87,
-        fixture_footprint_m=(.3, .23), fixture_thickness_m=.008,
-        fixture_offset_m=(0., .1), reduced_contact_radius_m=.018)
-    event = _rail_tap_event()
-    obs = replace(
-        obs, mechanism_kind="assembly_impact",
-        assembly_spec=_rail_tap_spec(spacing),
-        primary_material="aluminum", secondary_material="hardwood",
-        events=[event],
-    )
-    return obs, event
-
-
-def _rail_tap_contact(_renderer, spacing):
-    """Measured force inputs; pulse reconstruction stays independent."""
-    from rail_tap_reference import TapContact
-
-    _, event = _rail_tap_observation(spacing)
-    return TapContact(*event.measured_load)
 
 
 @pytest.mark.parametrize("peak", [25., 37.25, 100.],

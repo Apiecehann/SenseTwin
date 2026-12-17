@@ -49,12 +49,11 @@ from sensetwin.sensors.audio.pbr_engine.render.renderer import (
 )
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material as material
 from fixtures import tape_observation
+from metadata_fixtures import CASES, extracted, observation, renderer
 from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
     extract_scene_observation,
 )
 from golden import assert_canary
-from test_metadata_projection import CASES
-from test_physical_plan_gates import observation, renderer
 
 
 @pytest.mark.parametrize("shape,dims,volume", [
@@ -193,26 +192,6 @@ def test_mount_damping_adds_loss_at_any_scale():
                 - _cup_bank(cup, scale).loss_eta[ring])
 
     assert extra(6) == pytest.approx(extra(1))
-
-
-def extracted(tmp_path, index, poses, events):
-    case = CASES[index]
-    selection = "C"
-    pair = case["spec"]["variants"][selection]
-    times = np.arange(len(poses))/100
-    evidence = {}
-    for name, document in (("spec", case["spec"]), ("protocol", case["protocols"][selection])):
-        path = tmp_path/(name+".json")
-        path.write_text(json.dumps(document))
-        evidence[name+"_json"] = path
-    evidence["states_npz"] = tmp_path/"states.npz"
-    np.savez(evidence["states_npz"], poses_xyzw=poses, fps=100., object_order=["specimen","support"])
-    drv = tmp_path/"driver.npz"
-    np.savez(drv, times=times, power_w=np.ones(len(times))*.01,
-             events_json=json.dumps(dict(power_source=pair["power_source"], events=events)))
-    return extract_scene_observation(dict(variant=selection, driver=drv, evidence_files=evidence,
-                                          scene_channels=case["channels"][selection]),
-                                     dict(canonical=tmp_path, contacts=tmp_path), len(times)/100)
 
 
 def _translation_poses():

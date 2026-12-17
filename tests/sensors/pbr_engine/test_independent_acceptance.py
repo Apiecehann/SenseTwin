@@ -113,7 +113,7 @@ def test_pad_level_drift_mutation_is_rejected():
 @pytest.fixture(scope="module")
 def tap_contact():
     from fixtures import make_renderer
-    from test_metadata_projection import _rail_tap_contact
+    from metadata_fixtures import _rail_tap_contact
 
     return _rail_tap_contact(make_renderer(), .17)
 
