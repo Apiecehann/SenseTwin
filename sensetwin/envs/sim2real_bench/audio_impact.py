@@ -168,9 +168,7 @@ class ContactImpactDetector:
         self, state: _PairState, sample: ContactPairSample, peak: float
     ) -> float | None:
         self._latch(state, sample)
-        if not _positive_contact(sample, self.thresholds):
-            return None
-        return peak
+        return peak if sample.occupied else None
 
     def _latch(
         self, state: _PairState, sample: ContactPairSample
@@ -284,6 +282,6 @@ def _first_impact_candidate(
     sample: ContactPairSample, thresholds: ContactImpactThresholds
 ) -> bool:
     return (
-        _positive_contact(sample, thresholds)
+        sample.occupied
         and sample.closing_speed_m_s >= thresholds.hit_closing_m_s
     )
