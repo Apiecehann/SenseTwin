@@ -37,14 +37,15 @@ _RECEIVER = np.array([0.31, -0.17, 0.94])
 
 
 @pytest.fixture(autouse=True)
-def explicit_numpy_geometry(monkeypatch):
+def explicit_numpy_geometry():
     original = radiation_batch.execute_window
-    with numpy_moving_geometry(), monkeypatch.context() as patch:
-        patch.setattr(
-            radiation_batch, "execute_window",
-            lambda tasks, **kwargs: original(
-                tasks, **{**kwargs, "backend": "numpy"}))
-        yield
+    radiation_batch.execute_window = lambda tasks, **kwargs: original(
+        tasks, **{**kwargs, "backend": "numpy"})
+    try:
+        with numpy_moving_geometry():
+            yield
+    finally:
+        radiation_batch.execute_window = original
 
 
 def _aperture():
