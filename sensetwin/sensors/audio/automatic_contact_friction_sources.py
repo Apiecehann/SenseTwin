@@ -1,4 +1,5 @@
 """Project automatic-contact friction rows into immutable core sources."""
+from copy import copy
 from dataclasses import replace
 import math
 
@@ -12,9 +13,18 @@ def continuous_friction_sources(rows):
         groups.setdefault((row.source_id, row.segment_id), []).append(row)
     return tuple(_continuous_source(group)
                  for _, group in sorted(groups.items())
-                 if any(row.power_w > 1.0e-12 for row in group))
-
-
+                    if any(row.power_w > 1.0e-12 for row in group))
+def localize_continuous_friction_sources(sources, offset):
+    """Translate absolute episode times into one local observation window."""
+    localized = []
+    for source in sources:
+        local = copy(source)
+        object.__setattr__(local, "start_s", source.start_s - offset)
+        object.__setattr__(local, "end_s", source.end_s - offset)
+        object.__setattr__(local, "sample_times_s",
+                           tuple(t - offset for t in source.sample_times_s))
+        localized.append(local)
+    return tuple(localized)
 def _continuous_source(group):
     from .pbr_engine.core.friction_source import ContinuousFrictionSource
     group = sorted(group, key=lambda row: row.sample_time_s)
@@ -38,7 +48,6 @@ def _continuous_source(group):
         member_a_poses_xyzw=tuple(row.member_a_poses_xyzw for row in group),
         member_b_poses_xyzw=tuple(row.member_b_poses_xyzw for row in group),
         member_pose_frame="group", **options)
-
 
 def split_friction_rows(rows, track, boundaries, active):
     """Split rows without using any boundary from a later control capture."""

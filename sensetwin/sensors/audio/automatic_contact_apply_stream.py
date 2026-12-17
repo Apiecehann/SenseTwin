@@ -15,6 +15,10 @@ from .automatic_contact_apply_validation import (
     reject_mixed_authored_friction as _reject_mixed_authored_friction,
 )
 from .automatic_contact_derive_cache import DerivationCache
+from .automatic_contact_friction_sources import (
+    localize_continuous_friction_sources as localize_friction_sources,
+)
+from .automatic_contact_derive_cache import DerivationCache
 from .automatic_contact_event_merge import merge_events as _merge_events
 from .automatic_contact_friction_stream import chunk_from_window
 from .automatic_contact_impact_stream import MotionImpactDetector
@@ -260,7 +264,9 @@ class StreamingApplyTransformer:
                 shift_preloads(observation.group_support_preloads, offset),
                 support_preloads), -offset),
             friction_sources=observation.friction_sources
-            + continuous_friction_sources(acoustics.friction_sources))
+            + localize_friction_sources(
+                continuous_friction_sources(acoustics.friction_sources),
+                offset))
 
 
 def _core_rows(rows, start, stop):
