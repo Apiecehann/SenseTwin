@@ -123,6 +123,10 @@ class MotionCfg(AudioPhysicalCfg):
 class CollideCfg(MotionCfg):
     interaction: str = "collide"
 
+    def __post_init__(self):
+        super().__post_init__()
+        self.meta.forbidden_sensor_kinds = ("tactile",)
+
 
 @configclass
 class RollCfg(MotionCfg):

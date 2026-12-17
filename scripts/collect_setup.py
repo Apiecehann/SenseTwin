@@ -17,7 +17,6 @@ from scripts.collect_args import (
 )
 from sensetwin.runtime.runner.run_task_audio import open_run_task_audio
 
-
 @dataclass(frozen=True, slots=True)
 class ArtifactPaths:
     """Stable output locations for standalone collection artefacts."""
@@ -27,7 +26,6 @@ class ArtifactPaths:
     visuals: Path
     audio: Path
     dataset: Path
-
 
 @dataclass(slots=True)
 class CollectionSetup:
@@ -48,7 +46,6 @@ class CollectionSetup:
     state_groups: tuple[str, ...]
     started_at: float
     audio_capture: Any = None
-
 
 def prepare_collection(args: argparse.Namespace) -> CollectionSetup:
     """Builds the environment while preserving collection defaults."""
@@ -99,7 +96,6 @@ def prepare_collection(args: argparse.Namespace) -> CollectionSetup:
         audio_capture=audio_capture,
     )
 
-
 def _artifact_paths(root: Path) -> ArtifactPaths:
     paths = ArtifactPaths(
         root=root,
@@ -108,16 +104,10 @@ def _artifact_paths(root: Path) -> ArtifactPaths:
         audio=root / "audio",
         dataset=root / "dataset",
     )
-    for path in (
-        root,
-        paths.geometry,
-        paths.visuals,
-        paths.audio,
-        paths.dataset,
-    ):
+    for path in (root, paths.geometry, paths.visuals, paths.audio,
+                 paths.dataset):
         path.mkdir(parents=True, exist_ok=True)
     return paths
-
 
 def _validate_task_shape(
     canonical: str,
@@ -130,7 +120,6 @@ def _validate_task_shape(
         f"{canonical} requires `--num-envs 1` (got {num_envs}). "
         f"Pass `--num-envs 1 --episodes {target_eps}`."
     )
-
 
 def _configure_task(
     args: argparse.Namespace,
@@ -160,8 +149,8 @@ def _configure_task(
     cfg.sensors.depth_profile = str(args.depth_profile)
     cfg.sensors.pad_coupling = PAD_COUPLING_PROXY
     _configure_sensors(args, cfg, lab_real2sim_entries, pbr=pbr)
+    cfg.validate()
     return cfg
-
 
 def _load_task_cfg(canonical: str) -> Any:
     from sensetwin.envs.registry import load_cfg
@@ -179,6 +168,17 @@ def _load_task_cfg(canonical: str) -> Any:
 
 
 def _configure_sensors(args: argparse.Namespace, cfg: Any, factory: Any,
+                       *, pbr: bool) -> None:
+    task_audio = cfg.sensors.audio_entries() if pbr else ()
+    cfg.sensors.entries = (
+        *_sensor_entries(args, factory, include_audio=not pbr),
+        *task_audio,
+    )
+    if pbr:
+        _ensure_pbr_contacts(args, cfg)
+        _configure_pbr_horizon(args, cfg)
+
+
 def _ensure_pbr_contacts(args: argparse.Namespace, cfg: Any) -> None:
     from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
 
@@ -190,17 +190,6 @@ def _ensure_pbr_contacts(args: argparse.Namespace, cfg: Any) -> None:
         getattr(args, "substep_force_capacity", 262144))
     if contacts.substep_force_capacity <= 0:
         raise ValueError("--substep-force-capacity must be positive")
-
-
-                       *, pbr: bool) -> None:
-    task_audio = cfg.sensors.audio_entries() if pbr else ()
-    cfg.sensors.entries = (
-        *_sensor_entries(args, factory, include_audio=not pbr),
-        *task_audio,
-    )
-    if pbr:
-        _ensure_pbr_contacts(args, cfg)
-        _configure_pbr_horizon(args, cfg)
 
 
 def _configure_pbr_horizon(args: argparse.Namespace, cfg: Any) -> None:
@@ -245,7 +234,6 @@ def _sensor_entries(
         audio_prompt=str(args.audio_prompt),
     )
 
-
 def _sensor_specs(
     env: Any,
     args: argparse.Namespace,
@@ -259,14 +247,12 @@ def _sensor_specs(
     )
     return sensed_specs(env, modalities=modalities)
 
-
 def _state_groups(env: Any) -> tuple[str, ...]:
     return tuple(
         group.name
         for group in env.spec.observations.groups
         if str(getattr(group.kind, "value", group.kind)) == "state"
     )
-
 
 def _episode_recorder(
     env: Any,

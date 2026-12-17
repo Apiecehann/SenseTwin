@@ -25,6 +25,9 @@ class TaskMetaCfg:
         description: One-line human description.
         tags: Free-form tags for filtering sweeps.
         requires: Capability strings needed to instantiate the task at all, e.g. ``("newton.mjwarp",)``.
+        forbidden_sensor_kinds: Sensor kinds this task cannot support for its
+            robot/end-effector; configuration validation refuses entries of
+            these kinds before an environment is built.
     """
 
     task_id: str = "OSL-Task-Warp-v0"
@@ -33,6 +36,7 @@ class TaskMetaCfg:
     description: str = ""
     tags: tuple[str, ...] = ()
     requires: tuple[str, ...] = ()
+    forbidden_sensor_kinds: tuple[str, ...] = ()
 
 
 @configclass
@@ -106,6 +110,24 @@ class TaskCfg:
     sensors: SensorsCfg = SensorsCfg()
     appearance: AppearanceCfg = AppearanceCfg()
     physics_requirement: PhysicsRequirementCfg = PhysicsRequirementCfg()
+
+    def validate_config(self) -> None:
+        """Refuse sensor entries the task declares unsupported."""
+        forbidden = set(self.meta.forbidden_sensor_kinds)
+        rejected = tuple(
+            entry for entry in self.sensors.entries if entry.kind in forbidden
+        )
+        if not rejected:
+            return
+        entries = ", ".join(
+            f"{entry.kind} sensor {entry.name!r}" for entry in rejected
+        )
+        raise ValueError(
+            f"{self.meta.task_id} forbids {entries} for this robot/end-effector. "
+            "Remove the entries or choose a supported task/robot before "
+            "building the environment. Collection can disable preset tactile "
+            "sensors with `--no-tactile`."
+        )
 
 
 @configclass

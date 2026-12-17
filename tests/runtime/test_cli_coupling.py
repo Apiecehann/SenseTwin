@@ -210,3 +210,46 @@ def test_uniform_push_collection_uses_original_controller() -> None:
     args.controller = "uniform_push"
 
     assert isinstance(_controller(args), UniformPushController)
+
+
+def test_collection_rejects_tactile_before_building_env(
+    monkeypatch: Any,
+    tmp_path: Any,
+) -> None:
+    from sensetwin.envs import registry
+    from sensetwin.envs.audio_motion.cfg import CollideCfg
+    from sensetwin.sensors import presets
+    from sensetwin.sensors.kinds import SensorCfg
+    from scripts.collect_setup import prepare_collection
+
+    args = _args()
+    args.task = "SenseTwin-Sonic-Collide-v0"
+    args.out = tmp_path
+    args.num_envs = 1
+    args.episodes = 1
+    env_builds = []
+
+    def forbidden_env_build(_canonical):
+        env_builds.append(_canonical)
+        raise AssertionError("environment must not be built")
+
+    monkeypatch.setattr(registry, "register_all", lambda: ())
+    monkeypatch.setattr(registry, "load_cfg", lambda _task: CollideCfg)
+    monkeypatch.setattr(registry, "load_env", forbidden_env_build)
+    monkeypatch.setattr(
+        presets,
+        "lab_real2sim_entries",
+        lambda **_kwargs: (
+            SensorCfg(
+                name="injected_pad",
+                kind="tactile",
+                bind="panda_hand",
+                pad="gelsight",
+            ),
+        ),
+    )
+
+    with pytest.raises(ValueError, match="tactile sensor 'injected_pad'"):
+        prepare_collection(args)
+
+    assert env_builds == []
