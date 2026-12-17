@@ -14,6 +14,7 @@ from .automatic_contact_apply_validation import (
     row_overlaps as _row_overlaps,
     reject_mixed_authored_friction as _reject_mixed_authored_friction,
 )
+from .automatic_contact_derive_cache import DerivationCache
 from .automatic_contact_event_merge import merge_events as _merge_events
 from .automatic_contact_friction_stream import chunk_from_window
 from .automatic_contact_impact_stream import MotionImpactDetector
@@ -73,6 +74,7 @@ class StreamingApplyTransformer:
         self._audio_origin = None
         self._pending_records = []
         self._activity_state = {"active": False, "release_left": 0.0}
+        self._derivation_cache = DerivationCache()
     def iter_windows(self):
         observations = iter(self.observation_reader.iter_windows())
         pending = next(observations, None)
@@ -122,7 +124,8 @@ class StreamingApplyTransformer:
             port_context=ports, impact_sink=events, detector=self.detector,
             tracks=self.tracks, close_sustained=False,
             substep_friction_block_size=getattr(
-                self.contact_reader, "substep_friction_block_size", 1))
+                self.contact_reader, "substep_friction_block_size", 1),
+            mapping_cache=self._derivation_cache)
         self._defer_boundary_events(events, batches)
         generated = tuple(record.payload["event"]
                           for record in events.records
@@ -228,7 +231,8 @@ class StreamingApplyTransformer:
         aliases = event_time_aliases(acoustics, batches)
         timeline = derive_automatic_contact_timeline(
             objects, window.batches, registry, times, policy,
-            port_context=ports, event_aliases=aliases)
+            port_context=ports, event_aliases=aliases,
+            evidence_cache=self._derivation_cache)
         start, stop = sample_times(batches)
         auto, supports = _timeline_tracks(timeline, start, stop)
         diagnostics = {"authored_duplicates": [], "support_duplicates": [],

@@ -44,7 +44,7 @@ def derive_independent_automatic_contact_acoustics(
         port_context=None, impact_sink=None, motion_initialized=False,
         impact_enabled=True, detector=None, tracks=None,
         close_sustained=True, return_strikes=False,
-        substep_friction_block_size=1):
+        substep_friction_block_size=1, mapping_cache=None):
     captures = _captures(batches, world)
     diagnostics = _diagnostics()
     legacy_strikes = _legacy_strikes(
@@ -56,7 +56,8 @@ def derive_independent_automatic_contact_acoustics(
         port_context, motion_initialized)
     for batch in captures:
         _derive_batch(batch, objects, registry, policy, port_context,
-                      detector, tracks, rows, sustained, diagnostics)
+                      detector, tracks, rows, sustained, diagnostics,
+                      mapping_cache)
     finalize = getattr(detector, "finalize", None)
     if close_sustained and finalize is not None:
         finalize()
@@ -69,19 +70,31 @@ def derive_independent_automatic_contact_acoustics(
 
 
 def _derive_batch(batch, objects, registry, policy, port_context, detector,
-                  tracks, rows, sustained, diagnostics):
-    mapping = map_summary_batch(batch, objects, registry, policy,
-                                port_context=port_context)
+                   tracks, rows, sustained, diagnostics, mapping_cache=None):
+    mapping = _batch_mapping(
+        batch, objects, registry, policy, port_context, mapping_cache)
     _merge_diagnostics(diagnostics, mapping)
     mapped = _material_rows(mapping.rows, objects)
     _prepare_tracks(tracks, mapped)
     active = {name: track.state in ("candidate", "sustained")
               for name, track in tracks.items()}
     if detector is not None:
-        detector.process(batch)
+        detector.process(batch, mapping=mapping)
     absent_tracks(tracks, mapped, batch, policy, rows, sustained)
     _sync_impact_tracks(detector, tracks, sustained)
     _advance_tracks(tracks, mapped, batch, policy, rows, sustained, active)
+
+
+def _batch_mapping(batch, objects, registry, policy, port_context, cache):
+    key = None if cache is None else (
+        batch.sample_index, batch.capture_sequence, batch.time_s)
+    if key is not None and (mapping := cache.get(key)) is not None:
+        return mapping
+    mapping = map_summary_batch(
+        batch, objects, registry, policy, port_context=port_context)
+    if key is not None:
+        cache.put(key, mapping)
+    return mapping
 
 
 def _prepare_tracks(tracks, mapped):

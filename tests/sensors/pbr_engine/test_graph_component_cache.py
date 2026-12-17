@@ -179,6 +179,25 @@ def test_component_aware_compile_matches_cold_fp64_compile():
     assert cache.stats == {"hits": 2, "misses": 2, "entries": 2}
 
 
+def test_opt_in_assembly_cache_reuses_only_equal_specs():
+    clear_cache()
+    spec = sealed_box_lid()
+    cold = compile_assembly(spec)
+    cache = ComponentBuildCache(cache_assemblies=True)
+    first = compile_assembly_with_components(spec, cache)
+    repeated = compile_assembly_with_components(spec, cache)
+    changed = compile_assembly_with_components(
+        replace(spec, name="different-display-name"), cache)
+    assert first is not repeated
+    assert first.bank is not repeated.bank
+    assert first.bank.frequency_hz is repeated.bank.frequency_hz
+    assert changed is not first
+    _assert_bank_equal(cold, first)
+    _assert_bank_equal(first, changed)
+    cache.clear()
+    assert compile_assembly_with_components(spec, cache) is not first
+
+
 def test_contact_loads_and_group_pose_recompile_not_components():
     cache = ComponentBuildCache()
     first = compile_assembly_with_components(_coupled_spec(1.0), cache)

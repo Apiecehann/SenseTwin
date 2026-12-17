@@ -93,9 +93,12 @@ class ComponentBuildCache:
     """
 
     def __init__(self, max_entries: int = 256, *,
-                 max_bytes: int = DEFAULT_CACHE_BYTES) -> None:
+                 max_bytes: int = DEFAULT_CACHE_BYTES,
+                 cache_assemblies: bool = False) -> None:
         self._lock = Lock()
         self._entries = ByteLRU(max_entries, max_bytes)
+        self._assemblies = (ByteLRU(64, DEFAULT_CACHE_BYTES)
+                            if cache_assemblies else None)
         self._hits = 0
         self._misses = 0
 
@@ -123,6 +126,29 @@ class ComponentBuildCache:
                 "misses": self._misses,
                 "entries": len(self._entries),
             }
+
+    def assembly(self, spec):
+        """Return one exact-spec compiled assembly when retention is enabled."""
+        with self._lock:
+            return None if self._assemblies is None else self._assemblies.get(
+                spec)
+
+    def store_assembly(self, spec, compiled) -> None:
+        """Retain one immutable exact-spec compile within the byte budget."""
+        with self._lock:
+            if self._assemblies is not None:
+                self._assemblies.put(spec, compiled)
+
+    def clear(self) -> None:
+        """Release component and optional compiled-assembly retention."""
+        with self._lock:
+            self._entries = ByteLRU(
+                self._entries.max_entries, self._entries.max_bytes)
+            if self._assemblies is not None:
+                self._assemblies = ByteLRU(
+                    self._assemblies.max_entries,
+                    self._assemblies.max_bytes)
+            self._hits = self._misses = 0
 
     def component(self, element: ElementSpec,
                   named: frozenset[str]) -> ComponentModel:

@@ -124,7 +124,7 @@ def _windows(plans, n_samples):
         start, stop, margin = bounds
         gains = local_gains(bank, start, stop, offset, margin)
         windows.append(_ForcedWindow(
-            bank, drive, offset, start, stop, gains, key))
+        gains = _window_gains(bank, start, stop, offset, margin)
     return windows
 
 

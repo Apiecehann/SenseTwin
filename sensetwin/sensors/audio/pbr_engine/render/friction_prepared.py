@@ -74,8 +74,9 @@ def _clone_bank(bank, cache) -> FrictionBankPlan:
     return replace(bank, bank=replace(bank.bank, radiation_source=isolated))
 
 
-def prepare_friction_source(renderer, obs, *, direct: bool | None = None,
-                            plans=None, workers=None) -> PreparedFrictionRender:
+def prepare_friction_source(
+        renderer, obs, *, direct: bool | None = None, plans=None,
+        workers=None) -> PreparedFrictionRender:
     """Resample, route and freeze every source once per observation."""
     started = perf_counter()
     _require_native(renderer)
@@ -84,24 +85,41 @@ def prepare_friction_source(renderer, obs, *, direct: bool | None = None,
     active, silent = _sample_sources(obs)
     available = _available_plans(obs, plans) if active else ()
     cache = ComponentRadiationCache()
-    build_cache = ComponentBuildCache()
+    build_cache = _build_cache(renderer, obs)
+    before = build_cache.stats
     prepared, compile_meta = compile_sources(
         active, lambda item: prepare_bank_source(
             obs, item[0], available, cache, build_cache, item[1]),
         workers=workers)
     sources, impacts, energy = _prepare_energy(renderer, obs, prepared)
     _freeze(sources)
+    after = build_cache.stats
     meta = {**_meta(sources, enabled, silent), **energy,
             "compile": _compile_meta(
-                started, compile_meta, build_cache, silent, len(prepared))}
+                started, compile_meta, _cache_delta(before, after),
+                silent, len(prepared))}
     return PreparedFrictionRender(sources, obs.n_samples, meta, impacts, cache)
 
 
+def _build_cache(renderer, obs):
+    if hasattr(obs, "_stream_core_count"):
+        cache = getattr(renderer, "_component_build_cache", None)
+        if cache is None:
+            cache = ComponentBuildCache(cache_assemblies=True)
+            renderer._component_build_cache = cache
+        return cache
+    return ComponentBuildCache()
+
+
+def _cache_delta(before, after):
+    return {name: after[name] - before[name]
+            for name in ("hits", "misses")}
+
+
 def _compile_meta(started, compile_meta, build_cache, silent, active) -> dict:
-    stats = build_cache.stats
     return {**compile_meta, "prepare_s": perf_counter() - started,
-            "component_cache_hits": stats.get("hits", 0),
-            "component_cache_misses": stats.get("misses", 0),
+            "component_cache_hits": build_cache["hits"],
+            "component_cache_misses": build_cache["misses"],
             "active_sources": active, "silent_sources": silent}
 
 

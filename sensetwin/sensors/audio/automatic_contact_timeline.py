@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 import math
 from .automatic_contact_geometry import dot
-from .automatic_contact_mapping import capture_evidence
+from .automatic_contact_mapping import CaptureEvidence, capture_evidence
 from .automatic_contact_model import (
     AutomaticContactSpan, AutomaticContactTimeline,
 )
@@ -29,14 +29,15 @@ class _Track:
         return self.state == "sustained"
 def derive_automatic_contact_timeline(objects, batches, registry, event_times,
                                       policy, world: int = 0,
-                                      port_context=None, event_aliases=None):
+                                      port_context=None, event_aliases=None,
+                                      evidence_cache=None):
     """Produce automatic spans, atomic windows and sampled member poses."""
     port_context = port_context or AutomaticContactPortContext(objects, policy)
     captures = tuple(sorted((world_batch(batch, world) for batch in batches),
                             key=lambda batch: batch.time_s))
     ports = port_context.authored
     evidence, gaps, unknown = _evidence(captures, registry, ports, policy,
-                                        port_context)
+                                        port_context, evidence_cache)
     _, spans, active_history = _lifecycle(evidence, policy, unknown)
     windows, rejected = event_windows(
         evidence, active_history, gaps, event_times, policy, captures,
@@ -54,7 +55,7 @@ def derive_automatic_contact_timeline(objects, batches, registry, event_times,
                      censored_end=censored[1], rejected_events=rejected,
                      capture_gaps=gaps)
     return AutomaticContactTimeline(tuple(spans), tuple(windows), poses, report)
-def _evidence(captures, registry, ports, policy, port_context):
+def _evidence(captures, registry, ports, policy, port_context, cache=None):
     evidence, gaps, unknown = [], [], []
     previous = None
     for batch in captures:
@@ -63,12 +64,33 @@ def _evidence(captures, registry, ports, policy, port_context):
             gaps.append(gap)
         unknown.append(gap is not None)
         evidence_batch = summary_evidence_batch(batch)
-        item = capture_evidence(
+        item = _capture_evidence(
             evidence_batch, registry, ports, policy, previous,
-            port_context=port_context)
+            port_context, cache)
         evidence.append(item)
         previous = item
     return tuple(evidence), tuple(gaps), tuple(unknown)
+
+
+def _capture_evidence(batch, registry, ports, policy, previous,
+                      port_context, cache):
+    key = None if cache is None else _evidence_key(batch, previous)
+    if key is not None and (cached := cache.get(key)) is not None:
+        return CaptureEvidence(batch, *cached)
+    item = capture_evidence(
+        batch, registry, ports, policy, previous, port_context=port_context)
+    if key is not None:
+        cache.put(key, (item.contacts, item.member_positions, item.velocities,
+                        item.unresolved_shapes, item.ignored_contacts,
+                        item.unsupported_contacts))
+    return item
+
+
+def _evidence_key(batch, previous):
+    before = None if previous is None else (
+        previous.batch.sample_index, previous.batch.capture_sequence,
+        previous.batch.time_s)
+    return (batch.sample_index, batch.capture_sequence, batch.time_s, before)
 def _gap(previous, batch):
     if previous is None:
         return None

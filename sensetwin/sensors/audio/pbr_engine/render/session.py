@@ -70,6 +70,17 @@ class RenderSession:
             raise ValueError("core_count must fit the observation")
         return self.render_window(observation, start_sample, core_count=count)
 
+    def render_silent_window(self, core_count: int) -> np.ndarray:
+        """Commit one proven-silent window without invoking source plans."""
+        self._require_running()
+        count = int(core_count)
+        if count <= 0:
+            raise ValueError("silent window count must be positive")
+        self.window_count += 1
+        if hasattr(self.renderer, "_stream_batch_count"):
+            self.renderer._stream_batch_count += 1
+        return np.zeros((self.channels, count), dtype=np.float32)
+
     def _validate_window(self, observation, start_sample) -> None:
         self._require_running()
         if start_sample != self.position:
@@ -144,9 +155,11 @@ class RenderSession:
 
     def stop(self) -> None:
         self.stopped = True
+        self._clear_compilation_cache()
 
     def restart(self) -> None:
         self.seek(0)
+        self._clear_compilation_cache()
         if hasattr(self.renderer, "modal_state"):
             self.renderer.modal_state = {}
         self.stopped = False
@@ -157,6 +170,11 @@ class RenderSession:
         self._energy_cursor = {}
         self.metadata = {}
         self._activity_cursor = (0, 0)
+
+    def _clear_compilation_cache(self) -> None:
+        clear = getattr(self.renderer, "_clear_compilation_cache", None)
+        if clear is not None:
+            clear()
 
     def checksum(self) -> str:
         digest = hashlib.sha256()

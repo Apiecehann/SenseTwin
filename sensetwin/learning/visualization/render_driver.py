@@ -18,6 +18,7 @@ from .render_validation import (
     observation_context as _observation_context,
     telemetry_context as _telemetry_context,
     validate_first_window, validate_observation_structure,
+    silent_leading_window,
     validate_window_excitation as _validate_window_excitation,
 )
 
@@ -141,11 +142,15 @@ def _render_one(session, writer, window) -> None:
         render_statistical, without_structural_friction,
     )
     observation = without_structural_friction(session, window.observation)
-    audio = session.render_window(
-        observation, window.start_sample,
-        pre_roll_samples=(window.start_sample
-                          - window.pre_roll_start_sample),
-        core_count=window.stop_sample - window.start_sample)
+    count = window.stop_sample - window.start_sample
+    if silent_leading_window(observation, session.modal_state):
+        audio = session.render_silent_window(count)
+    else:
+        audio = session.render_window(
+            observation, window.start_sample,
+            pre_roll_samples=(window.start_sample
+                              - window.pre_roll_start_sample),
+            core_count=count)
     if session.statistical_friction:
         _add_friction_activity(session, window, audio)
     writer.write_window(audio, window.start_sample)

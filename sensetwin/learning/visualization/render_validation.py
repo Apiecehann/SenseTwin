@@ -87,6 +87,19 @@ def validate_window_excitation(observation) -> bool:
         np.any(getattr(observation, name)) for name in names)
 
 
+def silent_leading_window(observation, modal_state) -> bool:
+    """Prove zero output only before any drive, event or modal history."""
+    sustained = ("group_holds", "group_loads", "group_preloads",
+                 "group_supports", "group_support_preloads")
+    evidence = (modal_state, observation.events, observation.friction_sources,
+                *(getattr(observation, name, ()) for name in sustained))
+    if any(evidence):
+        return False
+    names = tuple(item.name for item in fields(type(observation))
+                  if item.name.endswith("_48k"))
+    return not any(np.any(getattr(observation, name)) for name in names)
+
+
 def validate_first_window(reader) -> None:
     first = next(reader.iter_windows()).observation
     if not validate_window_excitation(first):

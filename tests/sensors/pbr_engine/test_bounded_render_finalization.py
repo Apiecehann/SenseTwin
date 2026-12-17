@@ -1,8 +1,11 @@
 """Shared bounded replay finalization, provenance and isolation contracts."""
 from contextlib import contextmanager
+from dataclasses import fields
 import hashlib
 from pathlib import Path
 from types import SimpleNamespace
+
+import numpy as np
 
 import pytest
 
@@ -92,6 +95,31 @@ def test_automatic_without_real_excitation_still_rejects(
                 recording(), reader, out,
                 renderer=FakeRenderer(), automatic=automatic)
     assert not out.exists()
+
+
+def test_leading_silence_skip_requires_zero_drive_and_empty_state():
+    from sensetwin.learning.visualization.render_validation import (
+        silent_leading_window,
+    )
+    from sensetwin.sensors.audio.pbr_engine.render.session import RenderSession
+
+    source = observation()
+    source.events.clear()
+    source.friction_sources = ()
+    for item in fields(source):
+        if item.name.endswith("_48k"):
+            getattr(source, item.name).fill(0.0)
+    assert silent_leading_window(source, {})
+    assert not silent_leading_window(source, {"bank": (np.zeros(1),)})
+    source.events.append(observation().events[0])
+    assert not silent_leading_window(source, {})
+
+    renderer = SimpleNamespace(_stream_batch_count=3)
+    session = RenderSession(renderer, "unused.wav", channels=2)
+    audio = session.render_silent_window(4)
+    assert audio.shape == (2, 4) and not audio.any()
+    assert session.window_count == 1
+    assert renderer._stream_batch_count == 4
 
 
 def test_apply_skips_new_core_at_observation_end():

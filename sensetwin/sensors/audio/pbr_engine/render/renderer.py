@@ -12,6 +12,7 @@ from ..core.calibration import SDTFluidControls
 from ..core.observation import CausalSceneObservation
 from ..material.preset.library import PBRAcousticLibrary
 from ..physics.radiation_moving_geometry_warp import native_batch_scope
+from ..physics.graph.component_cache import ComponentBuildCache
 from .assembly import AssemblyMixin
 from .container_contact import ContainerContactMixin
 from .fluid.mixin import FluidMixin
@@ -71,6 +72,8 @@ class PBRPhysicalRenderer(
         self.sdt_so = C.CDLL(str(sdt_fluid_so_path))
         self.native_batch = NativeBatch(self.sdt_so)
         self._derived_cache = {}
+        self._component_build_cache = ComponentBuildCache(
+            cache_assemblies=True)
         self.modal_state = {}
         self._stream_batch_count = 0
         self._stream_fallback_count = 0
@@ -170,6 +173,9 @@ class PBRPhysicalRenderer(
         stats = meta.get("cache")
         if isinstance(stats, dict):
             self._stream_cache_stats = dict(stats)
+
+    def _clear_compilation_cache(self) -> None:
+        self._component_build_cache.clear()
 
     def _render_window_mono(self, obs: CausalSceneObservation):
         n = obs.n_samples
