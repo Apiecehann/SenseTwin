@@ -40,3 +40,18 @@ def chunk_energy(window) -> dict:
             energy[name] = energy.get(name, 0.0) + float(
                 getattr(chunk, name, 0.0))
     return energy
+
+
+def contact_event_counts(window) -> tuple[int, int]:
+    """Count generated impact and push records without retaining payloads."""
+    kinds = tuple(getattr(event, "payload", {}).get("kind")
+                  for event in getattr(window, "events", ()))
+    return kinds.count("impact"), kinds.count("push_onset")
+
+
+def event_count(window) -> int:
+    """Count observation events whose arrival lies in the logical core."""
+    first = window.pre_roll_start_sample
+    events = getattr(window.observation, "events", ())
+    return sum(window.start_sample <= first + round(event.time_s * 48000)
+               < window.stop_sample for event in events)

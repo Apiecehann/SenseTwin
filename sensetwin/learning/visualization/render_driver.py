@@ -11,7 +11,10 @@ from sensetwin.sensors.audio.pbr_engine.render.manifest import (
 from sensetwin.sensors.audio.pbr_engine.render.session import (
     RenderSession)
 from .render_driver_metrics import (
-    active_friction as _active_friction, window_energy as _window_energy,
+    active_friction as _active_friction,
+    contact_event_counts as _contact_event_counts,
+    event_count as _event_count,
+    window_energy as _window_energy,
 )
 from .render_validation import (
     finalization_manifest as _finalization_manifest,
@@ -173,25 +176,19 @@ def _render_one(session, writer, window) -> None:
     session.push_onset_count += pushes
 
 
-def _contact_event_counts(window) -> tuple[int, int]:
-    kinds = tuple(getattr(event, "payload", {}).get("kind")
-                  for event in getattr(window, "events", ()))
-    return kinds.count("impact"), kinds.count("push_onset")
-
-
 def _add_friction_activity(session, window, audio) -> None:
     from sensetwin.sensors.audio.pbr_engine.render.statistical_session import (
         render_statistical)
     activity = render_statistical(session, window, audio)
     previous = session._activity_cursor
     session._activity_cursor = activity
+    windows = activity[0] - previous[0]
+    runs = activity[1] - previous[1]
 def _check_length(session, expected) -> None:
     if session.position > expected:
         raise ValueError("streaming render exceeded episode length")
 
 
-    windows = activity[0] - previous[0]
-    runs = activity[1] - previous[1]
     session.metrics.add_activity(windows, runs, audio if windows > 0 else None)
 
 
@@ -225,11 +222,6 @@ def _row_power(row) -> float:
     if isinstance(row, dict):
         return row.get("power_w", 0.0)
     return getattr(row, "power_w", 0.0)
-
-
-def _check_length(session, expected) -> None:
-    if session.position > expected:
-        raise ValueError("streaming render exceeded episode length")
 
 
 def _flush_tail(session, writer, last, expected) -> None:
