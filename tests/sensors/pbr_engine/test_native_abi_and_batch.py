@@ -4,15 +4,13 @@ from __future__ import annotations
 import json
 import math
 import os
-from pathlib import Path
 import re
 import sys
 
 import numpy as np
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
-ENGINE_DIR = ROOT / "sensetwin" / "sensors" / "audio" / "pbr_engine"
+from fixtures import ENGINE_DIR, ROOT
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -29,12 +27,12 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
     CausalSceneObservation,
 )
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
+from sensetwin.sensors.audio.pbr_engine.presets import PBRAcousticLibrary
 from sensetwin.sensors.audio.pbr_engine.render.renderer import (
     PBRPhysicalRenderer,
 )
-from sensetwin.sensors.audio.pbr_engine.presets import PBRAcousticLibrary
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material
-from test_physical_plan_gates import renderer
+from physical_fixtures import renderer
 
 def test_generic_export_parameter_order():
     exports = (ENGINE_DIR / "native" / "job_dispatch.cpp").read_text(

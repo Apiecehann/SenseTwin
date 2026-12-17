@@ -23,7 +23,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
 )
 from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material
-from test_physical_plan_gates import renderer
+from physical_fixtures import renderer
 
 
 def observation(kind, **fields):
@@ -468,4 +468,3 @@ def test_grain_synthesis_stays_linear_before_delivery(renderer, monkeypatch):
     drive[SR//3:SR//2] = 3.
     hot,_ = renderer.render_stream_window(obs)
     np.testing.assert_array_equal(hot, drive.astype(np.float32))
-

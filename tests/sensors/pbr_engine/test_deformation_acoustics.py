@@ -17,7 +17,7 @@ from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
 from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE
 from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material
-from test_physical_plan_gates import renderer
+from physical_fixtures import renderer
 
 
 def observation(mode, material, **fields):

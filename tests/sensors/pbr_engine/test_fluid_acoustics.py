@@ -21,7 +21,8 @@ from sensetwin.sensors.audio.pbr_engine.render.renderer import (
 )
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material
 from sensetwin.sensors.audio.pbr_engine.release_materials import material_hints
-from test_physical_plan_gates import ENGINE_DIR, ROOT, renderer
+from fixtures import ENGINE_DIR, ROOT
+from physical_fixtures import renderer
 
 
 def driver(tmp_path, description, *, impact=True, wet=True, aerial=False, visc=None):

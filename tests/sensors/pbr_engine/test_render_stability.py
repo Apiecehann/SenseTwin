@@ -32,7 +32,7 @@ from sensetwin.sensors.audio.pbr_engine.supplement import (
     select_fluid_supplement_prompt,
 )
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material
-from test_physical_plan_gates import observation, renderer
+from physical_fixtures import observation, renderer
 
 
 def test_high_stiffness_guided_slide_stays_stable(renderer):

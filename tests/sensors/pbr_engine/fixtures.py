@@ -101,9 +101,9 @@ def compile_obs(obs):
     )
 
 
-def canary_observations():
+def canary_observations(*, observation_factory=observation):
     """Local canaries reconstructed from the supervisor's physical inputs."""
-    cup = observation(
+    cup = observation_factory(
         "cup",
         [(0.036, 0.0, 0.145), (0.0, 0.0, 0.0)],
         energy=0.003525,
@@ -118,9 +118,8 @@ def canary_observations():
             replace(e, time_s=s) for e, s in zip(cup.events, (1.204, 4.821))
         ],
     )
-
     def box(dx):
-        return observation(
+        return observation_factory(
             "box", [(dx, 0.0, 0.0)], energy=0.003366, velocity=0.045,
             mass_kg=0.07,
         )
@@ -130,7 +129,7 @@ def canary_observations():
     dims = (2 * span, span, span / 2)
 
     def stack(work, speed):
-        return observation(
+        return observation_factory(
             "wood",
             mass_kg=mass,
             target_mass_kg=mass,
@@ -142,7 +141,7 @@ def canary_observations():
 
     speed_b = math.sqrt(2 * 0.042 / (mass / 2))
     speed_a = speed_b * (0.315 / 0.391) ** 5
-    wood = observation(
+    wood = observation_factory(
         "wood",
         mass_kg=0.095,
         target_mass_kg=0.065,
@@ -168,7 +167,7 @@ def canary_observations():
         "box_edge": box(0.42 * 0.18),
         "wood_light": stack(0.5 * (mass / 2) * speed_a ** 2, speed_a),
         "wood_strong": stack(0.097, speed_b),
-        "nest": observation(
+        "nest": observation_factory(
             "nest",
             mass_kg=0.18,
             target_mass_kg=0.432,
@@ -179,7 +178,8 @@ def canary_observations():
         ),
         "slide_hit": hit,
         "slide_miss": miss,
-        "mat": observation("mat", support_dims_m=(0.35, 0.28, 0.0125)),
+        "mat": observation_factory(
+            "mat", support_dims_m=(0.35, 0.28, 0.0125)),
     }
 
 

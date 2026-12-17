@@ -16,19 +16,12 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
     DiscreteStrikeEvent,
 )
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
-from sensetwin.sensors.audio.pbr_engine.material.preset.library import (
-    PBRAcousticLibrary,
-)
-from sensetwin.sensors.audio.pbr_engine.render.native_batch import NativeBatch
-from sensetwin.sensors.audio.pbr_engine.si_materials import SI_MATERIALS
 from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
     extract_scene_observation,
 )
-from sensetwin.sensors.audio.pbr_engine.render.renderer import (
-    PBRPhysicalRenderer,
-)
-from reference_kernel import ReferenceSymbol
-from test_physical_plan_gates import ENGINE_DIR, ROOT, listen_metrics
+from audio_metrics import listen_metrics
+from fixtures import ENGINE_DIR, ROOT
+from physical_fixtures import renderer
 from public_gate_material_contacts import (
     active,
     test_continuum_render_matches_submode_signature,
@@ -37,22 +30,6 @@ from public_gate_material_contacts import (
     test_low_load_guided_contact_stays_quiet,
     test_low_traction_roll_matches_quiet_band,
 )
-
-
-@pytest.fixture
-def renderer():
-    obj = PBRPhysicalRenderer.__new__(PBRPhysicalRenderer)
-    obj.sdt_so = ReferenceSymbol()
-    obj.native_batch = NativeBatch(obj.sdt_so)
-    lib = PBRAcousticLibrary.__new__(PBRAcousticLibrary)
-    lib._strip_cache = {
-        material.scrape_strip: (np.sin(np.arange(1024)*.7), .00001394068, 1.)
-        for material in SI_MATERIALS.values() if material.scrape_strip}
-    lib._strip_grain_cache = {
-        material.scrape_strip: (np.sin(np.arange(128)*.7), .0035)
-        for material in SI_MATERIALS.values() if material.scrape_strip}
-    obj.lib = lib
-    return obj
 
 
 def fixture(kind, **fields):

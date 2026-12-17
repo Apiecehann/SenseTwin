@@ -12,8 +12,8 @@ from metadata_fixtures import (
     _rail_tap_contact,
     _rail_tap_observation,
     observation,
-    renderer,
 )
+from physical_fixtures import renderer
 from sensetwin.sensors.audio.pbr_engine.physics.bodies import (
     BodyGeometrySpec,
 )

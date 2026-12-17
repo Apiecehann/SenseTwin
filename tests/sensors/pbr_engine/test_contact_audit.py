@@ -49,7 +49,8 @@ from sensetwin.sensors.audio.pbr_engine.render.renderer import (
 )
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material as material
 from fixtures import tape_observation
-from metadata_fixtures import CASES, extracted, observation, renderer
+from metadata_fixtures import CASES, extracted, observation
+from physical_fixtures import renderer
 from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
     extract_scene_observation,
 )

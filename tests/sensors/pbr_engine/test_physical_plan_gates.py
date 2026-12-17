@@ -18,7 +18,6 @@ import zlib
 
 import numpy as np
 import pytest
-from scipy.signal import resample_poly
 
 from sensetwin.sensors.audio.pbr_engine.core.constants import (
     AIR_IMPEDANCE,
@@ -58,129 +57,31 @@ from sensetwin.sensors.audio.pbr_engine.evidence.friction_validation import (
     resolve_observation_contact,
 )
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
-from sensetwin.sensors.audio.pbr_engine.render.native_batch import NativeBatch
 from sensetwin.sensors.audio.pbr_engine.render.renderer import (
     PBRPhysicalRenderer,
     _mechanism_dispatch,
 )
 from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
-from sensetwin.sensors.audio.pbr_engine.presets import MATERIAL_PRESETS, PBRAcousticLibrary
+from sensetwin.sensors.audio.pbr_engine.presets import MATERIAL_PRESETS
 from sensetwin.sensors.audio.pbr_engine.si_materials import SI_MATERIALS, resolve_si_material as material
 from sensetwin.sensors.audio.pbr_engine import loaded_contact as lc
-from reference_kernel import ReferenceSymbol, _modal_reference, hc_reference
-
-ROOT = Path(__file__).resolve().parents[3]
-ENGINE_DIR = ROOT / "sensetwin" / "sensors" / "audio" / "pbr_engine"
-MECHANISMS = {
-    "cup": ("open_vessel_chime", "aluminum", "steel"),
-    "box": ("hollow_box_lid_tap", "thin_wood_shell", "vulcanized_rubber"),
-    "wood": ("solid_block_slide_impact", "hardwood", "hardwood"),
-    "nest": ("hollow_vessel_nesting", "stainless_steel", "stainless_steel"),
-    "mat": ("elastic_bounce", "elastic_rubber", "woven_textile_mat"),
-    "roll": ("solid_sphere_roll_collide", "phenolic_sphere", "hardwood"),
-    "guide": ("planar_guided_slide", "hardwood", "wood_medium"),
-}
-
-
-def observation(body, points=None, **kwargs):
-    kind, first, second = MECHANISMS[body]
-    if points is None:
-        points = [(0., 0., 0.)]
-    v = kwargs.pop("velocity", 1.)
-    work = kwargs.pop("energy", .014)
-    events = [DiscreteStrikeEvent(.005+idx*.12, work, v, .0003, math.hypot(x, y), z, x, y)
-              for idx, (x, y, z) in enumerate(points)]
-    defaults = dict(mass_kg=.14 if body == "cup" else .10, vessel_height_m=.155,
-                    contact_kd=320. if body == "cup" else None, support_length_m=1.,
-                    slide_surface_material="hardwood")
-    defaults.update(kwargs)
-    obs = CausalSceneObservation(kind, .45, int(.45*SR), 1234,
-                                 primary_material=first,
-                                 secondary_material=second, events=events,
-                                 **defaults)
-    resolve_observation_contact(obs)
-    return obs
-
-
-def compile_obs(obs):
-    a, b, table = PBRPhysicalRenderer._contact_geometry(obs)
-    ev = [ImpactEvent(e.time_s, e.v_impact_m_s, (e.rel_dx_m, e.rel_dy_m, e.rel_dz_m),
-                            e.energy_j) for e in obs.events]
-    return compile_two_body_impact_plan(material(a.material), material(b.material),
-                                              a, b, ev, table, obs.contact_kd)
-
-
-def canary_observations():
-    """Local reconstructions. The supervisor supplied work and sampled speed for
-    the arm, sampled and recorded work for the strong block, bowl dimensions,
-    and maximum sliding power. Unreported trajectories are synthetic.
-    """
-    cup = observation("cup", [(.036, 0., .145), (0., 0., 0.)],
-                      energy=.003525, velocity=.0454, target_mass_kg=.21)
-    cup = replace(cup, duration_s=8., n_samples=8*SR,
-                  events=[replace(e, time_s=s) for e, s in zip(cup.events, (1.204, 4.821))])
-    def box(dx):
-        return observation("box", [(dx, 0., 0.)], energy=.003366, velocity=.045, mass_kg=.07)
-
-    # Equal-volume hardwood stock gives ~0.315 ms for the stronger sampled
-    # strike. Infer the lighter speed from tau proportional to v^(-1/5).
-    mass = .17
-    span = (mass/material("hardwood").density_kg_m3)**(1/3)
-    dims = (2*span, span, span/2)
-    def stack(work, speed):
-        return observation("wood", mass_kg=mass, target_mass_kg=mass, specimen_dims_m=dims,
-                           support_dims_m=dims, energy=work, velocity=speed)
-
-    speed_b = math.sqrt(2*.042/(mass/2))
-    speed_a = speed_b*(.315/.391)**5
-    # Stock dimensions inferred from the archived receiver modes and the
-    # reported 0.312 ms contact. The continuous drive is a reconstruction of
-    # the approach, coast and release, shared by both outcomes.
-    wood = observation("wood", mass_kg=.095, target_mass_kg=.065, char_length_m=(.095/650)**(1/3),
-                       target_char_length_m=(.065/650)**(1/3), energy=.001389, velocity=.20, contact_kd=120.)
-    wood = replace(wood, duration_s=1.5, n_samples=int(1.5*SR))
-    times = np.arange(wood.n_samples)/SR
-    sliding = np.interp(times, [.80, .90, 1., 1.15, 1.35], [0., 1., 1., .14, 0.])
-    miss = replace(wood, events=[], power_w_48k=.07*sliding, slip_speed_48k=.18*sliding)
-    hit = replace(miss, events=[replace(wood.events[0], time_s=1.096)])
-    return {
-        "cup": cup, "box_center": box(0.), "box_edge": box(.42*.18),
-        "wood_light": stack(.5*(mass/2)*speed_a**2, speed_a), "wood_strong": stack(.097, speed_b),
-        "nest": observation("nest", mass_kg=.18, target_mass_kg=.432, support_dims_m=(.22, .22, .049),
-                            slide_surface_material="stainless_steel", energy=.014, velocity=.30),
-        "slide_hit": hit, "slide_miss": miss,
-        "mat": observation("mat", support_dims_m=(.35, .28, .0125)),
-    }
-
-
-@pytest.fixture
-def renderer():
-    obj = PBRPhysicalRenderer.__new__(PBRPhysicalRenderer)
-    obj.sdt_so = ReferenceSymbol()
-    obj.native_batch = NativeBatch(obj.sdt_so)
-    # Synthetic *spatial* strip samples exercise the production measured-strip
-    # interpolation without requiring the externally distributed Clatter assets.
-    lib = PBRAcousticLibrary.__new__(PBRAcousticLibrary)
-    lib._strip_cache = {m.scrape_strip: (np.sin(np.arange(1024)*.7), .00001394068, 1.)
-                        for m in SI_MATERIALS.values() if m.scrape_strip}
-    lib._strip_grain_cache = {m.scrape_strip: (np.sin(np.arange(128)*.7), .0035)
-                             for m in SI_MATERIALS.values() if m.scrape_strip}
-    obj.lib = lib
-    return obj
-
-
-def spectral(signal):
-    return np.fft.rfftfreq(len(signal), 1/SR), abs(np.fft.rfft(signal))**2
-
-
-def centroid(signal):
-    f, p = spectral(signal)
-    return np.average(f, weights=p)
-
-
-def high_fraction(signal, hz):
-    f, p = spectral(signal)
-    return p[f > hz].sum()/p.sum()
+from reference_kernel import _modal_reference, hc_reference
+from physical_fixtures import (
+    ENGINE_DIR,
+    MECHANISMS,
+    ROOT,
+    canary_observations,
+    compile_obs,
+    observation,
+    renderer,
+)
+from audio_metrics import (
+    active_rms_and_peak,
+    centroid,
+    high_fraction,
+    listen_metrics,
+    spectral,
+)
 
 
 def test_engine_source_has_no_scene_identity_branches():
@@ -695,25 +596,6 @@ def test_seating_decay_ignores_contact_count(renderer):
     decay = renderer._seating_decay(o, plan.contacts, cup, bowl)
     assert np.all(decay[:240] == 1) and 0 < decay[-1] < decay[241] <= 1
     np.testing.assert_array_equal(decay, renderer._seating_decay(o, plan.contacts[:1], cup, bowl))
-
-
-def active_rms_and_peak(y, sample_rate=SR):
-    """Same 25 ms, 1.8e-4 RMS activity gate as the canary report."""
-    width = int(.025*sample_rate)
-    frames = y[:len(y)//width*width].reshape(-1, width).astype(float)
-    mean_square = np.mean(frames**2, axis=1)
-    active = mean_square[mean_square > (1.8e-4)**2]
-    assert active.size
-    return 10*np.log10(np.mean(active)), 20*np.log10(np.max(abs(y)))
-
-
-def listen_metrics(audio):
-    mono = resample_poly(audio.astype(float), 1, 2)
-    freq = np.fft.rfftfreq(len(mono), 2/SR)
-    power = abs(np.fft.rfft(mono))**2
-    def fraction(lo, hi):
-        return power[(freq >= lo) & (freq < hi)].sum()/power.sum()
-    return mono, np.average(freq, weights=power), fraction, active_rms_and_peak(mono, SR//2)
 
 
 def test_collision_onset_raises_listening_level(renderer):
