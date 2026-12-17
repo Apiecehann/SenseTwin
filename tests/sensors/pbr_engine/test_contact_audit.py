@@ -2065,4 +2065,3 @@ def test_cantilever_binds_its_dashpot_once(tmp_path):
     np.testing.assert_array_equal(banks[0].frequency_hz,banks[1].frequency_hz)
     assert 49 < banks[1].frequency_hz[0] < 54
     assert .48 < banks[1].rt60_s[0]/banks[0].rt60_s[0] < .6
-

@@ -298,5 +298,5 @@ def test_missing_native_export_and_vector_ports_fail_explicitly(native_lib):
     plan = _plan((("A", replace(compiled, port_vectors={},
                                 port_vector_frames={})),
                   ("B", _compiled("B", [[0., 1., 0.]]))))
-    with pytest.raises(ValueError, match="vector"):
+    with pytest.raises(ValueError, match="tangential"):
         _prepare(_renderer(native_lib), obs, plan)
