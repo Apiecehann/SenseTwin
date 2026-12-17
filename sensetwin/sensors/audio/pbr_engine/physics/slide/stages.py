@@ -13,8 +13,8 @@ from ..contact import _contact_radius, reduced_modulus
 
 def _validate_contact(state):
     mu = state.contact_mu
-    if not _finite_number(mu) or mu <= 0.0:
-        raise ValueError("Slide contact_mu must be finite and positive")
+    if not _finite_number(mu) or mu < 0.0:
+        raise ValueError("Slide contact_mu must be finite and non-negative")
     if state.contact_kd is not None:
         if (not _finite_number(state.contact_kd)
                 or state.contact_kd < 0.0):

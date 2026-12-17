@@ -35,7 +35,7 @@ def _observation(n_samples=4):
     event = DiscreteStrikeEvent(1 / 48000, 0.02)
     return CausalSceneObservation(
         "group_impact", n_samples / 48000, n_samples, 7,
-        events=(event,), friction_sources=(source,),
+        contact_mu=0.35, events=(event,), friction_sources=(source,),
     )
 
 

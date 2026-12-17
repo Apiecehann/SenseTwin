@@ -58,7 +58,7 @@ def observation(n=96000):
     pose = MicrophonePose((0.0, 0.0, 1.0))
     return CausalSceneObservation(
         mechanism_kind="solid_block_slide_impact", duration_s=2.0,
-        n_samples=n, seed=7, primary_material="hardwood",
+        n_samples=n, seed=7, primary_material="hardwood", contact_mu=0.35,
         events=[DiscreteStrikeEvent(0.25, 0.01, v_impact_m_s=0.4,
                                     position_m=(0.0, 0.0, 0.0))],
         microphones=(MicrophoneSpec("left", pose),

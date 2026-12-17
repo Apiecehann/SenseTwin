@@ -49,7 +49,7 @@ class ObservationReader:
     def iter_windows(self):
         observation = CausalSceneObservation(
             "group_impact", 4 * DT, 4800, 0,
-            group_objects=self.scene)
+            contact_mu=0.35, group_objects=self.scene)
         yield SimpleNamespace(
             observation=observation, start_sample=0, stop_sample=4,
             pre_roll_start_sample=0, tail_stop_sample=4,
@@ -199,7 +199,7 @@ def test_run_streaming_apply_accepts_real_lazy_contact_reader(tmp_path):
 
     observation = CausalSceneObservation(
         "group_impact", 1.0, 48000, 0,
-        group_objects=(member("A"), member("B")))
+        contact_mu=0.35, group_objects=(member("A"), member("B")))
     observed = SimpleNamespace(
         path="observation", n_samples=4800, sample_rate=48000,
         channel_count=1, scene=observation.group_objects)
@@ -239,7 +239,7 @@ def test_render_driver_adapts_real_lazy_contact_reader(tmp_path, monkeypatch):
     save_automatic_contacts(cfg(), captures, path)
     observation = CausalSceneObservation(
         "group_impact", 1.0, 48000, 0,
-        group_objects=(member("A"), member("B")))
+        contact_mu=0.35, group_objects=(member("A"), member("B")))
     def windows():
         for index in range(20):
             start = index * 48000

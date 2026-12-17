@@ -70,7 +70,7 @@ def _obs(kind, **fields):
     n = int(0.1*SR)
     active = np.ones(n)
     defaults = dict(
-        duration_s=.1, n_samples=n, seed=19, events=[],
+        duration_s=.1, n_samples=n, seed=19, events=[], contact_mu=.35,
         power_w_48k=.01*active, load_n_48k=2.*active,
         slip_speed_48k=.1*active, travel_speed_48k=.1*active,
         flow_mod_48k=active, bubble_rate_48k=20.*active,

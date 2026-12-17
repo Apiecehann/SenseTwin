@@ -10,7 +10,6 @@ from .acoustic_frame import AcousticFrame
 from .contact_record import ContactRecord
 from .friction_source import ContinuousFrictionSource, validate_friction_sources
 from .observation_validation import (
-    UNSET_CONTACT_MU,
     validate_observation_contact,
 )
 
@@ -118,7 +117,7 @@ class CausalSceneObservation:
     cavity_volume_m3: float = 1.65e-4
     seal_pressure_scale: float = 1.0
     contact_kd: float | None = None
-    contact_mu: object = UNSET_CONTACT_MU
+    contact_mu: float | None = None
     viscosity_cst: float = 1.05
     slide_submode: str = "planar"  # "planar", "ridged_scrape", ...
     fluid_submode: str = "stir"  # "stir", "wall_stir", ...

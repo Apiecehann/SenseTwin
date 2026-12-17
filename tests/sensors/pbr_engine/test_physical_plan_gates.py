@@ -54,6 +54,9 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
 from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
     extract_scene_observation,
 )
+from sensetwin.sensors.audio.pbr_engine.evidence.friction_validation import (
+    resolve_observation_contact,
+)
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
 from sensetwin.sensors.audio.pbr_engine.render.native_batch import NativeBatch
 from sensetwin.sensors.audio.pbr_engine.render.renderer import (
@@ -91,8 +94,12 @@ def observation(body, points=None, **kwargs):
                     contact_kd=320. if body == "cup" else None, support_length_m=1.,
                     slide_surface_material="hardwood")
     defaults.update(kwargs)
-    return CausalSceneObservation(kind, .45, int(.45*SR), 1234, primary_material=first,
-                                 secondary_material=second, events=events, **defaults)
+    obs = CausalSceneObservation(kind, .45, int(.45*SR), 1234,
+                                 primary_material=first,
+                                 secondary_material=second, events=events,
+                                 **defaults)
+    resolve_observation_contact(obs)
+    return obs
 
 
 def compile_obs(obs):
@@ -1188,9 +1195,12 @@ def test_high_energy_contact_carries_event_energy(case):
 
 def guided_observation(mode, moving, surface):
     n = SR//2
-    return CausalSceneObservation("planar_guided_slide", n/SR, n, 123, primary_material=moving,
-                                 secondary_material=surface, slide_submode=mode, support_length_m=.35,
-                                 load_n_48k=np.full(n, 3.), slip_speed_48k=np.full(n, .12))
+    obs = CausalSceneObservation(
+        "planar_guided_slide", n/SR, n, 123, primary_material=moving,
+        secondary_material=surface, slide_submode=mode, support_length_m=.35,
+        load_n_48k=np.full(n, 3.), slip_speed_48k=np.full(n, .12))
+    resolve_observation_contact(obs)
+    return obs
 
 
 @pytest.mark.parametrize(("mode", "moving", "surface", "low", "high"), [

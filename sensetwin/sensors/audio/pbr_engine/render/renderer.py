@@ -99,6 +99,12 @@ class PBRPhysicalRenderer(
         return audio, meta
 
     def _prepare_window(self, obs) -> None:
+        group = obs.mechanism_kind in {"assembly_impact", "group_impact"}
+        if not obs.verified_non_contact and not group:
+            from ..evidence.friction_validation import (
+                resolve_observation_contact,
+            )
+            resolve_observation_contact(obs)
         if not hasattr(obs, "_stream_core_count"):
             self.modal_state = {}
             self._stream_energy = dict.fromkeys(self._stream_energy, 0.0)

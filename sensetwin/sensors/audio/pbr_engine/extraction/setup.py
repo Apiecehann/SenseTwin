@@ -14,6 +14,7 @@ from .regex import SR
 from .contact_meter import _deterministic_physical_seed
 from .evidence_paths import _find_evidence_files
 from ..core.observation import CausalSceneObservation
+from ..evidence.friction_validation import resolve_observation_contact
 
 
 def _seal_observation(ctx, submode, **fields):
@@ -122,12 +123,14 @@ def _stage_observation_factories(ctx):
             obs = CausalSceneObservation(*args, **fields,
                                         scene_bodies=ctx.bodies,
                                         contact_materials=ctx.entries)
+            resolve_observation_contact(obs)
             obs.primary_shape_source = ('declared' if obs.primary_shape
                                         else '')
             obs.secondary_shape_source = ('declared' if obs.secondary_shape
                                           else '')
             return ctx._finalize_joint_observation(obs)
         obs = CausalSceneObservation(*args, **fields)
+        resolve_observation_contact(obs)
         obs.audit_geometry = bool(ctx.audit_geometry)
         apply_scene_geometry(obs, ctx.bodies, ctx.entries, ctx.hints)
         if obs.contact_kd is None and ctx.contact_kd is not None:

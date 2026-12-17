@@ -15,13 +15,13 @@ from ..core.contact_force import (
     MeasuredSupportPreload,
 )
 from ..core.contact_record import ContactRecord
-from ..core.observation_validation import require_contact_mu
 from ..physics.group import BoundaryLoad, GroupObject
 from ..physics.group.contact_law import compile_group_contact_law
 from ..physics.group.external import ExternalSupportRecord
 from ..physics.group.frames import GroupObjectFrame
 from ..physics.group.timeline import compile_group_timeline
 from .group import render_group_plan
+from ..evidence.friction_validation import resolve_observation_contact
 
 
 def render_group_timeline(renderer, obs, *, direct: bool = True):
@@ -73,7 +73,7 @@ def _validated_fields(obs) -> tuple:
     _require_objects(objects, holds, loads, preloads, frames,
                      supports, support_preloads)
     _check_auto_mode(obs.group_auto_measured, objects, frames)
-    require_contact_mu(obs)
+    resolve_observation_contact(obs)
     return objects, holds, loads, preloads, frames, supports, support_preloads
 
 

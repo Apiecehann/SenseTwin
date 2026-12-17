@@ -83,8 +83,8 @@ def event(time_s=2 * DT):
 
 def observation(objects, events=None):
     return CausalSceneObservation(
-        "group_impact", 0.1, 4800, 0, events=list(events or [event()]),
-        group_objects=tuple(objects))
+        "group_impact", 0.1, 4800, 0, contact_mu=0.35,
+        events=list(events or [event()]), group_objects=tuple(objects))
 
 
 def artifact(tmp_path, captures, settings=None):

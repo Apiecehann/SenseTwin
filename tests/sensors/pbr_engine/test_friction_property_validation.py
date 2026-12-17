@@ -12,6 +12,9 @@ from sensetwin.sensors.audio.pbr_engine.core.contact_force import (
 from sensetwin.sensors.audio.pbr_engine.core.observation import (
     CausalSceneObservation,
 )
+from sensetwin.sensors.audio.pbr_engine.evidence.friction_validation import (
+    resolve_observation_contact,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.slide.stages import (
     _validate_contact,
 )
@@ -78,6 +81,7 @@ def test_authored_observation_resolves_material_mu_with_provenance():
     observation = CausalSceneObservation(
         "slide", 0.1, 4800, 1,
         primary_material="hardwood", secondary_material="hardwood")
+    resolve_observation_contact(observation)
     assert observation.contact_mu == pytest.approx(0.33)
     assert observation.contact_mu_source == "material_prior[hardwood,hardwood]"
 
@@ -86,16 +90,18 @@ def test_material_mu_provenance_survives_dataclass_restoration():
     observation = CausalSceneObservation(
         "slide", 0.1, 4800, 1,
         primary_material="hardwood", secondary_material="hardwood")
+    resolve_observation_contact(observation)
     restored = replace(observation)
     assert restored.contact_mu == pytest.approx(0.33)
     assert restored.contact_mu_source == observation.contact_mu_source
 
 
 def test_authored_observation_rejects_unresolvable_material_mu():
+    observation = CausalSceneObservation(
+        "slide", 0.1, 4800, 1,
+        primary_material="", secondary_material="")
     with pytest.raises(ValueError, match="cannot be resolved"):
-        CausalSceneObservation(
-            "slide", 0.1, 4800, 1,
-            primary_material="", secondary_material="")
+        resolve_observation_contact(observation)
 
 
 @pytest.mark.parametrize("impulse", [0.0, -0.1])
@@ -114,9 +120,10 @@ def test_unknown_authored_element_fails_during_property_validation():
     hold = ContactRecord.sustained(
         0.0, 0.1, 1.0, port_a="specimen.missing.p", port_b="table.t.p")
     with pytest.raises(ValueError, match="unknown element") as caught:
-        CausalSceneObservation(
+        observation = CausalSceneObservation(
             "group_impact", 0.1, 4800, 1,
             group_objects=OBJECTS, group_holds=(hold,))
+        resolve_observation_contact(observation)
     assert "specimen.missing.p" in str(caught.value)
 
 
@@ -150,11 +157,16 @@ def test_measured_preload_never_falls_back_to_gravity(value):
             value, contact_mu=0.3)
 
 
-@pytest.mark.parametrize("value", [None, True, 0.0, -1.0, np.nan, np.inf])
+@pytest.mark.parametrize("value", [None, True, -1.0, np.nan, np.inf])
 def test_slide_contact_validation_rejects_invalid_mu(value):
     state = SimpleNamespace(contact_mu=value, contact_kd=None, preload_n=None)
     with pytest.raises(ValueError, match="contact_mu"):
         _validate_contact(state)
+
+
+def test_slide_contact_validation_preserves_explicit_zero_friction():
+    state = SimpleNamespace(contact_mu=0.0, contact_kd=None, preload_n=None)
+    _validate_contact(state)
 
 
 @pytest.mark.parametrize("value", [0.0, -1.0, np.nan, np.inf])

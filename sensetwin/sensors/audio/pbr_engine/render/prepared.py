@@ -52,6 +52,9 @@ def prepare_source_plan(renderer, obs) -> SourceRenderPlan | None:
     """Prepare supported mechanisms once, or select the legacy entry point."""
     if not _eligible(renderer, obs):
         return None
+    if obs.mechanism_kind not in {"assembly_impact", "group_impact"}:
+        from ..evidence.friction_validation import resolve_observation_contact
+        resolve_observation_contact(obs)
     prepared = _prepare_supported(renderer, obs)
     if prepared is None:
         return None
