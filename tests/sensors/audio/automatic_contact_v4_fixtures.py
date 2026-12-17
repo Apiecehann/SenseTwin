@@ -78,6 +78,8 @@ def run(summary, *, first=None, impulse=None, speed=None, peak=None,
     first = summary.first_occupied_substep if first is None else first
     impulse = summary.normal_impulse_ns if impulse is None else impulse
     peak = summary.normal_impulse_ns if peak is None else peak
+    if peak_force is None:
+        peak = max(peak, 20.0 * duration / summary.substep_count)
     values = dict(
         sample_index=summary.world, world=summary.world,
         shape0=summary.shape0, shape1=summary.shape1,
@@ -89,8 +91,7 @@ def run(summary, *, first=None, impulse=None, speed=None, peak=None,
         peak_substep_normal_impulse_ns=peak,
         peak_substep_index=first if peak_index is None else peak_index,
         rise_normal_impulse_ns=impulse if rise is None else rise,
-        peak_normal_force_n=(peak / (duration / summary.substep_count)
-                             if peak_force is None else peak_force),
+        peak_normal_force_n=(20.0 if peak_force is None else peak_force),
         post_peak_relative_velocity_m_s=tuple(summary.first_normal_a_to_b),
         first_positive_relative_normal_speed_m_s=1.0)
     values.update(provided(
@@ -113,13 +114,25 @@ def capture(index, *pairs, duration=DT, member_motion=None):
     for summary, witnesses in pairs:
         summaries.append(summary)
         runs.extend(SimpleNamespace(**{
-            **vars(witness), "sample_index": item.sample_index})
+            **vars(witness), "sample_index": item.sample_index,
+            **_fixture_peak(witness, duration, summary.substep_count)})
                     for witness in witnesses)
     item.pair_summaries = tuple(summaries)
     item.pair_impact_runs = tuple(runs)
     item.member_motion = (legacy_motion(summaries, duration)
                           if member_motion is None else member_motion)
     return item
+
+
+def _fixture_peak(witness, duration, substeps):
+    if witness.peak_normal_force_n != 20.0:
+        return {"peak_substep_normal_impulse_ns":
+                witness.peak_substep_normal_impulse_ns}
+    needed = 20.0 * duration / substeps
+    peak = max(needed, witness.first_positive_normal_impulse_ns,
+               witness.rise_normal_impulse_ns)
+    return {"peak_substep_normal_impulse_ns": peak,
+            "peak_normal_force_n": peak * substeps / duration}
 
 
 def legacy_motion(summaries, duration=DT):

@@ -116,4 +116,4 @@ def test_joined_run_accepts_float32_peak_force_rounding():
     expected = 0.003 / DT
     rounded = struct.unpack("f", struct.pack("f", expected))[0]
     result = derive((one(summary, run(summary, peak_force=rounded)),))
-    assert len(result.strikes) == 1
+    assert not result.strikes

@@ -88,6 +88,18 @@ def test_normal_drift_within_policy_is_accepted(external):
 
 
 @pytest.mark.parametrize("external", (False, True))
+def test_normal_drift_beyond_policy_is_rejected(external):
+    angle = math.radians(10)
+    normal = (math.sin(angle), 0, math.cos(angle))
+    sample = support(normal=normal) if external else contact(normal=normal)
+    with pytest.raises(ValueError, match="maps to 0"):
+        capture_evidence(
+            batch(0, (sample,)), registry(external=external),
+            authored_ports(objects(), policy()),
+            policy(graph_normal_drift_deg=9))
+
+
+@pytest.mark.parametrize("external", (False, True))
 def test_nearest_compatible_port_is_selected(external):
     sample = support(midpoint=(0.008, 0, 0)) if external else contact(
         midpoint=(0.008, 0, 0))

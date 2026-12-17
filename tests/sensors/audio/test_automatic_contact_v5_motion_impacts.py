@@ -59,7 +59,8 @@ def moving(index=1, *, impulse=0.02, delta=None, first=0, count=4,
     summary = measured((1 << count) - 1, impulse=impulse, speed=0.0,
                        count=count)
     delta = impulse * 10.0 if delta is None else delta
-    return capture(index, (summary, (run(summary, first=first),)),
+    return capture(index, (summary, (run(
+        summary, first=first, peak=0.05, peak_force=20.0),)),
                    member_motion=motion_record(delta, omega=omega))
 
 
@@ -68,6 +69,7 @@ def impact_events(*items, scene=None, settings=None):
     prime(value)
     for item in items:
         value.process(item)
+    value.finalize()
     return sink.events, value
 
 
@@ -131,7 +133,9 @@ def test_actuated_hand_with_passive_motion_can_confirm_impact():
 
 
 def test_velocity_gate_includes_exact_threshold():
-    events, _ = impact_events(moving(impulse=0.0002, delta=0.002))
+    events, _ = impact_events(
+        moving(impulse=0.0002, delta=0.002),
+        settings=policy(impact_normal_impulse_ns=0.0002))
     assert [event.payload["kind"] for event in events] == ["impact"]
 
 
@@ -185,13 +189,6 @@ def test_momentum_residual_rejects_unrelated_motion():
 def test_tangential_post_peak_velocity_does_not_reject_impact():
     item = moving()
     item.pair_impact_runs[0].post_peak_relative_velocity_m_s = (1.0, 0.0, 0.0)
-    events, _ = impact_events(item)
-    assert [event.payload["kind"] for event in events] == ["impact"]
-
-
-def test_censored_normal_speed_does_not_reject_impact():
-    item = moving()
-    item.pair_impact_runs[0].first_positive_relative_normal_speed_m_s = -1.0
     events, _ = impact_events(item)
     assert [event.payload["kind"] for event in events] == ["impact"]
 

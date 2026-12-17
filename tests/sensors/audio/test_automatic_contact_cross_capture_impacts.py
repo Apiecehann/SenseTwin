@@ -1,4 +1,5 @@
 """Real cross-capture macro evidence regression for Sonic Collide."""
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,9 @@ from sensetwin.sensors.audio.automatic_contact_impact_stream import (
 )
 from sensetwin.sensors.audio.automatic_contact_ports import (
     AutomaticContactPortContext,
+)
+from scripts.benchmark_sonic_collide_events import (
+    audit_events, policy_thresholds,
 )
 from tests.sensors.audio.test_automatic_contact_v5_motion_impacts import Sink
 
@@ -109,6 +113,11 @@ def test_real_v12_second_impact_aggregates_strength_not_event_measure(
     assert event.contact.port_b == "support.block.face_minus1"
     assert event.contact.impulse_ns == pytest.approx(0.00987302977591753)
     assert event.contact.peak_force_n == pytest.approx(9.51224136352539)
+    assert event.qualification_impulse_ns == pytest.approx(0.045285370200872)
+    assert event.qualification_peak_force_n == pytest.approx(14.317481040955)
+    assert event.qualification_closing_speed_m_s == pytest.approx(
+        0.6012129200550674)
+    assert event.closing_speed_source == "measured_body_state_precontact"
     assert event.v_impact_m_s == pytest.approx(0.6012129200550674)
     assert event.position_m == pytest.approx(
         (0.5163564682006836, -0.009992912411689758, 0.0010685836896300316))
@@ -127,3 +136,17 @@ def test_real_v12_second_impact_aggregates_strength_not_event_measure(
     assert merged.qualification_peak_force_n == pytest.approx(14.317481040955)
     assert merged.momentum_impulse_ns == pytest.approx(0.045285370200872)
     assert merged.rise_impulse_ns == pytest.approx(initial.rise_impulse_ns)
+    records = [_audit_record(record) for record in sink.events
+               if record.payload["kind"] == "impact"]
+    audit = audit_events(
+        records, batches[-1].time_s,
+        {event.contact.port_a for event in impacts}
+        | {event.contact.port_b for event in impacts},
+        policy_thresholds(policy))
+    assert audit["impact"] == 2 and audit["errors"] == []
+
+
+def _audit_record(record):
+    return {"kind": "event", "time_s": record.time_s,
+            "payload": {**record.payload,
+                        "event": asdict(record.payload["event"])}}

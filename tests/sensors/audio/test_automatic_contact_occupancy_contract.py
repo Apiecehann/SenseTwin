@@ -13,6 +13,9 @@ from tests.sensors.audio.automatic_contact_fixtures import DT, objects, policy
 from tests.sensors.audio.test_automatic_contact_acoustics import (
     sticky_scene, summary,
 )
+from tests.sensors.audio.test_automatic_contact_v5_motion_impacts import (
+    motion_record,
+)
 from tests.sensors.audio.automatic_contact_v4_fixtures import (
     capture, derive, extra_registry, measured, motion_member, run,
 )
@@ -66,9 +69,10 @@ def test_same_earliest_substep_sums_representative_impulse():
     first = measured(0b1111, impulse=0.01)
     second = measured(0b1111, impulse=0.02, shapes=(1, 4),
                       normal=(0.0, 0.0, -1.0))
-    result = derive((capture(0, (first, (run(first, impulse=0.01),)),
-                             (second, (run(second, impulse=0.02),))),),
-                    reg=extra_registry())
+    item = capture(0, (first, (run(first, impulse=0.01),)),
+                   (second, (run(second, impulse=0.02),)))
+    item.member_motion = motion_record(0.15)
+    result = derive((item,), reg=extra_registry())
     assert result.strikes[0].contact.impulse_ns == pytest.approx(0.03)
 
 

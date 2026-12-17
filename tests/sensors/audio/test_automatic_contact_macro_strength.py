@@ -9,8 +9,14 @@ from sensetwin.sensors.audio.automatic_contact_acoustics_mapping import (
 from sensetwin.sensors.audio.automatic_contact_impact_closing import (
     precontact_closing,
 )
+from sensetwin.sensors.audio.automatic_contact_impact_evidence import (
+    ImpactCandidate,
+)
 from sensetwin.sensors.audio.automatic_contact_impact_motion import (
     MotionView, batch_motion,
+)
+from sensetwin.sensors.audio.automatic_contact_impact_macro import (
+    aggregate_macro_evidence,
 )
 from tests.sensors.audio.automatic_contact_fixtures import DT, policy, registry
 from tests.sensors.audio.automatic_contact_v4_fixtures import member
@@ -87,3 +93,13 @@ def test_actuated_pair_does_not_gain_precontact_closing():
         batch_motion(first), frozenset(), first.time_s, actuated={"A", "B"})
     candidate = row.impact_candidates[0]
     assert precontact_closing(candidate, row, motion, DT, policy()) is candidate
+
+
+def test_zero_closing_candidate_keeps_empty_closing_source():
+    candidate = ImpactCandidate(
+        0, 0.0, 0.0, (0.0, 0.0, 0.0), (0.0, 0.0, 1.0),
+        (0.0, 0.0, 1.0), 0.001, None, (0, 1), "a", "b", 0.001,
+        0.001, 0.001, 1.0, macro_release_s=0.04)
+    result = aggregate_macro_evidence((candidate,))
+    assert result[0].closing_speed_m_s == 0.0
+    assert result[0].closing_speed_source == ""

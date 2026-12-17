@@ -248,7 +248,7 @@ def test_macro_gap_splits_runs_and_resets_impact_latch():
 
 
 def test_unconfirmed_earliest_onset_consumes_same_macro_later_motion():
-    early = measured(0b1000011111, impulse=0.000001, speed=0.0)
+    early = measured(0b1000011111, impulse=0.001, speed=0.0)
     late = measured(0b1111100000, shapes=(1, 4), impulse=0.02, speed=1.0)
     item = capture(0, (early, (run(early),)), (late, (run(late),)))
     result = derive((item,), reg=extra_registry())

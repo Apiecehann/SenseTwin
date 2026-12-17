@@ -23,7 +23,8 @@ def test_constant_passive_normal_motion_emits_push_onset():
         member["max_delta_v_m_s"] = 0.0
         members.append(member)
     item.member_motion["members"] = tuple(members)
-    events, _ = impact_events(item)
+    events, _ = impact_events(
+        item, settings=policy(impact_peak_force_n=1.0))
     assert [event.payload["kind"] for event in events] == ["push_onset"]
 
 

@@ -1,4 +1,5 @@
 """Capture-local measured closing completes a real first contact onset."""
+from dataclasses import asdict
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,6 +25,9 @@ from sensetwin.sensors.audio.automatic_contact_impact_stream import (
 )
 from sensetwin.sensors.audio.automatic_contact_ports import (
     AutomaticContactPortContext,
+)
+from scripts.benchmark_sonic_collide_events import (
+    audit_events, policy_thresholds,
 )
 from tests.sensors.audio.automatic_contact_fixtures import DT
 from tests.sensors.audio.automatic_contact_v4_fixtures import member
@@ -157,3 +161,13 @@ def test_real_v11_first_contact_uses_measured_precontact_closing():
     assert second.contact.impulse_ns == pytest.approx(0.020401498302817345)
     assert second.v_impact_m_s == pytest.approx(0.20955181121826172)
     assert detector.diagnostics.impacts == 2
+    records = [{"kind": "event", "time_s": record.time_s,
+                "payload": {**record.payload,
+                            "event": asdict(record.payload["event"])}}
+               for record in sink.events if record.payload["kind"] == "impact"]
+    audit = audit_events(
+        records, batches[-1].time_s,
+        {event.contact.port_a for event in impacts}
+        | {event.contact.port_b for event in impacts},
+        policy_thresholds(policy))
+    assert audit["impact"] == 2 and audit["errors"] == []

@@ -21,7 +21,7 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
     DiscreteStrikeEvent,
 )
 from tests.sensors.audio.automatic_contact_fixtures import (
-    DT, batch, pose, policy, registry, sticky_scene,
+    DT, batch, objects, pose, policy, registry, sticky_scene,
 )
 from tests.sensors.audio.test_automatic_contact_apply import (
     artifact, event, member, observation,
@@ -74,12 +74,7 @@ def test_zero_closing_static_dynamic_contact_is_push_not_impact():
     result = derive(tuple(capture(index, resting) for index in range(4)))
     assert not result.strikes
     assert result.diagnostics["push_onsets"] == 1
-def test_subthreshold_candidate_load_consumes_later_impact_onset(monkeypatch):
-    from sensetwin.sensors.audio import automatic_contact_impact_stream as stream
-
-    monkeypatch.setattr(
-        stream, "qualifies",
-        lambda candidate, row, policy: candidate.rise_impulse_ns >= 0.002)
+def test_subthreshold_candidate_load_consumes_later_impact_onset():
     low = summary(impulse=0.001, speed=0.0)
     result = derive((capture(0, low),
                      capture(1, summary(impulse=0.02, speed=0.004))))
@@ -93,18 +88,44 @@ def test_summary_impulses_are_newton_seconds_not_milliseconds():
     row = result.friction_sources[0]
     assert row.normal_load_n == pytest.approx(2.0)
     assert row.tangential_force_world_n == pytest.approx((-1.0, 0.0, 0.0))
+
+
+def test_derivation_maps_each_capture_once(monkeypatch):
+    from sensetwin.sensors.audio import automatic_contact_acoustics as acoustics
+    from sensetwin.sensors.audio import (
+        automatic_contact_impact_stream as stream)
+
+    calls = []
+    original = acoustics.map_summary_batch
+
+    def counted(*args, **kwargs):
+        calls.append(args[0].sample_index)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(acoustics, "map_summary_batch", counted)
+    monkeypatch.setattr(stream, "map_summary_batch", counted)
+    result = derive((capture(0, summary()), capture(1, summary()),
+                     capture(2, summary())))
+    assert calls == [0, 1, 2]
+    assert len(result.strikes) == 1
+
+
 def test_force_jitter_inside_sustained_pair_does_not_restrike():
     result = derive((capture(0, summary()),
                      capture(1, summary(impulse=0.002, speed=0.0))))
     assert len(result.strikes) == 1
     assert result.strikes[0].contact.impulse_ns == pytest.approx(0.02)
-@pytest.mark.parametrize("changes", (
-    {"speed": 1.0, "impulse": 0.002},
-    {"speed": 0.004, "impulse": 0.02},
+@pytest.mark.parametrize("changes,thresholds", (
+    ({"speed": 1.0, "impulse": 0.002},
+     {"impact_normal_impulse_ns": 0.001, "impact_peak_force_n": 1.0}),
+    ({"speed": 0.004, "impulse": 0.02},
+     {"impact_closing_speed_m_s": 0.004}),
 ))
-def test_true_macro_reimpact_uses_closing_speed_or_impulse_policy(changes):
+def test_true_macro_reimpact_uses_closing_speed_or_impulse_policy(
+        changes, thresholds):
     result = derive((capture(0, summary()), capture(1), capture(2),
-                     capture(3, summary(**changes))))
+                     capture(3, summary(**changes))),
+                    settings=policy(**thresholds))
     assert [item.time_s for item in result.strikes] == pytest.approx(
         [0.0, 3 * DT])
     assert len(result.sustained_pairs) == 2

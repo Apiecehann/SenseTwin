@@ -52,7 +52,7 @@ def test_push_onset_cannot_be_upgraded_by_later_strong_candidate():
 
 
 def _closing_capture(index, *, impulse, rise, peak_force, closing,
-                     first=0, count=4):
+                     first=0, count=4, delta=0.2):
     summary = measured((1 << count) - 1, impulse=impulse, speed=closing,
                        count=count)
     witness = run(
@@ -62,14 +62,14 @@ def _closing_capture(index, *, impulse, rise, peak_force, closing,
         midpoint=(0.001, 0.0, 0.0) if index == 2 else (0.0, 0.0, 0.0))
     witness.first_positive_relative_normal_speed_m_s = closing
     return capture(index, (summary, (witness,)),
-                   member_motion=motion_record(0.2))
+                   member_motion=motion_record(delta))
 
 
 def test_cross_capture_macro_shares_closing_and_cumulative_momentum():
     first = _closing_capture(
         1, impulse=0.02, rise=0.02, peak_force=20.0, closing=0.0)
     later = _closing_capture(
-        2, impulse=0.001, rise=0.001, peak_force=7.0, closing=0.2)
+        2, impulse=0.001, rise=0.001, peak_force=7.0, closing=0.2, delta=0.01)
     events, value = impact_events(first, later)
     assert [event.payload["kind"] for event in events] == ["impact"]
     event = events[0].payload["event"]
