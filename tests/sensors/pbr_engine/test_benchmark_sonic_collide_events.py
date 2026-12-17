@@ -1,7 +1,10 @@
-"""Kind-specific event evidence and causal PCM origin contracts."""
+"""Effective-policy and causal PCM contracts for benchmark v6."""
 from types import SimpleNamespace
+import numpy as np
+import pytest
 
 from scripts.benchmark_sonic_collide_events import audit_events
+from scripts.benchmark_sonic_collide_metrics import PCMMetrics
 
 
 def _impact(speed=.2, impulse=.1, force=1.):
@@ -197,13 +200,32 @@ def test_render_measurement_uses_radiating_origin_and_scene_ports(
 def test_reconstructed_contact_policy_uses_effective_thresholds():
     from scripts.benchmark_sonic_collide_events import policy_thresholds
 
-    measured = []
+    policy = SimpleNamespace(impact_closing_speed_m_s=.05,
+        impact_normal_impulse_ns=.01, impact_peak_force_n=2.)
+    audit = audit_events(
+        [_impact()], 1., {"a", "b"}, policy_thresholds(policy))
+    assert "impact policy threshold" in audit["errors"]
 
-    def measure(path, duration_s):
-        measured.append((path, duration_s))
-        return {"peak": 0.}
 
-    monkeypatch.setattr(render_benchmark, "measure_wav", measure)
-    result = render_benchmark._measure_render_wav("rendered.wav", 1., .1)
-    assert result == {"peak": 0.}
-    assert measured == [("rendered.wav", 1.)]
+def test_unrelated_pre_contact_noise_and_late_response_are_measured():
+    pcm = np.zeros((2, 4800))
+    pcm[:, :240] = .2
+    metrics = PCMMetrics(2, event_start_s=.1)
+    metrics.add(pcm)
+    causal = metrics.finish()["causality"]
+    assert causal["pre_event_peak"] == .2
+    assert causal["response_latency_s"] is None
+
+
+def test_pcm_causal_response_is_block_invariant():
+    pcm = np.zeros((2, 4800))
+    pcm[:, 4325:] = .2
+    whole = PCMMetrics(2, event_start_s=.09)
+    split = PCMMetrics(2, event_start_s=.09)
+    whole.add(pcm)
+    split.add(pcm[:, :1000])
+    split.add(pcm[:, 1000:])
+    expected = {"event_start_s": .09, "pre_event_peak": 0.,
+                "response_latency_s": pytest.approx(5. / 48000.)}
+    assert whole.finish()["causality"] == expected
+    assert split.finish()["causality"] == expected

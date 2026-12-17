@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from inspect import signature
 from pathlib import Path
 from shutil import rmtree
 
@@ -64,9 +63,8 @@ def render_and_validate(root, manifest, mapping, wav_out, artifacts, observation
         manifest.telemetry_root, mapping,
         observation_ports(observation.scene),
         policy=mapping.get("impact_policy"))
-    wav = _measure_render_wav(
-        wav_out, mapping["n_samples"] / mapping["sample_rate"],
-        events.get("first_radiating_event_s"))
+    wav = measure_wav(wav_out, mapping["n_samples"] / mapping["sample_rate"],
+                      events.get("first_radiating_event_s"))
     rendered.metrics.update(events, delivery_peak=wav["peak"])
     bindings = artifact_bindings(artifacts, wav_out, mapping, rendered)
     expected = expected_bindings(artifacts, manifest.contacts_path)
@@ -74,12 +72,6 @@ def render_and_validate(root, manifest, mapping, wav_out, artifacts, observation
     repeat_hash = _repeat_render(
         root, manifest, mapping, wav_out) if repeat else None
     return wav, bindings, repeat_hash, rendered
-
-
-def _measure_render_wav(path, duration_s, event_start_s):
-    if "event_start_s" in signature(measure_wav).parameters:
-        return measure_wav(path, duration_s, event_start_s)
-    return measure_wav(path, duration_s)
 
 
 def _validate_render_bindings(rendered, mapping):

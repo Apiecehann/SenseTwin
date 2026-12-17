@@ -19,7 +19,8 @@ def _dbfs(value):
 class PCMMetrics:
     """Incrementally aggregate 25 ms blocks with fixed channel state."""
 
-    def __init__(self, channels, sample_rate=SAMPLE_RATE, duration_s=None):
+    def __init__(self, channels, sample_rate=SAMPLE_RATE, duration_s=None,
+                 event_start_s=None):
         width = max(1, round(sample_rate * WINDOW_S))
         limit = math.ceil(duration_s * sample_rate) if duration_s else None
         self.width = width
@@ -36,6 +37,10 @@ class PCMMetrics:
         self.channels = channels
         self.digests = [hashlib.sha256() for _ in range(channels)]
         self.cross_square = 0.0
+        self.event_sample = (None if event_start_s is None else round(
+            event_start_s * sample_rate))
+        self.pre_event_peak = 0.0
+        self.response_sample = None
 
     def add(self, block):
         pcm = np.asarray(block, dtype=np.float64)
@@ -56,6 +61,7 @@ class PCMMetrics:
 
     def _accumulate_window(self, window):
         count = window.shape[1]
+        self._record_causality(window)
         squares = np.sum(window ** 2, axis=1)
         peaks = np.max(np.abs(window), axis=1)
         self.squares += squares
@@ -69,6 +75,27 @@ class PCMMetrics:
         self.active_counts[active] += count
         if self.channels == 2:
             self.cross_square += float(np.sum(window[0] * window[1]))
+
+    def _record_causality(self, window):
+        if self.event_sample is None:
+            return
+        first = int(self.counts[0])
+        stop = first + window.shape[1]
+        if first < self.event_sample:
+            end = min(stop, self.event_sample) - first
+            peak = float(np.max(np.abs(window[:, :end])))
+            self.pre_event_peak = max(self.pre_event_peak, peak)
+        self._record_response(window, first)
+
+    def _record_response(self, window, first):
+        if self.response_sample is not None or first >= (
+                self.event_sample + window.shape[1]):
+            return
+        offset = max(0, self.event_sample - first)
+        active = np.flatnonzero(np.any(np.abs(window[:, offset:]) > 1.0e-12,
+                                      axis=0))
+        if active.size:
+            self.response_sample = first + offset + int(active[0])
 
     def _validate(self, pcm):
         self._validate_shape(pcm)
@@ -149,8 +176,17 @@ def pcm_report(metrics):
              "channel_correlation": _channel_correlation(metrics),
              "per_channel": per_channel,
             "peak": max(item["peak"] for item in per_channel),
-            "peak_dbfs": max(item["peak_dbfs"] for item in per_channel),
-            "gated": {"rms_dbfs": _dbfs(
+             "peak_dbfs": max(item["peak_dbfs"] for item in per_channel),
+             "causality": {
+                 "event_start_s": (metrics.event_sample / SAMPLE_RATE
+                                   if metrics.event_sample is not None
+                                   else None),
+                 "pre_event_peak": metrics.pre_event_peak,
+                 "response_latency_s": (
+                     (metrics.response_sample - metrics.event_sample)
+                     / SAMPLE_RATE
+                     if metrics.response_sample is not None else None)},
+             "gated": {"rms_dbfs": _dbfs(
                 _rms(active_squares, active_count))}}
 
 
@@ -176,8 +212,9 @@ def _validate_wav(wav):
         raise ValueError("benchmark requires 48 kHz WAV")
 
 
-def measure_wav(path, duration_s):
-    metrics = PCMMetrics(2, duration_s=duration_s)
+def measure_wav(path, duration_s, event_start_s=None):
+    metrics = PCMMetrics(2, duration_s=duration_s,
+                         event_start_s=event_start_s)
     for block in iter_wav_pcm(path):
         metrics.add(block)
     result = metrics.finish()
