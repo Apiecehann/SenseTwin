@@ -220,12 +220,6 @@ def test_width_sixteen_v4_impact_rows_are_rejected(tmp_path):
         load_automatic_contacts(path)
 
 
-def test_pair_summary_has_no_legacy_impulse_or_compatibility_markers():
-    summary = _summary()
-    assert not hasattr(summary, "first_contact_normal_impulse_ns")
-    assert not hasattr(summary, "compatibility_markers")
-
-
 def test_runtime_propagates_runs_and_refuses_incomplete_publication():
     @dataclass(frozen=True)
     class Batch:

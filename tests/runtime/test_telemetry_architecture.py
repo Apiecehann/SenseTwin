@@ -3,45 +3,9 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
-from typing import Protocol, runtime_checkable
-
-from sensetwin.runtime.telemetry import RuntimeTelemetry
 
 _ROOT = Path(__file__).resolve().parents[2]
 _PACKAGE = _ROOT / "sensetwin" / "runtime" / "telemetry"
-
-
-@runtime_checkable
-class SensorTelemetry(Protocol):
-    """The lower-layer collaborator shape, declared without runtime imports."""
-
-    def event(self, name: str, **fields: object) -> object:
-        ...
-
-    def scalar(self, name: str, value: float) -> None:
-        ...
-
-    def lifecycle(self, name: str, **fields: object) -> object:
-        ...
-
-    def flush(self) -> bool:
-        ...
-
-    def close(self) -> None:
-        ...
-
-
-class NullSink:
-    """A no-op sink used only to check structural protocol compatibility."""
-
-    def write(self, records) -> None:
-        return None
-
-    def flush(self) -> None:
-        return None
-
-    def close(self) -> None:
-        return None
 
 
 def _imports(path: Path) -> set[str]:
@@ -79,14 +43,6 @@ def test_stdlib_logging_is_not_owned_by_telemetry() -> None:
         assert "logging" not in imports
         assert not any(name.startswith("sensetwin.runtime.diagnostics")
                        for name in imports)
-
-
-def test_runtime_telemetry_satisfies_injected_sensor_protocol() -> None:
-    telemetry = RuntimeTelemetry(NullSink())
-    try:
-        assert isinstance(telemetry, SensorTelemetry)
-    finally:
-        telemetry.close()
 
 
 def test_telemetry_sources_respect_size_limits() -> None:

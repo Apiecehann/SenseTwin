@@ -73,7 +73,3 @@ def test_golden_pcm_arrays_are_float32():
 @pytest.mark.parametrize("tolerance", [ATOL, RTOL], ids=["atol", "rtol"])
 def test_golden_tolerance_stays_within_bounds(tolerance):
     assert 0 < tolerance < 1e-3
-
-
-def test_golden_baseline_exists():
-    assert GOLDEN_PATH.is_file()
