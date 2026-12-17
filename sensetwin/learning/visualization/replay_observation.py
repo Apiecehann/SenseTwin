@@ -161,7 +161,15 @@ def _compact_member(item, objects, cache, arrays):
     if type(index) is not int or not 0 <= index < len(objects):
         raise ValueError("invalid compact audio observation member")
     pose = restore_object(item["pose"], ObjectPose, arrays, _TYPES)
+    return _cached_member(index, pose, objects, cache)
+
+
+def _cached_member(index, pose, objects, cache):
     key = index, pose
+    try:
+        hash(key)
+    except TypeError:
+        return replace(objects[index], pose=pose)
     if key not in cache:
         cache[key] = replace(objects[index], pose=pose)
     return cache[key]
