@@ -30,7 +30,7 @@ Task-authored events remain a separate explicit event source. The three authored
 
 ## Incoming Connections
 
-The Bench environment supplies pre-step body center-of-mass twists together with raw contact points and normals at the control-step boundary. The observer evaluates relative motion at each contact point: the normal component supplies candidate closing speed, and the tangential component supplies slip activity. A positive contact is required before a closing candidate can produce an impact. The impact gate uses occupied positive-load contact and the closing candidate; the `0.25 N` contact-force threshold is not an impact gate and applies only to continuous slip activity.
+The Bench environment supplies pre-step body center-of-mass twists together with raw contact points and normals at the physics-substep boundary. Each sample uses the time context `context.time_s + sub * dt`. The observer evaluates relative motion at each contact point: the normal component supplies candidate closing speed, and the tangential component supplies slip activity. A positive contact is required before a closing candidate can produce an impact. The impact gate uses occupied positive-load contact and the closing candidate; the `0.25 N` contact-force threshold is not an impact gate and applies only to continuous slip activity.
 
 A first positive-load contact can appear abruptly without a preceding zero-load contact row. The observer therefore retains each world's most recent `0.25 s` of pre-step body pose and twist history and evaluates that history at the current contact point and normal. For the first-touch candidate it considers only past samples strictly later than the previous positive-load sample, when one exists, and takes their maximum closing speed; with no history it uses the current closing speed. This lookup is current/past-only, never reads future samples and does not rely on force delta. When contact rows are absent, unoccupied/zero samples advance the approach-candidate expiry; missing arrays supply no sample.
 
@@ -40,7 +40,7 @@ Collection and preview drive the same environment advance and capture path and c
 
 ## Outgoing Connections
 
-The boundary returns contact impact events with time, energy, source, pair identity, closing speed and slip, plus pair-relative tangential slip activity. Collection uses them in its existing driver and audio-synthesis path; preview uses them in its existing contact-driver and report path. The optional `impact_events_json` sidecar carries the same impact records for inspection and downstream analysis.
+On the same physics-substep cadence, with sample time `context.time_s + sub * dt`, the boundary returns contact impact events with time, energy, source, pair identity, closing speed and slip, plus pair-relative tangential slip activity. Collection uses them in its existing driver and audio-synthesis path; preview uses them in its existing contact-driver and report path. The optional `impact_events_json` sidecar carries the same impact records for inspection and downstream analysis.
 
 Compatibility force and speed diagnostics continue to their existing consumers. They are descriptive channels only: changing either channel cannot create, suppress or retime an impact, and cannot activate a stable silent contact.
 
@@ -68,6 +68,8 @@ There is no global `0.12 s` cooldown. Independent pairs retain independent state
 
 Activity follows pair-relative tangential slip at the contact. A stable contact with no relative tangential slip is completely silent even if global entity speed is nonzero. This distinguishes a securely held but globally moving object from actual sliding, rubbing or repeated micro-slip.
 
+The shared state machine and contact motion are the sole authority for contact-derived activity. Authored `custom_activity` cannot bypass that authority or create activity by itself: it may only amplify activity when measured pair-relative slip exceeds the activity threshold. When slip is zero, output remains strictly silent regardless of the authored value.
+
 The legacy force and speed keys stay in existing driver artifacts for compatibility. They no longer participate in impact or activity decisions, and the removed global maximum-speed and per-pair force-scalar-difference rules are not fallback paths.
 
 ## Invariants
@@ -79,7 +81,7 @@ The legacy force and speed keys stay in existing driver artifacts for compatibil
 - `ARMED` enters `APPROACH` on pair-relative closing speed of at least `0.05 m/s` without requiring contact; the first positive contact in `APPROACH` emits when the candidate peak is at least `0.05 m/s`.
 - A latched pair ignores force spikes and rearms only after `0.08 s` at pair-relative normal speed at or below `0.02 m/s`.
 - Rearming does not require zero force, and no global cooldown suppresses events.
-- Activity is driven by pair-relative tangential slip; stable no-slip contact is silent.
+- Activity is driven by pair-relative tangential slip; stable no-slip contact is silent, and authored `custom_activity` may only amplify activity above the measured-slip threshold.
 - `force_n` and `speed_m_s` remain compatibility diagnostics and cannot alter impact or activity.
 - Collection and preview use the same observer and state-machine implementation.
 - The optional impact sidecar reproduces authoritative events and cannot create a second event stream.
@@ -95,6 +97,7 @@ The legacy force and speed keys stay in existing driver artifacts for compatibil
 | Sustained contact produces a force spike | Keep the pair latched; emit no repeated impact. |
 | An occupied positive-load contact has a qualifying closing candidate but force below `0.25 N` | Emit the impact; apply the `0.25 N` threshold only to continuous slip activity. |
 | A held object moves with nonzero global speed but no pair-relative slip | Keep activity silent. |
+| Authored `custom_activity` is positive but measured slip does not exceed the activity threshold | Keep the authoritative activity unchanged; amplification requires measured slip above the threshold, and zero slip remains strict silence. |
 | One pair impacts while another pair is latched or settling | Evaluate the pairs independently; apply no global cooldown. |
 | A pair approaches at or above the closing threshold but has no positive contact | Remain in `APPROACH` with the candidate peak until first positive contact or candidate expiry; emit no impact while contact is absent. |
 | An uncontacted `APPROACH` candidate stalls at or below the settling speed | After closing speed remains at or below `0.02 m/s` for `0.25 s`, clear the candidate and return to `ARMED`; a later low-speed contact must not reuse the stale peak. |
