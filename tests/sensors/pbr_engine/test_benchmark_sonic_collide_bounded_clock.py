@@ -30,12 +30,12 @@ class _Motion:
 
 @dataclass(frozen=True)
 class _Batch:
-    sample_index: int = 1
+    sample_index: int = 0
     capture_sequence: int = 200
-    time_s: float = 1 / 30.
+    time_s: float = 0.0
     duration_s: float = 1 / 30.
     pair_impact_runs: tuple = (_Impact(1),)
-    member_motion: object = _Motion(1 / 30., (_Member(1 / 30.),))
+    member_motion: object = _Motion(0.0, (_Member(0.0),))
 
 
 class _Contacts:
@@ -46,6 +46,9 @@ class _Contacts:
 
     def iter_batches(self):
         yield _Batch()
+        yield _Batch(
+            sample_index=1, capture_sequence=400, time_s=1 / 30.,
+            member_motion=_Motion(1 / 30., (_Member(1 / 30.),)))
 
 
 class _Observation:
@@ -73,7 +76,8 @@ def test_nested_impact_and_motion_clocks_repeat_with_batch():
     contacts = RepeatingContacts(
         _Contacts(), .4, source_duration_s=.2, core_s=.1,
         pre_roll_s=0., tail_s=0.)
-    first, second = list(contacts.iter_batches())
+    batches = list(contacts.iter_batches())
+    first, second = batches[1], batches[2]
 
     assert second.sample_index == first.sample_index + 6
     assert second.capture_sequence == first.capture_sequence + 1001
