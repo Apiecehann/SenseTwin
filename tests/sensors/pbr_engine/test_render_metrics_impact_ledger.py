@@ -66,10 +66,16 @@ def test_different_owners_remain_separate_and_summary_is_bounded():
     assert summary["impact_cap_j"] == 15.0
 
 
-def test_energy_residual_still_accumulates_with_impact_ledger():
+def test_energy_residual_is_recomputed_with_impact_ledger():
     reducer = MetricsReducer()
-    _add(reducer, {"A": _row()}, residual=.25)
-    _add(reducer, {"A": _row()}, residual=-.1)
+    reducer.add(np.zeros((1, 1), dtype=np.float32), 0, energy={
+        "input_work_j": 1.0, "radiated_energy_j": .5,
+        "loss_energy_j": .25, "unradiated_energy_j": 0.0,
+        "impact_direct": {"A": _row()}})
+    reducer.add(np.zeros((1, 1), dtype=np.float32), 1, energy={
+        "input_work_j": 1.0, "radiated_energy_j": .5,
+        "loss_energy_j": .6, "unradiated_energy_j": 0.0,
+        "impact_direct": {"A": _row()}})
     report = reducer.as_dict()
     assert report["energy_balance_residual_j"] == pytest.approx(.15)
     assert report["impact_direct"]["A"]["event_energy_j"] == 20.0
