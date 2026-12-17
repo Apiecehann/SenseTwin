@@ -63,8 +63,7 @@ def _try_device(renderer, plans, audio, n_samples):
     try:
         render_banks_device(plans, audio, n_samples)
     except DeviceUnsupported:
-        if renderer is not None:
-            renderer._stream_fallback_count += 1
+        _device_fallback(renderer)
         return False
     return True
 
