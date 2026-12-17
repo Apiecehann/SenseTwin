@@ -47,8 +47,10 @@ class AutomaticContactPolicy:
     graph_rotation_drift_deg: float = 15.0
     graph_normal_drift_deg: float = 10.0
     graph_position_drift_m: float | None = None
+    derive_geometry_limits: bool = False
 
     def __post_init__(self) -> None:
+        _geometry_flag(self.derive_geometry_limits)
         for name in ("establish_force_n", "establish_speed_m_s",
                      "min_duration_s", "release_duration_s",
                      "capture_radius_m", "preload_window_s",
@@ -68,6 +70,11 @@ class AutomaticContactPolicy:
 def _position_drift(value):
     if value is not None:
         positive(value, "graph_position_drift_m")
+
+
+def _geometry_flag(value):
+    if not isinstance(value, bool):
+        raise ValueError("derive_geometry_limits must be a bool")
 
 
 @dataclass(frozen=True)

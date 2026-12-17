@@ -79,7 +79,7 @@ def policy_values(policy):
              "impact_peak_force_n",
              "macro_separation_s", "friction_slip_epsilon_m_s",
              "graph_rotation_drift_deg", "graph_normal_drift_deg",
-             "graph_position_drift_m")
+              "graph_position_drift_m", "derive_geometry_limits")
     return {"values": {name: getattr(policy, name) for name in names},
             "group_frame": frame_values(policy.group_frame)}
 
@@ -99,7 +99,8 @@ def rotation(value):
 def cfg_from_values(values):
     from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
 
-    policy = values["policy_values"]
+    policy = dict(values["policy_values"])
+    policy.setdefault("derive_geometry_limits", False)
     cfg = AutomaticContactCfg(
         dict(values["shape_members"]), dict(values["body_members"]),
         tuple(values["external_shapes"]), tuple(values["ignored_shapes"]),

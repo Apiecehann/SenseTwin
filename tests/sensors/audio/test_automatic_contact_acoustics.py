@@ -129,6 +129,26 @@ def test_true_macro_reimpact_uses_closing_speed_or_impulse_policy(
     assert [item.time_s for item in result.strikes] == pytest.approx(
         [0.0, 3 * DT])
     assert len(result.sustained_pairs) == 2
+
+
+def test_legacy_acoustics_preserves_explicit_mapping_policy():
+    from types import SimpleNamespace
+
+    extra = SimpleNamespace(id="q", kind="point", position=(0.002, 0, 0),
+                            normal=(0, 0, -1), radius_m=0.01)
+    item = capture(0, summary(midpoint=(0.0015, 0, 0)))
+    scene = []
+    for obj in objects((extra,)):
+        elements = tuple(SimpleNamespace(**vars(element), material="hardwood")
+                         for element in obj.spec.elements)
+        spec = SimpleNamespace(**{**vars(obj.spec), "elements": elements})
+        scene.append(SimpleNamespace(
+            **{**vars(obj), "mass_kg": 0.2, "is_static": False, "spec": spec}))
+    result = derive((item,), scene=tuple(scene), settings=policy(
+        capture_radius_m=0.02, graph_normal_drift_deg=55.0))
+    assert len(result.friction_sources) == 1
+
+
 def test_micro_dropout_stays_sustained_with_zero_power_and_no_restrike():
     result = derive((capture(0, summary()), capture(1),
                      capture(2, summary(impulse=0.002, speed=0.0))))

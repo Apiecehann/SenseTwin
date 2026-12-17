@@ -247,6 +247,7 @@ def test_new_configuration_values_are_validated(values):
 
 @pytest.mark.parametrize("name,value", [
     ("graph_rotation_drift_deg", 0.0),
+    {"derive_geometry_limits": "yes"},
     ("graph_normal_drift_deg", -1.0),
     ("graph_position_drift_m", 0.0),
 ])

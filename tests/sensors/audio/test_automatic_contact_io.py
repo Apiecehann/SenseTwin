@@ -102,6 +102,7 @@ def test_summary_capacity_and_new_policy_are_serialized(tmp_path):
     settings.graph_rotation_drift_deg = 30.0
     settings.graph_normal_drift_deg = 20.0
     settings.graph_position_drift_m = 0.004
+    settings.derive_geometry_limits = False
     original = batch(0)
     original.pair_summaries = (_summary(),)
     path = tmp_path / "contacts.sensetwin"
@@ -117,13 +118,34 @@ def test_summary_capacity_and_new_policy_are_serialized(tmp_path):
     assert policy.graph_rotation_drift_deg == 30.0
     assert policy.graph_normal_drift_deg == 20.0
     assert policy.graph_position_drift_m == 0.004
+    assert policy.derive_geometry_limits is False
     restored = artifact.cfg.runtime_policy()
     assert restored.graph_rotation_drift_deg == 30.0
     assert restored.graph_normal_drift_deg == 20.0
     assert restored.graph_position_drift_m == 0.004
+    assert restored.derive_geometry_limits is False
     original.pair_summaries = (_summary(), _summary(shape0=1, shape1=2))
     with pytest.raises(ValueError, match="capacity"):
         save_automatic_contacts_v4(settings, (original,), path)
+
+
+def test_new_capture_geometry_policy_roundtrips_as_enabled(tmp_path):
+    settings = cfg()
+    assert settings.derive_geometry_limits is True
+    path = tmp_path / "contacts.sensetwin"
+    save_automatic_contacts_v4(settings, (batch(0),), path)
+    artifact = load_automatic_contacts(path)
+    assert artifact.manifest["policy"].derive_geometry_limits is True
+    assert artifact.cfg.runtime_policy().derive_geometry_limits is True
+
+
+def test_legacy_policy_values_default_to_disabled_geometry_derivation():
+    from sensetwin.sensors.audio.automatic_contact_io_manifest import (
+        policy_from_values,
+    )
+
+    policy = policy_from_values({"values": {}, "group_frame": None})
+    assert policy.derive_geometry_limits is False
 
 
 def test_world_batch_filters_and_preserves_pair_summaries(tmp_path):

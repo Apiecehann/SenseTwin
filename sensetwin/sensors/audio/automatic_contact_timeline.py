@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 import math
 from .automatic_contact_geometry import dot
+from .automatic_contact_capture_geometry import geometry_policy
 from .automatic_contact_mapping import CaptureEvidence, capture_evidence
 from .automatic_contact_model import (
     AutomaticContactSpan, AutomaticContactTimeline,
@@ -28,11 +29,12 @@ class _Track:
     def active(self):
         return self.state == "sustained"
 def derive_automatic_contact_timeline(objects, batches, registry, event_times,
-                                      policy, world: int = 0,
-                                      port_context=None, event_aliases=None,
-                                      evidence_cache=None):
+                                       policy, world: int = 0,
+                                       port_context=None, event_aliases=None,
+                                       evidence_cache=None):
     """Produce automatic spans, atomic windows and sampled member poses."""
     port_context = port_context or AutomaticContactPortContext(objects, policy)
+    policy = geometry_policy(policy, port_context.authored)
     captures = tuple(sorted((world_batch(batch, world) for batch in batches),
                             key=lambda batch: batch.time_s))
     ports = port_context.authored

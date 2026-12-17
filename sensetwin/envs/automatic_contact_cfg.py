@@ -43,6 +43,7 @@ class AutomaticContactCfg:
     graph_rotation_drift_deg: float = 15.0
     graph_normal_drift_deg: float = 10.0
     graph_position_drift_m: float | None = None
+    derive_geometry_limits: bool = True
 
     def runtime_policy(self):
         """Build the validated runtime policy only when capture is enabled."""
@@ -68,9 +69,12 @@ class AutomaticContactCfg:
             graph_rotation_drift_deg=self.graph_rotation_drift_deg,
             graph_normal_drift_deg=self.graph_normal_drift_deg,
             graph_position_drift_m=self.graph_position_drift_m,
+            derive_geometry_limits=self.derive_geometry_limits,
         )
 
     def __post_init__(self) -> None:
+        if not isinstance(self.derive_geometry_limits, bool):
+            raise ValueError("derive_geometry_limits must be a bool")
         _mapping_labels(self.shape_members, "shape_members")
         _mapping_labels(self.body_members, "body_to_member")
         _shape_labels(self.external_shapes, "external_shapes")

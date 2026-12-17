@@ -9,8 +9,10 @@ from .automatic_contact_acoustics_friction import (
 from .automatic_contact_acoustics_mapping import (
     map_summary_batch, material_hints, merge_automatic_contact_events,
 )
+from .automatic_contact_capture_geometry import geometry_policy
 from .automatic_contact_friction_sources import continuous_friction_sources
 from .automatic_contact_impact_stream import MotionImpactDetector
+from .automatic_contact_ports import AutomaticContactPortContext
 from .automatic_contact_substep_friction import expand_friction_rows
 from .automatic_contact_world import world_batch
 
@@ -45,6 +47,10 @@ def derive_independent_automatic_contact_acoustics(
         impact_enabled=True, detector=None, tracks=None,
         close_sustained=True, return_strikes=False,
         substep_friction_block_size=1, mapping_cache=None):
+    port_context = port_context or AutomaticContactPortContext(objects, policy)
+    policy = geometry_policy(policy, port_context.authored)
+    if detector is not None:
+        detector.policy = policy
     captures = _captures(batches, world)
     diagnostics = _diagnostics()
     legacy_strikes = _legacy_strikes(
