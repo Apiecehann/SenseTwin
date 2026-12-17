@@ -7,12 +7,12 @@ Run this with the pinned acoustic environment:
     python scripts/acoustic_golden.py --check-known
 
 ``--check-known`` accepts recorded debt plus approved movement records and
-nothing else; it never writes a baseline. The current baseline is v10 after
-the reviewed modal-inertia corrections; v9 remains the immediate movement
-reference. ``--update`` records the reviewed stage baseline and retains the
-previous golden file. Failure output labels the metadata commit as the
-original recorded commit; documented historical in-place replacements are
-recorded in regression.md.
+nothing else; it never writes a baseline. The current baseline is v11 after
+the reviewed piston-impedance and authored-sheet radiation corrections; v10
+remains the immediate movement reference. ``--update`` records the reviewed
+stage baseline and retains the previous golden file. Failure output labels
+the metadata commit as the original recorded commit; documented historical
+in-place replacements are recorded in regression.md.
 """
 from __future__ import annotations
 
@@ -38,6 +38,14 @@ from golden_ledger import DEBT  # noqa: E402
 from stage3_movement import MOVED, assert_record  # noqa: E402
 from v10_movement import MOVED as V10_MOVED  # noqa: E402
 from v10_movement import assert_record as assert_v10_record  # noqa: E402
+from v11_movement import MOVED as V11_MOVED  # noqa: E402
+from v11_movement import assert_record as assert_v11_record  # noqa: E402
+
+MOVEMENT_RECORDS = {
+    "5": (MOVED, assert_record),
+    "9": (V10_MOVED, assert_v10_record),
+    "10": (V11_MOVED, assert_v11_record),
+}
 
 
 def _known_entry(name: str, actual, expected, source_version) -> bool:
@@ -45,13 +53,11 @@ def _known_entry(name: str, actual, expected, source_version) -> bool:
     if name in DEBT:
         assert_entry(name, actual, expected)
         return True
-    if source_version == "9" and name in V10_MOVED:
-        assert_v10_record(name, actual, expected)
-        return True
-    if source_version == "5" and name in MOVED:
-        assert_record(name, actual, expected)
-        return True
-    return False
+    record = MOVEMENT_RECORDS.get(source_version)
+    if record is None or name not in record[0]:
+        return False
+    record[1](name, actual, expected)
+    return True
 
 
 def _check_one(name: str, actual, expected, source_version) -> bool:
