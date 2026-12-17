@@ -3,11 +3,13 @@ from dataclasses import replace
 import json
 import math
 from pathlib import Path
+import tempfile
 
 import numpy as np
 import pytest
 
 import group_cases as cases
+from fixtures import ROOT
 from reference_kernel import ReferenceSymbol
 from sensetwin.sensors.audio.pbr_engine.core.contact_record import (
     ContactRecord,
@@ -231,3 +233,39 @@ def extracted(tmp_path, index, poses, events):
         dict(variant=selection, driver=drv, evidence_files=evidence,
              scene_channels=case["channels"][selection]),
         dict(canonical=tmp_path, contacts=tmp_path), len(times)/100)
+
+
+def extracted_contact(channels, *, work, speed, mass, target_mass=.065, protocol=None,
+                      mount=None, config=None, rolling=False):
+    """Small physical driver with the same metadata entry points as the batch renderer."""
+    with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        folder = Path(tmp)
+        events = [{"time_s": .27, "energy_j": work, "v_impact_m_s": speed}]
+        driver = folder/"driver.npz"
+        np.savez(driver, times=[0., .04, .24, .44], power_w=[0., .153 if rolling else 0., 0., 0.],
+                 events_json=json.dumps({"events": events}))
+        spec = {"specimen": {"mass_kg": mass}, "support": {"mass_kg": target_mass}}
+        config = config or {"scene": {
+            "specimen": {"shape": "solid_block", "spawn": {}},
+            "support": {"shape": "solid_block", "spawn": {}},
+        }}
+        if mount is not None:
+            spec["mount"] = {"damping_ns_m": mount}
+        evidence = {}
+        for name, doc in (("spec", spec), ("variant", {"protocol": protocol or {}}), ("config", config or {})):
+            path = folder/(name+".json")
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            evidence[name+"_json"] = str(path)
+        return extract_scene_observation({"driver": str(driver), "scene_channels": channels,
+                                          "evidence_files": evidence},
+                                         {"canonical": tmp, "contacts": tmp}, .45)
+
+
+def guided_observation(mode, moving, surface):
+    n = SR//2
+    obs = CausalSceneObservation(
+        "planar_guided_slide", n/SR, n, 123, primary_material=moving,
+        secondary_material=surface, slide_submode=mode, support_length_m=.35,
+        load_n_48k=np.full(n, 3.), slip_speed_48k=np.full(n, .12))
+    resolve_observation_contact(obs)
+    return obs
