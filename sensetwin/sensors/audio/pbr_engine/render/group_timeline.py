@@ -15,6 +15,7 @@ from ..core.contact_force import (
     MeasuredSupportPreload,
 )
 from ..core.contact_record import ContactRecord
+from ..core.observation_validation import require_contact_mu
 from ..physics.group import BoundaryLoad, GroupObject
 from ..physics.group.contact_law import compile_group_contact_law
 from ..physics.group.external import ExternalSupportRecord
@@ -72,6 +73,7 @@ def _validated_fields(obs) -> tuple:
     _require_objects(objects, holds, loads, preloads, frames,
                      supports, support_preloads)
     _check_auto_mode(obs.group_auto_measured, objects, frames)
+    require_contact_mu(obs)
     return objects, holds, loads, preloads, frames, supports, support_preloads
 
 

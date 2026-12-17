@@ -62,8 +62,8 @@ class PairPlanCache:
             return self.pairs[key]
         plan = compile_two_body_slide_plan(
             geom_a.material_prior, geom_b.material_prior, geom_a, geom_b,
-            contact_mu,
-            preload_n=_nominal_preload(preload_n), guided=False,
+            _measured_mu(contact_mu, key, geom_a, geom_b),
+            preload_n=_measured_preload(preload_n, key), guided=False,
             rolling=False)
         size = deep_size(plan)
         if size > self.max_bytes:
@@ -123,7 +123,42 @@ def measured_contact_mu(tracks, mask):
     return value if math.isfinite(value) else None
 
 
-def _nominal_preload(value):
-    """Use body weight when the first window has no measured contact load."""
-    value = float(value)
-    return value if value > 1.e-12 else None
+def _measured_preload(value, key):
+    if isinstance(value, bool):
+        raise ValueError(
+            f"Invalid measured preload for contact {key!r}: {value!r}"
+        )
+    try:
+        preload = float(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError(
+            f"Invalid measured preload for contact {key!r}: {value!r}"
+        ) from error
+    if not math.isfinite(preload) or preload <= 0.0:
+        raise ValueError(
+            f"Measured preload must be finite and positive for contact "
+            f"{key!r}; got {value!r}"
+        )
+    return preload
+
+
+def _measured_mu(value, key, geom_a, geom_b):
+    if isinstance(value, bool):
+        raise ValueError(
+            f"Invalid contact_mu for statistical friction; contact {key!r}, "
+            f"materials {geom_a.material!r}/{geom_b.material!r}"
+        )
+    try:
+        mu = float(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError(
+            f"contact_mu is required for statistical friction; contact "
+            f"{key!r}, materials {geom_a.material!r}/{geom_b.material!r}"
+        ) from error
+    if not math.isfinite(mu) or mu <= 0.0:
+        raise ValueError(
+            f"contact_mu must be finite and positive for statistical friction; "
+            f"contact {key!r}, materials "
+            f"{geom_a.material!r}/{geom_b.material!r}; got {value!r}"
+        )
+    return mu

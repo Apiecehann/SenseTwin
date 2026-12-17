@@ -166,14 +166,16 @@ def test_observation_default_and_unique_source_ids():
     assert old.friction_sources == ()
     source = _source()
     obs = CausalSceneObservation(
-        "slide", 0.1, 4800, seed=1, friction_sources=(source,)
+        "slide", 0.1, 4800, seed=1, contact_mu=0.35,
+        friction_sources=(source,)
     )
     assert obs.friction_sources == (source,)
     with pytest.raises(ContinuousFrictionSourceError):
         validate_friction_sources((source, source))
     segments = (source, replace(source, segment_id="other"))
     assert CausalSceneObservation(
-        "slide", 0.1, 4800, seed=1, friction_sources=segments,
+        "slide", 0.1, 4800, seed=1, contact_mu=0.35,
+        friction_sources=segments,
     ).friction_sources == segments
     with pytest.raises(ContinuousFrictionSourceError):
         CausalSceneObservation(

@@ -21,6 +21,7 @@ from .statistical_friction_geometry import (
     geometry_audit, geometry_dicts, pair_geometry_audit,
 )
 from .statistical_friction_plans import PairPlanCache, measured_contact_mu
+from .statistical_friction_sink import StatisticalFrictionSink
 from .statistical_friction_texture import (
     bounded_texture_window, source_seed, station_noise,
 )
@@ -261,20 +262,3 @@ def _grip_no_slip(chunk, mode):
 def _listener_tuple():
     listener = active_listener.get()
     return () if listener is None else (listener,)
-
-
-class StatisticalFrictionSink:
-    """PCM-per-window sink implementing the friction stream sink contract."""
-    def __init__(self, renderer, pcm):
-        self.renderer = renderer
-        self.pcm = pcm
-        self.chunks_written = 0
-
-    def write_chunk(self, chunk):
-        self.renderer.render_chunk(chunk, self.pcm)
-        self.chunks_written += 1
-        return self.pcm
-
-    def write_window(self, window, chunks):
-        self.renderer.render_window(window, chunks, self.pcm)
-        return self.pcm

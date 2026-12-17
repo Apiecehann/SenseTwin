@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from numbers import Real
 
 import numpy as np
 from dataclasses import replace
@@ -11,12 +12,21 @@ from ..contact import _contact_radius, reduced_modulus
 
 
 def _validate_contact(state):
+    mu = state.contact_mu
+    if not _finite_number(mu) or mu <= 0.0:
+        raise ValueError("Slide contact_mu must be finite and positive")
     if state.contact_kd is not None:
-        if not math.isfinite(state.contact_kd) or state.contact_kd < 0.0:
+        if (not _finite_number(state.contact_kd)
+                or state.contact_kd < 0.0):
             raise ValueError("Invalid slide contact dashpot")
     if state.preload_n is not None:
-        if not math.isfinite(state.preload_n) or state.preload_n < 0.0:
-            raise ValueError("Invalid slide preload")
+        if not _finite_number(state.preload_n) or state.preload_n <= 0.0:
+            raise ValueError("Slide preload must be finite and positive")
+
+
+def _finite_number(value) -> bool:
+    return (isinstance(value, Real) and not isinstance(value, bool)
+            and math.isfinite(value))
 
 
 def _contact_moduli(state):
@@ -25,10 +35,7 @@ def _contact_moduli(state):
         state.mat_a.surface_roughness_m,
         state.mat_b.surface_roughness_m,
     )
-    if state.contact_mu is None:
-        state.mu = math.sqrt(state.mat_a.mu_dynamic * state.mat_b.mu_dynamic)
-    else:
-        state.mu = max(0.0, float(state.contact_mu))
+    state.mu = float(state.contact_mu)
     state.e_star = reduced_modulus(state.mat_a, state.mat_b)
     density = math.sqrt(state.mat_a.density_kg_m3 * state.mat_b.density_kg_m3)
     state.impedance = math.sqrt(state.e_star * density)

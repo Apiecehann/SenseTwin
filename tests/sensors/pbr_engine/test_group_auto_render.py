@@ -22,7 +22,7 @@ from sensetwin.sensors.audio.pbr_engine.render import group_timeline
 def _observation(**fields):
     return CausalSceneObservation(
         "impact", 0.1, 16, 1,
-        group_objects=(cases.member("A"),), **fields,
+        group_objects=(cases.member("A"),), contact_mu=0.35, **fields,
     )
 
 
@@ -92,6 +92,7 @@ def test_automatic_timeline_renders_finite_audio():
         group_preloads=(preload,), events=(event,),
         group_object_frames=(GroupObjectFrame(0.01, objects),),
         group_auto_measured=True,
+        contact_mu=0.35,
     )
     pcm, metadata = group_timeline.render_group_timeline(
         make_renderer(), observation)

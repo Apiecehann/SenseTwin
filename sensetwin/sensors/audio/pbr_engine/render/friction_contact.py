@@ -6,6 +6,7 @@ import math
 import numpy as np
 
 from ..material.si.catalog import resolve_si_material
+from ..core.observation_validation import require_contact_mu
 from .friction_geometry import tangential_force
 
 
@@ -18,7 +19,7 @@ def source_tangential_contact(obs, source) -> dict:
         return {}
     material_a = resolve_si_material(source.material_a)
     material_b = resolve_si_material(source.material_b)
-    mu = _friction(obs, material_a, material_b)
+    mu = _friction(obs, source)
     slip = max(float(np.max(source.slip_speed_m_s, initial=0.0)), 1.0e-4)
     damping = max(force, mu * load) / slip
     roughness = math.hypot(material_a.surface_roughness_m,
@@ -42,8 +43,5 @@ def hold_active(hold, time_s: float) -> bool:
                for row in hold.intervals)
 
 
-def _friction(obs, material_a, material_b) -> float:
-    stated = float(getattr(obs, "contact_mu", 0.0))
-    if stated > 0.0:
-        return stated
-    return math.sqrt(material_a.mu_dynamic * material_b.mu_dynamic)
+def _friction(obs, source) -> float:
+    return require_contact_mu(obs, source=source)

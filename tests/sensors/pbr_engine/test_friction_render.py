@@ -97,7 +97,8 @@ def _source(source_id="s", *, force=3.0, power=10.0, position=(0., 0., 0.),
 
 def _observation(sources):
     return CausalSceneObservation(
-        "group_impact", 0.1, N, 7, friction_sources=tuple(sources),
+        "group_impact", 0.1, N, 7, contact_mu=0.35,
+        friction_sources=tuple(sources),
     )
 
 

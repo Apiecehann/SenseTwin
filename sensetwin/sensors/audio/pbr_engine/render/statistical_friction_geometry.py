@@ -21,9 +21,14 @@ def member_element(objects, member, port=""):
     elements = tuple(obj.spec.elements)
     if not elements:
         raise ValueError(f"Member {member!r} has no elements")
-    prefix = port.rpartition(".")[0]
-    return obj, next((item for item in elements if item.id == prefix),
-                     elements[0])
+    parts = port.split(".")
+    prefix = ".".join(parts[1:-1] if len(parts) >= 3 else parts[:-1])
+    element = next((item for item in elements if item.id == prefix), None)
+    if element is None:
+        raise ValueError(
+            f"Object {member!r}, port {port!r}: unknown element {prefix!r}"
+        )
+    return obj, element
 
 
 def body_geometry(obj, element) -> BodyGeometrySpec:
