@@ -126,3 +126,32 @@ Environments return observations, rewards, termination information, sensor entit
 Read [scenes.md](scenes.md) for the scene boundary.
 
 Read [sim2real_bench/README.md](sim2real_bench/README.md) for the batch execution contract shared by Bench collection and policy evaluation.
+
+## Scripted Grip Safety
+
+The scripted controller owns grasp verification for bare fingers and for fingers carrying tactile pads. It consumes each finger's realized position, the robot's published joint stiffness and effort limits, the task's commanded interference, and the environment's independent left/right contact evidence. Bare-finger safety uses the robot's computed finger effort when published and falls back to spring load for fake or legacy environments without computed torque. It emits width-channel commands and a terminal safety outcome; the physical mimic relation, contact assets, density, mass, and task phases remain outside this boundary.
+
+```mermaid
+flowchart LR
+    GAINS["driven-finger stiffness<br/>passive mimic identified"] --> THRESH["per-active-jaw<br/>grasp threshold"]
+    PRESS["task interference"] --> THRESH
+    CONTACT["independent left/right<br/>contact force"] --> HYST["contact hysteresis<br/>enter / release / stable steps"]
+    POS["realized finger positions<br/>commanded width"] --> LOAD["signed per-jaw<br/>spring load"]
+    COMPUTED["computed finger effort<br/>when published"] --> EFFORT["actual effort<br/>legacy fallback: spring load"]
+    LOAD -.->|"fake / legacy"| EFFORT
+    LIMITS["hardware effort limits<br/>optional contact ceiling"] --> TRIP["bare-finger safety trip"]
+    CONTACT --> TRIP
+    EFFORT --> TRIP
+    THRESH --> VERIFY["verification"]
+    HYST --> VERIFY
+    LOAD --> VERIFY
+    TRIP -->|"same-step open<br/>latched failure"| OUT["gripper channel<br/>terminal close outcome"]
+    VERIFY -->|"both contacts stable<br/>all driven loads stable"| OUT
+    PAD["pad depth<br/>one pad per jaw"] -->|"existing depth criterion"| OUT
+```
+
+Bare-finger verification requires both physical contact channels to remain in their hysteresis band for the debounce interval and every positively driven finger to carry its own derived spring load for that interval. A passive mimic contributes contact evidence but does not lower the force threshold, supply a mirrored load, or enter an average with the driven finger. One driven finger among two therefore uses the full active-finger threshold; two driven fingers must both satisfy their own thresholds.
+
+The optional task setting `grasp_contact_force_max` caps measured contact force. When absent, the corresponding hardware effort ceiling is the fallback. An explicit ceiling must be finite and greater than the derived grasp threshold. Actual computed finger effort is checked against the active finger's hardware effort ceiling; fake and legacy environments without computed torque use spring load for that comparison. Non-finite contact, spring-load, or effort measurements and invalid published limits fail closed. The first violation opens the gripper on that control step, latches a reason, and marks the close complete; later safe samples cannot clear it.
+
+An all-failed batch terminates at the open close without entering lift. In a mixed batch, successful environments may continue through the shared phase schedule while failed environments hold their measured arm pose and remain open. Reset clears contact history, failure reasons, and resolved safety limits. Pad-equipped runs retain the existing per-pad depth criterion and do not take the bare-finger safety-trip path.

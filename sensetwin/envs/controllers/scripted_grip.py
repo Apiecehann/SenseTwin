@@ -3,15 +3,29 @@
 ``GRIPPER_*`` are the widths, forces and step counts the close is built from,
 :func:`close_steps_needed` turns them into the ramp's own length, and
 :func:`resolve_close_budget` turns that length into the close phase's budget.
-:func:`grasp_force_for` derives the per-jaw force a grip must establish from the object's own press
-and the finger's own stiffness.
+:func:`grasp_force_for` derives the per-jaw force a grip must establish from
+the object's own press and the finger's own stiffness. Pure safety checks and
+their constants live in :mod:`scripted_grip_safety` and are re-exported here.
 """
 
 from __future__ import annotations
 
 import math
 
+import torch
+
 from sensetwin.envs.controllers.scripted_phases import CLOSE_BUDGET
+from sensetwin.envs.controllers.scripted_grip_safety import (
+    GRIP_FAILURE_CONTACT,
+    GRIP_FAILURE_EFFORT,
+    GRIP_FAILURE_INVALID,
+    GRIP_FAILURE_NONE,
+    GRIPPER_CONTACT_EXIT_FORCE,
+    GRIPPER_CONTACT_FORCE,
+    GRIPPER_GRASP_STEPS,
+    contact_hysteresis_step,
+    grip_safety_trip,
+)
 
 
 GRIPPER_APPROACH_STEP: float = 0.0005
@@ -50,14 +64,6 @@ Where the crawl starts is not a choice: the object's outer surface is exactly th
 (:attr:`~tasks.move_cup.cfg.MoveCupCfg.grasp_press`) ahead of the closed endpoint the jaws are commanded to, because
 that is what the press *means* — ``closed = radius - press``. So the crawl begins one press plus this margin before the
 endpoint. The margin only has to cover the coarse rate's own resolution, and 1 mm is two of its steps.
-"""
-
-
-GRIPPER_CONTACT_FORCE: float = 1.0
-"""Jaw force that counts as touching the object [N].
-
-Measured on this scene: 0.0 N with the jaws in mid-air, 0.07-0.65 N brushing, and 77-102 N when pressing. Anything at
-or above this is contact and switches the ramp to :data:`GRIPPER_PRESS_STEP`.
 """
 
 
@@ -114,18 +120,6 @@ because one gain helps at one grasp geometry and destabilises at another.
 """
 
 
-GRIPPER_GRASP_STEPS: int = 3
-"""Consecutive control steps both jaws must hold the criterion's force before the close calls the grip established [-].
-
-Sustained rather than instantaneous, because the *contact sensor* — the channel this criterion used to read — reports a
-jaw alternating between 0 and hundreds of newtons within a few steps (``|F|`` running 0.0, 2.6, 9.4, 5.0, 72.4, 2.3 over
-six consecutive steps), so a single-step threshold latches on a spike: the close then ends with the grip the spike
-happened to describe. The first run of that criterion stopped the close at step 37 of 60 and the cup was never lifted.
-The deflection instrument the criterion reads now is a position and does not chatter, but the debounce stays, because
-what it protects is the *decision* rather than the instrument.
-"""
-
-
 PAD_GRASP_PRESS: float = 5.0e-5
 """Depth each jaw's gel pad must read before the close calls the grip established [m] — 0.05 mm.
 
@@ -150,9 +144,35 @@ endpoint the object's own interference defines.
 """
 
 
+def _validate_grasp_press(press: float) -> None:
+    if not math.isfinite(press) or press < 0.0:
+        raise ValueError(
+            f"press must be finite and non-negative, got {press!r}"
+        )
+
+
+def _validate_grasp_fraction(fraction: float) -> None:
+    if not math.isfinite(fraction) or not 0.0 < fraction <= 1.0:
+        raise ValueError(f"fraction must be in (0, 1], got {fraction!r}")
+
+
+def _validated_grasp_stiffness(
+    stiffness: float | torch.Tensor,
+) -> torch.Tensor:
+    gains = torch.as_tensor(stiffness)
+    if not bool(torch.isfinite(gains).all()) or bool((gains <= 0.0).any()):
+        raise ValueError(
+            f"finger stiffness must be positive, got {stiffness!r}"
+        )
+    return gains
+
+
 def grasp_force_for(
-    press: float, stiffness: float, *, fraction: float = GRIPPER_GRASP_FRACTION
-) -> float:
+    press: float,
+    stiffness: float | torch.Tensor,
+    *,
+    fraction: float = GRIPPER_GRASP_FRACTION,
+) -> float | torch.Tensor:
     """Returns the per-jaw force the close must establish for one object and one gripper [N].
 
     A finger is a spring driving a position, so the criterion has to be stated as a *force the geometry can deliver*:
@@ -166,20 +186,22 @@ def grasp_force_for(
 
     Args:
         press: Interference past the object's nominal surface the close's endpoint commands [m].
-        stiffness: The finger's own position gain [N/m]. Must be positive.
+        stiffness: The finger's position gain [N/m], scalar or per-jaw tensor.
+            Must be positive.
         fraction: How much of the achievable force a jaw must carry [-]. Must be in ``(0, 1]``.
 
     Returns:
-        The per-jaw force threshold [N], never negative.
+        The per-jaw force threshold [N], never negative; a tensor preserves
+        per-jaw values.
 
     Raises:
-        ValueError: If ``stiffness`` is not positive or ``fraction`` is outside ``(0, 1]``.
+        ValueError: If press, stiffness, or fraction is invalid.
     """
-    if stiffness <= 0.0:
-        raise ValueError(f"finger stiffness must be positive, got {stiffness!r}")
-    if not 0.0 < fraction <= 1.0:
-        raise ValueError(f"fraction must be in (0, 1], got {fraction!r}")
-    return max(0.0, fraction * stiffness * press)
+    _validate_grasp_press(press)
+    gains = _validated_grasp_stiffness(stiffness)
+    _validate_grasp_fraction(fraction)
+    force = (fraction * gains * press).clamp_min(0.0)
+    return float(force) if force.ndim == 0 else force
 
 
 def close_steps_needed(

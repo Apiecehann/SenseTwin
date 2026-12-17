@@ -3,7 +3,17 @@
 from __future__ import annotations
 from typing import Any
 import torch
-from sensetwin.envs.controllers.scripted_grip import GRIPPER_APPROACH_STEP, GRIPPER_CONTACT_FORCE, GRIPPER_CRAWL_MARGIN, GRIPPER_GRASP_FORCE, GRIPPER_GRASP_STEPS, GRIPPER_PRESS_STEP, PAD_GRASP_PRESS
+from sensetwin.envs.controllers.scripted_grip import (
+    GRIPPER_APPROACH_STEP,
+    GRIPPER_CONTACT_FORCE,
+    GRIPPER_CRAWL_MARGIN,
+    GRIPPER_GRASP_FORCE,
+    GRIPPER_GRASP_STEPS,
+    GRIPPER_PRESS_STEP,
+    PAD_GRASP_PRESS,
+    contact_hysteresis_step,
+    grip_safety_trip,
+)
 from sensetwin.envs.controllers.scripted_phases import _Gripper, _Phase
 
 
@@ -72,117 +82,188 @@ class _GripperMixin:
         read = getattr(env, "pad_presses", None)
         return None if read is None else read()
 
+    def _finger_effort_of(self, env: Any, load: torch.Tensor) -> torch.Tensor:
+        """Returns computed finger effort, with legacy spring-load fallback."""
+        computed = getattr(env.scene["robot"].data, "computed_torque", None)
+        if computed is None or self._finger_joint_ids is None:
+            return load
+        return computed.torch.reshape(env.num_envs, -1)[
+            :, list(self._finger_joint_ids)
+        ]
+
     def _gripper_channel(self, phase: _Phase, env: Any) -> torch.Tensor:
         """Advances the gripper by one step and returns the channel value to emit.
 
-        The width trajectory is the controller's, not the action term's, and that is the whole point of the width channel:
-        a *rate* has to be chosen against the measured force, and only here is the force visible.
-
-        The close is a two-rate ramp. It gives up :data:`GRIPPER_APPROACH_STEP` per step while the jaws are clear, drops
-        to :data:`GRIPPER_PRESS_STEP` once either jaw touches **or the jaw is within
-        :data:`GRIPPER_CRAWL_MARGIN` of the object's surface**, and calls the grip established once *both* jaws carry
-        :attr:`grasp_force` — measured from the fingers' own springs, see :meth:`_jaw_load_of`. One rate cannot do this
-        job: a rate coarse enough to cross the 10 mm of free travel in reasonable time moves the normal force ~47 N per
-        step at this contact stiffness, which cannot resolve the force it is supposed to stop on — and that is the whole
-        of :data:`GRIPPER_CRAWL_MARGIN`, which is why the gate is a distance rather than the force it first was.
-
-        The width is held where the criterion is met, and the two channels are read side by side because they answer
-        different questions: the contact sensor says *whether a pad has met the object* (the crawl gate latches on it),
-        and the deflection says *whether the object is holding the pad back* (the criterion reads it).
-
-        Args:
-            phase: The active phase.
-            env: The environment.
-
-        Returns:
-            ``(num_envs,)`` channel values in ``[-1, 1]``.
+        The width trajectory is the controller's, not the action term's: its
+        rate is chosen against measured contact and the grip criterion. Hold
+        and open keep their existing width semantics; close delegates to the
+        bare-finger or pad criterion before advancing the two-rate ramp.
         """
-        assert (
-            self._gripper_width is not None
-            and self._grasped is not None
-            and self.gripper_action is not None
-        )
+        assert self._gripper_width is not None
+        assert self._grasped is not None
+        assert self._grip_failed is not None
+        assert self._grip_reason is not None
+        assert self._close_complete is not None
+        assert self.gripper_action is not None
         closed = float(self.gripper_action.closed_width)
         opened = float(self.gripper_action.open_width)
-
         if phase.gripper is _Gripper.HOLD:
-            # Keep the width the close reached. Re-deriving it would drop a gripped cup, and *regulating* it is not the
-            # simple answer it looks like: a proportional force regulator on this contact was rejected on measurement,
-            # because one gain helps at one grasp geometry and destabilises at another.
-            self._jaw_forces = env.jaw_forces()
-            self._jaw_load = self._jaw_load_of(env)
-            self._hand_forces = env.hand_forces()
-            width = self._gripper_width
+            width = self._hold_gripper(env)
         elif phase.gripper is _Gripper.OPEN:
-            width = torch.full_like(self._gripper_width, opened)
+            width = self._open_gripper(opened)
         else:
-            forces = env.jaw_forces()
-            self._jaw_forces = forces
-            load = self._jaw_load_of(env)
-            self._jaw_load = load
-            press = self._pad_press_of(env)
-            self._pad_press = press
-            # The palm has its own sensor, and it is read on the same branch as the jaws because the two failures this
-            # close produces are told apart by *which* channel is non-zero: alternating jaw forces mean the pads are
-            # rocking the cup, while the jaws at zero with the palm loaded means the hand is pushing it. A jaw-only
-            # sensor reports the second as "found nothing".
-            self._hand_forces = env.hand_forces()
-            touching = (forces > GRIPPER_CONTACT_FORCE).any(dim=-1)
-            # Latched, because the reported force drops back to zero *while the pads are on the object*: the trace of
-            # the cube close reads (1.89, 5.83), then (0.00, 0.00), then (19.66, 0.81), then (0.00, 0.00) on four
-            # consecutive steps. A per-step test therefore hands the close back to the 0.5 mm rate in the middle of the
-            # contact, which drives the jaw 10x deeper and is a positive-feedback loop around the very force that is
-            # supposed to stop it. This is the same chatter that `GRIPPER_GRASP_STEPS` already debounces one branch
-            # down; only that branch was debounced.
-            if press is None:
-                loaded = (load >= self.grasp_force).all(dim=-1)
-            else:
-                # **With pads the criterion reads the pads, in the pads' own units.** The contact sensor cannot see a pad
-                # at all (measured: 0.00 N while the pads press a cube to 1.2 mm), so "both jaws have met the object"
-                # has to come from the pad too. `one_per_jaw` is not a formality: a sheet may declare a pad on one jaw
-                # only, and a single pad pressing an object is not a two-sided grip however hard it presses.
-                jaws = len(self._finger_joint_ids) if self._finger_joint_ids else 1
-                loaded = (press >= PAD_GRASP_PRESS).all(dim=-1)
-                if press.shape[-1] < jaws:
-                    loaded = torch.zeros_like(loaded)
-            # **The crawl gate is the *distance* half and only that half, for a pad run.** `press > PAD_GRASP_PRESS` used
-            # to latch `_touched` here, and with pads in the jaws it latches on the first step of every close: the gel is
-            # deformed by the *ramp itself* and by the arm's own motion, so the channel reads 0.3-1.3 mm with nothing
-            # between the pads while `PAD_GRASP_PRESS` is 0.05 mm. A latched `_touched` replaces the whole close's
-            # `GRIPPER_APPROACH_STEP` with `GRIPPER_PRESS_STEP`, so the 9 mm of free travel and the 3 mm of crawl that
-            # :func:`close_steps_needed` budgets for all come out of the slow rate: measured on the cube, the close
-            # ended **8.1 mm above its endpoint** reading **0.26 mm** of the commanded 2 mm, and the cube slid through
-            # the grip at **0.7x** the hand's speed.
-            self._touched = self._touched | touching
-            # Count consecutive loaded steps rather than latching on one: the reported force spikes, and a spike is
-            # not a grip (see GRIPPER_GRASP_STEPS).
-            self._grasp_steps = torch.where(
-                loaded, self._grasp_steps + 1, torch.zeros_like(self._grasp_steps)
-            )
-            self._grasped = self._grasp_steps >= GRIPPER_GRASP_STEPS
-            # Slow for contact *or* for being close to the endpoint, and the second half is the one that matters: see
-            # GRIPPER_CRAWL_MARGIN for why a force gate crosses the criterion in a single step.
-            crawl = float(getattr(env.cfg, "grasp_press", 0.0)) + GRIPPER_CRAWL_MARGIN
-            near = (self._gripper_width - closed) <= crawl
-            slow = self._touched | near
-            step = torch.where(
-                slow,
-                torch.full_like(self._gripper_width, GRIPPER_PRESS_STEP),
-                torch.full_like(self._gripper_width, GRIPPER_APPROACH_STEP),
-            )
-            width = torch.clamp(self._gripper_width - step, min=closed, max=opened)
-            # The ramp runs to its endpoint even once the criterion is met, and that is a deliberate half of this
-            # change. Holding the width at the first step the criterion passed sound like the safe reading of "the grip
-            # is established" — but it makes the *threshold* the grip force, and the measured consequence was a grip of
-            # **2.0 N** where the endpoint's own press gives **4.6-8.2 N** (the ramp stops 1 mm short instead of 2.4).
-            # The threshold's job is to say whether a grip exists, not to size one: the endpoint is already bounded by
-            # the object's own interference (`closed = radius - press`), so pressing to it is bounded by construction,
-            # and a criterion that trims the press is a criterion that has become a controller. The precedent is a force
-            # *regulator* on this contact that was measured as not safely usable.
+            width = self._close_gripper(env, closed, opened)
+        return self._emit_gripper_channel(width, opened, closed)
 
+    def _hold_gripper(self, env: Any) -> torch.Tensor:
+        """Keeps the reached width while refreshing all force diagnostics.
+
+        Re-deriving the width would drop a gripped cup. A proportional force
+        regulator was rejected on measurement because one gain helps at one
+        grasp geometry and destabilises at another.
+        """
+        self._jaw_forces = env.jaw_forces()
+        self._jaw_load = self._jaw_load_of(env)
+        self._hand_forces = env.hand_forces()
+        return self._gripper_width
+
+    def _open_gripper(self, opened: float) -> torch.Tensor:
+        return torch.full_like(self._gripper_width, opened)
+
+    def _close_gripper(
+        self, env: Any, closed: float, opened: float
+    ) -> torch.Tensor:
+        """Samples both instruments, updates the criterion, and ramps width."""
+        forces = env.jaw_forces()
+        self._jaw_forces = forces
+        load = self._jaw_load_of(env)
+        self._jaw_load = load
+        press = self._pad_press_of(env)
+        self._pad_press = press
+        # The palm distinguishes rocking (alternating jaw forces) from a
+        # hand push (jaws at zero while the palm is loaded).
+        self._hand_forces = env.hand_forces()
+        touching = (forces > GRIPPER_CONTACT_FORCE).any(dim=-1)
+        if press is None:
+            contact_ready, load_ready = self._update_bare_grip(
+                env, forces, load
+            )
+        else:
+            contact_ready = torch.ones_like(self._grasped)
+            load_ready = self._update_pad_grip(press)
+        self._record_grip_progress(touching, load_ready, contact_ready, press)
+        return self._close_ramp(env, closed, opened)
+
+    def _update_bare_grip(
+        self, env: Any, forces: torch.Tensor, load: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Latches safety failures before contact and load verification."""
+        effort = self._finger_effort_of(env, load)
+        trip, reason = grip_safety_trip(
+            forces,
+            effort,
+            self._finger_effort_limits,
+            self.grasp_contact_force_max,
+            load=load,
+            driven=self._driven_fingers,
+        )
+        newly_failed = trip & ~self._grip_failed
+        self._grip_reason = torch.where(
+            newly_failed, reason, self._grip_reason
+        )
+        self._grip_failed = self._grip_failed | trip
+        if bool(self._grip_failed.all()):
+            self._close_finished = True
+        assert self._contact_entered is not None
+        assert self._contact_steps is not None
+        self._contact_entered, self._contact_steps = contact_hysteresis_step(
+            forces, self._contact_entered, self._contact_steps
+        )
+        contact_ready = (
+            self._contact_steps >= GRIPPER_GRASP_STEPS
+        ).all(dim=-1)
+        if self._grasp_force_by_jaw is None:
+            load_ready = (load >= self.grasp_force).all(dim=-1)
+        else:
+            load_ready = (
+                (load >= self._grasp_force_by_jaw) | ~self._driven_fingers
+            ).all(dim=-1)
+        return contact_ready, load_ready
+
+    def _update_pad_grip(self, press: torch.Tensor) -> torch.Tensor:
+        """Reads pad depth and rejects a one-pad, two-sided grip.
+
+        The contact sensor cannot see a pad: it measured 0.00 N while pads
+        pressed a cube to 1.2 mm. Every jaw therefore needs its own pad depth.
+        """
+        jaws = len(self._finger_joint_ids) if self._finger_joint_ids else 1
+        loaded = (press >= PAD_GRASP_PRESS).all(dim=-1)
+        if press.shape[-1] < jaws:
+            loaded = torch.zeros_like(loaded)
+        return loaded
+
+    def _record_grip_progress(
+        self,
+        touching: torch.Tensor,
+        load_ready: torch.Tensor,
+        contact_ready: torch.Tensor,
+        press: torch.Tensor | None,
+    ) -> None:
+        """Latches contact and counts consecutive loaded criterion steps."""
+        # Contact force drops to zero while pads remain on the object, so the
+        # crawl gate latches. Pad press must not latch it: gel deformation
+        # during free travel would otherwise spend the whole ramp slowly.
+        self._touched = self._touched | touching
+        self._grasp_steps = torch.where(
+            load_ready,
+            self._grasp_steps + 1,
+            torch.zeros_like(self._grasp_steps),
+        )
+        self._grasped = (
+            ~self._grip_failed
+            & contact_ready
+            & load_ready
+            & (self._grasp_steps >= GRIPPER_GRASP_STEPS)
+        )
+        self._close_complete = (
+            self._grasped | self._grip_failed
+            if press is None
+            else self._grasped
+        )
+
+    def _close_ramp(
+        self, env: Any, closed: float, opened: float
+    ) -> torch.Tensor:
+        """Advances the two-rate ramp to the interference-bounded endpoint.
+
+        The threshold decides whether a grip exists, not its force: stopping
+        at the first verified step measured only 2.0 N where the endpoint's
+        own press gives 4.6-8.2 N. The ramp therefore continues to ``closed``.
+        """
+        crawl = (
+            float(getattr(env.cfg, "grasp_press", 0.0))
+            + GRIPPER_CRAWL_MARGIN
+        )
+        near = (self._gripper_width - closed) <= crawl
+        slow = self._touched | near
+        step = torch.where(
+            slow,
+            torch.full_like(self._gripper_width, GRIPPER_PRESS_STEP),
+            torch.full_like(self._gripper_width, GRIPPER_APPROACH_STEP),
+        )
+        return torch.clamp(self._gripper_width - step, min=closed, max=opened)
+
+    def _emit_gripper_channel(
+        self, width: torch.Tensor, opened: float, closed: float
+    ) -> torch.Tensor:
+        """Opens failed environments and emits a bounded width channel."""
+        if self._grip_failed.any():
+            width = torch.where(
+                self._grip_failed, torch.full_like(width, opened), width
+            )
         self._gripper_width = width
-        # Vectorised rather than per-environment: this runs every control step, and a Python loop over a device tensor
-        # would synchronise the GPU once per environment per step.
+        # Vectorised: a per-environment Python loop would synchronise the GPU
+        # once per environment on every control step.
         span = opened - closed
         channel = (
             2.0 * (width - closed) / span - 1.0

@@ -8,13 +8,20 @@
     (Module 04), and a learned one needs a model policy (:mod:`policy`).
 
 The module is the public face of a split, and every name the siblings define is re-exported here.
-The phase plan, its profiles and :func:`phases_for` are in :mod:`control.scripted_phases`; the
-tool-motion constants, :func:`trapezoid_fraction` and :func:`control_dt` are in
-:mod:`control.scripted_motion`; the close's ramp and grip criterion are in
-:mod:`control.scripted_grip`; the approach and closing geometry is in
-:mod:`control.scripted_geometry`; the waypoints built from it and ``SIDE_TOOL_REACH`` are in
-:mod:`control.scripted_targets`; and the controller's own halves are the mixins in
-:mod:`control.scripted_setup`, :mod:`control.scripted_targets` and :mod:`control.scripted_act`.
+The phase plan and profiles are in :mod:`control.scripted_phases`; tool
+motion is in :mod:`control.scripted_motion`; the close ramp and force
+criterion are in
+:mod:`control.scripted_grip`; pure contact hysteresis and safety checks are in
+:mod:`control.scripted_grip_safety`; close-budget and criterion resolution
+are in :mod:`control.scripted_grip_setup`; approach geometry is in
+:mod:`control.scripted_geometry`; waypoints are in
+:mod:`control.scripted_targets`.
+Controller internals are the construction-state mixin in
+:mod:`control.scripted_state`, environment and gravity setup in
+:mod:`control.scripted_setup` and :mod:`control.scripted_gravity_setup`,
+phase lifecycle in :mod:`control.scripted_phase_state`, and the target and
+action mixins in :mod:`control.scripted_targets` and
+:mod:`control.scripted_act`.
 A re-exported name is a copy, so a constant a caller assigns at runtime must be assigned on the module whose code *reads*
 it — ``SIDE_TOOL_REACH`` on :mod:`control.scripted_targets` — where reading one from here is what the tests do.
 """
@@ -46,12 +53,35 @@ from sensetwin.envs.controllers.scripted_phases import _Gripper, _Phase, ALIGNED
 
 from sensetwin.envs.controllers.scripted_motion import APPROACH_HEIGHT, LIFT_HEIGHT, GRASP_Z_OFFSET, IK_GAIN, TOOL_STEP, IK_KWARGS, REFERENCE_STEP, REFERENCE_ACCEL, MIN_TRAVEL_STEPS, LIFT_BUDGET_MARGIN, trapezoid_fraction, control_dt
 
-from sensetwin.envs.controllers.scripted_grip import GRIPPER_APPROACH_STEP, GRIPPER_PRESS_STEP, GRIPPER_CRAWL_MARGIN, GRIPPER_CONTACT_FORCE, GRIPPER_GRASP_FRACTION, GRIPPER_GRASP_FORCE, GRIPPER_FORCE_GAIN, GRIPPER_BACKOFF_STEP, GRIPPER_GRASP_STEPS, PAD_GRASP_PRESS, grasp_force_for, close_steps_needed, resolve_close_budget
+from sensetwin.envs.controllers.scripted_grip import (
+    GRIP_FAILURE_CONTACT,
+    GRIP_FAILURE_EFFORT,
+    GRIP_FAILURE_INVALID,
+    GRIP_FAILURE_NONE,
+    GRIPPER_APPROACH_STEP,
+    GRIPPER_BACKOFF_STEP,
+    GRIPPER_CONTACT_EXIT_FORCE,
+    GRIPPER_CONTACT_FORCE,
+    GRIPPER_CRAWL_MARGIN,
+    GRIPPER_FORCE_GAIN,
+    GRIPPER_GRASP_FORCE,
+    GRIPPER_GRASP_FRACTION,
+    GRIPPER_GRASP_STEPS,
+    GRIPPER_PRESS_STEP,
+    PAD_GRASP_PRESS,
+    close_steps_needed,
+    contact_hysteresis_step,
+    grasp_force_for,
+    grip_safety_trip,
+    resolve_close_budget,
+)
 
 from sensetwin.envs.controllers.scripted_geometry import MAX_JOINT_DEVIATION, TOP_DOWN_APPROACH_AXIS, GRASP_APPROACHES, SIDE_APPROACH_AXIS, SIDE_GRASP_HEIGHT, SIDE_APPROACH_RETREAT, APPROACH_FROZEN_AXES, JAW_AXIS_LOCAL, SIDE_CLOSING_AXIS, CLOSING_AXIS_FREE, CLOSING_AXIS_OBJECT, CLOSING_AXIS_SOURCES, OBJECT_CLOSING_AXES, MIN_AXIS_PROJECTION, object_closing_axis, ORIENTATION_WEIGHT, ORIENTATION_WEIGHT_SIDE
 
 from sensetwin.envs.controllers.scripted_targets import _TargetsMixin, SIDE_TOOL_REACH
 from sensetwin.envs.controllers.scripted_setup import _SetupMixin
+from sensetwin.envs.controllers.scripted_grip_setup import _GripSetupMixin
+from sensetwin.envs.controllers.scripted_phase_state import _PhaseStateMixin
 from sensetwin.envs.controllers.scripted_act import _ActMixin
 
 
@@ -144,7 +174,13 @@ class TeleportPlaceController:
         """
 
 
-class PickPlaceScriptedController(_SetupMixin, _TargetsMixin, _ActMixin):
+class PickPlaceScriptedController(
+    _SetupMixin,
+    _GripSetupMixin,
+    _TargetsMixin,
+    _PhaseStateMixin,
+    _ActMixin,
+):
     """A scripted grasp and place cycle, driven by damped-least-squares IK.
 
     .. warning::

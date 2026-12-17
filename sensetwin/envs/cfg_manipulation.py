@@ -106,6 +106,11 @@ class ManipulationTaskCfg(ManipulationPostInit, ManagerTaskCfg):
     scripted close uses it to start its slow crawl early enough to be able to stop on a force at all. See
     :data:`~control.scripted.GRIPPER_CRAWL_MARGIN` for the measurement that made that a distance rather than a force.
     """
+    grasp_contact_force_max: float | None = None
+    """Optional contact-force ceiling [N]; ``None`` uses effort limits.
+
+    An explicit value must be finite and greater than ``grasp_force``.
+    """
     grasp_closing_axis: str = "auto"
     """Where the jaws' **closing axis** is aimed: ``"auto"`` (the default), ``"free"`` or ``"object"``.
 
