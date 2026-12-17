@@ -40,6 +40,7 @@ def test_first_valid_fast_positive_contact_emits_immediately():
     assert event.time_s == 0.0
     assert event.energy_j == pytest.approx(0.00405)
     assert event.pair_id == PAIR
+    assert event.closing_speed_m_s == 0.3
     held_spike = sample(
         DT,
         force_n=9.0,

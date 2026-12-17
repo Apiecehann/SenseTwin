@@ -106,7 +106,7 @@ def test_approach_emits_once_then_shared_motion_is_silent():
     assert len(events) == 1
     assert events[0].time_s == DT
     assert events[0].pair_id == PAIR
-    assert events[0].closing_speed_m_s == 0.0
+    assert events[0].closing_speed_m_s == 0.3
     assert events[0].energy_j == pytest.approx(0.00405)
     assert events[0].kind == "contact_impact"
     assert events[0].source == "contact"
@@ -122,6 +122,7 @@ def test_quiet_rearm_allows_second_impact_without_force_release():
     )
     events = collect(detector, samples)
     assert [event.time_s for event in events] == [DT, reimpact]
+    assert [event.closing_speed_m_s for event in events] == [0.3, 0.2]
 
 
 def test_separation_and_recontact_after_quiet_emits_new_event():

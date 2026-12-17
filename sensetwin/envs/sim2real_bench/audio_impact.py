@@ -229,7 +229,7 @@ class ContactImpactDetector:
             time_s=sample.time_s,
             energy_j=energy,
             pair_id=sample.pair_id,
-            closing_speed_m_s=sample.closing_speed_m_s,
+            closing_speed_m_s=peak,
             slip_speed_m_s=sample.slip_speed_m_s,
         )
 
