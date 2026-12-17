@@ -1,4 +1,4 @@
-"""Cross-window friction ownership, release and PCM invariance regressions."""
+"""Cross-window ownership, deterministic texture and PCM invariance."""
 from types import SimpleNamespace
 
 import numpy as np
@@ -9,6 +9,9 @@ from sensetwin.sensors.audio.automatic_contact_apply import (
 )
 from sensetwin.sensors.audio.automatic_contact_apply_stream import (
     _partition_record,
+)
+from sensetwin.sensors.audio.pbr_engine.core.friction_stream import (
+    FrictionChunk, row_from_contact,
 )
 from sensetwin.sensors.audio.pbr_engine.render.statistical_friction import (
     StatisticalFrictionRenderer,
@@ -45,7 +48,8 @@ def _core_chunks(core_s):
                                  batches=batches)
         selected = transformer._core_batches(window)
         rows = tuple(_row(start=max(0.0, batch.time_s - batch.duration_s),
-                          end=batch.time_s) for batch in selected)
+                          end=batch.time_s) for batch in selected
+                     if batch.time_s > 0.0)
         acoustics = SimpleNamespace(friction_sources=rows)
         audible = _window(start * 1600, stop * 1600, index=start)
         transformer._stop_s = stop / 30.0
@@ -94,35 +98,20 @@ def test_constant_pcm_and_energy_do_not_depend_on_core_size():
             renderer.render_chunk(chunk, pcm)
         outputs.append(pcm)
         energy = renderer.meta["energy"]["pair_energy"][0]
-        assert energy["W_captured"] == pytest.approx(1.e-4)
-        assert energy["W_allowance"] == pytest.approx(1.e-4)
+        assert energy["W_captured"] == pytest.approx(0.001)
+        assert energy["W_allowance"] == pytest.approx(0.001)
         assert energy["active_runs"] == 1
     np.testing.assert_allclose(outputs[0], outputs[1], rtol=0.0, atol=1.e-12)
 
 
-def test_row_work_and_release_metrics_survive_core_boundaries():
-    rows = (_row(end=0.5), _row(start=0.5, end=0.52, power=0., force=0.))
+def test_row_metrics_have_no_release_across_core_boundaries():
+    rows = (_row(end=0.5), _row(start=0.5, end=0.6, power=0., force=0.))
     whole = activity.row_activity_metrics(rows)
-    state = {"active": False, "release_left": 0.0}
-    split = activity.row_activity_metrics(rows[:1], state=state)
-    tail = activity.row_activity_metrics(rows[1:], state=state)
-    assert split["captured_work_j"] + tail["captured_work_j"] == pytest.approx(
-        whole["captured_work_j"])
-    assert split["active_samples"] + tail["active_samples"] == 24960
-
-
-def test_release_started_at_window_boundary_keeps_sounding():
-    renderer = StatisticalFrictionRenderer(OBJECTS)
-    pcm = np.zeros((48000, 1))
-    first = _chunk((_row(end=0.5),), stop=24000)
-    second = _chunk((_row(start=0.5, end=0.6, power=0., force=0.),),
-                    start=24000, stop=48000, index=1)
-    renderer.render_chunk(first, pcm)
-    renderer.render_chunk(second, pcm)
-    # Each chunk applies its own remaining-energy cap after the hold.
-    assert np.all(pcm[24000:24960, 0] == pcm[24000, 0])
-    assert np.max(np.abs(pcm[24000:24960])) > 0.0
-    np.testing.assert_array_equal(pcm[24960:], 0.0)
+    split = activity.row_activity_metrics(rows[:1])
+    tail = activity.row_activity_metrics(rows[1:])
+    assert split["captured_work_j"] + tail["captured_work_j"] == (
+        pytest.approx(whole["captured_work_j"]))
+    assert split["active_samples"] + tail["active_samples"] == 24000
 
 
 def test_render_window_uses_absolute_texture_stations():
@@ -157,7 +146,6 @@ def test_microphone_history_removes_cross_window_propagation_gap():
     pcm = np.zeros((48000, 1))
     moved = SimpleNamespace(**(vars(_row(start=0.5, end=1.0)) | {
         "position_world_m": (0.01, 0.0, 0.02)}))
-    moved_local = SimpleNamespace(**(vars(moved) | {"start_s": 0.0}))
     whole.render_chunk(_chunk((_row(end=0.5), moved), stop=48000), pcm)
     split = StatisticalFrictionRenderer(OBJECTS, listeners=(listener,))
     other = np.zeros((48000, 1))
@@ -165,7 +153,8 @@ def test_microphone_history_removes_cross_window_propagation_gap():
         window = SimpleNamespace(start_sample=0, stop_sample=24000,
                                  absolute_start_sample=start,
                                  chunk_index=index)
-        row = _row(end=0.5) if index == 0 else moved_local
+        row = _row(end=0.5) if index == 0 else SimpleNamespace(
+            **(vars(moved) | {"start_s": 0.0}))
         chunk = _chunk((row,), stop=24000, index=index)
         sink = np.zeros((24000, 1))
         split.render_window(window, (chunk,), sink)
@@ -173,11 +162,87 @@ def test_microphone_history_removes_cross_window_propagation_gap():
     np.testing.assert_allclose(other, pcm, rtol=0.0, atol=1.e-12)
 
 
-def test_texture_seed_ignores_window_split_segment_identity():
+def test_seed_changes_with_segment_pair_and_contact_ports():
     first = StatisticalFrictionRenderer(OBJECTS)
     second = StatisticalFrictionRenderer(OBJECTS)
     pcm = np.zeros((24000, 1))
     other = np.zeros((24000, 1))
-    first.render_chunk(_chunk((_row(segment="window-a"),), stop=24000), pcm)
-    second.render_chunk(_chunk((_row(segment="window-b"),), stop=24000), other)
-    np.testing.assert_array_equal(pcm, other)
+    first.render_chunk(_chunk((_row(segment="a"),), stop=24000), pcm)
+    second.render_chunk(_chunk((_row(segment="b"),), stop=24000), other)
+    assert not np.array_equal(pcm, other)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("start_s", float("nan")), ("end_s", 0.0), ("power_w", -1.0),
+    ("normal_load_n", float("inf")), ("power_w", 1.0),
+    ("member_a_poses_xyzw", (0.0, 0.0, float("nan"), 1.0)),
+])
+def test_invalid_friction_evidence_is_rejected(field, value):
+    row = SimpleNamespace(**(vars(_row()) | {field: value}))
+    with pytest.raises(ValueError):
+        FrictionChunk(row.source_id, row.segment_id, 0, "specimen", "table",
+                      0, 24000, (row,))
+
+
+def test_duplicate_contact_interval_is_rejected():
+    row = _row()
+    with pytest.raises(ValueError, match="Duplicate"):
+        FrictionChunk(row.source_id, row.segment_id, 0, "specimen", "table",
+                      0, 24000, (row, row))
+
+
+def test_roundoff_adjacency_is_preserved_without_merging():
+    boundary = 1.0 / 30.0
+    rows = (_row(end=boundary),
+            _row(start=boundary - 2.e-16, end=2.0 * boundary))
+    chunk = FrictionChunk(rows[0].source_id, rows[0].segment_id, 0,
+                          "specimen", "table", 0, 24000, rows)
+    assert len(chunk.rows) == 2
+    assert chunk.rows[0].end_s == boundary
+    assert chunk.rows[1].start_s == boundary - 2.e-16
+
+
+def test_materially_overlapping_conflicting_evidence_is_rejected():
+    rows = (_row(end=1.0 / 30.0),
+            _row(start=1.0 / 30.0 - 1.e-6, end=2.0 / 30.0, load=2.0))
+    with pytest.raises(ValueError, match="Duplicate"):
+        FrictionChunk(rows[0].source_id, rows[0].segment_id, 0,
+                      "specimen", "table", 0, 24000, rows)
+
+
+def test_interval_integrated_power_ratio_need_not_equal_one():
+    row = SimpleNamespace(**(vars(_row(power=4.e-3)) | {
+        "power_evidence": "interval_integrated"}))
+    chunk = FrictionChunk(row.source_id, row.segment_id, 0, "specimen",
+                          "table", 0, 24000, (row,))
+    normalized = row_from_contact(chunk.rows[0])
+    assert normalized.power_w == 4.e-3
+    assert normalized.power_evidence == "interval_integrated"
+
+
+@pytest.mark.parametrize("changes", [
+    {"tangential_force_world_n": (0.0, 0.0, 0.0)},
+    {"slip_speed_m_s": 0.0},
+])
+def test_integrated_positive_power_requires_traction_and_slip(changes):
+    row = SimpleNamespace(**(vars(_row(power=4.e-3)) | changes | {
+        "power_evidence": "interval_integrated"}))
+    with pytest.raises(ValueError, match="requires traction and slip"):
+        FrictionChunk(row.source_id, row.segment_id, 0, "specimen",
+                      "table", 0, 24000, (row,))
+
+
+def test_unknown_power_evidence_marker_is_rejected():
+    row = SimpleNamespace(**(vars(_row()) | {
+        "power_evidence": "unknown"}))
+    with pytest.raises(ValueError, match="Unknown friction power"):
+        FrictionChunk(row.source_id, row.segment_id, 0, "specimen",
+                      "table", 0, 24000, (row,))
+
+
+def test_window_rejects_chunk_outside_owned_core():
+    renderer = StatisticalFrictionRenderer(OBJECTS)
+    with pytest.raises(ValueError, match="owned window"):
+        renderer.render_window(_window(stop=12000),
+                               (_chunk((_row(),), stop=24000),),
+                               np.zeros((24000, 1)))

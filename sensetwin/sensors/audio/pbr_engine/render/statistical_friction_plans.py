@@ -1,4 +1,4 @@
-"""Bounded pair-plan and facet-plan caches for statistical sliding."""
+"""Bounded geometry and stationary-facet caches for statistical sliding."""
 from __future__ import annotations
 
 from collections import OrderedDict
@@ -42,7 +42,7 @@ def _mapping_size(value):
 
 
 class PairPlanCache:
-    """Compile each canonical pair at most once with fixed capacity."""
+    """Retain only amplitude-independent geometry and stationary facets."""
     def __init__(self, max_pairs=_MAX_PAIRS, max_bytes=_DEFAULT_BYTES,
                  max_facets=64):
         self.max_pairs = max_pairs
@@ -56,45 +56,49 @@ class PairPlanCache:
 
     def get_or_compile(self, key, geom_a, geom_b, preload_n,
                        contact_mu=None):
-        """Compile once per canonical pair; measured power drives changes."""
-        if key in self.pairs:
-            self.pairs.move_to_end(key)
-            return self.pairs[key]
-        plan = compile_two_body_slide_plan(
+        """Compile current N/mu afresh; cache geometry, never contact plans."""
+        geometry = (geom_a, geom_b)
+        self._retain_geometry(key, geometry)
+        self.compiles += 1
+        return compile_two_body_slide_plan(
             geom_a.material_prior, geom_b.material_prior, geom_a, geom_b,
             _measured_mu(contact_mu, key, geom_a, geom_b),
-            preload_n=_measured_preload(preload_n, key), guided=False,
+            preload_n=_measured_preload(preload_n, key),
+            guided=False,
             rolling=False)
-        size = deep_size(plan)
+
+    def _retain_geometry(self, key, geometry):
+        size = deep_size(geometry)
         if size > self.max_bytes:
-            raise ValueError("Pair plan exceeds statistical cache byte limit")
-        self._make_room(size, 1)
-        self.pairs[key] = plan
+            raise ValueError("Pair geometry exceeds statistical cache limit")
+        if key in self.pairs:
+            self.bytes_used -= deep_size(self.pairs.pop(key))
+        self._make_room(size)
+        self.pairs[key] = geometry
         self.bytes_used += size
-        self.compiles += 1
-        return plan
 
     def facet(self, key, factory):
         if key in self.facets:
             self.facets.move_to_end(key)
             return self.facets[key]
         value = factory()
-        size = self._make_facet_room(value)
+        size = deep_size(value)
+        if size > self.max_bytes:
+            raise ValueError("Texture facet exceeds statistical cache limit")
+        self._make_facet_room(size)
         self.facets[key] = value
         self.bytes_used += size
         return value
 
-    def _make_facet_room(self, value):
-        size = deep_size(value)
+    def _make_facet_room(self, size):
         while self.facets and (len(self.facets) >= self.max_facets
                                or self.bytes_used + size > self.max_bytes):
             _, old = self.facets.popitem(last=False)
             self.bytes_used -= deep_size(old)
             self.evictions += 1
-        return size
 
-    def _make_room(self, size, count):
-        while self.pairs and (len(self.pairs) + count > self.max_pairs
+    def _make_room(self, size):
+        while self.pairs and (len(self.pairs) >= self.max_pairs
                               or self.bytes_used + size > self.max_bytes):
             _, old = self.pairs.popitem(last=False)
             self.bytes_used -= deep_size(old)
@@ -110,11 +114,12 @@ class PairPlanCache:
                 "pair_limit": self.max_pairs, "facet_limit": self.max_facets,
                 "bytes_used": self.bytes_used,
                 "byte_limit": self.max_bytes, "compiles": self.compiles,
-                "evictions": self.evictions}
+                "evictions": self.evictions,
+                "cached_content": "amplitude_independent_geometry"}
 
 
 def measured_contact_mu(tracks, mask):
-    """Measured tangential-to-normal force ratio over active samples."""
+    """Measured tangential-to-normal force ratio over one constant run."""
     load = float(np.sum(tracks["N"][mask]))
     if load <= 0.0:
         return None

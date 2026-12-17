@@ -1,72 +1,58 @@
-"""Statistical texture shaping avoids random envelope dropouts."""
+"""Zero-mean unit-variance band-limited statistical texture contracts."""
 import numpy as np
-from scipy import signal
-from scipy.ndimage import median_filter
+from scipy.signal import welch
 
 from sensetwin.sensors.audio.pbr_engine.render import (
     statistical_friction_texture as texture_module,
 )
 
 
-def _dropout_count(values, sample_rate):
-    width = round(0.010 * sample_rate)
-    rms = np.sqrt(np.maximum(np.convolve(
-        values ** 2, np.ones(width) / width, mode="same"), 1.e-24))
-    level = 20.0 * np.log10(rms)
-    context = median_filter(
-        level, size=round(0.401 * sample_rate) | 1, mode="nearest")
-    deficit = context - level
-    peaks, _ = signal.find_peaks(
-        deficit, distance=round(0.12 * sample_rate), prominence=2.0)
-    valid = [index for index in peaks
-             if 0.15 < index / sample_rate
-             < len(values) / sample_rate - 0.15]
-    return (sum(deficit[index] >= 8.0 for index in valid),
-            float(np.max(deficit[valid])))
+def _texture(count=4 * 48000, seed=123456789, cutoff=1200.0):
+    return texture_module.texture_window(seed, 0, count, cutoff, 48000,
+                                         pad=96000)
 
 
-def test_asperity_shaping_suppresses_deep_random_dropouts():
+def test_texture_is_zero_mean_unit_variance_without_peak_normalization():
+    values = _texture()
+    assert abs(np.mean(values)) < 0.02
+    assert abs(np.std(values) - 1.0) < 0.05
+    assert np.max(np.abs(values)) > 2.0
+
+
+def test_texture_psd_is_band_limited_and_has_no_tile_modulation():
     sample_rate = 48000
-    count = 6 * sample_rate
-    seed = 123456789
-    shaped = texture_module.bounded_texture_window(
-        seed, 0, count, 1232.2612386411595, sample_rate, pad=96000,
-        stations=texture_module.station_noise(seed),
+    values = _texture()
+    frequencies, power = welch(values, sample_rate, nperseg=8192)
+    band = power[(frequencies >= 100.0) & (frequencies <= 1200.0)].sum()
+    high = power[frequencies >= 3000.0].sum()
+    assert band > 10.0 * high
+    assert power[frequencies < 20.0].sum() < 0.01 * band
+
+
+def test_absolute_texture_slices_are_window_independent():
+    full = _texture(count=6 * 48000, seed=73, cutoff=300.0)
+    first = texture_module.texture_window(73, 48000, 96000, 300.0, 48000)
+    second = texture_module.texture_window(73, 96000, 144000, 300.0, 48000)
+    np.testing.assert_allclose(first, full[48000:96000], rtol=0.0, atol=1.e-12)
+    np.testing.assert_allclose(second, full[96000:144000], rtol=0.0,
+                               atol=1.e-12)
+
+
+def test_compatibility_texture_entry_has_no_dropout_envelope():
+    sample_rate = 48000
+    values = texture_module.bounded_texture_window(
+        74, 0, 2 * sample_rate, 1232.2612386411595, sample_rate, pad=96000,
+        stations=texture_module.station_noise(74),
         grain_depth=0.5244496584300109, available=True)
-    count, deepest = _dropout_count(shaped, sample_rate)
-    assert count == 0
-    assert deepest < 8.0
+    assert np.min(values) < 0.0
+    assert abs(np.mean(values)) < 0.02
+    assert abs(np.std(values) - 1.0) < 0.05
 
 
-def test_texture_is_positive_unit_mean_amplitude():
-    sample_rate = 48000
-    seed = 74
-    depth = 0.5244496584300109
-    texture = texture_module.bounded_texture_window(
-        seed, 0, 2 * sample_rate, 1232.2612386411595, sample_rate,
-        pad=96000, stations=texture_module.station_noise(seed),
-        grain_depth=depth, available=True)
-    assert np.min(texture) > 0.0
-    np.testing.assert_allclose(np.mean(texture), 1.0, rtol=0.0, atol=0.02)
-    assert np.max(texture) <= 1.0 + depth
-
-
-def test_bounded_texture_slices_are_window_independent():
-    sample_rate = 48000
-    seed = 73
-    full = texture_module.bounded_texture_window(
-        seed, 0, 2 * sample_rate, 300.0, sample_rate, pad=96000,
-        stations=texture_module.station_noise(seed), grain_depth=0.35,
-        available=True)
-    first = texture_module.bounded_texture_window(
-        seed, 0, sample_rate, 300.0, sample_rate, pad=96000,
-        stations=texture_module.station_noise(seed), grain_depth=0.35,
-        available=True)
-    second = texture_module.bounded_texture_window(
-        seed, sample_rate, 2 * sample_rate, 300.0, sample_rate, pad=96000,
-        stations=texture_module.station_noise(seed), grain_depth=0.35,
-        available=True)
-    np.testing.assert_allclose(first, full[:sample_rate], rtol=0.0,
-                               atol=1.e-12)
-    np.testing.assert_allclose(second, full[sample_rate:], rtol=0.0,
-                               atol=1.e-12)
+def test_station_process_does_not_repeat_at_legacy_station_count():
+    count = 4 * texture_module.STATION_COUNT
+    values = texture_module.station_values(71, np.arange(count))
+    first = values[1024:texture_module.STATION_COUNT]
+    repeated = values[texture_module.STATION_COUNT + 1024:
+                      2 * texture_module.STATION_COUNT]
+    assert abs(np.corrcoef(first, repeated)[0, 1]) < 0.1

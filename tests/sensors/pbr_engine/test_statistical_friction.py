@@ -7,7 +7,7 @@ from sensetwin.sensors.audio.automatic_contact_friction_sources import (
     continuous_friction_sources, friction_row,
 )
 from sensetwin.sensors.audio.automatic_contact_friction_stream import (
-    activity_metrics, iter_chunks,
+    iter_chunks,
 )
 from sensetwin.sensors.audio.pbr_engine.core.friction_stream import (
     FrictionChunk, aggregate_pair,
@@ -18,15 +18,11 @@ from sensetwin.sensors.audio.pbr_engine.core.friction_tracks import (
 from sensetwin.sensors.audio.pbr_engine.physics.graph.spec import (
     AssemblySpec, ElementSpec, PortSpec,
 )
-from sensetwin.sensors.audio.pbr_engine.physics.group.model import (
-    GroupObject,
-)
+from sensetwin.sensors.audio.pbr_engine.physics.group.model import GroupObject
 from sensetwin.sensors.audio.pbr_engine.render.statistical_friction import (
     StatisticalFrictionRenderer, StatisticalFrictionSink,
 )
-from sensetwin.sensors.audio.pbr_engine.render import (
-    statistical_friction_plans as plans,
-)
+from sensetwin.sensors.audio.pbr_engine.render import statistical_friction_plans
 
 PORT = PortSpec("p", "point", radius_m=0.01)
 ELEMENT = ElementSpec("e", "solid", "wood", (0.03, 0.01, 0.01),
@@ -40,8 +36,12 @@ OBJECTS = (GroupObject("specimen", SPEC, 0.3879504),
                        is_static=True))
 
 
-def _row(start=0.0, end=0.5, power=1.e-4, load=1.0, speed=0.1,
-         force=0.01, source="pair", segment="seg"):
+def _row(start=0.0, end=0.5, power=None, load=1.0, speed=0.1,
+         force=None, source="pair", segment="seg"):
+    if force is None:
+        force = power / speed if power is not None else 0.01 * load
+    if power is None:
+        power = float(force) * speed
     return SimpleNamespace(
         source_id=source, segment_id=segment, start_s=start, end_s=end,
         port_a="specimen.e.p", port_b="table.t.p",
@@ -97,37 +97,25 @@ def test_zero_power_zero_force_is_exact_silence():
     np.testing.assert_array_equal(pcm, 0.)
 
 
-def test_release_holds_audited_pressure_for_exactly_960_samples():
+def test_measured_stop_is_exact_silence_without_synthetic_release():
     rows = (_row(end=0.5), _row(start=0.5, end=0.52, power=0., force=0.))
     renderer = StatisticalFrictionRenderer(OBJECTS)
     pcm = np.zeros((48000, 1))
     renderer.render_chunk(_chunk(rows, stop=48000), pcm)
-    held = pcm[24000:24960, 0]
-    assert np.all(held == pcm[23999, 0])
-    assert np.max(np.abs(held)) > 0.0
-    np.testing.assert_array_equal(pcm[24960:], 0.0)
-    audit = renderer.meta["audits"][-1]
-    assert audit["released_samples"] == 960
-    assert audit["released_energy_j"] > 0.0
+    assert np.max(np.abs(pcm[:24000])) > 0.0
+    np.testing.assert_array_equal(pcm[24000:], 0.0)
 
 
 def test_pair_aggregation_and_stable_chunk_identity():
-    rows = (_row(load=1., power=1.e-4), _row(load=3., power=2.e-4))
+    rows = (_row(load=1., end=0.25), _row(start=0.25, load=3., power=2.e-4))
     chunk = _chunk(rows)
     evidence = aggregate_pair(chunk)
     assert evidence.normal_load_n == pytest.approx(4.)
-    assert evidence.power_w == pytest.approx(3.e-4)
+    assert evidence.power_w == pytest.approx(1.2e-3)
     assert evidence.slip_speed_m_s == 0.1
     window = _window()
     chunks = tuple(iter_chunks((window,), rows=lambda _: rows))
     assert chunks[0].identity == chunk.identity
-
-
-def test_producer_reexports_the_shared_friction_contract():
-    from sensetwin.sensors.audio import automatic_contact_friction_stream
-
-    assert automatic_contact_friction_stream.FrictionChunk is FrictionChunk
-    assert automatic_contact_friction_stream.aggregate_pair is aggregate_pair
 
 
 def test_window_keeps_lifecycle_segments_without_fabricating_ids():
@@ -138,18 +126,14 @@ def test_window_keeps_lifecycle_segments_without_fabricating_ids():
     assert len({chunk.identity for chunk in chunks}) == 2
 
 
-def test_thresholds_and_zero_power_forced_audit():
+def test_zero_power_with_force_remains_audited_but_silent():
     renderer = StatisticalFrictionRenderer(OBJECTS)
-    below = _chunk((_row(load=0.5e-6),))
-    pcm = np.zeros((24000, 1))
-    renderer.render_chunk(below, pcm)
-    np.testing.assert_array_equal(pcm, 0.)
-    forced_row = _row(start=0.5, end=1.0, power=0., force=0.01)
-    forced = _chunk((forced_row,), start=24000, stop=48000)
+    forced = _chunk((_row(start=0.5, end=1.0, power=0., force=0.01),),
+                    start=24000, stop=48000)
     pcm = np.zeros((48000, 1))
     renderer.render_chunk(forced, pcm)
-    audit = renderer.meta["audits"][-1]
-    assert audit["P_eq_0_F_nonzero_samples"] == 24000
+    np.testing.assert_array_equal(pcm, 0.0)
+    assert renderer.meta["audits"][-1]["P_eq_0_F_nonzero_samples"] == 24000
 
 
 def test_window_consistency_seek_and_stop_restart():
@@ -165,7 +149,7 @@ def test_window_consistency_seek_and_stop_restart():
     second.stop()
     restarted = np.zeros((48000, 1))
     second.render_chunk(chunk, restarted)
-    np.testing.assert_array_equal(restarted[:24000], pcm)
+    np.testing.assert_array_equal(restarted, 0.0)
 
 
 def test_multiple_microphones_have_distinct_deterministic_phase():
@@ -179,27 +163,28 @@ def test_multiple_microphones_have_distinct_deterministic_phase():
     assert np.max(np.abs(pcm[:, 0])) > 0.
 
 
-def test_energy_ledger_and_cache_upper_bounds():
-    cache = plans.PairPlanCache(
-        max_pairs=2, max_facets=3, max_bytes=2_000_000)
-    renderer = StatisticalFrictionRenderer(OBJECTS, cache=cache)
-    for index in range(4):
-        row = _row(source=f"pair-{index}", segment="seg")
-        pcm = np.zeros((24000, 1))
-        renderer.render_chunk(_chunk((row,), index=index), pcm)
-        assert cache.stats()["pair_plans"] <= 2
-        assert cache.stats()["facet_plans"] <= 3
-        assert cache.stats()["bytes_used"] <= cache.max_bytes
-    for pair in renderer.energy.audit()["pair_energy"]:
-        assert pair["R_tex"] <= pair["A_tex"]
-        total = sum(pair[key] for key in (
-            "R_tex", "R_mod", "L_mod", "V_mod", "W_unradiated"))
-        assert total == pytest.approx(pair["W_allowance"])
-        assert pair["I_mod"] == pair["V_mod"] + pair["R_mod"] + pair["L_mod"]
+def test_prefilled_pcm_is_preserved_and_owned_slice_is_additive():
+    chunk = _chunk((_row(start=0.25, end=0.5),), start=12000, stop=24000)
+    pcm = np.full((24000, 1), 3.0)
+    StatisticalFrictionRenderer(OBJECTS).render_chunk(chunk, pcm)
+    np.testing.assert_array_equal(pcm[:12000], 3.0)
+    assert np.all(pcm[12000:] != 3.0)
 
 
-def test_pair_plan_compiles_once_across_load_and_mu_changes():
-    cache = plans.PairPlanCache()
+def test_duplicate_chunk_does_not_duplicate_budget_or_audio():
+    renderer = StatisticalFrictionRenderer(OBJECTS)
+    chunk = _chunk((_row(),))
+    pcm = np.zeros((24000, 1))
+    renderer.render_chunk(chunk, pcm)
+    first = pcm.copy()
+    renderer.render_chunk(chunk, pcm)
+    np.testing.assert_array_equal(pcm, first)
+    row = renderer.meta["energy"]["pair_energy"][0]
+    assert row["W_allowance"] == pytest.approx(0.001 * 0.5)
+
+
+def test_dynamic_load_and_mu_do_not_freeze_on_first_row():
+    cache = statistical_friction_plans.PairPlanCache()
     renderer = StatisticalFrictionRenderer(OBJECTS, cache=cache)
     pcm = np.zeros((48000, 1))
     first = _chunk((_row(end=0.5, load=1.0, force=0.01),), stop=24000)
@@ -207,22 +192,32 @@ def test_pair_plan_compiles_once_across_load_and_mu_changes():
                     start=24000, stop=48000, index=1)
     renderer.render_chunk(first, pcm)
     renderer.render_chunk(second, pcm)
-    assert cache.stats()["compiles"] == 1
+    assert cache.stats()["compiles"] >= 2
+    assert cache.stats()["cached_content"] == "amplitude_independent_geometry"
     row = renderer.meta["energy"]["pair_energy"][0]
-    assert row["reference_load_n"] == pytest.approx(1.0)
-    assert row["contact_mu"] == pytest.approx(0.01)
+    assert row["reference_load_n"] == pytest.approx(8.0)
+    assert row["contact_mu"] == pytest.approx(0.2)
 
 
-def test_allowance_is_48_sample_energy_not_48_times_power():
+def test_allowance_is_interval_energy_not_sample_count_times_power():
     low = StatisticalFrictionRenderer(OBJECTS, sample_rate=24000)
     high = StatisticalFrictionRenderer(OBJECTS, sample_rate=48000)
     low.render_chunk(_chunk((_row(),), stop=24000), np.zeros((24000, 1)))
     high.render_chunk(_chunk((_row(),), stop=24000), np.zeros((24000, 1)))
-    low_row = low.meta["energy"]["pair_energy"][0]
-    high_row = high.meta["energy"]["pair_energy"][0]
-    expected = 1.e-4 * 0.5
-    assert low_row["W_allowance"] == pytest.approx(expected)
-    assert high_row["W_allowance"] == pytest.approx(expected)
+    expected = 0.001 * 0.5
+    assert low.meta["energy"]["pair_energy"][0]["W_allowance"] == (
+        pytest.approx(expected))
+    assert high.meta["energy"]["pair_energy"][0]["W_allowance"] == (
+        pytest.approx(expected))
+
+
+def test_sink_writes_each_window_once():
+    sink = StatisticalFrictionSink(StatisticalFrictionRenderer(OBJECTS),
+                                   np.zeros((48000, 1)))
+    chunk = _chunk((_row(),), stop=48000)
+    sink.write_window(_window(stop=48000), (chunk,))
+    assert sink.chunks_written == 0
+    assert np.any(sink.pcm)
 
 
 def test_geometry_mass_boundary_and_density_provenance():
@@ -236,53 +231,3 @@ def test_geometry_mass_boundary_and_density_provenance():
     assert audit["observation_mass_used"] is False
     assert audit["boundary"] == "free"
     assert audit["is_static_meaning"] == "kinematic_ground_only"
-
-
-def test_sink_writes_each_window_once():
-    sink = StatisticalFrictionSink(StatisticalFrictionRenderer(OBJECTS),
-                                   np.zeros((48000, 1)))
-    chunk = _chunk((_row(),), stop=48000)
-    sink.write_window(_window(stop=48000), (chunk,))
-    assert sink.chunks_written == 0
-    assert np.any(sink.pcm)
-
-
-def test_activity_metrics_use_release_without_inflating_allowance():
-    rows = (_row(end=0.5), _row(start=0.5, end=0.6, power=0.0, force=0.0))
-    metrics = activity_metrics(rows)
-    assert metrics["active_samples"] == pytest.approx(0.52 * 48000)
-    assert metrics["captured_work_j"] == pytest.approx(1.e-4 * 0.5)
-    assert metrics["allowance_work_j"] == pytest.approx(1.e-4 * 0.5)
-
-
-def test_texture_has_no_legacy_2_93_hz_tile_modulation():
-    from sensetwin.sensors.audio.pbr_engine.render import (
-        statistical_friction_texture as texture_module,
-    )
-    STATION_COUNT = texture_module.STATION_COUNT
-    count = 4 * STATION_COUNT
-    texture = texture_module.texture_window(71, 0, count, 1200.0, 48000)
-    grain = texture_module.grain_modulation(72, 0, count, 0.35, True)
-    for values in (texture, grain):
-        first = values[1024:STATION_COUNT]
-        repeated = values[STATION_COUNT + 1024:2 * STATION_COUNT]
-        assert abs(np.corrcoef(first, repeated)[0, 1]) < 0.1
-
-
-def test_absolute_texture_and_grain_slices_are_window_independent():
-    from sensetwin.sensors.audio.pbr_engine.render import (
-        statistical_friction_texture as texture_module,
-    )
-    STATION_COUNT = texture_module.STATION_COUNT
-    count = 4 * STATION_COUNT
-    start = STATION_COUNT
-    stop = 2 * STATION_COUNT
-    texture = texture_module.texture_window(73, 0, count, 1200.0, 48000)
-    grain = texture_module.grain_modulation(74, 0, count, 0.35, True)
-    np.testing.assert_allclose(
-        texture_module.texture_window(73, start, stop, 1200.0, 48000),
-        texture[start:stop], rtol=0.0, atol=1.e-12)
-    np.testing.assert_allclose(
-        texture_module.grain_modulation(
-            74, start, stop - start, 0.35, True),
-        grain[start:stop], rtol=0.0, atol=1.e-12)

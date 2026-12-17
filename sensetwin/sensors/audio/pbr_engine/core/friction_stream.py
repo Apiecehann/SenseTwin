@@ -6,6 +6,7 @@ import math
 
 import numpy as np
 
+_BOUNDARY_TOLERANCE_S = 1.e-12
 
 @dataclass(frozen=True)
 class MemberFrictionRow:
@@ -28,6 +29,7 @@ class MemberFrictionRow:
     port_b: str = ""
     member_a_poses_xyzw: tuple | None = None
     member_b_poses_xyzw: tuple | None = None
+    power_evidence: str = "point"
 
     @property
     def pair(self) -> tuple[str, str]:
@@ -86,6 +88,12 @@ def canonical_members(a: str, b: str) -> tuple[str, str]:
 
 def row_from_contact(row) -> MemberFrictionRow:
     """Adapt v5 or existing automatic rows without changing capture schema."""
+    result = _normalized_row(row)
+    _validate_row(result)
+    return result
+
+
+def _normalized_row(row) -> MemberFrictionRow:
     a, b = _members(row)
     a, b = canonical_members(a, b)
     ports = _canonical_ports(row, a, b)
@@ -105,7 +113,99 @@ def row_from_contact(row) -> MemberFrictionRow:
         material_a=_material(row, a), material_b=_material(row, b),
         port_a=ports[0], port_b=ports[1],
         member_a_poses_xyzw=_value(row, "member_a_poses_xyzw", None),
-        member_b_poses_xyzw=_value(row, "member_b_poses_xyzw", None))
+        member_b_poses_xyzw=_value(row, "member_b_poses_xyzw", None),
+        power_evidence=_value(row, "power_evidence", "point"))
+
+
+def _validate_row(row):
+    _validate_interval(row)
+    _validate_scalars(row)
+    vectors = (row.normal, row.tangential_force_world_n,
+               row.position_world_m)
+    for vector in vectors:
+        _validate_vector(vector)
+    _validate_poses(row)
+    _validate_power(row)
+
+
+def _validate_interval(row):
+    if not math.isfinite(row.start_s) or not math.isfinite(row.end_s):
+        raise ValueError("Friction interval times must be finite")
+    if row.end_s <= row.start_s:
+        raise ValueError("Friction intervals must be non-empty and half-open")
+
+
+def _validate_scalars(row):
+    values = (row.normal_load_n, row.slip_speed_m_s, row.power_w)
+    for value in values:
+        if not math.isfinite(value) or value < 0.0:
+            raise ValueError(
+                "Friction scalars must be finite and non-negative")
+
+
+def _validate_power(row):
+    _validate_power_evidence(row.power_evidence)
+    if row.power_evidence == "interval_integrated":
+        _validate_integrated_power(row)
+        return
+    traction = math.sqrt(sum(value * value
+                             for value in row.tangential_force_world_n))
+    work = traction * row.slip_speed_m_s
+    if row.power_w > 0.0 and not math.isclose(
+            row.power_w, work, rel_tol=1.e-3, abs_tol=1.e-12):
+        raise ValueError(
+            "Friction power must equal tangential force times slip")
+
+
+def _validate_power_evidence(marker):
+    if marker not in ("point", "interval_integrated"):
+        raise ValueError("Unknown friction power evidence marker")
+
+def _validate_integrated_power(row):
+    if row.power_w <= 0.0:
+        return
+    traction = math.sqrt(sum(value * value
+                             for value in row.tangential_force_world_n))
+    if traction <= 0.0 or row.slip_speed_m_s <= 0.0:
+        raise ValueError(
+            "Integrated friction power requires traction and slip")
+
+
+def _validate_vector(vector):
+    if len(vector) != 3 or not all(math.isfinite(value) for value in vector):
+        raise ValueError("Friction vectors must be finite triples")
+
+
+def _validate_pose(pose):
+    if len(pose) != 7 or not all(math.isfinite(value) for value in pose):
+        raise ValueError("Friction member poses must be finite pose records")
+
+
+def _validate_poses(row):
+    poses = (row.member_a_poses_xyzw, row.member_b_poses_xyzw)
+    for pose in filter(None, poses):
+        _validate_pose(pose)
+
+
+def _validate_rows(rows):
+    ordered = sorted(rows, key=lambda row: (
+        row.source_id, row.segment_id, row.pair,
+        row.port_a, row.port_b, row.start_s))
+    for previous, row in zip(ordered, ordered[1:]):
+        if _material_overlap(previous, row):
+            raise ValueError("Duplicate friction contact interval evidence")
+
+
+def _material_overlap(first, second):
+    return _same_contact(first, second) and (
+        second.start_s < first.end_s - _BOUNDARY_TOLERANCE_S)
+
+
+def _same_contact(first, second):
+    return (first.source_id, first.segment_id, first.pair,
+            first.port_a, first.port_b) == (
+                second.source_id, second.segment_id, second.pair,
+                second.port_a, second.port_b)
 
 
 def _value(row, name, default):
@@ -151,6 +251,7 @@ def aggregate_pair(chunk: FrictionChunk) -> PairFrictionEvidence:
     rows = tuple(row_from_contact(row) for row in chunk.rows)
     if not rows:
         raise ValueError("An active friction chunk needs measured rows")
+    _validate_rows(rows)
     if any(row.pair != (chunk.member_a, chunk.member_b) for row in rows):
         raise ValueError("Friction chunk mixes canonical member pairs")
     first = min(rows, key=lambda row: (row.source_id, row.segment_id))
@@ -159,9 +260,10 @@ def aggregate_pair(chunk: FrictionChunk) -> PairFrictionEvidence:
 
 def _rows_energy(rows):
     """Retain captured source work for flat telemetry record consumers."""
+    normalized = tuple(row_from_contact(raw) for raw in rows)
+    _validate_rows(normalized)
     energy = 0.0
-    for raw in rows:
-        row = row_from_contact(raw)
+    for row in normalized:
         energy += row.power_w * (row.end_s - row.start_s)
     return energy
 

@@ -1,45 +1,55 @@
-"""Bounded microphone projection and energy-capped statistical PCM commit."""
+"""Additive microphone projection without pre-delivery limiting."""
 from __future__ import annotations
 
 import math
 import numpy as np
 
-from .statistical_friction_energy import radiated_pcm_energy
-from .statistical_friction_texture import microphone_phase
+from ..core.constants import C_AIR
+from .statistical_friction_activity import position_track
+from .statistical_friction_texture import (
+    MAX_TAPS, RETARDED_CONTEXT, microphone_phase,
+)
 
 
-def commit_pressure(pcm, start, pressure, positions, listeners, state,
-                    sample_rate, origin, entry):
-    """Commit PCM without exceeding the pair's remaining acoustic allowance."""
-    if listeners:
-        values = np.stack(tuple(_phased_pressure(
-            state, start, pressure, positions, listener, sample_rate, origin)
-            for listener in listeners))
-    else:
-        values = pressure[None, :]
-    energy = radiated_pcm_energy(values.T, sample_rate)
-    budget = max(0.0, entry.acoustic_allowance_j - entry.texture_j)
-    scale, energy = _capped_scale(energy, budget, entry)
-    pcm[start:start + len(pressure)] += scale * values.T
-    return energy
+def commit_pressure(pcm, start, pressure, positions, listeners, sample_rate,
+                    origin, pre_samples):
+    """Add one source fragment only to its owned half-open PCM interval."""
+    values = np.asarray(pressure, dtype=float)
+    sources = np.asarray(positions, dtype=float)
+    if not np.all(np.isfinite(values)) or not np.all(np.isfinite(sources)):
+        raise ValueError("Statistical pressure and positions must be finite")
+    if sources.shape != (len(values), 3):
+        raise ValueError("Source positions must align with pressure context")
+    stop = start + len(values) - pre_samples
+    core = _project(values, start - pre_samples, sources, listeners,
+                    sample_rate, origin, pre_samples)
+    pcm[start:stop] += core
+    return core
 
 
-def _capped_scale(energy, budget, entry):
-    if energy <= 0.0 or energy <= budget:
-        return 1.0, energy
-    entry.energy_scale_caps += 1
-    return math.sqrt(budget / energy), budget
+def _project(values, texture_start, positions, listeners, sample_rate,
+             origin, pre_samples):
+    if not listeners:
+        return values[pre_samples:, None]
+    channels = tuple(microphone_phase(
+        values, texture_start, positions, listener, sample_rate,
+        origin_sample=origin) [pre_samples:] for listener in listeners)
+    return np.stack(channels, axis=1)
 
 
-def _phased_pressure(state, start, pressure, positions, listener, sr, origin):
-    history = state.get("pressure_history", np.empty(0))
-    sources = state.get("position_history", np.empty((0, 3)))
-    if state.get("pressure_stop") != start + origin:
-        history = np.empty(0)
-        sources = np.empty((0, 3))
-    values = np.concatenate((history, pressure))
-    positions = np.concatenate((sources, positions))
-    phased = microphone_phase(
-        values, start - len(history), positions,
-        listener, sr, origin_sample=origin)
-    return phased[len(history):]
+def validate_propagation(contact, start, count, listeners, sr, origin):
+    """Reject delays that cannot fit the bounded retarded context."""
+    if not listeners:
+        return
+    positions = position_track(contact, start, start + count, sr)
+    times = (np.arange(start, start + count) + origin) / sr
+    for listener in listeners:
+        _validate_listener_delay(positions, times, listener, sr)
+
+
+def _validate_listener_delay(positions, times, listener, sr):
+    receiver = np.broadcast_to(listener.receiver_at(times), (len(times), 3))
+    distance = float(np.max(np.linalg.norm(positions - receiver, axis=1)))
+    required = math.ceil(distance * sr / C_AIR) + MAX_TAPS
+    if required > RETARDED_CONTEXT:
+        raise ValueError("Propagation delay exceeds bounded context")

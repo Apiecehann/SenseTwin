@@ -1,24 +1,24 @@
-"""Deterministic bounded statistical surface texture and microphone phases."""
+"""Deterministic zero-mean unit-variance band-limited surface texture."""
 from __future__ import annotations
 
 import hashlib
 import math
 import numpy as np
 from scipy.signal import firwin, fftconvolve
-from scipy.ndimage import gaussian_filter1d, maximum_filter1d
 
 from ..core.constants import C_AIR, SR
 
 STATION_COUNT = 16384
-_MAX_FACETS = 64
 MAX_TAPS = 2049
-_GRAIN_SIGMA = 24.0
-_GRAIN_HALO = 4 * int(_GRAIN_SIGMA)
+RETARDED_CONTEXT = 96000
 
 
-def source_seed(source_id, segment_id, channel=0):
-    """Stable seed independent of window order, seeking or process hash."""
-    payload = f"{source_id}\0{segment_id}\0{channel}".encode()
+def source_seed(source_id, segment_id, member_a="", member_b="",
+                port_a="", port_b="", channel=0):
+    """Stable source/segment/canonical-pair/contact realization identity."""
+    values = (source_id, segment_id, member_a, member_b,
+              port_a, port_b, channel)
+    payload = "\0".join(str(value) for value in values).encode()
     return int.from_bytes(hashlib.sha256(payload).digest()[:8], "little")
 
 
@@ -48,75 +48,79 @@ def _mix(values):
     return values ^ (values >> np.uint64(31))
 
 
-def texture_window(seed, start, stop, cutoff_hz, sr=SR, pad=2048,
-                    stations=None):
-    """Filter absolute stations with deterministic symmetric context."""
-    first, last = start - pad, stop + pad
-    count = last - first
-    indices = np.arange(first, last, dtype=np.int64)
-    values = station_values(seed, indices)
+def texture_kernel(cutoff_hz, sr):
+    """Unit-gain, zero-DC FIR with theoretical output variance one."""
     taps = min(MAX_TAPS, max(65, int(sr / max(cutoff_hz, 20.0)) | 1))
     kernel = firwin(taps, min(cutoff_hz, 0.45 * sr), fs=sr)
+    kernel -= np.mean(kernel)
+    return kernel / math.sqrt(float(np.sum(kernel ** 2)))
+
+
+def texture_window(seed, start, stop, cutoff_hz, sr=SR, pad=2048,
+                   stations=None):
+    """Filter absolute stations with deterministic symmetric context."""
+    del stations
+    if stop <= start:
+        return np.empty(0)
+    kernel = texture_kernel(cutoff_hz, sr)
+    margin = (len(kernel) - 1) // 2
+    pad = max(int(pad), margin)
+    first = start - pad
+    indices = np.arange(first, stop + pad, dtype=np.int64)
+    values = station_values(seed, indices)
     filtered = fftconvolve(values, kernel, mode="same")
     return filtered[pad:pad + stop - start]
 
 
 def bounded_texture_window(seed, start, stop, cutoff_hz, sr, *, pad,
                            stations, grain_depth, available):
-    """Peak-bound the local asperity field around each absolute sample."""
-    depth = float(np.clip(grain_depth, 0.0, np.nextafter(1.0, 0.0)))
-    margin = (MAX_TAPS - 1) // 2
-    first = start - margin
-    count = stop - start + 2 * margin
-    texture = texture_window(
-        seed, first, first + count, cutoff_hz, sr, pad=pad, stations=stations)
-    grain = grain_modulation(
-        seed ^ 0xD1B54A32D192ED03, first, count, grain_depth, available)
-    texture = asperity_modulation(texture * grain)
-    peak = maximum_filter1d(np.abs(texture), MAX_TAPS, mode="nearest")
-    bounded = texture / np.maximum(peak, 1.e-12)
-    normalized = bounded[margin:margin + stop - start]
-    return np.clip(1.0 + depth * normalized, 1.0 - depth, 1.0 + depth)
+    """Compatibility entry: the statistical field needs no envelope bound."""
+    del grain_depth, available
+    return texture_window(seed, start, stop, cutoff_hz, sr, pad=pad,
+                          stations=stations)
 
 
 def grain_modulation(seed, start, count, depth, available):
-    """Use local absolute-index grain; flat fallback stays at unity."""
-    if not available or depth <= 0.0:
-        return np.ones(count)
-    first = start - _GRAIN_HALO
-    field = station_values(seed, np.arange(
-        first, first + count + 2 * _GRAIN_HALO, dtype=np.int64))
-    smooth = gaussian_filter1d(field, _GRAIN_SIGMA, mode="nearest")
-    smooth = smooth[_GRAIN_HALO:_GRAIN_HALO + count]
-    return np.clip(1.0 + depth * smooth, 0.05, None)
-
-
-def asperity_modulation(texture):
-    """Preserve signed asperity detail without creating squared zero valleys."""
-    return texture
+    """Independent smooth zero-mean roughness process, never an envelope."""
+    del depth, available
+    return texture_window(seed, start, start + count, 300.0, SR, pad=96)
 
 
 def microphone_phase(texture, start, source, listener, sr=SR, origin_sample=0):
-    """Sample retarded texture for one microphone without travel history."""
+    """Fractional retarded sampling with moving source and current receiver."""
     if listener is None:
-        return texture
+        return np.asarray(texture, dtype=float)
     count = len(texture)
     local = np.arange(start, start + count, dtype=float)
-    indices = local + origin_sample
-    distance = _distances(indices, source, listener, sr)
-    retarded = indices - distance * sr / C_AIR
+    absolute = local + origin_sample
+    distance, retarded = _retarded_geometry(
+        absolute, start, source, listener, sr, origin_sample)
     sample_local = retarded - origin_sample - start
-    return np.interp(sample_local, np.arange(count), texture,
-                     left=0.0, right=0.0) / np.maximum(distance, 1.e-6)
+    values = np.interp(sample_local, np.arange(count), texture,
+                       left=0.0, right=0.0)
+    return values / np.maximum(distance, 1.e-6)
 
 
-def _distances(indices, source, listener, sr):
-    retarded_t = indices / sr
-    distance = np.zeros(len(indices))
-    for _ in range(2):
-        positions = np.broadcast_to(
-            listener.receiver_at(retarded_t), (len(indices), 3))
-        delta = np.asarray(source) - positions
-        distance = np.maximum(np.linalg.norm(delta, axis=1), 1.e-6)
-        retarded_t = (indices - distance) / sr
-    return distance
+def _retarded_geometry(absolute, start, source, listener, sr, origin):
+    retarded = absolute.astype(float).copy()
+    receiver = np.broadcast_to(
+        listener.receiver_at(absolute / sr), (len(absolute), 3))
+    distance = np.zeros(len(absolute))
+    for _ in range(4):
+        positions = _source_at(source, retarded - origin - start)
+        distance = np.maximum(np.linalg.norm(positions - receiver, axis=1),
+                              1.e-6)
+        retarded = absolute - distance * sr / C_AIR
+    return distance, retarded
+
+
+def _source_at(source, samples):
+    if callable(source):
+        return np.asarray(source(samples / SR), dtype=float)
+    values = np.asarray(source, dtype=float)
+    if values.ndim == 1:
+        return np.broadcast_to(values, (len(samples), 3))
+    axis = np.arange(len(values))
+    return np.column_stack([
+        np.interp(samples, axis, values[:, component])
+        for component in range(3)])
