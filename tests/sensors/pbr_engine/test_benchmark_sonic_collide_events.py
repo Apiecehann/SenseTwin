@@ -119,6 +119,7 @@ def test_positive_friction_supplies_radiating_origin_after_static_push():
 
 def test_impact_origin_overrides_earlier_positive_friction():
     audit = audit_events([_friction(.01, .2), _impact()], 1., {"a", "b"})
+    assert audit["first_event_s"] == .01
     assert audit["first_radiating_event_s"] == .1
 
 
