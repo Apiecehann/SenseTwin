@@ -342,9 +342,45 @@ def _free_block_trace(renderer):
 
 
 def test_slide_trace_spends_only_its_credit(renderer):
-    _, y, free, power = _free_block_trace(renderer)
-    assert np.any(y)
-    assert np.max(np.cumsum(y**2-free.pressure_per_sqrt_w**2*power)) < 1e-12
+    from scipy.signal import welch
+
+    trace, pressure, free, power = _free_block_trace(renderer)
+    assert np.any(pressure)
+    n = len(power)
+    speed = .2+np.arange(n)/SR
+    obs = observation("wood", [])
+    half = renderer._principled_slide(obs, free, speed, .5*power, 73)
+    np.testing.assert_allclose(
+        half, pressure/math.sqrt(2), rtol=1e-12, atol=1e-12)
+    np.testing.assert_array_equal(trace(2073), pressure[:2073])
+
+    metered = replace(obs, n_samples=n, duration_s=n/SR,
+                      power_w_48k=power)
+    pcm, meta = renderer._finalize_pressure(pressure, metered)
+    gained = GLOBAL_MIC_GAIN*pressure.astype(float)
+    expected = np.clip(gained.astype(np.float32), -1., 1.)
+    np.testing.assert_array_equal(pcm, expected)
+    assert pcm.dtype == np.float32
+    assert np.all(np.isfinite(pcm))
+    assert np.max(np.abs(pcm)) <= 1.
+
+    budget = meta["pressure_budget"]
+    assert budget["clipped"] == bool(np.any(np.abs(gained) >= 1.))
+    source_energy = 4*math.pi*np.sum(pressure**2)/(AIR_IMPEDANCE*SR)
+    pcm_energy = 4*math.pi*np.sum(
+        (pcm.astype(float)/GLOBAL_MIC_GAIN)**2)/(AIR_IMPEDANCE*SR)
+    assert budget["source_reference_energy_j"] == pytest.approx(
+        pcm_energy, rel=1e-15)
+    assert budget["credited_work_j"] == pytest.approx(
+        np.sum(power)/SR, rel=1e-15)
+    assert 0. < source_energy <= budget["credited_work_j"]*(1+1e-12)
+
+    texture = renderer._principled_slide(
+        obs, replace(free, structural_share=0., click_share=0.),
+        speed, power, 73)
+    freq, psd = welch(texture, SR, nperseg=2048)
+    assert freq[psd.argmax()] >= 50
+    assert psd[freq < 50].sum() < .05*psd.sum()
 
 
 def test_slide_trace_is_prefix_exact(renderer):
@@ -1112,13 +1148,63 @@ _SLIDE_IDS = [
 
 
 @pytest.mark.parametrize("case", _SLIDE_CASES, ids=_SLIDE_IDS)
-def test_spatial_slide_trace_spends_only_its_credit(renderer, case):
+def test_spatial_slide_trace_spends_only_its_credit(renderer, case,
+                                                     monkeypatch):
+    from scipy.signal import welch
+
     obs = case()
-    y = renderer.render_stream_window(obs)[0]
-    assert 0 < np.max(abs(y)) < .90 and np.mean(y == 0) < .01
-    energy = 4*math.pi*np.sum((y/GLOBAL_MIC_GAIN)**2)/(SR*AIR_IMPEDANCE)
-    assert energy < (obs.contact_mu
-                     * np.sum(obs.load_n_48k*obs.slip_speed_48k)/SR)
+    calls = []
+    original = renderer._principled_slide
+
+    def capture(scene, plan, speed, power, *args, **kwargs):
+        pressure = original(scene, plan, speed, power, *args, **kwargs)
+        calls.append((scene, plan, speed, power, args, kwargs,
+                      pressure.copy()))
+        return pressure
+
+    monkeypatch.setattr(renderer, "_principled_slide", capture)
+    pcm, _ = renderer.render_stream_window(obs)
+    scene, plan, speed, power, args, kwargs, pressure = calls[0]
+    gained = GLOBAL_MIC_GAIN*pressure.astype(float)
+    expected = np.clip(gained.astype(np.float32), -1., 1.)
+    np.testing.assert_array_equal(pcm, expected)
+    assert pcm.dtype == np.float32
+    assert np.all(np.isfinite(pcm))
+    assert np.max(np.abs(pcm)) <= 1.
+    assert 0. < np.max(np.abs(pcm))
+    assert np.mean(pcm == 0) < .01
+
+    half = original(scene, plan, speed, .5*power, *args, **kwargs)
+    np.testing.assert_allclose(
+        half, pressure/math.sqrt(2), rtol=1e-12, atol=1e-12)
+
+    metered = replace(scene, power_w_48k=power)
+    finalized, meta = renderer._finalize_pressure(pressure, metered)
+    np.testing.assert_array_equal(finalized, pcm)
+    budget = meta["pressure_budget"]
+    assert budget["clipped"] == bool(np.any(np.abs(gained) >= 1.))
+    source_energy = 4*math.pi*np.sum(pressure**2)/(AIR_IMPEDANCE*SR)
+    pcm_energy = 4*math.pi*np.sum(
+        (pcm.astype(float)/GLOBAL_MIC_GAIN)**2)/(AIR_IMPEDANCE*SR)
+    assert budget["source_reference_energy_j"] == pytest.approx(
+        pcm_energy, rel=1e-15)
+    assert budget["credited_work_j"] == pytest.approx(
+        np.sum(power)/SR, rel=1e-15)
+    assert 0. < source_energy <= budget["credited_work_j"]*(1+1e-12)
+
+    texture = original(
+        scene, replace(plan, structural_share=0., click_share=0.),
+        speed, power, *args, **kwargs)
+    freq, psd = welch(texture, SR, nperseg=2048)
+    assert freq[psd.argmax()] >= 50
+    assert psd[freq < 50].sum() < .05*psd.sum()
+
+    j = 5739
+    prefix = replace(obs, duration_s=j/SR, n_samples=j,
+                     load_n_48k=obs.load_n_48k[:j],
+                     slip_speed_48k=obs.slip_speed_48k[:j])
+    prefix_pcm, _ = renderer.render_stream_window(prefix)
+    np.testing.assert_array_equal(prefix_pcm, pcm[:j])
 
 
 @pytest.mark.parametrize("case", _SLIDE_CASES, ids=_SLIDE_IDS)
