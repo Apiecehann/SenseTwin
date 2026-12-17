@@ -66,19 +66,13 @@ def main():
     args = parser.parse_args()
     frequencies, points, receivers, times, source = _problem()
     sampler = _sampler(receivers)
-    has_cuda = geometry.static_distance(
-        points, receivers, times, sampler, 48000.0,
-        min_elements=0) is not None
     print(f"F={len(frequencies)} T={len(times)} N={len(points)} "
-          f"CUDA={has_cuda}")
+          "requested_backend=warp device=cuda")
     print("case                       warmup ms   median ms")
     cpu_warm, cpu_ms = _measure(
-        lambda: radiation_track._retarded_distance(
+        lambda: geometry.cpu_static_distance(
             points, receivers, times, sampler, 48000.0), args.repeats)
     _row("geometry CPU solver", cpu_warm, cpu_ms)
-    if not has_cuda:
-        print("CUDA unavailable; GPU requests fall back to CPU.")
-        return
     gpu_warm, gpu_ms = _measure(
         lambda: geometry.static_distance(
             points, receivers, times, sampler, 48000.0), args.repeats)
@@ -96,7 +90,7 @@ def main():
             args.repeats)
     finally:
         geometry._MIN_GPU_ELEMENTS = original_limit
-    _row("gain_track CPU geometry", old_warm, old_ms)
+    _row("gain_track CPU geometry ref", old_warm, old_ms)
     _row("gain_track Warp geometry", new_warm, new_ms)
     print(f"gain_track speedup: {old_ms / new_ms:.2f}x")
 

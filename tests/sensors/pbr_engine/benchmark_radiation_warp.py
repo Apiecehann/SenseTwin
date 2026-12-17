@@ -11,7 +11,7 @@ from statistics import median
 import numpy as np
 
 from sensetwin.sensors.audio.pbr_engine.physics.radiation_warp import (
-    _load_runtime, accumulate_nodes,
+    accumulate_nodes,
 )
 
 
@@ -31,9 +31,8 @@ def _once(inputs, backend):
     distances, frequencies, weights, modes, shape = inputs
     out = np.zeros(shape, dtype=complex)
     timings = {}
-    limit = 0 if backend == "warp" else 10**30
     accumulate_nodes(distances, frequencies, weights, modes, out,
-                     min_elements=limit, timings=timings)
+                     min_elements=0, timings=timings, backend=backend)
     return timings
 
 
@@ -58,15 +57,12 @@ def _row(label, timings):
           f"{timings['wall_ms']:12.4f}")
 
 
-def _report(label, inputs, repeats, has_cuda):
+def _report(label, inputs, repeats):
     print(f"\n{label}: F={len(inputs[1])} T={len(inputs[0])} "
           f"N={inputs[0].shape[1]} C={inputs[3].shape[0]}")
     print("backend   H2D ms    kernel ms   D2H ms    wall ms")
     cpu = _measure(inputs, "numpy", repeats)
     _row("numpy", cpu)
-    if not has_cuda:
-        print("CUDA unavailable; Warp request would use NumPy fallback.")
-        return
     gpu = _measure(inputs, "warp", repeats)
     _row("warp", gpu)
     print(f"wall speedup: {cpu['wall_ms'] / gpu['wall_ms']:.2f}x")
@@ -80,13 +76,12 @@ def main():
     parser.add_argument("--coordinates", type=int, default=8)
     parser.add_argument("--repeats", type=int, default=3)
     args = parser.parse_args()
-    has_cuda = _load_runtime() is not None
     full = _problem(args.frequencies, args.samples, args.nodes,
                     args.coordinates, True)
     diagonal = _problem(args.frequencies, args.samples, args.nodes,
                         args.frequencies, False)
-    _report("full", full, args.repeats, has_cuda)
-    _report("diagonal/effective", diagonal, args.repeats, has_cuda)
+    _report("full", full, args.repeats)
+    _report("diagonal/effective", diagonal, args.repeats)
 
 
 if __name__ == "__main__":

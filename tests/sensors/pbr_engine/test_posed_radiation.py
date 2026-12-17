@@ -7,6 +7,7 @@ import pytest
 from retarded_reference import bisection_distance, clamped_position, point_gain
 from sensetwin.sensors.audio.pbr_engine.core.constants import C_AIR
 from sensetwin.sensors.audio.pbr_engine.physics import radiation_warp
+from test_moving_geometry_warp import numpy_moving_geometry
 from sensetwin.sensors.audio.pbr_engine.physics.listener import (
     AssemblyRadiationSource,
     RadiationSource,
@@ -88,7 +89,7 @@ def test_translation_and_rotation_use_the_inverse_aperture_receiver():
 
 
 def test_moving_track_uses_world_root_and_current_receiver_times(monkeypatch):
-    monkeypatch.setattr(radiation_warp, "_load_runtime", lambda: None)
+    monkeypatch.setattr(radiation_warp, "_MIN_GPU_ELEMENTS", 10**30)
     base = _source((_aperture((0.1, 0.0, 0.0)),), blocks=(np.eye(2),),
                    amplitudes=(np.zeros(2),))
     sample_rate, count = 1000.0, 6
@@ -238,7 +239,7 @@ def test_receivers_are_never_implicitly_placed():
 
 
 def test_rotating_pose_track_has_a_deterministic_prefix(monkeypatch):
-    monkeypatch.setattr(radiation_warp, "_load_runtime", lambda: None)
+    monkeypatch.setattr(radiation_warp, "_MIN_GPU_ELEMENTS", 10**30)
     count = 8
     angles = np.linspace(0.0, np.pi / 2.0, count)
     quaternions = np.column_stack((np.zeros(count), np.zeros(count),
@@ -249,9 +250,10 @@ def test_rotating_pose_track_has_a_deterministic_prefix(monkeypatch):
     original = poses.copy()
     base = _source((_aperture((0.1, 0.0, 0.0)),))
     receivers = np.tile(_RECEIVER, (count, 1))
-    full = PosedRadiationSource(base, poses).gain_track(
-        receivers, _fixed(_RECEIVER), 1000.0)
-    prefix = PosedRadiationSource(base, poses[:5]).gain_track(
-        receivers[:5], _fixed(_RECEIVER), 1000.0)
+    with numpy_moving_geometry():
+        full = PosedRadiationSource(base, poses).gain_track(
+            receivers, _fixed(_RECEIVER), 1000.0)
+        prefix = PosedRadiationSource(base, poses[:5]).gain_track(
+            receivers[:5], _fixed(_RECEIVER), 1000.0)
     np.testing.assert_array_equal(prefix, full[:, :5])
     np.testing.assert_array_equal(poses, original)
