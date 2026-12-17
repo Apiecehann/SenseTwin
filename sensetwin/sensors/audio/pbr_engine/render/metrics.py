@@ -96,11 +96,11 @@ class MetricsReducer:
                 values.astype(np.float64) ** 2))
 
     def _record_energy(self, energy: dict) -> None:
-        self.energy_balance_residual_j += float(
-            energy.get("energy_balance_residual_j", 0.0))
         for name in _ENERGY_METRICS:
-            setattr(self, name, getattr(self, name)
-                    + float(energy.get(name, 0.0)))
+            value = float(energy.get(name, 0.0))
+            _require_energy(value, name)
+            setattr(self, name, getattr(self, name) + value)
+        self.energy_balance_residual_j = _residual(self)
         self.record_impact_direct(energy.get("impact_direct"))
 
     def configure_impact_owners(self, count: int | None) -> None:
@@ -223,3 +223,14 @@ def _dbfs(value: float) -> float:
 def _require_finite(values) -> None:
     if not np.isfinite(values).all():
         raise ValueError("metrics received non-finite audio")
+def _residual(metrics) -> float:
+    return (metrics.input_work_j - metrics.radiated_energy_j
+            - metrics.loss_energy_j - metrics.unradiated_energy_j)
+
+
+def _require_energy(value, name) -> None:
+    if not math.isfinite(value) or value < 0.0:
+        raise ValueError(
+            f"energy components must be finite/nonnegative: {name}")
+
+
