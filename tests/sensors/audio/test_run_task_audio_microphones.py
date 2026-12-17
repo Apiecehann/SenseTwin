@@ -14,6 +14,15 @@ from sensetwin.sensors.kinds import SensorCfg
 from test_run_task_audio import _Array, _env
 
 
+@pytest.fixture(autouse=True)
+def _mock_robot_collider_geometry(monkeypatch):
+    from test_run_task_audio import _robot_geometry
+
+    monkeypatch.setattr(
+        "sensetwin.envs.audio_motion.acceptance_audio."
+        "robot_collider_geometry", lambda env, bodies: _robot_geometry())
+
+
 class _PoseEntity:
     def __init__(self, pose):
         self.pose = np.asarray(pose, dtype=np.float64)

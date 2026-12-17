@@ -82,7 +82,12 @@ def _actuated(items):
     return {item.id: item.actuated for item in items}
 
 
-def test_acceptance_objects_mark_only_robot_members_actuated():
+def test_acceptance_objects_mark_only_robot_members_actuated(monkeypatch):
+    from tests.sensors.audio.test_run_task_audio import _robot_geometry
+
+    monkeypatch.setattr(
+        "sensetwin.envs.audio_motion.acceptance_audio."
+        "robot_collider_geometry", lambda env, bodies: _robot_geometry())
     observer = AcceptanceAudioObserver(_env())
     objects = observer.objects()
     assert _actuated(objects) == {

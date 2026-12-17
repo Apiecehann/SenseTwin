@@ -13,6 +13,9 @@ from sensetwin.envs.audio_motion.acceptance_microphones import (
     resolved_microphone_pose,
 )
 from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
+from sensetwin.envs.audio_motion.collider_geometry import (
+    robot_collider_geometry, robot_pose, rotation, tensor_values,
+)
 from sensetwin.sensors.audio.pbr_engine.core.microphone import MicrophoneFrame
 from sensetwin.sensors.audio.pbr_engine.core.observation import (
     CausalSceneObservation,
@@ -43,24 +46,20 @@ SCENE_ENTITIES = {"table": "table", "specimen": "specimen",
 MATERIALS = {member: "steel" for member in MEMBERS}
 MATERIALS.update(table="hardwood", support="hardwood")
 _TABLE_SPACING_M = 0.05
-# USD collider dimensions/masses at recorder-body origin proxies.
-_ROBOT_DIMS = {"left_finger": (0.0175, 0.0152, 0.0165),
-               "right_finger": (0.0175, 0.0152, 0.0165),
-               "hand": (0.08, 0.08, 0.12)}
-_ROBOT_MASSES = {"left_finger": 0.015, "right_finger": 0.015, "hand": 0.73}
+_ROBOT_MEMBERS = ("left_finger", "right_finger", "hand")
 def _axis(limit, spacing):
     count = math.ceil(limit / spacing)
     return tuple(i * spacing for i in range(-count, count + 1)
                  if abs(i * spacing) <= limit + 1e-12)
 
-def _face_center_ports(prefix, dims):
+def _face_center_ports(prefix, dims, offset):
     ports = []
     for axis in range(3):
         for sign, suffix in ((-1.0, "minus"), (1.0, "plus")):
-            position = [0.0, 0.0, 0.0]
+            position = list(offset)
             normal = [0.0, 0.0, 0.0]
             direction = [0.0, 0.0, 0.0]
-            position[axis] = sign * dims[axis] / 2.0
+            position[axis] += sign * dims[axis] / 2.0
             normal[axis] = sign
             direction[(axis + 1) % 3] = 1.0
             ports.append(PortSpec(
@@ -73,10 +72,10 @@ def _traction_element(element, ports, mass):
     return replace(element, ports=ports, rigid_body=True,
                    vector_traction=True, rigid_mass_kg=mass)
 
-def _block_spec(name, dims, mass=None):
+def _block_spec(name, dims, mass=None, offset=(0.0, 0.0, 0.0)):
     mass = block_geometry(name)[1][0] if mass is None else mass
     base = solid_block_scene(MATERIALS[name], dims, local_mass_kg=mass)
-    ports = _face_center_ports("face", dims)
+    ports = _face_center_ports("face", dims, offset)
     element = _traction_element(base.elements[0], ports, mass)
     refs = tuple(f"block.{port.id}" for port in ports)
     return replace(base, elements=(element,), junctions=(),
@@ -100,7 +99,7 @@ def _table_spec(dims):
     return replace(base, elements=(element,), junctions=(),
                    contact_ports=refs, support_ports=refs)
 
-def group_specs(cfg):
+def group_specs(cfg, robot_geometry):
     """Build table and block graphs from the scene's physical geometry."""
     table_dims = tuple(float(value) for value in cfg.scene.table.spawn.size)
     dims = {"table": table_dims}
@@ -111,9 +110,9 @@ def group_specs(cfg):
         "specimen": _block_spec("specimen", dims["specimen"]),
         "support": _block_spec("support", dims["support"]),
     }
-    specs.update({name: _block_spec(name, _ROBOT_DIMS[name],
-                                   _ROBOT_MASSES[name])
-                  for name in _ROBOT_DIMS})
+    specs.update({name: _block_spec(
+        name, geometry.dimensions_m, geometry.mass_kg, geometry.offset_m)
+        for name, geometry in robot_geometry.items()})
     return specs
 
 def _path_has_entity(label, entity):
@@ -157,7 +156,7 @@ def _scene_mappings(member, entity, shapes, bodies):
 def _probe_mappings(shapes, bodies, shape_body):
     shape_members, body_members = {}, {}
     for member, entity in ENTITIES.items():
-        if member in _ROBOT_DIMS:
+        if member in _ROBOT_MEMBERS:
             mapped, body = _robot_mappings(
                 member, entity, shapes, bodies, shape_body)
         else:
@@ -171,7 +170,7 @@ def _replace_contact_cfg(env, bound):
     runtime = getattr(env, "_automatic_contact_runtime", None)
     if runtime is not None:
         runtime.cfg = bound
-def bind_automatic_contact_labels(env):
+def bind_automatic_contact_labels(env, robot_geometry=None):
     """Replace provisional maps with exact labels read from the built model."""
     recorder = getattr(env, "_automatic_contact_recorder", None)
     shapes = getattr(recorder, "shape_labels", ())
@@ -186,37 +185,19 @@ def bind_automatic_contact_labels(env):
     values = dict(
         shape_members=shape_members, body_members=body_members,
         external_shapes=(), ignored_shapes=(), external_radii_m={},
-        body_to_member=_body_transforms(),
+        body_to_member=_body_transforms(robot_geometry),
     )
     bound = replace(env.cfg.sensors.automatic_contacts, **values)
     _replace_contact_cfg(env, bound)
     return bound
 
-def _body_transforms():
+def _body_transforms(robot_geometry):
+    geometry = robot_geometry or {}
     return {member: {
-        "position_m": (0.0, 0.0, 0.0),
+        "position_m": geometry[member].offset_m if member in geometry else (
+            0.0, 0.0, 0.0),
         "quaternion_world_xyzw": (0.0, 0.0, 0.0, 1.0),
     } for member in MEMBERS}
-
-def _tensor_values(value):
-    if hasattr(value, "detach"):
-        value = value.detach().cpu().numpy()
-    return np.asarray(value, dtype=np.float64)
-def _rotation(quaternion_wxyz):
-    norm = float(np.linalg.norm(quaternion_wxyz))
-    x, y, z, w = np.asarray(quaternion_wxyz, dtype=float) / norm
-    return (
-        (1 - 2 * (y * y + z * z), 2 * (x * y - z * w),
-         2 * (x * z + y * w)),
-        (2 * (x * y + z * w), 1 - 2 * (x * x + z * z),
-         2 * (y * z - x * w)),
-        (2 * (x * z - y * w), 2 * (y * z + x * w),
-         1 - 2 * (x * x + y * y)),
-    )
-def _robot_pose(env, body_name):
-    data = env.scene["robot"].data
-    index = list(data.body_names).index(body_name)
-    return _tensor_values(data.body_link_pose_w.torch[0, index])
 
 class AcceptanceAudioObserver:
     """Read collision and recorder-proxy bodies into one causal observation."""
@@ -225,11 +206,14 @@ class AcceptanceAudioObserver:
         if int(env.cfg.scene.num_envs) != 1:
             raise ValueError("acceptance audio artifacts require num_envs=1")
         self.env = env
-        self.specs = group_specs(env.cfg)
+        robot_bodies = {member: ENTITIES[member]
+                        for member in _ROBOT_MEMBERS}
+        self.robot_geometry = robot_collider_geometry(env, robot_bodies)
+        self.specs = group_specs(env.cfg, self.robot_geometry)
         self._mic_entries = microphone_entries(env.cfg)
         self.mics = (microphone_specs(self._mic_entries)
                      if self._mic_entries else microphones())
-        self.contacts = bind_automatic_contact_labels(env)
+        self.contacts = bind_automatic_contact_labels(env, self.robot_geometry)
         self.body_entities = {
             member: label.rsplit("/", 1)[-1]
             for label, member in self.contacts.body_members.items()}
@@ -238,23 +222,26 @@ class AcceptanceAudioObserver:
                 env.cfg.scene.table.spawn.size))) * 720.0,
             "specimen": block_geometry("specimen")[1][0],
             "support": block_geometry("support")[1][0],
-            **_ROBOT_MASSES,
+            **{name: value.mass_kg
+               for name, value in self.robot_geometry.items()},
         }
 
     def objects(self):
         objects = []
         for member in MEMBERS:
-            if member in _ROBOT_DIMS:
-                pose = _robot_pose(self.env, self.body_entities[member])
+            if member in _ROBOT_MEMBERS:
+                pose = robot_pose(self.env, self.body_entities[member])
+                offset = self.robot_geometry[member].offset_m
+                pose[:3] += np.asarray(rotation(pose[3:])) @ offset
             else:
                 entity = SCENE_ENTITIES[member]
-                pose = _tensor_values(
+                pose = tensor_values(
                     self.env.scene[entity].data.root_link_pose_w.torch[0])
             objects.append(GroupObject(
                 member, self.specs[member], float(self.masses[member]),
-                pose=ObjectPose(tuple(pose[:3]), _rotation(pose[3:])),
+                pose=ObjectPose(tuple(pose[:3]), rotation(pose[3:])),
                 is_static=member == "table",
-                actuated=member in _ROBOT_DIMS))
+                actuated=member in _ROBOT_MEMBERS))
         return tuple(objects)
 
     def microphone_frame(self, time_s):
@@ -279,11 +266,22 @@ class AcceptanceAudioObserver:
             specimen_dims_m=tuple(BLOCKS["specimen"]["size"]),
             support_dims_m=tuple(BLOCKS["support"]["size"]),
             primary_geometry_basis="kit table collider",
-            secondary_geometry_basis="content.audio_geometry.collide.BLOCKS",
+            secondary_geometry_basis=self._geometry_basis(),
             group_objects=objects, group_object_frames=frames,
             group_auto_measured=False, events=[], friction_sources=(),
             microphones=self.mics, microphone_frames=mic_frames,
             provenance_note=(
-                "Sonic Collide base; robot contacts use recorder-body rigid "
-                "proxies; automatic contacts applied offline"),
+                "Sonic Collide base; automatic contacts applied offline; "
+                + self._geometry_note()),
         )
+
+    def _geometry_basis(self):
+        if all(value.exact for value in self.robot_geometry.values()):
+            return "usd_collider_descriptors"
+        return "usd_collider_descriptors:approximated"
+
+    def _geometry_note(self):
+        if all(value.exact for value in self.robot_geometry.values()):
+            return "robot geometry extracted from actual USD colliders"
+        return ("robot multi-collider bounds approximated; excluded from "
+                "physical-realness acceptance")

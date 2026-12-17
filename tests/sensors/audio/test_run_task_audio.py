@@ -16,6 +16,7 @@ from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
 from sensetwin.envs.audio_motion.acceptance_audio import (
     AcceptanceAudioObserver, group_specs, microphones,
 )
+from sensetwin.envs.audio_motion.collider_geometry import ColliderGeometry
 from sensetwin.learning.visualization.replay_audio import (
     open_observation_artifact,
 )
@@ -27,6 +28,31 @@ from sensetwin.sensors.audio.pbr_engine.physics.group import (
 from sensetwin.runtime.runner.run_task_audio import (
     RunTaskAudioCapture, open_run_task_audio,
 )
+
+
+def _robot_geometry():
+    return {
+        "left_finger": ColliderGeometry(
+            (0.0175, 0.0152, 0.0165), (0, 0, 0), 0.015, True, "test_usd"),
+        "right_finger": ColliderGeometry(
+            (0.0175, 0.0152, 0.0165), (0, 0, 0), 0.015, True, "test_usd"),
+        "hand": ColliderGeometry(
+            (0.08, 0.08, 0.12), (0, 0, 0), 0.73, True, "test_usd"),
+    }
+
+
+@pytest.fixture(autouse=True)
+def _mock_robot_collider_geometry(monkeypatch):
+    def geometry(env, bodies):
+        assert bodies == {
+            "left_finger": "panda_leftfinger",
+            "right_finger": "panda_rightfinger", "hand": "panda_hand",
+        }
+        return _robot_geometry()
+
+    monkeypatch.setattr(
+        "sensetwin.envs.audio_motion.acceptance_audio."
+        "robot_collider_geometry", geometry)
 
 class _Array:
     def __init__(self, values):
@@ -130,7 +156,7 @@ def _assert_robot_graphs(specs):
 
 
 def test_acceptance_graphs_use_scene_geometry_and_physical_faces():
-    specs = group_specs(_env().cfg)
+    specs = group_specs(_env().cfg, _robot_geometry())
     assert set(specs) == {"table", "specimen", "support", "left_finger",
                           "right_finger", "hand"}
     assert specs["table"].elements[0].dims_m == (1.2, 0.8, 0.05)
@@ -146,6 +172,15 @@ def test_acceptance_graphs_use_scene_geometry_and_physical_faces():
                for port in table_ports)
     assert all(port.normal == (0.0, 0.0, 1.0) for port in table_ports)
     assert len(microphones()) == 2
+
+
+def test_approximated_robot_geometry_is_marked_unsupported_for_realness():
+    observer = AcceptanceAudioObserver(_env())
+    hand = observer.robot_geometry["hand"]
+    observer.robot_geometry["hand"] = replace(hand, exact=False)
+    assert observer._geometry_basis().endswith(":approximated")
+    assert "excluded from physical-realness acceptance" in (
+        observer._geometry_note())
 
 
 def test_acceptance_group_specs_compile_with_bounded_mode_counts():
