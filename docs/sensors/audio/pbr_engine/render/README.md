@@ -73,7 +73,7 @@ Moving retarded geometry uses the same ABI as `PBR_JOB_MOVING_DISTANCE = 12`. It
 
 Pure-SDT batches execute serially under one `SdtSession`. Mixed SDT/non-SDT batches are rejected before execution and must be split by the caller. This policy covers SDT fluid and friction audio as well as non-SDT listener, modal-energy, streaming-summary and checkpoint jobs.
 
-The numerical policy is double mathematical equivalence: serial, parallel and scratch-fallback paths must agree within analytic/reference tolerances and satisfy the same physical invariants, not bitwise. Existing golden files and the public renderer signatures/output/metadata remain unchanged. The [engine architecture](../README.md#native-execution-architecture) owns the batch contract and [recorded regression acceptance](../regression.md#onetbb-refactor-recorded-acceptance) owns its gates and evidence.
+The numerical policy is double mathematical equivalence: serial, parallel and scratch-fallback paths must agree within analytic/reference tolerances and satisfy the same physical invariants, not bitwise. Ordinary canaries use the current pinned golden as a separate exact regression gate, and public renderer signatures/output/metadata remain stable. The [engine architecture](../README.md#native-execution-architecture) owns the batch contract and the [regression baseline](../regression.md#verification-layers) owns current gates.
 
 ## Uniform-push preparation and channel execution
 
@@ -125,7 +125,7 @@ Streaming sessions retain the committed terminal state across consecutive window
 | `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Rigid contact inputs, slide fields, finalization, the pure Python modal fallback, pulse preparation, reusable plans, local listener readout, prepared native bank output and listener-independent direct fragments remain separate responsibilities within the domain. |
 | `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
 | `assembly.py` | The authored `assembly_impact` entry: the single-group case of the group renderer, one object with no sustained contact. |
-| `group.py` | The `group_impact` entry point for authored N-object timelines: validates group identities, required measured preload coverage for sustained contacts and posed contacts at the render boundary, prepares shared contact pulses once, submits ordered bank jobs for each interval group, routes boundary events to the new interval, sums old and new group clips, and evaluates direct radiation once for the clip. |
+| `group.py` | The `group_impact` entry point for authored N-object timelines: validates group identities, required measured preload coverage for sustained contacts and posed contacts at the render boundary, prepares shared contact pulses once, submits ordered bank jobs for each interval group, routes boundary events to the new interval, sums old and new unfinalized group clips, evaluates direct radiation once for the clip and invokes the shared finalizer once after the linear sum. |
 | `kernels/` | Modal, patch, friction, fluid, grain and deformation radiation kernels. |
 | `geometry.py`, `geometry_parts.py` | Contact geometry for the authored group path comes from endpoint ports and event data; existing telemetry mechanisms retain their declared geometry handling. |
 | `container_contact.py` | The rigid contact a body makes with its container, rendered for the liquid and grain voices that cannot own it. |
@@ -144,19 +144,19 @@ Streaming sessions retain the committed terminal state across consecutive window
 - Phase-free statistical sources retain the power-versus-coherence scheduler and require physical anchors. Independent random-event processes add expected power; branches linked by one stable shared-event identity stay coherent, while equal timestamps or roles do not imply sharing. A missing anchor is rejected.
 - On legacy/statistical paths, source-domain radiated power and pressure-budget metadata remain independent of listener audio. A spatial render performs one additional no-listener render at the conventional one-metre reference; its top-level metadata reports source-domain credited work and reference energy. Each microphone channel instead reports its own full-space-equivalent listener energy and geometry-corrected listener credit. The two domains are never compared as though they were the same quantity, and the one-metre waveform is never converted into listener audio. Automatic pairwise rendering performs no such budget-only reference render.
 - Microphones are omnidirectional. The spatial path adds no room reverb, occlusion or absorption, no online Log-Mel change and no sounding `RobotSourceSlot`.
-- Render validates authored `group_objects`, `group_holds`, `group_loads` and optional `group_preloads` before dispatch: escaped identities, unique non-self-referential `contact_ports`, endpoint identities, preload payload types, half-open intervals, posed contact geometry and immutable cached `port_rows`. Physics validates measured support-port coverage. Local port coordinates continue to drive modal sampling; derived group-frame coordinates drive contact geometry, load placement and face radiation. The telemetry adapter explicitly retains its historical abstract port pairing because it states no relative placement; authored timelines do not receive that exception. Core declares these inputs and does not import physics. `RobotSourceSlot` is provenance only and produces no sound this round.
+- Render validates authored `group_objects`, `group_holds`, `group_loads` and optional `group_preloads` before dispatch: escaped identities, unique non-self-referential `contact_ports`, endpoint identities, preload payload types, half-open intervals, posed contact geometry and immutable cached `port_rows`. Physics validates measured support-port coverage. Local port coordinates continue to drive modal sampling; derived group-frame coordinates drive contact geometry, load placement and face radiation. The telemetry adapter explicitly retains abstract port pairing because it states no relative placement; authored timelines do not receive that exception. Core declares these inputs and does not import physics. `RobotSourceSlot` is provenance only and produces no sound this round.
 - Render forwards measured preload evidence unchanged to physics. It does not infer missing loads or turn force/moment residuals into corrected preloads. Sustained-contact groups require complete measured evidence; analytic statics and load redistribution are removed. Group metadata exposes sliding groups, unevaluated-statics groups and the evaluated force/moment residual summaries; an unevaluated zero residual is not a balance claim.
 - `ModalBank.radiation_gain` is a native complex value. The render kernels read `Re(g)` on the velocity channel and `Im(g)` on the acceleration/omega channel; a real gain is the legacy velocity-only readout. `_render_modal_impacts` and the native kernel use the same formula.
 - The pluck sums its two radiation paths before reading them: the bank's gain plus the mount's aperture phase, read as `Re(g)` on the sine channel and `Im(g)` on the cosine channel. A stochastic slide or joint texture weights its modes by `|g|`, because a random process has no phase to carry and only its power spectrum matters. The source scheduler combines expected powers only for independent random-event processes; shared-event tracks stay coherent, and per-sample RSS is not an independence rule.
 - `mechanism_kind` selects exactly one entry point; unsupported mechanisms raise.
 - `assembly_impact` requires an authored single-object assembly and endpoint contact identities. It is the no-sustained-contact special case of the group plan with direct terms off. `group_impact` supports authored N-object groups and is the entry for multi-object contact.
-- A group plan prepares one shared compact pulse and derivative table, then submits one bank job per compiled group in plan order through the generic native batch. Pulse preparation allocates only event-by-stride tables and does not create full-clip audio, force or derivative dummy buffers. Native results merge into private output buffers before the synchronous call commits them. Hold boundaries partition time into half-open intervals; an event on a boundary belongs to the new interval. Each group renders a complete clip, and old and new group clips are summed sample by sample so old decay tails are preserved.
+- A group plan prepares one shared compact pulse and derivative table, then submits one bank job per compiled group in plan order through the generic native batch. Pulse preparation allocates only event-by-stride tables and does not create full-clip audio, force or derivative dummy buffers. Native results merge into private output buffers before the synchronous call commits them. Hold boundaries partition time into half-open intervals; an event on a boundary belongs to the new interval. Each group renders a complete, unfinalized clip, and old and new group clips are summed sample by sample so old decay tails are preserved. The shared gain → float32 → finite → normalized PCM clip finalizer runs once on the final summed clip, never on an interval group.
 - A strike between two members of one group drives their pair row. A strike whose ends are in different groups drives each side in its own group, and the two pressures still sum coherently because they come from the same event. Each event's collision law is derived from its endpoint materials, dimensions, `GroupObject` mass, curvature and static flag; unsupported capabilities raise instead of guessing a shape.
 - Direct radiation (volume, dipole, patch) runs once for all clip events rather than once per group, because it is a property of the contact. A silent group bank suppresses only that group's modal contribution and never suppresses its direct radiation.
 - A group is a connected component, so a member belongs to one group in an interval. Shared members such as a bench occur once in that assembly and render once; no shared-member fold is needed.
 - A group whose bank has no audio-band mode has an empty modal sum. Its events still appear in diagnostics and still contribute direct radiation; an empty bank is computed silence, not a reason to discard the contact.
 - A summary-free strike is legal when both endpoint identities are present; event energy may come from `DiscreteStrikeEvent` when the contact has no all-or-none measurement summary.
-- The group switch keeps old and new modal states separate, but both complete-clip renders remain in the sum. The approximation is no cross-group state transfer, not a truncated old tail.
+- The group switch keeps old and new modal states separate, but both complete-clip renders remain in the unfinalized linear sum. The approximation is no cross-group state transfer, not a truncated old tail; output limiting and representation conversion belong only to the completed clip.
 - Every legacy/statistical public group/assembly/timeline render shares source-domain accounting after all contributions are summed. For each discrete impact \(E_j\) and continuous track power \(P_i\), reference sample credit is \(Z_0/(4\pi)P_i+Z_0f_s/(4\pi)\sum_jE_j\delta_{ij}\), and metadata reports `credited_work_j = sum(P)/f_s + sum(E)`. Reference energy uses \(4\pi\sum p_{1m}^2/(Z_0f_s)\), is reported as `source_reference_energy_j`, and must not exceed input. Spatial listener audio is calculated directly and finalized per microphone from `listener_energy_j` and `listener_credit_work_j`; event credit is granted only when the propagated arrival lies inside the clip. The reference waveform is not an intermediate. Both paths apply `GLOBAL_MIC_GAIN`, float32 conversion, finite-value rejection and final PCM clipping to their own outputs.
 - The graph is the model interface for new scenes; scene templates calibrate generic graphs to objects. Group rendering never selects a shape by family name.
 - The native execution library is mandatory. The renderer requires `sdt_pbr_run_jobs` and rejects a library without that generic ABI at construction.
@@ -220,11 +220,11 @@ flowchart LR
     click MIC href="#automatic-pairwise-modal-energy-ledger"
 ```
 
-Group switches and recontacts preserve cumulative radiated and loss energy under stable physical member identity. The old bank continues its decay while the new bank starts at zero modal state; neither switch resets the member's cumulative physical output. Stable ledger identity is separate from the current render owner: grouping and work budgets use each compiled group's current connected-member snapshot, while historical or other-interval connections cannot enlarge that group or its budget. Metadata retains stable ledger identity under the [physics contract](../physics/README.md#modal-group-energy-ownership), not from a transient interval or compiled graph name.
+Group switches and recontacts preserve cumulative radiated and loss energy under stable physical member identity. The old bank continues its decay while the new bank starts at zero modal state; neither switch resets the member's cumulative physical output. Stable ledger identity is separate from the current render owner: grouping and work budgets use each compiled group's current connected-member snapshot, while other-interval connections cannot enlarge that group or its budget. Metadata retains stable ledger identity under the [physics contract](../physics/README.md#modal-group-energy-ownership), not from a transient interval or compiled graph name.
 
 Microphones remain independent of the ledger: they read the resulting pressure directly at their true poses and receive no energy credit. The automatic pairwise path performs no budget-only one-metre reference render and does not pass through the legacy shared pressure-budget gate. Finite float32 conversion and normalized PCM clipping remain output representation checks, not energy accounting. Legacy/statistical pressure-budget accounting remains independent; its listener limiter uses the stable vectorized prefix rule described under source ownership.
 
-Native forced SI drive and the streaming object ledger are implemented. The [rendering physics](physics.md#object-level-modal-energy-ledger) records the accounting relations, the [complex radiation contract](../physics/radiation.md#radiation-resistance-and-modal-ownership) owns radiation resistance, and [regression status](../regression.md#verification-status) records test and real-render acceptance separately from the pending physical measurement.
+Native forced SI drive and the streaming object ledger are implemented. The [rendering physics](physics.md#object-level-modal-energy-ledger) records the accounting relations, the [complex radiation contract](../physics/radiation.md#radiation-resistance-and-modal-ownership) owns radiation resistance, and the [current verification layers](../regression.md#verification-layers) record automated checks separately from the pending physical measurement.
 
 ## Continuous friction rendering
 
@@ -262,7 +262,7 @@ Activity is causal and measured. Excitation turns on only when sampled power, ta
 
 Statistical texture is a deterministic random process indexed by absolute sample position, not a looped station table. A stable source/segment/channel seed selects the process; window boundaries, seeking and evaluation order do not select a new realization. Texture and grain use only local absolute-index context, so extracting a bounded slice produces the same values as evaluating that span inside a longer render. No 16,384-sample period or wrapped grain boundary is part of the contract. Unavailable grain remains unity, and the texture evaluator retains no episode audio or travel history.
 
-This removes the former tile-induced **2.9296875 Hz** modulation at 48 kHz without changing source identity, activity gating, pressure calibration or the pair allowance. Determinism remains reproducible for a fixed source and channel; independence between channels remains governed by their distinct seeds and the benchmark channel-identity gate.
+The absolute-index process has no tile period or wrapped grain boundary. Source identity, activity gating, pressure calibration and the pair allowance are unchanged. Determinism remains reproducible for a fixed source and channel; independence between channels remains governed by their distinct seeds and the benchmark channel-identity gate.
 
 The amplitude texture is unipolar: the signed filtered asperity field modulates a positive envelope around unity, bounded by the measured grain depth. It retains signed detail without squaring the field into deep zero valleys. This shaping is deterministic and slice-independent; the separate [running RMS contract](#running-rms-normalization) carries level state across windows rather than renormalizing each window independently.
 
@@ -297,9 +297,29 @@ flowchart LR
 
 The transition changes membership weighting and texture level only. It does not rewrite producer rows, pair identity, contact lifecycle, event classification or the emitted event/friction records. After projection, actual committed-core PCM energy replaces provisional raw-texture debits and accumulates per source, per pair and across the render. Release-held samples consume the same allowance; per-source caps are followed by one total-energy cap for the committed core. The [rendering formulas](physics.md#statistical-friction-ledger-and-activity) own the accounting identities, while this boundary owns deterministic mixing and bounded state.
 
-This contract establishes a controlled, energy-closed membership change; it does not guarantee a salient perceptual transition. Current listening feedback still finds some transitions weak, so transition strength remains an open quality limitation rather than a completed acceptance claim.
+This contract establishes a controlled, energy-closed membership change; it does not guarantee a salient perceptual transition. Transition strength remains an open quality limitation.
 
-### Real-scene modal/statistical composition
+## Sheet deformation and avalanche radiation
+
+Adhesive peel and other non-paper sheet avalanches derive their radiation scale from authored sheet geometry and SI material priors. The two largest finite positive specimen or `deforming_surface` dimensions define the sheet area, and the resolved gauge supplies its thickness. Their bending and airborne-transit times set the radiation corner; the resulting piston radiation resistance competes with intrinsic plate loss. Missing sheet area or gauge produces zero radiation efficiency rather than a dimensionless default area. The [rendering formulas](physics.md#soft-deformation-and-fracture) own these relations.
+
+```mermaid
+flowchart LR
+    SHEET["authored sheet dimensions + gauge<br/>SI material prior"] --> SCALE["sheet area + corner frequency<br/>piston radiation / intrinsic loss"]
+    POWER["measured continuous power"] --> SNAP["micro-snap response<br/>90% of continuous work"]
+    POWER --> BED["independent bed response<br/>0.316² of continuous work"]
+    EVENTS["measured fracture events"] --> JOULE["coincident event energies<br/>accumulated in joules"]
+    JOULE --> MACRO["macro release response"]
+    SCALE --> GAIN["physical pressure scale"]
+    SNAP --> GAIN
+    BED --> GAIN
+    MACRO --> GAIN
+    GAIN --> PCM["microphone PCM<br/>finite float32 + final clip"]
+```
+
+The continuous-work allocation satisfies \(0.9+0.316^2=0.999856\le1\), leaving **0.000144** relative headroom before the physical radiation efficiency. Discrete fracture work is accumulated in joules before its square-root drive, so splitting coincident records does not double acoustic energy. Continuous and discrete work retain separate evidence while sharing the same authored-sheet radiation scale; the combined radiated energy remains bounded by the efficiency times their total measured work.
+
+## Real-scene modal/statistical composition
 
 One fixed real-scene observation can contain measured impacts and statistical friction. They remain separate physical and accounting paths until their pressure is summed in ordered PCM; neither path borrows the other's budget.
 
@@ -323,7 +343,7 @@ flowchart LR
     PAIR_LEDGER --> METRICS
 ```
 
-Impact radiation is capped per physical owner and collision pool; friction radiation is capped per stable pair and segment. Contact transitions do not merge those ledgers or convert friction work into impact allowance. Microphones remain pure pressure readout, and the legacy source-domain pressure budget remains a third, independent path for legacy/statistical mechanisms. The current v3 real-render result is recorded in [regression acceptance](../regression.md#current-v3-real-render-acceptance); v3 names that artifact/render generation, not the schema-v6 benchmark contract.
+Impact radiation is capped per physical owner and collision pool; friction radiation is capped per stable pair and segment. Contact transitions do not merge those ledgers or convert friction work into impact allowance. Microphones remain pure pressure readout, and the legacy source-domain pressure budget remains a third, independent path for legacy/statistical mechanisms. The [full-render benchmark](../regression.md#verification-layers) owns current acceptance.
 
 Isolated measured impacts compile only the contact components reachable from their endpoint members. For an automatic interval with an unmatched event, [physics event attribution](../physics/contact_groups.md#automatic-event-attribution-and-isolation) retains the event's own contact and excitation while keeping valid active holds; only an interval with no valid holds compiles as event-only. Authored friction fallback likewise compiles only the connected component or components containing the source pair, retaining every authored member and contact in those components. Unrelated scene objects and their loads, preloads and supports are excluded from this compile-only scope, so they cannot change its validation, group/mode metadata, bank count or native audio jobs.
 
@@ -351,7 +371,7 @@ The staging starts as a private copy of caller audio. Each successful chunk adds
 
 ### Production moving-geometry benchmark
 
-`tests/sensors/pbr_engine/benchmark_moving_geometry_warp.py` retains its historical filename but benchmarks the CPU retarded-distance reference against native C++/oneTBB moving distance, not Warp. The default native library is `build/native/Release/pbr_principled.dll`; set `PBR_NATIVE_LIB` for another build.
+`tests/sensors/pbr_engine/benchmark_moving_geometry_warp.py` benchmarks the CPU retarded-distance reference against native C++/oneTBB moving distance, not Warp. The default native library is `build/native/Release/pbr_principled.dll`; set `PBR_NATIVE_LIB` for another build.
 
 ```powershell
 python tests/sensors/pbr_engine/benchmark_moving_geometry_warp.py --representative
@@ -382,7 +402,7 @@ flowchart LR
 
 Compiled rigid impact banks are reusable only when material, geometry and contact topology are unchanged. The `ByteLRU` retains read-only bank templates under independent 64-entry and 64 MiB limits; event amplitude, contact laws and per-event excitation are rebuilt on every use, and mutable pickup gains remain private to the returned plan. Energy-dependent held-rail banks bypass reuse. The cache retains no observation history, modal state, pressure or contact evidence, so a hit changes preparation cost rather than acoustic inputs or accounting.
 
-On the reviewed 100-step wood microbenchmark, `RenderSession.render_core` used one event and 1600 samples per step with a warm cache after one initial compile: **4.27 ms p50**, **6.11 ms p95**, **6.90 ms p99** and **14.15 ms maximum**, at **821.96 MiB** RSS. This is a local workload measurement, not a universal frame-time guarantee. The asynchronous option is an execution policy for the caller, not a hidden thread pool inside native rendering.
+The asynchronous option is an execution policy for the caller, not a hidden thread pool inside native rendering. Per-step timing depends on the compiled source, event count and sample count; the benchmark entry points characterize those costs rather than defining a universal frame-time guarantee.
 
 ### Streaming render session
 
@@ -408,7 +428,7 @@ The render manifest binds the apply manifest by path/hash and reports sample/cha
 
 `scripts/benchmark_sonic_collide.py` opens lazy v4/v5 contact and observation artifacts, streams automatic-contact application into ordered telemetry, and either reports setup metrics, performs an apply-only long-duration run, or performs the bounded full render. It does not call whole-clip contact loaders, event/friction array oracles, or `render_spatial_48k`. A worker process enforces a configurable `--cap-seconds` limit, **300 s by default**, while the parent samples CPU and GPU use; the report records the configured limit. Timed work ends when the parent receives the worker's result queue payload, not when process teardown. After receipt, cleanup allows 5 seconds for normal exit, then terminates and finally kills a lingering worker; that cleanup grace is outside measured elapsed time. A worker that exits without a payload fails, and a payload received exactly at the cap is accepted.
 
-Full-render reports use schema `sensetwin.sonic_collide_benchmark.v6`. Metrics are measured from encoded PCM16 WAV blocks with fixed-size per-channel scalar accumulators updated incrementally over 25 ms blocks. `per_channel_sha256` identifies each channel's PCM bytes in the primary render; `repeat_run_sha256` carries the same per-channel identities from the independent repeat render. The legacy `wav.sha256` and `repeat_pcm_sha256` names remain aliases. The final remainder is shorter than 25 ms; no per-window diagnostics or duration-sized arrays are retained. The explicit path validates independent stereo peaks, motion-first impact evidence, sustained-push `push_onset` counts, positive source energy, active-friction continuity/silence, finite energy balance, explicit funding, artifact provenance, sample continuity, repeat-render determinism and the window/state ABI. It reports loudness, full RMS, gated RMS and active-friction levels without acceptance bands. The old whole-clip `[-50, -18]` dBFS gated range is historical and is not a current acceptance gate.
+Full-render reports use schema `sensetwin.sonic_collide_benchmark.v6`. Metrics are measured from encoded PCM16 WAV blocks with fixed-size per-channel scalar accumulators updated incrementally over 25 ms blocks. `per_channel_sha256` identifies each channel's PCM bytes in the primary render; `repeat_run_sha256` carries the same per-channel identities from the independent repeat render. The legacy `wav.sha256` and `repeat_pcm_sha256` names remain aliases. The final remainder is shorter than 25 ms; no per-window diagnostics or duration-sized arrays are retained. The explicit path validates independent stereo peaks, motion-first impact evidence, sustained-push `push_onset` counts, positive source energy, active-friction continuity/silence, finite energy balance, explicit funding, artifact provenance, sample continuity, repeat-render determinism and the window/state ABI. Loudness, full RMS, gated RMS and active-friction levels are diagnostics without acceptance bands.
 
 Event evidence is kind-specific. Impacts require motion evidence and the effective impact contact thresholds; `push_onset` records require valid kind, clip time and observation port identities but do not carry impact thresholds or motion-first evidence. Every event endpoint must be an acoustic port declared by the fixed observation scene. PCM causality starts at the first measured impact when one exists, otherwise at the first friction row with positive measured power. A push-only onset without positive friction power has no radiating causal origin and does not require a PCM response. The earliest event or friction time remains available separately as `first_event_s` for diagnosis.
 
@@ -443,7 +463,7 @@ python scripts/benchmark_sonic_collide.py --render --artifacts <fixed-artifacts>
 python scripts/benchmark_sonic_collide.py --render --bounded-render-seconds 18 --verify-determinism --out bounded-render.json --wav-out bounded-render.wav
 ```
 
-The full-render command also accepts genuinely captured 180 s artifacts in place of repeated artifacts. The earlier uniform-push and v4 distributed-impact runs used the historical v3 benchmark and whole-clip gates. Their measurements remain in [regression history](../regression.md#uniform-push-final-acceptance-2026-12-15) but do not constitute v6 acceptance. Current v6 acceptance requires fresh fixed artifacts, the long/short comparison and repeat hash evidence above. The real 180 s apply-only measurement has [passed and remains valid](../regression.md#real-180-s-apply-only-evidence) as long-side resource evidence; the [current v3 full render](../regression.md#current-v3-real-render-acceptance) supplies the separate render, determinism and publication acceptance.
+The full-render command also accepts genuinely captured 180 s artifacts in place of repeated artifacts. Current v6 acceptance requires fresh fixed artifacts, the long/short comparison and repeat hash evidence above. Apply-only evidence supplies the long-side resource comparison; render acceptance separately requires PCM determinism and atomic publication.
 
 ## Opt-in forced-device friction audio
 
@@ -479,7 +499,7 @@ The Warp static-source listener projection has a related but host-compatible bou
 
 The delay is the existing component primitive's absolute-weight representative distance in sample units, not per-node exact retarded-state reconstruction. Fractional delays use linear interpolation and retain that primitive's at-most-one-sample pre-ringing behavior. Native forced audio reads current-sample gain with current modal state and remains the production authority. Nonzero-delay device output is an approximation, not native parity; the device path does not change modal energy accounting, native ABI, renderer dispatch or public output representation.
 
-The T8 component-gain microbenchmark reduced the measured partial footprint from 37.75 MB to 1.57 MB. Small shapes were about 3% slower, so the fused contraction is a bounded-memory optimization rather than a universal speedup. These local microbenchmark observations are not portable performance gates and do not use the obsolete full-projection estimate as a device allocation claim.
+The fused component-gain contraction bounds partial memory rather than promising a universal speedup. Allocation estimates use the fused payload shape rather than a full frequency-by-sample-by-coordinate projection.
 
 ## Forced-device end-to-end benchmark
 
@@ -497,14 +517,7 @@ The default is one warmup and five measured repeats per backend. After each warm
 
 The JSON report records the Python, NumPy, Torch, CUDA, Warp, GPU and native-library environment; per-repeat wall times; CPU/GPU p50 and nearest-rank p95; the p50-based GPU speedup over CPU; and CPU/GPU maximum absolute magnitude, nonzero sample counts and finite checks. `max_abs_diff` is the largest absolute CPU/GPU sample difference observed across measured repeats. GPU accuracy is a representative-delay approximation, not a native-bitwise equivalence gate; nonzero and finite output are useful smoke signals, while `max_abs_diff` characterizes the approximation rather than enforcing native parity.
 
-Recorded local smoke evidence from 2026-12-13 used the default one warmup plus five repeats on Python 3.12.14, NumPy 2.5.5, Torch 2.15.0+cu132, CUDA 13.2, Warp 1.20.0 and an NVIDIA GeForce RTX 5070 (`sm_120`), with `build/native-tbb-d3/Release/pbr_principled.dll`. These are local observations, not portable performance gates.
-
-| Backend | Warmup (ms) | p50 wall (ms) | p95 wall (ms) |
-|---|---:|---:|---:|
-| Native CPU | 33.343 | 27.654 | 28.392 |
-| Forced GPU | 1308.194 | 9.007 | 11.752 |
-
-The steady-state p50 GPU speedup over CPU was `3.070x`; the GPU warmup included Warp kernel compilation. All six expected GPU calls completed, confirming `6/6` device entries and no silent CPU fallback. Both backends were finite on every repeat; the final outputs had `3840` CPU and `3560` GPU nonzero samples. `max_abs_diff` was `0.154891`, larger than either backend's peak magnitude (`0.142944` CPU, `0.172826` GPU). That is the expected representative-delay time-shift approximation changing waveform phase, not evidence of native parity; it motivates separate approximation tolerances before broader GPU correctness coverage.
+The benchmark records its environment and observations on each run. Results characterize the selected source and machine; they are not portable performance gates. GPU warmup can include kernel compilation, and representative-delay phase differences are expected rather than native-parity evidence.
 
 ## Incoming and outgoing connections
 

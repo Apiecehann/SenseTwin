@@ -59,11 +59,11 @@ p_k[n]=\sum_{b=0}^{N_b-1}p_{b,k}[n],
 
 so task completion order cannot change accumulation order. Energy, summary and checkpoint jobs use the same ordered partial/commit policy over their respective scalar outputs. The default scratch budget is 256 MiB; when admission is insufficient, the dispatcher takes a deterministic serial fallback rather than changing the mathematical result.
 
-This is a double-precision mathematical-equivalence policy, not a bitwise requirement: serial, scheduled and fallback results must satisfy analytic/reference tolerances and physical invariants. Existing golden buffers remain unchanged. The synchronous batch publishes no audio, energy, summary or checkpoint result if any descriptor fails, and the lowest failing descriptor index wins. Python has already serialized listener/source materialization within each channel before submission, and native tasks never call Python.
+This is a double-precision mathematical-equivalence policy, not a bitwise requirement: serial, scheduled and fallback results must satisfy analytic/reference tolerances and physical invariants. Ordinary canaries separately use the current pinned golden as an exact regression gate. The synchronous batch publishes no audio, energy, summary or checkpoint result if any descriptor fails, and the lowest failing descriptor index wins. Python has already serialized listener/source materialization within each channel before submission, and native tasks never call Python.
 
 ## Group render
 
-A group plan carries one contact set per interval group, and its pressure is the sum of their complete-clip modal superpositions,
+A group plan carries one contact set per interval group, and its pressure is the linear sum of their complete, unfinalized modal superpositions,
 
 \[
 p[n]=\sum_g\sum_m\left(\operatorname{Re}g_m^{g}\,v_m^{g}[n]
@@ -114,22 +114,23 @@ flowchart LR
 
 Automatic mode supplies measured loads directly from instantaneous solved-wrench samples: there is no analytic statics fallback, no control-duration impulse reinterpretation and no redistribution of Newton wrenches. Internal member-member preloads set junction stiffness only; external-support reactions alone enter equilibrium residuals. Residuals diagnose mismatch without changing the drive. Rigid point/area contacts are the only automatic mapping; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Transient collisions never enter static pre-resolution. The [automatic contact model](../physics/contact_groups.md#automatic-production-contact-model) owns production rules.
 
-The existing CPU end-to-end acceptance test carries synthetic control-step captures through runtime save, artifact load, automatic application and the legacy group renderer for both a member-member hold and an external-support side-load case. It checks finite float32 PCM and the legacy final pressure budget; it is not verification of the approved modal ledger. A separate [real GPU runtime acceptance run](../regression.md#gpu-automatic-contact-runtime-acceptance) validates acquisition through artifact save/load, measured-support/preload application and rendering on RTX 5070 with CUDA Graph capture active. The pending physical 562 Hz load-removal measurement is separate from both checks.
+The CPU end-to-end test carries synthetic control-step captures through runtime save, artifact load, automatic application and the legacy group renderer for both a member-member hold and an external-support side-load case. It checks finite float32 PCM and the legacy final pressure budget; it is not verification of the modal ledger. The [current verification layers](../regression.md#verification-layers) own automated checks, and the pending physical 562 Hz load-removal measurement remains separate.
 
 ## Legacy interval boundaries and complete-clip summing
 
-Legacy hold start and end times partition the clip into half-open intervals. An event at a boundary belongs to the interval beginning there. Each interval group renders a complete clip; the renderer sums those complete buffers sample by sample, preserving the old group's decaying tail alongside the new group's excitation.
+Legacy hold start and end times partition the clip into half-open intervals. An event at a boundary belongs to the interval beginning there. Each interval group renders a complete, unfinalized clip; the renderer sums those buffers sample by sample, preserving the old group's decaying tail alongside the new group's excitation. No interval group applies gain, float32 conversion, finite-value rejection or normalized PCM clipping.
 
 ```mermaid
 flowchart LR
-    OLD["old interval group<br/>complete clip"] --> SUM["samplewise group sum"]
-    NEW["new interval group<br/>complete clip"] --> SUM
+    OLD["old interval group<br/>complete unfinalized clip"] --> SUM["samplewise linear group sum<br/>no per-interval limiting"]
+    NEW["new interval group<br/>complete unfinalized clip"] --> SUM
     EV["boundary event"] -->|"belongs to new interval"| NEW
     SUM --> DIRECT["+ direct radiation once per clip"]
-    DIRECT --> BUDGET["one pressure budget<br/>radiated ≤ input · finite float32 · |PCM| ≤ 1"]
+    DIRECT --> BUDGET["one pressure budget<br/>radiated ≤ input"]
+    BUDGET --> FINAL["one final gain → float32 → finite → clip<br/>normalized PCM [-1, 1]"]
 ```
 
-Only after this legacy sum does the shared public group/assembly/timeline finalizer run. Continuous friction work and discrete impact energy are each counted once in its credit. It forms credit from the assembled timeline, applies the full-space factor
+Only after this legacy sum does the shared public group/assembly/timeline finalizer run. Continuous friction work and discrete impact energy are each counted once in its credit. The completed linear sum is therefore the only clip that receives output limiting or representation conversion. It forms credit from the assembled timeline, applies the full-space factor
 
 \[
 \mathrm{credit}_i=\frac{Z_0}{4\pi}P_i+
@@ -162,7 +163,7 @@ Measured impacts compile direct radiation from projected-body impedance and cont
 M_o+D_o\le C_o.
 \]
 
-Direct output is the compiled physical model's result, not a waveform calibrated to a fixed fraction of event energy. The ratio \(\eta_o=(M_o+D_o)/C_o\) is diagnostic only: it neither drives direct-pressure synthesis nor defines an impact funding target. Overlapping direct pulses for one owner are summed before self-energy is measured, so coherent double counting cannot hide inside the cap. Cross-owner interference remains in listener pressure but is not charged to either owner. The renderer rejects a ledger whose reserved-plus-direct energy exceeds the cap; the benchmark additionally requires at least one owner with \(D_o>64\epsilon C_o\), where \(\epsilon\) is float64 machine epsilon. This rejects effectively non-radiating events while allowing physically low efficiency and finite-duration or coherent-overlap attenuation. Reports keep only scalar modal radiation, reserved modal energy, direct radiation, event energy, cap and actual efficiency, not historical events. Zero-impact scenes are not applicable to this radiation gate.
+Direct output is the compiled physical model's result, not a waveform calibrated to a fixed fraction of event energy. The ratio \(\eta_o=(M_o+D_o)/C_o\) is diagnostic only: it neither drives direct-pressure synthesis nor defines an impact funding target. Overlapping direct pulses for one owner are summed before self-energy is measured, so coherent double counting cannot hide inside the cap. Cross-owner interference remains in listener pressure but is not charged to either owner. The renderer rejects a ledger whose reserved-plus-direct energy exceeds the cap; the benchmark additionally requires at least one owner with \(D_o>64\epsilon C_o\), where \(\epsilon\) is float64 machine epsilon. This rejects effectively non-radiating events while allowing physically low efficiency and finite-duration or coherent-overlap attenuation. Reports keep only scalar modal radiation, reserved modal energy, direct radiation, event energy, cap and actual efficiency, without event histories. Zero-impact scenes are not applicable to this radiation gate.
 
 At a group switch, the old bank retains its modal state and continues decaying, while the new bank starts with zero modal state. Cumulative radiated and loss energy are not transferred to a new graph or reset: they remain attached to the stable physical member identity across switches and recontacts. Render reports these quantities as `modal_energy` per object, keyed by its stable modal owner.
 
@@ -380,7 +381,7 @@ A fixture bank loaded by a joint uses the Hertz tangent stiffness
 k_t=\left(6E^{*2}Rmg\right)^{1/3}
 \]
 
-and adds the mounting impedance \(Z/(1+(2\pi fZ/k_t)^2)\) to the modal damping, with \(Z=8\rho hc_f\). This is the single-load reference. Sustained-contact groups require complete Newton-derived measured pre-loads and report force/moment residuals; analytic statics and load redistribution are removed. The formal measurement of how removing a desktop load changes the 562 Hz decay remains pending and does not change the baseline.
+and adds the mounting impedance \(Z/(1+(2\pi fZ/k_t)^2)\) to the modal damping, with \(Z=8\rho hc_f\). This is the single-load reference. Sustained-contact groups require complete Newton-derived measured pre-loads and report force/moment residuals; analytic statics and load redistribution are removed. The formal measurement of how removing a desktop load changes the 562 Hz decay remains pending.
 
 A metered joint radiates through its housing face. The face area is \(A=2(LW+d(L+W))\), its gauge is \(h=\min(d,m/(\rho A))\), and its fundamental is \(f_b=\pi c_f(L^{-2}+W^{-2})/2\). The panel efficiency is multiplied by the interface transmission \(4Z_1Z_2/(Z_1+Z_2)^2\), the plate work share \(\beta_p\), and the recoverable friction share \(1-(\mu_d/\mu_s)^2\).
 
@@ -507,7 +508,39 @@ with \(\beta=(3.142,5.22,7.30,9.39)\). Shell buckling stores \(W=\tfrac12D(0.30)
 \eta_{\mathrm{bend}}=\frac{D/(2R^2)}{D/(2R^2)+G_c}.
 \]
 
-The sheet gauge is \(h=0.080/\rho\) when no through-thickness dimension is resolved.
+The sheet gauge is \(h=0.080/\rho\) when no through-thickness dimension is resolved. For adhesive peel and other non-paper sheet avalanches, authored geometry supplies the radiation dimensions rather than a fixed dimensionless area. The two largest finite positive specimen dimensions, or the authored `deforming_surface` dimensions when specimen dimensions are absent, give \(A\); their square root gives \(L=\sqrt A\). With bending speed \(c_b=\sqrt{E/[\rho(1-\nu^2)]}\) and gauge \(h\), the sheet corner is
+
+\[
+f_{\mathrm{sheet}}=
+\frac{1}{2\pi\left(L^2/(\pi^2c_bh)+L/c_0\right)}.
+\]
+
+The quarter-\(ka\) free-field piston resistance and the effective modal mass are
+
+\[
+R_{\mathrm{rad}}=
+\frac{Z_0A(ka)^2}{4(1+(ka)^2)},\qquad
+k=\frac{2\pi f_{\mathrm{sheet}}}{c_0},\qquad
+m_{\mathrm{sheet}}=\frac{\rho Ah}{4},
+\]
+
+so the radiated fraction is
+
+\[
+\eta_{\mathrm{sheet}}=
+\frac{R_{\mathrm{rad}}}
+{R_{\mathrm{rad}}+2\pi f_{\mathrm{sheet}}m_{\mathrm{sheet}}\eta_{\mathrm{mat}}}.
+\]
+
+An absent or invalid sheet area or gauge gives \(\eta_{\mathrm{sheet}}=0\). Larger authored area lowers the corner and raises the radiated fraction; changing sheet thickness changes both the mechanical time and intrinsic loss.
+
+The continuous avalanche drive divides measured work between micro-snaps and an independent bed. Their amplitude shares satisfy
+
+\[
+0.9+0.316^2=0.999856\le1,
+\]
+
+leaving **0.000144** relative work headroom before \(\eta_{\mathrm{sheet}}\). Thus continuous radiated energy is bounded by \(0.999856\,\eta_{\mathrm{sheet}}W_c\), where \(W_c=\sum_nP[n]/f_s\). Discrete fracture energies are summed in joules at each sample before forming the square-root macro drive; splitting coincident events leaves that drive unchanged. Macro radiated energy is bounded by \(\eta_{\mathrm{sheet}}\sum_jE_j\), and continuous plus discrete radiated energy remains bounded by \(\eta_{\mathrm{sheet}}(W_c+\sum_jE_j)\).
 
 ## Contact geometry inference
 

@@ -8,7 +8,7 @@ flowchart TD
     SETUP --> JOIN[scene_join]
     JOIN --> PIPE[pipeline]
     PIPE --> BRANCH[branches: one package per mechanism]
-    PIPE --> GRAN[granular/ solver]
+    PIPE --> GRAN["granular/ common solver entry<br/>authored friction resolution"]
     BRANCH --> OBS[observation]
     GRAN --> OBS
     STRIKE[physics/strike event completion] --> OBS
@@ -23,7 +23,7 @@ flowchart TD
 | `pipeline.py`, `extract.py`, `context.py` | The staged extraction coordinator, scene context and public entry point. |
 | `setup.py`, `scene_join.py`, `setup_driver.py` | Observation factories, the document/geometry join and driver clock alignment. |
 | `branches/` | One mechanism per package, except `wood_spin.py`, the planar rotational case. `contact/` reads rich npz kinematics and closes rolling, slide and the rigid tail; `impact/` gates the branch, parses event packets and compiles the plan; `joint/` covers archive, mechanisms, families and latch; `granular_arrival/` covers scene, budget, arrivals and water; `deformation/` covers setup, fracture, soft families, finish and motion; `fluid/` covers channels, trace, gate, body, vessel, pour, shake and lift. |
-| `granular/` | Scene fields, contact setup, pose tracking, pour/metered-strike scheduling. |
+| `granular/` | The common `solver_contacts` entry, authored contact-friction resolution, scene fields, contact setup, pose tracking and pour/metered-strike scheduling. |
 | `dsp.py`, `debounce.py`, `contact_meter.py`, `channels.py`, `kinematics.py` | Causal resampling, debounce, contact-work metering, channel layout and joint kinematics. |
 | `evidence_paths.py`, `evidence_convention.py` | Evidence folder discovery and the file-name convention that assigns each authored file its role. |
 | `evidence_io.py`, `evidence_sha.py`, `evidence_index.py` | Tolerant document loading, the SHA-addressed corpus indices and the lookups that resolve a document. |
@@ -35,6 +35,7 @@ flowchart TD
 - The output is one `CausalSceneObservation`; each branch raises `StageFinished` with its result instead of threading a sentinel.
 - Every channel is prefix-causal: sample `k` uses only information available up to `k`.
 - Extraction depends on evidence, material, core and the event-kinematics helper in physics; it never compiles a plan or imports render.
+- The granular solver's common `solver_contacts` entry validates explicit contact friction or resolves it from authored contact-material SI priors before scene, contact or scheduling stages. It preserves an explicit coefficient and its provenance, including authored zero friction; invalid values, missing authored materials or unresolvable material priors fail at that boundary. Material-derived friction uses the geometric mean of the two dynamic coefficients and records material provenance, so every later solver stage consumes one resolved contact value without repeating fallback logic.
 - An evidence document is identified by declared identity (SHA or path), never by task or variant naming. Loading is tolerant: an unreadable or malformed document counts as absent, and each corpus is indexed at most once per directory until stale rescan, explicit clearing or LRU eviction. SHA index caches retain at most eight canonical roots/directories per corpus; adapter instances retain at most four resource-root pairs. These process-local LRU bounds affect preparation cost, never lookup precedence or extraction output. Explicit clearing is idempotent and closes cached adapters that provide `close`, including adapters evicted by the bound.
 
 ```mermaid

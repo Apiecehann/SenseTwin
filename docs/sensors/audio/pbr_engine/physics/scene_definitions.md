@@ -304,11 +304,11 @@ instead. A mat described with a stiff material is a thin panel for the same
 reason. No body falls through to a silent default: either a rule states what the
 body is, or the table raises.
 
-## Migration and debt
+## Scene templates and debt
 
-Every family now takes its mode set from its scene. Intentional physical changes are recorded in the stage's movement table with old and new values, then carried into one reviewed baseline re-record while earlier golden versions remain available as movement references.
+Every family takes its mode set from its scene. An intentional physical change is measured against the current pinned golden and explained before a new baseline is recorded.
 
-A deviation is allowed when the scene cannot express one of the family's inputs, and only that kind of deviation: an object that must be bound to another object the scene cannot compose. The box's panels can now bind to a planar rim or to a rigid or elastic three-dimensional cage, so frame binding is no longer a missing capability. A bowl on a table, a wall pumping its foot into a table and a resting block's heave and rock are also no longer such deviations: their scenes state the foot, the table or the resting boundary themselves. A remaining deviation is recorded against the recorded baseline with its measured move and either the stage that repays it or the movement table that carries it, never as a new baseline, and the property it removes is an expected failure rather than a deleted test.
+A deviation is allowed when the scene cannot express one of the family's inputs, and only that kind of deviation: an object that must be bound to another object the scene cannot compose. The box's panels can bind to a planar rim or to a rigid or elastic three-dimensional cage. A bowl on a table, a wall pumping its foot into a table and a resting block's heave and rock are stated by their own scenes. A remaining deviation is recorded against the current baseline with its measured move and remedy, never as a new baseline, and the property it removes is an expected failure rather than a deleted test.
 
 | family | rule | scene is the template | deviation |
 |---|---|---|---|

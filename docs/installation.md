@@ -49,7 +49,7 @@ The helper configures `sensetwin/sensors/audio/pbr_engine/native/CMakeLists.txt`
 python scripts/build_native.py --sdt --sdt-include /path/to/SDT/src --sdt-objects /path/to/SDT/objects.a
 ```
 
-The default CMake build auto-discovers and requires oneTBB. Production `pbr_principled` and the optional `pbr_sdt` bridge export exactly `sdt_pbr_run_jobs`; the 13 legacy production exports are removed. Instrumented test builds expose separate test-only entry points. `scripts/render_sonic_bench_pbr.py` builds the release library through CMake. Release SDT inputs remain external to this repository. See the [native execution contract](sensors/audio/pbr_engine/README.md#native-execution-architecture) and [recorded acceptance criteria](sensors/audio/pbr_engine/regression.md#onetbb-refactor-recorded-acceptance).
+The default CMake build auto-discovers and requires oneTBB. Production `pbr_principled` and the optional `pbr_sdt` bridge export exactly `sdt_pbr_run_jobs`; the 13 legacy production exports are removed. Instrumented test builds expose separate test-only entry points. `scripts/render_sonic_bench_pbr.py` builds the release library through CMake. Release SDT inputs remain external to this repository. See the [native execution contract](sensors/audio/pbr_engine/README.md#native-execution-architecture) and [current verification criteria](sensors/audio/pbr_engine/regression.md#verification-layers).
 
 ## 3. Asset Setup
 
